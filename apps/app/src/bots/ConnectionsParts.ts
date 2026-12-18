@@ -86,10 +86,11 @@ type ConnectionsMessageOf = typeof ConnectionsMessage.Type
 export const styles = stylex.create({
 	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	section: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
+	// the same columns as the wall of apps below, so the two line up
 	cards: {
-		display: "flex",
-		flexWrap: "wrap",
-		gap: space.sm,
+		display: "grid",
+		gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+		gap: space.md,
 		margin: 0,
 		padding: 0,
 		listStyle: "none",
@@ -99,8 +100,9 @@ export const styles = stylex.create({
 		flexDirection: "column",
 		alignItems: "start",
 		gap: 6,
-		width: 220,
-		padding: space.sm,
+		boxSizing: "border-box",
+		width: "100%",
+		padding: space.lg,
 		textAlign: "start",
 		borderWidth: 1,
 		borderStyle: "solid",
@@ -110,8 +112,8 @@ export const styles = stylex.create({
 		color: color.fg,
 		cursor: "pointer",
 	},
-	cardHead: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
-	cardSide: { display: "flex", alignItems: "center", gap: 8 },
+	cardHead: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, maxWidth: "100%" },
+	cardSide: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
 	account: {
 		display: "flex",
 		alignItems: "center",
@@ -128,7 +130,15 @@ export const styles = stylex.create({
 		textOverflow: "ellipsis",
 		maxWidth: 160,
 	},
-	server: { fontSize: font.sm, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
+	server: {
+		fontSize: font.sm,
+		fontWeight: 600,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		minWidth: 0,
+	},
 	form: {
 		display: "flex",
 		flexDirection: "column",
@@ -260,7 +270,7 @@ export const connectionCard = (
 				h.span.attrs(sx(styles.cardHead)).children(
 					logo(h, connection.id, connection.server, host),
 					h.span.attrs(sx(styles.cardSide)).children(
-						h.span.attrs(sx(styles.server)).children(connection.server),
+						h.span.attrs(sx(styles.server)).children(host ?? connection.server),
 						// whose account it runs under: a person's own, with their face, or the team's
 						h.span
 							.attrs(sx(styles.account))
