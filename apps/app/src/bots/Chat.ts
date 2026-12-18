@@ -7,6 +7,7 @@ import { BotApi } from "@kira/wire/BotApi"
 import { AppCommand } from "../AppCommand.ts"
 import { BotClient } from "../BotClient.ts"
 import { FeedHeard, feedHeard } from "../CodeRun.ts"
+import { feedOpened } from "../FeedOpening.ts"
 import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
 import { sentAs, wordsFor } from "../SentFiles.ts"
 import { give, sendToBot, tooBig } from "./ChatSend.ts"
@@ -31,7 +32,9 @@ export class ChatFeedOf extends Query.StreamService<ChatFeedOf>()("kira/ChatFeed
 			Effect.service(HttpClient.HttpClient),
 			(client) =>
 				({ id }) =>
-					feedHeard(client, `/api/bots/chats/${id}/feed`, "live"),
+					// a conversation opens on all it holds, drawn once: not built up stretch by stretch, the view
+					// scrolling after it
+					feedOpened(feedHeard(client, `/api/bots/chats/${id}/feed`, "live")),
 		),
 	)
 }

@@ -4,6 +4,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Query } from "effect/ui"
 import { afterAsk, CodeFeedOf, feedHeard, feedSaid } from "../src/CodeRun.ts"
+import { feedOpened } from "../src/FeedOpening.ts"
 import type { Asking, CodeFeedNews, FeedHeard } from "../src/CodeRun.ts"
 
 const event = (seq: number) => ({
@@ -239,6 +240,45 @@ describe("what a page has heard of a feed", () => {
 			assert.deepStrictEqual(seqs(yield* Queue.take(heard)), [1])
 			held[0]?.enqueue(new TextEncoder().encode(said(2)))
 			assert.deepStrictEqual(seqs(yield* Queue.take(heard)), [1, 2])
+			yield* Fiber.interrupt(page)
+		}).pipe(Effect.provide(TestClock.layer()), Effect.runPromise)
+	})
+
+	// KIR-833: a conversation opened with many events is drawn once, whole, not built up as they arrive
+	it("opens on all that was stored in one telling, however many stretches it came in", async () => {
+		const held: Array<ReadableStreamDefaultController<Uint8Array>> = []
+		const body = new ReadableStream<Uint8Array>({ start: (it) => void held.push(it) })
+		const client = HttpClient.make((request) =>
+			Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))),
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		await Effect.gen(function* () {
+			const heard = yield* Queue.unbounded<FeedHeard>()
+			const page = yield* Effect.forkChild(
+				Stream.runForEach(feedOpened(feedHeard(client, "/feed", "live")), (each) =>
+					Queue.offer(heard, each),
+				),
+			)
+			yield* TestClock.adjust("2 seconds")
+			// thirty events, a stretch every 100ms: a page that drew each would build up for three seconds
+			for (let stretch = 0; stretch < 6; stretch += 1) {
+				const events = Array.from({ length: 5 }, (_, at) => said(stretch * 5 + at + 1)).join("")
+				held[0]?.enqueue(new TextEncoder().encode(events))
+				// the stretch crosses the network, which is not the test clock's to hurry
+				yield* Effect.promise(
+					() =>
+						new Promise<void>((done) => {
+							setTimeout(done, 20)
+						}),
+				)
+				yield* TestClock.adjust("100 millis")
+			}
+			yield* TestClock.adjust("300 millis")
+			const first = yield* Queue.take(heard)
+			assert.strictEqual(first.events.length, 30)
+			// nothing was told before it, and what comes after is told as it comes
+			assert.strictEqual(yield* Queue.size(heard), 0)
+			held[0]?.enqueue(new TextEncoder().encode(said(31)))
+			assert.strictEqual((yield* Queue.take(heard)).events.length, 31)
 			yield* Fiber.interrupt(page)
 		}).pipe(Effect.provide(TestClock.layer()), Effect.runPromise)
 	})
