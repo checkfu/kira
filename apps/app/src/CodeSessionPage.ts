@@ -61,7 +61,6 @@ import {
 	END_WORDS,
 	endingWords,
 	endAgentWords,
-	endOnMachineWords,
 	HostWork,
 	CodeAsks,
 	LookAtPull,
@@ -104,7 +103,7 @@ import {
 import { issueKey } from "./Issue.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
 import { peopleOf, prefixShown } from "./kira/Selectors.ts"
-import { RunsOnMachine, SessionTerminal, machineEndedWords } from "./SessionTerminal.ts"
+import { RunsOnMachine, machineEndedWords } from "./RunsOnMachine.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -152,7 +151,6 @@ import { turnNote } from "./TurnNotes.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
-import { MachineComposer } from "./MachineComposer.ts"
 import { StartSession } from "./CodeStart.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { agentNameOf, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
@@ -182,7 +180,11 @@ import {
 // One Code session, wherever it runs, in one frame: its title and how it stands above, what
 // happened in it in the middle, and what its person can do next below. On the agents' host the
 // middle is each message you sent and what the agent did with it, live, with a composer under
-// it. On a person's machine the middle is its terminal (SessionTerminal), which is typed in.
+// it. On a person's machine the middle is its agent's chat, read from its feed as a hosted one's is.
+
+/** What a session that ran in a terminal says: kira no longer shows terminals, what it did is in Changes. */
+const LEGACY_WORDS = (machine: string): string =>
+	`This session ran in a terminal, which kira no longer shows. What it changed is in its folder on ${machine}, and in Changes.`
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
@@ -1148,15 +1150,15 @@ export const CodeSessionPage = Html.component({
 				),
 			)
 		}
-		// where it runs: on the agents' host; in a terminal on a person's machine, where the terminal
-		// is the conversation; or as an agent on a machine that is not in a terminal, whose line is
-		// the conversation, read from its feed as a hosted one's is
+		// where it runs: on the agents' host; as an agent on a machine, whose line is the
+		// conversation, read from its feed as a hosted one's is; or (legacy) in a terminal there, as
+		// sessions once did: kira no longer shows a terminal, so such a session is read only
 		const runs =
 			card === undefined || card.machine === null
 				? "host"
 				: card.harness === "acp"
 					? "agent"
-					: "terminal"
+					: "legacy"
 		const onMachine = runs !== "host"
 		const onAgent = runs === "agent"
 		const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
@@ -1170,7 +1172,8 @@ export const CodeSessionPage = Html.component({
 			card !== undefined &&
 			card.owner === me?.email &&
 			!card.archived &&
-			(onAgent ? standingIn(card.life) !== null : card.life._tag === "Terminal") &&
+			onAgent &&
+			standingIn(card.life) !== null &&
 			card.endAskedAt === null
 		const projectsHere = projectsOf(h.queries.projects)
 		const project =
@@ -1258,7 +1261,7 @@ export const CodeSessionPage = Html.component({
 		// as the server last heard. A machine's agent asks in its terminal, and is answered there.
 		const asking =
 			card !== undefined &&
-			runs !== "terminal" &&
+			runs !== "legacy" &&
 			!ended &&
 			run === "running" &&
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
@@ -1710,12 +1713,7 @@ export const CodeSessionPage = Html.component({
 					key: "end-session",
 					open: model.action._tag === "ConfirmingEnd",
 					title: "End this session?",
-					description:
-						runs === "agent"
-							? endAgentWords(machineName, machineUp)
-							: runs === "terminal"
-								? endOnMachineWords(machineName, machineUp, detail?.terminals?.length ?? 0)
-								: END_WORDS,
+					description: runs === "agent" ? endAgentWords(machineName, machineUp) : END_WORDS,
 					confirmLabel: "End for good",
 					onCancel: CodeSessionMessage.CanceledEnd(),
 					onConfirm: CodeSessionMessage.ConfirmedEnd(),
@@ -1762,8 +1760,11 @@ export const CodeSessionPage = Html.component({
 							style: styles.offline,
 							text: `${machineName} is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is.`,
 						}),
-					runs === "terminal"
-						? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
+					runs === "legacy"
+						? h.p
+								.key("legacy")
+								.attrs({ role: "status", ...sx(styles.note) })
+								.children(LEGACY_WORDS(machineName))
 						: ConversationViewport(h, {
 								key: h.props.id,
 								props: {
@@ -2105,52 +2106,8 @@ export const CodeSessionPage = Html.component({
 								up: machineUp,
 								askedAt: card.endAskedAt,
 								now,
-								inTerminal: runs === "terminal",
 							}),
 						),
-					!ended &&
-						card !== undefined &&
-						runs === "terminal" &&
-						card.endAskedAt === null &&
-						machineUp &&
-						run === "running" &&
-						h.p.attrs({ role: "note", ...sx(styles.note) }).children(
-							card.owner !== me?.email
-								? `Only ${person} types in this terminal. You are watching.`
-								: // its row says it needs you: its tool asks in its terminal (a first run's folder trust)
-									standingIn(card.life) === "waiting"
-									? "Its tool is asking you something in the terminal: answer it there."
-									: "Type in the terminal, or send a message from here.",
-						),
-					// what is typed into its terminal may also be said from here, by its owner alone
-					card !== undefined &&
-						runs === "terminal" &&
-						card.owner === me?.email &&
-						!card.archived &&
-						(ended || card.life._tag === "Terminal") &&
-						WaitingMessages(h, {
-							key: `waiting:${h.props.id}`,
-							props: { id: h.props.id, tick: model.latest, ended, machine: machineName },
-							onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
-						}),
-					steers &&
-						runs === "terminal" &&
-						MachineComposer(h, {
-							key: `say:${h.props.id}`,
-							props: {
-								session: h.props.id,
-								machine: machineName,
-								up: machineUp,
-								stands: standingIn(card.life),
-								changed: work._tag === "files" ? work.work.files : [],
-								project: card.project,
-								given: model.given,
-							},
-							onEmit: (event) =>
-								event._tag === "Taken"
-									? CodeSessionMessage.SaidOnMachine()
-									: CodeSessionMessage.RequestedStop(),
-						}),
 					// the agent's request for its person to take its browser over, and what they do with it
 					hand._tag !== "Agent" &&
 						HandoffCard(h, {
@@ -2234,7 +2191,7 @@ export const CodeSessionPage = Html.component({
 						}),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
-						runs !== "terminal" &&
+						runs !== "legacy" &&
 						card.owner === me?.email &&
 						WaitingMessages(h, {
 							key: `waiting:${h.props.id}`,
@@ -2243,7 +2200,7 @@ export const CodeSessionPage = Html.component({
 						}),
 					!ended &&
 						card !== undefined &&
-						runs !== "terminal" &&
+						runs !== "legacy" &&
 						Composer(h, {
 							key: h.props.id,
 							props: {
@@ -2337,7 +2294,7 @@ export const CodeSessionPage = Html.component({
 					// what became of the last message, and what Enter does while it works: this person's to swap
 					!ended &&
 						card !== undefined &&
-						runs !== "terminal" &&
+						runs !== "legacy" &&
 						card.owner === me?.email &&
 						(model.note !== null || (working && !starting)) &&
 						h.div

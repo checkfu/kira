@@ -31,7 +31,7 @@ import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
-import { FilePatch, MachineTool } from "@kira/board/MachineWords"
+import { FilePatch } from "@kira/board/MachineWords"
 import { CodeApi, HostThing } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
@@ -438,45 +438,6 @@ export class MergePull extends AppCommand.Service<MergePull>()("kira/MergePull",
 	)
 }
 
-/** What came of it: typed in to an agent at rest, or into its work; or kept by kira until it can be. */
-const SaidOutcome = Schema.Literals(["sent", "steered", "queued"])
-
-/** Say something to the agent of a session on your machine: typed into its terminal, as it can be. */
-export class SayOnMachine extends AppCommand.Service<SayOnMachine>()("kira/SayOnMachine", {
-	args: {
-		id: Schema.String,
-		text: Schema.String,
-		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
-		/** while its agent works: into its work, or once it rests; none: now if it rests, else once it does */
-		how: Schema.optional(WhileRunning),
-	},
-	success: Schema.Struct({ outcome: SaidOutcome }),
-	/** the server's words for why not */
-	error: Schema.String,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, text, files = [], how }) =>
-					Effect.gen(function* () {
-						const pictures = files.length === 0 ? [] : yield* picturesOf(files)
-						return yield* call(
-							http,
-							HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
-								HttpClientRequest.bodyJsonUnsafe({
-									text,
-									...(pictures.length === 0 ? {} : { pictures }),
-									...(how === undefined ? {} : { mode: how }),
-								}),
-							),
-							Schema.Struct({ outcome: SaidOutcome }),
-						)
-					}),
-		),
-	)
-}
-
 /**
  * Answers what an agent that is not in a terminal asks: one of the ways it offered, or null to take
  * the question back. The machine goes by what is said there; the answer is not kept here.
@@ -509,62 +470,6 @@ export class PickCodeAsk extends AppCommand.Service<PickCodeAsk>()("kira/PickCod
 										),
 							),
 						),
-		),
-	)
-}
-
-/**
- * Open another terminal in a session on your machine: your shell where it works (`tool` null), or
- * another agent there. Its machine starts it.
- */
-export class OpenTerminal extends AppCommand.Service<OpenTerminal>()("kira/OpenTerminal", {
-	args: { session: Schema.String, tool: Schema.NullOr(MachineTool) },
-	/** the new terminal's id */
-	success: Schema.String,
-	/** the server's words for why not */
-	error: Schema.String,
-	invalidates: () => [CodeGet],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const http = yield* HttpClient.HttpClient
-			const random = yield* SecureRandom.SecureRandom
-			return ({ session, tool }) =>
-				Effect.gen(function* () {
-					const id = `term_${(yield* random.uuidV4()).replaceAll("-", "")}`
-					yield* call(
-						http,
-						HttpClientRequest.post(`/api/code/sessions/${session}/terminals`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ id, tool }),
-						),
-						Schema.Unknown,
-					)
-					return id
-				})
-		}),
-	)
-}
-
-/** Close one of them: what runs in it is stopped on its machine. */
-export class CloseTerminal extends AppCommand.Service<CloseTerminal>()("kira/CloseTerminal", {
-	args: { session: Schema.String, terminal: Schema.String },
-	success: Schema.Void,
-	/** the server's words for why not */
-	error: Schema.String,
-	invalidates: () => [CodeGet],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ session, terminal }) =>
-					Effect.asVoid(
-						call(
-							http,
-							HttpClientRequest.delete(`/api/code/sessions/${session}/terminals/${terminal}`),
-							Schema.Unknown,
-						),
-					),
 		),
 	)
 }
@@ -736,20 +641,9 @@ export class ReadPatch extends AppCommand.Service<ReadPatch>()("kira/ReadPatch",
 export const END_WORDS =
 	"Its agent stops for good, and its workspace on the agent service is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
 
-/**
- * What ending or archiving a session does on its machine, with how many terminals close: its
- * agent's and the `others`.
- */
-export const closesWords = (machine: string, up: boolean, others: number): string =>
-	`Its agent stops and ${others === 0 ? "its terminal closes" : `all ${others + 1} of its terminals close`} on ${machine}${up ? "" : ", once that machine is back"}.`
-
 /** What ending a session on a person's machine keeps, said before it is done: its work stays there. */
 const KEPT_THERE =
 	"If it changed anything, its own copy of the folder and its branch are kept there. This can't be undone."
-
-/** What ending a session in a terminal on a person's own machine costs, said before it is done. */
-export const endOnMachineWords = (machine: string, up: boolean, others = 0): string =>
-	`${closesWords(machine, up, others)} ${KEPT_THERE}`
 
 /** What ending a session an agent runs on a person's machine costs, said before it is done. */
 export const endAgentWords = (machine: string, up: boolean): string =>
@@ -764,12 +658,10 @@ export const endingWords = (on: {
 	readonly up: boolean
 	readonly askedAt: number
 	readonly now: number | null
-	/** it runs in a terminal, where its person can end it by hand; an agent that is not in one has none */
-	readonly inTerminal: boolean
 }): string =>
 	on.up
 		? on.now !== null && on.now - on.askedAt > ENDS_WITHIN
-			? `${on.machine} hasn't ended it yet. Update the kira connector there${on.inTerminal ? ", or end it in its terminal" : ""}.`
+			? `${on.machine} hasn't ended it yet. Update the kira connector there.`
 			: `Ending on ${on.machine}…`
 		: `Ends when ${on.machine} is back.`
 
@@ -930,10 +822,7 @@ export const CodeCommands = Layer.mergeAll(
 	MergePull.layer,
 	PushWork.layer,
 	PushToPull.layer,
-	SayOnMachine.layer,
 	EndCode.layer,
-	OpenTerminal.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-	CloseTerminal.layer,
 	AnswerCodeAsk.layer,
 	PickCodeAsk.layer,
 	AnswerCodeQuestion.layer,

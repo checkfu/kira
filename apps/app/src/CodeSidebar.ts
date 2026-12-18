@@ -20,7 +20,7 @@ import {
 import { AppRoute, codeMachinesHref, codeNewHref, codeWorkspaceHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
-import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
+import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"

@@ -64,9 +64,6 @@ const styles = stylex.create({
 	connected: { color: color.fg },
 })
 
-/** Run on a machine to read what a project's setup would run there, and allow it. */
-export const ALLOW_SETUP = `${CONNECTOR} setup`
-
 /** What each place a session starts is: said once, where a person picks how to connect. */
 const WHICH_IS_WHICH =
 	"Cloud runs a session on the agent service, in a copy of the repository, with the workspace's model key. Local runs it on your own machine, on the coding tools signed in there: no keys go to kira."

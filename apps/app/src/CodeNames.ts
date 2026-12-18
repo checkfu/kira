@@ -54,7 +54,7 @@ const fileOffered = (
 })
 
 /** The files its work changed whose path holds the letters typed. One it removed is not there to name. */
-export const changedNamed = (
+const changedNamed = (
 	files: ReadonlyArray<Pick<WorkFile, "path" | "kind">>,
 	query: string | null,
 	root?: string,
