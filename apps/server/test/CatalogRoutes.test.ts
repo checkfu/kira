@@ -37,6 +37,8 @@ interface Entry {
 	readonly id: string
 	readonly name: string
 	readonly kinds: ReadonlyArray<string>
+	/** what kind of app it is, as the service says; "made-up" where a test says none */
+	readonly categories?: ReadonlyArray<string>
 	readonly mcp?: unknown
 }
 
@@ -71,6 +73,9 @@ const setUp = (
 		readonly catalogue?: boolean
 		readonly broken?: ReadonlyArray<string>
 		readonly leading?: ReadonlyArray<string>
+		/** how many apps the service lists a page: all of them where none is said */
+		readonly pageSize?: number
+		readonly entries?: ReadonlyArray<Entry>
 	} = {},
 ) =>
 	Effect.gen(function* () {
@@ -79,6 +84,7 @@ const setUp = (
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		const sent: Array<string> = []
 		const broken = new Set(options.broken ?? [])
+		const catalogued = options.entries ?? ENTRIES
 		const client = Layer.succeed(
 			HttpClient.HttpClient,
 			HttpClient.make((request) =>
@@ -93,7 +99,7 @@ const setUp = (
 					}
 					if (url.pathname === "/v1/catalog_entries") {
 						const text = (asked.get("query") ?? "").toLowerCase()
-						const data = ENTRIES.flatMap((each) =>
+						const listed = catalogued.flatMap((each) =>
 							each.kinds.includes(asked.get("kind") ?? "mcp") &&
 							each.name.toLowerCase().includes(text)
 								? [
@@ -104,21 +110,32 @@ const setUp = (
 											domain: null,
 											kinds: each.kinds,
 											tier: "curated",
-											categories: ["made-up"],
+											categories: each.categories ?? ["made-up"],
 										},
 									]
 								: [],
 						)
-						return answer(200, { data, next_page: null })
+						// a page of them, as the service gives one: after the token it named, if it names one
+						const from = Number(asked.get("page") ?? "0")
+						const size = options.pageSize ?? listed.length
+						return answer(200, {
+							data: listed.slice(from, from + size),
+							next_page: from + size < listed.length ? String(from + size) : null,
+						})
 					}
 					const id = /^\/v1\/catalog_entries\/(.+)$/u.exec(url.pathname)?.[1]
-					const found = ENTRIES.find((each) => each.id === id)
+					const found = catalogued.find((each) => each.id === id)
 					if (id !== undefined && broken.has(id)) {
 						return answer(503, { error: { message: "later" } })
 					}
 					return found === undefined
 						? answer(404, { error: { message: "no" } })
-						: answer(200, { ...found, domain: null, tier: "curated", categories: ["made-up"] })
+						: answer(200, {
+								...found,
+								domain: null,
+								tier: "curated",
+								categories: found.categories ?? ["made-up"],
+							})
 				}),
 			),
 		)
@@ -204,6 +221,86 @@ describe("the list of apps", () => {
 			assert.isAbove(sent.length, before)
 		}),
 	)
+
+	// KIR-844: a kind lists every app of it, not only those of the page shown
+	describe("of one kind", () => {
+		const open = (id: string, name: string, categories: ReadonlyArray<string>): Entry => ({
+			id,
+			name,
+			kinds: ["mcp"],
+			categories,
+			mcp: { url: `https://${id}.example/mcp` },
+		})
+		const CATALOGUE = [
+			open("alpha", "Alpha Pay", ["payments"]),
+			open("beta", "Beta Files", ["files"]),
+			open("gamma", "Gamma Pay", ["payments", "analytics"]),
+			open("delta", "Delta Chat", ["communications"]),
+			open("epsilon", "Epsilon Pay", ["payments"]),
+		]
+
+		it.effect(
+			"is every app of it, from every page of the service's list, the popular ones first",
+			() =>
+				Effect.gen(function* () {
+					const { call, sent } = yield* setUp({
+						entries: CATALOGUE,
+						pageSize: 2,
+						leading: ["epsilon"],
+					})
+					const body = listOf((yield* call(ADA, "/api/catalog?kind=payments")).said)
+					assert.deepStrictEqual(
+						body.rows.map((row) => row.id),
+						["epsilon", "alpha", "gamma"],
+					)
+					// not paged and not led again: it is all of them
+					assert.deepStrictEqual(body.popular, [])
+					assert.isNull(JSON.parse((yield* call(ADA, "/api/catalog?kind=payments")).said).next)
+					// every page of the list was read to find them
+					assert.strictEqual(sent.filter((each) => each.includes("/v1/catalog_entries?")).length, 3)
+				}),
+		)
+
+		it.effect(
+			"keeps the whole list an hour, so a second kind asks the service for no list again",
+			() =>
+				Effect.gen(function* () {
+					const { call, sent } = yield* setUp({ entries: CATALOGUE, pageSize: 2 })
+					yield* call(ADA, "/api/catalog?kind=payments")
+					const lists = () => sent.filter((each) => each.includes("/v1/catalog_entries?")).length
+					const before = lists()
+					const files = listOf((yield* call(ADA, "/api/catalog?kind=files")).said)
+					assert.deepStrictEqual(
+						files.rows.map((row) => row.id),
+						["beta"],
+					)
+					assert.strictEqual(lists(), before)
+					yield* TestClock.adjust(CATALOG_KEPT_FOR + 1000)
+					yield* call(ADA, "/api/catalog?kind=files")
+					assert.isAbove(lists(), before)
+				}),
+		)
+
+		it.effect("narrows to a search too, and says none where none of that kind matches", () =>
+			Effect.gen(function* () {
+				const { call } = yield* setUp({ entries: CATALOGUE, pageSize: 2 })
+				const found = listOf((yield* call(ADA, "/api/catalog?kind=payments&query=gamma")).said)
+				assert.deepStrictEqual(
+					found.rows.map((row) => row.id),
+					["gamma"],
+				)
+				const none = listOf((yield* call(ADA, "/api/catalog?kind=design")).said)
+				assert.deepStrictEqual(none.rows, [])
+			}),
+		)
+
+		it.effect("is refused for a kind that is no kind's name", () =>
+			Effect.gen(function* () {
+				const { call } = yield* setUp({ entries: CATALOGUE })
+				assert.strictEqual((yield* call(ADA, "/api/catalog?kind=Not%20A%20Kind")).status, 400)
+			}),
+		)
+	})
 
 	it.effect("says so when the service has no catalogue, or the workspace has no service", () =>
 		Effect.gen(function* () {

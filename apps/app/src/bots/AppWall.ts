@@ -98,6 +98,14 @@ const styles = stylex.create({
 		minWidth: 0,
 	},
 	chips: { display: "flex", flexWrap: "wrap", gap: 6, marginBlockStart: space.lg },
+	// a logo's plate: clear on a light theme, pale on a dark one, so a logo drawn in dark ink shows
+	plate: {
+		display: "inline-flex",
+		flexShrink: 0,
+		padding: 2,
+		borderRadius: 8,
+		backgroundColor: "light-dark(transparent, rgb(255 255 255 / 0.92))",
+	},
 	chip: {
 		fontSize: font.sm,
 		paddingBlock: 2,
@@ -150,12 +158,15 @@ export const logo = <M>(
 	name: string,
 	host: string | undefined,
 	size = 28,
-) =>
-	Avatar(
+) => {
+	const face = Avatar(
 		h,
 		{ id, name, app: true, ...(host === undefined ? {} : { image: `/api/logo/${host}` }) },
 		size,
 	)
+	// an app's own logo may be dark ink on nothing, which is lost on a dark theme: it sits on a pale plate there
+	return host === undefined ? face : h.span.attrs(sx(styles.plate)).children(face)
+}
 
 export const AppWall = Html.component({
 	name: "AppWall",
@@ -171,7 +182,11 @@ export const AppWall = Html.component({
 	queries: {
 		wall: {
 			query: CatalogOf,
-			args: ({ model }) => ({ query: model.query, page: model.pages.at(-1) ?? null }),
+			args: ({ model }) => ({
+				query: model.query,
+				page: model.pages.at(-1) ?? null,
+				kind: model.category,
+			}),
 		},
 	},
 }).make({
@@ -196,12 +211,9 @@ export const AppWall = Html.component({
 		const leads = model.query === "" && model.category === "" && model.pages.length === 1
 		const popular = listed === undefined || !leads ? [] : listed.popular
 		const rows = listed === undefined ? [] : kept(listed.rows)
-		const kinds =
-			listed === undefined
-				? []
-				: KINDS.filter((kind) =>
-						[...listed.rows, ...listed.popular].some((row) => row.categories.includes(kind)),
-					)
+		// every kind is offered: the server lists all the apps of one, so a kind is not left out because
+		// the page of apps shown happens to hold none of it
+		const kinds = listed === undefined ? [] : KINDS
 		/** One app's tile of the wall: its logo and its name, all on one line. */
 		const tileOf = (app: CatalogRow) => {
 			const off = app.how !== null && !canConnect(app.how)

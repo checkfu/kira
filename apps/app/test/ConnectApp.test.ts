@@ -95,15 +95,17 @@ const DETAILS: ReadonlyArray<CatalogDetail> = [
 
 const serving = <A, E>(
 	base: Layer.Layer<A, E>,
-	list: CatalogList,
-	asked: Array<{ query: string; page: string | null }> = [],
+	list:
+		| CatalogList
+		| ((args: { query: string; page: string | null; kind?: string | undefined }) => CatalogList),
+	asked: Array<{ query: string; page: string | null; kind?: string | undefined }> = [],
 ) =>
 	Layer.mergeAll(
 		base,
 		CatalogOf.toLayer(
 			Effect.succeed((args) => {
 				asked.push(args)
-				return Effect.succeed(list)
+				return Effect.succeed(typeof list === "function" ? list(args) : list)
 			}),
 		),
 		CatalogEntryOf.toLayer(
@@ -137,7 +139,7 @@ describe("the wall of apps on the connectors page", () => {
 	})
 
 	it("narrows the wall by a kind's chip, and by what is typed, asking the service for each search", async () => {
-		const asked: Array<{ query: string; page: string | null }> = []
+		const asked: Array<{ query: string; page: string | null; kind?: string | undefined }> = []
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
@@ -155,10 +157,48 @@ describe("the wall of apps on the connectors page", () => {
 			yield* page.type(HtmlLocator.label("Search apps"), "keyed")
 			yield* page.submit(HtmlLocator.role("search", { name: "Find an app" }))
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST, asked)), Effect.runPromise)
+		// a kind is asked of the server, which lists every app of it
 		assert.deepStrictEqual(asked, [
-			{ query: "", page: null },
-			{ query: "keyed", page: null },
+			{ query: "", page: null, kind: "" },
+			{ query: "", page: null, kind: "crm" },
+			// "All" is the list already read, which is not asked for again within the minute
+			{ query: "keyed", page: null, kind: "" },
 		])
+	})
+
+	// KIR-844: a kind lists every app of it, not those of the page shown
+	it("lists every app of a kind the server names, though none of it was on the page shown", async () => {
+		const asked: Array<{ query: string; page: string | null; kind?: string | undefined }> = []
+		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
+		const payments: CatalogList = {
+			_tag: "Listed",
+			rows: [
+				{ id: "pay1", name: "First Pay", domain: null, categories: ["payments"], how: "key" },
+				{ id: "pay2", name: "Second Pay", domain: null, categories: ["payments"], how: "open" },
+			],
+			next: null,
+			popular: [],
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			// no app of the page shown is a payment app, and the kind is offered all the same
+			yield* page.expect(HtmlLocator.role("button", { name: "Payments" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "First Pay, Key" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Payments" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "First Pay, Key" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Second Pay, No sign-in" })).toExist()
+			// the other kinds stay to choose from, and the apps of the page shown are gone
+			yield* page.expect(HtmlLocator.role("button", { name: "CRM" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(serving(layer, (args) => (args.kind === "payments" ? payments : LIST), asked)),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(
+			asked.map((each) => each.kind),
+			["", "payments"],
+		)
 	})
 
 	it("leads the plain list with the popular apps, then the rest, each tile one line with the same size", async () => {
