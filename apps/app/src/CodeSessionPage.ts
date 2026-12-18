@@ -1493,6 +1493,8 @@ export const CodeSessionPage = Html.component({
 							Button(h, {
 								size: "sm",
 								emphasis: step._tag === "End" ? "solid" : "ghost",
+								// the heavier of the two acts, set apart from Archive by its colour
+								tone: "danger",
 								style: styles.end,
 							})
 								.on("click", CodeSessionMessage.ClickedEnd())
@@ -1650,20 +1652,44 @@ export const CodeSessionPage = Html.component({
 							h.span
 								.attrs({ title: ASKS_TITLE, ...sx(...factLook()) })
 								.children(FrameIcon(h, "alert", 12), ASKS_CHIP),
-						// on a machine, where the host's model is said: the tool its person runs there in
-						// a terminal; for an agent, that it is Local and which agent, before its machine
-						card !== undefined &&
-							onMachine &&
-							h.span
-								.attrs(sx(...factLook()))
-								.children(
-									FrameIcon(h, "bot", 12),
-									onAgent ? `Local · ${agentNameOf(card)}` : harnessLabel(card.harness),
-								),
-						// and where it runs: the machine's name, and whether its line is up
+						// on a machine, where the host's model is said: that it is Local, what runs it and the
+						// machine, in one chip; and where its work is, when its machine has said
 						card !== undefined &&
 							card.machine !== null &&
-							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+							RunsOnMachine(h, {
+								key: "where",
+								props: {
+									machine: card.machine,
+									what: onAgent ? agentNameOf(card) : harnessLabel(card.harness),
+								},
+							}),
+						card !== undefined &&
+							onMachine &&
+							card.place !== null &&
+							card.place._tag !== "Cleared" &&
+							(() => {
+								const { place } = card
+								const folder = `${place.path} on ${machineName}`
+								const branch = place._tag === "Worktree" ? place.branch : null
+								return h.span
+									.attrs({
+										role: "note",
+										"aria-label":
+											branch === null
+												? `Works in ${folder}`
+												: `Works on branch ${branch} in ${folder}`,
+										title: folder,
+										...sx(...factLook(styles.where)),
+									})
+									.children(
+										FrameIcon(h, "branch", 12),
+										h.span
+											.attrs(sx(styles.whereWords))
+											.children(
+												branch ?? place.path.split("/").filter(Boolean).at(-1) ?? place.path,
+											),
+									)
+							})(),
 						// what it opens beside it; on a phone, their own line, their words in line with the facts'
 						card !== undefined &&
 							h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(

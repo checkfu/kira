@@ -162,15 +162,16 @@ describe("A session an agent runs on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
 	})
 
-	it("says in its header where it runs: Local, the agent it started with, and its machine", async () => {
+	it("says in its header where it runs in one chip: Local, the agent it started with, and its machine", async () => {
 		const { layer } = onStudio(BEA, placed("idle"), true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("Local · Codex")).toExist()
-			// the machine's own chip is the link to it, and its dot says on hover how the machine stands
+			// one chip, the link to the machine, and its dot says on hover how the machine stands
 			const machine = HtmlLocator.role("link", { name: "Runs on Studio, online" })
-			yield* page.expect(machine).toExist()
+			yield* page.expect(machine).toHaveText("Local · Codex · Studio")
 			yield* page.expect(machine).toHaveAttribute("title", "Studio is online")
+			// not said again beside it
+			yield* page.expect(Locator.text("Local · Codex", { exact: true })).toHaveCount(0)
 			yield* page.expect(Locator.text("Agent (ACP)")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -179,7 +180,38 @@ describe("A session an agent runs on a machine, on the session page", () => {
 		const { layer } = onStudio(BEA, placed("idle"), true, null)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("Local · an agent")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Runs on Studio, online" }))
+				.toHaveText("Local · an agent · Studio")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// KIR-839: where its work is, in the header: the branch it works on, and its folder on hover
+	it("says its branch in its header, and its folder on the machine, where its work is kept", async () => {
+		const { layer } = onStudio(
+			BEA,
+			(board) => {
+				placed("idle")(board)
+				board.code.housed(
+					"code_one",
+					{
+						_tag: "Worktree",
+						path: "/Users/bea/kira-work/web",
+						branch: "kira/code_one",
+						base: "0123456789abcdef",
+					},
+					person(BEA, 5),
+				)
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const where = HtmlLocator.role("note", {
+				name: "Works on branch kira/code_one in /Users/bea/kira-work/web on Studio",
+			})
+			yield* page.expect(where).toHaveText("kira/code_one")
+			yield* page.expect(where).toHaveAttribute("title", "/Users/bea/kira-work/web on Studio")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
