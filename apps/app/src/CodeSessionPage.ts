@@ -1,5 +1,5 @@
 import { baseWords, trustOf } from "@kira/board/SessionBase"
-import { SentFilesView, sentFileHref } from "./SentFiles.ts"
+import { PicturesNotKept, SentFilesView, sentFileHref } from "./SentFiles.ts"
 import { ABOUT_LINE, KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
@@ -2501,9 +2501,10 @@ const turnView = <M, R = never>(
 			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
 			opening._tag === "kira"
 				? KiraLine(h, opening)
-				: h.div.attrs(sx(styles.prompt)).children(opening.words),
+				: opening.words.trim() !== "" && h.div.attrs(sx(styles.prompt)).children(opening.words),
 			turn.files !== undefined &&
 				SentFilesView(h, turn.files, (path) => sentFileHref("code", session, path)),
+			turn.pictures !== undefined && PicturesNotKept(h, turn.pictures),
 			turn.about !== undefined && KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
 			items.map((item) => {
 				switch (item._tag) {

@@ -1242,6 +1242,8 @@ export interface Turn {
 	readonly kira?: KiraNote
 	/** the files its person sent with it */
 	readonly files?: ReadonlyArray<SentFile>
+	/** how many pictures it was sent that were not kept, so none can be shown */
+	readonly pictures?: number
 	/** on the first turn: what kira told the agent of its session as it began */
 	readonly about?: string
 	readonly startedAt: string
@@ -1582,6 +1584,7 @@ export const turnsOf = (
 		prompt: string
 		kira?: KiraNote
 		files?: ReadonlyArray<SentFile>
+		pictures?: number
 		about?: string
 		startedAt: string
 		endedAt: string | null
@@ -1629,6 +1632,7 @@ export const turnsOf = (
 				prompt: turns.length === 0 && kira === null ? promptOf(event.text) : event.text,
 				...(kira === null ? {} : { kira }),
 				...(event.files === undefined ? {} : { files: event.files }),
+				...(event.pictures === undefined ? {} : { pictures: event.pictures }),
 				...(turns.length === 0 && about !== null ? { about } : {}),
 				startedAt: event.at,
 				endedAt: null,

@@ -8,7 +8,7 @@ import type { Turn } from "../CodeRun.ts"
 import { costOfTurn, costWords } from "../CostWords.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { ABOUT_LINE, KiraLine, openedBy, openedLabel } from "../KiraSaid.ts"
-import { SentFilesView, sentFileHref } from "../SentFiles.ts"
+import { PicturesNotKept, SentFilesView, sentFileHref } from "../SentFiles.ts"
 import { turnNote } from "../TurnNotes.ts"
 import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
 import { Prose } from "../ui/uicontext/components/Prose.ts"
@@ -237,10 +237,12 @@ export const turnView = <M>(
 				? openingView(h, opening)
 				: opened._tag === "kira"
 					? KiraLine(h, opened)
-					: saidView(h, opened.words),
+					: // words and pictures alone: the pictures are what it says
+						opened.words.trim() !== "" && saidView(h, opened.words),
 			opening === undefined &&
 				turn.files !== undefined &&
 				SentFilesView(h, turn.files, (path) => sentFileHref("bot", chat, path)),
+			opening === undefined && turn.pictures !== undefined && PicturesNotKept(h, turn.pictures),
 			// on a group's page the group says it for itself
 			opening === undefined &&
 				turn.about !== undefined &&
