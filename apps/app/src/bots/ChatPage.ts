@@ -747,6 +747,8 @@ export const BotChatPage = Html.component({
 			chatLifeOf(chat),
 			atWork(turns, chatLifeOf(chat)._tag === "Working", model.sentAfter),
 		)
+		// a message of this page's is on its way and the feed has yet to tell of it: Try again waits for it
+		const sending = model.sentAfter !== null && heardOf(events) <= model.sentAfter
 		const starting = life._tag === "Starting"
 		const working = life._tag === "Working" || starting
 		const latest = turns.at(-1)
@@ -986,6 +988,7 @@ export const BotChatPage = Html.component({
 									index === turns.length - 1,
 									prefixShown(h.queries.me),
 									TURN_MOVES,
+									sending,
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),

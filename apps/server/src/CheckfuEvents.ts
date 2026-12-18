@@ -3,7 +3,7 @@ import { CHANGE_TEXT_MOST, CodeEvent } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { LOST } from "./LostTurns.ts"
+import { isLost } from "./LostTurns.ts"
 import type { LostEvent } from "./LostTurns.ts"
 import { TOLD } from "./ToldWith.ts"
 
@@ -204,10 +204,7 @@ export const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 	)
 	// the last block is always the person's, whatever it begins with
 	const own = words
-		.filter(
-			(each, index) =>
-				index === words.length - 1 || !(each.startsWith(LOST) || each.startsWith(TOLD)),
-		)
+		.filter((each, index) => index === words.length - 1 || !(isLost(each) || each.startsWith(TOLD)))
 		.join("")
 	// files sent before a message carried them are named under its words
 	const said = sent === null ? readPaths(own) : { text: own, files: sent.files ?? [] }
@@ -243,7 +240,11 @@ export interface SessionWords {
 export const lostEventOf = (event: typeof StoredEvent.Type, failed?: string): LostEvent => ({
 	seq: event.seq,
 	type: event.type,
-	...(event.name === undefined ? toldAgain(event.content) : { text: inputLine(event.input) }),
+	...(event.type === "session.error"
+		? { text: event.error?.message ?? "", kind: event.error?.type ?? null }
+		: event.name === undefined
+			? toldAgain(event.content)
+			: { text: inputLine(event.input) }),
 	tool: event.name ?? null,
 	failed,
 	stopped: event.stop_reason?.type ?? null,

@@ -1,4 +1,4 @@
-import { isCarryOn } from "@kira/board/CarryOn"
+import { isCarryOn, isModelError } from "@kira/board/CarryOn"
 import { aboutWords, isAbout } from "@kira/board/CodeFeed"
 import type { KiraNote } from "@kira/board/SentWith"
 import { MESSAGE_MOST } from "./HostMessages.ts"
@@ -9,9 +9,24 @@ import { MESSAGE_MOST } from "./HostMessages.ts"
 // So the next message to such a session brings an account of it, as a block of its own in that same
 // message: one is never without the other, and no feed shows it, since it is not what its person said.
 
-/** How an account begins, by which it is known for kira's. */
-export const LOST =
-	"[From Kira: your last turn was stopped or reached a limit, and you remember nothing of it. This is what it was.]"
+/** How every account begins, by which it is known for kira's. */
+const LOST_START = "[From Kira: your last "
+
+/** How an account of a turn that was stopped or reached a limit begins. */
+export const LOST = `${LOST_START}turn was stopped or reached a limit, and you remember nothing of it. This is what it was.]`
+
+/** The most characters of why a reply failed, as the agent is told it. */
+const FAILED_MOST = 160
+
+/** How an account of a reply the model did not give begins: it says that it failed, and what the service answered. */
+const lostFailed = (why: string): string => {
+	const short = why.replaceAll(/[\s\]]+/gu, " ").trim()
+	const cut = short.length <= FAILED_MOST ? short : `${short.slice(0, FAILED_MOST - 1).trimEnd()}…`
+	return `${LOST_START}reply failed${cut === "" ? "" : ` (${cut})`}, and you remember nothing of it. This is what it was.]`
+}
+
+/** Whether a block of a message is an account of lost turns, of either kind. */
+export const isLost = (text: string): boolean => text.startsWith(LOST_START)
 
 /** An event of a session, as an account reads it. */
 export interface LostEvent {
@@ -26,6 +41,8 @@ export interface LostEvent {
 	readonly kira?: KiraNote | null
 	/** on the end of a turn: why it ended */
 	readonly stopped: string | null
+	/** on an error of the service: what kind it was, its words being `text` */
+	readonly kind?: string | null | undefined
 }
 
 /** The turns the service dropped: the events between its last turn that ended by itself and its last end. */
@@ -33,6 +50,8 @@ interface LostSpan {
 	readonly after: number
 	readonly until: number
 	readonly asked: ReadonlyArray<LostEvent>
+	/** what the service said when the model did not answer in the last turn; none when it did not fail so */
+	readonly failed?: string | null | undefined
 }
 
 /**
@@ -69,9 +88,16 @@ export const lostSpan = (events: ReadonlyArray<LostEvent>): LostSpan | null => {
 		return null
 	}
 	const lost = events.slice(last, keptAt === -1 ? events.length : keptAt)
+	// the last turn's own errors lie between its end and the end before it
+	const before = lost.slice(1)
+	const turn = before.findIndex((event) => event.type === "session.status_idle")
+	const failure = before
+		.slice(0, turn === -1 ? before.length : turn)
+		.find((event) => event.type === "session.error" && isModelError(event.kind))
 	return {
 		after: events[keptAt]?.seq ?? 0,
 		until: end.seq,
+		failed: failure === undefined ? null : failure.text,
 		asked: lost.filter((event) => event.type === "user.message" && event.text !== "").toReversed(),
 	}
 }
@@ -105,11 +131,12 @@ const ROOM_LEAST = 400
  * asked comes first for room, and the newest calls before the older.
  */
 export const accountOf = (
-	{ after, until, asked }: LostSpan,
+	{ after, until, asked, failed }: LostSpan,
 	did: ReadonlyArray<LostEvent>,
 	room: number,
 ): string | null => {
-	const most = Math.min(room, MESSAGE_MOST) - LOST.length - 200
+	const note = failed === null || failed === undefined ? LOST : lostFailed(failed)
+	const most = Math.min(room, MESSAGE_MOST) - note.length - 200
 	if (most < ROOM_LEAST) {
 		return null
 	}
@@ -155,7 +182,7 @@ export const accountOf = (
 					`What you did, oldest first${older === 0 ? "" : `, after ${older} or more before these`}:\n${lines.toReversed().join("\n")}`,
 				]
 	return [
-		LOST,
+		note,
 		...parts,
 		...done,
 		"What you changed is as you left it. Look before you do a step again, and go on from the first one not done. A turn has room for 64 tool calls, and each call a script makes counts as one: don't start over a script that can't end within it.",
