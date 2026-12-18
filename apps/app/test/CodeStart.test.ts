@@ -48,6 +48,11 @@ const other = (command: string | null) => ({
 	command,
 })
 
+const AGENTS = [
+	{ id: "omp", name: "omp", command: "omp acp" },
+	{ id: "helper", name: "Helper", command: "helper --acp" },
+]
+
 /** What a machine says of how it is set up: which tools are installed on it. */
 const setUp = (
 	claude: boolean,
@@ -64,7 +69,9 @@ const setUp = (
 		agents,
 	},
 })
-const SET_UP = setUp(true, true)
+const SET_UP = setUp(true, true, null, AGENTS)
+/** What a person sends to start: the words alone. */
+const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
 
 const machine = (id: string, name: string, owner: string, online = true) => ({
 	id,
@@ -94,16 +101,6 @@ const memory = (): Sql => {
 	}
 }
 
-/** Starting "Tidy up" on the studio machine, on one of its tools. */
-const starts = (harness: "claude-code" | "codex" | "other") =>
-	StartCode.make({
-		prompt: "Tidy up",
-		project: null,
-		machine: STUDIO,
-		harness,
-		askedIn: null,
-	}).pipe(answered)
-
 /**
  * A session on one of the machine's agents: an agent session of the machine, told which, with the
  * name its person knows it by.
@@ -118,11 +115,6 @@ const startsOnAgent = (agent: string) =>
 		agentName: AGENTS.find((each) => each.id === agent)?.name ?? agent,
 		askedIn: null,
 	}).pipe(answered)
-
-const AGENTS = [
-	{ id: "omp", name: "omp", command: "omp acp" },
-	{ id: "helper", name: "Helper", command: "helper --acp" },
-]
 
 describe("starting a session", () => {
 	it("starts on the agents' host when there is one, on its first model, with no machine needed", () => {
@@ -176,33 +168,6 @@ describe("starting a session", () => {
 		})
 	})
 
-	// SEEN: a first session ran commands and changed files with nobody asked, the switch being off
-	it("on a machine, offers the tools installed there and starts on one of them", () => {
-		const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
-		for (const { has, command, on } of [
-			{ has: [false, true], command: null, on: "codex" },
-			{ has: [true, true], command: null, on: "claude-code" },
-			// with neither, both stay: the tool of its owner's own is not offered where no command line is set
-			{ has: [false, false], command: null, on: "claude-code" },
-			// where it is set it is offered, and is the one there is when neither of the others is
-			{ has: [false, false], command: "aider", on: "other" },
-			{ has: [true, true], command: "aider", on: "claude-code" },
-		] as const) {
-			scene((s) => {
-				s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-					.loaded("machines", [machine(STUDIO, "Studio", BEA)])
-					.loaded("projects", [])
-					.loaded("models", [])
-					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-					.loaded("setup", setUp(has[0], has[1], command))
-					.childEmit(Composer, "start", sent)
-					.expectExact(starts(on))
-					.resolve(StartCode, { id: "code_1" })
-					.emitted(StartSessionEvents.Started({ id: "code_1" }))
-			})
-		}
-	})
-
 	it("on a machine that keeps agents, starts on its first agent, whatever tools are installed", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
@@ -223,7 +188,8 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("on a machine that keeps no agents yet, still starts on a tool", () => {
+	// a session on a machine is an agent's, in the chat: never a tool in a terminal (KIR-744)
+	it("on a machine that keeps no agent, starts nothing and says its connector needs an update", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
@@ -231,19 +197,14 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", setUp(true, true, null, []))
-				.childEmit(Composer, "start", {
-					_tag: "Sent",
-					text: "Tidy up",
-					mode: null,
-					queued: false,
-				})
-				.expectExact(starts("claude-code"))
-				.resolve(StartCode, { id: "code_1" })
-				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+				.expect(Locator.text("Studio offers no agent: its connector needs an update."))
+				.toExist()
+				.childEmit(Composer, "start", sent)
+				.expectNone()
 		})
 	})
 
-	it("on a machine that does not say how it is set up, starts as it always did", () => {
+	it("on a machine that does not say how it is set up, starts nothing and says so", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
@@ -251,15 +212,23 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loadFailed("setup", "The machine's connector is an earlier one.")
-				.childEmit(Composer, "start", {
-					_tag: "Sent",
-					text: "Tidy up",
-					mode: null,
-					queued: false,
-				})
-				.expectExact(starts("claude-code"))
-				.resolve(StartCode, { id: "code_1" })
-				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+				.childEmit(Composer, "start", sent)
+				.expectNone()
+		})
+	})
+
+	it("while a machine's setup is still being read, starts nothing and says it is being read", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.keepPending("setup")
+				.expect(Locator.text("Reading how Studio is set up…"))
+				.toExist()
+				.childEmit(Composer, "start", sent)
+				.expectNone()
 		})
 	})
 
@@ -339,7 +308,9 @@ describe("starting a session", () => {
 						prompt: "Fix the login bug",
 						project: null,
 						machine: STUDIO,
-						harness: "claude-code",
+						harness: "acp",
+						agent: "omp",
+						agentName: "omp",
 						askedIn: null,
 					}).pipe(answered),
 				)
@@ -460,7 +431,9 @@ describe("starting a session", () => {
 						prompt: "Read the spec",
 						project: null,
 						machine: STUDIO,
-						harness: "claude-code",
+						harness: "acp",
+						agent: "omp",
+						agentName: "omp",
 						askedIn: null,
 					}).pipe(answered),
 				)
@@ -618,7 +591,9 @@ describe("words written while a session starts", () => {
 						prompt: "Fix the login bug",
 						project: null,
 						machine: STUDIO,
-						harness: "claude-code",
+						harness: "acp",
+						agent: "omp",
+						agentName: "omp",
 						askedIn: null,
 					}).pipe(answered),
 				)
@@ -775,7 +750,9 @@ describe("a Local session of a workspace asks where its repository is on that ma
 		prompt: "Fix the login bug",
 		project: "p1",
 		machine: STUDIO,
-		harness: "claude-code",
+		harness: "acp",
+		agent: "omp",
+		agentName: "omp",
 		askedIn: null,
 	}).pipe(answered)
 
@@ -873,16 +850,17 @@ describe("a Local session of a workspace asks where its repository is on that ma
 describe("what a machine offers to start a session on", () => {
 	const read = (value: ReturnType<typeof setUp>) => offeredOn(AsyncResult.success(value))
 
-	it("offers its agents where it keeps any, and its installed tools where it keeps none", () => {
+	it("offers its agents where it keeps any, and none where it keeps none or has not said", () => {
 		assert.deepStrictEqual(read(setUp(true, true, null, AGENTS)), {
 			_tag: "Agents",
 			agents: AGENTS,
 		})
-		assert.deepStrictEqual(read(setUp(false, true)), { _tag: "Tools", tools: ["codex"] })
-		// not answered yet: the tools, as before agents
-		assert.deepStrictEqual(offeredOn(AsyncResult.initial()), {
-			_tag: "Tools",
-			tools: ["claude-code", "codex"],
+		// the tools installed there are not somewhere a session starts: only an agent is
+		assert.deepStrictEqual(read(setUp(false, true)), { _tag: "None", why: "no_agents" })
+		assert.deepStrictEqual(offeredOn(AsyncResult.initial()), { _tag: "None", why: "reading" })
+		assert.deepStrictEqual(offeredOn(AsyncResult.fail("an earlier connector")), {
+			_tag: "None",
+			why: "no_agents",
 		})
 	})
 
@@ -896,20 +874,14 @@ describe("what a machine offers to start a session on", () => {
 			_tag: "Agent",
 			id: "omp",
 		})
-		// a tool picked before the machine told of its agents is not one now
-		assert.deepStrictEqual(runsOf({ _tag: "Tool", harness: "codex" }, offered), {
-			_tag: "Agent",
-			id: "omp",
-		})
-		const tools = read(setUp(true, true))
-		assert.deepStrictEqual(runsOf({ _tag: "Agent", id: "omp" }, tools), {
-			_tag: "Tool",
-			harness: "claude-code",
-		})
 	})
 
-	it("names its agents in the picker apart from the host and from the tools", () => {
-		const choices = agentChoices(read(setUp(true, true, null, AGENTS)), {
+	it("names its agents in the picker apart from the host", () => {
+		const offered = read(setUp(true, true, null, AGENTS))
+		if (offered._tag !== "Agents") {
+			throw new Error("a machine that keeps agents offers them")
+		}
+		const choices = agentChoices(offered, {
 			_tag: "Agent",
 			id: "helper",
 		})

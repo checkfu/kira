@@ -19,6 +19,7 @@ import {
 	codeWorkspaceHref,
 } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
+import { MachineSetupOf } from "../src/MachineSetup.ts"
 import { ModelKeysOf } from "../src/ModelKeys.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -162,6 +163,8 @@ describe("Code's home", () => {
 		const { board, layer } = world(
 			(board) => {
 				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				// it said it runs agents that are not in a terminal
+				board.machines.saidAcp(STUDIO, true)
 			},
 			[],
 			undefined,
@@ -176,11 +179,33 @@ describe("Code's home", () => {
 			// its answer takes the person to the session
 			const router = yield* Router.Router
 			return router.location().url
-		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			// the machine keeps an agent: a session on a machine is an agent's, in the chat
+			Effect.provide([
+				layer,
+				door,
+				MachineSetupOf.toLayer(
+					Effect.succeed(() =>
+						Effect.succeed({
+							_tag: "Stands",
+							arrangement: {
+								start: "/Users/bea",
+								folders: [],
+								offered: [],
+								tools: [],
+								agents: [{ id: "omp", name: "omp", command: "omp acp" }],
+							},
+						} as const),
+					),
+				),
+			]),
+			Effect.runPromise,
+		)
 		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
 		assert.deepStrictEqual(
 			[session?.owner, session?.machine, session?.harness, session?.life],
-			[BEA, STUDIO, "claude-code", { _tag: "Starting" }],
+			[BEA, STUDIO, "acp", { _tag: "Starting" }],
 		)
 		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
