@@ -232,6 +232,9 @@ export const SHOWN: Shown = {
 
 /** What a list needs of a session to say how it stands: why it ended, as `endedAs` says it. */
 export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
+	/** what runs it and where: a session in a terminal on a machine is over for kira, see `standingOf` */
+	readonly harness?: CodeSessionListed["harness"]
+	readonly machine?: CodeSessionListed["machine"]
 	readonly waitsForSlot?: boolean
 	readonly doing?: CodeSessionListed["doing"]
 	readonly setupWaits?: CodeSessionListed["setupWaits"]
@@ -335,6 +338,17 @@ export const standingOf = (
 	const quiet = (standing: Standing): Standing =>
 		pull === undefined ? standing : pullStanding(pull)
 	const { life } = session
+	// a session that ran in a terminal on a machine: kira no longer shows terminals and nothing can
+	// be said to it, so it is over, whatever its machine last said about its terminal
+	if (
+		life._tag === "Terminal" &&
+		session.machine !== undefined &&
+		session.machine !== null &&
+		session.harness !== undefined &&
+		session.harness !== "acp"
+	) {
+		return quiet(session.endedWhy === "stopped" ? "stopped" : "ended")
+	}
 	switch (life._tag) {
 		case "Starting": {
 			// its project's setup waits for its person's yes, or failed: it starts once they say

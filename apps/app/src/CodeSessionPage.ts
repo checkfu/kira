@@ -474,6 +474,18 @@ const styles = stylex.create({
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	// the banner over an agent session's conversation while its machine is away
 	offline: { margin: 0, paddingInline: space.xl, paddingBlockStart: space.md },
+	// what a session that ran in a terminal says: in the transcript's own column and text size
+	legacy: {
+		margin: 0,
+		maxInlineSize: 760,
+		marginInline: "auto",
+		inlineSize: "100%",
+		paddingInline: space.xl,
+		paddingBlock: space.xxl,
+		boxSizing: "border-box",
+		fontSize: font.base,
+		color: color.muted,
+	},
 })
 
 const CodeSessionMessage = UiSchema.TaggedEnum({
@@ -1789,7 +1801,7 @@ export const CodeSessionPage = Html.component({
 					runs === "legacy"
 						? h.p
 								.key("legacy")
-								.attrs({ role: "status", ...sx(styles.note) })
+								.attrs({ role: "status", ...sx(styles.legacy) })
 								.children(LEGACY_WORDS(machineName))
 						: ConversationViewport(h, {
 								key: h.props.id,
