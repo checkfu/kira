@@ -153,6 +153,41 @@ describe("A session an agent runs on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
 	})
 
+	// KIR-840: its agent has none of kira's tools, said once over the conversation
+	it("says once, over its conversation, that it can read what is pasted and change nothing of kira", async () => {
+		const { layer } = onStudio(BEA, placed("idle"), true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text("This session can read what you paste, but can't change kira."))
+				.toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
+	})
+
+	it("says what kira read for its first words was not given to an agent whose connector is too old", async () => {
+		const { layer } = onStudio(
+			BEA,
+			(board) => {
+				placed("idle")(board)
+				board.code.keepAttached("code_one", [
+					{ name: "KIR-1", title: "Login breaks", text: "KIR-1: Login breaks" },
+				])
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			// the first message came back from the machine with nothing attached to it
+			yield* page
+				.expect(
+					Locator.text(
+						"kira read KIR-1 for this message, but the connector on this machine is too old to give it to the agent. Update the connector.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, serving(ONE_TURN)]), Effect.runPromise)
+	})
+
 	it("offers one box to write in, and sends its person to no terminal", async () => {
 		const { layer } = onStudio(BEA, placed("idle"), true)
 		await Effect.gen(function* () {

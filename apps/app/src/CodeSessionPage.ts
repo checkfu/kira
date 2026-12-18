@@ -1,5 +1,6 @@
 import { baseWords, trustOf } from "@kira/board/SessionBase"
 import { PicturesNotKept, SentFilesView, sentFileHref } from "./SentFiles.ts"
+import type { AttachedItem, AttachedName } from "@kira/board/Attached"
 import { ABOUT_LINE, AttachedLine, KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
@@ -183,6 +184,27 @@ import {
 // it. On a person's machine the middle is its agent's chat, read from its feed as a hosted one's is.
 
 /** What a session that ran in a terminal says: kira no longer shows terminals, what it did is in Changes. */
+/** Said once, at the top of a session on a machine, whose agent is started with none of kira's tools. */
+const NO_KIRA_TOOLS = "This session can read what you paste, but can't change kira."
+
+/**
+ * What kira read for a session's first words that its agent was never sent: on a machine whose
+ * connector is from before it could carry it, the first message comes back from the machine
+ * without it. Said, so a missing attachment is not taken for one the agent had.
+ */
+const notSent = (
+	card:
+		| { readonly sentWith?: { readonly attached?: ReadonlyArray<AttachedItem> } | null }
+		| undefined,
+	onAgent: boolean,
+	first: Turn,
+): { readonly notAttached?: ReadonlyArray<AttachedName> } => {
+	const read = card?.sentWith?.attached ?? []
+	return onAgent && read.length > 0 && first.attached === undefined
+		? { notAttached: read.map(({ name, title }) => ({ name, title })) }
+		: {}
+}
+
 const LEGACY_WORDS = (machine: string): string =>
 	`This session ran in a terminal, which kira no longer shows. What it changed is in its folder on ${machine}, and in Changes.`
 
@@ -1210,7 +1232,11 @@ export const CodeSessionPage = Html.component({
 				// rule of the person's own. Without what kira told it of an
 				// earlier session. A fork's first turn is the session's it was made from: as it was said
 				index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
-					? { ...turn, ...firstAsked(card?.prompt ?? turn.prompt, turn.files) }
+					? {
+							...turn,
+							...firstAsked(card?.prompt ?? turn.prompt, turn.files),
+							...notSent(card, onAgent, turn),
+						}
 					: turn,
 			),
 		)
@@ -1811,6 +1837,9 @@ export const CodeSessionPage = Html.component({
 								},
 								slots: {
 									content: h.div.attrs(sx(styles.transcript)).children(
+										// its agent has none of kira's tools: said once, over the conversation
+										onAgent &&
+											h.p.attrs({ role: "note", ...sx(styles.note) }).children(NO_KIRA_TOOLS),
 										turns.length === 0 &&
 											prompt !== "" &&
 											h.article
@@ -2502,6 +2531,11 @@ const turnView = <M, R = never>(
 				SentFilesView(h, turn.files, (path) => sentFileHref("code", session, path)),
 			turn.pictures !== undefined && PicturesNotKept(h, turn.pictures),
 			turn.attached !== undefined && AttachedLine(h, turn.attached),
+			turn.notAttached !== undefined &&
+				KiraLine(h, {
+					line: `kira read ${turn.notAttached.map(({ name }) => name).join(", ")} for this message, but the connector on this machine is too old to give it to the agent. Update the connector.`,
+					words: "",
+				}),
 			turn.about !== undefined && KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
 			items.map((item) => {
 				switch (item._tag) {
