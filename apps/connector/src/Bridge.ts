@@ -1,5 +1,6 @@
 import type {
 	CodeEvent,
+	FolderFault,
 	MachineArchiving,
 	MachineSession,
 	RunState,
@@ -169,6 +170,23 @@ const toldRun = (kira: Kira, session: string, id: string, state: RunState): Effe
 const noFolderWords = (title: string, repo: string): string => {
 	const name = repo.replace(/^https:\/\/github\.com\//u, "")
 	return `No folder for ${name} on this machine yet. Keep one for it here with: bun connector folder "${title}" <its folder>. Then start a new session.`
+}
+
+/** What a person is told when the folder kept for their workspace on this machine will not do. */
+const keptFolderWords = (repo: string, fault: FolderFault): string => {
+	const name = repo.replace(/^https:\/\/github\.com\//u, "")
+	const of = `The folder kept for ${name} on this machine`
+	const then = "Change it on this machine's page, then start a new session."
+	switch (fault) {
+		case "missing":
+			return `${of} is not there any more. ${then}`
+		case "no_repository":
+			return `${of} is not a git repository. ${then}`
+		case "other_repo":
+			return `${of} is for another repo. ${then}`
+		default:
+			return `${of} will not do. ${then}`
+	}
 }
 
 const unanswered = (error: KiraError): boolean => error.status === undefined || error.status >= 500
@@ -715,6 +733,24 @@ export const makeBridge = (
 						yield* log(`"${session.title}": ${words}`)
 						yield* acpSessions.start(session, options.cwd, agents, words)
 						continue
+					}
+					// a folder kept for a workspace is looked at before a session runs in it: it may have been
+					// moved, emptied or replaced since it was kept
+					if (
+						kept !== undefined &&
+						options.arranging !== undefined &&
+						session.project !== null &&
+						session.project !== undefined &&
+						session.project.repo !== null &&
+						session.project.repo !== undefined
+					) {
+						const fault = yield* options.arranging.checkFolder(kept, session.project.repo)
+						if (fault !== null) {
+							const words = keptFolderWords(session.project.repo, fault)
+							yield* log(`"${session.title}": ${words}`)
+							yield* acpSessions.start(session, options.cwd, agents, words)
+							continue
+						}
 					}
 					const folder = kept ?? options.cwd
 					// in a worktree and on a branch of its own, where the folder is a repository

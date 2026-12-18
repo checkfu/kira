@@ -5,9 +5,12 @@ import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { vi } from "vitest"
 import { makeArranging } from "../src/Arranging.ts"
+import { makeGit } from "../src/Machine.ts"
+import type { Git } from "../src/Places.ts"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { commandPath } from "../src/Command.ts"
 import { foldersPath } from "../src/Folders.ts"
 import { modelsPath } from "../src/Models.ts"
@@ -192,6 +195,139 @@ describe("A machine's setup", () => {
 				assert.strictEqual(readFileSync(commandPath(), "utf8"), "{ half")
 				writeFileSync(commandPath(), JSON.stringify({ command: "run\u0007it" }))
 				assert.isNull(yield* arranging.commandOf)
+			}).pipe(Effect.provide(NodeServices.layer)),
+	)
+})
+
+/** A git that clones as asked of it, and is the real one for everything else. */
+const cloning = (how: "ok" | "denied" | "fails") =>
+	Effect.gen(function* () {
+		const real = makeGit(yield* ChildProcessSpawner)
+		const asked: Array<ReadonlyArray<string>> = []
+		const run: Git = (cwd, args, env) => {
+			if (args[0] !== "clone") {
+				return real(cwd, args, env)
+			}
+			return Effect.sync(() => {
+				asked.push(args)
+				if (how === "ok") {
+					const to = args.at(-1) ?? ""
+					mkdirSync(dirname(to), { recursive: true })
+					execFileSync("git", ["init", "-q", "-b", "main", to])
+					execFileSync("git", ["-C", to, "remote", "add", "origin", args.at(-2) ?? ""])
+					return { code: 0, out: "", err: "" }
+				}
+				return {
+					code: 128,
+					out: "",
+					err:
+						how === "denied"
+							? "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+							: "fatal: unable to access: the network is down",
+				}
+			})
+		}
+		return { run, asked }
+	})
+
+/** A repository on this machine whose origin is the address given. */
+const repoWithOrigin = (path: string, origin: string | null) => {
+	execFileSync("git", ["init", "-q", "-b", "main", path])
+	if (origin !== null) {
+		execFileSync("git", ["-C", path, "remote", "add", "origin", origin])
+	}
+}
+
+const WEB = "https://github.com/acme/web"
+
+describe("a workspace's folder on this machine", () => {
+	it.effect("is cloned into ~/kira-code/<owner>/<repo> and kept as the workspace's folder", () =>
+		Effect.gen(function* () {
+			const { root, work } = yield* setUp()
+			const { run, asked } = yield* cloning("ok")
+			const arranging = yield* makeArranging({ start: work, usual: {}, run })
+			const done = yield* arranging.arrange({ _tag: "Clone", project: "p1", repo: WEB }, "acme/web")
+			const path = join(root, "kira-code", "acme", "web")
+			assert.deepStrictEqual(stands(done).folders, [
+				{ project: { id: "p1", title: "acme/web" }, path, fault: null },
+			])
+			assert.strictEqual(yield* arranging.folderOf("p1"), path)
+			assert.deepStrictEqual(asked, [["clone", WEB, path]])
+		}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.effect("keeps no folder for a clone that failed, and says why in a word", () =>
+		Effect.gen(function* () {
+			const { work } = yield* setUp()
+			for (const [how, why] of [
+				["denied", "no_access"],
+				["fails", "clone_failed"],
+			] as const) {
+				const { run } = yield* cloning(how)
+				const arranging = yield* makeArranging({ start: work, usual: {}, run })
+				assert.deepStrictEqual(
+					yield* arranging.arrange({ _tag: "Clone", project: "p1", repo: WEB }, "acme/web"),
+					{ _tag: "Refused", why },
+				)
+				assert.isUndefined(yield* arranging.folderOf("p1"))
+			}
+		}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.effect(
+		"is not cloned over a folder that is there: the right repository is kept, another is refused",
+		() =>
+			Effect.gen(function* () {
+				const { root, work } = yield* setUp()
+				const { run, asked } = yield* cloning("ok")
+				const arranging = yield* makeArranging({ start: work, usual: {}, run })
+				const path = join(root, "kira-code", "acme", "web")
+				mkdirSync(dirname(path), { recursive: true })
+				repoWithOrigin(path, "git@github.com:acme/web.git")
+				assert.strictEqual(
+					stands(yield* arranging.arrange({ _tag: "Clone", project: "p1", repo: WEB }, "acme/web"))
+						.folders[0]?.path,
+					path,
+				)
+				assert.deepStrictEqual(asked, [])
+				rmSync(path, { recursive: true })
+				repoWithOrigin(path, "https://github.com/acme/other")
+				assert.deepStrictEqual(
+					yield* arranging.arrange({ _tag: "Clone", project: "p2", repo: WEB }, "acme/web"),
+					{ _tag: "Refused", why: "other_repo" },
+				)
+				assert.isUndefined(yield* arranging.folderOf("p2"))
+			}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.effect(
+		"that its person already has is kept only if its origin is the workspace's repository",
+		() =>
+			Effect.gen(function* () {
+				const { work } = yield* setUp()
+				const arranging = yield* makeArranging({ start: work, usual: {} })
+				const have = (name: string, origin: string | null) => {
+					repoWithOrigin(join(work, name), origin)
+					return arranging.arrange(
+						{ _tag: "Folder", project: "p1", path: join(work, name), repo: WEB },
+						"acme/web",
+					)
+				}
+				// the address however it is written: https, with .git, or over ssh
+				for (const [name, origin] of [
+					["a", "https://github.com/acme/web"],
+					["b", "https://github.com/Acme/Web.git"],
+					["c", "git@github.com:acme/web.git"],
+				] as const) {
+					assert.strictEqual((yield* have(name, origin))._tag, "Stands", origin)
+				}
+				// another repository's, or one with no origin at all, is not this workspace's
+				for (const [name, origin] of [
+					["d", "https://github.com/acme/api"],
+					["e", null],
+				] as const) {
+					assert.deepStrictEqual(yield* have(name, origin), { _tag: "Refused", why: "other_repo" })
+				}
 			}).pipe(Effect.provide(NodeServices.layer)),
 	)
 })
