@@ -8,10 +8,10 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Arranged } from "@kira/board/MachineArranging"
-import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
+import { pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { CodeEffort } from "@kira/board/SpendLimits"
-import { harnessLabel, modelLabel, StartCode } from "./Code.ts"
+import { modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
@@ -88,47 +88,18 @@ const machineOf = (mine: ReadonlyArray<Mine>, where: Where) =>
 		: undefined) ?? mine.find((machine) => machine.online)
 
 /**
- * The coding tools to offer on a machine: those installed there. Every one while the machine has not
- * answered, or when it has none of them.
- */
-const toolsOn = (
-	setup: AsyncResult.AsyncResult<Arranged, unknown>,
-): ReadonlyArray<MachineHarness> => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
-	const tools = arranged?._tag === "Stands" ? arranged.arrangement.tools : []
-	// "acp" is an agent of the machine's, offered by name and never as a tool
-	const named: ReadonlyArray<MachineHarness> = MachineHarness.literals.filter(
-		(id) => id !== "other" && id !== "acp",
-	)
-	const everyTool: ReadonlyArray<MachineHarness> = [...named, "other"]
-	// a tool is offered where its machine says it is there; "other" only where its owner set its command
-	const installed = everyTool.filter((id) =>
-		id === "other"
-			? tools.some((each) => each.tool === id && each.installed)
-			: !tools.some((each) => each.tool === id && !each.installed),
-	)
-	return installed.length === 0 ? named : installed
-}
-
-/**
- * What a start carries of what it runs on: a tool by its name; an agent as an agent session of the
- * machine's, with the name its person knows it by, kept on the session from then on.
+ * What a start carries of what it runs on: an agent session of the machine's, with the name its
+ * person knows it by, kept on the session from then on.
  */
 const harnessOf = (runs: Runs, offered: Offered) =>
-	runs._tag === "Agent"
-		? ({
-				harness: "acp",
-				agent: runs.id,
-				agentName:
-					offered._tag === "Agents"
-						? (offered.agents.find((each) => each.id === runs.id)?.name ?? runs.id)
-						: runs.id,
-			} as const)
-		: ({ harness: runs.harness } as const)
-
-/** The tool a session starts on: the one picked where it is offered, or the first that is. */
-const toolOf = (picked: MachineHarness, offered: ReadonlyArray<MachineHarness>) =>
-	offered.includes(picked) ? picked : (offered[0] ?? picked)
+	({
+		harness: "acp",
+		agent: runs.id,
+		agentName:
+			offered._tag === "Agents"
+				? (offered.agents.find((each) => each.id === runs.id)?.name ?? runs.id)
+				: runs.id,
+	}) as const
 
 /** An agent a machine runs, as it keeps it. */
 interface OfferedAgent {
@@ -137,76 +108,58 @@ interface OfferedAgent {
 }
 
 /**
- * What a machine offers to start a session on: the agents it keeps, or, while it has told of none
- * (not read yet, refused, or an older connector), the coding tools installed there.
+ * What a machine offers to start a session on: the agents it keeps. Nothing else: a session on a
+ * machine is an agent's, in the chat, and never a tool in a terminal. Until it has told of any it
+ * offers none, and says why: its setup is still being read, or it keeps no agent (an older connector).
  */
 type Offered =
 	| { readonly _tag: "Agents"; readonly agents: ReadonlyArray<OfferedAgent> }
-	| { readonly _tag: "Tools"; readonly tools: ReadonlyArray<MachineHarness> }
+	| { readonly _tag: "None"; readonly why: "reading" | "no_agents" }
 
 export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, unknown>): Offered => {
 	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
 	return arranged?._tag === "Stands" && arranged.arrangement.agents.length > 0
 		? { _tag: "Agents", agents: arranged.arrangement.agents }
-		: { _tag: "Tools", tools: toolsOn(setup) }
+		: {
+				_tag: "None",
+				// until it has answered; a refusal or an answer with no agent is a machine that offers none
+				why: arranged === undefined && !AsyncResult.isFailure(setup) ? "reading" : "no_agents",
+			}
 }
 
-/** What a session on a machine starts on: an agent of the machine's, or one of its tools. */
-const Runs = Schema.Union([
-	Schema.TaggedStruct("Tool", { harness: MachineHarness }),
-	Schema.TaggedStruct("Agent", { id: Schema.String }),
-])
+/** What is said when a machine has no agent to start a session on, and what to do about it. */
+const noAgentWords = (machine: string, why: "reading" | "no_agents"): string =>
+	why === "reading"
+		? `Still reading how ${machine} is set up. Try again in a moment.`
+		: `${machine} offers no agent to run this: its connector needs an update. Run the connect command there again.`
+
+/** What a session on a machine starts on: an agent of the machine's, by its id. */
+const Runs = Schema.TaggedStruct("Agent", { id: Schema.String })
 type Runs = typeof Runs.Type
 
-/** What the picker starts out on: the first tool, as it was before agents. */
-const STARTS_ON: Runs = { _tag: "Tool", harness: "claude-code" }
+/** What the picker starts out on: none named, so the machine's first. */
+const STARTS_ON: Runs = { _tag: "Agent", id: "" }
 
-/** What a session starts on: the pick where it is offered, or the first thing that is. */
+/** What a session starts on: the pick where it is offered, or the machine's first agent. */
 export const runsOf = (picked: Runs, offered: Offered): Runs => {
-	switch (offered._tag) {
-		case "Agents": {
-			const chosen =
-				(picked._tag === "Agent"
-					? offered.agents.find((each) => each.id === picked.id)
-					: undefined) ?? offered.agents[0]
-			return chosen === undefined ? picked : { _tag: "Agent", id: chosen.id }
-		}
-		case "Tools": {
-			return {
-				_tag: "Tool",
-				harness: toolOf(picked._tag === "Tool" ? picked.harness : STARTS_ON.harness, offered.tools),
-			}
-		}
+	if (offered._tag !== "Agents") {
+		return picked
 	}
+	const chosen = offered.agents.find((each) => each.id === picked.id) ?? offered.agents[0]
+	return chosen === undefined ? picked : { _tag: "Agent", id: chosen.id }
 }
 
 /** An agent in the picker is told from the host and from a tool by this, so no name can be taken for one. */
 const AGENT_PREFIX = "agent:"
 
-/** The picker's agents, the one it names, and its model line, for what a machine offers. */
-const choicesOf = (offered: Offered, runs: Runs) => {
-	switch (offered._tag) {
-		case "Agents": {
-			const picked = runs._tag === "Agent" ? runs.id : ""
-			const name = offered.agents.find((each) => each.id === picked)?.name ?? picked
-			const id = `${AGENT_PREFIX}${picked}`
-			return {
-				agents: offered.agents.map((each) => ({
-					id: `${AGENT_PREFIX}${each.id}`,
-					name: each.name,
-				})),
-				models: [{ id, name }],
-				harness: id,
-			}
-		}
-		case "Tools": {
-			const picked = runs._tag === "Tool" ? runs.harness : STARTS_ON.harness
-			return {
-				agents: offered.tools.map((id) => ({ id, name: harnessLabel(id) })),
-				models: [{ id: picked, name: harnessLabel(picked) }],
-				harness: picked,
-			}
-		}
+/** The picker's agents, the one it names, and its model line, for the agents a machine offers. */
+const choicesOf = (offered: Extract<Offered, { _tag: "Agents" }>, runs: Runs) => {
+	const name = offered.agents.find((each) => each.id === runs.id)?.name ?? runs.id
+	const id = `${AGENT_PREFIX}${runs.id}`
+	return {
+		agents: offered.agents.map((each) => ({ id: `${AGENT_PREFIX}${each.id}`, name: each.name })),
+		models: [{ id, name }],
+		harness: id,
 	}
 }
 
@@ -404,7 +357,7 @@ const WhereToggle = <M>(
 }
 
 /** What the machine's picker takes: its choices, with the model the agent picks for itself named by the agent. */
-export const agentChoices = (offered: Offered, runs: Runs) => {
+export const agentChoices = (offered: Extract<Offered, { _tag: "Agents" }>, runs: Runs) => {
 	const { agents, models, harness } = choicesOf(offered, runs)
 	return {
 		agents,
@@ -477,11 +430,20 @@ const pickers = <M>(
 					},
 					onChange: (choice) => options.picked(choice),
 				})
-			: AgentPicker(h, {
-					key: "agent",
-					...agentChoices(options.offered, options.runs),
-					onChange: (choice) => options.picked(choice),
-				}),
+			: options.offered._tag === "Agents"
+				? AgentPicker(h, {
+						key: "agent",
+						...agentChoices(options.offered, options.runs),
+						onChange: (choice) => options.picked(choice),
+					})
+				: h.span
+						.key("agent")
+						.attrs(sx(styles.whyNot))
+						.children(
+							options.offered.why === "reading"
+								? `Reading how ${options.machine.name} is set up…`
+								: `${options.machine.name} offers no agent: its connector needs an update.`,
+						),
 	)
 
 /** What a project gives each session it starts: nothing before it is read, or with none picked. */
@@ -801,9 +763,7 @@ export const StartSession = Html.component({
 							? $.evolve({ runs: { _tag: "Agent", id } as const })
 							: $.model
 					}
-					return offered._tag === "Tools" && Schema.is(MachineHarness)(harness)
-						? $.evolve({ runs: { _tag: "Tool", harness } as const })
-						: $.model
+					return $.model
 				},
 				PickedMachine: ({ machine }) =>
 					$.evolve({
@@ -846,6 +806,11 @@ export const StartSession = Html.component({
 						return $.evolve({
 							outcome: refused(request, "None of your machines is online to run this."),
 						})
+					}
+					// a session on a machine is an agent's: nothing is started on one that offers none
+					const offered = offeredOn($.queries.setup)
+					if (offered._tag === "None") {
+						return $.evolve({ outcome: refused(request, noAgentWords(machine.name, offered.why)) })
 					}
 					// a folder they say they have is a path, said before anything is sent
 					if (
