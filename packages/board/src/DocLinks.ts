@@ -56,6 +56,26 @@ export const linksWhole = (markdown: string, link: (path: string) => string): st
 		words.replaceAll(PATH_TARGET, (_, path: string) => `](${link(path)})`),
 	)
 
+/**
+ * The markdown with each link to a table of this app named as the table is called now: its words
+ * are written when the table is made, and a rename changes the table, not the docs that link it.
+ */
+export const tablesNamed = (
+	markdown: string,
+	titleOf: (id: string) => string | undefined,
+): string =>
+	outsideCode(markdown, (words) =>
+		words.replaceAll(
+			/\[[^\]\n]*\]\(\/table\/([^)\s?#/]+)([^)\s]*)\)/gu,
+			(whole, id: string, rest: string) => {
+				const title = titleOf(id)
+				return title === undefined
+					? whole
+					: `[${title.replaceAll(/[[\]\\]/gu, String.raw`\$&`)}](/table/${id}${rest})`
+			},
+		),
+	)
+
 /** The markdown with each whole address of this app as its path again. */
 export const linksOwn = (markdown: string, link: (path: string) => string): string => {
 	const origin = link("/").slice(0, -1)

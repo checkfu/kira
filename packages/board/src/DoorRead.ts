@@ -34,7 +34,7 @@ import type {
 import type { DesignAsked } from "./DesignReads.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
-import { linksWhole } from "./DocLinks.ts"
+import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { shapesForDoor } from "./WhiteboardDoor.ts"
@@ -407,9 +407,14 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		return projectSummaryOf(project, call)
 	}
 
+	/** A doc's text with each table it links named as the table is called now. */
+	const named = (markdown: string) => tablesNamed(markdown, (id) => board.tables.get(id)?.title)
+
 	/** A doc's blocks in order, each as the markdown it writes, its links to this app whole. */
 	const blocksOfDoc = (id: string, link: (path: string) => string): ReadonlyArray<DocBlock> =>
-		board.docs.blocks(id).map((item) => ({ id: item.id, markdown: linksWhole(item.content, link) }))
+		board.docs
+			.blocks(id)
+			.map((item) => ({ id: item.id, markdown: linksWhole(named(item.content), link) }))
 
 	/** A doc's suggestions with a change still open, for the answer of get; nothing when none. */
 	/** A whiteboard's shapes as a read answers them: the first of them, and how many more. */
@@ -732,7 +737,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			return {
 				doc: {
 					...docSummaryOf(doc, call),
-					markdown: linksWhole(doc.text, call.link),
+					markdown: linksWhole(named(doc.text), call.link),
 					blocks: blocksOfDoc(doc.id, call.link),
 					...(doc.kind === "design"
 						? {
