@@ -200,12 +200,13 @@ const measureValue = (question: Question): string =>
 const isView = Schema.is(LakeView)
 
 /** A status, a priority or a kind of actor, in the app's own words. */
-const wordFor = (value: string): string | undefined =>
+export const wordFor = (value: string): string | undefined =>
 	Object.entries(statusLabel).find(([status]) => status === value)?.[1] ??
 	Object.entries(priorityLabel).find(([priority]) => priority === value)?.[1] ??
 	Object.entries(KIND_WORDS).find(([kind]) => kind === value)?.[1]
 
-const KIND_WORDS = { person: "People", agent: "Bots", system: "kira" } as const
+// an agent is a bot here or an AI app a person connected: the actor kind is the same for both
+const KIND_WORDS = { person: "People", agent: "AI apps and bots", system: "kira" } as const
 
 /** One dashboard, its charts answered. */
 export const DashboardPage = Html.component({
