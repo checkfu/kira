@@ -1,5 +1,5 @@
-import { nearSegment } from "./Geometry.ts"
-import type { Point } from "./Geometry.ts"
+import { nearSegment } from "@kira/board/SketchGeometry"
+import type { Point } from "@kira/board/SketchGeometry"
 import type { FillRule, PathNode, VectorPath } from "./Scene.ts"
 
 // Vector paths, as the pen tool draws them: nodes joined by straight runs or cubic curves, open or

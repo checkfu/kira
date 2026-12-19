@@ -1,4 +1,4 @@
-import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
+import { Box } from "@kira/board/SketchGeometry"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import {

@@ -8,8 +8,8 @@ import {
 	intersects,
 	nearSegment,
 	rotatePoint,
-} from "./Geometry.ts"
-import type { Box, Point } from "./Geometry.ts"
+} from "@kira/board/SketchGeometry"
+import type { Box, Point } from "@kira/board/SketchGeometry"
 import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
 import {

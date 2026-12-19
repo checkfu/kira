@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import type { Point } from "./Geometry.ts"
+import type { Point } from "@kira/board/SketchGeometry"
 import { boundsOf, isHidden, reparent } from "./Scene.ts"
 import type { CanvasChange, SceneIndex } from "./Scene.ts"
 

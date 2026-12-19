@@ -1,5 +1,5 @@
-import { elbowPoints } from "./Geometry.ts"
-import type { Point } from "./Geometry.ts"
+import { elbowPoints } from "@kira/board/SketchGeometry"
+import type { Point } from "@kira/board/SketchGeometry"
 import { halfway, lineThrough, smoothPieces } from "./Line.ts"
 import type { ArrowHead, FillStyle, Shape } from "./Scene.ts"
 

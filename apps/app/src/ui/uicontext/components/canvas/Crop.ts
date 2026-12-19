@@ -1,6 +1,6 @@
 import { Schema } from "effect"
-import { center, Point, rotatePoint, round } from "./Geometry.ts"
-import type { Box } from "./Geometry.ts"
+import { center, Point, rotatePoint, round } from "@kira/board/SketchGeometry"
+import type { Box } from "@kira/board/SketchGeometry"
 import { HandleName } from "./Scene.ts"
 import type { Crop, Shape } from "./Scene.ts"
 

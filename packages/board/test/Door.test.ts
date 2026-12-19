@@ -2326,10 +2326,30 @@ describe("the door", () => {
 			{ id: `${String(shapes[2]?.["id"])}-s`, color: "#333333" },
 		])
 		const arrow = shapes[2] ?? {}
-		// a line's box follows its ends
+		// a line's box follows its ends: kept where they were given
+		const keptArrow = board.whiteboards.shape(id, String(arrow["id"])) ?? {}
+		assert.deepStrictEqual(
+			[
+				keptArrow["x"],
+				keptArrow["y"],
+				keptArrow["w"],
+				keptArrow["h"],
+				keptArrow["from"],
+				keptArrow["to"],
+			],
+			[120, 30, 180, 50, { x: 120, y: 30, shape: "start" }, { x: 300, y: 80, shape: "note" }],
+		)
+		// and read where the page draws them, each facing the other a gap off its shape's edge
 		assert.deepStrictEqual(
 			[arrow["x"], arrow["y"], arrow["w"], arrow["h"], arrow["from"], arrow["to"]],
-			[120, 30, 180, 50, { x: 120, y: 30, shape: "start" }, { x: 300, y: 80, shape: "note" }],
+			[
+				126,
+				40.3125,
+				168,
+				26.25,
+				{ x: 126, y: 40.3125, shape: "start" },
+				{ x: 294, y: 66.5625, shape: "note" },
+			],
 		)
 		// the same call again is the step it was; a new call with an id that is there is refused
 		assert.strictEqual(act(draw, call).doc?.id, id)

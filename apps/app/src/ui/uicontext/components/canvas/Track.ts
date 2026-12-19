@@ -1,5 +1,5 @@
 import { Data } from "effect"
-import type { Point } from "./Geometry.ts"
+import type { Point } from "@kira/board/SketchGeometry"
 import { CanvasViewportMessage, pinchBetween } from "./Viewport.core.ts"
 import type { PointerKind } from "./Viewport.core.ts"
 

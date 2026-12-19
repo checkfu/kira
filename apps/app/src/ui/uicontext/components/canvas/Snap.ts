@@ -1,4 +1,4 @@
-import type { Box } from "./Geometry.ts"
+import type { Box } from "@kira/board/SketchGeometry"
 
 // Smart guides: while a selection moves or resizes, its edges and centre snap to the edges and
 // centres of the shapes around it, equal gaps snap to each other, and the lines that explain the

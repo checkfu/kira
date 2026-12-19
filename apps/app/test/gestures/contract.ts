@@ -1,5 +1,5 @@
 import type { ZOOM_STEPS } from "../../src/ui/uicontext/components/canvas/Camera.ts"
-import type { Box } from "../../src/ui/uicontext/components/canvas/Geometry.ts"
+import type { Box } from "@kira/board/SketchGeometry"
 import type { Shape } from "../../src/ui/uicontext/components/canvas/Scene.ts"
 
 // The gesture contract: what a press, a click or a drag does on the whiteboard and on the design

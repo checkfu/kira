@@ -1,4 +1,4 @@
-import type { Point } from "./Geometry.ts"
+import type { Point } from "@kira/board/SketchGeometry"
 import type { ArrowHead, Shape } from "./Scene.ts"
 import { routePath, squarePoints } from "./Sketch.ts"
 

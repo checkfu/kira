@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { commit, emptyHistory, redo, SceneHistory, undo } from "./History.ts"
 import type { Edit } from "./History.ts"
-import { box, union } from "./Geometry.ts"
-import type { Point } from "./Geometry.ts"
+import { box, union } from "@kira/board/SketchGeometry"
+import type { Point } from "@kira/board/SketchGeometry"
 import { centeredOn } from "./Svg.ts"
 import {
 	ancestorsOf,

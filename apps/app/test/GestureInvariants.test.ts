@@ -9,8 +9,8 @@ import {
 import { indexScene, isConnector, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { SceneIndex, Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Aim, AimInput } from "../src/ui/uicontext/components/canvas/Hit.ts"
-import { center, containsPoint } from "../src/ui/uicontext/components/canvas/Geometry.ts"
-import type { Point } from "../src/ui/uicontext/components/canvas/Geometry.ts"
+import { center, containsPoint } from "@kira/board/SketchGeometry"
+import type { Point } from "@kira/board/SketchGeometry"
 import { board } from "./gestures/reducer.ts"
 import { runsIn } from "./gestures/contract.ts"
 

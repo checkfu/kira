@@ -1,4 +1,4 @@
-import type { Box } from "./Geometry.ts"
+import type { Box } from "@kira/board/SketchGeometry"
 import { isHidden, patch } from "./Scene.ts"
 import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
 

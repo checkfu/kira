@@ -4,7 +4,7 @@ import type { CanvasState } from "../../src/ui/uicontext/components/canvas/Edito
 import { settle } from "../../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../../src/ui/uicontext/components/canvas/Scene.ts"
 import { CanvasTool, reduce } from "../../src/ui/uicontext/components/canvas/Viewport.core.ts"
-import type { Point } from "../../src/ui/uicontext/components/canvas/Geometry.ts"
+import type { Point } from "@kira/board/SketchGeometry"
 import type {
 	CanvasViewportEvents,
 	CanvasViewportMessage,

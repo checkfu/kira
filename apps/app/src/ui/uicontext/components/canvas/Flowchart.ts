@@ -1,6 +1,6 @@
-import type { Side } from "./Elbow.ts"
-import { box, center, intersects } from "./Geometry.ts"
-import type { Box, Point } from "./Geometry.ts"
+import type { Side } from "@kira/board/SketchElbow"
+import { box, center, intersects } from "@kira/board/SketchGeometry"
+import type { Box, Point } from "@kira/board/SketchGeometry"
 import { boundsOf, isConnector, isContainer, isHidden } from "./Scene.ts"
 import type { SceneIndex, Shape } from "./Scene.ts"
 

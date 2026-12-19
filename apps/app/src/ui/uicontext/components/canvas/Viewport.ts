@@ -24,15 +24,23 @@ import {
 } from "../tokens.stylex.ts"
 import { touchArea } from "../touch.stylex.ts"
 import { arrowLabel } from "./ArrowLabel.ts"
-import { sideMiddles } from "./Binding.ts"
-import type { Hold } from "./Binding.ts"
+import { sideMiddles } from "@kira/board/SketchBinding"
+import type { Hold } from "@kira/board/SketchBinding"
 import { boxToScreen, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel } from "./Camera.ts"
 import type { Camera } from "./Camera.ts"
 import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
 import { boardCss, defaultInk, defaultSticky, inkOn, toCss } from "./Color.ts"
-import { box, boxFromPoints, center, inkPath, intersects, round, union } from "./Geometry.ts"
-import type { Box, Point } from "./Geometry.ts"
+import {
+	box,
+	boxFromPoints,
+	center,
+	inkPath,
+	intersects,
+	round,
+	union,
+} from "@kira/board/SketchGeometry"
+import type { Box, Point } from "@kira/board/SketchGeometry"
 import { cornersOnScreen, handlePoints, handleUnder, HIT, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
