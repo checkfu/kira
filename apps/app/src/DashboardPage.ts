@@ -153,6 +153,8 @@ const DashboardMessage = UiSchema.TaggedEnum({
 	Asked: { answers: Schema.NullOr(Schema.Array(Answer)), reason: Schema.NullOr(Schema.String) },
 	ClickedSave: {},
 	ClosedEditor: {},
+	/** Archive, or Restore an archived one */
+	ToggledArchived: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** the editor's chart was kept, or was not and why */
 	ChartSaved: { reason: Schema.NullOr(Schema.String) },
@@ -262,6 +264,23 @@ export const DashboardPage = Html.component({
 					)
 		return DashboardMessage.match(message, {
 			TypedTitle: ({ title }) => $.evolve({ title }),
+			ToggledArchived: () =>
+				got === undefined
+					? $.model
+					: $.evolve({ error: null }).run(
+							EditDashboard.make({
+								id: $.props.id,
+								field: "archived",
+								was: got.dashboard.archived,
+								to: !got.dashboard.archived,
+							}).pipe(
+								Command.match({
+									onSuccess: () => DashboardMessage.Settled({ reason: null }),
+									onFailure: (failure) =>
+										DashboardMessage.Settled({ reason: failureText(failure) }),
+								}),
+							),
+						),
 			ChangedTitle: ({ title }) => {
 				const was = got?.dashboard.title
 				const to = title.trim()
@@ -682,12 +701,16 @@ export const DashboardPage = Html.component({
 				trail: [{ label: "Dashboards", href: dashboardsHref() }, { label: title }],
 				heading: false,
 				// with no charts yet, the empty state holds the one Add chart
-				actions:
-					got !== undefined &&
-					got.charts.length > 0 &&
-					Button(h, { size: "sm" })
-						.on("click", DashboardMessage.ClickedAdd())
-						.children("Add chart"),
+				actions: got !== undefined && [
+					!got.dashboard.archived &&
+						got.charts.length > 0 &&
+						Button(h, { size: "sm" })
+							.on("click", DashboardMessage.ClickedAdd())
+							.children("Add chart"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", DashboardMessage.ToggledArchived())
+						.children(got.dashboard.archived ? "Restore" : "Archive"),
+				],
 			},
 			h.div.attrs(sx(styles.frame)).children(
 				failed
@@ -701,6 +724,10 @@ export const DashboardPage = Html.component({
 									.on("input", ({ value }) => DashboardMessage.TypedTitle({ title: value }))
 									.on("change", ({ value }) => DashboardMessage.ChangedTitle({ title: value })),
 								model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+								got.dashboard.archived &&
+									InlineNotice(h, {
+										text: "This dashboard is archived: it is left out of the list. Restore brings it back.",
+									}),
 								got.charts.length === 0
 									? EmptyState(h, {
 											title: "No charts yet",
