@@ -14,17 +14,17 @@ import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
 // back, in one patch.
 
 type End = NonNullable<Shape["from"]>
-const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number })
+const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
 
 /** What the pointer has hold of in a line: points that move, or a new one between two. */
 export const LineDrag = /* @__PURE__ */ Schema.Struct({
 	what: Schema.Union([
 		/** these points, the one pressed first */
-		Schema.TaggedStruct("Points", { at: Schema.Array(Schema.Number) }),
+		Schema.TaggedStruct("Points", { at: Schema.Array(Schema.Finite) }),
 		/** a new point in the run that starts at this one */
-		Schema.TaggedStruct("Between", { run: Schema.Number }),
+		Schema.TaggedStruct("Between", { run: Schema.Finite }),
 		/** a run of an elbow, moved across */
-		Schema.TaggedStruct("Run", { run: Schema.Number }),
+		Schema.TaggedStruct("Run", { run: Schema.Finite }),
 	]),
 	start: P,
 	current: P,

@@ -136,11 +136,11 @@ const GlideCursor = /* @__PURE__ */ Mount.make(
 	"CanvasViewport.GlideCursor",
 	{
 		args: {
-			x: Schema.Number,
-			y: Schema.Number,
-			cx: Schema.Number,
-			cy: Schema.Number,
-			zoom: Schema.Number,
+			x: Schema.Finite,
+			y: Schema.Finite,
+			cx: Schema.Finite,
+			cy: Schema.Finite,
+			zoom: Schema.Finite,
 		},
 	},
 	(node: HTMLElement, first, changes) =>
@@ -2412,7 +2412,7 @@ const CanvasViewportAgent = Agent.contract({
 					text: Schema.optional(Schema.String),
 				}),
 			),
-			more: Schema.Number,
+			more: Schema.Finite,
 			selection: Schema.Array(Schema.String),
 			tool: Schema.String,
 			mode: Schema.String,

@@ -12,8 +12,8 @@ export const FlowSlot = /* @__PURE__ */ Schema.Struct({
 	parent: Schema.String,
 	before: Schema.NullOr(Schema.String),
 	/** the insertion line, in world units */
-	from: Schema.Struct({ x: Schema.Number, y: Schema.Number }),
-	to: Schema.Struct({ x: Schema.Number, y: Schema.Number }),
+	from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+	to: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
 })
 export type FlowSlot = typeof FlowSlot.Type
 

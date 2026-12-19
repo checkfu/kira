@@ -70,7 +70,7 @@ const ColorPickerModel = /* @__PURE__ */ Schema.Struct({
 	/** the gamut a tab chose for the square; null while the color says which */
 	gamut: Schema.NullOr(Gamut),
 	/** the hue to keep while the color is grey, so the square doesn't jump to red */
-	hue: Schema.Number,
+	hue: Schema.Finite,
 	/** a field being typed in: which, and its text */
 	draft: Schema.NullOr(Schema.Struct({ field: Schema.String, text: Schema.String })),
 	/** the eyedropper is open */
@@ -85,8 +85,8 @@ const ColorPickerMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	DraggedPart: {
 		part: Part,
 		phase: Schema.Literals(["start", "move", "end"]),
-		x: Schema.Number,
-		y: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
 	},
 	PressedPartKey: { part: Part, key: Schema.String, shift: Schema.Boolean },
 	PickedNotation: { notation: Notation },

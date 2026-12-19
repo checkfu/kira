@@ -7,9 +7,9 @@ import type { Box, Point } from "./Geometry.ts"
 // and a test can check that zooming keeps the point under the cursor still.
 
 export const Camera = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Number,
-	y: Schema.Number,
-	zoom: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	zoom: Schema.Finite,
 })
 export type Camera = typeof Camera.Type
 

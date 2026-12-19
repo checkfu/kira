@@ -28,7 +28,7 @@ export const TEXT_SIZE_MAX = 512
 export const TextFormatAction = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Family", { family: Schema.String }),
 	/** a step up or down the size ladder */
-	Schema.TaggedStruct("Size", { by: Schema.Number }),
+	Schema.TaggedStruct("Size", { by: Schema.Finite }),
 	Schema.TaggedStruct("Bold", {}),
 	Schema.TaggedStruct("Italic", {}),
 	Schema.TaggedStruct("Underline", {}),

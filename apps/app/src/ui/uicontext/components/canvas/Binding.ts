@@ -17,7 +17,7 @@ import type { Shape } from "./Scene.ts"
 export const Hold = /* @__PURE__ */ Schema.Struct({
 	shape: Schema.String,
 	/** the place, across and down, each from 0 to 1 */
-	fixed: Schema.optional(Schema.Tuple([Schema.Number, Schema.Number])),
+	fixed: Schema.optional(Schema.Tuple([Schema.Finite, Schema.Finite])),
 	/** whether the place is on the shape's line or inside it */
 	mode: Schema.optional(Schema.Literals(["orbit", "inside"])),
 })
