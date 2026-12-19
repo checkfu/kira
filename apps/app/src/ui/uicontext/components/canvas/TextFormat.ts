@@ -84,9 +84,8 @@ export const textFormatPatch = (shape: Shape, action: TextFormatAction): ShapePa
 	const now = textFormatOf(shape)
 	const withFont = (next: Partial<TextStyle>): ShapePatch | null => {
 		const merged = { ...font, ...next }
-		return (Object.keys(next) as Array<keyof TextStyle>).every((k) => font[k] === merged[k])
-			? null
-			: { font: merged }
+		const was = new Map(Object.entries(font))
+		return Object.entries(merged).every(([k, v]) => was.get(k) === v) ? null : { font: merged }
 	}
 	switch (action._tag) {
 		case "Family":

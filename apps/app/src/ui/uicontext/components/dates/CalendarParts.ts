@@ -393,8 +393,8 @@ export const AnchorToField = Mount.makeStream(
 						field.style.setProperty("anchor-name", name)
 						node.style.setProperty("position-anchor", name)
 					}
-					const toggled = (event: Event) => {
-						if ((event as ToggleEvent).newState !== "open") {
+					const toggled = (event: ToggleEvent) => {
+						if (event.newState !== "open") {
 							return
 						}
 						if (!anchored && field !== null && !matchMedia("(max-width: 640px)").matches) {

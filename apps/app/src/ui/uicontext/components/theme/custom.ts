@@ -87,7 +87,8 @@ const luminance = (hex: string) => {
 	return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 }
 const ratio = (a: string, b: string) => {
-	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+	const [la, lb] = [luminance(a), luminance(b)]
+	const [hi, lo] = [Math.max(la, lb), Math.min(la, lb)]
 	return (hi + 0.05) / (lo + 0.05)
 }
 const darker = (hex: string, amount: number) =>

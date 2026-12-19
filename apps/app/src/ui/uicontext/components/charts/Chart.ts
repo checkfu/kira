@@ -6,7 +6,6 @@ import { sx } from "../Sx.ts"
 import type { Style } from "../Sx.ts"
 import { color, font, space, weight } from "../tokens.stylex.ts"
 import { ChartX } from "./Data.ts"
-import type { ChartSeries } from "./Data.ts"
 import { formatValue, formatX } from "./Format.ts"
 import { round } from "./Scale.ts"
 import { ChartProps, chartLayout, formatOf, indexAt, readingAt, shapeOf } from "./ChartLayout.ts"
@@ -121,7 +120,7 @@ const tableOf = (props: ChartProps, layout: Layout, visibleTable: boolean): Tabl
 				cells: layout.visible.map((s) =>
 					formatValue(
 						layout.values[s]?.[i] ?? null,
-						formatOf(props, props.series[s] as ChartSeries),
+						formatOf(props, props.series[s]),
 						props.locale,
 					),
 				),

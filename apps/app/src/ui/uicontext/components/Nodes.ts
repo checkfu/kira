@@ -18,3 +18,7 @@ export const isTag = <const Tag extends keyof HTMLElementTagNameMap>(
 	target: EventTarget | null,
 	tag: Tag,
 ): target is HTMLElementTagNameMap[Tag] => isHtmlElement(target) && target.localName === tag
+
+/** Whether it is a shape of a drawing, which the browser can measure the box of. */
+export const isSvgGraphics = (target: EventTarget | null): target is SVGGraphicsElement =>
+	isElement(target) && "getBBox" in target

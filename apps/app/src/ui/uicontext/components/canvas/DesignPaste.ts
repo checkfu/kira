@@ -19,10 +19,9 @@ export type Rec = { readonly [key: string]: Value }
 type Node = Rec
 export type Matrix = readonly [number, number, number, number, number, number]
 
-export const rec = (v: Value | undefined): Rec | undefined =>
+const isRec = (v: Value | undefined): v is Rec =>
 	v !== null && typeof v === "object" && !ArrayBuffer.isView(v) && !Array.isArray(v)
-		? (v as Rec)
-		: undefined
+export const rec = (v: Value | undefined): Rec | undefined => (isRec(v) ? v : undefined)
 export const list = (v: Value | undefined): ReadonlyArray<Value> =>
 	Array.isArray(v) ? (v as ReadonlyArray<Value>) : []
 /** The records in a list, skipping anything else. */

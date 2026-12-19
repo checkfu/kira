@@ -16,6 +16,7 @@ import {
 	topmost,
 } from "./Scene.ts"
 import type { CanvasChange } from "./Scene.ts"
+import type { CanvasViewportEvents } from "./Viewport.core.ts"
 
 // The state an app keeps for one canvas, and how it answers the viewport's requests. It's the
 // smallest correct owner: apps with a server send the changes there first and commit when they're
@@ -230,10 +231,9 @@ export type CanvasRequest =
 /** Answers one request: selection, changes, commands, the tool, undo and redo. Others leave it as is. */
 export const answerCanvas = (
 	state: CanvasState,
-	event: { readonly _tag: string },
+	e: CanvasViewportEvents,
 	prefix: string,
 ): CanvasState => {
-	const e = event as CanvasRequest
 	switch (e._tag) {
 		case "RequestedSelect":
 			return { ...state, selection: e.ids }

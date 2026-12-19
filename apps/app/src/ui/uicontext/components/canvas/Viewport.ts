@@ -5,6 +5,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import * as Agent from "../agent/Agent.ts"
+import { isElement } from "../Nodes.ts"
 import { isTypingTarget } from "../PageKeys.ts"
 import { controlFocus } from "./ControlFocus.ts"
 import { sx, visuallyHidden } from "../Sx.ts"
@@ -316,7 +317,7 @@ const allowDrop = (e: DragEvent) => {
 }
 
 const onControls = (event: Event) =>
-	((event.target as Element | null)?.closest?.("[data-canvas-ui]") ?? null) !== null
+	isElement(event.target) && event.target.closest("[data-canvas-ui]") !== null
 
 const modifiersOf = (event: MouseEvent | KeyboardEvent) => ({
 	shift: event.shiftKey,
@@ -483,7 +484,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 					}
 					const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
-						const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
+						const el = isElement(e.target) ? e.target.closest("[data-minimap]") : null
 						pressedMinimap = el
 						return TrackEvent.Down({
 							id: e.pointerId,
@@ -579,7 +580,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					const onWheel = (e: WheelEvent) => {
 						if (
 							onControls(e) &&
-							((e.target as Element).closest("[data-canvas-scroll]") ?? null) !== null
+							isElement(e.target) &&
+							e.target.closest("[data-canvas-scroll]") !== null
 						) {
 							return
 						}
@@ -690,7 +692,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							onControls(e) &&
 							controlKeeps(
 								e.key,
-								(e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay",
+								isElement(e.target) && e.target.closest(OVERLAYS) !== null ? "overlay" : "button",
 							)
 						) {
 							return
@@ -1536,8 +1538,8 @@ const cursorFor = (props: CanvasViewportProps, model: CanvasViewportModel) => {
 		if (on === "rotate") {
 			return handleStyles.rotate
 		}
-		if (on !== null && on in handleStyles) {
-			return handleStyles[on as keyof typeof handleStyles]
+		if (on !== null && isHandleStyled(on)) {
+			return handleStyles[on]
 		}
 		// a line's point, run or end, a link, a spacing bar: something to drag
 		return on === null ? styles.select : styles.endHandle
@@ -1972,6 +1974,7 @@ const handleStyles = stylex.create({
 	rotate: { cursor: rotateCursor },
 	link: { cursor: "crosshair" },
 })
+const isHandleStyled = (on: string): on is keyof typeof handleStyles => on in handleStyles
 
 /** The selection's box, its eight handles, the round handle above it that turns it, and the rotate zones beyond the corners. */
 const SelectionBox = (
@@ -3399,10 +3402,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								(() => {
 									const b = boxToScreen(camera, creatingBox(gesture))
 									// a line shows from where its ends will be on their shapes, which light up as it reaches them
-									const [a, z] = creatingEnds(live, gesture).map((p) => toScreen(camera, p)) as [
-										Point,
-										Point,
-									]
+									const [from, to] = creatingEnds(live, gesture)
+									const [a, z] = [toScreen(camera, from), toScreen(camera, to)]
 									return h.g
 										.key("creating")
 										.attrs(sx(overlayTone.selection))

@@ -23,6 +23,7 @@ const HUES = {
 	Bronze: ["#F8F1EE", "#EADDD7", "#D2BAB0", "#A18072", "#846358"],
 } as const satisfies Readonly<Record<string, readonly [string, string, string, string, string]>>
 type Hue = keyof typeof HUES
+const isHue = (name: string): name is Hue => name in HUES
 
 const WHITE = "#FFFFFF"
 const BLACK = "#1E1E1E"
@@ -96,7 +97,7 @@ export const shadeOf = (
 	if (color === null) {
 		return null
 	}
-	for (const hue of Object.keys(HUES) as ReadonlyArray<Hue>) {
+	for (const hue of Object.keys(HUES).filter(isHue)) {
 		const shade = HUES[hue].findIndex((each) => sameColor(each, color))
 		if (shade >= 0) {
 			return { hue, shade }

@@ -175,6 +175,16 @@ export const ToolIsland = <M>(
 export const toolSeparator = <M>(h: Html.H<M>, key: string) =>
 	h.span.key(key).attrs({ "aria-hidden": "true", ...sx(chrome.sep) })
 
+/** The message for the tool picked from the menu of those the bar has no room for. */
+const pickedTool = <M>(
+	tools: ReadonlyArray<BoardTool>,
+	value: string,
+	then: (tool: CanvasTool) => M,
+): M | undefined => {
+	const picked = tools.find((t) => t.tool === value)
+	return picked === undefined ? undefined : then(picked.tool)
+}
+
 export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 	const compact = options.layout === "phone"
 	const badge = (t: BoardTool) => {
@@ -246,7 +256,7 @@ export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 						},
 						onEmit: (event) =>
 							event._tag === "RequestedPick"
-								? options.onToolChange(event.value as CanvasTool)
+								? pickedTool(hidden, event.value, options.onToolChange)
 								: undefined,
 					}),
 				),

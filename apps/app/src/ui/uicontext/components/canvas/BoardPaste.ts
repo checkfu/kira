@@ -61,8 +61,8 @@ const onEdge = (type: string, x: number, y: number) =>
 /** What JSON.parse gives: the board's clipboard is read as this, field by field. */
 type Json = string | number | boolean | null | ReadonlyArray<Json> | Rec
 type Rec = { readonly [key: string]: Json | undefined }
-const rec = (v: unknown): Rec | undefined =>
-	v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : undefined
+const isRec = (v: unknown): v is Rec => v !== null && typeof v === "object" && !Array.isArray(v)
+const rec = (v: unknown): Rec | undefined => (isRec(v) ? v : undefined)
 const num = (v: unknown, fallback = 0) =>
 	typeof v === "number" && Number.isFinite(v) ? v : fallback
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback)

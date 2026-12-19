@@ -89,17 +89,11 @@ import {
 	runCommand,
 	selectionBounds,
 	Shape,
+	ShapeKind,
 	topmost,
 	VerticalAlign,
 } from "./Scene.ts"
-import type {
-	AlignEdge,
-	CanvasChange,
-	SceneIndex,
-	ShapeKind,
-	TextStyle,
-	VectorPath,
-} from "./Scene.ts"
+import type { AlignEdge, CanvasChange, SceneIndex, TextStyle, VectorPath } from "./Scene.ts"
 import {
 	dragged,
 	elbowHandles,
@@ -536,7 +530,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	}),
 	/** a shape on the draw: `centred` while Alt makes the pressed point its middle, not its corner */
 	Schema.TaggedStruct("Creating", {
-		kind: Schema.String,
+		kind: ShapeKind,
 		start: P,
 		current: P,
 		centred: Schema.Boolean,
@@ -936,6 +930,7 @@ const designToolKeys: ToolKeys = {
 }
 const keysFor = (props: CanvasViewportProps) =>
 	props.sketch === undefined ? designToolKeys : toolKeys
+const isShapeKind = Schema.is(ShapeKind)
 const editTools: ReadonlySet<CanvasTool> = new Set([
 	"frame",
 	"rect",
@@ -1147,6 +1142,8 @@ export const creatingBox = (g: Extract<Gesture, { readonly _tag: "Creating" }>):
 		g.centred ? { x: 2 * g.start.x - g.current.x, y: 2 * g.start.y - g.current.y } : g.start,
 		g.current,
 	)
+
+const laserPoint = (p: Point): [number, number] => [p.x, p.y]
 
 /** Where the ends of a line on the draw are, as it will be once let go. */
 export const creatingEnds = (
@@ -2855,7 +2852,7 @@ const step = (
 					},
 				})
 			}
-			if (edit && editTools.has(tool)) {
+			if (edit && editTools.has(tool) && isShapeKind(tool)) {
 				return out({
 					...pre,
 					gesture: {
@@ -3633,7 +3630,7 @@ const step = (
 							...base,
 							gesture: {
 								...g,
-								points: [...g.points, [p.x, p.y]].slice(-60) as Array<[number, number]>,
+								points: [...g.points, laserPoint(p)].slice(-60),
 							},
 						},
 						events: presence,
@@ -3837,7 +3834,7 @@ const step = (
 					}
 				}
 				case "Creating": {
-					const kind = g.kind as ShapeKind
+					const kind = g.kind
 					const id = idAt(0)
 					const drag =
 						Math.hypot(g.current.x - g.start.x, g.current.y - g.start.y) * m.camera.zoom > DRAG_PX

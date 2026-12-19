@@ -20,6 +20,7 @@ export const contrastRatio = (a: string, b: string): number => {
 	if (!HEX.test(a) || !HEX.test(b)) {
 		throw new Error(`contrastRatio takes six-digit hex colors, not ${a} and ${b}.`)
 	}
-	const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x) as [number, number]
+	const [la, lb] = [luminance(a), luminance(b)]
+	const [hi, lo] = [Math.max(la, lb), Math.min(la, lb)]
 	return (hi + 0.05) / (lo + 0.05)
 }
