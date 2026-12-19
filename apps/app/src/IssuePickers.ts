@@ -345,6 +345,8 @@ export const IssuePickers = <M>(
 					value: options.estimate === null ? "" : String(options.estimate),
 					empty: "Estimate",
 					unset: { _tag: "Icon", name: "chart" },
+					// its mark is the number its words say: the row shows the chart, as with none
+					icon: "chart",
 					addLabel: "Estimate",
 				},
 		options.milestones === undefined || options.milestones.of.length === 0
