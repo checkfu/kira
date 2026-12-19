@@ -573,7 +573,7 @@ export const app = createApp({
 				return DashboardsPage(h, {
 					fallback: arriving(h, LoadingShape.List()),
 					key: "dashboards",
-					props: {},
+					props: { show: route.search.show ?? "views" },
 				})
 			case "Dashboard":
 				return DashboardPage(h, {

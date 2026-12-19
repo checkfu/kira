@@ -172,7 +172,10 @@ export const AppRoute = Route.union(
 			search: { thread: Schema.optional(Schema.String) },
 		}),
 		CodeMachines: Route.make("/code/machines"),
-		Dashboards: Route.make("/dashboards"),
+		// show: the dashboards tab, so a reload, the breadcrumb or a link lands on it; the views are the rest
+		Dashboards: Route.make("/dashboards", {
+			search: { show: Schema.optional(Schema.Literals(["dashboards"])) },
+		}),
 		Dashboard: Route.make("/dashboard/:id", { params: { id: Schema.String } }),
 		CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
 		/** What a session changed, over the whole page. */
@@ -390,7 +393,8 @@ export const codeMachinesHref = () => AppRoute.CodeMachines.href()
 export const codeNewHref = () => AppRoute.CodeNew.href()
 export const codeWorkspaceHref = (project: string) =>
 	AppRoute.CodeWorkspace.href({ params: { project } })
-export const dashboardsHref = () => AppRoute.Dashboards.href()
+export const dashboardsHref = (show?: "dashboards") =>
+	AppRoute.Dashboards.href(show === undefined ? {} : { search: { show } })
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
 export const automationsOnHref = () => AppRoute.Automations.href({ search: { state: "on" } })

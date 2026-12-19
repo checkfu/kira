@@ -1,3 +1,5 @@
+import { AppRoute } from "../src/routes.ts"
+import { Router, UiSchema } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -15,14 +17,21 @@ import { BEA, StageMessage, world } from "./world.ts"
 // Dashboards on a real board in memory: the list, and one dashboard's charts, added from an
 // example with the answer shown before it is saved, and taken away again.
 
+const ListRoute = UiSchema.TaggedEnum({ ChangedRoute: { route: AppRoute } })
+
 const TheList = Html.component({
 	name: "TheList",
-	model: Schema.Struct({}),
-	message: StageMessage,
+	model: Schema.Struct({ route: AppRoute }),
+	message: ListRoute,
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
+	// where the test's router starts ("/"): the page shows the views until a pill moves the address
+	init: () => ({ route: AppRoute.Issues({ search: {} }) }),
+	update: (_, message) => ListRoute.match(message, { ChangedRoute: ({ route }) => ({ route }) }),
+	// the pill lit is the address's: a pick goes there, and the page reads it back
+	subscriptions: ({ model }) => [
+		Router.subscription(AppRoute, model.route, (route) => ListRoute.ChangedRoute({ route })),
+	],
+	view: (h, { route }) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
@@ -31,7 +40,13 @@ const TheList = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => DashboardsPage(h, { key: "page", props: {} }),
+							view: () =>
+								DashboardsPage(h, {
+									key: "page",
+									props: {
+										show: route._tag === "Dashboards" ? (route.search.show ?? "views") : "views",
+									},
+								}),
 						}),
 				}),
 		}),
@@ -168,6 +183,19 @@ describe("dashboards", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
 			yield* page.expect(Locator.text("This dashboard is archived")).toBeAbsent()
 			assert.isFalse(board.dashboards.get("dash_1")?.archived)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-19 (KIR-1152): the breadcrumb, a reload or a link opened the Views tab
+	it("leads back to the Dashboards tab, which is in the address", async () => {
+		const { layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Dashboards" }))
+				.toHaveAttribute("href", "/dashboards?show=dashboards")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

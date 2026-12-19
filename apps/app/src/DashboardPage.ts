@@ -698,7 +698,7 @@ export const DashboardPage = Html.component({
 		return Page(
 			h,
 			{
-				trail: [{ label: "Dashboards", href: dashboardsHref() }, { label: title }],
+				trail: [{ label: "Dashboards", href: dashboardsHref("dashboards") }, { label: title }],
 				heading: false,
 				// with no charts yet, the empty state holds the one Add chart
 				actions: got !== undefined && [
