@@ -194,6 +194,63 @@ export const fieldsOf = (
 const listed = (names: ReadonlyArray<string>) =>
 	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
+/** The keys a shape takes. */
+const keysOf = (shape: SchemaAST.Objects) =>
+	shape.propertySignatures.map((each) => String(each.name))
+
+/**
+ * What is wrong with the first item of a list of shapes (a doc's edits, a design's changes) that is
+ * none of them, in one line naming its wrong keys and the shapes an item takes; undefined where
+ * every such list is right.
+ */
+const wrongItem = (schema: Schema.Top, input: unknown): string | undefined => {
+	if (!SchemaAST.isObjects(schema.ast) || !isRecord(input)) {
+		return undefined
+	}
+	for (const field of schema.ast.propertySignatures) {
+		const list = input[String(field.name)]
+		const item = SchemaAST.isArrays(field.type) ? field.type.rest[0] : undefined
+		if (!isList(list) || item === undefined || !SchemaAST.isUnion(item)) {
+			continue
+		}
+		const shapes = item.types.filter(SchemaAST.isObjects)
+		if (shapes.length !== item.types.length) {
+			continue
+		}
+		const isItem = Schema.is(Schema.make(item))
+		const at = list.findIndex((each) => !isItem(each))
+		const wrong = list[at]
+		if (at === -1 || !isRecord(wrong)) {
+			continue
+		}
+		const given = Object.keys(wrong)
+		// the shape it is nearest to: the one that has the most of its keys
+		const nearest = shapes.toSorted(
+			(a, b) =>
+				given.filter((key) => keysOf(b).includes(key)).length -
+				given.filter((key) => keysOf(a).includes(key)).length,
+		)[0]
+		const extra = given.filter((key) => nearest === undefined || !keysOf(nearest).includes(key))
+		const one = String(field.name).replace(/s$/u, "")
+		const takes = listed(
+			shapes.map(
+				(shape) =>
+					`{${shape.propertySignatures
+						.filter((each) => !SchemaAST.isOptional(each.type))
+						.map((each) => String(each.name))
+						.join(", ")}}`,
+			),
+		).replace(/ and (?=\{[^{]*$)/u, " or ")
+		const a = /^[aeiou]/u.test(one) ? "an" : "a"
+		const what =
+			extra.length > 0
+				? `takes no ${listed(extra.map((key) => `"${key}"`))}`
+				: `is not ${a} ${one} as it is`
+		return `${String(field.name)}[${at}] ${what}: ${a} ${one} is ${takes}.`
+	}
+	return undefined
+}
+
 /** Where in an input a schema found fault, as paths of keys. */
 const faultsIn = (
 	schema: Schema.Codec<unknown, unknown>,
@@ -316,7 +373,7 @@ export const decode = <S extends Schema.Codec<unknown, unknown>>(
 			: missing.length > 0
 				? `${command} is missing ${listed(missing.map((field) => field.name))}.`
 				: Result.isFailure(result)
-					? result.failure.message
+					? (wrongItem(schema, input) ?? result.failure.message)
 					: ""
 	const needs = fields.filter((field) => !field.optional).map((field) => field.name)
 	const may = fields.filter((field) => field.optional).map((field) => field.name)
