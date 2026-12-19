@@ -224,6 +224,30 @@ describe("the door's older revisions", () => {
 		}),
 	)
 
+	it.effect(
+		"a read given a field it doesn't take is refused, naming it, and never answers as if it matched",
+		() =>
+			Effect.gen(function* () {
+				const { post } = yield* door
+				const called = JSON.parse(
+					(yield* post(
+						{
+							jsonrpc: "2.0",
+							id: 4,
+							method: "tools/call",
+							params: { name: "search", arguments: { query: "zzzz nothing" } },
+						},
+						OLD,
+					)).body,
+				)
+				assert.isTrue(called.result.isError)
+				assert.strictEqual(
+					called.result.content[0].text,
+					`Invalid parameters for tool 'search': Expected no excess property\n  at ["query"]`,
+				)
+			}),
+	)
+
 	it.effect("a refusal by the door itself, such as of an origin, is answered as it said it", () =>
 		Effect.gen(function* () {
 			const { post } = yield* door

@@ -173,6 +173,7 @@ const Whoami = Tool.make("whoami", {
 	failureMode: "return",
 })
 	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Strict, true)
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
@@ -257,6 +258,7 @@ const Search = Tool.make("search", {
 	failureMode: "return",
 })
 	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Strict, true)
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
@@ -377,6 +379,7 @@ const Get = Tool.make("get", {
 	failureMode: "return",
 })
 	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Strict, true)
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
@@ -476,6 +479,7 @@ const Describe = Tool.make("describe", {
 	failureMode: "return",
 })
 	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Strict, true)
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
@@ -549,6 +553,7 @@ const Approvals = Tool.make("approvals", {
 	failureMode: "return",
 })
 	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Strict, true)
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
@@ -575,6 +580,7 @@ const Activity = Tool.make("activity", {
 	failureMode: "return",
 })
 	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Strict, true)
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
