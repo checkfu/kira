@@ -72,7 +72,15 @@ export default defineConfig({
 				// (app/Connection.ts, app/createApp.ts)
 				"effecttsgo/any-unknown-in-error-context": "off",
 				"effecttsgo/unsafe-effect-type-assertion": "off",
-				// the kit's backlog: many sites each (KIR-613's follow-up issue), not a change a person sees
+			},
+		},
+		{
+			// the kit's parts that still assert a value is there (KIR-653's last rule, done folder by folder)
+			files: [
+				"apps/app/src/ui/uicontext/components/*.ts",
+				"apps/app/src/ui/uicontext/components/canvas/**",
+			],
+			rules: {
 				"@typescript-eslint/no-non-null-assertion": "off",
 			},
 		},

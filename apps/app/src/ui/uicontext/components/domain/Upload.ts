@@ -299,7 +299,10 @@ export const checkFiles = <
 	const room = rules.maxFiles === undefined ? Infinity : Math.max(0, rules.maxFiles - existing)
 	if (accepted.length > room) {
 		const left = accepted.splice(room)
-		const first = left[0]!
+		const first = left[0]
+		if (first === undefined) {
+			return { accepted, refused }
+		}
 		const limit = rules.maxFiles ?? 0
 		refused.push({
 			name: first.name,

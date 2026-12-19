@@ -124,16 +124,17 @@ export const admit = <
 	const taken: Array<F & { readonly kind: AiInputKind }> = []
 	const refused: Array<{ readonly name: string; readonly problem: AiInputProblem }> = []
 	for (const file of files) {
+		const kind = kindOfType(file.type, file.name)
 		const problem =
 			problemOf(file, audio) ?? (held + taken.length >= AI_INPUTS_MAX ? "count" : null)
-		if (problem === null) {
+		if (problem !== null) {
+			refused.push({ name: file.name, problem })
+		} else if (kind !== null) {
 			taken.push({
 				...file,
 				type: baseType(file.type, file.name),
-				kind: kindOfType(file.type, file.name)!,
+				kind,
 			})
-		} else {
-			refused.push({ name: file.name, problem })
 		}
 	}
 	return { taken, refused }

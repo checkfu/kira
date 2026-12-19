@@ -12,7 +12,7 @@ const rtlLanguages = new Set(["ar", "dv", "fa", "he", "ku", "ps", "sd", "ug", "u
 
 /** The reading direction a language is written in: "ar-EG" reads right to left. */
 export const directionOf = (locale: string): Direction =>
-	rtlLanguages.has(locale.split(/[-_]/u)[0]!.toLowerCase()) ? "rtl" : "ltr"
+	rtlLanguages.has((locale.split(/[-_]/u)[0] ?? "").toLowerCase()) ? "rtl" : "ltr"
 
 /** The identity pieces read the direction by, without importing a provider. */
 export const DirectionKey = /* @__PURE__ */ Component.sharedKey({

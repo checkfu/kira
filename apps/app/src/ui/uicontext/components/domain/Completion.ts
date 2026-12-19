@@ -87,5 +87,5 @@ export const completedByRecency = (
 		(dayOf(b, completion) ?? "").localeCompare(dayOf(a, completion) ?? ""),
 	)
 	let next = 0
-	return sorted.map((item) => (isCompleted(completion, item) ? latest[next++]! : item))
+	return sorted.map((item) => (isCompleted(completion, item) ? (latest[next++] ?? item) : item))
 }

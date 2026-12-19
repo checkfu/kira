@@ -287,7 +287,7 @@ const placeholders: Placeholders = {
 
 /** What an empty part shows: "mm", "dd", "yyyy" (in German "TT", "MM", "JJJJ"). */
 export const placeholder = (kind: SegmentKind, locale?: string) => {
-	const language = (locale ?? "en").split("-")[0]!.toLowerCase()
+	const language = ((locale ?? "en").split("-")[0] ?? "").toLowerCase()
 	const own = placeholders[language]?.[kind]
 	if (own !== undefined) {
 		return own
