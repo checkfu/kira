@@ -16,6 +16,10 @@ export type DesignAction =
 	| "addFlex"
 	| "removeFlex"
 	| "wrap"
+	| "union"
+	| "subtract"
+	| "intersect"
+	| "exclude"
 	| "ungroup"
 	| "copyStyles"
 	| "pasteStyles"
@@ -456,6 +460,30 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Frame the selected layers, as large as they are together",
 		action: "wrap",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyF",
+	},
+	{
+		keys: "shift+alt+u",
+		label: "Combine the selected shapes into one: all they cover",
+		action: "union",
+		matches: (pressed) => held(false, true, true)(pressed) && pressed.code === "KeyU",
+	},
+	{
+		keys: "shift+alt+s",
+		label: "Take the shapes above from the bottom selected shape",
+		action: "subtract",
+		matches: (pressed) => held(false, true, true)(pressed) && pressed.code === "KeyS",
+	},
+	{
+		keys: "shift+alt+i",
+		label: "Combine the selected shapes into what they all cover",
+		action: "intersect",
+		matches: (pressed) => held(false, true, true)(pressed) && pressed.code === "KeyI",
+	},
+	{
+		keys: "shift+alt+e",
+		label: "Combine the selected shapes into what they cover but do not share",
+		action: "exclude",
+		matches: (pressed) => held(false, true, true)(pressed) && pressed.code === "KeyE",
 	},
 	{
 		keys: "shift+a",

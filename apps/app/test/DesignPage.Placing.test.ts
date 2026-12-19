@@ -778,6 +778,66 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("combines two shapes into one drawing with shift alt U, and one undo brings them back", async () => {
+		const { board, layer } = seeded()
+		const box = (id: string, place: string, left: number) => ({
+			id: `o-${id}`,
+			_tag: "AddLayer" as const,
+			layer: id,
+			kind: "frame",
+			home: { parent: "card" },
+			place,
+			name: id,
+			styles: {
+				position: "absolute",
+				left: `${left}px`,
+				top: "0px",
+				width: "40px",
+				height: "40px",
+				"background-color": "#ff0000",
+			},
+		})
+		board.designs.edit("f", 0, [box("one", "x", 0), box("two", "y", 20)], person(BEA, 9))
+		const live = () => read(board).filter((each) => !each.deleted)
+		const spot = (id: string, left: number) => ({
+			layer: id,
+			left,
+			top: 0,
+			width: 40,
+			height: 40,
+			wide: false,
+			tall: false,
+			slot: null,
+		})
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "one", shift: false })
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "two", shift: true })
+			yield* page.mounted(Track, {
+				_tag: "MeasuredSpots",
+				spots: [spot("one", 0), spot("two", 20)],
+			})
+			yield* page.keydown(canvas, "Û", { code: "KeyU", shift: true, alt: true })
+			yield* TestHost.settle
+			const union = live().find((each) => each.name === "Union")
+			assert.strictEqual(union?.kind, "vector")
+			assert.strictEqual(union?.parent, "card")
+			assert.deepInclude(union?.styles, { left: "0px", top: "0px", width: "60px", height: "40px" })
+			assert.isUndefined(live().find((each) => each.id === "one" || each.id === "two"))
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.isUndefined(live().find((each) => each.name === "Union"))
+			assert.deepStrictEqual(
+				live()
+					.filter((each) => each.id === "one" || each.id === "two")
+					.map((each) => each.id)
+					.toSorted(),
+				["one", "two"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("moves a layer in its frame's flow a place earlier with an arrow", async () => {
 		const { board, layer } = seeded()
 		board.designs.edit(

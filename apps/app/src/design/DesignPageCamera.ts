@@ -112,6 +112,7 @@ export const cameraUpdates = {
 			detachedInstance,
 			pushedInstance,
 			wrap,
+			combineShapes,
 			flexed,
 			unflexed,
 			pasteStyles,
@@ -145,6 +146,11 @@ export const cameraUpdates = {
 				return unflexed()
 			case "wrap":
 				return wrap(false)
+			case "union":
+			case "subtract":
+			case "intersect":
+			case "exclude":
+				return combineShapes(action)
 			case "toggleComponent":
 				return toggleComponent()
 			case "detachInstance":

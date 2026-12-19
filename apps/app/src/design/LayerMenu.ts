@@ -24,6 +24,8 @@ export interface OnLayers {
 	readonly drawn: boolean
 	/** every layer picked is a plain frame, so they can be combined as variants */
 	readonly combine?: boolean | undefined
+	/** every layer picked is a shape or a drawing, so they can be combined into one drawing */
+	readonly shapes?: boolean | undefined
 }
 
 type Message = typeof DesignPageMessage.Type
@@ -166,7 +168,7 @@ const componentItems = (
 
 const onLayer = (
 	layer: Layer,
-	{ count, look, drawn, layers, combine }: OnLayers,
+	{ count, look, drawn, layers, combine, shapes }: OnLayers,
 ): ReadonlyArray<Part> => [
 	{ label: "Copy", shortcut: "mod+c", sends: DesignPageMessage.ClickedCopy() },
 	PASTE,
@@ -198,6 +200,19 @@ const onLayer = (
 		? keyed("Remove flex", "removeFlex", layer.locked)
 		: keyed("Add flex", "addFlex", layer.locked),
 	keyed("Ungroup", "ungroup", layer.kind !== "frame" || layer.master !== null),
+	...(shapes === true && count >= 2
+		? [
+				{
+					label: "Combine shapes",
+					parts: [
+						keyed("Union", "union"),
+						keyed("Subtract", "subtract"),
+						keyed("Intersect", "intersect"),
+						keyed("Exclude", "exclude"),
+					],
+				},
+			]
+		: []),
 	"line",
 	...slotItems(layer, layers),
 	...(insideComponent(layer, layers ?? []) && layer.component === false ? propItems(layer) : []),
