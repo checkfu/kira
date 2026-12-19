@@ -97,7 +97,7 @@ const dayNamed = (phrase: string, today: Date): Date | null => {
 			return new Date(today.getFullYear(), today.getMonth() + 1, 0)
 	}
 	const weekday = /^(next |this |on )?([a-z]{3,9})$/u.exec(phrase)
-	const wd = weekday === null ? -1 : named(WEEKDAYS, weekday[2]!)
+	const wd = weekday === null ? -1 : named(WEEKDAYS, weekday[2] ?? "")
 	if (weekday !== null && wd >= 0) {
 		const ahead = (wd - today.getDay() + 7) % 7 || 7
 		// "next friday" is next week's: past the coming one when that is still this week (weeks start Monday)
@@ -128,11 +128,11 @@ const dayNamed = (phrase: string, today: Date): Date | null => {
 		)
 	const parts =
 		monthFirst !== null
-			? [monthFirst[1]!, monthFirst[2]!, monthFirst[3]]
+			? [monthFirst[1] ?? "", monthFirst[2] ?? "", monthFirst[3]]
 			: dayFirst !== null
-				? [dayFirst[2]!, dayFirst[1]!, dayFirst[3]]
+				? [dayFirst[2] ?? "", dayFirst[1] ?? "", dayFirst[3]]
 				: null
-	const month = parts === null ? -1 : named(MONTHS, parts[0]!)
+	const month = parts === null ? -1 : named(MONTHS, parts[0] ?? "")
 	return parts === null || month < 0 ? null : ahead(month, Number(parts[1]), parts[2])
 }
 
@@ -154,8 +154,8 @@ export const readWhen = (input: string, now: Date): When | null => {
 			text,
 		)
 	if (span !== null && (text.startsWith("in ") || text.endsWith("from now") || /^\d/u.test(text))) {
-		const n = /^\d/u.test(span[1]!) ? Number(span[1]) : 1
-		const unit = span[2]!
+		const n = /^\d/u.test(span[1] ?? "") ? Number(span[1]) : 1
+		const unit = span[2] ?? ""
 		if (n < 1) {
 			return null
 		}

@@ -83,7 +83,7 @@ export const personaFor = (id: string): Persona => {
 		hash = (hash * 31 + id.charCodeAt(i)) >>> 0
 	}
 	return {
-		shape: personaShapes[hash % personaShapes.length]!,
-		color: personaColors[(hash >>> 3) % personaColors.length]!,
+		shape: personaShapes[hash % personaShapes.length] ?? PersonaShape.literals[0],
+		color: personaColors[(hash >>> 3) % personaColors.length] ?? PersonaColor.literals[0],
 	}
 }

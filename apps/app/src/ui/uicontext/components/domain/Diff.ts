@@ -66,10 +66,9 @@ const myers = <T>(
 	for (let d = 0; d <= max && last < 0; d += 1) {
 		trace.push(v.slice(offset - d - 1, offset + d + 2))
 		for (let k = -d; k <= d; k += 2) {
-			let x =
-				k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)
-					? v[offset + k + 1]!
-					: v[offset + k - 1]! + 1
+			const below = v[offset + k - 1] ?? 0
+			const above = v[offset + k + 1] ?? 0
+			let x = k === -d || (k !== d && below < above) ? above : below + 1
 			let y = x - k
 			while (x < n && y < m && a[x] === b[y]) {
 				x += 1
@@ -90,32 +89,39 @@ const myers = <T>(
 	let x = n
 	let y = m
 	for (let d = last; d >= 0; d -= 1) {
-		const frontier = trace[d]!
-		const at = (k: number) => frontier[k + d + 1]!
+		const frontier = trace[d]
+		if (frontier === undefined) {
+			return replaced(a, b)
+		}
+		const at = (k: number) => frontier[k + d + 1] ?? 0
 		const k = x - y
 		const prevK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1
 		const prevX = d === 0 ? 0 : at(prevK)
 		const prevY = prevX - prevK
-		while (x > prevX && y > prevY) {
-			x -= 1
-			y -= 1
-			out.push({ op: "equal", value: a[x]! })
+		const same = Math.max(0, Math.min(x - prevX, y - prevY))
+		for (const value of a.slice(x - same, x).toReversed()) {
+			out.push({ op: "equal", value })
 		}
+		x -= same
+		y -= same
 		if (d === 0) {
 			break
 		}
 		if (x === prevX) {
 			y -= 1
-			out.push({ op: "insert", value: b[y]! })
+			for (const value of b.slice(y, y + 1)) {
+				out.push({ op: "insert", value })
+			}
 		} else {
 			x -= 1
-			out.push({ op: "delete", value: a[x]! })
+			for (const value of a.slice(x, x + 1)) {
+				out.push({ op: "delete", value })
+			}
 		}
 	}
-	while (x > 0 && y > 0) {
-		x -= 1
-		y -= 1
-		out.push({ op: "equal", value: a[x]! })
+	const rest = Math.max(0, Math.min(x, y))
+	for (const value of a.slice(x - rest, x).toReversed()) {
+		out.push({ op: "equal", value })
 	}
 	return out.reverse()
 }
@@ -166,23 +172,26 @@ export interface Hunk {
 const pairWords = (lines: Array<DiffLine>) => {
 	let i = 0
 	while (i < lines.length) {
-		if (lines[i]!.op !== "delete") {
+		if (lines[i]?.op !== "delete") {
 			i += 1
 			continue
 		}
 		let d = i
-		while (d < lines.length && lines[d]!.op === "delete") {
+		while (d < lines.length && lines[d]?.op === "delete") {
 			d += 1
 		}
 		let e = d
-		while (e < lines.length && lines[e]!.op === "insert") {
+		while (e < lines.length && lines[e]?.op === "insert") {
 			e += 1
 		}
 		const removed = d - i
 		const added = e - d
 		for (let j = 0; j < Math.min(removed, added); j += 1) {
-			const old = lines[i + j]!
-			const fresh = lines[d + j]!
+			const old = lines[i + j]
+			const fresh = lines[d + j]
+			if (old === undefined || fresh === undefined) {
+				continue
+			}
 			const changes = diffWords(old.text, fresh.text)
 			const same = changes.filter((c) => c.op === "equal").reduce((s, c) => s + c.value.length, 0)
 			// only when the lines are recognisably the same line
@@ -228,7 +237,7 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 	const out: Array<Hunk> = []
 	let i = 0
 	while (i < lines.length) {
-		if (lines[i]!.op === "equal") {
+		if (lines[i]?.op === "equal") {
 			i += 1
 			continue
 		}
@@ -237,11 +246,11 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 		// extend while another change is within reach
 		while (end < lines.length) {
 			let next = end
-			while (next < lines.length && lines[next]!.op !== "equal") {
+			while (next < lines.length && lines[next]?.op !== "equal") {
 				next += 1
 			}
 			let gap = next
-			while (gap < lines.length && lines[gap]!.op === "equal") {
+			while (gap < lines.length && lines[gap]?.op === "equal") {
 				gap += 1
 			}
 			if (gap < lines.length && gap - next <= context * 2) {
@@ -252,7 +261,10 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 			}
 		}
 		const body = lines.slice(start, end)
-		const first = body[0]!
+		const first = body[0]
+		if (first === undefined) {
+			break
+		}
 		const beforeStart =
 			first.before ??
 			(lines.slice(0, start).findLast((l) => l.before !== undefined)?.before ?? 0) + 1

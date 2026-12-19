@@ -115,13 +115,16 @@ const partsOfEpochDay = (n: number): DateParts => {
 }
 
 /** Days since 1970-01-01. */
-export const epochDay = (iso: IsoDate) => {
+/** A day's parts; a value typed as a day that isn't one is a bug, so it throws. */
+const dateParts = (iso: IsoDate): DateParts => {
 	const parts = partsOf(iso)
 	if (parts === null) {
 		throw new Error(`${iso} isn't a date.`)
 	}
-	return epochDayOf(parts)
+	return parts
 }
+
+export const epochDay = (iso: IsoDate) => epochDayOf(dateParts(iso))
 
 /** The ISO day `n` days after 1970-01-01. */
 export const fromEpochDay = (n: number): IsoDate => {
@@ -136,7 +139,7 @@ export const addDays = (iso: IsoDate, days: number): IsoDate => fromEpochDay(epo
 
 /** The same day `months` later, clamped to the month's last day: Jan 31 + 1 month is Feb 28 (or 29). */
 export const addMonths = (iso: IsoDate, months: number): IsoDate => {
-	const { year, month, day } = partsOf(iso)!
+	const { year, month, day } = dateParts(iso)
 	const index = year * 12 + (month - 1) + months
 	const y = Math.floor(index / 12)
 	const m = index - y * 12 + 1
@@ -165,12 +168,12 @@ export const startOfWeek = (iso: IsoDate, firstDay: number) =>
 	addDays(iso, -((weekdayOf(iso) - firstDay + 7) % 7))
 export const startOfMonth = (iso: IsoDate): IsoDate => `${iso.slice(0, 8)}01`
 export const endOfMonth = (iso: IsoDate): IsoDate => {
-	const { year, month } = partsOf(iso)!
-	return isoOf(year, month, daysInMonth(year, month))!
+	const { year, month } = dateParts(iso)
+	return isoOf(year, month, daysInMonth(year, month)) ?? iso
 }
 export const startOfQuarter = (iso: IsoDate): IsoDate => {
-	const { year, month } = partsOf(iso)!
-	return isoOf(year, month - ((month - 1) % 3), 1)!
+	const { year, month } = dateParts(iso)
+	return isoOf(year, month - ((month - 1) % 3), 1) ?? iso
 }
 export const endOfQuarter = (iso: IsoDate) => endOfMonth(addMonths(startOfQuarter(iso), 2))
 
@@ -286,8 +289,8 @@ export const dateLayout = (locale?: string): DateLayout => {
 		p.type === "year" || p.type === "month" || p.type === "day" ? [p.type] : [],
 	)
 	const index = parts.findIndex((p) => p.type === order[0])
-	const separator =
-		parts[index + 1]?.type === "literal" ? parts[index + 1]!.value.trim() || " " : "/"
+	const after = parts[index + 1]
+	const separator = after?.type === "literal" ? after.value.trim() || " " : "/"
 	const last = parts.at(-1)
 	return {
 		order: order.length === 3 ? order : ["month", "day", "year"],
@@ -363,7 +366,7 @@ export const periodFirst = (locale?: string) => {
 /** Month names in the locale, January first. */
 export const monthNames = (locale?: string, width: "long" | "short" = "long") =>
 	Array.from({ length: 12 }, (_, i) =>
-		formatter(locale, { month: width, timeZone: "UTC" }).format(utcMillis(isoOf(2026, i + 1, 1)!)),
+		formatter(locale, { month: width, timeZone: "UTC" }).format(utcMillis(`2026-${pad(i + 1)}-01`)),
 	)
 
 // ── Times ────────────────────────────────────────────────────────────────────────────────────────
@@ -396,13 +399,16 @@ export const isIsoTime = (text: string | null | undefined): text is IsoTime =>
 	timePartsOf(text) !== null
 
 export const minutesOf = (iso: IsoTime) => {
-	const t = timePartsOf(iso)!
+	const t = timePartsOf(iso)
+	if (t === null) {
+		throw new Error(`${iso} isn't a time.`)
+	}
 	return t.hour * 60 + t.minute
 }
 
 export const timeOfMinutes = (minutes: number): IsoTime => {
 	const m = ((Math.round(minutes) % 1440) + 1440) % 1440
-	return isoTimeOf(Math.floor(m / 60), m % 60)!
+	return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
 }
 
 /** The time as the reader writes it: "9:30 PM" in en-US, "21:30" in en-GB and de-DE. */
@@ -451,10 +457,9 @@ export const monthOfWord = (word: string, locale?: string): number | null => {
 	const names = [...monthNames(locale, "long"), ...monthNames(locale, "short")].map((n) =>
 		strip(n.toLocaleLowerCase()),
 	)
-	for (let i = 0; i < 24; i++) {
-		if (names[i]!.startsWith(w) || w.startsWith(names[i]!)) {
-			return (i % 12) + 1
-		}
+	const at = names.findIndex((name) => name.startsWith(w) || w.startsWith(name))
+	if (at !== -1) {
+		return (at % 12) + 1
 	}
 	const english = englishMonths.findIndex((m) => w.startsWith(m))
 	return english === -1 ? null : english + 1
@@ -518,7 +523,7 @@ const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate 
 		return startOfMonth(addMonths(today, -1))
 	}
 	if (text === "next year") {
-		return isoOf(partsOf(today)!.year + 1, 1, 1)
+		return isoOf(dateParts(today).year + 1, 1, 1)
 	}
 	if (text === "end of month" || text === "eom") {
 		return endOfMonth(today)
@@ -528,7 +533,10 @@ const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate 
 	}
 	/** A date some of a unit on from today, by the unit's letter. */
 	interface DateSteps {
-		readonly [unit: string]: (n: number) => IsoDate
+		readonly d: (n: number) => IsoDate
+		readonly w: (n: number) => IsoDate
+		readonly m: (n: number) => IsoDate
+		readonly y: (n: number) => IsoDate
 	}
 
 	const units: DateSteps = {
@@ -543,17 +551,17 @@ const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate 
 		ahead !== null &&
 		(text.startsWith("in ") || text.startsWith("+") || /^\d+ ?[dwmy]$/u.test(text))
 	) {
-		const unit = unitOf(ahead[2]!)
-		return unit === null ? null : units[unit]!(Number(ahead[1]))
+		const unit = unitOf(ahead[2] ?? "")
+		return unit === null ? null : units[unit](Number(ahead[1]))
 	}
 	const ago = /^(?:-(\d{1,3}) ?([dwmy])|(\d{1,3}) (days?|weeks?|months?|years?) ago)$/u.exec(text)
 	if (ago !== null) {
-		const unit = unitOf(ago[2] ?? ago[4]!)
-		return unit === null ? null : units[unit]!(-Number(ago[1] ?? ago[3]))
+		const unit = unitOf(ago[2] ?? ago[4] ?? "")
+		return unit === null ? null : units[unit](-Number(ago[1] ?? ago[3]))
 	}
 	const weekday = /^(next |this |last |on )?([a-z]+)$/u.exec(text)
 	if (weekday !== null) {
-		const target = weekdayOfWord(weekday[2]!)
+		const target = weekdayOfWord(weekday[2] ?? "")
 		if (target === null) {
 			return null
 		}
@@ -596,17 +604,18 @@ export const parseDate = (input: string, context: ParseContext = {}): IsoDate | 
 			return relative
 		}
 	}
-	const year = today === undefined ? null : partsOf(today)!.year
+	const year = today === undefined ? null : dateParts(today).year
 	const numeric = /^(\d{1,4})[/.\- ](\d{1,2})(?:[/.\- ](\d{1,4}))?\.?$/u.exec(text)
 	if (numeric !== null) {
 		const { order } = dateLayout(context.locale)
-		const values = [numeric[1]!, numeric[2]!, numeric[3]]
+		const values = [numeric[1], numeric[2], numeric[3]]
 		const fields: Partial<Record<DateSegment, string>> = {}
 		// without a year, the two numbers are the locale's month and day, in its order
 		const slots = values[2] === undefined ? order.filter((s) => s !== "year") : order
 		slots.forEach((slot, i) => {
-			if (values[i] !== undefined) {
-				fields[slot] = values[i]!
+			const value = values[i]
+			if (value !== undefined) {
+				fields[slot] = value
 			}
 		})
 		const y = fields.year === undefined ? year : fullYear(fields.year)
@@ -666,7 +675,7 @@ export const parseTime = (input: string): IsoTime | null => {
 		if (packed === null) {
 			return null
 		}
-		const digits = packed[1]!.padStart(4, "0")
+		const digits = (packed[1] ?? "").padStart(4, "0")
 		return withPeriod(Number(digits.slice(0, 2)), Number(digits.slice(2)), packed[2])
 	}
 	return withPeriod(Number(match[1]), match[2] === undefined ? 0 : Number(match[2]), match[3])
@@ -801,7 +810,7 @@ export const zoneCity = (zone: TimeZoneId) => {
 	const last = (parts.at(-1) ?? zone).replaceAll("_", " ")
 	const city = renamed[last] ?? last
 	// the continent says little ("America"); a state or country inside it says more ("Indiana", "Argentina")
-	const region = parts.length > 2 ? parts.at(-2)!.replaceAll("_", " ") : ""
+	const region = parts.length > 2 ? (parts.at(-2) ?? "").replaceAll("_", " ") : ""
 	return { city, region }
 }
 
@@ -848,7 +857,7 @@ export const weeksOf = (
 	month: IsoDate,
 	first: number,
 ): ReadonlyArray<ReadonlyArray<IsoDate | null>> => {
-	const { year, month: m } = partsOf(month)!
+	const { year, month: m } = dateParts(month)
 	const start = startOfWeek(month, first)
 	const last = addDays(month, daysInMonth(year, m) - 1)
 	const weeks: Array<Array<IsoDate | null>> = []

@@ -100,7 +100,7 @@ export const labels = <D extends English>(english: D) => ({
 			if (match.index > last) {
 				out.push(text.slice(last, match.index))
 			}
-			const part = parts[match[1]!]
+			const part = parts[match[1] ?? ""]
 			out.push(part === undefined ? match[0] : typeof part === "number" ? String(part) : part)
 			last = match.index + match[0].length
 		}

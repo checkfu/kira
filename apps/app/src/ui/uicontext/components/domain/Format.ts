@@ -144,7 +144,7 @@ const initialsNow = (name: string): string => {
 			? words.slice(0, 1)
 			: lettered.length === 1
 				? lettered
-				: [lettered[0]!, lettered.at(-1)!]
+				: [lettered[0] ?? "", lettered.at(-1) ?? ""]
 	return picked.map((w) => firstGrapheme(w).toLocaleUpperCase()).join("")
 }
 

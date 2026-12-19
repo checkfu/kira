@@ -95,7 +95,8 @@ const percent = (part: number, whole: number) =>
 	`${whole === 0 ? 0 : Math.round((part / whole) * 100)}%`
 const median = (sorted: ReadonlyArray<number>) => {
 	const mid = Math.floor(sorted.length / 2)
-	return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+	const at = sorted[mid] ?? 0
+	return sorted.length % 2 === 1 ? at : ((sorted[mid - 1] ?? 0) + at) / 2
 }
 /** One value as a key for counting distinct ones: a list counts by its items in order. */
 const keyOf = (value: Value) => (Array.isArray(value) ? value.join("\u0000") : String(value))
@@ -141,8 +142,8 @@ export const calculate = (
 			if (sorted.length === 0) {
 				return null
 			}
-			const first = formatDate(sorted[0]!, locale)
-			const last = formatDate(sorted.at(-1)!, locale)
+			const first = formatDate(sorted[0] ?? "", locale)
+			const last = formatDate(sorted.at(-1) ?? "", locale)
 			return calculation === "earliest"
 				? first
 				: calculation === "latest"
@@ -157,6 +158,8 @@ export const calculate = (
 				return null
 			}
 			const sorted = [...found].sort((a, b) => a - b)
+			const least = sorted[0] ?? 0
+			const most = sorted.at(-1) ?? 0
 			const sum = found.reduce((a, b) => a + b, 0)
 			switch (calculation) {
 				case "sum":
@@ -166,11 +169,11 @@ export const calculate = (
 				case "median":
 					return asNumber(median(sorted))
 				case "min":
-					return asNumber(sorted[0]!)
+					return asNumber(least)
 				case "max":
-					return asNumber(sorted.at(-1)!)
+					return asNumber(most)
 				case "range":
-					return asNumber(sorted.at(-1)! - sorted[0]!)
+					return asNumber(most - least)
 			}
 			return null
 		}

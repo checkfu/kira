@@ -579,14 +579,22 @@ const sortByNumbers = (
 	const at = Float64Array.from(items, (_, i) => i)
 	let radix = n
 	for (let si = sorts.length - 1; si >= 0; si--) {
-		const { key, sign } = sorts[si]!
-		const toNumber = keys[si]!
+		const sort = sorts[si]
+		const toNumber = keys[si]
+		if (sort === undefined || toNumber === undefined) {
+			return undefined
+		}
+		const { key, sign } = sort
 		// each record's number, then its place among the distinct ones: empty last either way
 		const numbers = new Float64Array(n)
 		const empty = new Uint8Array(n)
 		const places = new Map<number, number>()
 		for (let i = 0; i < n; i++) {
-			const value = readValue(items[i]!, key)
+			const item = items[i]
+			if (item === undefined) {
+				return undefined
+			}
+			const value = readValue(item, key)
 			if (isEmpty(value)) {
 				empty[i] = 1
 				continue
@@ -600,8 +608,8 @@ const sortByNumbers = (
 		}
 		const distinct = Float64Array.from(places.keys()).sort()
 		const d = distinct.length
-		for (let j = 0; j < d; j++) {
-			places.set(distinct[j]!, sign > 0 ? j : d - 1 - j)
+		for (const [j, x] of distinct.entries()) {
+			places.set(x, sign > 0 ? j : d - 1 - j)
 		}
 		// this sort's place sits above the later sorts' and the index
 		const base = radix
@@ -610,10 +618,10 @@ const sortByNumbers = (
 			return undefined
 		}
 		for (let i = 0; i < n; i++) {
-			at[i] = at[i]! + (empty[i] === 1 ? d : places.get(numbers[i]!)!) * base
+			at[i] = (at[i] ?? 0) + (empty[i] === 1 ? d : (places.get(numbers[i] ?? 0) ?? 0)) * base
 		}
 	}
-	return Array.from(at.sort(), (x) => items[x % n]!)
+	return Array.from(at.sort()).flatMap((x) => items[x % n] ?? [])
 }
 
 /** The items in `sort` order (stable); without a sort, as the app gave them. */
@@ -642,7 +650,10 @@ export const sortItems = (
 	// each record's values are read once, not again for every comparison
 	const order = (x: ReadonlyArray<Value>, y: ReadonlyArray<Value>) => {
 		for (let i = 0; i < sorts.length; i++) {
-			const s = sorts[i]!
+			const s = sorts[i]
+			if (s === undefined) {
+				continue
+			}
 			const d = compareValues(s.property, x[i], y[i], collator)
 			// empty values stay last in either direction
 			if (d !== 0) {
@@ -763,7 +774,7 @@ export const groupItems = (
 						? property.label
 						: `Not ${property.label.toLowerCase()}`
 					: key,
-			items: buckets.get(key)!,
+			items: buckets.get(key) ?? [],
 		})
 	}
 	const none = buckets.get("")
@@ -788,8 +799,8 @@ export const shownEdit = (
 	key: string,
 ): Shown => {
 	for (let i = pending.length - 1; i >= 0; i--) {
-		const edit = pending[i]!
-		if (edit.item !== item?.id || edit.key !== key) {
+		const edit = pending[i]
+		if (edit === undefined || edit.item !== item?.id || edit.key !== key) {
 			continue
 		}
 		const outcome = outcomes?.find((o) => o.request === edit.request)
