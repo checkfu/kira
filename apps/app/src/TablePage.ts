@@ -1681,19 +1681,22 @@ export const TablePage = Html.component({
 							table.archived
 								? []
 								: [{ runsOn: { on: "table", record: table.id } }, { automates: rowIn(table.id) }],
-							[
-								table.archived
-									? {
-											value: "restore",
-											label: "Restore table",
-											does: TablePageMessage.ClickedRestore(),
-										}
-									: {
-											value: "archive",
-											label: "Archive table",
-											does: TablePageMessage.ClickedArchive(),
-										},
-							],
+							// put away with its doc, it comes back with that doc alone
+							table.archivedWith !== null
+								? []
+								: [
+										table.archived
+											? {
+													value: "restore",
+													label: "Restore table",
+													does: TablePageMessage.ClickedRestore(),
+												}
+											: {
+													value: "archive",
+													label: "Archive table",
+													does: TablePageMessage.ClickedArchive(),
+												},
+									],
 						],
 					}),
 				]),
@@ -1701,10 +1704,17 @@ export const TablePage = Html.component({
 			h.div.attrs(sx(styles.body)).children(
 				// archived: said first, above the title, as on every record's page
 				table.archived &&
-					ArchivedBanner(h, {
-						what: "table",
-						restore: { pressed: TablePageMessage.ClickedRestore() },
-					}),
+					(table.archivedWith === null
+						? ArchivedBanner(h, {
+								what: "table",
+								restore: { pressed: TablePageMessage.ClickedRestore() },
+							})
+						: ArchivedBanner(h, {
+								what: "table",
+								more: h.span.children(
+									`It came with the archived doc ${table.archivedWith}: restore that one to bring it back.`,
+								),
+							})),
 				visitNoted(h, table.id),
 				// its name, written in place: a table just made waits for one
 				h.textarea
