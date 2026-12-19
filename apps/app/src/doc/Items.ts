@@ -9,6 +9,7 @@ import {
 	tableRows,
 	toMarkdown,
 } from "../ui/uicontext/components/Blocks.ts"
+import { mergedWords } from "./Merge.ts"
 import { readMentions, writtenMentions } from "./Mentions.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 
@@ -421,15 +422,23 @@ export type Clashes = typeof Clashes.Type
  * reader's off their own page: neither is done until the reader chooses. An item that clashed
  * before (`before`) still does while the reader's words differ from the board's.
  */
+/** What the page does with the board's words: the items still to ask about, and its blocks. */
+export interface Settled {
+	readonly clash: Clashes
+	/** the reader's blocks, with both people's words where they changed one block in places apart */
+	readonly blocks: ReadonlyArray<Block>
+}
+
 export const clashes = (
 	blocks: ReadonlyArray<Block>,
 	owners: Owners,
 	agreed: ReadonlyMap<string, string>,
 	now: Held,
 	before: Clashes = {},
-): Clashes => {
+): Settled => {
 	const mine = blocksByOwner(blocks, owners)
 	const found: Record<string, string> = {}
+	const merged = new Map<string, Block>()
 	for (const item of now.items) {
 		const local = mine.get(item.id)
 		if (local === undefined) {
@@ -442,11 +451,40 @@ export const clashes = (
 		}
 		const was = agreed.get(item.id)
 		const fresh = was !== undefined && typed !== asEdited(was) && theirs !== asEdited(was)
-		if (fresh || before[item.id] !== undefined) {
+		// two people's words in one block, changed in places apart, are both kept (KIR-146)
+		const both =
+			fresh && before[item.id] === undefined
+				? mergedBlock(local, asEdited(was), typed, theirs)
+				: undefined
+		if (both !== undefined) {
+			merged.set(both.id, both)
+		} else if (fresh || before[item.id] !== undefined) {
 			found[item.id] = item.content
 		}
 	}
-	return found
+	return {
+		clash: found,
+		blocks: merged.size === 0 ? blocks : blocks.map((block) => merged.get(block.id) ?? block),
+	}
+}
+
+/** One block's words with both people's changes, where they are apart and it stays one block. */
+const mergedBlock = (
+	local: ReadonlyArray<Block>,
+	base: string,
+	typed: string,
+	theirs: string,
+): Block | undefined => {
+	const [block] = local
+	const words = mergedWords(base, typed, theirs)
+	if (block === undefined || local.length !== 1 || words === undefined) {
+		return undefined
+	}
+	const read = readMentions(fromMarkdown(words))
+	const [only] = read
+	return read.length === 1 && only !== undefined && only.type === block.type
+		? { ...only, id: block.id }
+		: undefined
 }
 
 /**
