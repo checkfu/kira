@@ -173,3 +173,52 @@ describe("a design's components, walked through the door", () => {
 		)
 	})
 })
+
+// SEEN (KIR-1274): DesignRemove took a component off and left its instance an empty frame
+// drawing nothing, its prop's words gone from view
+describe("a component taken off a design", () => {
+	it("detaches each instance first, so it keeps what it drew, and one undo puts all of it back", () => {
+		const { act, board, call } = door()
+		let keys = 0
+		const run = (
+			command: Parameters<typeof act>[0]["command"],
+			input: unknown,
+			by: DoorCall = call,
+		) => act({ command, input, key: `k${(keys += 1)}` }, by)
+		// past the sitting, so the removal is a line of its own for the undo
+		const later = { ...call, actor: { ...call.actor, at: call.actor.at + SITTING + 1 } }
+		const design = run("DesignCreate", { title: "Kit" }).doc?.id ?? ""
+		const layers = () => [...board.designs.canvas(design).layers.values()].filter((l) => !l.deleted)
+		const layer = (id: string) => layers().find((each) => each.id === id)
+		run("DesignDraw", { design, html: `<div style="width: 200px"><p>Title</p></div>` })
+		const card = layers().find((each) => each.parent === null)?.id ?? ""
+		const title = layers().find((each) => each.content === "Title")?.id ?? ""
+		run("DesignChange", { design, layer: card, component: true, name: "Card" })
+		run("DesignChange", { design, layer: title, prop: "heading" })
+		run("DesignDraw", {
+			design,
+			html: `<div data-instance-of="${card}" data-props='{"heading":"Mixed one"}' style="width: 200px"></div>`,
+		})
+		const placed = layers().find((each) => each.master === card)?.id ?? ""
+		assert.notStrictEqual(placed, "")
+
+		const done = run("DesignRemove", { design, layer: card }, later)
+		assert.include(done.done, placed)
+		assert.isUndefined(layer(card))
+		assert.isNull(layer(placed)?.master ?? null)
+		assert.deepStrictEqual(
+			layers()
+				.filter((each) => each.parent === placed)
+				.map((each) => each.content),
+			["Mixed one"],
+		)
+
+		run("Undo", { change: board.lastLine() }, later)
+		assert.isTrue(layer(card)?.component)
+		assert.strictEqual(layer(placed)?.master, card)
+		assert.lengthOf(
+			layers().filter((each) => each.parent === placed),
+			0,
+		)
+	})
+})

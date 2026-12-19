@@ -483,6 +483,42 @@ export const detached = (canvas: Canvas, instance: string, stem: string): Readon
 }
 
 /**
+ * The edit that takes layers off a design. A component going with them leaves no instance drawing
+ * nothing: each of its instances that stays is detached first, in the same edit, so it keeps what
+ * it drew. `stem` names the new layers: it must be new to the file.
+ */
+export const removed = (canvas: Canvas, layers: ReadonlyArray<string>, stem: string) => {
+	const gone = new Set(layers)
+	const goes = (layer: Layer): boolean => {
+		for (let at: Layer | undefined = layer; at !== undefined;) {
+			if (gone.has(at.id)) {
+				return true
+			}
+			at = at.parent === null ? undefined : canvas.layers.get(at.parent)
+		}
+		return false
+	}
+	const live = [...canvas.layers.values()].filter((layer) => !layer.deleted)
+	const components = new Set(
+		live.flatMap((layer) => (layer.component && goes(layer) ? [layer.id] : [])),
+	)
+	const detachedIds: ReadonlyArray<string> = live.flatMap((layer) =>
+		layer.master !== null && components.has(layer.master) && !goes(layer) ? [layer.id] : [],
+	)
+	const ops: ReadonlyArray<Change> = [
+		...detachedIds.flatMap((id, at) => detached(canvas, id, `${stem}d${at}-`)),
+		...layers.map((layer): Change => ({
+			_tag: "SetLayer",
+			id: `${stem}remove:${layer}`,
+			layer,
+			slot: "deleted",
+			value: "1",
+		})),
+	]
+	return { ops, detached: detachedIds }
+}
+
+/**
  * The edit that makes the component take what one instance changed: each change is written where
  * the component holds it (a part of a nested instance, on that instance), the instance's own
  * look but for where it stands goes on the component, and the instance's changes are taken back.

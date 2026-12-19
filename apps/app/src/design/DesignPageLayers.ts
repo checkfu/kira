@@ -18,7 +18,7 @@ import { cropOf, covering } from "./Crop.ts"
 import { kept } from "./Pixels.ts"
 import { constraintOf, shifted } from "./Constraints.ts"
 import { canvasOfLayers, instanced, inserted, detached } from "./Components.ts"
-import { combined, givenSet, resetPart, resetSlots } from "@kira/board/InstanceEdits"
+import { combined, givenSet, removed, resetPart, resetSlots } from "@kira/board/InstanceEdits"
 import { codeOf } from "./CopyAs.ts"
 import { droppedTogether, engineCanvas, pageOf, stays } from "./Layers.ts"
 import { siteOrigin } from "../SiteOrigin.ts"
@@ -119,26 +119,21 @@ export const layersUpdates = {
 		return duplicate()
 	}),
 	CutLayer: DesignPageSpec.update("CutLayer", ($) => {
-		const { layers, selected, edit } = scopeOf($)
+		const { made, minted, layers, selected, edit } = scopeOf($)
 		if (selected === undefined || readFile($.queries)?.archived === true) {
 			return $.model
 		}
 		const gone = [selected.id, ...alsoOf($.model)].filter(
 			(id) => layers.find((each) => each.id === id)?.locked === false,
 		)
+		// the frame it was cut from is what stays selected: a paste then goes back into it. With
+		// nothing selected the paste would aim at the bare page, which takes only frames
 		return gone.length === 0
 			? $.model
-			: edit(
-					gone.map((id) => ({
-						_tag: "SetLayer" as const,
-						layer: id,
-						slot: "deleted" as const,
-						value: "1",
-					})),
-					// the frame it was cut from is what stays selected: a paste then goes back into
-					// it. With nothing selected the paste would aim at the bare page, which takes
-					// only frames
-				).evolve({ selected: gone.includes(selected.parent ?? "") ? null : selected.parent })
+			: edit(removed(canvasOfLayers(layers), gone, `x${minted}-`).ops).evolve({
+					selected: gone.includes(selected.parent ?? "") ? null : selected.parent,
+					made,
+				})
 	}),
 	ClickedDuplicate: DesignPageSpec.update("ClickedDuplicate", ($) => {
 		const { duplicate } = scopeOf($)

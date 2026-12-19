@@ -78,7 +78,7 @@ import { pathIn, reshaped } from "./PathEdit.ts"
 import { closed, openComment, opening } from "./Side.ts"
 import type { Points } from "./Mode.ts"
 import { duplicatesOf } from "./Copies.ts"
-import { detached, pushed, resetInstance, variantEdited } from "@kira/board/InstanceEdits"
+import { detached, pushed, removed, resetInstance, variantEdited } from "@kira/board/InstanceEdits"
 import type { VariantEdit } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
 import type { Found, Began } from "./Resize.ts"
@@ -1444,14 +1444,10 @@ export const scopeOf = ($: PageUpdate) => {
 					)
 		return gone.length === 0
 			? $.model
-			: edit(
-					gone.map((id) => ({
-						_tag: "SetLayer" as const,
-						layer: id,
-						slot: "deleted" as const,
-						value: "1",
-					})),
-				).evolve({ selected: null })
+			: edit(removed(canvasOfLayers(layers), gone, `x${minted}-`).ops).evolve({
+					selected: null,
+					made,
+				})
 	}
 	// a comment opened: its layer selected and its page shown; opened again, it is let go
 	const opened = (id: string) => {

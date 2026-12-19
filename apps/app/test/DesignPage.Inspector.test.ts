@@ -2394,6 +2394,47 @@ describe("a design file's page", () => {
 		assert.strictEqual(after.find((each) => each.id === "card")?.component, false)
 		assert.strictEqual(after.find((each) => each.id === "use")?.master, null)
 	}, 30_000)
+	// SEEN (KIR-1274): Backspace on a component left its instance an empty frame drawing nothing
+	it("deleting a component detaches its instances first, so each keeps what it drew", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.designs.change(
+			"f",
+			[
+				{
+					_tag: "AddLayer",
+					id: "inst",
+					layer: "use",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "u",
+				},
+				{ _tag: "SetLayer", id: "inst-master", layer: "use", slot: "master", value: "card" },
+			],
+			person(BEA, 21),
+			"k-delete",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "Backspace")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const after = read(board)
+		assert.isUndefined(after.find((each) => each.id === "card"))
+		assert.strictEqual(after.find((each) => each.id === "use")?.master, null)
+		assert.include(
+			after.filter((each) => each.kind === "text").map((each) => each.content),
+			"Hello there",
+		)
+		assert.isTrue(
+			after.some((each) => each.content === "Hello there" && each.parent !== "card"),
+			"the instance holds the words its component drew",
+		)
+	}, 30_000)
 	it("shows a component's props on its instance, and the panel counts and picks them", async () => {
 		const { board, layer } = seeded()
 		// the card becomes a component whose Title text is a prop, then an instance is made
