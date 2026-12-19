@@ -211,7 +211,8 @@ export const AppRoute = Route.union(
 	Route.redirect("/deploys", () => ({ _tag: "Code" })),
 	Route.redirect("/error/:id", () => ({ _tag: "Code" })),
 	// saved views of issues are listed as dashboards: the address a person would guess goes there
-	Route.redirect("/views", () => ({ _tag: "Dashboards" })),
+	// with the search its route declares, as every redirect to a route with one gives (KIR-1254)
+	Route.redirect("/views", () => ({ _tag: "Dashboards", search: {} })),
 	// the list of issues is the first page: the address a person would guess goes to it
 	Route.redirect("/issues", () => ({ _tag: "Issues", search: {} })),
 	// links from when bots were called agents: each goes to the same page under /bots
