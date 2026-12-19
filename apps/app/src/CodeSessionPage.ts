@@ -133,6 +133,7 @@ import {
 import type { WorkShown } from "./CodeWork.ts"
 import { FilesButton, FilesPanel, FolderOf, FoundIn } from "./CodeFiles.ts"
 import { filesNamed, folderNamed, wordsNamed } from "./CodeNames.ts"
+import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PlanList } from "./CodePlan.ts"
@@ -1733,6 +1734,11 @@ export const CodeSessionPage = Html.component({
 											.children(
 												branch ?? place.path.split("/").filter(Boolean).at(-1) ?? place.path,
 											),
+										// a page can't open a folder on a machine: its path goes on the clipboard
+										CopyButton(h, {
+											key: "copy-folder",
+											props: { value: place.path, label: "Copy the folder's path", iconOnly: true },
+										}),
 									)
 							})(),
 						// what it opens beside it; on a phone, their own line, their words in line with the facts'

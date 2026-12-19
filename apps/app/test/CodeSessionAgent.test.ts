@@ -247,6 +247,10 @@ describe("A session an agent runs on a machine, on the session page", () => {
 			})
 			yield* page.expect(where).toHaveText("kira/code_one")
 			yield* page.expect(where).toHaveAttribute("title", "/Users/bea/kira-work/web on Studio")
+			// KIR-813: a page can't open the folder, so its path is one press from the clipboard
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Copy the folder's path" }))
+				.toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
