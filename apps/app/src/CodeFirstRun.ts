@@ -162,12 +162,13 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					"Let GitHub tell kira about pull requests (optional)",
 					"Whoever runs this workspace adds a webhook to the repository, for pull requests and their checks. A session then shows its pull request and how its checks stand.",
 				),
+				// the box to ask in is drawn only once something can run a session
 				step(
 					"first",
 					run.host ? 5 : 4,
 					false,
 					"Start your first session",
-					`Ask for something below. Try: "${FIRST_PROMPT}"`,
+					`${run.host || run.machineOnline ? "Ask for something below" : run.machine ? "Once your machine is online, ask for something in the box that appears here" : "Once step 1 is done, ask for something in the box that appears here"}. Try: "${FIRST_PROMPT}"`,
 				),
 			),
 		)
