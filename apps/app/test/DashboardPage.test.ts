@@ -153,6 +153,24 @@ describe("dashboards", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1153): a dashboard could not be archived from its page, so each one made stayed
+	it("is archived from its page and restored again", async () => {
+		const { board, layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.expect(Locator.text("No charts yet")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Archive" }))
+			yield* page.expect(Locator.text("This dashboard is archived")).toExist()
+			assert.isTrue(board.dashboards.get("dash_1")?.archived)
+			assert.deepStrictEqual(board.dashboards.list(), [])
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* page.expect(Locator.text("This dashboard is archived")).toBeAbsent()
+			assert.isFalse(board.dashboards.get("dash_1")?.archived)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a chart from an example, shows its answer first, and takes it away again", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "a", title: "One" }, person(BEA, 2), "k1")
