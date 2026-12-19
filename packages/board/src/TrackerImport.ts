@@ -410,7 +410,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 * with no project. One whose project or issue did
 	 * not come in (a private team not ticked in) stays out with it, and so does one that names
 	 * such a team itself. A doc that is here already is left as it is: it may have been edited
-	 * here since.
+	 * here since. One archived here is restored, as it was left.
 	 */
 	const documents = (items: ReadonlyArray<TrackerDocument>) =>
 		each(items, (document) => {
@@ -418,8 +418,22 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				return false
 			}
 			const id = idOf(document.id)
-			if (board.docs.get(id) !== undefined) {
-				return false
+			const here = board.docs.get(id)
+			if (here !== undefined) {
+				// one an undo of an earlier import put away is brought back, and counted: it is what
+				// this import brings in
+				if (!here.archived) {
+					return false
+				}
+				board.docs.edit(
+					id,
+					"archived",
+					true,
+					false,
+					actorAt(document.createdAt, document.creatorId),
+					keyOf("document-back", document.id),
+				)
+				return true
 			}
 			const above =
 				document.parentId === undefined || document.parentId === null
