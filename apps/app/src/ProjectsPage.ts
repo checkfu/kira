@@ -163,9 +163,9 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 	targetDayField,
 	{
 		key: "issues",
-		label: "Issues",
+		label: "Scope",
 		kind: "number",
-		readOnly: "How many issues the project holds",
+		readOnly: "How many issues its progress counts: every one but duplicates",
 	},
 	{
 		key: "progress",

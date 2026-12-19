@@ -72,10 +72,11 @@ describe("the projects list", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllProjects, {})
 			yield* page.expect(Locator.text("Launch")).toExist()
-			for (const name of ["Name", "Issues", "Progress"]) {
+			// the issues progress counts, named as the project's Overview names them: a duplicate is not in it
+			for (const name of ["Name", "Scope", "Progress"]) {
 				yield* page.expect(Locator.text(name, { exact: true })).toExist()
 			}
-			yield* page.expect(HtmlLocator.role("gridcell", { name: "Issues: 2" })).toExist()
+			yield* page.expect(HtmlLocator.role("gridcell", { name: "Scope: 2" })).toExist()
 			yield* page.expect(HtmlLocator.role("gridcell", { name: "Progress: 50%" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -170,14 +171,14 @@ describe("the projects list's columns", () => {
 			yield* page.expect(Locator.text("Launch")).toExist()
 			// the row of names is there, with the columns that are
 			yield* page
-				.expect(Locator.text("Issues", { exact: true }).pipe(Locator.inside(headRow)))
+				.expect(Locator.text("Scope", { exact: true }).pipe(Locator.inside(headRow)))
 				.toExist()
 			for (const name of ["Health", "Target date"]) {
 				yield* page
 					.expect(Locator.text(name, { exact: true }).pipe(Locator.inside(headRow)))
 					.toBeAbsent()
 			}
-			yield* page.expect(HtmlLocator.role("gridcell", { name: "Issues: 0" })).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("gridcell", { name: "Scope: 0" })).toHaveCount(2)
 			yield* page
 				.expect(HtmlLocator.role("gridcell", { name: "Target date: No target" }))
 				.toBeAbsent()
