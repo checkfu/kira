@@ -6,7 +6,7 @@ import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
 import { ConversationsOpenedOf } from "../kira/HostedBots.ts"
 import { AppRoute } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
-import { sx } from "../ui/uicontext/components/Sx.ts"
+import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { part } from "./parts.ts"
 import { GroupsOf } from "./GroupCalls.ts"
 
@@ -108,7 +108,7 @@ const settledOf = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
 
 /**
  * What a settled read gave: its answer, or none where it failed. A failed read must not keep the
- * page on "Opening…" for good: the others decide, and Yours says how to make a bot.
+ * page waiting for good: the others decide, and Yours says how to make a bot.
  */
 const settledOr = <A>(result: AsyncResult.AsyncResult<A, unknown>, none: A): A | undefined =>
 	AsyncResult.isFailure(result) ? none : Option.getOrUndefined(AsyncResult.value(result))
@@ -167,7 +167,7 @@ export const Landing = Html.component({
 			PageColumn(
 				h,
 				{ style: part.body },
-				h.p.attrs({ role: "status", ...sx(part.lede) }).children("Opening…"),
+				SkeletonList(h, { label: "Opening your last conversation", count: 4 }),
 			),
 		),
 })
