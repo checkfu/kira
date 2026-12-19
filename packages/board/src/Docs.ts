@@ -356,6 +356,8 @@ const WITHIN = `WITH RECURSIVE within(id, level) AS (
 const COPIED_INSIDE = 200
 /** A doc's address, as another doc's text links it. */
 const DOC_LINK = /\/doc\/([\w-]+)/gu
+/** A table's address, as a doc's text links it. */
+const TABLE_LINK = /\/table\/([\w-]+)/gu
 
 /** A stored file's address, as a design's image or font names it. */
 const STORED_FILE = /^\/api\/files\/([\w-]{1,80})$/u
@@ -555,7 +557,10 @@ const TREE = `WITH RECURSIVE
 		UNION SELECT d.id FROM docs AS d JOIN gone ON d.home = 'doc:' || gone.id
 	)`
 
-export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
+/** Copies a table into a doc, as `to`, with its columns, views and rows (`DataTables.copy`). */
+type CopyTable = (from: string, to: string, doc: string, actor: Actor, key: string) => void
+
+export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable: CopyTable) => {
 	/**
 	 * Whether a doc's text reads to this reader as a bot's own words, from outside: a bot's
 	 * memory whose text its bot wrote last, read by anyone but that bot.
@@ -731,9 +736,21 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			id,
 		)
 
+	/** The live tables in these docs, each with the doc it is in. */
+	const tablesIn = (docs: ReadonlyArray<string>) =>
+		docs.flatMap((doc) =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM data_tables WHERE home = ? AND archived = 0 ORDER BY created_at, id",
+				`doc:${doc}`,
+			).map(({ id }) => ({ id, doc })),
+		)
+
 	/**
-	 * The docs inside `from` as they will be inside `to`, its copy. A link in any of them, or in
-	 * `to`, to another that is copied goes to the copy (`relinked`), so the copy is whole of its own.
+	 * The docs and tables inside `from` as they will be inside `to`, its copy. A link in any of
+	 * them, or in `to`, to another that is copied goes to the copy (`relinked`), so the copy is
+	 * whole of its own: a row typed in its table is not typed in the first's.
 	 */
 	const copiesInside = (from: string, to: string) => {
 		const inside = docsInside(from)
@@ -744,10 +761,19 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			[from, to],
 			...inside.map((doc, at) => [doc.id, `${to}-${at + 1}`] as const),
 		])
+		const tables = tablesIn([from, ...inside.map((doc) => doc.id)]).map((table, at) => ({
+			from: table.id,
+			to: `${to}-table-${at + 1}`,
+			doc: copies.get(table.doc) ?? to,
+		}))
+		const tableCopies = new Map(tables.map((table) => [table.from, table.to]))
 		const relinked = (text: string) =>
-			text.replaceAll(DOC_LINK, (_, id: string) => `/doc/${copies.get(id) ?? id}`)
+			text
+				.replaceAll(DOC_LINK, (_, id: string) => `/doc/${copies.get(id) ?? id}`)
+				.replaceAll(TABLE_LINK, (_, id: string) => `/table/${tableCopies.get(id) ?? id}`)
 		return {
 			relinked,
+			tables,
 			docs: inside.map((doc): NewDoc => ({
 				id: copies.get(doc.id) ?? doc.id,
 				title: doc.title,
@@ -778,7 +804,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					const copies =
 						doc.inside === true && doc.copyOf !== undefined
 							? copiesInside(doc.copyOf, doc.id)
-							: { relinked: (text: string) => text, docs: [] }
+							: { relinked: (text: string) => text, docs: [], tables: [] }
 					const text = copies.relinked(doc.text ?? "")
 					const body = digestOf(text)
 					// a copy looks like what it copies
@@ -828,6 +854,9 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					mentioned(doc.id, said, text, actor)
 					for (const inside of copies.docs) {
 						docs.create(inside, actor, `${key}:${inside.id}`)
+					}
+					for (const table of copies.tables) {
+						copyTable(table.from, table.to, table.doc, actor, `${key}:${table.to}`)
 					}
 					return doc.id
 				}),
