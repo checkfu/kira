@@ -218,7 +218,12 @@ export const handlers = (
 			const issue = board.issues.get(id)
 			return issue === undefined
 				? null
-				: { type: "issue" as const, number: issue.number, title: issue.title }
+				: {
+						type: "issue" as const,
+						number: issue.number,
+						title: issue.title,
+						project: issue.project,
+					}
 		}
 		const doc = board.docs.get(id)
 		return doc === undefined ? null : { type: "doc" as const, id: doc.id, title: doc.title }

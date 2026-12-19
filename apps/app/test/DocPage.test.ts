@@ -493,6 +493,25 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	// KIR-1040: it read "No project", the board keeping no project of its own on a doc under an issue
+	it("names the project of the issue it is on in its details", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k0")
+			board.issues.file({ id: "issue_a", title: "Ship it", project: "p1" }, person(BEA, 2), "k1")
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "Words.\n", home: "issue:issue_a" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Show details" }))
+			yield* page.expect(HtmlLocator.role("link", { name: "Launch" })).toExist()
+			yield* page.expect(Locator.text("No project")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("moves the doc under another from its details, and back to the top level", async () => {
 		const { board, layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
