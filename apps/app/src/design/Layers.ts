@@ -37,12 +37,15 @@ export const pageShown = <Page extends Placed>(
 	return sorted.find((each) => each.id === asked) ?? sorted[0]
 }
 
-/** What a row calls its layer: its name, a nameless text's words, or its kind. */
+/** A kind as a word, as the canvas's label above a nameless frame says it: Frame, Image. */
+const kindWord = (kind: string) => `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`
+
+/** What a row calls its layer: its name, a nameless text's words, or its kind as a word. */
 export const labelOf = (layer: Layer) =>
 	layer.name === ""
 		? layer.kind === "text" && layer.content !== ""
 			? layer.content.replaceAll(/\s*\n\s*/gu, " ")
-			: layer.kind
+			: kindWord(layer.kind)
 		: layer.name
 
 /**

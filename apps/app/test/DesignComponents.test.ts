@@ -12,7 +12,7 @@ import {
 } from "../src/design/Components.ts"
 import { pickedOf, restyled } from "../src/design/Picked.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
-import { partLabel } from "../src/design/Layers.ts"
+import { labelOf, partLabel } from "../src/design/Layers.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits made for one.
 
@@ -310,5 +310,20 @@ describe("what an instance's change calls its part", () => {
 		assert.strictEqual(partLabel(layers, "card"), "Card")
 		assert.strictEqual(partLabel(layers, "card~caption"), "Save")
 		assert.strictEqual(partLabel(layers, "card~gone"), "gone")
+	})
+})
+
+// SEEN (KIR-1361): a nameless frame was "frame" in Layers, Present and the comments, and "Frame"
+// in its label on the canvas
+describe("what Layers calls a nameless layer", () => {
+	it("is its kind as a word, as the canvas's label says it, or a text's words", () => {
+		const nameless = (kind: string, content = "") =>
+			labelOf({ ...LAYERS[0]!, id: kind, name: "", kind, content })
+		assert.strictEqual(nameless("frame"), "Frame")
+		assert.strictEqual(nameless("image"), "Image")
+		assert.strictEqual(nameless("vector"), "Vector")
+		assert.strictEqual(nameless("text"), "Text")
+		assert.strictEqual(nameless("text", "Save\nnow"), "Save now")
+		assert.strictEqual(labelOf({ ...LAYERS[0]!, name: "card" }), "card")
 	})
 })
