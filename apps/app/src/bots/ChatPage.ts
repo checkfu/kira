@@ -58,7 +58,6 @@ import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { MakeGroup } from "./GroupCalls.ts"
 import { chatCards } from "./ChatCards.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
-import type { LimitFix } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { chatMenu } from "./ChatMenu.ts"
 import { LibraryPanel } from "./Library.ts"
@@ -720,14 +719,14 @@ export const BotChatPage = Html.component({
 		const mine = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).some(
 			(each) => each.id === chat.bot,
 		)
-		const limitFix: LimitFix = {
-			words: `${
-				standing?._tag === "Reached"
-					? `${limitWords(standing.spent)} of ${limitWords(standing.limit)} spent this month. `
-					: ""
-			}${mine ? "" : "Only its person can raise the limit."}`,
-			href: mine ? hostedBotHref(chat.bot) : null,
-		}
+		const limitSays = !events.some((event) => LIMIT_STOPS.has(event.text))
+			? undefined
+			: `${
+					standing?._tag === "Reached"
+						? `${limitWords(standing.spent)} of ${limitWords(standing.limit)} spent this month. `
+						: ""
+				}${mine ? "" : "Only its person can raise the limit."}`
+		const limitTo = mine ? hostedBotHref(chat.bot) : null
 		// a bot asked to join: this conversation grows into a group of theirs, words kept here
 		const joiners = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).filter(
 			(each) => each.state !== "failed" && each.id !== chat.bot,
@@ -1021,7 +1020,8 @@ export const BotChatPage = Html.component({
 									prefixShown(h.queries.me),
 									TURN_MOVES,
 									sending,
-									limitFix,
+									limitSays,
+									limitTo,
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),

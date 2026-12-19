@@ -218,7 +218,7 @@ interface TurnMoves<M> {
  * What a turn that stopped at its spending limit adds to what it says: how the limit stands, and, for
  * the bot's own person, the link to where it is raised. `href` is null for one who is not its person.
  */
-export interface LimitFix {
+interface LimitFix {
 	readonly words: string
 	readonly href: string | null
 }
@@ -238,8 +238,12 @@ export const turnView = <M>(
 	moves?: TurnMoves<M>,
 	/** the words of the last turn are on their way again: no second press until they are heard */
 	sending = false,
-	/** where a stop at a spending limit is put right, and how it stands: only that turn says it */
-	limit?: LimitFix,
+	/**
+	 * How a stop at a spending limit stands, and where it is put right (null for one who cannot): only that
+	 * turn says it. Two plain values, not one object, so a turn is not drawn again for each reading.
+	 */
+	limitWords?: string,
+	limitHref?: string | null,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -305,7 +309,9 @@ export const turnView = <M>(
 								madeCards(h, `made:${turn.id}:${part.item.id}`, part.made),
 							),
 			),
-			turn.limit === true && limit !== undefined && limitFixView(h, limit),
+			turn.limit === true &&
+				limitWords !== undefined &&
+				limitFixView(h, { words: limitWords, href: limitHref ?? null }),
 			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
