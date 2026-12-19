@@ -56,4 +56,43 @@ describe("the undo key on a doc's page", () => {
 		assert.include(made.docs.get("d")?.text, "One. first")
 		assert.notInclude(made.docs.get("d")?.text, "second")
 	})
+
+	// KIR-1243: a comment posted or resolved on the doc's page was not found by its undo key, which
+	// kept to the doc's own changes: "Nothing of yours to undo here", right after posting.
+	it("takes back a comment resolved there, then the comment posted", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.docs.create({ id: "d", title: "Plan", text: "One.\n" }, person(ADA, 10), "create")
+		const opened = 1000
+		made.messages.post(
+			{ id: "m", homeType: "doc", home: "d", body: "Doc comment to undo" },
+			person(ADA, 2000),
+			"post",
+		)
+		made.messages.edit("m", "resolved", false, true, person(ADA, 3000), "resolve")
+		const inside = { type: "doc", id: "d" } as const
+		made.undoLast(person(ADA, 4000), opened, "u1", inside)
+		assert.isFalse(made.messages.thread("doc", "d")[0]?.resolved)
+		made.undoLast(person(ADA, 5000), opened, "u2", inside)
+		assert.deepStrictEqual(
+			made.messages.thread("doc", "d").map((each) => [each.id, each.archived]),
+			[["m", true]],
+		)
+	})
+
+	it("leaves a comment on another doc alone", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.docs.create({ id: "d", title: "Plan", text: "One.\n" }, person(ADA, 10), "create")
+		made.docs.create({ id: "e", title: "Other", text: "Two.\n" }, person(ADA, 11), "create2")
+		made.messages.post(
+			{ id: "m", homeType: "doc", home: "e", body: "Elsewhere" },
+			person(ADA, 2000),
+			"post",
+		)
+		assert.throws(
+			() => made.undoLast(person(ADA, 3000), 1000, "u1", { type: "doc", id: "d" }),
+			/Nothing of yours to undo here/u,
+		)
+	})
 })
