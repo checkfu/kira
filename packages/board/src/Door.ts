@@ -66,7 +66,8 @@ const again = (where: WhereItIs): Done =>
 	where.issue === undefined &&
 	where.project === undefined &&
 	where.doc === undefined &&
-	where.table === undefined
+	where.table === undefined &&
+	where.message === undefined
 		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
 
@@ -1101,36 +1102,41 @@ export const makeDoor = (board: Board, hosted = false) => {
 								done: `This key ran before, so nothing new ran. The session: ${call.link(`/code/${ran.record}`)}`,
 							}
 						: again(whereItIs(ran.type, ran.record, key))
-			if (result.table !== undefined) {
-				const change = board.records.lineUnder(key)?.seq
-				return {
-					done: result.done,
-					table: tables.summaryOf(result.table, call),
-					...(result.rows === undefined ? {} : { rows: result.rows }),
-					...(change === undefined ? {} : { change }),
+			const answer = ((): ActAnswer => {
+				if (result.table !== undefined) {
+					const change = board.records.lineUnder(key)?.seq
+					return {
+						done: result.done,
+						table: tables.summaryOf(result.table, call),
+						...(result.rows === undefined ? {} : { rows: result.rows }),
+						...(change === undefined ? {} : { change }),
+					}
 				}
-			}
-			if (result.project !== undefined) {
-				return { done: result.done, project: projectById(result.project, call) }
-			}
-			if (result.doc !== undefined) {
-				const made = new Set(result.made ?? [])
+				if (result.project !== undefined) {
+					return { done: result.done, project: projectById(result.project, call) }
+				}
+				if (result.doc !== undefined) {
+					const made = new Set(result.made ?? [])
+					return {
+						done: result.done,
+						doc: docSummaryOf(findDoc(result.doc), call),
+						...(result.drawn === undefined ? {} : { drawn: result.drawn }),
+						...(result.copies === undefined ? {} : { copies: result.copies }),
+						...(result.made === undefined
+							? {}
+							: {
+									blocks: blocksOfDoc(result.doc, call.link).filter((block) => made.has(block.id)),
+								}),
+					}
+				}
 				return {
 					done: result.done,
-					doc: docSummaryOf(findDoc(result.doc), call),
-					...(result.drawn === undefined ? {} : { drawn: result.drawn }),
-					...(result.copies === undefined ? {} : { copies: result.copies }),
-					...(result.made === undefined
+					...(result.issue === undefined
 						? {}
-						: { blocks: blocksOfDoc(result.doc, call.link).filter((block) => made.has(block.id)) }),
+						: { issue: summaryOf(findIssue(String(result.issue)), call) }),
 				}
-			}
-			return {
-				done: result.done,
-				...(result.issue === undefined
-					? {}
-					: { issue: summaryOf(findIssue(String(result.issue)), call) }),
-			}
+			})()
+			return result.message === undefined ? answer : { ...answer, message: result.message }
 		},
 	}
 	/**
@@ -1157,7 +1163,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			}
 			case "message": {
 				const message = board.messages.get(id)
-				return message === undefined ? {} : whereItIs(message.homeType, message.home)
+				return message === undefined
+					? {}
+					: { ...whereItIs(message.homeType, message.home), message: message.id }
 			}
 			case "update": {
 				const project = board.projectOfUpdate(id)
@@ -1232,6 +1240,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.project === undefined ? {} : { project: result.success.project.name }),
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
+					...(result.success.message === undefined ? {} : { message: result.success.message }),
 					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
 					...(result.success.change === undefined ? {} : { change: result.success.change }),
 					...(result.success.drawn === undefined ? {} : { drawn: result.success.drawn }),

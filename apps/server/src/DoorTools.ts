@@ -502,6 +502,12 @@ const Act = Tool.make("act", {
 			}),
 		),
 		table: Schema.optional(TableSummary),
+		message: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"After MessagePost: the message's id, which MessageEdit and a reply's replyTo take",
+			}),
+		),
 		...RowsMade,
 		...LayersMade,
 		waiting: Waiting,

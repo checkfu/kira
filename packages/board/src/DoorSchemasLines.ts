@@ -69,6 +69,8 @@ export interface ActAnswer {
 	readonly rows?: ReadonlyArray<string>
 	/** the number Undo takes to put back all the command did to a table or its rows */
 	readonly change?: number
+	/** after MessagePost: the message's id, which MessageEdit and a reply's replyTo take */
+	readonly message?: string
 }
 
 /** What act and act_many both say of the rows a command wrote, and of undoing it. */
@@ -126,6 +128,8 @@ export const ActLine = Schema.Union([
 		doc: Schema.optional(Schema.String),
 		/** the table's id */
 		table: Schema.optional(Schema.String),
+		/** after MessagePost: the message's id */
+		message: Schema.optional(Schema.String),
 		...RowsMade,
 		...LayersMade,
 	}),
@@ -330,6 +334,7 @@ export interface WhereItIs {
 	readonly doc?: string
 	readonly table?: string
 	readonly rows?: ReadonlyArray<string>
+	readonly message?: string
 }
 
 /** What a command did, and the issue or project to show for it. */
@@ -344,4 +349,6 @@ export type Done = {
 	readonly made?: ReadonlyArray<string>
 	readonly drawn?: string
 	readonly copies?: Readonly<Record<string, string>>
+	/** after MessagePost: the message's id */
+	readonly message?: string
 }
