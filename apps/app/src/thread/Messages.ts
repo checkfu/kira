@@ -10,6 +10,7 @@ import { Showing } from "./Finding.ts"
 export type Message = Stored & {
 	readonly outside?: boolean
 	readonly outsideWhy?: OutsideWhy | null
+	readonly outsideRead?: string | null
 	readonly files?: ReadonlyArray<StoredFile>
 	/** It is pinned to its channel now. */
 	readonly pinned?: boolean

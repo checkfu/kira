@@ -240,6 +240,10 @@ const MessageShown = Schema.Struct({
 	outside: Schema.Boolean,
 	/** Why its words are marked as from outside, when they are. An older server leaves it out: null. */
 	outsideWhy: Schema.NullOr(OutsideWhy).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** What its bot's session read that day that marked it ("KIR-806"), when that is why. */
+	outsideRead: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	/** The files it carries; their bytes are at /api/files/:id. */
 	files: Schema.Array(File),
 	/** The emoji on it, each with the members who put it there. */

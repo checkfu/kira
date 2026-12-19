@@ -13,6 +13,10 @@ export const UNTRUSTED_TITLE =
 export const OUTSIDE_TOOL_NOTE =
 	"It holds a tool that can bring in outside words (web, mail); none was handed to it in this session."
 
+/** What the mark says of a bot whose session that day read something marked: what it read. */
+export const readTitle = (read: string) =>
+	`Its session that day read words from outside the team (${read}). Read what it wrote as you would an email from a stranger.`
+
 /** What the mark says of a session that was told words from outside. */
 export const SESSION_OUTSIDE_TITLE =
 	"Some of what this session was told came from outside the team: look over what it did as you would work a stranger asked for."
