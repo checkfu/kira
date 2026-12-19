@@ -87,6 +87,22 @@ const docsOn = (
 			: doc.home === `${homeType}:${home}`,
 	)
 
+/** Whether a table sits right inside this doc, or at the top of this project. */
+const tableOn = (
+	table: DataTable,
+	homeType: "issue" | "doc" | "project",
+	home: string,
+): boolean => {
+	switch (homeType) {
+		case "doc":
+			return table.home === `doc:${home}`
+		case "project":
+			return table.home === null && table.project === home
+		case "issue":
+			return false
+	}
+}
+
 export const DocsOn = Html.component({
 	name: "DocsOn",
 	props: Schema.Struct({
@@ -107,10 +123,19 @@ export const DocsOn = Html.component({
 		// a list is of one kind: whiteboards and designs kept here are read on their own
 		whiteboards: { query: Docs, args: () => ({ filter: { kind: "whiteboard" as const } }) },
 		designs: { query: Docs, args: () => ({ filter: { kind: "design" as const } }) },
-		// only a doc holds tables
+		// a doc and a project hold tables, an issue none
 		tables: {
 			query: TablesOf,
-			args: ({ props }) => (props.homeType === "doc" ? { inDocs: true } : undefined),
+			args: ({ props }) => {
+				switch (props.homeType) {
+					case "doc":
+						return { inDocs: true }
+					case "project":
+						return { project: props.home }
+					case "issue":
+						return undefined
+				}
+			},
 		},
 	},
 }).make({
@@ -155,7 +180,7 @@ export const DocsOn = Html.component({
 			Option.getOrElse(
 				AsyncResult.value(h.queries.tables),
 				(): ReadonlyArray<DataTable> => [],
-			).filter((table) => inBody && table.home === `doc:${h.props.home}`),
+			).filter((table) => tableOn(table, h.props.homeType, h.props.home)),
 		).filter((entry) => h.props.shown?.includes(factsOf(entry).id) !== true)
 		if (inBody && entries.length === 0) {
 			return h.span.attrs({ hidden: "" })
