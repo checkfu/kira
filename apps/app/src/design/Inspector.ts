@@ -964,7 +964,7 @@ export const Inspector = <M, R>(
 			options.code !== null &&
 				h.section
 					.key("code")
-					.attrs({ "aria-label": "In code", ...sx(styles.field, styles.wide) })
+					.attrs({ "aria-label": "In code", ...sx(styles.group) })
 					.children(
 						h.span
 							.attrs(sx(styles.holds))
@@ -977,7 +977,7 @@ export const Inspector = <M, R>(
 			options.part !== null &&
 				h.section
 					.key("inside")
-					.attrs({ "aria-label": `Inside ${options.part.name}`, ...sx(styles.field, styles.wide) })
+					.attrs({ "aria-label": `Inside ${options.part.name}`, ...sx(styles.group) })
 					.children(
 						h.span
 							.attrs(sx(styles.holds))
@@ -990,7 +990,7 @@ export const Inspector = <M, R>(
 				options.choices.length > 0 &&
 				h.section
 					.key("variant")
-					.attrs({ "aria-label": "Editing variant", ...sx(styles.field, styles.wide) })
+					.attrs({ "aria-label": "Editing variant", ...sx(styles.group) })
 					.children(
 						h.span.attrs(sx(styles.holds)).children("Editing variant"),
 						...options.choices.map((choice) => {
@@ -1024,7 +1024,7 @@ export const Inspector = <M, R>(
 				options.propsEditor.length > 0 &&
 				h.section
 					.key("props-editor")
-					.attrs({ "aria-label": "Props editor", ...sx(styles.field, styles.wide) })
+					.attrs({ "aria-label": "Props editor", ...sx(styles.group) })
 					.children(
 						h.span.attrs(sx(styles.holds)).children("Props"),
 						options.propsEditor.map(({ prop, drives }) =>
@@ -1104,7 +1104,7 @@ export const Inspector = <M, R>(
 			options.props.length > 0 &&
 				h.section
 					.key("props")
-					.attrs({ "aria-label": "Props", ...sx(styles.field, styles.wide) })
+					.attrs({ "aria-label": "Props", ...sx(styles.group) })
 					.children(
 						h.span.attrs(sx(styles.holds)).children("Props"),
 						options.props.map((one) => {
@@ -1190,7 +1190,7 @@ export const Inspector = <M, R>(
 				Object.keys(layer.parts ?? {}).length > 0 &&
 				h.section
 					.key("overrides")
-					.attrs({ "aria-label": "Overrides", ...sx(styles.field, styles.wide) })
+					.attrs({ "aria-label": "Overrides", ...sx(styles.group) })
 					.children(
 						Object.entries(layer.parts ?? {}).map(([path, change]) => {
 							const holds = [

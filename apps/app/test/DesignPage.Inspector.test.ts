@@ -2472,4 +2472,45 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.attr("title", "Pick title")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	}, 30_000)
+
+	// SEEN (KIR-1264): a component's Props sat flush on the panel's edge with no line under it,
+	// while Layer below was inset 12 and ended with a line
+	it("lays out a component's props as every other section, inset with a line below", async () => {
+		const { board, layer } = seeded()
+		board.designs.change(
+			"f",
+			[
+				{ _tag: "SetLayer", id: "made", layer: "card", slot: "component", value: "1" },
+				{
+					_tag: "SetLayer",
+					id: "defs",
+					layer: "card",
+					slot: "props",
+					value: JSON.stringify([
+						{ _tag: "Text", id: "prop-title", name: "Title", layer: "title" },
+					]),
+				},
+			],
+			person(BEA, 21),
+			"k-props",
+		)
+		const classOf = (root: Locator.Node, name: string) =>
+			Locator.elements(root).find((node) => node.attrs?.["aria-label"] === name)?.attrs?.["class"]
+		/** the section named, while it is laid out as the Layer section is */
+		const asLayer = (name: string) =>
+			Locator.make(`${name}, laid out as Layer`, (root) =>
+				Locator.elements(root).filter(
+					(node) =>
+						node.attrs?.["aria-label"] === name &&
+						node.attrs["class"] !== undefined &&
+						node.attrs["class"] === classOf(root, "Layer"),
+				),
+			)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "card", shift: false })
+			yield* page.expect(HtmlLocator.role("region", { name: "Props editor" })).toExist()
+			yield* page.expect(asLayer("Props editor")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}, 30_000)
 })
