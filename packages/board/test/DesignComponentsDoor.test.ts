@@ -1,6 +1,7 @@
+import { Result } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { makeDoor } from "../src/Door.ts"
+import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { readDesign } from "../src/DesignReads.ts"
 import { SITTING } from "../src/Docs.ts"
@@ -21,6 +22,12 @@ const door = () => {
 		newId: (type) => `${type}_${(ids += 1)}`,
 	}
 	return { board, call, ...makeDoor(board, false) }
+}
+
+/** The words a refusal gave, or undefined for an answer. */
+const refusedBy = (work: () => void): string | undefined => {
+	const result = answering(work)
+	return Result.isFailure(result) ? result.failure.reason : undefined
 }
 
 // KIR-804: the components' scenarios as an agent walks them, one command after another through
@@ -51,6 +58,18 @@ describe("a design's components, walked through the door", () => {
 		run("DesignChange", { design, layer: body, slot: true, name: "Body" })
 		assert.isTrue(layer(card)?.component)
 		assert.isTrue(layer(body)?.opening)
+
+		// 3 a text prop: the title's words, set by name on an instance
+		run("DesignChange", { design, layer: title, prop: "heading" })
+		const heading = layer(card)?.props.find((each) => each.name === "heading")
+		assert.strictEqual(heading?._tag, "Text")
+		assert.strictEqual(heading?._tag === "Text" ? heading.layer : "", title)
+		assert.strictEqual(
+			refusedBy(() => {
+				run("DesignChange", { design, layer: title, prop: "heading" })
+			}),
+			"The component " + card + " has a prop named heading already: give another name.",
+		)
 
 		// 2 combine two frames as variants: the first the component, the other an instance
 		run("DesignDraw", {
@@ -85,6 +104,9 @@ describe("a design's components, walked through the door", () => {
 			tops().find((each) => !each.component && each.master === null && each.id !== card)?.id ?? ""
 		run("DesignChange", { design, layer: placed, instanceOf: card })
 		assert.strictEqual(layer(placed)?.master, card)
+		run("DesignChange", { design, layer: placed, given: { heading: "Welcome" } })
+		assert.strictEqual(layer(placed)?.given.get(heading?.id ?? ""), "Welcome")
+		run("DesignChange", { design, layer: placed, given: { heading: null } })
 
 		// 5 override a part's words, and fill a slot with a drawn instance's own layers
 		run("DesignChange", { design, layer: placed, parts: { [title]: { text: "Hello" } } })
