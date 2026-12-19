@@ -210,7 +210,7 @@ export const DocBacklinks = Html.component({
 					Button(h, { size: "sm", emphasis: "ghost", style: styles.count })
 						.attrs({ "aria-expanded": model.open ? "true" : "false" })
 						.on("click", DocBacklinksMessage.Toggled())
-						.children(plural(places.length, "backlink")),
+						.children(`Mentioned in ${plural(places.length, "place")}`),
 					model.open && mentionedList(h, places, styles.under),
 				)
 	},
