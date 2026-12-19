@@ -26,6 +26,7 @@ import {
 	Issues,
 	People,
 	peopleOf,
+	prefixShown,
 	Projects,
 } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
@@ -789,6 +790,7 @@ const DescriptionShown = Html.component({
 											label: "Description",
 											text: shown,
 											pictures,
+											prefix: prefixShown(h.queries.me),
 										}),
 									)
 						: open
@@ -873,6 +875,7 @@ const DescriptionShown = Html.component({
 											label: "Description",
 											text: shown,
 											pictures,
+											prefix: prefixShown(h.queries.me),
 										}),
 									),
 					// what the save is doing is said, dim, under the text's end (a landed one for a moment)
