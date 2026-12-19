@@ -124,7 +124,14 @@ import { fileLine, fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pi
 import { docsAbove } from "./Above.ts"
 import { visitNoted } from "./Visits.ts"
 import { addressToTellApart } from "../Mentions.ts"
-import { issuePath, namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
+import {
+	issuePath,
+	namedMentions,
+	readMentions,
+	withKeys,
+	withoutKeys,
+	writtenMentions,
+} from "./Mentions.ts"
 import {
 	drawn,
 	Held,
@@ -1114,7 +1121,12 @@ export const DocBody = Html.component({
 			QueriedMention: ({ query }) => $.evolve({ mentionQuery: query }),
 			ChangedBlocks: ({ blocks }) => {
 				const next = ownPaths(
-					withoutCards(withoutLinks(blocks, $.model.blocks)),
+					withoutCards(
+						withoutLinks(
+							withoutKeys(blocks, $.model.blocks, prefixShown($.queries.me)),
+							$.model.blocks,
+						),
+					),
 					$.model.blocks,
 					$.props.site,
 				)
@@ -2113,20 +2125,23 @@ export const DocBody = Html.component({
 					id: `doc-${props.id}`,
 					label: "Doc text",
 					blocks: namedMentions(
-						withLinks(
-							withViews(
-								withCards(
-									model.blocks,
+						withKeys(
+							withLinks(
+								withViews(
+									withCards(
+										model.blocks,
+										props.site,
+										{ issues: cards, docs: docCards, rows: rowCards, files: fileCards },
+										(number) => `${prefix}-${number}`,
+										// an archived doc is read, not acted from
+										props.archived ? undefined : model.card,
+										!props.archived,
+									),
 									props.site,
-									{ issues: cards, docs: docCards, rows: rowCards, files: fileCards },
-									(number) => `${prefix}-${number}`,
-									// an archived doc is read, not acted from
-									props.archived ? undefined : model.card,
-									!props.archived,
 								),
-								props.site,
+								pictures,
 							),
-							pictures,
+							prefix,
 						),
 						people,
 						titles,

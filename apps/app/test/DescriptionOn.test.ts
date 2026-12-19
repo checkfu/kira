@@ -131,6 +131,18 @@ describe("a description", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
+	// KIR-1053: a key typed bare links to its issue, as it does in chat
+	it("links a key of this workspace's issues typed bare in its words, and no other", async () => {
+		const { layer } = made("Blocked by KIR-2, not ABC-2.")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "KIR-2" }))
+				.toHaveAttribute("href", "/issue/KIR-2")
+			yield* page.expect(HtmlLocator.role("link", { name: "ABC-2" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
 	// SEEN 2026-12-18: a native tooltip, "Edit description", stayed up over the activity below the
 	// description after the pointer had gone on: the browser's tooltip is not ours to close. The
 	// read words carry their hint to a screen reader instead, and no title.
