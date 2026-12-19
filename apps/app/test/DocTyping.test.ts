@@ -31,9 +31,8 @@ describe("typing in a doc", () => {
 	it("sends what was typed as an op on its block, once typing stops", async () => {
 		const { board, layer } = seeded()
 		const held = heldOf(board)
-		const body = board.docs.get("d")?.body ?? ""
 		await Effect.gen(function* () {
-			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed.", { known: [body] }))
+			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
 			// not at once: the save waits for typing to stop
 			assert.strictEqual(board.docs.get("d")?.text, "One.\n\nTwo.\n")
 			yield* TestClock.adjust("2 seconds")
@@ -55,17 +54,14 @@ describe("typing in a doc", () => {
 	it("two pages typing in different blocks both keep their words, and neither is told off", async () => {
 		const { board, layer } = seeded()
 		const held = heldOf(board)
-		const body = board.docs.get("d")?.body ?? ""
 		await Effect.gen(function* () {
 			// the first page typed in the first block and saved
-			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, by the first.", { known: [body] }))
+			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, by the first."))
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("d")?.text, "One, by the first.\n\nTwo.\n")
 			// the second still holds the doc as it was, and typed in the second block
-			const second = yield* HtmlPlay.fromCase(
-				typing(board, held, 1, "Two, by the second.", { known: [] }),
-			)
+			const second = yield* HtmlPlay.fromCase(typing(board, held, 1, "Two, by the second."))
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("d")?.text, "One, by the first.\n\nTwo, by the second.\n")
@@ -94,7 +90,6 @@ describe("three words on a line marked one after another", () => {
 			)
 		})
 		const held = heldOf(board)
-		const body = board.docs.get("d")?.body ?? ""
 		const typed = drawn(held.items).blocks
 		const id = typed[0]!.id
 		// each word as a double-click on Windows selects it: with the space after it
@@ -113,7 +108,7 @@ describe("three words on a line marked one after another", () => {
 			{ text: "linkword", href: "https://example.com" },
 		]
 		await Effect.gen(function* () {
-			yield* HtmlPlay.fromCase(typing(board, held, 0, linked[0]!.content, { known: [body] }))
+			yield* HtmlPlay.fromCase(typing(board, held, 0, linked[0]!.content))
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.strictEqual(

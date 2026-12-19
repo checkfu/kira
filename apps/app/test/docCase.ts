@@ -36,8 +36,6 @@ export interface Typed {
 	readonly added?: ReadonlyArray<Block>
 	/** what else the reader did to the blocks: one taken out, one made another kind */
 	readonly shaped?: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block>
-	/** the digests of the doc's text the page has seen; its body as the board has it by default */
-	readonly known?: ReadonlyArray<string>
 	/** typed before the page's first read of the doc's items came back: it holds none yet */
 	readonly unread?: true
 }
@@ -60,6 +58,7 @@ export const typing = (
 				title: "Plan",
 				text: doc?.text ?? "",
 				body: doc?.body ?? "",
+				edits: held.seq,
 				archived: false,
 				restorable: false,
 				by: "Bea",
@@ -86,7 +85,6 @@ export const typing = (
 				held: typed.unread === true ? null : held,
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
-				known: typed.known ?? [doc?.body ?? ""],
 				folded: null,
 				asked: 0,
 				met: false,
