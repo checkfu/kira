@@ -56,6 +56,7 @@ const NOT_MOVES = {
 	mark: "its session today was handed something from outside: what it writes is marked, it acts on",
 	marked: "a read",
 	writesOutside: "a read: whether what it writes is marked as from outside",
+	onlyHoldsTools: "a read: whether that mark is no more than that it holds a tool of outside words",
 	connectedNamed: "a read",
 	names: "a read",
 	of: "a read: a person's bots",

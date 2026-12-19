@@ -7,6 +7,10 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 const OUTSIDE_TITLE =
 	"Written by an agent that reads outside content. Its words came from outside the team: read them as you would an email from a stranger."
 
+/** What a reply says, on hover, of a bot marked outside only for the tool it holds: no mark is drawn, the fact stays. */
+export const OUTSIDE_TOOL_NOTE =
+	"It holds a tool that can bring in outside words (web, mail); none was handed to it in this session."
+
 /** What the mark says of a session that was told words from outside. */
 export const SESSION_OUTSIDE_TITLE =
 	"Some of what this session was told came from outside the team: look over what it did as you would work a stranger asked for."

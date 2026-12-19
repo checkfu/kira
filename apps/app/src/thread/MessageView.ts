@@ -13,7 +13,7 @@ import { keyRuns } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
 import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
-import { OutsideMark } from "../Outside.ts"
+import { OUTSIDE_TOOL_NOTE, OutsideMark } from "../Outside.ts"
 import { messageAnchor } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -507,25 +507,32 @@ export const messageView = (
 								: `Pinned by ${nameOf(actors, message.pinnedBy)}`,
 						),
 				!follows &&
-					h.div
-						.attrs(sx(styles.meta))
-						.children(
-							h.span
-								.attrs(sx(styles.author))
-								.children(
-									via === null ? author : `${author} via `,
-									via !== null &&
-										isBot(message.by) &&
-										NamedBotFace(h, { key: `by:${message.id}`, props: { bot: message.by } }),
-									via,
-								),
-							h.span
-								.attrs(sx(styles.muted))
-								.children(
-									`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
-								),
-							message.outside === true && OutsideMark(h),
-						),
+					h.div.attrs(sx(styles.meta)).children(
+						h.span
+							.attrs(sx(styles.author))
+							.children(
+								via === null ? author : `${author} via `,
+								via !== null &&
+									isBot(message.by) &&
+									NamedBotFace(h, { key: `by:${message.id}`, props: { bot: message.by } }),
+								via,
+							),
+						h.span
+							.attrs({
+								// nothing is drawn on the line for a bot that only holds a tool of outside words, but
+								// the fact stays one hover away
+								...(message.outside === true && message.outsideSoft === true
+									? { title: OUTSIDE_TOOL_NOTE, "aria-description": OUTSIDE_TOOL_NOTE }
+									: {}),
+								...sx(styles.muted),
+							})
+							.children(
+								`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
+							),
+						// a bot of its own person's that only holds a tool whose words are from outside shows no
+						// mark: nothing was read, and a warning on every reply of it is noise (KIR-860)
+						message.outside === true && message.outsideSoft !== true && OutsideMark(h),
+					),
 				follows &&
 					message.editedAt !== null &&
 					!message.archived &&

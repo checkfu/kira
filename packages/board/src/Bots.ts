@@ -338,6 +338,21 @@ export const makeBots = (
 				why,
 			)
 		},
+		/**
+		 * Whether a bot's words for a member are marked as outside only because it holds a tool whose
+		 * words are from outside (see `readsOutside`): it is trusted, it is its person's own, and its
+		 * session that day was handed nothing. The board marks such words as it marks any other; a
+		 * screen may draw the mark more quietly where this says it is no more than that.
+		 */
+		onlyHoldsTools: (bot: string, member: string, at: number): boolean => {
+			const found = get(bot)
+			return (
+				found?.trusted === true &&
+				found.owner === emailOf(member) &&
+				marked(bot, at) === undefined &&
+				readsOutside(bot)
+			)
+		},
 		/** What marked a bot's session of that day, if anything has. */
 		marked,
 		/** The connected bots an app calls by this name ("Claude"), whatever the case. */

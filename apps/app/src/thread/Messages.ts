@@ -8,6 +8,8 @@ import { Showing } from "./Finding.ts"
 /** A message as the Thread read gives it: whether its words are from outside, and its files, come with it. */
 export type Message = Stored & {
 	readonly outside?: boolean
+	/** marked outside only because the bot that wrote it holds a tool of outside words: no mark is drawn */
+	readonly outsideSoft?: boolean
 	readonly files?: ReadonlyArray<StoredFile>
 	/** It is pinned to its channel now. */
 	readonly pinned?: boolean

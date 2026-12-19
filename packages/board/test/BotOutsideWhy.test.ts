@@ -1,0 +1,66 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import type { FoundTool } from "../src/Connections.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// KIR-860: a bot its person trusts is marked as outside while it holds a tool whose words are from
+// outside, because its agent cannot say when one was used. That is a different thing from a bot
+// that really was handed outside words today, or one its person does not trust. The board marks
+// all three as it always has; this says which of them only holds tools, so a screen may draw the
+// mark where it means something to the reader.
+
+const ADA = "ada@example.com"
+const BEA = "bea@example.com"
+const AGENT = `agent_${"c".repeat(32)}`
+const READ: FoundTool = { name: "search", description: "Finds pages.", readOnly: true }
+const NOW = 1_800_000_000_000
+
+const withTool = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEA, person(ADA, 1))
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.bots.connect(AGENT, "Claude", person(ADA, 2))
+	board.connections.start(
+		{ id: "c1", owner: AGENT, server: "https://tools.example.com/mcp" },
+		person(ADA, 10),
+		"k-start",
+	)
+	board.connections.checked("c1", { attempt: 1, ok: true, tools: [READ] }, 11)
+	board.connections.confirm(
+		"c1",
+		board.connections.get("c1")?.foundDigest ?? "",
+		["search"],
+		person(ADA, 12),
+		"k-confirm",
+	)
+	return board
+}
+
+describe("why a trusted bot's words are marked as from outside", () => {
+	it("is only that it holds a tool, until its session is handed something from outside", () => {
+		const board = withTool()
+		assert.isTrue(board.bots.admit(ADA, AGENT, "mcp", NOW).outside === true)
+		assert.isTrue(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+		// handed outside words today: the mark now says what happened, not what could
+		board.bots.mark(AGENT, NOW, "words from outside, in a message")
+		assert.isFalse(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+		// the next day it is only the tool again
+		assert.isTrue(board.bots.onlyHoldsTools(AGENT, ADA, NOW + 86_400_000))
+	})
+
+	it("is not that for a bot its person does not trust, nor for one acting for a teammate", () => {
+		const board = withTool()
+		assert.isFalse(board.bots.onlyHoldsTools(AGENT, BEA, NOW))
+		board.bots.set(AGENT, "trusted", false, person(ADA, 20))
+		assert.isFalse(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+	})
+
+	it("is not that for a bot that holds no such tool: it is not marked at all", () => {
+		const board = withTool()
+		board.connections.bringsOutside("c1", true, false, person(ADA, 21), "k-out")
+		assert.isFalse(board.bots.admit(ADA, AGENT, "mcp", NOW).outside === true)
+		assert.isFalse(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+	})
+})
