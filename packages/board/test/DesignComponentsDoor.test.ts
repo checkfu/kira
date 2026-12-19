@@ -107,6 +107,28 @@ describe("a design's components, walked through the door", () => {
 		run("DesignChange", { design, layer: placed, given: { heading: "Welcome" } })
 		assert.strictEqual(layer(placed)?.given.get(heading?.id ?? ""), "Welcome")
 		run("DesignChange", { design, layer: placed, given: { heading: null } })
+		// SEEN (KIR-1248): a name no prop has was dropped without a word, the rest written
+		const noSuch = (name: string) =>
+			`The layer ${placed} is no instance of a component with a prop named ${name}: its props are heading.`
+		assert.strictEqual(
+			refusedBy(() => {
+				run("DesignChange", { design, layer: placed, given: { heading: "Mixed", Heading: "x" } })
+			}),
+			noSuch("Heading"),
+		)
+		assert.strictEqual(
+			refusedBy(() => {
+				run("DesignChange", { design, layer: placed, given: { nosuch: "x" } })
+			}),
+			noSuch("nosuch"),
+		)
+		assert.isUndefined(layer(placed)?.given.get(heading?.id ?? ""))
+		assert.strictEqual(
+			refusedBy(() => {
+				run("DesignChange", { design, layer: card, given: { heading: "x" } })
+			}),
+			`The layer ${card} is no instance of a component with a prop named heading.`,
+		)
 
 		// 5 override a part's words, and fill a slot with a drawn instance's own layers
 		run("DesignChange", { design, layer: placed, parts: { [title]: { text: "Hello" } } })
