@@ -78,7 +78,8 @@ export const viewsOf = (views: AsyncResult.AsyncResult<ReadonlyArray<SavedView>,
 	Option.getOrElse(AsyncResult.value(views), (): ReadonlyArray<SavedView> => [])
 
 const Naming = Schema.NullOr(
-	Schema.Struct({ mode: Schema.Literals(["save", "rename"]), name: Schema.String }),
+	// delete: asked to confirm, as a view's filters are not kept once it is deleted
+	Schema.Struct({ mode: Schema.Literals(["save", "rename", "delete"]), name: Schema.String }),
 )
 
 const SavedViewsMessage = UiSchema.TaggedEnum({
@@ -96,6 +97,7 @@ const SavedViewsMessage = UiSchema.TaggedEnum({
 const SAVE = "save"
 const RENAME = "rename"
 const DELETE = "delete"
+const CONFIRM_DELETE = "confirm-delete"
 const LEAVE = "leave"
 const UPDATE = "update"
 const SHARE = "share"
@@ -212,11 +214,18 @@ export const SavedViews = Html.component({
 							naming: { mode: "rename", name: current()?.name ?? "" },
 							asked: withoutFailure,
 						})
-					case DELETE: {
+					case DELETE:
+						return $.props.current === null
+							? $.model
+							: $.evolve({
+									naming: { mode: "delete", name: current()?.name ?? "" },
+									asked: withoutFailure,
+								})
+					case CONFIRM_DELETE: {
 						const id = $.props.current
 						return id === null || isBusy($.model.asked)
 							? $.model
-							: $.evolve({ asked: BUSY }).run(
+							: $.evolve({ asked: BUSY, naming: null }).run(
 									DeleteView.make({ id }).pipe(
 										Command.match({
 											onSuccess: () => SavedViewsMessage.Deleted({ reason: null }),
@@ -283,7 +292,7 @@ export const SavedViews = Html.component({
 			Submitted: () => {
 				const naming = $.model.naming
 				const name = naming?.name.trim() ?? ""
-				if (naming === null || name === "" || isBusy($.model.asked)) {
+				if (naming === null || naming.mode === "delete" || name === "" || isBusy($.model.asked)) {
 					return $.model
 				}
 				if (naming.mode === "rename") {
@@ -434,7 +443,7 @@ export const SavedViews = Html.component({
 					}),
 			Dialog(h, {
 				key: "naming",
-				open: naming !== null,
+				open: naming !== null && naming.mode !== "delete",
 				onOpenChange: (open) => SavedViewsMessage.ChangedNaming({ open }),
 				title: naming?.mode === "rename" ? "Rename view" : "Save view",
 				description:
@@ -468,6 +477,27 @@ export const SavedViews = Html.component({
 					Button(h, { size: "sm", tone: "primary", type: "submit" })
 						.disabled(isBusy(model.asked) || (naming?.name.trim() ?? "") === "")
 						.children(naming?.mode === "rename" ? "Rename" : "Save"),
+				],
+			}),
+			Dialog(h, {
+				key: "deleting",
+				open: naming?.mode === "delete",
+				onOpenChange: (open) => SavedViewsMessage.ChangedNaming({ open }),
+				title: `Delete ${naming?.name ?? "this view"}?`,
+				description:
+					current?.shared === true
+						? "It is gone for everyone it is shared with, and its filters can't be brought back."
+						: "Its filters can't be brought back.",
+				size: "sm",
+				children: [],
+				footer: [
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", SavedViewsMessage.ChangedNaming({ open: false }))
+						.children("Cancel"),
+					Button(h, { size: "sm", tone: "danger" })
+						.disabled(isBusy(model.asked))
+						.on("click", SavedViewsMessage.Picked({ value: CONFIRM_DELETE }))
+						.children("Delete view"),
 				],
 			}),
 		)
