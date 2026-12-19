@@ -1749,6 +1749,27 @@ describe("a bot's session", () => {
 
 	// the test database refuses what a Durable Object's would (sqlite.ts): a compound SELECT past
 	// MAX_COMPOUND_TERMS, as eight kinds joined by UNION were, fails this read here
+	// SEEN in a walk (KIR-1240): a person's changes were headed by a direct conversation's raw id,
+	// its stored title. It is named by its people, and said to be a direct one.
+	it("names a direct conversation by its people, a channel by its title", () => {
+		const made = board()
+		made.people.invite(BEN, ada(2))
+		made.people.join(BEN, "Ben", person(BEN, 3))
+		made.channels.create({ id: "c", title: "general" }, ada(4), "c")
+		made.channels.start({ id: "d", with: [BEN] }, ada(5), "d")
+		made.messages.post({ id: "m1", homeType: "channel", home: "d", body: "Hi" }, ada(6), "m1")
+		const homes = made.undoGroups
+			.changes({ by: ADA, from: 0, until: Number.MAX_SAFE_INTEGER }, ada(10))
+			.flatMap((line) => (line.home?.type === "channel" ? [line.home] : []))
+		assert.deepStrictEqual(
+			[...new Map(homes.map((home) => [home.id, [home.title, home.kind]])).values()],
+			[
+				["general", "channel"],
+				["Ada, Ben", "direct"],
+			],
+		)
+	})
+
 	it("reads many lines over all eight kinds of place in statements a Durable Object takes", () => {
 		const made = board()
 		let at = 10
