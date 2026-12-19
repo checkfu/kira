@@ -703,7 +703,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 				// and its other notes, newest first: path, first line and size. Recall reads one whole
 				notes: kept === null ? null : { all: kept.all, latest: kept.notes },
 				// what an automation may run as for its person: AutomationSaveDraft's bot names one
-				bots: runsAsOf(person),
+				bots: runsAsOf(person).map((line) =>
+					line.id === call.actor.by ? { ...line, you: true as const } : line,
+				),
 				// a bot that lives in kira: what it does on its own for its person, on a schedule
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
