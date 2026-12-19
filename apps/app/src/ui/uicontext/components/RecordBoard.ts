@@ -644,11 +644,11 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 												.on("click", RecordBoardMessage.FollowedCard({ id: card.id }))
 												.on("keydown", cardKeys(card.id), { preventDefault: true })
 												.children(
-													(card.overline !== undefined || card.person !== undefined) &&
+													card.overline !== undefined &&
 														h.div
 															.attrs(sx(styles.top))
 															.children(
-																card.overline !== undefined && RecordKey(h, card.overline),
+																RecordKey(h, card.overline),
 																h.span.attrs(sx(styles.spacer)),
 																card.person?._tag === "One" && Avatar(h, card.person, 18),
 																card.person?._tag === "NoOne" && NoOne(h, card.person.label, 18),
@@ -659,6 +659,15 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 															card.mark !== undefined &&
 																h.span.attrs(sx(styles.mark)).children(GlyphView(h, card.mark, 14)),
 															h.span.attrs(sx(styles.title)).children(card.title),
+															card.overline === undefined &&
+																card.person !== undefined &&
+																h.span.attrs(sx(styles.spacer)),
+															card.overline === undefined &&
+																card.person?._tag === "One" &&
+																Avatar(h, card.person, 18),
+															card.overline === undefined &&
+																card.person?._tag === "NoOne" &&
+																NoOne(h, card.person.label, 18),
 														),
 													(card.level !== undefined ||
 														card.marked !== undefined ||
