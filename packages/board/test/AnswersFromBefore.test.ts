@@ -447,6 +447,11 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), {})
 	})
 
+	it("reads a design at the door from before its tokens were listed there", () => {
+		const { tokens } = DocInFull.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ tokens }))({}), {})
+	})
+
 	it("reads a feed's event from before it said where a call's yes stands as not saying", () => {
 		const event = Schema.decodeSync(CodeEvent)({
 			seq: 1,

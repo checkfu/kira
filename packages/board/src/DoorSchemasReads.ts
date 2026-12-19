@@ -420,6 +420,18 @@ export const DocInFull = Schema.Struct({
 			}),
 		).annotate({ description: "A design's pages, in order" }),
 	),
+	tokens: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				name: Schema.String,
+				value: Schema.String,
+				description: Schema.optional(Schema.String),
+			}),
+		).annotate({
+			description:
+				"A design's tokens by name, as its Theme tab shows them: a layer uses one as var(--name). Set with DesignSetToken",
+		}),
+	),
 	outside: Schema.optional(
 		Schema.Array(Schema.String).annotate({
 			description: "The parts written by an agent its person doesn't trust: body, title",

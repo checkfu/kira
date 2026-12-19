@@ -32,6 +32,7 @@ import type {
 	TemplateHit,
 } from "./DoorSchemas.ts"
 import type { DesignAsked } from "./DesignReads.ts"
+import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { THREAD_SHOWN, dayText, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
@@ -821,6 +822,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 									outline,
 									...(background === undefined ? {} : { background }),
 								})),
+								tokens: tokensOf(board.designs.canvas(doc.id)).map(
+									({ name, value, description }) => ({
+										name,
+										value,
+										...(description !== undefined && { description }),
+									}),
+								),
 							}
 						: {}),
 					...(doc.kind === "whiteboard" ? shapesOf(doc.id) : {}),
