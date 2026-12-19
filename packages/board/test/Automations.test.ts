@@ -1732,8 +1732,8 @@ describe("retrying a failed run", () => {
 		assert.strictEqual(made.automations.retry("a1.1", ada(30), "r1"), retry)
 		const run = made.automations.run(retry)
 		assert.deepStrictEqual(
-			[run?.cause, run?.triggerKey, run?.state],
-			[{ kind: "manual" }, "retry:a1.1", "queued"],
+			[run?.cause, run?.triggerKey, run?.state, run?.from],
+			[{ kind: "manual" }, "retry:a1.1", "queued", { _tag: "Retry", of: "a1.1" }],
 		)
 		// its copy is sent again for this one run, with what the run it retries had done
 		assert.deepStrictEqual(made.automations.work().start, [])

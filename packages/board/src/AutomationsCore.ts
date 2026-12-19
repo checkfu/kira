@@ -26,11 +26,12 @@ import {
 	LifeRow,
 	PAUSED_SETTING,
 	QUEUE,
-	RETRY,
 	RUN,
+	RunFrom,
 	RunRow,
 	TRIGGER_KEPT,
 	hadFrom,
+	retryOf,
 	readsOutside,
 	runFrom,
 	runLifeOf,
@@ -110,6 +111,8 @@ const admits = (standing: Standing, dry: boolean): boolean => {
 }
 
 /** What an automation record is kept with, and every helper its parts share: built once, handed to each part. */
+const writeFrom = Schema.encodeSync(Schema.fromJsonString(RunFrom))
+
 export const makeAutomationsCore = (
 	sql: Sql,
 	records: Records,
@@ -569,8 +572,8 @@ export const makeAutomationsCore = (
 			const forPerson = trigger.forPerson ?? runsAsPerson(automation)
 			sql.run(
 				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
-					outside, dry, only_step, budget, depth, before, input, state, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+					outside, dry, only_step, budget, depth, before, input, had_from, state, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
 				run,
 				id,
 				number,
@@ -585,6 +588,7 @@ export const makeAutomationsCore = (
 				before.length,
 				JSON.stringify(before),
 				trigger.input ?? null,
+				trigger.from === undefined ? null : writeFrom(trigger.from),
 				at,
 				at,
 			)
@@ -617,10 +621,8 @@ export const makeAutomationsCore = (
 	/** The run whose change keys a run asks under: see `Resumes`. */
 	const keyedAs = (run: string): string => {
 		const known = runOf(run)
-		const from =
-			known?.triggerKey.startsWith(RETRY) === true
-				? runOf(known.triggerKey.slice(RETRY.length))
-				: undefined
+		const retried = known === undefined ? undefined : retryOf(known)
+		const from = retried === undefined ? undefined : runOf(retried)
 		return from !== undefined && from.version === known?.version ? keyedAs(from.id) : run
 	}
 

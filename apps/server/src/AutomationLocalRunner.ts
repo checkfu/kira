@@ -3,7 +3,7 @@ import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
 import type { Scope, Turn } from "@kira/board/AutomationLocal"
 import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
-import { RETRY, stoppedFor } from "@kira/board/Automations"
+import { retryOf, stoppedFor } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
@@ -120,15 +120,17 @@ export const makeLocalRunner = (board: Board) => {
 			case "Paused":
 				board.automations.ended(run.id, "stopped", 0, at, stoppedFor(entry.life))
 				return
-			case "Fresh":
+			case "Fresh": {
 				if (!board.automations.startedHere(run.id, at)) {
 					return
 				}
-				if (run.triggerKey.startsWith(RETRY)) {
+				const retried = retryOf(run)
+				if (retried !== undefined) {
 					// a retry goes on from the step that failed: what was done before it is not done again
-					outputs.carry(run.triggerKey.slice(RETRY.length), run.id)
+					outputs.carry(retried, run.id)
 				}
 				break
+			}
 			case "Going":
 				break
 		}

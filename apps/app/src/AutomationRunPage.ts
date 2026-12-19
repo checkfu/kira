@@ -302,7 +302,7 @@ export const AutomationRunPage = Html.component({
 				: AsyncResult.getOrElse(h.queries.approvals, () => []).find(
 						(each) => each.state === "asked" && each.id.startsWith(stepAskPrefix(run.id)),
 					)
-		const from = madeFrom(run.triggerKey)
+		const from = madeFrom(run.from)
 		const lasted = took(run)
 		const facts: ReadonlyArray<Fact> = [
 			{ label: "What started it", words: causeWords(run.cause), icon: "pulse" },

@@ -2383,7 +2383,7 @@ export const AutomationPage = Html.component({
 													h.span
 														.attrs(sx(quietList.title, styles.kind))
 														.children(
-															`${madeFromWords(run.triggerKey)}${causeWords(run.cause)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
+															`${madeFromWords(run.from)}${causeWords(run.cause)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 														),
 													h.span.attrs(sx(quietList.state)).children(ago(run.createdAt, now)),
 													writes &&

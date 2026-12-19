@@ -18,6 +18,7 @@ import {
 	PAUSED_BY,
 	PAUSED_SETTING,
 	RESUMES,
+	RETRIES,
 	RETRY,
 	RUN,
 	RunFound,
@@ -28,6 +29,7 @@ import {
 	STOPS_AFTER,
 	TriggerKept,
 	ofNext,
+	retryOf,
 	runFrom,
 	runsAs,
 	upTo,
@@ -595,6 +597,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					// the same delivery, so the same cause
 					cause: before.cause,
 					again: true,
+					from: { _tag: "Again", of: was },
 					outside: before.outside,
 					forPerson,
 					by: { actor, key },
@@ -628,7 +631,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					}
 					const automation = existing(failed.automation)
 					// a retry that never started did nothing, and what it was to go on from isn't its own
-					if (failed.triggerKey.startsWith(RETRY) && failed.startedAt === null) {
+					if (retryOf(failed) !== undefined && failed.startedAt === null) {
 						throw refusal(
 							"NotAllowedHere",
 							"That retry never started. Run it again from the start instead.",
@@ -678,6 +681,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 							// the same cause: it is the same delivery, run again
 							cause: failed.cause,
 							again: true,
+							from: { _tag: "Retry", of: was },
 							outside: failed.outside,
 							forPerson,
 							budget: failed.budget,
@@ -790,7 +794,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 				JOIN automations ON automations.id = run.automation
 				JOIN automation_versions AS version ON version.automation = run.automation
 					AND version.number = run.version
-				LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
+				LEFT JOIN automation_runs AS was ON was.id = ${RETRIES}
 				WHERE run.state = 'queued' AND run.dry = 1 AND ${ROOM}
 					AND automations.archived = 0
 					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY} || ${RESUMES}`,
@@ -821,7 +825,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					run.depth, run.state,
 					run.ended_how AS endedHow, run.why, run.created_at AS createdAt, run.started_at AS startedAt,
 					run.ended_at AS endedAt, 0 AS inKira, run.input, run.waiting_on AS waitingOn,
-					run.stop_by AS stopBy, run.filtered_at AS filteredAt,
+					run.stop_by AS stopBy, run.filtered_at AS filteredAt, run.had_from AS "from",
 					CASE run.dry WHEN 1 THEN automations.dry_checkfu_id ELSE automations.checkfu_id END AS checkfuId
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
@@ -863,7 +867,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
 					run.depth, run.state, run.ended_how AS endedHow, run.why, run.created_at AS createdAt,
 					run.started_at AS startedAt, run.ended_at AS endedAt, run.started_at IS NOT NULL AS inKira,
-					run.input, run.stop_by AS stopBy, run.waiting_on AS waitingOn, run.filtered_at AS filteredAt,
+					run.input, run.stop_by AS stopBy, run.waiting_on AS waitingOn, run.filtered_at AS filteredAt, run.had_from AS "from",
 					version.definition, (automations.turned_on = 1 OR run.dry = 1) AS "on"
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation

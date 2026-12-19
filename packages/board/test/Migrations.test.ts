@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { migrate, rows, stepsDone } from "../src/Sql.ts"
-import { RunYes } from "../src/AutomationRunTypes.ts"
+import { RunFrom, RunYes } from "../src/AutomationRunTypes.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
 
@@ -225,6 +225,7 @@ const MERGED: ReadonlyArray<string> = [
 	"90255db1c1e11a85",
 	"f49bea39f796c79d",
 	"b5ead735ab5db8b1",
+	"9db0bd1c42c06245",
 ]
 
 /**
@@ -431,6 +432,35 @@ describe("migrations", () => {
 				{ _tag: "Sent", step: "post_it", visit: 3 },
 				null,
 			],
+		)
+	})
+
+	// KIR-1092: the run a run was had from was read out of its trigger key; it is one value now
+	it("carry the run a run was had from out of its key: a retry, a run again, and one of its own", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN had_from"))
+		migrate(sql, MIGRATIONS.slice(0, step))
+		for (const [number, key] of [
+			[1, "manual:1"],
+			[2, "retry:a1.1"],
+			[3, "again:a1.2:g1:x"],
+		] as const) {
+			sql.run(
+				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person, budget, depth, state, created_at)
+				VALUES (?, 'a1', ?, 1, '{}', ?, 'ada@example.com', 100, 0, 'ended', 1)`,
+				`a1.${number}`,
+				number,
+				key,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ from: Schema.NullOr(Schema.fromJsonString(RunFrom)) }),
+				`SELECT had_from AS "from" FROM automation_runs ORDER BY number`,
+			).map((row) => row.from),
+			[null, { _tag: "Retry", of: "a1.1" }, { _tag: "Again", of: "a1.2" }],
 		)
 	})
 

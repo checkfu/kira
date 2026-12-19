@@ -119,6 +119,8 @@ export interface Trigger_ {
 	readonly by?: { readonly actor: Actor; readonly key: string }
 	/** A delivery run again, by a person: its schedule slot was taken by the run before it. */
 	readonly again?: boolean
+	/** The run a person had it from, by a retry or by running that one again. */
+	readonly from?: RunFrom
 	/**
 	 * A key that is the same delivery only this long: an older trigger under it keeps its row,
 	 * under a key of its own.
@@ -272,6 +274,13 @@ export const RunYes = Schema.Union([
 ])
 export type RunYes = typeof RunYes.Type
 
+/** The run a person had this one from: a retry of it, or it run again; null for a run of its own. */
+export const RunFrom = Schema.Union([
+	Schema.TaggedStruct("Retry", { of: Schema.String }),
+	Schema.TaggedStruct("Again", { of: Schema.String }),
+])
+export type RunFrom = typeof RunFrom.Type
+
 export const AutomationRun = Schema.Struct({
 	id: Schema.String,
 	automation: Id,
@@ -306,6 +315,7 @@ export const AutomationRun = Schema.Struct({
 	 * out from `state` and `endedHow` with `runLifeOf`.
 	 */
 	life: Schema.NullOr(RunLife).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	from: Schema.NullOr(RunFrom).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type AutomationRun = typeof AutomationRun.Type
 
@@ -358,6 +368,7 @@ export const RunRow = Schema.Struct({
 	waitingOn: LifeColumn,
 	stopBy: LifeColumn,
 	filteredAt: LifeColumn,
+	from: Schema.NullOr(Schema.fromJsonString(RunFrom)),
 })
 /** A run as the list reads it, with the keys it is ordered by: the next page starts after them. */
 export const RunFound = Schema.Struct({
@@ -385,7 +396,8 @@ const IN_KIRA = "(started_at IS NOT NULL AND checkfu_run IS NULL) AS inKira"
 export const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
 	outside, dry, result, only_step AS only, budget, spent, depth, state, ended_how AS endedHow, why,
 	created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt, ${IN_KIRA},
-	waiting_on AS waitingOn, stop_by AS stopBy, filtered_at AS filteredAt FROM automation_runs`
+	waiting_on AS waitingOn, stop_by AS stopBy, filtered_at AS filteredAt,
+	had_from AS "from" FROM automation_runs`
 
 /**
  * What Checkfu holds of an automation, as one value: the live version's digest and the policies it
@@ -542,17 +554,19 @@ export const CHILD = "run:"
 export const TRY_KEPT = 24 * 60 * 60_000
 /** A run an act step started: its key is the change key the request carried. */
 export const ACTED = "act:"
-/** A retry's trigger key, before the run it retries: what the runner knows it by. */
+/** A retry's trigger key, before the run it retries, so it is admitted once. */
 export const RETRY = "retry:"
+/** The run a run retries, in SQL: null for one that is no retry. `run` is the run. */
+export const RETRIES = `CASE WHEN json_extract(run.had_from, '$._tag') = 'Retry' THEN json_extract(run.had_from, '$.of') END`
 /**
  * What a retry adds to what its automation's copy holds: a retry is sent the workflow with what the
  * run it retries had done kept (AutomationResume.ts), for that one run. `run` is the run.
  */
-export const RESUMES = `CASE WHEN run.trigger_key LIKE '${RETRY}%' THEN '|' || run.trigger_key ELSE '' END`
+export const RESUMES = `COALESCE('|${RETRY}' || ${RETRIES}, '')`
 /** Something of the run an automation starts next on its live copy; null when none waits to. */
 export const ofNext = (what: string) =>
 	`(SELECT ${what} FROM automation_runs AS run
-		LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
+		LEFT JOIN automation_runs AS was ON was.id = ${RETRIES}
 		WHERE run.automation = automations.id AND run.state = 'queued' AND run.dry = 0
 			AND run.version = automations.live AND ${ROOM}
 		ORDER BY run.created_at, run.id LIMIT 1)`
@@ -561,14 +575,11 @@ export const SENT_NEXT = `(${SENT} || COALESCE(${ofNext(RESUMES)}, ''))`
 export const AGAIN = "again:"
 
 /** The run a person had this one from, by a retry or by running it again; undefined for one of its own. */
-export const hadFrom = (run: AutomationRun): string | undefined => {
-	const key = run.triggerKey
-	return key.startsWith(RETRY)
-		? key.slice(RETRY.length)
-		: key.startsWith(AGAIN)
-			? key.slice(AGAIN.length).split(":")[0]
-			: undefined
-}
+export const hadFrom = (run: AutomationRun): string | undefined => run.from?.of
+
+/** The run a retry retries; undefined for a run that is no retry. */
+export const retryOf = (run: AutomationRun): string | undefined =>
+	run.from?._tag === "Retry" ? run.from.of : undefined
 
 /** The UTC day a moment falls on. */
 

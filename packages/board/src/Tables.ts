@@ -3076,4 +3076,14 @@ UPDATE automation_runs SET yes = CASE
 	END
 WHERE approval_for IS NOT NULL AND instr(substr(approval_for, instr(approval_for, ':') + 1), ':') > 0;
 `,
+	// the run a person had a run from, as one value (RunFrom, AutomationRunTypes.ts), no longer read
+	// out of its trigger key: "retry:<run>" is a retry of that run, "again:<run>:<key>" that run again
+	`
+ALTER TABLE automation_runs ADD COLUMN had_from TEXT;
+UPDATE automation_runs SET had_from = json_object('_tag', 'Retry', 'of', substr(trigger_key, 7))
+	WHERE substr(trigger_key, 1, 6) = 'retry:';
+UPDATE automation_runs SET had_from = json_object('_tag', 'Again', 'of',
+		substr(trigger_key, 7, instr(substr(trigger_key, 7), ':') - 1))
+	WHERE substr(trigger_key, 1, 6) = 'again:' AND instr(substr(trigger_key, 7), ':') > 1;
+`,
 ]

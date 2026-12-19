@@ -177,6 +177,9 @@ describe("running it again", () => {
 			[again?.version, again?.cause.kind, again?.outside, again?.forPerson],
 			[2, "webhook", true, ADA],
 		)
+		// KIR-1092: what it was had from is kept as a value, not read out of its key
+		assert.deepStrictEqual(again?.from, { _tag: "Again", of: "a1.1" })
+		assert.deepStrictEqual(made.automations.run("a1.1")?.from, null)
 	})
 
 	it("shows what it was given with credentials hidden, and puts them back when it is changed", () => {
