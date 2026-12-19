@@ -12,10 +12,12 @@ export const Import = <M>(h: Html.H<M>) =>
 	h.div
 		.attrs(sx(part.section))
 		.children(
-			...header(h, "Import", "Bring in your work from another tracker, or from a docs or chat export."),
+			...header(
+				h,
+				"Import",
+				"Bring in your work from another tracker, or from a docs or chat export.",
+			),
 			h.div
 				.attrs(sx(part.sections))
-				.children(
-					ImportTracker(h, { key: "import-tracker", fallback: arrivingInside(h) }),
-				),
+				.children(ImportTracker(h, { key: "import-tracker", fallback: arrivingInside(h) })),
 		)
