@@ -4,7 +4,7 @@
  * given names that file. Pure: which addresses a command names, which of them may be read, what
  * the bytes are, and the same command with the files in their place.
  */
-import { beginsAsPdf } from "./Files.ts"
+import { beginsAsPdf, PDF } from "./Files.ts"
 
 /** The most of them one call brings in, and the most bytes of one. */
 export const BROUGHT = 20
@@ -74,16 +74,20 @@ export const kindOfBytes = (bytes: Uint8Array, wanted: Wanted): string | undefin
 						: undefined
 
 /**
- * The kind an attached file's own first bytes say it is: a PNG, JPEG, GIF or WebP picture, or
- * text (valid UTF-8 with no NUL, as a log or a note is). Nothing else: not a PDF, an SVG or a page,
- * which can hold script. Never what the file was called or sent as.
+ * The kind an attached file's own first bytes say it is: a PNG, JPEG, GIF or WebP picture, a PDF
+ * (which begins as one; it is shown only at its own PDF address, which serves nothing else), or
+ * text (valid UTF-8 with no NUL, as a log or a note is). Nothing else: not an SVG or a page, which
+ * can hold script. Never what the file was called or sent as.
  */
 export const kindOfAttached = (bytes: Uint8Array): string | undefined => {
 	const picture = kindOfBytes(bytes, "picture")
 	if (picture !== undefined) {
 		return picture === "image/avif" ? undefined : picture
 	}
-	if (bytes.length === 0 || bytes.includes(0) || beginsAsPdf(bytes)) {
+	if (beginsAsPdf(bytes)) {
+		return PDF
+	}
+	if (bytes.length === 0 || bytes.includes(0)) {
 		return undefined
 	}
 	try {

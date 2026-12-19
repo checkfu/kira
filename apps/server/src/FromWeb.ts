@@ -113,7 +113,7 @@ const readAttached = Schema.decodeUnknownOption(
 )
 
 const NOT_ATTACHED_KIND = new NotBrought({
-	why: "it isn't a PNG, JPEG, GIF or WebP picture, or plain text",
+	why: "it isn't a PNG, JPEG, GIF or WebP picture, a PDF, or plain text",
 })
 
 /** The bytes of base64 data an agent sent, which may carry a data address's start. */
