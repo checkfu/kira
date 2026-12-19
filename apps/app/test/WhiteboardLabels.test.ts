@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
-import { LABEL_PADDING } from "../src/ui/uicontext/components/canvas/Labels.ts"
+import { LABEL_PADDING, labelLines } from "../src/ui/uicontext/components/canvas/Labels.ts"
 import { wrapLines } from "../src/ui/uicontext/components/canvas/Measure.ts"
 import {
 	applyChanges,
@@ -285,5 +285,17 @@ describe("a shape pulled shorter than its words", () => {
 			}
 			assert.strictEqual(room(made.shapes()).above, LABEL_PADDING, `from ${from}`)
 		}
+	})
+})
+
+describe("a word in a diamond (KIR-1087)", () => {
+	const diamond = holder("diamond", { w: 120, h: 100 })
+	it("runs past the inner box, up to the shape's width, before it is broken", () => {
+		// "Approved?" is 94 wide at 20; the box inside a diamond 120 wide holds 50
+		assert.deepStrictEqual(labelLines(diamond, words("Approved?")), ["Approved?"])
+		assert.deepStrictEqual(labelLines(diamond, words("Is it Approved?")), ["Is it", "Approved?"])
+	})
+	it("is broken only when it is wider than the shape itself", () => {
+		assert.lengthOf(labelLines(diamond, words("Extraordinarily?")), 2)
 	})
 })

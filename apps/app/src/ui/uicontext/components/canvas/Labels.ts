@@ -1,6 +1,6 @@
 import { box, center, rotatePoint } from "./Geometry.ts"
 import type { Box } from "./Geometry.ts"
-import { wrapLines } from "./Measure.ts"
+import { textWidth, wrapLines } from "./Measure.ts"
 import type { SceneIndex, Shape, TextStyle } from "./Scene.ts"
 
 // The words inside a whiteboard's shape: a text of its own, held by a box, an ellipse or a diamond.
@@ -43,17 +43,25 @@ export const heldBy = (index: SceneIndex, text: Shape) => {
 	return shape !== undefined && labelOf(index, shape)?.id === text.id ? shape : undefined
 }
 
-/** How wide the words may run: the box inside the shape's outline, less the padding. */
-const roomFor = (shape: Shape, w: number) =>
-	Math.max(
-		1,
+/**
+ * How wide the words may run: the box inside the shape's outline, less the padding. A word wider
+ * than that box may run past it, up to the shape's own width, before it is broken.
+ */
+const roomFor = (shape: Shape, label: Shape, w: number) => {
+	const inner =
 		Math.round(shape.kind === "ellipse" ? w / Math.SQRT2 : shape.kind === "diamond" ? w / 2 : w) -
-			LABEL_PADDING * 2,
+		LABEL_PADDING * 2
+	const font = label.font ?? labelFont
+	const widest = Math.max(
+		0,
+		...(label.text ?? "").split(/\s+/u).map((word) => Math.ceil(textWidth(word, font))),
 	)
+	return Math.max(1, inner, Math.min(widest, Math.round(w) - LABEL_PADDING * 2))
+}
 
 /** The label's lines, as they break in a shape `w` wide. */
 export const labelLines = (shape: Shape, label: Shape, w = shape.w) =>
-	wrapLines(label.text ?? "", roomFor(shape, w), label.font ?? labelFont)
+	wrapLines(label.text ?? "", roomFor(shape, label, w), label.font ?? labelFont)
 
 const heightOf = (shape: Shape, label: Shape, w: number) => {
 	const font = label.font ?? labelFont
@@ -78,7 +86,7 @@ const grown = (shape: Shape, h: number): Box => {
 export const fitLabel = (shape: Shape, label: Shape): readonly [Shape, Shape] => {
 	const needed = heightToHold(shape, label)
 	const holder = needed > shape.h ? { ...shape, ...grown(shape, needed) } : shape
-	const w = roomFor(holder, holder.w),
+	const w = roomFor(holder, label, holder.w),
 		h = heightOf(holder, label, holder.w)
 	// the box the words may use: the padding, or what lies outside the outline's inner box
 	const inset =
