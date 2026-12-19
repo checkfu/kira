@@ -1,0 +1,131 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
+import { readDesign } from "../src/DesignReads.ts"
+import { SITTING } from "../src/Docs.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const CLAUDE = `agent_${"c".repeat(32)}`
+
+const door = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.bots.connect(CLAUDE, "Claude", person(ADA, 1), { trusted: true })
+	let ids = 0
+	const call: DoorCall = {
+		actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+		link: (path) => `https://app.example${path}`,
+		newId: (type) => `${type}_${(ids += 1)}`,
+	}
+	return { board, call, ...makeDoor(board, false) }
+}
+
+// KIR-804: the components' scenarios as an agent walks them, one command after another through
+// the door, each read back from the board as the overview tells an agent to.
+describe("a design's components, walked through the door", () => {
+	it("makes, combines, slots, places, sets, overrides, fills, pushes, resets, detaches and undoes", () => {
+		const { act, board, call } = door()
+		let keys = 0
+		const run = (
+			command: Parameters<typeof act>[0]["command"],
+			input: unknown,
+			by: DoorCall = call,
+		) => act({ command, input, key: `k${(keys += 1)}` }, by)
+		const design = run("DesignCreate", { title: "Kit" }).doc?.id ?? ""
+		const layers = () => [...board.designs.canvas(design).layers.values()].filter((l) => !l.deleted)
+		const layer = (id: string) => layers().find((each) => each.id === id)
+		const tops = () => layers().filter((each) => each.parent === null)
+		run("DesignDraw", {
+			design,
+			html: `<div style="width: 200px; display: flex; flex-direction: column"><p>Title</p><div style="display: flex"><p>Default</p></div></div>`,
+		})
+		const card = tops()[0]?.id ?? ""
+		const title = layers().find((each) => each.content === "Title")?.id ?? ""
+		const body = layers().find((each) => each.parent === card && each.kind === "frame")?.id ?? ""
+
+		// 1 make a component, 3 a slot in it
+		run("DesignChange", { design, layer: card, component: true, name: "Card" })
+		run("DesignChange", { design, layer: body, slot: true, name: "Body" })
+		assert.isTrue(layer(card)?.component)
+		assert.isTrue(layer(body)?.opening)
+
+		// 2 combine two frames as variants: the first the component, the other an instance
+		run("DesignDraw", {
+			design,
+			html: `<div data-name="Primary" style="width: 100px; display: flex; background-color: #0000ff"><p>Go</p></div><div data-name="Ghost" style="width: 100px; display: flex; background-color: #ffffff"><p>Go</p></div>`,
+		})
+		const [primary = "", ghost = ""] = tops()
+			.filter((each) => each.id !== card)
+			.toSorted((a, b) => (a.place < b.place ? -1 : 1))
+			.map((each) => each.id)
+		run("DesignCombineVariants", { design, frames: [primary, ghost] })
+		assert.isTrue(layer(primary)?.component)
+		assert.strictEqual(layer(ghost)?.master, primary)
+		const variant = layer(primary)?.props[0]
+		assert.strictEqual(variant?._tag === "Choice" ? variant.name : "", "Variant")
+
+		// 5 set a choice by the option's name, as the overview lists them, its default too
+		const read = readDesign(board.designs.canvas(design), { what: "overview" }, "")
+		const listed =
+			read.what === "overview"
+				? read.components.find((each) => each.id === primary)?.props[0]
+				: undefined
+		assert.deepStrictEqual([listed?.options, listed?.default], [["Primary", "Ghost"], "Primary"])
+		run("DesignChange", { design, layer: ghost, given: { Variant: "Primary" } })
+		const chosen =
+			variant?._tag === "Choice" ? variant.options.find((o) => o.name === "Primary") : undefined
+		assert.strictEqual(layer(ghost)?.given.get(variant?.id ?? ""), chosen?.id)
+
+		// 4 place an instance: an empty frame made one
+		run("DesignDraw", { design, html: `<div style="width: 200px"></div>` })
+		const placed =
+			tops().find((each) => !each.component && each.master === null && each.id !== card)?.id ?? ""
+		run("DesignChange", { design, layer: placed, instanceOf: card })
+		assert.strictEqual(layer(placed)?.master, card)
+
+		// 5 override a part's words, and fill a slot with a drawn instance's own layers
+		run("DesignChange", { design, layer: placed, parts: { [title]: { text: "Hello" } } })
+		assert.deepStrictEqual([...(layer(placed)?.parts.keys() ?? [])], [title])
+		run("DesignDraw", {
+			design,
+			html: `<div data-instance-of="${card}" style="width: 200px"><div data-slot="Body"><p>Mine</p></div></div>`,
+		})
+		const filled = layers().find((each) => each.master === card && each.id !== placed)?.id ?? ""
+		const mine = () => layers().find((each) => each.content === "Mine")
+		assert.strictEqual(mine()?.parent, `${filled}~${body}`)
+
+		// 6 push the override to the component: it draws it, the instance holds none
+		run("DesignPushToComponent", { design, layer: placed })
+		assert.strictEqual(layer(title)?.content, "Hello")
+		assert.strictEqual(layer(placed)?.parts.size, 0)
+
+		// 7 reset an instance's override, and a slot's own layers
+		run("DesignChange", { design, layer: placed, parts: { [title]: { text: "Again" } } })
+		run("DesignResetInstance", { design, layer: placed })
+		assert.strictEqual(layer(placed)?.parts.size, 0)
+		run("DesignResetSlots", { design, layer: filled })
+		assert.isUndefined(mine())
+
+		// 8 detach: a plain frame holding what it drew. Past the sitting, so it is a line of its own:
+		// an agent's calls in one sitting are one line, and one undo puts all of them back
+		const later = { ...call, actor: { ...call.actor, at: call.actor.at + SITTING + 1 } }
+		run("DesignDetach", { design, layer: placed }, later)
+		assert.isNull(layer(placed)?.master ?? null)
+		const held = layers().filter((each) => each.parent === placed)
+		assert.includeMembers(
+			held.map((each) => each.content),
+			["Hello", ""],
+		)
+
+		// 9 one undo of the detach brings the instance back
+		run("Undo", { change: board.lastLine() }, later)
+		assert.strictEqual(layer(placed)?.master, card)
+		assert.lengthOf(
+			layers().filter((each) => each.parent === placed),
+			0,
+		)
+	})
+})
