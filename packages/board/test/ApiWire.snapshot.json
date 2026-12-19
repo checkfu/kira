@@ -487,7 +487,7 @@
 	},
 	"ChannelPage": {
 		"payload": "be8bed7ecf555961",
-		"success": "6466319f6f14dd61",
+		"success": "354c71397d7aff97",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -505,7 +505,7 @@
 	},
 	"ChannelThread": {
 		"payload": "0e08bbba61d99d84",
-		"success": "ea917179604c8879",
+		"success": "422922cacab61a61",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1561,7 +1561,7 @@
 	},
 	"Thread": {
 		"payload": "56052e4a5411c784",
-		"success": "ea917179604c8879",
+		"success": "422922cacab61a61",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
