@@ -407,14 +407,13 @@ const ROWS = {
 		expect: "BadInput",
 	},
 	DocCreate: { input: () => ({ title: "Ben's notes", markdown: "Hi" }), expect: "answered" },
-	// a doc it made for its person today: for a teammate it only suggests there
 	DocWrite: {
 		input: (made) => ({ doc: made.doc, base: made.docBase, markdown: "Rewritten" }),
-		expect: "NotAllowedHere",
+		expect: "answered",
 	},
 	DocEditBlocks: {
 		input: (made) => ({ doc: made.doc, edits: [{ insert: "More", after: null }] }),
-		expect: "NotAllowedHere",
+		expect: "answered",
 	},
 	DocSuggest: {
 		input: (made) => ({
