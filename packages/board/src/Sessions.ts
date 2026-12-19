@@ -47,8 +47,8 @@ export const Home = Schema.Struct({
 	number: Schema.NullOr(Schema.Int),
 	title: Schema.String,
 	/**
-	 * What the home is, as a line names it: its type, or a doc's kind ("design", "whiteboard").
-	 * A board from before it says none.
+	 * What the home is, as a line names it: its type, a doc's kind ("design", "whiteboard"), or
+	 * "direct" for a direct conversation. A board from before it says none.
 	 */
 	kind: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 })
@@ -225,10 +225,15 @@ const HOMES: ReadonlyArray<{ readonly type: string; readonly select: string }> =
 		select:
 			"SELECT 'project' AS type, id, NULL AS number, title, 'project' AS kind FROM projects WHERE id IN",
 	},
+	// a direct conversation's stored title is only its id: it is named by its people, and is "direct"
 	{
 		type: "channel",
-		select:
-			"SELECT 'channel' AS type, id, NULL AS number, title, 'channel' AS kind FROM channels WHERE id IN",
+		select: `SELECT 'channel' AS type, id, NULL AS number,
+			CASE WHEN direct IS NULL THEN title ELSE COALESCE((SELECT group_concat(name, ', ') FROM (
+				SELECT people.name AS name FROM channel_members JOIN people ON people.email = channel_members.person
+				WHERE channel_members.channel = channels.id ORDER BY people.name)), title) END AS title,
+			CASE WHEN direct IS NULL THEN 'channel' ELSE 'direct' END AS kind
+			FROM channels WHERE id IN`,
 	},
 	{
 		type: "doc",

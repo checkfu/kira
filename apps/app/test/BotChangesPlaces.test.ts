@@ -72,7 +72,7 @@ describe("a list of changes, by record", () => {
 					// a whiteboard has its own page
 					.expect(heading("Sketch"))
 					.toHaveAttribute("href", whiteboardHref("w1"))
-					.expect(heading("general"))
+					.expect(heading("# general"))
 					.toHaveAttribute("href", channelHref("c1"))
 					// a row's group is named for its table and leads to the row
 					.expect(HtmlLocator.role("link", { name: "Hires" }))

@@ -8,6 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { archiveSaid, saidOf } from "../ActivityFeed.ts"
 import type { Described } from "../ActivityFeed.ts"
 import { ago, DAY, HOUR } from "../Dates.ts"
+import { channelName } from "../Chat.ts"
 import type { Actor } from "../Issue.ts"
 import { listFields } from "../fields.ts"
 import {
@@ -154,11 +155,16 @@ export const changeSaid = (
 			? saidOf(line, project, actors)
 			: otherSaid(line)
 
-/** The place a change is on, by name: "KIR-12 Login fails", "Launch". */
+/**
+ * The place a change is on, by name: "KIR-12 Login fails", "Launch", "# general", or a direct
+ * conversation's people, "Ada Lovelace, Sam Lee".
+ */
 export const homeName = (home: NonNullable<SessionLine["home"]>, prefix: string): string =>
 	home.type === "issue" && home.number !== null
 		? `${prefix}-${home.number} ${home.title}`
-		: home.title
+		: home.type === "channel" && home.kind !== "direct"
+			? channelName(home.title)
+			: home.title
 
 /**
  * A group's heading: its record's name, a link to the record's own page when it has one. With
