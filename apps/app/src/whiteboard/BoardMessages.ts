@@ -226,4 +226,6 @@ export const BoardEvents = UiSchema.TaggedEnum({
 	OpenedPin: { id: Schema.String },
 	/** one step of this person's, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
+	/** someone else took away the shape this person was typing in: the words typed, never kept */
+	LostWords: { text: Schema.String },
 })

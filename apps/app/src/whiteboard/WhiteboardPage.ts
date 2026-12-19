@@ -33,7 +33,7 @@ import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
@@ -103,9 +103,20 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** the address of the shapes picked, or of the board with none, was asked for */
 	AskedLink: { shapes: Schema.Array(Schema.String) },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+	/** someone else took away the shape this person was typing in: the words typed, never kept */
+	LostWords: { text: Schema.String },
+	/** the words typed in a shape taken away are asked for, from the toast that says so */
+	CopiedLostWords: { text: Schema.String },
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
+
+/** What the toast says of words typed in a shape someone else took away: the words, to keep. */
+const lostWords = (text: string) =>
+	`Someone else removed that while you were typing. Your words weren't kept: “${text.trim()}”`
+
+/** The toast's event for copying those words, one for each whiteboard. */
+const lostWordsEvent = (id: string) => `whiteboard:lost-words:${id}`
 
 /** Narrower than this the page is a phone's. As the board's own NARROW says. */
 const NARROW = "@media (max-width: 639px)"
@@ -220,6 +231,10 @@ const WhiteboardPageShown = Html.component({
 	},
 }).make({
 	subscriptions: ($) => [
+		// Copy words on the toast of words typed in a shape someone else took away
+		onToastAction(lostWordsEvent($.props.id), ([text]) =>
+			text === undefined ? undefined : WhiteboardPageMessage.CopiedLostWords({ text }),
+		),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
@@ -340,6 +355,18 @@ const WhiteboardPageShown = Html.component({
 					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
 			CanceledComment: () => $.evolve({ side: cleared }),
+			LostWords: ({ text }) =>
+				$.set($.model).send(
+					ToastProvider,
+					showToast({
+						id: "board:lost-words",
+						title: lostWords(text),
+						variant: "danger",
+						action: { label: "Copy words", event: lostWordsEvent($.props.id), detail: [text] },
+					}),
+				),
+			CopiedLostWords: ({ text }) =>
+				$.set($.model).run(CopyText.make({ text, title: "Copied your words" })),
 			Refused: ({ reason }) =>
 				$.set($.model).send(
 					ToastProvider,
@@ -639,13 +666,15 @@ const WhiteboardPageShown = Html.component({
 											? WhiteboardPageMessage.OpenedComment({ id: event.id, show: true })
 											: event._tag === "Refused"
 												? WhiteboardPageMessage.Refused({ reason: event.reason })
-												: event._tag === "Noted"
-													? WhiteboardPageMessage.Noted({ ok: event.ok, title: event.title })
-													: event._tag === "Pictured"
-														? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
-														: event._tag === "Showed"
-															? WhiteboardPageMessage.Showed({ view: event.view, by: event.by })
-															: WhiteboardPageMessage.Aimed({ at: event.at, laser: event.laser }),
+												: event._tag === "LostWords"
+													? WhiteboardPageMessage.LostWords({ text: event.text })
+													: event._tag === "Noted"
+														? WhiteboardPageMessage.Noted({ ok: event.ok, title: event.title })
+														: event._tag === "Pictured"
+															? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
+															: event._tag === "Showed"
+																? WhiteboardPageMessage.Showed({ view: event.view, by: event.by })
+																: WhiteboardPageMessage.Aimed({ at: event.at, laser: event.laser }),
 					}),
 				model.side._tag === "Comments" &&
 					h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
