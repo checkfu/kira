@@ -337,7 +337,11 @@ const overview = (canvas: Canvas): DesignAnswer => {
 								name: prop.name,
 								kind: prop._tag,
 								...(prop._tag === "Choice"
-									? { options: prop.options.map((one) => one.name), default: prop.default }
+									? {
+											options: prop.options.map((one) => one.name),
+											default:
+												prop.options.find((one) => one.id === prop.default)?.name ?? prop.default,
+										}
 									: {}),
 							})),
 							slots: live.flatMap((each) =>

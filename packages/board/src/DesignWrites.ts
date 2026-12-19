@@ -10,7 +10,7 @@ import {
 	tokensOf,
 } from "./Canvas.ts"
 import { hiddenSet, reworded, restyled } from "./InstanceEdits.ts"
-import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
+import type { Canvas, Home, Layer, Op, PropDef } from "./Canvas.ts"
 import { readStyles, readWords } from "./CanvasHtml.ts"
 import { refusal } from "./Refused.ts"
 
@@ -112,6 +112,10 @@ const flag = (value: boolean | undefined) => (value === undefined ? undefined : 
 
 /** A part that null takes off: the canvas writes that as no words. */
 const orNone = (value: string | null | undefined) => (value === null ? "" : value)
+
+/** A choice's option as the overview names it, or by its id: the id it is kept by. */
+const optionNamed = (prop: Extract<PropDef, { _tag: "Choice" }>, value: string): string =>
+	prop.options.find((option) => option.name === value)?.id ?? value
 
 /**
  * One layer's change as ops. Refused when a style is not allowed, or it changes nothing. A layer
@@ -282,7 +286,7 @@ export const changeOps = (
 			layer,
 			part: "",
 			prop: prop.id,
-			value,
+			value: prop._tag === "Choice" && value !== null ? optionNamed(prop, value) : value,
 		}
 	})
 	const ops = [
