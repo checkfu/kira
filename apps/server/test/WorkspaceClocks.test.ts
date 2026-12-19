@@ -11,6 +11,7 @@ import { makeAutomationRunner } from "../src/AutomationRunner.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
 import { Board, Host, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
+import type { Alarm } from "../src/Scheduler.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
 
 // The workspace's alarm, rung as the object rings it: a change sets it, and when its moment comes
@@ -30,28 +31,24 @@ const MONDAY_8 = Date.UTC(2026, 11, 14, 8)
 const NINE = MONDAY_8 + HOUR
 
 /** When the object is to be woken; null while nothing has asked. */
-interface Alarm {
+interface Rings {
 	at: number | null
 }
 
-/** The object's storage: one alarm, and a few numbers by name. */
+/** The object's one alarm, and a few numbers by name. */
 const stored = () => {
 	const kept = new Map<string, number>()
-	const alarm: Alarm = { at: null }
-	const storage: ClockStorage = {
-		getAlarm: () => Promise.resolve(alarm.at),
+	const alarm: Rings = { at: null }
+	const held: Alarm = {
+		get: Effect.sync(() => alarm.at),
 		// the platform refuses a time of 0 or less
-		setAlarm: (at) => {
-			if (at <= 0) {
-				return Promise.reject(new TypeError("setAlarm() cannot be called with an alarm time <= 0"))
-			}
-			alarm.at = at
-			return Promise.resolve()
-		},
-		deleteAlarm: () => {
-			alarm.at = null
-			return Promise.resolve()
-		},
+		set: (at) =>
+			at <= 0
+				? Effect.die(new TypeError("setAlarm() cannot be called with an alarm time <= 0"))
+				: Effect.sync(() => void (alarm.at = at)),
+		clear: Effect.sync(() => void (alarm.at = null)),
+	}
+	const storage: ClockStorage = {
 		get: (key) => Promise.resolve(kept.get(key)),
 		put: (key, at) => {
 			kept.set(key, at)
@@ -59,21 +56,21 @@ const stored = () => {
 		},
 		delete: (key) => Promise.resolve(kept.delete(key)),
 	}
-	return { alarm, storage }
+	return { alarm, held, storage }
 }
 
 const workspace = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
-	const { alarm, storage } = stored()
+	const { alarm, held, storage } = stored()
 	const { scheduler } = Effect.runSync(
 		makeWorkspaceClocks({
 			erase: () => Effect.succeed(true),
 			storage,
+			alarm: held,
 			runner: Effect.runSync(makeAutomationRunner().pipe(Effect.provideService(Board, board))),
 			settle: Effect.void,
-			other: Effect.succeed(null),
 		}).pipe(
 			Effect.provide([Layer.succeed(Board, board), Layer.succeed(Pulse, { tell: Effect.void })]),
 		),
@@ -209,13 +206,13 @@ describe("a step that messages a bot", () => {
 				board.hosted.attach(CHAT, "sesn_1", 5)
 				board.hosted.stood(CHAT, "idle", 6)
 				const words: Array<string> = []
-				const { alarm, storage } = stored()
+				const { alarm, held, storage } = stored()
 				const { scheduler } = yield* makeWorkspaceClocks({
 					erase: () => Effect.succeed(true),
 					storage,
+					alarm: held,
 					runner: yield* makeAutomationRunner().pipe(Effect.provideService(Board, board)),
 					settle: Effect.void,
-					other: Effect.succeed(null),
 				}).pipe(
 					Effect.provide([
 						Layer.succeed(Board, board),

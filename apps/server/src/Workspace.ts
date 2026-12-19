@@ -38,6 +38,7 @@ import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
+import * as Alchemy from "alchemy"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
@@ -93,6 +94,7 @@ import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
 import { makeHostMoved } from "./HostMoved.ts"
 import { makeRunTending } from "./RunTending.ts"
 import * as Services from "./Services.ts"
+import type { Alarm } from "./Scheduler.ts"
 import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
 import { recovering } from "./Recover.ts"
 
@@ -119,9 +121,13 @@ export const pathOf = (url: string) =>
  * holds reads its lists again. The sockets sleep with the object.
  */
 /** The scheduler's wake, once the scheduler is made: for what is made before it. */
-interface Armed {
-	wake?: Effect.Effect<void>
+/** The clocks' ring, once the scheduler is made: the scheduled callback that runs it is made first. */
+interface Ringing {
+	ring?: Effect.Effect<void>
 }
+
+/** The one job of the clocks' callback: its time is the alarm the scheduler sets. */
+const RING = "ring"
 
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",
@@ -469,17 +475,31 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, value) => Effect.promise(() => state.raw.storage.put(key, value)),
 					delete: (key) => Effect.asVoid(Effect.promise(() => state.raw.storage.delete(key))),
 				}
-				// the scheduler is made further down, of clocks that need what is made here: what an
-				// import schedules is followed by its wake once there is one
-				const armed: Armed = {}
 				const { imports, nudge } = yield* makeImportScheduling(
 					board,
 					jobStore,
 					trackerUrl,
 					tell,
-					Effect.suspend(() => armed.wake ?? Effect.void),
 					uploadBytes(bucket, runtime),
 				)
+				// the clocks ride on one scheduled callback, as an import's steps do, so the library
+				// alone sets the object's alarm; the scheduler is made further down
+				const ringing: Ringing = {}
+				const clocksRing = yield* Alchemy.makeCallback("workspace-clocks", () =>
+					Effect.suspend(() => ringing.ring ?? Effect.void),
+				)
+				const clocksAlarm: Alarm = {
+					get: clocksRing.getStatus(RING).pipe(
+						Effect.map((status) => status?.scheduledAt ?? null),
+						Effect.orDie,
+						Effect.provideContext(runtime),
+					),
+					set: (at) =>
+						clocksRing
+							.schedule(RING, { at, payload: {} })
+							.pipe(Effect.orDie, Effect.provideContext(runtime)),
+					clear: clocksRing.cancel(RING).pipe(Effect.orDie, Effect.provideContext(runtime)),
+				}
 				const tendMachines = yield* makeMachineTending(machines).pipe(
 					Effect.provideService(Services.Board, board),
 				)
@@ -530,30 +550,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.orElseSucceed(() => false),
 						),
 					settle,
-					// the alarm's other user: the earliest wake the scheduled callbacks hold, read as
-					// they read it themselves. Their tables are made at their first schedule.
-					// (If their own pass fails on a ring, this object's alarm handler is not run on
-					// that ring: the alarm stands as they left it until the runtime rings it again,
-					// and the scheduler's ring follows then.)
-					other: Effect.sync(() => {
-						const tables = storage.sql
-							.exec<{ name: string }>(
-								"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alchemy_alarm_callbacks', 'alchemy_scheduled_events')",
-							)
-							.toArray()
-						if (tables.length === 0) {
-							return null
-						}
-						const earliest = tables
-							.map(
-								({ name }) =>
-									storage.sql
-										.exec<{ at: number | null }>(`SELECT MIN(run_at) AS at FROM ${name}`)
-										.one().at,
-							)
-							.filter((at) => at !== null)
-						return earliest.length === 0 ? null : Math.min(...earliest)
-					}),
+					alarm: clocksAlarm,
 				}).pipe(
 					Effect.provide([
 						Layer.succeed(Services.Board, board),
@@ -562,7 +559,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						checkfu === undefined ? Layer.empty : Layer.succeed(Services.Host, checkfu),
 					]),
 				)
-				armed.wake = scheduler.wake
+				ringing.ring = scheduler.ring
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)
 				// a defect answers its own call only: by default it ends the whole protocol, and
@@ -920,8 +917,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					/** An email the mail worker read: taken by the automation whose address it is, or sent back. */
 					mailed: (mail: Mail) => Effect.ensuring(automationMail(mail), settled),
 					knows: (to: string) => automationKnows(to),
-					/** The one alarm rang: each clock that is due runs. */
-					alarm: () => scheduler.ring,
+					/** The object's alarm rang, after the scheduled callbacks ran: one set before the clocks rode on them seeds their ring. */
+					alarm: () => scheduler.seed,
 					/** The server's gates, asked before it hands a line to a machine's object. */
 					reach: (session: string, email: string, terminal: string | null) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at, terminal)),
