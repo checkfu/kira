@@ -1636,6 +1636,11 @@ describe("a design file's page", () => {
 				framing: "done",
 			},
 		)
+		// the first thing drawn on an empty page, measured: the camera stays where it was drawn
+		assert.deepStrictEqual(
+			framedOnView(first, "waiting", wide, { width: 1280, height: 800 }, first, true),
+			{ camera: first, framing: "done" },
+		)
 		// a screen size just picked for a frame: brought in though the view was theirs
 		const asked = framedOnView(theirs, "asked", wide, { width: 1280, height: 800 }, first)
 		assert.strictEqual(asked.framing, "done")

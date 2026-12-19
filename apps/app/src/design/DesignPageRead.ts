@@ -579,9 +579,9 @@ export const openedOn = <B>(view: {
 }): B | null => (view.width < PHONE ? (view.first ?? view.all) : view.all)
 
 /**
- * The camera once the stage has measured what is drawn. Waiting, on a view not moved yet, the
- * design is brought in to the page; asked, it is brought in whatever the view; after that, the
- * camera is its person's.
+ * The camera once the stage has measured what is drawn. Waiting, on a view not moved yet and
+ * with nothing drawn by its person, the design is brought in to the page; asked, it is brought in
+ * whatever the view; after that, the camera is its person's.
  */
 export const framedOnView = (
 	camera: Camera,
@@ -594,11 +594,13 @@ export const framedOnView = (
 	} | null,
 	view: { readonly width: number; readonly height: number },
 	first: Camera,
+	drawn = false,
 ) => {
 	if (framing === "done" || all === null) {
 		return { camera, framing } satisfies Framed
 	}
-	const untouched = camera.x === first.x && camera.y === first.y && camera.zoom === first.zoom
+	const untouched =
+		!drawn && camera.x === first.x && camera.y === first.y && camera.zoom === first.zoom
 	return {
 		camera:
 			framing === "asked" || untouched ? widthFitted(camera, all, view.width, view.height) : camera,

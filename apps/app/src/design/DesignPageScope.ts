@@ -1157,7 +1157,14 @@ export const scopeOf = ($: PageUpdate) => {
 		) {
 			return { camera: place, framing: "done" as const, fitted: FIRST_VIEW }
 		}
-		const framed = framedOnView($.model.camera, $.model.framing, all, view, FIRST_VIEW)
+		const framed = framedOnView(
+			$.model.camera,
+			$.model.framing,
+			all,
+			view,
+			FIRST_VIEW,
+			($.model.made ?? 0) > 0,
+		)
 		return { ...framed, ...(framed.framing === $.model.framing ? {} : { fitted: framed.camera }) }
 	}
 	// The selected layer, or everything on the page, brought to fill the stage.
