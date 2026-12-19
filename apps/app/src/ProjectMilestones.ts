@@ -150,7 +150,7 @@ const percentOf = (milestone: Pick<MilestoneListed, "issues" | "done">) =>
 
 export const ProjectMilestones = Html.component({
 	name: "ProjectMilestones",
-	props: Schema.Struct({ project: Schema.String }),
+	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
 	model: Schema.Struct({
 		/** the new milestone's name, until it is kept */
 		draft: Schema.String,
@@ -352,22 +352,24 @@ export const ProjectMilestones = Html.component({
 										),
 								),
 							),
-				h.form
-					.attrs(sx(styles.form))
-					.on("submit", MilestonesMessage.SubmittedNew(), { preventDefault: true })
-					.children(
-						Input(h, { size: "sm" })
-							.attrs({
-								"aria-label": "New milestone's name",
-								placeholder: "New milestone",
-								maxlength: "80",
-							})
-							.value(model.draft)
-							.on("input", ({ value }) => MilestonesMessage.TypedNew({ name: value })),
-						Button(h, { size: "sm", tone: "accent", type: "submit" })
-							.disabled(model.sending || model.draft.trim() === "")
-							.children("Add"),
-					),
+				h.props.archived
+					? null
+					: h.form
+							.attrs(sx(styles.form))
+							.on("submit", MilestonesMessage.SubmittedNew(), { preventDefault: true })
+							.children(
+								Input(h, { size: "sm" })
+									.attrs({
+										"aria-label": "New milestone's name",
+										placeholder: "New milestone",
+										maxlength: "80",
+									})
+									.value(model.draft)
+									.on("input", ({ value }) => MilestonesMessage.TypedNew({ name: value })),
+								Button(h, { size: "sm", tone: "accent", type: "submit" })
+									.disabled(model.sending || model.draft.trim() === "")
+									.children("Add"),
+							),
 				h.p.attrs({ role: "status", ...sx(visuallyHidden) }).children(model.said),
 				model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error }),
 			)

@@ -28,7 +28,7 @@ describe("a milestone's count", () => {
 	it("opens the project's issues in that milestone", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Alpha: 1 of 2 done, show its issues" }))
 				.toHaveAttribute("href", "/project/p1/issues?milestone=m1")
@@ -40,7 +40,7 @@ describe("a project's milestones", () => {
 	it("show how far along each is, and make, rename and delete one as the board keeps them", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
 			yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toExist()
 			yield* page.expect(Locator.text("1 of 2")).toExist()
 			yield* page.expect(HtmlLocator.role("progressbar", { name: "Alpha: 1 of 2 done" })).toExist()
@@ -67,7 +67,7 @@ describe("a project's milestones", () => {
 		const names = () => board.milestones.of("p1").map((each) => each.name)
 		const handle = (name: string) => HtmlLocator.role("button", { name: `Move ${name}` })
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
 			yield* page.keydown(handle("Alpha"), "ArrowDown")
 			assert.deepStrictEqual(names(), ["Beta", "Alpha", "Gamma"])
 			yield* page.expect(Locator.text("Alpha is now 2 of 3")).toExist()
@@ -84,7 +84,7 @@ describe("a project's milestones", () => {
 	it("say why when a name is taken", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
 			yield* page.type(HtmlLocator.label("New milestone's name"), "alpha")
 			yield* page.click(HtmlLocator.role("button", { name: "Add" }))
 			yield* page.expect(HtmlLocator.role("alert")).toExist()

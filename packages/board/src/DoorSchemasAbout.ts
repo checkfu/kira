@@ -51,7 +51,6 @@ export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 /** What an agent can do next about a refusal, where there is something. */
 export const NEXT_STEP = new Map(
 	Object.entries({
-		Archived: "Restore it first with IssueRestore or ProjectRestore.",
 		Changed: "Read it again with get.",
 		NeedsApproval:
 			"Don't send it again: it runs by itself once a person approves it in kira, where the answer above said, and is dropped if they say no or a day passes.",

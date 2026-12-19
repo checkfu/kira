@@ -979,7 +979,10 @@ const projectView = (
 				InlineNotice(h, { tone: "danger", text: NOT_SAVED.repo }),
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix, loadingOpen),
-			ProjectMilestones(h, { key: `milestones:${project.id}`, props: { project: project.id } }),
+			ProjectMilestones(h, {
+				key: `milestones:${project.id}`,
+				props: { project: project.id, archived: project.archived },
+			}),
 			coding &&
 				ProjectPrompts(h, {
 					key: `prompts:${project.id}`,
