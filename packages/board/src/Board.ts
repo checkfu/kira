@@ -758,12 +758,17 @@ export const makeBoard = (
 			words,
 			cron,
 			timezone,
+			once,
+			catchUp,
 		}: {
 			readonly bot: string
 			readonly person: string
 			readonly words: string
 			readonly cron: string
 			readonly timezone: string
+			/** set for one moment: it runs then, once */
+			readonly once?: number | undefined
+			readonly catchUp?: boolean | undefined
 		},
 		actor: Actor,
 	): string => {
@@ -791,7 +796,13 @@ export const makeBoard = (
 			id,
 			made?.latest ?? 0,
 			{
-				trigger: { kind: "schedule", cron, timezone },
+				trigger: {
+					kind: "schedule",
+					cron,
+					timezone,
+					...(once === undefined ? {} : { once }),
+					...(catchUp === undefined ? {} : { catchUp }),
+				},
 				start: "chat",
 				steps: { chat: { kind: "chat", prompt: words, bot, next: null } },
 				bot: "",
@@ -1812,6 +1823,43 @@ export const makeBoard = (
 			}),
 
 		templateParts,
+
+		/**
+		 * The tasks from before bots set their schedules as automations, all but check-ins, made
+		 * their bots' automations once, as they stood: on or paused, in their zone; one set for a
+		 * moment that has passed goes. A task whose bot is gone goes with it. How many moved.
+		 */
+		movedTasks: (at: number): number =>
+			sql.atomically(() => {
+				const old = rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM bot_tasks WHERE id NOT IN (SELECT task FROM main_bots) ORDER BY created_at, id",
+				).flatMap(({ id }) => tasks.get(id) ?? [])
+				for (const task of old) {
+					const theirs = person(task.person, at)
+					const passed = task.once && (task.nextAt === null || task.nextAt <= at)
+					if (hosted.get(task.bot) !== undefined && !passed) {
+						const id = botSchedule(
+							{
+								bot: task.bot,
+								person: task.person,
+								words: task.prompt,
+								cron: task.cron,
+								timezone: task.timezone,
+								once: task.once ? (task.nextAt ?? undefined) : undefined,
+								catchUp: task.catchUp,
+							},
+							theirs,
+						)
+						if (task.paused) {
+							automations.turnOff(id, theirs, `moved:${task.id}:off`)
+						}
+					}
+					sql.run("DELETE FROM bot_tasks WHERE id = ?", task.id)
+				}
+				return old.length
+			}),
 
 		/**
 		 * Copies a bot a teammate offers: the new bot, its tasks (in the caller's time zone) and its
