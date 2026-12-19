@@ -318,7 +318,10 @@ const groupsOf = (
 									? "Whiteboard"
 									: undefined,
 						archived: doc.archived,
-						...(doc.line === undefined ? {} : { line: markedParts(doc.line, query) }),
+						// the line in plain words, as a message's is: a doc's text is stored as markdown
+						...(doc.line === undefined
+							? {}
+							: { line: markedParts(saidIn(doc.line, people), query) }),
 						rank: searchRank(doc, query),
 					},
 				),
