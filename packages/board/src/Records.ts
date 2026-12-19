@@ -712,6 +712,9 @@ export const makeRecords = (
 		 * returns them; taken one file at a press, the first press left the message standing with a
 		 * file gone. Such a file's line is known by its key (`postedWith`).
 		 *
+		 * A doc's typing is one line a sitting, dated when the sitting began: while it is the doc's
+		 * latest, typing since `since` makes it count, though the sitting began before.
+		 *
 		 * With `inside`, only a change to that record counts, and not its making or its restoring:
 		 * undo inside a design never takes the design itself away, and does bring it back when its
 		 * person has just archived it there. Inside a table a change to any
@@ -723,7 +726,15 @@ export const makeRecords = (
 				sql,
 				ChangeRow,
 				`SELECT ${CHANGE} AS c
-				 WHERE by = ? AND kind = 'person' AND door = 'screen' AND at >= ?
+				 WHERE by = ? AND kind = 'person' AND door = 'screen'
+				   AND (at >= ? OR (
+				     c.type = 'doc' AND c.field = 'body'
+				     AND c.seq = (
+				       SELECT MAX(l.seq) FROM changes AS l
+				       WHERE l.type = 'doc' AND l.record = c.record AND l.field = 'body'
+				     )
+				     AND EXISTS (SELECT 1 FROM docs AS d WHERE d.id = c.record AND d.updated_at >= ?)
+				   ))
 				   AND undoes IS NULL AND field != 'purged'
 				   AND (? IS NULL OR (
 				     c.type = ? AND c.record = ? AND c.field != 'created'
@@ -751,6 +762,7 @@ export const makeRecords = (
 				   )
 				 ORDER BY seq DESC LIMIT 1`,
 				by,
+				since,
 				since,
 				inside?.type ?? null,
 				inside?.type ?? null,
