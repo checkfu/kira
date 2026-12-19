@@ -3,7 +3,7 @@ import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } f
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps, componentHolding } from "./DesignWrites.ts"
-import { combined, detached, pushed, resetInstance, resetSlots } from "./InstanceEdits.ts"
+import { combined, detached, pushed, removed, resetInstance, resetSlots } from "./InstanceEdits.ts"
 import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
@@ -615,21 +615,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "DesignRemove": {
 				const given = decode(Acts.DesignRemove.input, input)
 				const design = findDesign(given.design)
-				board.designs.change(
-					design.id,
-					[
-						{
-							_tag: "SetLayer",
-							id: `${stemOf(key)}remove`,
-							layer: given.layer,
-							slot: "deleted",
-							value: "1",
-						},
-					],
-					call.actor,
-					key,
-				)
-				return { done: `Took the layer ${given.layer} off ${design.title}`, doc: design.id }
+				const gone = removed(board.designs.canvas(design.id), [given.layer], stemOf(key))
+				board.designs.change(design.id, gone.ops, call.actor, key)
+				return {
+					done:
+						gone.detached.length === 0
+							? `Took the layer ${given.layer} off ${design.title}`
+							: `Took the layer ${given.layer} off ${design.title}, and detached the instances of its component so each keeps what it drew: ${gone.detached.join(", ")}`,
+					doc: design.id,
+				}
 			}
 			case "DesignDetach": {
 				const given = decode(Acts.DesignDetach.input, input)
