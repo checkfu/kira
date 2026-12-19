@@ -84,11 +84,10 @@ import type { EditorReport } from "./EditorMount.ts"
 import {
 	applyBlockType,
 	blockItems,
-	blockWords,
+	blockLabel,
 	EditorChangeToken,
 	EditorEvents,
 	EditorProps,
-	itemKey,
 	linkPages,
 	menuItems,
 	mintIds,
@@ -167,7 +166,7 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	focused: Schema.Boolean,
 	selection: Schema.NullOr(Range),
 	trigger: Schema.NullOr(Trigger),
-	active: Schema.Number,
+	active: Schema.Finite,
 	toolbar: Toolbar,
 	linkDraft: Schema.String,
 	linkRange: Schema.NullOr(Range),
@@ -177,21 +176,21 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	select: Schema.NullOr(
 		Schema.Struct({
 			range: Range,
-			nonce: Schema.Number,
+			nonce: Schema.Finite,
 			slash: Schema.optional(Schema.Boolean),
-			cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })),
+			cell: Schema.optional(Schema.Struct({ row: Schema.Finite, column: Schema.Finite })),
 		}),
 	),
 	/** the line files were asked for on from the `/` menu: the Mount opens the picker, once per nonce */
-	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Number })),
+	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Finite })),
 	/** the last edit made here: see `OwnEdit` */
 	own: Schema.NullOr(OwnEdit),
-	nonce: Schema.Number,
+	nonce: Schema.Finite,
 	/** the block the gutter is beside */
 	hovered: Schema.NullOr(Schema.String),
 	/** the table cell written in last: its menu acts on its row and column */
 	cell: Schema.NullOr(
-		Schema.Struct({ block: Schema.String, row: Schema.Number, column: Schema.Number }),
+		Schema.Struct({ block: Schema.String, row: Schema.Finite, column: Schema.Finite }),
 	),
 	/** the page has room left of the gutter: the block menu opens there, else below the handle */
 	menuBeside: Schema.Boolean,
@@ -203,7 +202,7 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	buttonEditor: Schema.NullOr(Schema.String),
 	/** this editor's random prefix for the blocks it makes, and how many it has made */
 	seed: Schema.String,
-	minted: Schema.Number,
+	minted: Schema.Finite,
 })
 type EditorModel = typeof EditorModel.Type
 
@@ -227,7 +226,7 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedLink: { href: Schema.String },
 	ClickedMention: { mention: MentionRef },
 	HoveredBlock: { block: Schema.String },
-	FocusedCell: { block: Schema.String, row: Schema.Number, column: Schema.Number },
+	FocusedCell: { block: Schema.String, row: Schema.Finite, column: Schema.Finite },
 	PlacedGutter: { roomBeside: Schema.Boolean },
 	PickedBlocks: { blocks: Schema.Array(Schema.String) },
 	/** a button block was pressed: its steps run */
@@ -246,8 +245,8 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	PressedEmbedAction: { block: Schema.String, action: Schema.String },
 	// people
 	MovedFocus: { within: Schema.Boolean },
-	HoveredItem: { index: Schema.Number },
-	PickedItem: { index: Schema.Number },
+	HoveredItem: { index: Schema.Finite },
+	PickedItem: { index: Schema.Finite },
 	HeldSelection: {},
 	ClickedMark: { mark: Mark },
 	ClickedLinkButton: {},
@@ -315,12 +314,15 @@ export const agentRange = (
 		return "Name at least one block."
 	}
 	const indexes = ids.map((id) => blocks.findIndex((b) => b.id === id))
-	const missing = ids.find((_, i) => indexes[i]! < 0)
+	const missing = ids.find((_, i) => (indexes[i] ?? -1) < 0)
 	if (missing !== undefined) {
 		return `No block ${missing}.`
 	}
-	const first = blocks[Math.min(...indexes)]!
-	const last = blocks[Math.max(...indexes)]!
+	const first = blocks[Math.min(...indexes)]
+	const last = blocks[Math.max(...indexes)]
+	if (first === undefined || last === undefined) {
+		return "Name at least one block."
+	}
 	if (text === undefined || text === "") {
 		const end = isTextBlock(last) ? contentLength(last.content) : 0
 		return { anchor: { block: first.id, offset: 0 }, focus: { block: last.id, offset: end } }
@@ -347,7 +349,7 @@ const EditorAgent = contract({
 		schema: Schema.Struct({
 			readOnly: Schema.Boolean,
 			revision: Schema.String,
-			blocks: Schema.Number,
+			blocks: Schema.Finite,
 			markdown: Schema.String,
 			selection: Schema.NullOr(Schema.String),
 			/** the selection toolbar's actions, for AgentRanSelectionAction */
@@ -1070,10 +1072,10 @@ export const blockMenuEntries = (
 				{
 					_tag: "Radio",
 					group: "type",
-					value: kinds.size === 1 ? [...kinds][0]! : null,
+					value: kinds.size === 1 ? ([...kinds][0] ?? null) : null,
 					options: turnable
 						.filter((i) => allowed.has(i.type))
-						.map((i) => ({ value: kindOf(i), label: t(from, blockWords[itemKey(i)]![0]) })),
+						.map((i) => ({ value: kindOf(i), label: blockLabel(from, i) })),
 				},
 			],
 		},
@@ -1085,7 +1087,7 @@ export const blockMenuEntries = (
 				{
 					_tag: "Radio",
 					group: "color",
-					value: colors.size === 1 ? [...colors][0]! : null,
+					value: colors.size === 1 ? ([...colors][0] ?? null) : null,
 					options: [
 						{ value: "default", label: t(from, "editor.default") },
 						...BlockColor.literals.map((tone) => ({ value: tone, label: colorLabels[tone] })),
@@ -1094,9 +1096,9 @@ export const blockMenuEntries = (
 			],
 		},
 		// a table's first row can name its columns
-		...(blocks.length === 1 && blocks[0]!.type === "table"
+		...(blocks.length === 1 && blocks[0]?.type === "table"
 			? [
-					blocks[0]!.table?.header === true
+					blocks[0].table?.header === true
 						? {
 								_tag: "Item" as const,
 								value: "header-row:off",
@@ -1709,7 +1711,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 							? [EditorEvents.RequestedQueryMention({ id: p.id, query: next.query })]
 							: []
 					const evolved = $.evolve({ trigger: next, active: 0 })
-					return query.length > 0 ? evolved.emit(query[0]!) : evolved
+					return evolved.emit(...query)
 				}
 				case "PressedMenuKey": {
 					const count = menuItems(p, $.model.trigger, recentList(), $, p.files === true).length
@@ -1825,7 +1827,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 						const going = new Set(withChildren(p.blocks, targets))
 						const index = p.blocks.findIndex((b) => b.id === first)
 						const blocks = deleteBlocks(p.blocks, targets)
-						return settle(blocks, blocks[Math.max(0, index - 1)]?.id ?? blocks[0]!.id).emit(
+						return settle(blocks, blocks[Math.max(0, index - 1)]?.id ?? blocks[0]?.id ?? "").emit(
 							EditorEvents.RequestedMoveBlocks({
 								id: p.id,
 								to,
@@ -1857,7 +1859,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 						case "delete": {
 							const index = p.blocks.findIndex((b) => b.id === first)
 							const blocks = deleteBlocks(p.blocks, targets)
-							return settle(blocks, blocks[Math.max(0, index - 1)]?.id ?? blocks[0]!.id)
+							return settle(blocks, blocks[Math.max(0, index - 1)]?.id ?? blocks[0]?.id ?? "")
 						}
 						default:
 							return $.model
@@ -2142,8 +2144,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 					}
 					const onlyEmpty =
 						p.blocks.length === 1 &&
-						isTextBlock(p.blocks[0]!) &&
-						contentLength(p.blocks[0]!.content) === 0
+						p.blocks[0] !== undefined &&
+						isTextBlock(p.blocks[0]) &&
+						contentLength(p.blocks[0].content) === 0
 					const blocks = onlyEmpty
 						? fresh
 						: [...p.blocks.slice(0, index + 1), ...fresh, ...p.blocks.slice(index + 1)]
@@ -2243,7 +2246,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 			const cellBlock =
 				model.cell === null
 					? undefined
-					: p.blocks.find((b) => b.id === model.cell!.block && b.type === "table")
+					: p.blocks.find((b) => b.id === model.cell?.block && b.type === "table")
 			const activeItem = items[model.active]
 			const optionId = (i: number) => `${ids.menu}-${i}`
 			const card = caretLink(model, p)
@@ -2622,7 +2625,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 																(_, column): Block => ({
 																	id: `c${column}`,
 																	type: "paragraph",
-																	content: [{ text: ["Plan", "Build", "Ship"][column]! }],
+																	content: [{ text: ["Plan", "Build", "Ship"][column] ?? "" }],
 																	column,
 																}),
 															),
@@ -2746,7 +2749,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 																			})
 																			.on(
 																				"click",
-																				EditorMessage.PickedLinkPage({ href: page.href! }),
+																				EditorMessage.PickedLinkPage({ href: page.href }),
 																			)
 																			.children(
 																				h.span
@@ -2849,7 +2852,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 																			.key(kindOf(i))
 																			.attrs({ value: kindOf(i) })
 																			.selected(kindOf(i) === currentType)
-																			.children(t(h, blockWords[itemKey(i)]![0])),
+																			.children(blockLabel(h, i)),
 																	]
 																: [],
 														),
@@ -3055,9 +3058,9 @@ const Matched = <M>(h: Html.H<M>, label: string, match: ReadonlyArray<number> | 
 		const on = hit.has(i)
 		const last = parts.at(-1)
 		if (last !== undefined && last.on === on) {
-			last.text += label[i]
+			last.text += label.charAt(i)
 		} else {
-			parts.push({ text: label[i]!, on })
+			parts.push({ text: label.charAt(i), on })
 		}
 	}
 	return parts.map((part, i) =>

@@ -89,17 +89,13 @@ import {
 	runCommand,
 	selectionBounds,
 	Shape,
+	ShapeKind,
+	shapesOf,
 	topmost,
+	unlocked,
 	VerticalAlign,
 } from "./Scene.ts"
-import type {
-	AlignEdge,
-	CanvasChange,
-	SceneIndex,
-	ShapeKind,
-	TextStyle,
-	VectorPath,
-} from "./Scene.ts"
+import type { AlignEdge, CanvasChange, SceneIndex, TextStyle, VectorPath } from "./Scene.ts"
 import {
 	dragged,
 	elbowHandles,
@@ -174,13 +170,13 @@ export const CanvasPeer = /* @__PURE__ */ Schema.Struct({
 	/** their color, as CSS: "#e5484d" */
 	color: Schema.String,
 	/** where their pointer is, in world units; null when it's off the canvas */
-	cursor: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number }))),
+	cursor: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite }))),
 	selection: Schema.optional(Schema.Array(Schema.String)),
 	/** their laser's line in their color: drawn while `held`, fading once it is not */
 	laser: Schema.optional(
 		Schema.Struct({
 			held: Schema.Boolean,
-			points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
+			points: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
 		}),
 	),
 })
@@ -189,13 +185,13 @@ export type CanvasPeer = typeof CanvasPeer.Type
 /** A comment thread pinned to the canvas. */
 export const CanvasPin = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
-	x: Schema.Number,
-	y: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
 	/** who started the thread */
 	author: Schema.String,
 	color: Schema.optional(Schema.String),
 	/** how many comments the thread holds */
-	count: Schema.Number,
+	count: Schema.Finite,
 	/** the first comment, for the pin's name */
 	preview: Schema.optional(Schema.String),
 	resolved: Schema.optional(Schema.Boolean),
@@ -241,22 +237,22 @@ export const DrawStyle = /* @__PURE__ */ Schema.Struct({
 	stroke: Schema.String,
 	/** null leaves shapes unfilled */
 	fill: Schema.NullOr(Schema.String),
-	strokeWidth: Schema.Number,
+	strokeWidth: Schema.Finite,
 	dash: Dash,
-	fontSize: Schema.Number,
+	fontSize: Schema.Finite,
 	sticky: Schema.String,
 	route: Schema.Literals(["straight", "elbow", "curved"]),
 	/** solid by default; hatching for a hand-drawn fill */
 	fillStyle: Schema.optional(FillStyle),
 	/** 0 to 1 */
-	opacity: Schema.optional(Schema.Number),
+	opacity: Schema.optional(Schema.Finite),
 	/** the font family new text and notes take */
 	font: Schema.optional(Schema.String),
 	/** what new arrows start and end in */
 	startHead: Schema.optional(ArrowHead),
 	endHead: Schema.optional(ArrowHead),
 	/** how hand-drawn new strokes are: 0 none, 1 some (when not set), 2 a lot */
-	roughness: Schema.optional(Schema.Number),
+	roughness: Schema.optional(Schema.Finite),
 	/** new boxes' corners: round when not set */
 	edges: Schema.optional(Schema.Literals(["sharp", "round"])),
 	/** where new text sits in its line: left when not set */
@@ -294,9 +290,9 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	zoomSide: Schema.optional(Schema.Literals(["start", "end", "none"])),
 	/** a zoom asked for from outside: what the zoom's menu picks ("fit", "selection", "2"), and a count that asks again */
 	zoomTo: Schema.optional(
-		Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Number })),
+		Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Finite })),
 	),
-	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Number })),
+	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Finite })),
 	/** offer the grid as a choice, in the zoom menu and by Mod+': the app keeps what is chosen */
 	gridChoice: Schema.optional(Schema.Boolean),
 	/** say under the tools what the one in hand can do (`hintOf`) */
@@ -309,7 +305,7 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * a grid's cell, in world units: what is moved, drawn and sized lands on it, and an arrow key goes
 	 * one cell, with Mod held to go free. The dots are drawn on it, and it wins over `snap`
 	 */
-	snapGrid: Schema.optional(Schema.Number),
+	snapGrid: Schema.optional(Schema.Finite),
 	/** offer `snap` as a choice, by Alt+S: the app keeps what is chosen */
 	snapChoice: Schema.optional(Schema.Boolean),
 	/**
@@ -327,10 +323,10 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	/** screen pixels that bars floating over the canvas cover on each side; fitting to the page or a selection keeps clear of them */
 	insets: Schema.optional(
 		Schema.Struct({
-			top: Schema.optional(Schema.Number),
-			right: Schema.optional(Schema.Number),
-			bottom: Schema.optional(Schema.Number),
-			left: Schema.optional(Schema.Number),
+			top: Schema.optional(Schema.Finite),
+			right: Schema.optional(Schema.Finite),
+			bottom: Schema.optional(Schema.Finite),
+			left: Schema.optional(Schema.Finite),
 		}),
 	),
 	/**
@@ -385,8 +381,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 		Schema.NullOr(
 			Schema.Struct({
 				src: Schema.String,
-				w: Schema.Number,
-				h: Schema.Number,
+				w: Schema.Finite,
+				h: Schema.Finite,
 				uploading: Schema.optional(Schema.Boolean),
 			}),
 		),
@@ -405,10 +401,10 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	follow: Schema.optional(
 		Schema.NullOr(
 			Schema.Struct({
-				x: Schema.Number,
-				y: Schema.Number,
-				w: Schema.optional(Schema.Number),
-				h: Schema.optional(Schema.Number),
+				x: Schema.Finite,
+				y: Schema.Finite,
+				w: Schema.optional(Schema.Finite),
+				h: Schema.optional(Schema.Finite),
 			}),
 		),
 	),
@@ -420,27 +416,27 @@ export type CanvasViewportProps = typeof CanvasViewportProps.Type
 
 // --- gestures -------------------------------------------------------------------------------------
 
-const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number })
+const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
 const B = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Number,
-	y: Schema.Number,
-	w: Schema.Number,
-	h: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	w: Schema.Finite,
+	h: Schema.Finite,
 })
 /** which end of a connector */
 const ConnectorEnd = /* @__PURE__ */ Schema.Literals(["from", "to"])
 const GuideS = /* @__PURE__ */ Schema.Struct({
 	axis: Schema.Literals(["x", "y"]),
-	at: Schema.Number,
-	from: Schema.Number,
-	to: Schema.Number,
+	at: Schema.Finite,
+	from: Schema.Finite,
+	to: Schema.Finite,
 })
 const GapS = /* @__PURE__ */ Schema.Struct({
 	axis: Schema.Literals(["x", "y"]),
-	at: Schema.Number,
-	from: Schema.Number,
-	to: Schema.Number,
-	size: Schema.Number,
+	at: Schema.Finite,
+	from: Schema.Finite,
+	to: Schema.Finite,
+	size: Schema.Finite,
 })
 /** a distance from the dragged box to what's nearest it, measured while it moves */
 const HintS = GapS
@@ -469,9 +465,10 @@ const KEYED_DRAGS: ReadonlySet<string> = new Set([
 function toldAgain(
 	props: CanvasViewportProps,
 	m: CanvasViewportModel,
+	pointer: NonNullable<CanvasViewportModel["pointer"]>,
 	keys: { readonly shift: boolean; readonly alt: boolean; readonly mod: boolean },
 ): Result {
-	const { at, by } = m.pointer!
+	const { at, by } = pointer
 	const on = toScreen(m.camera, at)
 	return reduce(props, m, CanvasViewportMessage.MovedPointer({ x: on.x, y: on.y, by, ...keys }))
 }
@@ -486,8 +483,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		current: P,
 		started: Schema.Boolean,
 		duplicate: Schema.Boolean,
-		dx: Schema.Number,
-		dy: Schema.Number,
+		dx: Schema.Finite,
+		dy: Schema.Finite,
 		guides: Schema.Array(GuideS),
 		gaps: Schema.Array(GapS),
 		hints: Schema.Array(HintS),
@@ -516,9 +513,9 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Rotating", {
 		ids: Schema.Array(Schema.String),
 		origin: P,
-		startAngle: Schema.Number,
-		from: Schema.Number,
-		angle: Schema.Number,
+		startAngle: Schema.Finite,
+		from: Schema.Finite,
+		angle: Schema.Finite,
 		bounds: B,
 	}),
 	Schema.TaggedStruct("Marquee", {
@@ -536,7 +533,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	}),
 	/** a shape on the draw: `centred` while Alt makes the pressed point its middle, not its corner */
 	Schema.TaggedStruct("Creating", {
-		kind: Schema.String,
+		kind: ShapeKind,
 		start: P,
 		current: P,
 		centred: Schema.Boolean,
@@ -559,8 +556,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	}),
 	/** `pressures`: how hard a stylus pressed at each point, while it says so */
 	Schema.TaggedStruct("Drawing", {
-		points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
-		pressures: Schema.optional(Schema.Array(Schema.Number)),
+		points: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
+		pressures: Schema.optional(Schema.Array(Schema.Finite)),
 	}),
 	/** the pen tool's path so far, in world units: a press adds a node, a drag pulls out its curve */
 	Schema.TaggedStruct("Penning", { nodes: Schema.Array(PathNode), dragging: Schema.Boolean }),
@@ -570,10 +567,10 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	 */
 	Schema.TaggedStruct("PathEditing", {
 		id: Schema.String,
-		active: Schema.NullOr(Schema.Number),
+		active: Schema.NullOr(Schema.Finite),
 		drag: Schema.NullOr(
 			Schema.Struct({
-				node: Schema.Number,
+				node: Schema.Finite,
 				part: Schema.Literals(["node", "in", "out"]),
 				nodes: Schema.Array(PathNode),
 				moved: Schema.Boolean,
@@ -602,7 +599,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Cropping", { id: Schema.String, drag: Schema.NullOr(CropDrag) }),
 	Schema.TaggedStruct("LineEditing", {
 		id: Schema.String,
-		picked: Schema.Array(Schema.Number),
+		picked: Schema.Array(Schema.Finite),
 		drag: Schema.NullOr(LineDrag),
 	}),
 	/** steps of a flowchart coming out of one side of a shape, one for each press of the arrow key: made when Mod is let go */
@@ -614,7 +611,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	/** a new point pulled out of a picked line, which is not open */
 	Schema.TaggedStruct("Bending", { id: Schema.String, drag: LineDrag }),
 	Schema.TaggedStruct("Lasering", {
-		points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
+		points: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
 	}),
 	/** a ruler guide on the move: `index` -1 for a new one; `off` once it's back over its ruler */
 	/** an auto-layout frame's gap or padding on the drag */
@@ -622,15 +619,15 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		id: Schema.String,
 		handle: Schema.Literals(["gap", "pad-top", "pad-right", "pad-bottom", "pad-left"]),
 		start: P,
-		from: Schema.Number,
-		value: Schema.Number,
+		from: Schema.Finite,
+		value: Schema.Finite,
 		sides: Schema.Literals(["one", "pair", "all"]),
-		hit: Schema.NullOr(Schema.Number),
+		hit: Schema.NullOr(Schema.Finite),
 	}),
 	Schema.TaggedStruct("Guiding", {
 		axis: Schema.Literals(["x", "y"]),
-		index: Schema.Number,
-		at: Schema.Number,
+		index: Schema.Finite,
+		at: Schema.Finite,
 		off: Schema.Boolean,
 	}),
 ])
@@ -639,7 +636,7 @@ export const idle: Gesture = { _tag: "Idle" }
 
 export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	camera: Camera,
-	size: Schema.Struct({ w: Schema.Number, h: Schema.Number }),
+	size: Schema.Struct({ w: Schema.Finite, h: Schema.Finite }),
 	gesture: Gesture,
 	/** where the pointer last was on the canvas, in the world, and the hand it presses with */
 	pointer: Schema.NullOr(Schema.Struct({ at: P, by: PointerKind })),
@@ -655,16 +652,16 @@ export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	/** a press on the text bar: the blur it causes keeps the text open */
 	holdDraft: Schema.Boolean,
 	/** how many letters reached the canvas, not the field, since the words opened: typed before the field took the caret */
-	lead: Schema.optional(Schema.Number),
+	lead: Schema.optional(Schema.Finite),
 	/** the last `reveal` acted on, and one waiting for the first measure */
 	revealed: Schema.NullOr(Schema.String),
 	/** the last `show` acted on */
 	shown: Schema.optional(Schema.NullOr(Schema.String)),
 	pendingReveal: Schema.NullOr(Schema.String),
 	/** the laser's fading trail, kept briefly after release */
-	trail: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
+	trail: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
 	nonce: Schema.String,
-	counter: Schema.Number,
+	counter: Schema.Finite,
 	/** a locked shape of a whiteboard just pressed: it offers to unlock it, until the next press or key */
 	unlocking: Schema.optional(Schema.NullOr(Schema.String)),
 	/** where the menu was opened, in world units, until the next press or key: its Paste goes there */
@@ -685,46 +682,46 @@ const Modifiers = { shift: Schema.Boolean, alt: Schema.Boolean, mod: Schema.Bool
 export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the screen point is all the DOM says: what it lands on is the scene's to say (`aim`) */
 	PressedPointer: {
-		x: Schema.Number,
-		y: Schema.Number,
-		button: Schema.Number,
-		clicks: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		button: Schema.Finite,
+		clicks: Schema.Finite,
 		/** by a mouse or a stylus, or by a finger, which reaches further and hovers differently */
 		by: PointerKind,
 		/** by a stylus, and how hard, 0 to 1, where it says */
-		pressure: Schema.optional(Schema.Number),
+		pressure: Schema.optional(Schema.Finite),
 		...Modifiers,
 	},
 	MovedPointer: {
-		x: Schema.Number,
-		y: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		by: PointerKind,
-		pressure: Schema.optional(Schema.Number),
+		pressure: Schema.optional(Schema.Finite),
 		...Modifiers,
 	},
 	ReleasedPointer: {
-		x: Schema.Number,
-		y: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		...Modifiers,
 	},
 	CancelledPointer: {},
 	LeftViewport: {},
 	ScrolledWheel: {
-		x: Schema.Number,
-		y: Schema.Number,
-		dx: Schema.Number,
-		dy: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		dx: Schema.Finite,
+		dy: Schema.Finite,
 		zoom: Schema.Boolean,
 	},
 	/** two fingers pinched about (x, y) by `scale` and moved their middle by (dx, dy), screen pixels */
 	PinchedViewport: {
-		x: Schema.Number,
-		y: Schema.Number,
-		scale: Schema.Number,
-		dx: Schema.Number,
-		dy: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		scale: Schema.Finite,
+		dx: Schema.Finite,
+		dy: Schema.Finite,
 	},
-	MeasuredViewport: { w: Schema.Number, h: Schema.Number },
+	MeasuredViewport: { w: Schema.Finite, h: Schema.Finite },
 	PressedKey: { key: Schema.String, repeat: Schema.Boolean, ...Modifiers },
 	ReleasedKey: { key: Schema.String, ...Modifiers },
 	/** the window lost the keyboard: the keys held down are let go, as a person would have let them go */
@@ -734,10 +731,10 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	AskedLineEdit: { id: Schema.String },
 	AskedCrop: { id: Schema.String },
 	ChangedFollow: {
-		x: Schema.Number,
-		y: Schema.Number,
-		w: Schema.optional(Schema.Number),
-		h: Schema.optional(Schema.Number),
+		x: Schema.Finite,
+		y: Schema.Finite,
+		w: Schema.optional(Schema.Finite),
+		h: Schema.optional(Schema.Finite),
 	},
 	FadedTrail: {},
 	UpdatedDraft: { text: Schema.String },
@@ -761,34 +758,34 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	DroppedImage: {
 		name: Schema.String,
 		src: Schema.String,
-		w: Schema.Number,
-		h: Schema.Number,
-		x: Schema.Number,
-		y: Schema.Number,
+		w: Schema.Finite,
+		h: Schema.Finite,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		at: Schema.Boolean,
-		index: Schema.Number,
-		preview: Schema.optional(Schema.Struct({ size: Schema.Number, type: Schema.String })),
+		index: Schema.Finite,
+		preview: Schema.optional(Schema.Struct({ size: Schema.Finite, type: Schema.String })),
 	},
 	/** a drop held on screen waited long enough for the app's shapes */
 	LetGoOfDrop: {},
 	/** a file that is no picture let go over a whiteboard: the app reads it */
-	DroppedFile: { uri: Schema.String, x: Schema.Number, y: Schema.Number },
+	DroppedFile: { uri: Schema.String, x: Schema.Finite, y: Schema.Finite },
 	/** Mod+V found layers on the system clipboard (`readPaste` in Clipboard.ts) */
 	/** layers from `outside` a canvas land in the middle of the view, or where they were dropped (`x`, `y` on screen) */
 	PastedLayers: {
 		shapes: Schema.Array(Shape),
 		outside: Schema.optional(Schema.Boolean),
 		source: Schema.optional(PasteSource),
-		x: Schema.optional(Schema.Number),
-		y: Schema.optional(Schema.Number),
+		x: Schema.optional(Schema.Finite),
+		y: Schema.optional(Schema.Finite),
 	},
 	/** Mod+V found text and no layers: it becomes a text layer in the middle of the view */
 	PastedText: { text: Schema.String },
 	/** a right-click, or a long press, at (x, y) on the canvas: what it's over joins the selection the menu acts on */
 	/** `held`: a long press, whose finger is still down: what its press began (a move, a marquee) stops */
 	OpenedMenu: {
-		x: Schema.Number,
-		y: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		mod: Schema.Boolean,
 		held: Schema.optional(Schema.Boolean),
 	},
@@ -796,7 +793,7 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	AskedPaste: { what: PasteAsk.fields.what, menu: PasteAsk.fields.menu },
 	/** Keep or Discard on a proposed layer */
 	ReviewedProposal: { id: Schema.String, keep: Schema.Boolean },
-	PressedMinimap: { x: Schema.Number, y: Schema.Number },
+	PressedMinimap: { x: Schema.Finite, y: Schema.Finite },
 	/** for agents: select shapes by id */
 	PickedShapes: { ids: Schema.Array(Schema.String) },
 	/** for agents: run a command on the selection */
@@ -804,15 +801,15 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** for agents: add a shape */
 	AddedShape: {
 		kind: Schema.String,
-		x: Schema.Number,
-		y: Schema.Number,
-		w: Schema.Number,
-		h: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		w: Schema.Finite,
+		h: Schema.Finite,
 		text: Schema.optional(Schema.String),
 		parent: Schema.optional(Schema.String),
 	},
 	/** for agents: move the selection */
-	NudgedSelection: { dx: Schema.Number, dy: Schema.Number },
+	NudgedSelection: { dx: Schema.Finite, dy: Schema.Finite },
 })
 export type CanvasViewportMessage = typeof CanvasViewportMessage.Type
 
@@ -839,7 +836,7 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Mod+X: copy these shapes, then delete them */
 	RequestedCut: { ids: Schema.Array(Schema.String) },
 	/** a file let go over a whiteboard, held at `uri`, at `x` and `y` on the canvas's screen */
-	RequestedFile: { uri: Schema.String, x: Schema.Number, y: Schema.Number },
+	RequestedFile: { uri: Schema.String, x: Schema.Finite, y: Schema.Finite },
 	/** Mod+V: paste what was copied (`pasteCanvas` in Editor.ts); `shapes` when they came from the system clipboard */
 	/** `source` names where layers from outside came from, for an import note */
 	/** `at`, on a whiteboard: the middle of what is pasted goes there, in the frame `into` (`pasteCanvas`) */
@@ -847,16 +844,16 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 		shapes: Schema.optional(Schema.Array(Shape)),
 		source: Schema.optional(PasteSource),
 		at: Schema.optional(
-			Schema.Struct({ x: Schema.Number, y: Schema.Number, into: Schema.NullOr(Schema.String) }),
+			Schema.Struct({ x: Schema.Finite, y: Schema.Finite, into: Schema.NullOr(Schema.String) }),
 		),
 	},
 	/** start a comment thread at a world point, on the shape there if any */
-	RequestedComment: { x: Schema.Number, y: Schema.Number, shape: Schema.NullOr(Schema.String) },
+	RequestedComment: { x: Schema.Finite, y: Schema.Finite, shape: Schema.NullOr(Schema.String) },
 	RequestedOpenPin: { id: Schema.String },
 	/** link a prototype hotspot to a frame */
 	RequestedLink: { from: Schema.String, to: Schema.String },
 	/** where the pointer is, for presence, and whether it draws with the laser; only with `reportPointer` */
-	MovedPointer: { x: Schema.Number, y: Schema.Number, laser: Schema.Boolean },
+	MovedPointer: { x: Schema.Finite, y: Schema.Finite, laser: Schema.Boolean },
 	LeftPointer: {},
 	/** the part of the canvas in view changed, for presence: moved here, by `follow`, or by the viewport's own size; only with `reportPointer` */
 	ShowedView: { view: B, by: Schema.Literals(["person", "follow", "size"]) },
@@ -875,7 +872,7 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedUpload: {
 		id: Schema.String,
 		name: Schema.String,
-		size: Schema.Number,
+		size: Schema.Finite,
 		type: Schema.String,
 		preview: Schema.String,
 	},
@@ -936,6 +933,7 @@ const designToolKeys: ToolKeys = {
 }
 const keysFor = (props: CanvasViewportProps) =>
 	props.sketch === undefined ? designToolKeys : toolKeys
+const isShapeKind = Schema.is(ShapeKind)
 const editTools: ReadonlySet<CanvasTool> = new Set([
 	"frame",
 	"rect",
@@ -1148,6 +1146,8 @@ export const creatingBox = (g: Extract<Gesture, { readonly _tag: "Creating" }>):
 		g.current,
 	)
 
+const laserPoint = (p: Point): [number, number] => [p.x, p.y]
+
 /** Where the ends of a line on the draw are, as it will be once let go. */
 export const creatingEnds = (
 	index: SceneIndex,
@@ -1289,9 +1289,9 @@ const boardAt = (index: SceneIndex, point: Point, moving: ReadonlySet<string>) =
 	const boards = (index.children.get(null) ?? []).filter(
 		(s) => isBoard(s) && s.componentSet !== true && !moving.has(s.id) && !isHidden(index, s),
 	)
-	for (let i = boards.length - 1; i >= 0; i--) {
-		if (containsPoint(boards[i]!, point)) {
-			return boards[i]!.id
+	for (const board of boards.toReversed()) {
+		if (containsPoint(board, point)) {
+			return board.id
 		}
 	}
 	return null
@@ -1691,7 +1691,7 @@ export const handlesShown = (
 		gesture._tag !== "PathEditing" &&
 		!locked
 	const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
-	const selectionShape = selection.length === 1 ? index.byId.get(selection[0]!) : undefined
+	const selectionShape = selection.length === 1 ? index.byId.get(selection[0] ?? "") : undefined
 	const turned =
 		selectionShape !== undefined &&
 		(selectionShape.rotation ?? 0) !== 0 &&
@@ -1723,7 +1723,7 @@ export const handlesShown = (
 		) {
 			return undefined
 		}
-		const f = index.byId.get(selection[0]!)
+		const f = index.byId.get(selection[0] ?? "")
 		return f?.layout !== undefined && !isLocked(index, f) ? f : undefined
 	})()
 	// the middle of a run is pulled to bend it there: not a run too short to tell from its ends,
@@ -1743,8 +1743,8 @@ export const handlesShown = (
 			return []
 		}
 		return middles(index, s).flatMap((at, run) => {
-			const from = toScreen(camera, shown[run]!)
-			const to = toScreen(camera, shown[(run + 1) % shown.length]!)
+			const from = toScreen(camera, shown[run] ?? at)
+			const to = toScreen(camera, shown[(run + 1) % shown.length] ?? at)
 			return Math.hypot(to.x - from.x, to.y - from.y) < 32 ||
 				(open === null && (s.text ?? "") !== "" && shown.length === 2)
 				? []
@@ -1847,7 +1847,7 @@ const step = (
 				...(closed && { fills: [{ id: `${id}-f`, color: props.drawStyle?.fill ?? "#D9D9D9" }] }),
 			},
 		)
-		const board = boardAt(index, { x: nodes[0]!.x, y: nodes[0]!.y }, new Set())
+		const board = boardAt(index, { x: nodes[0]?.x ?? 0, y: nodes[0]?.y ?? 0 }, new Set())
 		return {
 			model: { ...done, counter: m.counter + 1 },
 			events: [
@@ -2284,10 +2284,10 @@ const step = (
 				: []
 		const bounds =
 			target === "all"
-				? union(mainCluster(boxes).map((i) => boxes[i]!))
+				? union(mainCluster(boxes).flatMap((i) => boxes[i] ?? []))
 				: ids.length === 0
 					? null
-					: union(ids.map((id) => boundsOf(index, index.byId.get(id)!)))
+					: union(shapesOf(index, ids).map((s) => boundsOf(index, s)))
 		if (bounds === null || size.w === 0) {
 			return null
 		}
@@ -2318,9 +2318,10 @@ const step = (
 					)
 				: target === "selection"
 					? selectionBounds(index, props.selection)
-					: index.byId.has(target)
-						? boundsOf(index, index.byId.get(target)!)
-						: null
+					: (() => {
+							const shape = index.byId.get(target)
+							return shape === undefined ? null : boundsOf(index, shape)
+						})()
 		if (bounds === null || m.size.w === 0) {
 			return null
 		}
@@ -2421,7 +2422,7 @@ const step = (
 			if (target === null) {
 				return { model: next, events: [] }
 			}
-			const camera = fitTo(target.split(":")[0]!, next.size)
+			const camera = fitTo(target.split(":")[0] ?? "", next.size)
 			return camera === null
 				? { model: { ...next, pendingReveal: null }, events: [] }
 				: {
@@ -2439,7 +2440,7 @@ const step = (
 					events: [],
 				}
 			}
-			const camera = fitTo(message.reveal.split(":")[0]!, m.size)
+			const camera = fitTo(message.reveal.split(":")[0] ?? "", m.size)
 			return camera === null
 				? { model: { ...m, revealed: message.reveal }, events: [] }
 				: {
@@ -2451,7 +2452,7 @@ const step = (
 			if (message.show === m.shown || m.size.w === 0) {
 				return none
 			}
-			const target = index.byId.get(message.show.split(":")[0]!)
+			const target = index.byId.get(message.show.split(":")[0] ?? "")
 			// words on a whiteboard seen from far off are too small to read: it comes close to them
 			const near =
 				props.sketch !== undefined && target !== undefined && m.camera.zoom < 0.5
@@ -2764,11 +2765,17 @@ const step = (
 				edit && props.tool === "select" && landed._tag !== "Handle"
 					? guideAt(m.camera, props.guides ?? [], screen)
 					: -1
-			if (guide >= 0) {
-				const g = props.guides![guide]!
+			const guideLine = props.guides?.[guide]
+			if (guideLine !== undefined) {
 				return out({
 					...pre,
-					gesture: { _tag: "Guiding", axis: g.axis, index: guide, at: g.at, off: false },
+					gesture: {
+						_tag: "Guiding",
+						axis: guideLine.axis,
+						index: guide,
+						at: guideLine.at,
+						off: false,
+					},
 				})
 			}
 			const tool = props.tool
@@ -2843,7 +2850,7 @@ const step = (
 				const top =
 					hit === null
 						? undefined
-						: [index.byId.get(hit)!, ...ancestorsOf(index, hit)]
+						: [...shapesOf(index, [hit]), ...ancestorsOf(index, hit)]
 								.reverse()
 								.find((s) => erasable(index, s))
 				return out({
@@ -2855,7 +2862,7 @@ const step = (
 					},
 				})
 			}
-			if (edit && editTools.has(tool)) {
+			if (edit && editTools.has(tool) && isShapeKind(tool)) {
 				return out({
 					...pre,
 					gesture: {
@@ -2874,7 +2881,7 @@ const step = (
 			}
 			// the select tool
 			// a container drawn round things: its click picks it, its drag marquees in it
-			if (landed._tag === "Container" && edit && !isLocked(index, index.byId.get(landed.id)!)) {
+			if (landed._tag === "Container" && edit && unlocked(index)(landed.id)) {
 				if (message.clicks >= 2 && m.scope !== null) {
 					return out({ ...pre, scope: null })
 				}
@@ -2896,9 +2903,7 @@ const step = (
 			}
 			if (landed._tag === "Selection" && edit && mode !== "inspect") {
 				// the press is inside what is picked: it moves, whatever lies under it
-				const ids = topmost(index, props.selection).filter(
-					(id) => !isLocked(index, index.byId.get(id)!),
-				)
+				const ids = topmost(index, props.selection).filter(unlocked(index))
 				if (ids.length === 0) {
 					return out(pre)
 				}
@@ -2930,7 +2935,8 @@ const step = (
 			}
 			if (landed._tag === "Handle") {
 				const handle = landed.handle
-				const frame = props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
+				const frame =
+					props.selection.length === 1 ? index.byId.get(props.selection[0] ?? "") : undefined
 				if (isSpacingHandle(handle) && edit && frame?.layout !== undefined) {
 					const from = spacingValue(frame, handle)
 					return out({
@@ -2950,7 +2956,7 @@ const step = (
 				if (handle === "link" && mode === "prototype" && props.selection.length === 1) {
 					return out({
 						...pre,
-						gesture: { _tag: "Linking", from: props.selection[0]!, current: p, to: null },
+						gesture: { _tag: "Linking", from: props.selection[0] ?? "", current: p, to: null },
 					})
 				}
 				if (!edit) {
@@ -2958,7 +2964,7 @@ const step = (
 				}
 				const middle = /^mid-(\d+)$/u.exec(String(handle))
 				if (middle !== null) {
-					const line = props.selection.length === 1 ? bentLine(props.selection[0]!) : undefined
+					const line = props.selection.length === 1 ? bentLine(props.selection[0] ?? "") : undefined
 					const run = Number(middle[1])
 					// pressed twice, a run of an elbow that was put somewhere is let go
 					const freed = line !== undefined && message.clicks >= 2 ? letGo(index, line, run) : null
@@ -3004,7 +3010,7 @@ const step = (
 				const end = END_HANDLES[String(handle)]
 				if (end !== undefined) {
 					const line =
-						props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
+						props.selection.length === 1 ? index.byId.get(props.selection[0] ?? "") : undefined
 					if (line === undefined || !isConnector(line) || isLocked(index, line)) {
 						return out(pre)
 					}
@@ -3019,24 +3025,27 @@ const step = (
 						},
 					})
 				}
-				const ids = topmost(index, props.selection).filter(
-					(id) => !isLocked(index, index.byId.get(id)!),
-				)
+				const ids = topmost(index, props.selection).filter(unlocked(index))
 				if (ids.length === 0) {
 					return out(pre)
 				}
 				if (handle === "rotate") {
 					// a line turns with what else is picked, about the middle of it all
-					const boxed = ids.filter((id) => !isConnector(index.byId.get(id)!))
+					const boxed = shapesOf(index, ids)
+						.filter((s) => !isConnector(s))
+						.map((s) => s.id)
 					if (boxed.length === 0) {
 						return out(pre)
 					}
 					const turnable = boxed.length === 1 && props.sketch === undefined ? boxed : ids
-					const single = turnable.length === 1 ? index.byId.get(turnable[0]!)! : null
+					const single = turnable.length === 1 ? index.byId.get(turnable[0] ?? "") : undefined
 					const bounds =
-						single !== null
+						single !== undefined
 							? box(single.x, single.y, single.w, single.h)
-							: selectionBounds(index, turnable)!
+							: selectionBounds(index, turnable)
+					if (bounds === null) {
+						return out(pre)
+					}
 					const origin = center(bounds)
 					const startAngle = (Math.atan2(p.y - origin.y, p.x - origin.x) * 180) / Math.PI
 					const from = single?.rotation ?? 0
@@ -3056,11 +3065,14 @@ const step = (
 				if (!isHandle(handle)) {
 					return out(pre)
 				}
-				const single = ids.length === 1 ? index.byId.get(ids[0]!)! : null
+				const single = ids.length === 1 ? index.byId.get(ids[0] ?? "") : undefined
 				const from =
-					single !== null && (single.rotation ?? 0) !== 0 && !isConnector(single)
+					single !== undefined && (single.rotation ?? 0) !== 0 && !isConnector(single)
 						? box(single.x, single.y, single.w, single.h)
-						: selectionBounds(index, ids)!
+						: selectionBounds(index, ids)
+				if (from === null) {
+					return out(pre)
+				}
 				return out({
 					...pre,
 					gesture: {
@@ -3305,7 +3317,7 @@ const step = (
 					}
 				}
 				case "Resizing": {
-					const single = g.ids.length === 1 ? index.byId.get(g.ids[0]!) : undefined
+					const single = g.ids.length === 1 ? index.byId.get(g.ids[0] ?? "") : undefined
 					const rotation = single?.rotation ?? 0
 					// on a grid, it is the edge dragged that lands there, wherever on it the pointer took hold; a turned shape has none along it
 					const cell = rotation === 0 ? cellFor(message.mod) : null
@@ -3523,7 +3535,7 @@ const step = (
 							? undefined
 							: [
 									...g.pressures.slice(0, points.length - 1),
-									message.pressure ?? g.pressures.at(-1)!,
+									...(message.pressure === undefined ? g.pressures.slice(-1) : [message.pressure]),
 								]
 					return {
 						model: {
@@ -3553,7 +3565,10 @@ const step = (
 					if (!g.dragging) {
 						return { model: base, events: presence }
 					}
-					const last = g.nodes.at(-1)!
+					const last = g.nodes.at(-1)
+					if (last === undefined) {
+						return { model: base, events: presence }
+					}
 					return {
 						model: {
 							...base,
@@ -3583,7 +3598,7 @@ const step = (
 						const top =
 							root === null
 								? undefined
-								: [index.byId.get(root)!, ...ancestorsOf(index, root)]
+								: [...shapesOf(index, [root]), ...ancestorsOf(index, root)]
 										.reverse()
 										.find((s) => erasable(index, s))
 						return top === undefined ? [] : [top.id]
@@ -3633,7 +3648,7 @@ const step = (
 							...base,
 							gesture: {
 								...g,
-								points: [...g.points, [p.x, p.y]].slice(-60) as Array<[number, number]>,
+								points: [...g.points, laserPoint(p)].slice(-60),
 							},
 						},
 						events: presence,
@@ -3777,7 +3792,10 @@ const step = (
 					const changes: Array<CanvasChange> = [moveChanges(props.shapes, ids, g.dx, g.dy)]
 					// dropping onto a board moves shapes into it; dragging out of one moves them onto the page
 					const movable = ids.filter((id) => {
-						const s = index.byId.get(id)!
+						const s = index.byId.get(id)
+						if (s === undefined) {
+							return false
+						}
 						const parent = s.parent ?? null
 						if (isBoard(s)) {
 							return false
@@ -3790,7 +3808,7 @@ const step = (
 							p !== undefined && isBoard(p) && p.layout === undefined && p.componentSet !== true
 						)
 					})
-					const leaving = movable.filter((id) => (index.byId.get(id)!.parent ?? null) !== g.drop)
+					const leaving = movable.filter((id) => (index.byId.get(id)?.parent ?? null) !== g.drop)
 					if (leaving.length > 0) {
 						changes.push(reparent(leaving, g.drop, null))
 					}
@@ -3837,7 +3855,7 @@ const step = (
 					}
 				}
 				case "Creating": {
-					const kind = g.kind as ShapeKind
+					const kind = g.kind
 					const id = idAt(0)
 					const drag =
 						Math.hypot(g.current.x - g.start.x, g.current.y - g.start.y) * m.camera.zoom > DRAG_PX
@@ -3998,7 +4016,11 @@ const step = (
 							}),
 						},
 					)
-					const board = boardAt(index, { x: g.points[0]![0], y: g.points[0]![1] }, new Set())
+					const board = boardAt(
+						index,
+						{ x: g.points[0]?.[0] ?? 0, y: g.points[0]?.[1] ?? 0 },
+						new Set(),
+					)
 					return {
 						model: { ...done, counter: m.counter + 1 },
 						events: [change([create([board === null ? shape : { ...shape, parent: board }])])],
@@ -4014,7 +4036,7 @@ const step = (
 										change([
 											{
 												_tag: "Remove",
-												ids: g.ids.filter((id) => !isLocked(index, index.byId.get(id)!)),
+												ids: g.ids.filter(unlocked(index)),
 											},
 										]),
 									],
@@ -4164,7 +4186,7 @@ const step = (
 			}
 			// a modifier pressed mid-drag changes the gesture now, not at the next move
 			if (MODIFIER_KEYS.has(k) && m.pointer !== null && KEYED_DRAGS.has(g._tag)) {
-				return toldAgain(props, m, message)
+				return toldAgain(props, m, m.pointer, message)
 			}
 			if (k === "Alt") {
 				return { model: { ...m, alt: true }, events: [] }
@@ -4259,11 +4281,14 @@ const step = (
 					return { model: m, events: [CanvasViewportEvents.RequestedTool({ tool: "select" })] }
 				}
 				const parents = [...new Set(ids.map((id) => index.byId.get(id)?.parent ?? null))].filter(
-					(x): x is string => x !== null && !isBoard(index.byId.get(x)!),
+					(x): x is string => {
+						const s = x === null ? undefined : index.byId.get(x)
+						return s !== undefined && !isBoard(s)
+					},
 				)
 				if (parents.length > 0) {
 					return {
-						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
+						model: { ...m, scope: index.byId.get(parents[0] ?? "")?.parent ?? null },
 						events: [requestSelect(parents)],
 					}
 				}
@@ -4277,7 +4302,7 @@ const step = (
 				ids.length === 1
 			) {
 				const side = KEY_SIDES[k],
-					from = index.byId.get(ids[0]!)
+					from = index.byId.get(ids[0] ?? "")
 				// Mod and an arrow key joins a new step on that side; again, one more beside it
 				if (
 					message.mod &&
@@ -4309,8 +4334,9 @@ const step = (
 				if (next === null) {
 					return none
 				}
-				if (next !== undefined) {
-					const seen = seeing(m, boundsOf(index, index.byId.get(next)!))
+				const nextShape = next === undefined ? undefined : index.byId.get(next)
+				if (next !== undefined && nextShape !== undefined) {
+					const seen = seeing(m, boundsOf(index, nextShape))
 					return { ...seen, events: [requestSelect([next]), ...seen.events] }
 				}
 			}
@@ -4319,7 +4345,7 @@ const step = (
 			}
 			// Enter on one picked bare shape starts its words, as a double-click on it does
 			if (shortcut === "enter" && ids.length === 1) {
-				const shape = index.byId.get(ids[0]!)
+				const shape = index.byId.get(ids[0] ?? "")
 				const labelled =
 					shape === undefined
 						? null
@@ -4332,11 +4358,12 @@ const step = (
 					return labelled
 				}
 			}
-			if (shortcut === "enter" && ids.length === 1 && openPicture(ids[0]!) !== undefined) {
-				return startCrop(ids[0]!)
+			const only = ids.length === 1 ? ids[0] : undefined
+			if (shortcut === "enter" && only !== undefined && openPicture(only) !== undefined) {
+				return startCrop(only)
 			}
-			if (shortcut === "mod+enter" && ids.length === 1 && openLine(ids[0]!) !== undefined) {
-				return startLineEdit(ids[0]!)
+			if (shortcut === "mod+enter" && only !== undefined && openLine(only) !== undefined) {
+				return startLineEdit(only)
 			}
 			switch (shortcut) {
 				case "shift+0":
@@ -4411,7 +4438,9 @@ const step = (
 					const all = marqueeCandidates(index, m.scope).map((s) => s.id)
 					// in a single board, Mod+A picks its contents
 					const inBoard =
-						m.scope === null && ids.length > 0 ? (index.byId.get(ids[0]!)?.parent ?? null) : m.scope
+						m.scope === null && ids.length > 0
+							? (index.byId.get(ids[0] ?? "")?.parent ?? null)
+							: m.scope
 					const scoped =
 						inBoard !== null && index.byId.has(inBoard)
 							? marqueeCandidates(index, inBoard).map((s) => s.id)
@@ -4428,12 +4457,12 @@ const step = (
 						return none
 					}
 					return {
-						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
+						model: { ...m, scope: index.byId.get(parents[0] ?? "")?.parent ?? null },
 						events: [requestSelect(parents)],
 					}
 				}
 				if (ids.length === 1) {
-					const s = index.byId.get(ids[0]!)
+					const s = index.byId.get(ids[0] ?? "")
 					if (s === undefined) {
 						return none
 					}
@@ -4460,7 +4489,7 @@ const step = (
 			}
 			// Tab and Shift+Tab step through the selection's siblings, in layer order
 			if (k === "Tab" && ids.length > 0 && !message.mod && !message.alt) {
-				const first = index.byId.get(ids[0]!)
+				const first = index.byId.get(ids[0] ?? "")
 				const siblings =
 					first === undefined
 						? []
@@ -4471,12 +4500,12 @@ const step = (
 				if (siblings.length < 2 || at < 0) {
 					return none
 				}
-				const next = siblings[(at + (message.shift ? -1 : 1) + siblings.length) % siblings.length]!
-				return { model: m, events: [requestSelect([next.id])] }
+				const next = siblings[(at + (message.shift ? -1 : 1) + siblings.length) % siblings.length]
+				return next === undefined ? none : { model: m, events: [requestSelect([next.id])] }
 			}
 			if (!edit) {
-				if (!message.mod && !message.alt && keysFor(props)[shortcut] !== undefined) {
-					const tool = keysFor(props)[shortcut]!
+				const tool = keysFor(props)[shortcut]
+				if (!message.mod && !message.alt && tool !== undefined) {
 					if (
 						tool === "select" ||
 						tool === "hand" ||
@@ -4536,7 +4565,7 @@ const step = (
 			}
 			// let go mid-drag, a modifier changes the gesture the same way
 			if (MODIFIER_KEYS.has(message.key) && m.pointer !== null && KEYED_DRAGS.has(m.gesture._tag)) {
-				return toldAgain(props, m, message)
+				return toldAgain(props, m, m.pointer, message)
 			}
 			if ((message.key === "Meta" || message.key === "Control") && m.gesture._tag === "Growing") {
 				return finishGrowing(m.gesture)
@@ -4600,12 +4629,12 @@ const step = (
 			return {
 				model: next,
 				events:
-					p === null
+					p === null || shape === undefined
 						? []
 						: [
 								change(
-									[patch([{ id: shape!.id, patch: p }])],
-									message.action._tag === "Size" ? `text-size-${shape!.id}` : undefined,
+									[patch([{ id: shape.id, patch: p }])],
+									message.action._tag === "Size" ? `text-size-${shape.id}` : undefined,
 								),
 							],
 			}
@@ -4928,8 +4957,9 @@ export const rotateChanges = (
 	shapes: ReadonlyArray<Shape>,
 	g: Extract<Gesture, { _tag: "Rotating" }>,
 ): ReadonlyArray<CanvasChange> => {
-	if (g.ids.length === 1) {
-		return [patch([{ id: g.ids[0]!, patch: { rotation: g.angle } }])]
+	const [only, ...more] = g.ids
+	if (only !== undefined && more.length === 0) {
+		return [patch([{ id: only, patch: { rotation: g.angle } }])]
 	}
 	const index = indexScene(shapes)
 	const by = g.angle - g.from
@@ -4975,7 +5005,7 @@ const resizing = (
 				g.handle,
 				g.from,
 				to,
-				g.ids.length === 1 && index.byId.get(g.ids[0]!)?.kind === "text",
+				g.ids.length === 1 && index.byId.get(g.ids[0] ?? "")?.kind === "text",
 			)
 }
 
@@ -5144,76 +5174,86 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		nonce: makeRequestNonce(),
 		counter: 0,
 	}),
-	subscriptions: ($) => [
-		// started over by each key, as the words change
-		$.model.editing !== null &&
-			Subscription.make("CanvasViewport.draftPaused", `${$.model.editing}:${$.model.draft}`, () => {
-				const id = $.model.editing ?? ""
-				const text = $.model.draft
-				return Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(
-					Stream.map(() => CanvasViewportMessage.PausedDraft({ id, text })),
-				)
-			}),
-		$.props.reveal !== undefined &&
-			$.props.reveal !== null &&
-			Subscription.make("CanvasViewport.reveal", $.props.reveal, () =>
-				Stream.make(CanvasViewportMessage.ChangedReveal({ reveal: $.props.reveal! })),
-			),
-		$.props.show !== undefined &&
-			$.props.show !== null &&
-			$.model.size.w > 0 &&
-			// not while a press is held: the view stays under the pointer through a drag
-			$.model.gesture._tag === "Idle" &&
-			Subscription.make("CanvasViewport.show", $.props.show, () =>
-				Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! })),
-			),
-		$.props.editLine !== undefined &&
-			$.props.editLine !== null &&
-			Subscription.make("CanvasViewport.editLine", $.props.editLine, () =>
-				Stream.make(CanvasViewportMessage.AskedLineEdit({ id: $.props.editLine!.split(":")[0]! })),
-			),
-		$.props.cropPicture !== undefined &&
-			$.props.cropPicture !== null &&
-			Subscription.make("CanvasViewport.crop", $.props.cropPicture, () =>
-				Stream.make(CanvasViewportMessage.AskedCrop({ id: $.props.cropPicture!.split(":")[0]! })),
-			),
-		$.props.follow !== undefined &&
-			$.props.follow !== null &&
-			$.model.size.w > 0 &&
-			Subscription.make(
-				"CanvasViewport.follow",
-				`${$.props.follow.x},${$.props.follow.y},${$.props.follow.w},${$.props.follow.h}`,
-				() => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!)),
-			),
-		$.props.zoomTo !== undefined &&
-			$.props.zoomTo !== null &&
-			Subscription.make("CanvasViewport.zoomTo", String($.props.zoomTo.ask), () =>
-				Stream.make(CanvasViewportMessage.PickedZoom({ value: $.props.zoomTo!.value })),
-			),
-		$.props.paste !== undefined &&
-			$.props.paste !== null &&
-			Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () =>
-				Stream.make(
-					CanvasViewportMessage.AskedPaste({
-						what: $.props.paste!.what,
-						...($.props.paste!.menu === true && { menu: true }),
-					}),
+	subscriptions: ($) => {
+		const { reveal, show, editLine, cropPicture, follow, zoomTo, paste } = $.props
+		return [
+			// started over by each key, as the words change
+			$.model.editing !== null &&
+				Subscription.make(
+					"CanvasViewport.draftPaused",
+					`${$.model.editing}:${$.model.draft}`,
+					() => {
+						const id = $.model.editing ?? ""
+						const text = $.model.draft
+						return Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(
+							Stream.map(() => CanvasViewportMessage.PausedDraft({ id, text })),
+						)
+					},
 				),
-			),
-		$.model.dropped !== undefined &&
-			$.model.dropped !== null &&
-			Subscription.make("CanvasViewport.drop", $.model.dropped.shapes.map((s) => s.id).join(), () =>
-				Stream.fromEffect(
-					Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()),
+			reveal !== undefined &&
+				reveal !== null &&
+				Subscription.make("CanvasViewport.reveal", reveal, () =>
+					Stream.make(CanvasViewportMessage.ChangedReveal({ reveal })),
 				),
-			),
-		$.model.trail.length > 0 &&
-			Subscription.make("CanvasViewport.fade", String($.model.trail.length), () =>
-				Stream.fromEffect(
-					Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()),
+			show !== undefined &&
+				show !== null &&
+				$.model.size.w > 0 &&
+				// not while a press is held: the view stays under the pointer through a drag
+				$.model.gesture._tag === "Idle" &&
+				Subscription.make("CanvasViewport.show", show, () =>
+					Stream.make(CanvasViewportMessage.ChangedShow({ show })),
 				),
-			),
-	],
+			editLine !== undefined &&
+				editLine !== null &&
+				Subscription.make("CanvasViewport.editLine", editLine, () =>
+					Stream.make(CanvasViewportMessage.AskedLineEdit({ id: editLine.split(":")[0] ?? "" })),
+				),
+			cropPicture !== undefined &&
+				cropPicture !== null &&
+				Subscription.make("CanvasViewport.crop", cropPicture, () =>
+					Stream.make(CanvasViewportMessage.AskedCrop({ id: cropPicture.split(":")[0] ?? "" })),
+				),
+			follow !== undefined &&
+				follow !== null &&
+				$.model.size.w > 0 &&
+				Subscription.make(
+					"CanvasViewport.follow",
+					`${follow.x},${follow.y},${follow.w},${follow.h}`,
+					() => Stream.make(CanvasViewportMessage.ChangedFollow(follow)),
+				),
+			zoomTo !== undefined &&
+				zoomTo !== null &&
+				Subscription.make("CanvasViewport.zoomTo", String(zoomTo.ask), () =>
+					Stream.make(CanvasViewportMessage.PickedZoom({ value: zoomTo.value })),
+				),
+			paste !== undefined &&
+				paste !== null &&
+				Subscription.make("CanvasViewport.paste", String(paste.ask), () =>
+					Stream.make(
+						CanvasViewportMessage.AskedPaste({
+							what: paste.what,
+							...(paste.menu === true && { menu: true }),
+						}),
+					),
+				),
+			$.model.dropped !== undefined &&
+				$.model.dropped !== null &&
+				Subscription.make(
+					"CanvasViewport.drop",
+					$.model.dropped.shapes.map((s) => s.id).join(),
+					() =>
+						Stream.fromEffect(
+							Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()),
+						),
+				),
+			$.model.trail.length > 0 &&
+				Subscription.make("CanvasViewport.fade", String($.model.trail.length), () =>
+					Stream.fromEffect(
+						Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()),
+					),
+				),
+		]
+	},
 	update: ($, message) => {
 		const result = reduce($.props, $.model, message)
 		return $.set(result.model).emit(

@@ -162,7 +162,7 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	title: Schema.optional(
 		Schema.Struct({
 			label: Schema.String,
-			width: Schema.optional(Schema.Number),
+			width: Schema.optional(Schema.Finite),
 			editable: Schema.optional(Schema.Boolean),
 		}),
 	),
@@ -243,7 +243,7 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** how tall rows are: `compact` (32px, the default) or `comfortable` (40px) */
 	density: Schema.optional(Schema.Literals(["compact", "comfortable"])),
 	/** a row's height in pixels, for a height neither density gives; wins over `density` */
-	rowHeight: Schema.optional(Schema.Number),
+	rowHeight: Schema.optional(Schema.Finite),
 	/**
 	 * a row under the records where each column adds up: a count, a sum, the earliest date. The
 	 * person picks one per column; the pick comes back as `RequestedView`, in the view's `calculations`
@@ -315,7 +315,7 @@ const stillDropped = (model: Pick<DataGridModel, "dropped" | "focus" | "editing"
 
 export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	nonce: Schema.String,
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	focus: Schema.NullOr(Focus),
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
@@ -343,9 +343,9 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	resizing: Schema.NullOr(
 		Schema.Struct({
 			key: Schema.String,
-			x: Schema.Number,
-			base: Schema.Number,
-			width: Schema.Number,
+			x: Schema.Finite,
+			base: Schema.Finite,
+			width: Schema.Finite,
 		}),
 	),
 	/** the press began on the cell that already had focus, so its click edits */
@@ -429,7 +429,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedCreate: { group: Schema.optional(Schema.String) },
 	ToggledGroup: { group: Schema.String },
 	PastedText: { text: Schema.String },
-	PressedResize: { key: Schema.String, x: Schema.Number },
+	PressedResize: { key: Schema.String, x: Schema.Finite },
 	ClickedAddColumn: {},
 	ToggledColumnMenu: { key: Schema.String, open: Schema.Boolean },
 	ToggledCalcMenu: { key: Schema.String, open: Schema.Boolean },
@@ -452,7 +452,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	CompletedMeasurePointer: { coarse: Schema.Boolean },
 	ClickedDismissNotice: {},
 	ClickedRedo: {},
-	MovedResize: { x: Schema.Number },
+	MovedResize: { x: Schema.Finite },
 	ReleasedResize: {},
 	ClickedPeek: { item: Schema.String },
 	/** the pointer came onto a row while the peek card is open: it shows that row */
@@ -465,7 +465,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 		found: Schema.Boolean,
 		item: Schema.String,
 		key: Schema.String,
-		retry: Schema.Number,
+		retry: Schema.Finite,
 	},
 	/** the app sent the reader to a row: now, if it is there, else once it is */
 	AskedFocus: { item: Schema.String },
@@ -473,7 +473,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	MadeRows: { items: Schema.Array(Schema.String) },
 	/** the rows changed: a row the app sent the reader to before it was there may be now */
 	CheckedWanted: {},
-	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
+	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Finite },
 })
 export type DataGridMessage = typeof DataGridMessage.Type
 
@@ -824,7 +824,8 @@ const rangeOf = (model: DataGridModel, layout: Layout): Range | null => {
 	const from = anchor === null ? undefined : layout.row.get(anchor.item)
 	const fromCol = anchor === null ? -1 : layout.cells.indexOf(anchor.key)
 	if (from === undefined || fromCol < 0) {
-		return { rows: [layout.visible[at]!], keys: [focus.key], single: true }
+		const here = layout.visible[at]
+		return here === undefined ? null : { rows: [here], keys: [focus.key], single: true }
 	}
 	const rows = layout.visible.slice(Math.min(at, from), Math.max(at, from) + 1)
 	const keys = layout.cells.slice(Math.min(col, fromCol), Math.max(col, fromCol) + 1)
@@ -1059,7 +1060,7 @@ const edgeFade = stylex.keyframes({
 
 const RevealAddColumn = /* @__PURE__ */ Mount.make(
 	"DataGrid.RevealAddColumn",
-	{ args: { columns: Schema.Number } },
+	{ args: { columns: Schema.Finite } },
 	(button: HTMLElement, _args, changes) => {
 		const view = button.ownerDocument.defaultView
 		const viewport = button.closest("table")?.parentElement ?? null
@@ -1103,7 +1104,7 @@ const DataGridAgent = Agent.contract({
 	snapshot: {
 		schema: Schema.Struct({
 			/** the rows the view shows, after its filter */
-			records: Schema.Number,
+			records: Schema.Finite,
 			columns: Schema.Array(
 				Schema.Struct({
 					key: Schema.String,
@@ -1122,10 +1123,10 @@ const DataGridAgent = Agent.contract({
 					values: Schema.Record(Schema.String, Schema.String),
 				}),
 			),
-			more: Schema.Number,
+			more: Schema.Finite,
 			selected: Schema.Array(Schema.String),
 			peek: Schema.NullOr(Schema.String),
-			generating: Schema.Number,
+			generating: Schema.Finite,
 			refused: Schema.Array(
 				Schema.Struct({ item: Schema.String, key: Schema.String, message: Schema.String }),
 			),
@@ -1206,7 +1207,10 @@ const DataGridAgent = Agent.contract({
 				if (locked !== undefined) {
 					return locked
 				}
-				return invalidValue(propertyOf(props, message.key)!, message.value)
+				const property = propertyOf(props, message.key)
+				return property === undefined
+					? `There's no field ${message.key}.`
+					: invalidValue(property, message.value)
 			},
 			settled: (model, props, message: { readonly item: string; readonly key: string }) =>
 				shownEdit(
@@ -2456,7 +2460,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						const fields = [...new Set(bad.map((b) => b.property.label))]
 						const why = fields
-							.map((label) => takesText(bad.find((b) => b.property.label === label)!.property))
+							.flatMap((label) =>
+								bad
+									.filter((b) => b.property.label === label)
+									.slice(0, 1)
+									.map((b) => takesText(b.property)),
+							)
 							.join(" ")
 						const row = layout.byId.get(first.item)
 						const said =
@@ -2613,8 +2622,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							return undefined
 						}
 						for (let i = model.pending.length - 1; i >= 0; i--) {
-							const edit = model.pending[i]!
-							if (!refused.has(edit.request)) {
+							const edit = model.pending[i]
+							if (edit === undefined || !refused.has(edit.request)) {
 								continue
 							}
 							const item = layout.byId.get(edit.item)
@@ -2846,7 +2855,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							// the peek card follows focus while it's open
 							...(card && model.peek !== null && entry._tag !== "Group" ? { peek: id } : {}),
 							scroll: {
-								target: { _tag: "Key", key: layout.keys[layout.at.get(id) ?? 0]! },
+								target: { _tag: "Key", key: layout.keys[layout.at.get(id) ?? 0] ?? "" },
 								align: "nearest",
 								id: model.seq,
 							},
@@ -3274,8 +3283,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									)
 								case "Home":
 								case "End": {
-									const edge = key === "Home" ? layout.cells[0]! : layout.cells.at(-1)!
-									return moveTo(mod ? (key === "Home" ? 0 : lastRow) : row, edge)
+									const edge = key === "Home" ? layout.cells[0] : layout.cells.at(-1)
+									return edge === undefined
+										? $.model
+										: moveTo(mod ? (key === "Home" ? 0 : lastRow) : row, edge)
 								}
 								case "Enter":
 								case "F2": {
@@ -3596,21 +3607,23 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								lines.pop()
 							}
 							// one value pasted on a range fills all of it
-							if (!range.single && lines.length === 1 && !lines[0]!.includes("\t")) {
+							const only = lines.length === 1 ? lines[0] : undefined
+							if (!range.single && only !== undefined && !only.includes("\t")) {
 								return commitReporting(
 									range.rows.flatMap((item) =>
 										range.keys.flatMap((key) => {
 											const property = propertyOf(props, key)
 											return property === undefined
 												? []
-												: [{ item: item.id, key, value: pastedValue(property, lines[0]!) }]
+												: [{ item: item.id, key, value: pastedValue(property, only) }]
 										}),
 									),
 									"paste",
 								)
 							}
-							const row = layout.row.get(range.rows[0]!.id) ?? 0
-							const col = layout.cells.indexOf(range.keys[0]!)
+							const firstRow = range.rows[0]
+							const row = firstRow === undefined ? 0 : (layout.row.get(firstRow.id) ?? 0)
+							const col = layout.cells.indexOf(range.keys[0] ?? "")
 							// a cell with no column to go in is counted; a line with no row makes one
 							const outside: Array<string> = []
 							const beyond: Array<Array<{ key: string; value: Value }>> = []
@@ -4017,7 +4030,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				...(props.addColumn === undefined ? [] : [":add"]),
 			]
 			// the title column narrows on a phone, so the table's width is the rest plus the title's
-			const titlePixels = widthOf(model, layout.columns[0]!)
+			const title = layout.columns[0]
+			const titlePixels = title === undefined ? 0 : widthOf(model, title)
 			const tableWidth = `calc(${leadOf(props)} + ${widths.reduce((total, width) => total + width, 0) - titlePixels}px + ${titleWidth(titlePixels)})`
 			// a finger needs 44px, whatever height the table asks for (tdTouch draws it before this is known)
 			const asked = props.rowHeight ?? (props.density === "comfortable" ? 40 : 32)
@@ -4116,7 +4130,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						Mount.map((coarse) => DataGridMessage.CompletedMeasurePointer({ coarse })),
 					),
 				)
-				.children(said !== "" ? said : refused.length === 0 ? "" : refused.at(-1)!.message)
+				.children(said !== "" ? said : (refused.at(-1)?.message ?? ""))
 
 			const headerRow = h.tr.attrs({ role: "row", "aria-rowindex": "1" }).children(
 				h.th
@@ -4148,7 +4162,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					),
 				...layout.columns.map((column, i) => {
 					const at = sorts.findIndex((s) => s.key === column.key)
-					const sorted = at < 0 ? null : sorts[at]!.direction
+					const sorted = sorts[at]?.direction ?? null
 					const isFocus = focus.item === HEADER && focus.key === column.key
 					const isField = column.key !== TITLE
 					const locked = isField ? fieldLocked(column.property) : undefined
@@ -4474,7 +4488,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				// is handed another's width
 				...widths.map((width, i) =>
 					h.col
-						.key(colKeys[i]!)
+						.key(colKeys[i] ?? String(i))
 						.attrs(
 							sx(
 								styles.width(i === 0 ? leadOf(props) : i === 1 ? titleWidth(width) : `${width}px`),
@@ -5075,10 +5089,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												colgroup,
 												h.thead.children(headerRow),
 												virtualList.list(h.tbody).children(
-													...virtualList.items.map((index) => {
-														const entry = layout.entries[index]!
+													...virtualList.items.flatMap((index) => {
+														const entry = layout.entries[index]
+														const rowKey = layout.keys[index]
+														if (entry === undefined || rowKey === undefined) {
+															return []
+														}
 														const element = virtualList.item({
-															element: rowElement(layout.keys[index]!),
+															element: rowElement(rowKey),
 															index,
 														})
 														return entry._tag === "Group"

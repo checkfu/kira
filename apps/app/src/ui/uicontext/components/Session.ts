@@ -361,11 +361,13 @@ export class SendSignInLink extends Command.Service<SendSignInLink>()("session/S
 
 const isPasskey = (credential: Credential | null): credential is PublicKeyCredential =>
 	credential?.type === "public-key"
+const isAssertion = (response: AuthenticatorResponse): response is AuthenticatorAssertionResponse =>
+	"signature" in response
 
 const PasskeyOptions = /* @__PURE__ */ Schema.Struct({
 	challenge: Schema.String,
 	rpId: Schema.optional(Schema.String),
-	timeout: Schema.optional(Schema.Number),
+	timeout: Schema.optional(Schema.Finite),
 	allowCredentials: Schema.optional(
 		Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.Literal("public-key") })),
 	),
@@ -442,7 +444,10 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()(
 					if (!isPasskey(credential)) {
 						return AuthMessage.FailedAuth({ reason: "No passkey was chosen." })
 					}
-					const response = credential.response as AuthenticatorAssertionResponse
+					const response = credential.response
+					if (!isAssertion(response)) {
+						return AuthMessage.FailedAuth({ reason: "No passkey was chosen." })
+					}
 					return yield* post(path, {
 						id: credential.id,
 						clientDataJSON: toBase64Url(response.clientDataJSON),

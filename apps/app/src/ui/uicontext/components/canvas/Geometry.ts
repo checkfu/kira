@@ -3,14 +3,14 @@ import { Schema } from "effect"
 // Plain geometry for an infinite canvas: points and axis-aligned boxes in world units, and the few
 // operations every tool needs. Everything here is pure, so `update` and tests can use it freely.
 
-export const Point = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number })
+export const Point = /* @__PURE__ */ Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
 export type Point = typeof Point.Type
 
 export const Box = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Number,
-	y: Schema.Number,
-	w: Schema.Number,
-	h: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	w: Schema.Finite,
+	h: Schema.Finite,
 })
 export type Box = typeof Box.Type
 
@@ -54,8 +54,10 @@ export const mainCluster = (boxes: ReadonlyArray<Box>, reach = 2000): ReadonlyAr
 	}
 	const parent = [...all]
 	const find = (i: number): number => {
-		while (parent[i] !== i) {
-			i = parent[i] = parent[parent[i]!]!
+		for (let up = parent[i]; up !== undefined && up !== i; up = parent[i]) {
+			const next = parent[up] ?? up
+			parent[i] = next
+			i = next
 		}
 		return i
 	}
@@ -92,7 +94,7 @@ export const mainCluster = (boxes: ReadonlyArray<Box>, reach = 2000): ReadonlyAr
 		}
 	}
 	for (const [key, i] of cells) {
-		const [x, y] = key.split(",").map(Number) as [number, number]
+		const [x = 0, y = 0] = key.split(",").map(Number)
 		for (let dx = -1; dx <= 1; dx++) {
 			for (let dy = -1; dy <= 1; dy++) {
 				const there = cells.get(`${x + dx},${y + dy}`)
@@ -103,9 +105,13 @@ export const mainCluster = (boxes: ReadonlyArray<Box>, reach = 2000): ReadonlyAr
 		}
 	}
 	for (const i of big) {
-		const near = expand(boxes[i]!, reach)
+		const own = boxes[i]
+		if (own === undefined) {
+			continue
+		}
+		const near = expand(own, reach)
 		for (const j of all) {
-			if (j !== i && intersects(near, boxes[j]!)) {
+			if (j !== i && intersects(near, boxes[j] ?? near)) {
 				join(i, j)
 			}
 		}
@@ -118,7 +124,7 @@ export const mainCluster = (boxes: ReadonlyArray<Box>, reach = 2000): ReadonlyAr
 		return all
 	}
 	const most = Math.max(...counts.values())
-	return all.filter((i) => counts.get(find(i))! * 10 > most)
+	return all.filter((i) => (counts.get(find(i)) ?? 0) * 10 > most)
 }
 
 export const intersects = (a: Box, b: Box) =>
@@ -168,7 +174,7 @@ export const rotatedBounds = (b: Box, degrees: number): Box => {
 		{ x: b.x + b.w, y: b.y + b.h },
 		{ x: b.x, y: b.y + b.h },
 	].map((p) => rotatePoint(p, c, degrees))
-	return union(corners.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })))!
+	return union(corners.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 }))) ?? b
 }
 
 export const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -198,26 +204,26 @@ export const round = (n: number, places = 2) => {
  * without the cost of fitting splines on every move.
  */
 export const inkPath = (points: ReadonlyArray<readonly [number, number]>) => {
-	if (points.length === 0) {
+	const [first] = points
+	if (first === undefined) {
 		return ""
 	}
-	const [first] = points
 	if (points.length < 3) {
 		return (
-			`M${first![0]} ${first![1]}` +
+			`M${first[0]} ${first[1]}` +
 			points
 				.slice(1)
 				.map(([x, y]) => ` L${x} ${y}`)
 				.join("")
 		)
 	}
-	let d = `M${first![0]} ${first![1]}`
+	let d = `M${first[0]} ${first[1]}`
 	for (let i = 1; i < points.length - 1; i++) {
-		const [x0, y0] = points[i]!
-		const [x1, y1] = points[i + 1]!
+		const [x0, y0] = points[i] ?? first
+		const [x1, y1] = points[i + 1] ?? first
 		d += ` Q${x0} ${y0} ${(x0 + x1) / 2} ${(y0 + y1) / 2}`
 	}
-	const [lx, ly] = points.at(-1)!
+	const [lx, ly] = points.at(-1) ?? first
 	return `${d} L${lx} ${ly}`
 }
 
@@ -257,7 +263,7 @@ export const elbowPoints = (
 ): ReadonlyArray<Point> => {
 	const out: Array<Point> = [a]
 	const step = (p: Point) => {
-		const q = out.at(-1)!
+		const q = out.at(-1) ?? a
 		if (Math.abs(q.x - p.x) > 0.5 && Math.abs(q.y - p.y) > 0.5) {
 			out.push(Math.abs(p.x - q.x) >= Math.abs(p.y - q.y) ? { x: p.x, y: q.y } : { x: q.x, y: p.y })
 		}

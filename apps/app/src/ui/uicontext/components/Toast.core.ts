@@ -49,13 +49,13 @@ export interface ToastInput {
  * keep one in its Model (null at first) and pass it as the Toaster's `post`. Each new `n` shows it again.
  */
 export const ToastPost = /* @__PURE__ */ Schema.Struct({
-	n: Schema.Number,
+	n: Schema.Finite,
 	toast: Schema.Struct({
 		id: Schema.String,
 		title: Schema.String,
 		description: Schema.optionalKey(Schema.String),
 		variant: Schema.optionalKey(ToastVariant),
-		timeout: Schema.optionalKey(Schema.Number),
+		timeout: Schema.optionalKey(Schema.Finite),
 	}),
 })
 export type ToastPost = typeof ToastPost.Type

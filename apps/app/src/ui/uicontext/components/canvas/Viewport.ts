@@ -5,6 +5,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import * as Agent from "../agent/Agent.ts"
+import { isElement } from "../Nodes.ts"
 import { isTypingTarget } from "../PageKeys.ts"
 import { controlFocus } from "./ControlFocus.ts"
 import { sx, visuallyHidden } from "../Sx.ts"
@@ -135,11 +136,11 @@ const GlideCursor = /* @__PURE__ */ Mount.make(
 	"CanvasViewport.GlideCursor",
 	{
 		args: {
-			x: Schema.Number,
-			y: Schema.Number,
-			cx: Schema.Number,
-			cy: Schema.Number,
-			zoom: Schema.Number,
+			x: Schema.Finite,
+			y: Schema.Finite,
+			cx: Schema.Finite,
+			cy: Schema.Finite,
+			zoom: Schema.Finite,
 		},
 	},
 	(node: HTMLElement, first, changes) =>
@@ -316,7 +317,7 @@ const allowDrop = (e: DragEvent) => {
 }
 
 const onControls = (event: Event) =>
-	((event.target as Element | null)?.closest?.("[data-canvas-ui]") ?? null) !== null
+	isElement(event.target) && event.target.closest("[data-canvas-ui]") !== null
 
 const modifiersOf = (event: MouseEvent | KeyboardEvent) => ({
 	shift: event.shiftKey,
@@ -483,7 +484,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 					}
 					const downOf = (e: PointerEvent): Extract<TrackEvent, { _tag: "Down" }> => {
-						const el = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
+						const el = isElement(e.target) ? e.target.closest("[data-minimap]") : null
 						pressedMinimap = el
 						return TrackEvent.Down({
 							id: e.pointerId,
@@ -579,7 +580,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					const onWheel = (e: WheelEvent) => {
 						if (
 							onControls(e) &&
-							((e.target as Element).closest("[data-canvas-scroll]") ?? null) !== null
+							isElement(e.target) &&
+							e.target.closest("[data-canvas-scroll]") !== null
 						) {
 							return
 						}
@@ -690,7 +692,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							onControls(e) &&
 							controlKeeps(
 								e.key,
-								(e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay",
+								isElement(e.target) && e.target.closest(OVERLAYS) !== null ? "overlay" : "button",
 							)
 						) {
 							return
@@ -1536,8 +1538,8 @@ const cursorFor = (props: CanvasViewportProps, model: CanvasViewportModel) => {
 		if (on === "rotate") {
 			return handleStyles.rotate
 		}
-		if (on !== null && on in handleStyles) {
-			return handleStyles[on as keyof typeof handleStyles]
+		if (on !== null && isHandleStyled(on)) {
+			return handleStyles[on]
 		}
 		// a line's point, run or end, a link, a spacing bar: something to drag
 		return on === null ? styles.select : styles.endHandle
@@ -1931,7 +1933,7 @@ const ShapeView = (
 							styles.whole,
 							styles.image,
 							dyn.place(px(whole.x - s.x), px(whole.y - s.y), px(whole.w), px(whole.h)),
-							dyn.image(pictureUrl(s.src!)),
+							dyn.image(pictureUrl(s.src ?? "")),
 						),
 					),
 			kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)),
@@ -1972,6 +1974,7 @@ const handleStyles = stylex.create({
 	rotate: { cursor: rotateCursor },
 	link: { cursor: "crosshair" },
 })
+const isHandleStyled = (on: string): on is keyof typeof handleStyles => on in handleStyles
 
 /** The selection's box, its eight handles, the round handle above it that turns it, and the rotate zones beyond the corners. */
 const SelectionBox = (
@@ -2115,13 +2118,15 @@ const PenPreview = (
 ) => {
 	const screen = nodes.map((n) => {
 		const at = toScreen(camera, n)
-		const scale = (v: { readonly x: number; readonly y: number } | undefined) =>
-			v === undefined ? undefined : { x: v.x * camera.zoom, y: v.y * camera.zoom }
+		const scale = (v: { readonly x: number; readonly y: number }) => ({
+			x: v.x * camera.zoom,
+			y: v.y * camera.zoom,
+		})
 		return {
 			x: at.x,
 			y: at.y,
-			...(n.in && { in: scale(n.in)! }),
-			...(n.out && { out: scale(n.out)! }),
+			...(n.in && { in: scale(n.in) }),
+			...(n.out && { out: scale(n.out) }),
 		}
 	})
 	const last = screen.at(-1)
@@ -2200,13 +2205,15 @@ const PathNodes = (
 ) => {
 	const screen = nodes.map((n) => {
 		const at = toScreen(camera, { x: origin.x + n.x, y: origin.y + n.y })
-		const scale = (v: { readonly x: number; readonly y: number } | undefined) =>
-			v === undefined ? undefined : { x: v.x * camera.zoom, y: v.y * camera.zoom }
+		const scale = (v: { readonly x: number; readonly y: number }) => ({
+			x: v.x * camera.zoom,
+			y: v.y * camera.zoom,
+		})
 		return {
 			x: at.x,
 			y: at.y,
-			...(n.in && { in: scale(n.in)! }),
-			...(n.out && { out: scale(n.out)! }),
+			...(n.in && { in: scale(n.in) }),
+			...(n.out && { out: scale(n.out) }),
 		}
 	})
 	const arm = (
@@ -2409,7 +2416,7 @@ const CanvasViewportAgent = Agent.contract({
 					text: Schema.optional(Schema.String),
 				}),
 			),
-			more: Schema.Number,
+			more: Schema.Finite,
 			selection: Schema.Array(Schema.String),
 			tool: Schema.String,
 			mode: Schema.String,
@@ -2554,7 +2561,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 
 		// what the overlay outlines
 		const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
-		const selectionShape = selection.length === 1 ? live.byId.get(selection[0]!) : undefined
+		const selectionShape = selection.length === 1 ? live.byId.get(selection[0] ?? "") : undefined
 		const turned =
 			selectionShape !== undefined &&
 			(selectionShape.rotation ?? 0) !== 0 &&
@@ -2611,7 +2618,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			measureTarget === undefined &&
 			selection.length === 1
 				? (() => {
-						const parent = index.byId.get(index.byId.get(selection[0]!)?.parent ?? "")
+						const parent = index.byId.get(index.byId.get(selection[0] ?? "")?.parent ?? "")
 						return parent === undefined
 							? []
 							: measureBetween(selBox, box(parent.x, parent.y, parent.w, parent.h))
@@ -2627,7 +2634,10 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			edit &&
 			gesture._tag !== "Moving" &&
 			gesture._tag !== "PathEditing" &&
-			selection.every((id) => !isLocked(index, index.byId.get(id)!))
+			selection.every((id) => {
+				const s = index.byId.get(id)
+				return s !== undefined && !isLocked(index, s)
+			})
 		/** The shapes a line's ends are on, or would be, lit up, with the middles of their sides an end goes to. */
 		const HeldShapes = (...holds: ReadonlyArray<Hold | null>) =>
 			holds.flatMap((hold) => {
@@ -2679,7 +2689,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			) {
 				return undefined
 			}
-			const f = live.byId.get(selection[0]!)
+			const f = live.byId.get(selection[0] ?? "")
 			return f?.layout !== undefined && !isLocked(index, f) ? f : undefined
 		})()
 		const gridFrames =
@@ -2704,7 +2714,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									const c = cornersOnScreen(camera, selBox, selRotation).map((p) =>
 										toWorld(camera, p),
 									)
-									return union(c.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })))!
+									return union(c.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 }))) ?? selBox
 								})()
 							: selBox,
 					)
@@ -2716,7 +2726,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						const label =
 							gesture._tag === "Rotating"
 								? `${formatAngle(gesture.angle)}°`
-								: `${formatSize(selBox!.w)} × ${formatSize(selBox!.h)}`
+								: `${formatSize(selBox?.w ?? 0)} × ${formatSize(selBox?.h ?? 0)}`
 						const size = labelSize(label)
 						return {
 							label,
@@ -2795,7 +2805,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			props.selection.length === 0
 				? "Nothing selected"
 				: props.selection.length === 1
-					? `${index.byId.get(props.selection[0]!)?.name ?? ""} selected`
+					? `${index.byId.get(props.selection[0] ?? "")?.name ?? ""} selected`
 					: `${props.selection.length} layers selected`
 
 		return h.div.attrs(sx(styles.host)).children(
@@ -3250,8 +3260,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 																: !hasPoints(selectionShape)
 																	? []
 																	: middles(live, selectionShape).flatMap((at, run) => {
-																			const from = toScreen(camera, shown[run]!),
-																				to = toScreen(camera, shown[(run + 1) % shown.length]!)
+																			const from = toScreen(camera, shown[run] ?? at),
+																				to = toScreen(camera, shown[(run + 1) % shown.length] ?? at)
 																			return Math.hypot(to.x - from.x, to.y - from.y) < 32 ||
 																				(open === null &&
 																					(selectionShape.text ?? "") !== "" &&
@@ -3368,7 +3378,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 											HeldShapes(gesture.from, gesture.to),
 											h.path.attrs({
 												d: routePath(
-													placed[0]!,
+													placed[0] ?? next,
 													next,
 													props.drawStyle?.route === "curved" ? "curved" : "straight",
 													placed.slice(1),
@@ -3399,10 +3409,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								(() => {
 									const b = boxToScreen(camera, creatingBox(gesture))
 									// a line shows from where its ends will be on their shapes, which light up as it reaches them
-									const [a, z] = creatingEnds(live, gesture).map((p) => toScreen(camera, p)) as [
-										Point,
-										Point,
-									]
+									const [from, to] = creatingEnds(live, gesture)
+									const [a, z] = [toScreen(camera, from), toScreen(camera, to)]
 									return h.g
 										.key("creating")
 										.attrs(sx(overlayTone.selection))
@@ -3682,9 +3690,12 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									.children(formatSize(m.size))
 							}),
 							peers
-								.filter((peer) => peer.cursor !== undefined && peer.cursor !== null)
-								.map((peer) => {
-									const at = peer.cursor!
+								.flatMap((peer) =>
+									peer.cursor === undefined || peer.cursor === null
+										? []
+										: [{ peer, at: peer.cursor }],
+								)
+								.map(({ peer, at }) => {
 									return h.div
 										.key(`cursor-${peer.id}`)
 										.attrs(sx(styles.cursor))

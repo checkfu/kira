@@ -18,9 +18,9 @@ export const UploadAccept = /* @__PURE__ */ Schema.Struct({
 	/** what a file of the wrong type isn't: "an image we can show"; "a file we can take" by default */
 	typeNoun: Schema.optional(Schema.String),
 	/** the largest file, in bytes */
-	maxSize: Schema.optional(Schema.Number),
+	maxSize: Schema.optional(Schema.Finite),
 	/** how many files in all, counting those already added */
-	maxFiles: Schema.optional(Schema.Number),
+	maxFiles: Schema.optional(Schema.Finite),
 	/** take empty files; refused by default, since a 0-byte file is almost always a mistake */
 	allowEmpty: Schema.optional(Schema.Boolean),
 })
@@ -47,13 +47,13 @@ export const UploadItem = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	/** in bytes */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** its MIME type, "" when the browser doesn't know */
 	type: Schema.String,
 	/** bytes sent so far */
-	loaded: Schema.optional(Schema.Number),
+	loaded: Schema.optional(Schema.Finite),
 	/** bytes a second, for the time left */
-	rate: Schema.optional(Schema.Number),
+	rate: Schema.optional(Schema.Finite),
 	/** the app stopped it, and can go on from `loaded` */
 	paused: Schema.optional(Schema.Boolean),
 	/** Pending while it uploads, Accepted once stored, Refused with the reason it failed; none while queued */
@@ -163,6 +163,7 @@ const kindWords = {
 	"video/*": "upload.videos",
 	"audio/*": "upload.audio",
 } as const
+const isKindWorded = (type: string): type is keyof typeof kindWords => type in kindWords
 
 /** "PNG, JPG or SVG" from `[".png", "image/jpeg", "image/svg+xml"]`; each kind named once. */
 export const typeLabelOf = (
@@ -175,7 +176,7 @@ export const typeLabelOf = (
 		if (lower.startsWith(".")) {
 			return lower === ".jpeg" ? "JPG" : lower.slice(1).toUpperCase()
 		}
-		const kind = kindWords[lower as keyof typeof kindWords]
+		const kind = isKindWorded(lower) ? kindWords[lower] : undefined
 		if (kind !== undefined) {
 			return words.say(kind)
 		}
@@ -298,7 +299,10 @@ export const checkFiles = <
 	const room = rules.maxFiles === undefined ? Infinity : Math.max(0, rules.maxFiles - existing)
 	if (accepted.length > room) {
 		const left = accepted.splice(room)
-		const first = left[0]!
+		const first = left[0]
+		if (first === undefined) {
+			return { accepted, refused }
+		}
 		const limit = rules.maxFiles ?? 0
 		refused.push({
 			name: first.name,

@@ -15,9 +15,9 @@ export const ThemeValue = /* @__PURE__ */ Schema.Struct({
 	/** the platform the app runs on, `Platform.OS`; iOS's looks where left out */
 	os: Schema.optional(Schema.String),
 	/** pixels per point on the device, for a hairline one pixel wide; 1 where left out */
-	scale: Schema.optional(Schema.Number),
+	scale: Schema.optional(Schema.Finite),
 	/** the reader's text size, as a multiple of the default; 1 where left out */
-	textScale: Schema.optional(Schema.Number),
+	textScale: Schema.optional(Schema.Finite),
 	/** fonts the app has loaded, by family; the system's own where left out */
 	fonts: Schema.Struct({
 		sans: Schema.optional(Schema.String),

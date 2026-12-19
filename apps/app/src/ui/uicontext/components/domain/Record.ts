@@ -49,7 +49,7 @@ export type ResultKind = typeof ResultKind.Type
 export const NumberFormat = /* @__PURE__ */ Schema.Struct({
 	style: Schema.Literals(["number", "integer", "percent", "currency"]),
 	currency: Schema.optional(Schema.String),
-	decimals: Schema.optional(Schema.Number),
+	decimals: Schema.optional(Schema.Finite),
 	/** for percent: a small ring filled that far, drawn before the number */
 	ring: Schema.optional(Schema.Boolean),
 })
@@ -106,7 +106,7 @@ export const Property = /* @__PURE__ */ Schema.Struct({
 	/** for number, and rollup and formula results: how the number reads */
 	format: Schema.optional(NumberFormat),
 	/** for rating: the most stars, 5 by default */
-	max: Schema.optional(Schema.Number),
+	max: Schema.optional(Schema.Finite),
 	/** for relation: the collection it links to ("Companies"), and whether it links many records */
 	relation: Schema.optional(
 		Schema.Struct({ target: Schema.String, multiple: Schema.optional(Schema.Boolean) }),
@@ -176,7 +176,7 @@ export type Property = typeof Property.Type
 export const Value = /* @__PURE__ */ Schema.Union([
 	Schema.Null,
 	Schema.String,
-	Schema.Number,
+	Schema.Finite,
 	Schema.Boolean,
 	Schema.Array(Schema.String),
 ])
@@ -231,7 +231,7 @@ export const Item = /* @__PURE__ */ Schema.Struct({
 	/** why the whole item is read-only here: "This is a duplicate" */
 	locked: Schema.optional(Schema.String),
 	/** nesting under the item above it, for child items: 0 at the top */
-	depth: Schema.optional(Schema.Number),
+	depth: Schema.optional(Schema.Finite),
 	/**
 	 * With the view's `subItems`: what a row says after its title (as `note`) while it stands at the
 	 * top though it has a parent, because that parent is not among the rows around it: "↳ parent KIR-12"
@@ -374,9 +374,9 @@ export const View = /* @__PURE__ */ Schema.Struct({
 	/** field keys in the order this view shows them; the fields' own order for any not listed */
 	order: Schema.optional(Schema.Array(Schema.String)),
 	/** column widths in pixels, by field key */
-	widths: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
+	widths: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
 	/** how many shown fields after the title stay put while the rest scroll sideways; none by default */
-	frozen: Schema.optional(Schema.Number),
+	frozen: Schema.optional(Schema.Finite),
 	start: Schema.optional(Schema.String),
 	end: Schema.optional(Schema.String),
 	cover: Schema.optional(Schema.String),
@@ -478,8 +478,8 @@ export const ViewInput = /* @__PURE__ */ Schema.Struct({
 	subGroupBy: Schema.optional(Schema.NullOr(Schema.String)),
 	hidden: Schema.optional(Schema.Array(Schema.String)),
 	order: Schema.optional(Schema.Array(Schema.String)),
-	widths: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
-	frozen: Schema.optional(Schema.Number),
+	widths: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
+	frozen: Schema.optional(Schema.Finite),
 	start: Schema.optional(Schema.String),
 	end: Schema.optional(Schema.String),
 	cover: Schema.optional(Schema.String),
@@ -497,13 +497,7 @@ const ViewJson = /* @__PURE__ */ Schema.fromJsonString(View)
 
 /** A view as text, for a URL's search or for storage. Keys come out in one order, so equal views encode alike. */
 export const encodeView = (view: View): string => {
-	const whole = viewOf(view)
-	const canonical = Object.fromEntries(
-		Object.entries(whole)
-			.filter(([, value]) => value !== undefined)
-			.toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-	)
-	return Schema.encodeSync(ViewJson)(canonical as View)
+	return Schema.encodeSync(ViewJson)(viewOf(view))
 }
 
 /** The fields a view shows, in its order, without its hidden ones. */

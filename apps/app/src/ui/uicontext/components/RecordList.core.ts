@@ -46,7 +46,7 @@ export const RecordListColumn = /* @__PURE__ */ Schema.Struct({
 	/** left out of rows on a phone-sized screen, by CSS, so a server-rendered list already has its phone height */
 	wide: Schema.optional(Schema.Boolean),
 	/** the slot's width in pixels; a number, rollup or formula field fits its widest value by default */
-	width: Schema.optional(Schema.Number),
+	width: Schema.optional(Schema.Finite),
 	/** a calm cell: labels a dot and a muted name (two, then "+N"), a project's plain name, nothing for an empty value */
 	quiet: Schema.optional(Schema.Boolean),
 	/** a bordered chip as wide as this row's own value, set against the cells after it, so the title takes the rest of the row; the column no longer lines up from row to row */
@@ -102,7 +102,7 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	 */
 	more: Schema.optional(Schema.Boolean),
 	/** how many records each top group has in all, by its value, while the list holds only some: the header says this number */
-	totals: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
+	totals: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
 	/** show placeholder rows while the records load */
 	loading: Schema.optional(Schema.Boolean),
 	/** the empty state; `create` adds a button that emits `RequestedCreate` */
@@ -122,7 +122,7 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	/** a sentence about the last bulk action: "2 issues couldn't be archived: they're locked" */
 	notice: Schema.optional(Schema.NullOr(Schema.String)),
 	/** a row's height in pixels until measured; 40 by default */
-	rowHeight: Schema.optional(Schema.Number),
+	rowHeight: Schema.optional(Schema.Finite),
 	/** for Intl formatting and sorting; the browser's language by default */
 	locale: Schema.optional(Schema.String),
 	/** records the app just added, tinted until it takes them off the list */
@@ -152,7 +152,7 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	 * how many start columns come before the record's id: priority, id, status. The id then
 	 * leaves the title and sits between them, as wide as the longest, so the columns after it line up
 	 */
-	prefixAt: Schema.optional(Schema.Number),
+	prefixAt: Schema.optional(Schema.Finite),
 })
 export type RecordListProps = typeof RecordListProps.Type
 
@@ -268,7 +268,11 @@ const placeIn = (
 	}
 	const rest = items.filter((i) => i.id !== item)
 	const to = before === null ? -1 : rest.findIndex((i) => i.id === before)
-	return to < 0 ? [...rest, items[from]!] : [...rest.slice(0, to), items[from]!, ...rest.slice(to)]
+	const moved = items[from]
+	if (moved === undefined) {
+		return items
+	}
+	return to < 0 ? [...rest, moved] : [...rest.slice(0, to), moved, ...rest.slice(to)]
 }
 
 /** The rows and group headers a list draws for its props and collapsed groups, in order. */

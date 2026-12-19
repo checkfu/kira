@@ -34,8 +34,8 @@ const { t } = labels(frameLabels)
 
 /** What the plot's mount reports: its size, and where the pointer is inside it. */
 export const PlotEvent = /* @__PURE__ */ Schema.Union([
-	Schema.TaggedStruct("Resized", { width: Schema.Number, height: Schema.Number }),
-	Schema.TaggedStruct("Moved", { x: Schema.Number, y: Schema.Number, touch: Schema.Boolean }),
+	Schema.TaggedStruct("Resized", { width: Schema.Finite, height: Schema.Finite }),
+	Schema.TaggedStruct("Moved", { x: Schema.Finite, y: Schema.Finite, touch: Schema.Boolean }),
 	Schema.TaggedStruct("Left", {}),
 ])
 export type PlotEvent = typeof PlotEvent.Type

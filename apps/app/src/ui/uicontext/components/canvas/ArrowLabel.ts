@@ -36,9 +36,10 @@ const lengthOf = ({ a, b, via }: ConnectorRoute, route: Shape["route"]) => {
 		return Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
 	}
 	const points = lineThrough(a, via ?? [], b, route)
-	return points
-		.slice(1)
-		.reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0)
+	return points.slice(1).reduce((sum, p, i) => {
+		const q = points[i] ?? p
+		return sum + Math.hypot(p.x - q.x, p.y - q.y)
+	}, 0)
 }
 
 const hundredths = (n: number) => Math.round(n * 100) / 100

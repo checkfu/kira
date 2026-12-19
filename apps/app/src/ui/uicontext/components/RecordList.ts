@@ -156,7 +156,7 @@ type FocusOn = typeof FocusOn.Type
 export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	/** request prefix reserved for this instance */
 	nonce: Schema.String,
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	focus: Schema.NullOr(Focus),
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
@@ -256,9 +256,9 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 		found: Schema.Boolean,
 		item: Schema.String,
 		key: Schema.String,
-		retry: Schema.Number,
+		retry: Schema.Finite,
 	},
-	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
+	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Finite },
 })
 export type RecordListMessage = typeof RecordListMessage.Type
 
@@ -521,7 +521,7 @@ const ListAgent = Agent.contract({
 	snapshot: {
 		schema: Schema.Struct({
 			/** the records shown, after the view's filter */
-			records: Schema.Number,
+			records: Schema.Finite,
 			groupBy: Schema.NullOr(Schema.String),
 			shown: Schema.Array(
 				Schema.Struct({
@@ -530,7 +530,7 @@ const ListAgent = Agent.contract({
 					values: Schema.Record(Schema.String, Schema.String),
 				}),
 			),
-			more: Schema.Number,
+			more: Schema.Finite,
 			selected: Schema.Array(Schema.String),
 			peek: Schema.NullOr(Schema.String),
 			refused: Schema.Array(
@@ -584,7 +584,10 @@ const ListAgent = Agent.contract({
 				if (locked !== undefined) {
 					return locked
 				}
-				return invalidValue(propertyOf(props, message.key)!, message.value)
+				const property = propertyOf(props, message.key)
+				return property === undefined
+					? `There's no field ${message.key}.`
+					: invalidValue(property, message.value)
 			},
 			// done once the app accepted, refused, or its value came back
 			settled: (model, props, message: { readonly item: string; readonly key: string }) =>
@@ -1716,7 +1719,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					? {}
 					: {
 							scroll: {
-								target: { _tag: "Key" as const, key: layout.keys[index]! },
+								target: { _tag: "Key" as const, key: layout.keys[index] ?? "" },
 								align: "nearest" as const,
 								id: seq,
 							},
@@ -1814,7 +1817,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		}
 
 		const scrollTo = (index: number) => ({
-			target: { _tag: "Key" as const, key: layout.keys[index]! },
+			target: { _tag: "Key" as const, key: layout.keys[index] ?? "" },
 			align: "nearest" as const,
 			id: model.seq,
 		})
@@ -2080,8 +2083,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				if (focus === null) {
 					return $.model
 				}
-				const index = layout.at.get(focus.item)!
-				const entry = layout.entries[index]!
+				const index = layout.at.get(focus.item)
+				const entry = index === undefined ? undefined : layout.entries[index]
+				if (index === undefined || entry === undefined) {
+					return $.model
+				}
 				const col = Math.max(0, layout.cells.indexOf(focus.key))
 				const onGroup = entry._tag === "Group"
 				// Shift+x selects the range from the anchor, as Shift+click does
@@ -2149,7 +2155,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						if (mod || onGroup) {
 							return moveTo(key === "Home" ? 0 : layout.entries.length - 1, focus.key, shift)
 						}
-						return moveTo(index, key === "Home" ? layout.cells[0]! : layout.cells.at(-1)!, false)
+						return moveTo(
+							index,
+							(key === "Home" ? layout.cells[0] : layout.cells.at(-1)) ?? focus.key,
+							false,
+						)
 					case "ArrowLeft":
 					case "ArrowRight": {
 						if (onGroup) {
@@ -2336,7 +2346,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				return $.evolve({
 					peek: next,
 					focus: { item: next, key },
-					scroll: scrollTo(layout.at.get(next)!),
+					scroll: scrollTo(layout.at.get(next) ?? -1),
 					seq: model.seq + 1,
 				})
 			},
@@ -2586,7 +2596,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											shown: (row, key) => shownValue(model, props, row, key),
 										}),
 										onSelect: (event) =>
-											RecordListMessage.PickedRowMenu({ item: selection[0]!.id, event }),
+											RecordListMessage.PickedRowMenu({ item: selection[0]?.id ?? "", event }),
 									},
 								}),
 						notice: props.notice,
@@ -2601,7 +2611,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		const live = h.div
 			.attrs({ "aria-live": "polite", ...sx(visuallyHidden) })
-			.children(refused.length === 0 ? "" : `${refused.at(-1)!.message}`)
+			.children(refused.at(-1)?.message ?? "")
 
 		if (props.loading === true) {
 			return h.div
@@ -3385,10 +3395,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 														...sx(styles.rows, listRows),
 													})
 													.children(
-														...virtualList.items.map((index) => {
-															const entry = layout.entries[index]!
+														...virtualList.items.flatMap((index) => {
+															const entry = layout.entries[index]
+															const rowKey = layout.keys[index]
+															if (entry === undefined || rowKey === undefined) {
+																return []
+															}
 															const element = virtualList.item({
-																element: rowElement(layout.keys[index]!).attr("role", "row"),
+																element: rowElement(rowKey).attr("role", "row"),
 																index,
 															})
 															return entry._tag === "Group"

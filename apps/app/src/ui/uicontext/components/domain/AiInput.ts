@@ -16,11 +16,11 @@ export const AiInput = /* @__PURE__ */ Schema.Struct({
 	type: Schema.String,
 	kind: AiInputKind,
 	/** in bytes */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** where it is: a blob, file or data address a page can show and an app can upload */
 	uri: Schema.String,
 	/** a voice note's length, in seconds */
-	seconds: Schema.optional(Schema.Number),
+	seconds: Schema.optional(Schema.Finite),
 })
 export type AiInput = typeof AiInput.Type
 
@@ -124,16 +124,17 @@ export const admit = <
 	const taken: Array<F & { readonly kind: AiInputKind }> = []
 	const refused: Array<{ readonly name: string; readonly problem: AiInputProblem }> = []
 	for (const file of files) {
+		const kind = kindOfType(file.type, file.name)
 		const problem =
 			problemOf(file, audio) ?? (held + taken.length >= AI_INPUTS_MAX ? "count" : null)
-		if (problem === null) {
+		if (problem !== null) {
+			refused.push({ name: file.name, problem })
+		} else if (kind !== null) {
 			taken.push({
 				...file,
 				type: baseType(file.type, file.name),
-				kind: kindOfType(file.type, file.name)!,
+				kind,
 			})
-		} else {
-			refused.push({ name: file.name, problem })
 		}
 	}
 	return { taken, refused }

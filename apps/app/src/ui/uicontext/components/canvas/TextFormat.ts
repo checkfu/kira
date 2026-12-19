@@ -28,7 +28,7 @@ export const TEXT_SIZE_MAX = 512
 export const TextFormatAction = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Family", { family: Schema.String }),
 	/** a step up or down the size ladder */
-	Schema.TaggedStruct("Size", { by: Schema.Number }),
+	Schema.TaggedStruct("Size", { by: Schema.Finite }),
 	Schema.TaggedStruct("Bold", {}),
 	Schema.TaggedStruct("Italic", {}),
 	Schema.TaggedStruct("Underline", {}),
@@ -84,9 +84,8 @@ export const textFormatPatch = (shape: Shape, action: TextFormatAction): ShapePa
 	const now = textFormatOf(shape)
 	const withFont = (next: Partial<TextStyle>): ShapePatch | null => {
 		const merged = { ...font, ...next }
-		return (Object.keys(next) as Array<keyof TextStyle>).every((k) => font[k] === merged[k])
-			? null
-			: { font: merged }
+		const was = new Map(Object.entries(font))
+		return Object.entries(merged).every(([k, v]) => was.get(k) === v) ? null : { font: merged }
 	}
 	switch (action._tag) {
 		case "Family":

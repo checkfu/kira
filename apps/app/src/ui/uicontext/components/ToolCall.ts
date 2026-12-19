@@ -305,7 +305,9 @@ const icon = <M>(h: Html.H<M>, d: string, style: Style, size = 14) =>
 /** "8 sources": what a call shows at its end, from its own words or its sources. */
 export const callSummary = (call: Pick<ToolCall, "summary" | "sources">) =>
 	call.summary ??
-	((call.sources ?? []).length > 0 ? formatCount(call.sources!.length, "source") : undefined)
+	(call.sources !== undefined && call.sources.length > 0
+		? formatCount(call.sources.length, "source")
+		: undefined)
 
 /** The host a source lives on, for its line: "docs.example.dev". */
 export const hostOf = (citation: Citation) => {

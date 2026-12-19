@@ -1,4 +1,5 @@
 import { Mount } from "effect/ui"
+import { isHtmlElement, isNode } from "./Nodes.ts"
 import { Effect, Stream } from "effect"
 
 const focusable =
@@ -15,9 +16,10 @@ export const KeepFocus = /* @__PURE__ */ Mount.makeStream("KeepFocus", {}, (node
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				let last = -1
-				const rows = () => [...node.children] as Array<HTMLElement>
+				const rows = () => [...node.children].filter(isHtmlElement)
 				const onFocusIn = (event: FocusEvent) => {
-					const row = rows().find((r) => r.contains(event.target as Node))
+					const target = event.target
+					const row = isNode(target) ? rows().find((r) => r.contains(target)) : undefined
 					last = row === undefined ? -1 : rows().indexOf(row)
 				}
 				const observer = new MutationObserver(() => {

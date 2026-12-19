@@ -86,10 +86,9 @@ const myers = <T>(
 	for (let d = 0; d <= max && last < 0; d += 1) {
 		trace.push(v.slice(offset - d - 1, offset + d + 2))
 		for (let k = -d; k <= d; k += 2) {
-			let x =
-				k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)
-					? v[offset + k + 1]!
-					: v[offset + k - 1]! + 1
+			const below = v[offset + k - 1] ?? 0
+			const above = v[offset + k + 1] ?? 0
+			let x = k === -d || (k !== d && below < above) ? above : below + 1
 			let y = x - k
 			while (x < n && y < m && a[x] === b[y]) {
 				x += 1
@@ -110,32 +109,39 @@ const myers = <T>(
 	let x = n
 	let y = m
 	for (let d = last; d >= 0; d -= 1) {
-		const frontier = trace[d]!
-		const at = (k: number) => frontier[k + d + 1]!
+		const frontier = trace[d]
+		if (frontier === undefined) {
+			return replaced(a, b)
+		}
+		const at = (k: number) => frontier[k + d + 1] ?? 0
 		const k = x - y
 		const prevK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1
 		const prevX = d === 0 ? 0 : at(prevK)
 		const prevY = prevX - prevK
-		while (x > prevX && y > prevY) {
-			x -= 1
-			y -= 1
-			out.push({ op: "equal", value: a[x]! })
+		const same = Math.max(0, Math.min(x - prevX, y - prevY))
+		for (const value of a.slice(x - same, x).toReversed()) {
+			out.push({ op: "equal", value })
 		}
+		x -= same
+		y -= same
 		if (d === 0) {
 			break
 		}
 		if (x === prevX) {
 			y -= 1
-			out.push({ op: "insert", value: b[y]! })
+			for (const value of b.slice(y, y + 1)) {
+				out.push({ op: "insert", value })
+			}
 		} else {
 			x -= 1
-			out.push({ op: "delete", value: a[x]! })
+			for (const value of a.slice(x, x + 1)) {
+				out.push({ op: "delete", value })
+			}
 		}
 	}
-	while (x > 0 && y > 0) {
-		x -= 1
-		y -= 1
-		out.push({ op: "equal", value: a[x]! })
+	const rest = Math.max(0, Math.min(x, y))
+	for (const value of a.slice(x - rest, x).toReversed()) {
+		out.push({ op: "equal", value })
 	}
 	return out.reverse()
 }
@@ -186,23 +192,26 @@ export interface Hunk {
 const pairWords = (lines: Array<DiffLine>) => {
 	let i = 0
 	while (i < lines.length) {
-		if (lines[i]!.op !== "delete") {
+		if (lines[i]?.op !== "delete") {
 			i += 1
 			continue
 		}
 		let d = i
-		while (d < lines.length && lines[d]!.op === "delete") {
+		while (d < lines.length && lines[d]?.op === "delete") {
 			d += 1
 		}
 		let e = d
-		while (e < lines.length && lines[e]!.op === "insert") {
+		while (e < lines.length && lines[e]?.op === "insert") {
 			e += 1
 		}
 		const removed = d - i
 		const added = e - d
 		for (let j = 0; j < Math.min(removed, added); j += 1) {
-			const old = lines[i + j]!
-			const fresh = lines[d + j]!
+			const old = lines[i + j]
+			const fresh = lines[d + j]
+			if (old === undefined || fresh === undefined) {
+				continue
+			}
 			const changes = diffWords(old.text, fresh.text)
 			const same = changes.filter((c) => c.op === "equal").reduce((s, c) => s + c.value.length, 0)
 			// only when the lines are recognisably the same line
@@ -248,7 +257,7 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 	const out: Array<Hunk> = []
 	let i = 0
 	while (i < lines.length) {
-		if (lines[i]!.op === "equal") {
+		if (lines[i]?.op === "equal") {
 			i += 1
 			continue
 		}
@@ -257,11 +266,11 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 		// extend while another change is within reach
 		while (end < lines.length) {
 			let next = end
-			while (next < lines.length && lines[next]!.op !== "equal") {
+			while (next < lines.length && lines[next]?.op !== "equal") {
 				next += 1
 			}
 			let gap = next
-			while (gap < lines.length && lines[gap]!.op === "equal") {
+			while (gap < lines.length && lines[gap]?.op === "equal") {
 				gap += 1
 			}
 			if (gap < lines.length && gap - next <= context * 2) {
@@ -272,7 +281,10 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 			}
 		}
 		const body = lines.slice(start, end)
-		const first = body[0]!
+		const first = body[0]
+		if (first === undefined) {
+			break
+		}
 		const beforeStart =
 			first.before ??
 			(lines.slice(0, start).findLast((l) => l.before !== undefined)?.before ?? 0) + 1
@@ -682,22 +694,22 @@ export const DiffComment = Schema.Struct({
 	/** which text the line number counts in: `after` for added and unchanged lines, `before` for removed ones */
 	side: DiffSide,
 	/** 1-based */
-	line: Schema.Number,
+	line: Schema.Finite,
 	/** how many comments the thread has, shown on its marker; 1 by default */
-	count: Schema.optional(Schema.Number),
+	count: Schema.optional(Schema.Finite),
 	/** a resolved thread's marker is quieter */
 	resolved: Schema.optional(Schema.Boolean),
 })
 export type DiffComment = typeof DiffComment.Type
 
 /** One line of a change: a side and a 1-based line number. */
-export const DiffLineRef = Schema.Struct({ side: DiffSide, line: Schema.Number })
+export const DiffLineRef = Schema.Struct({ side: DiffSide, line: Schema.Finite })
 export type DiffLineRef = typeof DiffLineRef.Type
 
 /** Some lines of one side, by their last: `from` is the first of them, where there is more than one. */
 export const DiffLinesRef = Schema.Struct({
 	...DiffLineRef.fields,
-	from: Schema.optional(Schema.Number),
+	from: Schema.optional(Schema.Finite),
 })
 export type DiffLinesRef = typeof DiffLinesRef.Type
 
@@ -707,8 +719,8 @@ export type DiffLinesRef = typeof DiffLinesRef.Type
  */
 const Picking = Schema.Union([
 	Schema.TaggedStruct("None", {}),
-	Schema.TaggedStruct("Dragging", { side: DiffSide, anchor: Schema.Number, line: Schema.Number }),
-	Schema.TaggedStruct("Reaching", { side: DiffSide, anchor: Schema.Number, line: Schema.Number }),
+	Schema.TaggedStruct("Dragging", { side: DiffSide, anchor: Schema.Finite, line: Schema.Finite }),
+	Schema.TaggedStruct("Reaching", { side: DiffSide, anchor: Schema.Finite, line: Schema.Finite }),
 ])
 type Picking = typeof Picking.Type
 
@@ -735,7 +747,7 @@ export const DiffProps = Schema.Struct({
 	/** `unified` shows one column, `split` shows before and after side by side (one column when the box is narrow); `unified` by default */
 	layout: Schema.optional(Schema.Literals(["unified", "split"])),
 	/** unchanged lines shown around each change; 3 by default */
-	context: Schema.optional(Schema.Number),
+	context: Schema.optional(Schema.Finite),
 	/** offers accept and reject per hunk and for all */
 	perHunk: Schema.optional(Schema.Boolean),
 	/** each hunk's decision, by key (controlled) */
@@ -747,7 +759,7 @@ export const DiffProps = Schema.Struct({
 	/** a button on the header folds the diff away, for a list of files */
 	collapsible: Schema.optional(Schema.Boolean),
 	/** lines (both sides together) past which the diff waits for "Load the diff"; 4,000 by default */
-	largeLines: Schema.optional(Schema.Number),
+	largeLines: Schema.optional(Schema.Finite),
 	/** discussions on lines: a marker with its count on each */
 	comments: Schema.optional(Schema.Array(DiffComment)),
 	/** the line whose thread shows under it, in the `thread` slot; with `from`, the last of some lines */
@@ -757,13 +769,13 @@ export const DiffProps = Schema.Struct({
 })
 export type DiffProps = typeof DiffProps.Type
 
-const Reveal = Schema.Struct({ start: Schema.Number, end: Schema.Number })
+const Reveal = Schema.Struct({ start: Schema.Finite, end: Schema.Finite })
 
 const DiffModel = Schema.Struct({
 	/** unchanged lines opened in each fold, by its index: from its start and from its end */
 	revealed: Schema.Record(Schema.String, Reveal),
 	/** how many lines are drawn before "Show more" */
-	limit: Schema.Number,
+	limit: Schema.Finite,
 	/** a large diff the person asked to see */
 	loaded: Schema.Boolean,
 	folded: Schema.Boolean,
@@ -783,27 +795,27 @@ export const DiffMessage = UiSchema.TaggedEnum({
 	ClickedAcceptAll: {},
 	ClickedRejectAll: {},
 	/** shows every unchanged line of a fold */
-	ClickedExpand: { gap: Schema.Number },
+	ClickedExpand: { gap: Schema.Finite },
 	/** shows more unchanged lines above the next change */
-	ClickedExpandUp: { gap: Schema.Number },
+	ClickedExpandUp: { gap: Schema.Finite },
 	/** shows more unchanged lines below the change before */
-	ClickedExpandDown: { gap: Schema.Number },
+	ClickedExpandDown: { gap: Schema.Finite },
 	ClickedShowMore: {},
 	ClickedShowAll: {},
 	ClickedLoad: {},
 	ClickedFold: {},
-	ClickedAddComment: { side: DiffSide, line: Schema.Number },
+	ClickedAddComment: { side: DiffSide, line: Schema.Finite },
 	ClickedComment: { comment: Schema.String },
 	/** with Shift, the arrows take more lines instead of moving on */
 	PressedCommentKey: {
 		key: Schema.String,
 		shift: Schema.Boolean,
 		side: DiffSide,
-		line: Schema.Number,
+		line: Schema.Finite,
 	},
 	/** the pointer went down on a line's comment button: a drag from here picks the lines it passes */
-	PressedLine: { side: DiffSide, line: Schema.Number },
-	DraggedTo: { line: Schema.Number },
+	PressedLine: { side: DiffSide, line: Schema.Finite },
+	DraggedTo: { line: Schema.Finite },
 	/** the pointer was let go over the lines, or (`kept` false) left them */
 	EndedDrag: { kept: Schema.Boolean },
 	MeasuredWidth: { narrow: Schema.Boolean },
@@ -933,8 +945,7 @@ const pairUp = (
 	const rows: Array<Row> = []
 	let i = 0
 	let j = 0
-	while (i < body.length) {
-		const line = body[i]!
+	for (let line = body[i]; line !== undefined; line = body[i]) {
 		if (line.op === "equal") {
 			rows.push({ _tag: "Pair", key: `${prefix}:${j++}`, left: line, right: line, dim })
 			i += 1
@@ -942,11 +953,13 @@ const pairUp = (
 		}
 		const dels: Array<DiffLine> = []
 		const ins: Array<DiffLine> = []
-		while (i < body.length && body[i]!.op === "delete") {
-			dels.push(body[i++]!)
+		for (let del = body[i]; del?.op === "delete"; del = body[i]) {
+			dels.push(del)
+			i += 1
 		}
-		while (i < body.length && body[i]!.op === "insert") {
-			ins.push(body[i++]!)
+		for (let add = body[i]; add?.op === "insert"; add = body[i]) {
+			ins.push(add)
+			i += 1
 		}
 		for (let n = 0; n < Math.max(dels.length, ins.length); n += 1) {
 			rows.push({
@@ -979,6 +992,8 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 	const decisions = props.decisions ?? {}
 	const rows: Array<Row> = []
 	const lineIndex = new Map(lines.map((l, i) => [l, i]))
+	const lineIndexOf = (line: DiffLine | undefined) =>
+		line === undefined ? undefined : lineIndex.get(line)
 	const fold = (gap: number, hidden: ReadonlyArray<DiffLine>, first: boolean, last: boolean) => {
 		if (hidden.length === 0) {
 			return
@@ -1006,16 +1021,15 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 				down: !first,
 				next:
 					numberOf(hidden[hidden.length - end]) ??
-					numberOf(lines[(lineIndex.get(hidden.at(-1)!) ?? 0) + 1]),
-				previous:
-					numberOf(hidden[start - 1]) ?? numberOf(lines[(lineIndex.get(hidden[0]!) ?? 0) - 1]),
+					numberOf(lines[(lineIndexOf(hidden.at(-1)) ?? 0) + 1]),
+				previous: numberOf(hidden[start - 1]) ?? numberOf(lines[(lineIndexOf(hidden[0]) ?? 0) - 1]),
 			},
 			...lineRows(hidden.slice(hidden.length - end), false, `gap${gap}e`, split),
 		)
 	}
 	let cursor = 0
 	all.forEach((hunk, n) => {
-		const start = lineIndex.get(hunk.lines[0]!) ?? 0
+		const start = lineIndexOf(hunk.lines[0]) ?? 0
 		fold(n, lines.slice(cursor, start), n === 0, false)
 		if (props.perHunk === true || all.length > 1) {
 			rows.push({ _tag: "Head", key: `head:${hunk.key}`, hunk })
@@ -1037,7 +1051,8 @@ export const visibleRows = (props: DiffProps, model: DiffModel, split: boolean) 
 	let count = 0
 	let cut = rows.length
 	for (let i = 0; i < rows.length; i += 1) {
-		if (!isLineRow(rows[i]!)) {
+		const row = rows[i]
+		if (row === undefined || !isLineRow(row)) {
 			continue
 		}
 		count += 1
@@ -1121,8 +1136,8 @@ const DiffAgent = contract({
 			hunks: Schema.Array(
 				Schema.Struct({
 					key: Schema.String,
-					added: Schema.Number,
-					removed: Schema.Number,
+					added: Schema.Finite,
+					removed: Schema.Finite,
 					decision: Schema.NullOr(Schema.String),
 					preview: Schema.String,
 				}),
@@ -1131,8 +1146,8 @@ const DiffAgent = contract({
 				Schema.Struct({
 					id: Schema.String,
 					side: Schema.String,
-					line: Schema.Number,
-					count: Schema.Number,
+					line: Schema.Finite,
+					count: Schema.Finite,
 				}),
 			),
 			stale: Schema.Boolean,
@@ -1870,7 +1885,7 @@ export type ChangedFile = typeof ChangedFile.Type
 export const FileLineRef = Schema.Struct({
 	path: Schema.String,
 	side: DiffSide,
-	line: Schema.Number,
+	line: Schema.Finite,
 })
 export type FileLineRef = typeof FileLineRef.Type
 
@@ -1885,7 +1900,7 @@ export const ChangedFilesProps = Schema.Struct({
 	/** one column or side by side, for every file (controlled: the switch sends `RequestedLayout`) */
 	layout: Schema.optional(Schema.Literals(["unified", "split"])),
 	/** unchanged lines around each change; 3 by default */
-	context: Schema.optional(Schema.Number),
+	context: Schema.optional(Schema.Finite),
 	/** "comment" offers a button on each line */
 	can: Schema.optional(Schema.Array(Schema.Literals(["comment"]))),
 	/** the line whose thread shows under it, in the `thread` slot */
@@ -1904,7 +1919,7 @@ export const ChangedFilesMessage = UiSchema.TaggedEnum({
 	ClickedFile: { path: Schema.String },
 	ClickedLayout: { layout: Schema.Literals(["unified", "split"]) },
 	ToggledTree: {},
-	RequestedCommentFile: { path: Schema.String, side: DiffSide, line: Schema.Number },
+	RequestedCommentFile: { path: Schema.String, side: DiffSide, line: Schema.Finite },
 	OpenedCommentFile: { path: Schema.String, comment: Schema.String },
 })
 
@@ -1912,7 +1927,7 @@ export const ChangedFilesEvents = UiSchema.TaggedEnum({
 	/** the person switched between one column and side by side */
 	RequestedLayout: { id: Schema.String, layout: Schema.Literals(["unified", "split"]) },
 	/** start a discussion on a file's line: open a comment box there with `openComment` */
-	RequestedComment: { id: Schema.String, path: Schema.String, side: DiffSide, line: Schema.Number },
+	RequestedComment: { id: Schema.String, path: Schema.String, side: DiffSide, line: Schema.Finite },
 	/** a comment marker was clicked: show its thread */
 	OpenedComment: { id: Schema.String, path: Schema.String, comment: Schema.String },
 })
@@ -2075,8 +2090,10 @@ export const fileTree = (files: ReadonlyArray<ChangedFile>): TreeNode => {
 	const squash = (node: TreeNode): TreeNode => {
 		const folders = node.folders.map(squash)
 		if (node.name !== "" && node.files.length === 0 && folders.length === 1) {
-			const only = folders[0]!
-			return { ...only, name: `${node.name}/${only.name}` }
+			const only = folders[0]
+			if (only !== undefined) {
+				return { ...only, name: `${node.name}/${only.name}` }
+			}
 		}
 		return { ...node, folders }
 	}
@@ -2101,9 +2118,9 @@ const ChangedFilesAgent = contract({
 				Schema.Struct({
 					path: Schema.String,
 					status: Schema.String,
-					added: Schema.Number,
-					removed: Schema.Number,
-					comments: Schema.Number,
+					added: Schema.Finite,
+					removed: Schema.Finite,
+					comments: Schema.Finite,
 				}),
 			),
 		}),

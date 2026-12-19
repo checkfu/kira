@@ -45,7 +45,7 @@ export const ChartProps = /* @__PURE__ */ Schema.Struct({
 	/** start the value axis at zero; bars and areas always do. True by default */
 	zero: Schema.optional(Schema.Boolean),
 	/** the plot's height in pixels, axes included; 240 by default */
-	height: Schema.optional(Schema.Number),
+	height: Schema.optional(Schema.Finite),
 	/** series ids to hide. Leave it out and the chart keeps track itself; pass it to own it */
 	hidden: Schema.optional(Schema.Array(Schema.String)),
 	/** false hides the legend; it shows by default for two or more series */
@@ -314,9 +314,9 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 	const visible = props.series
 		.map((_, i) => i)
 		.filter((i) => !hidden.includes(props.series[i]?.id ?? ""))
-	const kindOf = (s: ChartSeries): Mark["kind"] =>
-		type === "combo" ? ((s.mark ?? "bar") === "bar" ? "bar" : "line") : type
-	const onEnd = (s: ChartSeries) => type === "combo" && s.axis === "end"
+	const kindOf = (s: ChartSeries | undefined): Mark["kind"] =>
+		type === "combo" ? ((s?.mark ?? "bar") === "bar" ? "bar" : "line") : type
+	const onEnd = (s: ChartSeries | undefined) => type === "combo" && s?.axis === "end"
 	const format = percent ? ({ style: "percent" } as const) : props.format
 	const locale = props.locale
 
@@ -333,7 +333,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 	let endHi = Number.NEGATIVE_INFINITY
 	visible.forEach((s, v) => {
 		const row = values[s] ?? []
-		const end = onEnd(props.series[s] as ChartSeries)
+		const end = onEnd(props.series[s])
 		for (let i = 0; i < n; i++) {
 			const extent = stacked ? stackedValues[v]?.[i] : undefined
 			const y = row[i]
@@ -356,11 +356,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 	// bars and areas grow from zero, so their axis always holds it; a line's may start nearer its data
 	const needsZero = (end: boolean) =>
 		props.zero !== false ||
-		visible.some(
-			(s) =>
-				onEnd(props.series[s] as ChartSeries) === end &&
-				kindOf(props.series[s] as ChartSeries) !== "line",
-		)
+		visible.some((s) => onEnd(props.series[s]) === end && kindOf(props.series[s]) !== "line")
 	if (needsZero(false)) {
 		;[lo, hi] = [Math.min(0, lo), Math.max(0, hi)]
 	}
@@ -527,7 +523,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 	}
 
 	// marks
-	const barSeries = visible.filter((s) => kindOf(props.series[s] as ChartSeries) === "bar")
+	const barSeries = visible.filter((s) => kindOf(props.series[s]) === "bar")
 	const groups = stacked ? 1 : Math.max(1, barSeries.length)
 	const gap = 2
 	const barWidth = Math.max(1, Math.min(24, (band.inner - gap * (groups - 1)) / groups))
@@ -538,7 +534,10 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 	const marks: Array<Mark> = []
 	const valueLabels: Array<Layout["valueLabels"][number]> = []
 	visible.forEach((s, v) => {
-		const seriesDef = props.series[s] as ChartSeries
+		const seriesDef = props.series[s]
+		if (seriesDef === undefined) {
+			return
+		}
 		const kind = kindOf(seriesDef)
 		const row = values[s] ?? []
 		const scale = onEnd(seriesDef) ? endScale : valueScale
@@ -565,7 +564,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 						other !== undefined &&
 						other !== 0 &&
 						Math.sign(other) === Math.sign(y) &&
-						kindOf(props.series[visible[later] ?? 0] as ChartSeries) === "bar"
+						kindOf(props.series[visible[later] ?? 0]) === "bar"
 					) {
 						return false
 					}
@@ -749,9 +748,9 @@ export const indexAt = (
 		: lo
 }
 
-export const formatOf = (props: ChartProps, s: ChartSeries) =>
-	s.format ??
-	(props.type === "combo" && s.axis === "end" ? props.endFormat : undefined) ??
+export const formatOf = (props: ChartProps, s: ChartSeries | undefined) =>
+	s?.format ??
+	(props.type === "combo" && s?.axis === "end" ? props.endFormat : undefined) ??
 	props.format
 
 export const shapeOf = (props: ChartProps, s: ChartSeries): "box" | "line" | "dashed" => {
@@ -775,8 +774,11 @@ export const readingAt = (props: ChartProps, layout: Layout, i: number) => {
 	const percent = props.stacked === "percent" && (props.type === "area" || props.type === "bar")
 	const title = formatX(layout.keys[i] ?? "", props.x ?? { kind: "category" }, layout.unit, locale)
 	const total = layout.visible.reduce((sum, s) => sum + Math.abs(layout.values[s]?.[i] ?? 0), 0)
-	const rows: Array<ReadingRow> = layout.visible.map((s) => {
-		const def = props.series[s] as ChartSeries
+	const rows: Array<ReadingRow> = layout.visible.flatMap((s) => {
+		const def = props.series[s]
+		if (def === undefined) {
+			return []
+		}
 		const y = layout.values[s]?.[i] ?? null
 		const value = formatValue(y, formatOf(props, def), locale)
 		return {
@@ -789,7 +791,7 @@ export const readingAt = (props: ChartProps, layout: Layout, i: number) => {
 			color: def.color,
 			index: s,
 			shape: shapeOf(props, def),
-		}
+		} satisfies ReadingRow
 	})
 	// stacks read better with a total, when every series shares a format
 	const showTotal = (props.stacked === "stacked" || percent) && rows.length > 1

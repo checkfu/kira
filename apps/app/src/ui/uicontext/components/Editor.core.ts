@@ -27,8 +27,7 @@ import type { Inline, MakeId, Mark } from "./Blocks.ts"
 import { appSteps, ButtonStep } from "./domain/BlockButton.ts"
 import { EditorComment } from "./domain/Comment.ts"
 import { Property } from "./domain/Record.ts"
-import { iconPaths } from "./icons/paths.ts"
-import type { IconName } from "./icons/paths.ts"
+import { iconPaths, isIconName } from "./icons/paths.ts"
 import { dateMentions } from "./domain/DateWords.ts"
 import { labels } from "./locale/labels.ts"
 import type { LabelSource } from "./locale/labels.ts"
@@ -47,7 +46,7 @@ export const Trigger = /* @__PURE__ */ Schema.Struct({
 	kind: Schema.Literals(["slash", "mention", "page", "link"]),
 	block: Schema.String,
 	/** where the `/` or `@` is (for `[[`, the second `[`) */
-	from: Schema.Number,
+	from: Schema.Finite,
 	query: Schema.String,
 })
 export type Trigger = typeof Trigger.Type
@@ -96,7 +95,7 @@ export const ToolbarAction = /* @__PURE__ */ Schema.Struct({
 	/** shown in the agent color, first in the toolbar */
 	agent: Schema.optional(Schema.Boolean),
 	/** on a phone the toolbar shows this icon in place of the label */
-	icon: Schema.optional(Schema.Literals(Object.keys(iconPaths) as [IconName, ...Array<IconName>])),
+	icon: Schema.optional(Schema.Literals(Object.keys(iconPaths).filter(isIconName))),
 })
 export type ToolbarAction = typeof ToolbarAction.Type
 
@@ -119,9 +118,9 @@ export const EditorUpload = /* @__PURE__ */ Schema.Struct({
 	/** the file's block */
 	block: Schema.String,
 	/** bytes sent so far */
-	loaded: Schema.Number,
+	loaded: Schema.Finite,
 	/** in bytes */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** it stopped: why, in a few words ("You're offline"); the card offers Retry */
 	failed: Schema.optional(Schema.String),
 })
@@ -157,7 +156,7 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	 * made for them (a table picked from `/`, made on the board before its link was written): taken as
 	 * a step of theirs to undo, not as someone else's change, which empties undo.
 	 */
-	placed: Schema.optional(Schema.Number),
+	placed: Schema.optional(Schema.Finite),
 	/** the app's own `/` commands, sent as `RequestedPickCommand` */
 	commands: Schema.optional(Schema.Array(SlashCommand)),
 	/** offered when an `https` address of another site is pasted on a line of its own; Escape keeps the link */
@@ -202,7 +201,7 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 		),
 	),
 	/** how tall each database block's view will be, by block, so the page doesn't move as views arrive */
-	databaseHeights: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
+	databaseHeights: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
 	/** the databases a button block can add rows to, with their fields; without them a button only puts blocks in */
 	buttonTargets: Schema.optional(
 		Schema.Array(
@@ -305,7 +304,7 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 		id: Schema.String,
 		block: Schema.String,
 		name: Schema.String,
-		size: Schema.Number,
+		size: Schema.Finite,
 		type: Schema.String,
 		preview: Schema.String,
 	},
@@ -572,6 +571,12 @@ export const fileItem: BlockItem = {
 	keywords: ["file", "pdf", "upload", "attach", "attachment", "documents"],
 }
 
+/** A block type's name in the reader's language, or its own label when it has no words. */
+export const blockLabel = (from: LabelSource, item: BlockItem) => {
+	const words = blockWords[itemKey(item)]
+	return words === undefined ? item.label : t(from, words[0])
+}
+
 /** The block types with their names and descriptions in the reader's language. */
 export const localBlockItems = (from: LabelSource): ReadonlyArray<BlockItem> =>
 	blockItems.map((item) => {
@@ -640,7 +645,8 @@ export const fuzzyIndexes = (query: string, text: string): ReadonlyArray<number>
 				break
 			}
 			// a letter right after the last match keeps the run going
-			if (out.length > 0 && i === out.at(-1)! + 1) {
+			const lastAt = out.at(-1)
+			if (lastAt !== undefined && i === lastAt + 1) {
 				break
 			}
 		}
@@ -691,8 +697,9 @@ export const fuzzyScore = (query: string, label: string, keywords: ReadonlyArray
 	}
 	if (indexes !== null) {
 		// tighter runs and earlier letters rank higher
-		const spread = indexes.at(-1)! - indexes[0]!
-		return 40 - Math.min(20, spread) - Math.min(10, indexes[0]!)
+		const first = indexes[0] ?? 0
+		const spread = (indexes.at(-1) ?? first) - first
+		return 40 - Math.min(20, spread) - Math.min(10, first)
 	}
 	return keywords.some((k) => fuzzyIndexes(q, k) !== null) ? 10 : 0
 }
@@ -701,18 +708,21 @@ export const fuzzyScore = (query: string, label: string, keywords: ReadonlyArray
  * The pages a link can go to for what's typed in the link form: the `mentionOptions` pages with an
  * address whose title matches, best first. None while it reads as an address: a scheme, a path, a domain.
  */
+/** A page a link can go to: a mention option with somewhere to go. */
+export type LinkPage = MentionOption & { readonly href: string }
+
 export const linkPages = (
 	options: ReadonlyArray<MentionOption> | undefined,
 	draft: string,
 	limit = 6,
-): ReadonlyArray<MentionOption> => {
+): ReadonlyArray<LinkPage> => {
 	const q = draft.trim()
 	if (q === "" || safeHref(q) !== undefined || /^[a-z][a-z0-9+.-]*:/iu.test(q)) {
 		return []
 	}
 	return (
 		(options ?? [])
-			.filter((o) => o.kind === "page" && o.href !== undefined)
+			.filter((o): o is LinkPage => o.kind === "page" && o.href !== undefined)
 			.map((o) => ({ o, score: fuzzyScore(q, o.label, []) }))
 			// a name that holds what's typed, or whose words start with it; scattered letters are too loose here
 			.filter((x) => x.score >= 60)
@@ -805,7 +815,10 @@ export const menuItems = (
 		)
 	}
 	const allowed = new Set(props.blockTypes ?? [...blockItems.map((i) => i.type), "embed"])
-	const fileWords = blockWords[itemKey(fileItem)]!
+	const fileWords: readonly [LabelKey, LabelKey] = blockWords[itemKey(fileItem)] ?? [
+		"editor.block.file",
+		"editor.block.fileDescription",
+	]
 	const offeredItems = files
 		? [
 				...localBlockItems(from),

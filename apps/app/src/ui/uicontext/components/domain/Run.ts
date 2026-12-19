@@ -69,13 +69,13 @@ export const RunSummary = /* @__PURE__ */ Schema.Struct({
 	startedBy: Schema.optional(Schema.Struct({ label: Schema.String, href: Schema.String })),
 	/** ISO 8601 */
 	startedAt: Schema.String,
-	durationMs: Schema.optional(Schema.Number),
+	durationMs: Schema.optional(Schema.Finite),
 	cost: Schema.optional(Amount),
 	/** the version it ran: "v12" */
 	version: Schema.optional(Schema.String),
 	/** a test run, labelled as such */
 	test: Schema.optional(Schema.Boolean),
-	replayCount: Schema.optional(Schema.Number),
+	replayCount: Schema.optional(Schema.Finite),
 	/** rows with the same group sit under one heading, in the order they first appear: "Version 12" */
 	group: Schema.optional(Schema.String),
 	/** the run's own page (its session, task or chat turn); otherwise the row emits RequestedOpen */
@@ -100,7 +100,7 @@ export const RunStep = /* @__PURE__ */ Schema.Struct({
 	reasonHref: Schema.optional(Schema.String),
 	/** why it happened and what usually fixes it, in plain words: "The CRM allows 100 requests a minute; this import sent 340." */
 	why: Schema.optional(Schema.String),
-	durationMs: Schema.optional(Schema.Number),
+	durationMs: Schema.optional(Schema.Finite),
 	cost: Schema.optional(Amount),
 	/** already formatted, often JSON */
 	input: Schema.optional(Schema.String),
@@ -122,10 +122,10 @@ export type RunStep = typeof RunStep.Type
 export const RunDay = /* @__PURE__ */ Schema.Struct({
 	/** YYYY-MM-DD, in UTC */
 	day: Schema.String,
-	runs: Schema.Number,
-	succeeded: Schema.Number,
-	failed: Schema.Number,
+	runs: Schema.Finite,
+	succeeded: Schema.Finite,
+	failed: Schema.Finite,
 	/** the runs' cost added up, in their unit: tasks, credits */
-	cost: Schema.Number,
+	cost: Schema.Finite,
 })
 export type RunDay = typeof RunDay.Type

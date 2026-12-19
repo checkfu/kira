@@ -126,8 +126,8 @@ export const Anchor = Mount.makeStream(
 						node.style.setProperty("position-anchor", name)
 						return () => trigger.style.removeProperty("anchor-name")
 					}
-					const place = (event: Event) => {
-						if ((event as ToggleEvent).newState !== "open") {
+					const place = (event: ToggleEvent) => {
+						if (event.newState !== "open") {
 							return
 						}
 						const rect = trigger.getBoundingClientRect()

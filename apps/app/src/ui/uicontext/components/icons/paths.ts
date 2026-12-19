@@ -139,4 +139,6 @@ export const iconPaths = {
 
 export type IconName = keyof typeof iconPaths
 
+export const isIconName = (name: string): name is IconName => name in iconPaths
+
 export { agentMark, agentSpark } from "./agent.ts"

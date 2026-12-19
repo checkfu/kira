@@ -25,10 +25,10 @@ export const ToolCall = /* @__PURE__ */ Schema.Struct({
 	target: Schema.String,
 	status: RunStatus,
 	/** for an edit or a new file: lines added and removed */
-	additions: Schema.optional(Schema.Number),
-	deletions: Schema.optional(Schema.Number),
+	additions: Schema.optional(Schema.Finite),
+	deletions: Schema.optional(Schema.Finite),
 	/** milliseconds it took */
-	duration: Schema.optional(Schema.Number),
+	duration: Schema.optional(Schema.Finite),
 	/** what it printed or returned, shown under a failed call and when the row opens */
 	output: Schema.optional(Schema.String),
 	/** words in place of the kind's own, past tense: "Took a screenshot" */

@@ -81,8 +81,8 @@ const InboxAgent = Agent.contract({
 	label: (_model: InboxModel, props) => props.label,
 	snapshot: {
 		schema: Schema.Struct({
-			unread: Schema.Number,
-			needsYou: Schema.Number,
+			unread: Schema.Finite,
+			needsYou: Schema.Finite,
 			rows: Schema.Array(
 				Schema.Struct({
 					id: Schema.String,
@@ -93,7 +93,7 @@ const InboxAgent = Agent.contract({
 					actions: Schema.Array(Schema.String),
 				}),
 			),
-			more: Schema.Number,
+			more: Schema.Finite,
 			undo: Schema.NullOr(Schema.String),
 		}),
 		from: (model, props) => {

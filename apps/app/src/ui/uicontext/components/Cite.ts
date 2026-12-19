@@ -317,7 +317,7 @@ export const CiteChip = <M>(h: Html.H<M>, citation: Citation, options: CiteOptio
 							.children(
 								citation.unavailable === true
 									? `${citation.source === undefined ? "" : `${citation.source} · `}No longer available`
-									: citation.source!,
+									: (citation.source ?? ""),
 							),
 					citation.snippet !== undefined &&
 						h.span.attrs(sx(styles.cardSnippet)).children(`“${citation.snippet}”`),

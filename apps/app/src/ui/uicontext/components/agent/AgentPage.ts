@@ -4,6 +4,7 @@ import {
 	AgentRegistry,
 	declaredContracts,
 	inputProblem,
+	isJson,
 	jsonSchemaOf as json,
 	makeRegistry,
 } from "./Agent.ts"
@@ -96,19 +97,19 @@ export const allowList = <const A extends ReadonlyArray<string>>(allow: {
 const distance = (a: string, b: string) => {
 	const row = Array.from({ length: b.length + 1 }, (_, j) => j)
 	for (let i = 1; i <= a.length; i++) {
-		let diagonal = row[0]!
+		let diagonal = row[0] ?? 0
 		row[0] = i
 		for (let j = 1; j <= b.length; j++) {
-			const above = row[j]!
+			const above = row[j] ?? 0
 			row[j] = Math.min(
-				row[j]! + 1,
-				row[j - 1]! + 1,
-				diagonal + (a[i - 1]!.toLowerCase() === b[j - 1]!.toLowerCase() ? 0 : 1),
+				above + 1,
+				(row[j - 1] ?? 0) + 1,
+				diagonal + (a.charAt(i - 1).toLowerCase() === b.charAt(j - 1).toLowerCase() ? 0 : 1),
 			)
 			diagonal = above
 		}
 	}
-	return row[b.length]!
+	return row[b.length] ?? 0
 }
 
 const closest = (name: string, among: Iterable<string>) => {
@@ -367,7 +368,11 @@ export const makeTools = (options: {
 					message: `${entry.component}.${step.action} isn't allowed on this page.`,
 				})
 			}
-			const prepared = yield* entry.prepare(action, step.input, step.target as Json | undefined)
+			const prepared = yield* entry.prepare(
+				action,
+				step.input,
+				isJson(step.target) ? step.target : undefined,
+			)
 			const decision = yield* policy.decide({
 				id: entry.id,
 				component: entry.component,

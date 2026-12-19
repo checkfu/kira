@@ -19,10 +19,9 @@ export type Rec = { readonly [key: string]: Value }
 type Node = Rec
 export type Matrix = readonly [number, number, number, number, number, number]
 
-export const rec = (v: Value | undefined): Rec | undefined =>
+const isRec = (v: Value | undefined): v is Rec =>
 	v !== null && typeof v === "object" && !ArrayBuffer.isView(v) && !Array.isArray(v)
-		? (v as Rec)
-		: undefined
+export const rec = (v: Value | undefined): Rec | undefined => (isRec(v) ? v : undefined)
 export const list = (v: Value | undefined): ReadonlyArray<Value> =>
 	Array.isArray(v) ? (v as ReadonlyArray<Value>) : []
 /** The records in a list, skipping anything else. */
@@ -73,11 +72,14 @@ export const readArchive = (bytes: Uint8Array): Archive => {
 		chunks.push(bytes.subarray(at, at + size))
 		at += size
 	}
-	if (chunks.length < 2) {
+	const [schemaChunk, messageChunk] = chunks
+	if (schemaChunk === undefined || messageChunk === undefined) {
 		throw new Error("That paste has no layers in it.")
 	}
 	try {
-		const message = rec(readMessage(readSchema(unpack(chunks[0]!)), "Message", unpack(chunks[1]!)))
+		const message = rec(
+			readMessage(readSchema(unpack(schemaChunk)), "Message", unpack(messageChunk)),
+		)
 		return {
 			nodes: recs(message?.["nodeChanges"]),
 			blobs: list(message?.["blobs"])
@@ -146,7 +148,8 @@ const paintsOf = (
 				color: hex8(rec(s["color"])),
 				at: r2(num(s["position"])),
 			}))
-			if (stops.length === 0) {
+			const first = stops[0]
+			if (first === undefined) {
 				return []
 			}
 			// a radial gradient fills the ellipse inside the layer, an angular one turns from where it starts;
@@ -162,7 +165,7 @@ const paintsOf = (
 			return [
 				{
 					...base,
-					color: stops[0]!.color.slice(0, 7),
+					color: first.color.slice(0, 7),
 					gradient: { ...(kind !== null && { kind }), angle, stops },
 				},
 			]

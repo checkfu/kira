@@ -6,7 +6,6 @@ import { sx } from "../Sx.ts"
 import type { Style } from "../Sx.ts"
 import { color, font, space, weight } from "../tokens.stylex.ts"
 import { ChartX } from "./Data.ts"
-import type { ChartSeries } from "./Data.ts"
 import { formatValue, formatX } from "./Format.ts"
 import { round } from "./Scale.ts"
 import { ChartProps, chartLayout, formatOf, indexAt, readingAt, shapeOf } from "./ChartLayout.ts"
@@ -55,13 +54,13 @@ export { alignedTicks, chartLayout, ChartProps, ChartType } from "./ChartLayout.
 
 const ChartModel = /* @__PURE__ */ Schema.Struct({
 	/** the plot's measured width; 0 before it's measured */
-	width: Schema.Number,
+	width: Schema.Finite,
 	/** the x index being read */
-	active: Schema.NullOr(Schema.Number),
+	active: Schema.NullOr(Schema.Finite),
 	/** read with the keyboard, so it's announced */
 	keyboard: Schema.Boolean,
-	pointerX: Schema.Number,
-	pointerY: Schema.Number,
+	pointerX: Schema.Finite,
+	pointerY: Schema.Finite,
 	/** hidden series, when the app doesn't pass `hidden` */
 	hidden: Schema.Array(Schema.String),
 	table: Schema.Boolean,
@@ -69,8 +68,8 @@ const ChartModel = /* @__PURE__ */ Schema.Struct({
 type ChartModel = typeof ChartModel.Type
 
 const ChartMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
-	ResizedPlot: { width: Schema.Number },
-	MovedPointer: { x: Schema.Number, y: Schema.Number },
+	ResizedPlot: { width: Schema.Finite },
+	MovedPointer: { x: Schema.Finite, y: Schema.Finite },
 	LeftPlot: {},
 	PressedKey: { key: Schema.String },
 	ClickedPlot: {},
@@ -121,7 +120,7 @@ const tableOf = (props: ChartProps, layout: Layout, visibleTable: boolean): Tabl
 				cells: layout.visible.map((s) =>
 					formatValue(
 						layout.values[s]?.[i] ?? null,
-						formatOf(props, props.series[s] as ChartSeries),
+						formatOf(props, props.series[s]),
 						props.locale,
 					),
 				),

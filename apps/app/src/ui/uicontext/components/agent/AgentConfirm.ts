@@ -16,6 +16,7 @@ import { Button } from "../Button.ts"
 import { Dialog } from "../Dialog.ts"
 import { sx } from "../Sx.ts"
 import { color, corner, elevation, font, space, stroke, weight, family } from "../tokens.stylex.ts"
+import { isJson } from "./Agent.ts"
 import type { Json } from "./Agent.ts"
 import { AgentPolicy } from "./AgentPage.ts"
 import type { AgentPolicyShape, Step } from "./AgentPage.ts"
@@ -61,11 +62,11 @@ export const ConfirmRequest = /* @__PURE__ */ Schema.Struct({
 	/** what the agent passed */
 	input: Schema.Array(ConfirmField),
 	/** how many more steps wait behind this one */
-	more: Schema.Number,
+	more: Schema.Finite,
 	/** it can be undone, so the person may allow this action for the rest of the session */
 	reversible: Schema.Boolean,
 	/** when an unanswered step is refused, in epoch milliseconds */
-	expiresAt: Schema.Number,
+	expiresAt: Schema.Finite,
 })
 export type ConfirmRequest = typeof ConfirmRequest.Type
 
@@ -96,13 +97,15 @@ const MAX_VALUE = 160
 const text = (value: Json | undefined): string =>
 	typeof value === "string" ? value : JSON.stringify(value ?? null)
 
+const isList = (value: Json): value is ReadonlyArray<Json> => Array.isArray(value)
+
 /** A JSON value as named lines: an object's keys, or one "value" line. */
 export const fieldsOf = (value: Json | undefined): ReadonlyArray<ConfirmField> => {
 	if (value === undefined || value === null) {
 		return []
 	}
-	if (typeof value === "object" && !Array.isArray(value)) {
-		return Object.entries(value as { readonly [key: string]: Json }).map(([name, v]) => ({
+	if (typeof value === "object" && !isList(value)) {
+		return Object.entries(value).map(([name, v]) => ({
 			name,
 			value: text(v),
 		}))
@@ -189,7 +192,7 @@ export const make = (options: { readonly timeout?: Duration.Input } = {}) =>
 						action: step.action,
 						description: step.confirmationTitle ?? step.description,
 						target: fieldsOf(step.target),
-						input: fieldsOf(step.input as Json | undefined),
+						input: fieldsOf(isJson(step.input) ? step.input : undefined),
 						reversible: step.reversible,
 						expiresAt: now + Duration.toMillis(timeout),
 					},
@@ -241,7 +244,7 @@ const AgentConfirmMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Escape, or a click on the backdrop */
 	CancelledDialog: {},
 	/** the clock, once a second while a step waits, for the time left */
-	Ticked: { now: Schema.Number },
+	Ticked: { now: Schema.Finite },
 })
 
 const clock = (id: string) =>
@@ -424,7 +427,7 @@ export const AgentConfirm = /* @__PURE__ */ Html.component({
 		request: Schema.NullOr(ConfirmRequest),
 		remember: Schema.Boolean,
 		/** the clock's last tick; 0 until the first, which hides the time left */
-		now: Schema.Number,
+		now: Schema.Finite,
 	}),
 	message: AgentConfirmMessage,
 	reads: { locale: localeSource },

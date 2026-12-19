@@ -147,8 +147,8 @@ const RecordBoardMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	PressedKey: { id: Schema.String, key: Schema.String },
 	/** a move's key pressed outside the board, on a page whose main board it is (`pageKeys`) */
 	PressedPageKey: { key: Schema.String },
-	CompletedFocus: { found: Schema.Boolean, id: Schema.String, retry: Schema.Number },
-	CompletedWaitForPaint: { id: Schema.String, retry: Schema.Number },
+	CompletedFocus: { found: Schema.Boolean, id: Schema.String, retry: Schema.Finite },
+	CompletedWaitForPaint: { id: Schema.String, retry: Schema.Finite },
 	/** the card the focus waits for is drawn in its new column */
 	Returned: { id: Schema.String },
 	RequestedClosePicker: {},

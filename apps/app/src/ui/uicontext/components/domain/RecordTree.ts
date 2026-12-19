@@ -98,7 +98,7 @@ export const descendantsOf = (
 	const seen = new Set([id])
 	const out: Array<string> = []
 	for (let at = 0, queue = [id]; at < queue.length; at++) {
-		for (const child of childrenOf(items, key, queue[at]!)) {
+		for (const child of childrenOf(items, key, queue[at] ?? id)) {
 			if (seen.has(child.id)) {
 				continue
 			}

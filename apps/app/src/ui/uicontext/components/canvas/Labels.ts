@@ -123,12 +123,13 @@ export const fitLabel = (shape: Shape, label: Shape): readonly [Shape, Shape] =>
 export const fitLabels = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const kids = new Map<string, Array<Shape>>()
 	for (const shape of shapes) {
-		if (shape.kind !== "text" || (shape.parent ?? null) === null) {
+		const parent = shape.parent ?? null
+		if (shape.kind !== "text" || parent === null) {
 			continue
 		}
-		const held = kids.get(shape.parent!)
+		const held = kids.get(parent)
 		if (held === undefined) {
-			kids.set(shape.parent!, [shape])
+			kids.set(parent, [shape])
 		} else {
 			held.push(shape)
 		}

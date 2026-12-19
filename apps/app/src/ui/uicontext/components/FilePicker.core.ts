@@ -34,12 +34,12 @@ export const PickedFile = /* @__PURE__ */ Schema.Struct({
 	/** the MIME type: "text/csv", "image/jpeg"; "" when the system doesn't say */
 	type: Schema.String,
 	/** in bytes; 0 when the system doesn't say */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** where the file is: a file, content or data address that an Image can show and the app can upload */
 	uri: Schema.String,
 	/** a photo's size in pixels */
-	width: Schema.optional(Schema.Number),
-	height: Schema.optional(Schema.Number),
+	width: Schema.optional(Schema.Finite),
+	height: Schema.optional(Schema.Finite),
 	/** its contents, when the pick asked to read it as text */
 	text: Schema.optional(Schema.String),
 	/** its bytes in base64, when the pick asked for bytes: `bytesOf` turns them back */
@@ -143,7 +143,7 @@ const MIME: MimeByExtension = {
 
 /** A file's last path segment, decoded: "file:///tmp/Q3%20plan.md" is "Q3 plan.md". */
 export const nameOfUri = (uri: string): string => {
-	const last = uri.split(/[?#]/u)[0]!.split("/").filter(Boolean).at(-1) ?? "file"
+	const last = (uri.split(/[?#]/u)[0] ?? "").split("/").filter(Boolean).at(-1) ?? "file"
 	try {
 		return decodeURIComponent(last)
 	} catch {
@@ -224,7 +224,7 @@ export const filePickerLayer = (source: FileSource): Layer.Layer<PickFiles> => {
 			})
 			const kept = accept.length === 0 ? chosen : chosen.filter((file) => matchesType(file, accept))
 			if (kept.length === 0 && chosen.length > 0) {
-				return yield* new PickFailed({ reason: "refused", file: chosen[0]!.name })
+				return yield* new PickFailed({ reason: "refused", file: chosen[0]?.name ?? "" })
 			}
 			if (read === undefined) {
 				return kept
@@ -372,17 +372,21 @@ const samplePicker = (
 		const count = multiple ? Math.min(2, pool.length) : 1
 		const start = turns[from]
 		turns[from] += count
-		return Array.from({ length: count }, (_, i) => {
-			const file = pool[(start + i) % pool.length]!
-			return {
-				uri: file.uri,
-				name: file.name,
-				mimeType: file.type,
-				size: file.size,
-				width: file.width,
-				height: file.height,
-			}
-		})
+		return Array.from({ length: count }, (_, i) => pool[(start + i) % pool.length]).flatMap(
+			(file) => {
+				if (file === undefined) {
+					return []
+				}
+				return {
+					uri: file.uri,
+					name: file.name,
+					mimeType: file.type,
+					size: file.size,
+					width: file.width,
+					height: file.height,
+				}
+			},
+		)
 	}
 	return filePickerLayer({
 		files: ({ accept, multiple }) => Promise.resolve(next("files", accept, multiple)),

@@ -101,9 +101,12 @@ const wayRound = (
 	const edged = [...rooms, ...blocks]
 	const xs = inOrder([a.x, b.x, middle.x, ...edged.flatMap((r) => [r.x, r.x + r.w])])
 	const ys = inOrder([a.y, b.y, middle.y, ...edged.flatMap((r) => [r.y, r.y + r.h])])
-	const at = (n: number): Point => ({ x: xs[n % xs.length]!, y: ys[Math.floor(n / xs.length)]! })
+	const at = (n: number): Point => ({
+		x: xs[n % xs.length] ?? 0,
+		y: ys[Math.floor(n / xs.length)] ?? 0,
+	})
 	const find = (p: Point) =>
-		ys.indexOf(inOrder([p.y])[0]!) * xs.length + xs.indexOf(inOrder([p.x])[0]!)
+		ys.indexOf(inOrder([p.y])[0] ?? p.y) * xs.length + xs.indexOf(inOrder([p.x])[0] ?? p.x)
 	const goal = find(b) * 4 + SIDES.indexOf(arrives),
 		start = find(a) * 4 + SIDES.indexOf(leaves)
 	// one state for each crossing and the way it was come to. There are never more than some two
@@ -116,7 +119,10 @@ const wayRound = (
 	for (;;) {
 		let state = -1
 		for (let each = 0; each < states; each++) {
-			if (done[each] === 0 && cost[each]! < (state < 0 ? Infinity : cost[state]!)) {
+			if (
+				done[each] === 0 &&
+				(cost[each] ?? Infinity) < (state < 0 ? Infinity : (cost[state] ?? Infinity))
+			) {
 				state = each
 			}
 		}
@@ -125,7 +131,7 @@ const wayRound = (
 		}
 		if (state === goal) {
 			const way: Array<Point> = []
-			for (let each = state; each >= 0; each = before[each]!) {
+			for (let each = state; each >= 0; each = before[each] ?? -1) {
 				way.unshift(at(each >> 2))
 			}
 			return way
@@ -136,12 +142,12 @@ const wayRound = (
 		const p = at(n),
 			column = n % xs.length,
 			row = Math.floor(n / xs.length)
-		for (let side = 0; side < 4; side++) {
+		for (const [side, name] of SIDES.entries()) {
 			// never back the way it came
 			if (side === (going + 2) % 4) {
 				continue
 			}
-			const out = OUT[SIDES[side]!]
+			const out = OUT[name]
 			// a turn on the spot, or a step straight on
 			const turns = side !== going
 			const c = column + (turns ? 0 : out.x),
@@ -149,7 +155,7 @@ const wayRound = (
 			if (c < 0 || r < 0 || c >= xs.length || r >= ys.length) {
 				continue
 			}
-			const q = { x: xs[c]!, y: ys[r]! }
+			const q = { x: xs[c] ?? 0, y: ys[r] ?? 0 }
 			const half = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
 			if (
 				!turns &&
@@ -162,9 +168,10 @@ const wayRound = (
 			// of two ways as good, the one that turns in the middle
 			const aside = out.x === 0 ? Math.abs(p.x - middle.x) : Math.abs(p.y - middle.y)
 			const sum =
-				cost[state]! + (turns ? CORNER + aside * 0.001 : Math.abs(q.x - p.x) + Math.abs(q.y - p.y))
+				(cost[state] ?? Infinity) +
+				(turns ? CORNER + aside * 0.001 : Math.abs(q.x - p.x) + Math.abs(q.y - p.y))
 			const to = (r * xs.length + c) * 4 + side
-			if (sum >= cost[to]!) {
+			if (sum >= (cost[to] ?? Infinity)) {
 				continue
 			}
 			cost[to] = sum
@@ -179,13 +186,15 @@ const inLine = (p: Point, q: Point, r: Point) =>
 
 /** Only the corners: no place twice, and none in the middle of a run. */
 export const corners = (points: ReadonlyArray<Point>): ReadonlyArray<Point> => {
-	const apart = points.filter(
-		(p, i) =>
-			i === 0 || Math.abs(p.x - points[i - 1]!.x) > 0.01 || Math.abs(p.y - points[i - 1]!.y) > 0.01,
-	)
-	return apart.filter(
-		(p, i) => i === 0 || i === apart.length - 1 || !inLine(apart[i - 1]!, p, apart[i + 1]!),
-	)
+	const apart = points.filter((p, i) => {
+		const q = points[i - 1]
+		return q === undefined || Math.abs(p.x - q.x) > 0.01 || Math.abs(p.y - q.y) > 0.01
+	})
+	return apart.filter((p, i) => {
+		const before = apart[i - 1],
+			after = apart[i + 1]
+		return before === undefined || after === undefined || !inLine(before, p, after)
+	})
 }
 
 // two shapes very near each other leave an end less than its gap
@@ -261,7 +270,7 @@ export const elbowWay = (
 	const [above, below] = from.body.y <= to.body.y ? [from.body, to.body] : [to.body, from.body]
 	// the middle of the room between them, where a way that turns once on each side turns
 	const middle = { x: (left.x + left.w + right.x) / 2, y: (above.y + above.h + below.y) / 2 }
-	const arrives = SIDES[(SIDES.indexOf(enters) + 2) % 4]!
+	const arrives = SIDES[(SIDES.indexOf(enters) + 2) % 4] ?? enters
 	const blocks = inTheWay(from.body, to.body, around, [start, end])
 	const way =
 		(blocks.length === 0 ? null : wayRound(start, end, leaves, arrives, rooms, middle, blocks)) ??
@@ -323,13 +332,14 @@ export const turnsBetween = (
 	via: ReadonlyArray<Point>,
 	b: Point,
 ): ReadonlyArray<Point> => {
-	if (via.length < 2) {
+	const [v0, v1] = via
+	if (v0 === undefined || v1 === undefined) {
 		return via
 	}
-	const led = [slid(a, via[0]!, via[1]!), ...via.slice(1)]
+	const led = [slid(a, v0, v1), ...via.slice(1)]
 	const last = led.length - 1
 	// its place along is the end's; the way its run goes is read before the first corner slid
-	const end = slid(b, via[last]!, via[last - 1]!)
+	const end = slid(b, via[last] ?? b, via[last - 1] ?? b)
 	return [...led.slice(0, last), end]
 }
 
@@ -365,7 +375,10 @@ export const runMoved = (
 
 const alike = (a: ReadonlyArray<Point>, b: ReadonlyArray<Point>) =>
 	a.length === b.length &&
-	a.every((p, i) => Math.abs(p.x - b[i]!.x) < 1 && Math.abs(p.y - b[i]!.y) < 1)
+	a.every((p, i) => {
+		const q = b[i]
+		return q !== undefined && Math.abs(p.x - q.x) < 1 && Math.abs(p.y - q.y) < 1
+	})
 
 /**
  * The corners of an elbow with one of its runs let go, against the way it finds by itself (`free`).
@@ -377,9 +390,16 @@ export const runFreed = (
 	run: number,
 	free: ReadonlyArray<Point>,
 ): ReadonlyArray<Point> => {
-	const a = way[0]!,
-		b = way.at(-1)!
-	const long = (i: number) => Math.hypot(way[i + 1]!.x - way[i]!.x, way[i + 1]!.y - way[i]!.y)
+	const a = way[0],
+		b = way.at(-1)
+	if (a === undefined || b === undefined) {
+		return way
+	}
+	const long = (i: number) => {
+		const p = way[i],
+			q = way[i + 1]
+		return p === undefined || q === undefined ? 0 : Math.hypot(q.x - p.x, q.y - p.y)
+	}
 	const left = (): ReadonlyArray<Point> => {
 		const own = free[run]
 		if (free.length === 2 || own === undefined) {

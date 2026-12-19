@@ -19,8 +19,8 @@ export const PasteAsk = /* @__PURE__ */ Schema.Struct({
 			shapes: Schema.Array(Shape),
 			outside: Schema.optional(Schema.Boolean),
 			source: Schema.optional(PasteSource),
-			x: Schema.optional(Schema.Number),
-			y: Schema.optional(Schema.Number),
+			x: Schema.optional(Schema.Finite),
+			y: Schema.optional(Schema.Finite),
 		}),
 		Schema.TaggedStruct("Text", { text: Schema.String }),
 		/** a picture, at its own size; `preview` when `src` is local and the app stores it (`uploads`) */

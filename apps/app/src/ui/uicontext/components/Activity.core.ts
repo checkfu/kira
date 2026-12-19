@@ -19,7 +19,7 @@ export const ActivityProps = /* @__PURE__ */ Schema.Struct({
 	/** now, as an ISO timestamp, for "2 hours ago"; absolute dates when absent */
 	now: Schema.optional(Schema.String),
 	/** how many of the newest entries show, and how many more each "Show earlier" adds; 20 by default */
-	shown: Schema.optional(Schema.Number),
+	shown: Schema.optional(Schema.Finite),
 	/** The order the application already supplied. Oldest first by default. */
 	order: Schema.optional(Schema.Literals(["oldest-first", "newest-first"])),
 	/** Compact gives every entry its own row. Timeline groups nearby entries by actor. */
@@ -37,7 +37,7 @@ export type ActivityProps = typeof ActivityProps.Type
 
 export const ActivityModel = /* @__PURE__ */ Schema.Struct({
 	/** how many pages of earlier entries the reader revealed */
-	more: Schema.Number,
+	more: Schema.Finite,
 	/** folded groups the reader opened, by their first entry's id */
 	open: Schema.Array(Schema.String),
 })
@@ -165,14 +165,14 @@ export const dayLabel = (
 
 /** Entries split by day, in the order given. */
 export const byDay = (entries: ReadonlyArray<ActivityEntry>, timeZone?: string) => {
-	const days: Array<{ day: string; entries: Array<ActivityEntry> }> = []
+	const days: Array<{ day: string; at: ActivityEntry["at"]; entries: Array<ActivityEntry> }> = []
 	for (const entry of entries) {
 		const day = dayOf(entry.at, timeZone)
 		const last = days.at(-1)
 		if (last !== undefined && last.day === day) {
 			last.entries.push(entry)
 		} else {
-			days.push({ day, entries: [entry] })
+			days.push({ day, at: entry.at, entries: [entry] })
 		}
 	}
 	return days

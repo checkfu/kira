@@ -103,7 +103,7 @@ type Change = typeof Change.Type
 
 export const DetailModel = /* @__PURE__ */ Schema.Struct({
 	nonce: Schema.String,
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	/** the property being edited, or the title */
 	editing: Schema.NullOr(Schema.String),
 	draft: Schema.String,
@@ -211,7 +211,10 @@ const DetailAgent = Agent.contract({
 				if (locked !== undefined) {
 					return locked
 				}
-				return invalidValue(propertyOf(props, message.key)!, message.value)
+				const property = propertyOf(props, message.key)
+				return property === undefined
+					? `There's no field ${message.key}.`
+					: invalidValue(property, message.value)
 			},
 			settled: (model, props, message: { readonly key: string }) =>
 				shownEdit(model.pending, props.outcomes, props.record, message.key)._tag !== "Pending",
@@ -867,6 +870,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 		const refused = refusals(model.pending, props.outcomes).filter(
 			(r) => !model.dismissed.includes(r.request),
 		)
+		const lastRefused = refused.at(-1)
 		const editingProperty = model.editing === null ? undefined : propertyOf(props, model.editing)
 		const menuOpen = editingProperty !== undefined && menuKind(editingProperty)
 		const editingValue = model.editing === null ? null : shownValue(model, props, model.editing)
@@ -1018,9 +1022,9 @@ export const Detail = /* @__PURE__ */ Html.component({
 				h.div
 					.attrs({ "aria-live": "polite", ...sx(visuallyHidden) })
 					.children(
-						refused.length === 0
+						lastRefused === undefined
 							? (model.undone ?? "")
-							: `${propertyOf(props, refused.at(-1)!.key)?.label ?? ""}: ${refused.at(-1)!.message}`,
+							: `${propertyOf(props, lastRefused.key)?.label ?? ""}: ${lastRefused.message}`,
 					),
 				h.div.attrs(sx(styles.layout)).children(
 					h.div.attrs(sx(styles.main)).children(

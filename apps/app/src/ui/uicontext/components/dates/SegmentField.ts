@@ -218,7 +218,7 @@ export const SegmentFieldMessage = UiSchema.TaggedEnum({
 	TypedOnScreenKeyboard: {
 		segment: SegmentKind,
 		text: Schema.String,
-		caret: Schema.NullOr(Schema.Number),
+		caret: Schema.NullOr(Schema.Finite),
 		deleted: Schema.Boolean,
 	},
 	PastedText: { text: Schema.String },
@@ -631,21 +631,22 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					if (p.disabled === true) {
 						return m
 					}
-					const target = kinds.find((k) => draft[k] === null) ?? kinds.at(-1)!
-					return $.run(focusSegment(target))
+					const target = kinds.find((k) => draft[k] === null) ?? kinds.at(-1)
+					return target === undefined ? m : $.run(focusSegment(target))
 				}
 				case "ClickedClear": {
 					if (locked) {
 						return m
 					}
-					const first = kinds[0]!
-					const step = $.evolve({
+					const first = kinds[0]
+					const cleared = $.evolve({
 						draft: null,
 						base: null,
 						buffer: "",
 						problem: null,
 						edited: true,
-					}).run(focusSegment(first))
+					})
+					const step = first === undefined ? cleared : cleared.run(focusSegment(first))
 					return p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
 				}
 			}
