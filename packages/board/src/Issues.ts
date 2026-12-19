@@ -12,6 +12,7 @@ import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { isAPrefix, prefixHere } from "./Prefixes.ts"
+import { openProject } from "./ProjectOpen.ts"
 import { refusal } from "./Refused.ts"
 import { allOf, any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
@@ -773,11 +774,12 @@ export const issueType = (sql: Sql): RecordType => ({
 		if (typeof value !== "string") {
 			return
 		}
-		if (
-			field === "project" &&
-			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND (archived = 0 OR ?)", value, back ? 1 : 0)
-		) {
-			throw refusal("NotFound", "There is no project like that to put this in.")
+		if (field === "project" && back) {
+			if (!any(sql, "SELECT 1 FROM projects WHERE id = ?", value)) {
+				throw refusal("NotFound", "There is no project like that to put this in.")
+			}
+		} else if (field === "project") {
+			openProject(sql, value, "There is no project like that to put this in.")
 		}
 		if (
 			field === "assignee" &&

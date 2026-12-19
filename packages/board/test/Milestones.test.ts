@@ -50,6 +50,34 @@ describe("a project's milestones", () => {
 		assert.deepStrictEqual(made.milestones.of("p2"), [])
 	})
 
+	it("are refused in an archived project as archived, naming it and how to restore it", () => {
+		const made = board()
+		made.projects.edit("p2", "archived", false, true, ada(4), "arch")
+		const said = (work: () => void) => {
+			try {
+				work()
+				return "done"
+			} catch (error) {
+				return isRefused(error) ? [error.tag, error.message] : String(error)
+			}
+		}
+		const archived = ["Archived", "Web is archived: restore it first (ProjectRestore)."]
+		assert.deepStrictEqual(
+			said(() => made.milestones.create({ id: "m1", project: "p2", name: "M1" }, ada(5), "m1")),
+			archived,
+		)
+		assert.deepStrictEqual(
+			said(() => made.issues.file({ id: "d", title: "Late", project: "p2" }, ada(6), "i4")),
+			archived,
+		)
+		assert.deepStrictEqual(
+			said(() =>
+				made.milestones.create({ id: "m2", project: "nope", name: "M2" }, ada(7), "m2"),
+			)[0],
+			"NotFound",
+		)
+	})
+
 	it("have a name free among the project's live ones, and a project that exists", () => {
 		const made = board()
 		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")

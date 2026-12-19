@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { placeBetween } from "./Body.ts"
+import { openProject } from "./ProjectOpen.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
@@ -188,11 +189,7 @@ export const makeMilestones = (sql: Sql, records: Records) => {
 							`A milestone needs a name of ${MILESTONE_NAME_MOST} characters at most.`,
 						)
 					}
-					if (
-						!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", milestone.project)
-					) {
-						throw refusal("NotFound", "There's no project like that.")
-					}
+					openProject(sql, milestone.project, "There's no project like that.")
 					if (read(milestone.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
