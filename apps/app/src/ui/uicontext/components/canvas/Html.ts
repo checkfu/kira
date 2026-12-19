@@ -1,6 +1,7 @@
 import type { Paint, Shape, ShapeEffect, TextStyle } from "./Scene.ts"
 import { settle } from "./Scene.ts"
 import { colorOf, declarations } from "./Svg.ts"
+import { tagLooks } from "@kira/board/TagLooks"
 
 // HTML and CSS as layers: what a browser puts on the clipboard when you copy part of a page, or a
 // snippet someone writes by hand. Boxes become frames in auto layout (a column for block flow, a
@@ -173,31 +174,6 @@ const inheritedKeys = [
 	"text-decoration",
 ]
 
-// what a browser's own sheet gives these tags
-const tagStyle: Readonly<Record<string, Style>> = {
-	h1: { "font-size": "32px", "font-weight": "700" },
-	h2: { "font-size": "24px", "font-weight": "700" },
-	h3: { "font-size": "20px", "font-weight": "700" },
-	h4: { "font-size": "16px", "font-weight": "700" },
-	h5: { "font-size": "14px", "font-weight": "700" },
-	h6: { "font-size": "12px", "font-weight": "700" },
-	strong: { "font-weight": "700" },
-	b: { "font-weight": "700" },
-	em: { "font-style": "italic" },
-	i: { "font-style": "italic" },
-	small: { "font-size": "13px" },
-	code: { "font-family": "monospace" },
-	a: { "text-decoration": "underline" },
-	u: { "text-decoration": "underline" },
-	button: {
-		padding: "6px 12px",
-		border: "1px solid #767676",
-		"border-radius": "4px",
-		"background-color": "#EFEFEF",
-	},
-	th: { "font-weight": "700" },
-}
-
 const inline = new Set([
 	"span",
 	"a",
@@ -361,6 +337,7 @@ const fontOf = (st: Style): TextStyle => {
 		lineHeight,
 		letterSpacing: px(st["letter-spacing"], size, size) ?? 0,
 		align,
+		...(st["align-content"] === "center" && { valign: "middle" as const }),
 		...(st["font-style"] === "italic" && { italic: true }),
 		...(decoration !== undefined && { decoration }),
 	}
@@ -451,7 +428,8 @@ export const htmlToShapes = (
 					(r.tag !== undefined || r.classes.length > 0 || r.id !== undefined),
 			)
 			.sort((a, b) => a.weight - b.weight)
-		const own: Record<string, string> = { ...tagStyle[node.tag] }
+		// what the tag looks like with no style sheet, read as its own style is
+		const own: Record<string, string> = declarations(tagLooks(node.tag))
 		for (const r of matched) {
 			Object.assign(own, r.style)
 		}

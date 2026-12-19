@@ -305,3 +305,29 @@ describe("HTML as layers", () => {
 		assert.strictEqual(fromHtml(`<div style="color: red`), "Unclosed")
 	})
 })
+
+// KIR-1076: a drawn button had its words in its top-left corner, and the board kept its own copy
+// of what a tag looks like, apart from a paste's
+describe("what a tag looks like with no style sheet", () => {
+	const looks = (html: string) => {
+		const read = fromHtml(html)
+		return typeof read === "string"
+			? new Map<string, string>()
+			: (read.layers[0]?.styles ?? new Map())
+	}
+
+	it("puts a button's words in its middle, under what its own style says", () => {
+		const button = looks(
+			'<button style="height:40px;background:#2563eb;border-radius:8px">Continue</button>',
+		)
+		assert.strictEqual(button.get("text-align"), "center")
+		assert.strictEqual(button.get("align-content"), "center")
+		assert.strictEqual(button.get("background-color"), "#2563eb")
+		assert.strictEqual(button.get("border-top-left-radius"), "8px")
+	})
+
+	it("draws every heading bold, as a browser does", () => {
+		assert.strictEqual(looks("<h3>Three</h3>").get("font-weight"), "700")
+		assert.strictEqual(looks("<h4>Four</h4>").get("font-weight"), "700")
+	})
+})
