@@ -11,13 +11,7 @@ export interface Open {
 	readonly where: Where
 }
 
-export const known = {
-	"a path drawn with the pen on empty canvas is moved by dragging it straight after": {
-		reason:
-			"KIR-830: the pen's frame is not marked as made about its path (`around`), so a press on the path picks the path and the drag moves it inside its frame, which grows; Pictures and shapes are carried whole",
-		where: "browser",
-	},
-} satisfies Record<string, Open>
+export const known = {} satisfies Record<string, Open>
 
 /** Whether a scenario is listed as failing in this runner. */
 export const listed = (name: string, runner: "browser" | "reducer"): boolean => {

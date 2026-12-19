@@ -1004,6 +1004,19 @@ describe("a design file", () => {
 		assert.throws(() => made.designs.paste("f", { parent: "card" }, "   ", ada(25), "p2"))
 	})
 
+	it("pastes a frame marked as made about what it holds as one, and others as plain frames", () => {
+		const made = board()
+		const [page] = made.designs.edit("f", 0, [], ada(20)).pages
+		const home = { page: page?.id ?? "" }
+		const drawn = (mark: string) =>
+			`<div data-kind="frame"${mark} style="position: relative; width: 40px; height: 40px"><p>One</p></div>`
+		const [about] = made.designs.paste("f", home, drawn(' data-around=""'), ada(21), "p1").layers
+		const [plain] = made.designs.paste("f", home, drawn(""), ada(22), "p2").layers
+		const around = (id: string | undefined) =>
+			made.designs.edit("f", 0, [], ada(23)).layers.find((layer) => layer.id === id)?.around
+		assert.deepStrictEqual([around(about), around(plain)], [true, false])
+	})
+
 	it("pastes a copied instance as an instance where its component is, and as a copy elsewhere", () => {
 		const made = board()
 		made.docs.create({ id: "g", kind: "design", title: "Elsewhere" }, ada(11), "create-g")
