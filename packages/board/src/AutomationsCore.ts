@@ -43,7 +43,7 @@ import type {
 	Trigger_,
 	EndedHow,
 } from "./AutomationRunTypes.ts"
-import { END_REASON, NOTIFY_USUAL, WAITING_LONG, endMessage, endWords } from "./AutomationTells.ts"
+import { NOTIFY_USUAL, WAITING_LONG, endMessage, endWords } from "./AutomationTells.ts"
 import type { CannotRun } from "./Bots.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { withMessageFacts, withNewMentions } from "./ChatEvents.ts"
@@ -719,18 +719,17 @@ export const makeAutomationsCore = (
 		)
 
 	/**
-	 * How a run ended, told once where its version says: a message in a channel, or a notice to the
-	 * person it ran for. A channel put away since is no reason for a failure to go unheard: the
-	 * person is told, and told that too. A stop is nobody's news.
+	 * How a run ended, told once in the channel its version names, while that channel is open. A
+	 * run's end is no inbox news, an older version's inbox included, and a stop is nobody's news.
 	 */
 	const endTold = (run: AutomationRun, how: EndedHow, why: string | null, at: number): void => {
 		const definition = version(run.automation, run.version)?.definition
 		const notify = definition?.notify ?? NOTIFY_USUAL
-		if (how === "stopped" || !notify.on.includes(how)) {
+		if (how === "stopped" || !notify.on.includes(how) || notify.to.kind !== "channel") {
 			return
 		}
 		const said = endWords({ number: run.number, how, why, budget: definition?.budget ?? 0 })
-		if (notify.to.kind === "channel" && channelOpen(notify.to.channel)) {
+		if (channelOpen(notify.to.channel)) {
 			messages.post(
 				{
 					id: `msg_end_${digestOf(run.id)}`,
@@ -742,15 +741,7 @@ export const makeAutomationsCore = (
 				{ ...automationsActor(at), ...(run.outside ? { outside: true } : {}) },
 				`end:${run.id}:told`,
 			)
-			return
 		}
-		toldOfRun(
-			run,
-			END_REASON[how],
-			notify.to.kind === "channel" ? `${said} The channel it tells is gone.` : said,
-			`end:${run.id}:told`,
-			at,
-		)
 	}
 
 	const settingOf = (name: string): string | undefined =>

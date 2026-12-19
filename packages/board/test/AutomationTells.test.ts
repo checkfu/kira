@@ -9,7 +9,7 @@ import { makeBoard } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// A run that fails is told once: to the person it ran for, or in the channel its version names.
+// A run that fails is told once in the channel its version names, or nowhere: a run's end is no inbox news.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -240,7 +240,7 @@ describe("how a run's end is told", () => {
 		assert.deepStrictEqual(
 			saved.problems.map((each) => each.why),
 			[
-				"The channel it tells how its runs end isn't one everyone reads. Pick another, or the inbox.",
+				"The channel it tells how its runs end isn't one everyone reads. Pick another, or tell nobody.",
 			],
 		)
 	})

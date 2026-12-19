@@ -166,9 +166,10 @@ const stepDiffers = (
 /** Which ends are told and where, in words; a channel by its id, as the definition has it. */
 const toldWords = (definition: Definition): string => {
 	const { on, to } = definition.notify ?? NOTIFY_USUAL
-	return on.length === 0
+	// an older version's inbox tells nobody: a run's end is no inbox news
+	return on.length === 0 || to.kind !== "channel"
 		? "Nobody"
-		: `${on.map((end) => end.replace("_", " ")).join(", ")}, in ${to.kind === "inbox" ? "the inbox" : `channel ${to.channel}`}`
+		: `${on.map((end) => end.replace("_", " ")).join(", ")}, in channel ${to.channel}`
 }
 
 const differs = (label: string, before: string, after: string): ReadonlyArray<Differs> =>

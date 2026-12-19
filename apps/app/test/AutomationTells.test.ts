@@ -15,11 +15,25 @@ const definition = (notify?: Notify): Definition => ({
 })
 
 describe("who hears how a run ends, in the builder", () => {
+	// KIR-1045: a run's end is no inbox news, so an older version's inbox tells nobody
+	it("reads an older version's inbox as telling nobody", () => {
+		for (const notify of [
+			{ on: [], to: { kind: "inbox" } },
+			{ on: ["done"], to: { kind: "inbox" } },
+			{ on: ["failed", "over_budget"], to: { kind: "inbox" } },
+		] satisfies ReadonlyArray<Notify>) {
+			const read = formOf(definition(notify))
+			assert.ok("form" in read)
+			const back = definitionOf(read.form)
+			assert.ok("definition" in back)
+			assert.isUndefined(back.definition.notify)
+		}
+	})
+
 	it("gives back what the definition said", () => {
 		for (const notify of [
 			undefined,
-			{ on: [], to: { kind: "inbox" } },
-			{ on: ["done"], to: { kind: "inbox" } },
+			{ on: ["done"], to: { kind: "channel", channel: "ops" } },
 			{ on: ["failed"], to: { kind: "channel", channel: "ops" } },
 			{ on: ["failed", "over_budget"], to: { kind: "channel", channel: "ops" } },
 		] satisfies ReadonlyArray<Notify | undefined>) {
