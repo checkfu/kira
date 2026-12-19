@@ -10,7 +10,7 @@ import { PromptsText } from "./SavedPrompts.ts"
 import { RefName as BaseBranch } from "./SessionBase.ts"
 import { CopyFiles, SetupScript } from "./SetupWords.ts"
 import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
-import { any, Flag, rows } from "./Sql.ts"
+import { any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
 import { Day, Description, Email, Id, Priority, Title } from "./Values.ts"
@@ -603,7 +603,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
-				FROM projects ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
+				FROM projects ${whereAll(where)}
 				ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,
 				...binds,
 				page.take + 1,

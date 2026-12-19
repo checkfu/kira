@@ -21,7 +21,7 @@ import { CodeEffort, limitStopAfter, LIMIT_STOPPED, SpendLimit } from "./SpendLi
 import { startFrom } from "./StartFrom.ts"
 import { keepWith, withAttached } from "./SentWith.ts"
 import type { AttachedItem } from "./Attached.ts"
-import { any, rows } from "./Sql.ts"
+import { allOf, any, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { personFor } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
@@ -1739,7 +1739,7 @@ export const makeCodeSessions = (
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT ${COLUMNS} FROM code_sessions WHERE ${where.join(" AND ")}
+				`SELECT ${COLUMNS} FROM code_sessions WHERE ${allOf(where)}
 				ORDER BY created_at DESC, id DESC LIMIT ?`,
 				...binds,
 				page.take + 1,

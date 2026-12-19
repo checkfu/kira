@@ -229,3 +229,37 @@ describe("an issue list's orders and groups", () => {
 		}
 	})
 })
+
+describe("a filtered list read a page at a time", () => {
+	const board = seeded()
+	for (const order of IssueOrder.literals) {
+		for (const group of [undefined, ...IssueGroup.literals]) {
+			it(`keeps a project's pages to the project, ${order}${group === undefined ? "" : `, grouped by ${group}`}`, () => {
+				const read = { order, ...(group === undefined ? {} : { group }) }
+				const whole = board.issues.list({ project: "p1" }, { ...read, take: 100 }).entries
+				assert.isAbove(whole.length, 6)
+				const paged: Array<{ readonly number: number; readonly project: string | null }> = []
+				let after: string | undefined
+				for (let reads = 0; reads < 40; reads++) {
+					const page = board.issues.list(
+						{ project: "p1" },
+						{ ...read, take: 3, ...(after === undefined ? {} : { after }) },
+					)
+					paged.push(...page.entries)
+					if (page.cursor === null) {
+						break
+					}
+					after = page.cursor
+				}
+				assert.deepStrictEqual(
+					paged.flatMap((issue) => (issue.project === "p1" ? [] : [issue.number])),
+					[],
+				)
+				assert.deepStrictEqual(
+					paged.map((issue) => issue.number),
+					whole.map((issue) => issue.number),
+				)
+			})
+		}
+	}
+})

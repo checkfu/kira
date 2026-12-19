@@ -12,7 +12,7 @@ import { personOnly } from "./People.ts"
 import type { Notices } from "./Notices.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { any, Flag, rows } from "./Sql.ts"
+import { any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
 import { prefixHere } from "./Prefixes.ts"
@@ -1299,7 +1299,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				ListedRow,
 				`${TREE} SELECT ${LISTED_COLUMNS}
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
-				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
+				${whereAll(where)}
 				ORDER BY docs.created_at, docs.id LIMIT 1000`,
 				...binds,
 			)

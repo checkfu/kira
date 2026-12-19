@@ -18,6 +18,12 @@ export interface Sql {
 /** What a statement may be given, and what a column holds. */
 export type Bind = string | number | null
 
+export const allOf = (where: ReadonlyArray<string>): string =>
+	where.map((clause) => `(${clause})`).join(" AND ")
+
+export const whereAll = (where: ReadonlyArray<string>): string =>
+	where.length === 0 ? "" : `WHERE ${allOf(where)}`
+
 /** A field's value: what a column holds, or a yes or no (kept as 1 or 0). */
 export type Value = Bind | boolean
 export const Value = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null])
