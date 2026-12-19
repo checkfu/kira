@@ -109,6 +109,51 @@ describe("undo inside a table, and on a row's page", () => {
 		assert.strictEqual(made.issues.get("a")?.archived, false)
 	})
 
+	// SEEN in a walk (KIR-1251): ⌘Z after Paste rows said "Put back your new row." and took back
+	// one row of three. A paste is one step, as its Undo paste button takes it.
+	it("takes back a whole paste, its batches together, and stops the import still bringing rows", () => {
+		const made = tasks()
+		const { tables, imports } = made
+		imports.start("i1", "table-rows", person(ADA, 50), undefined, "t1")
+		imports.confirm("i1", {}, [], person(ADA, 50))
+		tables.addBatch("i1", "t1", 0, [{ f_name: "One" }, { f_name: "Two" }], person(ADA, 51))
+		tables.addBatch("i1", "t1", 1, [{ f_name: "Three" }], person(ADA, 52))
+		const done = made.undoLast(person(ADA, 60), 0, "u1", inTable)
+		assert.strictEqual(done.what, "your 3 new rows")
+		assert.deepStrictEqual(
+			tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
+			["r1"],
+		)
+		assert.strictEqual(imports.get("i1")?.state, "stopped")
+		// the same key again is the same undo, and the next press walks on to the row before
+		made.undoLast(person(ADA, 61), 0, "u1", inTable)
+		assert.strictEqual(tables.row("r1")?.archived, false)
+		made.undoLast(person(ADA, 62), 0, "u2", inTable)
+		assert.strictEqual(tables.row("r1")?.archived, true)
+	})
+
+	it("takes back the rows one command added together, leaving a row changed since and saying so", () => {
+		const made = tasks()
+		const { tables } = made
+		tables.addRows(
+			"t1",
+			[
+				{ id: "a1", cells: { f_name: "One" } },
+				{ id: "a2", cells: { f_name: "Two" } },
+				{ id: "a3", cells: { f_name: "Three" } },
+			],
+			person(ADA, 50),
+			"k-add",
+		)
+		tables.setCells("a1", { f_name: "One" }, { f_name: "One, edited" }, person(BOB, 51), "k-bob")
+		const done = made.undoLast(person(ADA, 60), 0, "u1", inTable)
+		assert.strictEqual(done.what, "2 of your 3 new rows; 1 changed since, so it stays")
+		assert.deepStrictEqual(
+			tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
+			["r1", "a1"],
+		)
+	})
+
 	it("walks back a new table's columns to the one it was made with, and stops there", () => {
 		const made = board()
 		const { tables } = made

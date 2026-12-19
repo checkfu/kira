@@ -100,6 +100,10 @@ export const importKeys = (id: string) => [`import:${id}:`, `import:${id};`] as 
 export const batchKeys = (id: string, batch: number) =>
 	[`import:${id}:batch:${batch}:`, `import:${id}:batch:${batch};`] as const
 
+/** The import a line's key says it came in with, when it is a batch's (`batchKeys`). */
+export const importOfKey = (key: string): string | undefined =>
+	/^import:(.+):batch:\d+:\d+$/u.exec(key)?.[1]
+
 /** Which states each state may move to. */
 const NEXT: ReadonlyMap<ImportState, ReadonlyArray<ImportState>> = new Map([
 	["uploaded", ["running", "failed", "stopped"]],

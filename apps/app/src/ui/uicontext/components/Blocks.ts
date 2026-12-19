@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { readTsv } from "./Tsv.ts"
 import { BlockButton } from "./domain/BlockButton.ts"
 import { OptionTone } from "./domain/OptionTone.ts"
 import { formatBytes } from "./domain/Upload.ts"
@@ -3698,44 +3699,8 @@ export const fromTsv = (text: string): ReadonlyArray<ReadonlyArray<string>> | nu
 }
 
 /** Tab-separated rows as they come (one row, or rows of different widths, too); null without a tab. */
-export const tsvRows = (text: string): ReadonlyArray<ReadonlyArray<string>> | null => {
-	if (!text.includes("\t")) {
-		return null
-	}
-	const rows: Array<Array<string>> = []
-	let row: Array<string> = []
-	let cell = ""
-	let quoted = false
-	const source = text.replaceAll("\r\n", "\n").replace(/\n$/u, "")
-	for (let i = 0; i < source.length; i += 1) {
-		const c = source.charAt(i)
-		if (quoted) {
-			if (c === '"' && source[i + 1] === '"') {
-				cell += '"'
-				i += 1
-			} else if (c === '"') {
-				quoted = false
-			} else {
-				cell += c
-			}
-		} else if (c === '"' && cell === "") {
-			quoted = true
-		} else if (c === "\t") {
-			row.push(cell)
-			cell = ""
-		} else if (c === "\n") {
-			row.push(cell)
-			rows.push(row)
-			row = []
-			cell = ""
-		} else {
-			cell += c
-		}
-	}
-	row.push(cell)
-	rows.push(row)
-	return rows
-}
+export const tsvRows = (text: string): ReadonlyArray<ReadonlyArray<string>> | null =>
+	text.includes("\t") ? readTsv(text) : null
 
 /** Plain text into blocks: read as Markdown when it has a sign of it, and tab-separated rows as a table. */
 export const fromText = (text: string, makeId: MakeId = newBlockId): ReadonlyArray<Block> => {

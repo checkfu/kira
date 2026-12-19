@@ -30,6 +30,21 @@ const WITH_DATES = [
 ]
 
 describe("pasted rows", () => {
+	// SEEN in a walk (KIR-1251): a cell with a line break became two rows, and quotes stayed as
+	// typed. A spreadsheet writes such a cell in quotes, a doubled quote standing for one.
+	it("read a quoted cell as a spreadsheet writes it: its line break kept, its quotes taken off", () => {
+		const notes = [field("f_name", "Name", "text"), field("f_notes", "Notes", "text")]
+		const pasted = pastedRows(
+			'Name\tNotes\nWater\t"first line\nsecond line"\nPower\t"He said ""hi"""\nGas\t"one, two"\n',
+			notes,
+		)
+		assert.deepStrictEqual(pasted.rows, [
+			{ f_name: "Water", f_notes: "first line\nsecond line" },
+			{ f_name: "Power", f_notes: 'He said "hi"' },
+			{ f_name: "Gas", f_notes: "one, two" },
+		])
+	})
+
 	it("follow a first line that names the fields, in any order, leaving out names it doesn't know", () => {
 		const pasted = pastedRows("size\tName\tColour\n1,200\tWrite\tred\n\n\tShip\tblue\n", FIELDS)
 		assert.deepStrictEqual(
