@@ -2810,7 +2810,7 @@ describe("the door", () => {
 		for (const command of [
 			{ command: "DocRestore", input: { doc: child } },
 			{ command: "DocRename", input: { doc: child, title: "Nest child two" } },
-		]) {
+		] as const) {
 			const refused = refusedBy(() => act(command, call))
 			assert.strictEqual(refused?.tag, "Archived")
 			assert.include(refused?.message ?? "", "the archived doc Nest parent above it")
