@@ -108,12 +108,15 @@ const PUT_BACK_FOR = 5000
 const lengthOf = (digest: string): number => Number(digest.slice(digest.lastIndexOf("-") + 1))
 
 /**
- * Whether reverting an edit asks first: it takes back more than a few blocks, or it began on an
- * empty doc, so taking it back leaves the doc with nothing in it.
+ * Whether reverting an edit leaves the doc with nothing in it: it began on an empty doc, and the
+ * doc is still as it left it (`body`, the doc's digest now). Blocks added since stay.
  */
-const revertAsks = (edit: TextEdit): boolean =>
-	(edit.added ?? 0) > FEW_BLOCKS ||
-	((edit.added ?? 0) > 0 && (edit.was === null || lengthOf(edit.was) <= 1))
+const leavesEmpty = (edit: TextEdit, body: string): boolean =>
+	(edit.added ?? 0) > 0 && (edit.was === null || lengthOf(edit.was) <= 1) && edit.now === body
+
+/** Whether reverting an edit asks first: it takes back more than a few blocks, or leaves the doc empty. */
+const revertAsks = (edit: TextEdit, body: string): boolean =>
+	(edit.added ?? 0) > FEW_BLOCKS || leavesEmpty(edit, body)
 
 const blocksText = (count: number) => plural(count, "block")
 
@@ -350,7 +353,7 @@ export const DocHistory = Html.component({
 				const edit = AsyncResult.getOrElse($.queries.edits, () => []).find(
 					(each) => each.seq === seq,
 				)
-				return edit !== undefined && revertAsks(edit)
+				return edit !== undefined && revertAsks(edit, $.props.body)
 					? $.evolve({ asking: seq, compare: null })
 					: revert(seq)
 			},
@@ -591,10 +594,9 @@ export const DocHistory = Html.component({
 					key: "revert",
 					open: true,
 					title: `Take back ${blocksText(asked.added ?? 0)} by ${whoOf(asked)} from ${shortMoment(asked.at)}?`,
-					description:
-						asked.was === null || lengthOf(asked.was) <= 1
-							? "The doc is left empty. You can put it back afterwards."
-							: "Blocks changed since stay as they are. You can put it back afterwards.",
+					description: leavesEmpty(asked, props.body)
+						? "The doc is left empty. You can put it back afterwards."
+						: "Blocks changed since stay as they are. You can put it back afterwards.",
 					confirmLabel: "Revert",
 					onCancel: HistoryMessage.CanceledRevert(),
 					onConfirm: HistoryMessage.ConfirmedRevert(),

@@ -192,12 +192,42 @@ describe("a doc's history", () => {
 		const first = [
 			edit({ seq: 2, at: 2, was: digestOfNothing, now: "abc-12", added: 2, removed: 0 }),
 		]
+		withEdits(
+			first,
+			(s) => {
+				s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
+					.expectMount(revertFrame, DialogFrame({}))
+					.expect(Locator.text("The doc is left empty. You can put it back afterwards."))
+					.toExist()
+					.click(HtmlLocator.role("button", { name: "Cancel" }))
+			},
+			{ ...doc, body: "abc-12" },
+		)
+	})
+
+	// KIR-1082: reverting a doc's first edit warned "The doc is left empty" though the blocks added
+	// since stayed: it looked at the text before the edit, not at what the doc holds now
+	it("does not warn of an empty doc when blocks were added after the first edit", () => {
+		const first = [
+			edit({
+				seq: 3,
+				at: 3,
+				by: "ada@example.com",
+				was: "abc-12",
+				now: "now",
+				added: 1,
+				removed: 0,
+			}),
+			edit({ seq: 2, at: 2, was: digestOfNothing, now: "abc-12", added: 1, removed: 0 }),
+		]
 		withEdits(first, (s) => {
 			s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
-				.expectMount(revertFrame, DialogFrame({}))
-				.expect(Locator.text("The doc is left empty. You can put it back afterwards."))
-				.toExist()
-				.click(HtmlLocator.role("button", { name: "Cancel" }))
+				.expectExact(UndoChange.make({ seq: 2 }).pipe(asked))
+				.resolve(UndoChange, { type: "doc", record: "doc_a", left: 1 })
+				.expectExact(PutBackDue.make({ seq: 2 }))
+				.expect(Locator.text("The doc is left empty", { exact: false }))
+				.toBeAbsent()
+				.resolve(PutBackDue, HistoryMessage.PutBackDue({ seq: 2 }))
 		})
 	})
 
