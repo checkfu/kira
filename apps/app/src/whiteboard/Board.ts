@@ -337,8 +337,6 @@ export const Board = Html.component({
 		locked: Schema.Boolean,
 		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
 		shown: Schema.NullOr(Schema.String),
-		/** how many times Export image was asked for from outside the board: one more opens it */
-		exporting: Schema.optional(Schema.Int),
 		/** what the ids of shapes made here start with: this person's, on this page */
 		prefix: Schema.String,
 	}),
@@ -475,9 +473,7 @@ export const Board = Html.component({
 			? BoardMessage.Refused()
 			: props.mark !== previous.mark || props.sending !== previous.sending
 				? BoardMessage.Told()
-				: (props.exporting ?? 0) > (previous.exporting ?? 0)
-					? BoardMessage.OpenedExport()
-					: undefined,
+				: undefined,
 	update: ($, message) => {
 		const m = $.model
 		// an archived board, and one in view mode, is looked at and not changed
