@@ -305,10 +305,6 @@ const levelOf = (sql: Sql, home: string | null): number => {
 	return level
 }
 
-/** What a bot refused a direct write is told to do instead. */
-const ONLY_SUGGESTS =
-	"This session is marked (its person doesn't trust it, or it has read outside words), so it suggests: send the change with DocSuggest and a person takes it or leaves it."
-
 /** Who made a doc and when, as its first line says: a bot by its own id, not its person's. */
 const madeOf = (sql: Sql, id: string) =>
 	rows(
@@ -322,24 +318,8 @@ const madeOf = (sql: Sql, id: string) =>
 export const ALL_BUILT_ON =
 	"Nothing was taken back: everything this change made has been changed or built on since, so it all stays as it is."
 
-/** Whether a writer's session is marked: a bot its person doesn't trust, or one that has read outside words. */
-export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor.outside === true
-
-export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
-	if (actor.kind !== "agent") {
-		return true
-	}
-	if (memoryOf(sql, id) !== null) {
-		return false
-	}
-	const kind = rows(
-		sql,
-		Schema.Struct({ kind: Schema.String }),
-		"SELECT kind FROM docs WHERE id = ?",
-		id,
-	)[0]?.kind
-	return kind === "doc" ? actor.outside !== true : kind === "design" || kind === "whiteboard"
-}
+export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean =>
+	actor.kind !== "agent" || memoryOf(sql, id) === null
 
 /** The most a bot's memory holds, in characters: it is sent to the bot whole. */
 const MEMORY_MOST = 12_000
@@ -466,9 +446,7 @@ export const docType = (sql: Sql): RecordType => ({
 			}
 		}
 	},
-	// a bot writes a doc's text directly only where it may (see `writesDirectly`); elsewhere it
-	// suggests. And a bot its person doesn't trust changes nothing else of a doc it didn't make.
-	mayChange: (record, actor, field) => {
+	mayChange: (record, actor) => {
 		const id = String(record["id"])
 		// a bot's memory is notes now: the doc it was keeps what it held, and nobody changes it
 		if (memoryOf(sql, id) !== null) {
@@ -476,9 +454,6 @@ export const docType = (sql: Sql): RecordType => ({
 				"NotAllowedHere",
 				"A bot's memory is kept as notes now: a bot saves one with Remember, and its person edits them on its Memory tab.",
 			)
-		}
-		if (field === "body" && !writesDirectly(sql, id, actor)) {
-			throw refusal("NotAllowedHere", ONLY_SUGGESTS)
 		}
 		const made = madeOf(sql, id)
 		if (actor.untrusted === true && (made === undefined || !ownWork(made, actor))) {
@@ -794,10 +769,6 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						throw refusal("IdTaken")
 					}
 					const kind = doc.kind ?? "doc"
-					// the door starts it empty and suggests the text (see DoorRun's DocCreate)
-					if (marked(actor) && (doc.text ?? "") !== "") {
-						throw refusal("BadInput", "A marked session starts a doc empty, its text a suggestion.")
-					}
 					if (kind !== "doc" && (doc.text ?? "") !== "") {
 						throw refusal("BadInput", NO_TEXT[kind])
 					}
@@ -1127,7 +1098,6 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		/** A bot's old memory doc's text, for what moves into its notes. */
 		memoryText: (bot: string): string => read(memoryId(bot))?.text ?? "",
 
-		/** Whether this writer changes the doc's text directly; see `writesDirectly`. */
 		writable: (id: string, actor: Actor): boolean => writesDirectly(sql, id, actor),
 
 		/** The versions of a doc's text that are kept, newest first. */
