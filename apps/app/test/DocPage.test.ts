@@ -80,27 +80,6 @@ describe("a doc someone else is writing in", () => {
 	})
 })
 
-// KIR-1053: a key typed bare in a doc links to its issue, and the doc's text is not rewritten by it
-describe("an issue's key typed bare in a doc", () => {
-	it("is drawn as a link to the issue, and the doc's text stays as typed", async () => {
-		const { board, layer } = world((made) => {
-			made.docs.create(
-				{ id: "doc_a", title: "Plan", text: "Blocked by KIR-1 for now.\n" },
-				person(BEA, 2),
-				"k1",
-			)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "KIR-1" }))
-				.toHaveAttribute("href", "/issue/KIR-1")
-			yield* TestHost.settle
-		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-		assert.strictEqual(board.docs.get("doc_a")?.text, "Blocked by KIR-1 for now.\n")
-	})
-})
-
 describe("a doc's page layout", () => {
 	it("is set from More, which the menu then shows as set", async () => {
 		const { layer, board } = world((made) => {

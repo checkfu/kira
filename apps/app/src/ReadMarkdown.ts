@@ -1,13 +1,11 @@
 import type { Html } from "effect/ui/html"
 import { descriptionBlocks } from "./DescriptionBlocks.ts"
-import { withKeys } from "./doc/Mentions.ts"
 import { Editor } from "./ui/uicontext/components/Editor.ts"
 
 /**
  * Markdown drawn to be read: the one place the app does it. The text is drawn as the block
  * editor's blocks, read-only, and never written back. A picture shows only when it is one of
- * `pictures`, the stored files of the record the text belongs to; any other is a link. A bare key
- * of the workspace's issues links to its issue.
+ * `pictures`, the stored files of the record the text belongs to; any other is a link.
  */
 export const ReadMarkdown = <M>(
 	h: Html.H<M>,
@@ -18,8 +16,6 @@ export const ReadMarkdown = <M>(
 		readonly label: string
 		readonly text: string
 		readonly pictures: ReadonlySet<string>
-		/** the workspace's issue prefix: "KIR" */
-		readonly prefix: string
 	},
 ) =>
 	Editor(h, {
@@ -27,7 +23,7 @@ export const ReadMarkdown = <M>(
 		props: {
 			id: `read-${options.id}`,
 			label: options.label,
-			blocks: withKeys(descriptionBlocks(options.text, options.pictures), options.prefix),
+			blocks: descriptionBlocks(options.text, options.pictures),
 			readOnly: true,
 		},
 	})
