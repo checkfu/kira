@@ -258,37 +258,6 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				const given = decode(Acts.DesignChange.input, input)
 				const { design: _, changes, ...one } = given
 				const design = findDesign(given.design)
-				// prop values are given by the prop's name; the ids are the engine's
-				const resolveGiven = (
-					layer: string,
-					values: Readonly<Record<string, string | null>> | undefined,
-				): Record<string, string | null> | undefined => {
-					if (values === undefined) {
-						return undefined
-					}
-					const held = board.designs.canvas(design.id).layers.get(layer)
-					const master = held === undefined ? undefined : (held.master ?? undefined)
-					const component =
-						master === undefined ? undefined : board.designs.canvas(design.id).layers.get(master)
-					const byName = new Map((component?.props ?? []).map((prop) => [prop.name, prop.id]))
-					const said: Record<string, string | null> = {}
-					for (const [name, value] of Object.entries(values)) {
-						const id = byName.get(name)
-						if (id !== undefined) {
-							said[id] = value
-						}
-					}
-					return said
-				}
-				const resolveOne = (
-					change: Omit<typeof one, "layer"> & {
-						layer: string
-						given?: Record<string, string | null> | undefined
-					},
-				): Omit<typeof one, "layer"> & { layer: string } =>
-					change.given === undefined
-						? change
-						: { ...change, given: resolveGiven(change.layer, change.given) }
 				if ((changes === undefined) === (one.layer === undefined)) {
 					throw refusal(
 						"BadInput",
@@ -301,9 +270,11 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						"With changes, put what to change in each of them: nothing beside it is read.",
 					)
 				}
-				const each = (changes ?? [{ ...one, layer: one.layer ?? "" }]).map((change) =>
-					resolveOne({ ...change, layer: change.layer ?? "" }),
-				)
+				// a prop's value is given by its name, which `changeOps` reads, refusing one it lacks
+				const each = (changes ?? [{ ...one, layer: one.layer ?? "" }]).map((change) => ({
+					...change,
+					layer: change.layer ?? "",
+				}))
 				if (new Set(each.map(({ layer }) => layer)).size < each.length) {
 					throw refusal("BadInput", "A layer is named twice in changes: give it once.")
 				}
