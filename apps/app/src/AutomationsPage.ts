@@ -484,7 +484,9 @@ export const AutomationsPage = Html.component({
 			]
 		})
 		// only what is on and needs the agent service would wait with no word: said on the list
-		const needing = all.filter((one) => onVersion(one) !== null && glances.get(one.id)?.local === false).length
+		const needing = all.filter(
+			(one) => onVersion(one) !== null && glances.get(one.id)?.local === false,
+		).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
 		// the rules kira comes with, after the ones people made; with none made, the list says how to
 		// make one, and the sidebar still names these
