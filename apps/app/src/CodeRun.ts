@@ -1113,6 +1113,8 @@ export interface Turn {
 	readonly waited: number
 	/** it ended at the service's limit, which is no failure while kira carries it on: what is said of it */
 	readonly capped?: string
+	/** it stopped at a spending limit, which its person can put right: the page says where */
+	readonly limit?: true
 	/** the model did not answer: what a person is told of it, and the service's own words behind that */
 	readonly failure?: { readonly said: string; readonly raw: string }
 	/** what it last rested on a yes for, by the tool it stopped to ask about, when the host named one */
@@ -1204,7 +1206,7 @@ const BRIEF_END = "\n\n---\n\n"
  */
 const STOPPED: ReadonlyMap<
 	string,
-	{ readonly state: Turn["state"]; readonly says: string | null }
+	{ readonly state: Turn["state"]; readonly says: string | null; readonly limit?: true }
 > = new Map([
 	["end_turn", { state: "done", says: null }],
 	["interrupted", { state: "stopped", says: null }],
@@ -1214,6 +1216,7 @@ const STOPPED: ReadonlyMap<
 		{
 			state: "stopped",
 			says: "**It stopped at its spending limit.** Nothing it did is lost, and it can carry on once the limit is raised.",
+			limit: true,
 		},
 	],
 	[
@@ -1221,6 +1224,7 @@ const STOPPED: ReadonlyMap<
 		{
 			state: "stopped",
 			says: "**It stopped: a request had no price, so its spending limit can't be checked.** Nothing it did is lost, and it can carry on once the limit is removed.",
+			limit: true,
 		},
 	],
 	[
@@ -1460,6 +1464,7 @@ export const turnsOf = (
 		waited: number
 		capped?: string
 		failure?: { readonly said: string; readonly raw: string }
+		limit?: true
 		restsOn?: string
 	}> = []
 	/** the error that ended each turn at the service's limit, by the turn's id */
@@ -1544,6 +1549,9 @@ export const turnsOf = (
 				const ended = stop.state
 				if (stop.says !== null) {
 					turn.items.push({ _tag: "Text", id: event.id, body: stop.says })
+				}
+				if ("limit" in stop) {
+					turn.limit = true
 				}
 				turn.tokens += event.tokens
 				// it rested on its person's yes and none came: it was stopped where it waited. Its work

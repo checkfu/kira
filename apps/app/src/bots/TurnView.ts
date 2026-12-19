@@ -214,6 +214,20 @@ interface TurnMoves<M> {
 	readonly quote: (answer: string) => M
 }
 
+/**
+ * What a turn that stopped at its spending limit adds to what it says: how the limit stands, and, for
+ * the bot's own person, the link to where it is raised. `href` is null for one who is not its person.
+ */
+export interface LimitFix {
+	readonly words: string
+	readonly href: string | null
+}
+
+const limitFixView = <M>(h: Html.H<M>, { words, href }: LimitFix) =>
+	h.p
+		.attrs(sx(turnLook.suggested))
+		.children(words, href !== null && [" ", h.a.attrs({ href }).children("Raise the limit")])
+
 /** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
 export const turnView = <M>(
 	h: Html.H<M>,
@@ -224,6 +238,8 @@ export const turnView = <M>(
 	moves?: TurnMoves<M>,
 	/** the words of the last turn are on their way again: no second press until they are heard */
 	sending = false,
+	/** where a stop at a spending limit is put right, and how it stands: only that turn says it */
+	limit?: LimitFix,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -289,6 +305,7 @@ export const turnView = <M>(
 								madeCards(h, `made:${turn.id}:${part.item.id}`, part.made),
 							),
 			),
+			turn.limit === true && limit !== undefined && limitFixView(h, limit),
 			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
