@@ -507,9 +507,11 @@ export const FilterChips = <M, R = never>(
 		readonly cleared: M
 		/** Save, drawn by the saved views: it keeps this list's state as a view */
 		readonly save: View.Content<M, R> | null
+		/** the filters of the saved view the list was opened as: while it had some, the row stays */
+		readonly saved?: Chosen | undefined
 	},
 ) => {
-	const { chosen } = options
+	const { chosen, saved } = options
 	const fixed = new Set(options.fixed ?? [])
 	const fields = fieldsOf(options)
 	return FilterChipRow(h, {
@@ -535,6 +537,9 @@ export const FilterChips = <M, R = never>(
 		added: options.added,
 		cleared: options.cleared,
 		end: options.save,
+		kept:
+			saved !== undefined &&
+			FilterField.literals.some((key) => saved[key].length > 0 && !fixed.has(key)),
 	})
 }
 
