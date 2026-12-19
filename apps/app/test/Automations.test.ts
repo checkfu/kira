@@ -1076,11 +1076,11 @@ describe("a new automation", () => {
 			yield* startsWith(page, "By hand")
 			yield* page.expect(STARTS).toHaveText("By hand")
 			// what it is run on is a second choice, said as one, not a bare "on nothing in particular"
-			yield* page.expect(APPEARS_IN).toHaveText("Nowhere in particular")
+			yield* page.expect(APPEARS_IN).toHaveText("Appears in: Nowhere in particular")
 			yield* page.expect(HtmlLocator.role("combobox", { name: "What starts it" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("combobox", { name: "What it is run on" })).toBeAbsent()
 			yield* appearsIn(page, "A doc's menu")
-			yield* page.expect(APPEARS_IN).toHaveText("A doc's menu")
+			yield* page.expect(APPEARS_IN).toHaveText("Appears in: A doc's menu")
 			// picking another start says it on the same control, and the second choice goes with the kind
 			yield* startsWith(page, "On a schedule")
 			yield* page.expect(STARTS).toHaveText("On a schedule")
