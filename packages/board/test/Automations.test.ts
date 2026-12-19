@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { APPROVAL_LASTS } from "../src/Approvals.ts"
+import { Automation } from "../src/AutomationRecord.ts"
 import { Schema } from "effect"
 import {
 	AutomationGlance,
@@ -2196,6 +2197,13 @@ describe("an automation at a glance", () => {
 		const [glance] = made.automations.glances(100, true)
 		assert.strictEqual(glance?.id, "a1")
 		assert.deepStrictEqual(glance?.lastRun, { number: 1, endedHow: "done", at: 70 })
+	})
+
+	it("reads an answer from a server before webhook addresses as one never made", () => {
+		const made = board()
+		const encoded = Schema.encodeSync(Automation)(made.automations.get("a1")!)
+		const { hookMadeAt: _, ...older } = encoded
+		assert.isNull(Schema.decodeSync(Automation)(older).hookMadeAt)
 	})
 
 	it("plans nothing for one that is off, and has no last run before one ends", () => {

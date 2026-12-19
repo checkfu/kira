@@ -43,19 +43,19 @@
 	},
 	"AutomationCreate": {
 		"payload": "eb8fc000ce9743a1",
-		"success": "b4a1722425e13617",
+		"success": "de86a45226bbf724",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"AutomationEdit": {
 		"payload": "0159ccef5c004d99",
-		"success": "b4a1722425e13617",
+		"success": "de86a45226bbf724",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"AutomationGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "4336095713bd2f4d",
+		"success": "b6bb14773644954c",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -79,7 +79,7 @@
 	},
 	"AutomationList": {
 		"payload": "b682b27fd409b696",
-		"success": "0d2fb9c0f915b0d2",
+		"success": "34742698757d34b0",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -175,13 +175,13 @@
 	},
 	"AutomationTurnOff": {
 		"payload": "4a6ce5f90e2975b9",
-		"success": "b4a1722425e13617",
+		"success": "de86a45226bbf724",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"AutomationTurnOn": {
 		"payload": "be7816feff8628b5",
-		"success": "b4a1722425e13617",
+		"success": "de86a45226bbf724",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1081,7 +1081,7 @@
 	},
 	"IssueRepeat": {
 		"payload": "e41908fd70b59db9",
-		"success": "b4a1722425e13617",
+		"success": "de86a45226bbf724",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

@@ -133,7 +133,7 @@ export const Automation = Schema.Struct({
 	errorsInRow: Schema.Int,
 	runs: Schema.Int,
 	/** When its webhook address was last made; null before one was. */
-	hookMadeAt: Schema.NullOr(Schema.Int),
+	hookMadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The bot that made it from its chat, when one did; null when a person made it. */
 	madeByBot: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
