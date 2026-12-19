@@ -585,10 +585,7 @@ const DesignPageMade = DesignPageSpec.make({
 							prop._tag === "Toggle" ? prop.layers : prop._tag === "Choice" ? [] : [prop.layer]
 						return {
 							prop,
-							drives: bound.map((id) => ({
-								id,
-								name: layers.find((each) => each.id === id)?.name || id,
-							})),
+							drives: bound.map((id) => ({ id, name: partLabel(layers, id) })),
 						}
 					})
 		) satisfies ReadonlyArray<{
