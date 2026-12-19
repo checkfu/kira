@@ -26,7 +26,8 @@ describe("the Owner column", () => {
 		assert.strictEqual(ownerWords(made, bot), "Bea via Helper")
 	})
 
-	it("says who it runs as when a person made it, and nothing before a bot is picked", () => {
+	// KIR-1081: one with no bot read "nobody yet", though its runs act for the person who turned it on
+	it("says who it runs as when a person made it, and whom it acts for with no bot", () => {
 		const own: AutomationGlance = {
 			id: "auto_2",
 			bot: "helper",
@@ -41,7 +42,7 @@ describe("the Owner column", () => {
 		}
 		assert.strictEqual(ownerWords(own, bot), "Bea via Helper")
 		assert.strictEqual(ownerWords(undefined, bot), "")
-		assert.strictEqual(ownerWords({ ...own, bot: "" }, bot), "nobody yet")
+		assert.strictEqual(ownerWords({ ...own, bot: "" }, bot, "Driver"), "Driver")
 	})
 })
 

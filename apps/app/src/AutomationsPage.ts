@@ -27,8 +27,12 @@ import {
 	HostedBots,
 	NOT_LOADED,
 	People,
+	peopleOf,
 	readFailed,
 } from "./Kira.ts"
+import { actorName } from "./kira/Selectors.ts"
+import { personGlyph } from "./fields.ts"
+import type { Person } from "./Issue.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { RecipeGallery } from "./AutomationRecipesPart.ts"
@@ -182,6 +186,8 @@ const fieldsFor = (
 	automations: ReadonlyArray<Automation>,
 	// each bot shown, by the words its column says, with whose face it has
 	bots: ReadonlyArray<readonly [string, Faced]>,
+	// each person one with no bot acts for, by the words its column says
+	people: ReadonlyArray<readonly [string, Person]> = [],
 ): ReadonlyArray<Property> => [
 	{
 		key: "starts",
@@ -218,11 +224,18 @@ const fieldsFor = (
 		label: "Owner",
 		kind: "select",
 		readOnly: "Whose it is: its runs act and spend as them",
-		options: [...new Map(bots).entries()].map(([words, bot]) => ({
-			value: words,
-			label: words,
-			glyph: { _tag: "Face" as const, persona: faceOf(bot) },
-		})),
+		options: [
+			...[...new Map(bots).entries()].map(([words, bot]) => ({
+				value: words,
+				label: words,
+				glyph: { _tag: "Face" as const, persona: faceOf(bot) },
+			})),
+			...[...new Map(people).entries()].map(([words, person]) => ({
+				value: words,
+				label: words,
+				glyph: personGlyph(person),
+			})),
+		],
 	},
 	{ key: "last", label: "Last run", kind: "text", readOnly: "How its newest run ended" },
 	{
@@ -284,25 +297,31 @@ const spentWords = (cents: number | undefined): string =>
 export const ownerWords = (
 	glance: AutomationGlance | undefined,
 	bot: (id: string) => string,
+	/** whom its runs act for with no bot: the one who turned it on, else who made it, as its runs say */
+	whom = "",
 ): string => {
 	const madeBy = glance?.madeByBot ?? null
 	if (madeBy !== null) {
 		return bot(madeBy)
 	}
 	const by = glance?.bot ?? null
-	return by === null ? "" : bot(by)
+	return by === null ? "" : by === "" ? whom : bot(by)
 }
+
+/** Whom one with no bot acts for: who turned it on, else who made it, as its runs say. */
+const forWhom = (automation: Automation) => automation.turnedOnBy ?? automation.createdBy
 
 /** What the list's columns say of one automation beyond its own fields. */
 const glanceValues = (
 	glance: AutomationGlance | undefined,
 	bot: (id: string) => string,
 	now: number | null,
+	whom: string,
 ) => {
 	const next = glance?.nextRunAt ?? null
 	return {
 		starts: glance?.trigger ?? null,
-		bot: ownerWords(glance, bot),
+		bot: ownerWords(glance, bot, whom),
 		last: lastWords(glance, now),
 		next: next === null ? "" : ahead(next, now),
 		spent: spentWords(glance?.spentToday),
@@ -417,6 +436,16 @@ export const AutomationsPage = Html.component({
 		const view = h.props.view
 		const archived = view._tag === "Archived"
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
+		const whomOf = (automation: Automation) => actorName(actors, { by: forWhom(automation) })
+		const people = peopleOf(h.queries.people)
+		// each such person shown, by the words its column says, with their face
+		const shownPeople = all.flatMap((automation) => {
+			const glance = glances.get(automation.id)
+			const person = people.find((each) => each.email === forWhom(automation))
+			return glance?.bot === "" && glance.madeByBot === null && person !== undefined
+				? [[whomOf(automation), person] as const]
+				: []
+		})
 		// the ones a bot made from its chat, when the address asks for those alone
 		const fromBots =
 			view._tag === "FromBots"
@@ -468,7 +497,10 @@ export const AutomationsPage = Html.component({
 		const onlyArchived = !failed && view._tag === "Every" && all.length === 0 && away > 0
 		const everything = [
 			...failingFirst(view._tag === "On" ? fromBots.filter(isOn) : fromBots).map((automation) =>
-				itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
+				itemOf(
+					automation,
+					glanceValues(glances.get(automation.id), botName, now, whomOf(automation)),
+				),
 			),
 			...builtIn,
 		]
@@ -522,7 +554,7 @@ export const AutomationsPage = Html.component({
 						heads: "Automation",
 						records,
 						loading: AsyncResult.isInitial(h.queries.automations),
-						fields: fieldsFor(all, shownBots),
+						fields: fieldsFor(all, shownBots, shownPeople),
 						columns: filledColumns(
 							[
 								// what starts it, by its mark, before its name
