@@ -3652,6 +3652,20 @@ describe("the door", () => {
 		assert.strictEqual(activity({ mine: true }, call).lines.length, 3)
 	})
 
+	it("activity names a doc, a message and an automation as get finds them, in words", () => {
+		const { act, activity, call } = door()
+		act({ command: "IssueFile", input: { title: "One" } }, call)
+		const start = activity({}, call).position
+		act({ command: "DocCreate", input: { title: "Launch plan", markdown: "Hi\n" } }, call)
+		act({ command: "MessagePost", input: { issue: "KIR-1", body: "On it" } }, call)
+		act({ command: "AutomationCreate", input: { title: "Nightly" } }, call)
+		const lines = activity({ after: start }, call).lines.map((line) => [line.on, line.did])
+		assert.deepInclude(lines, ["Launch plan", "added a doc"])
+		assert.deepInclude(lines, ["KIR-1", "added a message"])
+		assert.deepInclude(lines, ["Nightly", "added an automation"])
+		assert.isFalse(lines.some(([, did]) => did?.includes("a automation")))
+	})
+
 	it("approvals lists what this session holds for a yes, and nothing of another session's", () => {
 		const { approvals, board, call } = door()
 		assert.deepStrictEqual(approvals(call), [])
