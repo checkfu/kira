@@ -653,6 +653,14 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				const given = decode(Acts.DesignRenamePage.input, input)
 				const design = findDesign(given.design)
 				const page = pageNamed(design.id, given.page)
+				// SEEN (KIR-1318): two pages of one name, and only one of them ever named
+				if (
+					pagesOf(board.designs.canvas(design.id)).some(
+						(each) => each.id !== page.id && each.name === given.name,
+					)
+				) {
+					throw refusal("BadInput", `${design.title} already has a page named ${given.name}.`)
+				}
 				board.designs.change(
 					design.id,
 					[
