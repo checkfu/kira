@@ -1212,6 +1212,7 @@ export const makeDesigns = (
 						name: layer.name,
 						content: layer.content,
 						...(layer.runs !== undefined && { runs: layer.runs }),
+						...(layer.around === true && { around: true }),
 						styles: Object.fromEntries(layer.styles),
 					})
 					// a text drawn with a style this design has uses it again, while its type is that style's

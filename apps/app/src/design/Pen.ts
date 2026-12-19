@@ -180,7 +180,7 @@ export const framedDrawingOf = (
 	const width = Math.ceil(Math.max(...reach.map((each) => each.x)) + pad - minX)
 	const height = Math.ceil(Math.max(...reach.map((each) => each.y)) + pad - minY)
 	return (
-		`<div data-kind="frame" data-name="${escapeAttr(name)}" style="position: relative; ` +
+		`<div data-kind="frame" data-around="" data-name="${escapeAttr(name)}" style="position: relative; ` +
 		`width: ${width}px; height: ${height}px; background-color: #ffffff">` +
 		`${drawingOf(points, closed, { x: Math.floor(minX), y: Math.floor(minY) })}</div>`
 	)

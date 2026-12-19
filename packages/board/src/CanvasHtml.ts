@@ -768,6 +768,8 @@ export interface Drawn {
 	readonly textStyle?: string
 	/** the frame a click on it went to (data-link): drawn where that frame is, it links there again */
 	readonly link?: string
+	/** a frame made about what it holds (data-around): carried with it while it holds just that */
+	readonly around?: true
 	/**
 	 * A frame written as an instance (data-instance-of): the component it was drawn as, and its
 	 * words for each of the component's texts, by the text's id. Drawn where that component is,
@@ -1105,7 +1107,7 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		]
 	}
 	const draw = (node: Node): ReadonlyArray<Drawn> =>
-		node._tag === "Words" ? loose(node.text) : linked(node, layer(node))
+		node._tag === "Words" ? loose(node.text) : marked(node, linked(node, layer(node)))
 	return { layers: nodes.flatMap(draw), left }
 }
 
@@ -1114,6 +1116,14 @@ const linked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Dr
 	const link = element.attrs.get("data-link") ?? ""
 	const [only] = drawn
 	return link === "" || only === undefined || drawn.length !== 1 ? drawn : [{ ...only, link }]
+}
+
+/** A frame marked as made about what it holds (data-around) stays so on the one layer it became. */
+const marked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Drawn> => {
+	const [only] = drawn
+	return !element.attrs.has("data-around") || only?.kind !== "frame" || drawn.length !== 1
+		? drawn
+		: [{ ...only, around: true }]
 }
 
 /** Whether a property is one the canvas keeps: for a caller checking a name before it asks. */
