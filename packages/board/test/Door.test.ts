@@ -503,6 +503,25 @@ describe("the door", () => {
 		)
 	})
 
+	// SEEN 2026-12-19 (KIR-1239): an agent's UndoSession archived an issue an automation running as it
+	// had filed, and its Undo took back such a run's change by id
+	it("an agent's undo leaves what an automation running as it changed: that is the run's", () => {
+		const { board, call, act, get } = door()
+		board.issues.file(
+			{ id: "r", title: "From the webhook" },
+			{ ...call.actor, at: call.actor.at - 10, run: "a1.1" },
+			"r1",
+		)
+		const ran = get({ key: "KIR-1" }, call).issue?.activity.at(-1)?.change
+		assert.strictEqual(
+			tagOf(() => act({ command: "Undo", input: { change: ran }, key: "u1" }, call)),
+			"NotYours",
+		)
+		act({ command: "IssueFile", input: { title: "Its own" }, key: "f" }, call)
+		assert.match(act({ command: "UndoSession", input: {}, key: "s1" }, call).done, /Put back 1 /u)
+		assert.strictEqual(board.issues.get("r")?.archived, false)
+	})
+
 	it("an agent undoes only what it changed itself today; its undo of more than 20 waits for a yes", () => {
 		const { board, call, act, get, answer } = door()
 		board.issues.file({ id: "p", title: "A person's" }, person(ADA, call.actor.at - 10), "p1")

@@ -908,6 +908,27 @@ export const makeRecords = (
 			),
 
 		/**
+		 * The same, of only what the caller's own calls changed: an automation's run that runs as it
+		 * changes things as the run, which its run page undoes.
+		 */
+		standingCalledBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} AS c
+				 WHERE by = ? AND at >= ? AND at < ? AND undoes IS NULL AND field != 'purged' AND via_run IS NULL
+				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				 ORDER BY seq DESC`,
+				by,
+				from,
+				until,
+			),
+
+		/** Whether an automation's run made this line, whoever it ran as. */
+		madeByRun: (seq: number): boolean =>
+			any(sql, "SELECT 1 FROM changes WHERE seq = ? AND via_run IS NOT NULL", seq),
+
+		/**
 		 * The changes of a group that still stand, the newest first, a
 		 * thousand at most: what one caller made through one door in a
 		 * window, what an automation's run made, or what an earlier group undo put back (its key).
