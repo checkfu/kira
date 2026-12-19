@@ -8,7 +8,7 @@ import type { Camera } from "./Camera.ts"
 /** A line across the page at one world coordinate: "x" is vertical (dragged from the left ruler), "y" horizontal. */
 export const RulerGuide = /* @__PURE__ */ Schema.Struct({
 	axis: Schema.Literals(["x", "y"]),
-	at: Schema.Number,
+	at: Schema.Finite,
 })
 export type RulerGuide = typeof RulerGuide.Type
 

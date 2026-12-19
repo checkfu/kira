@@ -168,13 +168,13 @@ export const CanvasPeer = /* @__PURE__ */ Schema.Struct({
 	/** their color, as CSS: "#e5484d" */
 	color: Schema.String,
 	/** where their pointer is, in world units; null when it's off the canvas */
-	cursor: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number }))),
+	cursor: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite }))),
 	selection: Schema.optional(Schema.Array(Schema.String)),
 	/** their laser's line in their color: drawn while `held`, fading once it is not */
 	laser: Schema.optional(
 		Schema.Struct({
 			held: Schema.Boolean,
-			points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
+			points: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
 		}),
 	),
 })
@@ -183,13 +183,13 @@ export type CanvasPeer = typeof CanvasPeer.Type
 /** A comment thread pinned to the canvas. */
 export const CanvasPin = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
-	x: Schema.Number,
-	y: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
 	/** who started the thread */
 	author: Schema.String,
 	color: Schema.optional(Schema.String),
 	/** how many comments the thread holds */
-	count: Schema.Number,
+	count: Schema.Finite,
 	/** the first comment, for the pin's name */
 	preview: Schema.optional(Schema.String),
 	resolved: Schema.optional(Schema.Boolean),
@@ -235,22 +235,22 @@ export const DrawStyle = /* @__PURE__ */ Schema.Struct({
 	stroke: Schema.String,
 	/** null leaves shapes unfilled */
 	fill: Schema.NullOr(Schema.String),
-	strokeWidth: Schema.Number,
+	strokeWidth: Schema.Finite,
 	dash: Dash,
-	fontSize: Schema.Number,
+	fontSize: Schema.Finite,
 	sticky: Schema.String,
 	route: Schema.Literals(["straight", "elbow", "curved"]),
 	/** solid by default; hatching for a hand-drawn fill */
 	fillStyle: Schema.optional(FillStyle),
 	/** 0 to 1 */
-	opacity: Schema.optional(Schema.Number),
+	opacity: Schema.optional(Schema.Finite),
 	/** the font family new text and notes take */
 	font: Schema.optional(Schema.String),
 	/** what new arrows start and end in */
 	startHead: Schema.optional(ArrowHead),
 	endHead: Schema.optional(ArrowHead),
 	/** how hand-drawn new strokes are: 0 none, 1 some (when not set), 2 a lot */
-	roughness: Schema.optional(Schema.Number),
+	roughness: Schema.optional(Schema.Finite),
 	/** new boxes' corners: round when not set */
 	edges: Schema.optional(Schema.Literals(["sharp", "round"])),
 	/** where new text sits in its line: left when not set */
@@ -288,9 +288,9 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	zoomSide: Schema.optional(Schema.Literals(["start", "end", "none"])),
 	/** a zoom asked for from outside: what the zoom's menu picks ("fit", "selection", "2"), and a count that asks again */
 	zoomTo: Schema.optional(
-		Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Number })),
+		Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Finite })),
 	),
-	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Number })),
+	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Finite })),
 	/** offer the grid as a choice, in the zoom menu and by Mod+': the app keeps what is chosen */
 	gridChoice: Schema.optional(Schema.Boolean),
 	/** say under the tools what the one in hand can do (`hintOf`) */
@@ -303,7 +303,7 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * a grid's cell, in world units: what is moved, drawn and sized lands on it, and an arrow key goes
 	 * one cell, with Mod held to go free. The dots are drawn on it, and it wins over `snap`
 	 */
-	snapGrid: Schema.optional(Schema.Number),
+	snapGrid: Schema.optional(Schema.Finite),
 	/** offer `snap` as a choice, by Alt+S: the app keeps what is chosen */
 	snapChoice: Schema.optional(Schema.Boolean),
 	/**
@@ -321,10 +321,10 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	/** screen pixels that bars floating over the canvas cover on each side; fitting to the page or a selection keeps clear of them */
 	insets: Schema.optional(
 		Schema.Struct({
-			top: Schema.optional(Schema.Number),
-			right: Schema.optional(Schema.Number),
-			bottom: Schema.optional(Schema.Number),
-			left: Schema.optional(Schema.Number),
+			top: Schema.optional(Schema.Finite),
+			right: Schema.optional(Schema.Finite),
+			bottom: Schema.optional(Schema.Finite),
+			left: Schema.optional(Schema.Finite),
 		}),
 	),
 	/**
@@ -379,8 +379,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 		Schema.NullOr(
 			Schema.Struct({
 				src: Schema.String,
-				w: Schema.Number,
-				h: Schema.Number,
+				w: Schema.Finite,
+				h: Schema.Finite,
 				uploading: Schema.optional(Schema.Boolean),
 			}),
 		),
@@ -399,10 +399,10 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	follow: Schema.optional(
 		Schema.NullOr(
 			Schema.Struct({
-				x: Schema.Number,
-				y: Schema.Number,
-				w: Schema.optional(Schema.Number),
-				h: Schema.optional(Schema.Number),
+				x: Schema.Finite,
+				y: Schema.Finite,
+				w: Schema.optional(Schema.Finite),
+				h: Schema.optional(Schema.Finite),
 			}),
 		),
 	),
@@ -414,27 +414,27 @@ export type CanvasViewportProps = typeof CanvasViewportProps.Type
 
 // --- gestures -------------------------------------------------------------------------------------
 
-const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number })
+const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
 const B = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Number,
-	y: Schema.Number,
-	w: Schema.Number,
-	h: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	w: Schema.Finite,
+	h: Schema.Finite,
 })
 /** which end of a connector */
 const ConnectorEnd = /* @__PURE__ */ Schema.Literals(["from", "to"])
 const GuideS = /* @__PURE__ */ Schema.Struct({
 	axis: Schema.Literals(["x", "y"]),
-	at: Schema.Number,
-	from: Schema.Number,
-	to: Schema.Number,
+	at: Schema.Finite,
+	from: Schema.Finite,
+	to: Schema.Finite,
 })
 const GapS = /* @__PURE__ */ Schema.Struct({
 	axis: Schema.Literals(["x", "y"]),
-	at: Schema.Number,
-	from: Schema.Number,
-	to: Schema.Number,
-	size: Schema.Number,
+	at: Schema.Finite,
+	from: Schema.Finite,
+	to: Schema.Finite,
+	size: Schema.Finite,
 })
 /** a distance from the dragged box to what's nearest it, measured while it moves */
 const HintS = GapS
@@ -480,8 +480,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		current: P,
 		started: Schema.Boolean,
 		duplicate: Schema.Boolean,
-		dx: Schema.Number,
-		dy: Schema.Number,
+		dx: Schema.Finite,
+		dy: Schema.Finite,
 		guides: Schema.Array(GuideS),
 		gaps: Schema.Array(GapS),
 		hints: Schema.Array(HintS),
@@ -510,9 +510,9 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Rotating", {
 		ids: Schema.Array(Schema.String),
 		origin: P,
-		startAngle: Schema.Number,
-		from: Schema.Number,
-		angle: Schema.Number,
+		startAngle: Schema.Finite,
+		from: Schema.Finite,
+		angle: Schema.Finite,
 		bounds: B,
 	}),
 	Schema.TaggedStruct("Marquee", {
@@ -553,8 +553,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	}),
 	/** `pressures`: how hard a stylus pressed at each point, while it says so */
 	Schema.TaggedStruct("Drawing", {
-		points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
-		pressures: Schema.optional(Schema.Array(Schema.Number)),
+		points: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
+		pressures: Schema.optional(Schema.Array(Schema.Finite)),
 	}),
 	/** the pen tool's path so far, in world units: a press adds a node, a drag pulls out its curve */
 	Schema.TaggedStruct("Penning", { nodes: Schema.Array(PathNode), dragging: Schema.Boolean }),
@@ -564,10 +564,10 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	 */
 	Schema.TaggedStruct("PathEditing", {
 		id: Schema.String,
-		active: Schema.NullOr(Schema.Number),
+		active: Schema.NullOr(Schema.Finite),
 		drag: Schema.NullOr(
 			Schema.Struct({
-				node: Schema.Number,
+				node: Schema.Finite,
 				part: Schema.Literals(["node", "in", "out"]),
 				nodes: Schema.Array(PathNode),
 				moved: Schema.Boolean,
@@ -596,7 +596,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Cropping", { id: Schema.String, drag: Schema.NullOr(CropDrag) }),
 	Schema.TaggedStruct("LineEditing", {
 		id: Schema.String,
-		picked: Schema.Array(Schema.Number),
+		picked: Schema.Array(Schema.Finite),
 		drag: Schema.NullOr(LineDrag),
 	}),
 	/** steps of a flowchart coming out of one side of a shape, one for each press of the arrow key: made when Mod is let go */
@@ -608,7 +608,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	/** a new point pulled out of a picked line, which is not open */
 	Schema.TaggedStruct("Bending", { id: Schema.String, drag: LineDrag }),
 	Schema.TaggedStruct("Lasering", {
-		points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
+		points: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
 	}),
 	/** a ruler guide on the move: `index` -1 for a new one; `off` once it's back over its ruler */
 	/** an auto-layout frame's gap or padding on the drag */
@@ -616,15 +616,15 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		id: Schema.String,
 		handle: Schema.Literals(["gap", "pad-top", "pad-right", "pad-bottom", "pad-left"]),
 		start: P,
-		from: Schema.Number,
-		value: Schema.Number,
+		from: Schema.Finite,
+		value: Schema.Finite,
 		sides: Schema.Literals(["one", "pair", "all"]),
-		hit: Schema.NullOr(Schema.Number),
+		hit: Schema.NullOr(Schema.Finite),
 	}),
 	Schema.TaggedStruct("Guiding", {
 		axis: Schema.Literals(["x", "y"]),
-		index: Schema.Number,
-		at: Schema.Number,
+		index: Schema.Finite,
+		at: Schema.Finite,
 		off: Schema.Boolean,
 	}),
 ])
@@ -633,7 +633,7 @@ export const idle: Gesture = { _tag: "Idle" }
 
 export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	camera: Camera,
-	size: Schema.Struct({ w: Schema.Number, h: Schema.Number }),
+	size: Schema.Struct({ w: Schema.Finite, h: Schema.Finite }),
 	gesture: Gesture,
 	/** where the pointer last was on the canvas, in the world, and the hand it presses with */
 	pointer: Schema.NullOr(Schema.Struct({ at: P, by: PointerKind })),
@@ -649,16 +649,16 @@ export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	/** a press on the text bar: the blur it causes keeps the text open */
 	holdDraft: Schema.Boolean,
 	/** how many letters reached the canvas, not the field, since the words opened: typed before the field took the caret */
-	lead: Schema.optional(Schema.Number),
+	lead: Schema.optional(Schema.Finite),
 	/** the last `reveal` acted on, and one waiting for the first measure */
 	revealed: Schema.NullOr(Schema.String),
 	/** the last `show` acted on */
 	shown: Schema.optional(Schema.NullOr(Schema.String)),
 	pendingReveal: Schema.NullOr(Schema.String),
 	/** the laser's fading trail, kept briefly after release */
-	trail: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
+	trail: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
 	nonce: Schema.String,
-	counter: Schema.Number,
+	counter: Schema.Finite,
 	/** a locked shape of a whiteboard just pressed: it offers to unlock it, until the next press or key */
 	unlocking: Schema.optional(Schema.NullOr(Schema.String)),
 	/** where the menu was opened, in world units, until the next press or key: its Paste goes there */
@@ -679,46 +679,46 @@ const Modifiers = { shift: Schema.Boolean, alt: Schema.Boolean, mod: Schema.Bool
 export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the screen point is all the DOM says: what it lands on is the scene's to say (`aim`) */
 	PressedPointer: {
-		x: Schema.Number,
-		y: Schema.Number,
-		button: Schema.Number,
-		clicks: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		button: Schema.Finite,
+		clicks: Schema.Finite,
 		/** by a mouse or a stylus, or by a finger, which reaches further and hovers differently */
 		by: PointerKind,
 		/** by a stylus, and how hard, 0 to 1, where it says */
-		pressure: Schema.optional(Schema.Number),
+		pressure: Schema.optional(Schema.Finite),
 		...Modifiers,
 	},
 	MovedPointer: {
-		x: Schema.Number,
-		y: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		by: PointerKind,
-		pressure: Schema.optional(Schema.Number),
+		pressure: Schema.optional(Schema.Finite),
 		...Modifiers,
 	},
 	ReleasedPointer: {
-		x: Schema.Number,
-		y: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		...Modifiers,
 	},
 	CancelledPointer: {},
 	LeftViewport: {},
 	ScrolledWheel: {
-		x: Schema.Number,
-		y: Schema.Number,
-		dx: Schema.Number,
-		dy: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		dx: Schema.Finite,
+		dy: Schema.Finite,
 		zoom: Schema.Boolean,
 	},
 	/** two fingers pinched about (x, y) by `scale` and moved their middle by (dx, dy), screen pixels */
 	PinchedViewport: {
-		x: Schema.Number,
-		y: Schema.Number,
-		scale: Schema.Number,
-		dx: Schema.Number,
-		dy: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		scale: Schema.Finite,
+		dx: Schema.Finite,
+		dy: Schema.Finite,
 	},
-	MeasuredViewport: { w: Schema.Number, h: Schema.Number },
+	MeasuredViewport: { w: Schema.Finite, h: Schema.Finite },
 	PressedKey: { key: Schema.String, repeat: Schema.Boolean, ...Modifiers },
 	ReleasedKey: { key: Schema.String, ...Modifiers },
 	/** the window lost the keyboard: the keys held down are let go, as a person would have let them go */
@@ -728,10 +728,10 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	AskedLineEdit: { id: Schema.String },
 	AskedCrop: { id: Schema.String },
 	ChangedFollow: {
-		x: Schema.Number,
-		y: Schema.Number,
-		w: Schema.optional(Schema.Number),
-		h: Schema.optional(Schema.Number),
+		x: Schema.Finite,
+		y: Schema.Finite,
+		w: Schema.optional(Schema.Finite),
+		h: Schema.optional(Schema.Finite),
 	},
 	FadedTrail: {},
 	UpdatedDraft: { text: Schema.String },
@@ -755,34 +755,34 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	DroppedImage: {
 		name: Schema.String,
 		src: Schema.String,
-		w: Schema.Number,
-		h: Schema.Number,
-		x: Schema.Number,
-		y: Schema.Number,
+		w: Schema.Finite,
+		h: Schema.Finite,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		at: Schema.Boolean,
-		index: Schema.Number,
-		preview: Schema.optional(Schema.Struct({ size: Schema.Number, type: Schema.String })),
+		index: Schema.Finite,
+		preview: Schema.optional(Schema.Struct({ size: Schema.Finite, type: Schema.String })),
 	},
 	/** a drop held on screen waited long enough for the app's shapes */
 	LetGoOfDrop: {},
 	/** a file that is no picture let go over a whiteboard: the app reads it */
-	DroppedFile: { uri: Schema.String, x: Schema.Number, y: Schema.Number },
+	DroppedFile: { uri: Schema.String, x: Schema.Finite, y: Schema.Finite },
 	/** Mod+V found layers on the system clipboard (`readPaste` in Clipboard.ts) */
 	/** layers from `outside` a canvas land in the middle of the view, or where they were dropped (`x`, `y` on screen) */
 	PastedLayers: {
 		shapes: Schema.Array(Shape),
 		outside: Schema.optional(Schema.Boolean),
 		source: Schema.optional(PasteSource),
-		x: Schema.optional(Schema.Number),
-		y: Schema.optional(Schema.Number),
+		x: Schema.optional(Schema.Finite),
+		y: Schema.optional(Schema.Finite),
 	},
 	/** Mod+V found text and no layers: it becomes a text layer in the middle of the view */
 	PastedText: { text: Schema.String },
 	/** a right-click, or a long press, at (x, y) on the canvas: what it's over joins the selection the menu acts on */
 	/** `held`: a long press, whose finger is still down: what its press began (a move, a marquee) stops */
 	OpenedMenu: {
-		x: Schema.Number,
-		y: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
 		mod: Schema.Boolean,
 		held: Schema.optional(Schema.Boolean),
 	},
@@ -790,7 +790,7 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	AskedPaste: { what: PasteAsk.fields.what, menu: PasteAsk.fields.menu },
 	/** Keep or Discard on a proposed layer */
 	ReviewedProposal: { id: Schema.String, keep: Schema.Boolean },
-	PressedMinimap: { x: Schema.Number, y: Schema.Number },
+	PressedMinimap: { x: Schema.Finite, y: Schema.Finite },
 	/** for agents: select shapes by id */
 	PickedShapes: { ids: Schema.Array(Schema.String) },
 	/** for agents: run a command on the selection */
@@ -798,15 +798,15 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** for agents: add a shape */
 	AddedShape: {
 		kind: Schema.String,
-		x: Schema.Number,
-		y: Schema.Number,
-		w: Schema.Number,
-		h: Schema.Number,
+		x: Schema.Finite,
+		y: Schema.Finite,
+		w: Schema.Finite,
+		h: Schema.Finite,
 		text: Schema.optional(Schema.String),
 		parent: Schema.optional(Schema.String),
 	},
 	/** for agents: move the selection */
-	NudgedSelection: { dx: Schema.Number, dy: Schema.Number },
+	NudgedSelection: { dx: Schema.Finite, dy: Schema.Finite },
 })
 export type CanvasViewportMessage = typeof CanvasViewportMessage.Type
 
@@ -833,7 +833,7 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Mod+X: copy these shapes, then delete them */
 	RequestedCut: { ids: Schema.Array(Schema.String) },
 	/** a file let go over a whiteboard, held at `uri`, at `x` and `y` on the canvas's screen */
-	RequestedFile: { uri: Schema.String, x: Schema.Number, y: Schema.Number },
+	RequestedFile: { uri: Schema.String, x: Schema.Finite, y: Schema.Finite },
 	/** Mod+V: paste what was copied (`pasteCanvas` in Editor.ts); `shapes` when they came from the system clipboard */
 	/** `source` names where layers from outside came from, for an import note */
 	/** `at`, on a whiteboard: the middle of what is pasted goes there, in the frame `into` (`pasteCanvas`) */
@@ -841,16 +841,16 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 		shapes: Schema.optional(Schema.Array(Shape)),
 		source: Schema.optional(PasteSource),
 		at: Schema.optional(
-			Schema.Struct({ x: Schema.Number, y: Schema.Number, into: Schema.NullOr(Schema.String) }),
+			Schema.Struct({ x: Schema.Finite, y: Schema.Finite, into: Schema.NullOr(Schema.String) }),
 		),
 	},
 	/** start a comment thread at a world point, on the shape there if any */
-	RequestedComment: { x: Schema.Number, y: Schema.Number, shape: Schema.NullOr(Schema.String) },
+	RequestedComment: { x: Schema.Finite, y: Schema.Finite, shape: Schema.NullOr(Schema.String) },
 	RequestedOpenPin: { id: Schema.String },
 	/** link a prototype hotspot to a frame */
 	RequestedLink: { from: Schema.String, to: Schema.String },
 	/** where the pointer is, for presence, and whether it draws with the laser; only with `reportPointer` */
-	MovedPointer: { x: Schema.Number, y: Schema.Number, laser: Schema.Boolean },
+	MovedPointer: { x: Schema.Finite, y: Schema.Finite, laser: Schema.Boolean },
 	LeftPointer: {},
 	/** the part of the canvas in view changed, for presence: moved here, by `follow`, or by the viewport's own size; only with `reportPointer` */
 	ShowedView: { view: B, by: Schema.Literals(["person", "follow", "size"]) },
@@ -869,7 +869,7 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedUpload: {
 		id: Schema.String,
 		name: Schema.String,
-		size: Schema.Number,
+		size: Schema.Finite,
 		type: Schema.String,
 		preview: Schema.String,
 	},

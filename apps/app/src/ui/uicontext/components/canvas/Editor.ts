@@ -33,7 +33,7 @@ export const CanvasState = /* @__PURE__ */ Schema.Struct({
 	history: SceneHistory,
 	tool: Schema.String,
 	/** counts the shapes commands made, for their ids */
-	made: Schema.Number,
+	made: Schema.Finite,
 })
 export type CanvasState = typeof CanvasState.Type
 
@@ -78,7 +78,7 @@ export const commandCanvas = (
 /** What Mod+C kept: the copied shapes with their layers, and how many times they've been pasted. */
 export const CanvasClipboard = /* @__PURE__ */ Schema.Struct({
 	shapes: Schema.Array(Shape),
-	pastes: Schema.Number,
+	pastes: Schema.Finite,
 })
 export type CanvasClipboard = typeof CanvasClipboard.Type
 

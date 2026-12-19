@@ -39,18 +39,18 @@ export type ShapeKind = typeof ShapeKind.Type
 
 /** An end of a line or an arrow: where it was put, and the shape it is on, if one, with its place there. */
 const End = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Number,
-	y: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
 	...Hold.fields,
 	shape: Schema.optional(Schema.String),
 })
 
 /** A point of a vector path, from the shape's corner, with its curve handles as offsets from it. */
 export const PathNode = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Number,
-	y: Schema.Number,
-	in: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
-	out: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
+	x: Schema.Finite,
+	y: Schema.Finite,
+	in: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+	out: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 })
 export type PathNode = typeof PathNode.Type
 
@@ -71,8 +71,8 @@ export type FillRule = typeof FillRule.Type
  */
 export const Gradient = /* @__PURE__ */ Schema.Struct({
 	kind: Schema.optional(Schema.Literals(["linear", "radial", "angular"])),
-	angle: Schema.Number,
-	stops: Schema.Array(Schema.Struct({ color: Schema.String, at: Schema.Number })),
+	angle: Schema.Finite,
+	stops: Schema.Array(Schema.Struct({ color: Schema.String, at: Schema.Finite })),
 })
 export type Gradient = typeof Gradient.Type
 
@@ -87,7 +87,7 @@ export const Paint = /* @__PURE__ */ Schema.Struct({
 	gradient: Schema.optional(Gradient),
 	/** a picture's address: it covers the layer's box, cropped to it, over the fills below */
 	image: Schema.optional(Schema.String),
-	opacity: Schema.optional(Schema.Number),
+	opacity: Schema.optional(Schema.Finite),
 	visible: Schema.optional(Schema.Boolean),
 	token: Schema.optional(Schema.String),
 })
@@ -98,10 +98,10 @@ export type EffectKind = typeof EffectKind.Type
 export const ShapeEffect = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	kind: EffectKind,
-	x: Schema.Number,
-	y: Schema.Number,
-	blur: Schema.Number,
-	spread: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	blur: Schema.Finite,
+	spread: Schema.Finite,
 	color: Schema.String,
 	visible: Schema.optional(Schema.Boolean),
 })
@@ -112,12 +112,12 @@ export const VerticalAlign = /* @__PURE__ */ Schema.Literals(["top", "middle", "
 export type VerticalAlign = typeof VerticalAlign.Type
 export const TextStyle = /* @__PURE__ */ Schema.Struct({
 	family: Schema.String,
-	size: Schema.Number,
-	weight: Schema.Number,
+	size: Schema.Finite,
+	weight: Schema.Finite,
 	/** a multiple of the size: 1.4 */
-	lineHeight: Schema.Number,
+	lineHeight: Schema.Finite,
 	/** pixels */
-	letterSpacing: Schema.Number,
+	letterSpacing: Schema.Finite,
 	align: TextAlign,
 	italic: Schema.optional(Schema.Boolean),
 	decoration: Schema.optional(Schema.Literals(["none", "underline", "strike"])),
@@ -137,9 +137,9 @@ export type LayoutAlign = typeof LayoutAlign.Type
 /** Auto layout: a frame that places its children in a row or a column. */
 export const Layout = /* @__PURE__ */ Schema.Struct({
 	direction: Schema.Literals(["row", "column"]),
-	gap: Schema.Number,
+	gap: Schema.Finite,
 	/** top, right, bottom, left */
-	padding: Schema.Tuple([Schema.Number, Schema.Number, Schema.Number, Schema.Number]),
+	padding: Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]),
 	/** along the cross axis, then the main axis */
 	alignX: LayoutAlign,
 	alignY: LayoutAlign,
@@ -191,10 +191,10 @@ export type ArrowHead = typeof ArrowHead.Type
 
 /** The part of a picture that shows, as fractions of the whole of it: how far in from its left and top, and how much (Crop.ts). */
 export const Crop = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Number,
-	y: Schema.Number,
-	w: Schema.Number,
-	h: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	w: Schema.Finite,
+	h: Schema.Finite,
 })
 export type Crop = typeof Crop.Type
 
@@ -204,19 +204,19 @@ const shapeFields = {
 	/** the layer name: "Onboarding / 1 Welcome", "Rectangle 4" */
 	name: Schema.String,
 	parent: Schema.optional(Schema.NullOr(Schema.String)),
-	x: Schema.Number,
-	y: Schema.Number,
-	w: Schema.Number,
-	h: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	w: Schema.Finite,
+	h: Schema.Finite,
 	/** degrees, clockwise */
-	rotation: Schema.optional(Schema.Number),
+	rotation: Schema.optional(Schema.Finite),
 	hidden: Schema.optional(Schema.Boolean),
 	locked: Schema.optional(Schema.Boolean),
-	opacity: Schema.optional(Schema.Number),
-	radius: Schema.optional(Schema.Number),
+	opacity: Schema.optional(Schema.Finite),
+	radius: Schema.optional(Schema.Finite),
 	fills: Schema.optional(Schema.Array(Paint)),
 	strokes: Schema.optional(Schema.Array(Paint)),
-	strokeWidth: Schema.optional(Schema.Number),
+	strokeWidth: Schema.optional(Schema.Finite),
 	dash: Schema.optional(Dash),
 	effects: Schema.optional(Schema.Array(ShapeEffect)),
 	/** a frame hides what falls outside it */
@@ -232,15 +232,15 @@ const shapeFields = {
 	/** how it follows its frame when the frame resizes; left and top when absent */
 	constraints: Schema.optional(Constraints),
 	/** on a whiteboard, how hand-drawn its strokes are: 0 none, 1 some (when not set), 2 a lot */
-	roughness: Schema.optional(Schema.Number),
+	roughness: Schema.optional(Schema.Finite),
 	text: Schema.optional(Schema.String),
 	font: Schema.optional(TextStyle),
 	/** a whiteboard text's way to its box; one kept without it keeps the box it has */
 	textBox: Schema.optional(TextBox),
 	/** a freehand stroke's points, or those a line or arrow passes between its ends, relative to x and y */
-	points: Schema.optional(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
+	points: Schema.optional(Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite]))),
 	/** how hard a stylus pressed at each of a freehand stroke's points, 0 to 1; without it the width follows the speed */
-	pressures: Schema.optional(Schema.Array(Schema.Number)),
+	pressures: Schema.optional(Schema.Array(Schema.Finite)),
 	/** a `path` layer's nodes and curves */
 	path: Schema.optional(VectorPath),
 	/** a compound `path` layer's other outlines, in the same units: a letter's counter, a ring's hole */

@@ -15,7 +15,7 @@ const Extra = /* @__PURE__ */ Schema.Struct({
 	name: Schema.optional(Schema.String),
 	/** the element is out of sight, and this is how it fades when it isn't */
 	hidden: Schema.optional(Schema.Boolean),
-	opacity: Schema.optional(Schema.Number),
+	opacity: Schema.optional(Schema.Finite),
 	/** a rectangle that is a note */
 	note: Schema.optional(Schema.Boolean),
 	/** a freehand stroke that is a highlighter's */

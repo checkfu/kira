@@ -17,13 +17,13 @@ export const LayoutGrid = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	pattern: GridPattern,
 	/** how many columns or rows */
-	count: Schema.Number,
+	count: Schema.Finite,
 	/** the space between columns or rows */
-	gutter: Schema.Number,
+	gutter: Schema.Finite,
 	/** the space before the first and after the last */
-	margin: Schema.Number,
+	margin: Schema.Finite,
 	/** a square grid's cell */
-	size: Schema.Number,
+	size: Schema.Finite,
 	visible: Schema.optional(Schema.Boolean),
 })
 export type LayoutGrid = typeof LayoutGrid.Type

@@ -77,13 +77,6 @@ export default defineConfig({
 			},
 		},
 		{
-			// the canvas's numbers are still Schema.Number; the next change makes them finite and drops this
-			files: ["apps/app/src/ui/uicontext/components/canvas/**"],
-			rules: {
-				"effecttsgo/schema-number": "off",
-			},
-		},
-		{
 			// where the kit asserts a type the checker cannot follow, each for a reason no guard can state;
 			// none is added
 			files: [
