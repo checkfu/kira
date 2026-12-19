@@ -21,6 +21,7 @@ import {
 import {
 	AskQuestion,
 	DashboardOf,
+	offsetHere,
 	EditDashboard,
 	failureText,
 	People,
@@ -217,7 +218,10 @@ export const DashboardPage = Html.component({
 	}),
 	message: DashboardMessage,
 	queries: {
-		dashboard: { query: DashboardOf, args: ({ props }) => ({ id: props.id }) },
+		dashboard: {
+			query: DashboardOf,
+			args: ({ props }) => ({ id: props.id, offset: offsetHere() }),
+		},
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 	},
@@ -229,7 +233,7 @@ export const DashboardPage = Html.component({
 		/** Sets the editor's question and asks it again, for the preview. */
 		const asking = (editing: Editing, question: Question) =>
 			$.evolve({ editing: { ...editing, question, answers: null, error: null } }).run(
-				AskQuestion.make({ question }).pipe(
+				AskQuestion.make({ question, offset: offsetHere() }).pipe(
 					Command.match({
 						onSuccess: (answers) => DashboardMessage.Asked({ answers, reason: null }),
 						onFailure: (failure) =>

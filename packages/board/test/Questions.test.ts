@@ -110,6 +110,21 @@ describe("saved questions", () => {
 		)
 	})
 
+	it("count a day as the asker's own day: 07:30 on the 19th in UTC is the 18th eight hours west", () => {
+		const made = board()
+		const at = Date.UTC(2026, 11, 19, 7, 30)
+		made.issues.file({ id: "a", title: "One" }, ada(at), "k1")
+		const day = question({ bucket: "day", order: "label" })
+		assert.deepStrictEqual(
+			made.ask(day, at + DAY).map((row) => row.label),
+			["2026-12-19"],
+		)
+		assert.deepStrictEqual(
+			made.ask(day, at + DAY, -8 * 60).map((row) => row.label),
+			["2026-12-18"],
+		)
+	})
+
 	it("answer counts by a group, and by day", () => {
 		const made = board()
 		made.issues.file({ id: "a", title: "One", priority: "high" }, ada(NOW - 2 * DAY), "k1")

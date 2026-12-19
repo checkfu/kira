@@ -184,7 +184,10 @@ export interface Compiled {
  * A question as one SELECT and its bound values: every name checked, every value bound. It takes
  * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
  */
-export const compile = (question: unknown, now: number): Compiled => {
+/** The most minutes any place is from UTC. */
+const MOST_OFFSET = 14 * 60
+
+export const compile = (question: unknown, now: number, offset = 0): Compiled => {
 	if (!Schema.is(Question)(question)) {
 		throw refusal(
 			"BadInput",
@@ -203,12 +206,14 @@ export const compile = (question: unknown, now: number): Compiled => {
 			: "sum" in question.measure
 				? `COALESCE(SUM(${columnOf(view, question.measure.sum, ["number"])}), 0)`
 				: `COALESCE(AVG(${columnOf(view, question.measure.avg, ["number"])}), 0)`
+	// days and weeks are the asker's own: their minutes from UTC, a whole number within a day
+	const shift = `'${Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))} minutes'`
 	const bucket =
 		question.bucket === undefined
 			? null
 			: question.bucket === "day"
-				? `date(${timeOf(view)} / 1000, 'unixepoch')`
-				: `strftime('%Y-W%W', ${timeOf(view)} / 1000, 'unixepoch')`
+				? `date(${timeOf(view)} / 1000, 'unixepoch', ${shift})`
+				: `strftime('%Y-W%W', ${timeOf(view)} / 1000, 'unixepoch', ${shift})`
 	const group = question.group === undefined ? null : columnOf(view, question.group, ["text"])
 	const label = bucket ?? group
 	const series = bucket !== null && group !== null ? group : null
@@ -230,9 +235,14 @@ export const compile = (question: unknown, now: number): Compiled => {
 	return { query, binds }
 }
 
-/** Asks a question of the lake. */
-export const ask = (sql: Sql, question: Question, now: number): ReadonlyArray<Answer> => {
-	const { query, binds } = compile(question, now)
+/** Asks a question of the lake; `offset` is the asker's minutes from UTC, for its days and weeks. */
+export const ask = (
+	sql: Sql,
+	question: Question,
+	now: number,
+	offset = 0,
+): ReadonlyArray<Answer> => {
+	const { query, binds } = compile(question, now, offset)
 	return rows(
 		sql,
 		Schema.Struct({
