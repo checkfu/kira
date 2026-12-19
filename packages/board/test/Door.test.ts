@@ -4447,7 +4447,7 @@ describe("issue templates at the door", () => {
 	})
 
 	it("get reads one whole by its name or its id, and refuses what is not there or is two", () => {
-		const { act, get, call } = door()
+		const { act, get, call, sql } = door()
 		act(
 			{
 				command: "IssueTemplateSave",
@@ -4464,7 +4464,15 @@ describe("issue templates at the door", () => {
 			tagOf(() => get({ template: "nope" }, call)),
 			"NotFound",
 		)
-		act({ command: "IssueTemplateSave", input: { name: "Bug report" }, key: "t2" }, call)
+		// a second of the same name is refused; two kept from before are told apart by id
+		assert.strictEqual(
+			tagOf(() =>
+				act({ command: "IssueTemplateSave", input: { name: "Bug report" }, key: "t2" }, call),
+			),
+			"NameTaken",
+		)
+		act({ command: "IssueTemplateSave", input: { name: "Other" }, key: "t3" }, call)
+		sql.run("UPDATE issue_templates SET name = 'Bug report' WHERE name = 'Other'")
 		assert.strictEqual(
 			tagOf(() => get({ template: "Bug report" }, call)),
 			"BadInput",
@@ -4472,15 +4480,17 @@ describe("issue templates at the door", () => {
 	})
 
 	it("a name that is no template's, or that two share, is refused with what to do", () => {
-		const { act, call } = door()
+		const { act, call, sql } = door()
 		assert.strictEqual(
 			tagOf(() =>
 				act({ command: "IssueTemplateRemove", input: { template: "nope" }, key: "r" }, call),
 			),
 			"NotFound",
 		)
+		// two of one name, kept from before names were their own
 		act({ command: "IssueTemplateSave", input: { name: "Same" }, key: "a" }, call)
-		act({ command: "IssueTemplateSave", input: { name: "Same" }, key: "b" }, call)
+		act({ command: "IssueTemplateSave", input: { name: "Another" }, key: "b" }, call)
+		sql.run("UPDATE issue_templates SET name = 'Same' WHERE name = 'Another'")
 		const twice = refusedBy(() =>
 			act({ command: "IssueTemplateRemove", input: { template: "Same" }, key: "r2" }, call),
 		)
