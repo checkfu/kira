@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import type { Op } from "../src/DocBody.ts"
+import type { Op } from "../src/Body.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
