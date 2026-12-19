@@ -62,8 +62,6 @@ import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } f
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** the comments column was opened or closed */
 	ClickedComments: {},
-	/** Export image picked in File: the board opens it (ExportDialog.ts) */
-	PickedExport: {},
 	/** Share's pick: a link to the board, or to the shapes picked */
 	ClickedShareLink: { value: Schema.String },
 	/** a step in renaming the whiteboard where its name stands (FileTitle.ts) */
@@ -194,8 +192,6 @@ const WhiteboardPageShown = Html.component({
 		moved: Schema.optional(Schema.NullOr(Box)),
 		/** the shape last asked to be shown, and how many times one has been */
 		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
-		/** how many times Export image was picked in File */
-		exporting: Schema.optional(Schema.Int),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
 		/** the whiteboard's name in the header: shown, or being typed in its place */
@@ -304,7 +300,6 @@ const WhiteboardPageShown = Html.component({
 				$.evolve({ following: $.model.following === email ? null : email }),
 			Said: () => $.model,
 			ClickedComments: () => $.evolve({ side: toggled }),
-			PickedExport: () => $.evolve({ exporting: ($.model.exporting ?? 0) + 1 }),
 			ClickedShareLink: ({ value }) =>
 				value === "board"
 					? copyLinkTo([])
@@ -524,14 +519,11 @@ const WhiteboardPageShown = Html.component({
 								// draws the banner over the board
 								archived: false,
 								list: "whiteboards",
-								exports: [
-									{ value: "export", label: "Export image…", disabled: shapes.length === 0 },
-								],
 							},
-							onEmit: (event) =>
-								event._tag === "PickedRename"
-									? WhiteboardPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
-									: WhiteboardPageMessage.PickedExport(),
+							onEmit: only({
+								PickedRename: ({ was }) =>
+									WhiteboardPageMessage.Naming({ step: NameStep.Opened({ was }) }),
+							}),
 						}),
 					// with no whiteboard read there is nothing to talk about
 					(board !== undefined || standing === "loading") &&
@@ -634,7 +626,6 @@ const WhiteboardPageShown = Html.component({
 									: null),
 							locked: file?.archived === true,
 							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
-							exporting: model.exporting ?? 0,
 							prefix: model.prefix,
 						},
 						onEmit: (event) =>

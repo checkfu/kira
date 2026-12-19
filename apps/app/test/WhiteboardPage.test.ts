@@ -212,15 +212,19 @@ describe("a whiteboard's page", () => {
 		assert.strictEqual(board.docs.get("w")?.title, "Launch plan")
 	})
 
-	it("opens Export image from File, over the board", async () => {
+	// KIR-1029: Export image is in the board's own menu, once, and the header's File holds the page's own
+	it("opens Export image from the board's menu, and File has none", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Ship it")).toExist()
-			const dialog = HtmlLocator.role("dialog", { name: "Export image" })
-			yield* page.expect(dialog).toBeAbsent()
+			const exportItem = HtmlLocator.role("menuitem", { name: /^Export image/u })
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Export image…" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Rename" })).toExist()
+			yield* page.expect(exportItem).toBeAbsent()
+			const dialog = HtmlLocator.role("dialog", { name: "Export image" })
+			yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
+			yield* page.click(exportItem)
 			yield* page.expect(dialog).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
