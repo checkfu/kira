@@ -586,7 +586,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const found = containing(
 				filter.text ?? "",
 				"project_words",
-				"projects.title",
+				"(projects.title || ' ' || projects.description)",
 				"projects.rowid",
 			)
 			where.push(...found.where)
