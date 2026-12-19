@@ -6,6 +6,7 @@ import type { Html } from "effect/ui/html"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { faceRules, facesHere } from "../PageFaces.ts"
+import { colorValues } from "../ui/uicontext/components/tokenValues.ts"
 import { DRAWN_RULES, DRAWN_WORDS } from "./Export.ts"
 
 // Present: a page's top frames over the whole window, one at a time.
@@ -32,7 +33,7 @@ const styles = stylex.create({
 		borderBottom: "1px solid rgb(255 255 255 / 0.08)",
 	},
 	name: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
-	frame: { flex: 1, width: "100%", borderWidth: 0, backgroundColor: "#0b0b0c" },
+	frame: { flex: 1, width: "100%", borderWidth: 0 },
 })
 
 /** What takes the keys as it opens: the presentation, so its arrows and Escape are heard. */
@@ -48,7 +49,8 @@ interface PresentedPage {
 
 /**
  * A frame as a page of its own, to present: the engine's HTML of it, defining the file's
- * tokens, on the page's own color or else a dark ground, with the rules that load the fonts the file carries (`faces`, as
+ * tokens, on the page's own color or else the canvas's own ground in the app's scheme (the scheme the frame
+ * element is drawn in), with the rules that load the fonts the file carries (`faces`, as
  * the engine writes them). Shown in a frame that may load this file's pictures and fonts but
  * runs no script, so what is drawn is only ever looked at.
  */
@@ -61,12 +63,15 @@ export const presented = (html: string, faces = "", page: PresentedPage = {}) =>
 		(tokens.length === 0
 			? ""
 			: `:root{${tokens.map((token) => `--${token.name}:${token.value}`).join(";")}}`) +
-		`html,body{margin:0}body{background:${own === "" ? "#0b0b0c" : own};display:flex;justify-content:safe center;` +
+		`html,body{margin:0}body{background:${own === "" ? colorValues.app.light : own};display:flex;justify-content:safe center;` +
 		`align-items:flex-start;padding:40px 16px;min-height:100vh;` +
 		// words with no font of their own read as they do on the canvas
 		`${DRAWN_WORDS}}` +
 		// a frame wider than the screen keeps its width and is scrolled across, not squeezed out of its layout
 		`body>*{flex-shrink:0}` +
+		(own === ""
+			? `@media (prefers-color-scheme:dark){body{background:${colorValues.app.dark}}}`
+			: "") +
 		`${DRAWN_RULES}[data-link]{cursor:pointer}${faces}` +
 		`</style></head><body>${html}</body></html>`
 	)
@@ -244,15 +249,15 @@ export const Present = <M>(
 			"aria-modal": "true",
 			"aria-label": `Presenting ${options.title}`,
 			tabindex: "-1",
-			// SEEN in a light theme: the bar's buttons took the light theme's dark words onto this
-			// dark ground and could not be read. The presentation is dark whatever the theme, so
-			// what is drawn in it reads its colours as dark
-			...sx(scheme.dark, styles.present),
+			...sx(styles.present),
 		})
 		.onMount(FocusHere())
 		.on("keydown", ({ key }) => options.to.pressed(key))
 		.children(
-			h.div.attrs(sx(styles.bar)).children(
+			// SEEN in a light theme: the bar's buttons took the light theme's dark words onto its
+			// dark ground and could not be read. The bar is dark whatever the theme; the frame below
+			// keeps the app's scheme, which picks the ground a page with no color is drawn on
+			h.div.attrs(sx(scheme.dark, styles.bar)).children(
 				h.span.attrs(sx(styles.name)).children(options.frame.label),
 				options.at === null
 					? Button(h, { size: "sm", emphasis: "ghost" })
