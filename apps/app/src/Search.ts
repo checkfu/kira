@@ -900,8 +900,12 @@ const SearchShown = Html.component({
 		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		// a message's channel by name; a direct conversation's, by who else is in it
 		channels: { query: Channels, args: ({ model }) => (model.open ? {} : undefined) },
-		// the tables, found by name here: the board's search reads their rows, not them
-		tables: { query: TablesOf, args: ({ model }) => (model.open ? { archived: true } : undefined) },
+		// the tables, found by name here: the board's search reads their rows, not them; those inside
+		// a doc too, each opening as its own page
+		tables: {
+			query: TablesOf,
+			args: ({ model }) => (model.open ? { archived: true, inDocs: true } : undefined),
+		},
 		// coding sessions and bots, found by name here: the board's search reads neither
 		sessions: { query: TeamCodeSessions, args: ({ model }) => (model.open ? {} : undefined) },
 		pulls: { query: SessionPulls, args: ({ model }) => (model.open ? {} : undefined) },
