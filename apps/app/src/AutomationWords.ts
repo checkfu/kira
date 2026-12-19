@@ -1,4 +1,4 @@
-import { AGAIN, RETRY, runLifeOf, standingOf } from "@kira/board/Automations"
+import { AGAIN, RETRY, runLifeOf, standingOf, versionOn } from "@kira/board/Automations"
 import type {
 	Automation,
 	AutomationRun,
@@ -17,6 +17,14 @@ import { signal, status as statusColor } from "./ui/uicontext/components/tokens.
 /** Where an automation stands: the board's answer, or worked out the same way from one before it. */
 export const standing = (automation: Automation): Standing =>
 	automation.standing ?? standingOf(automation)
+
+/** The version that is on, as its standing says; null while it is off or archived. */
+export const onVersion = (automation: Automation): number | null =>
+	versionOn(standing(automation), automation.live)
+
+/** Whether it is put away, as its standing says. */
+export const archivedNow = (automation: Automation): boolean =>
+	standing(automation)._tag === "Archived"
 
 /** Its standing in words: which version runs, that it is failing, or that none does. */
 export const standingWords = (automation: Automation): string => {

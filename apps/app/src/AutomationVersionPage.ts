@@ -14,7 +14,7 @@ import { triggerIcon } from "./AutomationFlow.ts"
 import { versionDiffers } from "./AutomationVersionDiff.ts"
 import type { Differs, VersionDiffers } from "./AutomationVersionDiff.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
-import { runsAsWords } from "./AutomationWords.ts"
+import { archivedNow, onVersion, runsAsWords } from "./AutomationWords.ts"
 import { BotFace } from "./bots/Face.ts"
 import { ago } from "./Dates.ts"
 import {
@@ -324,7 +324,8 @@ export const AutomationVersionPage = Html.component({
 			capitalized(triggerWords(trigger, nameIn(names), (table) => columnsFor(names, table)))
 		const hosted = AsyncResult.getOrElse(h.queries.hosted, () => [])
 		const newest = version.number === automation.latest
-		const on = automation.on && automation.live === version.number
+		const turnedOn = onVersion(automation)
+		const on = turnedOn === version.number
 		const other = props.other === props.number ? undefined : find(props.other)
 		// always from the older to the newer, whichever of them is open: what was added reads as added
 		const [older, newer] =
@@ -350,7 +351,7 @@ export const AutomationVersionPage = Html.component({
 				trail,
 				heading: false,
 				// the newest is the draft already: there is nothing to bring back
-				actions: !automation.archived &&
+				actions: !archivedNow(automation) &&
 					!newest && [
 						Button(h, { size: "sm", emphasis: "outline" })
 							.attrs({
@@ -404,7 +405,7 @@ export const AutomationVersionPage = Html.component({
 													(each) =>
 														[
 															String(each.number),
-															`Version ${each.number}${automation.on && each.number === automation.live ? " · on" : ""}`,
+															`Version ${each.number}${each.number === turnedOn ? " · on" : ""}`,
 														] as const,
 												),
 											].map(([value, words]) =>

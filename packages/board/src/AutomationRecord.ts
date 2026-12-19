@@ -113,6 +113,24 @@ export const standingOf = (
 		: { _tag: "On", version: automation.live }
 }
 
+/**
+ * The version that is on, as its standing says: the one that runs (On, Failing), or the live one
+ * whose trigger no product offers any more, which is on and starts nothing. None while it is off
+ * or archived.
+ */
+export const versionOn = (standing: Standing, live: number | null): number | null => {
+	switch (standing._tag) {
+		case "On":
+		case "Failing":
+			return standing.version
+		case "TriggerRemoved":
+			return live
+		case "Archived":
+		case "Off":
+			return null
+	}
+}
+
 export const Automation = Schema.Struct({
 	id: Id,
 	title: Title,

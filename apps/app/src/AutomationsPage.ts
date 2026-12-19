@@ -1,6 +1,13 @@
 import { keptDrawn } from "./Drawn.ts"
 import { filledColumns } from "./FilledColumns.ts"
-import { ENDED, ringOf, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
+import {
+	ENDED,
+	onVersion,
+	ringOf,
+	runsAsWords,
+	standing,
+	standingWords,
+} from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -343,7 +350,7 @@ const itemOf = (automation: Automation, values: Readonly<Record<string, string |
 				: automation.latestProblems > 0
 					? `${automation.latestProblems} to fix`
 					: // the one that is on is said by its state
-						automation.live === automation.latest && automation.on
+						onVersion(automation) === automation.latest
 						? ""
 						: `Version ${automation.latest}`,
 	},
@@ -477,7 +484,7 @@ export const AutomationsPage = Html.component({
 			]
 		})
 		// only what is on and needs the agent service would wait with no word: said on the list
-		const needing = all.filter((one) => one.on && glances.get(one.id)?.local === false).length
+		const needing = all.filter((one) => onVersion(one) !== null && glances.get(one.id)?.local === false).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
 		// the rules kira comes with, after the ones people made; with none made, the list says how to
 		// make one, and the sidebar still names these

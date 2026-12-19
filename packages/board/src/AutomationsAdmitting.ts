@@ -20,7 +20,7 @@ import { RECORD_VIEWS, compileIds } from "./Questions.ts"
 import { any, rows } from "./Sql.ts"
 import { afterRules, rulesKept } from "./TriageOrder.ts"
 import { Schema } from "effect"
-import { AUTOMATIONS, chainTo } from "./AutomationRecord.ts"
+import { AUTOMATIONS, chainTo, standingOf, versionOn } from "./AutomationRecord.ts"
 import type { AutomationsCore } from "./AutomationsCore.ts"
 
 export const automationsAdmitting = (core: AutomationsCore) => {
@@ -563,11 +563,8 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 				.map((row) => row.automation)
 				.find((id) => {
 					const automation = existing(id)
-					return (
-						automation.on &&
-						automation.live !== null &&
-						version(id, automation.live)?.definition.trigger.kind === "email"
-					)
+					const on = versionOn(standingOf(automation), automation.live)
+					return on !== null && version(id, on)?.definition.trigger.kind === "email"
 				}),
 
 		/**
