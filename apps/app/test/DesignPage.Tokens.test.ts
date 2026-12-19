@@ -10,6 +10,7 @@ import { ComputerFontsTold, ListComputerFonts } from "../src/kira/ComputerFonts.
 import { BringFonts, BroughtFont, GoogleFonts } from "../src/kira/DesignFonts.ts"
 import { colorsIn, grouped, ungrouped } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
+import { colorValues } from "../src/ui/uicontext/components/tokenValues.ts"
 import { homeFor, TOOL_KEYS } from "../src/design/DesignPageRead.ts"
 import { Track } from "../src/design/StageTrack.ts"
 import { TypeWords } from "../src/design/TypeWords.ts"
@@ -820,7 +821,6 @@ describe("a design file's page", () => {
 	})
 
 	it("presents on the page's own color, with the file's tokens where the color names one", () => {
-		assert.include(presented("<div></div>"), "body{background:#0b0b0c;")
 		const colored = presented("<div></div>", "", { background: "#112233", tokens: [] })
 		assert.include(colored, "body{background:#112233;")
 		assert.notInclude(colored, "#0b0b0c")
@@ -834,6 +834,21 @@ describe("a design file's page", () => {
 		assert.include(
 			named,
 			":root{--paper:#fafafa;--ink:#111111}html,body{margin:0}body{background:var(--paper);",
+		)
+	})
+
+	// SEEN: a frame with no fill, on a page with no color, was presented on near-black, its dark words unread
+	it("presents a frame on a page with no color on the canvas's own ground, light or dark as the app is", () => {
+		const page = presented("<div></div>")
+		assert.include(page, `body{background:${colorValues.app.light};`)
+		assert.include(
+			page,
+			`@media (prefers-color-scheme:dark){body{background:${colorValues.app.dark}}}`,
+		)
+		assert.notInclude(page, "#0b0b0c")
+		assert.notInclude(
+			presented("<div></div>", "", { background: "#112233" }),
+			"prefers-color-scheme",
 		)
 	})
 
