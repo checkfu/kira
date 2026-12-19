@@ -22,13 +22,16 @@ const styles = stylex.create({
 export const Emoji = <M>(h: Html.H<M>, emoji: string, size = 15) =>
 	h.span.attrs({ "aria-hidden": "true", ...sx(styles.emoji, styles.size(size)) }).children(emoji)
 
-/** A doc's own icon, or the page's for one without; a table's is a grid. */
+/** Each kind's icon, as the rail draws its section. */
+const KIND_ICON = { doc: "doc", design: "palette", whiteboard: "shapes" } as const
+
+/** A doc's own icon, or its kind's for one without; a table's is a grid. */
 export const EntryIcon = <M>(h: Html.H<M>, entry: Entry, size = 15) =>
 	entry._tag === "Table"
 		? FrameIcon(h, "grid", size)
-		: entry.doc.icon === null
-			? FrameIcon(h, "doc", size)
-			: Emoji(h, entry.doc.icon, size)
+		: entry.doc.icon !== null
+			? Emoji(h, entry.doc.icon, size)
+			: FrameIcon(h, KIND_ICON[entry.doc.kind], size)
 
 /** A doc's name in words alone (a tab, a breadcrumb), its icon first. */
 export const withIcon = (icon: string | null | undefined, title: string): string =>

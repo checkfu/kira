@@ -10,7 +10,7 @@ import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText, TablesOf, UNTITLED } from "./Kira.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
-import { AppRoute, docHref, tableHref } from "./routes.ts"
+import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -59,6 +59,22 @@ const DocsOnMessage = UiSchema.TaggedEnum({
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 })
 
+/** What a list read holds, or nothing while it is on its way. */
+const read = (listed: AsyncResult.AsyncResult<ReadonlyArray<DocListed>, unknown>) =>
+	Option.getOrElse(AsyncResult.value(listed), (): ReadonlyArray<DocListed> => [])
+
+/** Where each kind kept here opens. */
+const keptHref = (kind: DocListed["kind"], id: string): string => {
+	switch (kind) {
+		case "doc":
+			return docHref(id)
+		case "whiteboard":
+			return whiteboardHref(id)
+		case "design":
+			return designHref(id)
+	}
+}
+
 /** The docs that sit right on this issue or inside this doc, or at the top of this project. */
 const docsOn = (
 	docs: ReadonlyArray<DocListed>,
@@ -88,6 +104,9 @@ export const DocsOn = Html.component({
 	message: DocsOnMessage,
 	queries: {
 		docs: { query: Docs, args: () => ({ filter: {} }) },
+		// a list is of one kind: whiteboards and designs kept here are read on their own
+		whiteboards: { query: Docs, args: () => ({ filter: { kind: "whiteboard" as const } }) },
+		designs: { query: Docs, args: () => ({ filter: { kind: "design" as const } }) },
 		// only a doc holds tables
 		tables: {
 			query: TablesOf,
@@ -126,7 +145,7 @@ export const DocsOn = Html.component({
 		}),
 	view: (h, model) => {
 		const docs = docsOn(
-			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
+			[...read(h.queries.docs), ...read(h.queries.whiteboards), ...read(h.queries.designs)],
 			h.props.homeType,
 			h.props.home,
 		)
@@ -163,7 +182,7 @@ export const DocsOn = Html.component({
 					return h.a
 						.key(id)
 						.attrs({
-							href: entry._tag === "Doc" ? docHref(id) : tableHref(id),
+							href: entry._tag === "Doc" ? keptHref(entry.doc.kind, id) : tableHref(id),
 							...sx(styles.row, inBody && styles.inBody),
 						})
 						.children(EntryIcon(h, entry), h.span.attrs(sx(styles.title)).children(title))
