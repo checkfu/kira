@@ -83,7 +83,7 @@ const lookOf = async (layout: "list" | "board") => {
 }
 
 describe("an issue in the list and on the board", () => {
-	it("draws its key, the time left and its project the same way", async () => {
+	it("draws its key and the time left the same way, and its project calmly in the list", async () => {
 		const board = await lookOf("board")
 		const list = await lookOf("list")
 		for (const part of ["key", "time", "project"] as const) {
@@ -92,7 +92,9 @@ describe("an issue in the list and on the board", () => {
 		// the list also places the key in its own column, which adds to its look and changes none of it
 		assert.includeMembers(list.key, board.key)
 		assert.deepStrictEqual(list.time, board.time)
-		assert.deepStrictEqual(list.project, board.project)
+		// the board keeps the project's chip; the list shows it as plain muted words (KIR-972), so a
+		// row's title is what stands out
+		assert.notDeepEqual(list.project, board.project)
 	})
 
 	it("gives the keys' column room for the widest, whatever its letters", () => {

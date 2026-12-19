@@ -47,6 +47,8 @@ export const RecordListColumn = /* @__PURE__ */ Schema.Struct({
 	wide: Schema.optional(Schema.Boolean),
 	/** the slot's width in pixels; a number, rollup or formula field fits its widest value by default */
 	width: Schema.optional(Schema.Number),
+	/** a calm cell: labels a dot and a muted name (two, then "+N"), a project's plain name, nothing for an empty value */
+	quiet: Schema.optional(Schema.Boolean),
 	/** a bordered chip as wide as this row's own value, set against the cells after it, so the title takes the rest of the row; the column no longer lines up from row to row */
 	own: Schema.optional(Schema.Boolean),
 	/**

@@ -228,6 +228,19 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 	},
 	dot: { width: 8, height: 8, flexShrink: 0, borderRadius: corner.pill },
+	// a quiet cell: muted words at the size of a row's other cells, no outline, no fill
+	quiet: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.md,
+		minWidth: 0,
+		maxWidth: "100%",
+		overflow: "hidden",
+		whiteSpace: "nowrap",
+		color: color.muted,
+		fontSize: font.sm,
+	},
+	quietItem: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	gray: { backgroundColor: color.neutral },
 	red: { backgroundColor: color.danger },
 	orange: { backgroundColor: color.warning },
@@ -462,6 +475,60 @@ export const drawsChips = (property: Property, value: Value | undefined) =>
 	property.kind === "multiSelect" ||
 	(property.kind === "select" && optionOf(property, String(value))?.chip !== undefined)
 
+/** The most labels a quiet cell names before "+N". */
+const QUIET_LABELS = 2
+
+/**
+ * A value in a quiet cell (see `ValueView`'s `quiet`): labels as a dot and a name, a choice that has
+ * a chip as its plain name. Anything else is drawn as it always is.
+ */
+const quietView = <M>(
+	h: Html.H<M>,
+	property: Property,
+	value: Value | undefined,
+	locale: string | undefined,
+): View.Content<M, never> | undefined => {
+	if (property.kind === "multiSelect" && Array.isArray(value)) {
+		const names = (value as ReadonlyArray<string>).map((v) => ({
+			v,
+			option: optionOf(property, v),
+			label: optionOf(property, v)?.label ?? v,
+		}))
+		const rest = names.slice(QUIET_LABELS)
+		return h.span
+			.attrs({ title: names.map((each) => each.label).join(", "), ...sx(styles.quiet) })
+			.children(
+				...names.slice(0, QUIET_LABELS).map((each) =>
+					h.span
+						.key(each.v)
+						.attrs({ "data-chip": each.label, ...sx(styles.quietItem) })
+						.children(
+							each.option?.tone !== undefined &&
+								h.span.attrs({
+									"aria-hidden": "true",
+									...sx(styles.dot, styles[each.option.tone]),
+								}),
+							h.span.attrs(sx(styles.chipText)).children(each.label),
+						),
+				),
+				rest.length > 0 &&
+					h.span
+						.key(":more")
+						.attrs({ title: rest.map((each) => each.label).join(", "), ...sx(styles.moreChip) })
+						.children(`+${rest.length}`),
+			)
+	}
+	if (property.kind === "select") {
+		const option = optionOf(property, String(value))
+		if (option?.chip !== undefined) {
+			return h.span
+				.attrs({ title: option.chip.note ?? option.label, ...sx(styles.quiet) })
+				.children(h.span.attrs(sx(styles.chipText)).children(option.label))
+		}
+	}
+	return undefined
+}
+
 export const ValueView = <M>(
 	h: Html.H<M>,
 	options: {
@@ -479,6 +546,11 @@ export const ValueView = <M>(
 		readonly labelEmpty?: boolean
 		/** chips with no room all fold into "+N": the first is not kept, cut to fit */
 		readonly wholeChips?: boolean
+		/**
+		 * a calm cell for a dense list: labels a small dot and a muted name, no outline, two at most
+		 * then "+N"; a choice with a chip of its own plain muted words; an empty value nothing at all
+		 */
+		readonly quiet?: boolean
 	},
 ): View.Content<M, never> => {
 	const { property, value } = options
@@ -510,6 +582,16 @@ export const ValueView = <M>(
 						.children("★"),
 				),
 			)
+	}
+	if (options.quiet === true && !isEmpty(value)) {
+		const quietly = quietView(h, property, value, locale)
+		if (quietly !== undefined) {
+			return quietly
+		}
+	}
+	if (options.quiet === true && isEmpty(value) && property.kind !== "checkbox") {
+		// nothing, not a dash or an empty ring: what is not there is not drawn
+		return h.span.attrs(sx(styles.value))
 	}
 	if (isEmpty(value) && property.kind !== "checkbox") {
 		const words = property.empty ?? `No ${property.label.toLowerCase()}`

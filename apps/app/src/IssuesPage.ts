@@ -1440,15 +1440,15 @@ const IssuesPageShown = Html.component({
 										{ key: "status", at: "start", iconOnly: true },
 										// each label a dot and its name, as wide as they are; on a phone, as many as fit
 										// the second line's start, then "+N"
-										{ key: "labels", own: true },
+										{ key: "labels", own: true, quiet: true },
 										{ key: "estimate", iconOnly: true },
 										// the cells a row often leaves empty come before the project, so what ends a wide row
 										// is the same four things in the same order: label(s), the project (left out in a
 										// project's own list), the assignee, the dates
 										{ key: "subIssues" },
 										{ key: "delegate", iconOnly: true },
-										...(inProject === null ? [{ key: "project", own: true }] : []),
-										{ key: "assignee", iconOnly: true },
+										...(inProject === null ? [{ key: "project", own: true, quiet: true }] : []),
+										{ key: "assignee", iconOnly: true, quiet: true },
 										// the time an SLA leaves it, while one does
 										{ key: "sla", glyph: "clock" },
 										// a calendar tells the due day from the day it was filed; on a phone both dates end
