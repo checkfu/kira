@@ -2107,7 +2107,7 @@ export const makeBoard = (
 					throw refusal("NotFound", "Nothing of yours to undo here.")
 				}
 				try {
-					return undo(line.seq, actor, key)
+					return { ...undo(line.seq, actor, key), what: yourChange(line) }
 				} catch (error) {
 					if (isRefused(error)) {
 						throw refusal(
