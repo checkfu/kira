@@ -183,6 +183,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				// a local run's stage: the backup it was started with goes in before anyone asks
 				yield* startFrom(board, Option.getOrUndefined(starting))
+				// a bot's task from before schedules were automations becomes one, once (KIR-771)
+				board.movedTasks(yield* Clock.currentTimeMillis)
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
 				const sessionTools =
 					hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)

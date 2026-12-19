@@ -998,3 +998,39 @@ describe("a bot following a coding session it started", () => {
 		assert.deepStrictEqual([again.paused, again.nextAt], [false, MONDAY_8 + DAY + HOUR])
 	})
 })
+
+// KIR-771: a task from before schedules were automations becomes its bot's automation, once
+const byWords = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>) =>
+	String(a[0]).localeCompare(String(b[0]))
+
+describe("an old task", () => {
+	it("is moved into its bot's automations as it stood, all but a check-in and a passed one-time one", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		const paused = b.tasks.add(
+			{ ...MORNINGS, id: `task_${"2".repeat(32)}`, prompt: "Tidy the board" },
+			person(ADA, MONDAY_8),
+		)
+		b.tasks.edit(paused.id, { paused: true }, person(ADA, MONDAY_8 + 1))
+		b.tasks.add(
+			{ ...MORNINGS, id: `task_${"3".repeat(32)}`, prompt: "Ring the vet", once: MONDAY_8 + HOUR },
+			person(ADA, MONDAY_8),
+		)
+		b.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, MONDAY_8))
+		// the one-time task's moment passes before it is moved
+		assert.strictEqual(b.movedTasks(MONDAY_8 + 2 * HOUR), 3)
+		assert.deepStrictEqual(
+			b.automations
+				.ofBot(MAX, MONDAY_8 + 2 * HOUR)
+				.map(({ prompt, on }) => [prompt, on])
+				.toSorted(byWords),
+			[
+				[MORNINGS.prompt, true],
+				["Tidy the board", false],
+			].toSorted(byWords),
+		)
+		// the check-in stays a task, and a second move finds nothing
+		assert.strictEqual(b.tasks.of(MAX, ADA).length, 1)
+		assert.strictEqual(b.movedTasks(MONDAY_8 + 3 * HOUR), 0)
+	})
+})
