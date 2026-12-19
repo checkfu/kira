@@ -45,4 +45,24 @@ describe("a look beside the board", () => {
 		board.send({ _tag: "ChangedShow", show: "a:1" })
 		assert.deepStrictEqual(board.camera(), { x: 0, y: 0, zoom: 1 })
 	})
+
+	// SEEN (KIR-1353): one click on a sticky from 17% jumped the board to 100% on it
+	it("keeps the zoom a shape is picked at from far off", () => {
+		const board = worked(
+			[at("a", 40), at("b", 4000)],
+			"select",
+			[],
+			{},
+			{
+				insets: { left: lookCovers(true) },
+			},
+		)
+		for (let turn = 0; turn < 3; turn++) {
+			board.send({ _tag: "ScrolledWheel", x: 0, y: 0, dx: 0, dy: 5000, zoom: true })
+		}
+		const far = board.camera().zoom
+		assert.isBelow(far, 0.5)
+		board.send({ _tag: "ChangedShow", show: "a:1" })
+		assert.strictEqual(board.camera().zoom, far)
+	})
 })

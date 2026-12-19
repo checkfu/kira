@@ -340,6 +340,11 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * suffix after a colon to ask again.
 	 */
 	show: Schema.optional(Schema.NullOr(Schema.String)),
+	/**
+	 * With `show`: words seen from too far off to read are come close to, as Find asks. A pick does
+	 * not ask it: picking from an overview keeps the overview's zoom.
+	 */
+	showNear: Schema.optional(Schema.Boolean),
 	/** Open a line or an arrow (its id) to change its points. Each new value acts once, as `show`'s do. */
 	editLine: Schema.optional(Schema.NullOr(Schema.String)),
 	/** Open a picture (its id) to crop it. Each new value acts once, as `show`'s do. */
@@ -2457,9 +2462,9 @@ const step = (
 				return none
 			}
 			const target = index.byId.get(message.show.split(":")[0] ?? "")
-			// words on a whiteboard seen from far off are too small to read: it comes close to them
+			// SEEN (KIR-1353): a pick from 17% jumped to 100%. Only what asks to read words comes close
 			const near =
-				props.sketch !== undefined && target !== undefined && m.camera.zoom < 0.5
+				props.showNear === true && target !== undefined && m.camera.zoom < 0.5
 					? centerOn({ ...m.camera, zoom: 1 }, center(boundsOf(index, target)), m.size)
 					: null
 			const camera =
