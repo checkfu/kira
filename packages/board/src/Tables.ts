@@ -3086,4 +3086,8 @@ UPDATE automation_runs SET had_from = json_object('_tag', 'Again', 'of',
 		substr(trigger_key, 7, instr(substr(trigger_key, 7), ':') - 1))
 	WHERE substr(trigger_key, 1, 6) = 'again:' AND instr(substr(trigger_key, 7), ':') > 1;
 `,
+	// the line of the doc's history an accepted hunk wrote: undoing that line opens the hunk again
+	`
+ALTER TABLE suggestion_hunks ADD COLUMN decided_change INTEGER;
+`,
 ]

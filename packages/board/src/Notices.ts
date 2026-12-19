@@ -228,6 +228,8 @@ export interface Line {
 	readonly was: unknown
 	readonly now: unknown
 	readonly actor: Actor
+	/** the line this one puts back, when it is an undo */
+	readonly undoes?: number
 }
 
 interface Hears {

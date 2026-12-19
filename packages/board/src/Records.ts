@@ -261,7 +261,16 @@ export const makeRecords = (
 			outside ? 1 : 0,
 			actor.run ?? null,
 		)
-		tell({ key, type: type.name, record: id, field, was, now, actor })
+		tell({
+			key,
+			type: type.name,
+			record: id,
+			field,
+			was,
+			now,
+			actor,
+			...(undoes === null ? {} : { undoes }),
+		})
 	}
 	/** Checks a change may be made, makes it, and writes its line of history. */
 	const change = (

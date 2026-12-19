@@ -449,6 +449,9 @@ export const makeBoard = (
 			if (line.type === "doc" && (line.field === "body" || line.field === "canvas")) {
 				nudged.add(line.record)
 			}
+			if (line.type === "doc" && line.field === "body" && line.undoes !== undefined) {
+				suggestions.undone(line.undoes)
+			}
 			hear(() => hearing.automations?.heard(line))
 			hear(() => watches.heard(line))
 			if (line.type === "issue") {
@@ -485,9 +488,7 @@ export const makeBoard = (
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
 	const duplicates = makeDuplicates(sql, records, docs, designs, whiteboards)
-	const suggestions = makeSuggestions(sql, docs, records, (id) =>
-		notices.suggestionStands(id, false),
-	)
+	const suggestions = makeSuggestions(sql, docs, records, notices.suggestionStands)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
