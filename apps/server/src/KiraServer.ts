@@ -21,6 +21,7 @@ import {
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
+import { saysTooMuch } from "./BodyCap.ts"
 import { jsonLogs } from "./Logs.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { GateUnanswered } from "./FileGate.ts"
@@ -29,7 +30,7 @@ import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { KiraServer, StartingBackupText, VouchingText } from "./Server.ts"
 import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
-import { CONNECT_PATH, Files, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
+import { CONNECT_PATH, Files, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
 
 /**
  * A page's line to a session's terminal. It is matched by hand here, not by HttpRouter (SRV-7): it
@@ -230,6 +231,9 @@ export default KiraServer.make(
 				const filed = files.route(path, request.method)
 				if (Option.isSome(filed)) {
 					return yield* filed.value
+				}
+				if ((path === RPC_PATH || path === MCP_PATH) && saysTooMuch(request)) {
+					return HttpServerResponse.text("That is too large.", { status: 413 })
 				}
 				if (
 					path.startsWith("/api/") ||
