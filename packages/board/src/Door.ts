@@ -647,7 +647,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 						? ["project" as const, findProject(given.project ?? "").id, given.project ?? ""]
 						: ["issue" as const, findIssue(given.issue).id, given.issue]
 				const outside = new Map(board.activity(type, id).map((line) => [line.seq, line.outside]))
-				const all = activityOf(type, id).filter(
+				const all = activityOf(type, id, "Said").filter(
 					(line) => given.after === undefined || line.change > given.after,
 				)
 				const lines = (given.after === undefined ? all.slice(-take) : all.slice(0, take)).map(

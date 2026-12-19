@@ -944,6 +944,36 @@ describe("the door", () => {
 		)
 	})
 
+	// KIR-243: a changed description came back three times: itself, and as the line's from and to
+	it("says a description changed without its old and new words", () => {
+		const { act, activity, call, get } = door()
+		act(
+			{
+				command: "IssueFile",
+				input: { title: "Fix login", description: "First words." },
+				key: "f1",
+			},
+			call,
+		)
+		act(
+			{
+				command: "IssueDescribe",
+				input: { issue: "KIR-1", description: "Second words, longer." },
+				key: "e1",
+			},
+			call,
+		)
+		const line = get({ key: "KIR-1" }, call).issue?.activity.find(
+			(each) => each.did === "changed the description",
+		)
+		assert.deepStrictEqual([line?.from, line?.to], [null, null])
+		// the activity read, asked for what changed, still has the words
+		const told = activity({ issue: "KIR-1" }, call).lines.find(
+			(each) => each.did === "changed the description",
+		)
+		assert.deepStrictEqual([told?.from, told?.to], ["First words.", "Second words, longer."])
+	})
+
 	it("answers a message's Markdown as it was typed: the app draws it, the door never does", () => {
 		const { act, call, search, get } = door()
 		act({ command: "IssueFile", input: { title: "Fix login" }, key: "f1" }, call)
