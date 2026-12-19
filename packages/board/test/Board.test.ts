@@ -2167,6 +2167,35 @@ describe("an import", () => {
 		)
 	})
 
+	// KIR-229: an import's comments and the contacts made for their authors go with its issues
+	it("takes back the comments and the contacts it brought in too", () => {
+		const made = started()
+		const { imports, issues, messages, undoGroups } = made
+		imports.confirm("i1", {}, [], ada(12))
+		issues.import({ id: "tracker:x", title: "x", filedAt: 100 }, door(100), "import:i1:x")
+		const cy = made.contacts.mirror(
+			{ source: "tracker", sourceId: "u2", name: "Cy Outside" },
+			door(101),
+			"import:i1:contact:u2",
+		)
+		messages.import(
+			{
+				id: "tracker:c1",
+				homeType: "issue",
+				home: "tracker:x",
+				body: "Seen too.",
+				author: cy.id,
+				postedAt: 102,
+			},
+			door(102),
+			"import:i1:c1",
+		)
+		imports.finish("i1", { counts: { issues: 1, messages: 1 } }, 200)
+		const ran = undoGroups.run({ import: "i1" }, ada(301), "undo-import")
+		assert.deepStrictEqual([ran.undone, ran.left], [3, 0])
+		assert.deepStrictEqual(undoGroups.changes({ import: "i1" }, ada(302)), [])
+	})
+
 	it("is taken back by one group undo, read as its own key range", () => {
 		const made = started()
 		const { imports, issues, undoGroups } = made

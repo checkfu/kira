@@ -361,8 +361,14 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 			.standingIn(group)
 			.filter((line) => mayReadChange(sql, line.seq, readerOf(sql, actor)))
 	}
+	// an import is undone through the import's own door: what it brought in was written by others
 	const run = (group: UndoGroup, actor: Actor, key: string) =>
-		undoLines(records, standing(group, actor), actor, key)
+		undoLines(
+			records,
+			standing(group, actor),
+			"import" in group ? { ...actor, door: "import" } : actor,
+			key,
+		)
 	return {
 		run: (group: UndoGroup, actor: Actor, key: string): UndoRun => {
 			personOnly("UndoGroup", actor)

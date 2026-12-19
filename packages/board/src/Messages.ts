@@ -282,7 +282,9 @@ export const writerOrTheirPerson = (record: Row, actor: Actor, what: string) => 
 		},
 	)
 	const theirs = actor.kind === "person" && record["author"] === actor.by
-	if (!writer && !theirs) {
+	// an import is taken back whole, by the person undoing it: what it brought in was written elsewhere
+	const undoingImport = actor.kind === "person" && actor.door === "import"
+	if (!writer && !theirs && !undoingImport) {
 		throw refusal("NotYours", `Only who wrote ${what}, or the person it was for, can take it down.`)
 	}
 }
