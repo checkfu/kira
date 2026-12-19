@@ -6,6 +6,7 @@ import {
 	AppRoute,
 	automationsHref,
 	codeHref,
+	dashboardsHref,
 	designsHref,
 	docsHref,
 	whiteboardsHref,
@@ -25,6 +26,9 @@ const styles = stylex.create({
 const WAY_BACK = {
 	doc: { label: "Go to Docs", href: docsHref() },
 	table: { label: "Go to Docs", href: docsHref() },
+	// a table's rows are listed with the docs, where their tables are
+	row: { label: "Go to Docs", href: docsHref() },
+	dashboard: { label: "Go to Dashboards", href: dashboardsHref("dashboards") },
 	design: { label: "Go to Designs", href: designsHref() },
 	whiteboard: { label: "Go to Whiteboards", href: whiteboardsHref() },
 	bot: { label: "Go to Bots", href: botsYoursHref() },
