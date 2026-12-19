@@ -658,6 +658,28 @@ describe("typing while someone else saves the whole text", () => {
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n\nThree.\n")
 	})
 
+	// KIR-146: two people typing in one paragraph, in places apart, both keep their words
+	it("words in a block someone else changed elsewhere in it are kept with theirs, and sent", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		otherWrote(board, "One, by another.\n\nTwo.\n\nThree.\n")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "So, One."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toBeAbsent()
+			yield* page.expect(Locator.text("So, One, by another.")).toExist()
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "So, One, by another.\n\nTwo.\n\nThree.\n")
+	})
+
 	// SEEN: two people typing in one line, the notice showed theirs as "\[A end\]": the words as
 	// they are written down, marks and escapes and all, not as the page reads them
 	it("shows the other's words as the page reads them, with no marks written out", async () => {

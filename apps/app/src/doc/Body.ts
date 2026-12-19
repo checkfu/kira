@@ -144,6 +144,7 @@ import {
 	wordsOf,
 	wanted,
 } from "./Items.ts"
+import type { Settled } from "./Items.ts"
 import {
 	CLEAN,
 	holdsReader,
@@ -1453,8 +1454,11 @@ export const DocBody = Html.component({
 						: read
 				// a block the reader changed that someone else changed too: neither's words are
 				// written over the other's until the reader chooses
-				const clash =
-					$.model.held === null ? {} : clashes(page.blocks, page.owners, agreed, now, $.model.clash)
+				const settled: Settled =
+					$.model.held === null
+						? { clash: {}, blocks: page.blocks }
+						: clashes(page.blocks, page.owners, agreed, now, $.model.clash)
+				const clash = settled.clash
 				const clashing = Object.keys(clash).length > 0
 				// an op of a sitting that ended: the board said the whole body, and what the reader
 				// typed is still in their blocks, to go again against it
@@ -1470,7 +1474,7 @@ export const DocBody = Html.component({
 					said: (said) =>
 						landed ? { _tag: "Saved", n: said._tag === "Saved" ? said.n + 1 : 1 } : said,
 					held: now,
-					blocks: page.blocks,
+					blocks: settled.blocks,
 					owners: page.owners,
 					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),
 					// (words that clash are asked about, by their own notice: this one would say less)
