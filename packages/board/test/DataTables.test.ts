@@ -622,6 +622,46 @@ describe("a table's rows", () => {
 	})
 })
 
+// SEEN (KIR-1241): archiving a doc put the docs inside it away with it, but left its table live:
+// rows went in, and the table showed in no list. A table goes away and comes back with its doc.
+describe("a table in a doc", () => {
+	it("is put away with its doc, or a doc above it, and comes back when that one is restored", () => {
+		const made = board()
+		const { docs, tables } = made
+		docs.create({ id: "top", title: "Top" }, person(ADA, 10), "k-top")
+		docs.create({ id: "plan", title: "Plan", home: "doc:top" }, person(ADA, 11), "k-plan")
+		tables.create({ id: "t1", title: "Budget lines", doc: "plan" }, person(ADA, 12), "k-t1")
+		tables.addField("t1", { id: "f1", name: "Name", kind: "text" }, person(ADA, 13), "k-f1")
+		tables.addRow({ id: "r1", table: "t1", cells: { f1: "Water" } }, person(ADA, 14), "k-r1")
+		const away = "Budget lines came with the archived doc Top: restore that one to bring it back."
+		docs.edit("top", "archived", false, true, person(ADA, 20), "k-away")
+		assert.isTrue(tables.get("t1")?.archived)
+		assert.strictEqual(tables.get("t1")?.archivedWith, "Top")
+		refused(
+			"Archived",
+			() =>
+				tables.addRow({ id: "r2", table: "t1", cells: { f1: "Power" } }, person(ADA, 21), "k-r2"),
+			away,
+		)
+		refused("Archived", () => tables.checkRows("t1", [{ f1: "Gas" }]), away)
+		refused(
+			"Archived",
+			() => tables.setCells("r1", { f1: "Water" }, { f1: "Wet" }, person(ADA, 22), "k-c"),
+			"came with the archived doc Top",
+		)
+		refused(
+			"Archived",
+			() => tables.edit("t1", "title", "Budget lines", "Costs", person(ADA, 23), "k-t"),
+			away,
+		)
+		docs.edit("top", "archived", true, false, person(ADA, 30), "k-back")
+		assert.isFalse(tables.get("t1")?.archived)
+		assert.isNull(tables.get("t1")?.archivedWith ?? null)
+		tables.addRow({ id: "r2", table: "t1", cells: { f1: "Power" } }, person(ADA, 31), "k-r2")
+		assert.strictEqual(tables.rows("t1", { take: 10 }).rows.length, 2)
+	})
+})
+
 describe("a row's thread", () => {
 	it("is posted in like an issue's, frozen while the row is archived, and goes when the row is purged", () => {
 		const { messages, tables, records } = tasks()
