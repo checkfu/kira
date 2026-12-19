@@ -589,14 +589,6 @@ const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
 		`${name} may only read, so it can't run this. Let it change things, or pick another under Runs as.`,
 }
 
-/**
- * What a run that a filter stopped says of itself, in the reason kept with it: this and the step's
- * name. It is a run that is done, not one that failed.
- */
-export const FILTERED = "filtered:"
-export const filteredAt = (why: string | null): string | null =>
-	why !== null && why.startsWith(FILTERED) ? why.slice(FILTERED.length) : null
-
 /** A step's places to go next. */
 export const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 	switch (step.kind) {

@@ -3,7 +3,7 @@ import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
 import type { Scope, Turn } from "@kira/board/AutomationLocal"
 import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
-import { FILTERED, RETRY } from "@kira/board/Automations"
+import { RETRY } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
@@ -207,7 +207,8 @@ export const makeLocalRunner = (board: Board) => {
 					at,
 					undefined,
 					run.dry ? wouldOf(board, run.id) : undefined,
-					filtersOut(definition, here, scope) ? `${FILTERED}${here}` : undefined,
+					undefined,
+					filtersOut(definition, here, scope) ? here : undefined,
 				)
 				return
 			}

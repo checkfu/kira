@@ -104,7 +104,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 			const found = rows(
 				sql,
 				RunFound,
-				`SELECT run.*, automations.title, runs.waiting_on AS waitingOn,
+				`SELECT run.*, automations.title,
 					${RUN_ORDER.ended} AS endedRank, ${RUN_ORDER.when} AS whenRank
 				FROM automation_runs AS runs
 				JOIN (${RUN}) AS run ON run.id = runs.id
@@ -803,7 +803,8 @@ export const automationsRuns = (core: AutomationsCore) => {
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
 					run.depth, run.state,
 					run.ended_how AS endedHow, run.why, run.created_at AS createdAt, run.started_at AS startedAt,
-					run.ended_at AS endedAt, 0 AS inKira, run.input,
+					run.ended_at AS endedAt, 0 AS inKira, run.input, run.waiting_on AS waitingOn,
+					run.stop_by AS stopBy, run.filtered_at AS filteredAt,
 					CASE run.dry WHEN 1 THEN automations.dry_checkfu_id ELSE automations.checkfu_id END AS checkfuId
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
@@ -844,7 +845,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
 					run.depth, run.state, run.ended_how AS endedHow, run.why, run.created_at AS createdAt,
 					run.started_at AS startedAt, run.ended_at AS endedAt, run.started_at IS NOT NULL AS inKira,
-					run.input, run.stop_by AS stopBy,
+					run.input, run.stop_by AS stopBy, run.waiting_on AS waitingOn, run.filtered_at AS filteredAt,
 					version.definition, (automations.turned_on = 1 OR run.dry = 1) AS "on"
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
@@ -869,7 +870,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 						).map((each) => ({ ...each, fresh: true }))),
 			].flatMap(({ definition, input, on, stopBy, fresh, ...run }) =>
 				localSafe(definition)
-					? [{ run: runFrom(run), definition, input, fresh, on: on === 1, stopBy }]
+					? [{ run: runFrom({ ...run, stopBy }), definition, input, fresh, on: on === 1, stopBy }]
 					: [],
 			)
 			return {

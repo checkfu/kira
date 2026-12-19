@@ -1,4 +1,3 @@
-import { filteredAt } from "@kira/board/Automations"
 import type { Definition, Step } from "@kira/board/Automations"
 import { toolNameOf } from "@kira/board/AutomationTools"
 import { actWords } from "@kira/board/ActCatalog"
@@ -120,18 +119,9 @@ export const stepCalled = (definition: Definition, name: string): string => {
 	return at === -1 ? nameWords(name) : `step ${at + 1}, ${nameWords(name)}`
 }
 
-/** What a run a filter stopped says: done, filtered out, and at which step; none for any other run. */
-export const filteredWords = (
-	definition: Definition | undefined,
-	why: string | null,
-): string | null => {
-	const step = filteredAt(why)
-	return step === null
-		? null
-		: definition === undefined
-			? "Filtered out"
-			: `Filtered out at ${stepCalled(definition, step)}`
-}
+/** What a run a filter stopped at `step` says: done, filtered out, and at which step. */
+export const filteredWords = (definition: Definition | undefined, step: string): string =>
+	definition === undefined ? "Filtered out" : `Filtered out at ${stepCalled(definition, step)}`
 
 /** What a step fills in at run time that can't be said from the definition, in words. */
 export const FILLED_WHEN_IT_RUNS = "a value filled in when it runs"

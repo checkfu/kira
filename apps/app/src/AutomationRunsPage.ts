@@ -1,7 +1,6 @@
 import type { RunListed } from "@kira/board/Automations"
-import { filteredAt } from "@kira/board/Automations"
 import { keptDrawn } from "./Drawn.ts"
-import { ENDED } from "./AutomationWords.ts"
+import { lifeOf, lifeWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -74,16 +73,7 @@ const fieldsFor = (runs: ReadonlyArray<RunListed>): ReadonlyArray<Property> => [
 ]
 
 /** Where a run is, in words: queued, running, waiting at a step, or how it ended. */
-const runState = (run: RunListed): string =>
-	run.state === "ended"
-		? run.endedHow === null
-			? "Ended"
-			: ENDED[run.endedHow]
-		: run.state === "waiting"
-			? "Waiting"
-			: run.state === "running"
-				? "Running"
-				: "Queued"
+const runState = (run: RunListed): string => lifeWords(lifeOf(run))
 
 const itemOf = (run: RunListed, now: number | null): Item => ({
 	id: run.id,
@@ -91,9 +81,9 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	// automation read alike
 	title: `#${run.number} · ${run.title}`,
 	// why a failed run failed, after its title, muted: the state stays a word and its mark
-	...(run.state === "ended" && run.endedHow === "done" && filteredAt(run.why) !== null
-		? { note: "Filtered out" }
-		: {}),
+	...((life) => (life._tag === "Ended" && life.how === "filtered" ? { note: "Filtered out" } : {}))(
+		lifeOf(run),
+	),
 	...(run.state === "ended" && run.endedHow === "failed" && run.why !== null
 		? // SEEN: the engine's own lines here (raw JSON, "Recovery strike budget exhausted"); the
 			// run's page keeps them behind Details and says what this says

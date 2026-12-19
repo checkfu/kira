@@ -10,7 +10,6 @@ import { resumed } from "@kira/board/AutomationResume"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
 import { isList, isRecord } from "@kira/board/JsonValues"
-import { FILTERED } from "@kira/board/Automations"
 import type { DryStep, EndedHow, Resumes, TraceStep } from "@kira/board/Automations"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board as TheBoard } from "@kira/board/Board"
@@ -104,12 +103,12 @@ const needyOf = (steps: CheckfuRun["steps"]) =>
 	steps.findLast((step) => step.exit === "needs_action")
 
 /**
- * What a run a filter stopped says of itself: the reason kept with it, this and the filter's name.
- * Such a run is done, not failed: the host ended it at the filter's own end.
+ * The filter step that stopped a run: undefined when none did. Such a run is done, not failed: the
+ * host ended it at the filter's own end.
  */
-export const filteredWhy = (run: CheckfuRun): string | undefined => {
+export const filteredStep = (run: CheckfuRun): string | undefined => {
 	const step = run.steps.find((each) => each.node.endsWith(FILTERED_NODE))
-	return step === undefined ? undefined : `${FILTERED}${step.node.slice(0, -FILTERED_NODE.length)}`
+	return step === undefined ? undefined : step.node.slice(0, -FILTERED_NODE.length)
 }
 
 /**
@@ -823,12 +822,9 @@ const runnerOf = (
 					yield* Clock.currentTimeMillis,
 					undefined,
 					dryResult(whole),
+					how === "done" || how === "over_budget" ? undefined : whyOf(whole),
 					// a filter in a branch ends that branch, not the run
-					how === "done"
-						? filteredWhy(read.success)
-						: how === "over_budget"
-							? undefined
-							: whyOf(whole),
+					how === "done" ? filteredStep(read.success) : undefined,
 				)
 			} else if (spent > going.budget) {
 				if (yield* cancel(going)) {

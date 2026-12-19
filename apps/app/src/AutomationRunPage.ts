@@ -16,7 +16,14 @@ import { wouldWords } from "./AutomationPageWording.ts"
 import { causeWords, money } from "./AutomationPageWords.ts"
 import { hostNotice } from "./AutomationsPage.ts"
 import { filteredWords, stepCalled } from "./AutomationSteps.ts"
-import { ENDED, goesOn, madeFrom, numberOf, retrySendsAgain } from "./AutomationWords.ts"
+import {
+	goesOn,
+	lifeOf,
+	lifeWords,
+	madeFrom,
+	numberOf,
+	retrySendsAgain,
+} from "./AutomationWords.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { ago } from "./Dates.ts"
 import {
@@ -94,17 +101,13 @@ const took = (run: AutomationRun): string | null =>
 		? null
 		: formatElapsed(Math.max(0, run.endedAt - run.startedAt))
 
-const STATE_WORDS = { queued: "Queued", running: "Running", waiting: "Waiting" } as const
-
-/** Where it stands, in a word or two. */
-const standsWords = (run: AutomationRun, definition: Definition | undefined): string =>
-	run.state === "ended"
-		? run.endedHow === null
-			? "Ended"
-			: // a run a filter stopped is done, and says where
-				((run.endedHow === "done" ? filteredWords(definition, run.why) : null) ??
-				ENDED[run.endedHow])
-		: STATE_WORDS[run.state]
+/** Where it stands, in a word or two: a run a filter stopped is done, and says where. */
+const standsWords = (run: AutomationRun, definition: Definition | undefined): string => {
+	const life = lifeOf(run)
+	return life._tag === "Ended" && life.how === "filtered"
+		? filteredWords(definition, life.step)
+		: lifeWords(life)
+}
 
 /** What it was started with, being changed before it is run again; Shut while it isn't. */
 const Changing = Schema.Union([

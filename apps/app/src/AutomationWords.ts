@@ -1,5 +1,12 @@
-import { AGAIN, RETRY, standingOf } from "@kira/board/Automations"
-import type { Automation, Definition, EndedHow, Standing } from "@kira/board/Automations"
+import { AGAIN, RETRY, runLifeOf, standingOf } from "@kira/board/Automations"
+import type {
+	Automation,
+	AutomationRun,
+	Definition,
+	EndedHow,
+	RunLife,
+	Standing,
+} from "@kira/board/Automations"
 import type { Actor } from "./Issue.ts"
 import { actorName } from "./kira/Selectors.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
@@ -40,6 +47,37 @@ export const ENDED: Readonly<Record<EndedHow, string>> = {
 	failed: "Failed",
 	stopped: "Stopped",
 	over_budget: "Over budget",
+}
+
+/** Where a run is: the board's answer, or worked out the same way from one before it. */
+export const lifeOf = (run: Pick<AutomationRun, "state" | "endedHow" | "life">): RunLife =>
+	run.life ??
+	runLifeOf({
+		state: run.state,
+		endedHow: run.endedHow,
+		waitingOn: null,
+		stopBy: null,
+		filteredAt: null,
+	})
+
+/** How a run ended, in a word: a filter's end is done, filtered out. */
+export const endedWords = (life: Extract<RunLife, { readonly _tag: "Ended" }>): string =>
+	life.how === "filtered" ? "Filtered out" : ENDED[life.how]
+
+/** Where a run is, in a word or two. */
+export const lifeWords = (life: RunLife): string => {
+	switch (life._tag) {
+		case "Queued":
+			return "Queued"
+		case "Running":
+			return "Running"
+		case "Waiting":
+			return "Waiting"
+		case "Stopping":
+			return "Stopping"
+		case "Ended":
+			return endedWords(life)
+	}
 }
 
 /** The bot an automation runs as, and for whom: "Ben via Rex", the same on its row and its page. */

@@ -14,7 +14,7 @@ import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import {
 	dryResult,
-	filteredWhy,
+	filteredStep,
 	FOLLOW_EVERY,
 	FULL,
 	archivedInTurn,
@@ -2269,12 +2269,12 @@ describe("a run a filter stopped", () => {
 			status: "succeeded",
 			steps: [{ node: "only_big" }, { node: "only_big__filtered" }],
 		}
-		assert.strictEqual(filteredWhy(stopped), "filtered:only_big")
+		assert.strictEqual(filteredStep(stopped), "only_big")
 		const ran: CheckfuRun = {
 			id: "cr_2",
 			status: "succeeded",
 			steps: [{ node: "only_big" }, { node: "say" }],
 		}
-		assert.isUndefined(filteredWhy(ran))
+		assert.isUndefined(filteredStep(ran))
 	})
 })

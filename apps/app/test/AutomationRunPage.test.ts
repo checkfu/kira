@@ -198,7 +198,7 @@ describe("a run's own page", () => {
 	it("says which step a run was filtered out at", async () => {
 		const { layer } = world((made) => {
 			started()(made)
-			made.automations.ended("a1.1", "done", 0, 9, undefined, undefined, "filtered:post")
+			made.automations.ended("a1.1", "done", 0, 9, undefined, undefined, undefined, "post")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRun, {})

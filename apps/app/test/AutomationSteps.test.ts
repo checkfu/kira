@@ -248,13 +248,8 @@ describe("an automation's steps in order", () => {
 				["Filtered out", null],
 			],
 		)
-		assert.strictEqual(
-			filteredWords(filtering, "filtered:only_big"),
-			"Filtered out at step 1, Only big",
-		)
-		assert.isNull(filteredWords(filtering, null))
-		assert.isNull(filteredWords(filtering, "The agent service no longer has this run."))
-		assert.strictEqual(filteredWords(undefined, "filtered:only_big"), "Filtered out")
+		assert.strictEqual(filteredWords(filtering, "only_big"), "Filtered out at step 1, Only big")
+		assert.strictEqual(filteredWords(undefined, "only_big"), "Filtered out")
 	})
 
 	it("says what a step fills in at run time, each once", () => {
