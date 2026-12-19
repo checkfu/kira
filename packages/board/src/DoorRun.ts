@@ -147,9 +147,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				const start = Date.parse(`${utcDayOf(call.actor.at)}T00:00:00.000Z`)
 				const ran = undoLines(
 					board.records,
-					// what it changed for the person it acts for now: a shared bot's other people's are theirs
+					// what its own calls changed for the person it acts for now: a shared bot's other people's
+					// are theirs, and an automation's run as it is the run's
 					board
-						.standingBy(call.actor.by, start, start + 86_400_000)
+						.standingCalledBy(call.actor.by, start, start + 86_400_000)
 						.filter((line) => line.for === call.actor.for),
 					call.actor,
 					key,
@@ -168,6 +169,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 					(line.by !== call.actor.by ||
 						// a shared bot's change for another person is that person's to undo
 						line.for !== call.actor.for ||
+						// an automation's run as it changed this: undone from the run's page
+						board.records.madeByRun(line.seq) ||
 						utcDayOf(line.at) !== utcDayOf(call.actor.at))
 				) {
 					throw refusal(

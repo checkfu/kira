@@ -217,7 +217,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		if (command === "UndoSession") {
 			// an agent's big undo waits, as its big making does
 			const start = Date.parse(`${day}T00:00:00.000Z`)
-			const standing = board.standingBy(actor.by, start, start + 86_400_000).length
+			const standing = board.standingCalledBy(actor.by, start, start + 86_400_000).length
 			if (standing <= ALLOWANCE) {
 				return
 			}

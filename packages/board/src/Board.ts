@@ -1803,6 +1803,7 @@ export const makeBoard = (
 		/** The records, for what runs many changes as one: a group undo. */
 		records,
 		standingBy: records.standingBy,
+		standingCalledBy: records.standingCalledBy,
 		/** One change, by its number. */
 		line: records.line,
 		/** Changes after a position, everywhere or one caller's in a window. */
