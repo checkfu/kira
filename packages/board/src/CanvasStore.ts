@@ -851,8 +851,26 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	}
 	if (wrote) {
 		sql.run("UPDATE design_heads SET seq = ? WHERE file = ?", seq, file)
+		keepWords(sql, file)
 	}
 	return true
+}
+
+/** WORDS: the most of a design's words a search holds, as of a whiteboard's. */
+const WORDS = 100_000
+
+/** What a search finds a design by, besides its title: the words of its texts, as they are drawn. */
+const keepWords = (sql: Sql, file: string) => {
+	const words = rows(
+		sql,
+		Schema.Struct({ content: Schema.String }),
+		"SELECT content FROM design_layers WHERE file = ? AND kind = 'text' AND deleted = 0 ORDER BY page, parent, place",
+		file,
+	)
+		.flatMap((row) => (row.content.trim() === "" ? [] : [row.content.trim()]))
+		.join(" ")
+		.slice(0, WORDS)
+	sql.run("UPDATE docs SET words = ?1 WHERE id = ?2 AND words <> ?1", words, file)
 }
 
 /** Drops the versions no line of the file's history names, but the one shown. */
