@@ -78,25 +78,34 @@ export default defineConfig({
 			},
 		},
 		{
-			// the kit's files that still assert a narrower type than they hold. A file leaves this list once
-			// it keeps the rule, and none is added
+			// where the kit asserts a type the checker cannot follow, each for a reason no guard can state;
+			// none is added
 			files: [
-				"apps/app/src/ui/uicontext/components/agent/Agent.ts",
-				"apps/app/src/ui/uicontext/components/agent/AgentConfirm.ts",
-				"apps/app/src/ui/uicontext/components/agent/AgentPage.ts",
-				"apps/app/src/ui/uicontext/components/agent/WebMcp.ts",
+				// the root closes the pages' open requirements and stands up the layer that meets them
 				"apps/app/src/ui/uicontext/components/app/closed.ts",
 				"apps/app/src/ui/uicontext/components/app/Connection.ts",
 				"apps/app/src/ui/uicontext/components/app/createApp.ts",
+				// the shell's slots are one inferred object, and its CSS variables stand for display keywords
 				"apps/app/src/ui/uicontext/components/AppShell.ts",
+				// a task's or action's Schema is kept as any Schema and read back as a codec for its JSON
+				// Schema, and a decoded message goes to checks that each name their own case
+				"apps/app/src/ui/uicontext/components/agent/Agent.ts",
+				"apps/app/src/ui/uicontext/components/agent/AgentPage.ts",
+				// WebMCP is a draft: a tool and its answer are taken as the draft's types give them
+				"apps/app/src/ui/uicontext/components/agent/WebMcp.ts",
+				// StyleX types name cursor keywords only, so the rotate cursor's url passes as one
 				"apps/app/src/ui/uicontext/components/canvas/Viewport.ts",
+				// Html.Element's type parameters are invariant: a builder given back is the builder taken
 				"apps/app/src/ui/uicontext/components/ContextMenu.ts",
-				"apps/app/src/ui/uicontext/components/Emit.ts",
-				"apps/app/src/ui/uicontext/components/Locale.ts",
-				"apps/app/src/ui/uicontext/components/locale/labels.ts",
-				"apps/app/src/ui/uicontext/components/Slider.ts",
-				"apps/app/src/ui/uicontext/components/Sx.ts",
 				"apps/app/src/ui/uicontext/components/Truncated.ts",
+				// a handler picked by an event's tag is that tag's handler, a link no union carries
+				"apps/app/src/ui/uicontext/components/Emit.ts",
+				// the provider's view, the filled props it hands back the same, and a key made into a field
+				"apps/app/src/ui/uicontext/components/Locale.ts",
+				// one value or two, as the caller's generic said
+				"apps/app/src/ui/uicontext/components/Slider.ts",
+				// a Style and StyleX's input differ only in how themes are written
+				"apps/app/src/ui/uicontext/components/Sx.ts",
 			],
 			rules: {
 				"@typescript-eslint/no-unsafe-type-assertion": "off",
