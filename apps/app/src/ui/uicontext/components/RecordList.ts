@@ -153,6 +153,12 @@ const Focus = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.S
 const FocusOn = /* @__PURE__ */ Schema.Literals(["nothing", "list", "elsewhere"])
 type FocusOn = typeof FocusOn.Type
 
+/**
+ * What the selection is: the rows picked, or every row the list holds, which, while the app has
+ * more to give (`more`), takes each row as it comes in
+ */
+const Selecting = /* @__PURE__ */ Schema.Literals(["picked", "everything"])
+
 export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	/** request prefix reserved for this instance */
 	nonce: Schema.String,
@@ -195,6 +201,7 @@ export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	focusOn: FocusOn.pipe(Schema.withDecodingDefaultKey(Effect.succeed("nothing" as const))),
 	/** the right-click menu: open, and on which row's area */
 	rowMenu: ContextMenuState,
+	selecting: Selecting.pipe(Schema.withDecodingDefaultKey(Effect.succeed("picked" as const))),
 })
 export type RecordListModel = typeof RecordListModel.Type
 
@@ -218,6 +225,8 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	NearedEnd: {},
 	/** the newest of `fresh` is on the list now: the view goes to it, in its group */
 	FreshLanded: { item: Schema.String },
+	/** the app gave other records, or has no more to give */
+	RecordsCame: {},
 	ActivatedRow: { item: Schema.String },
 	/** a press on a title that is a link: the link is followed by itself */
 	FollowedTitle: { item: Schema.String },
@@ -1568,6 +1577,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		pointed: null,
 		focusOn: "nothing" as const,
 		rowMenu: contextMenuClosed,
+		selecting: "picked" as const,
 	}),
 }).make({
 	init: () => ({
@@ -1591,6 +1601,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		pointed: null,
 		focusOn: "nothing",
 		rowMenu: contextMenuClosed,
+		selecting: "picked",
 	}),
 	// a row the app just added is gone to once it is on the list: it may land in a group far down,
 	// out of view, and is often filed before the list has read it
@@ -1602,7 +1613,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			p.records.some((record) => record.id === newest)
 		return newest !== undefined && landed(props) && !landed(previous)
 			? RecordListMessage.FreshLanded({ item: newest })
-			: undefined
+			: props.records !== previous.records || props.more !== previous.more
+				? RecordListMessage.RecordsCame()
+				: undefined
 	},
 	subscriptions: ($) => [
 		ListAgent($),
@@ -1788,13 +1801,30 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			}
 		}
 
-		const changeSelection = (selected: ReadonlyArray<string>, anchor: string | null) => {
+		const changeSelection = (
+			selected: ReadonlyArray<string>,
+			anchor: string | null,
+			selecting: typeof Selecting.Type = "picked",
+		) => {
 			const next = [...new Set(selected)]
-			const step = $.evolve({ selected: next, anchor, pending })
+			const step = $.evolve({ selected: next, anchor, pending, selecting })
 			return sameValue(next, model.selected)
 				? step
 				: step.emit(RecordListEvents.Selected({ items: next }))
 		}
+
+		/** every row, and while the app has more, those it gives next: asked for until there are none */
+		const selectEverything = () =>
+			props.more === true
+				? changeSelection(
+						layout.order.map((i) => i.id),
+						model.anchor,
+						"everything",
+					).emit(RecordListEvents.RequestedMore())
+				: changeSelection(
+						layout.order.map((i) => i.id),
+						model.anchor,
+					)
 
 		/** the row in the selection, or out of it */
 		const flipped = (itemId: string) =>
@@ -2205,12 +2235,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						return edit(entry.item.id, focus.key)
 					case "a":
 					case "A":
-						return mod && props.selectable !== false
-							? changeSelection(
-									layout.order.map((i) => i.id),
-									model.anchor,
-								)
-							: $.model
+						return mod && props.selectable !== false ? selectEverything() : $.model
 					case "Escape":
 						// the peek card goes first, then the selection
 						if (card && model.peek !== null) {
@@ -2239,7 +2264,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			},
 			ClickedAction: ({ action }) => {
 				const items = visibleSelection(model, layout)
-				return items.length === 0 || !(props.actions ?? []).some((a) => a.id === action)
+				return items.length === 0 ||
+					stillComing(model, props) ||
+					!(props.actions ?? []).some((a) => a.id === action)
 					? $.model
 					: $.emit(RecordListEvents.RequestedAction({ action, items }))
 			},
@@ -2251,6 +2278,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					// a folded group can leave the list too short to scroll: ask for more now
 				}).emit(...(props.more === true ? [RecordListEvents.RequestedMore()] : [])),
 			NearedEnd: () => (props.more === true ? $.emit(RecordListEvents.RequestedMore()) : $.model),
+			RecordsCame: () => (model.selecting === "everything" ? selectEverything() : $.model),
 			// a row in a folded group, or filtered out, has no place to go to: the view stays
 			FreshLanded: ({ item }) => {
 				const index = layout.at.get(item)
@@ -2548,9 +2576,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			selectable && selected.size > 0
 				? SelectionBar(h, {
 						label: t(h, "recordList.labelSelectedRows", { label: props.label }),
-						count: t(h, "recordList.sizeSelected", {
-							size: formatNumber(selected.size, localeOf(h, props.locale)),
-						}),
+						count: t(
+							h,
+							stillComing(model, props) ? "recordList.sizeSelectedMore" : "recordList.sizeSelected",
+							{ size: formatNumber(selected.size, localeOf(h, props.locale)) },
+						),
 						clear: {
 							label: t(h, "recordList.clearSelection"),
 							onClear: RecordListMessage.ClickedClearSelection(),
@@ -3494,6 +3524,12 @@ const sumShown = (props: RecordListProps, items: ReadonlyArray<Item>): string | 
 	}, 0)
 	return total === 0 ? null : `${total} ${unit}`
 }
+
+/** Every row is selected, and some are still to come from the app: no action reaches only half. */
+const stillComing = (
+	model: { readonly selecting: typeof Selecting.Type },
+	props: { readonly more?: boolean | undefined },
+): boolean => model.selecting === "everything" && props.more === true
 
 const pointedFree = (model: {
 	readonly pointed: string | null
