@@ -67,4 +67,42 @@ describe("a channel's files", () => {
 				.toHaveAttribute("href", "/api/files/f1")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN (KIR-1231): a file an agent sent was named by the agent's raw id; it is named as every
+	// screen names what an agent does: its person, via the agent
+	it("names who sent each file: a person by name, an agent as its person via it", async () => {
+		const BOT = `agent_${"b".repeat(32)}`
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.bots.connect(BOT, "Claude", bea, { trusted: true })
+			const bot = { by: BOT, kind: "agent", for: BEA, door: "mcp", at: 3 } as const
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			for (const [id, name, by] of [
+				["f1", "mine.txt", bea],
+				["f2", "theirs.txt", bot],
+			] as const) {
+				made.messages.post(
+					{ id: `m-${id}`, homeType: "channel", home: "c1", body: name },
+					by,
+					`m-${id}`,
+				)
+				made.files.begin(
+					{ id, name, kind: "text/plain", size: 16, digest: id.repeat(32).slice(0, 64) },
+					`blob-${id}`,
+					by,
+				)
+				made.files.attach(id, "message", `m-${id}`, by, `attach-${id}`)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Files in this conversation" }))
+			const list = HtmlLocator.role("list", { name: "Files sent here" })
+			yield* page.expect(Locator.inside(list, Locator.text("theirs.txt"))).toExist()
+			yield* page
+				.expect(Locator.inside(list, Locator.text("Bea via Claude", { exact: false })))
+				.toExist()
+			yield* page.expect(Locator.text("agent_", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
