@@ -595,7 +595,8 @@ const endDrawn = (end: ConnectorEnd, at: { readonly x: number; readonly y: numbe
 
 /**
  * Lines and arrows on shapes with their ends where the page draws them, on the edge of where those
- * shapes are now (KIR-1312), and, when they have no turns of their own, their box from those ends.
+ * shapes are now (KIR-1312), and, when they have no turns of their own, their box from those ends
+ * and the turns an elbow takes between them.
  */
 const endsFollowed = (all: ReadonlyArray<Shape>) => {
 	const byId = new Map(
@@ -623,6 +624,8 @@ const endsFollowed = (all: ReadonlyArray<Shape>) => {
 				y,
 				w: Math.max(...along.map((at) => at.x)) - x,
 				h: Math.max(...along.map((at) => at.y)) - y,
+				// an elbow's turns round its shapes, as the page works them out (KIR-1406)
+				...(via !== undefined && { points: via.map((at) => [at.x - x, at.y - y]) }),
 			}),
 		}
 	}

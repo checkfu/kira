@@ -95,6 +95,54 @@ describe("an arrow on shapes, read at the door", () => {
 		})
 	})
 
+	// SEEN (KIR-1406): an elbow between two shapes not level with each other was drawn with its
+	// turns, and read with none, its box from its two ends alone
+	it("answers an elbow's turns round its shapes, as the page draws them", () => {
+		const { act, call, id, read } = door()
+		act(
+			{
+				command: "WhiteboardDraw",
+				input: {
+					whiteboard: id,
+					shapes: [
+						{ id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 100 },
+						{ id: "b", kind: "rect", x: 300, y: 300, w: 100, h: 100 },
+						{
+							id: "el",
+							kind: "arrow",
+							route: "elbow",
+							from: { x: 100, y: 50, shape: "a" },
+							to: { x: 300, y: 350, shape: "b" },
+						},
+					],
+				},
+				key: "draw",
+			},
+			call,
+		)
+		const elbow = read("el")
+		const turns = Schema.decodeUnknownSync(
+			Schema.Array(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+		)(elbow["points"])
+		const from = endOf(elbow["from"])
+		const to = endOf(elbow["to"])
+		assert.isAbove(turns.length, 0)
+		// square at every corner: each step runs along one axis
+		const along = [from, ...turns, to]
+		for (const [at, next] of along.slice(1).map((each, index) => [along[index], each] as const)) {
+			assert.isTrue(at?.x === next.x || at?.y === next.y, JSON.stringify([at, next]))
+		}
+		// and its box spans them
+		const xs = along.map((each) => each.x)
+		const ys = along.map((each) => each.y)
+		assert.deepInclude(elbow, {
+			x: Math.min(...xs),
+			y: Math.min(...ys),
+			w: Math.max(...xs) - Math.min(...xs),
+			h: Math.max(...ys) - Math.min(...ys),
+		})
+	})
+
 	it("answers an arrow with no shape at its ends as it was drawn", () => {
 		const { act, call, id, read } = door()
 		act(
