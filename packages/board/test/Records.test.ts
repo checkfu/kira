@@ -109,10 +109,10 @@ describe("an undo after its project was put away", () => {
 		made.projects.edit("p", "archived", false, true, person(ADA, 6), "away")
 		made.issues.edit("t", "project", "p", null, person(ADA, 7), "out")
 		made.docs.edit("d", "project", "p", null, person(ADA, 8), "d-out")
-		// chosen afresh it is refused, as ever
+		// chosen afresh it is refused, as archived (KIR-1086)
 		assert.strictEqual(
 			tagOf(() => made.issues.edit("t", "project", null, "p", person(ADA, 9), "again")),
-			"NotFound",
+			"Archived",
 		)
 		const last = (type: "issue" | "doc", id: string) => made.history(type, id).at(-1)?.seq ?? 0
 		made.undo(last("issue", "t"), person(ADA, 10), "u1")
