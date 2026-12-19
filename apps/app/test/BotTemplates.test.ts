@@ -120,7 +120,8 @@ describe("bots teammates offer as templates", () => {
 			["Triage"],
 		)
 		const id = mine[0]?.id ?? ""
-		assert.strictEqual(held?.tasks.of(id, BEA).length, 1)
+		// its task comes over as an automation of the copy's (KIR-771)
+		assert.strictEqual(held?.automations.ofBot(id, 0).length, 1)
 		assert.strictEqual(held?.watches.of(id, BEA).length, 1)
 	})
 })

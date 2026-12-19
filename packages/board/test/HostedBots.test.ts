@@ -279,8 +279,15 @@ describe("bots that live in kira", () => {
 			"A watch that starts on a webhook: its address is its owner's",
 			"Its memory, its chats, and its connections with their keys: connect them again",
 		])
+		// its task comes over as an automation of the copy's, in the copier's zone (KIR-771)
+		assert.deepStrictEqual(b.tasks.of(COPY, BOB), [])
 		assert.deepStrictEqual(
-			b.tasks.of(COPY, BOB).map((each) => [each.prompt, each.timezone]),
+			b.automations
+				.ofBot(COPY, 5)
+				.map((each) => [
+					each.prompt,
+					each.trigger?.kind === "schedule" ? each.trigger.timezone : null,
+				]),
 			[["Sort what came in.", "Europe/London"]],
 		)
 		assert.deepStrictEqual(
