@@ -86,10 +86,10 @@ import { plural } from "../Plural.ts"
 /**
  * What is true of a bot in a teammate's conversation, whatever its owner set: the code gives a
  * teammate's key no trust (Bots.ts, `admit`), so what the bot writes there is marked as from
- * outside, and the issues it files wait in triage.
+ * outside.
  */
 const TEAMMATE_TRUST =
-	"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set."
+	"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set."
 
 const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
 	chats.reduce((sum, chat) => sum + chat.tokens, 0)

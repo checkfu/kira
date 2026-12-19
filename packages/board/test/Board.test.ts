@@ -1900,6 +1900,14 @@ describe("a bot's session", () => {
 		assert.deepStrictEqual(ids({ outside: true }), ["out"])
 	})
 
+	// KIR-1085: the Trust switch said an untrusted bot's new issues go to triage; they are filed as
+	// anyone's are, marked as from outside, and its words say only that
+	it("an untrusted bot's new issue is filed where it asks, marked as from outside", () => {
+		const { issues } = board()
+		issues.file({ id: "out", title: "From outside" }, { ...bot(3), outside: true }, "k3")
+		assert.strictEqual(issues.get("out")?.status, "backlog")
+	})
+
 	it("its undo is planned line by line without doing it, and the run then ends as planned", () => {
 		const made = board()
 		const { issues, sessions } = made

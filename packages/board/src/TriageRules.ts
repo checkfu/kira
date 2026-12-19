@@ -25,7 +25,7 @@ import type { Actor } from "./Values.ts"
 // Triage's rules: what a new issue that waits there is given on arrival. Each is an ordinary
 // automation, made and turned on here by a person, with a step for each thing it sets; its place
 // among the others is kept in TriageOrder.ts. One that does not take the issue out leaves it
-// waiting, as an issue from an untrusted bot does with no rule at all.
+// waiting, as an issue filed there does with no rule at all.
 
 /** Whom a rule assigns: one person, or whoever is on triage that week. */
 const RuleAssignee = Schema.Union([

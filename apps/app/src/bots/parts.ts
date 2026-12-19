@@ -175,7 +175,7 @@ export const CHOICE_HINTS = {
 	/** a connected app: it calls kira */
 	pausedConnected: "Paused, its calls are refused until you resume it. It stays signed in.",
 	mayWrite: "Off, it only reads and posts messages, and runs no automation.",
-	trusted: "Off, what it writes is marked as from outside, and its new issues go to triage.",
+	trusted: "Off, what it writes is marked as from outside.",
 	mayStartCode: `On, it starts coding sessions on your machine without your approval while it is trusted, up to ${CODE_STARTS} a day.`,
 } as const
 
