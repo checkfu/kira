@@ -366,6 +366,21 @@ const STORED_FILE = /^\/api\/files\/([\w-]{1,80})$/u
 const isWhiteboard = (sql: Sql, id: string) =>
 	any(sql, "SELECT 1 FROM docs WHERE id = ? AND kind = 'whiteboard'", id)
 
+/** The title of the highest archived doc above this one, when one is: restoring it brings this back. */
+const archivedAbove = (sql: Sql, id: string): string | undefined =>
+	rows(
+		sql,
+		Schema.Struct({ title: Schema.String }),
+		`WITH RECURSIVE above(id, level) AS (
+			SELECT substr(home, 5), 1 FROM docs WHERE id = ? AND home LIKE 'doc:%'
+			UNION ALL SELECT substr(d.home, 5), above.level + 1 FROM docs AS d JOIN above ON d.id = above.id
+				WHERE d.home LIKE 'doc:%'
+		)
+		SELECT docs.title FROM above JOIN docs ON docs.id = above.id WHERE docs.archived = 1
+		ORDER BY above.level DESC LIMIT 1`,
+		id,
+	)[0]?.title
+
 export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
 	table: "docs",
@@ -448,8 +463,17 @@ export const docType = (sql: Sql): RecordType => ({
 			}
 		}
 	},
-	mayChange: (record, actor) => {
+	mayChange: (record, actor, field) => {
 		const id = String(record["id"])
+		// put away with a doc above it, it is as archived as that one, and comes back with it alone;
+		// moved out from under it, it is kept
+		const above = field === "home" ? undefined : archivedAbove(sql, id)
+		if (above !== undefined) {
+			throw refusal(
+				"Archived",
+				`${String(record["title"])} came with the archived doc ${above} above it: restore that one to bring it back.`,
+			)
+		}
 		// a bot's memory is notes now: the doc it was keeps what it held, and nobody changes it
 		if (memoryOf(sql, id) !== null) {
 			throw refusal(
@@ -685,7 +709,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				if (doc.archived) {
 					throw refusal("Archived")
 				}
-				docType(sql).mayChange?.({ id }, actor, "body")
+				docType(sql).mayChange?.({ id, title: doc.title }, actor, "body")
 			}
 			const edited = body.apply(id, doc.text, since, ops)
 			const digest = edited.applied === 0 ? doc.body : keep(id, edited.text, actor)

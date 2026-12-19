@@ -2798,6 +2798,30 @@ describe("the door", () => {
 		)
 	})
 
+	// SEEN 2026-12-19 (KIR-1162): restoring a doc put away with the doc above it was refused Changed,
+	// and renaming it went through
+	it("docs: a change to a doc put away with the doc above it is refused, naming that doc", () => {
+		const { act, call } = door()
+		const parent =
+			act({ command: "DocCreate", input: { title: "Nest parent" } }, call).doc?.id ?? ""
+		const child = act({ command: "DocCreate", input: { title: "Nest child" } }, call).doc?.id ?? ""
+		act({ command: "DocMove", input: { doc: child, under: parent } }, call)
+		act({ command: "DocArchive", input: { doc: parent } }, call)
+		for (const command of [
+			{ command: "DocRestore", input: { doc: child } },
+			{ command: "DocRename", input: { doc: child, title: "Nest child two" } },
+		]) {
+			const refused = refusedBy(() => act(command, call))
+			assert.strictEqual(refused?.tag, "Archived")
+			assert.include(refused?.message ?? "", "the archived doc Nest parent above it")
+		}
+		act({ command: "DocRestore", input: { doc: parent } }, call)
+		assert.strictEqual(
+			act({ command: "DocRename", input: { doc: child, title: "Nest child two" } }, call).doc?.id,
+			child,
+		)
+	})
+
 	it("docs: a doc an import brought in from someone who is no member is shown as outside", () => {
 		const { get, board, call } = door()
 		const brought = (id: string, outside: boolean) =>
