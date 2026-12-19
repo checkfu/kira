@@ -361,3 +361,22 @@ describe("the door's search and a table's rows", () => {
 		)
 	})
 })
+
+// KIR-1074: a table made in a doc kept "Untitled table" in the doc's text after it was renamed
+describe("a table a doc links", () => {
+	it("is named in the doc as it is called now, not as it was made", () => {
+		const made = door()
+		const table =
+			made.act("TableCreate", { title: "Untitled table" }).table?.id ?? assert.fail("no table")
+		const doc =
+			made.act("DocCreate", {
+				title: "Spec",
+				markdown: `Leads below\n\n[Untitled table](/table/${table})`,
+			}).doc?.id ?? assert.fail("no doc")
+		made.board.tables.edit(table, "title", "Untitled table", "Leads", person(ADA, 9), "t1")
+		const got = makeDoor(made.board).get({ doc }, made.call()).doc
+		assert.include(got?.markdown, `[Leads](https://app.example/table/${table})`)
+		assert.notInclude(got?.markdown, "Untitled table")
+		assert.isTrue(got?.blocks.some((block) => block.markdown.startsWith("[Leads](")))
+	})
+})
