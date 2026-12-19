@@ -79,7 +79,7 @@ describe("a token deleted or named at the door", () => {
 			refusedBy(() => {
 				run("DesignSetToken", { design, token: "color-brand", value: "notacolor" })
 			}) ?? "",
-			"A color- token's value is a color.",
+			"A color token's value is a color.",
 		)
 	})
 })

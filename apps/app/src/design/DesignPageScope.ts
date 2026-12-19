@@ -58,7 +58,7 @@ import {
 } from "./Layers.ts"
 import { presetNamed, plainFrame } from "./FramePresets.ts"
 import { placeIn, laysOut, movedAlong, isAbsolute, intoFlow, outOfFlow } from "./Flow.ts"
-import { DRAWN_APART } from "@kira/board/Canvas"
+import { DRAWN_APART, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "@kira/board/Canvas"
 import { pickedOf, restyled } from "./Picked.ts"
 import type { CanvasOutcome } from "@kira/board/Designs"
 import {
@@ -71,7 +71,7 @@ import {
 } from "../Kira.ts"
 import { typedIn, divided, DrawText, marked, wordsTypedIn } from "./TextParts.ts"
 import { notAColour, NOT_A_COLOUR } from "@kira/board/ColourText"
-import { notASize, NOT_A_SIZE } from "@kira/board/SizeText"
+import { refusedToken, refusedValue } from "@kira/board/StyleValues"
 import { cleared } from "./Steps.ts"
 import type { TextMark } from "./TextMarks.ts"
 import { pathIn, reshaped } from "./PathEdit.ts"
@@ -528,17 +528,34 @@ export const scopeOf = ($: PageUpdate) => {
 		) {
 			return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
 		}
-		// SEEN (KIR-1325): -50 and abc typed in W were written as the width, and the frame was no
-		// longer drawn. What is no size is not sent either: the field shows what it had again
-		if (
-			changes.some(
-				(change) =>
-					change._tag === "SetStyle" &&
-					change.value !== null &&
-					notASize(change.prop, change.value),
+		// SEEN (KIR-1325, KIR-1394): -50 and abc typed in W, or -10 in Font size, were written, and
+		// the browser drew nothing of them. What the property can't take is not sent either: the
+		// field shows what it had again
+		// a token is read among the tokens as this edit leaves them: one renamed names the new one
+		const set = new Map(
+			changes.flatMap((change) =>
+				change._tag === "SetToken" ? [[change.token, change.value] as const] : [],
+			),
+		)
+		const tokensAfter = [
+			...tokensOf(canvas).filter((token) => !set.has(token.name)),
+			...[...set].flatMap(([name, value]) => (value === null ? [] : [{ name, value }])),
+		]
+		const refused = changes
+			.flatMap((change) =>
+				change._tag === "SetStyle" && change.value !== null
+					? (refusedValue(change.prop, change.value) ?? [])
+					: change._tag === "SetToken" && change.value !== null
+						? (refusedToken(change.token, change.value, tokensAfter) ?? [])
+						: change._tag === "SetTextStyle" && change.value !== null
+							? TEXT_STYLE_PARTS.flatMap(
+									(part) => refusedValue(TEXT_STYLE_PROPS[part], change.value?.[part] ?? "") ?? [],
+								)
+							: [],
 			)
-		) {
-			return $.evolve({ error: NOT_A_SIZE, refusals: ($.model.refusals ?? 0) + 1 })
+			.at(0)
+		if (refused !== undefined) {
+			return $.evolve({ error: refused, refusals: ($.model.refusals ?? 0) + 1 })
 		}
 		return editPlain(changes)
 	}

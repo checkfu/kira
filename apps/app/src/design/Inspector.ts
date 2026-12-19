@@ -554,7 +554,8 @@ export const Inspector = <M, R>(
 						style: styles.frame,
 					},
 					Input(h, { size: "sm", style: styles.control })
-						.key(`${layer.id}:${props[0] ?? label}:${value}`)
+						// a value refused goes back to the one kept
+						.key(`${layer.id}:${props[0] ?? label}:${value}:${options.refusals}`)
 						.attrs({
 							value: px ? (inPx(value) ?? "") : value,
 							"aria-label": named ?? label,
