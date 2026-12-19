@@ -237,6 +237,7 @@ export {
 	botsOf,
 	actorsOf,
 	actorName,
+	botNameOf,
 	nameOf,
 	NOT_LOADED,
 	readFailed,
