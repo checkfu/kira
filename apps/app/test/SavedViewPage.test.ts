@@ -73,6 +73,30 @@ const TODO: NewView = {
 const row = (name: string) => HtmlLocator.role("group", { name })
 
 describe("a saved view's page", () => {
+	// SEEN 2026-12-19 (KIR-1154): Delete view erased a shared view at once, with nothing to bring it back
+	it("asks before deleting a view, saying a shared one goes for everyone", async () => {
+		const { board, layer } = world((board) => {
+			board.views.save(TODO, person(BEA, 6))
+			board.views.share("v1", true, person(BEA, 7))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Still to do" })).toExist()
+			const ask = HtmlLocator.role("dialog", { name: "Delete Still to do?" })
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Delete view" }))
+			yield* page.expect(Locator.inside(ask, Locator.text("gone for everyone"))).toExist()
+			assert.strictEqual(board.views.of(BEA).length, 1)
+			yield* page.click(Locator.inside(ask, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(ask).toBeAbsent()
+			assert.strictEqual(board.views.of(BEA).length, 1)
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Delete view" }))
+			yield* page.click(Locator.inside(ask, HtmlLocator.role("button", { name: "Delete view" })))
+			assert.strictEqual(board.views.of(BEA).length, 0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("opens a view another member shared, with its list as saved; a member may rename it, not share or delete it", async () => {
 		const { board, layer } = world((board) => {
 			board.people.invite(CY, person(BEA, 2))
