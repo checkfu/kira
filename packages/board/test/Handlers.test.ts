@@ -353,7 +353,7 @@ describe("the server's answers", () => {
 				[yield* under("top"), yield* under("onIssue"), yield* under("inside")],
 				[
 					null,
-					{ type: "issue", number: issue.number, title: "Ship it" },
+					{ type: "issue", number: issue.number, title: "Ship it", project: null },
 					{ type: "doc", id: "top", title: "Plan" },
 				],
 			)

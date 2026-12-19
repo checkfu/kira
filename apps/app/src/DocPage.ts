@@ -122,8 +122,10 @@ export const DocPage = Html.component({
 		}
 		// a doc that is here draws its own page: its bar carries the doc's actions
 		if (doc !== undefined) {
-			const project = projectsOf(h.queries.projects).find((p) => p.id === doc.project)
 			const under = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.under
+			// under an issue the board keeps no project on the doc: it is the issue's
+			const projectId = under?.type === "issue" ? under.project : doc.project
+			const project = projectsOf(h.queries.projects).find((p) => p.id === projectId)
 			const prefix = prefixShown(h.queries.me)
 			return DocBody(h, {
 				key: `body:${doc.id}`,

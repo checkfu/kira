@@ -59,9 +59,15 @@ export class DocList extends Rpc.make("DocList", {
 	error: Refused,
 }) {}
 
-/** What a doc sits under: an issue, by its number, or another doc. */
+/** What a doc sits under: an issue, by its number, with its project, or another doc. */
 const DocUnder = Schema.Union([
-	Schema.Struct({ type: Schema.Literal("issue"), number: Schema.Int, title: Schema.String }),
+	Schema.Struct({
+		type: Schema.Literal("issue"),
+		number: Schema.Int,
+		title: Schema.String,
+		/** the issue's project: a doc under an issue names none of its own */
+		project: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	}),
 	Schema.Struct({ type: Schema.Literal("doc"), id: Id, title: Schema.String }),
 ])
 
