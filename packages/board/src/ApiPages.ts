@@ -148,12 +148,14 @@ export class DocSave extends Rpc.make("DocSave", {
 
 /**
  * Changes a doc's body by ops, from a caller that held it at `since`, and answers what that
- * caller lacks; with no ops it only reads. At most 200 ops a call.
+ * caller lacks; with no ops it only reads. At most 200 ops a call. `opened` is the edit count
+ * the caller's page first read the doc at: typing there begins a line of its own.
  */
 export class DocBodyEdit extends Rpc.make("DocBodyEdit", {
 	payload: {
 		id: Id,
 		since: Schema.Int,
+		opened: Schema.optional(Schema.Int),
 		ops: Schema.Array(BodyOp).check(Schema.isMaxLength(200)),
 		key: Key,
 	},

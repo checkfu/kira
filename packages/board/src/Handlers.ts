@@ -685,8 +685,8 @@ export const handlers = (
 			acting((actor) => board.docs.edit(id, field, was, to, actor, key)),
 		DocSave: ({ id, was, text, key, back }) =>
 			acting((actor) => board.docs.save(id, was, text, actor, key, back === true)),
-		DocBodyEdit: ({ id, since, ops, key }) =>
-			acting((actor) => board.docs.editBody(id, since, ops, actor, key)),
+		DocBodyEdit: ({ id, since, opened, ops, key }) =>
+			acting((actor) => board.docs.editBody(id, since, ops, actor, key, opened)),
 		DocSuggestions: ({ doc }) => acting(() => board.suggestions.forDoc(doc)),
 		DocSuggest: ({ id, doc, summary, edits }) =>
 			acting((actor) => board.suggestions.suggest({ id, doc, summary, edits }, actor)),
