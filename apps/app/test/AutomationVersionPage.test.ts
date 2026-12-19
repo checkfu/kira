@@ -5,7 +5,10 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { STEP_WORDS } from "@kira/board/AutomationOrder"
+import { KIND_WORDS } from "../src/AutomationFormShape.ts"
 import { versionDiffers } from "../src/AutomationVersionDiff.ts"
+import { capitalized } from "../src/ScheduleWords.ts"
 import { AutomationVersionPage } from "../src/AutomationVersionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -162,5 +165,14 @@ describe("a version's page", () => {
 			const none = yield* HtmlPlay.make(TheVersion, { number: "9", other: null })
 			yield* none.expect(Locator.text("No version like that")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// KIR-1023: a step kind has one name, as the editor's picker says it, and kira stays lower case
+describe("a step kind's name", () => {
+	it("reads on the version page as the editor names it", () => {
+		for (const kind of ["act", "web", "code", "wait"] as const) {
+			assert.strictEqual(capitalized(STEP_WORDS[kind]), KIND_WORDS[kind])
+		}
 	})
 })

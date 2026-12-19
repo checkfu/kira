@@ -253,7 +253,7 @@ describe("a run's steps as rows", () => {
 		assert.deepStrictEqual(depthsOf(steps), [0, 1, 2, 2, 0])
 		assert.deepStrictEqual(
 			stepRows(steps, false).map((row) => row.summary),
-			["Branches at once", "For each", "kira action · 1 of 2", "kira action · 2 of 2", "End"],
+			["Branches at once", "For each", "Action in kira · 1 of 2", "Action in kira · 2 of 2", "End"],
 		)
 	})
 

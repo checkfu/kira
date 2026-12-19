@@ -125,7 +125,7 @@ const KINDS = new Map<string, string>(
 	Object.entries({
 		agent: "Bot session",
 		tool: "App action",
-		act: "kira action",
+		act: "Action in kira",
 		web: "Web request",
 		code: "Code",
 		if: "Paths by rule",
