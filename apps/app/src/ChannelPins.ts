@@ -5,7 +5,17 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { hitWords } from "./ChannelSearch.ts"
 import { ago } from "./Dates.ts"
-import { ChannelPinsOf, nameOf, People, SetPin } from "./Kira.ts"
+import {
+	actorsOf,
+	BotNames,
+	Bots,
+	ChannelPinsOf,
+	CONTACTS_A_READ,
+	Contacts,
+	nameOf,
+	People,
+	SetPin,
+} from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { headerPopover } from "./HeaderPopover.ts"
@@ -68,6 +78,13 @@ export const ChannelPins = Html.component({
 	message: ChannelPinsMessage,
 	queries: {
 		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
+		// a pin is named as the channel names its message: a bot by its person, an imported writer by name
+		bots: { query: Bots, args: ({ model }) => (model.open ? {} : undefined) },
+		named: { query: BotNames, args: ({ model }) => (model.open ? {} : undefined) },
+		contacts: {
+			query: Contacts,
+			args: ({ model }) => (model.open ? { take: CONTACTS_A_READ } : undefined),
+		},
 		pins: {
 			query: ChannelPinsOf,
 			args: ({ model, props }) => (model.open ? { id: props.channel } : undefined),
@@ -86,7 +103,7 @@ export const ChannelPins = Html.component({
 				reason === null ? $.model : $.evolve({}).send(ToastProvider, failedToast("unpin", reason)),
 		}),
 	view: (h, model) => {
-		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const people = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const pins = Option.getOrUndefined(AsyncResult.value(h.queries.pins))
 		const now = nowOf(h)
 		return h.div.children(
