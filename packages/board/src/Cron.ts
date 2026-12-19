@@ -95,6 +95,63 @@ export const parseCron = (line: string): Cron | undefined => {
 	}
 }
 
+/** A line's fields in order, each with what it may hold. */
+const FIELDS = [
+	{ name: "minute", lowest: 0, highest: 59 },
+	{ name: "hour", lowest: 0, highest: 23 },
+	{ name: "day of the month", lowest: 1, highest: 31 },
+	{ name: "month", lowest: 1, highest: 12 },
+	{ name: "day of the week", lowest: 0, highest: 7 },
+] as const
+
+/** Why a line isn't a cron line: its count of fields, or the first field that can't be read. */
+type CronFault =
+	| { readonly _tag: "Fields"; readonly count: number }
+	| {
+			readonly _tag: "Field"
+			readonly field: (typeof FIELDS)[number]["name"]
+			readonly text: string
+			readonly lowest: number
+			readonly highest: number
+	  }
+
+/** What is wrong with a line, or null for a cron line. */
+export const cronFault = (line: string): CronFault | null => {
+	const parts = line
+		.trim()
+		.split(/\s+/u)
+		.filter((part) => part !== "")
+	if (parts.length !== FIELDS.length) {
+		return { _tag: "Fields", count: parts.length }
+	}
+	const wrong = FIELDS.findIndex(({ name, lowest, highest }, at) => {
+		const text = parts[at] ?? ""
+		return name === "day of the month"
+			? monthDaysOf(text) === undefined
+			: fieldOf(text, lowest, highest) === undefined
+	})
+	const field = FIELDS[wrong]
+	return field === undefined
+		? null
+		: {
+				_tag: "Field",
+				field: field.name,
+				text: parts[wrong] ?? "",
+				lowest: field.lowest,
+				highest: field.highest,
+			}
+}
+
+/** A fault said as the rest of a sentence about the line: "its minute, 61, isn't 0–59". */
+export const cronFaultWords = (fault: CronFault): string => {
+	switch (fault._tag) {
+		case "Fields":
+			return `it has ${fault.count} ${fault.count === 1 ? "field" : "fields"}, not ${FIELDS.length}`
+		case "Field":
+			return `its ${fault.field}, ${fault.text}, isn't ${fault.lowest}–${fault.highest}`
+	}
+}
+
 /** What reads a zone's clocks, and what sets them. */
 interface Clock {
 	readonly format: Intl.DateTimeFormat

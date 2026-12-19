@@ -874,7 +874,21 @@ describe("automations", () => {
 			)
 			assert.deepStrictEqual(
 				saved.problems.map((problem) => problem.why),
-				["Its schedule isn't a cron line of five fields.", "Its schedule's time zone isn't one."],
+				[
+					"Its schedule isn't a cron line: it has 2 fields, not 5.",
+					"Its schedule's time zone isn't one.",
+				],
+			)
+			const late = made.automations.saveDraft(
+				"a1",
+				1,
+				{ ...morning, trigger: { kind: "schedule", cron: "61 25 * * *", timezone: "UTC" } },
+				ada(12),
+				"d2",
+			)
+			assert.deepStrictEqual(
+				late.problems.map((problem) => problem.why),
+				["Its schedule isn't a cron line: its minute, 61, isn't 0–59."],
 			)
 		})
 
