@@ -176,3 +176,31 @@ describe("combining picked frames as variants", () => {
 		})
 	})
 })
+
+describe("combining picked shapes into one drawing", () => {
+	const both = on(card, { count: 2, shapes: true })
+
+	it("offers the four ways only for two shapes or drawings picked or more", () => {
+		for (const label of ["Union", "Subtract", "Intersect", "Exclude"]) {
+			assert.include(labels(both), label)
+			assert.notInclude(labels(on(card, { count: 1, shapes: true })), label)
+			assert.notInclude(labels(on(card, { count: 2 })), label)
+		}
+	})
+
+	it("sends each by the key the reference uses for it", () => {
+		for (const [label, action, keys] of [
+			["Union", "union", "shift+alt+u"],
+			["Subtract", "subtract", "shift+alt+s"],
+			["Intersect", "intersect", "shift+alt+i"],
+			["Exclude", "exclude", "shift+alt+e"],
+		] as const) {
+			const sent = picked(label, both)
+			assert.strictEqual(sent?._tag === "PressedStageKey" ? actionOf(sent) : undefined, action)
+			const shown = items(both).flatMap((each) =>
+				each._tag === "Item" && each.label === label ? [each.shortcut] : [],
+			)
+			assert.deepStrictEqual(shown, [keys])
+		}
+	})
+})

@@ -102,6 +102,8 @@ import { spread, aligned, heldByFrame, tidied, HELD_BY_FRAME, TIDY } from "./Ali
 import { CANVAS_OPS } from "@kira/board/Designs"
 import { KEEP_PROPORTIONS, proportional } from "./Ratio.ts"
 import { wrapped, addFlex, removeFlex } from "./Flex.ts"
+import { combining, NOT_COMBINED } from "./Combine.ts"
+import type { Operation } from "./PathOps.ts"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { fontSources } from "@kira/board/FontFile"
@@ -1369,6 +1371,17 @@ export const scopeOf = ($: PageUpdate) => {
 					made,
 				})
 	}
+	/** The picked shapes combined into one drawing, or a toast that says why they can't be. */
+	const combineShapes = (how: Operation) => {
+		if (selected === undefined || readFile($.queries)?.archived === true) {
+			return $.model
+		}
+		const id = `shape-${minted}`
+		const result = combining(layers, [selected.id, ...alsoOf($.model)], $.model.spots, how, id)
+		return result._tag === "Refused"
+			? said(NOT_COMBINED[result.why])
+			: atOnce(result.changes).evolve({ selected: id, also: { with: null, layers: [] }, made })
+	}
 	/** A frame that lays nothing out starts to; anything else goes in a new frame that does. */
 	const flexed = () => {
 		const on = flexible()
@@ -1664,6 +1677,7 @@ export const scopeOf = ($: PageUpdate) => {
 		pushedInstance,
 		resetted,
 		wrap,
+		combineShapes,
 		flexed,
 		unflexed,
 		pasteStyles,

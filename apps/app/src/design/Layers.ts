@@ -403,7 +403,7 @@ export const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
 }
 
 /** The layers beside a layer, in their order: the top frames of its page, or its frame's. */
-const besideOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer> => {
+export const besideOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer> => {
 	const { tops, inside } = arranged(
 		layers.filter((each) => !each.deleted),
 		layer.page ?? undefined,

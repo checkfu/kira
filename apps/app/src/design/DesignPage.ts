@@ -700,6 +700,15 @@ const DesignPageMade = DesignPageSpec.make({
 				[selected, ...[...also].map((id) => layers.find((each) => each.id === id))].every(
 					(one) => one !== undefined && one.kind === "frame" && one.master === null,
 				),
+			// two shapes or drawings picked or more can be combined into one drawing
+			shapes:
+				also.size >= 1 &&
+				[selected, ...[...also].map((id) => layers.find((each) => each.id === id))].every(
+					(one) =>
+						one !== undefined &&
+						(one.kind === "frame" || one.kind === "vector") &&
+						one.master === null,
+				),
 		}
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
