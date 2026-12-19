@@ -18,6 +18,9 @@ export type Json =
 	| ReadonlyArray<Json>
 	| { readonly [key: string]: Json }
 
+/** Whether a value is JSON, as an agent sends it and a tool answers it. */
+export const isJson: (value: unknown) => value is Json = /* @__PURE__ */ Schema.is(Schema.Json)
+
 /** Why an agent's action didn't happen. Returned to the agent as `{ error }`, never thrown. */
 export class AgentError extends Data.TaggedError("AgentError")<{
 	readonly reason:

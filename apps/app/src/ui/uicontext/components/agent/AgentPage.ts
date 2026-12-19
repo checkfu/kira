@@ -4,6 +4,7 @@ import {
 	AgentRegistry,
 	declaredContracts,
 	inputProblem,
+	isJson,
 	jsonSchemaOf as json,
 	makeRegistry,
 } from "./Agent.ts"
@@ -367,7 +368,11 @@ export const makeTools = (options: {
 					message: `${entry.component}.${step.action} isn't allowed on this page.`,
 				})
 			}
-			const prepared = yield* entry.prepare(action, step.input, step.target as Json | undefined)
+			const prepared = yield* entry.prepare(
+				action,
+				step.input,
+				isJson(step.target) ? step.target : undefined,
+			)
 			const decision = yield* policy.decide({
 				id: entry.id,
 				component: entry.component,
