@@ -1,11 +1,6 @@
 import { readFile, tokensOf, textStylesOf, PLAIN_TYPE, typeOf } from "./DesignPageRead.ts"
-import {
-	tokenDeleted,
-	tokenAdded,
-	tokenCopied,
-	themePasted,
-	textStylesPasted,
-} from "./ThemeEdits.ts"
+import { tokenAdded, tokenCopied, themePasted, textStylesPasted } from "./ThemeEdits.ts"
+import { tokenDeleted } from "@kira/board/TokenEdits"
 import { CopyText } from "../Clipboard.ts"
 import { themeCss, readTheme } from "@kira/board/ThemeCss"
 import { ReadWords } from "./ReadClipboard.ts"

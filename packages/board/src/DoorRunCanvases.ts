@@ -1,5 +1,12 @@
 import { placeBetween } from "./Body.ts"
-import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } from "./Canvas.ts"
+import {
+	TEXT_STYLE_PARTS,
+	TOKEN_NAME,
+	checkFamily,
+	checkTokenValue,
+	pagesOf,
+	tokensOf,
+} from "./Canvas.ts"
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps, componentHolding } from "./DesignWrites.ts"
@@ -10,6 +17,9 @@ import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { leftOut, quoted } from "./FromWeb.ts"
 import { refusal } from "./Refused.ts"
 import { describedAs } from "./ThemeCss.ts"
+import { tokenDeleted } from "./TokenEdits.ts"
+import { tokensNamed } from "./TokenKinds.ts"
+import { isColourText, NOT_A_COLOUR } from "./ColourText.ts"
 import { holdsLabel, isDoorKind, patchFromDoor, shapesFromDoor } from "./WhiteboardDoor.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
@@ -298,6 +308,19 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						`That is ${ops.length} changes: ${CANVAS_OPS} at most at a time.`,
 					)
 				}
+				// a token the design lacks draws nothing: it is said, with the tokens there are
+				const tokens = new Set(tokensOf(held).map(({ name }) => name))
+				const unknown = ops.flatMap((op) =>
+					(op._tag === "SetStyle" || op._tag === "SetPartStyle") && op.value !== null
+						? tokensNamed(op.value).filter((name) => !tokens.has(name))
+						: [],
+				)
+				if (unknown.length > 0) {
+					throw refusal(
+						"BadInput",
+						`${design.title} has no token named ${[...new Set(unknown)].join(", ")}${tokens.size === 0 ? ": it has no tokens yet. Make one with DesignSetToken" : `: its tokens are ${[...tokens].join(", ")}`}.`,
+					)
+				}
 				board.designs.change(design.id, ops, call.actor, key)
 				return {
 					done:
@@ -438,11 +461,34 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						"A token's value is one plain CSS value, such as #3355ff, 8px or Inter, sans-serif, and loads nothing.",
 					)
 				}
-				const held = board.designs
-					.edit(design.id, 0, [], call.actor)
-					.tokens.find((each) => each.name === given.token && !each.deleted)
+				if (
+					given.value !== undefined &&
+					given.token.startsWith("color-") &&
+					!isColourText(given.value)
+				) {
+					throw refusal("BadInput", `A color- token's value is a color. ${NOT_A_COLOUR}`)
+				}
+				const edited = board.designs.edit(design.id, 0, [], call.actor)
+				const held = edited.tokens.find((each) => each.name === given.token && !each.deleted)
 				if (given.value === undefined && held === undefined) {
 					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
+				}
+				// SEEN (KIR-1268): deleted here, the layers that used it drew nothing. As the Theme
+				// tab's Delete does, what named it says its value first, in the same edit
+				if (given.value === undefined && given.description === undefined) {
+					board.designs.change(
+						design.id,
+						tokenDeleted(edited, given.token).map((change, at) => ({
+							...change,
+							id: `${stemOf(key)}token:${at}`,
+						})),
+						call.actor,
+						key,
+					)
+					return {
+						done: `Deleted the token ${given.token} of ${design.title}: what used it keeps its value, ${held?.value ?? ""}`,
+						doc: design.id,
+					}
 				}
 				// with words and no value, the token stays what it is and is only described
 				const value =
