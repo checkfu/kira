@@ -448,7 +448,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				if (!TOKEN_NAME.test(given.token)) {
 					throw refusal(
 						"BadInput",
-						"A token's name is lower case words joined by hyphens, at most 40 letters: brand, space-2.",
+						"A token's name is lower case words joined by hyphens, at most 40 letters, its kind first: color-brand, spacing-2.",
 					)
 				}
 				if (given.value !== undefined && !checkTokenValue(given.value)) {

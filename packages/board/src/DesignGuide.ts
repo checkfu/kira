@@ -38,10 +38,10 @@ export const SHORTHANDS = [
 ] as const
 
 /** A first group as it would be sent: named layers, tokens, flex and gap. */
-export const GUIDE_HTML = `<div data-name="Sign in" style="width: 390px; min-height: 844px; display: flex; flex-direction: column; gap: 24px; padding: 64px 24px; background-color: var(--surface)">
+export const GUIDE_HTML = `<div data-name="Sign in" style="width: 390px; min-height: 844px; display: flex; flex-direction: column; gap: 24px; padding: 64px 24px; background-color: var(--color-surface)">
   <div data-name="Heading" style="display: flex; flex-direction: column; gap: 8px">
-    <p data-name="Title" style="font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink)">Welcome back</p>
-    <p data-name="Subtitle" style="font-size: 15px; line-height: 1.5; color: var(--ink-muted)">Sign in to pick up where you left off.</p>
+    <p data-name="Title" style="font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--color-ink)">Welcome back</p>
+    <p data-name="Subtitle" style="font-size: 15px; line-height: 1.5; color: var(--color-ink-muted)">Sign in to pick up where you left off.</p>
   </div>
 </div>`
 
@@ -86,7 +86,7 @@ ${count(HTML_LIMIT)} characters of HTML and ${count(NODE_LIMIT)} elements in one
 
 ## A first call
 
-After DesignSetToken for surface, ink and ink-muted, sent with DesignDraw:
+After DesignSetToken for color-surface, color-ink and color-ink-muted (a token's name begins with its kind), sent with DesignDraw:
 
 ${GUIDE_HTML}
 `
