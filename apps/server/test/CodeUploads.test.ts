@@ -253,20 +253,6 @@ describe("files given to a session before it begins", () => {
 			const kept: Array<number> = []
 			const alarm: Alarm = { at: null }
 			const storage: ClockStorage = {
-				getAlarm: () => Promise.resolve(alarm.at),
-				setAlarm: (at) => {
-					if (at <= 0) {
-						return Promise.reject(
-							new TypeError("setAlarm() cannot be called with an alarm time <= 0"),
-						)
-					}
-					alarm.at = at
-					return Promise.resolve()
-				},
-				deleteAlarm: () => {
-					alarm.at = null
-					return Promise.resolve()
-				},
 				get: () => Promise.resolve(undefined),
 				put: (_, at) => {
 					kept.push(at)
@@ -280,7 +266,14 @@ describe("files given to a session before it begins", () => {
 				runner,
 				erase: (key) => Effect.sync(() => erased.push(key) > 0),
 				settle: Effect.void,
-				other: Effect.succeed(null),
+				alarm: {
+					get: Effect.sync(() => alarm.at),
+					set: (at) =>
+						at <= 0
+							? Effect.die(new TypeError("setAlarm() cannot be called with an alarm time <= 0"))
+							: Effect.sync(() => void (alarm.at = at)),
+					clear: Effect.sync(() => void (alarm.at = null)),
+				},
 			}).pipe(
 				Effect.provide([
 					Layer.succeed(Board, board),

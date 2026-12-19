@@ -63,12 +63,6 @@ export const makeImportScheduling = (
 	store: JobStore,
 	trackerUrl: Option.Option<string>,
 	tell: Effect.Effect<void>,
-	/**
-	 * Run after each wake this schedules. The callbacks set the object's one alarm to their own
-	 * earliest wake and know nothing of the workspace's clocks: this puts the alarm back to the
-	 * earliest of both (see Scheduler.ts).
-	 */
-	rearm: Effect.Effect<void>,
 	/** the files people upload to be imported */
 	uploads: Uploads,
 ) =>
@@ -109,10 +103,7 @@ export const makeImportScheduling = (
 		const again = (id: string, after: number, at: number) =>
 			made.step === undefined
 				? Effect.void
-				: Effect.andThen(
-						made.step.schedule(id, { after: `${after} millis`, payload: { id }, progress: at }),
-						rearm,
-					)
+				: made.step.schedule(id, { after: `${after} millis`, payload: { id }, progress: at })
 		// One step of an import per delivery, at least once; each step is idempotent.
 		made.step = yield* Alchemy.makeCallback("import-step", (payload: { id: string }) =>
 			Effect.gen(function* () {
@@ -157,7 +148,6 @@ export const makeImportScheduling = (
 							orSaid("imports: an import's end, if nobody confirms it, could not be scheduled"),
 							Effect.annotateLogs({ import: id }),
 							Effect.provideContext(runtime),
-							Effect.andThen(rearm),
 						),
 				),
 			rows,
