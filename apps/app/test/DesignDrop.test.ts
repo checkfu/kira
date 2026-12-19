@@ -115,8 +115,12 @@ describe("a press on the empty canvas", () => {
 	})
 })
 
-/** As much of a frame as its icon is chosen by. */
-const styled = (styles: Record<string, string>) => ({ kind: "frame" as const, styles })
+/** As much of a frame inside another as its icon is chosen by. */
+const styled = (styles: Record<string, string>, parent: string | null = "card") => ({
+	kind: "frame" as const,
+	styles,
+	parent,
+})
 
 describe("a layer's icon in the list", () => {
 	it("is a shape's for a bare frame, round when its corners are, and a frame's otherwise", () => {
@@ -125,8 +129,15 @@ describe("a layer's icon in the list", () => {
 		// a frame that lays out, or holds something, is a frame
 		assert.strictEqual(iconOf(styled({ display: "flex" }), false), "panel")
 		assert.strictEqual(iconOf(styled({ width: "120px" }), true), "panel")
-		assert.strictEqual(iconOf({ kind: "text", styles: {} }, false), "type")
-		assert.strictEqual(iconOf({ kind: "vector", styles: {} }, false), "pencil")
+		assert.strictEqual(iconOf({ kind: "text", styles: {}, parent: "card" }, false), "type")
+		assert.strictEqual(iconOf({ kind: "vector", styles: {}, parent: "card" }, false), "pencil")
+	})
+
+	// SEEN (KIR-1372): an empty frame on a page had a rectangle's icon until something went in it
+	it("is a frame's for one straight on a page, empty or bare as it may be", () => {
+		assert.strictEqual(iconOf(styled({ width: "120px" }, null), false), "panel")
+		assert.strictEqual(iconOf(styled({ "border-top-left-radius": "50%" }, null), false), "panel")
+		assert.strictEqual(iconOf(styled({ width: "120px" }, "frame"), false), "square")
 	})
 })
 

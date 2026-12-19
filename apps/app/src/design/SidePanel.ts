@@ -102,13 +102,14 @@ const kindIcon = (kind: string) =>
 
 /**
  * A layer's icon in the list. A rectangle and an ellipse are frames, but bare ones: nothing in
- * them and no layout. They carry a shape's icon, round when every corner is rounded all the way.
+ * them and no layout, inside another frame. They carry a shape's icon, round when every corner is
+ * rounded all the way. One straight on a page is a frame however bare: only a frame sits there.
  */
 export const iconOf = (
-	layer: Pick<Layer, "kind" | "styles">,
+	layer: Pick<Layer, "kind" | "styles" | "parent">,
 	holds: boolean,
 ): "panel" | "type" | "image" | "pencil" | "sparkle" | "square" | "circle" =>
-	layer.kind !== "frame" || holds || (layer.styles["display"] ?? "") !== ""
+	layer.kind !== "frame" || layer.parent === null || holds || (layer.styles["display"] ?? "") !== ""
 		? kindIcon(layer.kind)
 		: layer.styles["border-top-left-radius"] === "50%"
 			? "circle"
