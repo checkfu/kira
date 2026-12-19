@@ -213,12 +213,23 @@ describe("a chat export", () => {
 						text: "<https://x.test|a [b]>",
 						ts: "1704200001.000100",
 					},
+					// KIR-1119: one asterisk is bold there, emphasis in Markdown; a known :name: is its character
+					{
+						type: "message",
+						user: "U1",
+						text: "*bold* ~gone~ _it_ :tada: :not_one_known: <https://x.test/*a*> 2*3*4",
+						ts: "1704200002.000100",
+					},
 				]),
 			])
 			const messages = yield* readMessages((yield* everyPage(source, "messages")).flat())
 			assert.deepStrictEqual(
 				messages.map((each) => each.body),
-				["@Ada @kim #random @here a@b.c https://x.test", "[a b](https://x.test)"],
+				[
+					"@Ada @kim #random @here a@b.c https://x.test",
+					"[a b](https://x.test)",
+					"**bold** ~gone~ _it_ 🎉 :not_one_known: https://x.test/*a* 2*3*4",
+				],
 			)
 		}),
 	)

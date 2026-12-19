@@ -168,6 +168,20 @@ describe("a past import", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: "What it brought in" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// KIR-1119: it read "Brought in 1 channels, 3 messages"
+	it("says what it brought in, one of a kind in its one", async () => {
+		const { layer } = world((board) => {
+			board.imports.start("import1", "chat", person(BEA, 5))
+			board.imports.confirm("import1", {}, [], person(BEA, 6))
+			board.imports.progress("import1", 4, 4)
+			board.imports.finish("import1", { counts: { channels: 1, messages: 3, documents: 0 } }, 7)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.expect(Locator.text("Brought in 1 channel, 3 messages")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 /** An import as the board answers it, in a state. */

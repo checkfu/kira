@@ -165,6 +165,13 @@ const markdownOf = (
 	channels: ReadonlyMap<string, string>,
 ) =>
 	raw
+		// one asterisk is bold there and emphasis in Markdown: only a word's own, not a link's or a sum's
+		.replaceAll(/(^|[\s(])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?=$|[\s).,!?:;])/gu, "$1**$2**")
+		// an emoji by its name, as a reaction's is: one not known stays as it was written
+		.replaceAll(
+			/:([a-z0-9_+-]+(?:::skin-tone-\d)?):/gu,
+			(said, name: string) => emojiOf(name) ?? said,
+		)
 		.replaceAll(/<([^<>]+)>/gu, (_, inside: string) => {
 			const [target = "", label] = inside.split("|", 2)
 			if (target.startsWith("@")) {
