@@ -1,7 +1,8 @@
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { ConnectAgent } from "../src/design/ConnectAgent.ts"
-import { Effect } from "effect"
+import { BotListed } from "@kira/board/ApiPeople"
+import { Effect, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { Mcp } from "../src/settings/Mcp.ts"
 import {
@@ -37,7 +38,9 @@ describe("a design's Connect your agent", () => {
 
 	it("says the same to a run on this machine, and what it always said elsewhere", () => {
 		agent((s) => {
-			s.loaded("door", { url: null, local: true })
+			s.loaded("bots", [])
+				.loaded("hosted", [])
+				.loaded("door", { url: null, local: true })
 				.expect(Locator.text(DOOR_LOCAL_PRINTED))
 				.toExist()
 				.expect(Locator.text(DOOR_LOCAL_COMMAND))
@@ -46,7 +49,47 @@ describe("a design's Connect your agent", () => {
 				.toBeAbsent()
 		})
 		agent((s) => {
-			s.loaded("door", { url: null }).expect(Locator.text(DOOR_UNKNOWN)).toExist()
+			s.loaded("bots", [])
+				.loaded("hosted", [])
+				.loaded("door", { url: null })
+				.expect(Locator.text(DOOR_UNKNOWN))
+				.toExist()
+		})
+	})
+
+	// SEEN (KIR-1398): the steps took a third of the inspector on every design, while the person's
+	// own agent had just drawn on it
+	it("leaves out the steps for a person whose own app is connected, and says where they are", () => {
+		const bot = (connected: boolean) =>
+			Schema.decodeSync(BotListed)({
+				id: `agent_${"c".repeat(32)}`,
+				client: "Claude Code",
+				owner: "ada@example.com",
+				connected,
+				connectedAt: 1,
+				disconnectedAt: connected ? null : 2,
+				paused: false,
+				mayWrite: true,
+				trusted: true,
+				mayStartCode: false,
+				memory: null,
+			})
+		agent((s) => {
+			s.loaded("bots", [bot(true)])
+				.loaded("hosted", [])
+				.loaded("door", { url: null, local: true })
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("link", { name: "Connect another" }))
+				.toHaveAttribute("href", "/settings/mcp")
+		})
+		// one signed out is no agent connected: the steps are back
+		agent((s) => {
+			s.loaded("bots", [bot(false)])
+				.loaded("hosted", [])
+				.loaded("door", { url: null, local: true })
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.toExist()
 		})
 	})
 })
