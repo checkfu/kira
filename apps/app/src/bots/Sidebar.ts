@@ -23,6 +23,7 @@ import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.ts"
@@ -39,6 +40,10 @@ import { speakerOf, standingFace } from "./GroupRounds.ts"
 
 /** The most chats shown under the open conversation: the rest are on the bot's own page. */
 export const SESSIONS_SHOWN = CHATS_SPEAKING
+
+/** Whether a read has answered, with its answer or a failure: the list is then what it is. */
+const readOf = (result: AsyncResult.AsyncResult<unknown, unknown>): boolean =>
+	AsyncResult.isSuccess(result) || AsyncResult.isFailure(result)
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, flexGrow: 1 },
@@ -754,6 +759,11 @@ export const BotsSidebar = Html.component({
 				h.ul
 					.attrs({ "aria-label": "Conversations", ...sx(styles.list) })
 					.children(conversations.flatMap((each) => each.row())),
+				// the list's own rows, in outline, while what makes them is read: not a bare column until the
+				// conversation opens
+				conversations.length === 0 &&
+					!(readOf(h.queries.chats) && readOf(h.queries.bots)) &&
+					SkeletonList(h, { label: "Reading your conversations", shape: "rows", count: 4 }),
 				// said once the reads are in, not while they load
 				conversations.length === 0 &&
 					AsyncResult.isSuccess(h.queries.chats) &&
