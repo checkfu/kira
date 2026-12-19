@@ -4,7 +4,7 @@ import { Schema } from "effect"
 // characters before it. Its own module, so what only keeps a range (a comment on a passage) doesn't
 // load the editor's block model (../Blocks.ts, which re-exports these).
 
-export const Point = /* @__PURE__ */ Schema.Struct({ block: Schema.String, offset: Schema.Number })
+export const Point = /* @__PURE__ */ Schema.Struct({ block: Schema.String, offset: Schema.Finite })
 export type Point = typeof Point.Type
 
 /** A selection: where it started and where it ends, in either order. */

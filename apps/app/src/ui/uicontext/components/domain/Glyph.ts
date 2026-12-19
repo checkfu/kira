@@ -10,7 +10,7 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 	/** progress around a ring: 0 is an empty ring, 1 is full; `mark` stamps a full one */
 	Schema.TaggedStruct("Ring", {
 		color: Schema.String,
-		progress: Schema.Number,
+		progress: Schema.Finite,
 		dashed: Schema.optional(Schema.Boolean),
 		mark: Schema.optional(Schema.Literals(["check", "cross", "arrow", "slash", "swap"])),
 		label: Schema.String,

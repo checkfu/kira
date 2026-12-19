@@ -4,7 +4,7 @@ import { Schema } from "effect"
 // a chart reports back. Charts take these as props and never copy them into their own state.
 
 /** A point's position along the x axis: a category name, or a time in epoch milliseconds or ISO. */
-export const ChartX = /* @__PURE__ */ Schema.Union([Schema.String, Schema.Number]).annotate({
+export const ChartX = /* @__PURE__ */ Schema.Union([Schema.String, Schema.Finite]).annotate({
 	description:
 		'A category ("Pro"), or a time as epoch milliseconds or an ISO date when the x axis is time.',
 })
@@ -13,7 +13,7 @@ export type ChartX = typeof ChartX.Type
 export const ChartPoint = /* @__PURE__ */ Schema.Struct({
 	x: ChartX,
 	/** null: no reading here, so a line breaks instead of dropping to zero */
-	y: Schema.NullOr(Schema.Number),
+	y: Schema.NullOr(Schema.Finite),
 })
 export type ChartPoint = typeof ChartPoint.Type
 
@@ -41,7 +41,7 @@ export const ChartFormat = /* @__PURE__ */ Schema.Struct({
 	/** a unit Intl knows, for `unit`: "millisecond", "gigabyte", "hour" */
 	unit: Schema.optional(Schema.String),
 	/** fraction digits; numbers keep up to 1 and currency follows the currency's own */
-	digits: Schema.optional(Schema.Number),
+	digits: Schema.optional(Schema.Finite),
 })
 export type ChartFormat = typeof ChartFormat.Type
 
@@ -88,7 +88,7 @@ export type ChartStatus = typeof ChartStatus.Type
 export const ChartDatum = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
-	value: Schema.Number,
+	value: Schema.Finite,
 	color: Schema.optional(ChartColor),
 })
 export type ChartDatum = typeof ChartDatum.Type
@@ -97,7 +97,7 @@ export type ChartDatum = typeof ChartDatum.Type
 export const ChartDay = /* @__PURE__ */ Schema.Struct({
 	/** "2026-11-30" */
 	date: Schema.String,
-	value: Schema.Number,
+	value: Schema.Finite,
 })
 export type ChartDay = typeof ChartDay.Type
 

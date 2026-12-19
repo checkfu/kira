@@ -56,7 +56,7 @@ export const ComposerFile = Schema.Struct({
 	/** unique within the composer: `Attached.added` pairs it with its `File`, and `Sent.files` names it */
 	id: Schema.String,
 	name: Schema.String,
-	size: Schema.Number,
+	size: Schema.Finite,
 	type: Schema.String,
 	/** an object URL for an image's thumbnail, or null */
 	preview: Schema.NullOr(Schema.String),
@@ -95,16 +95,16 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	ChangedDraftKey: {},
 	ChangedDraft: {
 		text: Schema.String,
-		caret: Schema.optional(Schema.NullOr(Schema.Number)),
+		caret: Schema.optional(Schema.NullOr(Schema.Finite)),
 		/** where the selection ends, when words are selected */
-		end: Schema.optional(Schema.NullOr(Schema.Number)),
+		end: Schema.optional(Schema.NullOr(Schema.Finite)),
 	},
 	MovedCaret: {
-		caret: Schema.NullOr(Schema.Number),
-		end: Schema.optional(Schema.NullOr(Schema.Number)),
+		caret: Schema.NullOr(Schema.Finite),
+		end: Schema.optional(Schema.NullOr(Schema.Finite)),
 	},
 	/** a format of the formatting bar or its keys, over the selection `from`..`to` */
-	Formatted: { kind: Format, from: Schema.Number, to: Schema.Number },
+	Formatted: { kind: Format, from: Schema.Finite, to: Schema.Finite },
 	ChangedMode: { mode: Schema.String },
 	/** `interrupts`: Stop and send, the agent's run is stopped, then this message goes */
 	SubmittedDraft: {
@@ -118,11 +118,11 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	DroppedFiles: { files: Schema.Array(IncomingFile) },
 	DraggedFilesIn: {},
 	DraggedFilesOut: {},
-	ClickedRemoveFile: { index: Schema.Number },
+	ClickedRemoveFile: { index: Schema.Finite },
 	/** an image's thumbnail couldn't be drawn (a damaged or unsupported file): show its tile instead */
 	FailedPreview: { file: Schema.String },
 	PressedMentionKey: { key: Schema.String },
-	PickedMention: { index: Schema.Number },
+	PickedMention: { index: Schema.Finite },
 	PickedChannel: { name: Schema.String },
 	PickedEmoji: { emoji: Schema.String },
 	PressedEditLastKey: {},
@@ -757,15 +757,15 @@ const ComposerModel = Schema.Struct({
 	draft: Schema.String,
 	/** false while the browser is offline (only watched where `keepsSending`) */
 	online: Schema.optional(Schema.Boolean),
-	caret: Schema.optional(Schema.NullOr(Schema.Number)),
+	caret: Schema.optional(Schema.NullOr(Schema.Finite)),
 	/** where the words selected end, while any are: the caret is where they start */
-	selectedTo: Schema.optional(Schema.NullOr(Schema.Number)),
+	selectedTo: Schema.optional(Schema.NullOr(Schema.Finite)),
 	mode: Schema.NullOr(Schema.String),
 	files: Schema.Array(ComposerFile),
 	/** the highlighted typeahead choice; null when the person dismissed it for this query */
-	mention: Schema.optional(Schema.NullOr(Schema.Number)),
+	mention: Schema.optional(Schema.NullOr(Schema.Finite)),
 	/** how many files were ever attached, for the next file's id */
-	fileSequence: Schema.optional(Schema.Number),
+	fileSequence: Schema.optional(Schema.Finite),
 	/** files are being dragged over the composer */
 	dropping: Schema.optional(Schema.Boolean),
 	/** the thread reply goes to the channel too */
@@ -784,7 +784,7 @@ const ComposerModel = Schema.Struct({
 	submission: Schema.optional(
 		Schema.Struct({
 			nonce: Schema.String,
-			sequence: Schema.Number,
+			sequence: Schema.Finite,
 			// a page kept by an earlier build has none: nothing is on its way
 			send: Send.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
 			/**

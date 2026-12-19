@@ -351,7 +351,7 @@ export const ReviewComment = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	path: Schema.String,
 	side: DiffSide,
-	line: Schema.Number,
+	line: Schema.Finite,
 	body: Schema.String,
 	/** who wrote it, by name */
 	author: Schema.String,

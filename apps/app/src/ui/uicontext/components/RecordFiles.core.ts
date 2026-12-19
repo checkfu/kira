@@ -20,11 +20,11 @@ export const RecordFile = /* @__PURE__ */ Schema.Struct({
 	/** its MIME type, "" when unknown */
 	type: Schema.String,
 	/** in bytes */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** where it is: opens it, and shows a picture's thumbnail */
 	uri: Schema.String,
 	/** a recording's length, in seconds */
-	seconds: Schema.optional(Schema.Number),
+	seconds: Schema.optional(Schema.Finite),
 })
 export type RecordFile = typeof RecordFile.Type
 
@@ -54,7 +54,7 @@ const Sent = /* @__PURE__ */ Schema.Union([
 
 export const RecordFilesModel = /* @__PURE__ */ Schema.Struct({
 	/** requests sent so far, for fresh request ids */
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	/** the last request, held while it travels and put back if refused */
 	sent: Schema.NullOr(Sent),
 	/** files are being dragged over the page */

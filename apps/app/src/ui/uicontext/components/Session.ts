@@ -367,7 +367,7 @@ const isAssertion = (response: AuthenticatorResponse): response is Authenticator
 const PasskeyOptions = /* @__PURE__ */ Schema.Struct({
 	challenge: Schema.String,
 	rpId: Schema.optional(Schema.String),
-	timeout: Schema.optional(Schema.Number),
+	timeout: Schema.optional(Schema.Finite),
 	allowCredentials: Schema.optional(
 		Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.Literal("public-key") })),
 	),

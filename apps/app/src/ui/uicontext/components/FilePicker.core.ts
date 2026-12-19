@@ -34,12 +34,12 @@ export const PickedFile = /* @__PURE__ */ Schema.Struct({
 	/** the MIME type: "text/csv", "image/jpeg"; "" when the system doesn't say */
 	type: Schema.String,
 	/** in bytes; 0 when the system doesn't say */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** where the file is: a file, content or data address that an Image can show and the app can upload */
 	uri: Schema.String,
 	/** a photo's size in pixels */
-	width: Schema.optional(Schema.Number),
-	height: Schema.optional(Schema.Number),
+	width: Schema.optional(Schema.Finite),
+	height: Schema.optional(Schema.Finite),
 	/** its contents, when the pick asked to read it as text */
 	text: Schema.optional(Schema.String),
 	/** its bytes in base64, when the pick asked for bytes: `bytesOf` turns them back */

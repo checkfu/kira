@@ -78,8 +78,8 @@ export const DetailProps = /* @__PURE__ */ Schema.Struct({
 	 */
 	position: Schema.optional(
 		Schema.Struct({
-			index: Schema.Number,
-			count: Schema.Number,
+			index: Schema.Finite,
+			count: Schema.Finite,
 			previous: Schema.NullOr(Schema.String),
 			next: Schema.NullOr(Schema.String),
 		}),
