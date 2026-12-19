@@ -149,14 +149,19 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		updatedAt: new Date(issue.updatedAt).toISOString(),
 		url: call.link(`/issue/${keyOf(issue.number)}`),
 	})
+	/** Who wrote or did something, as the app names them: a member, or a contact an import met. */
+	const namer = () => {
+		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
+		return (author: string) => names.get(author) ?? board.contacts.get(author)?.name ?? author
+	}
 	/** Who did something, as the app names them: "Ada", or "Ada via Claude". */
 	const actors = () => {
-		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
+		const nameOf = namer()
 		return (line: Change) => {
 			if (line.kind === "system") {
 				return systemName(line.by)
 			}
-			const person = names.get(personFor(line)) ?? personFor(line)
+			const person = nameOf(personFor(line))
 			const via = line.kind === "agent" ? board.botName(line.by) : undefined
 			return via === undefined ? person : `${person} via ${via}`
 		}
@@ -166,15 +171,14 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	 * person may read, so a direct conversation's only for one of its members.
 	 */
 	const messagesWith = (words: string, reader: string): ReadonlyArray<MessageHit> => {
-		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
-		const nameOf = (email: string) => names.get(email) ?? email
+		const nameOf = namer()
 		// an agent's search is as it was: messages on a record that stands
 		return board.messages
 			.find(words, 50, reader)
 			.filter((message) => !message.homeArchived)
 			.map((message) => {
 				const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
-				const person = names.get(message.author) ?? message.author
+				const person = nameOf(message.author)
 				const via = message.by === message.author ? undefined : board.botName(message.by)
 				return {
 					in:
@@ -221,12 +225,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const threadOf = (type: "issue" | "project" | "channel" | "doc", id: string) => {
 		// a doc's comment quotes the doc: when an untrusted agent wrote the body, so are the quoted words
 		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
-		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
+		const nameOf = namer()
 		const all = board.messages.thread(type, id)
 		const drawn = type === "doc" && board.docs.get(id)?.kind !== "doc"
 		return {
 			thread: all.slice(-THREAD_SHOWN).map((message) => {
-				const person = names.get(message.author) ?? message.author
+				const person = nameOf(message.author)
 				const via = message.by === message.author ? undefined : board.botName(message.by)
 				return {
 					id: message.id,
@@ -500,8 +504,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		if (message === undefined) {
 			return undefined
 		}
-		const person =
-			board.people.everyone(0).find((each) => each.email === message.author)?.name || message.author
+		const person = namer()(message.author)
 		const via = message.by === message.author ? undefined : board.botName(message.by)
 		const place = placeOf(message, call)
 		const by = via === undefined ? person : `${person} via ${via}`
@@ -529,7 +532,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 
 	const mentionsOf = (call: DoorCall) => {
 		const { mentions, more } = board.botMentions.read(call.actor)
-		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
+		const nameOf = namer()
 		return {
 			messages: mentions.flatMap((mention): ReadonlyArray<MentionLine> => {
 				const message = board.messages.get(mention.message)
@@ -537,7 +540,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				if (message === undefined || message.archived || place === undefined) {
 					return []
 				}
-				const person = names.get(message.author) ?? message.author
+				const person = nameOf(message.author)
 				const via = message.by === message.author ? undefined : board.botName(message.by)
 				return [
 					{
@@ -815,13 +818,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			if (session === undefined) {
 				throw refusal("NotFound", "There is no coding session with that id.")
 			}
-			const names = new Map(board.people.everyone(0).map((each) => [each.email, each.name]))
+			const nameOf = namer()
 			const first = board
 				.history("code_session", session.id)
 				.find((line) => line.field === "created")
 			const via =
 				first === undefined || first.by === session.owner ? undefined : board.botName(first.by)
-			const person = names.get(session.owner) ?? session.owner
+			const person = nameOf(session.owner)
 			const askedInOf = (id: string | null, at: Pick<DoorCall, "link">) => {
 				const asked = id === null ? undefined : askedOf(id, at)
 				return asked?.place === undefined

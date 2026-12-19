@@ -887,6 +887,49 @@ describe("the door", () => {
 		assert.deepStrictEqual(search({ text: "safari", status: "open" }, call).messages, [])
 	})
 
+	// KIR-1120: a contact's messages read by its id ("tracker:u2") where the app names them
+	it("names a contact an import met as the app does, in a thread and in search", () => {
+		const { board, call, get, search } = door()
+		const importer = { ...person(ADA, 10), door: "import" as const }
+		board.imports.start("i1", "tracker", person(ADA, 10))
+		board.imports.offer("i1", {
+			people: [{ id: "u2", name: "Cy Outside", email: "cy@elsewhere.example" }],
+			private: [],
+		})
+		board.imports.confirm("i1", {}, [], person(ADA, 11))
+		const { issue } = board.issues.import(
+			{ id: "tracker:a", title: "Old one", filedAt: 100 },
+			importer,
+			"import:i1:a",
+		)
+		const cy = board.contacts.mirror(
+			{ source: "tracker", sourceId: "u2", name: "Cy Outside" },
+			importer,
+			"import:i1:contact:u2",
+		)
+		board.messages.import(
+			{
+				id: "tracker:c1",
+				homeType: "issue",
+				home: "tracker:a",
+				body: "Seen it on staging",
+				author: cy.id,
+				postedAt: 120,
+			},
+			importer,
+			"import:i1:c1",
+		)
+		const key = `KIR-${issue.number}`
+		assert.deepStrictEqual(
+			(get({ key }, call).issue?.thread ?? []).map((message) => message.by),
+			["Cy Outside"],
+		)
+		assert.deepStrictEqual(
+			search({ text: "staging" }, call).messages.map((hit) => hit.by),
+			["Cy Outside"],
+		)
+	})
+
 	it("answers a message's Markdown as it was typed: the app draws it, the door never does", () => {
 		const { act, call, search, get } = door()
 		act({ command: "IssueFile", input: { title: "Fix login" }, key: "f1" }, call)
