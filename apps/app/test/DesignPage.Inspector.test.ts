@@ -2422,4 +2422,33 @@ describe("a design file's page", () => {
 		const value = use?.given?.["prop-title"] ?? null
 		assert.strictEqual(value, "Changed")
 	}, 30_000)
+
+	// SEEN (KIR-1249): the component's Props row named the text its words prop drives by the
+	// layer's id, where Layers names a nameless text by its words
+	it("names the text a words prop drives as Layers does, by its words when it has no name", async () => {
+		const { board, layer } = seeded()
+		board.designs.change(
+			"f",
+			[
+				{ _tag: "SetLayer", id: "made", layer: "card", slot: "component", value: "1" },
+				{
+					_tag: "SetLayer",
+					id: "defs",
+					layer: "card",
+					slot: "props",
+					value: JSON.stringify([
+						{ _tag: "Text", id: "prop-title", name: "Title", layer: "title" },
+					]),
+				},
+			],
+			person(BEA, 21),
+			"k-props",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "card", shift: false })
+			yield* page.expect(Locator.attr("title", "Pick Hello there")).toHaveText("Hello there")
+			yield* page.expect(Locator.attr("title", "Pick title")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}, 30_000)
 })
