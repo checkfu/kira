@@ -57,6 +57,9 @@ import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallG
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
 // Every call goes to kira's server, which passes it on to the host.
 
+/** What a conversation says when its agent was begun again without it. */
+export const AGENT_STARTED_OVER =
+	"**The agent started over.** Its machine began it again and it doesn't remember the turns above: say again what it needs to know."
 /**
  * The models the host can run here, as the server lists them; the first is the default. Made from
  * the server's declared call (`CodeApi`): its answer, its refusals and its path are not written here.
@@ -1584,6 +1587,10 @@ export const turnsOf = (
 				}
 				break
 			}
+			case "session.started_over":
+				// its machine began the agent again without the conversation: said, so nobody takes it to remember
+				turn.items.push({ _tag: "Text", id: event.id, body: AGENT_STARTED_OVER })
+				break
 			case "session.error":
 				if (event.kind !== null && CAP_ERRORS.has(event.kind)) {
 					caps.set(turn.id, event)

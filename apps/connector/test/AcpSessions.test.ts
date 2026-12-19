@@ -231,6 +231,8 @@ describe("a session's runner", () => {
 		// the feed went on from where the last run stopped
 		assert.isAbove(seen.events[0]?.seq ?? 0, 7)
 		assert.strictEqual(seen.written.at(-1)?.sessionId, "fake_session_1")
+		// KIR-745: and the conversation says the agent started over, before anything else
+		assert.strictEqual(seen.events[0]?.type, "session.started_over")
 	}, 60_000)
 
 	it("an ask that comes while the session loads is still said", async () => {
@@ -244,5 +246,7 @@ describe("a session's runner", () => {
 			}),
 		)
 		assert.include(seen.told, "waiting")
+		// it loaded: nothing says the agent started over
+		assert.isFalse(seen.events.some((each) => each.type === "session.started_over"))
 	}, 60_000)
 })

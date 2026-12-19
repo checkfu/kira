@@ -248,6 +248,10 @@ export const runAcpSession = (
 				? keptId
 				: yield* connection.newSession(options.cwd).pipe(Effect.catch(failed))
 		yield* keptNow(sessionId, about.loadSession)
+		// a session it had and could not load: the conversation says so, never a quiet new start
+		if (kept !== null && !loaded) {
+			yield* options.said(feed.startedOver()).pipe(Effect.ignore({ log: true }))
+		}
 
 		/** sends events to kira; how far the count has gone is kept as it goes */
 		const sendEvents = (events: ReadonlyArray<CodeEvent>) =>

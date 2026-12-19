@@ -1,5 +1,5 @@
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { turnsOf } from "../src/CodeRun.ts"
+import { AGENT_STARTED_OVER, turnsOf } from "../src/CodeRun.ts"
 import { describe, expect, it } from "vitest"
 
 // The chat view reads an ACP session's events exactly as it reads a hosted
@@ -230,6 +230,23 @@ describe("the chat view on an ACP session's events", () => {
 		expect(
 			turns[0]?.items.flatMap((each) => (each._tag === "Approval" ? [each.standing] : [])),
 		).toEqual(["Unanswered"])
+	})
+
+	// KIR-745: an agent its machine began again without the conversation says so, in the conversation
+	it("says the agent started over when its machine could not bring the conversation back", () => {
+		const [turn] = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "session.status_running"),
+				ev(3, "session.status_idle"),
+				ev(4, "session.started_over"),
+			],
+			null,
+			undefined,
+			"a coding session",
+			true,
+		)
+		expect(turn?.items.at(-1)).toEqual({ _tag: "Text", id: "x-4", body: AGENT_STARTED_OVER })
 	})
 
 	it("says why an agent that died stopped, in the turn it stopped in, and nothing for a quiet end", () => {
