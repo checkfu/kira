@@ -461,12 +461,16 @@ export const delegateField = (
 }
 
 /**
- * The labels field: the workspace's labels, each a dot of its colour and its name. One archived
- * still shows where it stays, and no picker offers it. A name typed into the picker that no label
- * has becomes a new one.
+ * The labels field: the workspace's labels, each a dot of its colour and its name. With `makes`, a
+ * name typed into the picker that no label has becomes a new one. One archived still shows where
+ * it stays; its pickers leave it out (`hidden`), or offer it `marked` as archived, as the filter
+ * does, which still narrows a list to one.
  */
-/** The labels as a field; `makes` offers a name typed that no label has as a new label. */
-export const labelsField = (labels: ReadonlyArray<Label>, makes = true): Property => ({
+export const labelsField = (
+	labels: ReadonlyArray<Label>,
+	makes = true,
+	archived: "hidden" | "marked" = "hidden",
+): Property => ({
 	key: "labels",
 	label: "Labels",
 	kind: "multiSelect",
@@ -477,7 +481,7 @@ export const labelsField = (labels: ReadonlyArray<Label>, makes = true): Propert
 		value: label.id,
 		label: label.name,
 		tone: label.color,
-		...(label.archived ? { offered: false } : {}),
+		...(!label.archived ? {} : archived === "hidden" ? { offered: false } : { hint: "Archived" }),
 	})),
 })
 
