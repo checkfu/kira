@@ -815,15 +815,11 @@ const progressView = (
 	return h.section
 		.attrs({ "aria-labelledby": "progress-heading", ...sx(styles.progress) })
 		.children(
-			h.div.attrs(sx(styles.progressHead)).children(
-				h.h2.attrs({ id: "progress-heading", ...sx(styles.progressTitle) }).children("Progress"),
-				h.a
-					.attrs({
-						href: projectIssuesHref(project.id),
-						...sx(touch.target, styles.progressLink),
-					})
-					.children(`View issues →`),
-			),
+			h.div
+				.attrs(sx(styles.progressHead))
+				.children(
+					h.h2.attrs({ id: "progress-heading", ...sx(styles.progressTitle) }).children("Progress"),
+				),
 			h.div
 				.attrs({
 					role: "progressbar",
