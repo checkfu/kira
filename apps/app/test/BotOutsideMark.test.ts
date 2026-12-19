@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { OUTSIDE_TOOL_NOTE } from "../src/Outside.ts"
+import { OUTSIDE_TOOL_NOTE, UNTRUSTED_TITLE } from "../src/Outside.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -68,7 +68,7 @@ const repliedBy = (trusted: boolean) =>
 	})
 
 describe("the mark on a bot's reply", () => {
-	it("is not drawn for a trusted bot of its person that only holds a tool, and is for one not trusted", async () => {
+	it("is not drawn for a trusted bot of its person that only holds a tool, and says not trusted for one not trusted", async () => {
 		for (const [trusted, drawn] of [
 			[true, false],
 			[false, true],
@@ -77,10 +77,11 @@ describe("the mark on a bot's reply", () => {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheIssue, {})
 				yield* page.expect(Locator.text("Done, it was the cache.")).toExist()
-				const mark = Locator.inside(Locator.tag("article"), Locator.text("from outside"))
+				const mark = Locator.inside(Locator.tag("article"), Locator.text("not trusted"))
 				const note = Locator.attr("title", OUTSIDE_TOOL_NOTE)
 				if (drawn) {
 					yield* page.expect(mark).toHaveCount(1)
+					yield* page.expect(Locator.attr("title", UNTRUSTED_TITLE)).toHaveCount(1)
 					yield* page.expect(note).toBeAbsent()
 				} else {
 					yield* page.expect(mark).toBeAbsent()

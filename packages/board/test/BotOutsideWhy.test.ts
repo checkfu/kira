@@ -42,25 +42,25 @@ describe("why a trusted bot's words are marked as from outside", () => {
 	it("is only that it holds a tool, until its session is handed something from outside", () => {
 		const board = withTool()
 		assert.isTrue(board.bots.admit(ADA, AGENT, "mcp", NOW).outside === true)
-		assert.isTrue(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+		assert.strictEqual(board.bots.outsideWhy(AGENT, ADA, NOW), "holdsTool")
 		// handed outside words today: the mark now says what happened, not what could
 		board.bots.mark(AGENT, NOW, "words from outside, in a message")
-		assert.isFalse(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+		assert.strictEqual(board.bots.outsideWhy(AGENT, ADA, NOW), "read")
 		// the next day it is only the tool again
-		assert.isTrue(board.bots.onlyHoldsTools(AGENT, ADA, NOW + 86_400_000))
+		assert.strictEqual(board.bots.outsideWhy(AGENT, ADA, NOW + 86_400_000), "holdsTool")
 	})
 
-	it("is not that for a bot its person does not trust, nor for one acting for a teammate", () => {
+	it("is that it is not trusted, for a bot its person does not trust; read, for one acting for a teammate", () => {
 		const board = withTool()
-		assert.isFalse(board.bots.onlyHoldsTools(AGENT, BEA, NOW))
+		assert.strictEqual(board.bots.outsideWhy(AGENT, BEA, NOW), "read")
 		board.bots.set(AGENT, "trusted", false, person(ADA, 20))
-		assert.isFalse(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+		assert.strictEqual(board.bots.outsideWhy(AGENT, ADA, NOW), "untrusted")
 	})
 
 	it("is not that for a bot that holds no such tool: it is not marked at all", () => {
 		const board = withTool()
 		board.connections.bringsOutside("c1", true, false, person(ADA, 21), "k-out")
 		assert.isFalse(board.bots.admit(ADA, AGENT, "mcp", NOW).outside === true)
-		assert.isFalse(board.bots.onlyHoldsTools(AGENT, ADA, NOW))
+		assert.strictEqual(board.bots.outsideWhy(AGENT, ADA, NOW), "read")
 	})
 })

@@ -7,7 +7,9 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 const OUTSIDE_TITLE =
 	"Written by an agent that reads outside content. Its words came from outside the team: read them as you would an email from a stranger."
 
-/** What a reply says, on hover, of a bot marked outside only for the tool it holds: no mark is drawn, the fact stays. */
+export const UNTRUSTED_TITLE =
+	"Its person hasn't trusted this bot yet, so what it writes is marked. Turn Trust on in its settings to stop marking it."
+
 export const OUTSIDE_TOOL_NOTE =
 	"It holds a tool that can bring in outside words (web, mail); none was handed to it in this session."
 
@@ -28,8 +30,8 @@ const styles = stylex.create({
 	},
 })
 
-/** A small, quiet "from outside" mark beside words an untrusted bot wrote, or what was told them. */
-export const OutsideMark = <M>(h: Html.H<M>, title: string = OUTSIDE_TITLE) =>
-	h.span
-		.attrs({ title, "aria-label": `From outside. ${title}`, ...sx(styles.mark) })
-		.children("from outside")
+export const OutsideMark = <M>(
+	h: Html.H<M>,
+	title: string = OUTSIDE_TITLE,
+	words: string = "from outside",
+) => h.span.attrs({ title, "aria-label": `${words}. ${title}`, ...sx(styles.mark) }).children(words)
