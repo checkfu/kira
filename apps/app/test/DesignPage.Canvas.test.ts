@@ -44,6 +44,7 @@ import {
 	drawnAs,
 	layerRow,
 	cameraOf,
+	px,
 	item,
 	row,
 	pageItem,
@@ -234,6 +235,42 @@ describe("a design file's page", () => {
 		assert.isDefined(frame)
 		assert.strictEqual(path?.parent, frame?.id)
 		assert.isNull(frame?.parent ?? null)
+	})
+
+	// SEEN in a browser (KIR-1186): the frame was kept at the page's corner, up and left of the
+	// points, so the path jumped on Enter. A rectangle's frame stays where it was dragged; so does this.
+	it("keeps a path drawn where no frame is at the place its points were clicked", async () => {
+		const { board, layer } = seeded()
+		const live = () => read(board).filter((each) => !each.deleted)
+		const had = new Set(live().map((each) => each.id))
+		let camera = { x: 0, y: 0, zoom: 1 }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			camera = cameraOf(String(page.root.get(Locator.attr("data-plane", "")).attrs?.["style"]))
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			for (const [x, y] of [
+				[500, 300],
+				[650, 250],
+				[700, 400],
+			] as const) {
+				yield* page.mounted(PenTrack, { _tag: "PenPressed", x, y, frame: null })
+				yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			}
+			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
+			yield* page.expect(HtmlLocator.role("button", { name: "Path" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const made = live().filter((each) => !had.has(each.id))
+		const frame = made.find((each) => each.kind === "frame")
+		const path = made.find((each) => each.kind === "vector")
+		const at = (screen: number, from: number) => screen / camera.zoom + from
+		const frameLeft = px(frame?.styles.left ?? "")
+		const frameTop = px(frame?.styles.top ?? "")
+		const pathLeft = px(path?.styles.left ?? "")
+		const pathTop = px(path?.styles.top ?? "")
+		// the drawing's corner on the page is the frame's corner and its place in it: about the
+		// leftmost and topmost points, less the stroke's room
+		assert.approximately(frameLeft + pathLeft, at(500, camera.x), 4)
+		assert.approximately(frameTop + pathTop, at(250, camera.y), 4)
 	})
 
 	it("puts a point on a drawing's path and takes it away, leaving the drawing", async () => {

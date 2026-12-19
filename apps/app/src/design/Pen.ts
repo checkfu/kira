@@ -166,7 +166,8 @@ const AROUND_PATH = 16
 
 /**
  * A path drawn where no frame was, as a frame of its own about it: the frame is as large as the
- * drawing and its room, and the drawing sits in it at that room from its corner.
+ * drawing and its room, placed on the page where the points were, and the drawing sits in it at
+ * that room from its corner.
  */
 export const framedDrawingOf = (
 	points: ReadonlyArray<PenPoint>,
@@ -179,10 +180,12 @@ export const framedDrawingOf = (
 	const minY = Math.min(...reach.map((each) => each.y)) - pad
 	const width = Math.ceil(Math.max(...reach.map((each) => each.x)) + pad - minX)
 	const height = Math.ceil(Math.max(...reach.map((each) => each.y)) + pad - minY)
+	const corner = { x: Math.floor(minX), y: Math.floor(minY) }
 	return (
 		`<div data-kind="frame" data-around="" data-name="${escapeAttr(name)}" style="position: relative; ` +
+		`left: ${corner.x}px; top: ${corner.y}px; ` +
 		`width: ${width}px; height: ${height}px; background-color: #ffffff">` +
-		`${drawingOf(points, closed, { x: Math.floor(minX), y: Math.floor(minY) })}</div>`
+		`${drawingOf(points, closed, corner)}</div>`
 	)
 }
 
