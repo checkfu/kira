@@ -30,6 +30,8 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "./Dates.ts"
+import { plural } from "./Plural.ts"
+import type { Paged } from "@kira/board/TrackerImport"
 
 // Import from another tracker, or from GitHub's issues: paste its key (for GitHub, name the
 // repositories, and give a token only for a private one), say who is who, and watch it come in.
@@ -84,11 +86,24 @@ const styles = stylex.create({
 	heading: { margin: 0, fontSize: font.sm, fontWeight: 600 },
 })
 
-/** What came in, said: "12 issues, 3 projects". */
+/** One of each kind an import counts, as its count says it: "1 channel". */
+const ONE: Record<Paged, string> = {
+	projects: "project",
+	issues: "issue",
+	comments: "comment",
+	relations: "relation",
+	documents: "document",
+	channels: "channel",
+	messages: "message",
+}
+
+const isPaged = (kind: string): kind is Paged => kind in ONE
+
+/** What came in, said: "12 issues, 1 project". */
 const countsText = (counts: Import["counts"]) => {
-	const said = Object.entries(counts)
-		.filter(([, count]) => count > 0)
-		.map(([kind, count]) => `${count} ${kind}`)
+	const said = Object.entries(counts).flatMap(([kind, count]) =>
+		count <= 0 ? [] : [isPaged(kind) ? plural(count, ONE[kind], kind) : `${count} ${kind}`],
+	)
 	return said.length === 0 ? "nothing" : said.join(", ")
 }
 
