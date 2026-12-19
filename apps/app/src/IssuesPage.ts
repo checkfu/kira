@@ -46,6 +46,7 @@ import { Day, Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
 import {
 	afterFiled,
+	writesMore,
 	askRepeat,
 	repeatsNext,
 	Then,
@@ -1026,7 +1027,9 @@ const IssuesPageShown = Html.component({
 					ToastProvider,
 					filedToast(id, key, title),
 				)
-				const filed = repeatsNext($.model.draft) ? told.run(askRepeat(id, title)) : told
+				// with Create more on, the caret is back in the title, for the next one
+				const again = writesMore($.model.draft) ? told.run(focusOpened(NewIssueTitle)) : told
+				const filed = repeatsNext($.model.draft) ? again.run(askRepeat(id, title)) : again
 				// filed without the labels picked: they go on now, or it says so
 				return labelsMissed(picked, labels)
 					? filed.run(

@@ -25,6 +25,7 @@ import {
 } from "./Kira.ts"
 import {
 	afterFiled,
+	writesMore,
 	askRepeat,
 	repeatsNext,
 	Then,
@@ -306,7 +307,9 @@ export const NewIssueKey = Html.component({
 				const key = issueKey(prefixShown($.queries.me), { number })
 				const picked = $.model.draft._tag === "Saving" ? $.model.draft.labels : []
 				const told = $.evolve({ draft: afterFiled }).send(ToastProvider, filedToast(id, key, title))
-				const filed = repeatsNext($.model.draft) ? told.run(askRepeat(id, title)) : told
+				// with Create more on, the caret is back in the title, for the next one
+				const again = writesMore($.model.draft) ? told.run(focusOpened(NewIssueTitle)) : told
+				const filed = repeatsNext($.model.draft) ? again.run(askRepeat(id, title)) : again
 				// filed without the labels picked: they go on now, or it says so
 				return labelsMissed(picked, labels)
 					? filed.run(
