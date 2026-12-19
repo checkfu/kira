@@ -32,6 +32,67 @@ export const issues: Scene = {
 	},
 }
 
+/** Issues as a busy team has them: labels of several, one or none, projects of long and short names. */
+export const issuesChips: Scene = {
+	path: "/issues",
+	seed: (board) => {
+		board.projects.create({ id: "chips_a", title: "kira v0.0.1" }, bea(1), "chips-project-a")
+		board.projects.create({ id: "chips_b", title: "Checkfu v0.0.8" }, bea(1), "chips-project-b")
+		board.projects.create({ id: "chips_c", title: "UiContext v0.0.1" }, bea(1), "chips-project-c")
+		const labels = [
+			["chips_code", "Code", "blue"],
+			["chips_checkfu", "Checkfu", "green"],
+			["chips_bots", "Bots", "purple"],
+			["chips_launch", "Launch", "orange"],
+			["chips_ui", "UiContext", "red"],
+		] as const
+		for (const [id, name, hue] of labels) {
+			board.labels.create({ id, name, color: hue }, bea(1), `chips-${id}`)
+		}
+		const rows: ReadonlyArray<
+			readonly [
+				string,
+				"todo" | "in_progress" | "done",
+				string | null,
+				ReadonlyArray<string>,
+				string | null,
+			]
+		> = [
+			[
+				"Write the announcement for the first public launch of the app",
+				"in_progress",
+				"chips_a",
+				["chips_launch"],
+				BEA,
+			],
+			["Fix save", "todo", "chips_b", ["chips_code", "chips_checkfu", "chips_bots"], null],
+			["Answer the first questions", "todo", null, [], null],
+			[
+				"Turn the old page off, and tell everyone who used it",
+				"todo",
+				"chips_c",
+				["chips_ui", "chips_code"],
+				BEA,
+			],
+			["Book the room", "done", "chips_a", [], null],
+			[
+				"A title that runs on and on and on, far past where any row could hold it",
+				"todo",
+				"chips_b",
+				["chips_bots"],
+				null,
+			],
+		]
+		for (const [n, [title, status, project, labelIds, assignee]] of rows.entries()) {
+			board.issues.file(
+				{ id: `chips_issue_${n}`, title, status, project, assignee, labels: labelIds },
+				bea(2 + n),
+				`chips-issue-${n}`,
+			)
+		}
+	},
+}
+
 const BOT = `agent_${"a".repeat(32)}`
 
 const ISSUE_BOT = `agent_${"c".repeat(32)}`

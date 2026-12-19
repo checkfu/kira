@@ -20,6 +20,7 @@ import {
 	RecordListEvents,
 	RecordListProps,
 	unfiltered,
+	ownSlotWidth,
 } from "./RecordList.core.ts"
 import type { Entry, Layout, Moves, RecordListColumn } from "./RecordList.core.ts"
 import { slot } from "./Slot.ts"
@@ -972,6 +973,11 @@ const styles = stylex.create({
 		minWidth: 28,
 	},
 	ownFolds: { flexShrink: 1000 },
+	// a column of chips that draw themselves has the room of its widest value, the same on every row
+	ownRoom: (width: string) => ({
+		width: { default: width, [NARROW]: "auto" },
+		maxWidth: { default: 200, [NARROW]: "none" },
+	}),
 	chipOpen: { borderColor: color.line, backgroundColor: color.panel },
 	chipLocked: {
 		borderColor: {
@@ -992,10 +998,10 @@ const styles = stylex.create({
 		flexGrow: 1,
 		flexShrink: 0,
 		flexBasis: 0,
-		// the automatic minimum is the smaller of the width and the words, so a short title keeps no
-		// room it doesn't use. It needs a box that clips without scrolling
+		// the same least room on every row, whatever its words: a row whose title is longer must not
+		// squeeze its chips more than the row above it, or their columns zigzag (KIR-971)
 		width: { default: "40%", [NARROW]: "auto" },
-		minWidth: { default: "auto", [NARROW]: 0 },
+		minWidth: { default: "min(40%, 18rem)", [NARROW]: 0 },
 		// on a phone the title shares its line with the start cells and an avatar, and truncates
 		height: { default: 28, [NARROW]: "auto" },
 		// a finger gets the title a whole row high, whatever the line holds
@@ -2850,13 +2856,23 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						return trailing
 							? h.div
 									.key(key)
-									.attrs(
-										sx(
+									.attrs({
+										"data-column": key,
+										...sx(
 											styles.slot,
 											editing && editor === "input"
 												? null
 												: column.own === true
-													? [styles.own, property.kind === "multiSelect" && styles.ownFolds]
+													? [
+															styles.own,
+															property.kind === "multiSelect" && styles.ownFolds,
+															styles.ownRoom(
+																ownSlotWidth(
+																	property.kind === "multiSelect",
+																	widestChip(props.records, property, localeOf(h, props.locale)),
+																),
+															),
+														]
 													: (numericWidth(
 															column,
 															property,
@@ -2891,7 +2907,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											styles.lineTwo,
 											compact ? styles.linePeople : column.trail === true && styles.lineTrail,
 										),
-									)
+									})
 									.children(cell)
 							: cell
 					}

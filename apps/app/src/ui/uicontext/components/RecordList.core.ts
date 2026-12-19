@@ -479,3 +479,12 @@ export const createIn = (layout: Layout, group: string | undefined): RecordListE
 				values: { [layout.subGrouped.key]: sub === "" ? null : sub },
 			})
 }
+
+/**
+ * The width of a column of chips that draw themselves (labels, a project), from the column's widest
+ * value and never from a row's own: so each begins at the same place on every row, whatever the
+ * row's title or how many chips it holds (KIR-971). Labels fold into "+N" within a fixed room; a
+ * project takes its longest name, the room a mark and a pill's padding need, up to 200px.
+ */
+export const ownSlotWidth = (labels: boolean, widestChars: number): string =>
+	labels ? "160px" : `clamp(64px, calc(${widestChars} * .85ch + 44px), 200px)`
