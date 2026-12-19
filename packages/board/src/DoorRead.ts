@@ -88,6 +88,9 @@ const recordSaid = (field: string, now: Schema.Json, one: string): string => {
 	return said.get(field) ?? `changed the ${field.replaceAll("_", " ")} of ${one}`
 }
 
+/** Every kind a doc comes in, as an issue's or project's docs list them. */
+const DOC_KINDS = ["doc", "design", "whiteboard"] as const
+
 const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): PullRequestLine => ({
 	number,
 	title,
@@ -444,6 +447,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		attachments: board.attachments
 			.of(type, id)
 			.map(({ title, address, app }) => ({ title, address, app })),
+		docs: DOC_KINDS.flatMap((kind) =>
+			board.docs
+				.list({ kind, ...(type === "issue" ? { issue: id } : { project: id }) })
+				.filter((doc) => (type === "issue" ? doc.home === `issue:${id}` : doc.home === null))
+				.map((doc) => ({ id: doc.id, kind, title: doc.title })),
+		),
 	})
 	const linksOf = (type: "issue" | "project", id: string): ReadonlyArray<LinkLine> =>
 		board.links.of(type, id).flatMap((link) =>

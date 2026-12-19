@@ -3666,6 +3666,24 @@ describe("the door", () => {
 		assert.isFalse(lines.some(([, did]) => did?.includes("a automation")))
 	})
 
+	it("get on an issue lists the doc, design and whiteboard kept on it, as its page does", () => {
+		const { act, get, call } = door()
+		act({ command: "IssueFile", input: { title: "One" } }, call)
+		act({ command: "DocCreate", input: { title: "Notes", issue: "KIR-1" } }, call)
+		act({ command: "DesignCreate", input: { title: "Screens", issue: "KIR-1" } }, call)
+		act({ command: "WhiteboardCreate", input: { title: "Flow", issue: "KIR-1" } }, call)
+		act({ command: "DocCreate", input: { title: "Elsewhere" } }, call)
+		const docs = get({ issue: "KIR-1" }, call).issue?.docs ?? []
+		assert.deepStrictEqual(
+			docs.map(({ kind, title }) => [kind, title]),
+			[
+				["doc", "Notes"],
+				["design", "Screens"],
+				["whiteboard", "Flow"],
+			],
+		)
+	})
+
 	it("approvals lists what this session holds for a yes, and nothing of another session's", () => {
 		const { approvals, board, call } = door()
 		assert.deepStrictEqual(approvals(call), [])
