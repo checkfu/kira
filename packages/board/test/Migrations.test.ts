@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { migrate, rows, stepsDone } from "../src/Sql.ts"
+import { RunYes } from "../src/AutomationRunTypes.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
 
@@ -223,6 +224,7 @@ const MERGED: ReadonlyArray<string> = [
 	"ae5608b9ee90ca71",
 	"90255db1c1e11a85",
 	"f49bea39f796c79d",
+	"b5ead735ab5db8b1",
 ]
 
 /**
@@ -359,7 +361,8 @@ describe("migrations", () => {
 	// own column, and why says nothing of it
 	it("move the step a filter stopped a run at out of its why, and leave other runs as they were", () => {
 		const sql = memory()
-		migrate(sql, MIGRATIONS.slice(0, -1))
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN filtered_at"))
+		migrate(sql, MIGRATIONS.slice(0, step))
 		for (const [number, id, how, why] of [
 			[1, "r1", "done", "filtered:only_big"],
 			[2, "r2", "failed", "It broke."],
@@ -390,6 +393,43 @@ describe("migrations", () => {
 				{ id: "r1", why: null, filteredAt: "only_big" },
 				{ id: "r2", why: "It broke.", filteredAt: null },
 				{ id: "r3", why: null, filteredAt: null },
+			],
+		)
+	})
+
+	// KIR-1089: the yes a run waits for was two columns and a ":sent" suffix; it is one value now
+	it("carry a run's yes over: one asked, with its approval and input, and one sent", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN yes"))
+		migrate(sql, MIGRATIONS.slice(0, step))
+		for (const [number, approval, approvalFor] of [
+			[1, "approval_r1_post_2_abc", "post:2:abc"],
+			[2, null, "post_it:3:sent"],
+			[3, null, null],
+		] as const) {
+			sql.run(
+				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person, budget, depth, state, approval, approval_for, created_at)
+				VALUES (?, 'a1', ?, 1, '{}', ?, 'ada@example.com', 100, 0, 'waiting', ?, ?, 1)`,
+				`r${number}`,
+				number,
+				`r${number}`,
+				approval,
+				approvalFor,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ yes: Schema.NullOr(Schema.String) }),
+				"SELECT yes FROM automation_runs ORDER BY number",
+			).map((row) =>
+				row.yes === null ? null : Schema.decodeSync(Schema.fromJsonString(RunYes))(row.yes),
+			),
+			[
+				{ _tag: "Asked", approval: "approval_r1_post_2_abc", step: "post", visit: 2, input: "abc" },
+				{ _tag: "Sent", step: "post_it", visit: 3 },
+				null,
 			],
 		)
 	})

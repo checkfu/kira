@@ -22,6 +22,7 @@ import {
 	RUN,
 	RunFound,
 	RunRow,
+	RunYes,
 	SENT,
 	SENT_NEXT,
 	STOPS_AFTER,
@@ -41,10 +42,13 @@ import type { RunFilter } from "./RunList.ts"
 import { Flag, any, rows } from "./Sql.ts"
 import { personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AUTOMATIONS, ranAsWords } from "./AutomationRecord.ts"
 import type { RunsPage } from "./AutomationRecord.ts"
 import type { AutomationsCore } from "./AutomationsCore.ts"
+
+const readYes = Schema.decodeUnknownOption(Schema.fromJsonString(RunYes))
+const writeYes = Schema.encodeSync(Schema.fromJsonString(RunYes))
 
 export const automationsRuns = (core: AutomationsCore) => {
 	const {
@@ -76,6 +80,18 @@ export const automationsRuns = (core: AutomationsCore) => {
 		approvals,
 		whose,
 	} = core
+	/** The yes a run waits for at a step, as its row keeps it; null when it waits for none. */
+	const yesOf = (run: string): RunYes | null => {
+		const kept = rows(
+			sql,
+			Schema.Struct({ yes: Schema.NullOr(Schema.String) }),
+			"SELECT yes FROM automation_runs WHERE id = ?",
+			run,
+		)[0]?.yes
+		return kept === null || kept === undefined ? null : Option.getOrNull(readYes(kept))
+	}
+	const setYes = (run: string, yes: RunYes) =>
+		sql.run("UPDATE automation_runs SET yes = ? WHERE id = ?", writeYes(yes), run)
 	return {
 		/** A run, by its id. */
 		/** Where a run is: see `RunLife`. */
@@ -928,35 +944,27 @@ export const automationsRuns = (core: AutomationsCore) => {
 				askOfStep(known, { ...wait, id, input }, at)
 				return undefined
 			}
-			const asked = rows(
-				sql,
-				Schema.Struct({
-					approval: Schema.NullOr(Schema.String),
-					approvalFor: Schema.NullOr(Schema.String),
-				}),
-				"SELECT approval, approval_for AS approvalFor FROM automation_runs WHERE id = ?",
-				run,
-			)[0]
-			const visit = `${wait.node}:${wait.visit}`
-			if (asked?.approvalFor === `${visit}:sent`) {
-				return undefined
-			}
-			const step = `${visit}:${input}`
-			if (asked?.approvalFor === step && asked.approval !== null) {
-				return answerTo(known, asked.approval, wait.node, at)
-			}
-			if (asked?.approval !== null && asked?.approval !== undefined) {
-				// the same step, asked about a different input: that yes is not for this one
-				approvals.settle(asked.approval, "withdrawn", null, at, "The step's input changed.")
+			const yes = yesOf(run)
+			const here = yes !== null && yes.step === wait.node && yes.visit === wait.visit
+			if (yes !== null) {
+				switch (yes._tag) {
+					case "Sent":
+						if (here) {
+							return undefined
+						}
+						break
+					case "Asked":
+						if (here && yes.input === input) {
+							return answerTo(known, yes.approval, wait.node, at)
+						}
+						// another step, or this one asked about a different input: that yes is not for this one
+						approvals.settle(yes.approval, "withdrawn", null, at, "The step's input changed.")
+						break
+				}
 			}
 			const id = `${stepAskPrefix(run)}${wait.node}_${wait.visit}_${input}`
 			askOfStep(known, { ...wait, id, input }, at)
-			sql.run(
-				"UPDATE automation_runs SET approval = ?, approval_for = ? WHERE id = ?",
-				id,
-				step,
-				run,
-			)
+			setYes(run, { _tag: "Asked", approval: id, step: wait.node, visit: wait.visit, input })
 			return undefined
 		},
 
@@ -966,22 +974,17 @@ export const automationsRuns = (core: AutomationsCore) => {
 		 * run that waits for no yes.
 		 */
 		yesDue: (run: string, at: number): number | undefined => {
-			const asked = rows(
-				sql,
-				Schema.Struct({ approval: Schema.NullOr(Schema.String) }),
-				"SELECT approval FROM automation_runs WHERE id = ?",
-				run,
-			)[0]
-			if (asked?.approval === null || asked?.approval === undefined) {
+			const yes = yesOf(run)
+			if (yes === null || yes._tag === "Sent") {
 				return at
 			}
-			const life = approvals.life(asked.approval, at)
+			const life = approvals.life(yes.approval, at)
 			if (life === undefined || life._tag === "Settled") {
 				return at
 			}
 			// the time a long wait is told, while it is still ahead; after it, only the expiry, or the
 			// clock would be due at once, over and over, until the yes expires
-			const since = approvals.get(asked.approval)?.askedAt ?? at
+			const since = approvals.get(yes.approval)?.askedAt ?? at
 			const told = since + WAITING_LONG
 			return told > at ? Math.min(life.until, told) : life.until
 		},
@@ -1006,11 +1009,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 			wait: { readonly node: string; readonly visit: number; readonly branch?: string },
 		) => {
 			if (wait.branch === undefined) {
-				sql.run(
-					"UPDATE automation_runs SET approval = NULL, approval_for = ? WHERE id = ?",
-					`${wait.node}:${wait.visit}:sent`,
-					run,
-				)
+				setYes(run, { _tag: "Sent", step: wait.node, visit: wait.visit })
 			}
 		},
 
