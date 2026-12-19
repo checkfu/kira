@@ -269,7 +269,7 @@ export const ImportTracker = Html.component({
 						size: "sm",
 						value: model.source,
 						options: [
-							{ value: "tracker", label: "Issues from another tracker" },
+							{ value: "tracker", label: "Tracker" },
 							{ value: "github", label: "GitHub" },
 							{ value: "workspace", label: "Docs (.zip)" },
 							{ value: "chat", label: "Chat (.zip)" },
@@ -423,7 +423,7 @@ export const ImportTracker = Html.component({
 			]
 		}
 		return h.div.attrs(sx(styles.root)).children(
-			h.h3.attrs(sx(styles.heading)).children("From another tracker"),
+			h.h3.attrs(sx(styles.heading)).children("From another app"),
 			...openView(),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			past.length > 0 &&

@@ -121,6 +121,19 @@ describe("starting an import from GitHub", () => {
 	})
 })
 
+describe("the sources", () => {
+	it("are one short word each, under a heading that fits all four", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "From another app" })).toExist()
+			for (const name of ["Tracker", "GitHub", "Docs (.zip)", "Chat (.zip)"]) {
+				yield* page.expect(HtmlLocator.role("radio", { name })).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("an import whose source is not answering", () => {
 	it("says so while the job waits to try again, and not once the source answers", async () => {
 		const WHY = "GitHub couldn't be read. kira will try again shortly."
