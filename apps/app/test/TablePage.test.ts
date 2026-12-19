@@ -287,7 +287,9 @@ describe("a table's page", () => {
 			yield* page.press("Enter")
 			yield* page.keydown(editor, "Escape")
 			yield* page.expect(Locator.text(DROPPED_TYPING.title)).toBeAbsent()
+			// with nothing of its own to take back, the grid leaves the key to the page
 			yield* page.press("z", { code: "KeyZ", ctrl: true })
+			yield* page.expectIgnored()
 			yield* page.expect(editor).toBeAbsent()
 			// typed, dropped, then the focus moves away and back: Mod+Z no longer brings it
 			yield* page.press("Enter")
@@ -296,6 +298,7 @@ describe("a table's page", () => {
 			yield* page.press("ArrowLeft")
 			yield* page.press("ArrowRight")
 			yield* page.press("z", { code: "KeyZ", ctrl: true })
+			yield* page.expectIgnored()
 			yield* page.expect(editor).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -487,6 +490,22 @@ describe("a table's page", () => {
 			yield* page.press("c")
 			yield* page.expect(NEW_ISSUE).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// KIR-1166: with nothing of its own to take back, the grid leaves Mod+Z to the page's undo
+	it("Undo with a header focused brings back a column retired from its menu", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TableWithUndo, {})
+			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Retire column" }))
+			yield* TestHost.settle
+			assert.isTrue(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
+			yield* page.focus(HtmlLocator.role("columnheader", { name: /Name/u }))
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.isFalse(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
