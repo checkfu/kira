@@ -24,7 +24,8 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
-import { record, recordActions, RecordLayout } from "./RecordPage.ts"
+import { otherSide, record, recordActions, RecordLayout, sideKey, SideField } from "./RecordPage.ts"
+import type { Side } from "./RecordPage.ts"
 import { archivedToast, onUndoArchive } from "./ArchivedToast.ts"
 import { onRelationAsked } from "./RelationAsked.ts"
 import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
@@ -141,6 +142,8 @@ const OF_A_NEW_LABEL = "new-label"
 const READ_BACK = "5 seconds"
 
 const IssuePageMessage = UiSchema.TaggedEnum({
+	/** ⌘.: the Properties shown, or put away */
+	ToggledSide: {},
 	/** Escape, and where focus was: `escapeDoes` says whether it goes back, lets go of the focus, or waits */
 	PressedEscape: { focus: EscapeFocus },
 	/** a move out of Triage: into the backlog, declined (canceled), or a duplicate of another issue */
@@ -387,6 +390,8 @@ export const IssuePage = Html.component({
 		making: NewLabel.pipe(Schema.withDecodingDefaultKey(Effect.succeed(noNewLabel))),
 		/** the list it was opened from; not read in a page from before */
 		walk: PageWalk.pipe(Schema.withDecodingDefaultKey(Effect.succeed(unreadWalk))),
+		/** its Properties, shown or put away by ⌘. */
+		side: SideField,
 	}),
 	message: IssuePageMessage,
 	// a label that was on its way has no answer coming to a page brought back from history
@@ -447,6 +452,7 @@ export const IssuePage = Html.component({
 				starts: 0,
 				making: noNewLabel,
 				walk: unreadWalk,
+				side: "shown",
 			}).run(ReadWalk.make({}).pipe(Command.map((walk) => IssuePageMessage.ReadWalked({ walk })))),
 		// the page's keys, from the table the keys sheet lists: the field and Triage keys not while a
 		// picker is open; Escape on the page itself (nothing focused), which `escapeDoes` reads with
@@ -474,6 +480,8 @@ export const IssuePage = Html.component({
 											},
 										],
 				),
+				// beside a list (the inbox), the page that holds it has the side panel
+				...($.props.beside === true ? [] : [sideKey(IssuePageMessage.ToggledSide())]),
 				// copy keys read the issue, so an archived one has them too
 				// (a letter pressed with Shift comes as a capital)
 				...ISSUE_COPIES.flatMap(({ key, copy }) =>
@@ -582,6 +590,7 @@ export const IssuePage = Html.component({
 				return $.model.picker?.key === key ? opened : opened.run(focusOpened(PickerSearch))
 			}
 			return IssuePageMessage.match(message, {
+				ToggledSide: () => $.evolve({ side: otherSide($.model.side) }),
 				Triaged: ({ move }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					if (shown === undefined || shown.status !== "triage") {
@@ -1006,6 +1015,7 @@ const issueView = (
 		readonly error: string | null
 		readonly starts: number
 		readonly typing: Readonly<Record<string, { readonly title?: TitleTyped | undefined }>>
+		readonly side: Side
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
@@ -1022,6 +1032,7 @@ const issueView = (
 	RecordLayout(h, {
 		id: issue.id,
 		kind: "issue",
+		hidden: model.side === "hidden",
 		readOnly: issue.archived,
 		banner: IssueRemoval(h, {
 			key: `removal:${issue.id}`,

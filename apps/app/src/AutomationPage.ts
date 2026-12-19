@@ -115,7 +115,8 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { PropertyFact, PropertyPickers } from "./PropertyPickers.ts"
 import type { Fact, PickerRow } from "./PropertyPickers.ts"
 import { quietList } from "./QuietRow.ts"
-import { record, RecordLayout } from "./RecordPage.ts"
+import { otherSide, record, RecordLayout, sideKey, SideField } from "./RecordPage.ts"
+import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import {
 	AppRoute,
 	automationHref,
@@ -376,6 +377,8 @@ const RunAsk = Schema.Union([
 const NOT_ASKING = { _tag: "Closed" as const }
 
 const AutomationPageMessage = UiSchema.TaggedEnum({
+	/** ⌘.: the Properties shown, or put away */
+	ToggledSide: {},
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
 	/** it ran as someone else until now: yes to its acting and spending as the reader, on this bot */
@@ -739,6 +742,8 @@ export const AutomationPage = Html.component({
 		turning: ArchivingField,
 		/** a retry refused, and why, said under the run it was asked of until a retry is asked again */
 		refused: Schema.NullOr(Schema.Struct({ run: Schema.String, text: Schema.String })),
+		/** its Properties, shown or put away by ⌘. */
+		side: SideField,
 	}),
 	message: AutomationPageMessage,
 	// Back, forward and a reload start no call again: nothing is on its way. An address shown once
@@ -857,6 +862,7 @@ export const AutomationPage = Html.component({
 			listen: LISTEN_IDLE,
 			trying: NOT_TRYING,
 			trySamples: {},
+			side: "shown",
 		}),
 		subscriptions: ($) => {
 			const naming = $.model.naming
@@ -873,6 +879,7 @@ export const AutomationPage = Html.component({
 				drafting === "webhook"
 			const standing = standingOff && $.model.listen._tag === "Idle"
 			return [
+				pageKeys([sideKey(AutomationPageMessage.ToggledSide())]),
 				...holding($.model.press),
 				// a draft of a webhook that is off listens as long as it is open: what is sent to its address
 				// is kept as a sample either way, and the card says Listening, then Heard
@@ -1037,6 +1044,7 @@ export const AutomationPage = Html.component({
 						)
 			}
 			const handled = AutomationPageMessage.match(message, {
+				ToggledSide: () => $.evolve({ side: otherSide($.model.side) }),
 				PickedPolicy: ({ step, policy }) =>
 					$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
 				ClickedTurnOn: ({ backlog }) => turnOn(backlog, false),
@@ -2673,6 +2681,7 @@ export const AutomationPage = Html.component({
 				RecordLayout(h, {
 					id: automation.id,
 					kind: "issue",
+					hidden: model.side === "hidden",
 					// archived: put back from here, off
 					banner:
 						automation.archived &&

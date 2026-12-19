@@ -477,6 +477,23 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	// KIR-1147: ⌘. ("Show or hide the side panel") shows and hides the details, as their button does
+	it("shows its details at ⌘., and puts them away at the next", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		const details = HtmlLocator.role("complementary", { name: "Details" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Show details" })).toExist()
+			yield* page.expect(details).toBeAbsent()
+			yield* page.press(".", { meta: true })
+			yield* page.expect(details).toExist()
+			yield* page.press(".", { meta: true })
+			yield* page.expect(details).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("sets the doc's project from its details", async () => {
 		const { board, layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k0")

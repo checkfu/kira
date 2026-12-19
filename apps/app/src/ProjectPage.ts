@@ -16,7 +16,8 @@ import { AsyncResult } from "effect/reactivity"
 import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
-import { record, RecordLayout } from "./RecordPage.ts"
+import { otherSide, record, RecordLayout, sideKey, SideField } from "./RecordPage.ts"
+import type { Side } from "./RecordPage.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { RecordKey } from "./ui/uicontext/components/RecordMarks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -101,7 +102,7 @@ import { pickerEmpty, pickerIcon, PickerSearch, pickerTrigger } from "./Property
 import { ProjectCloud } from "./ProjectCloud.ts"
 import { ProjectChatApp } from "./ProjectChatApp.ts"
 import { ProjectRepoAccess, ProjectSecrets } from "./ProjectSecrets.ts"
-import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
+import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
 /** Where the page draws the project's properties: the pills under its name, and the side column. */
@@ -120,6 +121,8 @@ const OpenPicker = Schema.NullOr(
 type OpenPicker = typeof OpenPicker.Type
 
 const ProjectPageMessage = UiSchema.TaggedEnum({
+	/** ⌘.: the Properties shown, or put away */
+	ToggledSide: {},
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	/** Enter in the name: a name has one line, and the description is next */
@@ -372,6 +375,8 @@ export const ProjectPage = Html.component({
 		starts: Schema.Int,
 		// a page kept in the browser's history by an earlier build has none: the row
 		repoRow: RepoRow.pipe(Schema.withDecodingDefaultKey(Effect.succeed("row" as const))),
+		/** its Properties, shown or put away by ⌘. */
+		side: SideField,
 	}),
 	message: ProjectPageMessage,
 	queries: {
@@ -404,10 +409,12 @@ export const ProjectPage = Html.component({
 		error: null,
 		starts: 0,
 		repoRow: "row" as const,
+		side: "shown" as const,
 	}),
 	subscriptions: ($) => {
 		const title = $.model.typing.title
 		return [
+			pageKeys([sideKey(ProjectPageMessage.ToggledSide())]),
 			// a name typed in is saved when typing pauses, not only when its field is left
 			title?._tag === "Typing" &&
 				saveAfterPause("project-title", title.words, () => ProjectPageMessage.TitlePaused()),
@@ -462,6 +469,7 @@ export const ProjectPage = Html.component({
 			)
 		}
 		return ProjectPageMessage.match(message, {
+			ToggledSide: () => $.evolve({ side: otherSide($.model.side) }),
 			TypedTitle: ({ title }) => {
 				const project = shown()
 				return project === undefined
@@ -879,6 +887,7 @@ const projectView = (
 		readonly error: string | null
 		readonly starts: number
 		readonly repoRow: "row" | "editing"
+		readonly side: Side
 		readonly typing: {
 			readonly title?: Typed | undefined
 			readonly repo?: Typed | undefined
@@ -909,6 +918,7 @@ const projectView = (
 	return RecordLayout(h, {
 		id: project.id,
 		kind: "project",
+		hidden: model.side === "hidden",
 		readOnly: project.archived,
 		banner:
 			project.archived &&

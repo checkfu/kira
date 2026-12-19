@@ -5,6 +5,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AHEAD } from "./doc/TypedAhead.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -187,6 +188,11 @@ const styles = stylex.create({
 		},
 		gridTemplateRows: { default: "auto 1fr", [NARROW_PAGE]: "auto auto 1fr" },
 	},
+	// a page with a head and its side put away: the head over the rest, in one column
+	splitAlone: {
+		gridTemplateAreas: '"head" "main"',
+		gridTemplateRows: "auto 1fr",
+	},
 	head: { gridArea: "head", paddingBlock: { default: "40px 0", [NARROW_PAGE]: "24px 0" } },
 	underHead: {
 		gridArea: "main",
@@ -294,6 +300,26 @@ export const recordToggle = <M>(
 			),
 		)
 
+/** Whether a record page's side (its Properties) shows: ⌘. shows it or puts it away. */
+export const Side = Schema.Literals(["shown", "hidden"])
+export type Side = typeof Side.Type
+/** A side shown, then put away, or the other way round. */
+export const otherSide = (side: Side): Side => (side === "shown" ? "hidden" : "shown")
+/** The model field a record page keeps its side in: shown, in a page from before too. */
+export const SideField = Side.pipe(Schema.withDecodingDefaultKey(Effect.succeed("shown" as const)))
+
+/** The key that, with ⌘ or Ctrl, shows or hides a record page's side. */
+export const SIDE_KEY = "."
+
+/** ⌘. ("Show or hide the side panel", in the keys sheet's Anywhere), as a record page answers it. */
+export const sideKey = <M>(message: M): PageKey<M> => ({
+	key: SIDE_KEY,
+	mod: true,
+	shift: false,
+	whileTyping: true,
+	message,
+})
+
 /** A record's actions, for the end of its page's bar: star, follow, copy its link, archive. */
 export const recordActions = <M, const A extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
@@ -348,6 +374,11 @@ export const RecordLayout = <
 		 * the page; open, the side stays in view beside it. Left out, the side is always there.
 		 */
 		readonly asked?: "open" | "closed"
+		/**
+		 * The side put away by ⌘. on a page that has it from the start (an issue's Properties): the
+		 * content alone in the middle of the page, as a doc's with its Details closed.
+		 */
+		readonly hidden?: boolean
 		/** The text across the page's whole width, not a column's: a doc set to Full width. */
 		readonly wide?: boolean
 		/** Its text a size smaller: a doc set to Small text. */
@@ -360,6 +391,8 @@ export const RecordLayout = <
 	},
 ) => {
 	const split = options.head !== undefined
+	// put away, or not asked for: the content alone in the middle of the page
+	const alone = options.hidden === true || options.asked === "closed"
 	const covered = options.cover !== undefined && options.cover !== null
 	const issue = options.kind === "issue"
 	const name = options.kind === "doc" ? "Details" : "Properties"
@@ -423,10 +456,10 @@ export const RecordLayout = <
 		.attrs(
 			sx(
 				styles.layout,
-				split && (apart ? styles.splitSetup : styles.split),
-				options.asked === "closed" && styles.centred,
+				split && (alone ? styles.splitAlone : apart ? styles.splitSetup : styles.split),
+				alone && styles.centred,
 				options.wide === true && styles.wide,
-				options.wide === true && options.asked === "closed" && styles.wideCentred,
+				options.wide === true && alone && styles.wideCentred,
 				covered && styles.covered,
 			),
 		)
@@ -442,6 +475,6 @@ export const RecordLayout = <
 					),
 			// with a head, the properties come before the rest in reading order too: a narrow page
 			// shows them there, and a reader or the Tab key meets them where they are seen
-			...(split ? [sideView, mainView] : [mainView, options.asked !== "closed" && sideView]),
+			...(alone ? [mainView] : split ? [sideView, mainView] : [mainView, sideView]),
 		)
 }
