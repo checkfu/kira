@@ -658,6 +658,10 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 	 * one line of history, as a save's are. Each op has its own outcome: one sent again does
 	 * nothing, and one from a sitting that has ended is Changed, for the caller to read again.
 	 * With no ops it only reads.
+	 *
+	 * `opened` is the edit count the caller's page first read the doc at: a sitting begun before
+	 * it is an earlier page's, and this page's typing begins a line of its own, so the undo key
+	 * takes back only what was typed here.
 	 */
 	const editBody = (
 		id: string,
@@ -665,6 +669,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		ops: ReadonlyArray<Op>,
 		actor: Actor,
 		key: string,
+		opened?: number,
 	): BodyEdited =>
 		sql.atomically(() => {
 			const doc = existing(id)
@@ -680,8 +685,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			const edited = body.apply(id, doc.text, since, ops)
 			const digest = edited.applied === 0 ? doc.body : keep(id, edited.text, actor)
 			if (digest !== doc.body) {
-				// a sitting that was ended, or is full, is not folded into: this edit begins a line
-				const fresh = edited.head.closed === 1 || edited.head.ops > SITTING_OPS
+				// a sitting that was ended, is full, or began before this page read the doc is not
+				// folded into: this edit begins a line
+				const fresh =
+					edited.head.closed === 1 ||
+					edited.head.ops > SITTING_OPS ||
+					(opened !== undefined && edited.head.began < opened)
 				const replaced = fresh
 					? null
 					: records.amend(

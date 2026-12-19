@@ -666,6 +666,8 @@ export const DocBody = Html.component({
 		pasted: Schema.NullOr(PastedPage).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** what this page holds of the board's items; null until they are first read */
 		held: Schema.NullOr(Held),
+		/** the board's edit count this page first read the doc at: its typing begins a line of its own */
+		opened: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** which item each block belongs to; a block not here is new */
 		owners: Schema.Record(Schema.String, Schema.String),
 		/** each item's words when the page and the board last agreed: a block that still says them is untouched */
@@ -804,6 +806,7 @@ export const DocBody = Html.component({
 			pasted: null,
 			uploads: [],
 			held: null,
+			opened: null,
 			owners: {},
 			agreed: {},
 			folded: null,
@@ -1042,6 +1045,7 @@ export const DocBody = Html.component({
 					EditDocBody.make({
 						id: $.props.id,
 						since: held.seq,
+						...($.model.opened === null ? {} : { opened: $.model.opened }),
 						ops: ops.slice(0, OPS_A_CALL),
 						// what it carries goes with it: a block is agreed with the board only once the
 						// board answers that it took it
@@ -1474,6 +1478,7 @@ export const DocBody = Html.component({
 					said: (said) =>
 						landed ? { _tag: "Saved", n: said._tag === "Saved" ? said.n + 1 : 1 } : said,
 					held: now,
+					opened: (opened) => opened ?? now.seq,
 					blocks: settled.blocks,
 					owners: page.owners,
 					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),

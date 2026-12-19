@@ -262,7 +262,13 @@ export class SaveDoc extends AppCommand.Service<SaveDoc>()("kira/SaveDoc", {
  * lacks; with no ops it only reads what others changed.
  */
 export class EditDocBody extends AppCommand.Service<EditDocBody>()("kira/EditDocBody", {
-	args: { id: Id, since: Schema.Int, ops: Schema.Array(BodyOp) },
+	/** `opened`: the edit count this page first read the doc at */
+	args: {
+		id: Id,
+		since: Schema.Int,
+		opened: Schema.optional(Schema.Int),
+		ops: Schema.Array(BodyOp),
+	},
 	success: BodyEdited,
 	error: Failure,
 	invalidates: ({ id, ops }) => (ops.length === 0 ? [] : [DocGet.entry({ id })]),
@@ -270,8 +276,18 @@ export class EditDocBody extends AppCommand.Service<EditDocBody>()("kira/EditDoc
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, since, ops }) =>
-					UiRpc.wrap(keyed((key) => client.DocBodyEdit({ id, since, ops, key }))),
+				({ id, since, opened, ops }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.DocBodyEdit({
+								id,
+								since,
+								...(opened === undefined ? {} : { opened }),
+								ops,
+								key,
+							}),
+						),
+					),
 		),
 	)
 }

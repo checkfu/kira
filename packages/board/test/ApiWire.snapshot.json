@@ -750,7 +750,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"DocBodyEdit": {
-		"payload": "9c0580648e2228b7",
+		"payload": "d33de5ce3a4fcab5",
 		"success": "3e72fc8ce4cbeebb",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
