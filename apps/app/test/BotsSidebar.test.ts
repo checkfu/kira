@@ -3,10 +3,11 @@ import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import type { Board } from "@kira/board/Board"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { botsListed, BotsSidebar, sessionStanding, SESSIONS_SHOWN } from "../src/bots/Sidebar.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { MakeGroup } from "../src/bots/GroupCalls.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -114,6 +115,30 @@ describe("the Bots sidebar's conversations", () => {
 				.expect(Locator.text("No conversations yet. Begin one with New conversation."))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// KIR-1015: the list is drawn in outline while it is read, not left a bare column
+	it("draws rows in outline while its reads are on their way, and says nothing of none until they are in", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					HtmlScene.make(BotsSidebar, { bot: null, chat: null, group: null, page: null }),
+					(s) =>
+						s
+							.expectMount(DialogFrame({}))
+							.keepPending("bots")
+							.keepPending("shared")
+							.keepPending("chats")
+							.keepPending("people")
+							.keepPending("muted")
+							.keepPending("groups")
+							.expect(Locator.text("Reading your conversations", { exact: false }))
+							.toExist()
+							.expect(Locator.text("No conversations yet. Begin one with New conversation."))
+							.toBeAbsent(),
+				),
+			),
+		)
 	})
 
 	it("marks the conversation that is open, by its chat or by its group", async () => {
