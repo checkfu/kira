@@ -21,7 +21,13 @@ import { describedAs } from "./ThemeCss.ts"
 import { tokenDeleted } from "./TokenEdits.ts"
 import { tokensNamed } from "./TokenKinds.ts"
 import { refusedToken, refusedValue } from "./StyleValues.ts"
-import { holdsLabel, isDoorKind, patchFromDoor, shapesFromDoor } from "./WhiteboardDoor.ts"
+import {
+	holdsLabel,
+	isDoorKind,
+	notAHolder,
+	patchFromDoor,
+	shapesFromDoor,
+} from "./WhiteboardDoor.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -61,6 +67,16 @@ type CanvasesCommand = Extract<
 export const makeCanvasesActs = (core: DoorCore) => {
 	const { board, findDesign, findProject, findWhiteboard, homeOfDoc, labelChanges, pageNamed } =
 		core
+	/** Refuses a shape named to go into that holds no shapes: one that is not there is said later. */
+	const intoAHolder = (whiteboard: string, into: string | undefined) => {
+		const wrong =
+			into === undefined
+				? undefined
+				: notAHolder(into, board.whiteboards.shape(whiteboard, into)?.["kind"])
+		if (wrong !== undefined) {
+			throw refusal("BadInput", wrong)
+		}
+	}
 	return (command: CanvasesCommand, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
 			case "DesignCreate": {
@@ -132,6 +148,19 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					shapesFromDoor(shape.id ?? `${stem}${index}`, shape),
 				)
 				const drawn = given.shapes.map((shape, index) => shape.id ?? `${stem}${index}`)
+				// what a shape is drawn into is a frame or a group, drawn in this call or there already
+				for (const shape of given.shapes) {
+					if (shape.into !== undefined) {
+						const wrong = notAHolder(
+							shape.into,
+							given.shapes.find((each) => each.id === shape.into)?.kind ??
+								board.whiteboards.shape(whiteboard.id, shape.into)?.["kind"],
+						)
+						if (wrong !== undefined) {
+							throw refusal("BadInput", wrong)
+						}
+					}
+				}
 				// a shape that is there is changed by WhiteboardEdit, never drawn over; the same
 				// call sent again is the step it already was
 				if (board.records.ran(key) === undefined) {
@@ -156,6 +185,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "WhiteboardPlace": {
 				const given = decode(Acts.WhiteboardPlace.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
+				intoAHolder(whiteboard.id, given.into)
 				const item = board.whiteboardItems.get(given.item)
 				const { shapes, top } = placedItem(item.shapes, stemOf(key), given)
 				// what an item holds from outside is marked where it is put, read or not
@@ -216,12 +246,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "WhiteboardMove": {
 				const given = decode(Acts.WhiteboardMove.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
+				intoAHolder(whiteboard.id, given.into)
+				// a shape named twice is moved, and said, once
+				const shapes = [...new Set(given.shapes)]
 				board.whiteboards.change(
 					whiteboard.id,
 					[
 						{
 							_tag: "Reparent",
-							ids: given.shapes,
+							ids: shapes,
 							parent: given.into ?? null,
 							before: given.before ?? null,
 						},
@@ -230,7 +263,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					key,
 				)
 				return {
-					done: `Moved ${given.shapes.join(", ")} on ${whiteboard.title}`,
+					done: `Moved ${shapes.join(", ")} on ${whiteboard.title}`,
 					doc: whiteboard.id,
 				}
 			}

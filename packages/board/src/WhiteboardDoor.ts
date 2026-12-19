@@ -158,6 +158,30 @@ const NAMES = new Map<string, string>([
 export const isDoorKind = (kind: unknown): boolean =>
 	typeof kind === "string" && DOOR_KINDS.some((each) => each === kind)
 
+/** The kinds that hold other shapes: what is inside one moves with it. */
+const HOLDERS: ReadonlySet<string> = new Set(["frame", "group", "component", "instance"])
+
+/** What a kind is called where a refusal names it. */
+const KIND_WORDS: ReadonlyMap<string, string> = new Map([
+	["rect", "a rectangle"],
+	["ellipse", "an ellipse"],
+	["diamond", "a diamond"],
+	["text", "a text"],
+	["sticky", "a sticky note"],
+	["line", "a line"],
+	["arrow", "an arrow"],
+])
+
+/**
+ * Why a shape can't be what others go into, or undefined when it can, or when there is no such
+ * shape to say so of: only a frame or a group holds shapes, and one put in anything else moves
+ * with it from across the board (KIR-1378).
+ */
+export const notAHolder = (id: string, kind: unknown): string | undefined =>
+	typeof kind !== "string" || HOLDERS.has(kind)
+		? undefined
+		: `${id} is ${KIND_WORDS.get(kind) ?? `a ${kind}`}: only a frame or a group holds shapes.`
+
 interface At {
 	readonly x: number
 	readonly y: number
