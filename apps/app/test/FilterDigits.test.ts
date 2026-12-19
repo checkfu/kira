@@ -84,4 +84,28 @@ describe("a digit typed into the Filter menu", () => {
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Urgent" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN in a walk (KIR-1244): the Labels step listed archived labels among the live ones with
+	// nothing to tell them apart. Still offered, since a list can be narrowed to one, but marked.
+	it("lists an archived label in the Labels step marked as archived", async () => {
+		const { layer } = world((board) => {
+			board.labels.create({ id: "l_live", name: "Defect" }, person(BEA, 1), "l1")
+			board.labels.create({ id: "l_old", name: "Bug" }, person(BEA, 1), "l2")
+			board.labels.edit("l_old", "archived", false, true, person(BEA, 1), "l3")
+			board.issues.file({ id: "a", title: "Fix the login" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /^Labels/u }))
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: /^Bug/u }))
+				.toHaveText(/Archived/u)
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: /^Defect/u })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: /^Defect.*Archived/u }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

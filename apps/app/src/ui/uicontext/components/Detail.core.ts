@@ -141,6 +141,7 @@ export const choiceItems = (
 	readonly value: string
 	readonly label: string
 	readonly checked?: boolean
+	readonly hint?: string
 }> => {
 	const many = picksMany(field)
 	const list = Array.isArray(value) ? value : []
@@ -162,6 +163,7 @@ export const choiceItems = (
 		).map((o) => ({
 			value: o.value,
 			label: o.label,
+			...(o.hint === undefined ? {} : { hint: o.hint }),
 			checked:
 				many || field.kind === "relation"
 					? list.includes(o.value)

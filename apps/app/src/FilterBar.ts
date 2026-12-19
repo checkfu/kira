@@ -413,10 +413,8 @@ const fieldsOf = (options: FilterData): ReadonlyArray<Property> => [
 	(({ readOnly: _, ...field }) => field)(
 		milestonesField(options.milestones ?? [], options.projects),
 	),
-	// every label, archived too, in the filter: none is made from here
-	(({ create: _, ...field }) => field)(
-		labelsField(options.labels.map((label) => ({ ...label, archived: false }))),
-	),
+	// every label in the filter, an archived one marked so: none is made from here
+	labelsField(options.labels, false, "marked"),
 	archivedField,
 	outsideField,
 	// who filed it: the people, as the assignee's are
