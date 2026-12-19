@@ -313,7 +313,12 @@ export const DataTable = Schema.Struct({
 	/** how it is shown, for everyone: see TableViews.ts */
 	views: ViewsAnswered,
 	rows: Schema.Int,
+	/** archived itself, or put away with the doc it is in */
 	archived: Schema.Boolean,
+	/** the archived doc it was put away with: its own, or the highest one above it; restoring that brings it back */
+	archivedWith: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -445,13 +450,54 @@ const TableRow = Schema.Struct({
 	views: Schema.NullOr(Schema.String),
 	rows: Schema.Int,
 	archived: Flag,
+	archivedWith: Schema.NullOr(Schema.String),
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
+/**
+ * The title of the archived doc the table `t` is put away with: the doc it is in, or the highest
+ * archived doc above that one; null when none is.
+ */
+const ARCHIVED_WITH = `(WITH RECURSIVE above(id, level) AS (
+		SELECT substr(t.home, 5), 1 WHERE t.home LIKE 'doc:%'
+		UNION ALL SELECT substr(d.home, 5), above.level + 1 FROM docs AS d JOIN above ON d.id = above.id
+			WHERE d.home LIKE 'doc:%'
+	)
+	SELECT docs.title FROM above JOIN docs ON docs.id = above.id WHERE docs.archived = 1
+	ORDER BY above.level DESC LIMIT 1)`
 const TABLE_COLUMNS = `t.id, t.title, t.home, t.project, t.fields, t.schema, t.views,
 	(SELECT COUNT(*) FROM data_rows WHERE table_id = t.id AND archived = 0) AS rows,
-	t.archived, t.created_by AS createdBy, t.created_at AS createdAt, t.updated_at AS updatedAt`
+	t.archived, ${ARCHIVED_WITH} AS archivedWith, t.created_by AS createdBy, t.created_at AS createdAt, t.updated_at AS updatedAt`
+
+/** Why a table put away with its doc takes no change: that doc is the one to restore. */
+const awayWithDoc = (table: string, doc: string) =>
+	refusal(
+		"Archived",
+		`${table} came with the archived doc ${doc}: restore that one to bring it back.`,
+	)
+
+/** A table's title and the archived doc it is put away with, when it is. */
+const awayOf = (
+	sql: Sql,
+	table: unknown,
+): { readonly title: string; readonly doc: string } | undefined =>
+	rows(
+		sql,
+		Schema.Struct({ title: Schema.String, doc: Schema.String }),
+		`SELECT title, doc FROM (SELECT t.title, ${ARCHIVED_WITH} AS doc FROM data_tables AS t WHERE t.id = ?) WHERE doc IS NOT NULL`,
+		String(table),
+	)[0]
+
+/** Refused when a table is archived: put away with its doc, said so; otherwise the plain refusal. */
+const refuseArchived = (table: DataTable) => {
+	if (table.archivedWith !== null) {
+		throw awayWithDoc(table.title, table.archivedWith)
+	}
+	if (table.archived) {
+		throw refusal("Archived")
+	}
+}
 const RowRow = Schema.Struct({
 	id: Id,
 	table: Id,
@@ -468,7 +514,12 @@ const ROW_COLUMNS =
 
 const shownTable = (row: typeof TableRow.Type): DataTable => {
 	const fields = fieldsOf(row.fields)
-	return { ...row, fields, views: viewsFor(row.views, fields), archived: row.archived === 1 }
+	return {
+		...row,
+		fields,
+		views: viewsFor(row.views, fields),
+		archived: row.archived === 1 || row.archivedWith !== null,
+	}
 }
 /**
  * A row as read: only the cells of fields its table has, retired ones too, so a reader never
@@ -703,6 +754,13 @@ export const tableType = (sql: Sql): RecordType => ({
 			return typeof kept === "string" ? revertView(kept, was, now) : undefined
 		},
 	},
+	// put away with its doc, it is as archived as that one, and comes back with it alone
+	mayChange: (record) => {
+		const away = awayOf(sql, record["id"])
+		if (away !== undefined) {
+			throw awayWithDoc(away.title, away.doc)
+		}
+	},
 	belongingTo: (typeName, id) =>
 		typeName === "doc"
 			? rows(
@@ -775,6 +833,13 @@ export const rowType = (sql: Sql): RecordType => {
 			}
 		},
 		parts: { field: "cells", revert: revertCells },
+		// a row of a table put away with its doc is put away with it
+		mayChange: (record) => {
+			const away = awayOf(sql, record["table_id"])
+			if (away !== undefined) {
+				throw awayWithDoc(away.title, away.doc)
+			}
+		},
 		belongingTo: (typeName, id) =>
 			typeName === "table"
 				? rows(
@@ -943,7 +1008,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				sql,
 				TableRow,
 				`SELECT ${TABLE_COLUMNS} FROM data_tables AS t
-				WHERE ${inDocs ? "TRUE" : "t.home IS NULL"} ${archived ? "" : "AND t.archived = 0"} ${project === undefined ? "" : "AND t.project = ?"}
+				WHERE ${inDocs ? "TRUE" : "t.home IS NULL"} ${archived ? "" : `AND t.archived = 0 AND ${ARCHIVED_WITH} IS NULL`} ${project === undefined ? "" : "AND t.project = ?"}
 				ORDER BY t.created_at DESC, t.id`,
 				...(project === undefined ? [] : [project]),
 			).map(shownTable),
@@ -1202,9 +1267,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 						throw refusal("BadInput", "A row needs an id, its table and its cells.")
 					}
 					const home = table(made.table)
-					if (home.archived) {
-						throw refusal("Archived")
-					}
+					refuseArchived(home)
 					if (readRow(made.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
@@ -1534,9 +1597,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			if (home === undefined) {
 				throw refusal("NotFound", "There's no such table.")
 			}
-			if (home.archived) {
-				throw refusal("Archived")
-			}
+			refuseArchived(home)
 			if (list.length === 0) {
 				throw refusal("BadInput", "There are no rows in it.")
 			}

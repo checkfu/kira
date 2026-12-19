@@ -887,6 +887,37 @@ describe("a table's page", () => {
 		assert.isFalse(board.tables.get("t1")?.archived)
 	})
 
+	// KIR-1241: a table in a doc goes away with the doc; its page says which doc to restore, and
+	// offers no Restore of its own, which the board would refuse
+	it("says a table put away with its doc came with it, and offers that doc's Restore, not its own", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "plan", title: "Plan" }, person(BEA, 1), "k-plan")
+			board.tables.create({ id: "t1", title: "Launch tasks", doc: "plan" }, person(BEA, 2), "k-t1")
+			board.docs.edit("plan", "archived", false, true, person(BEA, 3), "k-away")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toExist()
+			yield* page
+				.expect(
+					Locator.text("It came with the archived doc Plan: restore that one to bring it back.", {
+						exact: false,
+					}),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("status"),
+						HtmlLocator.role("button", { name: "Restore" }),
+					),
+				)
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Restore table" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// KIR-249: the archived banner sits directly under the page header on every page, above the
 	// title, as on an issue and a doc: the table's had been under it
 	it("says an archived table is archived above its title, where every archived page says it", async () => {
