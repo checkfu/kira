@@ -49,6 +49,8 @@ export const SizeField = <M>(
 		readonly drawn: number | null
 		/** the layers picked do not all have this size: the field says so, in place of one's */
 		readonly mixed?: boolean
+		/** how many edits the page has turned away: one typed and refused shows what it had again */
+		readonly refusals?: number
 		readonly typed: (value: string) => M
 		readonly scrubbed: (value: string, live: boolean) => M
 		readonly sized: (as: Sizing) => M
@@ -91,7 +93,7 @@ export const SizeField = <M>(
 						style: styles.frame,
 					},
 					Input(h, { size: "sm", style: styles.control })
-						.key(`${layer.id}:${axis}:${value}`)
+						.key(`${layer.id}:${axis}:${value}:${options.refusals ?? 0}`)
 						.attrs({
 							value: numbered?.[1] ?? value,
 							"aria-label": name,

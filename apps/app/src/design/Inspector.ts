@@ -793,6 +793,7 @@ export const Inspector = <M, R>(
 			locked,
 			drawn: options.drawn === null ? null : options.drawn[axis],
 			mixed: options.mixed.has(axis),
+			refusals: options.refusals,
 			typed: (value) => to.styled([axis], value),
 			scrubbed: (value, live) => to.tinted([axis], value, live),
 			sized: (as) => to.sized(axis, as),

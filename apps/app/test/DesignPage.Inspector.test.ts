@@ -1,6 +1,7 @@
 import { drawingSrc } from "@kira/board/CanvasHtml"
 import { actorOf } from "@kira/board/Bots"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
+import { NOT_A_SIZE } from "@kira/board/SizeText"
 import { person } from "@kira/board/Values"
 import { Clock, Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -1109,6 +1110,26 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text(NOT_A_COLOUR)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(background(), "#112233")
+	})
+
+	// SEEN (KIR-1325): -50 and abc typed in W were written as the frame's width, the browser
+	// dropped them and the frame went from the canvas, while W kept what was typed
+	it("refuses a size that can't be drawn at W, in words, and keeps the one it had", async () => {
+		const { board, layer } = seeded()
+		const width = () => read(board).find((each) => each.id === "card")?.styles["width"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Width"), "200")
+			for (const typed of ["-50", "abc"]) {
+				yield* page.change(HtmlLocator.label("Width"), typed)
+				yield* page.expect(Locator.text(NOT_A_SIZE)).toExist()
+				yield* page.expect(HtmlLocator.label("Width")).toHaveValue("200")
+			}
+			yield* page.change(HtmlLocator.label("Width"), "240")
+			yield* page.expect(Locator.text(NOT_A_SIZE)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(width(), "240px")
 	})
 
 	// SEEN on live: 6366f1 typed into a fill was refused, though the field shows #d4d4d8

@@ -1,3 +1,4 @@
+import { NOT_A_SIZE, notASize } from "./SizeText.ts"
 import { Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import {
@@ -322,9 +323,11 @@ export const changeOps = (
 	const words = change.text === undefined ? undefined : readWords(change.text)
 	const left = [...read.left, ...(words?.left ?? [])]
 	if (left.length > 0) {
+		// a size left out says what a size takes
+		const sized = styles.some(([prop, value]) => value !== null && notASize(prop, value))
 		throw refusal(
 			"BadInput",
-			`Not allowed on the layer ${layer}, so nothing was changed: ${left.join("; ")}.`,
+			`Not allowed on the layer ${layer}, so nothing was changed: ${left.join("; ")}.${sized ? ` ${NOT_A_SIZE}` : ""}`,
 		)
 	}
 	const style = (id: string, prop: string, value: string | null): Op => ({
