@@ -26,6 +26,7 @@ import { inOrder, Run, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import { shaderIn } from "./Shader.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
 import { notAColour } from "./ColourText.ts"
+import { notASize } from "./SizeText.ts"
 import { guidesKept } from "./LayerGuides.ts"
 import type { FontFaces } from "./FontFile.ts"
 
@@ -678,7 +679,8 @@ export const checkStyle = (
 		!PROPERTIES.has(prop) ||
 		value.length === 0 ||
 		value.length > STYLE_LIMIT ||
-		notAColour(prop, value)
+		notAColour(prop, value) ||
+		notASize(prop, value)
 	) {
 		return false
 	}

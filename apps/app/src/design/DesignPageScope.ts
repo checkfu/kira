@@ -71,6 +71,7 @@ import {
 } from "../Kira.ts"
 import { typedIn, divided, DrawText, marked, wordsTypedIn } from "./TextParts.ts"
 import { notAColour, NOT_A_COLOUR } from "@kira/board/ColourText"
+import { notASize, NOT_A_SIZE } from "@kira/board/SizeText"
 import { cleared } from "./Steps.ts"
 import type { TextMark } from "./TextMarks.ts"
 import { pathIn, reshaped } from "./PathEdit.ts"
@@ -526,6 +527,18 @@ export const scopeOf = ($: PageUpdate) => {
 			)
 		) {
 			return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
+		}
+		// SEEN (KIR-1325): -50 and abc typed in W were written as the width, and the frame was no
+		// longer drawn. What is no size is not sent either: the field shows what it had again
+		if (
+			changes.some(
+				(change) =>
+					change._tag === "SetStyle" &&
+					change.value !== null &&
+					notASize(change.prop, change.value),
+			)
+		) {
+			return $.evolve({ error: NOT_A_SIZE, refusals: ($.model.refusals ?? 0) + 1 })
 		}
 		return editPlain(changes)
 	}
