@@ -300,6 +300,19 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("links its Overview to its issues once, from the open issues", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(HtmlLocator.role("link", { name: /issues →/u })).toHaveCount(1)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "All issues →" }))
+				.toHaveAttribute("href", "/project/p1/issues")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("lists the project's automations on its Overview, and none when it has none", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
