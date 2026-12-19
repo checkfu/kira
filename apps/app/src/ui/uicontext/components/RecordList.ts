@@ -973,6 +973,8 @@ const styles = stylex.create({
 		minWidth: 28,
 	},
 	ownFolds: { flexShrink: 1000 },
+	// on a phone a quiet cell has no pill to set it apart from the next: a little room instead
+	quietSlot: { marginInlineEnd: { default: 0, [NARROW]: space.sm } },
 	// a column of chips that draw themselves has the room of its widest value, the same on every row
 	ownRoom: (width: string) => ({
 		width: { default: width, [NARROW]: "auto" },
@@ -2746,6 +2748,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							iconOnly: compact,
 							locale: localeOf(h, props.locale),
 							wholeChips: true,
+							quiet: column.quiet === true,
 						})
 						const display = h.span
 							.attrs(sx(styles.display, state?.tone === "danger" && styles.danger))
@@ -2834,6 +2837,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									// a value that is already a chip (labels, a project) keeps its own outline, not a second one around it
 									trailing &&
 										column.own === true &&
+										column.quiet !== true &&
 										!isEmpty(value) &&
 										!drawsChips(property, value) &&
 										styles.chipOwn,
@@ -2890,10 +2894,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											props.heads !== undefined &&
 												!compact &&
 												styles.named(nameWidth(property.label)),
+											column.quiet === true && styles.quietSlot,
 											column.wide && styles.wideOnly,
 											// a blank cell on a phone would leave its second line empty
 											!editing &&
-												emptyLook(property) === "blank" &&
+												(emptyLook(property) === "blank" || column.quiet === true) &&
 												(value === null ||
 													value === "" ||
 													(Array.isArray(value) && value.length === 0)) &&

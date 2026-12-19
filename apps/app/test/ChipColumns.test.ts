@@ -69,6 +69,12 @@ const made = () =>
 			person(BEA, 4),
 			"i2",
 		)
+		board.labels.create({ id: "l3", name: "Third", color: "red" }, bea, "l3")
+		board.issues.file(
+			{ id: "i4", title: "Three labels", labels: ["l1", "l2", "l3"] },
+			person(BEA, 6),
+			"i4",
+		)
 		board.issues.file({ id: "i3", title: "Nothing here" }, person(BEA, 5), "i3")
 	})
 
@@ -83,8 +89,8 @@ describe("the issues list's chip columns", () => {
 			const labels = widths("labels")
 			const projects = widths("project")
 			// a slot for every row, empty or not, so what follows stays where it is
-			expect(labels).toHaveLength(3)
-			expect(projects).toHaveLength(3)
+			expect(labels).toHaveLength(4)
+			expect(projects).toHaveLength(4)
 			expect(new Set(labels).size).toBe(1)
 			expect(new Set(projects).size).toBe(1)
 			expect(labels[0]).toBeDefined()
@@ -94,5 +100,25 @@ describe("the issues list's chip columns", () => {
 	it("take the room of their widest value: a project's name, one room for labels", () => {
 		expect(ownSlotWidth(true, 3)).toBe(ownSlotWidth(true, 40))
 		expect(ownSlotWidth(false, 22)).toContain("22 * .85ch")
+	})
+
+	// KIR-972: a row is calm. Labels a dot and a muted name, two then "+N", no outline; the project
+	// plain words; no mark at all for an assignee that is not there
+	it("draw labels as a dot and a name, two at most, a project as plain words, and nothing empty", async () => {
+		const { layer } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Nothing here")).toExist()
+			// the issue with three labels names two and counts the third
+			const three = Locator.attr("data-chip", "Third")
+			yield* page.expect(three).toBeAbsent()
+			yield* page.expect(Locator.text("+1")).toHaveCount(1)
+			yield* page.expect(Locator.attr("data-chip", "Bots and the like")).toHaveCount(2)
+			// no outlined pill in the list: neither a label's nor a project's
+			yield* page.expect(Locator.attr("data-tone", "blue")).toBeAbsent()
+			yield* page.expect(Locator.text("kira")).toExist()
+			// no assignee: no ring, no "No assignee"
+			yield* page.expect(Locator.attr("title", "No assignee")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
