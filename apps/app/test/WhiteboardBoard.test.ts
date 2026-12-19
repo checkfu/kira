@@ -334,9 +334,11 @@ describe("a whiteboard's canvas", () => {
 				yield* bare.expect(Locator.inside(Locator.tag("kbd"), Locator.text(key))).toExist()
 			}
 			// what each bar is for is written beside it, and a file opens from here
-			for (const note of ["Pick a tool and start drawing", "Shortcuts and help"]) {
+			for (const note of ["Open, save and export", "Shortcuts and help"]) {
 				yield* bare.expect(Locator.text(note)).toExist()
 			}
+			// the middle says to pick a tool once: no second hint under the toolbar saying the same
+			yield* bare.expect(Locator.text("Pick a tool and start drawing")).toBeAbsent()
 			yield* bare.expect(HtmlLocator.role("button", { name: "Open a file" })).toExist()
 			// gone with a tool in hand, and back without one
 			yield* bare.press("2")
