@@ -108,10 +108,11 @@ const sketchRun = (a: Point, b: Point, rand: Rand, roughness: number) => {
 /** A smooth closed curve through points (Catmull-Rom as cubic Béziers). */
 const closedCurve = (points: ReadonlyArray<Point>, close = true) => {
 	const n = points.length
-	if (n < 3) {
+	const [first] = points
+	if (n < 3 || first === undefined) {
 		return ""
 	}
-	const at = (i: number) => points[((i % n) + n) % n]!
+	const at = (i: number) => points[((i % n) + n) % n] ?? first
 	let d = `M${pt(at(0))}`
 	const end = close ? n : n - 1
 	for (let i = 0; i < end; i++) {
@@ -260,17 +261,23 @@ export const shapePaths = (
 			y: p.y + (q.y - p.y) * cut,
 		})
 		const sides = pts.map((p, n) => {
-			const q = pts[(n + 1) % 4]!
+			const q = pts[(n + 1) % 4] ?? p
 			return { from: toward(p, q), to: toward(q, p), corner: q }
 		})
 		const bend = (n: number) => {
-			const c = pt(sides[n]!.corner)
-			return `C${c} ${c} ${pt(sides[(n + 1) % 4]!.from)}`
+			const here = sides[n],
+				next = sides[(n + 1) % 4]
+			if (here === undefined || next === undefined) {
+				return ""
+			}
+			const c = pt(here.corner)
+			return `C${c} ${c} ${pt(next.from)}`
 		}
+		const firstSide = sides[0]
 		area =
-			cut === 0
+			cut === 0 || firstSide === undefined
 				? polygonPath(pts)
-				: `M${pt(sides[0]!.from)} ${sides.map((s, n) => `L${pt(s.to)} ${bend(n)}`).join(" ")} Z`
+				: `M${pt(firstSide.from)} ${sides.map((s, n) => `L${pt(s.to)} ${bend(n)}`).join(" ")} Z`
 		stroke = !sketch
 			? area
 			: [
@@ -291,23 +298,27 @@ export const shapePaths = (
 				{ x: x0 + c, y: y1 },
 				{ x: x0, y: y1 - c },
 				{ x: x0, y: y0 + c },
-			]
-			const sides = [
-				[0, 1],
-				[2, 3],
-				[4, 5],
-				[6, 7],
-			].map(([a, b]) => sketchLine(pts[a!]!, pts[b!]!, rand, rough))
+			] as const
+			const sides = (
+				[
+					[0, 1],
+					[2, 3],
+					[4, 5],
+					[6, 7],
+				] as const
+			).map(([a, b]) => sketchLine(pts[a], pts[b], rand, rough))
 			const corners =
 				c > 0
-					? [
-							[1, 2],
-							[3, 4],
-							[5, 6],
-							[7, 0],
-						].map(
+					? (
+							[
+								[1, 2],
+								[3, 4],
+								[5, 6],
+								[7, 0],
+							] as const
+						).map(
 							([a, b]) =>
-								`M${pt(pts[a!]!)} Q${pt({ x: a === 1 || a === 3 ? x1 : x0, y: a === 1 || a === 7 ? y0 : y1 })} ${pt(pts[b!]!)}`,
+								`M${pt(pts[a])} Q${pt({ x: a === 1 || a === 3 ? x1 : x0, y: a === 1 || a === 7 ? y0 : y1 })} ${pt(pts[b])}`,
 						)
 					: []
 			stroke = [...sides, ...corners].join(" ")
@@ -352,19 +363,27 @@ export const loopHatch = (
 // --- connectors ---------------------------------------------------------------------------------
 
 /** A curve's pieces as one path. */
-const smoothPath = (pieces: ReturnType<typeof smoothPieces>) =>
-	`M${pt(pieces[0]![0])}${pieces.map(([, c1, c2, end]) => ` C${pt(c1)} ${pt(c2)} ${pt(end)}`).join("")}`
+const smoothPath = (pieces: ReturnType<typeof smoothPieces>) => {
+	const [first] = pieces
+	return first === undefined
+		? ""
+		: `M${pt(first[0])}${pieces.map(([, c1, c2, end]) => ` C${pt(c1)} ${pt(c2)} ${pt(end)}`).join("")}`
+}
 
 /** The middle of a polyline's longest run: where its label sits. */
 const longestMid = (pts: ReadonlyArray<Point>): Point => {
+	const first = pts[0] ?? { x: 0, y: 0 },
+		last = pts.at(-1) ?? first
 	let best = {
-			x: (pts[0]!.x + pts.at(-1)!.x) / 2,
-			y: (pts[0]!.y + pts.at(-1)!.y) / 2,
+			x: (first.x + last.x) / 2,
+			y: (first.y + last.y) / 2,
 		},
 		length = -1
-	for (let i = 1; i < pts.length; i++) {
-		const p = pts[i - 1]!,
-			q = pts[i]!
+	for (const [i, q] of pts.entries()) {
+		const p = pts[i - 1]
+		if (p === undefined) {
+			continue
+		}
 		const l = Math.hypot(q.x - p.x, q.y - p.y)
 		if (l > length + 0.5) {
 			length = l
@@ -405,8 +424,8 @@ const toward = (p: Point, q: Point, by: number) => {
 /** An elbow in its straight runs and the round turns between them: where each turn starts, its corner, and where it ends. */
 const rounded = (pts: ReadonlyArray<Point>) => {
 	const turns = pts.slice(1, -1).map((corner, i) => {
-		const from = pts[i]!,
-			to = pts[i + 2]!
+		const from = pts[i] ?? corner,
+			to = pts[i + 2] ?? corner
 		const r = Math.min(
 			TURN,
 			Math.hypot(corner.x - from.x, corner.y - from.y) / 2,
@@ -414,8 +433,8 @@ const rounded = (pts: ReadonlyArray<Point>) => {
 		)
 		return [toward(corner, from, r), corner, toward(corner, to, r)] as const
 	})
-	const runs = [...turns.map((turn) => turn[0]), pts.at(-1)!].map(
-		(end, i) => [i === 0 ? pts[0]! : turns[i - 1]![2], end] as const,
+	const runs = [...turns.map((turn) => turn[0]), ...pts.slice(-1)].map(
+		(end, i) => [(i === 0 ? pts[0] : turns[i - 1]?.[2]) ?? end, end] as const,
 	)
 	return { runs, turns }
 }
@@ -445,16 +464,16 @@ export const routePath = (
 		if (route !== "curved") {
 			return {
 				d: [a, ...via, b].map((p, i) => `${i === 0 ? "M" : "L"}${pt(p)}`).join(" "),
-				before: via.at(-1)!,
-				after: via[0]!,
+				before: via.at(-1) ?? a,
+				after: via[0] ?? b,
 				mid,
 			}
 		}
 		const pieces = smoothPieces([a, ...via, b])
 		return {
 			d: smoothPath(pieces),
-			before: pieces.at(-1)![2],
-			after: pieces[0]![1],
+			before: pieces.at(-1)?.[2] ?? a,
+			after: pieces[0]?.[1] ?? b,
 			mid,
 		}
 	}
@@ -462,7 +481,7 @@ export const routePath = (
 		const pts = squarePoints(a, b, via)
 		const { runs, turns } = rounded(pts)
 		const d = `M${pt(a)}${runs.map(([, end], i) => ` L${pt(end)}${turns[i] === undefined ? "" : turnPath(turns[i])}`).join("")}`
-		return { d, before: pts.at(-2)!, after: pts[1]!, mid: longestMid(pts) }
+		return { d, before: pts.at(-2) ?? a, after: pts[1] ?? b, mid: longestMid(pts) }
 	}
 	return {
 		d: `M${pt(a)} L${pt(b)}`,
@@ -487,7 +506,7 @@ export const sketchRoute = (
 		if (route !== "curved") {
 			return pts
 				.slice(1)
-				.map((p, i) => sketchRun(pts[i]!, p, rand, roughness))
+				.map((p, i) => sketchRun(pts[i] ?? p, p, rand, roughness))
 				.join(" ")
 		}
 		// the second pass wanders off the first between the points, and each piece starts where the last one ended
@@ -526,33 +545,36 @@ export const inkOutline = (
 	size: number,
 	pressures?: ReadonlyArray<number>,
 ): string => {
-	if (points.length === 0) {
+	const [first] = points
+	if (first === undefined) {
 		return ""
 	}
+	const origin = { x: first[0], y: first[1] }
 	// one for each point, or none at all: a stroke changed elsewhere may have lost some
 	const pressed = pressures?.length === points.length ? pressures : undefined
 	// an ordinary press, half of the hardest, is as wide as an unhurried line without one
-	const heft = (i: number) => 0.3 + Math.max(0, Math.min(1, pressed![i]!))
+	const heft = (i: number) => 0.3 + Math.max(0, Math.min(1, pressed?.[i] ?? 0))
 	const radius = Math.max(0.75, size / 2)
-	if (points.length === 1 || points.every(([x, y]) => x === points[0]![0] && y === points[0]![1])) {
-		const [x, y] = points[0]!
+	if (points.every(([x, y]) => x === first[0] && y === first[1])) {
+		const [x, y] = first
 		return `M${r2(x - radius)} ${r2(y)} a${r2(radius)} ${r2(radius)} 0 1 0 ${r2(radius * 2)} 0 a${r2(radius)} ${r2(radius)} 0 1 0 ${r2(-radius * 2)} 0 Z`
 	}
 	// smooth the input once, so the outline's edges don't zigzag on a jittery pointer
-	const smooth: Array<Point> = [{ x: points[0]![0], y: points[0]![1] }]
+	const smooth: Array<Point> = [origin]
 	for (let i = 1; i < points.length - 1; i++) {
-		const [ax, ay] = points[i - 1]!,
-			[bx, by] = points[i]!,
-			[cx, cy] = points[i + 1]!
+		const [ax, ay] = points[i - 1] ?? first,
+			[bx, by] = points[i] ?? first,
+			[cx, cy] = points[i + 1] ?? first
 		smooth.push({ x: (ax + bx * 2 + cx) / 4, y: (ay + by * 2 + cy) / 4 })
 	}
-	smooth.push({ x: points.at(-1)![0], y: points.at(-1)![1] })
+	const [lx, ly] = points.at(-1) ?? first
+	smooth.push({ x: lx, y: ly })
 	const n = smooth.length
 	const widths: Array<number> = []
 	let pressure = pressed === undefined ? 0.6 : heft(0)
 	for (let i = 0; i < n; i++) {
-		const prev = smooth[Math.max(0, i - 1)]!,
-			cur = smooth[i]!
+		const prev = smooth[Math.max(0, i - 1)] ?? origin,
+			cur = smooth[i] ?? origin
 		const speed = Math.hypot(cur.x - prev.x, cur.y - prev.y) / Math.max(1, size)
 		const target =
 			pressed === undefined ? Math.max(0.35, Math.min(1, 1.15 - speed * 0.22)) : heft(i)
@@ -564,28 +586,31 @@ export const inkOutline = (
 	const left: Array<Point> = [],
 		right: Array<Point> = []
 	for (let i = 0; i < n; i++) {
-		const a = smooth[Math.max(0, i - 1)]!,
-			b = smooth[Math.min(n - 1, i + 1)]!
+		const a = smooth[Math.max(0, i - 1)] ?? origin,
+			b = smooth[Math.min(n - 1, i + 1)] ?? origin
 		let dx = b.x - a.x,
 			dy = b.y - a.y
 		const len = Math.hypot(dx, dy) || 1
 		dx /= len
 		dy /= len
-		const p = smooth[i]!,
-			r = widths[i]!
+		const p = smooth[i] ?? origin,
+			r = widths[i] ?? 0
 		left.push({ x: p.x - dy * r, y: p.y + dx * r })
 		right.push({ x: p.x + dy * r, y: p.y - dx * r })
 	}
 	const through = (pts: ReadonlyArray<Point>) => {
 		let d = ""
 		for (let i = 1; i < pts.length - 1; i++) {
-			d += ` Q${pt(pts[i]!)} ${r2((pts[i]!.x + pts[i + 1]!.x) / 2)} ${r2((pts[i]!.y + pts[i + 1]!.y) / 2)}`
+			const p = pts[i] ?? origin,
+				q = pts[i + 1] ?? origin
+			d += ` Q${pt(p)} ${r2((p.x + q.x) / 2)} ${r2((p.y + q.y) / 2)}`
 		}
-		return `${d} L${pt(pts.at(-1)!)}`
+		return `${d} L${pt(pts.at(-1) ?? origin)}`
 	}
-	const endR = widths[n - 1]!,
-		startR = widths[0]!
-	return `M${pt(left[0]!)}${through(left)} A${r2(endR)} ${r2(endR)} 0 0 1 ${pt(right[n - 1]!)}${through([...right].reverse())} A${r2(startR)} ${r2(startR)} 0 0 1 ${pt(left[0]!)} Z`
+	const endR = widths[n - 1] ?? 0,
+		startR = widths[0] ?? 0,
+		start = left[0] ?? origin
+	return `M${pt(start)}${through(left)} A${r2(endR)} ${r2(endR)} 0 0 1 ${pt(right[n - 1] ?? origin)}${through([...right].reverse())} A${r2(startR)} ${r2(startR)} 0 0 1 ${pt(start)} Z`
 }
 
 /**

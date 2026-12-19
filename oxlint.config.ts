@@ -75,16 +75,6 @@ export default defineConfig({
 			},
 		},
 		{
-			// the kit's parts that still assert a value is there (KIR-653's last rule, done folder by folder)
-			files: [
-				"apps/app/src/ui/uicontext/components/canvas/Sketch.ts",
-				"apps/app/src/ui/uicontext/components/canvas/Svg.ts",
-			],
-			rules: {
-				"@typescript-eslint/no-non-null-assertion": "off",
-			},
-		},
-		{
 			// where the kit asserts a type the checker cannot follow, each for a reason no guard can state;
 			// none is added
 			files: [

@@ -43,7 +43,7 @@ const decode = (s: string) =>
 const attrsOf = (source: string) => {
 	const out: Record<string, string> = {}
 	for (const m of source.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)) {
-		out[m[1]!.replace(/^xlink:/u, "")] = decode(m[2] ?? m[3] ?? "")
+		out[(m[1] ?? "").replace(/^xlink:/u, "")] = decode(m[2] ?? m[3] ?? "")
 	}
 	return out
 }
@@ -60,12 +60,12 @@ export const parseTree = (text: string): SvgNode | null => {
 	for (const m of clean.matchAll(
 		/<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/gu,
 	)) {
-		const top = stack.at(-1)!
+		const top = stack.at(-1) ?? root
 		if (m[5] !== undefined) {
 			top.text += decode(m[5])
 			continue
 		}
-		const tag = m[2]!.replace(/^svg:/u, "").toLowerCase()
+		const tag = (m[2] ?? "").replace(/^svg:/u, "").toLowerCase()
 		if (m[1] === "/") {
 			const at = stack.findLastIndex((n) => n.tag === tag)
 			if (at > 0) {
@@ -125,7 +125,7 @@ export const transformOf = (s: string | undefined): Matrix => {
 	)) {
 		const v = nums(t[2])
 		const rad = ((v[0] ?? 0) * Math.PI) / 180
-		switch (t[1]!.toLowerCase()) {
+		switch ((t[1] ?? "").toLowerCase()) {
 			case "matrix":
 				if (isMatrix(v)) {
 					m = times(m, v)
@@ -284,37 +284,38 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 		sy = 0
 	let lastC: { x: number; y: number } | null = null,
 		lastQ: { x: number; y: number } | null = null
-	const start = (px: number, py: number) => {
-		sub = { nodes: [{ x: px, y: py }], closed: false }
-		subs.push(sub)
+	const start = (px: number, py: number): Sub => {
+		const opened: Sub = { nodes: [{ x: px, y: py }], closed: false }
+		sub = opened
+		subs.push(opened)
+		return opened
 	}
 	const lineTo = (px: number, py: number) => {
-		if (sub === null) {
-			start(x, y)
-		}
-		sub!.nodes.push({ x: px, y: py })
+		;(sub ?? start(x, y)).nodes.push({ x: px, y: py })
 	}
 	const curveTo = (c1x: number, c1y: number, c2x: number, c2y: number, px: number, py: number) => {
-		if (sub === null) {
-			start(x, y)
+		const on = sub ?? start(x, y)
+		const last = on.nodes.at(-1)
+		if (last !== undefined) {
+			last.out = { x: c1x - last.x, y: c1y - last.y }
 		}
-		const last = sub!.nodes.at(-1)!
-		last.out = { x: c1x - last.x, y: c1y - last.y }
-		sub!.nodes.push({ x: px, y: py, in: { x: c2x - px, y: c2y - py } })
+		on.nodes.push({ x: px, y: py, in: { x: c2x - px, y: c2y - py } })
 	}
 	for (const [, cmd, args] of d.matchAll(/([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)/gu)) {
 		const values = cmd === "A" || cmd === "a" ? arcArgs(args ?? "") : nums(args)
-		const rel = cmd === cmd!.toLowerCase() && cmd !== "z"
+		const rel = cmd !== undefined && cmd === cmd.toLowerCase() && cmd !== "z"
 		const ox = () => (rel ? x : 0),
 			oy = () => (rel ? y : 0)
-		const C = cmd!.toUpperCase()
+		const C = (cmd ?? "").toUpperCase()
 		if (C === "Z") {
 			if (sub !== null) {
 				const s: Sub = sub
 				s.closed = true
-				const first = s.nodes[0]!,
-					last = s.nodes.at(-1)!
+				const first = s.nodes[0],
+					last = s.nodes.at(-1)
 				if (
+					first !== undefined &&
+					last !== undefined &&
 					s.nodes.length > 1 &&
 					Math.abs(first.x - last.x) < 1e-6 &&
 					Math.abs(first.y - last.y) < 1e-6
@@ -333,42 +334,42 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 		}
 		const size = argCount[C] ?? 2
 		for (let i = 0; i + size <= values.length; i += size) {
-			const a = values.slice(i, i + size)
+			const [a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0, a6 = 0] = values.slice(i, i + size)
 			let nextC: { x: number; y: number } | null = null,
 				nextQ: { x: number; y: number } | null = null
 			if (C === "M") {
 				if (i === 0) {
-					x = a[0]! + ox()
-					y = a[1]! + oy()
+					x = a0 + ox()
+					y = a1 + oy()
 					sx = x
 					sy = y
 					start(x, y)
 				} else {
-					x = a[0]! + ox()
-					y = a[1]! + oy()
+					x = a0 + ox()
+					y = a1 + oy()
 					lineTo(x, y)
 				}
 			} else if (C === "L") {
-				x = a[0]! + ox()
-				y = a[1]! + oy()
+				x = a0 + ox()
+				y = a1 + oy()
 				lineTo(x, y)
 			} else if (C === "H") {
-				x = a[0]! + ox()
+				x = a0 + ox()
 				lineTo(x, y)
 			} else if (C === "V") {
-				y = a[0]! + oy()
+				y = a0 + oy()
 				lineTo(x, y)
 			} else if (C === "C") {
-				const c2 = { x: a[2]! + ox(), y: a[3]! + oy() }
-				curveTo(a[0]! + ox(), a[1]! + oy(), c2.x, c2.y, a[4]! + ox(), a[5]! + oy())
-				x = a[4]! + ox()
-				y = a[5]! + oy()
+				const c2 = { x: a2 + ox(), y: a3 + oy() }
+				curveTo(a0 + ox(), a1 + oy(), c2.x, c2.y, a4 + ox(), a5 + oy())
+				x = a4 + ox()
+				y = a5 + oy()
 				nextC = c2
 			} else if (C === "S") {
 				const c1 = lastC === null ? { x, y } : { x: 2 * x - lastC.x, y: 2 * y - lastC.y }
-				const c2 = { x: a[0]! + ox(), y: a[1]! + oy() }
-				const px = a[2]! + ox(),
-					py = a[3]! + oy()
+				const c2 = { x: a0 + ox(), y: a1 + oy() }
+				const px = a2 + ox(),
+					py = a3 + oy()
 				curveTo(c1.x, c1.y, c2.x, c2.y, px, py)
 				x = px
 				y = py
@@ -376,12 +377,12 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 			} else if (C === "Q" || C === "T") {
 				const q: { x: number; y: number } =
 					C === "Q"
-						? { x: a[0]! + ox(), y: a[1]! + oy() }
+						? { x: a0 + ox(), y: a1 + oy() }
 						: lastQ === null
 							? { x, y }
 							: { x: 2 * x - lastQ.x, y: 2 * y - lastQ.y }
-				const px = (C === "Q" ? a[2]! : a[0]!) + ox(),
-					py = (C === "Q" ? a[3]! : a[1]!) + oy()
+				const px = (C === "Q" ? a2 : a0) + ox(),
+					py = (C === "Q" ? a3 : a1) + oy()
 				curveTo(
 					x + (2 / 3) * (q.x - x),
 					y + (2 / 3) * (q.y - y),
@@ -394,19 +395,9 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 				y = py
 				nextQ = q
 			} else if (C === "A") {
-				const px = a[5]! + ox(),
-					py = a[6]! + oy()
-				for (const [c1, c2, end] of arcCurves(
-					x,
-					y,
-					a[0]!,
-					a[1]!,
-					a[2]!,
-					a[3] !== 0,
-					a[4] !== 0,
-					px,
-					py,
-				)) {
+				const px = a5 + ox(),
+					py = a6 + oy()
+				for (const [c1, c2, end] of arcCurves(x, y, a0, a1, a2, a3 !== 0, a4 !== 0, px, py)) {
 					curveTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y)
 				}
 				x = px
@@ -481,7 +472,7 @@ export const colorOf = (
 	}
 	const rgb = /^rgba?\(([^)]*)\)$/u.exec(v)
 	if (rgb !== null) {
-		const parts = rgb[1]!.split(/[\s,/]+/u).filter((p) => p !== "")
+		const parts = (rgb[1] ?? "").split(/[\s,/]+/u).filter((p) => p !== "")
 		const channel = (p: string | undefined) =>
 			Math.max(0, Math.min(255, p?.endsWith("%") ? (num(p) / 100) * 255 : num(p)))
 		const a =
@@ -546,10 +537,10 @@ const classRules = (svg: Node) => {
 	const walk = (n: Node) => {
 		if (n.tag === "style") {
 			for (const m of n.text.matchAll(/([^{}]+)\{([^}]*)\}/gu)) {
-				for (const sel of m[1]!.split(",")) {
+				for (const sel of (m[1] ?? "").split(",")) {
 					const cls = /^\s*\.([\w-]+)\s*$/u.exec(sel)?.[1]
 					if (cls !== undefined) {
-						rules.set(cls, { ...rules.get(cls), ...declarations(m[2]!) })
+						rules.set(cls, { ...rules.get(cls), ...declarations(m[2] ?? "") })
 					}
 				}
 			}
@@ -605,10 +596,8 @@ export const svgToShapes = (
 	index(svg)
 	const rules = classRules(svg)
 	const box = nums(svg.attrs["viewBox"])
-	const vb =
-		box.length === 4 && box[2]! > 0 && box[3]! > 0
-			? { x: box[0]!, y: box[1]!, w: box[2]!, h: box[3]! }
-			: null
+	const [bx = 0, by = 0, bw = 0, bh = 0] = box
+	const vb = box.length === 4 && bw > 0 && bh > 0 ? { x: bx, y: by, w: bw, h: bh } : null
 	const w = Math.max(1, len(svg.attrs["width"], vb?.w ?? 300, vb?.w ?? 300))
 	const h = Math.max(
 		1,
@@ -675,11 +664,12 @@ export const svgToShapes = (
 			const at = st["offset"]?.endsWith("%") ? num(st["offset"]) / 100 : num(st["offset"])
 			return [{ color: c.color, at: Math.max(0, Math.min(1, at)) }]
 		})
-		if (stops.length === 0) {
+		const first = stops[0]
+		if (first === undefined) {
 			return null
 		}
 		if (g.tag !== "lineargradient") {
-			return { id: nextId(), color: stops[0]!.color, ...(opacity < 1 && { opacity }) }
+			return { id: nextId(), color: first.color, ...(opacity < 1 && { opacity }) }
 		}
 		const x1 = len(g.attrs["x1"], 1, 0),
 			y1 = len(g.attrs["y1"], 1, 0),
@@ -687,7 +677,7 @@ export const svgToShapes = (
 			y2 = len(g.attrs["y2"], 1, 0)
 		const angle = Math.round(((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI + 90 + 360) % 360)
 		const gradient: Gradient = { angle, stops }
-		return { id: nextId(), color: stops[0]!.color, gradient, ...(opacity < 1 && { opacity }) }
+		return { id: nextId(), color: first.color, gradient, ...(opacity < 1 && { opacity }) }
 	}
 
 	const paintOf = (
@@ -928,8 +918,8 @@ export const svgToShapes = (
 			case "polygon": {
 				const v = nums(a["points"])
 				const nodes = Array.from({ length: Math.floor(v.length / 2) }, (_, i) => ({
-					x: v[2 * i]!,
-					y: v[2 * i + 1]!,
+					x: v[2 * i] ?? 0,
+					y: v[2 * i + 1] ?? 0,
 				}))
 				if (nodes.length >= 2) {
 					out.push(
@@ -974,7 +964,7 @@ export const svgToShapes = (
 							? 400
 							: num(style["font-weight"], 400)
 				const family =
-					(style["font-family"] ?? "Inter").split(",")[0]!.replaceAll(/["']/gu, "").trim() ||
+					((style["font-family"] ?? "Inter").split(",")[0] ?? "").replaceAll(/["']/gu, "").trim() ||
 					"Inter"
 				out.push({
 					id: nextId(),
@@ -1061,13 +1051,12 @@ export const centeredOn = (
 		h = Math.max(...top.map((s) => s.y + s.h)) - y
 	const dx = Math.round(at.x - w / 2 - x),
 		dy = Math.round(at.y - h / 2 - y)
-	const end = (e: Shape["from"]) =>
-		e === undefined ? undefined : { ...e, x: e.x + dx, y: e.y + dy }
+	const end = (e: NonNullable<Shape["from"]>) => ({ ...e, x: e.x + dx, y: e.y + dy })
 	return shapes.map((s) => ({
 		...s,
 		x: s.x + dx,
 		y: s.y + dy,
-		...(s.from !== undefined && { from: end(s.from)! }),
-		...(s.to !== undefined && { to: end(s.to)! }),
+		...(s.from !== undefined && { from: end(s.from) }),
+		...(s.to !== undefined && { to: end(s.to) }),
 	}))
 }
