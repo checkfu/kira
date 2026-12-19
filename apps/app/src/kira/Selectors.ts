@@ -27,6 +27,10 @@ export const loadedIssues = (pages: IssuePages): ReadonlyArray<IssueListed> =>
 export const hasMoreIssues = (pages: IssuePages): boolean =>
 	valueOr(pages, false, ({ more }) => more._tag === "Available")
 
+/** Whether a list has more issues to give: a page still to ask for, or one on its way. */
+export const moreIssuesComing = (pages: IssuePages): boolean =>
+	valueOr(pages, false, ({ more }) => more._tag === "Available" || more._tag === "Loading")
+
 export type Counts = Loaded<Readonly<Record<string, number>>>
 
 /** How many issues a list has in all, by status; undefined until the counts arrive. */

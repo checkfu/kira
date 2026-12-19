@@ -226,6 +226,7 @@ export {
 export {
 	loadedIssues,
 	hasMoreIssues,
+	moreIssuesComing,
 	countsOf,
 	totalOf,
 	projectsOf,
