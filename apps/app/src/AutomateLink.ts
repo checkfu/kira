@@ -71,10 +71,13 @@ export const rowIn = (table: string): EventTrigger => ({
 	conditions: [{ field: "table_id", is: table }],
 })
 
-/** A change to one doc, design or whiteboard. */
+/**
+ * A change to one doc, design or whiteboard. A doc's says it is a plain doc, as "A doc changes"
+ * does, so the builder names its event as picking it by hand would.
+ */
 export const changeOf = (on: "doc" | "design" | "whiteboard", id: string): EventTrigger => ({
 	kind: "event",
 	on,
 	when: { kind: "changed" },
-	conditions: [{ field: "id", is: id }],
+	conditions: [...(on === "doc" ? [{ field: "kind", is: "doc" }] : []), { field: "id", is: id }],
 })

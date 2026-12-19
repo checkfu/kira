@@ -1,4 +1,5 @@
 import { Trigger } from "@kira/board/Automations"
+import { eventNamed } from "@kira/board/AutomationEvents"
 import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
 import { Locator } from "effect/ui/testing"
@@ -144,6 +145,31 @@ describe("Automate on a record", () => {
 			const page = yield* HtmlPlay.make(TheNew, { trigger: changeOf("doc", "d1") })
 			yield* page.expect(HtmlLocator.role("option", { name: "Launch plan" })).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "its name" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-19 (KIR-1182): from a doc the event read "When something changes in kira", no event picked
+	it("from a doc, a design or a whiteboard, names its event as picking it by hand does", async () => {
+		for (const [on, id, words] of [
+			["doc", "d1", "A doc changes"],
+			["design", "g1", "A design changes"],
+			["whiteboard", "w1", "A whiteboard changes"],
+		] as const) {
+			const trigger = changeOf(on, id)
+			assert.strictEqual(
+				eventNamed(trigger.on, trigger.when, trigger.conditions ?? [])?.event.words,
+				words,
+				on,
+			)
+		}
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.docs.create({ id: "d1", title: "Launch plan" }, person(BEA, 2), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, { trigger: changeOf("doc", "d1") })
+			yield* page.expect(HtmlLocator.role("option", { name: "Launch plan" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /A doc changes/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
