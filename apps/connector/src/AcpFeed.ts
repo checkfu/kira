@@ -22,6 +22,7 @@ export const FEED_TYPES = {
 	running: "session.status_running",
 	idle: "session.status_idle",
 	terminated: "session.status_terminated",
+	startedOver: "session.started_over",
 } as const
 
 type FeedEvent = CodeEvent
@@ -76,6 +77,8 @@ export interface AcpFeed {
 	readonly ended: (why: string, tokens: number) => ReadonlyArray<FeedEvent>
 	/** the agent died: what it wrote last is said */
 	readonly died: (tail: string) => ReadonlyArray<FeedEvent>
+	/** the agent began a new session where it had one: it remembers none of the earlier turns */
+	readonly startedOver: () => ReadonlyArray<FeedEvent>
 }
 
 /** A text with what looks like a secret taken out, before anything leaves the machine. */
@@ -408,6 +411,17 @@ export const make = (
 				}),
 			]
 		},
+		startedOver: () => [
+			event({
+				type: FEED_TYPES.startedOver,
+				text: "",
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: false,
+				tokens: 0,
+			}),
+		],
 		died: (tail) => {
 			const last = flush()
 			return [
