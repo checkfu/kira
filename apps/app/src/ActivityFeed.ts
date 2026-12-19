@@ -26,17 +26,22 @@ const valueText = (
 		return null
 	}
 	const plain = typeof value === "string" ? value : JSON.stringify(value)
+	// a field's own choice names its value, an id among them ("Launch" for a project's)
+	const named = field?.options?.find((each) => each.value === plain)?.label
+	if (named !== undefined) {
+		return named
+	}
 	// a setting's own text (JSON, an id the host made) is nothing a person reads: the line says it changed
 	if (opaque(plain)) {
 		return ""
 	}
 	if (field?.kind === "person") {
-		return field.options?.find((each) => each.value === plain)?.label ?? nameOf(actors, plain)
+		return nameOf(actors, plain)
 	}
 	// a field with choices names a value only through them: one it no longer
 	// offers (an archived project, an earlier parent) is left out of the sentence
 	if (field?.options !== undefined) {
-		return field.options.find((each) => each.value === plain)?.label ?? ""
+		return ""
 	}
 	if (field?.kind === "date" && typeof value === "number") {
 		return dayLabel(value)
