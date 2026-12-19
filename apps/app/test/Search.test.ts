@@ -98,6 +98,31 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1155): a doc's line showed its markdown ("**heavy words**", "[link](…)")
+	it("shows a doc's line in plain words, as a message's", async () => {
+		const { layer } = world((board) => {
+			board.docs.create(
+				{
+					id: "d",
+					title: "Plan",
+					text: "Some **heavy** room and a [link](/issue/KIR-6) with `code`",
+				},
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "room")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Plan/ }))
+				.toHaveText(/^Plan\s*Some heavy room and a link with code$/u)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("shows the line of a doc that holds the words under its title, the words marked", async () => {
 		const { layer } = world((board) => {
 			board.docs.create(
