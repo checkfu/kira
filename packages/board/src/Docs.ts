@@ -318,7 +318,7 @@ const madeOf = (sql: Sql, id: string) =>
 export const ALL_BUILT_ON =
 	"Nothing was taken back: everything this change made has been changed or built on since, so it all stays as it is."
 
-export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean =>
+const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean =>
 	actor.kind !== "agent" || memoryOf(sql, id) === null
 
 /** The most a bot's memory holds, in characters: it is sent to the bot whole. */
