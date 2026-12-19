@@ -78,7 +78,6 @@ export default defineConfig({
 				"effecttsgo/schema-number": "off",
 				"quality/no-known-value-widening": "off",
 				"quality/no-object-parameters": "off",
-				"quality/no-unsafe-dictionary-type": "off",
 			},
 		},
 		{

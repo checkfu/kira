@@ -4674,23 +4674,24 @@ const textChange = (
 	return JSON.stringify(rebuilt) === JSON.stringify(normalize(next)) ? change : null
 }
 
+/** A key of a block, as its schema names them. */
+const isBlockPart = (key: string): key is keyof Block => key in Block.fields
+
 /**
  * Both sides changed one block's text: keep both when they touched different stretches ("fix the
  * typo" here, "add a sentence" there), else mine. Its other parts (checked, color, indent) merge one
  * by one.
  */
 const mergeBlock = (base: Block, mine: Block, theirs: Block): Block => {
-	const parts = new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])
-	const out: Record<string, unknown> = {}
+	const parts = new Set(
+		[...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)].filter(isBlockPart),
+	)
+	const out: Partial<Record<keyof Block, Block[keyof Block]>> = {}
 	for (const part of parts) {
 		if (part === "content") {
 			continue
 		}
-		const value = mergeValue(
-			(base as Record<string, unknown>)[part],
-			(mine as Record<string, unknown>)[part],
-			(theirs as Record<string, unknown>)[part],
-		)
+		const value = mergeValue(base[part], mine[part], theirs[part])
 		if (value !== undefined) {
 			out[part] = value
 		}

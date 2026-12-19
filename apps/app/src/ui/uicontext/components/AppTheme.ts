@@ -145,9 +145,15 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 		values: Readonly<Record<string, ColorValue | undefined>> | undefined,
 		name = "",
 	) => {
+		// the group's custom properties, by the token each is named for
+		const named = new Map(
+			Object.entries(group).flatMap(([key, variable]): ReadonlyArray<readonly [string, string]> =>
+				typeof variable === "string" ? [[key, variable]] : [],
+			),
+		)
 		for (const [key, value] of Object.entries(values ?? {})) {
-			const variable: unknown = (group as Readonly<Record<string, unknown>>)[key]
-			if (value === undefined || typeof variable !== "string") {
+			const variable = named.get(key)
+			if (value === undefined || variable === undefined) {
 				continue
 			}
 			vars[propertyOf(variable)] = ruled(name, key, cssOf(value))
