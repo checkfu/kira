@@ -1679,6 +1679,26 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-1042: Run now on one started by an issue ran its steps with every {{trigger.…}} empty
+	it("offers no Run now where what starts it hands it something to run on", async () => {
+		const runNow = HtmlLocator.role("button", { name: "Run now" })
+		const onIssue: Definition = {
+			...inKira,
+			trigger: { kind: "event", on: "issue", when: { kind: "created" }, conditions: [] },
+		}
+		for (const [definition, offered] of [
+			[inKira, true],
+			[onIssue, false],
+		] as const) {
+			const { layer } = world((board) => made(board, definition, true))
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheAutomation, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Turn off" })).toExist()
+				yield* offered ? page.expect(runNow).toExist() : page.expect(runNow).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
+	})
+
 	// KIR-1024: a bare "Done" under what starts it read as part of the trigger
 	it("names its last run as one, with when it ended, in its properties", async () => {
 		const { layer } = world((made) => {
