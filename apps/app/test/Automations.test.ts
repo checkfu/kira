@@ -55,6 +55,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { inStep, pickStep, stepSettings } from "./stepPanel.ts"
 import { BEA, StageMessage, UNREACHED, world as worldOf } from "./world.ts"
+import { APPEARS_IN, appearsIn, STARTS, startsOnEvent, startsWith } from "./automationStarts.ts"
 
 // Automations on a real board in memory: the list, and one automation's page, where a person
 // turns on the version shown with a policy for each step that reaches outside.
@@ -906,7 +907,7 @@ describe("a new automation", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
+			yield* startsWith(page, "When its webhook is called")
 			yield* page.expect(Locator.text(WEBHOOK_NOTE)).toExist()
 			// no automation yet: nothing to listen on, and no address to show
 			yield* page
@@ -922,10 +923,12 @@ describe("a new automation", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
+			// the one list of starts offers it
+			yield* page.click(STARTS)
 			yield* page
-				.expect(HtmlLocator.role("option", { name: "When its address gets an email" }))
+				.expect(HtmlLocator.role("menuitem", { name: "When its address gets an email" }))
 				.toExist()
-			yield* page.change(HtmlLocator.label("What starts it"), "schedule")
+			yield* page.click(HtmlLocator.role("menuitem", { name: "On a schedule" }))
 			yield* page.change(HtmlLocator.label("How often"), "monday")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
 			// a missed run is dropped unless the person says it runs once when kira is back
@@ -1051,6 +1054,29 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-1012: one control for what starts it, which says what is chosen; no select beside it for the same choice
+	it("has one control for what starts it, saying what is chosen, and one more for where a start by hand appears", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.expect(STARTS).toHaveCount(1)
+			yield* startsWith(page, "By hand")
+			yield* page.expect(STARTS).toHaveText("By hand")
+			// what it is run on is a second choice, said as one, not a bare "on nothing in particular"
+			yield* page.expect(APPEARS_IN).toHaveText("Nowhere in particular")
+			yield* page.expect(HtmlLocator.role("combobox", { name: "What starts it" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "What it is run on" })).toBeAbsent()
+			yield* appearsIn(page, "A doc's menu")
+			yield* page.expect(APPEARS_IN).toHaveText("A doc's menu")
+			// picking another start says it on the same control, and the second choice goes with the kind
+			yield* startsWith(page, "On a schedule")
+			yield* page.expect(STARTS).toHaveText("On a schedule")
+			yield* page.expect(APPEARS_IN).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// KIR-671: what starts it is found by typing, across the apps and their events
 	it("finds what starts it by typing, and sets the app and event at once", async () => {
 		const { board, layer } = world((made) => {
@@ -1058,9 +1084,7 @@ describe("a new automation", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Find what starts it" }))
-			yield* page.type(HtmlLocator.label("Find what starts it…"), "past its sla")
-			yield* page.click(HtmlLocator.role("menuitem", { name: /An issue is past its SLA/u }))
+			yield* startsOnEvent(page)
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
@@ -1092,7 +1116,7 @@ describe("a new automation", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
+			yield* startsWith(page, "When its webhook is called")
 			yield* page.type(
 				HtmlLocator.label("A sample of what it receives (optional)"),
 				'{"customer":{"email":"a@b.test"},"order":{"total":5}}',
@@ -1119,7 +1143,7 @@ describe("a new automation", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
+			yield* startsWith(page, "When its webhook is called")
 			yield* page.type(
 				HtmlLocator.label("A sample of what it receives (optional)"),
 				'{"customer":{"email":"a@b.test"}}',
@@ -2192,7 +2216,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* startsOnEvent(page)
 			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "title")
@@ -2227,7 +2251,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* startsOnEvent(page)
 			yield* page.change(HtmlLocator.label("Which event"), "issue.status")
 			const ask = function* (at: number, field: string, value: string) {
 				yield* page.click(
@@ -2273,7 +2297,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* startsOnEvent(page)
 			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "priority")
@@ -2313,7 +2337,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* startsOnEvent(page)
 			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			// a label is picked by its name
@@ -2929,7 +2953,7 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.change(HtmlLocator.label("What starts it"), "queue")
+			yield* startsWith(page, "For each record in a queue")
 			yield* page.change(HtmlLocator.label("Field for filter 1"), "assignee")
 			yield* page.change(HtmlLocator.label("How filter 1 compares"), "empty")
 			yield* page.expect(Locator.text("2 issues match now.", { exact: false })).toExist()

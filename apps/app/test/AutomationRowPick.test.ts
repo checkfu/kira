@@ -15,6 +15,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { inStep } from "./stepPanel.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import { startsOnEvent } from "./automationStarts.ts"
 
 // "In table Leads, when Stage becomes Won", picked by name and read back by name.
 
@@ -150,7 +151,7 @@ describe("a table and its column as what starts an automation", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* startsOnEvent(page)
 			yield* page.change(HtmlLocator.label("Which app"), "tables")
 			yield* page.change(HtmlLocator.label("Which event"), "row.cells")
 			yield* page.change(HtmlLocator.label("Which table"), "t1")

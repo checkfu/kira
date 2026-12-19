@@ -603,6 +603,23 @@ const options = <M>(
 			.children(words),
 	)
 
+/** How many nodes a draft holds before it is told how near it is to the most the agent service takes. */
+const NODES_NEAR = 24
+
+/** What a start by hand is placed in, in words: nowhere in particular, or a record's menu. */
+const appearsIn = (on: string): string => {
+	const record = RunOn.literals.find((each) => each === on)
+	return record === undefined
+		? "Nowhere in particular"
+		: `${capitalWords(an(EVENT_RECORDS[record].noun))}'s menu`
+}
+
+const capitalWords = (words: string): string =>
+	`${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+
+/** The menu's value for a start by hand that is on no record. */
+const NOWHERE = "nowhere"
+
 /** The time zone of the person at the screen. */
 const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -715,11 +732,13 @@ const triggerPart = <M>(
 			title: h.h3.attrs({ id: "path-starts", ...sx(flow.title) }).children(starts),
 		}),
 		h.div.attrs(sx(styles.row)).children(
-			// everything that can start it in one list, searched by what happens
+			// everything that can start it in one list, searched by what happens: the one control, which
+			// says what is chosen
 			Menu(h, {
 				key: "starts",
 				props: {
-					label: "Find what starts it",
+					names: "What starts it",
+					label: (trigger.kind === "event" ? eventPicked(trigger)?.words : undefined) ?? starts,
 					emphasis: "outline",
 					size: "sm",
 					entries: startsEntries(TRIGGER_WORDS.filter(([kind]) => kind !== "event")),
@@ -730,28 +749,28 @@ const triggerPart = <M>(
 						options_.edit({ _tag: "PickStarts", value, zone: zoneHere() }),
 				}),
 			}),
-			Select(h, { style: styles.fit })
-				.attrs({ "aria-label": "What starts it" })
-				.on("change", ({ value }) =>
-					options_.edit({ _tag: "SetTrigger", field: "kind", value, zone: zoneHere() }),
-				)
-				.children(options(h, TRIGGER_WORDS, trigger.kind)),
+			// where a start by hand appears, when it is on a record: a second choice, said as one
 			trigger.kind === "manual" &&
-				Select(h, { style: styles.fit })
-					.attrs({ "aria-label": "What it is run on" })
-					.on("change", ({ value }) => set("runOn", value))
-					.children(
-						options(
-							h,
-							[
-								["", "on nothing in particular"] as const,
-								...RunOn.literals.map(
-									(on) => [on, `on ${an(EVENT_RECORDS[on].noun)}, from its menu`] as const,
-								),
-							],
-							trigger.runOn ?? "",
-						),
-					),
+				Menu(h, {
+					key: "appears-in",
+					props: {
+						names: "Appears in",
+						label: appearsIn(trigger.runOn ?? ""),
+						emphasis: "outline",
+						size: "sm",
+						entries: [
+							{ _tag: "Item" as const, value: NOWHERE, label: appearsIn("") },
+							...RunOn.literals.map((on) => ({
+								_tag: "Item" as const,
+								value: on,
+								label: appearsIn(on),
+							})),
+						],
+					},
+					onEmit: only({
+						RequestedPick: ({ value }) => set("runOn", value === NOWHERE ? "" : value),
+					}),
+				}),
 			trigger.kind === "event" && [
 				Select(h, { style: styles.fit })
 					.attrs({ "aria-label": "Which app" })
@@ -2379,9 +2398,10 @@ const pathPart = <M>(
 		),
 		// the draft's live count of its nodes against the most the agent service takes
 		options_.nodes !== null &&
+			options_.nodes >= NODES_NEAR &&
 			h.p
 				.attrs({ role: "status", ...sx(styles.note) })
-				.children(`${options_.nodes} of ${NODES_MOST}`),
+				.children(`${options_.nodes} of ${NODES_MOST} steps used`),
 		// the open step's settings, over the page's end, the path still beside them
 		Sheet(h, {
 			key: "step-settings",
