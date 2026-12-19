@@ -84,7 +84,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						"Those words are not in the doc. Copy quote exactly from its text, within one paragraph.",
 					)
 				}
-				board.messages.post(
+				const posted = board.messages.post(
 					{
 						id: call.newId("message"),
 						homeType: home.homeType,
@@ -113,15 +113,17 @@ export const makeTalkActs = (core: DoorCore) => {
 					call.actor,
 					key,
 				)
+				// its id, which MessageEdit and a reply's replyTo take
+				const message = posted.id
 				if (home.homeType === "channel") {
-					return { done: `Posted in # ${home.channel.title}` }
+					return { done: `Posted in # ${home.channel.title}`, message }
 				}
 				if (home.homeType === "doc") {
-					return { done: `Commented on ${home.doc.title}`, doc: home.doc.id }
+					return { done: `Commented on ${home.doc.title}`, doc: home.doc.id, message }
 				}
 				return home.homeType === "issue"
-					? issue(home.issue.number, "Posted on")
-					: { done: `Posted on ${home.project.title}`, project: home.project.id }
+					? { ...issue(home.issue.number, "Posted on"), message }
+					: { done: `Posted on ${home.project.title}`, project: home.project.id, message }
 			}
 			case "CodeSay": {
 				// from the agent, or from what its person said yes to; checked again, as things may have moved since

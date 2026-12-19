@@ -2841,6 +2841,47 @@ describe("the door", () => {
 		assert.isUndefined(board.bots.marked(OTHER, at + 6))
 	})
 
+	// KIR-1061: the post named no id, so fixing it or answering under it meant a search for its words
+	it("answers a post with the message's id, which MessageEdit and replyTo take", () => {
+		const { act, board, call } = door()
+		board.channels.create({ id: "c1", title: "general" }, person(ADA, 2), "c")
+		const posted = act(
+			{ command: "MessagePost", input: { channel: "general", body: "Bulid is green." }, key: "m" },
+			call,
+		)
+		const id = posted.message ?? ""
+		assert.strictEqual(board.messages.get(id)?.body, "Bulid is green.")
+		act({ command: "MessageEdit", input: { message: id, body: "Build is green." }, key: "e" }, call)
+		assert.strictEqual(board.messages.get(id)?.body, "Build is green.")
+		const reply = act(
+			{
+				command: "MessagePost",
+				input: { channel: "general", body: "Ship it", replyTo: id },
+				key: "r",
+			},
+			call,
+		)
+		assert.strictEqual(board.messages.get(reply.message ?? "")?.parent, id)
+		// sent again with the same key, the post names the same message
+		assert.strictEqual(
+			act(
+				{
+					command: "MessagePost",
+					input: { channel: "general", body: "Bulid is green." },
+					key: "m",
+				},
+				call,
+			).message,
+			id,
+		)
+		board.issues.file({ id: "i1", title: "Ship it" }, person(ADA, 3), "i")
+		const onIssue = act(
+			{ command: "MessagePost", input: { issue: "KIR-1", body: "On it" }, key: "o" },
+			call,
+		)
+		assert.strictEqual(board.messages.get(onIssue.message ?? "")?.body, "On it")
+	})
+
 	it("posts in a channel by its name, reads it, and finds what was said there", () => {
 		const { act, get, search, board, call } = door()
 		board.channels.create(
