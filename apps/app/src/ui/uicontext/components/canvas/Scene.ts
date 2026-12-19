@@ -336,7 +336,8 @@ export const indexScene = (shapes: ReadonlyArray<Shape>): SceneIndex => {
 	}
 	const children = new Map<string | null, Array<Shape>>()
 	for (const shape of shapes) {
-		const parent = parentOf(shape) !== null && byId.has(parentOf(shape)!) ? parentOf(shape) : null
+		const own = parentOf(shape)
+		const parent = own !== null && byId.has(own) ? own : null
 		const list = children.get(parent)
 		if (list === undefined) {
 			children.set(parent, [shape])
@@ -379,6 +380,16 @@ export const isInside = (index: SceneIndex, id: string, container: string) =>
 	ancestorsOf(index, id).some((a) => a.id === container)
 
 /** Drops ids whose ancestor is also listed: moving a frame already moves what's in it. */
+/** The shape of each of `ids` the scene has; an id it has no shape for is left out. */
+export const shapesOf = (index: SceneIndex, ids: Iterable<string>): ReadonlyArray<Shape> =>
+	[...ids].flatMap((id) => index.byId.get(id) ?? [])
+
+/** Whether the scene has the shape `id` and it can be changed. */
+export const unlocked = (index: SceneIndex) => (id: string) => {
+	const s = index.byId.get(id)
+	return s !== undefined && !isLocked(index, s)
+}
+
 export const topmost = (index: SceneIndex, ids: ReadonlyArray<string>) => {
 	const set = new Set(ids)
 	return ids.filter(
@@ -491,7 +502,11 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 			elbowEnd(to, toShape, toPlace, gap),
 			shapesInTheWay(index, shape, [from.shape, to.shape]),
 		)
-		return { a: way[0]!, b: way.at(-1)!, via: way.length > 2 ? way.slice(1, -1) : undefined }
+		return {
+			a: way[0] ?? from,
+			b: way.at(-1) ?? to,
+			via: way.length > 2 ? way.slice(1, -1) : undefined,
+		}
 	}
 	// an end faces where the line goes next: its first turn, or the other end
 	const meets = (
@@ -628,9 +643,11 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 					? rest.length
 					: (() => {
 							const restIndex = indexScene(rest)
-							const lastSibling = rest[after]!
-							const tail = descendantsOf(restIndex, lastSibling.id)
-							const lastId = tail.length === 0 ? lastSibling.id : tail.at(-1)!.id
+							const lastSibling = rest[after]
+							if (lastSibling === undefined) {
+								return rest.length
+							}
+							const lastId = (descendantsOf(restIndex, lastSibling.id).at(-1) ?? lastSibling).id
 							return rest.findIndex((s) => s.id === lastId) + 1
 						})()
 			return [...rest.slice(0, end), ...moved, ...rest.slice(end)]
@@ -658,7 +675,7 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const index = indexScene(shapes)
 	const depth = new Map(groups.map((g) => [g.id, ancestorsOf(index, g.id).length]))
 	// deepest first, so a group inside a group is fitted before its parent reads it
-	const ordered = [...groups].sort((a, b) => depth.get(b.id)! - depth.get(a.id)!)
+	const ordered = [...groups].sort((a, b) => (depth.get(b.id) ?? 0) - (depth.get(a.id) ?? 0))
 	const now = new Map(index.byId)
 	const live: SceneIndex = { byId: now, children: index.children }
 	for (const group of ordered) {
@@ -670,7 +687,7 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 		if (bounds === null) {
 			now.delete(group.id)
 		} else {
-			now.set(group.id, { ...now.get(group.id)!, ...bounds })
+			now.set(group.id, { ...(now.get(group.id) ?? group), ...bounds })
 		}
 	}
 	return shapes.flatMap((s) => {
@@ -699,7 +716,8 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 		if (dx === 0 && dy === 0) {
 			return
 		}
-		for (const d of [moved.get(id)!, ...descendantsOf(index, id).map((s) => moved.get(s.id)!)]) {
+		const ids = [id, ...descendantsOf(index, id).map((s) => s.id)]
+		for (const d of ids.flatMap((each) => moved.get(each) ?? [])) {
 			moved.set(d.id, {
 				...d,
 				x: d.x + dx,
@@ -710,12 +728,15 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 		}
 	}
 	for (const f of frames) {
-		const frame = moved.get(f.id)!
-		const layout = frame.layout!
+		const frame = moved.get(f.id) ?? f
+		const layout = frame.layout
+		if (layout === undefined) {
+			continue
+		}
 		const [pt, pr, pb, pl] = layout.padding
 		const row = layout.direction === "row"
 		const kids = (index.children.get(frame.id) ?? [])
-			.map((k) => moved.get(k.id)!)
+			.map((k) => moved.get(k.id) ?? k)
 			.filter((k) => k.hidden !== true)
 		const main = (k: Shape) => (row ? k.w : k.h)
 		const gaps = layout.gap * Math.max(0, kids.length - 1)
@@ -760,25 +781,21 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 				alignOffset(row ? layout.alignY : layout.alignX, freeCross)
 			const x = Math.round(row ? cursor : crossAt)
 			const y = Math.round(row ? crossAt : cursor)
-			const before = moved.get(k.id)!
+			const before = moved.get(k.id) ?? k
 			moved.set(k.id, { ...before, w: k.w, h: k.h })
 			shift(k.id, x - before.x, y - before.y)
 			cursor += main(k) + layout.gap
 		}
 	}
-	return shapes.map((s) => moved.get(s.id)!)
+	return shapes.map((s) => moved.get(s.id) ?? s)
 }
 
 // --- moving and sizing ----------------------------------------------------------------------------
 
 const movedEnds = (s: Shape, dx: number, dy: number, moving: ReadonlySet<string>): ShapePatch => {
-	const end = (p: Shape["from"]) =>
-		p === undefined
-			? undefined
-			: p.shape !== undefined && !moving.has(p.shape)
-				? p
-				: { ...p, x: p.x + dx, y: p.y + dy }
-	return { ...(s.from && { from: end(s.from)! }), ...(s.to && { to: end(s.to)! }) }
+	const end = (p: NonNullable<Shape["from"]>) =>
+		p.shape !== undefined && !moving.has(p.shape) ? p : { ...p, x: p.x + dx, y: p.y + dy }
+	return { ...(s.from && { from: end(s.from) }), ...(s.to && { to: end(s.to) }) }
 }
 
 /**
@@ -803,12 +820,12 @@ export const moveChanges = (
 	dy: number,
 ): CanvasChange => {
 	const index = indexScene(shapes)
-	const roots = topmost(index, ids).filter((id) => !isLocked(index, index.byId.get(id)!))
+	const roots = topmost(index, ids).filter(unlocked(index))
 	const all = new Set(roots.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
 	return patch(
 		[...all].flatMap((id) => {
-			const s = index.byId.get(id)!
-			return heldInPlace(index, s, all)
+			const s = index.byId.get(id)
+			return s === undefined || heldInPlace(index, s, all)
 				? []
 				: [
 						{
@@ -873,8 +890,8 @@ export const resizeChanges = (
 	const roots = topmost(index, ids)
 	const all = new Set(roots.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
 	const boxes = new Map<string, Box>()
-	for (const id of roots) {
-		const s = index.byId.get(id)!
+	for (const s of shapesOf(index, roots)) {
+		const id = s.id
 		const x = Math.min(mapX(s.x), mapX(s.x + s.w)),
 			y = Math.min(mapY(s.y), mapY(s.y + s.h))
 		boxes.set(id, {
@@ -885,7 +902,10 @@ export const resizeChanges = (
 		})
 	}
 	const place = (parent: Shape) => {
-		const p1 = boxes.get(parent.id)!
+		const p1 = boxes.get(parent.id)
+		if (p1 === undefined) {
+			return
+		}
 		const framed =
 			parent.kind === "frame" || parent.kind === "component" || parent.kind === "instance"
 		for (const c of index.children.get(parent.id) ?? []) {
@@ -903,21 +923,22 @@ export const resizeChanges = (
 			place(c)
 		}
 	}
-	for (const id of roots) {
-		place(index.byId.get(id)!)
+	for (const s of shapesOf(index, roots)) {
+		place(s)
 	}
 	return patch(
-		[...all].map((id) => {
-			const s = index.byId.get(id)!
-			const b = boxes.get(id)!
+		[...all].flatMap((id) => {
+			const s = index.byId.get(id)
+			const b = boxes.get(id)
+			if (s === undefined || b === undefined) {
+				return []
+			}
 			const kx = s.w === 0 ? 1 : b.w / s.w,
 				ky = s.h === 0 ? 1 : b.h / s.h
-			const end = (p: Shape["from"]) =>
-				p === undefined
-					? undefined
-					: p.shape !== undefined && !all.has(p.shape)
-						? p
-						: { ...p, x: Math.round(b.x + (p.x - s.x) * kx), y: Math.round(b.y + (p.y - s.y) * ky) }
+			const end = (p: NonNullable<Shape["from"]>) =>
+				p.shape !== undefined && !all.has(p.shape)
+					? p
+					: { ...p, x: Math.round(b.x + (p.x - s.x) * kx), y: Math.round(b.y + (p.y - s.y) * ky) }
 			return {
 				id,
 				patch: {
@@ -925,8 +946,8 @@ export const resizeChanges = (
 					...(s.points && { points: s.points.map(([px, py]) => [px * kx, py * ky] as const) }),
 					...(s.path && { path: scalePath(s.path, kx, ky) }),
 					...(s.subpaths && { subpaths: s.subpaths.map((p) => scalePath(p, kx, ky)) }),
-					...(s.from && { from: end(s.from)! }),
-					...(s.to && { to: end(s.to)! }),
+					...(s.from && { from: end(s.from) }),
+					...(s.to && { to: end(s.to) }),
 				},
 			}
 		}),
@@ -1034,9 +1055,9 @@ export const alignChanges = (
 	edge: AlignEdge,
 ): ReadonlyArray<CanvasChange> => {
 	const index = indexScene(shapes)
-	const roots = topmost(index, ids).filter((id) => !isLocked(index, index.byId.get(id)!))
+	const roots = topmost(index, ids).filter(unlocked(index))
 	const parent =
-		roots.length === 1 ? index.byId.get(index.byId.get(roots[0]!)?.parent ?? "") : undefined
+		roots.length === 1 ? index.byId.get(index.byId.get(roots[0] ?? "")?.parent ?? "") : undefined
 	const target =
 		roots.length === 1
 			? parent === undefined
@@ -1046,8 +1067,12 @@ export const alignChanges = (
 	if (target === null) {
 		return []
 	}
-	return roots.map((id) => {
-		const b = boundsOf(index, index.byId.get(id)!)
+	return roots.flatMap((id) => {
+		const s = index.byId.get(id)
+		if (s === undefined) {
+			return []
+		}
+		const b = boundsOf(index, s)
 		const dx =
 			edge === "left"
 				? target.x - b.x
@@ -1076,15 +1101,21 @@ export const distributeChanges = (
 	axis: "x" | "y",
 ): ReadonlyArray<CanvasChange> => {
 	const index = indexScene(shapes)
-	const items = topmost(index, ids).map((id) => ({ id, b: boundsOf(index, index.byId.get(id)!) }))
+	const items = shapesOf(index, topmost(index, ids)).map((s) => ({
+		id: s.id,
+		b: boundsOf(index, s),
+	}))
 	if (items.length < 3) {
 		return []
 	}
 	const pos = (b: Box) => (axis === "x" ? b.x : b.y)
 	const size = (b: Box) => (axis === "x" ? b.w : b.h)
 	const sorted = [...items].sort((a, b) => pos(a.b) - pos(b.b))
-	const first = sorted[0]!.b,
-		last = sorted.at(-1)!.b
+	const first = sorted[0]?.b,
+		last = sorted.at(-1)?.b
+	if (first === undefined || last === undefined) {
+		return []
+	}
 	const span = pos(last) + size(last) - pos(first)
 	const gap = (span - sorted.reduce((sum, i) => sum + size(i.b), 0)) / (sorted.length - 1)
 	let cursor = pos(first)
@@ -1140,7 +1171,7 @@ export const runCommand = (
 	switch (command) {
 		case "delete":
 			return {
-				changes: [remove(ids.filter((id) => !isLocked(index, index.byId.get(id)!)))],
+				changes: [remove(ids.filter(unlocked(index)))],
 				selection: [],
 			}
 		case "duplicate": {
@@ -1149,15 +1180,15 @@ export const runCommand = (
 			const map = new Map<string, string>()
 			const rootsOut: Array<string> = []
 			for (const id of ids) {
-				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)]) {
+				for (const s of [...shapesOf(index, [id]), ...descendantsOf(index, id)]) {
 					map.set(s.id, newId(n++))
 				}
 			}
 			for (const id of ids) {
-				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)]) {
+				for (const s of [...shapesOf(index, [id]), ...descendantsOf(index, id)]) {
 					copies.push({
 						...s,
-						id: map.get(s.id)!,
+						id: map.get(s.id) ?? s.id,
 						parent:
 							s.id === id ? (s.parent ?? null) : (map.get(s.parent ?? "") ?? s.parent ?? null),
 						...(s.from && {
@@ -1174,19 +1205,23 @@ export const runCommand = (
 						}),
 					})
 				}
-				rootsOut.push(map.get(id)!)
+				rootsOut.push(map.get(id) ?? id)
 			}
 			return { changes: [create(copies)], selection: rootsOut }
 		}
 		case "group":
 		case "frame": {
-			const parent = index.byId.get(ids[0]!)?.parent ?? null
+			const parent = index.byId.get(ids[0] ?? "")?.parent ?? null
 			const sameParent = ids.filter((id) => (index.byId.get(id)?.parent ?? null) === parent)
-			const bounds = selectionBounds(index, sameParent)!
+			const bounds = selectionBounds(index, sameParent)
+			const firstId = sameParent[0]
+			if (bounds === null || firstId === undefined) {
+				return none
+			}
 			const id = newId(0)
 			// the new container takes the place of the topmost shape it holds
-			const order = siblingsOf(sameParent[0]!).map((s) => s.id)
-			const top = [...sameParent].sort((a, b) => order.indexOf(b) - order.indexOf(a))[0]!
+			const order = siblingsOf(firstId).map((s) => s.id)
+			const top = [...sameParent].sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] ?? firstId
 			const after = order[order.indexOf(top) + 1] ?? null
 			const container: Shape =
 				command === "group"
@@ -1217,7 +1252,10 @@ export const runCommand = (
 			const changes: Array<CanvasChange> = []
 			const freed: Array<string> = []
 			for (const id of containers) {
-				const s = index.byId.get(id)!
+				const s = index.byId.get(id)
+				if (s === undefined) {
+					continue
+				}
 				const kids = (index.children.get(id) ?? []).map((k) => k.id)
 				changes.push(reparent(kids, s.parent ?? null, id), remove([id]))
 				freed.push(...kids)
@@ -1230,7 +1268,10 @@ export const runCommand = (
 		case "back": {
 			const changes: Array<CanvasChange> = []
 			for (const id of command === "forward" || command === "front" ? [...ids].reverse() : ids) {
-				const s = index.byId.get(id)!
+				const s = index.byId.get(id)
+				if (s === undefined) {
+					continue
+				}
 				const siblings = siblingsOf(id).map((x) => x.id)
 				const at = siblings.indexOf(id)
 				const parent = s.parent ?? null
@@ -1271,7 +1312,10 @@ export const runCommand = (
 		}
 		case "flip-x":
 		case "flip-y": {
-			const bounds = selectionBounds(index, ids)!
+			const bounds = selectionBounds(index, ids)
+			if (bounds === null) {
+				return none
+			}
 			// a connector is drawn from its ends, so they turn over with its box
 			// and an end's place on a shape that turns over too goes to its other side
 			const turning = new Set(
@@ -1298,7 +1342,7 @@ export const runCommand = (
 				changes: [
 					patch(
 						ids
-							.flatMap((id) => [index.byId.get(id)!, ...descendantsOf(index, id)])
+							.flatMap((id) => [...shapesOf(index, [id]), ...descendantsOf(index, id)])
 							.map((s) => {
 								const x =
 									command === "flip-x" ? bounds.x + (bounds.x + bounds.w - (s.x + s.w)) : s.x
@@ -1381,7 +1425,7 @@ export const scalePath = (path: VectorPath, kx: number, ky: number): VectorPath 
 /** "Rectangle 4": the next free numbered name for a kind. */
 /** A text layer's name from what it says: its first line, cut short. */
 export const textName = (text: string) => {
-	const line = text.trim().split("\n")[0]!.trim()
+	const line = (text.trim().split("\n")[0] ?? "").trim()
 	return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line
 }
 

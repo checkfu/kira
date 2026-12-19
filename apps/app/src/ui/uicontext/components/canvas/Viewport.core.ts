@@ -90,7 +90,9 @@ import {
 	selectionBounds,
 	Shape,
 	ShapeKind,
+	shapesOf,
 	topmost,
+	unlocked,
 	VerticalAlign,
 } from "./Scene.ts"
 import type { AlignEdge, CanvasChange, SceneIndex, TextStyle, VectorPath } from "./Scene.ts"
@@ -463,9 +465,10 @@ const KEYED_DRAGS: ReadonlySet<string> = new Set([
 function toldAgain(
 	props: CanvasViewportProps,
 	m: CanvasViewportModel,
+	pointer: NonNullable<CanvasViewportModel["pointer"]>,
 	keys: { readonly shift: boolean; readonly alt: boolean; readonly mod: boolean },
 ): Result {
-	const { at, by } = m.pointer!
+	const { at, by } = pointer
 	const on = toScreen(m.camera, at)
 	return reduce(props, m, CanvasViewportMessage.MovedPointer({ x: on.x, y: on.y, by, ...keys }))
 }
@@ -1286,9 +1289,9 @@ const boardAt = (index: SceneIndex, point: Point, moving: ReadonlySet<string>) =
 	const boards = (index.children.get(null) ?? []).filter(
 		(s) => isBoard(s) && s.componentSet !== true && !moving.has(s.id) && !isHidden(index, s),
 	)
-	for (let i = boards.length - 1; i >= 0; i--) {
-		if (containsPoint(boards[i]!, point)) {
-			return boards[i]!.id
+	for (const board of boards.toReversed()) {
+		if (containsPoint(board, point)) {
+			return board.id
 		}
 	}
 	return null
@@ -1688,7 +1691,7 @@ export const handlesShown = (
 		gesture._tag !== "PathEditing" &&
 		!locked
 	const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
-	const selectionShape = selection.length === 1 ? index.byId.get(selection[0]!) : undefined
+	const selectionShape = selection.length === 1 ? index.byId.get(selection[0] ?? "") : undefined
 	const turned =
 		selectionShape !== undefined &&
 		(selectionShape.rotation ?? 0) !== 0 &&
@@ -1720,7 +1723,7 @@ export const handlesShown = (
 		) {
 			return undefined
 		}
-		const f = index.byId.get(selection[0]!)
+		const f = index.byId.get(selection[0] ?? "")
 		return f?.layout !== undefined && !isLocked(index, f) ? f : undefined
 	})()
 	// the middle of a run is pulled to bend it there: not a run too short to tell from its ends,
@@ -1740,8 +1743,8 @@ export const handlesShown = (
 			return []
 		}
 		return middles(index, s).flatMap((at, run) => {
-			const from = toScreen(camera, shown[run]!)
-			const to = toScreen(camera, shown[(run + 1) % shown.length]!)
+			const from = toScreen(camera, shown[run] ?? at)
+			const to = toScreen(camera, shown[(run + 1) % shown.length] ?? at)
 			return Math.hypot(to.x - from.x, to.y - from.y) < 32 ||
 				(open === null && (s.text ?? "") !== "" && shown.length === 2)
 				? []
@@ -1844,7 +1847,7 @@ const step = (
 				...(closed && { fills: [{ id: `${id}-f`, color: props.drawStyle?.fill ?? "#D9D9D9" }] }),
 			},
 		)
-		const board = boardAt(index, { x: nodes[0]!.x, y: nodes[0]!.y }, new Set())
+		const board = boardAt(index, { x: nodes[0]?.x ?? 0, y: nodes[0]?.y ?? 0 }, new Set())
 		return {
 			model: { ...done, counter: m.counter + 1 },
 			events: [
@@ -2281,10 +2284,10 @@ const step = (
 				: []
 		const bounds =
 			target === "all"
-				? union(mainCluster(boxes).map((i) => boxes[i]!))
+				? union(mainCluster(boxes).flatMap((i) => boxes[i] ?? []))
 				: ids.length === 0
 					? null
-					: union(ids.map((id) => boundsOf(index, index.byId.get(id)!)))
+					: union(shapesOf(index, ids).map((s) => boundsOf(index, s)))
 		if (bounds === null || size.w === 0) {
 			return null
 		}
@@ -2315,9 +2318,10 @@ const step = (
 					)
 				: target === "selection"
 					? selectionBounds(index, props.selection)
-					: index.byId.has(target)
-						? boundsOf(index, index.byId.get(target)!)
-						: null
+					: (() => {
+							const shape = index.byId.get(target)
+							return shape === undefined ? null : boundsOf(index, shape)
+						})()
 		if (bounds === null || m.size.w === 0) {
 			return null
 		}
@@ -2418,7 +2422,7 @@ const step = (
 			if (target === null) {
 				return { model: next, events: [] }
 			}
-			const camera = fitTo(target.split(":")[0]!, next.size)
+			const camera = fitTo(target.split(":")[0] ?? "", next.size)
 			return camera === null
 				? { model: { ...next, pendingReveal: null }, events: [] }
 				: {
@@ -2436,7 +2440,7 @@ const step = (
 					events: [],
 				}
 			}
-			const camera = fitTo(message.reveal.split(":")[0]!, m.size)
+			const camera = fitTo(message.reveal.split(":")[0] ?? "", m.size)
 			return camera === null
 				? { model: { ...m, revealed: message.reveal }, events: [] }
 				: {
@@ -2448,7 +2452,7 @@ const step = (
 			if (message.show === m.shown || m.size.w === 0) {
 				return none
 			}
-			const target = index.byId.get(message.show.split(":")[0]!)
+			const target = index.byId.get(message.show.split(":")[0] ?? "")
 			// words on a whiteboard seen from far off are too small to read: it comes close to them
 			const near =
 				props.sketch !== undefined && target !== undefined && m.camera.zoom < 0.5
@@ -2761,11 +2765,17 @@ const step = (
 				edit && props.tool === "select" && landed._tag !== "Handle"
 					? guideAt(m.camera, props.guides ?? [], screen)
 					: -1
-			if (guide >= 0) {
-				const g = props.guides![guide]!
+			const guideLine = props.guides?.[guide]
+			if (guideLine !== undefined) {
 				return out({
 					...pre,
-					gesture: { _tag: "Guiding", axis: g.axis, index: guide, at: g.at, off: false },
+					gesture: {
+						_tag: "Guiding",
+						axis: guideLine.axis,
+						index: guide,
+						at: guideLine.at,
+						off: false,
+					},
 				})
 			}
 			const tool = props.tool
@@ -2840,7 +2850,7 @@ const step = (
 				const top =
 					hit === null
 						? undefined
-						: [index.byId.get(hit)!, ...ancestorsOf(index, hit)]
+						: [...shapesOf(index, [hit]), ...ancestorsOf(index, hit)]
 								.reverse()
 								.find((s) => erasable(index, s))
 				return out({
@@ -2871,7 +2881,7 @@ const step = (
 			}
 			// the select tool
 			// a container drawn round things: its click picks it, its drag marquees in it
-			if (landed._tag === "Container" && edit && !isLocked(index, index.byId.get(landed.id)!)) {
+			if (landed._tag === "Container" && edit && unlocked(index)(landed.id)) {
 				if (message.clicks >= 2 && m.scope !== null) {
 					return out({ ...pre, scope: null })
 				}
@@ -2893,9 +2903,7 @@ const step = (
 			}
 			if (landed._tag === "Selection" && edit && mode !== "inspect") {
 				// the press is inside what is picked: it moves, whatever lies under it
-				const ids = topmost(index, props.selection).filter(
-					(id) => !isLocked(index, index.byId.get(id)!),
-				)
+				const ids = topmost(index, props.selection).filter(unlocked(index))
 				if (ids.length === 0) {
 					return out(pre)
 				}
@@ -2927,7 +2935,8 @@ const step = (
 			}
 			if (landed._tag === "Handle") {
 				const handle = landed.handle
-				const frame = props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
+				const frame =
+					props.selection.length === 1 ? index.byId.get(props.selection[0] ?? "") : undefined
 				if (isSpacingHandle(handle) && edit && frame?.layout !== undefined) {
 					const from = spacingValue(frame, handle)
 					return out({
@@ -2947,7 +2956,7 @@ const step = (
 				if (handle === "link" && mode === "prototype" && props.selection.length === 1) {
 					return out({
 						...pre,
-						gesture: { _tag: "Linking", from: props.selection[0]!, current: p, to: null },
+						gesture: { _tag: "Linking", from: props.selection[0] ?? "", current: p, to: null },
 					})
 				}
 				if (!edit) {
@@ -2955,7 +2964,7 @@ const step = (
 				}
 				const middle = /^mid-(\d+)$/u.exec(String(handle))
 				if (middle !== null) {
-					const line = props.selection.length === 1 ? bentLine(props.selection[0]!) : undefined
+					const line = props.selection.length === 1 ? bentLine(props.selection[0] ?? "") : undefined
 					const run = Number(middle[1])
 					// pressed twice, a run of an elbow that was put somewhere is let go
 					const freed = line !== undefined && message.clicks >= 2 ? letGo(index, line, run) : null
@@ -3001,7 +3010,7 @@ const step = (
 				const end = END_HANDLES[String(handle)]
 				if (end !== undefined) {
 					const line =
-						props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
+						props.selection.length === 1 ? index.byId.get(props.selection[0] ?? "") : undefined
 					if (line === undefined || !isConnector(line) || isLocked(index, line)) {
 						return out(pre)
 					}
@@ -3016,24 +3025,27 @@ const step = (
 						},
 					})
 				}
-				const ids = topmost(index, props.selection).filter(
-					(id) => !isLocked(index, index.byId.get(id)!),
-				)
+				const ids = topmost(index, props.selection).filter(unlocked(index))
 				if (ids.length === 0) {
 					return out(pre)
 				}
 				if (handle === "rotate") {
 					// a line turns with what else is picked, about the middle of it all
-					const boxed = ids.filter((id) => !isConnector(index.byId.get(id)!))
+					const boxed = shapesOf(index, ids)
+						.filter((s) => !isConnector(s))
+						.map((s) => s.id)
 					if (boxed.length === 0) {
 						return out(pre)
 					}
 					const turnable = boxed.length === 1 && props.sketch === undefined ? boxed : ids
-					const single = turnable.length === 1 ? index.byId.get(turnable[0]!)! : null
+					const single = turnable.length === 1 ? index.byId.get(turnable[0] ?? "") : undefined
 					const bounds =
-						single !== null
+						single !== undefined
 							? box(single.x, single.y, single.w, single.h)
-							: selectionBounds(index, turnable)!
+							: selectionBounds(index, turnable)
+					if (bounds === null) {
+						return out(pre)
+					}
 					const origin = center(bounds)
 					const startAngle = (Math.atan2(p.y - origin.y, p.x - origin.x) * 180) / Math.PI
 					const from = single?.rotation ?? 0
@@ -3053,11 +3065,14 @@ const step = (
 				if (!isHandle(handle)) {
 					return out(pre)
 				}
-				const single = ids.length === 1 ? index.byId.get(ids[0]!)! : null
+				const single = ids.length === 1 ? index.byId.get(ids[0] ?? "") : undefined
 				const from =
-					single !== null && (single.rotation ?? 0) !== 0 && !isConnector(single)
+					single !== undefined && (single.rotation ?? 0) !== 0 && !isConnector(single)
 						? box(single.x, single.y, single.w, single.h)
-						: selectionBounds(index, ids)!
+						: selectionBounds(index, ids)
+				if (from === null) {
+					return out(pre)
+				}
 				return out({
 					...pre,
 					gesture: {
@@ -3302,7 +3317,7 @@ const step = (
 					}
 				}
 				case "Resizing": {
-					const single = g.ids.length === 1 ? index.byId.get(g.ids[0]!) : undefined
+					const single = g.ids.length === 1 ? index.byId.get(g.ids[0] ?? "") : undefined
 					const rotation = single?.rotation ?? 0
 					// on a grid, it is the edge dragged that lands there, wherever on it the pointer took hold; a turned shape has none along it
 					const cell = rotation === 0 ? cellFor(message.mod) : null
@@ -3520,7 +3535,7 @@ const step = (
 							? undefined
 							: [
 									...g.pressures.slice(0, points.length - 1),
-									message.pressure ?? g.pressures.at(-1)!,
+									...(message.pressure === undefined ? g.pressures.slice(-1) : [message.pressure]),
 								]
 					return {
 						model: {
@@ -3550,7 +3565,10 @@ const step = (
 					if (!g.dragging) {
 						return { model: base, events: presence }
 					}
-					const last = g.nodes.at(-1)!
+					const last = g.nodes.at(-1)
+					if (last === undefined) {
+						return { model: base, events: presence }
+					}
 					return {
 						model: {
 							...base,
@@ -3580,7 +3598,7 @@ const step = (
 						const top =
 							root === null
 								? undefined
-								: [index.byId.get(root)!, ...ancestorsOf(index, root)]
+								: [...shapesOf(index, [root]), ...ancestorsOf(index, root)]
 										.reverse()
 										.find((s) => erasable(index, s))
 						return top === undefined ? [] : [top.id]
@@ -3774,7 +3792,10 @@ const step = (
 					const changes: Array<CanvasChange> = [moveChanges(props.shapes, ids, g.dx, g.dy)]
 					// dropping onto a board moves shapes into it; dragging out of one moves them onto the page
 					const movable = ids.filter((id) => {
-						const s = index.byId.get(id)!
+						const s = index.byId.get(id)
+						if (s === undefined) {
+							return false
+						}
 						const parent = s.parent ?? null
 						if (isBoard(s)) {
 							return false
@@ -3787,7 +3808,7 @@ const step = (
 							p !== undefined && isBoard(p) && p.layout === undefined && p.componentSet !== true
 						)
 					})
-					const leaving = movable.filter((id) => (index.byId.get(id)!.parent ?? null) !== g.drop)
+					const leaving = movable.filter((id) => (index.byId.get(id)?.parent ?? null) !== g.drop)
 					if (leaving.length > 0) {
 						changes.push(reparent(leaving, g.drop, null))
 					}
@@ -3995,7 +4016,11 @@ const step = (
 							}),
 						},
 					)
-					const board = boardAt(index, { x: g.points[0]![0], y: g.points[0]![1] }, new Set())
+					const board = boardAt(
+						index,
+						{ x: g.points[0]?.[0] ?? 0, y: g.points[0]?.[1] ?? 0 },
+						new Set(),
+					)
 					return {
 						model: { ...done, counter: m.counter + 1 },
 						events: [change([create([board === null ? shape : { ...shape, parent: board }])])],
@@ -4011,7 +4036,7 @@ const step = (
 										change([
 											{
 												_tag: "Remove",
-												ids: g.ids.filter((id) => !isLocked(index, index.byId.get(id)!)),
+												ids: g.ids.filter(unlocked(index)),
 											},
 										]),
 									],
@@ -4161,7 +4186,7 @@ const step = (
 			}
 			// a modifier pressed mid-drag changes the gesture now, not at the next move
 			if (MODIFIER_KEYS.has(k) && m.pointer !== null && KEYED_DRAGS.has(g._tag)) {
-				return toldAgain(props, m, message)
+				return toldAgain(props, m, m.pointer, message)
 			}
 			if (k === "Alt") {
 				return { model: { ...m, alt: true }, events: [] }
@@ -4256,11 +4281,14 @@ const step = (
 					return { model: m, events: [CanvasViewportEvents.RequestedTool({ tool: "select" })] }
 				}
 				const parents = [...new Set(ids.map((id) => index.byId.get(id)?.parent ?? null))].filter(
-					(x): x is string => x !== null && !isBoard(index.byId.get(x)!),
+					(x): x is string => {
+						const s = x === null ? undefined : index.byId.get(x)
+						return s !== undefined && !isBoard(s)
+					},
 				)
 				if (parents.length > 0) {
 					return {
-						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
+						model: { ...m, scope: index.byId.get(parents[0] ?? "")?.parent ?? null },
 						events: [requestSelect(parents)],
 					}
 				}
@@ -4274,7 +4302,7 @@ const step = (
 				ids.length === 1
 			) {
 				const side = KEY_SIDES[k],
-					from = index.byId.get(ids[0]!)
+					from = index.byId.get(ids[0] ?? "")
 				// Mod and an arrow key joins a new step on that side; again, one more beside it
 				if (
 					message.mod &&
@@ -4306,8 +4334,9 @@ const step = (
 				if (next === null) {
 					return none
 				}
-				if (next !== undefined) {
-					const seen = seeing(m, boundsOf(index, index.byId.get(next)!))
+				const nextShape = next === undefined ? undefined : index.byId.get(next)
+				if (next !== undefined && nextShape !== undefined) {
+					const seen = seeing(m, boundsOf(index, nextShape))
 					return { ...seen, events: [requestSelect([next]), ...seen.events] }
 				}
 			}
@@ -4316,7 +4345,7 @@ const step = (
 			}
 			// Enter on one picked bare shape starts its words, as a double-click on it does
 			if (shortcut === "enter" && ids.length === 1) {
-				const shape = index.byId.get(ids[0]!)
+				const shape = index.byId.get(ids[0] ?? "")
 				const labelled =
 					shape === undefined
 						? null
@@ -4329,11 +4358,12 @@ const step = (
 					return labelled
 				}
 			}
-			if (shortcut === "enter" && ids.length === 1 && openPicture(ids[0]!) !== undefined) {
-				return startCrop(ids[0]!)
+			const only = ids.length === 1 ? ids[0] : undefined
+			if (shortcut === "enter" && only !== undefined && openPicture(only) !== undefined) {
+				return startCrop(only)
 			}
-			if (shortcut === "mod+enter" && ids.length === 1 && openLine(ids[0]!) !== undefined) {
-				return startLineEdit(ids[0]!)
+			if (shortcut === "mod+enter" && only !== undefined && openLine(only) !== undefined) {
+				return startLineEdit(only)
 			}
 			switch (shortcut) {
 				case "shift+0":
@@ -4408,7 +4438,9 @@ const step = (
 					const all = marqueeCandidates(index, m.scope).map((s) => s.id)
 					// in a single board, Mod+A picks its contents
 					const inBoard =
-						m.scope === null && ids.length > 0 ? (index.byId.get(ids[0]!)?.parent ?? null) : m.scope
+						m.scope === null && ids.length > 0
+							? (index.byId.get(ids[0] ?? "")?.parent ?? null)
+							: m.scope
 					const scoped =
 						inBoard !== null && index.byId.has(inBoard)
 							? marqueeCandidates(index, inBoard).map((s) => s.id)
@@ -4425,12 +4457,12 @@ const step = (
 						return none
 					}
 					return {
-						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
+						model: { ...m, scope: index.byId.get(parents[0] ?? "")?.parent ?? null },
 						events: [requestSelect(parents)],
 					}
 				}
 				if (ids.length === 1) {
-					const s = index.byId.get(ids[0]!)
+					const s = index.byId.get(ids[0] ?? "")
 					if (s === undefined) {
 						return none
 					}
@@ -4457,7 +4489,7 @@ const step = (
 			}
 			// Tab and Shift+Tab step through the selection's siblings, in layer order
 			if (k === "Tab" && ids.length > 0 && !message.mod && !message.alt) {
-				const first = index.byId.get(ids[0]!)
+				const first = index.byId.get(ids[0] ?? "")
 				const siblings =
 					first === undefined
 						? []
@@ -4468,12 +4500,12 @@ const step = (
 				if (siblings.length < 2 || at < 0) {
 					return none
 				}
-				const next = siblings[(at + (message.shift ? -1 : 1) + siblings.length) % siblings.length]!
-				return { model: m, events: [requestSelect([next.id])] }
+				const next = siblings[(at + (message.shift ? -1 : 1) + siblings.length) % siblings.length]
+				return next === undefined ? none : { model: m, events: [requestSelect([next.id])] }
 			}
 			if (!edit) {
-				if (!message.mod && !message.alt && keysFor(props)[shortcut] !== undefined) {
-					const tool = keysFor(props)[shortcut]!
+				const tool = keysFor(props)[shortcut]
+				if (!message.mod && !message.alt && tool !== undefined) {
 					if (
 						tool === "select" ||
 						tool === "hand" ||
@@ -4533,7 +4565,7 @@ const step = (
 			}
 			// let go mid-drag, a modifier changes the gesture the same way
 			if (MODIFIER_KEYS.has(message.key) && m.pointer !== null && KEYED_DRAGS.has(m.gesture._tag)) {
-				return toldAgain(props, m, message)
+				return toldAgain(props, m, m.pointer, message)
 			}
 			if ((message.key === "Meta" || message.key === "Control") && m.gesture._tag === "Growing") {
 				return finishGrowing(m.gesture)
@@ -4597,12 +4629,12 @@ const step = (
 			return {
 				model: next,
 				events:
-					p === null
+					p === null || shape === undefined
 						? []
 						: [
 								change(
-									[patch([{ id: shape!.id, patch: p }])],
-									message.action._tag === "Size" ? `text-size-${shape!.id}` : undefined,
+									[patch([{ id: shape.id, patch: p }])],
+									message.action._tag === "Size" ? `text-size-${shape.id}` : undefined,
 								),
 							],
 			}
@@ -4925,8 +4957,9 @@ export const rotateChanges = (
 	shapes: ReadonlyArray<Shape>,
 	g: Extract<Gesture, { _tag: "Rotating" }>,
 ): ReadonlyArray<CanvasChange> => {
-	if (g.ids.length === 1) {
-		return [patch([{ id: g.ids[0]!, patch: { rotation: g.angle } }])]
+	const [only, ...more] = g.ids
+	if (only !== undefined && more.length === 0) {
+		return [patch([{ id: only, patch: { rotation: g.angle } }])]
 	}
 	const index = indexScene(shapes)
 	const by = g.angle - g.from
@@ -4972,7 +5005,7 @@ const resizing = (
 				g.handle,
 				g.from,
 				to,
-				g.ids.length === 1 && index.byId.get(g.ids[0]!)?.kind === "text",
+				g.ids.length === 1 && index.byId.get(g.ids[0] ?? "")?.kind === "text",
 			)
 }
 
@@ -5141,76 +5174,86 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		nonce: makeRequestNonce(),
 		counter: 0,
 	}),
-	subscriptions: ($) => [
-		// started over by each key, as the words change
-		$.model.editing !== null &&
-			Subscription.make("CanvasViewport.draftPaused", `${$.model.editing}:${$.model.draft}`, () => {
-				const id = $.model.editing ?? ""
-				const text = $.model.draft
-				return Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(
-					Stream.map(() => CanvasViewportMessage.PausedDraft({ id, text })),
-				)
-			}),
-		$.props.reveal !== undefined &&
-			$.props.reveal !== null &&
-			Subscription.make("CanvasViewport.reveal", $.props.reveal, () =>
-				Stream.make(CanvasViewportMessage.ChangedReveal({ reveal: $.props.reveal! })),
-			),
-		$.props.show !== undefined &&
-			$.props.show !== null &&
-			$.model.size.w > 0 &&
-			// not while a press is held: the view stays under the pointer through a drag
-			$.model.gesture._tag === "Idle" &&
-			Subscription.make("CanvasViewport.show", $.props.show, () =>
-				Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! })),
-			),
-		$.props.editLine !== undefined &&
-			$.props.editLine !== null &&
-			Subscription.make("CanvasViewport.editLine", $.props.editLine, () =>
-				Stream.make(CanvasViewportMessage.AskedLineEdit({ id: $.props.editLine!.split(":")[0]! })),
-			),
-		$.props.cropPicture !== undefined &&
-			$.props.cropPicture !== null &&
-			Subscription.make("CanvasViewport.crop", $.props.cropPicture, () =>
-				Stream.make(CanvasViewportMessage.AskedCrop({ id: $.props.cropPicture!.split(":")[0]! })),
-			),
-		$.props.follow !== undefined &&
-			$.props.follow !== null &&
-			$.model.size.w > 0 &&
-			Subscription.make(
-				"CanvasViewport.follow",
-				`${$.props.follow.x},${$.props.follow.y},${$.props.follow.w},${$.props.follow.h}`,
-				() => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!)),
-			),
-		$.props.zoomTo !== undefined &&
-			$.props.zoomTo !== null &&
-			Subscription.make("CanvasViewport.zoomTo", String($.props.zoomTo.ask), () =>
-				Stream.make(CanvasViewportMessage.PickedZoom({ value: $.props.zoomTo!.value })),
-			),
-		$.props.paste !== undefined &&
-			$.props.paste !== null &&
-			Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () =>
-				Stream.make(
-					CanvasViewportMessage.AskedPaste({
-						what: $.props.paste!.what,
-						...($.props.paste!.menu === true && { menu: true }),
-					}),
+	subscriptions: ($) => {
+		const { reveal, show, editLine, cropPicture, follow, zoomTo, paste } = $.props
+		return [
+			// started over by each key, as the words change
+			$.model.editing !== null &&
+				Subscription.make(
+					"CanvasViewport.draftPaused",
+					`${$.model.editing}:${$.model.draft}`,
+					() => {
+						const id = $.model.editing ?? ""
+						const text = $.model.draft
+						return Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(
+							Stream.map(() => CanvasViewportMessage.PausedDraft({ id, text })),
+						)
+					},
 				),
-			),
-		$.model.dropped !== undefined &&
-			$.model.dropped !== null &&
-			Subscription.make("CanvasViewport.drop", $.model.dropped.shapes.map((s) => s.id).join(), () =>
-				Stream.fromEffect(
-					Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()),
+			reveal !== undefined &&
+				reveal !== null &&
+				Subscription.make("CanvasViewport.reveal", reveal, () =>
+					Stream.make(CanvasViewportMessage.ChangedReveal({ reveal })),
 				),
-			),
-		$.model.trail.length > 0 &&
-			Subscription.make("CanvasViewport.fade", String($.model.trail.length), () =>
-				Stream.fromEffect(
-					Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()),
+			show !== undefined &&
+				show !== null &&
+				$.model.size.w > 0 &&
+				// not while a press is held: the view stays under the pointer through a drag
+				$.model.gesture._tag === "Idle" &&
+				Subscription.make("CanvasViewport.show", show, () =>
+					Stream.make(CanvasViewportMessage.ChangedShow({ show })),
 				),
-			),
-	],
+			editLine !== undefined &&
+				editLine !== null &&
+				Subscription.make("CanvasViewport.editLine", editLine, () =>
+					Stream.make(CanvasViewportMessage.AskedLineEdit({ id: editLine.split(":")[0] ?? "" })),
+				),
+			cropPicture !== undefined &&
+				cropPicture !== null &&
+				Subscription.make("CanvasViewport.crop", cropPicture, () =>
+					Stream.make(CanvasViewportMessage.AskedCrop({ id: cropPicture.split(":")[0] ?? "" })),
+				),
+			follow !== undefined &&
+				follow !== null &&
+				$.model.size.w > 0 &&
+				Subscription.make(
+					"CanvasViewport.follow",
+					`${follow.x},${follow.y},${follow.w},${follow.h}`,
+					() => Stream.make(CanvasViewportMessage.ChangedFollow(follow)),
+				),
+			zoomTo !== undefined &&
+				zoomTo !== null &&
+				Subscription.make("CanvasViewport.zoomTo", String(zoomTo.ask), () =>
+					Stream.make(CanvasViewportMessage.PickedZoom({ value: zoomTo.value })),
+				),
+			paste !== undefined &&
+				paste !== null &&
+				Subscription.make("CanvasViewport.paste", String(paste.ask), () =>
+					Stream.make(
+						CanvasViewportMessage.AskedPaste({
+							what: paste.what,
+							...(paste.menu === true && { menu: true }),
+						}),
+					),
+				),
+			$.model.dropped !== undefined &&
+				$.model.dropped !== null &&
+				Subscription.make(
+					"CanvasViewport.drop",
+					$.model.dropped.shapes.map((s) => s.id).join(),
+					() =>
+						Stream.fromEffect(
+							Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()),
+						),
+				),
+			$.model.trail.length > 0 &&
+				Subscription.make("CanvasViewport.fade", String($.model.trail.length), () =>
+					Stream.fromEffect(
+						Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()),
+					),
+				),
+		]
+	},
 	update: ($, message) => {
 		const result = reduce($.props, $.model, message)
 		return $.set(result.model).emit(
