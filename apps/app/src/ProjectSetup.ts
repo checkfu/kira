@@ -300,7 +300,7 @@ export const ProjectSetup = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"For the Run button of coding sessions on a person's own machine. Its owner reads the script and says yes there first, and again when it changes.",
+								"Kept from before: no coding session starts it now, since sessions have no Run button. Remove it, or keep it for when they do.",
 							),
 						row("run_script"),
 						held("run_script") !== null &&
@@ -312,15 +312,13 @@ export const ProjectSetup = Html.component({
 								onToggle: (on) => ProjectSetupMessage.ToggledAlone({ on }),
 							}),
 					),
+			// a run script is no longer offered: nothing in a session starts one
 			!archived &&
-				(!isSetUp || !isRun) &&
+				!isSetUp &&
 				h.div
 					.key("adds")
 					.attrs(sx(styles.adds))
-					.children(
-						!isSetUp && adds("setup_script", "Set up session folders"),
-						!isRun && adds("run_script", "Add a run script"),
-					),
+					.children(adds("setup_script", "Set up session folders")),
 			wrong,
 		)
 	},
