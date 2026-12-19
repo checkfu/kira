@@ -102,7 +102,8 @@ const BUTTON = {
 	...padded(10),
 	"background-color": "#2563eb",
 }
-const WORDS = { "font-size": "14px", color: "#ffffff" }
+// on one line: a frame placed on the page hugs its words, and would wrap them a word to a line
+const WORDS = { "font-size": "14px", color: "#ffffff", "white-space": "nowrap" }
 const CARD_LOOK = {
 	display: "flex",
 	"flex-direction": "column",
@@ -123,7 +124,11 @@ export const components: Scene = (() => {
 		kind: string,
 		home: { readonly page: string } | { readonly parent: string },
 		place: string,
-		more: { readonly content?: string; readonly styles?: Record<string, string> } = {},
+		more: {
+			readonly name?: string
+			readonly content?: string
+			readonly styles?: Record<string, string>
+		} = {},
 	): Op => ({
 		id: `${id}-add-${layer}`,
 		_tag: "AddLayer",
@@ -146,6 +151,7 @@ export const components: Scene = (() => {
 				id,
 				[
 					put("button", "frame", { page: FIRST_PAGE }, "a", {
+						name: "Button",
 						styles: { ...BUTTON, ...at(40, 40) },
 					}),
 					put("button-label", "text", { parent: "button" }, "a", {
@@ -174,9 +180,12 @@ export const components: Scene = (() => {
 							{ _tag: "Text", id: "words", name: "Words", layer: "button-label" },
 						]),
 					),
-					put("plain", "frame", { page: FIRST_PAGE }, "b", { styles: at(40, 120) }),
+					put("plain", "frame", { page: FIRST_PAGE }, "b", { name: "Plain", styles: at(40, 120) }),
 					set("plain", "master", "button"),
-					put("danger", "frame", { page: FIRST_PAGE }, "c", { styles: at(240, 120) }),
+					put("danger", "frame", { page: FIRST_PAGE }, "c", {
+						name: "Danger",
+						styles: at(240, 120),
+					}),
 					set("danger", "master", "button"),
 					{
 						id: `${id}-look`,
@@ -195,6 +204,7 @@ export const components: Scene = (() => {
 						value: "Delete it",
 					},
 					put("card", "frame", { page: FIRST_PAGE }, "d", {
+						name: "Card",
 						styles: { ...CARD_LOOK, ...at(480, 40) },
 					}),
 					put("card-title", "text", { parent: "card" }, "a", {
@@ -212,7 +222,10 @@ export const components: Scene = (() => {
 					}),
 					set("card", "component", "1"),
 					set("well", "opening", "1"),
-					put("filled", "frame", { page: FIRST_PAGE }, "e", { styles: at(480, 200) }),
+					put("filled", "frame", { page: FIRST_PAGE }, "e", {
+						name: "Filled",
+						styles: at(480, 200),
+					}),
 					set("filled", "master", "card"),
 					put("held", "text", { parent: "filled~well" }, "a", {
 						content: "Held in the slot",
