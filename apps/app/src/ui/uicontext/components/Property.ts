@@ -325,7 +325,7 @@ const fitLines = () => {
 					{
 						node,
 						more,
-						label: more.firstElementChild as HTMLElement | null,
+						label: isHtmlElement(more.firstElementChild) ? more.firstElementChild : null,
 						items: [...node.querySelectorAll<HTMLElement>(":scope > [data-chip]")],
 					},
 				]
@@ -469,6 +469,8 @@ export const Pill = <M>(h: Html.H<M>, option: PropertyOption) =>
 						h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, styles[option.tone]) }),
 			h.span.attrs(sx(styles.chipText)).children(option.label),
 		)
+
+const isList = (value: Value | undefined): value is ReadonlyArray<string> => Array.isArray(value)
 
 /** Whether a value is drawn as chips of its own, so nothing around it draws another edge. */
 export const drawsChips = (property: Property, value: Value | undefined) =>
@@ -650,7 +652,7 @@ export const ValueView = <M>(
 				})
 				.onMount(FitChips())
 				.children(
-					...(value as ReadonlyArray<string>).map((v) => {
+					...(isList(value) ? value : []).map((v) => {
 						const option = optionOf(property, v)
 						const label = option?.label ?? v
 						const chip =

@@ -7,19 +7,23 @@ import type { EarlyInput, EarlyPoint } from "./EditorEarly.core.ts"
 
 export type { EarlyEdit, EarlyInput, EarlyPoint } from "./EditorEarly.core.ts"
 
-/** Where the editors' first copies keep what was typed in them. */
-export const EARLY_INPUT = "__editorEarlyInput"
+/** The page's global object, as far as it keeps what was typed in the editors' first copies. */
+export type EarlyGlobal = object & { __editorEarlyInput?: EarlyInput | undefined }
 
 /**
  * Catches presses and typing in editors' first copies (`[data-editor-static]`) until each is live.
  * Self-contained, so it can run as an inline script: `(${catchEarlyInput})()`.
  */
 export function catchEarlyInput() {
-	const KEY = "__editorEarlyInput"
 	const COPY = "[data-editor-static]"
-	const w = globalThis as typeof globalThis & Record<string, EarlyInput | undefined>
+	const ELEMENT = 1
+	const isElement = (node: Node): node is Element => node.nodeType === ELEMENT
+	// presses and typing land on elements, never on text
+	const isElementTarget = (target: EventTarget | null): target is Element =>
+		target !== null && "nodeType" in target && target.nodeType === ELEMENT
+	const w: EarlyGlobal = globalThis
 	const copyOf = (node: Node | null): HTMLElement | null => {
-		const el = node === null ? null : node.nodeType === 1 ? (node as Element) : node.parentElement
+		const el = node === null ? null : isElement(node) ? node : node.parentElement
 		return el?.closest<HTMLElement>(COPY) ?? null
 	}
 	// the caret as a block and the count of the text before it; hidden glyphs aren't text
@@ -29,9 +33,9 @@ export function catchEarlyInput() {
 			return null
 		}
 		const node = sel.focusNode!
-		const blockEl = (
-			node.nodeType === 1 ? (node as Element) : node.parentElement
-		)?.closest<HTMLElement>("[data-block]")
+		const blockEl = (isElement(node) ? node : node.parentElement)?.closest<HTMLElement>(
+			"[data-block]",
+		)
 		const block = blockEl?.dataset.block
 		if (blockEl === undefined || blockEl === null || block === undefined) {
 			return null
@@ -55,12 +59,12 @@ export function catchEarlyInput() {
 	}
 	const stateFor = (copy: HTMLElement) => {
 		const editor = copy.dataset.editorStatic ?? ""
-		const held = w[KEY]
+		const held = w.__editorEarlyInput
 		if (held !== undefined && held.editor === editor && !held.taken) {
 			return held
 		}
 		const fresh: EarlyInput = { editor, at: null, edits: [], taken: false }
-		w[KEY] = fresh
+		w.__editorEarlyInput = fresh
 		return fresh
 	}
 	const stop = () => {
@@ -69,10 +73,10 @@ export function catchEarlyInput() {
 		document.removeEventListener("selectionchange", moved)
 	}
 	function press(event: Event) {
-		if (w[KEY]?.taken === true) {
+		if (w.__editorEarlyInput?.taken === true) {
 			return stop()
 		}
-		const copy = copyOf(event.target as Node)
+		const copy = copyOf(isElementTarget(event.target) ? event.target : null)
 		if (copy === null) {
 			return
 		}
@@ -83,7 +87,7 @@ export function catchEarlyInput() {
 		copy.style.outline = "none"
 	}
 	function moved() {
-		const held = w[KEY]
+		const held = w.__editorEarlyInput
 		if (held === undefined || held.taken) {
 			return
 		}
@@ -92,14 +96,13 @@ export function catchEarlyInput() {
 			held.at = at
 		}
 	}
-	function type(event: Event) {
-		const held = w[KEY]
-		const copy = copyOf(event.target as Node)
+	function type(input: InputEvent) {
+		const held = w.__editorEarlyInput
+		const copy = copyOf(isElementTarget(input.target) ? input.target : null)
 		if (held === undefined || held.taken || copy === null) {
 			return
 		}
-		event.preventDefault()
-		const input = event as InputEvent
+		input.preventDefault()
 		const at = point() ?? held.at
 		const kind = input.inputType
 		if (
