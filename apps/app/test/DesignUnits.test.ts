@@ -34,7 +34,8 @@ describe("a number typed alone in a style field", () => {
 	})
 
 	it("stays a number where the property takes one", () => {
-		for (const prop of ["line-height", "opacity", "flex-grow", "font-weight", "z-index"]) {
+		// an opacity is typed as a percentage: see DesignClamp.test.ts
+		for (const prop of ["line-height", "flex-grow", "font-weight", "z-index"]) {
 			assert.strictEqual(withUnit(prop, "2"), "2", prop)
 		}
 	})

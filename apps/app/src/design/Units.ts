@@ -55,10 +55,32 @@ const SPACING_SHARE = 0.2
 
 const NUMBER = /^-?(?:\d+\.?\d*|\.\d+)$/u
 
+/** A share typed alone or as a percentage, as Opacity takes one: 50 and 50% are both half. */
+const SHARE = /^(-?(?:\d+\.?\d*|\.\d+))%?$/u
+
+/**
+ * An opacity as its field shows it, a percentage: 0.5 and 50% are 50. What is no number, a token
+ * among them, is shown as it is written.
+ */
+export const asPercent = (value: string): string => {
+	const read = /^(-?(?:\d+\.?\d*|\.\d+))(%?)$/u.exec(value.trim())
+	if (read === null) {
+		return value
+	}
+	const share = read[2] === "%" ? Number(read[1]) : Number(read[1]) * 100
+	return String(Math.round(share * 100) / 100)
+}
+
 /** `value` as CSS reads what was meant: a lone number with the unit its property needs. */
 export const withUnit = (prop: string, value: string): string => {
 	if (prop === "line-height" && value.toLowerCase() === "auto") {
 		return "normal"
+	}
+	// SEEN (KIR-1326): 50 typed into Opacity was written as opacity: 50, drawn fully opaque. The
+	// field is a percentage: 50 is half, kept between none and all, and written as CSS's share
+	const share = prop === "opacity" ? SHARE.exec(value) : null
+	if (share !== null) {
+		return String(Math.round(Math.min(100, Math.max(0, Number(share[1]))) * 100) / 10_000)
 	}
 	if (!NUMBER.test(value)) {
 		return value

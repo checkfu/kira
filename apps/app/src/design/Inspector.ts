@@ -56,7 +56,7 @@ import { isFillsLeast, labelOf } from "./Layers.ts"
 import type { Sizing } from "./Layers.ts"
 import { SizeField } from "./InspectorSizing.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
-import { gathered } from "./Units.ts"
+import { asPercent, gathered } from "./Units.ts"
 import { carriedIn, weightsOf } from "./Fonts.ts"
 import type { Carried } from "./Fonts.ts"
 import type { Layer } from "./StageTypes.ts"
@@ -517,17 +517,22 @@ export const Inspector = <M, R>(
 			named,
 			says,
 			rest,
+			percent = false,
 		}: {
 			wide?: boolean
 			named?: string
 			says?: string | undefined
 			/** what a field nothing stores and the browser reports nothing for shows greyed: what the property is at rest */
 			rest?: string
+			/** the field reads and takes a percentage of what CSS writes as a share: Opacity */
+			percent?: boolean
 		} = {},
 	) => {
 		const value = shared(layer, props)
 		const hint = mixedOf(layer, options.mixed, props) || drawnAs(props) || (rest ?? "")
-		const px = value === "" ? inPx(hint) !== undefined : inPx(value) !== undefined
+		const px = !percent && (value === "" ? inPx(hint) !== undefined : inPx(value) !== undefined)
+		const shown = (written: string) =>
+			percent ? asPercent(written) : px ? (inPx(written) ?? "") : written
 		const caption = captionOf(label)
 		// pointed at, it says what it does when its name alone would not
 		const title = says ?? label
@@ -551,14 +556,15 @@ export const Inspector = <M, R>(
 										.onMount(scrub(({ value, live }) => to.tinted(props, value, live)))
 										.children(caption),
 						...(px && { end: "px" }),
+						...(percent && { end: "%" }),
 						style: styles.frame,
 					},
 					Input(h, { size: "sm", style: styles.control })
 						.key(`${layer.id}:${props[0] ?? label}:${value}`)
 						.attrs({
-							value: px ? (inPx(value) ?? "") : value,
+							value: shown(value),
 							"aria-label": named ?? label,
-							placeholder: (px ? inPx(hint) : hint) || undefined,
+							placeholder: shown(hint) || undefined,
 							disabled: locked ? "" : undefined,
 							spellcheck: "false",
 						})
@@ -1507,7 +1513,7 @@ export const Inspector = <M, R>(
 						pressed: layer.hidden,
 						on: to.hiddenToggled(layer.id),
 					}),
-				field("Opacity", ["opacity"], { wide: true, rest: "100%" }),
+				field("Opacity", ["opacity"], { wide: true, rest: "100%", percent: true }),
 				Blend(h, { layer, locked, to }),
 			),
 			layer.kind === "shader"
