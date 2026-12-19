@@ -58,6 +58,21 @@ const full = (sql: Sql): boolean =>
 		TEMPLATES_A_WORKSPACE - 1,
 	)
 
+/** Whether a live template other than `id` has this name, whatever its case or spaces at its ends. */
+const nameTaken = (sql: Sql, name: string, id: string): boolean =>
+	any(
+		sql,
+		"SELECT 1 FROM issue_templates WHERE archived = 0 AND id != ? AND lower(trim(name)) = lower(trim(?))",
+		id,
+		name,
+	)
+
+const taken = (name: string) =>
+	refusal(
+		"NameTaken",
+		`There's already a template named ${name.trim()}. Use it, or pick another name.`,
+	)
+
 const tooMany = () =>
 	refusal(
 		"TooMany",
@@ -67,15 +82,22 @@ const tooMany = () =>
 /**
  * A template is a record of history (a removal is an archive, undone like any): what a caller
  * changes is whether it is archived, which every record has, so it holds no field of its own.
- * Bringing one back, by Restore or an undo, makes room for it as saving does.
+ * Bringing one back, by Restore or an undo, makes room for it and keeps its name its own, as saving does.
  */
 export const templateType = (sql: Sql): RecordType => ({
 	name: "template",
 	table: "issue_templates",
 	fields: {},
-	checkChange: (_, field, to) => {
-		if (field === "archived" && to === false && full(sql)) {
+	checkChange: (record, field, to) => {
+		if (field !== "archived" || to !== false) {
+			return
+		}
+		if (full(sql)) {
 			throw tooMany()
+		}
+		const name = typeof record.name === "string" ? record.name : ""
+		if (nameTaken(sql, name, typeof record.id === "string" ? record.id : "")) {
+			throw taken(name)
 		}
 	},
 })
@@ -117,6 +139,9 @@ export const makeIssueTemplates = (sql: Sql, records: Records) => {
 				}
 				if (full(sql)) {
 					throw tooMany()
+				}
+				if (nameTaken(sql, template.name, template.id)) {
+					throw taken(template.name)
 				}
 				const { id, name, ...fields } = template
 				sql.run(
