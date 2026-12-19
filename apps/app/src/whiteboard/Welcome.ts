@@ -65,14 +65,6 @@ const styles = stylex.create({
 	arrow: { flexShrink: 0 },
 	// under the menu, at the board's top left
 	menu: { insetBlockStart: 60, insetInlineStart: 28 },
-	// under the tools, below the line that says what the tool in hand does
-	tools: {
-		insetBlockStart: 92,
-		insetInlineStart: "50%",
-		transform: "translateX(-50%)",
-		flexDirection: "column",
-		alignItems: "center",
-	},
 	// over the help button, at the bottom right
 	help: { insetBlockEnd: 60, insetInlineEnd: 28, alignItems: "flex-start" },
 })
@@ -115,11 +107,6 @@ export const Welcome = (
 			note("menu", styles.menu, [
 				arrow(h, 44, 52, "M40 46 C14 46 2 28 10 5 M3 14 L10 4 L19 11"),
 				"Open, save and export",
-			]),
-		!phone &&
-			note("tools", styles.tools, [
-				arrow(h, 40, 44, "M14 41 C38 34 34 16 19 20 C8 24 14 10 24 4 M13 5 L25 3 L24 14"),
-				"Pick a tool and start drawing",
 			]),
 		!phone &&
 			note("help", styles.help, [
