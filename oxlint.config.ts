@@ -76,10 +76,7 @@ export default defineConfig({
 		},
 		{
 			// the kit's parts that still assert a value is there (KIR-653's last rule, done folder by folder)
-			files: [
-				"apps/app/src/ui/uicontext/components/Blocks.ts",
-				"apps/app/src/ui/uicontext/components/canvas/**",
-			],
+			files: ["apps/app/src/ui/uicontext/components/canvas/**"],
 			rules: {
 				"@typescript-eslint/no-non-null-assertion": "off",
 			},
