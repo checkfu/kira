@@ -4162,6 +4162,24 @@ describe("a call with a field misnamed or missing", () => {
 		)
 	})
 
+	// KIR-1073: a wrong edit read "Expected no excess property" once per edit shape, naming none
+	it("a wrong item in a list of shapes is named in one line with the shapes an item takes", () => {
+		const { act, call } = door()
+		const doc = act(
+			{ command: "DocCreate", input: { title: "Plan", markdown: "One" }, key: "d" },
+			call,
+		).doc
+		assert.strictEqual(
+			refusedBy(() =>
+				act(
+					{ command: "DocEditBlocks", input: { doc, edits: [{ remove: "b1" }] }, key: "e" },
+					call,
+				),
+			)?.message.split("\n")[0],
+			'edits[0] takes no "remove": an edit is {replace, markdown}, {insert, after}, {delete} or {move, after}.',
+		)
+	})
+
 	it("get with none of its fields names each, with what it reads", () => {
 		const { get, call } = door()
 		const refused = refusedBy(() => get({}, call))
