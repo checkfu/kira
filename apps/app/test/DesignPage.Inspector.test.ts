@@ -966,12 +966,12 @@ describe("a design file's page", () => {
 				.toHaveAttribute("placeholder", "0°")
 			yield* page
 				.expect(HtmlLocator.label("Opacity", { exact: true }))
-				.toHaveAttribute("placeholder", "100%")
-			// one stored is shown as itself, not over by them
+				.toHaveAttribute("placeholder", "100")
+			// one stored is shown as itself, not over by them: a percentage, as the field ends in %
 			yield* page.change(HtmlLocator.label("Opacity", { exact: true }), "50%")
 			yield* page
 				.expect(HtmlLocator.label("Opacity", { exact: true }))
-				.toHaveAttribute("value", "50%")
+				.toHaveAttribute("value", "50")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -1007,8 +1007,8 @@ describe("a design file's page", () => {
 			["card", null, "Background", "red", { "background-color": "red" }],
 			["card", "Radius", "Radius", "8", corners("8px")],
 			["card", "Radius", "Radius", "50%", corners("50%")],
-			["card", null, "Opacity", "0.5", { opacity: "0.5" }],
-			["card", null, "Opacity", "50%", { opacity: "50%" }],
+			["card", null, "Opacity", "50", { opacity: "0.5" }],
+			["card", null, "Opacity", "50%", { opacity: "0.5" }],
 			["card", "Border", "Border width", "1", four("border-", "-width", "1px")],
 			["card", null, "Border color", "red", four("border-", "-color", "red")],
 			["title", null, "Font size", "56", { "font-size": "56px" }],
@@ -2553,5 +2553,31 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("region", { name: "Props editor" })).toExist()
 			yield* page.expect(asLayer("Props editor")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}, 30_000)
+
+	// SEEN (KIR-1326): 50 typed into Opacity was written opacity: 50 and drawn fully opaque; a
+	// layer at 0.5 showed 0.5 under a hint of 100%; 150 and -5 were written as typed
+	it("reads and takes Opacity as a percentage, kept between 0 and 100", async () => {
+		const { board, layer } = seeded()
+		const opacity = () => read(board).find((each) => each.id === "card")?.styles["opacity"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Opacity"), "50")
+			yield* page.expect(HtmlLocator.label("Opacity")).toHaveValue("50")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(opacity(), "0.5")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Opacity"), "150")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(opacity(), "1")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Opacity"), "-5")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(opacity(), "0")
 	}, 30_000)
 })
