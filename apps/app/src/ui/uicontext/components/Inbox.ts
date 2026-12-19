@@ -373,6 +373,9 @@ const styles = stylex.create({
 		WebkitBoxOrient: "vertical",
 		WebkitLineClamp: 2,
 	},
+	// in a side list a row that needs you keeps its tag and time on one line and its words on two
+	// below them: beside the tag, a narrow list cut them to a couple of letters
+	summaryBelow: { flexBasis: "100%", order: 1 },
 	needs: {
 		flexShrink: 0,
 		display: "inline-flex",
@@ -572,6 +575,8 @@ const Row = /* @__PURE__ */ Html.ref("Inbox.row", "a")
 const Empty = /* @__PURE__ */ Html.ref("Inbox.empty", "div")
 const MARKS = { person: "", agent: "✦", routine: "↻", integration: "⇄", system: "⚙" } as const
 const silent = () => Component.noop
+/** Whether a row shows its "Needs you" tag: it waits on you and is not closed. */
+const needs = (item: InboxItem) => item.needsYou === true && item.closed === undefined
 
 /** After a row left the view: focus the neighbour the core moved to, or the empty state. */
 const handOn = (model: InboxModel) =>
@@ -756,16 +761,15 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 									.children(item.title),
 							),
 							" ",
-							h.span.attrs(sx(styles.line)).children(
-								item.needsYou === true &&
-									item.closed === undefined &&
-									h.span.attrs(sx(styles.needs)).children(t(h, "inbox.needsYou2")),
+							h.span.attrs(sx(styles.line, side && needs(item) && styles.lineWraps)).children(
+								needs(item) && h.span.attrs(sx(styles.needs)).children(t(h, "inbox.needsYou2")),
 								" ",
 								h.span
 									.attrs(
 										sx(
 											styles.summary,
 											props.preview === "two-lines" && !side && styles.summaryTwoLines,
+											side && needs(item) && [styles.summaryTwoLines, styles.summaryBelow],
 										),
 									)
 									.children(
