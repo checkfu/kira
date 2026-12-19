@@ -782,8 +782,8 @@ const triggerPart = <M>(
 				Menu(h, {
 					key: "appears-in",
 					props: {
-						names: "Appears in",
-						label: appearsIn(trigger.runOn ?? ""),
+						// said on the button itself: nothing else on the card says what this second choice is
+						label: `Appears in: ${appearsIn(trigger.runOn ?? "")}`,
 						emphasis: "outline",
 						size: "sm",
 						entries: [
