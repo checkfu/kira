@@ -993,6 +993,62 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				}),
 			),
 
+		/**
+		 * Copies a table into a doc, as `to`: its title, columns and views, and its live rows with
+		 * their cells, each row as `<to>-<n>`. What a copy of a doc does with a table in it, so the
+		 * copy's rows are its own. Made as any table and row is, the rows' lines sharing one key as
+		 * rows added together do (`addedWith`).
+		 */
+		copy: (from: string, to: string, doc: string, actor: Actor, key: string): void =>
+			sql.atomically(() => {
+				if (records.ran(key) !== undefined) {
+					return
+				}
+				const source = table(from)
+				made.create({ id: to, title: source.title, doc }, actor, key)
+				if (source.fields.length > 0) {
+					setFields(to, () => source.fields, actor, `${key}:fields`)
+				}
+				const [kept] = rows(
+					sql,
+					Schema.Struct({ views: Schema.NullOr(Schema.String) }),
+					"SELECT views FROM data_tables WHERE id = ?",
+					from,
+				)
+				if (kept !== undefined && kept.views !== null) {
+					records.edit("table", to, "views", null, kept.views, actor, `${key}:views`)
+				}
+				const schema = table(to).schema
+				const live = rows(
+					sql,
+					Schema.Struct({ cells: Schema.String, assignee: Schema.NullOr(Schema.String) }),
+					"SELECT cells, assignee FROM data_rows WHERE table_id = ? AND archived = 0 ORDER BY created_at, rowid",
+					from,
+				)
+				for (const [at, { cells, assignee }] of live.entries()) {
+					const id = `${to}-${at + 1}`
+					sql.run(
+						`INSERT INTO data_rows (id, table_id, cells, schema, assignee, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+						id,
+						to,
+						cells,
+						schema,
+						assignee,
+						actor.by,
+						actor.at,
+						actor.at,
+					)
+					records.created(
+						"row",
+						id,
+						{ table: to, cells: cellsOf(cells), ...(assignee === null ? {} : { assignee }) },
+						actor,
+						at === 0 ? `${key}:rows` : `${key}:rows${ADDED_WITH}${at}`,
+					)
+				}
+			}),
+
 		/** Renames a table, names its project, or archives or restores it. */
 		edit: (
 			id: string,

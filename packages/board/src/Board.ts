@@ -467,7 +467,8 @@ export const makeBoard = (
 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
-	const docs = makeDocs(sql, records, notices)
+	const tables = makeDataTables(sql, records)
+	const docs = makeDocs(sql, records, notices, tables.copy)
 	const files = makeFiles(sql, records)
 	// a design draws only the files attached to it
 	// what bots do to designs, for the pages that have them open: memory only, as `nudged` is
@@ -551,7 +552,6 @@ export const makeBoard = (
 	const whiteboardItems = makeWhiteboardItems(sql, () => records.beat())
 	const views = makeViews(sql, records)
 	const issueTemplates = makeIssueTemplates(sql, records)
-	const tables = makeDataTables(sql, records)
 	const dashboards = makeDashboards(sql, records)
 	const skills = makeSkills(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
