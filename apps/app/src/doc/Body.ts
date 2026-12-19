@@ -627,7 +627,7 @@ export const DocBody = Html.component({
 		/** its width and text size; narrow and full-size when left out */
 		layout: Schema.optional(DocLayout),
 		/** how many times the board's text has changed: it only goes up (Docs.ts, `edits`) */
-		edits: Schema.optional(Schema.Int),
+		edits: Schema.Int,
 		archived: Schema.Boolean,
 		/** archived itself, not put away with a doc above it: it can be restored here */
 		restorable: Schema.Boolean,
@@ -669,8 +669,6 @@ export const DocBody = Html.component({
 		owners: Schema.Record(Schema.String, Schema.String),
 		/** each item's words when the page and the board last agreed: a block that still says them is untouched */
 		agreed: Schema.Record(Schema.String, Schema.String),
-		/** every digest this page has had: the board showing another means someone else edited */
-		known: Schema.Array(Schema.String),
 		/** the items whose toggles this person has folded, as this browser keeps them; null until read */
 		folded: Schema.NullOr(Schema.Array(Schema.String)),
 		/** the board's edit count the last read was asked at: one that failed is not asked again for it */
@@ -807,7 +805,6 @@ export const DocBody = Html.component({
 			held: null,
 			owners: {},
 			agreed: {},
-			known: [$.props.body],
 			folded: null,
 			asked: 0,
 			met: false,
@@ -842,13 +839,10 @@ export const DocBody = Html.component({
 		const sync = $.model.sync
 		const typed = unsent(sync)
 		const reveal = $.props.reveal
-		// the items are read when the page opens, and again whenever the board's text is one this
-		// page has not had (someone else edited it), or has changed more times than the page holds:
-		// a revert brings back a text the page had, by its digest, and only the count says so
+		// the items are read when the page opens, and again whenever the board's text has changed more
+		// times than the page holds; a read that failed is not asked again for the same count
 		const unread =
-			$.model.held === null ||
-			!$.model.known.includes($.props.body) ||
-			(($.props.edits ?? 0) > $.model.held.seq && ($.props.edits ?? 0) > $.model.asked)
+			$.model.held === null || ($.props.edits > $.model.held.seq && $.props.edits > $.model.asked)
 		return [
 			// Cmd+F or Ctrl+F opens the doc's own find bar, except from a table drawn in the doc and under a
 			// dialog: there it is the browser's
@@ -887,10 +881,8 @@ export const DocBody = Html.component({
 				),
 			unread &&
 				!onItsWay(sync) &&
-				Subscription.make(
-					"doc-read",
-					`${$.model.held === null}:${$.props.body}:${$.props.edits ?? 0}`,
-					() => Stream.succeed(DocBodyMessage.ReadDue()),
+				Subscription.make("doc-read", `${$.model.held === null}:${$.props.edits}`, () =>
+					Stream.succeed(DocBodyMessage.ReadDue()),
 				),
 			// "Saved" fades a moment after the save it says landed; another save starts the moment over
 			$.model.said._tag === "Saved" &&
@@ -1401,7 +1393,7 @@ export const DocBody = Html.component({
 					? $.model
 					: $.evolve({
 							sync: (sync) => moved(sync, { _tag: "ReadSent" }),
-							asked: $.props.edits ?? 0,
+							asked: $.props.edits,
 						}).run(
 							EditDocBody.make({
 								id: $.props.id,
@@ -1428,8 +1420,6 @@ export const DocBody = Html.component({
 						stopped: never && unsent(sync),
 						leaving: null,
 						opening: null,
-						// a read that failed is not asked again for the same text
-						known: (known) => [...known, $.props.body],
 						error: never && unsent(sync) && reason !== null ? `${reason} ${NOT_KEPT}` : reason,
 					})
 				}
@@ -1483,7 +1473,6 @@ export const DocBody = Html.component({
 					blocks: page.blocks,
 					owners: page.owners,
 					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),
-					known: (known) => [...known, answer.doc.body, $.props.body],
 					// (words that clash are asked about, by their own notice: this one would say less)
 					met: (before) => before || (met && !clashing),
 					clash,
