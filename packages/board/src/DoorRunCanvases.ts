@@ -299,6 +299,20 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						"Make one prop of a component at a time: the next in another call.",
 					)
 				}
+				// SEEN (KIR-1277): a style it lacks was refused as a layer that isn't there
+				const styles = [...held.textStyles.values()].flatMap(({ name, deleted }) =>
+					deleted ? [] : [name],
+				)
+				const unstyled = each.find(
+					({ textStyle }) =>
+						typeof textStyle === "string" && textStyle !== "" && !styles.includes(textStyle),
+				)?.textStyle
+				if (unstyled !== undefined && unstyled !== null) {
+					throw refusal(
+						"NotFound",
+						`${design.title} has no text style named ${unstyled}: ${styles.length === 0 ? "it has none yet. Make one with DesignSetTextStyle" : `its text styles are ${styles.join(", ")}`}.`,
+					)
+				}
 				const ops = each.flatMap((change, at) =>
 					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`, held),
 				)
