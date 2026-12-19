@@ -50,7 +50,8 @@ const styles = stylex.create({
 	},
 	// in a doc's body, a link is as large as the text above it
 	inBody: { minHeight: density.field, height: "auto", fontSize: font.prose },
-	add: { color: color.muted },
+	// as wide as its icon and words, as the other adders are: a click beside it is not a new doc
+	add: { color: color.muted, width: "fit-content" },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 })
 
