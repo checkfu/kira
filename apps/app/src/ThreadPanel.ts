@@ -20,7 +20,7 @@ import type { PageWay } from "@kira/board/Messages"
 import { asksFor, channelRead } from "./thread/ChannelRead.ts"
 import { CLOSED, pictureViewer, picturesOf, viewingField } from "./thread/PictureViewer.ts"
 import { SHOWINGS, Showing, threadsShown } from "./thread/Finding.ts"
-import { EditBox, messageView, namedIn } from "./thread/MessageView.ts"
+import { EditBox, messageView, namedIn, writerOf } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Queue, Schema, Stream } from "effect"
@@ -1417,7 +1417,7 @@ const ThreadPanelShown = Html.component({
 													.key(`reply-row:${first.id}`)
 													.attrs({
 														type: "button",
-														"aria-label": `Reply to ${nameOf(actors, first.author)}'s comment`,
+														"aria-label": `Reply to ${writerOf(actors, shown.people, first).name}'s comment`,
 														...sx(styles.replyRow),
 													})
 													.on("click", ThreadMessage.ClickedReply({ id: first.id }))
@@ -1492,7 +1492,7 @@ const ThreadPanelShown = Html.component({
 				h.div
 					.attrs(sx(styles.replying))
 					.children(
-						`Replying to ${nameOf(actors, replyingTo.author)}`,
+						`Replying to ${writerOf(actors, shown.people, replyingTo).name}`,
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", ThreadMessage.CanceledReply())
 							.children("Cancel"),
@@ -1520,7 +1520,7 @@ const ThreadPanelShown = Html.component({
 				.key(`replies:${first.id}`)
 				.attrs({
 					type: "button",
-					"aria-label": `${count} to ${nameOf(actors, first.author)}'s message`,
+					"aria-label": `${count} to ${writerOf(actors, shown.people, first).name}'s message`,
 					"aria-pressed": open ? "true" : "false",
 					...sx(touch.target, styles.threadRow, open && styles.threadRowOpen),
 				})

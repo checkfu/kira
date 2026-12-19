@@ -208,9 +208,27 @@ const styles = stylex.create({
 	},
 })
 
+/**
+ * Who wrote a message, as a reader of the thread asks it: a bot the page can name is the writer
+ * (its face and its name, the one its mention reads as), never its person; anything else is the
+ * author, as before. What a bot did for its person stays in the history ("Ada via Claude").
+ */
+export const writerOf = (
+	actors: ReadonlyArray<Actor>,
+	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
+	message: { readonly author: string; readonly by: string },
+): { readonly name: string; readonly bot: boolean } => {
+	const bot = message.by === message.author ? undefined : people.find((p) => p.email === message.by)
+	return bot !== undefined && isBot(message.by)
+		? { name: bot.name, bot: true }
+		: { name: nameOf(actors, message.author), bot: false }
+}
+
 export const namedIn = (queries: {
 	readonly people: Parameters<typeof peopleOf>[0]
 	readonly named: AsyncResult.AsyncResult<ReadonlyArray<BotName>, unknown>
+	/** who reads, where the page knows: their own bots are then named by their app alone */
+	readonly me?: AsyncResult.AsyncResult<{ readonly email: string }, unknown>
 }) => {
 	const people = peopleOf(queries.people)
 	return [
@@ -218,6 +236,9 @@ export const namedIn = (queries: {
 		...mentionedBotsOf(
 			people,
 			Option.getOrElse(AsyncResult.value(queries.named), () => []),
+			queries.me === undefined
+				? undefined
+				: Option.getOrUndefined(AsyncResult.value(queries.me))?.email,
 		),
 	]
 }
@@ -438,10 +459,12 @@ export const messageView = (
 	follows = false,
 ) => {
 	const mine = me !== undefined && message.by === me
-	const author = nameOf(actors, message.author)
-	// a bot is named by its app ("Ada via Claude"); one that isn't yours, as "a bot"
+	const writer = writerOf(actors, people, message)
+	const author = writer.name
+	// a bot the page cannot name (one since disconnected) is "Ada via a bot"; a bot it can is the
+	// writer itself, so no "via" follows its name
 	const via =
-		message.by === message.author
+		message.by === message.author || writer.bot
 			? null
 			: (actors.find((actor) => actor.email === message.by)?.via ?? "a bot")
 	const ghost = { size: "sm", emphasis: "ghost" } as const
@@ -468,7 +491,9 @@ export const messageView = (
 					h.time
 						.attrs({ dateTime: new Date(message.createdAt).toISOString(), ...sx(styles.gutter) })
 						.children(clockOf(message.createdAt))
-				: Avatar(h, { id: message.author, name: author }, 20),
+				: writer.bot
+					? Avatar(h, { id: message.by, name: author, agent: true }, 20)
+					: Avatar(h, { id: message.author, name: author }, 20),
 			h.div.attrs(sx(styles.content)).children(
 				// a message pinned to its channel says who pinned it
 				inChannel &&
