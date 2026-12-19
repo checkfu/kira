@@ -204,7 +204,7 @@ const keysOf = (shape: SchemaAST.Objects) =>
  * every such list is right.
  */
 const wrongItem = (schema: Schema.Top, input: unknown): string | undefined => {
-	if (!SchemaAST.isObjects(schema.ast) || !isRecord(input)) {
+	if (!Schema.is(Schema.Json)(input) || !SchemaAST.isObjects(schema.ast) || !isRecord(input)) {
 		return undefined
 	}
 	for (const field of schema.ast.propertySignatures) {
