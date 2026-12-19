@@ -68,6 +68,40 @@ describe("Settings' close button", () => {
 		)
 	})
 
+	// KIR-1116: Import's and Labels' links changed the page behind, and Settings stayed on top of it
+	it("closes when a link in it leaves for another page, opened by a link", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Settings, { at: null, page: "/" }), (s) => {
+					s.loaded("me", ME)
+						.expectMount(DialogFrame({}))
+						.expectMount(InView({ section: "appearance" }))
+						.props({ at: "labels", page: "/settings/labels" })
+						.expect(HtmlLocator.role("navigation", { name: "Settings" }))
+						.toExist()
+						.props({ at: null, page: "/automations/new" })
+						.expect(HtmlLocator.role("navigation", { name: "Settings" }))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
+	it("closes when it was opened by its address and a link leaves it", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Settings, { at: "import", page: "/settings/import" }), (s) => {
+					s.loaded("me", ME)
+						.expectMount(DialogFrame({}))
+						.expectMount(InView({ section: "import" }))
+						.props({ at: null, page: "/bots/import/x" })
+						.expect(HtmlLocator.role("navigation", { name: "Settings" }))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
 	// SEEN at a phone's width: the close button sat over the last section in the row (Import)
 	it("keeps the row of sections clear of it on a phone", () => {
 		Effect.runSync(

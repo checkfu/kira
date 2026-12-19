@@ -127,6 +127,8 @@ const SettingsMessage = UiSchema.TaggedEnum({
 	ClickedAccount: {},
 	/** its address came while it was already there: a link to /settings, as a phone's More has */
 	Addressed: { at: Schema.String },
+	/** the page behind moved to one that is not Settings, as a link in a section does */
+	Left: {},
 })
 type SettingsMessage = typeof SettingsMessage.Type
 
@@ -230,10 +232,9 @@ const styles = stylex.create({
 	column: { maxWidth: 560, marginInline: "auto", display: "flex", flexDirection: "column" },
 })
 
-/** The open section. One that links to a page behind Settings says so, and Settings closes. */
+/** The open section. A link in one changes the page behind, and Settings closes (`Left`). */
 const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 	const fallback = arrivingInside(h)
-	const left = () => SettingsMessage.ChangedOpen({ open: false })
 	switch (section) {
 		case "appearance":
 			return Appearance(h, { key: "appearance" })
@@ -244,7 +245,7 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 		case "workspace":
 			return Workspace(h, { key: "workspace", fallback })
 		case "members":
-			return Members(h, { key: "members", fallback, onEmit: left })
+			return Members(h, { key: "members", fallback })
 		case "labels":
 			return Labels(h, { key: "labels", fallback })
 		case "import":
@@ -263,7 +264,11 @@ export const Settings = Html.component({
 	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource },
 	/** the section its address names (/settings/members), when it was opened by an address */
-	props: Schema.Struct({ at: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		at: Schema.NullOr(Schema.String),
+		/** the path of the page behind: when it moves away from Settings, Settings closes */
+		page: Schema.optional(Schema.String),
+	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		section: Section,
@@ -280,10 +285,12 @@ export const Settings = Html.component({
 		came: $.props.at === null ? ("Rail" as const) : ("Landed" as const),
 	}),
 	// opened by an address that came after it was drawn, as a link does: open there as well
-	onPropsChange: (props, previous) =>
-		props.at !== null && props.at !== previous.at
-			? SettingsMessage.Addressed({ at: props.at })
-			: undefined,
+	onPropsChange: (props, previous) => {
+		if (props.at !== null) {
+			return props.at === previous.at ? undefined : SettingsMessage.Addressed({ at: props.at })
+		}
+		return props.page === previous.page ? undefined : SettingsMessage.Left()
+	},
 	subscriptions: () => [
 		HtmlSubscription.shortcuts([
 			{ key: ",", mod: true, whileTyping: true, message: SettingsMessage.PressedKey() },
@@ -323,6 +330,7 @@ export const Settings = Html.component({
 							),
 						)
 			},
+			Left: () => ($.model.open ? $.evolve({ open: false }) : $.model),
 			ClickedAccount: () => $.evolve({ open: true, section: "profile", came: "Rail" }),
 			Addressed: ({ at }) =>
 				$.evolve({

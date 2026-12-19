@@ -907,6 +907,7 @@ export const app = createApp({
 							: route._tag === "SettingsSection"
 								? route.params.section
 								: null,
+					page: AppRoute.printPath(route),
 				},
 			}),
 		)
