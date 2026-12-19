@@ -92,6 +92,12 @@ export const renamedIn = (css: string, from: string, to: string): string =>
 		name === from ? `var(--${to}` : whole,
 	)
 
+/** The tokens CSS names with no fallback of its own: each draws nothing while it is not there. */
+export const tokensNamed = (css: string): ReadonlyArray<string> =>
+	[...css.matchAll(/var\(\s*--([a-z][a-z0-9-]*)\s*\)/gu)].flatMap(([, name]) =>
+		name === undefined ? [] : [name],
+	)
+
 /** CSS that names a token, saying the token's value in its place. */
 export const spelledOut = (css: string, token: string, value: string): string =>
 	css.replaceAll(/var\(\s*--([a-z][a-z0-9-]*)\s*(?:,[^()]*)?\)/gu, (whole: string, name: string) =>

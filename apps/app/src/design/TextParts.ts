@@ -48,7 +48,7 @@ export const typedIn = (mode: Mode, layers: ReadonlyArray<Layer>): Typed | null 
 }
 
 /** The edit that gives a text its words, and how parts of them are drawn. */
-export const wordsSet = (layer: string, { content, runs }: Rich): Change => ({
+const wordsSet = (layer: string, { content, runs }: Rich): Change => ({
 	_tag: "SetLayer",
 	layer,
 	slot: "content",
