@@ -38,15 +38,18 @@ export const UndoSettled = Schema.TaggedStruct("UndoSettled", {
 	left: Schema.optional(Schema.Int),
 	/** the line the undo wrote, when the board named it: undoing it is the redo */
 	line: Schema.optional(Schema.Int),
+	/** what the undo put back, in words, when the board said */
+	what: Schema.optional(Schema.String),
 	/** the record the undo put back */
 	record: Schema.optional(Schema.String),
 })
 
 const undone = Command.match({
-	onSuccess: ({ left, line, record }: typeof Undone.Type) =>
+	onSuccess: ({ left, line, record, what }: typeof Undone.Type) =>
 		UndoSettled.make({
 			reason: null,
 			record,
+			...(what === undefined ? {} : { what }),
 			...(left === undefined ? {} : { left }),
 			...(line === undefined ? {} : { line }),
 		}),
@@ -73,15 +76,24 @@ export const leftWords = (left: number | undefined, part = "block") => {
 		: `${left} ${part}s were changed since, and were left as they are.`
 }
 
-/** The toast after an undo: done (and what it left alone), or the board's reason it couldn't be. */
-export const undoToast = (reason: string | null, left?: number, part?: string) => ({
-	id: "undo",
-	title: reason === null ? "Undone" : "Couldn't undo",
-	...((reason ?? leftWords(left, part)) === null
-		? {}
-		: { description: reason ?? leftWords(left, part) ?? "" }),
-	variant: reason === null ? ("success" as const) : ("danger" as const),
-})
+/** What a done undo says: what it put back, then what it left alone; nothing when neither is known. */
+const doneWords = (left?: number, part?: string, what?: string): string | null => {
+	const words = [what === undefined ? null : `Put back ${what}.`, leftWords(left, part)].filter(
+		(w): w is string => w !== null,
+	)
+	return words.length === 0 ? null : words.join(" ")
+}
+
+/** The toast after an undo: done (what it put back and left alone), or the board's reason it couldn't be. */
+export const undoToast = (reason: string | null, left?: number, part?: string, what?: string) => {
+	const description = reason ?? doneWords(left, part, what)
+	return {
+		id: "undo",
+		title: reason === null ? "Undone" : "Couldn't undo",
+		...(description === null ? {} : { description }),
+		variant: reason === null ? ("success" as const) : ("danger" as const),
+	}
+}
 
 /** The toast after a redo, as after an undo: done (and what it left alone), or why it couldn't be. */
 export const redoToast = (reason: string | null, left?: number, part?: string) => ({

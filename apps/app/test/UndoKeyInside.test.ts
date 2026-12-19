@@ -60,13 +60,17 @@ describe("the workspace's undo key on a doc's page", () => {
 		assert.strictEqual(board.docs.get("d")?.archived, false)
 	})
 
-	it("takes back the latest change of all on any other page", async () => {
+	it("takes back the latest change of all on any other page, and names what it put back (KIR-1208)", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, { inside: null })
 			yield* changed(board)
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(Locator.text("Undone")).toExist()
+			const key = `KIR-${board.issues.get("a")?.number}`
+			yield* page
+				.expect(Locator.text(`Put back your title change on ${key}.`, { exact: false }))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.issues.get("a")?.title, "Ship it")
 		assert.strictEqual(board.docs.get("d")?.title, "Launch notes")

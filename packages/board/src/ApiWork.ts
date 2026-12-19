@@ -421,6 +421,8 @@ export const Undone = Schema.Struct({
 	 * from before, or an undo written as many lines, leaves it out.
 	 */
 	line: Schema.optional(Schema.Int),
+	/** what the undo key put back, in words ("your priority change on KIR-28"); a board from before leaves it out */
+	what: Schema.optional(Schema.String),
 })
 
 export class Undo extends Rpc.make("Undo", {

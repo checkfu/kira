@@ -13,7 +13,11 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 const UndoKeyMessage = UiSchema.TaggedEnum({
 	Pressed: {},
-	Settled: { reason: Schema.NullOr(Schema.String), left: Schema.optional(Schema.Int) },
+	Settled: {
+		reason: Schema.NullOr(Schema.String),
+		left: Schema.optional(Schema.Int),
+		what: Schema.optional(Schema.String),
+	},
 })
 
 /**
@@ -59,13 +63,20 @@ export const UndoKey = Html.component({
 					? $.model
 					: $.evolve({ busy: true }).run(
 							($.props.inside === null ? undoLast() : undoLastIn($.props.inside)).pipe(
-								Command.map(({ reason, left }) =>
-									UndoKeyMessage.Settled({ reason, ...(left === undefined ? {} : { left }) }),
+								Command.map(({ reason, left, what }) =>
+									UndoKeyMessage.Settled({
+										reason,
+										...(left === undefined ? {} : { left }),
+										...(what === undefined ? {} : { what }),
+									}),
 								),
 							),
 						),
-			Settled: ({ reason, left }) =>
-				$.evolve({ busy: false }).send(ToastProvider, showToast(undoToast(reason, left))),
+			Settled: ({ reason, left, what }) =>
+				$.evolve({ busy: false }).send(
+					ToastProvider,
+					showToast(undoToast(reason, left, undefined, what)),
+				),
 		}),
 	view: (h) => h.span.attrs({ hidden: "" }),
 })
