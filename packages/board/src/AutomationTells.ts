@@ -1,15 +1,15 @@
 import { Schema } from "effect"
-import type { AutomationNoticeReason } from "./Notices.ts"
 import { Id } from "./Values.ts"
 
-// Who hears how an automation's runs end, and where. A run that fails or goes over its budget is
-// told once, to the person it ran for; a definition may say other ends, or a channel instead.
+// Who hears how an automation's runs end: the channel a definition names, or nobody. A run's end is
+// no inbox news: a failing run shows on the automation, and one turned off for failing is told in
+// the inbox (KIR-107, KIR-1045).
 
 /** The ends of a run that can be told. A stop is a person's own doing: they know. */
 export const ToldEnd = Schema.Literals(["failed", "over_budget", "done"])
 export type ToldEnd = typeof ToldEnd.Type
 
-/** Where they are told: the inbox of the person the run was for, or a channel everyone reads. */
+/** Where they are told: a channel everyone reads. An older version's inbox tells nobody. */
 export const ToldTo = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("inbox") }),
 	Schema.Struct({ kind: Schema.Literal("channel"), channel: Id }),
@@ -21,22 +21,15 @@ export const Notify = Schema.Struct({
 	to: ToldTo,
 }).annotate({
 	description:
-		'Which ends of a run are told, and where: on is any of "failed", "over_budget" and "done" (none tells nobody); to is {kind:"inbox"}, the inbox of the person it runs as, or {kind:"channel", channel:"<a channel\'s id>"}, never a direct conversation. Left out, a run that fails or goes over its budget is told in the inbox.',
+		'Which ends of a run are told in a channel: on is any of "failed", "over_budget" and "done" (none tells nobody); to is {kind:"channel", channel:"<a channel\'s id>"}, never a direct conversation ({kind:"inbox"} tells nobody). Left out, nothing is told: a failing run shows on the automation, and one turned off for failing is told in the inbox.',
 })
 export type Notify = typeof Notify.Type
 
-/** What a definition that says nothing means: every run that did not do its work is told. */
-export const NOTIFY_USUAL: Notify = { on: ["failed", "over_budget"], to: { kind: "inbox" } }
+/** What a definition that says nothing means: nothing is told. */
+export const NOTIFY_USUAL: Notify = { on: [], to: { kind: "inbox" } }
 
 /** How long a step waits for a person's yes before they are reminded: four hours of the day it has. */
 export const WAITING_LONG = 4 * 60 * 60 * 1000
-
-/** The notice each end makes. */
-export const END_REASON = {
-	failed: "run_failed",
-	over_budget: "run_over_budget",
-	done: "run_done",
-} as const satisfies Record<ToldEnd, AutomationNoticeReason>
 
 /** A reason as the end of a sentence: without the full stop it may come with. */
 const asEnd = (why: string): string => why.trim().replace(/[.\s]+$/u, "")

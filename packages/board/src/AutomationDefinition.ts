@@ -554,7 +554,7 @@ export const Definition = Schema.Struct({
 	budget: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 	/** How many failed runs in a row turn it off. */
 	errorLimit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
-	/** Which ends of its runs are told, and where; left out, as NOTIFY_USUAL. */
+	/** Which ends of its runs are told, in which channel; left out, as NOTIFY_USUAL: none. */
 	notify: Schema.optional(Notify),
 	...PACE_FIELDS,
 })
@@ -915,7 +915,7 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	) {
 		problems.push({
 			step: null,
-			why: "The channel it tells how its runs end isn't one everyone reads. Pick another, or the inbox.",
+			why: "The channel it tells how its runs end isn't one everyone reads. Pick another, or tell nobody.",
 		})
 	}
 	if (definition.trigger.kind === "date") {

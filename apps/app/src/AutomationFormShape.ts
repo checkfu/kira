@@ -227,7 +227,7 @@ export const Form = Schema.Struct({
 	errorLimit: Schema.String,
 	/** the ends of a run that are told, as their names with commas between; left out, the usual */
 	tells: Schema.optional(Schema.String),
-	/** the channel they are told in, by its id; left out or empty, the inbox */
+	/** the channel they are told in, by its id; left out or empty, nobody is told */
 	tellsIn: Schema.optional(Schema.String),
 	/** how many runs go at once, how many may wait, and what becomes of one that comes while it is busy; left out, the usual */
 	atOnce: Schema.optional(Schema.String),

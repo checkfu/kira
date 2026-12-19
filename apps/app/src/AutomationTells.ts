@@ -8,13 +8,15 @@ import { listed } from "./ScheduleWords.ts"
 import { field as kit, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
-// Who hears how a run ends, as the builder asks it: which ends, and where. The form keeps the ends
-// by name with commas between, in one order, so the same choice is the same words.
+// Who hears how a run ends, as the builder asks it: which ends, and the channel they are told in.
+// A run's end is no inbox news: a failing run shows on the automation, and one turned off for
+// failing is told in the inbox. The form keeps the ends by name with commas between, in one
+// order, so the same choice is the same words.
 
 interface Told {
-	/** the ends told, by name with commas between; left out, the usual ones */
+	/** the ends told, by name with commas between; left out or empty, none */
 	readonly tells?: string | undefined
-	/** a channel's id; empty or left out, the inbox */
+	/** the channel they are told in, by its id; left out or empty, none is picked yet */
 	readonly tellsIn?: string | undefined
 }
 
@@ -26,29 +28,32 @@ interface Notifies {
 const ENDS = ToldEnd.literals
 const written = (on: ReadonlyArray<ToldEnd>): string =>
 	ENDS.filter((end) => on.includes(end)).join(",")
+/** What a definition that says nothing tells: nothing. */
 const USUAL = written(NOTIFY_USUAL.on)
+/** A run that did not do its work: the first choice once one is told at all. */
+const FAILURES = written(["failed", "over_budget"])
 
-/** What a definition says of it, as the form keeps it. One that says nothing is left saying nothing. */
+/**
+ * What a definition says of it, as the form keeps it. One that says nothing is left saying nothing,
+ * and so is an older one's inbox: it tells nobody.
+ */
 export const tellsOf = (notify: Notify | undefined): Told =>
-	notify === undefined
+	notify === undefined || notify.to.kind !== "channel"
 		? {}
-		: {
-				tells: written(notify.on),
-				tellsIn: notify.to.kind === "channel" ? notify.to.channel : "",
-			}
+		: { tells: written(notify.on), tellsIn: notify.to.channel }
 
-/** What the form says of it, for the definition: left out while it is the usual. */
+/** What the form says of it, for the definition: left out while it tells nobody. */
 export const notifyOf = (form: Told): Notifies => {
 	const tells = form.tells ?? USUAL
 	const channel = form.tellsIn ?? ""
-	if (tells === USUAL && channel === "") {
+	if (tells === "" || channel === "") {
 		return {}
 	}
 	const names = tells.split(",")
 	return {
 		notify: {
 			on: ENDS.filter((end) => names.includes(end)),
-			to: channel === "" ? { kind: "inbox" } : { kind: "channel", channel },
+			to: { kind: "channel", channel },
 		},
 	}
 }
@@ -67,13 +72,13 @@ const END_WORDS = {
 	done: "it is done",
 } as const satisfies Record<ToldEnd, string>
 
-const OFFERED = [USUAL, written(ENDS), "done", ""]
+const OFFERED = ["", FAILURES, written(ENDS), "done"]
 
 /** A choice of ends in words: "When it fails or goes over its budget". */
 const wordsOf = (tells: string): string => {
 	const names = tells.split(",")
 	const ends = ENDS.filter((end) => names.includes(end))
-	return tells === USUAL
+	return tells === FAILURES
 		? "When it fails"
 		: ends.length === ENDS.length
 			? "Every time one ends"
@@ -137,7 +142,7 @@ export const TellsFields = <M>(
 							options(
 								h,
 								[
-									["", "The inbox of who it runs as"],
+									["", "Pick a channel"],
 									// one put away since stays listed: another shown in its place would say what isn't saved
 									...(where !== "" && !given.channels.some((each) => each.id === where)
 										? [[where, "A channel that is gone"] as const]
