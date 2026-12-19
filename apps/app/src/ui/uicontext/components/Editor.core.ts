@@ -27,8 +27,7 @@ import type { Inline, MakeId, Mark } from "./Blocks.ts"
 import { appSteps, ButtonStep } from "./domain/BlockButton.ts"
 import { EditorComment } from "./domain/Comment.ts"
 import { Property } from "./domain/Record.ts"
-import { iconPaths } from "./icons/paths.ts"
-import type { IconName } from "./icons/paths.ts"
+import { iconPaths, isIconName } from "./icons/paths.ts"
 import { dateMentions } from "./domain/DateWords.ts"
 import { labels } from "./locale/labels.ts"
 import type { LabelSource } from "./locale/labels.ts"
@@ -96,7 +95,7 @@ export const ToolbarAction = /* @__PURE__ */ Schema.Struct({
 	/** shown in the agent color, first in the toolbar */
 	agent: Schema.optional(Schema.Boolean),
 	/** on a phone the toolbar shows this icon in place of the label */
-	icon: Schema.optional(Schema.Literals(Object.keys(iconPaths) as [IconName, ...Array<IconName>])),
+	icon: Schema.optional(Schema.Literals(Object.keys(iconPaths).filter(isIconName))),
 })
 export type ToolbarAction = typeof ToolbarAction.Type
 
