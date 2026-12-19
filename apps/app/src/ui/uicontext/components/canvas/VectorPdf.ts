@@ -251,12 +251,9 @@ const cssFilter = (style: string): ColorFilter | null => {
 		0.715 - cos * 0.715 + sin * 0.715,
 		0.072 + cos * 0.928 + sin * 0.072,
 	]
+	const toward = (v: number) => p * (1 - v) + (1 - p) * v
 	return (c) => {
-		const [r, g, b] = [c.r, c.g, c.b].map((v) => p * (1 - v) + (1 - p) * v) as [
-			number,
-			number,
-			number,
-		]
+		const [r, g, b] = [toward(c.r), toward(c.g), toward(c.b)]
 		return {
 			r: clampUnit(m[0]! * r + m[1]! * g + m[2]! * b),
 			g: clampUnit(m[3]! * r + m[4]! * g + m[5]! * b),
@@ -448,11 +445,9 @@ const shadingOf = (
 	}
 	// stops that fade: their opacities, as a gray shading along the same line, mask the colors
 	// the mask covers what the line could reach, and no more: a renderer may clip a vast box
-	const [x1, y1, x2, y2] = (
-		radial
-			? [cx - r, cy - r, cx + r, cy + r]
-			: [a["x1"], a["y1"], a["x2"], a["y2"]].map((v) => num(v))
-	) as [number, number, number, number]
+	const [x1, y1, x2, y2] = radial
+		? [cx - r, cy - r, cx + r, cy + r]
+		: [num(a["x1"]), num(a["y1"]), num(a["x2"]), num(a["y2"])]
 	const reach = radial ? r * 9 : (Math.abs(x2 - x1) + Math.abs(y2 - y1)) * 2 + 1
 	const box = [
 		Math.min(x1, x2) - reach,

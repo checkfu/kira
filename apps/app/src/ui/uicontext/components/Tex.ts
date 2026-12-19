@@ -275,7 +275,7 @@ class Failure extends Error {
 
 const text = (value: string, style: TexStyle): Tex => ({ _tag: "text", text: value, style })
 const row = (children: ReadonlyArray<Tex>): Tex =>
-	children.length === 1 ? (children[0] as Tex) : { _tag: "row", children }
+	children.length === 1 && children[0] !== undefined ? children[0] : { _tag: "row", children }
 
 const BIN = new Set(["+", "-", "−", "*", "/"])
 const REL = new Set(["=", "<", ">"])
@@ -367,15 +367,16 @@ const parse = (source: string): Tex => {
 		if (next === undefined) {
 			throw new Failure("a lone backslash")
 		}
-		const name = /^[A-Za-z]/u.test(next) ? (word() as string) : next
+		const name = /^[A-Za-z]/u.test(next) ? (word() ?? next) : next
 		if (!/^[A-Za-z]/u.test(next)) {
 			at++
 		}
 		if (name === "\\") {
 			return undefined
 		}
-		if (name in SPACES) {
-			return { _tag: "space", em: SPACES[name] as number }
+		const space = SPACES[name]
+		if (space !== undefined) {
+			return { _tag: "space", em: space }
 		}
 		const greek = GREEK[name]
 		if (greek !== undefined) {

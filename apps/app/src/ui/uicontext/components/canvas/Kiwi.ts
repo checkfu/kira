@@ -270,6 +270,38 @@ export const writeSchema = (schema: Schema): Uint8Array => {
 	return new Uint8Array(w.out)
 }
 
+/** A value the writer was handed for a field of another type: the message would not read back. */
+class Mistyped extends Error {
+	constructor(type: string, v: Value) {
+		super(`kiwi: a ${type} cannot be written from ${typeof v}`)
+	}
+}
+const isList = (v: Value): v is ReadonlyArray<Value> => Array.isArray(v)
+const numberOf = (type: string, v: Value): number => {
+	if (typeof v !== "number") {
+		throw new Mistyped(type, v)
+	}
+	return v
+}
+const stringOf = (v: Value): string => {
+	if (typeof v !== "string") {
+		throw new Mistyped("string", v)
+	}
+	return v
+}
+const recordOf = (type: string, v: Value): { readonly [key: string]: Value } => {
+	if (v === null || typeof v !== "object" || isList(v) || Predicate.isUint8Array(v)) {
+		throw new Mistyped(type, v)
+	}
+	return v
+}
+const listOf = (type: string, v: Value): ReadonlyArray<Value> | Uint8Array => {
+	if (!isList(v) && !Predicate.isUint8Array(v)) {
+		throw new Mistyped(type, v)
+	}
+	return v
+}
+
 /** A message of `root` as bytes; fields it leaves out are not written. */
 export const writeMessage = (schema: Schema, root: string, value: Value): Uint8Array => {
 	const defs = new Map(schema.map((d) => [d.name, d]))
@@ -280,19 +312,19 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 				w.byte(v === true ? 1 : 0)
 				return
 			case "byte":
-				w.byte(v as number)
+				w.byte(numberOf(type, v))
 				return
 			case "int":
-				w.int(v as number)
+				w.int(numberOf(type, v))
 				return
 			case "uint":
-				w.uint(v as number)
+				w.uint(numberOf(type, v))
 				return
 			case "float":
-				w.float(v as number)
+				w.float(numberOf(type, v))
 				return
 			case "string":
-				w.string(v as string)
+				w.string(stringOf(v))
 				return
 		}
 		const def = defs.get(type)!
@@ -300,7 +332,7 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 			w.uint(def.fields.find((f) => f.name === v)!.value)
 			return
 		}
-		const rec = v as { readonly [key: string]: Value }
+		const rec = recordOf(type, v)
 		if (def.kind === "struct") {
 			for (const f of def.fields) {
 				field(f, rec[f.name] ?? null)
@@ -320,7 +352,7 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 		if (!f.array) {
 			return one(f.type, v)
 		}
-		const items = v as ReadonlyArray<Value> | Uint8Array
+		const items = listOf(f.type, v)
 		w.uint(items.length)
 		if (Predicate.isUint8Array(items)) {
 			w.out.push(...items)

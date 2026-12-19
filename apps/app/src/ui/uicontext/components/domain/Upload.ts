@@ -163,6 +163,7 @@ const kindWords = {
 	"video/*": "upload.videos",
 	"audio/*": "upload.audio",
 } as const
+const isKindWorded = (type: string): type is keyof typeof kindWords => type in kindWords
 
 /** "PNG, JPG or SVG" from `[".png", "image/jpeg", "image/svg+xml"]`; each kind named once. */
 export const typeLabelOf = (
@@ -175,7 +176,7 @@ export const typeLabelOf = (
 		if (lower.startsWith(".")) {
 			return lower === ".jpeg" ? "JPG" : lower.slice(1).toUpperCase()
 		}
-		const kind = kindWords[lower as keyof typeof kindWords]
+		const kind = isKindWorded(lower) ? kindWords[lower] : undefined
 		if (kind !== undefined) {
 			return words.say(kind)
 		}
