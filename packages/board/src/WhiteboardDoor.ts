@@ -187,6 +187,48 @@ const paint = (id: string, slot: "f" | "s", color: string) => [{ id: `${id}-${sl
 const listed = (names: ReadonlyArray<string>) =>
 	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
+/** The room kept between a shape's side and its label, as the canvas keeps it (Labels.ts). */
+const LABEL_PADDING = 5
+/** A letter's width for its size, as the canvas reckons one where it cannot measure (Measure.ts). */
+const AVERAGE = 0.52
+
+/**
+ * The least height a rect, ellipse or diamond `w` wide needs to hold its label, as the canvas grows
+ * one (heightToHold in Labels.ts), with each letter reckoned at the canvas's average width: lines
+ * break at spaces in the box inside the outline, and an ellipse or a diamond grows past its widest
+ * line's share of the width.
+ */
+const heightToHold = (kind: string, w: number, text: string, size = TEXT_FONT.size) => {
+	const letter = size * AVERAGE
+	const widthOf = (words: string) => words.length * letter
+	const inner =
+		Math.round(kind === "ellipse" ? w / Math.SQRT2 : kind === "diamond" ? w / 2 : w) -
+		LABEL_PADDING * 2
+	const widest = Math.max(0, ...text.split(/\s+/u).map((word) => Math.ceil(widthOf(word))))
+	const room = Math.max(1, inner, Math.min(widest, Math.round(w) - LABEL_PADDING * 2))
+	const lines = text.split("\n").flatMap((para) => {
+		const out: Array<string> = []
+		let line = ""
+		for (const word of para.split(/\s+/u).filter((each) => each !== "")) {
+			const next = line === "" ? word : `${line} ${word}`
+			if (line !== "" && widthOf(next) > room) {
+				out.push(line)
+				line = word
+			} else {
+				line = next
+			}
+		}
+		return [...out, line]
+	})
+	const h = Math.ceil(lines.length * size * TEXT_FONT.lineHeight) + LABEL_PADDING * 2
+	if (kind !== "ellipse" && kind !== "diamond") {
+		return h
+	}
+	const longest = Math.max(0, ...lines.map((line) => Math.ceil(widthOf(line))))
+	const share = Math.min(Math.max(longest / w, kind === "diamond" ? 0.5 : Math.SQRT1_2), 0.99)
+	return Math.ceil(kind === "diamond" ? h / (1 - share) : h / Math.sqrt(1 - share * share))
+}
+
 /**
  * A new shape's values with its box whole: x and y are needed; a w or an h left out is the one a
  * click gives the kind, a text's or a sticky note's grown to hold its words as the canvas grows
@@ -207,7 +249,12 @@ const sized = (kind: string, set: DoorShapeEdit): DoorShapeEdit => {
 		return set
 	}
 	if (kind !== "text" && kind !== "sticky") {
-		return { ...set, w: set.w ?? click.w, h: set.h ?? click.h }
+		const w = set.w ?? click.w
+		const h = set.h ?? click.h
+		// SEEN (KIR-1265): a long label was drawn grown and kept, and read, at the size given
+		return OUTLINED.has(kind) && (set.text ?? "") !== ""
+			? { ...set, w, h: Math.max(h, heightToHold(kind, w, set.text ?? "", set.fontSize)) }
+			: { ...set, w, h }
 	}
 	const lines = (set.text ?? "").split("\n")
 	const size = set.fontSize ?? (kind === "sticky" ? STICKY_FONT : TEXT_FONT).size
