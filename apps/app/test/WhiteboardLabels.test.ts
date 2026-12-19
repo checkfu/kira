@@ -3,7 +3,7 @@ import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas
 import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
 import { LABEL_PADDING, labelLines } from "../src/ui/uicontext/components/canvas/Labels.ts"
-import { wrapLines } from "../src/ui/uicontext/components/canvas/Measure.ts"
+import { textWidth, wrapLines } from "../src/ui/uicontext/components/canvas/Measure.ts"
 import {
 	applyChanges,
 	patch,
@@ -297,5 +297,46 @@ describe("a word in a diamond (KIR-1087)", () => {
 	})
 	it("is broken only when it is wider than the shape itself", () => {
 		assert.lengthOf(labelLines(diamond, words("Extraordinarily?")), 2)
+	})
+})
+
+// SEEN in a browser (KIR-1238): "Approved?" in a diamond 120 by 90 stayed one word, but the
+// diamond is narrower than that above and below its middle, so its outline crossed the letters.
+// The shape grows down until each line fits inside the outline at its top and its bottom.
+describe("a wide word in a diamond or an ellipse (KIR-1238)", () => {
+	/** How far inside its outline each line's corners are, at worst: below 0 is outside. */
+	const leastInside = (all: ReadonlyArray<Shape>) => {
+		const a = find(all, "a")
+		const t = find(all, "t")
+		const lines = labelLines(a, t)
+		const line = (t.font?.size ?? 16) * (t.font?.lineHeight ?? 1.4)
+		const top = t.y + (t.h - lines.length * line) / 2
+		const cy = a.y + a.h / 2
+		return Math.min(
+			...lines.flatMap((words, at) => {
+				const half = Math.ceil(textWidth(words, t.font ?? font)) / 2
+				return [top + at * line, top + (at + 1) * line].map((y) => {
+					const v = Math.abs(y - cy) / (a.h / 2)
+					const room =
+						(a.w / 2) * (a.kind === "diamond" ? 1 - v : Math.sqrt(Math.max(0, 1 - v * v)))
+					return room - half
+				})
+			}),
+		)
+	}
+
+	for (const kind of ["diamond", "ellipse"] as const) {
+		it(`keeps the lines inside the outline of each ${kind}, growing it down where they would cross`, () => {
+			const shapes = settle([holder(kind, { w: 120, h: 90 }), words("Approved?", { font })])
+			assert.deepStrictEqual(labelLines(find(shapes, "a"), find(shapes, "t")), ["Approved?"])
+			assert.isAtLeast(leastInside(shapes), 0)
+		})
+	}
+
+	it("grows the diamond to do it, and leaves one with short words the height it had", () => {
+		const wide = settle([holder("diamond", { w: 120, h: 90 }), words("Approved?", { font })])
+		assert.isAbove(find(wide, "a").h, 90)
+		const shapes = settle([holder("diamond", { w: 160, h: 100 }), words("Done?", { font })])
+		assert.strictEqual(find(shapes, "a").h, 100)
 	})
 })

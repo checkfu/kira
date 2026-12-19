@@ -68,10 +68,25 @@ const heightOf = (shape: Shape, label: Shape, w: number) => {
 	return Math.ceil(labelLines(shape, label, w).length * font.size * font.lineHeight)
 }
 
-/** The least height a shape `w` wide needs to hold its words. */
+/**
+ * The least height a shape `w` wide needs to hold its words. An ellipse or a diamond narrows
+ * above and below its middle: it is as tall as keeps its widest line inside the outline at the
+ * words' top and bottom, and never less than its inner box asks (a line half its width, or
+ * 1/√2 of it for an ellipse).
+ */
 export const heightToHold = (shape: Shape, label: Shape, w = shape.w) => {
 	const h = heightOf(shape, label, w) + LABEL_PADDING * 2
-	return Math.ceil(shape.kind === "ellipse" ? h * Math.SQRT2 : shape.kind === "diamond" ? h * 2 : h)
+	if (shape.kind !== "ellipse" && shape.kind !== "diamond") {
+		return Math.ceil(h)
+	}
+	const font = label.font ?? labelFont
+	const widest = Math.max(
+		0,
+		...labelLines(shape, label, w).map((line) => Math.ceil(textWidth(line, font))),
+	)
+	// the share of the width the widest line takes, where the outline is that wide
+	const share = Math.min(Math.max(widest / w, shape.kind === "diamond" ? 0.5 : Math.SQRT1_2), 0.99)
+	return Math.ceil(shape.kind === "diamond" ? h / (1 - share) : h / Math.sqrt(1 - share * share))
 }
 
 /** A shape made taller with its top edge where it was, however it is turned. */
