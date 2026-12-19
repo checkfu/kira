@@ -30,7 +30,6 @@ import { Import, PeopleMatches } from "./Imports.ts"
 import { PlaceInList } from "./IssuePlace.ts"
 import { IssueTemplate, NewIssueTemplate } from "./IssueTemplates.ts"
 import {
-	ImportedIssue,
 	Issue,
 	IssueField,
 	IssueFilter,
@@ -147,12 +146,6 @@ export class IssueReorder extends Rpc.make("IssueReorder", {
 		key: Key,
 	},
 	success: Issue,
-	error: Refused,
-}) {}
-
-export class IssueImport extends Rpc.make("IssueImport", {
-	payload: { issue: ImportedIssue, key: Key },
-	success: Schema.Struct({ issue: Issue, added: Schema.Boolean }),
 	error: Refused,
 }) {}
 
@@ -710,7 +703,6 @@ export const WorkCalls = RpcGroup.make(
 	IssueFile,
 	IssueCopy,
 	IssueReorder,
-	IssueImport,
 	IssueEdit,
 	ProjectList,
 	ProjectGet,

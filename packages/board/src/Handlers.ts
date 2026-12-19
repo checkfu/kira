@@ -621,11 +621,6 @@ export const handlers = (
 		IssueFile: ({ issue, key }) => acting((actor) => board.issues.file(issue, actor, key)),
 		IssueReorder: ({ id, before, under }) => acting(() => board.issues.reorder(id, before, under)),
 		IssueCopy: ({ from, id, key }) => acting((actor) => board.issues.copy(from, id, actor, key)),
-		IssueImport: ({ issue, key }) =>
-			acting((actor) => {
-				personOnly("ImportIssue", actor)
-				return board.issues.import(issue, { ...actor, door: "import" }, key)
-			}),
 		IssueEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.issues.edit(id, field, was, to, actor, key)),
 

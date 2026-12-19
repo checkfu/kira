@@ -1049,12 +1049,6 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
-	"IssueImport": {
-		"payload": "bfbd42db194c87c6",
-		"success": "6376cfee1b22ee53",
-		"error": "1b40248a0fbd890e",
-		"middlewares": ["kira/board/Gated"]
-	},
 	"IssueList": {
 		"payload": "415f86f40cdaf586",
 		"success": "8d0419ebd7a0aa93",

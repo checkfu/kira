@@ -263,7 +263,6 @@ export const REACH = {
 	BotWatchRunsIn: { person: "ChatWithBot" },
 	BotWatchAddress: { person: "ChatWithBot" },
 	BotWatchRemove: { act: ["WatchRemove"] },
-	IssueImport: { person: "ImportIssue" },
 	ContactMirror: { person: "ImportIssue" },
 	MessageImport: { person: "ImportIssue" },
 	IssuePurge: { person: "PurgeIssue" },

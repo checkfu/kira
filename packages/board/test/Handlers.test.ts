@@ -802,8 +802,8 @@ describe("the server's answers", () => {
 				AutomationSecret: refusedTag(api.AutomationSecretRemove({ name: "POST_KEY" }, CLAUDE)),
 				UndoLast: refusedTag(api.UndoLast({ since: 0, key: "u" }, CLAUDE)),
 				ImportIssue: refusedTag(
-					api.IssueImport(
-						{ issue: { id: "i", title: "Old", number: 9, filedAt: 1 }, key: "i" },
+					api.ContactMirror(
+						{ contact: { source: "tracker", sourceId: "u1", name: "Cy" }, key: "i" },
 						CLAUDE,
 					),
 				),
