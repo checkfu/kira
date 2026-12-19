@@ -180,7 +180,8 @@ export const Details = Html.component({
 										.children(to.label),
 								),
 				)
-		// what it sits under, picked as an issue's parent is: any doc outside it, or the top
+		// what it sits under, picked as an issue's parent is: any doc outside it, or the top. The trail
+		// above links it; this row moves it
 		const parent = {
 			key: "parent" as const,
 			field: parentField(
@@ -193,7 +194,11 @@ export const Details = Html.component({
 			),
 			value: props.home ?? "",
 			empty: "No parent",
-			unset: { _tag: "Icon" as const, name: "doc" as const },
+			// what it sits under, by its own mark: an issue's, or a doc's
+			unset: {
+				_tag: "Icon" as const,
+				name: props.home?.startsWith("issue:") === true ? ("issues" as const) : ("doc" as const),
+			},
 		}
 		const pickers = (rows: ReadonlyArray<PickerRow<"project" | "parent">>) =>
 			PropertyPickers(h, {
@@ -229,17 +234,17 @@ export const Details = Html.component({
 						parent,
 					])
 				: [
-						h.dl.attrs(sx(styles.details)).children(
-							detail(
-								"Project",
-								props.project === null || props.projectHref === null
-									? null
-									: { label: props.project, href: props.projectHref },
-								"No project",
+						h.dl
+							.attrs(sx(styles.details))
+							.children(
+								detail(
+									"Project",
+									props.project === null || props.projectHref === null
+										? null
+										: { label: props.project, href: props.projectHref },
+									"No project",
+								),
 							),
-							// what it sits under opens from here; the picker below moves it
-							detail("Parent", props.under, "None"),
-						),
 						pickers([parent]),
 					],
 		]

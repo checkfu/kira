@@ -9,6 +9,7 @@ import type { DocListed } from "@kira/board/Docs"
 import { Refused } from "@kira/board/Refused"
 import { EditDoc } from "../src/Kira.ts"
 import { NONE } from "../src/PropertyPickers.ts"
+import { iconPaths } from "../src/ui/uicontext/components/icons/paths.ts"
 import {
 	EnterAddsChoice,
 	LastTriggerTakesFocusBack,
@@ -98,8 +99,6 @@ describe("a doc's details", () => {
 		scene(inside, (s) => {
 			s.expect(HtmlLocator.role("button", { name: "Parent: Plan" }))
 				.toExist()
-				.expect(HtmlLocator.role("link", { name: "Plan" }))
-				.toExist()
 				.expect(HtmlLocator.role("link", { name: "Launch" }))
 				.toExist()
 				.expect(Locator.text("No project"))
@@ -107,7 +106,8 @@ describe("a doc's details", () => {
 		})
 	})
 
-	it("links a doc on an issue to that issue, beside the picker that moves it", () => {
+	// KIR-1040: the issue was named twice, the picker's row with a doc's icon; the trail links it
+	it("names a doc's issue once, as the picker that moves it, with an issue's icon", () => {
 		const onIssue = {
 			...doc,
 			top: false,
@@ -116,9 +116,15 @@ describe("a doc's details", () => {
 		}
 		scene(onIssue, (s) => {
 			s.expect(HtmlLocator.role("link", { name: "KIR-7 Checkout" }))
-				.toExist()
+				.toBeAbsent()
 				.expect(HtmlLocator.role("button", { name: "Parent: KIR-7 Checkout" }))
 				.toExist()
+				.expect(Locator.text("KIR-7 Checkout"))
+				.toHaveCount(1)
+				.expect(Locator.attr("d", iconPaths.issues))
+				.toExist()
+				.expect(Locator.attr("d", iconPaths.doc))
+				.toBeAbsent()
 		})
 	})
 
