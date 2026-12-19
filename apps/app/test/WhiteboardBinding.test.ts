@@ -119,6 +119,31 @@ const to = (end: Shape["to"], rotation: number) =>
 		{ ...box, id: "a", kind: "arrow", from: { x: 600, y: 200 }, to: end },
 	])[1]
 
+// SEEN in a browser (KIR-1229): an arrow let go over a shape's words bound to the words' label,
+// ran inside the outline to the text, and named an id the door never lists.
+describe("an end let go over a shape's words", () => {
+	const words: Shape = {
+		id: "b-label",
+		kind: "text",
+		name: "Words",
+		parent: "b",
+		x: 150,
+		y: 185,
+		w: 100,
+		h: 30,
+		text: "From the door",
+	}
+
+	it("binds to the shape that holds them, and stops at its outline", () => {
+		const made = drawn([200, 200], keys, [box, words])
+		assert.strictEqual(arrowOf(made)?.to?.shape, "b")
+		// where it would stop on the shape with no words: at its outline, with the gap
+		const bare = drawn([200, 200])
+		assert.deepStrictEqual(arrowOf(made)?.to, arrowOf(bare)?.to)
+		assert.deepStrictEqual(ends(made.shapes())[1], ends(bare.shapes())[1])
+	})
+})
+
 describe("an end on a shape that turns", () => {
 	const turned: Shape = { ...box, rotation: 45 }
 

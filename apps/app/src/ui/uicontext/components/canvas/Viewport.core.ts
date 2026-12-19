@@ -2042,7 +2042,12 @@ const step = (
 			shift: false,
 			handles: null,
 		})
-		const shape = landed._tag === "Shape" ? index.byId.get(landed.leaf) : undefined
+		// a shape's words are its label, not a shape of their own: the end holds the shape
+		const holder = (id: string) => {
+			const shape = index.byId.get(id)
+			return shape === undefined ? undefined : (heldBy(index, shape) ?? shape)
+		}
+		const shape = landed._tag === "Shape" ? holder(landed.leaf) : undefined
 		const found =
 			shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape)
 				? shape.id
@@ -2051,7 +2056,8 @@ const step = (
 						p,
 						props.sketch === undefined ? ATTACH_PX / m.camera.zoom : bindDistance(m.camera.zoom),
 					)
-		const on = found === null || found === other ? undefined : index.byId.get(found)
+		const near = found === null ? undefined : holder(found)
+		const on = near?.id === other ? undefined : near
 		return on === undefined
 			? null
 			: props.sketch === undefined
