@@ -95,3 +95,27 @@ describe("what a project's activity says of its settings", () => {
 		}
 	})
 })
+
+describe("what an issue's activity says of a field whose values are ids", () => {
+	const issue = {
+		what: "issue",
+		fields: [
+			{
+				key: "project",
+				label: "Project",
+				kind: "select" as const,
+				options: [{ value: "project_774bee59c0ce41a2", label: "Launch" }],
+			},
+		],
+	}
+
+	it("names the project its option names (KIR-1038)", () => {
+		const moved = { ...line("project", null, "project_774bee59c0ce41a2"), type: "issue" }
+		assert.strictEqual(saidOf(moved, issue, []), "set the project to Launch")
+	})
+
+	it("says only that it changed when no option names it", () => {
+		const gone = { ...line("project", null, "project_000000000000dead"), type: "issue" }
+		assert.strictEqual(saidOf(gone, issue, []), "changed the project")
+	})
+})
