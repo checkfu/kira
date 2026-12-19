@@ -2151,12 +2151,33 @@ const HANDLED = new Set([
  */
 const MOD_LETTERS: ReadonlySet<string> = new Set(["a", "c", "x", "d", "z", "y"])
 
-const gridKey = ({ key, shift, alt, ctrl, meta, editable }: Html.KeyPayload) =>
-	!editable &&
-	!someoneElses({ key, ctrl, meta }, MOD_LETTERS) &&
-	(HANDLED.has(key) || (key.length === 1 && !alt))
+/**
+ * Whether the grid holds steps of its own to take back or bring again. With none, Mod+Z and Mod+Y
+ * are the page's undo, as everywhere else; with any, they stay the grid's, since the grid's own
+ * undo writes to the board and the page's would take that back again.
+ */
+type GridSteps = boolean
+
+const stepsOf = (model: {
+	readonly history: ReadonlyArray<unknown>
+	readonly future: ReadonlyArray<unknown>
+	readonly dropped: { readonly _tag: string }
+}): GridSteps =>
+	model.history.length > 0 || model.future.length > 0 || model.dropped._tag === "Dropped"
+
+/** Mod+Z or Mod+Y on a grid with no steps of its own: left to the page. */
+const notTheGrids = (steps: GridSteps, { key, ctrl, meta }: Html.KeyPayload) =>
+	!steps && (ctrl || meta) && ["z", "y"].includes(key.toLowerCase())
+
+const gridKey = (steps: GridSteps) => (press: Html.KeyPayload) => {
+	const { key, shift, alt, ctrl, meta, editable } = press
+	return !editable &&
+		!someoneElses({ key, ctrl, meta }, MOD_LETTERS) &&
+		!notTheGrids(steps, press) &&
+		(HANDLED.has(key) || (key.length === 1 && !alt))
 		? DataGridMessage.PressedKey({ key, shift, alt, mod: ctrl || meta })
 		: undefined
+}
 
 export const DataGrid = /* @__PURE__ */ Html.component({
 	name: "DataGrid",
@@ -4175,7 +4196,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									!meta &&
 									(key === "ContextMenu" || (shift && key === "F10"))
 									? DataGridMessage.ToggledColumnMenu({ key: column.key, open: true })
-									: gridKey(press)
+									: gridKey(stepsOf(model))(press)
 							},
 							{ preventDefault: true },
 						)
@@ -5048,7 +5069,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												"aria-readonly": props.readOnly === undefined ? undefined : "true",
 												...sx(styles.table, styles.width(tableWidth)),
 											})
-											.on("keydown", gridKey, { preventDefault: true })
+											.on("keydown", gridKey(stepsOf(model)), { preventDefault: true })
 											.on("paste", ({ text }) => DataGridMessage.PastedText({ text }))
 											.children(
 												colgroup,
