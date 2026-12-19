@@ -106,11 +106,12 @@ const pixelsOf = (data: ImageData | null): Effect.Effect<PdfImage | null, string
 		alpha = new Uint8Array(px)
 	let clear = false
 	for (let i = 0; i < px; i++) {
-		rgb[i * 3] = data.data[i * 4]!
-		rgb[i * 3 + 1] = data.data[i * 4 + 1]!
-		rgb[i * 3 + 2] = data.data[i * 4 + 2]!
-		alpha[i] = data.data[i * 4 + 3]!
-		if (alpha[i]! < 255) {
+		rgb[i * 3] = data.data[i * 4] ?? 0
+		rgb[i * 3 + 1] = data.data[i * 4 + 1] ?? 0
+		rgb[i * 3 + 2] = data.data[i * 4 + 2] ?? 0
+		const a = data.data[i * 4 + 3] ?? 0
+		alpha[i] = a
+		if (a < 255) {
 			clear = true
 		}
 	}
@@ -257,10 +258,10 @@ const glyphPainter = (zlib: (data: Uint8Array) => Uint8Array): GlyphPainter | un
 			alpha = new Uint8Array(w * h)
 		for (let i = 0; i < w * h; i++) {
 			// the canvas hands back unpremultiplied color; the alpha becomes the picture's mask
-			rgb[i * 3] = data[i * 4]!
-			rgb[i * 3 + 1] = data[i * 4 + 1]!
-			rgb[i * 3 + 2] = data[i * 4 + 2]!
-			alpha[i] = data[i * 4 + 3]!
+			rgb[i * 3] = data[i * 4] ?? 0
+			rgb[i * 3 + 1] = data[i * 4 + 1] ?? 0
+			rgb[i * 3 + 2] = data[i * 4 + 2] ?? 0
+			alpha[i] = data[i * 4 + 3] ?? 0
 		}
 		return {
 			image: { width: w, height: h, rgb: zlib(rgb), alpha: zlib(alpha) },

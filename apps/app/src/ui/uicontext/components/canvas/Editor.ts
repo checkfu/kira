@@ -125,8 +125,11 @@ export const pasteCanvas = (
 	const copied = new Set(clipboard.shapes.map((s) => s.id))
 	const laid = at === undefined ? clipboard.shapes : centeredOn(clipboard.shapes, at)
 	const rootShapes = laid.filter((s) => !copied.has(s.parent ?? ""))
-	const picked = state.selection.length === 1 ? index.byId.get(state.selection[0]!) : undefined
-	const b = union(rootShapes.map((s) => box(s.x, s.y, s.w, s.h)))!
+	const picked = state.selection.length === 1 ? index.byId.get(state.selection[0] ?? "") : undefined
+	const b = union(rootShapes.map((s) => box(s.x, s.y, s.w, s.h)))
+	if (b === null) {
+		return { canvas: state, clipboard }
+	}
 	// a frame takes what's pasted when it's selected and bigger than the copy: a copy pasted over its
 	// twin lands beside it, not inside
 	const roomy = (c: Shape) => b.w <= c.w && b.h <= c.h && (b.w < c.w || b.h < c.h)
@@ -143,7 +146,7 @@ export const pasteCanvas = (
 	let dx = 0,
 		dy = 0
 	if (into !== undefined && rootShapes.some((s) => (s.parent ?? null) !== into.id)) {
-		const old = index.byId.get(rootShapes[0]!.parent ?? "")
+		const old = index.byId.get(rootShapes[0]?.parent ?? "")
 		const kept = old === undefined ? null : { x: b.x + into.x - old.x, y: b.y + into.y - old.y }
 		const inside =
 			kept !== null &&
@@ -180,15 +183,15 @@ export const pasteCanvas = (
 			to = end(s.to)
 		return {
 			...s,
-			id: ids.get(s.id)!,
-			parent: parent !== null && copied.has(parent) ? ids.get(parent)! : home(parent),
+			id: ids.get(s.id) ?? s.id,
+			parent: parent !== null && copied.has(parent) ? (ids.get(parent) ?? parent) : home(parent),
 			x: s.x + dx,
 			y: s.y + dy,
 			...(from !== undefined && { from }),
 			...(to !== undefined && { to }),
 		}
 	})
-	const roots = rootShapes.map((s) => ids.get(s.id)!)
+	const roots = rootShapes.map((s) => ids.get(s.id) ?? s.id)
 	return {
 		canvas: {
 			...changeCanvas(state, [create(shapes)], { selection: roots }),
@@ -208,7 +211,7 @@ export const clipboardWith = (
 ): CanvasClipboard =>
 	shapes === undefined ||
 	(shapes.length === clipboard.shapes.length &&
-		shapes.every((s, i) => s.id === clipboard.shapes[i]!.id))
+		shapes.every((s, i) => s.id === clipboard.shapes[i]?.id))
 		? clipboard
 		: { shapes, pastes: 0 }
 

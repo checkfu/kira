@@ -17,16 +17,21 @@ const handle = (node: PathNode, side: "in" | "out"): Point => {
 const segments = (path: VectorPath) => {
 	const { nodes } = path
 	const count = path.closed ? nodes.length : nodes.length - 1
-	return Array.from({ length: Math.max(0, count) }, (_, i) => {
-		const a = nodes[i]!,
-			b = nodes[(i + 1) % nodes.length]!
-		return {
-			a,
-			b,
-			c1: handle(a, "out"),
-			c2: handle(b, "in"),
-			curved: a.out !== undefined || b.in !== undefined,
+	return Array.from({ length: Math.max(0, count) }, (_, i) => i).flatMap((i) => {
+		const a = nodes[i],
+			b = nodes[(i + 1) % nodes.length]
+		if (a === undefined || b === undefined) {
+			return []
 		}
+		return [
+			{
+				a,
+				b,
+				c1: handle(a, "out"),
+				c2: handle(b, "in"),
+				curved: a.out !== undefined || b.in !== undefined,
+			},
+		]
 	})
 }
 
@@ -38,7 +43,7 @@ export const pathData = (path: VectorPath): string => {
 	}
 	const all = segments(path)
 	// Z draws a closed path's last straight run back to the start
-	const shown = path.closed && all.length > 0 && !all.at(-1)!.curved ? all.slice(0, -1) : all
+	const shown = path.closed && all.at(-1)?.curved === false ? all.slice(0, -1) : all
 	const runs = shown.map(({ b, c1, c2, curved }) =>
 		curved
 			? `C${n2(c1.x)} ${n2(c1.y)} ${n2(c2.x)} ${n2(c2.y)} ${n2(b.x)} ${n2(b.y)}`
@@ -120,7 +125,7 @@ export const placeOutlines = (paths: ReadonlyArray<VectorPath>) => {
 		y,
 		w: Math.max(1, Math.ceil(right) - x),
 		h: Math.max(1, Math.ceil(bottom) - y),
-		path: moved[0]!,
+		path: moved[0] ?? { closed: false, nodes: [] },
 		more: moved.slice(1),
 	}
 }
@@ -129,8 +134,11 @@ export const placeOutlines = (paths: ReadonlyArray<VectorPath>) => {
 const winding = (pts: ReadonlyArray<Point>, p: Point) => {
 	let turns = 0
 	for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-		const a = pts[j]!,
-			b = pts[i]!
+		const a = pts[j],
+			b = pts[i]
+		if (a === undefined || b === undefined) {
+			continue
+		}
 		const cross = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
 		if (a.y <= p.y && b.y > p.y && cross > 0) {
 			turns++
@@ -155,8 +163,9 @@ export const hitsOutlines = (
 ): boolean => {
 	const flat = paths.map((path) => ({ path, pts: flattenPath(path) }))
 	for (const { pts } of flat) {
-		for (let i = 1; i < pts.length; i++) {
-			if (nearSegment(p, pts[i - 1]!, pts[i]!, reach)) {
+		for (const [i, q] of pts.entries()) {
+			const before = pts[i - 1]
+			if (before !== undefined && nearSegment(p, before, q, reach)) {
 				return true
 			}
 		}
@@ -196,8 +205,7 @@ export const partAt = (
 	p: Point,
 	reach: number,
 ): { readonly node: number; readonly part: PathPart } | null => {
-	for (let i = 0; i < nodes.length; i++) {
-		const n = nodes[i]!
+	for (const [i, n] of nodes.entries()) {
 		for (const part of ["out", "in"] as const) {
 			const h = n[part]
 			if (h !== undefined && Math.hypot(n.x + h.x - p.x, n.y + h.y - p.y) <= reach) {
@@ -228,13 +236,16 @@ export const dragPart = (node: PathNode, part: PathPart, to: Point, mirror: bool
 
 /** A corner node made smooth, its handles along its neighbours' line, or a smooth node made a corner. */
 export const toggleSmooth = (path: VectorPath, i: number): PathNode => {
-	const n = path.nodes[i]!
+	const n = path.nodes[i]
+	if (n === undefined) {
+		return { x: 0, y: 0 }
+	}
 	if (n.in !== undefined || n.out !== undefined) {
 		return { x: n.x, y: n.y }
 	}
 	const count = path.nodes.length
-	const prev = path.nodes[path.closed ? (i - 1 + count) % count : Math.max(0, i - 1)]!
-	const next = path.nodes[path.closed ? (i + 1) % count : Math.min(count - 1, i + 1)]!
+	const prev = path.nodes[path.closed ? (i - 1 + count) % count : Math.max(0, i - 1)] ?? n
+	const next = path.nodes[path.closed ? (i + 1) % count : Math.min(count - 1, i + 1)] ?? n
 	const dx = (next.x - prev.x) / 4,
 		dy = (next.y - prev.y) / 4
 	return smoothNode(n, { x: n.x + dx, y: n.y + dy })

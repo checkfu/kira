@@ -76,7 +76,7 @@ const homeOf = (index: SceneIndex, s: Shape) => {
 			.filter((a) => a.kind === "group")
 			.map((a) => a.id),
 		// a frame in a frame stands on its own in the file: frames there hold no frames
-		frameId: at === -1 || s.kind === "frame" ? null : above[at]!.id,
+		frameId: at === -1 || s.kind === "frame" ? null : (above[at]?.id ?? null),
 	}
 }
 
@@ -147,7 +147,7 @@ export const boardFile = (
 			name: s.name,
 			...(hidden && { hidden: true, opacity: s.opacity ?? 1 }),
 		}
-		const turn = held ? (index.byId.get(s.parent!)?.rotation ?? 0) : (s.rotation ?? 0)
+		const turn = held ? (index.byId.get(s.parent ?? "")?.rotation ?? 0) : (s.rotation ?? 0)
 		return {
 			id,
 			type,
@@ -166,7 +166,7 @@ export const boardFile = (
 			...homeOf(index, s),
 			roundness: null,
 			seed:
-				Array.from(id).reduce((n, c) => (Math.imul(n, 31) + c.codePointAt(0)!) >>> 0, 7) %
+				Array.from(id).reduce((n, c) => (Math.imul(n, 31) + (c.codePointAt(0) ?? 0)) >>> 0, 7) %
 				2_147_483_647,
 			version: 1,
 			versionNonce: 0,
@@ -215,8 +215,8 @@ export const boardFile = (
 			...s,
 			...(s.route === "curved" && { route: "straight" as const }),
 		})
-		const first = run[0]!,
-			last = run.at(-1)!
+		const [first = { x: s.x, y: s.y }] = run
+		const last = run.at(-1) ?? first
 		const points = isLoop(s) ? [...run.slice(0, -1), first] : run
 		const xs = points.map((p) => p.x),
 			ys = points.map((p) => p.y)
@@ -315,7 +315,7 @@ export const boardFile = (
 											align: "center",
 										},
 									},
-									s.text!,
+									s.text ?? "",
 									labelLines({ ...s, kind: "rect" }, s),
 									s.id,
 									{},
@@ -354,7 +354,7 @@ export const boardFile = (
 					}),
 					align: "center",
 				}
-				const lines = s.text!.split("\n")
+				const lines = (s.text ?? "").split("\n")
 				const w = Math.max(...lines.map((each) => each.length)) * font.size * 0.55,
 					h = lines.length * font.size * font.lineHeight
 				const label = {
@@ -366,7 +366,7 @@ export const boardFile = (
 					fills: s.strokes ?? [],
 					font,
 				}
-				return [of, words(label, s.text!, lines, s.id, {}, wordsId(s))]
+				return [of, words(label, s.text ?? "", lines, s.id, {}, wordsId(s))]
 			}
 			case "draw":
 				return [

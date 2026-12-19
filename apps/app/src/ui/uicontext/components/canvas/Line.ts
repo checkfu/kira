@@ -18,12 +18,14 @@ const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y
 /** A smooth curve through every point: one piece from each to the next. One that ends where it starts is smooth there too. */
 export const smoothPieces = (points: ReadonlyArray<Point>): ReadonlyArray<Piece> => {
 	const last = points.length - 1
-	const round = last > 1 && same(points[0]!, points[last]!)
-	const at = (i: number) => points[round ? (i + last) % last : Math.max(0, Math.min(last, i))]!
+	const first = points[0]
+	const final = points[last]
+	const round = last > 1 && first !== undefined && final !== undefined && same(first, final)
+	const at = (i: number) => points[round ? (i + last) % last : Math.max(0, Math.min(last, i))]
 	return points.slice(1).map((end, i) => {
-		const before = at(i - 1),
-			start = points[i]!,
-			after = at(i + 2)
+		const start = points[i] ?? end,
+			before = at(i - 1) ?? start,
+			after = at(i + 2) ?? end
 		return [
 			start,
 			{ x: start.x + (end.x - before.x) / 6, y: start.y + (end.y - before.y) / 6 },
@@ -63,17 +65,20 @@ export const lineThrough = (
 
 /** The place halfway along a line: where its words sit. */
 export const halfway = (points: ReadonlyArray<Point>): Point => {
-	const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y))
+	const lengths = points.slice(1).map((p, i) => {
+		const q = points[i] ?? p
+		return Math.hypot(p.x - q.x, p.y - q.y)
+	})
 	let left = lengths.reduce((sum, each) => sum + each, 0) / 2
 	for (const [i, length] of lengths.entries()) {
-		if (length > 0 && left <= length) {
-			const a = points[i]!,
-				b = points[i + 1]!
+		const a = points[i],
+			b = points[i + 1]
+		if (a !== undefined && b !== undefined && length > 0 && left <= length) {
 			return { x: a.x + ((b.x - a.x) * left) / length, y: a.y + ((b.y - a.y) * left) / length }
 		}
 		left -= length
 	}
-	return points[0]!
+	return points[0] ?? { x: 0, y: 0 }
 }
 
 /** The box around every point. */
@@ -99,7 +104,7 @@ export const isLoop = (s: Shape) =>
 /** Whether a point is inside the ring of places a line runs through. */
 export const insideRing = (p: Point, ring: ReadonlyArray<Point>) =>
 	ring.reduce((inside, a, i) => {
-		const b = ring[(i + 1) % ring.length]!
+		const b = ring[(i + 1) % ring.length] ?? a
 		return a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
 			? !inside
 			: inside

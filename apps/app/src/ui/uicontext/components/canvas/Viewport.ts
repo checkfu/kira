@@ -1933,7 +1933,7 @@ const ShapeView = (
 							styles.whole,
 							styles.image,
 							dyn.place(px(whole.x - s.x), px(whole.y - s.y), px(whole.w), px(whole.h)),
-							dyn.image(pictureUrl(s.src!)),
+							dyn.image(pictureUrl(s.src ?? "")),
 						),
 					),
 			kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)),
@@ -2118,13 +2118,15 @@ const PenPreview = (
 ) => {
 	const screen = nodes.map((n) => {
 		const at = toScreen(camera, n)
-		const scale = (v: { readonly x: number; readonly y: number } | undefined) =>
-			v === undefined ? undefined : { x: v.x * camera.zoom, y: v.y * camera.zoom }
+		const scale = (v: { readonly x: number; readonly y: number }) => ({
+			x: v.x * camera.zoom,
+			y: v.y * camera.zoom,
+		})
 		return {
 			x: at.x,
 			y: at.y,
-			...(n.in && { in: scale(n.in)! }),
-			...(n.out && { out: scale(n.out)! }),
+			...(n.in && { in: scale(n.in) }),
+			...(n.out && { out: scale(n.out) }),
 		}
 	})
 	const last = screen.at(-1)
@@ -2203,13 +2205,15 @@ const PathNodes = (
 ) => {
 	const screen = nodes.map((n) => {
 		const at = toScreen(camera, { x: origin.x + n.x, y: origin.y + n.y })
-		const scale = (v: { readonly x: number; readonly y: number } | undefined) =>
-			v === undefined ? undefined : { x: v.x * camera.zoom, y: v.y * camera.zoom }
+		const scale = (v: { readonly x: number; readonly y: number }) => ({
+			x: v.x * camera.zoom,
+			y: v.y * camera.zoom,
+		})
 		return {
 			x: at.x,
 			y: at.y,
-			...(n.in && { in: scale(n.in)! }),
-			...(n.out && { out: scale(n.out)! }),
+			...(n.in && { in: scale(n.in) }),
+			...(n.out && { out: scale(n.out) }),
 		}
 	})
 	const arm = (
@@ -2557,7 +2561,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 
 		// what the overlay outlines
 		const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
-		const selectionShape = selection.length === 1 ? live.byId.get(selection[0]!) : undefined
+		const selectionShape = selection.length === 1 ? live.byId.get(selection[0] ?? "") : undefined
 		const turned =
 			selectionShape !== undefined &&
 			(selectionShape.rotation ?? 0) !== 0 &&
@@ -2614,7 +2618,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			measureTarget === undefined &&
 			selection.length === 1
 				? (() => {
-						const parent = index.byId.get(index.byId.get(selection[0]!)?.parent ?? "")
+						const parent = index.byId.get(index.byId.get(selection[0] ?? "")?.parent ?? "")
 						return parent === undefined
 							? []
 							: measureBetween(selBox, box(parent.x, parent.y, parent.w, parent.h))
@@ -2630,7 +2634,10 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			edit &&
 			gesture._tag !== "Moving" &&
 			gesture._tag !== "PathEditing" &&
-			selection.every((id) => !isLocked(index, index.byId.get(id)!))
+			selection.every((id) => {
+				const s = index.byId.get(id)
+				return s !== undefined && !isLocked(index, s)
+			})
 		/** The shapes a line's ends are on, or would be, lit up, with the middles of their sides an end goes to. */
 		const HeldShapes = (...holds: ReadonlyArray<Hold | null>) =>
 			holds.flatMap((hold) => {
@@ -2682,7 +2689,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			) {
 				return undefined
 			}
-			const f = live.byId.get(selection[0]!)
+			const f = live.byId.get(selection[0] ?? "")
 			return f?.layout !== undefined && !isLocked(index, f) ? f : undefined
 		})()
 		const gridFrames =
@@ -2707,7 +2714,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									const c = cornersOnScreen(camera, selBox, selRotation).map((p) =>
 										toWorld(camera, p),
 									)
-									return union(c.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })))!
+									return union(c.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 }))) ?? selBox
 								})()
 							: selBox,
 					)
@@ -2719,7 +2726,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						const label =
 							gesture._tag === "Rotating"
 								? `${formatAngle(gesture.angle)}°`
-								: `${formatSize(selBox!.w)} × ${formatSize(selBox!.h)}`
+								: `${formatSize(selBox?.w ?? 0)} × ${formatSize(selBox?.h ?? 0)}`
 						const size = labelSize(label)
 						return {
 							label,
@@ -2798,7 +2805,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			props.selection.length === 0
 				? "Nothing selected"
 				: props.selection.length === 1
-					? `${index.byId.get(props.selection[0]!)?.name ?? ""} selected`
+					? `${index.byId.get(props.selection[0] ?? "")?.name ?? ""} selected`
 					: `${props.selection.length} layers selected`
 
 		return h.div.attrs(sx(styles.host)).children(
@@ -3253,8 +3260,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 																: !hasPoints(selectionShape)
 																	? []
 																	: middles(live, selectionShape).flatMap((at, run) => {
-																			const from = toScreen(camera, shown[run]!),
-																				to = toScreen(camera, shown[(run + 1) % shown.length]!)
+																			const from = toScreen(camera, shown[run] ?? at),
+																				to = toScreen(camera, shown[(run + 1) % shown.length] ?? at)
 																			return Math.hypot(to.x - from.x, to.y - from.y) < 32 ||
 																				(open === null &&
 																					(selectionShape.text ?? "") !== "" &&
@@ -3371,7 +3378,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 											HeldShapes(gesture.from, gesture.to),
 											h.path.attrs({
 												d: routePath(
-													placed[0]!,
+													placed[0] ?? next,
 													next,
 													props.drawStyle?.route === "curved" ? "curved" : "straight",
 													placed.slice(1),
@@ -3683,9 +3690,12 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									.children(formatSize(m.size))
 							}),
 							peers
-								.filter((peer) => peer.cursor !== undefined && peer.cursor !== null)
-								.map((peer) => {
-									const at = peer.cursor!
+								.flatMap((peer) =>
+									peer.cursor === undefined || peer.cursor === null
+										? []
+										: [{ peer, at: peer.cursor }],
+								)
+								.map(({ peer, at }) => {
 									return h.div
 										.key(`cursor-${peer.id}`)
 										.attrs(sx(styles.cursor))

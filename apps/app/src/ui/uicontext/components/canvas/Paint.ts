@@ -83,20 +83,21 @@ const mix = (a: string, b: string, t: number) => {
 /** The gradient's color at `t` from 0 to 1 along it, as hex with alpha. */
 export const colorAt = (gradient: Gradient, t: number): string => {
 	const stops = sortedStops(gradient)
-	if (stops.length === 0) {
+	const first = stops[0]
+	if (first === undefined) {
 		return "#00000000"
 	}
-	if (t <= stops[0]!.at) {
-		return stops[0]!.color
+	if (t <= first.at) {
+		return first.color
 	}
 	for (let i = 1; i < stops.length; i++) {
-		const a = stops[i - 1]!,
-			b = stops[i]!
+		const a = stops[i - 1] ?? first,
+			b = stops[i] ?? first
 		if (t <= b.at) {
 			return mix(a.color, b.color, b.at === a.at ? 1 : (t - a.at) / (b.at - a.at))
 		}
 	}
-	return stops.at(-1)!.color
+	return (stops.at(-1) ?? first).color
 }
 
 const thousandths = (v: number) => Math.round(v * 1000) / 1000 + 0
