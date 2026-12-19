@@ -75,8 +75,14 @@ const unit = (v: Point) => {
 	return { x: v.x / len, y: v.y / len }
 }
 
+/** Where a point is nearest on a shape's outline, and the way out of the shape there. */
+interface OnLine {
+	readonly place: Point
+	readonly out: Point
+}
+
 /** The place on an unturned shape's line nearest a point, and the way out from it. */
-const onLine = (s: Body, p: Point): { readonly place: Point; readonly out: Point } => {
+const onLine = (s: Body, p: Point): OnLine => {
 	const c = center(box(s.x, s.y, s.w, s.h))
 	if (s.kind === "ellipse") {
 		const rx = Math.max(1, s.w / 2),

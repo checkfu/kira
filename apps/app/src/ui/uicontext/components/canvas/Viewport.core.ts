@@ -890,7 +890,20 @@ export const canEdit = (props: CanvasViewportProps) =>
 export const canComment = (props: CanvasViewportProps) =>
 	(props.can ?? ["edit", "comment"]).includes("comment")
 
-const sharedToolKeys: Record<string, CanvasTool> = {
+/** The tool each shortcut picks, by the shortcut as `keyOf` writes it. */
+export interface ToolKeys {
+	readonly [shortcut: string]: CanvasTool
+}
+/** What each shortcut asks of the picked shapes. */
+export interface CommandKeys {
+	readonly [shortcut: string]: CanvasCommand
+}
+/** The edge each shortcut lines the picked shapes up on. */
+export interface AlignKeys {
+	readonly [shortcut: string]: AlignEdge
+}
+
+const sharedToolKeys: ToolKeys = {
 	v: "select",
 	h: "hand",
 	f: "frame",
@@ -906,7 +919,7 @@ const sharedToolKeys: Record<string, CanvasTool> = {
 	k: "laser",
 }
 /** On a whiteboard the letters people know from drawing boards: A an arrow, D a diamond, N a note. S is for the stroke's colors. */
-export const toolKeys: Readonly<Record<string, CanvasTool>> = {
+export const toolKeys: ToolKeys = {
 	...sharedToolKeys,
 	a: "arrow",
 	d: "diamond",
@@ -914,7 +927,7 @@ export const toolKeys: Readonly<Record<string, CanvasTool>> = {
 	x: "pen",
 }
 /** On a design canvas A is a frame, P the vector pen and Shift+P the pencil; a whiteboard has no vector pen. */
-const designToolKeys: Record<string, CanvasTool> = {
+const designToolKeys: ToolKeys = {
 	...sharedToolKeys,
 	s: "sticky",
 	a: "frame",
@@ -939,7 +952,7 @@ const editTools: ReadonlySet<CanvasTool> = new Set([
 	"path",
 ])
 /** What the picked shapes' keys ask the app to do. */
-export const commandKeys: Readonly<Record<string, CanvasCommand>> = {
+export const commandKeys: CommandKeys = {
 	backspace: "delete",
 	delete: "delete",
 	"mod+d": "duplicate",
@@ -960,7 +973,7 @@ export const commandKeys: Readonly<Record<string, CanvasCommand>> = {
 	"shift+h": "flip-x",
 	"shift+v": "flip-y",
 }
-export const alignKeys: Readonly<Record<string, AlignEdge>> = {
+export const alignKeys: AlignKeys = {
 	"alt+a": "left",
 	"alt+d": "right",
 	"alt+h": "hcenter",
@@ -1050,8 +1063,13 @@ export const DRAG_PX = 3
 /** how near the first node, in screen pixels, a press closes the pen's path */
 export const PEN_CLOSE_PX = 8
 
+/** The end of a connector each of its handles moves, by the handle's name. */
+interface EndHandles {
+	readonly [handle: string]: typeof ConnectorEnd.Type
+}
+
 /** The handles on a selected connector's two ends, and the end each moves. */
-export const END_HANDLES: Readonly<Record<string, typeof ConnectorEnd.Type>> = {
+export const END_HANDLES: EndHandles = {
 	"end-from": "from",
 	"end-to": "to",
 }

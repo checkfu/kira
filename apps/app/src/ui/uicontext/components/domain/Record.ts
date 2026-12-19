@@ -408,9 +408,12 @@ export const SavedView = /* @__PURE__ */ Schema.Struct({
 })
 export type SavedView = typeof SavedView.Type
 
+/** A view while it is made, its parts set one by one. */
+type ViewBeingMade = { -readonly [K in keyof View]: View[K] }
+
 /** A view with nothing filtered, sorted, grouped or hidden, plus `parts`. */
 export const defaultView = (layout: ViewLayout = "table", parts: ViewInput = {}): View => {
-	const view: { -readonly [K in keyof View]: View[K] } = {
+	const view: ViewBeingMade = {
 		layout: parts.layout ?? layout,
 		filter: parts.filter ?? emptyFilter,
 		sort: parts.sort ?? [],

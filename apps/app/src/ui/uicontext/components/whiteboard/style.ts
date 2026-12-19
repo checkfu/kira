@@ -208,13 +208,19 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 	}
 }
 
+/** The style after a pick, and the changes it makes to the picked shapes. */
+interface AppliedPick {
+	readonly style: DrawStyle
+	readonly changes: ReadonlyArray<CanvasChange>
+}
+
 /** The style after a pick, and the changes it makes to the selection as one step. */
 export const applyPick = (
 	style: DrawStyle,
 	shapes: ReadonlyArray<Shape>,
 	ids: ReadonlyArray<string>,
 	pick: StylePick,
-): { readonly style: DrawStyle; readonly changes: ReadonlyArray<CanvasChange> } => {
+): AppliedPick => {
 	const index = indexScene(shapes)
 	const patches = styleTargets(shapes, ids).flatMap((s) => {
 		const p = patchFor(s, pick, heldBy(index, s) !== undefined)

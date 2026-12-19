@@ -110,6 +110,12 @@ const turn = (p: Point, c: Point, degrees: number): Point => {
 }
 const num = (n: number) => Math.round(n * 10) / 10
 
+/** A frame's layout grids as svg paths: its filled bands and its lines. */
+interface GridPaths {
+	readonly bands: string
+	readonly lines: string
+}
+
 /**
  * A frame's grids as screen paths: `bands` to fill (columns and rows), `lines` to stroke (a square
  * grid). A square grid too fine to see at this zoom draws nothing.
@@ -118,7 +124,7 @@ export const gridPaths = (
 	camera: Camera,
 	frame: Box & { readonly rotation?: number | undefined },
 	grids: ReadonlyArray<LayoutGrid>,
-): { readonly bands: string; readonly lines: string } => {
+): GridPaths => {
 	const c = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 }
 	const at = (p: Point) => {
 		const s = toScreen(camera, turn(p, c, frame.rotation ?? 0))

@@ -1885,7 +1885,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					? [e.item]
 					: [],
 			)
-			const values: Record<string, Value> = {
+			const values: Item["values"] = {
 				...(groupBy !== undefined &&
 				into !== null &&
 				into !== groupValue(shownValue(model, props, item, groupBy))

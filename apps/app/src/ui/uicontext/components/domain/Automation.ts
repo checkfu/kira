@@ -108,6 +108,12 @@ export const fieldValue = (
 	}
 }
 
+/** An item after its automations ran, and the ids of those that did. */
+interface AutomationRun {
+	readonly item: Item
+	readonly ran: ReadonlyArray<string>
+}
+
 /**
  * The record once the automations its change starts have run, and their ids. Each runs once, in
  * order, on the change the person made; what one sets doesn't start another.
@@ -118,7 +124,7 @@ export const runAutomations = (
 	before: Item | null,
 	after: Item,
 	context: { readonly today: string; readonly me: string },
-): { readonly item: Item; readonly ran: ReadonlyArray<string> } => {
+): AutomationRun => {
 	const started = automations.filter((a) => starts(a, before, after))
 	if (started.length === 0) {
 		return { item: after, ran: [] }

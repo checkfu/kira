@@ -119,7 +119,10 @@ const parseHtml = (html: string): Node => {
 
 // --- styles -----------------------------------------------------------------------------------------
 
-type Style = Readonly<Record<string, string>>
+/** A layer's style, a value by each CSS property's name. */
+interface Style {
+	readonly [property: string]: string
+}
 type Rule = {
 	readonly tag?: string
 	readonly classes: ReadonlyArray<string>
@@ -411,7 +414,7 @@ export const htmlToShapes = (
 	let n = 0
 	const nextId = () => `${prefix}-${++n}`
 
-	const styleOf = (node: Node, parent: Style): Record<string, string> => {
+	const styleOf = (node: Node, parent: Style): Style => {
 		const kept: Record<string, string> = {}
 		for (const k of inheritedKeys) {
 			if (parent[k] !== undefined) {

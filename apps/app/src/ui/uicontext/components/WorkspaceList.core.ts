@@ -283,11 +283,17 @@ export const arrangeWorkspaces = (
 	}))
 }
 
+/** The rows shown, and how many were folded away. */
+interface FoldedRows {
+	readonly rows: ReadonlyArray<WorkspaceRow>
+	readonly folded: number
+}
+
 /** A group's rows with its working agents folded away (the open one and unread ones stay), and how many folded. */
 export const foldWorking = (
 	rows: ReadonlyArray<WorkspaceRow>,
 	current: string | undefined,
-): { readonly rows: ReadonlyArray<WorkspaceRow>; readonly folded: number } => {
+): FoldedRows => {
 	const keep = (r: WorkspaceRow) => !isWorking(r.status) || r.id === current || r.unread === true
 	const shown = rows.filter(keep)
 	return { rows: shown, folded: rows.length - shown.length }

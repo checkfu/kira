@@ -119,7 +119,12 @@ export interface FileSource {
 	readonly readBytes?: (uri: string) => Promise<string | Uint8Array>
 }
 
-const MIME: Readonly<Record<string, string>> = {
+/** A file's media type, by its extension in lower case. */
+interface MimeByExtension {
+	readonly [extension: string]: string
+}
+
+const MIME: MimeByExtension = {
 	md: "text/markdown",
 	markdown: "text/markdown",
 	txt: "text/plain",

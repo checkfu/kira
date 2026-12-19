@@ -113,7 +113,12 @@ const color = (v: unknown): string | null => {
 	}
 	return /^#[\da-f]{6}(?:[\da-f]{2})?$/iu.test(c) ? c.toUpperCase() : null
 }
-const heads: Readonly<Record<string, ArrowHead>> = {
+/** What the board's own word for a look is read as here, by that word. */
+interface Read<V> {
+	readonly [word: string]: V
+}
+
+const heads: Read<ArrowHead> = {
 	arrow: "arrow",
 	triangle: "triangle",
 	triangle_outline: "triangle-outline",
@@ -133,8 +138,8 @@ const heads: Readonly<Record<string, ArrowHead>> = {
 // the heads that say how many go by two names, one of them older
 const head = (v: unknown): ArrowHead =>
 	heads[str(v).replace(/^(?:crowfoot|cardinality)_/u, "")] ?? "none"
-const dashes: Readonly<Record<string, Dash>> = { dashed: "dashed", dotted: "dotted" }
-const fills: Readonly<Record<string, FillStyle>> = {
+const dashes: Read<Dash> = { dashed: "dashed", dotted: "dotted" }
+const fills: Read<FillStyle> = {
 	hachure: "hachure",
 	"cross-hatch": "cross-hatch",
 	zigzag: "hachure",

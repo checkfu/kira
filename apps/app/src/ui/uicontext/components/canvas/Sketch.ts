@@ -421,6 +421,14 @@ const rounded = (pts: ReadonlyArray<Point>) => {
 }
 const turnPath = ([, corner, end]: readonly [Point, Point, Point]) => ` Q${pt(corner)} ${pt(end)}`
 
+/** A connector's path, the points next to its two ends, and its middle. */
+interface RoutedPath {
+	readonly d: string
+	readonly before: Point
+	readonly after: Point
+	readonly mid: Point
+}
+
 /**
  * A connector's path between its ends, by route, and the point its end arrives from. An elbow with
  * waypoints runs through them, so it can go around shapes instead of through them.
@@ -431,7 +439,7 @@ export const routePath = (
 	b: Point,
 	route: Shape["route"],
 	via?: ReadonlyArray<Point>,
-): { readonly d: string; readonly before: Point; readonly after: Point; readonly mid: Point } => {
+): RoutedPath => {
 	if (route !== "elbow" && via !== undefined && via.length > 0) {
 		const mid = halfway(lineThrough(a, via, b, route))
 		if (route !== "curved") {

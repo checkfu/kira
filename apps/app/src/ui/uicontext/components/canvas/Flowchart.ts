@@ -7,8 +7,13 @@ import type { SceneIndex, Shape } from "./Scene.ts"
 // A flowchart made and walked with the arrow keys: where a shape joined to the one picked goes, and
 // which shape is next along the lines that join them.
 
+/** The side each arrow key names, by the key. */
+interface KeySides {
+	readonly [key: string]: Side
+}
+
 /** The side an arrow key names. */
-export const KEY_SIDES: Readonly<Record<string, Side>> = {
+export const KEY_SIDES: KeySides = {
 	ArrowRight: "e",
 	ArrowDown: "s",
 	ArrowLeft: "w",

@@ -139,7 +139,7 @@ const ruled = (group: string, key: string, value: string) => {
 export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	const scheme = options.scheme ?? "system"
 	const roles = accentRoles(options)
-	const colors: Record<string, ColorValue> = { ...roles, ...options.color }
+	const colors = { ...roles, ...options.color }
 	const vars: Record<string, string> = {}
 	const write = <Tokens extends Readonly<Record<string, string>>>(
 		group: VarGroup<Tokens>,
@@ -227,6 +227,12 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	return { scheme, vars, style, issues }
 }
 
+/** The class and style that put a theme on an element. */
+interface ThemeAttrs {
+	readonly class: string | undefined
+	readonly style: string
+}
+
 /**
  * Attributes for the element a theme applies to, with StyleX's own attributes merged in when the
  * element has styles of its own: `h.div.attrs(themeAttrs(theme, sx(styles.root)))`.
@@ -234,7 +240,7 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 export const themeAttrs = (
 	theme: AppTheme,
 	attrs: { readonly class?: string | undefined; readonly style?: string | undefined } = {},
-): { readonly class: string | undefined; readonly style: string } => ({
+): ThemeAttrs => ({
 	class: attrs.class,
 	style:
 		attrs.style === undefined || attrs.style === ""

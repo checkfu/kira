@@ -532,8 +532,13 @@ export const blockItems: ReadonlyArray<BlockItem> = [
 	},
 ]
 
+/** A block's name and description, by its menu key. */
+interface BlockWords {
+	readonly [key: string]: readonly [LabelKey, LabelKey]
+}
+
 // each block's name and description, by its menu key
-export const blockWords: Readonly<Record<string, readonly [LabelKey, LabelKey]>> = {
+export const blockWords: BlockWords = {
 	"t:paragraph": ["editor.block.paragraph", "editor.block.paragraphDescription"],
 	"t:heading1": ["editor.block.heading1", "editor.block.heading1Description"],
 	"t:heading2": ["editor.block.heading2", "editor.block.heading2Description"],
@@ -953,6 +958,12 @@ export const applyBlockType = (
 	}
 }
 
+/** The blocks after a button was pressed, and the steps it asks of the app. */
+interface Pressed {
+	readonly blocks: ReadonlyArray<Block>
+	readonly steps: ReadonlyArray<ButtonStep>
+}
+
 /**
  * A press of button block `id`: the blocks its insert steps write go under it, nested as it is,
  * after whatever it put in before stays; `steps` are the ones the app carries out (rows to add).
@@ -961,7 +972,7 @@ export const pressButton = (
 	blocks: ReadonlyArray<Block>,
 	id: string,
 	makeId: MakeId = newBlockId,
-): { readonly blocks: ReadonlyArray<Block>; readonly steps: ReadonlyArray<ButtonStep> } => {
+): Pressed => {
 	const index = blocks.findIndex((b) => b.id === id)
 	const button = blocks[index]
 	if (button === undefined || button.type !== "button") {

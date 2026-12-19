@@ -140,7 +140,12 @@ const extensionOf = (name: string) => {
 	return dot <= 0 ? "" : name.slice(dot).toLowerCase()
 }
 
-const mimeLabels: Readonly<Record<string, string>> = {
+/** A file type's short name, by its media type. */
+interface MimeLabels {
+	readonly [mime: string]: string
+}
+
+const mimeLabels: MimeLabels = {
 	"image/png": "PNG",
 	"image/jpeg": "JPG",
 	"image/gif": "GIF",

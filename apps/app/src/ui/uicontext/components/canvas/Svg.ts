@@ -255,8 +255,13 @@ const arcCurves = (
 	})
 }
 
+/** How many numbers a path command takes, by its letter. */
+interface CommandArgs {
+	readonly [command: string]: number
+}
+
 /** How many numbers each path command takes. */
-const argCount: Readonly<Record<string, number>> = {
+const argCount: CommandArgs = {
 	M: 2,
 	L: 2,
 	H: 1,
@@ -434,7 +439,12 @@ const arcArgs = (s: string): Array<number> => {
 
 // --- styles -----------------------------------------------------------------------------------------
 
-const named: Readonly<Record<string, string>> = {
+/** A color's hex, by the name svg knows it by. */
+interface NamedColors {
+	readonly [name: string]: string
+}
+
+const named: NamedColors = {
 	black: "#000000",
 	white: "#FFFFFF",
 	red: "#FF0000",
@@ -490,7 +500,10 @@ export const colorOf = (
 	return hex === null ? null : { color: toHex6(hex).toUpperCase(), alpha: hex.a }
 }
 
-type Style = Readonly<Record<string, string>>
+/** A layer's style, a value by each CSS property's name. */
+interface Style {
+	readonly [property: string]: string
+}
 const inherited = [
 	"_dim",
 	"fill",
@@ -622,7 +635,7 @@ export const svgToShapes = (
 	const nameOf = (node: Node, fallback: string) =>
 		node.attrs["id"]?.replaceAll(/[-_]+/gu, " ").trim() || fallback
 
-	const styleOf = (node: Node, parent: Style): Record<string, string> => {
+	const styleOf = (node: Node, parent: Style): Style => {
 		const own: Record<string, string> = {}
 		for (const k of styled) {
 			if (node.attrs[k] !== undefined) {
