@@ -696,21 +696,22 @@ export const operationsOfDocument = (
 }
 
 const Created = Schema.Struct({ id: Schema.String })
-/** What a step tried without a run says, as the host answers: a verdict, and a tool's preview. */
+/**
+ * What a step tried without a run says, as the host answers: a verdict, and a tool's preview. One
+ * answer, so bare: the host wraps only a list in `data`.
+ */
 const Tested = Schema.Struct({
-	data: Schema.Struct({
-		verdict: Schema.String,
-		steps: Schema.Array(Schema.Unknown),
-		text: Schema.NullOr(Schema.String),
-		action: Schema.optional(
-			Schema.Struct({
-				type: Schema.Literals(["tool"]),
-				node: Schema.String,
-				name: Schema.String,
-				arguments: Schema.NullOr(Schema.Json),
-			}),
-		),
-	}),
+	verdict: Schema.String,
+	steps: Schema.Array(Schema.Unknown),
+	text: Schema.NullOr(Schema.String),
+	action: Schema.optional(
+		Schema.Struct({
+			type: Schema.Literals(["tool"]),
+			node: Schema.String,
+			name: Schema.String,
+			arguments: Schema.NullOr(Schema.Json),
+		}),
+	),
 })
 /** A webhook as the host makes it: its id, and the secret it signs with, shown the once. */
 const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String })
@@ -3650,18 +3651,15 @@ export const makeCheckfu = (
 		 * and says what the step would call. Nothing is sent; nothing is kept there.
 		 */
 		const testStep = (graph: Graph, step: string, samples: Record<string, Schema.Json>) =>
-			Effect.map(
-				json(
-					Tested,
-					HttpClientRequest.post("/v1/automations/test").pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							...graph,
-							trigger: { body: null },
-							step: { node: step, samples },
-						}),
-					),
+			json(
+				Tested,
+				HttpClientRequest.post("/v1/automations/test").pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						...graph,
+						trigger: { body: null },
+						step: { node: step, samples },
+					}),
 				),
-				(tested) => tested.data,
 			)
 
 		/** The credentials a vault holds, each with the addresses it is for. */

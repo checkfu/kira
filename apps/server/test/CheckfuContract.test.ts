@@ -96,7 +96,11 @@ const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
 interface Lists {
 	readonly [path: string]: Schema.Json
 }
-const WHOLE: ReadonlySet<string> = new Set(["/v1/catalog_entries/mail/openapi_document"])
+// a single answer is bare, as the host sends it; only a list is wrapped in `data` (KIR-1083)
+const WHOLE: ReadonlySet<string> = new Set([
+	"/v1/catalog_entries/mail/openapi_document",
+	"/v1/automations/test",
+])
 
 /** The document a release publishes of itself. */
 type Release = typeof newest | typeof live
