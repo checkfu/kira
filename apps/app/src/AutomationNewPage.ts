@@ -13,6 +13,7 @@ import {
 	Docs,
 	CreateAutomation,
 	failureText,
+	MakeAutomationHook,
 	People,
 	TablesOf,
 	SaveAutomationDraft,
@@ -49,6 +50,8 @@ import { CatalogEntryOf } from "./bots/ConnectApp.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
+import { madeAddressSource, MadeAddressKey, MadeAddressMessage } from "./MadeAddress.ts"
+import { GetDoor } from "./settings/Door.ts"
 import {
 	definitionOf,
 	edited,
@@ -176,6 +179,8 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 		error: Schema.NullOr(Schema.String),
 	},
 	Saved: { id: Schema.String, error: Schema.NullOr(Schema.String) },
+	/** a webhook's first address made for the one just made, or null where it could not be */
+	MadeAddress: { id: Schema.String, address: Schema.NullOr(Schema.String) },
 	ClickedCancel: {},
 	/** a move away while the draft holds changes: held, to ask first */
 	Leaving: { attempt: Router.Attempt },
@@ -252,6 +257,8 @@ export const AutomationNewPage = Html.component({
 				docsNamed(model.draft._tag === "Building" ? model.draft.form.trigger : props.trigger),
 		},
 		secrets: { query: AutomationSecretsOf, args: () => ({}) },
+		// where a webhook is delivered: its first address is made on the public door
+		door: { query: GetDoor, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
@@ -287,7 +294,7 @@ export const AutomationNewPage = Html.component({
 			},
 		},
 	},
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, made: madeAddressSource },
 }).make({
 	init: ($) => {
 		const recipe = $.props.from === undefined ? undefined : recipeOf($.props.from)
@@ -496,9 +503,30 @@ export const AutomationNewPage = Html.component({
 				if (latest === 0) {
 					return $.evolve({ made: { _tag: "WithoutItsDraft", id } }).run(saveTo(id, definition))
 				}
+				// one started by its webhook gets its address now, made the once and shown on its page;
+				// it is built on the door's, so unread, the page is left to offer to make it
+				const door = Option.getOrUndefined(AsyncResult.value($.queries.door))
+				if (definition.trigger.kind === "webhook" && door !== undefined) {
+					return $.run(
+						MakeAutomationHook.make({
+							id,
+							takes: { _tag: "Webhook", door: door.url },
+						}).pipe(
+							Command.match({
+								onSuccess: (address) => NewAutomationMessage.MadeAddress({ id, address }),
+								onFailure: () => NewAutomationMessage.MadeAddress({ id, address: null }),
+							}),
+						),
+					)
+				}
 				return opened(id)
 			},
 			Saved: ({ id, error }) => (error === null ? opened(id) : $.evolve({ asked: ended(error) })),
+			// not made, its page offers to make one
+			MadeAddress: ({ id, address }) =>
+				address === null
+					? opened(id)
+					: opened(id).send(MadeAddressKey, MadeAddressMessage.Made({ automation: id, address })),
 			ClickedCancel: () =>
 				$.run(Router.push(AppRoute, AppRoute.Automations()).pipe(Command.asNoop)),
 			Leaving: ({ attempt }) => $.evolve({ leaving: attempt }),
