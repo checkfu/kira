@@ -669,7 +669,7 @@ describe("automations", () => {
 			const { door, call } = withMax()
 			assert.deepStrictEqual(door.whoami(call).bots, [
 				{ id: MAX, name: "Max", inKira: true, runs: true },
-				{ id: BOT, name: "Claude", inKira: false, runs: true },
+				{ id: BOT, name: "Claude", inKira: false, runs: true, you: true },
 			])
 			const described = door
 				.describe()
