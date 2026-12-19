@@ -18,6 +18,7 @@ import type { Turn } from "../CodeRun.ts"
 import {
 	BotChatCosts,
 	BotChatGet,
+	BotSpend,
 	EditBotChat,
 	GetMe,
 	prefixShown,
@@ -34,6 +35,7 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
 import { ConversationOpened } from "./ConversationOpened.ts"
 import { AppRoute, botsYoursHref, hostedBotHref } from "../routes.ts"
+import { limitWords } from "../SpendWords.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -242,6 +244,9 @@ const atWork = (turns: ReadonlyArray<Turn>, working: boolean, sentAfter: number 
 export const CHAT_FEED_BROKEN =
 	"Can't hear this chat right now. kira keeps trying, less often the longer it takes."
 
+/** What the host says a turn ended with when it stopped at a spending limit. */
+const LIMIT_STOPS: ReadonlySet<string> = new Set(["budget_reached", "budget_unavailable"])
+
 const ChatMessage = UiSchema.TaggedEnum({
 	SentMessage: {
 		text: Schema.String,
@@ -416,6 +421,18 @@ export const BotChatPage = Html.component({
 	queries: {
 		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
 		costs: { query: BotChatCosts, args: ({ props }) => ({ id: props.id }) },
+		// how it stands to its monthly limit, for the line that says it stopped at one
+		spend: {
+			query: BotSpend,
+			// asked only once a turn says it stopped at one
+			args: ({ queries }) => {
+				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				return chat === undefined ||
+					!heardIn(queries.feed).events.some((event) => LIMIT_STOPS.has(event.text))
+					? undefined
+					: { bot: chat.bot }
+			},
+		},
 		// what was said in it, followed as it goes. A chat whose run hasn't started has nothing to
 		// follow: it is read again until it has
 		feed: {
@@ -696,6 +713,20 @@ export const BotChatPage = Html.component({
 		const faced: Faced | undefined = bot ?? ended
 		const name = bot?.name ?? ended?.name ?? "Your bot"
 		const costs = Option.getOrElse(AsyncResult.value(h.queries.costs), () => [])
+		// a stop at its spending limit says how the limit stands and where to raise it: its person's page
+		// has the field, so a teammate is told who can
+		const standing = Option.getOrUndefined(AsyncResult.value(h.queries.spend))?.standing
+		const mine = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).some(
+			(each) => each.id === chat.bot,
+		)
+		const limitSays = !events.some((event) => LIMIT_STOPS.has(event.text))
+			? undefined
+			: `${
+					standing?._tag === "Reached"
+						? `${limitWords(standing.spent)} of ${limitWords(standing.limit)} spent this month. `
+						: ""
+				}${mine ? "" : "Only its person can raise the limit."}`
+		const limitTo = mine ? hostedBotHref(chat.bot) : null
 		// a bot asked to join: this conversation grows into a group of theirs, words kept here
 		const joiners = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).filter(
 			(each) => each.state !== "failed" && each.id !== chat.bot,
@@ -989,6 +1020,8 @@ export const BotChatPage = Html.component({
 									prefixShown(h.queries.me),
 									TURN_MOVES,
 									sending,
+									limitSays,
+									limitTo,
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),

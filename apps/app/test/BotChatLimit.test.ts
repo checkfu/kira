@@ -1,0 +1,99 @@
+import { makeBoard } from "@kira/board/Board"
+import type { CodeEvent } from "@kira/board/CodeFeed"
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BEA } from "./world.ts"
+import { hearing } from "./Hearing.ts"
+
+// KIR-1014: a turn that stopped at its spending limit says how the limit stands and where to raise it.
+
+const MAX = `agent_${"d".repeat(32)}`
+const CHAT = `chat_${"1".repeat(32)}`
+const ME = { email: BEA, name: "Bea", prefix: "KIR" }
+const REACHED = {
+	month: null,
+	standing: { _tag: "Reached", limit: 1_000_000, spent: 1_000_000 },
+	tasks: [],
+} as const
+
+const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
+const event = (
+	seq: number,
+	type: string,
+	second: number,
+	more: Partial<CodeEvent> = {},
+): CodeEvent => ({
+	seq,
+	id: `e${seq}`,
+	type,
+	at: at(second),
+	text: "",
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	change: null,
+	...more,
+})
+const got = (e: CodeEvent) => ({ _tag: "Event", event: e }) as const
+
+const stopped = (own: boolean) => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+	board.hosted.attach(CHAT, "run_1", 6)
+	board.hosted.stood(CHAT, "idle", 8)
+	const hears = hearing()
+	return Effect.scoped(
+		Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
+			s
+				.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+				.loaded("costs", [])
+				.loaded("bots", own ? board.hosted.of(BEA) : [])
+				.loaded("shared", own ? [] : board.hosted.of(BEA))
+				.loaded("approvals", [])
+				.loaded("files", [])
+				.loaded("me", ME)
+				.loaded("feed", hears(got(event(1, "user.message", 1, { text: "What is stuck?" }))))
+				.loaded("feed", hears(got(event(2, "session.status_idle", 4, { text: "budget_reached" }))))
+				.loaded("spend", REACHED)
+				.loaded("files", []),
+		),
+	)
+}
+
+describe("a turn that stopped at its spending limit", () => {
+	it("says how the limit stands and links the bot's page, for the bot's own person", () => {
+		Effect.runSync(
+			Effect.map(stopped(true), (s) =>
+				s
+					.expect(Locator.text("It stopped at its spending limit.", { exact: false }))
+					.toExist()
+					.expect(Locator.text("$1.00 of $1.00 spent this month.", { exact: false }))
+					.toExist()
+					.expect(HtmlLocator.role("link", { name: "Raise the limit" }))
+					.toHaveAttribute("href", `/bots/yours/${MAX}`),
+			),
+		)
+	})
+
+	it("says who can, with no link, to a teammate it is shared with", () => {
+		Effect.runSync(
+			Effect.map(stopped(false), (s) =>
+				s
+					.expect(Locator.text("Only its person can raise the limit.", { exact: false }))
+					.toExist()
+					.expect(HtmlLocator.role("link", { name: "Raise the limit" }))
+					.toBeAbsent(),
+			),
+		)
+	})
+})
