@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ago } from "./Dates.ts"
-import { ChannelFilesOf, nameOf, People } from "./Kira.ts"
+import { actorName, actorsOf, BotNames, Bots, ChannelFilesOf, People } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
@@ -31,7 +31,10 @@ export const ChannelFiles = Html.component({
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: ChannelFilesMessage,
 	queries: {
+		// who sent each: a person, or a bot acting for one, named as every screen names them
 		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
+		bots: { query: Bots, args: ({ model }) => (model.open ? {} : undefined) },
+		named: { query: BotNames, args: ({ model }) => (model.open ? {} : undefined) },
 		files: {
 			query: ChannelFilesOf,
 			args: ({ model, props }) => (model.open ? { id: props.channel } : undefined),
@@ -42,7 +45,7 @@ export const ChannelFiles = Html.component({
 	update: ($, message) =>
 		ChannelFilesMessage.match(message, { Toggled: ({ open }) => $.evolve({ open }) }),
 	view: (h, model) => {
-		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const files = Option.getOrUndefined(AsyncResult.value(h.queries.files))
 		const now = nowOf(h)
 		return h.div.children(
@@ -76,7 +79,7 @@ export const ChannelFiles = Html.component({
 										name: file.name,
 										size: file.size,
 										href: fileHref(file),
-										source: nameOf(people, file.uploader),
+										source: actorName(actors, { by: file.uploader }),
 										detail: ago(file.uploadedAt, now),
 									})),
 								}),
