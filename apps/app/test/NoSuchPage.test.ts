@@ -21,7 +21,7 @@ describe("an address nothing answers", () => {
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 
-	it("sends a missing doc back to Docs, and a missing bot to Bots", async () => {
+	it("sends a missing doc or row back to Docs, a bot to Bots, a dashboard to Dashboards", async () => {
 		await Effect.gen(function* () {
 			const doc = yield* HtmlPlay.make(NoSuchPage, { what: "doc" })
 			yield* doc
@@ -29,6 +29,15 @@ describe("an address nothing answers", () => {
 				.toHaveAttribute("href", "/docs")
 			const bot = yield* HtmlPlay.make(NoSuchPage, { what: "bot" })
 			yield* bot.expect(HtmlLocator.role("link", { name: "Go to Bots" })).toExist()
+			// a row's table is listed with the docs (KIR-1256), a dashboard with the dashboards
+			const row = yield* HtmlPlay.make(NoSuchPage, { what: "row" })
+			yield* row
+				.expect(HtmlLocator.role("link", { name: "Go to Docs" }))
+				.toHaveAttribute("href", "/docs")
+			const dashboard = yield* HtmlPlay.make(NoSuchPage, { what: "dashboard" })
+			yield* dashboard
+				.expect(HtmlLocator.role("link", { name: "Go to Dashboards" }))
+				.toHaveAttribute("href", "/dashboards?show=dashboards")
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 
