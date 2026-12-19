@@ -145,6 +145,9 @@ const MANY: ReadonlySet<FilterField> = new Set(
 	FilterField.literals.filter((field) => FILTER_TAKES[field] === "many"),
 )
 
+/** The value a field of several keeps for having none, ticked beside its others: a priority's "none". */
+const NOTHING: Partial<Record<FilterField, string>> = { priority: "none" }
+
 /** The menu item that turns a field round, "is not": picked, it leaves the menu where it is. */
 const NOT = ":not"
 
@@ -469,10 +472,23 @@ const valuesFound = (
 				.slice(0, FOUND)
 }
 
+/** A field's "none" in its menu: a value of its own beside the others, or the one-value NONE. */
+const noneItems = (step: FilterField, picking: Property, chosen: Chosen) => {
+	const nothing = NOTHING[step]
+	if (nothing !== undefined) {
+		return [
+			{ value: nothing, label: picking.empty ?? "None", checked: chosen[step].includes(nothing) },
+		]
+	}
+	return MANY.has(step) || picking.required === true
+		? []
+		: [{ value: NONE, label: picking.empty ?? "None", checked: chosen[step][0] === NONE }]
+}
+
 /** What a chosen value reads as: its option's label, or the field's words for "none". */
 const valueLabel = (fields: ReadonlyArray<Property>, key: FilterField, value: string) => {
 	const field = fields.find((f) => f.key === key)
-	return value === NONE
+	return value === NONE || value === NOTHING[key]
 		? (field?.empty ?? "None")
 		: (field?.options?.find((o) => o.value === value)?.label ?? value)
 }
@@ -561,16 +577,8 @@ export const FilterBar = <M>(
 					: [
 							// turned round, "is not": ticked, it keeps what the values do not
 							...notItems(chosen, menu.step),
-							// a field that is always something offers no "none"
-							...(MANY.has(menu.step) || picking.required === true
-								? []
-								: [
-										{
-											value: NONE,
-											label: picking.empty ?? "None",
-											checked: chosen[menu.step][0] === NONE,
-										},
-									]),
+							// a field that is always something offers no "none"; one of several ticks its own
+							...noneItems(menu.step, picking, chosen),
 							...choiceItems({ ...picking, required: true }, null, NONE).map((item) => ({
 								...item,
 								checked:

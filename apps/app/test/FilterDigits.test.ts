@@ -65,8 +65,8 @@ describe("a digit typed into the Filter menu", () => {
 			// Priority is the second field
 			yield* page.type(HtmlLocator.label("Filter by…"), "2")
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Urgent" })).toExist()
-			// Is not is the first value, Urgent the second
-			yield* page.type(HtmlLocator.label("Priority is…"), "2")
+			// Is not is the first value, No priority the second, Urgent the third
+			yield* page.type(HtmlLocator.label("Priority is…"), "3")
 			yield* page.expect(Locator.text("Mend the logout")).toBeAbsent()
 			yield* page.expect(Locator.text("Fix the login")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

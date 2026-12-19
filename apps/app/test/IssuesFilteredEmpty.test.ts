@@ -89,3 +89,31 @@ describe("an issue list a filter leaves empty", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("filtering by no priority", () => {
+	// KIR-1108: the Priority step listed only the four levels; by address the chip read "none"
+	it("offers No priority beside the levels, and its chip says so", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Has one", priority: "high" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "issue_b", title: "Has none" }, person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Priority" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "No priority" }))
+			yield* page.expect(Locator.text("Has none")).toExist()
+			yield* page.expect(Locator.text("Has one")).toBeAbsent()
+			yield* page.expect(Locator.text("No priority")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names the none an address carries by the field's words", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, { chosen: chosenOf({ priority: "none" }) })
+			yield* page.expect(Locator.text("No priority")).toExist()
+			yield* page.expect(Locator.text("none")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
