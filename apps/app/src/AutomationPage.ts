@@ -21,6 +21,7 @@ import {
 	EditAutomation,
 	failureText,
 	GetMe,
+	actorName,
 	nameOf,
 	AutomationSamplesOf,
 	AutomationActionsOf,
@@ -2501,7 +2502,7 @@ export const AutomationPage = Html.component({
 												h.span
 													.attrs(sx(quietList.title, styles.kind))
 													.children(
-														`${nameOf(actors, version.by)}${version.number === automation.live ? " · on" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
+														`${actorName(actors, { by: version.by })}${version.number === automation.live ? " · on" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
 													),
 												h.span.attrs(sx(quietList.state)).children(ago(version.at, now)),
 											),

@@ -9,7 +9,7 @@ import { saidIn } from "./Mentions.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Actor } from "./Issue.ts"
 import { PROJECT_STATUSES, projectStatusLabel } from "./Project.ts"
-import { nameOf } from "./Kira.ts"
+import { botNameOf, nameOf } from "./Kira.ts"
 import { channelTitle } from "./Chat.ts"
 import type { Channel } from "@kira/board/Channels"
 
@@ -110,7 +110,7 @@ export const rowOf = (
 	// is read, by its table
 	const row =
 		notice.subjectType === "row" ? rows.find((card) => card.id === notice.subject) : undefined
-	const via = notice.via === null ? null : nameOf(actors, notice.via)
+	const via = notice.via === null ? null : botNameOf(actors, notice.via)
 	// an automation, a bot doing what it does on its own, or a coding session tells in its own words
 	const told =
 		(notice.subjectType === "automation" ||

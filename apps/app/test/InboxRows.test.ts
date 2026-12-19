@@ -49,6 +49,27 @@ const row = (over: {
 })
 
 describe("the rows the inbox holds", () => {
+	it("name an agent that did it by its own name, after its person", () => {
+		const agent = `agent_${"d".repeat(32)}`
+		const actors = [
+			{ email: "dee@example.com", name: "Driver" },
+			{ email: agent, name: "Driver", via: "Driver scratch agent" },
+		]
+		const item = rowOf(
+			notice({
+				reason: "suggested",
+				latest: "suggested",
+				reasons: ["suggested"],
+				by: "dee@example.com",
+				via: agent,
+			}),
+			"KIR",
+			actors,
+			[],
+		)
+		assert.strictEqual(item.summary, "Driver via Driver scratch agent suggested changes")
+	})
+
 	it("come in one array, oldest first, whatever kind each is", () => {
 		const items = inboxItems({
 			notices: [notice({ id: 2, at: 3000, subject: "u" }), notice({ id: 1, at: 2000 })],

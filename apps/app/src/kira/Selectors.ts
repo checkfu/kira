@@ -173,6 +173,12 @@ const shortOf = (address: string) =>
 export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 	email === null ? "no one" : (people.find((p) => p.email === email)?.name ?? shortOf(email))
 
+/** An agent's own name by its id: "Claude", not the person it acts for; "a bot" for one the page doesn't know. */
+export const botNameOf = (actors: ReadonlyArray<Actor>, id: string): string => {
+	const known = actors.find((actor) => actor.email === id)
+	return known === undefined ? "a bot" : (known.via ?? known.name)
+}
+
 /**
  * Who did a thing, as every screen says it: "Ada", or "Ada via Claude" when
  * a bot the page knows did it for her, or "Ada via a bot" for a bot the page
