@@ -262,15 +262,17 @@ const steps: ReadonlyArray<readonly [TimeUnit, number]> = [
 	["year", 10],
 ]
 
+/** Where a time axis puts its ticks, and the unit they step by. */
+interface TimeTicks {
+	readonly unit: TimeUnit
+	readonly values: ReadonlyArray<number>
+}
+
 /**
  * Calendar ticks across [min, max]: whole hours, days, Mondays, month starts or years, at most about
  * `count` of them, and the unit their labels read in.
  */
-export const timeTicks = (
-	min: number,
-	max: number,
-	count: number,
-): { readonly unit: TimeUnit; readonly values: ReadonlyArray<number> } => {
+export const timeTicks = (min: number, max: number, count: number): TimeTicks => {
 	if (!(max > min)) {
 		return { unit: "day", values: Number.isFinite(min) ? [min] : [] }
 	}

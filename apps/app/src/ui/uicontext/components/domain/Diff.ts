@@ -286,11 +286,14 @@ const counted = new Map<
 >()
 let countedSize = 0
 
+/** How many lines were added and removed. */
+interface ChangeCount {
+	readonly additions: number
+	readonly deletions: number
+}
+
 /** Lines added and removed between two texts. */
-export const changeCount = (
-	before: string,
-	after: string,
-): { readonly additions: number; readonly deletions: number } => {
+export const changeCount = (before: string, after: string): ChangeCount => {
 	const known = counted.get(after)?.get(before)
 	if (known !== undefined) {
 		return known

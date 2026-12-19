@@ -36,7 +36,12 @@ export type Tex =
 			readonly close: string
 	  }
 
-const GREEK: Readonly<Record<string, string>> = {
+/** The character a command writes, by the command's name. */
+interface Glyphs {
+	readonly [command: string]: string
+}
+
+const GREEK: Glyphs = {
 	alpha: "α",
 	beta: "β",
 	gamma: "γ",
@@ -79,7 +84,12 @@ const GREEK: Readonly<Record<string, string>> = {
 	Omega: "Ω",
 }
 
-const SYMBOLS: Readonly<Record<string, readonly [string, TexStyle]>> = {
+/** A symbol and how it sits among its neighbours, by its command's name. */
+interface Symbols {
+	readonly [command: string]: readonly [string, TexStyle]
+}
+
+const SYMBOLS: Symbols = {
 	times: ["×", "bin"],
 	cdot: ["⋅", "bin"],
 	pm: ["±", "bin"],
@@ -216,7 +226,12 @@ const FUNCTIONS = new Set([
 	"mod",
 ])
 
-const SPACES: Readonly<Record<string, number>> = {
+/** How wide a space is, in ems, by its command. */
+interface Spaces {
+	readonly [command: string]: number
+}
+
+const SPACES: Spaces = {
 	",": 0.17,
 	":": 0.22,
 	";": 0.28,
@@ -226,7 +241,7 @@ const SPACES: Readonly<Record<string, number>> = {
 	" ": 0.28,
 }
 
-const ACCENTS: Readonly<Record<string, string>> = {
+const ACCENTS: Glyphs = {
 	hat: "^",
 	bar: "‾",
 	overline: "‾",
@@ -239,7 +254,12 @@ const ACCENTS: Readonly<Record<string, string>> = {
 	underline: "_",
 }
 
-const MATRICES: Readonly<Record<string, readonly [string, string]>> = {
+/** The brackets a matrix is drawn between, by its environment's name. */
+interface Matrices {
+	readonly [environment: string]: readonly [string, string]
+}
+
+const MATRICES: Matrices = {
 	matrix: ["", ""],
 	pmatrix: ["(", ")"],
 	bmatrix: ["[", "]"],
@@ -597,7 +617,7 @@ const parse = (source: string): Tex => {
 
 const mathFont = (name: string, value: string): Tex => {
 	if (name === "mathbb") {
-		const doubled: Readonly<Record<string, string>> = {
+		const doubled: Glyphs = {
 			R: "ℝ",
 			N: "ℕ",
 			Z: "ℤ",

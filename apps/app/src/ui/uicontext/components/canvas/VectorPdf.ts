@@ -101,8 +101,13 @@ const sansWidths = [
 	667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
 	222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
 ]
+/** A character's code in WinAnsi, by its code point. */
+interface WinAnsiCodes {
+	readonly [codePoint: number]: number
+}
+
 // the code points WinAnsi puts in 0x80–0x9F
-const winAnsi: Readonly<Record<number, number>> = {
+const winAnsi: WinAnsiCodes = {
 	0x20_ac: 0x80,
 	0x20_1a: 0x82,
 	0x01_92: 0x83,

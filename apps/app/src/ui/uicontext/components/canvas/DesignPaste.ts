@@ -54,10 +54,14 @@ const unpack = (bytes: Uint8Array): Uint8Array => {
 	}
 }
 
+/** What a pasted archive holds: its layers, and the files they use. */
+interface Archive {
+	readonly nodes: ReadonlyArray<Node>
+	readonly blobs: ReadonlyArray<Uint8Array>
+}
+
 /** The nodes and blobs in an archive's bytes. Throws an Error whose message says what was wrong. */
-export const readArchive = (
-	bytes: Uint8Array,
-): { readonly nodes: ReadonlyArray<Node>; readonly blobs: ReadonlyArray<Uint8Array> } => {
+export const readArchive = (bytes: Uint8Array): Archive => {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 	const chunks: Array<Uint8Array> = []
 	for (let at = 12; at + 4 <= bytes.length;) {
@@ -275,9 +279,15 @@ const layoutOf = (n: Node): Layout | undefined => {
 
 export const hugs = (v: Value | undefined) => str(v).startsWith("RESIZE_TO_FIT")
 
+/** How a layer sizes across and down, where it says. */
+interface Sizings {
+	sizingW?: Sizing
+	sizingH?: Sizing
+}
+
 /** How a layer sizes on each axis: in auto layout, around its children, or with its text. */
-const sizingOf = (n: Node, parent: Node | null): { sizingW?: Sizing; sizingH?: Sizing } => {
-	const out: { sizingW?: Sizing; sizingH?: Sizing } = {}
+const sizingOf = (n: Node, parent: Node | null): Sizings => {
+	const out: Sizings = {}
 	const own = layoutOf(n)
 	if (own !== undefined) {
 		const row = own.direction === "row"

@@ -50,7 +50,12 @@ const AUDIO_TYPES: ReadonlySet<string> = new Set([
 	"audio/wav",
 	"audio/x-wav",
 ])
-const EXTENSIONS: Readonly<Record<string, string>> = {
+/** A file's media type, by its extension in lower case. */
+interface MimeByExtension {
+	readonly [extension: string]: string
+}
+
+const EXTENSIONS: MimeByExtension = {
 	png: "image/png",
 	jpg: "image/jpeg",
 	jpeg: "image/jpeg",
@@ -99,6 +104,12 @@ export const problemOf = (
 	return file.size > aiInputMaxBytes[kind] ? "size" : null
 }
 
+/** The files taken, each with its kind, and those refused, each with why. */
+interface Admitted<F> {
+	readonly taken: ReadonlyArray<F & { readonly kind: AiInputKind }>
+	readonly refused: ReadonlyArray<{ readonly name: string; readonly problem: AiInputProblem }>
+}
+
 /**
  * Splits what was handed over into what's taken and what isn't: a file of the wrong type, empty or
  * too large is refused, and past `AI_INPUTS_MAX` (with `held` already there) the rest are too.
@@ -109,10 +120,7 @@ export const admit = <
 	files: ReadonlyArray<F>,
 	held: number,
 	audio = true,
-): {
-	readonly taken: ReadonlyArray<F & { readonly kind: AiInputKind }>
-	readonly refused: ReadonlyArray<{ readonly name: string; readonly problem: AiInputProblem }>
-} => {
+): Admitted<F> => {
 	const taken: Array<F & { readonly kind: AiInputKind }> = []
 	const refused: Array<{ readonly name: string; readonly problem: AiInputProblem }> = []
 	for (const file of files) {

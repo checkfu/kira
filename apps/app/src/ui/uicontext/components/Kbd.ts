@@ -24,8 +24,13 @@ export interface Key {
 
 const MODIFIER_SYMBOLS = new Set(["⌘", "⇧", "⌥", "⌃"])
 
+/** A named key's caps and spoken names, by its name in lower case. */
+interface NamedKeys {
+	readonly [name: string]: readonly [string, string, string, string]
+}
+
 // name (lower case) → [cap on a Mac, cap elsewhere, spoken on a Mac, spoken elsewhere]
-const NAMED: Readonly<Record<string, readonly [string, string, string, string]>> = {
+const NAMED: NamedKeys = {
 	mod: ["⌘", "Ctrl", "Command", "Control"],
 	cmd: ["⌘", "⌘", "Command", "Command"],
 	command: ["⌘", "⌘", "Command", "Command"],

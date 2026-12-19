@@ -267,14 +267,15 @@ export const formatRange = (
 
 export type DateSegment = "year" | "month" | "day"
 
-/** The order a locale writes a numeric date in, and the mark between the parts: en-US month/day/year. */
-export const dateLayout = (
-	locale?: string,
-): {
+/** How a locale writes a date: its parts in order, what goes between them and after. */
+interface DateLayout {
 	readonly order: ReadonlyArray<DateSegment>
 	readonly separator: string
 	readonly suffix: string
-} => {
+}
+
+/** The order a locale writes a numeric date in, and the mark between the parts: en-US month/day/year. */
+export const dateLayout = (locale?: string): DateLayout => {
 	const parts = formatter(locale, {
 		year: "numeric",
 		month: "2-digit",
@@ -295,14 +296,17 @@ export const dateLayout = (
 	}
 }
 
+/** A locale as the engines that know its week give it: one as a method, older ones as a field. */
+interface WeekInfoLocale {
+	getWeekInfo?: () => { firstDay: number }
+	weekInfo?: { firstDay: number }
+}
+
 /** The weekday a locale's weeks start on, 0 for Sunday: Sunday in en-US, Monday in en-GB and de-DE. */
 export const firstDayOfWeek = (locale?: string): number => {
 	try {
 		const tag = new Intl.Locale(new Intl.DateTimeFormat(locale).resolvedOptions().locale)
-		const info = tag as {
-			getWeekInfo?: () => { firstDay: number }
-			weekInfo?: { firstDay: number }
-		}
+		const info = tag as WeekInfoLocale
 		const week = info.getWeekInfo?.() ?? info.weekInfo
 		if (week !== undefined) {
 			return week.firstDay % 7
@@ -522,7 +526,12 @@ const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate 
 	if (text === "end of week" || text === "eow") {
 		return addDays(startOfWeek(today, firstDay), 6)
 	}
-	const units: Record<string, (n: number) => IsoDate> = {
+	/** A date some of a unit on from today, by the unit's letter. */
+	interface DateSteps {
+		readonly [unit: string]: (n: number) => IsoDate
+	}
+
+	const units: DateSteps = {
 		d: (n) => addDays(today, n),
 		w: (n) => addDays(today, n * 7),
 		m: (n) => addMonths(today, n),
@@ -773,8 +782,13 @@ export const formatOffset = (minutes: number) => {
 	return `UTC${minutes > 0 ? "+" : "−"}${hours}${rest === 0 ? "" : `:${pad(rest)}`}`
 }
 
+/** A zone's city by its current name, by an older one. */
+interface ZoneNames {
+	readonly [older: string]: string
+}
+
 // Zones some browsers still list by an older name of their city
-const renamed: Readonly<Record<string, string>> = {
+const renamed: ZoneNames = {
 	Calcutta: "Kolkata",
 	Saigon: "Ho Chi Minh City",
 	Kiev: "Kyiv",
@@ -805,11 +819,14 @@ export const zoneName = (
 		.formatToParts(epochMillis)
 		.find((p) => p.type === "timeZoneName")?.value ?? zone
 
+/** A moment as a clock on the wall in a zone shows it. */
+interface WallTime {
+	readonly date: IsoDate
+	readonly time: IsoTime
+}
+
 /** The wall-clock day and time in `zone` at the instant. */
-export const wallTime = (
-	epochMillis: number,
-	zone: TimeZoneId,
-): { readonly date: IsoDate; readonly time: IsoTime } => {
+export const wallTime = (epochMillis: number, zone: TimeZoneId): WallTime => {
 	const local = epochMillis + zoneOffset(zone, epochMillis) * 60_000
 	const day = Math.floor(local / 86_400_000)
 	const minutes = Math.floor((local - day * 86_400_000) / 60_000)

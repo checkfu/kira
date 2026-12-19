@@ -57,10 +57,16 @@ export type CurrentAction<A extends string> = A extends keyof RenamedActions
 		? `Picked${R}`
 		: A
 
+/** A new name, by the old one it was given before. */
+interface Renames {
+	readonly [old: string]: string
+}
+const actionRenames: Renames = renamedActions
+const componentRenames: Renames = renamedComponents
+
 /** An action's current name: `ChoseModel` is `PickedModel`. */
 export const currentAction = (action: string): string =>
-	(renamedActions as Readonly<Record<string, string>>)[action] ??
-	(/^Chose[A-Z]/u.test(action) ? `Picked${action.slice(5)}` : action)
+	actionRenames[action] ?? (/^Chose[A-Z]/u.test(action) ? `Picked${action.slice(5)}` : action)
 
 /** An entry as written, or the reason it can't work, which TypeScript shows as the error. */
 export type CheckedEntry<E extends string> = string extends E
@@ -131,7 +137,7 @@ export const unknownEntries = (
 		const dot = entry.indexOf(".")
 		const component = dot === -1 ? entry : entry.slice(0, dot)
 		const rest = dot === -1 ? "" : entry.slice(dot)
-		const renamed = (renamedComponents as Readonly<Record<string, string>>)[component]
+		const renamed = componentRenames[component]
 		if (renamed !== undefined && !contracts.has(component)) {
 			return [{ entry, suggestion: `${renamed}${rest}` }]
 		}

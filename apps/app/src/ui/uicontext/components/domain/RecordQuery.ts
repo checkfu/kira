@@ -670,7 +670,7 @@ export const sortedDropValues = (
 	item: Item,
 	before: string | null,
 	locale?: string,
-): Readonly<Record<string, Value>> => {
+): Item["values"] => {
 	const lead = sort?.[0]
 	const property = lead === undefined ? undefined : properties.find((p) => p.key === lead.key)
 	if (

@@ -55,7 +55,13 @@ export interface PaletteColor {
 	readonly color: string | null
 }
 
-const pick = (hue: Hue, shade: 1 | 4): { readonly name: string; readonly color: string } => ({
+/** A hue by name, and its color at one shade. */
+interface HueColor {
+	readonly name: string
+	readonly color: string
+}
+
+const pick = (hue: Hue, shade: 1 | 4): HueColor => ({
 	name: hue,
 	color: HUES[hue][shade],
 })

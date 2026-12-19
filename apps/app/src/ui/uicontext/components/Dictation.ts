@@ -53,11 +53,16 @@ export const canDictate = (): boolean => maker() !== undefined
 
 const COULD_NOT_START = "Dictation couldn't start. Try again."
 
+/** What to say when dictation stops, by the browser's error code; null says nothing. */
+interface StopReasons {
+	readonly [code: string]: string | null
+}
+
 /**
  * Why dictation ended, by the browser's code for it, in words for the person. Null: it ended with
  * nothing to say (silence, or stopped by the person). A code not listed here is said plainly.
  */
-const WHY: Readonly<Record<string, string | null>> = {
+const WHY: StopReasons = {
 	"no-speech": null,
 	aborted: null,
 	"not-allowed":
