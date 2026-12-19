@@ -39,14 +39,10 @@ const MembersMessage = UiSchema.TaggedEnum({
 	CanceledRemove: {},
 	ConfirmedRemove: {},
 	PeopleChanged: { reason: Schema.NullOr(Schema.String), invited: Schema.Boolean },
-	ClickedChanges: {},
 	ClickedCopyInvite: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
 type MembersMessage = typeof MembersMessage.Type
-
-/** The reader followed a link out of Settings: it steps aside for the page behind. */
-const MembersEvents = UiSchema.TaggedEnum({ Left: {} })
 
 /** A refused invitation, said for this screen: an address that's already a member reads as that. */
 const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
@@ -92,7 +88,6 @@ const MembersShown = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: MembersMessage,
-	events: MembersEvents,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		directory: { query: People, args: () => ({}) },
@@ -140,7 +135,6 @@ const MembersShown = Html.component({
 						),
 			PeopleChanged: ({ reason, invited }) =>
 				$.evolve(invited ? { error: reason, invite: "" } : { error: reason }),
-			ClickedChanges: () => $.emit(MembersEvents.Left()),
 			// the workspace's own address: where an invited person signs in
 			ClickedCopyInvite: () =>
 				$.run(CopyText.make({ text: "/", title: "Invite link copied", here: true })),
@@ -194,8 +188,6 @@ const MembersShown = Html.component({
 								.attrs({
 									title: `What ${person.name} changed in the last day, to look over or put back`,
 								})
-								// the page opens behind: Settings steps aside for it
-								.on("click", MembersMessage.ClickedChanges())
 								.children("What they changed"),
 						end,
 					),
