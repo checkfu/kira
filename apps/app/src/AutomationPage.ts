@@ -55,6 +55,7 @@ import {
 } from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
+import { spends as stepsSpend } from "@kira/board/AutomationDefinition"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -1773,9 +1774,7 @@ export const AutomationPage = Html.component({
 				(drafts || automation.live === latest.number) &&
 				latest.problems.length === 0 &&
 				!automation.archived
-			const spends =
-				latest !== undefined &&
-				Object.values(latest.definition.steps).some((step) => step.kind === "agent")
+			const spends = latest !== undefined && stepsSpend(latest.definition)
 			// a draft may be tried before it is turned on: one that is not live, with no problems
 			const draft =
 				drafts &&
@@ -2204,6 +2203,7 @@ export const AutomationPage = Html.component({
 									mailless &&
 									InlineNotice(h, { tone: "warning", text: EMAIL_STARTS_NOTHING }),
 								latest.definition.budget === 0 &&
+									spends &&
 									InlineNotice(h, {
 										tone: "warning",
 										text: "Its budget is 0¢, so a run that spends anything is stopped. Give it one in a new draft.",

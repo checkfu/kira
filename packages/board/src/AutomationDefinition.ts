@@ -203,6 +203,13 @@ export const Step = Schema.Union([
 export type Step = typeof Step.Type
 export type StepKind = Step["kind"]
 
+/** The steps that run a model, whose spending a run's budget counts: a budget of 0 stops them. */
+export const SPENDS: ReadonlySet<StepKind> = new Set<StepKind>(["agent", "decide", "code"])
+
+/** Whether a definition has a step that spends, so that its budget can stop it. */
+export const spends = (definition: { readonly steps: Readonly<Record<string, Step>> }): boolean =>
+	Object.values(definition.steps).some((step) => SPENDS.has(step.kind))
+
 /** The steps Checkfu runs today: a draft with any other cannot be turned on. */
 export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
 	"agent",

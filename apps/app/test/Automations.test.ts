@@ -2098,6 +2098,32 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, app)), Effect.runPromise)
 	})
 
+	it("warns of no budget only when a step spends: none for web and act steps", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "File from a run" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					start: "post",
+					steps: {
+						post: { kind: "web", method: "POST", url: "https://hooks.example.com/x", next: null },
+					},
+					budget: 0,
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text("File from a run")).toExist()
+			yield* page.expect(Locator.text("Its budget is 0¢", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says a budget of nothing stops any run that spends", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
