@@ -677,6 +677,8 @@ export const Board = Html.component({
 						return $.set(m).emit(BoardEvents.Pointed({ at: null, laser: false }))
 					case "ShowedView":
 						return $.set(m).emit(BoardEvents.Showed({ view: event.view, by: event.by }))
+					case "LostDraft":
+						return $.set(m).emit(BoardEvents.LostWords({ text: event.text }))
 					case "RequestedUpload":
 						return still
 							? m
