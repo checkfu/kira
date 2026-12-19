@@ -243,30 +243,28 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("keeps the script that runs its app, and whether it runs one at a time", async () => {
+	// KIR-746: no session starts a run script, so none is offered; one kept from before can go
+	it("offers no run script, and says a kept one is started by nothing, and removes it", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
-		const held = () => [board.projects.get("p1")?.run_script, board.projects.get("p1")?.run_alone]
 		const button = (name: string) => HtmlLocator.role("button", { name })
-		const script = HtmlLocator.role("textbox", { name: "Run script" })
-		const alone = HtmlLocator.role("checkbox", { name: "Only one run at a time" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(button("Set up session folders")).toExist()
+			yield* page.expect(button("Add a run script")).toBeAbsent()
 			yield* page.expect(heading("Run the app")).toBeAbsent()
-			yield* page.click(button("Add a run script"))
-			yield* page.expect(alone).toBeAbsent()
-			yield* page.type(script, "bun dev --port $KIRA_PORT")
-			yield* page.click(button("Save"))
-			yield* page.expect(script).toBeAbsent()
-			yield* page.click(alone)
-			yield* page.expect(Locator.text("had it run one at a time")).toExist()
-			assert.deepStrictEqual(held(), ["bun dev --port $KIRA_PORT", "yes"])
-			// the setup of new worktrees is asked for apart, and is not shown for this
-			yield* page.expect(heading("Session folders")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		board.projects.edit("p1", "run_script", null, "bun dev --port $KIRA_PORT", person(BEA, 3), "k2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(heading("Run the app")).toExist()
+			yield* page
+				.expect(Locator.text("no coding session starts it now", { exact: false }))
+				.toExist()
 			yield* page.click(button("Remove run script"))
 			yield* page.expect(heading("Run the app")).toBeAbsent()
-			assert.isNull(held()[0])
+			assert.isNull(board.projects.get("p1")?.run_script ?? null)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
