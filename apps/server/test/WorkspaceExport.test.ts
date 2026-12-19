@@ -143,6 +143,29 @@ describe("an export's pages as docs", () => {
 		}),
 	)
 
+	// KIR-1112: a link from one page to another stayed the export's file path, and led nowhere
+	it.effect("links a page to another of the export by its doc here; a file left behind stays", () =>
+		Effect.gen(function* () {
+			const docs = yield* docsIn([
+				file(
+					`Export/Plan ${ID(1)}.md`,
+					`# Plan\n\nSee [Sub step](Plan%20${ID(1)}/Sub%20step%20${ID(2)}.md), [the sheet](Plan%20${ID(1)}/sheet.pdf) and [a site](https://x.test/a.md)`,
+				),
+				file(
+					`Export/Plan ${ID(1)}/Sub step ${ID(2)}.md`,
+					`# Sub step\n\nBack to [Plan](../Plan%20${ID(1)}.md)`,
+				),
+			])
+			assert.deepStrictEqual(
+				docs.map((doc) => doc.content),
+				[
+					`See [Sub step](/doc/workspace:${ID(2)}), [the sheet](Plan%20${ID(1)}/sheet.pdf) and [a site](https://x.test/a.md)`,
+					`Back to [Plan](/doc/workspace:${ID(1)})`,
+				],
+			)
+		}),
+	)
+
 	it.effect("makes a table of rows a doc with the rows as a table, its pages under it", () =>
 		Effect.gen(function* () {
 			const docs = yield* docsIn([
