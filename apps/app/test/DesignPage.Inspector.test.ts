@@ -1,7 +1,7 @@
 import { drawingSrc } from "@kira/board/CanvasHtml"
 import { actorOf } from "@kira/board/Bots"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
-import { NOT_A_SIZE } from "@kira/board/SizeText"
+import { NOT_A_SIZE } from "@kira/board/StyleValues"
 import { person } from "@kira/board/Values"
 import { Clock, Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -185,9 +185,11 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
 			yield* page.click(HtmlLocator.role("radio", { name: "Design" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
-			// a value the board will not keep, on a property that is no color's
+			// a value no font size is, refused at the field in words that say what one is
 			yield* page.change(HtmlLocator.label("Font size"), "url(javascript:alert(1))")
-			yield* page.expect(Locator.text("That value can't be used there.")).toExist()
+			yield* page
+				.expect(Locator.text("A font size is a length of 0 or more", { exact: false }))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(title()?.styles, { color: "red", "font-size": "32px" })
 		assert.strictEqual(title()?.content, "Goodbye")
@@ -1130,6 +1132,27 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text(NOT_A_SIZE)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(width(), "240px")
+	})
+
+	// SEEN (KIR-1394): -10 and abc typed in Font size were saved as the text's size, the browser
+	// dropped them, and the field kept what was typed
+	it("refuses a font size that can't be drawn, in words, and keeps the one it had", async () => {
+		const { board, layer } = seeded()
+		const size = () => read(board).find((each) => each.id === "title")?.styles["font-size"]
+		const words =
+			"A font size is a length of 0 or more, such as 16px or 1.25rem, or one of the design's tokens."
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "title", shift: false })
+			for (const typed of ["-10", "abc"]) {
+				yield* page.change(HtmlLocator.label("Font size"), typed)
+				yield* page.expect(Locator.text(words)).toExist()
+				yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("20")
+			}
+			yield* page.change(HtmlLocator.label("Font size"), "24")
+			yield* page.expect(Locator.text(words)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(size(), "24px")
 	})
 
 	// SEEN on live: 6366f1 typed into a fill was refused, though the field shows #d4d4d8

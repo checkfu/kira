@@ -3,9 +3,11 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
-import { NOT_A_SIZE, notASize } from "../src/SizeText.ts"
+import { NOT_A_SIZE, refusedValue } from "../src/StyleValues.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+
+const notASize = (prop: string, value: string) => refusedValue(prop, value) === NOT_A_SIZE
 
 const ADA = "ada@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`

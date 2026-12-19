@@ -33,7 +33,7 @@ const PAGES = ["p1", "p2"] as const
 const LAYERS = ["a", "b", "c", "d"] as const
 const KINDS = ["frame", "frame", "text", "image", "vector", "later-kind"] as const
 const PLACES = ["1", "5", "5", "c", "z", "not a place"] as const
-// a place, not a size: a size takes only lengths (SizeText.ts), which would turn most of these away
+// a place, not a size: a size takes only lengths (StyleValues.ts), which would turn most of these away
 const PROPS = [
 	"left",
 	"color",

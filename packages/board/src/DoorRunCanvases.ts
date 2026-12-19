@@ -1,6 +1,7 @@
 import { placeBetween } from "./Body.ts"
 import {
 	TEXT_STYLE_PARTS,
+	TEXT_STYLE_PROPS,
 	TOKEN_NAME,
 	checkFamily,
 	checkTokenValue,
@@ -19,7 +20,7 @@ import { refusal } from "./Refused.ts"
 import { describedAs } from "./ThemeCss.ts"
 import { tokenDeleted } from "./TokenEdits.ts"
 import { tokensNamed } from "./TokenKinds.ts"
-import { isColourText, NOT_A_COLOUR } from "./ColourText.ts"
+import { refusedToken, refusedValue } from "./StyleValues.ts"
 import { holdsLabel, isDoorKind, patchFromDoor, shapesFromDoor } from "./WhiteboardDoor.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
@@ -475,15 +476,21 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						"A token's value is one plain CSS value, such as #3355ff, 8px or Inter, sans-serif, and loads nothing.",
 					)
 				}
-				if (
-					given.value !== undefined &&
-					given.token.startsWith("color-") &&
-					!isColourText(given.value)
-				) {
-					throw refusal("BadInput", `A color- token's value is a color. ${NOT_A_COLOUR}`)
-				}
 				const edited = board.designs.edit(design.id, 0, [], call.actor)
 				const held = edited.tokens.find((each) => each.name === given.token && !each.deleted)
+				// SEEN (KIR-1394): spacing-4 took #ff0000 and color-brand "not a color"; the browser
+				// dropped them where they were used, and the design looked the same
+				const wrong =
+					given.value === undefined
+						? undefined
+						: refusedToken(
+								given.token,
+								given.value,
+								edited.tokens.filter((each) => !each.deleted),
+							)
+				if (wrong !== undefined) {
+					throw refusal("BadInput", wrong)
+				}
 				if (given.value === undefined && held === undefined) {
 					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
 				}
@@ -593,6 +600,14 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					.edit(design.id, 0, [], call.actor)
 					.textStyles.find((each) => each.name === given.style && !each.deleted)
 				const parts = TEXT_STYLE_PARTS.filter((part) => given[part] !== undefined)
+				// SEEN (KIR-1394): fontSize -5px and fontWeight heavy were set, and every text in the
+				// style fell back to its own as the browser dropped them
+				const wrong = parts
+					.flatMap((part) => refusedValue(TEXT_STYLE_PROPS[part], given[part] ?? "") ?? [])
+					.at(0)
+				if (wrong !== undefined) {
+					throw refusal("BadInput", wrong)
+				}
 				if (parts.length === 0 && held === undefined) {
 					throw refusal("NotFound", `${design.title} has no text style named ${given.style}.`)
 				}
