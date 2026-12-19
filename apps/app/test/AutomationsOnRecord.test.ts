@@ -16,6 +16,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 import type { Board } from "./boardApp.ts"
+import { appearsIn } from "./automationStarts.ts"
 
 // "Run automation…" on a record: those run by hand on its type, and those that watch it.
 
@@ -150,7 +151,7 @@ describe("a record's automations", () => {
 		const before = new Set(board.automations.list().map(({ id }) => id))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.change(HtmlLocator.label("What it is run on"), "doc")
+			yield* appearsIn(page, "A doc's menu")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const made = board.automations.list().find(({ id }) => !before.has(id))

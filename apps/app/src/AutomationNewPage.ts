@@ -86,6 +86,9 @@ import { color, density, font, space, weight } from "./ui/uicontext/components/t
 // bot from plain words. Nothing is made until it is saved, or a bot is asked to draft it, so one
 // opened and left is never made at all.
 
+/** What the builder is headed: what the automation does, from what starts it to its last step. */
+const BUILDER_HEADING = "What it does"
+
 const styles = stylex.create({
 	column: {
 		paddingBlock: space.xl,
@@ -570,7 +573,7 @@ export const AutomationNewPage = Html.component({
 						.children(
 							h.h2
 								.attrs({ id: "automation-builder", ...sx(styles.heading) })
-								.children("Its first draft"),
+								.children(BUILDER_HEADING),
 							Builder(h, {
 								form: shown,
 								names,
@@ -613,7 +616,7 @@ export const AutomationNewPage = Html.component({
 						)
 				: unbuildable !== null
 					? h.section.attrs({ inert, ...sx(styles.section) }).children(
-							h.h2.attrs(sx(styles.heading)).children("Its first draft"),
+							h.h2.attrs(sx(styles.heading)).children(BUILDER_HEADING),
 							InlineNotice(h, { tone: "info", text: UNBUILDABLE_SAYS }),
 							h.p.attrs(sx(styles.note)).children(unbuildable.why),
 							VersionFlow(h, {

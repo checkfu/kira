@@ -171,13 +171,13 @@ describe("the recipes a new automation can start from", () => {
 			// one blank is still empty
 			yield* page.expect(use).toBeDisabled()
 			// and the draft is not drawn beside the blanks: a blank start and an empty step to save
-			yield* page.expect(Locator.text("Its first draft")).toBeAbsent()
+			yield* page.expect(Locator.text("What it does")).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
 			yield* page.change(HtmlLocator.label("Priority it gets"), "high")
 			yield* page.click(use)
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Assign an issue by its label")
 			yield* page.expect(use).toBeAbsent()
-			yield* page.expect(Locator.text("Its first draft")).toExist()
+			yield* page.expect(Locator.text("What it does")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
