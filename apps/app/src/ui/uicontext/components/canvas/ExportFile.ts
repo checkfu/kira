@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { svgDataUrl } from "./Export.ts"
+import { isElement, isSvgGraphics } from "../Nodes.ts"
 import type { BlurredPicture, GlyphPainter, PdfImage } from "./VectorPdf.ts"
 
 // Saves an export (`sceneToSvg` in Export.ts) as a file in the browser: the SVG as it is, or painted
@@ -63,11 +64,7 @@ export const rasterize = (options: {
 const zlib = (bytes: Uint8Array): Effect.Effect<Uint8Array, string> =>
 	Effect.tryPromise({
 		try: () =>
-			new Response(
-				new Blob([bytes as Uint8Array<ArrayBuffer>])
-					.stream()
-					.pipeThrough(new CompressionStream("deflate")),
-			)
+			new Response(new Blob([bytes.slice()]).stream().pipeThrough(new CompressionStream("deflate")))
 				.arrayBuffer()
 				.then((b) => new Uint8Array(b)),
 		catch: () => "unreadable",
@@ -155,11 +152,14 @@ const blurredPictures = (
 			groups,
 			(g) => {
 				// the layer alone, without its place on the page, beside the definitions it uses
-				const alone = root.cloneNode(false) as SVGSVGElement
+				const alone = root.cloneNode(false)
+				const layer = g.cloneNode(true)
+				if (!isElement(alone) || !isElement(layer)) {
+					return Effect.succeed(null)
+				}
 				for (const d of defs) {
 					alone.append(d.cloneNode(true))
 				}
-				const layer = g.cloneNode(true) as SVGGElement
 				layer.removeAttribute("transform")
 				alone.append(layer)
 				// the box the browser measures, grown by half on each side as the export's filters' regions are
@@ -168,9 +168,13 @@ const blurredPictures = (
 					"style",
 					"position:fixed;left:-99999px;top:0;width:1px;height:1px;visibility:hidden",
 				)
-				host.append(layer.cloneNode(true))
+				const measured = layer.cloneNode(true)
+				if (!isSvgGraphics(measured)) {
+					return Effect.succeed(null)
+				}
+				host.append(measured)
 				document.body.append(host)
-				const bb = (host.firstChild as SVGGElement).getBBox()
+				const bb = measured.getBBox()
 				host.remove()
 				if (!(bb.width > 0 && bb.height > 0)) {
 					return Effect.succeed(null)
@@ -291,7 +295,7 @@ export const pdfExport = (options: {
 			return yield* Effect.fail("unreadable")
 		}
 		return {
-			blob: new Blob([out.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }),
+			blob: new Blob([out.bytes.slice()], { type: "application/pdf" }),
 			missing: out.missing,
 		}
 	})

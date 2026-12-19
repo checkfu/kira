@@ -297,7 +297,7 @@ export const dateLayout = (locale?: string): DateLayout => {
 }
 
 /** A locale as the engines that know its week give it: one as a method, older ones as a field. */
-interface WeekInfoLocale {
+type WeekInfoLocale = object & {
 	getWeekInfo?: () => { firstDay: number }
 	weekInfo?: { firstDay: number }
 }
@@ -306,7 +306,7 @@ interface WeekInfoLocale {
 export const firstDayOfWeek = (locale?: string): number => {
 	try {
 		const tag = new Intl.Locale(new Intl.DateTimeFormat(locale).resolvedOptions().locale)
-		const info = tag as WeekInfoLocale
+		const info: WeekInfoLocale = tag
 		const week = info.getWeekInfo?.() ?? info.weekInfo
 		if (week !== undefined) {
 			return week.firstDay % 7
@@ -739,10 +739,7 @@ export const presetOf = (range: DateRange | null, today: IsoDate): RangePreset |
 
 /** Every IANA zone this browser knows, or a short list where it can't say. */
 export const timeZoneIds = (): ReadonlyArray<TimeZoneId> => {
-	const all =
-		(Intl as { supportedValuesOf?: (key: string) => ReadonlyArray<string> }).supportedValuesOf?.(
-			"timeZone",
-		) ?? []
+	const all = "supportedValuesOf" in Intl ? Intl.supportedValuesOf("timeZone") : []
 	const list =
 		all.length > 0
 			? all

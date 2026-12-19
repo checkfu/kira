@@ -92,7 +92,7 @@ export const mainCluster = (boxes: ReadonlyArray<Box>, reach = 2000): ReadonlyAr
 		}
 	}
 	for (const [key, i] of cells) {
-		const [x, y] = key.split(",").map(Number) as [number, number]
+		const [x = 0, y = 0] = key.split(",").map(Number)
 		for (let dx = -1; dx <= 1; dx++) {
 			for (let dy = -1; dy <= 1; dy++) {
 				const there = cells.get(`${x + dx},${y + dy}`)
