@@ -5,7 +5,7 @@ import { madeFrom, ringOf, standing, standingWords } from "./AutomationWords.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { actWords } from "@kira/board/ActCatalog"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
-import type { Automation } from "@kira/board/Automations"
+import type { Automation, RunFrom } from "@kira/board/Automations"
 import { isRecord } from "@kira/board/JsonValues"
 import { Schema } from "effect"
 
@@ -110,7 +110,7 @@ export const wouldWords = (would: Schema.Json): string => {
 }
 
 /** A run made from another says which: "Retry of #3 · ", "#3 again · ". */
-export const madeFromWords = (triggerKey: string) => {
-	const from = madeFrom(triggerKey)
-	return from === null ? "" : `${from.words} · `
+export const madeFromWords = (from: RunFrom | null) => {
+	const made = madeFrom(from)
+	return made === null ? "" : `${made.words} · `
 }

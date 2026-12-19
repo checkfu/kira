@@ -1,9 +1,10 @@
-import { AGAIN, RETRY, runLifeOf, standingOf, versionOn } from "@kira/board/Automations"
+import { runLifeOf, standingOf, versionOn } from "@kira/board/Automations"
 import type {
 	Automation,
 	AutomationRun,
 	Definition,
 	EndedHow,
+	RunFrom,
 	RunLife,
 	Standing,
 } from "@kira/board/Automations"
@@ -114,18 +115,18 @@ export const numberOf = (run: string): string => run.slice(run.lastIndexOf(".") 
 
 /** The run one was made from, when it is a retry or a run again, in words; else null. */
 export const madeFrom = (
-	triggerKey: string,
+	from: RunFrom | null,
 ): { readonly words: string; readonly number: string } | null => {
-	if (triggerKey.startsWith(RETRY)) {
-		const number = numberOf(triggerKey)
-		return { words: `Retry of #${number}`, number }
+	if (from === null) {
+		return null
 	}
-	if (triggerKey.startsWith(AGAIN)) {
-		// "again:<run>:<the asker's key>"
-		const number = numberOf(triggerKey.slice(AGAIN.length).split(":")[0] ?? "")
-		return { words: `#${number} again`, number }
+	const number = numberOf(from.of)
+	switch (from._tag) {
+		case "Retry":
+			return { words: `Retry of #${number}`, number }
+		case "Again":
+			return { words: `#${number} again`, number }
 	}
-	return null
 }
 
 /**
