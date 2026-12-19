@@ -229,3 +229,17 @@ describe("dashboards", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("a dashboard address", () => {
+	// SEEN (KIR-1256): an address no dashboard has read "Couldn't load this dashboard" with a Try
+	// again that can never help; every other kind says there is no such thing
+	it("that no dashboard has says there is no such dashboard, with the way to the list", async () => {
+		const { layer } = world(() => undefined)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.expect(Locator.text("There's no such dashboard")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Go to Dashboards" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

@@ -29,7 +29,9 @@ import {
 	Projects,
 	projectsOf,
 	readFailed,
+	refusedAs,
 } from "./Kira.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { priorityLabel, statusLabel } from "./Issue.ts"
 import { record } from "./RecordPage.ts"
@@ -454,6 +456,9 @@ export const DashboardPage = Html.component({
 	],
 	view: keptDrawn((h, model) => {
 		const got = Option.getOrUndefined(AsyncResult.value(h.queries.dashboard))
+		if (got === undefined && refusedAs(h.queries.dashboard, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-dashboard", props: { what: "dashboard" } })
+		}
 		const people = peopleOf(h.queries.people)
 		const projects = projectsOf(h.queries.projects)
 		// what a row's label names, in the words the rest of the app uses
