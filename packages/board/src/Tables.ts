@@ -3040,4 +3040,14 @@ CREATE TRIGGER project_words_changed AFTER UPDATE OF title, description ON proje
 END;
 INSERT OR REPLACE INTO project_words (rowid, words) SELECT rowid, title || ' ' || description FROM projects;
 `,
+	// a design is found by the words of its texts, as a whiteboard by its shapes' (CanvasStore.ts)
+	`
+UPDATE docs SET words = substr(coalesce((
+	SELECT group_concat(said, ' ') FROM (
+		SELECT trim(content) AS said FROM design_layers
+		WHERE file = docs.id AND kind = 'text' AND deleted = 0 AND trim(content) <> ''
+		ORDER BY page, parent, place
+	)
+), ''), 1, 100000) WHERE kind = 'design';
+`,
 ]

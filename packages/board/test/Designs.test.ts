@@ -1004,6 +1004,27 @@ describe("a design file", () => {
 		assert.throws(() => made.designs.paste("f", { parent: "card" }, "   ", ada(25), "p2"))
 	})
 
+	it("is found by the words of its texts, as they change and when one goes (KIR-1068)", () => {
+		const made = board()
+		const [page] = made.designs.edit("f", 0, [], ada(20)).pages
+		const home = { page: page?.id ?? "" }
+		const found = (text: string) => made.docs.list({ text, kind: "design" }).map((doc) => doc.id)
+		made.designs.paste("f", home, "<div><p>Signing here</p></div>", ada(21), "p1")
+		const layer = made.designs
+			.edit("f", 0, [], ada(21))
+			.layers.find((each) => each.kind === "text")?.id
+		assert.deepStrictEqual(found("Signing"), ["f"])
+		made.designs.change(
+			"f",
+			[{ _tag: "SetLayer", id: "w1", layer: layer ?? "", slot: "content", value: "Logout please" }],
+			ada(22),
+			"w1",
+		)
+		assert.deepStrictEqual([found("Signing"), found("Logout")], [[], ["f"]])
+		made.undoLast(ada(23), 0, "undo-w1")
+		assert.deepStrictEqual([found("Signing"), found("Logout")], [["f"], []])
+	})
+
 	it("pastes a frame marked as made about what it holds as one, and others as plain frames", () => {
 		const made = board()
 		const [page] = made.designs.edit("f", 0, [], ada(20)).pages
