@@ -13,6 +13,7 @@ import type { Actor } from "../Issue.ts"
 import { listFields } from "../fields.ts"
 import {
 	actorsOf,
+	AutomationOf,
 	Bots,
 	botsOf,
 	failureText,
@@ -30,7 +31,14 @@ import {
 } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPage.ts"
-import { AppRoute, changesSinceHref, placeHref } from "../routes.ts"
+import {
+	AppRoute,
+	automationHref,
+	automationRunHref,
+	automationsHref,
+	changesSinceHref,
+	placeHref,
+} from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -51,8 +59,13 @@ export const ChangesShown = Schema.TaggedStruct("Changes", {
 })
 /** everything an import brought in that still stands */
 export const ImportShown = Schema.TaggedStruct("Import", { id: Schema.String })
-/** everything one run of an automation changed that still stands */
-export const RunShown = Schema.TaggedStruct("Run", { id: Schema.String })
+/** everything one run of an automation changed that still stands, a page of Automations */
+export const RunShown = Schema.TaggedStruct("Run", {
+	/** the automation's id */
+	automation: Schema.String,
+	/** which of its runs, by its number, as the address says it */
+	number: Schema.String,
+})
 const ChangesShows = Schema.Union([ChangesShown, ImportShown, RunShown])
 type ChangesShows = typeof ChangesShows.Type
 
@@ -79,7 +92,7 @@ const groupOf = (shows: ChangesShows): UndoGroup => {
 		case "Import":
 			return { import: shows.id }
 		case "Run":
-			return { run: shows.id }
+			return { run: `${shows.automation}.${shows.number}` }
 		case "Changes":
 			return { by: shows.by, from: shows.from, until: Number.MAX_SAFE_INTEGER }
 	}
@@ -101,6 +114,32 @@ const groupWords = (shows: ChangesShows, who: string) => {
 				lists: `What ${who} changed since then`,
 				none: "Nothing changed since then still stands.",
 			}
+	}
+}
+
+/**
+ * Where a group page is, before its own name: an import under Settings, a run under its automation
+ * in Automations, anyone's changes in Bots. A run's automation is named once it is read.
+ */
+const trailOf = (
+	shows: ChangesShows,
+	automation: string | undefined,
+): ReadonlyArray<{ readonly label: string; readonly href: string }> => {
+	switch (shows._tag) {
+		case "Import":
+			return [
+				{ label: "Import", href: AppRoute.SettingsSection.href({ params: { section: "import" } }) },
+			]
+		case "Run":
+			return [
+				{ label: "Automations", href: automationsHref() },
+				...(automation === undefined
+					? []
+					: [{ label: automation, href: automationHref(shows.automation) }]),
+				{ label: `Run ${shows.number}`, href: automationRunHref(shows.automation, shows.number) },
+			]
+		case "Changes":
+			return [{ label: "Bots", href: AppRoute.Bots.href() }]
 	}
 }
 
@@ -312,6 +351,12 @@ export const Changes = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		/** a run's automation, for its name: none for any other group */
+		automation: {
+			query: AutomationOf,
+			args: ({ props }) =>
+				props.shows._tag === "Run" ? { id: props.shows.automation } : undefined,
+		},
 		group: {
 			query: GroupChangesOf,
 			args: ({ props }) => ({ group: groupOf(props.shows) }),
@@ -327,7 +372,7 @@ export const Changes = Html.component({
 		if (shows._tag === "Import") {
 			return [Head.title("What an import brought in")]
 		}
-		return [Head.title("What a run changed")]
+		return [Head.title(`What run ${shows.number} changed`)]
 	},
 	update: ($, message) => {
 		const undo = $.model.undo
@@ -428,18 +473,13 @@ export const Changes = Html.component({
 		const people = peopleOf(h.queries.people)
 		const actors = actorsOf(h.queries.people, h.queries.bots)
 		const who = shows._tag === "Changes" ? nameOf(actors, shows.by) : ""
-		const ranAs =
-			shows._tag === "Run"
-				? (Option.getOrUndefined(AsyncResult.value(h.queries.group))?.[0]?.run ?? undefined)
-				: undefined
+		const automation = Option.getOrUndefined(AsyncResult.value(h.queries.automation))?.automation
 		const title =
 			shows._tag === "Changes"
 				? `${who} since ${sinceText(shows.from)}`
 				: shows._tag === "Import"
 					? "What an import brought in"
-					: ranAs === undefined
-						? "What a run changed"
-						: `What ${ranAs.title}, run ${ranAs.number} changed`
+					: "What it changed"
 		const preview = previewOf(model.undo)
 		const lines = Option.getOrUndefined(AsyncResult.value(h.queries.group))
 		const prefix = prefixShown(h.queries.me)
@@ -474,15 +514,7 @@ export const Changes = Html.component({
 		return Page(
 			h,
 			{
-				trail: [
-					shows._tag === "Import"
-						? {
-								label: "Import",
-								href: AppRoute.SettingsSection.href({ params: { section: "import" } }),
-							}
-						: { label: "Bots", href: AppRoute.Bots.href() },
-					{ label: title },
-				],
+				trail: [...trailOf(shows, automation?.title), { label: title }],
 			},
 			PageColumn(
 				h,
@@ -491,7 +523,9 @@ export const Changes = Html.component({
 					h.p
 						.attrs(sx(part.lede, part.lineText))
 						.children(
-							`${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
+							lines?.length === 0
+								? `${groupWords(shows, who).lists} that still stands: ${changes(0)}.`
+								: `${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
 						),
 					// the spans count back from the shared time: offered once it has been read
 					...(shows._tag !== "Changes" || now === null
@@ -536,7 +570,10 @@ export const Changes = Html.component({
 			ConfirmDialog(h, {
 				key: "undo-group",
 				open: preview.open,
-				title: shows._tag === "Import" ? "Undo this import?" : `Undo all from ${title}?`,
+				title:
+					shows._tag === "Import"
+						? "Undo this import?"
+						: `Undo all from ${shows._tag === "Run" ? `run ${shows.number}` : title}?`,
 				description: preview.says,
 				confirmLabel: preview.confirm,
 				confirmDisabled: !preview.can,

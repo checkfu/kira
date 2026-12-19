@@ -243,21 +243,27 @@ describe("what a run of an automation changed", () => {
 		const lines = board.undoGroups.changes({ run }, person(BEA, 8))
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Changes, { shows: { _tag: "Run", id: run } }), (s) =>
-					s
-						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-						.loaded("people", [])
-						.loaded("bots", [])
-						.loaded("projects", [])
-						.loaded("group", lines)
-						.expectMount(DialogFrame({}))
-						.expect(Locator.text("What Triage, run 1 changed"))
-						.toExist()
-						.click(undoAll)
-						.expectExact(PlanGroupUndo.make({ group: { run } }).pipe(asked))
-						.resolve(PlanGroupUndo, board.undoGroups.plan({ run }, person(BEA, 9)))
-						.expect(preview)
-						.toHaveText(/will be put back, newest first\./u),
+				Effect.map(
+					HtmlScene.make(Changes, {
+						shows: { _tag: "Run", automation: "a1", number: "1" },
+					}),
+					(s) =>
+						s
+							.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+							.loaded("people", [])
+							.loaded("bots", [])
+							.loaded("projects", [])
+							.loaded("group", lines)
+							// its automation's name is covered in AutomationRunChanges.test.ts
+							.keepPending("automation")
+							.expectMount(DialogFrame({}))
+							.expect(HtmlLocator.role("link", { name: "Run 1" }))
+							.toHaveAttribute("href", "/automation/a1/run/1")
+							.click(undoAll)
+							.expectExact(PlanGroupUndo.make({ group: { run } }).pipe(asked))
+							.resolve(PlanGroupUndo, board.undoGroups.plan({ run }, person(BEA, 9)))
+							.expect(preview)
+							.toHaveText(/will be put back, newest first\./u),
 				),
 			),
 		)

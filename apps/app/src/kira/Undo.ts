@@ -56,6 +56,7 @@ export class UndoChange extends AppCommand.Service<UndoChange>()("kira/UndoChang
 		CodeNotesOf,
 		SessionsOf,
 		SessionChangesOf,
+		GroupChangesOf,
 		BotTimelineOf,
 		Docs,
 		DocGet,

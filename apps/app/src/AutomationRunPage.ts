@@ -436,9 +436,10 @@ export const AutomationRunPage = Html.component({
 							run.startedAt !== null &&
 								run.endedAt !== null &&
 								!run.dry &&
-								ButtonLink(h, runChangesHref(run.id), { size: "sm", emphasis: "ghost" }).children(
-									"See or undo what it changed",
-								),
+								ButtonLink(h, runChangesHref(props.id, props.number), {
+									size: "sm",
+									emphasis: "ghost",
+								}).children("See or undo what it changed"),
 						),
 						sendsAgain !== null &&
 							h.p.attrs({ id: "run-retry-note", ...sx(styles.note) }).children(sendsAgain),

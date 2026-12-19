@@ -136,6 +136,10 @@ export const AppRoute = Route.union(
 		AutomationRun: Route.make("/automation/:id/run/:number", {
 			params: { id: Schema.String, number: Schema.String },
 		}),
+		/** What one of its runs changed that still stands, to undo it all. */
+		AutomationRunChanges: Route.make("/automation/:id/run/:number/changes", {
+			params: { id: Schema.String, number: Schema.String },
+		}),
 		/** One of its versions, read; `?with=2`: what is different in it from version 2. */
 		AutomationVersion: Route.make("/automation/:id/version/:number", {
 			params: { id: Schema.String, number: Schema.String },
@@ -185,8 +189,6 @@ export const AppRoute = Route.union(
 			params: { by: Schema.String, from: Schema.FiniteFromString },
 		}),
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
-		/** What one run of an automation changed. */
-		BotsRun: Route.make("/bots/run/:id", { params: { id: Schema.String } }),
 		// the outside servers a person gave their bots, and the tools on each
 		BotsConnectors: Route.make("/bots/connectors"),
 		// the bots that live in kira: a person's own, one of them, and a chat with one
@@ -443,6 +445,9 @@ export const automationHref = (id: string) => AppRoute.Automation.href({ params:
 /** One of its runs, by its number. */
 export const automationRunHref = (id: string, number: number | string) =>
 	AppRoute.AutomationRun.href({ params: { id, number: String(number) } })
+/** What one of its runs changed that still stands, to undo it all. */
+export const runChangesHref = (id: string, number: number | string) =>
+	AppRoute.AutomationRunChanges.href({ params: { id, number: String(number) } })
 /** One of the automation page's parts, by `?tab=`: without it the page is its build. */
 export const automationTabHref = (id: string, tab: "runs" | "versions" | "settings") =>
 	AppRoute.Automation.href({ params: { id }, search: { tab } })
@@ -553,9 +558,6 @@ export const noticeHref = (notice: string) => AppRoute.InboxNotice.href({ params
 /** Everything one person or bot changed since a moment, that still stands. */
 /** What an import brought in that still stands, to undo it all. */
 export const importChangesHref = (id: string) => AppRoute.BotsImport.href({ params: { id } })
-
-/** What a run of an automation changed that still stands, to undo it all. */
-export const runChangesHref = (run: string) => AppRoute.BotsRun.href({ params: { id: run } })
 
 export const changesSinceHref = (by: string, from: number) =>
 	AppRoute.BotsChanges.href({ params: { by, from } })
