@@ -380,6 +380,14 @@ export const pageMessages = {
 	TypedFind: { text: Schema.String },
 	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
+	/** a key the canvas answers, heard on a layer's row: the caret stays on the rows after it */
+	PressedRowKey: {
+		key: Schema.String,
+		code: Schema.String,
+		mod: Schema.Boolean,
+		shift: Schema.Boolean,
+		alt: Schema.Boolean,
+	},
 	/** one color of the selection changed to another wherever it is used: shown (live), or kept */
 	Recolored: { from: Schema.String, to: Schema.String, live: Schema.Boolean },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },

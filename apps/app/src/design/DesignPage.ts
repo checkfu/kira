@@ -1285,7 +1285,7 @@ const DesignPageMade = DesignPageSpec.make({
 						pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
 							? DesignPageMessage.PressedDuplicate()
 							: heardOnRow(pressed)
-								? DesignPageMessage.PressedStageKey(pressed)
+								? DesignPageMessage.PressedRowKey(pressed)
 								: undefined,
 				},
 			})

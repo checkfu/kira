@@ -23,6 +23,7 @@ import { codeOf } from "./CopyAs.ts"
 import { droppedTogether, engineCanvas, pageOf, stays } from "./Layers.ts"
 import { siteOrigin } from "../SiteOrigin.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
+import { cameraUpdates } from "./DesignPageCamera.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { hintRested } from "./DesignPageParts.ts"
 
@@ -250,6 +251,13 @@ export const layersUpdates = {
 	SteppedRow: DesignPageSpec.update("SteppedRow", ($, { layer, shift }) => {
 		const { pick } = scopeOf($)
 		return pick(layer, shift).evolve({ stepped: layer })
+	}),
+	// the row the key was heard on may be drawn again (a group made, a frame taken apart): the
+	// caret goes on to the row of what is picked after it, so the next key is heard there too
+	PressedRowKey: DesignPageSpec.update("PressedRowKey", ($, pressed) => {
+		const heard = cameraUpdates.PressedStageKey($, { ...pressed, _tag: "PressedStageKey" })
+		const step = "evolve" in heard ? heard : $.set(heard)
+		return step.evolve({ stepped: step.model.selected })
 	}),
 	TogglePicker: DesignPageSpec.update("TogglePicker", ($, { prop }) => {
 		const { untold } = scopeOf($)
