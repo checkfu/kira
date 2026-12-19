@@ -18,6 +18,51 @@ const MAX = `agent_${"a".repeat(32)}`
 const HEADERS = (who: string) => ({ headers: { [ACTOR_HEADER]: who } })
 
 describe("a template's copy", () => {
+	// KIR-771: what a bot set from its chat is an automation now: a copy carries it, as one too
+	it("carries the schedules the bot set as automations, and makes them automations of the copy", () => {
+		const b = makeBoard(memory())
+		b.people.join(ADA, "Ada", person(ADA, 1))
+		b.people.invite(BOB, person(ADA, 1))
+		b.people.join(BOB, "Bob", person(BOB, 1))
+		b.hosted.make(
+			{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep the week tidy." },
+			person(ADA, 2),
+			"https://door.example",
+		)
+		b.hosted.edit(MAX, { offered: true }, person(ADA, 3))
+		const asMax = actorOf(ADA, MAX, "mcp", 4)
+		b.automations.create(
+			{ id: "auto_week", title: "Summarise my week", description: "", madeByBot: MAX },
+			{ ...asMax, by: ADA },
+			"a:create",
+		)
+		b.automations.saveDraft(
+			"auto_week",
+			0,
+			{
+				trigger: { kind: "schedule", cron: "0 9 * * 1", timezone: "UTC" },
+				start: "chat",
+				steps: { chat: { kind: "chat", prompt: "Summarise my week", bot: MAX, next: null } },
+				bot: "",
+				budget: 0,
+			},
+			asMax,
+			"a:draft",
+		)
+		b.automations.turnOnMadeByBot("auto_week", ADA, asMax, "a:on")
+		assert.deepStrictEqual(
+			b.templateParts(MAX, ADA, 10).tasks.map(({ prompt, cron }) => [prompt, cron]),
+			[["Summarise my week", "0 9 * * 1"]],
+		)
+		const copy = `agent_${"b".repeat(32)}`
+		b.copyBot(MAX, copy, "Europe/Paris", person(BOB, 20), "https://door.example")
+		assert.deepStrictEqual(b.tasks.of(copy, BOB), [])
+		assert.deepStrictEqual(
+			b.automations.ofBot(copy, 21).map(({ prompt, on }) => [prompt, on]),
+			[["Summarise my week", true]],
+		)
+	})
+
 	it("carries a bot's instructions, tasks and watches, and nothing of its person's chats, memory or answers", () =>
 		Effect.gen(function* () {
 			const b = makeBoard(memory())

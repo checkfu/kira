@@ -544,10 +544,10 @@ export const handlers = (
 					...template,
 					byName: names.get(template.by) ?? template.by,
 					tasks: board
-						.templateParts(template.id, template.by)
+						.templateParts(template.id, template.by, actor.at)
 						.tasks.map(({ prompt, cron, timezone }) => ({ prompt, cron, timezone })),
 					watches: board
-						.templateParts(template.id, template.by)
+						.templateParts(template.id, template.by, actor.at)
 						.watches.map(({ prompt, phrase }) => ({ prompt, phrase })),
 				}))
 			}),
