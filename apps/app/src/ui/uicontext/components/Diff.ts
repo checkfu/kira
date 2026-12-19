@@ -86,10 +86,9 @@ const myers = <T>(
 	for (let d = 0; d <= max && last < 0; d += 1) {
 		trace.push(v.slice(offset - d - 1, offset + d + 2))
 		for (let k = -d; k <= d; k += 2) {
-			let x =
-				k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)
-					? v[offset + k + 1]!
-					: v[offset + k - 1]! + 1
+			const below = v[offset + k - 1] ?? 0
+			const above = v[offset + k + 1] ?? 0
+			let x = k === -d || (k !== d && below < above) ? above : below + 1
 			let y = x - k
 			while (x < n && y < m && a[x] === b[y]) {
 				x += 1
@@ -110,32 +109,39 @@ const myers = <T>(
 	let x = n
 	let y = m
 	for (let d = last; d >= 0; d -= 1) {
-		const frontier = trace[d]!
-		const at = (k: number) => frontier[k + d + 1]!
+		const frontier = trace[d]
+		if (frontier === undefined) {
+			return replaced(a, b)
+		}
+		const at = (k: number) => frontier[k + d + 1] ?? 0
 		const k = x - y
 		const prevK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1
 		const prevX = d === 0 ? 0 : at(prevK)
 		const prevY = prevX - prevK
-		while (x > prevX && y > prevY) {
-			x -= 1
-			y -= 1
-			out.push({ op: "equal", value: a[x]! })
+		const same = Math.max(0, Math.min(x - prevX, y - prevY))
+		for (const value of a.slice(x - same, x).toReversed()) {
+			out.push({ op: "equal", value })
 		}
+		x -= same
+		y -= same
 		if (d === 0) {
 			break
 		}
 		if (x === prevX) {
 			y -= 1
-			out.push({ op: "insert", value: b[y]! })
+			for (const value of b.slice(y, y + 1)) {
+				out.push({ op: "insert", value })
+			}
 		} else {
 			x -= 1
-			out.push({ op: "delete", value: a[x]! })
+			for (const value of a.slice(x, x + 1)) {
+				out.push({ op: "delete", value })
+			}
 		}
 	}
-	while (x > 0 && y > 0) {
-		x -= 1
-		y -= 1
-		out.push({ op: "equal", value: a[x]! })
+	const rest = Math.max(0, Math.min(x, y))
+	for (const value of a.slice(x - rest, x).toReversed()) {
+		out.push({ op: "equal", value })
 	}
 	return out.reverse()
 }
@@ -186,23 +192,26 @@ export interface Hunk {
 const pairWords = (lines: Array<DiffLine>) => {
 	let i = 0
 	while (i < lines.length) {
-		if (lines[i]!.op !== "delete") {
+		if (lines[i]?.op !== "delete") {
 			i += 1
 			continue
 		}
 		let d = i
-		while (d < lines.length && lines[d]!.op === "delete") {
+		while (d < lines.length && lines[d]?.op === "delete") {
 			d += 1
 		}
 		let e = d
-		while (e < lines.length && lines[e]!.op === "insert") {
+		while (e < lines.length && lines[e]?.op === "insert") {
 			e += 1
 		}
 		const removed = d - i
 		const added = e - d
 		for (let j = 0; j < Math.min(removed, added); j += 1) {
-			const old = lines[i + j]!
-			const fresh = lines[d + j]!
+			const old = lines[i + j]
+			const fresh = lines[d + j]
+			if (old === undefined || fresh === undefined) {
+				continue
+			}
 			const changes = diffWords(old.text, fresh.text)
 			const same = changes.filter((c) => c.op === "equal").reduce((s, c) => s + c.value.length, 0)
 			// only when the lines are recognisably the same line
@@ -248,7 +257,7 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 	const out: Array<Hunk> = []
 	let i = 0
 	while (i < lines.length) {
-		if (lines[i]!.op === "equal") {
+		if (lines[i]?.op === "equal") {
 			i += 1
 			continue
 		}
@@ -257,11 +266,11 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 		// extend while another change is within reach
 		while (end < lines.length) {
 			let next = end
-			while (next < lines.length && lines[next]!.op !== "equal") {
+			while (next < lines.length && lines[next]?.op !== "equal") {
 				next += 1
 			}
 			let gap = next
-			while (gap < lines.length && lines[gap]!.op === "equal") {
+			while (gap < lines.length && lines[gap]?.op === "equal") {
 				gap += 1
 			}
 			if (gap < lines.length && gap - next <= context * 2) {
@@ -272,7 +281,10 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 			}
 		}
 		const body = lines.slice(start, end)
-		const first = body[0]!
+		const first = body[0]
+		if (first === undefined) {
+			break
+		}
 		const beforeStart =
 			first.before ??
 			(lines.slice(0, start).findLast((l) => l.before !== undefined)?.before ?? 0) + 1
@@ -933,8 +945,7 @@ const pairUp = (
 	const rows: Array<Row> = []
 	let i = 0
 	let j = 0
-	while (i < body.length) {
-		const line = body[i]!
+	for (let line = body[i]; line !== undefined; line = body[i]) {
 		if (line.op === "equal") {
 			rows.push({ _tag: "Pair", key: `${prefix}:${j++}`, left: line, right: line, dim })
 			i += 1
@@ -942,11 +953,13 @@ const pairUp = (
 		}
 		const dels: Array<DiffLine> = []
 		const ins: Array<DiffLine> = []
-		while (i < body.length && body[i]!.op === "delete") {
-			dels.push(body[i++]!)
+		for (let del = body[i]; del?.op === "delete"; del = body[i]) {
+			dels.push(del)
+			i += 1
 		}
-		while (i < body.length && body[i]!.op === "insert") {
-			ins.push(body[i++]!)
+		for (let add = body[i]; add?.op === "insert"; add = body[i]) {
+			ins.push(add)
+			i += 1
 		}
 		for (let n = 0; n < Math.max(dels.length, ins.length); n += 1) {
 			rows.push({
@@ -979,6 +992,8 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 	const decisions = props.decisions ?? {}
 	const rows: Array<Row> = []
 	const lineIndex = new Map(lines.map((l, i) => [l, i]))
+	const lineIndexOf = (line: DiffLine | undefined) =>
+		line === undefined ? undefined : lineIndex.get(line)
 	const fold = (gap: number, hidden: ReadonlyArray<DiffLine>, first: boolean, last: boolean) => {
 		if (hidden.length === 0) {
 			return
@@ -1006,16 +1021,15 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 				down: !first,
 				next:
 					numberOf(hidden[hidden.length - end]) ??
-					numberOf(lines[(lineIndex.get(hidden.at(-1)!) ?? 0) + 1]),
-				previous:
-					numberOf(hidden[start - 1]) ?? numberOf(lines[(lineIndex.get(hidden[0]!) ?? 0) - 1]),
+					numberOf(lines[(lineIndexOf(hidden.at(-1)) ?? 0) + 1]),
+				previous: numberOf(hidden[start - 1]) ?? numberOf(lines[(lineIndexOf(hidden[0]) ?? 0) - 1]),
 			},
 			...lineRows(hidden.slice(hidden.length - end), false, `gap${gap}e`, split),
 		)
 	}
 	let cursor = 0
 	all.forEach((hunk, n) => {
-		const start = lineIndex.get(hunk.lines[0]!) ?? 0
+		const start = lineIndexOf(hunk.lines[0]) ?? 0
 		fold(n, lines.slice(cursor, start), n === 0, false)
 		if (props.perHunk === true || all.length > 1) {
 			rows.push({ _tag: "Head", key: `head:${hunk.key}`, hunk })
@@ -1037,7 +1051,8 @@ export const visibleRows = (props: DiffProps, model: DiffModel, split: boolean) 
 	let count = 0
 	let cut = rows.length
 	for (let i = 0; i < rows.length; i += 1) {
-		if (!isLineRow(rows[i]!)) {
+		const row = rows[i]
+		if (row === undefined || !isLineRow(row)) {
 			continue
 		}
 		count += 1
@@ -2075,8 +2090,10 @@ export const fileTree = (files: ReadonlyArray<ChangedFile>): TreeNode => {
 	const squash = (node: TreeNode): TreeNode => {
 		const folders = node.folders.map(squash)
 		if (node.name !== "" && node.files.length === 0 && folders.length === 1) {
-			const only = folders[0]!
-			return { ...only, name: `${node.name}/${only.name}` }
+			const only = folders[0]
+			if (only !== undefined) {
+				return { ...only, name: `${node.name}/${only.name}` }
+			}
 		}
 		return { ...node, folders }
 	}

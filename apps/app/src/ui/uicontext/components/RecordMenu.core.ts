@@ -158,9 +158,9 @@ export const recordMenuEntries = (options: {
 	return [
 		...submenus,
 		...(submenus.length > 0 &&
-		own.length > 0 &&
-		own[0]!._tag !== "Separator" &&
-		own[0]!._tag !== "Submenu"
+		own[0] !== undefined &&
+		own[0]._tag !== "Separator" &&
+		own[0]._tag !== "Submenu"
 			? [{ _tag: "Separator" as const }]
 			: []),
 		...own,

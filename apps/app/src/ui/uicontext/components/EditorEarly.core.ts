@@ -58,7 +58,8 @@ export const replayEarly = (
 			step.at !== null &&
 			(last === null || step.at.block !== last.block || step.at.offset !== last.offset)
 		) {
-			const moved = edit.blocks.find((b) => b.id === step.at!.block)
+			const to = step.at
+			const moved = edit.blocks.find((b) => b.id === to.block)
 			if (moved !== undefined) {
 				edit = {
 					blocks: edit.blocks,

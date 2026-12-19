@@ -165,14 +165,14 @@ export const dayLabel = (
 
 /** Entries split by day, in the order given. */
 export const byDay = (entries: ReadonlyArray<ActivityEntry>, timeZone?: string) => {
-	const days: Array<{ day: string; entries: Array<ActivityEntry> }> = []
+	const days: Array<{ day: string; at: ActivityEntry["at"]; entries: Array<ActivityEntry> }> = []
 	for (const entry of entries) {
 		const day = dayOf(entry.at, timeZone)
 		const last = days.at(-1)
 		if (last !== undefined && last.day === day) {
 			last.entries.push(entry)
 		} else {
-			days.push({ day, entries: [entry] })
+			days.push({ day, at: entry.at, entries: [entry] })
 		}
 	}
 	return days

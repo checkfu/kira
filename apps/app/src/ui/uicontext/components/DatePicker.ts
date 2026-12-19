@@ -29,7 +29,7 @@ import {
 	isUnavailable,
 	monthNames,
 	parseDate,
-	partsOf,
+	dateParts,
 	startOfMonth,
 	UnavailableDates,
 } from "./dates/DateMath.ts"
@@ -265,11 +265,11 @@ export const DatePicker = Html.component({
 			case "RequestedMonth":
 				return $.evolve({ month: fromCalendarDay(message.month) })
 			case "PickedMonthOption": {
-				const { year } = partsOf(shown)!
+				const { year } = dateParts(shown)
 				return $.evolve({ month: isoOf(year, Number(message.month), 1) ?? shown })
 			}
 			case "PickedYearOption": {
-				const { month } = partsOf(shown)!
+				const { month } = dateParts(shown)
 				return $.evolve({ month: isoOf(Number(message.year), month, 1) ?? shown })
 			}
 			case "UpdatedText": {
@@ -324,10 +324,10 @@ export const DatePicker = Html.component({
 		// closed, the calendar already follows the value, so opening doesn't move it under the focus
 		const month = (model.open ? model.month : null) ?? openingMonth(p)
 		const { min, max } = boundsOf(rulesOf(p))
-		const shownYear = partsOf(month)!.year
-		const todayYear = partsOf(p.today)!.year
-		const firstYear = Math.min(min === null ? todayYear - 100 : partsOf(min)!.year, shownYear)
-		const lastYear = Math.max(max === null ? todayYear + 20 : partsOf(max)!.year, shownYear)
+		const shownYear = dateParts(month).year
+		const todayYear = dateParts(p.today).year
+		const firstYear = Math.min(min === null ? todayYear - 100 : dateParts(min).year, shownYear)
+		const lastYear = Math.max(max === null ? todayYear + 20 : dateParts(max).year, shownYear)
 		const months = monthNames(p.locale)
 		const typed =
 			model.text.trim() === ""
@@ -488,7 +488,7 @@ export const DatePicker = Html.component({
 														h.option
 															.key(String(i))
 															.attrs({ value: String(i + 1) })
-															.selected(partsOf(month)!.month === i + 1)
+															.selected(dateParts(month).month === i + 1)
 															.children(name),
 													),
 												),
@@ -542,22 +542,24 @@ export const DatePicker = Html.component({
 										),
 										h.tbody(
 											...shown.weeks.map((week) =>
-												h.tr.key(DateTime.formatIsoDateUtc(week[0]!)).children(
-													...week.map((date) => {
-														const iso = fromCalendarDay(date)
-														return shown
-															.cell({ element: h.td.attrs(sx(pickerStyles.cell)), date })
-															.children(
-																shown
-																	.day({
-																		element: h.button.attrs(sx(pickerStyles.day, todayMark)),
-																		date,
-																		unavailable: isUnavailable(iso, p.unavailable),
-																	})
-																	.children(String(DateTime.getPartUtc(date, "day"))),
-															)
-													}),
-												),
+												h.tr
+													.key(week[0] === undefined ? "" : DateTime.formatIsoDateUtc(week[0]))
+													.children(
+														...week.map((date) => {
+															const iso = fromCalendarDay(date)
+															return shown
+																.cell({ element: h.td.attrs(sx(pickerStyles.cell)), date })
+																.children(
+																	shown
+																		.day({
+																			element: h.button.attrs(sx(pickerStyles.day, todayMark)),
+																			date,
+																			unavailable: isUnavailable(iso, p.unavailable),
+																		})
+																		.children(String(DateTime.getPartUtc(date, "day"))),
+																)
+														}),
+													),
 											),
 										),
 									),

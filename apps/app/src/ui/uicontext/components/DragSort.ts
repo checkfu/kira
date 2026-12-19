@@ -290,7 +290,7 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 								measure(d, el, list)
 								const shift =
 									(after !== -1 && k >= after ? -lift : 0) +
-									(room > 0 && k >= target!.index! ? room : 0)
+									(room > 0 && k >= (target?.index ?? 0) ? room : 0)
 								if (shift !== 0) {
 									next.set(el, shift)
 								}

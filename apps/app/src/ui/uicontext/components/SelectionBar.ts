@@ -202,6 +202,27 @@ const CompactBar = <M>(h: Html.H<M>, options: SelectionBarOptions<M>) =>
 				.children(options.notice ?? null),
 		)
 
+/** The bar's menu of the actions that don't fit. */
+const MoreMenu = <M>(h: Html.H<M>, more: NonNullable<SelectionBarOptions<M>["more"]>) =>
+	Menu(h, {
+		key: "more",
+		props: {
+			label: more.label,
+			entries: more.entries,
+			iconOnly: true,
+			emphasis: "ghost",
+			size: "sm",
+			align: "end",
+		},
+		onEmit: {
+			RequestedPick: ({ value }) => more.onSelect(MenuEvents.RequestedPick({ value })),
+			RequestedToggle: ({ value, checked }) =>
+				more.onSelect(MenuEvents.RequestedToggle({ value, checked })),
+			RequestedPickRadio: ({ group, value }) =>
+				more.onSelect(MenuEvents.RequestedPickRadio({ group, value })),
+		},
+	})
+
 /** The selection's floating bar. */
 export const SelectionBar = <M>(h: Html.H<M>, options: SelectionBarOptions<M>) =>
 	(options.fields?.length ?? 0) === 0 && options.more === undefined
@@ -262,26 +283,7 @@ export const SelectionBar = <M>(h: Html.H<M>, options: SelectionBarOptions<M>) =
 						.on("click", a.onPress)
 						.children(a.label),
 				),
-				options.more !== undefined &&
-					Menu(h, {
-						key: "more",
-						props: {
-							label: options.more.label,
-							entries: options.more.entries,
-							iconOnly: true,
-							emphasis: "ghost",
-							size: "sm",
-							align: "end",
-						},
-						onEmit: {
-							RequestedPick: ({ value }) =>
-								options.more!.onSelect(MenuEvents.RequestedPick({ value })),
-							RequestedToggle: ({ value, checked }) =>
-								options.more!.onSelect(MenuEvents.RequestedToggle({ value, checked })),
-							RequestedPickRadio: ({ group, value }) =>
-								options.more!.onSelect(MenuEvents.RequestedPickRadio({ group, value })),
-						},
-					}),
+				options.more !== undefined && MoreMenu(h, options.more),
 				h.span
 					.attrs({ role: "status", ...sx(liveRegion.quiet, styles.notice) })
 					.children(options.notice ?? null),

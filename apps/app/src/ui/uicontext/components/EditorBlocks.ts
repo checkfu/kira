@@ -1040,7 +1040,7 @@ const colorStyle = (block: Block): Style | false =>
 /** A bullet that is only a link to a page with an icon: the icon is its marker, so it draws no bullet. */
 const iconItem = (block: Block) => {
 	const parts = block.content.filter((i) => i.mention !== undefined || i.text.trim() !== "")
-	return block.type === "bulleted" && parts.length === 1 && parts[0]!.mention?.icon !== undefined
+	return block.type === "bulleted" && parts.length === 1 && parts[0]?.mention?.icon !== undefined
 }
 
 /** Whether the block's marker is drawn by CSS (bullets, numbers) or is a control (check box, toggle). */
@@ -1424,7 +1424,8 @@ const inlineView = <M>(h: Html.H<M>, inline: Inline) => {
 	if (href !== undefined) {
 		return h.a.attrs({ href, rel: "noopener noreferrer", ...sx(blockStyles.link) }).children(...run)
 	}
-	return run.length === 1 ? run[0]! : h.span.children(...run)
+	const [only, ...more] = run
+	return only !== undefined && more.length === 0 ? only : h.span.children(...run)
 }
 
 const contentView = <M>(h: Html.H<M>, block: Block) =>
@@ -1817,7 +1818,10 @@ export const BlocksView = <M>(
 	const place = (from: number, to: number, inColumn = false): Array<View.Content<M>> => {
 		const out: Array<View.Content<M>> = []
 		for (let index = from; index < to;) {
-			const block = blocks[index]!
+			const block = blocks[index]
+			if (block === undefined) {
+				break
+			}
 			const columns = inColumn ? undefined : runs.get(index)
 			if (columns !== undefined && columns.end <= to) {
 				out.push(
@@ -1825,14 +1829,15 @@ export const BlocksView = <M>(
 						.key(`columns:${block.id}`)
 						.attrs({ "data-columns": "", ...sx(blockStyles.columns) })
 						.children(
-							...columns.columns.map((indexes) =>
-								h.div
+							...columns.columns.map((indexes) => {
+								const head = indexes[0] ?? index
+								return h.div
 									.attrs({
-										"data-column": String(blocks[indexes[0]!]!.column ?? 0),
+										"data-column": String(blocks[head]?.column ?? 0),
 										...sx(blockStyles.column),
 									})
-									.children(...place(indexes[0]!, indexes.at(-1)! + 1, true)),
-							),
+									.children(...place(head, (indexes.at(-1) ?? head) + 1, true))
+							}),
 						),
 				)
 				index = columns.end
@@ -1842,8 +1847,8 @@ export const BlocksView = <M>(
 				let end = index + 1
 				while (
 					end < to &&
-					indentOf(blocks[end]!) > indentOf(block) &&
-					blocks[end]!.column === block.column
+					indentOf(blocks[end] ?? block) > indentOf(block) &&
+					blocks[end]?.column === block.column
 				) {
 					end += 1
 				}
@@ -1859,8 +1864,8 @@ export const BlocksView = <M>(
 			const start = index
 			while (
 				index < to &&
-				blocks[index]!.type === block.type &&
-				blocks[index]!.column === block.column
+				blocks[index]?.type === block.type &&
+				blocks[index]?.column === block.column
 			) {
 				index += 1
 			}

@@ -92,8 +92,13 @@ export const splitKeys = (keys: string | ReadonlyArray<string>): ReadonlyArray<s
 	// a run of modifier symbols, then the key: "⌘⇧P" → ⌘ ⇧ P
 	const chars = Array.from(text)
 	const modifiers: Array<string> = []
-	while (chars.length > 1 && MODIFIER_SYMBOLS.has(chars[0]!)) {
-		modifiers.push(chars.shift()!)
+	for (
+		let first = chars[0];
+		chars.length > 1 && first !== undefined && MODIFIER_SYMBOLS.has(first);
+		first = chars[0]
+	) {
+		modifiers.push(first)
+		chars.shift()
 	}
 	return chars.length === 0 ? modifiers : [...modifiers, chars.join("")]
 }
@@ -109,7 +114,7 @@ export const keysOf = (
 		if (named !== undefined) {
 			return { cap: mac ? named[0] : named[1], spoken: mac ? named[2] : named[3] }
 		}
-		const cap = key.length === 1 ? key.toUpperCase() : key[0]!.toUpperCase() + key.slice(1)
+		const cap = key.length === 1 ? key.toUpperCase() : key.charAt(0).toUpperCase() + key.slice(1)
 		return { cap, spoken: key === "+" ? "Plus" : cap }
 	})
 }

@@ -688,9 +688,9 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 			const at = rows.findIndex((r) => r.id === $.props.current)
 			const next =
 				at < 0
-					? rows[key === "ArrowUp" ? rows.length - 1 : 0]!
-					: rows[(at + (key === "ArrowUp" ? -1 : 1) + rows.length) % rows.length]!
-			return next.id === $.props.current
+					? rows[key === "ArrowUp" ? rows.length - 1 : 0]
+					: rows[(at + (key === "ArrowUp" ? -1 : 1) + rows.length) % rows.length]
+			return next === undefined || next.id === $.props.current
 				? $.model
 				: $.emit(WorkspaceListEvents.RequestedOpen({ workspace: next.id, href: next.href }))
 		},

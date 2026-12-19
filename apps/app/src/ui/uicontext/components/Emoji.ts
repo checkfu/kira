@@ -493,7 +493,7 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 						}
 						event.preventDefault()
 						settle(all[0])
-						all[0]!.focus()
+						all[0]?.focus()
 						return
 					}
 					const at = isTag(target, "button") ? all.indexOf(target) : -1
@@ -516,14 +516,15 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 						node.querySelector<HTMLInputElement>("input")?.focus()
 						return
 					}
+					const by = step[event.key]
 					const next =
 						event.key === "Home"
 							? 0
 							: event.key === "End"
 								? all.length - 1
-								: step[event.key] === undefined
+								: by === undefined
 									? -1
-									: at + step[event.key]!
+									: at + by
 					if (next === -1 && event.key !== "Home") {
 						return
 					}

@@ -1384,8 +1384,10 @@ const domPointIn = (container: HTMLElement, offset: number): readonly [Node, num
 				return [unit.node, offset - at]
 			}
 		} else if (offset === at) {
-			const parent = unit.node.parentNode!
-			return [parent, Array.prototype.indexOf.call(parent.childNodes, unit.node)]
+			const parent = unit.node.parentNode
+			if (parent !== null) {
+				return [parent, Array.prototype.indexOf.call(parent.childNodes, unit.node)]
+			}
 		}
 		at += unit.length
 	}
@@ -1524,7 +1526,7 @@ export const reshownOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<B
 	if (after.length !== before.length) {
 		return false
 	}
-	const at = after.findIndex((block, index) => !sameWords([before[index]!], [block]))
+	const at = after.findIndex((block, index) => !sameWords(before.slice(index, index + 1), [block]))
 	const was = before[at]
 	const now = after[at]
 	return (
@@ -1983,9 +1985,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				index = undrawn.to - 1
 				continue
 			}
+			const block = doc[index]
+			if (block === undefined) {
+				continue
+			}
 			const run = runs.get(index)
 			if (run === undefined) {
-				const node = element(doc[index]!, index)
+				const node = element(block, index)
 				// the element expected here was just drawn again in its place
 				if (before !== null && before.parentNode === null) {
 					before = node
@@ -1996,7 +2002,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				before = node.nextSibling
 				continue
 			}
-			const key = doc[run.start]!.id
+			const key = block.id
 			usedRows.add(key)
 			let row = rows.get(key)
 			if (row === undefined) {
@@ -2009,7 +2015,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 			before = row.nextSibling
 			while (row.children.length > run.columns.length) {
-				row.lastElementChild!.remove()
+				row.lastElementChild?.remove()
 			}
 			run.columns.forEach((indexes, c) => {
 				const had = row.children.item(c)
@@ -2019,10 +2025,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					column.dataset.column = ""
 					row.append(column)
 				}
-				column.dataset.column = String(doc[indexes[0]!]!.column ?? c)
+				column.dataset.column = String(doc[indexes[0] ?? -1]?.column ?? c)
 				let at: ChildNode | null = column.firstChild
 				for (const i of indexes) {
-					const node = element(doc[i]!, i, false)
+					const inColumn = doc[i]
+					if (inColumn === undefined) {
+						continue
+					}
+					const node = element(inColumn, i, false)
 					if (node !== at) {
 						column.insertBefore(node, at)
 					}
@@ -2187,7 +2197,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const ahead = level
 			.filter((c) => c.left > x && c.left - x <= 64)
 			.sort((a, b) => a.left - b.left)[0]
-		return (within ?? ahead ?? level[0])!.id
+		return (within ?? ahead ?? level[0])?.id ?? null
 	}
 
 	const selectBlocks = (
@@ -2724,7 +2734,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		let from = -1
 		let to = -1
 		for (let i = 0; i < doc.length; i++) {
-			if (nodes.has(doc[i]!.id)) {
+			const block = doc[i]
+			if (block === undefined || nodes.has(block.id)) {
 				continue
 			}
 			if (from === -1) {
@@ -2799,7 +2810,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				const edit = insertEmbed(blocks, after, fileEmbed(file, preview))
 				blocks = edit.blocks
 				// the card sits just before the line the caret goes to
-				after = blocks[blocks.findIndex((b) => b.id === edit.caret.block) - 1]!.id
+				after = blocks[blocks.findIndex((b) => b.id === edit.caret.block) - 1]?.id ?? after
 			}
 			added.push({ block: after, file, preview })
 		}
@@ -2862,7 +2873,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			focusCell(
 				inCell.block,
 				Math.min(inCell.row, rows.length - 1),
-				Math.min(inCell.column, rows[0]!.length - 1),
+				Math.min(inCell.column, (rows[0]?.length ?? 0) - 1),
 				"end",
 			)
 		}
@@ -3445,10 +3456,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		byId = new Map(doc.map((b) => [b.id, b]))
 		const index = doc.findIndex((b) => b.id === id)
 		const entry = nodes.get(id)
-		if (entry !== undefined && index >= 0) {
+		const block = doc[index]
+		if (entry !== undefined && block !== undefined) {
 			nodes.set(id, {
 				el: entry.el,
-				key: drawnKey(doc[index]!, index, numbering(doc), hiddenBlocks(doc), headingsOf(doc)),
+				key: drawnKey(block, index, numbering(doc), hiddenBlocks(doc), headingsOf(doc)),
 			})
 		}
 	}
@@ -3508,7 +3520,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		const mod = isMac() ? event.metaKey : event.ctrlKey
 		const rows = tableRows(block)
-		const width = rows[0]!.length
+		const width = rows[0]?.length ?? 0
 		const key = event.key
 		if (
 			mod &&
@@ -3579,7 +3591,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			!mod &&
 			!event.altKey &&
 			rows.length > 1 &&
-			rows[at.row]!.every((c) => plainText(c) === "")
+			rows[at.row]?.every((c) => plainText(c) === "") === true
 		) {
 			// Backspace in a row with nothing written takes the row away, as on an empty line
 			event.preventDefault()
@@ -3708,7 +3720,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (action.dataset.action === "add-row") {
 				reshape(addTableRow(doc, id), id, rows.length, from.column)
 			} else if (action.dataset.action === "add-column") {
-				reshape(addTableColumn(doc, id), id, from.row, rows[0]!.length)
+				reshape(addTableColumn(doc, id), id, from.row, rows[0]?.length ?? 0)
 			}
 			return
 		}
@@ -3760,7 +3772,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 						pasteCells(doc, at.block, at.row, at.column, cells),
 						at.block,
 						at.row + last,
-						at.column + cells[last]!.length - 1,
+						at.column + (cells[last]?.length ?? 0) - 1,
 						"end",
 					)
 				}
@@ -4033,16 +4045,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			return true
 		}
 		if ((key === "ArrowUp" || key === "ArrowDown") && !mod) {
-			selectBlocks(was, was[0]!, was.at(-1))
+			selectBlocks(was, was[0] ?? null, was.at(-1))
 		} else if (mod && key.toLowerCase() === "a" && !event.altKey && !event.shiftKey) {
 			// with no text to take first, Mod+A takes every block
 			const visible = visibleBlocks().map((v) => v.block.id)
 			selectBlocks(visible, visible[0] ?? null, visible.at(-1) ?? null)
 		} else if (key === "Enter" && !mod) {
-			const last = byId.get(was.at(-1)!)!
-			resting = []
-			const at = { block: last.id, offset: isTextBlock(last) ? contentLength(last.content) : 0 }
-			write({ anchor: at, focus: at })
+			const lastId = was.at(-1)
+			const last = lastId === undefined ? undefined : byId.get(lastId)
+			if (last !== undefined) {
+				resting = []
+				const at = { block: last.id, offset: isTextBlock(last) ? contentLength(last.content) : 0 }
+				write({ anchor: at, focus: at })
+			}
 		}
 		return true
 	}
@@ -4365,7 +4380,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const up = event.key === "ArrowUp"
 		const index = doc.findIndex((b) => b.id === sel.focus.block)
 		const runs = columnRuns(doc)
-		const shown = (i: number) => (nodes.get(doc[i]!.id)?.el.offsetParent ?? null) !== null
+		const shown = (i: number) => {
+			const block = doc[i]
+			return block !== undefined && (nodes.get(block.id)?.el.offsetParent ?? null) !== null
+		}
 		const caret = caretRect(sel)
 		const box = (
 			containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el
@@ -4397,8 +4415,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				return false
 			}
 			// the last block shown in its column
-			const column = run.columns.find((c) => c.includes(index))!
-			if (column.filter(shown).at(-1) !== index) {
+			const column = run.columns.find((c) => c.includes(index))
+			if (column === undefined || column.filter(shown).at(-1) !== index) {
 				return false
 			}
 			const below = doc[run.end]
@@ -4412,7 +4430,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const run = runs.find((r) => r.end === index)
 		if (
 			run === undefined ||
-			doc[index]!.column !== undefined ||
+			doc[index]?.column !== undefined ||
 			caret.top - box.top > caret.height * 0.75
 		) {
 			return false
@@ -4420,7 +4438,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// the column whose span is nearest the caret
 		const spans = run.columns.flatMap((column) => {
 			const last = column.filter(shown).at(-1)
-			const el = last === undefined ? undefined : nodes.get(doc[last]!.id)?.el.parentElement
+			const lastBlock = last === undefined ? undefined : doc[last]
+			const el = lastBlock === undefined ? undefined : nodes.get(lastBlock.id)?.el.parentElement
 			if (last === undefined || el === undefined || el === null) {
 				return []
 			}
@@ -4438,7 +4457,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			]
 		})
 		const nearest = spans.sort((a, b) => a.gap - b.gap)[0]
-		return nearest === undefined ? false : go(doc[nearest.last]!.id, "last")
+		const target = nearest === undefined ? undefined : doc[nearest.last]
+		return target === undefined ? false : go(target.id, "last")
 	}
 
 	/** ArrowDown on a block's last line into the table below it, ArrowUp on its first line into the table above. */
@@ -4460,7 +4480,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const up = event.key === "ArrowUp"
 		const index = doc.findIndex((b) => b.id === sel.focus.block)
 		const table = doc[index + (up ? -1 : 1)]
-		if (table?.type !== "table" || table.column !== doc[index]!.column) {
+		const here = doc[index]
+		if (here === undefined || table?.type !== "table" || table.column !== here.column) {
 			return false
 		}
 		const caret = caretRect(sel)
@@ -4936,7 +4957,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			// the file goes from the page; the caret goes where it was
 			const index = doc.findIndex((b) => b.id === id)
 			const blocks = deleteBlocks(doc, [id])
-			const near = blocks[Math.min(index, blocks.length - 1)]!
+			const near = blocks[Math.min(index, blocks.length - 1)]
+			if (near === undefined) {
+				return
+			}
 			apply(
 				{ blocks, caret: { block: near.id, offset: 0 } },
 				"delete",
@@ -4947,9 +4971,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (action?.dataset.action === "toc" && root.contains(action)) {
 			// a heading in the table of contents: scroll to it and put the caret at its start
 			event.preventDefault()
-			const heading =
-				action.dataset.target === undefined ? undefined : nodes.get(action.dataset.target)
-			if (heading === undefined) {
+			const target = action.dataset.target
+			const heading = target === undefined ? undefined : nodes.get(target)
+			if (target === undefined || heading === undefined) {
 				return
 			}
 			heading.el.scrollIntoView({
@@ -4958,8 +4982,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			})
 			root.focus({ preventScroll: true })
 			write({
-				anchor: { block: action.dataset.target!, offset: 0 },
-				focus: { block: action.dataset.target!, offset: 0 },
+				anchor: { block: target, offset: 0 },
+				focus: { block: target, offset: 0 },
 			})
 			return
 		}
@@ -5325,8 +5349,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				},
 			}
 		}
-		for (let k = 0; k < visible.length; k++) {
-			const { block, el: node } = visible[k]!
+		for (const [k, { block, el: node }] of visible.entries()) {
 			const r = node.getBoundingClientRect()
 			const beside = edge(block, r)
 			if (beside !== undefined) {
@@ -6012,9 +6035,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 	on(document, "selectionchange", () => {
 		// a caret put in the text (by a click, a tap or a script) ends the rest after a second Escape
+		const selection = document.getSelection()
 		const range =
-			resting.length > 0 && (document.getSelection()?.rangeCount ?? 0) > 0
-				? document.getSelection()!.getRangeAt(0)
+			resting.length > 0 && selection !== null && selection.rangeCount > 0
+				? selection.getRangeAt(0)
 				: null
 		if (range !== null && root.contains(range.startContainer)) {
 			resting = []
