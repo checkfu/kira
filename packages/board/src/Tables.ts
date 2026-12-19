@@ -3056,4 +3056,24 @@ ALTER TABLE automation_runs ADD COLUMN filtered_at TEXT;
 UPDATE automation_runs SET filtered_at = substr(why, 10), why = NULL
 	WHERE ended_how = 'done' AND why LIKE 'filtered:%';
 `,
+	// the yes a run waits for at a step, as one value (RunYes, AutomationRunTypes.ts): asked, with
+	// its approval and the input it is for, or sent. Carried from approval and approval_for, which
+	// said a step as "node:visit:input", and "node:visit:sent" once its answer went; they stay,
+	// unread, for a release that still reads them
+	`
+ALTER TABLE automation_runs ADD COLUMN yes TEXT;
+UPDATE automation_runs SET yes = CASE
+	WHEN approval IS NOT NULL THEN json_object('_tag', 'Asked', 'approval', approval,
+		'step', substr(approval_for, 1, instr(approval_for, ':') - 1),
+		'visit', CAST(substr(substr(approval_for, instr(approval_for, ':') + 1), 1,
+			instr(substr(approval_for, instr(approval_for, ':') + 1), ':') - 1) AS INTEGER),
+		'input', substr(substr(approval_for, instr(approval_for, ':') + 1),
+			instr(substr(approval_for, instr(approval_for, ':') + 1), ':') + 1))
+	WHEN substr(approval_for, -5) = ':sent' THEN json_object('_tag', 'Sent',
+		'step', substr(approval_for, 1, instr(approval_for, ':') - 1),
+		'visit', CAST(substr(substr(approval_for, instr(approval_for, ':') + 1), 1,
+			instr(substr(approval_for, instr(approval_for, ':') + 1), ':') - 1) AS INTEGER))
+	END
+WHERE approval_for IS NOT NULL AND instr(substr(approval_for, instr(approval_for, ':') + 1), ':') > 0;
+`,
 ]

@@ -256,6 +256,22 @@ export const RunLife = Schema.Union([
 ])
 export type RunLife = typeof RunLife.Type
 
+/**
+ * The yes a run waits for at a step, apart from an at-once branch's, which its question alone
+ * keeps: Asked, with the approval and the digest of the input it is for, or Sent, its answer gone
+ * to Checkfu, so that step and visit are never asked or sent again.
+ */
+export const RunYes = Schema.Union([
+	Schema.TaggedStruct("Asked", {
+		approval: Schema.String,
+		step: Schema.String,
+		visit: Schema.Int,
+		input: Schema.String,
+	}),
+	Schema.TaggedStruct("Sent", { step: Schema.String, visit: Schema.Int }),
+])
+export type RunYes = typeof RunYes.Type
+
 export const AutomationRun = Schema.Struct({
 	id: Schema.String,
 	automation: Id,

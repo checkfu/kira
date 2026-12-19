@@ -1514,6 +1514,25 @@ describe("the yes a run's step waits for", () => {
 		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x\n\ngoodbye"), 37), undefined)
 	})
 
+	// KIR-1089: each case of the yes a run keeps, Asked and Sent, read back as the run goes on
+	it("once sent is never asked again at that visit, and is asked anew at the step's next visit", () => {
+		const made = waiting()
+		assert.strictEqual(made.automations.yesDue("a1.1", 29), 29, "no yes asked: due now")
+		made.automations.yesFor("a1.1", wait("POST /x"), 30)
+		const [asked] = made.approvals.open(31)
+		assert.isAbove(made.automations.yesDue("a1.1", 31) ?? 0, 31, "asked: due when it runs out")
+		makeDoor(made).answer(asked?.id ?? "", true, ada(32))
+		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x"), 33), "approved")
+		made.automations.yesSent("a1.1", wait(""))
+		assert.strictEqual(made.automations.yesDue("a1.1", 34), 34, "sent: nothing to look at")
+		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x"), 35), undefined)
+		assert.strictEqual(made.approvals.open(36).length, 0)
+		made.automations.yesFor("a1.1", { ...wait("POST /x"), visit: 2 }, 37)
+		const [again] = made.approvals.open(38)
+		assert.isDefined(again)
+		assert.notStrictEqual(again?.id, asked?.id)
+	})
+
 	it("is taken back when its run ends without an answer", () => {
 		const made = waiting()
 		made.automations.yesFor("a1.1", wait("POST /x"), 30)
