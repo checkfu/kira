@@ -199,7 +199,7 @@ describe("what an attached file is, by its bytes", () => {
 	const bytes = (...numbers: ReadonlyArray<number>) => new Uint8Array(numbers)
 	const text = (words: string) => new TextEncoder().encode(words)
 
-	it("is a PNG, JPEG, GIF or WebP picture, or text, and nothing else", () => {
+	it("is a PNG, JPEG, GIF or WebP picture, a PDF, or text, and nothing else", () => {
 		assert.strictEqual(
 			kindOfAttached(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1)),
 			"image/png",
@@ -208,10 +208,16 @@ describe("what an attached file is, by its bytes", () => {
 		assert.strictEqual(kindOfAttached(text("GIF89a....")), "image/gif")
 		assert.strictEqual(kindOfAttached(text("RIFF....WEBPVP8 ")), "image/webp")
 		assert.strictEqual(kindOfAttached(text("A log line\nand another, with é")), "text/plain")
+		// a PDF begins as one, binary and all; it is what its first bytes say, not what it is called
+		assert.strictEqual(
+			kindOfAttached(bytes(...text("%PDF-1.7\n"), 0, 1, 2, 255)),
+			"application/pdf",
+		)
+		// "%PDF-" further in is only words
+		assert.strictEqual(kindOfAttached(text("A note that mentions %PDF- in passing")), "text/plain")
 	})
 
-	it("refuses what can hold script or is not text: a PDF, an SVG, a page, an AVIF, binary", () => {
-		assert.isUndefined(kindOfAttached(text("%PDF-1.7 ...")))
+	it("refuses what can hold script or is not text: an SVG, a page, an AVIF, binary", () => {
 		assert.isUndefined(kindOfAttached(bytes(0, 1, 2, 3)))
 		assert.isUndefined(kindOfAttached(bytes(0xff, 0xfe, 0xfd)))
 		assert.isUndefined(kindOfAttached(new Uint8Array(0)))

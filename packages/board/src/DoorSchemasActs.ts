@@ -383,7 +383,7 @@ export const Acts = {
 		}),
 	},
 	AttachFile: {
-		does: "Attach a picture or a text file to an issue (by key), a project (by name), a doc (by id) or a message (by id; get shows the ids). Say where its bytes are: an https address on the public web, which kira reads once (best for a picture over about 1 MB), or `data`, the bytes in base64 (a small file). One file a call, at most 5 MB: a PNG, JPEG, GIF or WebP picture, or plain text. What it is comes from its bytes, not its name. It shows where one uploaded in the app does, and get lists it among the record's files. Leave `file` out: kira fills it in.",
+		does: "Attach a picture, a PDF or a text file to an issue (by key), a project (by name), a doc (by id) or a message (by id; get shows the ids). Say where its bytes are: an https address on the public web, which kira reads once (best for a picture over about 1 MB), or `data`, the bytes in base64 (a small file). One file a call, at most 5 MB: a PNG, JPEG, GIF or WebP picture, a PDF, or plain text. What it is comes from its bytes, not its name. It shows where one uploaded in the app does, and get lists it among the record's files. Leave `file` out: kira fills it in.",
 		input: Schema.Struct({
 			issue: Schema.optional(Key),
 			project: Schema.optional(ProjectName),

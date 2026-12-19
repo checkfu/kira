@@ -135,6 +135,65 @@ describe("AttachFile at the door", () => {
 		}),
 	)
 
+	// KIR-1008: a PDF is taken when its bytes begin as one; it is kept as one, which is shown only at its own address
+	it.effect("takes a PDF by its bytes, kept as a PDF, and refuses a page that only says so", () =>
+		Effect.gen(function* () {
+			const { board, run } = setUp()
+			const pdf = yield* run(
+				{ issue: "KIR-1", address: "https://pics.example.com/doc.pdf" },
+				"k-pdf",
+			)
+			assert.isFalse(pdf.failed, pdf.said)
+			assert.strictEqual(board.files.of("issue", "t")[0]?.kind, "application/pdf")
+			// a page named .pdf is what its bytes are: refused as before
+			const page = yield* run(
+				{ issue: "KIR-1", address: "https://pics.example.com/page" },
+				"k-page",
+			)
+			assert.isTrue(page.failed)
+		}),
+	)
+
+	it.effect(
+		"is what its bytes are, not what it is called: a PDF named anything, text named .pdf, a picture named .pdf",
+		() =>
+			Effect.gen(function* () {
+				const { board, run } = setUp()
+				const pdf = new TextEncoder().encode("%PDF-1.4\nbody")
+				const named = [
+					["a-pdf-named.txt", pdf, "application/pdf"],
+					["notes.pdf", new TextEncoder().encode("just words"), "text/plain"],
+					["shot.pdf", PNG, "image/png"],
+				] as const
+				for (const [index, [name, bytes, kind]] of named.entries()) {
+					const answered = yield* run({ issue: "KIR-1", data: base64(bytes), name }, `n${index}`)
+					assert.isFalse(answered.failed, answered.said)
+					assert.strictEqual(
+						board.files.of("issue", "t").find((file) => file.name === name)?.kind,
+						kind,
+						name,
+					)
+				}
+			}),
+	)
+
+	it.effect("refuses a PDF over the same 5 MB as every file, and a read-only agent's PDF", () =>
+		Effect.gen(function* () {
+			const { run, filed } = setUp()
+			// a PDF's first twelve bytes (no base64 padding), then more than 5 MB
+			const big = `${btoa("%PDF-1.7\n\n\n\n")}${"A".repeat(7 * MB)}`
+			const over = yield* run({ issue: "KIR-1", data: big }, "big")
+			assert.isTrue(over.failed)
+			assert.include(over.said, "it is more than 5 MB")
+			assert.strictEqual(filed().length, 0)
+			const barred = setUp()
+			barred.board.bots.set(AGENT, "mayWrite", false, person(ADA, 4))
+			const pdf = new TextEncoder().encode("%PDF-1.7\nx")
+			assert.isTrue((yield* barred.run({ issue: "KIR-1", data: base64(pdf) })).failed)
+			assert.strictEqual(barred.filed().length, 0)
+		}),
+	)
+
 	it.effect("a file too big, a wrong type and a bad address are each refused with a reason", () =>
 		Effect.gen(function* () {
 			const { run, read, filed } = setUp()
@@ -143,10 +202,6 @@ describe("AttachFile at the door", () => {
 				[{ issue: "KIR-1", address: "https://pics.example.com/big" }, "it is more than 5 MB"],
 				[{ issue: "KIR-1", data: "A".repeat(7 * MB) }, "it is more than 5 MB"],
 				[{ issue: "KIR-1", address: "https://pics.example.com/page" }, "it isn't a PNG, JPEG, GIF"],
-				[
-					{ issue: "KIR-1", address: "https://pics.example.com/doc.pdf" },
-					"it isn't a PNG, JPEG, GIF",
-				],
 				[{ issue: "KIR-1", data: base64(new Uint8Array([0, 1, 2])) }, "it isn't a PNG, JPEG, GIF"],
 				[{ issue: "KIR-1", data: "not base64!" }, "isn't valid base64"],
 				[
