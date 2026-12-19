@@ -19,7 +19,7 @@ export const ActivityProps = /* @__PURE__ */ Schema.Struct({
 	/** now, as an ISO timestamp, for "2 hours ago"; absolute dates when absent */
 	now: Schema.optional(Schema.String),
 	/** how many of the newest entries show, and how many more each "Show earlier" adds; 20 by default */
-	shown: Schema.optional(Schema.Number),
+	shown: Schema.optional(Schema.Finite),
 	/** The order the application already supplied. Oldest first by default. */
 	order: Schema.optional(Schema.Literals(["oldest-first", "newest-first"])),
 	/** Compact gives every entry its own row. Timeline groups nearby entries by actor. */
@@ -37,7 +37,7 @@ export type ActivityProps = typeof ActivityProps.Type
 
 export const ActivityModel = /* @__PURE__ */ Schema.Struct({
 	/** how many pages of earlier entries the reader revealed */
-	more: Schema.Number,
+	more: Schema.Finite,
 	/** folded groups the reader opened, by their first entry's id */
 	open: Schema.Array(Schema.String),
 })

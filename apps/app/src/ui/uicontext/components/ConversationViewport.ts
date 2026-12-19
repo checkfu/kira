@@ -396,8 +396,8 @@ export const ObserveViewport = Mount.makeStream(
 	"ConversationViewport.Observe",
 	{
 		args: {
-			jump: Schema.Number,
-			toUnread: Schema.Number,
+			jump: Schema.Finite,
+			toUnread: Schema.Finite,
 			latest: Schema.optional(Schema.String),
 			unread: Schema.optional(Schema.String),
 			openAt: Schema.optional(Schema.String),
@@ -475,7 +475,7 @@ export const ConversationViewport = Html.component({
 		/** the region's accessible name: "Conversation with the agent" */
 		label: Schema.String,
 		/** the tallest the viewport grows, in CSS pixels; without it, a constrained parent sizes it */
-		maxHeight: Schema.optional(Schema.Number),
+		maxHeight: Schema.optional(Schema.Finite),
 		/**
 		 * The id of the reader's own newest message. When it changes (they sent something), the view
 		 * jumps to the bottom and follows again, even if they had scrolled back.
@@ -498,8 +498,8 @@ export const ConversationViewport = Html.component({
 	}),
 	model: Schema.Struct({
 		following: Schema.Boolean,
-		jump: Schema.Number,
-		toUnread: Schema.Number,
+		jump: Schema.Finite,
+		toUnread: Schema.Finite,
 		unreadAbove: Schema.Boolean,
 	}),
 	message: Message,

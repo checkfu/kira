@@ -103,7 +103,7 @@ type Change = typeof Change.Type
 
 export const DetailModel = /* @__PURE__ */ Schema.Struct({
 	nonce: Schema.String,
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	/** the property being edited, or the title */
 	editing: Schema.NullOr(Schema.String),
 	draft: Schema.String,

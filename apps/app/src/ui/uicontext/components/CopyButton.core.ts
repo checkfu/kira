@@ -11,14 +11,14 @@ export { clipboardLayer } from "./Clipboard.ts"
 
 export const CopyButtonMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedCopy: {},
-	CompletedCopy: { attempt: Schema.Number, copied: Schema.Boolean },
-	CompletedFeedbackDelay: { attempt: Schema.Number },
+	CompletedCopy: { attempt: Schema.Finite, copied: Schema.Boolean },
+	CompletedFeedbackDelay: { attempt: Schema.Finite },
 })
 
 /** Writes the text to the `Clipboard` below: the browser's by default, the phone's on Native. */
 export const WriteClipboard = /* @__PURE__ */ Command.make(
 	"uicontext/WriteClipboard",
-	{ args: { value: Schema.String, attempt: Schema.Number }, mode: "switch" },
+	{ args: { value: Schema.String, attempt: Schema.Finite }, mode: "switch" },
 	({ value, attempt }) =>
 		Effect.gen(function* () {
 			const clipboard = yield* Clipboard
@@ -33,7 +33,7 @@ export const WriteClipboard = /* @__PURE__ */ Command.make(
 
 const WaitForFeedback = /* @__PURE__ */ Command.make(
 	"uicontext/WaitForCopyFeedback",
-	{ args: { attempt: Schema.Number }, mode: "switch" },
+	{ args: { attempt: Schema.Finite }, mode: "switch" },
 	({ attempt }) =>
 		Effect.sleep(1600).pipe(Effect.as(CopyButtonMessage.CompletedFeedbackDelay({ attempt }))),
 )
@@ -62,7 +62,7 @@ const CopyButtonDefinition = /* @__PURE__ */ Component.define({
 	name: "CopyButton",
 	props: CopyButtonProps,
 	model: Schema.Struct({
-		attempt: Schema.Number,
+		attempt: Schema.Finite,
 		feedback: Schema.Literals(["idle", "copied", "failed"]),
 	}),
 	message: CopyButtonMessage,

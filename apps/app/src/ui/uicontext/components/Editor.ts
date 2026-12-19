@@ -167,7 +167,7 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	focused: Schema.Boolean,
 	selection: Schema.NullOr(Range),
 	trigger: Schema.NullOr(Trigger),
-	active: Schema.Number,
+	active: Schema.Finite,
 	toolbar: Toolbar,
 	linkDraft: Schema.String,
 	linkRange: Schema.NullOr(Range),
@@ -177,21 +177,21 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	select: Schema.NullOr(
 		Schema.Struct({
 			range: Range,
-			nonce: Schema.Number,
+			nonce: Schema.Finite,
 			slash: Schema.optional(Schema.Boolean),
-			cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })),
+			cell: Schema.optional(Schema.Struct({ row: Schema.Finite, column: Schema.Finite })),
 		}),
 	),
 	/** the line files were asked for on from the `/` menu: the Mount opens the picker, once per nonce */
-	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Number })),
+	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Finite })),
 	/** the last edit made here: see `OwnEdit` */
 	own: Schema.NullOr(OwnEdit),
-	nonce: Schema.Number,
+	nonce: Schema.Finite,
 	/** the block the gutter is beside */
 	hovered: Schema.NullOr(Schema.String),
 	/** the table cell written in last: its menu acts on its row and column */
 	cell: Schema.NullOr(
-		Schema.Struct({ block: Schema.String, row: Schema.Number, column: Schema.Number }),
+		Schema.Struct({ block: Schema.String, row: Schema.Finite, column: Schema.Finite }),
 	),
 	/** the page has room left of the gutter: the block menu opens there, else below the handle */
 	menuBeside: Schema.Boolean,
@@ -203,7 +203,7 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	buttonEditor: Schema.NullOr(Schema.String),
 	/** this editor's random prefix for the blocks it makes, and how many it has made */
 	seed: Schema.String,
-	minted: Schema.Number,
+	minted: Schema.Finite,
 })
 type EditorModel = typeof EditorModel.Type
 
@@ -227,7 +227,7 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedLink: { href: Schema.String },
 	ClickedMention: { mention: MentionRef },
 	HoveredBlock: { block: Schema.String },
-	FocusedCell: { block: Schema.String, row: Schema.Number, column: Schema.Number },
+	FocusedCell: { block: Schema.String, row: Schema.Finite, column: Schema.Finite },
 	PlacedGutter: { roomBeside: Schema.Boolean },
 	PickedBlocks: { blocks: Schema.Array(Schema.String) },
 	/** a button block was pressed: its steps run */
@@ -246,8 +246,8 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	PressedEmbedAction: { block: Schema.String, action: Schema.String },
 	// people
 	MovedFocus: { within: Schema.Boolean },
-	HoveredItem: { index: Schema.Number },
-	PickedItem: { index: Schema.Number },
+	HoveredItem: { index: Schema.Finite },
+	PickedItem: { index: Schema.Finite },
 	HeldSelection: {},
 	ClickedMark: { mark: Mark },
 	ClickedLinkButton: {},
@@ -347,7 +347,7 @@ const EditorAgent = contract({
 		schema: Schema.Struct({
 			readOnly: Schema.Boolean,
 			revision: Schema.String,
-			blocks: Schema.Number,
+			blocks: Schema.Finite,
 			markdown: Schema.String,
 			selection: Schema.NullOr(Schema.String),
 			/** the selection toolbar's actions, for AgentRanSelectionAction */

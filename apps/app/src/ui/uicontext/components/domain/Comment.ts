@@ -6,7 +6,7 @@ import { Message } from "./Message.ts"
 
 export const Reaction = /* @__PURE__ */ Schema.Struct({
 	emoji: Schema.String,
-	count: Schema.Number,
+	count: Schema.Finite,
 	/** the reader reacted with this one */
 	mine: Schema.Boolean,
 	/** who reacted, for the chip's tooltip: "Ada, Ben and Scout" */
@@ -42,7 +42,7 @@ export const EditorComment = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	range: Range,
 	/** how many comments the thread has, shown on its bubble */
-	count: Schema.optional(Schema.Number),
+	count: Schema.optional(Schema.Finite),
 	/** resolved threads keep no highlight */
 	resolved: Schema.optional(Schema.Boolean),
 })

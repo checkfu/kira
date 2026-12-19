@@ -173,7 +173,7 @@ export const nameRow = <M>(
 /** A listbox's lit row is in sight: the list scrolls to it as the keys move past its edge. */
 export const LitInSight = /* @__PURE__ */ Mount.make(
 	"MentionMenu.LitInSight",
-	{ args: { active: Schema.Number } },
+	{ args: { active: Schema.Finite } },
 	(node: HTMLElement, _args, changes) =>
 		Stream.runForEach(changes, () =>
 			Effect.sync(() =>
@@ -278,7 +278,7 @@ const letterAt = (field: HTMLTextAreaElement, index: number) => {
 /** The menu stands under the mark that opened it, or over it where there is no room under, and follows the page. */
 const UnderMark = /* @__PURE__ */ Mount.makeStream(
 	"MentionMenu.UnderMark",
-	{ args: { field: Schema.String, from: Schema.Number } },
+	{ args: { field: Schema.String, from: Schema.Finite } },
 	(menu: HTMLElement, args) =>
 		Stream.callback<never>(() =>
 			Effect.acquireRelease(

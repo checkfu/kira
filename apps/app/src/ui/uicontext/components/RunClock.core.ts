@@ -9,13 +9,13 @@ import { themeSource } from "./theme/key.ts"
 
 export const RunClockProps = /* @__PURE__ */ Schema.Struct({
 	/** milliseconds the run has gone, as the host last measured */
-	elapsed: Schema.Number,
+	elapsed: Schema.Finite,
 })
 export type RunClockProps = typeof RunClockProps.Type
 
 export const RunClockModel = /* @__PURE__ */ Schema.Struct({
 	/** milliseconds counted here since the host's last measure */
-	since: Schema.Number,
+	since: Schema.Finite,
 })
 export type RunClockModel = typeof RunClockModel.Type
 

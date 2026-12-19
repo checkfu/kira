@@ -187,7 +187,7 @@ const sameBlocks = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>) =>
  * it as a step to undo only while the document says that and no more.
  */
 export const OwnEdit = /* @__PURE__ */ Schema.Struct({
-	number: Schema.Number,
+	number: Schema.Finite,
 	words: Schema.String,
 })
 export type OwnEdit = typeof OwnEdit.Type
@@ -207,20 +207,20 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	/** the block types this editor may hold, where it holds fewer than all: a typed shortcut makes no other */
 	blockTypes: Schema.optional(Schema.Array(BlockType)),
 	/** see `EditorProps.placed`: a change handed now is a step of the reader's own to undo */
-	placed: Schema.optional(Schema.Number),
+	placed: Schema.optional(Schema.Finite),
 	/** the last edit the component made for the reader: see `OwnEdit` */
 	own: Schema.NullOr(OwnEdit),
 	/** a selection to put back, once per nonce (after a menu or toolbar edit); `slash` opens the block menu at it */
 	select: Schema.NullOr(
 		Schema.Struct({
 			range: Range,
-			nonce: Schema.Number,
+			nonce: Schema.Finite,
 			slash: Schema.optional(Schema.Boolean),
-			cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })),
+			cell: Schema.optional(Schema.Struct({ row: Schema.Finite, column: Schema.Finite })),
 		}),
 	),
 	/** opens the system's file picker for this line, once per nonce */
-	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Number })),
+	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Finite })),
 	/** a range kept highlighted while focus is elsewhere */
 	held: Schema.NullOr(Range),
 	/** the toolbar holds the link form: it opens under the words linked, hiding none of the lines above */
@@ -272,7 +272,7 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	uploads: Schema.Array(
 		Schema.Struct({
 			block: Schema.String,
-			fraction: Schema.Number,
+			fraction: Schema.Finite,
 			status: Schema.String,
 			failed: Schema.Boolean,
 		}),
@@ -336,7 +336,7 @@ export type EditorReport =
 /** A picture or file the person added, for the app to store: plain facts, and a local preview to read it from. */
 export const ImageFile = /* @__PURE__ */ Schema.Struct({
 	name: Schema.String,
-	size: Schema.Number,
+	size: Schema.Finite,
 	type: Schema.String,
 	/** an object URL the app can fetch the picture from while it uploads */
 	preview: Schema.String,

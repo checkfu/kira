@@ -45,7 +45,7 @@ export const ChartProps = /* @__PURE__ */ Schema.Struct({
 	/** start the value axis at zero; bars and areas always do. True by default */
 	zero: Schema.optional(Schema.Boolean),
 	/** the plot's height in pixels, axes included; 240 by default */
-	height: Schema.optional(Schema.Number),
+	height: Schema.optional(Schema.Finite),
 	/** series ids to hide. Leave it out and the chart keeps track itself; pass it to own it */
 	hidden: Schema.optional(Schema.Array(Schema.String)),
 	/** false hides the legend; it shows by default for two or more series */
