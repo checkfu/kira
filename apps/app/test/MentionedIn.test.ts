@@ -11,7 +11,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 // The docs that name an issue, and the issues, docs and messages that link to a doc, on a real
 // board in memory.
 
-const stage = (number: number) =>
+const stage = (number: number, id = "issue_none") =>
 	Html.component({
 		name: "TheMentions",
 		model: Schema.Struct({}),
@@ -19,7 +19,7 @@ const stage = (number: number) =>
 	}).make({
 		init: () => ({}),
 		update: ($) => $.model,
-		view: (h) => MentionedIn(h, { key: "mentioned", props: { number } }),
+		view: (h) => MentionedIn(h, { key: "mentioned", props: { id, number } }),
 	})
 
 const seeded = () =>
@@ -43,6 +43,29 @@ describe("the docs that mention an issue", () => {
 				.toHaveAttribute("href", "/doc/doc_a")
 			yield* page.expect(HtmlLocator.role("link", { name: "Notes" })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Later" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// KIR-1058: a doc kept on the issue is in its Docs already
+	it("leaves out a doc kept on the issue itself", async () => {
+		const { board, layer } = world((made) => {
+			made.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "i")
+		})
+		const number = board.issues.get("issue_a")?.number ?? 0
+		board.docs.create(
+			{ id: "doc_on", title: "Kept here", text: `See KIR-${number}.\n`, home: "issue:issue_a" },
+			person(BEA, 3),
+			"on",
+		)
+		board.docs.create(
+			{ id: "doc_away", title: "Elsewhere", text: `See KIR-${number}.\n` },
+			person(BEA, 4),
+			"away",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(number, "issue_a"), {})
+			yield* page.expect(HtmlLocator.role("link", { name: "Elsewhere" })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Kept here" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
