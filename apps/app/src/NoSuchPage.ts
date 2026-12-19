@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import {
 	AppRoute,
+	automationsHref,
 	codeHref,
 	designsHref,
 	docsHref,
@@ -28,6 +29,7 @@ const WAY_BACK = {
 	whiteboard: { label: "Go to Whiteboards", href: whiteboardsHref() },
 	bot: { label: "Go to Bots", href: botsYoursHref() },
 	workspace: { label: "Go to Code", href: codeHref() },
+	automation: { label: "Go to Automations", href: automationsHref() },
 }
 
 const ISSUES = { label: "Go to Issues", href: AppRoute.Issues.href() }

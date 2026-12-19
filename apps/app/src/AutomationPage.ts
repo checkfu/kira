@@ -140,7 +140,9 @@ import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
-import { peopleOf, projectsOf } from "./kira/Selectors.ts"
+import { peopleOf, projectsOf, refusedAs } from "./kira/Selectors.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -1646,6 +1648,10 @@ export const AutomationPage = Html.component({
 			// an ask on its way holds every button until it is answered
 			const busy = model.asked._tag === "Busy"
 			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+			// one that is not there is the page every missing address has; a read that failed is said as one
+			if (detail === undefined && refusedAs(h.queries.detail, "NotFound")) {
+				return NoSuchPage(h, { key: "no-such-automation", props: { what: "automation" } })
+			}
 			if (detail === undefined) {
 				return Page(
 					h,
@@ -1654,12 +1660,7 @@ export const AutomationPage = Html.component({
 						h,
 						{ width: "reading", style: styles.column },
 						AsyncResult.isFailure(h.queries.detail)
-							? EmptyState(h, {
-									title: "No automation like that",
-									hint: "It may have been erased. The automations page lists the ones there are.",
-									density: "comfortable",
-									placement: "page",
-								})
+							? NotLoaded(h, { key: "not-loaded", props: { what: "this automation", page: true } })
 							: PageLoading(h, "this automation", LoadingShape.Generic()),
 					),
 				)
