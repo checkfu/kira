@@ -14,6 +14,16 @@ export const markProvided = (development: boolean) => {
 	provided = development
 }
 
+/**
+ * What a piece's labels are read from: its component's `h`, `$` or parts helper, whose `reads` hold
+ * the provider's locale when its component lists `localeSource`, and whose path names it in a warning.
+ */
+export type LabelSource = object & {
+	readonly reads?: unknown
+	readonly at?: unknown
+	readonly "~self"?: unknown
+}
+
 type Vars<S extends string> = S extends `${string}{${infer V}}${infer Rest}`
 	? (V extends "" ? never : V) | Vars<Rest>
 	: never
@@ -31,7 +41,7 @@ type VarsArg<D extends English, K extends keyof D> =
 const warned = new Set<string>()
 
 // The component behind an `h`, `$` or parts helper, for a warning: its path's last name, else its own.
-const componentOf = (from: object): string => {
+const componentOf = (from: LabelSource): string => {
 	const { at, "~self": self } = from as {
 		readonly at?: unknown
 		readonly "~self"?: { readonly definition?: { readonly name?: string } }
@@ -42,7 +52,7 @@ const componentOf = (from: object): string => {
 }
 
 /** The locale a piece's `h` or `$` reads, if its component lists `localeSource` in `reads`. */
-export const localeRead = (from: object): LocaleValue | undefined => {
+export const localeRead = (from: LabelSource): LocaleValue | undefined => {
 	const reads = (from as { readonly reads?: { readonly locale?: LocaleValue } }).reads
 	if (provided && (reads === undefined || !("locale" in reads))) {
 		const name = componentOf(from)
@@ -67,7 +77,7 @@ export const labels = <D extends English>(english: D) => ({
 	 * A label in the reader's language: `t(h, "table.selectRow", { title })`. `h` (or `$`) is the
 	 * component's; its `reads` must list `locale: localeSource`, or the label stays English.
 	 */
-	t: <K extends keyof D & string>(from: object, key: K, ...vars: VarsArg<D, K>): string => {
+	t: <K extends keyof D & string>(from: LabelSource, key: K, ...vars: VarsArg<D, K>): string => {
 		const text = localeRead(from)?.labels[key] ?? english[key] ?? key
 		const values: Readonly<Record<string, Value>> | undefined = vars[0]
 		return values === undefined
@@ -82,7 +92,7 @@ export const labels = <D extends English>(english: D) => ({
 	 * `children`, so a language can put the element where its grammar wants it.
 	 */
 	tParts: <V>(
-		from: object,
+		from: LabelSource,
 		key: keyof D & string,
 		parts: Readonly<Record<string, V | string | number>>,
 	): ReadonlyArray<V | string> => {
@@ -126,7 +136,7 @@ const pluralOf = (locale: string | undefined, n: number): Intl.LDMLPluralRule =>
  * or "5 Einträge" under German labels. A translation gives `count.<noun>.<form>` for each form its
  * language has ("one", "few", "many", "other"); a form it lacks falls back to its "other".
  */
-export const countLabel = (from: object, n: number, noun: CountNoun, own?: string): string => {
+export const countLabel = (from: LabelSource, n: number, noun: CountNoun, own?: string): string => {
 	const shared = localeRead(from)
 	const locale = own ?? shared?.locale
 	const labels = shared?.labels ?? {}

@@ -4,6 +4,7 @@ import { formatNumber, middleTruncate } from "./domain/Format.ts"
 import type { RunStatus } from "./domain/Run.ts"
 import { ToolCall, ToolCallKind } from "./domain/ToolCall.ts"
 import { countLabel, labels } from "./locale/labels.ts"
+import type { LabelSource } from "./locale/labels.ts"
 import { toolCallGroupLabels } from "./locale/en/toolCallGroup.ts"
 import { localeSource } from "./locale/key.ts"
 import { themeSource } from "./theme/key.ts"
@@ -94,7 +95,7 @@ export const ran = (status: RunStatus) =>
 export const toolCallSummary = (
 	calls: ReadonlyArray<ToolCall>,
 	locale?: string,
-	from: object = {},
+	from: LabelSource = {},
 ) => {
 	// one call that has words of its own says them: "Updated its plan", not "Called 1 tool"
 	const [first] = calls

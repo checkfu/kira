@@ -6,6 +6,7 @@ import { Schema } from "effect"
 import { localeLabels } from "./locale/en/locale.ts"
 import { LocaleKey, localeSource, LocaleValue } from "./locale/key.ts"
 import { labels, localeRead, markProvided } from "./locale/labels.ts"
+import type { LabelSource } from "./locale/labels.ts"
 export { countLabel, type CountNoun } from "./locale/labels.ts"
 
 // One locale for the app: its language and formats, its reading direction, and the words pieces say
@@ -87,7 +88,7 @@ const { t } = labels(localeLabels)
  * "call.muted")])` is "Ada, muted". Each note is a whole word or phrase; the translation says how one joins.
  */
 export const withNotes = (
-	from: object,
+	from: LabelSource,
 	label: string,
 	notes: ReadonlyArray<string | false | undefined>,
 ): string =>
@@ -101,16 +102,16 @@ export const withNotes = (
 
 /** A piece's own value, else the provider's: a string when the piece always has one. */
 interface Fallback {
-	(from: object, own: string): string
-	(from: object, own: string | undefined): string | undefined
+	(from: LabelSource, own: string): string
+	(from: LabelSource, own: string | undefined): string | undefined
 }
 
 /** The language formats follow: the piece's own `locale` prop, else the provider's, else the reader's browser's. */
-export const localeOf = ((from: object, own: string | undefined) =>
+export const localeOf = ((from: LabelSource, own: string | undefined) =>
 	own ?? localeRead(from)?.locale) as Fallback
 
 /** The time zone dates show in: the piece's own, else the provider's, else the reader's. */
-export const timeZoneOf = ((from: object, own: string | undefined) =>
+export const timeZoneOf = ((from: LabelSource, own: string | undefined) =>
 	own ?? localeRead(from)?.timeZone) as Fallback
 
 const filled = new WeakMap<object, { readonly key: string; readonly props: object }>()
@@ -126,7 +127,7 @@ export const withLocale = <
 		readonly currency?: string | undefined
 	},
 >(
-	from: object,
+	from: LabelSource,
 	props: P,
 ): P => {
 	const shared = localeRead(from)

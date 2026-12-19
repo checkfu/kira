@@ -1,3 +1,4 @@
+import type { VarGroup } from "@stylexjs/stylex"
 import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { shellVars } from "./appShell.stylex.ts"
@@ -140,8 +141,8 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	const roles = accentRoles(options)
 	const colors: Record<string, ColorValue> = { ...roles, ...options.color }
 	const vars: Record<string, string> = {}
-	const write = (
-		group: object,
+	const write = <Tokens extends Readonly<Record<string, string>>>(
+		group: VarGroup<Tokens>,
 		values: Readonly<Record<string, ColorValue | undefined>> | undefined,
 		name = "",
 	) => {

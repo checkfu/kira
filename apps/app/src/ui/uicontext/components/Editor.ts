@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Random, Schema } from "effect"
 import { contract } from "./agent/Agent.ts"
 import { formatKeys, KeyHint } from "./Kbd.ts"
+import type { LabelSource } from "./locale/labels.ts"
 import { Menu as KitMenu } from "effect/ui/kit"
 import { eventOf, itemsOf, Menu, menuPopupStyle, menuRows } from "./Menu.ts"
 import type { MenuEntry } from "./Menu.ts"
@@ -1002,7 +1003,7 @@ const anchorOf = (
 const colorLabels = blockColorLabels
 
 /** A table cell's menu: a row or column beside it, its row or column taken out, the header row. */
-export const cellMenuEntries = (block: Block, from: object = {}): ReadonlyArray<MenuEntry> => {
+export const cellMenuEntries = (block: Block, from: LabelSource = {}): ReadonlyArray<MenuEntry> => {
 	const rows = tableRows(block)
 	return [
 		{ _tag: "Item", value: "insert-row-above", label: t(from, "editor.insertRowAbove") },
@@ -1050,7 +1051,7 @@ const present = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>) => {
 export const blockMenuEntries = (
 	props: EditorProps,
 	targets: ReadonlyArray<string>,
-	from: object = {},
+	from: LabelSource = {},
 ): ReadonlyArray<MenuEntry> => {
 	const chosen = new Set(targets)
 	const blocks = props.blocks.filter((b) => chosen.has(b.id))
@@ -1350,7 +1351,7 @@ const reportToMessage = (report: EditorReport): EditorMessage => {
 }
 
 /** Each file's progress in words ("1.2 MB of 4 MB"), or why it stopped, for the Mount to show. */
-const uploadsOf = (h: object, uploads: EditorProps["uploads"]) => {
+const uploadsOf = (h: LabelSource, uploads: EditorProps["uploads"]) => {
 	if (uploads === undefined || uploads.length === 0) {
 		return []
 	}
