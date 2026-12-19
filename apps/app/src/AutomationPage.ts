@@ -1957,12 +1957,16 @@ export const AutomationPage = Html.component({
 			const testingAt = (step: string) =>
 				model.testing?.version === latest?.number && model.testing?.step === step
 			const trigger = latest?.definition.trigger
-			const takesRecord = trigger?.kind === "manual" && trigger.on !== undefined
+			// what starts it hands it something (a record, a webhook's body, an email): a bare Run now
+			// would run its steps with every {{trigger.…}} empty. A schedule, or a plain manual, hands nothing
+			const takesRecord =
+				trigger !== undefined &&
+				(trigger.kind === "manual" ? trigger.on !== undefined : trigger.kind !== "schedule")
 			const primary = !writes
 				? []
 				: automation.on
 					? [
-							// one that takes a record is run from that record's own menu
+							// one that takes a record is run from that record's own menu, or tried with Test
 							!takesRecord &&
 								Button(h, { size: "sm" })
 									.attrs({
