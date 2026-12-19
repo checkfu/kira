@@ -1177,7 +1177,9 @@ export const styles = stylex.create({
 		whiteSpace: "nowrap",
 		color: canvasColor.selectionFg,
 	},
-	pinInitials: { "::before": { content: "attr(data-initials)" } },
+	// SEEN (KIR-1324): on ::before beside the touch area, the initials took its absolute place and
+	// its outward inset, and sat cut off at the pin's top. ::after is a grid item: it is centred
+	pinInitials: { "::after": { content: "attr(data-initials)" } },
 	review: {
 		position: "absolute",
 		// canvas coordinates run left to right in every direction
