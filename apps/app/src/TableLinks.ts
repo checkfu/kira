@@ -61,16 +61,13 @@ export const linkHref = (
 			})
 }
 
-/** What a link column offers now: the records its rows link already, then those the letters typed name. */
-export const linkOptions = (
+/** The records a link column's rows link already, each by its words and where it is. */
+export const linksHeld = (
 	field: TableField,
 	rows: ReadonlyArray<DataRow>,
-	reads: NamingReads,
-	found: ReadonlyArray<RowFound>,
-	query: string | null,
 	prefix: string,
-): ReadonlyArray<PropertyOption> => {
-	const held = rows.flatMap((row): ReadonlyArray<PropertyOption> => {
+): ReadonlyArray<PropertyOption> =>
+	rows.flatMap((row): ReadonlyArray<PropertyOption> => {
 		const value = row.cells[field.id]
 		if (typeof value !== "object" || value === null) {
 			return []
@@ -86,6 +83,17 @@ export const linkOptions = (
 			},
 		]
 	})
+
+/** What a link column offers now: the records its rows link already, then those the letters typed name. */
+export const linkOptions = (
+	field: TableField,
+	rows: ReadonlyArray<DataRow>,
+	reads: NamingReads,
+	found: ReadonlyArray<RowFound>,
+	query: string | null,
+	prefix: string,
+): ReadonlyArray<PropertyOption> => {
+	const held = linksHeld(field, rows, prefix)
 	const named = [
 		...recordsNamed(reads, query).map((record): PropertyOption => ({
 			value: linkWord(record),

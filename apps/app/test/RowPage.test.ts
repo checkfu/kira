@@ -1,3 +1,4 @@
+import { CHECKED } from "@kira/board/DataTables"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -35,6 +36,9 @@ const TheRow = Html.component({
 				}),
 		}),
 })
+
+/** The row's title, written in place: a heading that is its own editor. */
+const titled = (name: string) => HtmlLocator.role("heading", { name: `Title: ${name}. Edit` })
 
 const launch = () =>
 	world((board) => {
@@ -74,10 +78,10 @@ describe("a row's page", () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page.expect(titled("Write the post")).toExist()
 			// each live field and its cell, the fields under their names as they are now
 			// each live field and its cell, but not a retired field's
-			yield* page.expect(HtmlLocator.label("Cells")).toHaveText("Points5")
+			yield* page.expect(HtmlLocator.label("Cells")).toHaveText("Cells⌄Points5")
 			yield* page.expect(Locator.text("changed Points from 3 to 5")).toExist()
 			yield* page.expect(Locator.text("set Note (retired) to draft")).toExist()
 
@@ -107,7 +111,7 @@ describe("a row's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(HtmlLocator.label("Cells")).toHaveText("Points5StartDec 20")
+			yield* page.expect(HtmlLocator.label("Cells")).toHaveText("Cells⌄Points5StartDec 20")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -115,7 +119,7 @@ describe("a row's page", () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page.expect(titled("Write the post")).toExist()
 			assert.strictEqual(page.root.head().title, "Write the post · Launch tasks")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -131,7 +135,7 @@ describe("a row's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Untitled row" })).toExist()
+			yield* page.expect(titled("Untitled row")).toExist()
 			assert.strictEqual(page.root.head().title, "Untitled · Launch tasks")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -157,7 +161,7 @@ describe("a row's page", () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page.expect(titled("Write the post")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive row" }))
 			// the page says so, and the board has it archived
@@ -190,7 +194,7 @@ describe("a row's page", () => {
 		const more = Locator.inside(header, HtmlLocator.role("button", { name: "More" }))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page.expect(titled("Write the post")).toExist()
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive row" }))
 			assert.strictEqual(board.tables.row("r1")?.archived, true)
@@ -205,6 +209,44 @@ describe("a row's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
 			yield* page.expect(Locator.text("There's no such row")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// KIR-1103: its cells took no change; they take the grid's own pickers, and the title is written in place
+	it("sets a choice and a check with the grid's pickers, and renames it in place", async () => {
+		const { board, layer } = launch()
+		board.tables.addField(
+			"t1",
+			{
+				id: "f_stage",
+				name: "Stage",
+				kind: "choice",
+				choices: [{ name: "Lead" }, { name: "Won" }],
+			},
+			person(BEA, 11),
+			"k-f6",
+		)
+		board.tables.addField(
+			"t1",
+			{ id: "f_ok", name: "Ok", kind: "checkbox" },
+			person(BEA, 12),
+			"k-f7",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			const cells = HtmlLocator.label("Cells")
+			yield* page.click(Locator.inside(cells, HtmlLocator.role("button", { name: /^Stage/u })))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Won" }))
+			yield* page.expect(Locator.text("Won")).toExist()
+			assert.strictEqual(board.tables.row("r1")?.cells["f_stage"], "Won")
+			yield* page.click(Locator.inside(cells, HtmlLocator.role("button", { name: /^Ok:/u })))
+			yield* page.expect(Locator.text("Won")).toExist()
+			assert.strictEqual(board.tables.row("r1")?.cells["f_ok"], CHECKED)
+			yield* page.click(HtmlLocator.role("button", { name: "Title: Write the post. Edit" }))
+			yield* page.type(HtmlLocator.role("textbox", { name: "Title" }), "Write the launch post")
+			yield* page.press("Enter")
+			yield* page.expect(titled("Write the launch post")).toExist()
+			assert.strictEqual(board.tables.row("r1")?.cells["f_name"], "Write the launch post")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

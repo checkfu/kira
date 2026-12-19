@@ -301,6 +301,7 @@ export {
 	AddRows,
 	SetCells,
 	RereadRows,
+	RereadRow,
 	ArchiveRow,
 	ArchiveRows,
 	ArchivedRowsOf,

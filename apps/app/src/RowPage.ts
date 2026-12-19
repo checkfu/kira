@@ -4,9 +4,9 @@ import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Cells, cellSaid, choicesIn, isLinkedKind, linkedHref } from "@kira/board/DataTables"
+import { Cells, cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change } from "@kira/board/Values"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
@@ -19,16 +19,29 @@ import {
 	peopleOf,
 	prefixShown,
 	readFailed,
+	RereadRow,
 	refusedAs,
 	RowOf,
 	undoChange,
 	undoToast,
 } from "./Kira.ts"
+import { isMember } from "./Members.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { linkSaid } from "@kira/board/RowsAsked"
-import { linkHref, linkWord } from "./TableLinks.ts"
+import { linksHeld, linkWord } from "./TableLinks.ts"
 import type { LinkWords } from "./TableLinks.ts"
-import { choicePills, holdsChoices } from "./table/Choices.ts"
+import {
+	cellOf,
+	itemOf,
+	overtaken,
+	propertyOf,
+	ROW_ARCHIVED,
+	settled,
+	TABLE_READ_ONLY,
+	titleFieldOf,
+	writeOf,
+} from "./table/Cells.ts"
+import { CellWritten, sendCell } from "./table/CellWrite.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
@@ -36,38 +49,35 @@ import { docsHref, tableHref } from "./routes.ts"
 import type { StreamLine } from "./StreamLines.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { Detail } from "./ui/uicontext/components/Detail.ts"
+import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { localeOf, localeSource } from "./ui/uicontext/components/Locale.ts"
-import { formatDate } from "./ui/uicontext/components/domain/RecordQuery.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { failedToast } from "./Toasts.ts"
 
-// A row's own page, /row/:id: its cells under its table's live fields, then what changed and what
-// was said about it, with a composer. Its cells are written on the table's grid; here a change can
-// be put back. An archived row's thread is still read here, and takes no new words.
+// A row's own page, /row/:id: its title and its cells under its table's live fields, each written
+// here with the grid's own pickers and editors, then what changed and what was said about it, with a
+// composer, where a change can be put back. An archived row's thread is still read here, and takes no
+// new words.
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: 20, paddingBlock: 32 },
-	title: { margin: 0, fontSize: font.xxl, fontWeight: 600, color: color.fg },
-	fields: {
-		display: "grid",
-		gridTemplateColumns: "minmax(120px, max-content) 1fr",
-		columnGap: 24,
-		rowGap: 8,
-		margin: 0,
-		fontSize: font.base,
-	},
-	name: { color: color.muted },
-	value: { margin: 0, color: color.fg, overflowWrap: "anywhere" },
-	empty: { color: color.muted },
-	link: { color: "inherit", textUnderlineOffset: 2 },
 })
 
 const readCells = Schema.decodeOption(Schema.fromJsonString(Cells))
 
 const RowPageMessage = UiSchema.TaggedEnum({
+	/** a cell, or the title, given a new value in the row's pickers and editors, the grid's own */
+	Edited: {
+		request: Schema.String,
+		key: Schema.String,
+		value: Schema.Unknown,
+		/** what the cell showed as its editor opened; see `wasOf` */
+		before: Schema.optional(Schema.Unknown),
+	},
+	/** what became of a cell's write */
+	Written: { request: Schema.String, yours: Schema.Unknown, written: CellWritten },
 	PressedLine: { line: Schema.String, action: Schema.String },
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 	/** a pick in the header's More menu */
@@ -94,20 +104,6 @@ const words = (
 			: field?.kind === "person" && typeof value === "string"
 				? (names.get(value) ?? value)
 				: cellSaid(value, field?.kind)
-
-/** A cell as its table's grid shows it: a date as the day it is ("Dec 20"), the rest as words. */
-const shown = (
-	value: CellValue | undefined,
-	field: TableField,
-	names: ReadonlyMap<string, string>,
-	links: LinkWords,
-	locale: string | undefined,
-) =>
-	field.kind === "date" && typeof value === "string"
-		? formatDate(value, locale)
-		: field.kind === "checkbox"
-			? (value ?? "No").toString()
-			: words(value, field, names, links)
 
 /**
  * A row's name: its first live text field's words, or null while that holds nothing (or the
@@ -209,17 +205,19 @@ export const RowPage = Html.component({
 	model: Schema.Struct({
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
+		/** what became of each cell's write, as the pickers show it */
+		outcomes: Schema.Array(Outcome).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	message: RowPageMessage,
 	// Back, forward and a reload start no call again: as read
-	restore: (model) => ({ ...model, archiving: AS_READ }),
+	restore: (model) => ({ ...model, archiving: AS_READ, outcomes: [] }),
 	queries: {
 		row: { query: RowOf, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ archiving: AS_READ }),
+	init: () => ({ archiving: AS_READ, outcomes: [] }),
 	update: ($, message) => {
 		// shown at once, sent once: see Archiving.ts
 		const archive = (table: string, archived: boolean) => {
@@ -237,6 +235,59 @@ export const RowPage = Html.component({
 					)
 		}
 		return RowPageMessage.match(message, {
+			Edited: ({ request, key, value, before }) => {
+				const read = Option.getOrUndefined(AsyncResult.value($.queries.row))
+				// no row read, no cell drawn to edit
+				if (read === undefined) {
+					return $.model
+				}
+				const write = writeOf({
+					table: read.table,
+					row: read.row,
+					key,
+					value,
+					before,
+					prefix: prefixShown($.queries.me),
+				})
+				if (write._tag === "Refused") {
+					return $.evolve({
+						outcomes: settled($.model.outcomes, { _tag: "Refused", request, reason: write.reason }),
+					})
+				}
+				const { was, now, yours } = write
+				return $.evolve({
+					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
+				}).run(
+					sendCell({ table: read.table.id, id: $.props.id, was, now, yours }, (written) =>
+						RowPageMessage.Written({ request, yours, written }),
+					),
+				)
+			},
+			Written: ({ request, yours, written }) => {
+				switch (written._tag) {
+					case "Kept":
+						return $.evolve({
+							outcomes: settled($.model.outcomes, { _tag: "Accepted", request }),
+						})
+					case "NotKept":
+						return $.evolve({
+							outcomes: settled($.model.outcomes, {
+								_tag: "Refused",
+								request,
+								reason: written.reason,
+							}),
+						})
+					// someone else's write landed first: the row is read again, and theirs is shown
+					case "Overtaken":
+						return $.evolve({
+							outcomes: settled($.model.outcomes, {
+								_tag: "Refused",
+								request,
+								reason: overtaken(cellOf(yours)),
+							}),
+						}).run(RereadRow.make({ id: $.props.id }))
+				}
+			},
 			PressedLine: ({ line, action }) =>
 				action === "undo"
 					? $.run(
@@ -288,8 +339,11 @@ export const RowPage = Html.component({
 		const prefix = prefixShown(h.queries.me)
 		const links: LinkWords = (link) => linkSaid(link, row.links, prefix)
 		const live = table.fields.filter((field) => !field.retired)
-		const titleField = live.find((field) => field.kind === "text")
+		const titleField = titleFieldOf(table.fields)
+		const columns = live.filter((field) => field !== titleField)
 		const title = rowName(row, table, names) || "Untitled row"
+		const members = peopleOf(h.queries.people).filter(isMember)
+		const locked = table.archived ? TABLE_READ_ONLY : row.archived ? ROW_ARCHIVED : undefined
 		return Page(
 			h,
 			{
@@ -338,43 +392,28 @@ export const RowPage = Html.component({
 							busy: model.archiving._tag === "OnItsWay",
 						},
 					}),
-				h.h1.attrs(sx(styles.title)).children(title),
-				h.dl.attrs({ "aria-label": "Cells", ...sx(styles.fields) }).children(
-					live
-						.filter((field) => field !== titleField)
-						.flatMap((field) => {
-							const cell = row.cells[field.id]
-							const value = shown(cell, field, names, links, localeOf(h, undefined))
-							const { kind } = field
-							const record =
-								typeof cell === "object" && cell !== null
-									? linkHref(cell, row.links, prefix)
-									: undefined
-							return [
-								h.dt.key(`${field.id}:name`).attrs(sx(styles.name)).children(field.name),
-								h.dd
-									.key(`${field.id}:value`)
-									.attrs(sx(styles.value, value === null && styles.empty))
-									.children(
-										value !== null && isLinkedKind(kind)
-											? h.a
-													.attrs({
-														href: linkedHref(kind, value),
-														...(kind === "url"
-															? { target: "_blank", rel: "noopener noreferrer" }
-															: {}),
-														...sx(styles.link),
-													})
-													.children(value)
-											: value !== null && record !== undefined
-												? h.a.attrs({ href: record, ...sx(styles.link) }).children(value)
-												: value !== null && holdsChoices(kind)
-													? choicePills(h, field.choices, choicesIn(cell))
-													: (value ?? "Empty"),
-									),
-							]
-						}),
-				),
+				// the cells take the grid's own pickers and editors, and the title is written in place
+				Detail(h, {
+					key: `cells:${row.id}`,
+					props: {
+						record: {
+							...itemOf(row, columns, titleField),
+							...(locked === undefined ? {} : { locked }),
+						},
+						fields: columns.map((field) =>
+							propertyOf(field, members, (each) => linksHeld(each, [row], prefix)),
+						),
+						titleEditable: titleField !== undefined,
+						titlePlaceholder: "Untitled row",
+						panelLabel: "Cells",
+						outcomes: model.outcomes,
+						locale: localeOf(h, undefined),
+					},
+					onEmit: only({
+						RequestedEdit: ({ request, key, value, before }) =>
+							RowPageMessage.Edited({ request, key, value, before }),
+					}),
+				}),
 				ThreadPanel(h, {
 					key: `thread:${row.id}`,
 					props: {

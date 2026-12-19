@@ -48,6 +48,9 @@ export const ROWS_TOO_LONG = `A cell holds at most ${CELL_TEXT.toLocaleString("e
 export const notKept = (reason: string, yours: CellValue): string =>
 	yours === null ? reason : `${reason} Yours was: ${String(yours)}`
 
+/** Why an archived row's cells take no typing. */
+export const ROW_ARCHIVED = "This row is archived. Restore it to change it."
+
 /** Why an archived table's cells take no typing. */
 export const TABLE_READ_ONLY = "This table is archived. Restore it to change it."
 

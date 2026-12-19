@@ -45,6 +45,8 @@ export const DetailProps = /* @__PURE__ */ Schema.Struct({
 	shortcuts: Schema.optional(Schema.Array(FieldShortcut)),
 	/** the title can be edited here */
 	titleEditable: Schema.optional(Schema.Boolean),
+	/** what an empty title shows, muted, so there is something to press: "Untitled" */
+	titlePlaceholder: Schema.optional(Schema.String),
 	/**
 	 * after each edit, a toast saying what changed, with id `edited:<request>`: give it Undo through
 	 * the Toaster's `action` and put back the value the app had. Mod+Z here undoes too, toast or not.

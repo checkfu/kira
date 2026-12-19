@@ -97,7 +97,9 @@ describe("what an inbox row opens", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(String(notice?.id)), {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("heading", { name: "Title: Write the post. Edit" }))
+				.toExist()
 			yield* page.expect(Locator.text("can you take this?", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Open Launch tasks" })).toBeAbsent()
 			yield* page

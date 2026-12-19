@@ -26,7 +26,6 @@ import {
 	RenameTable,
 	RereadRows,
 	RowsOf,
-	SetCells,
 	TableOf,
 	undoLastIn,
 	undoToast,
@@ -49,6 +48,7 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
+import { sendCell } from "./table/CellWrite.ts"
 import {
 	AddedKind,
 	AddingField,
@@ -382,18 +382,16 @@ export const DocTable = Html.component({
 					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
 					kept: keeping(item),
 				}).run(
-					SetCells.make({ table: $.props.table, id: item, was, now }).pipe(
-						Command.match({
-							onSuccess: () => DocTableMessage.Settled({ request, reason: null }),
-							onFailure: (failure) =>
-								failure._tag === "Refused" && failure.tag === "Changed"
-									? DocTableMessage.Overtaken({ request, yours })
-									: DocTableMessage.Settled({
-											request,
-											reason: notKept(failureText(failure), cellOf(yours)),
-										}),
-						}),
-					),
+					sendCell({ table: $.props.table, id: item, was, now, yours }, (written) => {
+						switch (written._tag) {
+							case "Kept":
+								return DocTableMessage.Settled({ request, reason: null })
+							case "NotKept":
+								return DocTableMessage.Settled({ request, reason: written.reason })
+							case "Overtaken":
+								return DocTableMessage.Overtaken({ request, yours })
+						}
+					}),
 				)
 			},
 			Overtaken: ({ request, yours }) =>
