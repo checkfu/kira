@@ -791,6 +791,67 @@ describe("the door", () => {
 		)
 	})
 
+	// KIR-693: the ten commands agents send most on live (from its history), each through act_many
+	// and read back with get, so each is pinned at the door and not only on the board
+	it("runs the ten most-used commands through act_many, each read back as it was set", () => {
+		const { actMany, get, call } = door()
+		const lines = actMany(
+			{
+				commands: [
+					{ command: "ProjectCreate", input: { name: "Launch" }, key: "t0" },
+					{ command: "IssueFile", input: { title: "Login fails" }, key: "t1" },
+					{ command: "IssueFile", input: { title: "Under it" }, key: "t2" },
+					{
+						command: "IssueSetStatus",
+						input: { issue: "KIR-1", status: "in_progress" },
+						key: "t3",
+					},
+					{ command: "IssueSetProject", input: { issue: "KIR-1", project: "Launch" }, key: "t4" },
+					{ command: "IssueSetPriority", input: { issue: "KIR-1", priority: "high" }, key: "t5" },
+					{
+						command: "IssueDescribe",
+						input: { issue: "KIR-1", description: "On Safari." },
+						key: "t6",
+					},
+					{
+						command: "IssueRename",
+						input: { issue: "KIR-1", title: "Login fails on Safari" },
+						key: "t7",
+					},
+					{ command: "IssueSetParent", input: { issue: "KIR-2", parent: "KIR-1" }, key: "t8" },
+					{
+						command: "IssueLink",
+						input: { issue: "KIR-2", kind: "blocked_by", to: "KIR-1" },
+						key: "t9",
+					},
+					{ command: "MessagePost", input: { issue: "KIR-1", body: "Looking now." }, key: "t10" },
+					{ command: "DocCreate", input: { title: "Notes", issue: "KIR-1" }, key: "t11" },
+				],
+			},
+			call,
+		)
+		assert.deepStrictEqual(
+			lines.filter((line) => "refused" in line),
+			[],
+		)
+		const issue = get({ key: "KIR-1" }, call).issue
+		assert.deepStrictEqual(
+			[issue?.title, issue?.status, issue?.project, issue?.priority, issue?.description],
+			["Login fails on Safari", "in_progress", "Launch", "high", "On Safari."],
+		)
+		assert.deepStrictEqual(
+			issue?.thread.map((message) => message.body),
+			["Looking now."],
+		)
+		assert.deepStrictEqual(
+			issue?.docs.map((doc) => doc.title),
+			["Notes"],
+		)
+		const under = get({ key: "KIR-2" }, call).issue
+		assert.strictEqual(under?.parent, "KIR-1")
+		assert.isTrue(under?.links.some((link) => link.to === "KIR-1"))
+	})
+
 	it("runs many commands in one call: each on its own, each key once", () => {
 		const { act, actMany, board, call } = door()
 		act({ command: "ProjectCreate", input: { name: "Launch" }, key: "p" }, call)
