@@ -1566,7 +1566,7 @@ export const makeBoard = (
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
 		hostHook,
 		/** Asks a question of the lake; see Questions.ts. */
-		ask: (question: Question, now: number) => ask(sql, question, now),
+		ask: (question: Question, now: number, offset?: number) => ask(sql, question, now, offset),
 		botMentions: {
 			...botMentions,
 			/** Read by the bot, what its limit left unanswered is dealt with. */

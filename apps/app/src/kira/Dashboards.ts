@@ -46,12 +46,15 @@ export class CreateDashboard extends AppCommand.Service<CreateDashboard>()("kira
 	)
 }
 
+/** This page's minutes from UTC: a chart's days and weeks are the reader's own. */
+export const offsetHere = () => -new Date().getTimezoneOffset()
+
 /** Renames a dashboard, changes its description or its charts, or archives it. */
 export class EditDashboard extends AppCommand.Service<EditDashboard>()("kira/EditDashboard", {
 	args: { id: Id, field: DashboardField, was: Value, to: Value },
 	success: Dashboard,
 	error: Failure,
-	invalidates: ({ id }) => [DashboardsOf, DashboardOf.entry({ id })],
+	invalidates: ({ id }) => [DashboardsOf, DashboardOf.entry({ id, offset: offsetHere() })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(

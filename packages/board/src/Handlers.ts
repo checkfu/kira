@@ -934,12 +934,12 @@ export const handlers = (
 		ViewEdit: ({ id, field, was, now, key }) =>
 			acting((actor) => board.views.change(id, field, was, now, actor, key)),
 		DashboardList: ({ archived }) => acting(() => board.dashboards.list(archived === true)),
-		DashboardGet: ({ id }) =>
+		DashboardGet: ({ id, offset }) =>
 			acting((actor) => {
 				const dashboard = found(board.dashboards.get(id))
 				return {
 					dashboard,
-					charts: board.dashboards.answered(dashboard, actor.at),
+					charts: board.dashboards.answered(dashboard, actor.at, offset),
 					history: board.history("dashboard", id),
 				}
 			}),
@@ -1152,7 +1152,7 @@ export const handlers = (
 					...(record === undefined ? {} : { record }),
 				}),
 			),
-		QuestionAsk: ({ question }) => acting((actor) => board.ask(question, actor.at)),
+		QuestionAsk: ({ question, offset }) => acting((actor) => board.ask(question, actor.at, offset)),
 		RowsOpen: (_) => acting((actor) => board.tables.openFor(personFor(actor))),
 		TableList: ({ project, archived, inDocs }) =>
 			acting(() => board.tables.list(project, archived === true, inDocs === true)),

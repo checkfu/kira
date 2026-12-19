@@ -192,10 +192,10 @@ export const makeDashboards = (sql: Sql, records: Records) => {
 			),
 
 		/** A dashboard's charts, each with what it answers now. A question that fails says so. */
-		answered: (dashboard: Dashboard, now: number): ReadonlyArray<ChartAnswered> =>
+		answered: (dashboard: Dashboard, now: number, offset = 0): ReadonlyArray<ChartAnswered> =>
 			dashboard.charts.map((chart) => {
 				try {
-					return { ...chart, answers: ask(sql, chart.question, now), failed: null }
+					return { ...chart, answers: ask(sql, chart.question, now, offset), failed: null }
 				} catch (error) {
 					return {
 						...chart,
