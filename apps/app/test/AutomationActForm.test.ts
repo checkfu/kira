@@ -134,6 +134,7 @@ describe("a step that does something in kira, as a form", () => {
 		const thing = { id: "ben@example.test", name: "Ben" }
 		assert.strictEqual(pickedValue("person", thing), "ben@example.test")
 		assert.strictEqual(pickedValue("project", { id: "p1", name: "Website" }), "Website")
+		assert.strictEqual(pickedValue("channel", { id: "channel_1", name: "launch" }), "channel_1")
 		assert.strictEqual(withItem("bug", "urgent"), "bug, urgent")
 		assert.strictEqual(withItem("bug, urgent", "bug"), "bug, urgent")
 		assert.strictEqual(withItem("", "bug"), "bug")

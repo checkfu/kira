@@ -499,14 +499,19 @@ export const makeChannels = (sql: Sql, records: Records) => {
 				}),
 			),
 
-		/** The live channel with this name, whatever its case. */
+		/**
+		 * The live channel with this name, whatever its case, or with this id: an automation's step
+		 * keeps the id, so a rename does not lose it.
+		 */
 		named: (title: string): Channel | undefined => {
 			const [row] = rows(
 				sql,
 				Row,
 				// a direct conversation has no name to be found by: its members open it
-				`SELECT ${COLUMNS} FROM channels WHERE lower(title) = lower(?) AND archived = 0 AND direct IS NULL`,
+				`SELECT ${COLUMNS} FROM channels WHERE (lower(title) = lower(?) OR id = ?) AND archived = 0 AND direct IS NULL ORDER BY id = ?`,
 				title.trim().replace(/^#\s*/u, ""),
+				title.trim(),
+				title.trim(),
 			)
 			return row === undefined ? undefined : shapedChannel(row)
 		},

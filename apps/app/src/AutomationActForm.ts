@@ -206,13 +206,13 @@ const PICKED: ReadonlyMap<string, ActPicks> = new Map([
 export const picksOf = (field: ActField): ActPicks | undefined => PICKED.get(field.name)
 
 /**
- * The words that stand for a thing in a field: a person by the address they sign in with, the rest
- * by their name, which is what the commands take.
+ * The words that stand for a thing in a field: a person by the address they sign in with, a channel
+ * by its id (a rename keeps it), the rest by their name, which is what the commands take.
  */
 export const pickedValue = (
 	of: ActPicks,
 	thing: { readonly id: string; readonly name: string },
-): string => (of === "person" ? thing.id : thing.name)
+): string => (of === "person" || of === "channel" ? thing.id : thing.name)
 
 /** A list field's text with one more item put in it, unless it is there. */
 export const withItem = (held: string, item: string): string => {

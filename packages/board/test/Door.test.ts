@@ -2952,6 +2952,22 @@ describe("the door", () => {
 			)
 		})
 
+		// KIR-1050: an automation's step names its channel by id, so a rename does not break it
+		it("a channel named by its id is found after it is renamed; an archived one is not", () => {
+			const { act, board, call } = setup()
+			board.channels.edit("c2", "title", "design-reviews", "reviews", person(ADA, 6), "rename")
+			act({ command: "MessagePost", input: { channel: "c2", body: "Still here" } }, call)
+			assert.include(
+				board.messages.thread("channel", "c2").map((message) => message.body),
+				"Still here",
+			)
+			assert.strictEqual(
+				refusedBy(() => act({ command: "MessagePost", input: { channel: "c3", body: "Hi" } }, call))
+					?.tag,
+				"NotFound",
+			)
+		})
+
 		it("search lists the channels whose names match, and every one with no words", () => {
 			const { call, search } = setup()
 			const names = (given: Parameters<typeof search>[0]) =>
