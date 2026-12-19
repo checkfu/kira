@@ -310,6 +310,17 @@ describe("automations on a workspace with no agents' host", () => {
 		MOUNT_AND_CLICK,
 	)
 
+	// KIR-1081: one with no bot read Owner "nobody yet", though its runs act for whoever turned it on
+	it("names whom one with no bot acts for in its Owner, not nobody", async () => {
+		const { layer } = world((board) => made(board, { ...inKira, bot: "" }, true), [])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Morning summary")).toExist()
+			yield* page.expect(Locator.text("nobody yet", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("Bea", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says on the list that an automation that is on needs it", async () => {
 		const { layer } = world((board) => made(board, needingHost, true), [])
 		await Effect.gen(function* () {
