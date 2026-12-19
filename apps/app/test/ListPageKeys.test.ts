@@ -104,7 +104,10 @@ describe("the list's keys, with focus outside the list", () => {
 			yield* page.press("j")
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.press(" ")
-			yield* page.expect(HtmlLocator.role("dialog", { name: "Mend the logout" })).toExist()
+			const peek = HtmlLocator.role("dialog", { name: "Mend the logout" })
+			yield* page.expect(peek).toExist()
+			// SEEN 2026-12-19 (KIR-1161): a list row carries no description, and the peek said there was none
+			yield* page.expect(Locator.inside(peek, Locator.text("No description"))).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
