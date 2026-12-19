@@ -36,6 +36,8 @@ export const SAID = new Map(
 		priority: "set the priority",
 		assignee: "assigned it",
 		project: "moved it to a project",
+		milestone: "set the milestone",
+		labels: "set the labels",
 		original: "marked it a duplicate",
 		body: "edited the message",
 		parent: "moved it under an issue",

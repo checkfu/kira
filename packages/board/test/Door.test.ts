@@ -161,6 +161,23 @@ describe("the door", () => {
 			call,
 		)
 		assert.strictEqual(set.issue?.milestone, "Beta")
+		// KIR-1072: the answer and the activity name the milestone, never its id
+		assert.strictEqual(set.done, "Put KIR-1 in the milestone Beta")
+		assert.deepStrictEqual(
+			get({ key: "KIR-1" }, call)
+				.issue?.activity.filter((line) => line.did === "set the milestone")
+				.map((line) => [line.from, line.to]),
+			[[null, "Beta"]],
+		)
+		// and labels by their names, never their ids
+		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(ADA, 3), "l1")
+		act({ command: "IssueSetLabels", input: { issue: "KIR-1", labels: ["Bug"] }, key: "e" }, call)
+		assert.deepStrictEqual(
+			get({ key: "KIR-1" }, call)
+				.issue?.activity.filter((line) => line.did === "set the labels")
+				.map((line) => [line.from, line.to]),
+			[[null, "Bug"]],
+		)
 		assert.deepStrictEqual(get({ project: "Launch" }, call).project?.milestones, [
 			{ name: "Beta", target: "2027-03-31", progress: { done: 0, total: 1 } },
 		])

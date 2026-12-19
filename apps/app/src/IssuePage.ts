@@ -1161,7 +1161,8 @@ const issueView = (
 						record: {
 							what: "issue",
 							fields: [
-								...listFields(people, projects, bots, labels),
+								// the milestones too: a line that moved it names the milestone, as its picker does
+								...listFields(people, projects, bots, labels, [], milestones),
 								parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
 								originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
 							],
