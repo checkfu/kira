@@ -175,10 +175,10 @@ describe("a row's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
-			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Add to Following" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Subscribed" }))
 			assert.isTrue(board.notices.following(BEA, "row", "r1"))
 			// a checkbox keeps the menu open: pressed again, it stops
-			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Add to Following" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Subscribed" }))
 			assert.isFalse(board.notices.following(BEA, "row", "r1"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

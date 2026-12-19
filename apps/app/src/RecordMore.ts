@@ -117,7 +117,7 @@ export const RecordMore = Html.component({
 								{
 									_tag: "Checkbox" as const,
 									value: FOLLOW,
-									label: "Add to Following",
+									label: "Subscribed",
 									checked: on,
 								},
 								...(groups.length > 0 ? [{ _tag: "Separator" as const }] : []),

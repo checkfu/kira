@@ -125,9 +125,9 @@ describe("an issue's header, at any width", () => {
 				for (const name of MOVED) {
 					yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
 				}
-				// filing it followed it: More says so, and turns it off
+				// filing it subscribed to it: More says so in the Issues filter's word, and turns it off
 				yield* page
-					.expect(HtmlLocator.role("menuitemcheckbox", { name: "Add to Following" }))
+					.expect(HtmlLocator.role("menuitemcheckbox", { name: "Subscribed" }))
 					.toHaveAttribute("aria-checked", "true")
 				// what More does is what the button did
 				yield* page.click(HtmlLocator.role("menuitem", { name: "Archive issue" }))
