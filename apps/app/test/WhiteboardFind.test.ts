@@ -46,7 +46,7 @@ describe("finding words on a board", () => {
 	})
 
 	it("moves the view to a match out of sight, near enough to read", () => {
-		const board = worked(shapes, "select", [])
+		const board = worked(shapes, "select", [], {}, { showNear: true })
 		board.send({ _tag: "ChangedShow", show: "words:1" })
 		assert.deepStrictEqual(board.camera(), { x: 0, y: 0, zoom: 1 })
 		board.send({ _tag: "ChangedShow", show: "note:2" })

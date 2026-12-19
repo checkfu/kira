@@ -1059,6 +1059,8 @@ export const Board = Html.component({
 											),
 											...(m.finding.open && {
 												show: found === undefined ? null : `${found}:${m.finding.ask}`,
+												// words found from far off are too small to read: it comes close to them
+												showNear: true,
 												marks: matches.map((id) => ({
 													id,
 													tone: id === found ? ("here" as const) : ("found" as const),
