@@ -1,6 +1,6 @@
 import type { Edit } from "./Body.ts"
 import { linksOwn, wasOwn } from "./DocLinks.ts"
-import { digestOf, marked } from "./Docs.ts"
+import { digestOf } from "./Docs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { quoted } from "./FromWeb.ts"
@@ -50,37 +50,18 @@ export const makeDocsActs = (core: DoorCore) => {
 						"A doc goes in a project, on an issue or under a doc: name one.",
 					)
 				}
-				// a marked session starts it empty, and its text waits as a suggestion for a person
-				// the doc keeps this app's addresses as paths
-				const markdown = linksOwn(given.markdown ?? "", call.link)
-				const held = marked(call.actor) ? markdown : ""
 				const created = board.docs.create(
 					{
 						id: call.newId("doc"),
 						title: given.title,
-						text: held === "" ? markdown : "",
+						text: linksOwn(given.markdown ?? "", call.link),
 						home: homeOfDoc(given),
 						project: given.project === undefined ? null : findProject(given.project).id,
 					},
 					call.actor,
 					key,
 				)
-				if (held.trim() === "") {
-					return { done: `Started the doc ${given.title}`, doc: created.id }
-				}
-				const suggestion = board.suggestions.suggest(
-					{
-						id: `suggestion_${digestOf(key)}`,
-						doc: created.id,
-						summary: given.title,
-						edits: [{ _tag: "Insert", markdown: held, after: null }],
-					},
-					call.actor,
-				)
-				return {
-					done: `Started the doc ${given.title} empty: your session is marked, so its text is ${suggestion.id}, for a person to take or leave.`,
-					doc: created.id,
-				}
+				return { done: `Started the doc ${given.title}`, doc: created.id }
 			}
 			case "TableCreate":
 				return tables.create(decode(Acts.TableCreate.input, input), call, key)

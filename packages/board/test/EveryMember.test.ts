@@ -204,7 +204,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	AttachFile:
 		"Attaches an upload of the caller's own, which the server makes from the bytes the agent named before the board runs it: its rules are in Files.test.ts and apps/server/test/AttachFile.test.ts",
 	DocWrite:
-		"Writes a doc's text where the agent may write directly (Docs.writesDirectly), and suggests elsewhere: Docs.test.ts",
+		"Writes a doc's text directly; a bot its person doesn't trust writes only its own docs: Docs.test.ts",
 	DocEditBlocks: "Same rule as DocWrite: Docs.test.ts",
 	DocSuggest: "Same rule as DocWrite: Docs.test.ts",
 	SuggestionReject:
@@ -748,7 +748,7 @@ const RESTRICTED = {
 	},
 	"packages/board/src/Docs.ts": {
 		count: 3,
-		why: "an agent its person does not trust changes only the docs it made, and a marked session suggests; a bot's own memory is not a doc to change; erasing is a person's; Docs.test.ts",
+		why: "an agent its person does not trust changes only the docs it made; a bot's own memory is not a doc to change; erasing is a person's; Docs.test.ts",
 	},
 	"packages/board/src/Door.ts": {
 		count: 2,

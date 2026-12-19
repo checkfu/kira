@@ -412,7 +412,7 @@ export const Acts = {
 		}),
 	},
 	DocCreate: {
-		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id. A marked session starts it empty, and its markdown becomes a suggestion for a person to take or leave.",
+		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id.",
 		input: Schema.Struct({
 			title: Title,
 			markdown: Schema.optional(Schema.String),
@@ -422,11 +422,11 @@ export const Acts = {
 		}),
 	},
 	DocWrite: {
-		does: "Replace a doc's whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write. Every write is a line of the doc's history, which can put an earlier version back. A marked session suggests with DocSuggest instead (get says `writable`).",
+		does: "Replace a doc's whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write. Every write is a line of the doc's history, which can put an earlier version back.",
 		input: Schema.Struct({ doc: DocId, base: Schema.String, markdown: Schema.String }),
 	},
 	DocEditBlocks: {
-		does: "Change a doc block by block, leaving the rest alone. get gives each block's id. Every edit applies or none does. Answers with the blocks the edits made, to go on from. A marked session suggests with DocSuggest instead (get says `writable`).",
+		does: "Change a doc block by block, leaving the rest alone. get gives each block's id. Every edit applies or none does. Answers with the blocks the edits made, to go on from.",
 		input: Schema.Struct({
 			doc: DocId,
 			edits: Schema.Array(
