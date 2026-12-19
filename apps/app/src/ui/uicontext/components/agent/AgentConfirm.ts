@@ -16,6 +16,7 @@ import { Button } from "../Button.ts"
 import { Dialog } from "../Dialog.ts"
 import { sx } from "../Sx.ts"
 import { color, corner, elevation, font, space, stroke, weight, family } from "../tokens.stylex.ts"
+import { isJson } from "./Agent.ts"
 import type { Json } from "./Agent.ts"
 import { AgentPolicy } from "./AgentPage.ts"
 import type { AgentPolicyShape, Step } from "./AgentPage.ts"
@@ -96,13 +97,15 @@ const MAX_VALUE = 160
 const text = (value: Json | undefined): string =>
 	typeof value === "string" ? value : JSON.stringify(value ?? null)
 
+const isList = (value: Json): value is ReadonlyArray<Json> => Array.isArray(value)
+
 /** A JSON value as named lines: an object's keys, or one "value" line. */
 export const fieldsOf = (value: Json | undefined): ReadonlyArray<ConfirmField> => {
 	if (value === undefined || value === null) {
 		return []
 	}
-	if (typeof value === "object" && !Array.isArray(value)) {
-		return Object.entries(value as { readonly [key: string]: Json }).map(([name, v]) => ({
+	if (typeof value === "object" && !isList(value)) {
+		return Object.entries(value).map(([name, v]) => ({
 			name,
 			value: text(v),
 		}))
@@ -189,7 +192,7 @@ export const make = (options: { readonly timeout?: Duration.Input } = {}) =>
 						action: step.action,
 						description: step.confirmationTitle ?? step.description,
 						target: fieldsOf(step.target),
-						input: fieldsOf(step.input as Json | undefined),
+						input: fieldsOf(isJson(step.input) ? step.input : undefined),
 						reversible: step.reversible,
 						expiresAt: now + Duration.toMillis(timeout),
 					},

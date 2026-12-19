@@ -19,9 +19,9 @@ export const markProvided = (development: boolean) => {
  * the provider's locale when its component lists `localeSource`, and whose path names it in a warning.
  */
 export type LabelSource = object & {
-	readonly reads?: unknown
-	readonly at?: unknown
-	readonly "~self"?: unknown
+	readonly reads?: { readonly locale?: LocaleValue | undefined } | undefined
+	readonly at?: string | { readonly path?: unknown } | undefined
+	readonly "~self"?: { readonly definition?: { readonly name?: string } } | undefined
 }
 
 type Vars<S extends string> = S extends `${string}{${infer V}}${infer Rest}`
@@ -42,18 +42,15 @@ const warned = new Set<string>()
 
 // The component behind an `h`, `$` or parts helper, for a warning: its path's last name, else its own.
 const componentOf = (from: LabelSource): string => {
-	const { at, "~self": self } = from as {
-		readonly at?: unknown
-		readonly "~self"?: { readonly definition?: { readonly name?: string } }
-	}
-	const path = typeof at === "string" ? at : (at as { readonly path?: unknown } | undefined)?.path
+	const { at, "~self": self } = from
+	const path = typeof at === "string" ? at : at?.path
 	const last = typeof path === "string" ? path.split("/").at(-1)?.split(/[[:(]/u)[0] : undefined
 	return last || self?.definition?.name || "A component"
 }
 
 /** The locale a piece's `h` or `$` reads, if its component lists `localeSource` in `reads`. */
 export const localeRead = (from: LabelSource): LocaleValue | undefined => {
-	const reads = (from as { readonly reads?: { readonly locale?: LocaleValue } }).reads
+	const reads = from.reads
 	if (provided && (reads === undefined || !("locale" in reads))) {
 		const name = componentOf(from)
 		if (!warned.has(name)) {
