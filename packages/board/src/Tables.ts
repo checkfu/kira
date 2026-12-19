@@ -3028,4 +3028,16 @@ ALTER TABLE design_layers ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE design_layers ADD COLUMN props TEXT;
 ALTER TABLE design_layers ADD COLUMN source TEXT;
 `,
+	// a project is found by its description too, as an issue is (KIR-1078)
+	`
+DROP TRIGGER project_words_added;
+DROP TRIGGER project_words_renamed;
+CREATE TRIGGER project_words_added AFTER INSERT ON projects BEGIN
+	INSERT INTO project_words (rowid, words) VALUES (new.rowid, new.title || ' ' || new.description);
+END;
+CREATE TRIGGER project_words_changed AFTER UPDATE OF title, description ON projects BEGIN
+	INSERT OR REPLACE INTO project_words (rowid, words) VALUES (new.rowid, new.title || ' ' || new.description);
+END;
+INSERT OR REPLACE INTO project_words (rowid, words) SELECT rowid, title || ' ' || description FROM projects;
+`,
 ]

@@ -27,4 +27,18 @@ describe("the words of a search", () => {
 			["a"],
 		)
 	})
+
+	it("find a project by the words of its description, as an issue is, and as they change (KIR-1078)", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", ada)
+		board.projects.create({ id: "p", title: "Launch", description: "Ship it this week" }, ada, "p")
+		const found = (text: string) =>
+			board.projects.list({ text }, { take: 5 }).entries.map((each) => each.id)
+		assert.deepStrictEqual(found("Ship it"), ["p"])
+		board.projects.edit("p", "description", "Ship it this week", "Hold the doors", ada, "e")
+		assert.deepStrictEqual(
+			[found("Ship it"), found("the doors"), found("Launch")],
+			[[], ["p"], ["p"]],
+		)
+	})
 })
