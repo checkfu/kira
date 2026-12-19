@@ -288,18 +288,19 @@ const table: Readonly<
 	],
 }
 
+const isTabled = (category: string): category is Exclude<EmojiCategory, "frequent"> =>
+	category in table
+
 /** Every emoji the picker offers, in category order. */
-export const EMOJI: ReadonlyArray<EmojiEntry> = (
-	Object.entries(table) as ReadonlyArray<
-		[Exclude<EmojiCategory, "frequent">, ReadonlyArray<readonly [string, string, string?]>]
-	>
-).flatMap(([category, rows]) =>
-	rows.map(([emoji, name, words]) => ({
-		emoji,
-		name,
-		category,
-		keywords: (words ?? "").split(" ").filter((w) => w !== ""),
-	})),
+export const EMOJI: ReadonlyArray<EmojiEntry> = Object.entries(table).flatMap(([category, rows]) =>
+	!isTabled(category)
+		? []
+		: rows.map(([emoji, name, words]) => ({
+				emoji,
+				name,
+				category,
+				keywords: (words ?? "").split(" ").filter((w) => w !== ""),
+			})),
 )
 
 /** What a team reaches for most: the picker's first tab and a message's quick reactions. */
@@ -485,7 +486,7 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 				}
 				const keydown = (event: KeyboardEvent) => {
 					const all = buttons()
-					const target = event.target as HTMLElement
+					const target = event.target
 					if (isTag(target, "input")) {
 						if (event.key !== "ArrowDown" || all.length === 0) {
 							return
@@ -495,7 +496,7 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 						all[0]!.focus()
 						return
 					}
-					const at = all.indexOf(target as HTMLButtonElement)
+					const at = isTag(target, "button") ? all.indexOf(target) : -1
 					if (at < 0) {
 						return
 					}
