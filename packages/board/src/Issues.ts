@@ -237,7 +237,7 @@ export const IssueToFile = Schema.Struct({
 export type IssueToFile = typeof IssueToFile.Type
 
 /** An issue brought from another tracker: it keeps its number and when it was filed. */
-export const ImportedIssue = Schema.Struct({
+const ImportedIssue = Schema.Struct({
 	...NewIssue.fields,
 	/** The number to keep, from another kira; left out, it takes the next, as a new issue does. */
 	number: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
@@ -247,7 +247,7 @@ export const ImportedIssue = Schema.Struct({
 	),
 	filedAt: Schema.Int,
 })
-export type ImportedIssue = typeof ImportedIssue.Type
+type ImportedIssue = typeof ImportedIssue.Type
 
 const ListedRow = Schema.Struct({
 	...IssueListed.mapFields(

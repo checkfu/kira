@@ -773,7 +773,7 @@ const RESTRICTED = {
 		why: "going back to an earlier version is a person's (PERSON_ONLY GoBack)",
 	},
 	"packages/board/src/Handlers.ts": {
-		count: 7,
+		count: 6,
 		why: "making a bot, chatting with one and importing are a person's (PERSON_ONLY)",
 	},
 	"packages/board/src/HostedBotRows.ts": {

@@ -295,7 +295,6 @@ const ROWS = {
 	BotWatchRunsIn: { none: "bots' watches" },
 	BotWatchAddress: { none: "bots' watches" },
 	BotWatchRemove: { none: "bots' watches" },
-	IssueImport: { none: "issues" },
 	ContactMirror: { none: "contacts" },
 	MessageImport: {
 		ask: (api, as) =>

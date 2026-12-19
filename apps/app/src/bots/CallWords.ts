@@ -232,7 +232,6 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BotWatchAdd", "Adding a watch"],
 	["BotWatchPause", "Pausing a watch"],
 	["BotWatchRemove", "Removing a watch"],
-	["IssueImport", "Importing issues"],
 	["IssuePurge", "Erasing an issue"],
 	["ProjectPurge", "Erasing a project"],
 	["DocSave", "Saving a doc"],

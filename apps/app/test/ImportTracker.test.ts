@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ImportTracker } from "../src/ImportTracker.ts"
+import { Import as ImportSection } from "../src/settings/Import.ts"
 import { ImportsOf, StartExportImport, StartImport } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -28,6 +29,34 @@ const TheImport = Html.component({
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () => ImportTracker(h, { key: "import" }),
 		}),
+})
+
+/** Settings' Import section whole: every way in it offers. */
+const TheSection = Html.component({
+	name: "TheSection",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () => ImportSection(h),
+		}),
+})
+
+describe("Settings' Import section", () => {
+	// KIR-1106: it asked for a kira export, a file nothing in kira makes, and refused kira's backup
+	it("offers no kira export, only what a person can bring", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheSection, {})
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("radio", { name: "Docs (.zip)" })).toExist()
+			yield* page.expect(Locator.text("kira export")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("starting an import from GitHub", () => {
