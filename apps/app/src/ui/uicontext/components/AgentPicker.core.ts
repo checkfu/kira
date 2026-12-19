@@ -112,6 +112,12 @@ export const agentPickerEntries = (
 	]
 }
 
+/** The choice with the effort picked, when the model offers it; else as it was. */
+const effortPicked = (value: AgentChoice, offered: ReadonlyArray<Effort>, picked: string) => {
+	const effort = offered.find((each) => each === picked)
+	return effort === undefined ? value : { ...value, effort }
+}
+
 /** The choice a pick asks for, kept to what its model takes; null when the pick changes nothing. */
 export const agentPicked = (
 	models: ReadonlyArray<AgentPickerModel>,
@@ -125,9 +131,8 @@ export const agentPicked = (
 				? { ...value, harness: pick.value }
 				: pick.group === "model" && models.some((m) => m.id === pick.value)
 					? { ...value, model: pick.value }
-					: pick.group === "effort" &&
-						  (effortsOf(models, value.model) as ReadonlyArray<string>).includes(pick.value)
-						? { ...value, effort: pick.value as Effort }
+					: pick.group === "effort"
+						? effortPicked(value, effortsOf(models, value.model), pick.value)
 						: value
 	const kept = { ...next, ...tuned(models, next.model, next.effort, next.fast) }
 	return kept.harness === value.harness &&

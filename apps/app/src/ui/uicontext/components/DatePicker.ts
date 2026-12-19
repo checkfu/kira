@@ -222,6 +222,10 @@ const DatePickerAgent = Agent.contract({
 	},
 })
 
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const
+/** A weekday's number as the calendar takes it, 0 for Sunday. */
+const weekday = (day: number) => WEEKDAYS.find((each) => each === day) ?? 0
+
 export const DatePicker = Html.component({
 	name: "DatePicker",
 	props: DatePickerProps,
@@ -459,14 +463,7 @@ export const DatePicker = Html.component({
 								today: toCalendarDay(p.today),
 								...(min === null ? {} : { min: toCalendarDay(min) }),
 								...(max === null ? {} : { max: toCalendarDay(max) }),
-								firstDayOfWeek: (p.firstDayOfWeek ?? firstDayOfWeek(p.locale)) as
-									| 0
-									| 1
-									| 2
-									| 3
-									| 4
-									| 5
-									| 6,
+								firstDayOfWeek: weekday(p.firstDayOfWeek ?? firstDayOfWeek(p.locale)),
 								...(p.locale === undefined ? {} : { locale: p.locale }),
 								...(p.disabled === undefined ? {} : { disabled: p.disabled }),
 								...(p.readOnly === undefined ? {} : { readOnly: p.readOnly }),

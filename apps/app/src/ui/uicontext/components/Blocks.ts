@@ -1404,20 +1404,22 @@ export const updateBlock = (
 	change: BlockChange,
 ): ReadonlyArray<Block> => blocks.map((b) => (b.id === id ? changed(b, change) : b))
 
+const CHANGE_KEYS = ["checked", "collapsed", "toggle", "language", "color"] as const
 type BlockChange = {
-	readonly [K in "checked" | "collapsed" | "toggle" | "language" | "color"]?: Block[K] | undefined
+	readonly [K in (typeof CHANGE_KEYS)[number]]?: Block[K] | undefined
 }
 
 /** A block with `change` written over it; an undefined value takes the field away. */
 const changed = (block: Block, change: BlockChange): Block => {
 	const next: Draft<Block> = { ...block }
-	for (const [key, value] of Object.entries(change) as ReadonlyArray<
-		[keyof BlockChange, unknown]
-	>) {
-		if (value === undefined) {
+	for (const key of CHANGE_KEYS) {
+		if (!(key in change)) {
+			continue
+		}
+		if (change[key] === undefined) {
 			delete next[key]
 		} else {
-			Object.assign(next, { [key]: value })
+			Object.assign(next, { [key]: change[key] })
 		}
 	}
 	return next
@@ -2924,6 +2926,10 @@ export const parseInline = (
 	)
 }
 
+const HEADINGS = ["heading1", "heading2", "heading3"] as const
+/** The heading block for a level, the third for any deeper. */
+const headingOf = (level: number): BlockType => HEADINGS[Math.min(3, level) - 1] ?? "heading3"
+
 /** Reads Markdown into blocks, line by line. It never fails: what it doesn't know stays text. */
 export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): ReadonlyArray<Block> => {
 	const lines = source.replaceAll("\r\n", "\n").split("\n")
@@ -3095,7 +3101,7 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 				note === undefined ? wordsFrom(heading[2] ?? "") : { words: heading[2] ?? "", note }
 			out.push(
 				noted(
-					{ id: makeId(), type: `heading${level}` as BlockType, content: parseInline(said.words) },
+					{ id: makeId(), type: headingOf(level), content: parseInline(said.words) },
 					said.note,
 				),
 			)
@@ -3635,7 +3641,7 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 				const outer = spoken
 				spoken = languageOn(node) ?? spoken
 				if (heading !== null) {
-					lineBlock = { type: `heading${Math.min(3, Number(heading[1]))}` as BlockType }
+					lineBlock = { type: headingOf(Number(heading[1])) }
 				} else {
 					lineBlock = { type: inside }
 				}
@@ -4696,14 +4702,16 @@ const mergeBlock = (base: Block, mine: Block, theirs: Block): Block => {
 	const parts = new Set(
 		[...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)].filter(isBlockPart),
 	)
-	const out: Partial<Record<keyof Block, Block[keyof Block]>> = {}
-	for (const part of parts) {
-		if (part === "content") {
-			continue
-		}
+	const out: Partial<Draft<Block>> = {}
+	const merge = <K extends keyof Block>(part: K) => {
 		const value = mergeValue(base[part], mine[part], theirs[part])
 		if (value !== undefined) {
 			out[part] = value
+		}
+	}
+	for (const part of parts) {
+		if (part !== "content") {
+			merge(part)
 		}
 	}
 	const content = (() => {
@@ -4738,7 +4746,12 @@ const mergeBlock = (base: Block, mine: Block, theirs: Block): Block => {
 			...kept(second.to, Number.POSITIVE_INFINITY),
 		])
 	})()
-	return { ...(out as Omit<Block, "content">), content }
+	return {
+		id: mergeValue(base.id, mine.id, theirs.id),
+		type: mergeValue(base.type, mine.type, theirs.type),
+		...out,
+		content,
+	}
 }
 
 /**

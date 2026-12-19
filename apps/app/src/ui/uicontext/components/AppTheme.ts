@@ -135,6 +135,8 @@ const ruled = (group: string, key: string, value: string) => {
 	return value
 }
 
+const isTint = (key: string): key is keyof typeof tintValues => key in tintValues
+
 /** Builds an app theme over the default tokens. */
 export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	const scheme = options.scheme ?? "system"
@@ -184,8 +186,10 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	write(elevation, options.elevation)
 	// the tints mix the color roles: set beside them, they read this theme's roles, not the page's
 	for (const [key, { role, percent }] of Object.entries(tintValues)) {
-		vars[propertyOf(tint[key as keyof typeof tintValues])] =
-			`color-mix(in srgb, ${color[role]} ${percent}%, transparent)`
+		if (!isTint(key)) {
+			continue
+		}
+		vars[propertyOf(tint[key])] = `color-mix(in srgb, ${color[role]} ${percent}%, transparent)`
 	}
 	// so does what reads the accent and the sidebar's width
 	if (options.accent !== undefined) {
