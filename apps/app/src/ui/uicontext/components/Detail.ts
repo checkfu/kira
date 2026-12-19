@@ -328,6 +328,7 @@ const styles = stylex.create({
 		lineHeight: 1.3,
 		overflowWrap: "anywhere",
 	},
+	titlePlaceholder: { color: color.muted },
 	titleButton: {
 		display: "block",
 		width: "100%",
@@ -912,6 +913,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 						.attrs({
 							rows: "1",
 							"aria-label": t(h, "detail.title"),
+							placeholder: props.titlePlaceholder,
 							...sx(styles.title, styles.titleInput),
 						})
 						.value(model.draft)
@@ -933,7 +935,9 @@ export const Detail = /* @__PURE__ */ Html.component({
 									.ref(Field.at(TITLE))
 									.attrs({
 										type: "button",
-										"aria-label": t(h, "detail.titleTitletextEdit", { titleText }),
+										"aria-label": t(h, "detail.titleTitletextEdit", {
+											titleText: titleText === "" ? (props.titlePlaceholder ?? "") : titleText,
+										}),
 										"aria-busy": titleShown._tag === "Pending" ? "true" : undefined,
 										...sx(
 											styles.titleButton,
@@ -942,8 +946,14 @@ export const Detail = /* @__PURE__ */ Html.component({
 										),
 									})
 									.on("click", DetailMessage.ClickedTitle())
-									.children(titleText)
-							: titleText,
+									.children(
+										titleText === "" && props.titlePlaceholder !== undefined
+											? h.span.attrs(sx(styles.titlePlaceholder)).children(props.titlePlaceholder)
+											: titleText,
+									)
+							: titleText === ""
+								? (props.titlePlaceholder ?? "")
+								: titleText,
 					)
 
 		const hintPrefix = h.id("hint")

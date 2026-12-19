@@ -375,6 +375,13 @@ export class RereadRows extends AppCommand.Service<RereadRows>()("kira/RereadRow
 	static readonly layer = this.toLayer(Effect.succeed(({ table }) => RowsOf.invalidate({ table })))
 }
 
+/** A row's page reads its row again: someone else's write to a cell landed first. */
+export class RereadRow extends AppCommand.Service<RereadRow>()("kira/RereadRow", {
+	args: { id: Id },
+}) {
+	static readonly layer = this.toLayer(Effect.succeed(({ id }) => RowOf.invalidate({ id })))
+}
+
 /** Archives a row, or restores it. */
 export class ArchiveRow extends AppCommand.Service<ArchiveRow>()("kira/ArchiveRow", {
 	args: { table: Id, id: Id, archived: Schema.Boolean },
@@ -480,6 +487,7 @@ export const TablesData = together(
 	held(AddRows),
 	held(SetCells),
 	held(RereadRows),
+	held(RereadRow),
 	held(ArchiveRow),
 	held(ArchiveRows),
 	held(ArchiveTable),

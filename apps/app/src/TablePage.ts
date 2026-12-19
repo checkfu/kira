@@ -117,9 +117,9 @@ import {
 	cellOf,
 	DROPPED_TYPING,
 	itemOf,
-	notKept,
 	overtaken,
 	propertyOf,
+	ROW_ARCHIVED,
 	ROWS_TOO_LONG,
 	rowCellsOf,
 	settled,
@@ -128,6 +128,7 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
+import { sendCell } from "./table/CellWrite.ts"
 import {
 	AddedKind,
 	AddingField,
@@ -577,9 +578,6 @@ const ARCHIVE_ROWS = { id: "archive", label: "Archive", key: "Delete" }
 /** The grid's action on the archived rows picked: in its bar, in Archive's place. */
 const RESTORE_ROWS = { id: "restore", label: "Restore" }
 
-/** Why an archived row, drawn among the others, takes no typing. */
-const ROW_ARCHIVED = "This row is archived. Restore it to change it."
-
 /**
  * What a press of Undo on a rows toast sends, by table and by what was done: `onToastAction` on the
  * table's page hears it and does the other.
@@ -971,18 +969,16 @@ export const TablePage = Html.component({
 					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
 					filtering: keeping(item),
 				}).run(
-					SetCells.make({ table: $.props.id, id: item, was, now }).pipe(
-						Command.match({
-							onSuccess: () => TablePageMessage.Settled({ request, reason: null }),
-							onFailure: (failure) =>
-								failure._tag === "Refused" && failure.tag === "Changed"
-									? TablePageMessage.Overtaken({ request, yours })
-									: TablePageMessage.Settled({
-											request,
-											reason: notKept(failureText(failure), cellOf(yours)),
-										}),
-						}),
-					),
+					sendCell({ table: $.props.id, id: item, was, now, yours }, (written) => {
+						switch (written._tag) {
+							case "Kept":
+								return TablePageMessage.Settled({ request, reason: null })
+							case "NotKept":
+								return TablePageMessage.Settled({ request, reason: written.reason })
+							case "Overtaken":
+								return TablePageMessage.Overtaken({ request, yours })
+						}
+					}),
 				)
 			},
 			// someone else's write to the cell landed first: show theirs, and say so
