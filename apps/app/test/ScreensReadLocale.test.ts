@@ -126,7 +126,7 @@ const TheDashboards = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => DashboardsPage(h, { key: "page", props: {} }),
+							view: () => DashboardsPage(h, { key: "page", props: { show: "views" } }),
 						}),
 				}),
 		}),

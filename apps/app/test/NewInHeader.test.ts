@@ -1,3 +1,5 @@
+import { AppRoute } from "../src/routes.ts"
+import { Router, UiSchema } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -43,14 +45,21 @@ const TheAutomations = Html.component({
 })
 
 /** The Dashboards page as the shell draws it. */
+const ListRoute = UiSchema.TaggedEnum({ ChangedRoute: { route: AppRoute } })
+
 const TheDashboards = Html.component({
 	name: "TheDashboards",
-	model: Schema.Struct({}),
-	message: StageMessage,
+	model: Schema.Struct({ route: AppRoute }),
+	message: ListRoute,
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
+	// where the test's router starts ("/"): the page shows the views until a pill moves the address
+	init: () => ({ route: AppRoute.Issues({ search: {} }) }),
+	update: (_, message) => ListRoute.match(message, { ChangedRoute: ({ route }) => ({ route }) }),
+	// the pill lit is the address's: a pick goes there, and the page reads it back
+	subscriptions: ({ model }) => [
+		Router.subscription(AppRoute, model.route, (route) => ListRoute.ChangedRoute({ route })),
+	],
+	view: (h, { route }) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
@@ -59,7 +68,13 @@ const TheDashboards = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => DashboardsPage(h, { key: "page", props: {} }),
+							view: () =>
+								DashboardsPage(h, {
+									key: "page",
+									props: {
+										show: route._tag === "Dashboards" ? (route.search.show ?? "views") : "views",
+									},
+								}),
 						}),
 				}),
 		}),

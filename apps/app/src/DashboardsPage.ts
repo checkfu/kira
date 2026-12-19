@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Dashboard } from "@kira/board/Dashboards"
-import { Effect, Schema } from "effect"
+import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -90,14 +90,9 @@ const DashboardsMessage = UiSchema.TaggedEnum({
 export const DashboardsPage = Html.component({
 	name: "DashboardsPage",
 	reads: { locale: localeSource },
-	props: Schema.Struct({}),
-	model: Schema.Struct({
-		error: Schema.NullOr(Schema.String),
-		/** which pill is lit: the saved views, or the dashboards */
-		show: Schema.Literals(SHOWS).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed("views" as const)),
-		),
-	}),
+	/** show: which pill is lit, the saved views or the dashboards, read from the address */
+	props: Schema.Struct({ show: Schema.Literals(SHOWS) }),
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DashboardsMessage,
 	queries: {
 		dashboards: { query: DashboardsOf, args: () => ({}) },
@@ -105,10 +100,16 @@ export const DashboardsPage = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null, show: "views" as const }),
+	init: () => ({ error: null }),
 	update: ($, message) =>
 		DashboardsMessage.match(message, {
-			ChosePill: ({ show }) => $.evolve({ show }),
+			ChosePill: ({ show }) =>
+				$.run(
+					Router.replace(
+						AppRoute,
+						AppRoute.Dashboards(show === "dashboards" ? { search: { show } } : {}),
+					).pipe(Command.asNoop),
+				),
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
 					CreateDashboard.make({ dashboard: { title: "Untitled dashboard" } }).pipe(
@@ -133,7 +134,7 @@ export const DashboardsPage = Html.component({
 		const pills = PillRow(h, {
 			key: "show",
 			label: "Views",
-			value: model.show,
+			value: h.props.show,
 			options: [
 				{ value: "views", label: "Views" },
 				{ value: "dashboards", label: "Dashboards" },
@@ -146,7 +147,7 @@ export const DashboardsPage = Html.component({
 			{
 				trail: [{ label: "Views" }],
 				// only the dashboards are started here: a view is saved from the list it is of
-				...(model.show === "dashboards"
+				...(h.props.show === "dashboards"
 					? {
 							actions: NewInHeader(h)
 								.on("click", DashboardsMessage.ClickedNew())
@@ -156,7 +157,7 @@ export const DashboardsPage = Html.component({
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			h.div.attrs(sx(styles.pills)).children(pills),
-			model.show === "views"
+			h.props.show === "views"
 				? h.div.attrs(sx(styles.list)).children(
 						RecordList(h, {
 							key: "views",
