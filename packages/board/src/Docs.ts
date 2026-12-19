@@ -1234,7 +1234,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					rows(
 						sql,
 						Schema.Struct({ text: Schema.String }),
-						"SELECT text FROM docs WHERE id = ?",
+						"SELECT text || ' ' || words AS text FROM docs WHERE id = ?",
 						id,
 					)[0]?.text ?? "",
 				)

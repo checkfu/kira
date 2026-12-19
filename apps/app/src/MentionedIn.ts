@@ -10,8 +10,8 @@ import { issueKey } from "./Issue.ts"
 import { Channels, DocMentionsOf, Docs, GetMe, People, peopleOf, prefixShown } from "./Kira.ts"
 import { saidIn } from "./Mentions.ts"
 import { quiet } from "./QuietRow.ts"
-import { docHref, issueHref, messageHref } from "./routes.ts"
-import { Emoji } from "./doc/Icon.ts"
+import { fileHref, issueHref, messageHref } from "./routes.ts"
+import { Emoji, KIND_ICON } from "./doc/Icon.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -102,8 +102,8 @@ const mentionedList = <M>(h: Html.H<M>, mentions: ReadonlyArray<Mention>, look: 
 
 const docMention = (doc: DocListed): Mention => ({
 	id: `doc:${doc.id}`,
-	href: docHref(doc.id),
-	icon: "doc",
+	href: fileHref(doc.kind, doc.id),
+	icon: KIND_ICON[doc.kind],
 	emoji: doc.icon,
 	title: doc.title,
 	place: null,
@@ -121,6 +121,15 @@ export const MentionedIn = Html.component({
 	message: Schema.Never,
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { mentions: props.number } }) },
+		// a list is of one kind: the whiteboards and designs that name it are read on their own
+		whiteboards: {
+			query: Docs,
+			args: ({ props }) => ({ filter: { mentions: props.number, kind: "whiteboard" as const } }),
+		},
+		designs: {
+			query: Docs,
+			args: ({ props }) => ({ filter: { mentions: props.number, kind: "design" as const } }),
+		},
 	},
 }).make({
 	init: () => ({}),
@@ -128,9 +137,11 @@ export const MentionedIn = Html.component({
 	view: (h) =>
 		mentionedList(
 			h,
-			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => [])
-				.filter((doc) => doc.home !== `issue:${h.props.id}`)
-				.map(docMention),
+			[h.queries.docs, h.queries.whiteboards, h.queries.designs].flatMap((read) =>
+				Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<DocListed> => []).flatMap(
+					(doc) => (doc.home === `issue:${h.props.id}` ? [] : [docMention(doc)]),
+				),
+			),
 			quiet.full,
 		),
 })

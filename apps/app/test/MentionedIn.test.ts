@@ -69,6 +69,27 @@ describe("the docs that mention an issue", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// KIR-1068: a key written on a design names the issue too
+	it("links a design whose words name the issue, to the design", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "g1", kind: "design", title: "Mockup" }, person(BEA, 2), "g1")
+		})
+		const [page] = board.designs.edit("g1", 0, [], person(BEA, 3)).pages
+		board.designs.paste(
+			"g1",
+			{ page: page?.id ?? "" },
+			"<div><p>Fix KIR-12 first</p></div>",
+			person(BEA, 4),
+			"p1",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(12), {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Mockup" }))
+				.toHaveAttribute("href", "/design/g1")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("is not there when no doc names the issue", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {

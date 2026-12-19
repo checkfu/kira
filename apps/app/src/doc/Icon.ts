@@ -23,7 +23,8 @@ export const Emoji = <M>(h: Html.H<M>, emoji: string, size = 15) =>
 	h.span.attrs({ "aria-hidden": "true", ...sx(styles.emoji, styles.size(size)) }).children(emoji)
 
 /** Each kind's icon, as the rail draws its section. */
-const KIND_ICON = { doc: "doc", design: "palette", whiteboard: "shapes" } as const
+/** The mark of a doc, a design or a whiteboard that has no emoji. */
+export const KIND_ICON = { doc: "doc", design: "palette", whiteboard: "shapes" } as const
 
 /** A doc's own icon, or its kind's for one without; a table's is a grid. */
 export const EntryIcon = <M>(h: Html.H<M>, entry: Entry, size = 15) =>

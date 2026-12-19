@@ -569,3 +569,15 @@ export const botActivityHref = (id: string) => AppRoute.HostedBotActivity.href({
 
 /** A chat with a bot. */
 export const botChatHref = (id: string) => AppRoute.BotChat.href({ params: { id } })
+
+/** Where a doc, a design or a whiteboard opens, by its kind. */
+export const fileHref = (kind: "doc" | "design" | "whiteboard", id: string): string => {
+	switch (kind) {
+		case "doc":
+			return docHref(id)
+		case "whiteboard":
+			return whiteboardHref(id)
+		case "design":
+			return designHref(id)
+	}
+}
