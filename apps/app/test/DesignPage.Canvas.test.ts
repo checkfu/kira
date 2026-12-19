@@ -25,6 +25,7 @@ import {
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
+import { FocusRow } from "../src/design/SidePanel.ts"
 import { Track } from "../src/design/StageTrack.ts"
 import { ariaShortcut } from "../src/ui/uicontext/components/Menu.ts"
 import { BEA } from "./world.ts"
@@ -271,6 +272,54 @@ describe("a design file's page", () => {
 		// leftmost and topmost points, less the stroke's room
 		assert.approximately(frameLeft + pathLeft, at(500, camera.x), 4)
 		assert.approximately(frameTop + pathTop, at(250, camera.y), 4)
+	})
+
+	// SEEN in a browser (KIR-1203): two rows picked in Layers, ⌘G made the frame and drew it picked,
+	// and ⌘⇧G then did nothing. The row the caret was on went with the redrawn list.
+	it("ungroups with ⌘⇧G straight after ⌘G pressed on the Layers rows", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Path",
+					content:
+						'<svg viewBox="0 0 20 20" fill="none" stroke="#18181b"><path d="M2 2 L18 2"/></svg>',
+				},
+			],
+			person(BEA, 12),
+		)
+		const parentOf = (id: string) =>
+			read(board).find((each) => each.id === id && !each.deleted)?.parent ?? null
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.focus(layerRow("Path"))
+			yield* page.keydown(layerRow("Path"), "Enter", { shift: true })
+			const spot = { wide: false, tall: false, slot: null, width: 40, height: 20 }
+			yield* page.mounted(Track, {
+				_tag: "MeasuredSpots",
+				spots: [
+					{ ...spot, layer: "title", left: 10, top: 10 },
+					{ ...spot, layer: "mark", left: 10, top: 40 },
+				],
+			})
+			yield* page.press("g", { code: "KeyG", meta: true })
+			assert.notStrictEqual(parentOf("title"), "card")
+			// the new frame's row takes the caret; the test host leaves a row's own focus to the browser
+			yield* page.expectMount(layerRow("Frame"), FocusRow({ want: true }))
+			yield* page.keydown(layerRow("Frame"), "G", { code: "KeyG", meta: true, shift: true })
+			yield* page.expect(layerRow("Frame")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(parentOf("title"), "card")
+		assert.strictEqual(parentOf("mark"), "card")
 	})
 
 	it("puts a point on a drawing's path and takes it away, leaving the drawing", async () => {
