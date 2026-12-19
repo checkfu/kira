@@ -70,6 +70,7 @@ import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { runsChosenOf, runsViewOf } from "./RunFilterBar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
+import { Changes } from "./bots/Changes.ts"
 import { KeysSheet } from "./KeysSheet.ts"
 import { CodeKeys } from "./CodeKeys.ts"
 import { BotKeys } from "./bots/BotKeys.ts"
@@ -298,13 +299,13 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	AutomationCopy: "automations",
 	Automation: "automations",
 	AutomationRun: "automations",
+	AutomationRunChanges: "automations",
 	AutomationVersion: "automations",
 	Dashboard: "home",
 	Bots: "bots",
 	BotsChanges: "bots",
 	BotsConnectors: "bots",
 	BotsImport: "bots",
-	BotsRun: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
 	HostedBotActivity: "bots",
@@ -560,6 +561,14 @@ export const app = createApp({
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id, number: route.params.number },
 				})
+			case "AutomationRunChanges":
+				return Changes(h, {
+					fallback: arriving(h, LoadingShape.Generic()),
+					key: AppRoute.printPath(route),
+					props: {
+						shows: { _tag: "Run", automation: route.params.id, number: route.params.number },
+					},
+				})
 			case "AutomationVersion":
 				return AutomationVersionPage(h, {
 					fallback: arriving(h, LoadingShape.Issue()),
@@ -654,12 +663,6 @@ export const app = createApp({
 					fallback: arriving(h, LoadingShape.Generic()),
 					key: "bots",
 					props: { shows: { _tag: "Import", id: route.params.id } },
-				})
-			case "BotsRun":
-				return BotsPage(h, {
-					fallback: arriving(h, LoadingShape.Generic()),
-					key: "bots",
-					props: { shows: { _tag: "Run", id: route.params.id } },
 				})
 			// Settings opens over the home list
 			case "Settings":
