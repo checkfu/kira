@@ -172,10 +172,39 @@ describe("suggestions", () => {
 			tagOf(() => made.suggestions.reject("s1", 0, ada(4700))),
 			"NotAllowedHere",
 		)
-		// undoing the person's line puts the words back and leaves the hunk accepted
+		// undoing the person's line puts the words back and opens the hunk again
 		made.undo(line?.seq ?? 0, ben(5000), "u1")
 		assert.strictEqual(made.docs.get("d")?.text, TEXT)
-		assert.strictEqual(made.suggestions.get("s1")?.hunks[0]?.state, "accepted")
+		assert.strictEqual(made.suggestions.get("s1")?.hunks[0]?.state, "open")
+	})
+
+	// KIR-1165: an Accept undone took its words out of the doc, and the hunk stayed accepted
+	it("an accept undone opens its hunk and asks again; redone, it is accepted again", () => {
+		const asked = (made: Made) =>
+			made.notices.inbox(ADA).entries.filter((entry) => entry.reasons.includes("suggested")).length
+		const made = board()
+		suggested(made)
+		made.suggestions.reject("s1", 1, ben(3000))
+		made.suggestions.reject("s1", 2, ben(3001))
+		made.suggestions.accept("s1", 0, false, ben(4000), "a1")
+		const accepted = made.suggestions.get("s1")
+		assert.strictEqual(accepted?.state, "settled")
+		assert.strictEqual(asked(made), 0)
+		const line = made.undoLast(ben(5000), 0, "u1")
+		assert.strictEqual(made.docs.get("d")?.text, TEXT)
+		const undone = made.suggestions.get("s1")
+		assert.deepStrictEqual(
+			[undone?.state, undone?.hunks[0]?.state, undone?.hunks[0]?.decidedBy],
+			["open", "open", null],
+		)
+		assert.strictEqual(asked(made), 1)
+		made.undo(line.line ?? 0, ben(6000), "r1")
+		assert.strictEqual(
+			made.docs.get("d")?.text,
+			"# Plan\n\nShip the board first.\n\nThen the board.\n",
+		)
+		assert.deepStrictEqual(made.suggestions.get("s1"), accepted)
+		assert.strictEqual(asked(made), 0)
 	})
 
 	it("a block changed since is refused unless forced, and one that is gone can only be rejected", () => {

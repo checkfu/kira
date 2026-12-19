@@ -167,8 +167,8 @@ export const makeSuggestions = (
 	sql: Sql,
 	docs: Docs,
 	records: Records,
-	/** Tells the inbox that nothing of a suggestion waits to be decided any more. */
-	settled: (id: string) => void = () => undefined,
+	/** Tells the inbox whether something of a suggestion waits to be decided. */
+	stands: (id: string, waits: boolean) => void = () => undefined,
 ) => {
 	const withHunks = (found: ReadonlyArray<typeof SuggestionRow.Type>): ReadonlyArray<Suggestion> =>
 		found.map((row) => ({
@@ -190,7 +190,7 @@ export const makeSuggestions = (
 		suggestion: Suggestion,
 		i: number,
 		state: "accepted" | "rejected",
-		actor: Actor,
+		actor: Pick<Actor, "by" | "at">,
 	) => {
 		sql.run(
 			"UPDATE suggestion_hunks SET state = ?, decided_by = ?, decided_at = ? WHERE suggestion = ? AND i = ?",
@@ -208,7 +208,7 @@ export const makeSuggestions = (
 		)
 		const now = existing(suggestion.id)
 		if (now.state !== "open") {
-			settled(suggestion.id)
+			stands(suggestion.id, false)
 		}
 		return now
 	}
@@ -342,8 +342,68 @@ export const makeSuggestions = (
 				}
 				const hunk = openHunk(suggestion, i)
 				docs.editBlocks(suggestion.doc, [editOf(hunk, !force)], actor, key)
-				return decide(suggestion, i, "accepted", actor)
+				const decidedNow = decide(suggestion, i, "accepted", actor)
+				sql.run(
+					"UPDATE suggestion_hunks SET decided_change = ? WHERE suggestion = ? AND i = ?",
+					records.lastLine(),
+					id,
+					i,
+				)
+				return decidedNow
 			}),
+
+		/**
+		 * A line of a doc's history was undone, or an undo of it undone again: a hunk whose accept
+		 * wrote the line it goes back to is open while that line is undone, and accepted, by whoever
+		 * accepted it then, while it stands. A withdrawn suggestion keeps what was accepted of it.
+		 */
+		undone: (seq: number): void => {
+			const [chain] = rows(
+				sql,
+				Schema.Struct({ first: Schema.NullOr(Schema.Int), undos: Schema.Int }),
+				`WITH RECURSIVE down(seq, undoes) AS (
+					SELECT seq, undoes FROM changes WHERE seq = ?1
+					UNION ALL SELECT c.seq, c.undoes FROM changes AS c JOIN down ON c.seq = down.undoes
+				),
+				up(seq, n) AS (
+					SELECT seq, 0 FROM down WHERE undoes IS NULL
+					UNION ALL SELECT c.seq, up.n + 1 FROM changes AS c JOIN up ON c.undoes = up.seq
+				)
+				SELECT (SELECT seq FROM down WHERE undoes IS NULL) AS first, COALESCE(MAX(n), 0) AS undos FROM up`,
+				seq,
+			)
+			if (chain === undefined || chain.first === null) {
+				return
+			}
+			const hunks = rows(
+				sql,
+				Schema.Struct({
+					suggestion: Schema.String,
+					i: Schema.Int,
+					by: Schema.String,
+					at: Schema.Int,
+				}),
+				`SELECT hunk.suggestion, hunk.i, line.by, line.at FROM suggestion_hunks AS hunk
+				JOIN suggestions ON suggestions.id = hunk.suggestion
+				JOIN changes AS line ON line.seq = hunk.decided_change
+				WHERE hunk.decided_change = ? AND suggestions.state != 'withdrawn'`,
+				chain.first,
+			)
+			const undoneNow = chain.undos % 2 === 1
+			for (const hunk of hunks) {
+				if (undoneNow) {
+					sql.run(
+						"UPDATE suggestion_hunks SET state = 'open', decided_by = NULL, decided_at = NULL WHERE suggestion = ? AND i = ?",
+						hunk.suggestion,
+						hunk.i,
+					)
+					sql.run("UPDATE suggestions SET state = 'open' WHERE id = ?", hunk.suggestion)
+					stands(hunk.suggestion, true)
+				} else {
+					decide(existing(hunk.suggestion), hunk.i, "accepted", { by: hunk.by, at: hunk.at })
+				}
+			}
+		},
 
 		/** A person, or whoever made the suggestion, turns one hunk down. The doc is not changed. */
 		reject: (id: string, i: number, actor: Actor): Suggestion =>
@@ -377,7 +437,7 @@ export const makeSuggestions = (
 					throw refusal("NotAllowedHere", "Every change of this suggestion was already decided.")
 				}
 				sql.run("UPDATE suggestions SET state = 'withdrawn', archived = 1 WHERE id = ?", id)
-				settled(id)
+				stands(id, false)
 				return existing(id)
 			}),
 	}
