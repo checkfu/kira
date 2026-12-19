@@ -16,6 +16,26 @@ import { personFor } from "./Values.ts"
 const CHANNELS_NAMED = 10
 
 /** How the door finds what an agent names: an issue by its key, a project, a channel or a machine by its name, a person by "me", an email or a name. */
+
+/**
+ * An app connected from outside, by the name it gave: the first of a person's connections of it as
+ * it is, each later one numbered in the order they were made, so a list tells them apart.
+ */
+const connectionName = (
+	bots: ReadonlyArray<{
+		readonly id: string
+		readonly client: string
+		readonly connectedAt: number
+	}>,
+	bot: { readonly id: string; readonly client: string },
+) => {
+	const same = bots
+		.filter((each) => each.client.toLowerCase() === bot.client.toLowerCase())
+		.toSorted((a, b) => a.connectedAt - b.connectedAt || a.id.localeCompare(b.id))
+	const at = same.findIndex((each) => each.id === bot.id)
+	return at <= 0 ? bot.client : `${bot.client} ${at + 1}`
+}
+
 export const makeDoorFinders = (board: Board, hosted = false) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
 	/** An issue's key from its id: how agents name issues. */
@@ -231,14 +251,14 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	 * is the one a new draft starts as.
 	 */
 	const runsAsOf = (person: string): ReadonlyArray<RunsAsLine> => {
-		const lines = board.bots
-			.of(person)
+		const all = board.bots.of(person)
+		const lines = all
 			.filter((bot) => bot.connected)
 			.map((bot): RunsAsLine => {
 				const made = board.hosted.get(bot.id)
 				return {
 					id: bot.id,
-					name: made?.name ?? bot.client,
+					name: made?.name ?? connectionName(all, bot),
 					inKira: made !== undefined,
 					runs: runsAutomations(bot, made),
 				}

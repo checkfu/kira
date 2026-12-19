@@ -69,8 +69,10 @@ export interface RunsAsLine {
 	readonly name: string
 	readonly inKira: boolean
 	readonly runs: boolean
+	/** whoami's caller is this bot */
+	readonly you?: true
 }
 
 /** What whoami's bots says of what an automation runs as, and AutomationSaveDraft's bot points to. */
 export const ABOUT_RUNS_AS =
-	"An automation runs as the person who turns it on; only an agent step names a bot, and that bot must be its owner's. These are the bots of the person you act for that an agent step may name (AutomationSaveDraft's definition.bot, or a step's own bot): bots that live in kira first. inKira: it lives in kira, so an agent step run as it can act in kira. An app connected from outside kira doesn't run an automation's steps itself: they run as kira's own agent, which can't act in kira. runs: it can run one now (connected, not paused, may change things, and made on the host)."
+	"An automation runs as the person who turns it on; only an agent step names a bot, and that bot must be its owner's. These are the bots of the person you act for that an agent step may name (AutomationSaveDraft's definition.bot, or a step's own bot): bots that live in kira first. inKira: it lives in kira, so an agent step run as it can act in kira. An app connected from outside kira doesn't run an automation's steps itself: they run as kira's own agent, which can't act in kira. runs: it can run one now (connected, not paused, may change things, and made on the host). you: it is the bot you are. An app connected more than once is named with a number after its first connection: Claude Code, Claude Code 2."

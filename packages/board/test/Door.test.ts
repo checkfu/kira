@@ -767,13 +767,27 @@ describe("the door", () => {
 			memory: { id: memoryId(CLAUDE), base: board.docs.memory(CLAUDE)?.body ?? "", text: "" },
 			notes: { all: 0, latest: [] },
 			// what an automation may run as for Ada: here, only Claude, an app connected from outside
-			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
+			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true, you: true }],
 		})
 		assert.strictEqual(describe().commands.length, COMMANDS.length)
 		// the commands are the ones in Acts, in its order: a command added there is described
 		assert.deepStrictEqual(
 			describe().commands.map((command) => command.name),
 			Object.keys(Acts),
+		)
+	})
+
+	// KIR-242: whoami listed every connection of one app by the same name, and none as itself
+	it("tells apart a person's connections of one app, and marks which is the caller", () => {
+		const { board, call, whoami } = door()
+		board.bots.connect(OTHER, "Claude", person(ADA, 5))
+		const asOther = { ...call, actor: { ...call.actor, by: OTHER } }
+		assert.deepStrictEqual(
+			whoami(asOther).bots.map((bot) => [bot.id, bot.name, bot.you === true]),
+			[
+				[OTHER, "Claude 2", true],
+				[CLAUDE, "Claude", false],
+			],
 		)
 	})
 
