@@ -5,7 +5,7 @@ import type { Definition, Step } from "@kira/board/Automations"
 // of kira's own actions does it, no bot is asked; a rule that has to read and judge asks the bot,
 // and says so. Each starts in a way that delivers today.
 
-/** What a recipe leaves to the person: filled with a channel's name, a label's id, an email or a priority. */
+/** What a recipe leaves to the person: filled with a channel's id, a label's id, an email or a priority. */
 export interface RecipeBlank {
 	readonly key: string
 	readonly of: "channel" | "label" | "person" | "priority"

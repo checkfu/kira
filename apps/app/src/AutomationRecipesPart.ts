@@ -77,9 +77,6 @@ const choicesFor = (
 		case "priority":
 			return Object.entries(PRIORITY_WORDS)
 		case "channel":
-			return (names.channel ?? []).flatMap((each) =>
-				each.stands ? [[each.name, each.name] as const] : [],
-			)
 		case "label":
 		case "person":
 			return (names[of] ?? []).flatMap((each) =>
