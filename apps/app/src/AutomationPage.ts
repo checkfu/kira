@@ -1924,11 +1924,12 @@ export const AutomationPage = Html.component({
 					: [
 							{
 								label: "Last run",
+								// named a last run, with when: under what starts it, a bare "Done" read as part of that
 								words:
 									newest.state === "ended"
-										? ENDED[newest.endedHow ?? "done"]
+										? `Last run ${ENDED[newest.endedHow ?? "done"].toLowerCase()} · ${ago(newest.endedAt ?? newest.createdAt, now)}`
 										: `${capitalized(newest.state)} · ${ago(newest.createdAt, now)}`,
-								icon: "activity" as const,
+								icon: "flag" as const,
 							},
 						]),
 				...(detail.spentMonth === 0
