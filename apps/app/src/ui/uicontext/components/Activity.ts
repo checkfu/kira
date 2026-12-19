@@ -75,7 +75,7 @@ const ActivityAgent = Agent.contract({
 	label: (_model: ActivityModel, props) => props.label,
 	snapshot: {
 		schema: Schema.Struct({
-			total: Schema.Number,
+			total: Schema.Finite,
 			latest: Schema.Array(
 				Schema.Struct({
 					id: Schema.String,

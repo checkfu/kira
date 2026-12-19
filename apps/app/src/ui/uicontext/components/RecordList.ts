@@ -156,7 +156,7 @@ type FocusOn = typeof FocusOn.Type
 export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	/** request prefix reserved for this instance */
 	nonce: Schema.String,
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	focus: Schema.NullOr(Focus),
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
@@ -256,9 +256,9 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 		found: Schema.Boolean,
 		item: Schema.String,
 		key: Schema.String,
-		retry: Schema.Number,
+		retry: Schema.Finite,
 	},
-	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
+	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Finite },
 })
 export type RecordListMessage = typeof RecordListMessage.Type
 
@@ -521,7 +521,7 @@ const ListAgent = Agent.contract({
 	snapshot: {
 		schema: Schema.Struct({
 			/** the records shown, after the view's filter */
-			records: Schema.Number,
+			records: Schema.Finite,
 			groupBy: Schema.NullOr(Schema.String),
 			shown: Schema.Array(
 				Schema.Struct({
@@ -530,7 +530,7 @@ const ListAgent = Agent.contract({
 					values: Schema.Record(Schema.String, Schema.String),
 				}),
 			),
-			more: Schema.Number,
+			more: Schema.Finite,
 			selected: Schema.Array(Schema.String),
 			peek: Schema.NullOr(Schema.String),
 			refused: Schema.Array(

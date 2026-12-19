@@ -202,8 +202,8 @@ export const sentences = (parts: ReadonlyArray<string | undefined | null | false
 
 /** An amount with its unit: 3 tasks, 12 credits, or money with an ISO 4217 currency. */
 export const Amount = /* @__PURE__ */ Schema.Union([
-	Schema.Struct({ value: Schema.Number, unit: Schema.String }),
-	Schema.Struct({ value: Schema.Number, currency: Schema.String }),
+	Schema.Struct({ value: Schema.Finite, unit: Schema.String }),
+	Schema.Struct({ value: Schema.Finite, currency: Schema.String }),
 ])
 export type Amount = typeof Amount.Type
 

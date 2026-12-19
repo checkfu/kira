@@ -16,11 +16,11 @@ export const AiInput = /* @__PURE__ */ Schema.Struct({
 	type: Schema.String,
 	kind: AiInputKind,
 	/** in bytes */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** where it is: a blob, file or data address a page can show and an app can upload */
 	uri: Schema.String,
 	/** a voice note's length, in seconds */
-	seconds: Schema.optional(Schema.Number),
+	seconds: Schema.optional(Schema.Finite),
 })
 export type AiInput = typeof AiInput.Type
 

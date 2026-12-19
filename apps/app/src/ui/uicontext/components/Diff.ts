@@ -682,22 +682,22 @@ export const DiffComment = Schema.Struct({
 	/** which text the line number counts in: `after` for added and unchanged lines, `before` for removed ones */
 	side: DiffSide,
 	/** 1-based */
-	line: Schema.Number,
+	line: Schema.Finite,
 	/** how many comments the thread has, shown on its marker; 1 by default */
-	count: Schema.optional(Schema.Number),
+	count: Schema.optional(Schema.Finite),
 	/** a resolved thread's marker is quieter */
 	resolved: Schema.optional(Schema.Boolean),
 })
 export type DiffComment = typeof DiffComment.Type
 
 /** One line of a change: a side and a 1-based line number. */
-export const DiffLineRef = Schema.Struct({ side: DiffSide, line: Schema.Number })
+export const DiffLineRef = Schema.Struct({ side: DiffSide, line: Schema.Finite })
 export type DiffLineRef = typeof DiffLineRef.Type
 
 /** Some lines of one side, by their last: `from` is the first of them, where there is more than one. */
 export const DiffLinesRef = Schema.Struct({
 	...DiffLineRef.fields,
-	from: Schema.optional(Schema.Number),
+	from: Schema.optional(Schema.Finite),
 })
 export type DiffLinesRef = typeof DiffLinesRef.Type
 
@@ -707,8 +707,8 @@ export type DiffLinesRef = typeof DiffLinesRef.Type
  */
 const Picking = Schema.Union([
 	Schema.TaggedStruct("None", {}),
-	Schema.TaggedStruct("Dragging", { side: DiffSide, anchor: Schema.Number, line: Schema.Number }),
-	Schema.TaggedStruct("Reaching", { side: DiffSide, anchor: Schema.Number, line: Schema.Number }),
+	Schema.TaggedStruct("Dragging", { side: DiffSide, anchor: Schema.Finite, line: Schema.Finite }),
+	Schema.TaggedStruct("Reaching", { side: DiffSide, anchor: Schema.Finite, line: Schema.Finite }),
 ])
 type Picking = typeof Picking.Type
 
@@ -735,7 +735,7 @@ export const DiffProps = Schema.Struct({
 	/** `unified` shows one column, `split` shows before and after side by side (one column when the box is narrow); `unified` by default */
 	layout: Schema.optional(Schema.Literals(["unified", "split"])),
 	/** unchanged lines shown around each change; 3 by default */
-	context: Schema.optional(Schema.Number),
+	context: Schema.optional(Schema.Finite),
 	/** offers accept and reject per hunk and for all */
 	perHunk: Schema.optional(Schema.Boolean),
 	/** each hunk's decision, by key (controlled) */
@@ -747,7 +747,7 @@ export const DiffProps = Schema.Struct({
 	/** a button on the header folds the diff away, for a list of files */
 	collapsible: Schema.optional(Schema.Boolean),
 	/** lines (both sides together) past which the diff waits for "Load the diff"; 4,000 by default */
-	largeLines: Schema.optional(Schema.Number),
+	largeLines: Schema.optional(Schema.Finite),
 	/** discussions on lines: a marker with its count on each */
 	comments: Schema.optional(Schema.Array(DiffComment)),
 	/** the line whose thread shows under it, in the `thread` slot; with `from`, the last of some lines */
@@ -757,13 +757,13 @@ export const DiffProps = Schema.Struct({
 })
 export type DiffProps = typeof DiffProps.Type
 
-const Reveal = Schema.Struct({ start: Schema.Number, end: Schema.Number })
+const Reveal = Schema.Struct({ start: Schema.Finite, end: Schema.Finite })
 
 const DiffModel = Schema.Struct({
 	/** unchanged lines opened in each fold, by its index: from its start and from its end */
 	revealed: Schema.Record(Schema.String, Reveal),
 	/** how many lines are drawn before "Show more" */
-	limit: Schema.Number,
+	limit: Schema.Finite,
 	/** a large diff the person asked to see */
 	loaded: Schema.Boolean,
 	folded: Schema.Boolean,
@@ -783,27 +783,27 @@ export const DiffMessage = UiSchema.TaggedEnum({
 	ClickedAcceptAll: {},
 	ClickedRejectAll: {},
 	/** shows every unchanged line of a fold */
-	ClickedExpand: { gap: Schema.Number },
+	ClickedExpand: { gap: Schema.Finite },
 	/** shows more unchanged lines above the next change */
-	ClickedExpandUp: { gap: Schema.Number },
+	ClickedExpandUp: { gap: Schema.Finite },
 	/** shows more unchanged lines below the change before */
-	ClickedExpandDown: { gap: Schema.Number },
+	ClickedExpandDown: { gap: Schema.Finite },
 	ClickedShowMore: {},
 	ClickedShowAll: {},
 	ClickedLoad: {},
 	ClickedFold: {},
-	ClickedAddComment: { side: DiffSide, line: Schema.Number },
+	ClickedAddComment: { side: DiffSide, line: Schema.Finite },
 	ClickedComment: { comment: Schema.String },
 	/** with Shift, the arrows take more lines instead of moving on */
 	PressedCommentKey: {
 		key: Schema.String,
 		shift: Schema.Boolean,
 		side: DiffSide,
-		line: Schema.Number,
+		line: Schema.Finite,
 	},
 	/** the pointer went down on a line's comment button: a drag from here picks the lines it passes */
-	PressedLine: { side: DiffSide, line: Schema.Number },
-	DraggedTo: { line: Schema.Number },
+	PressedLine: { side: DiffSide, line: Schema.Finite },
+	DraggedTo: { line: Schema.Finite },
 	/** the pointer was let go over the lines, or (`kept` false) left them */
 	EndedDrag: { kept: Schema.Boolean },
 	MeasuredWidth: { narrow: Schema.Boolean },
@@ -1121,8 +1121,8 @@ const DiffAgent = contract({
 			hunks: Schema.Array(
 				Schema.Struct({
 					key: Schema.String,
-					added: Schema.Number,
-					removed: Schema.Number,
+					added: Schema.Finite,
+					removed: Schema.Finite,
 					decision: Schema.NullOr(Schema.String),
 					preview: Schema.String,
 				}),
@@ -1131,8 +1131,8 @@ const DiffAgent = contract({
 				Schema.Struct({
 					id: Schema.String,
 					side: Schema.String,
-					line: Schema.Number,
-					count: Schema.Number,
+					line: Schema.Finite,
+					count: Schema.Finite,
 				}),
 			),
 			stale: Schema.Boolean,
@@ -1870,7 +1870,7 @@ export type ChangedFile = typeof ChangedFile.Type
 export const FileLineRef = Schema.Struct({
 	path: Schema.String,
 	side: DiffSide,
-	line: Schema.Number,
+	line: Schema.Finite,
 })
 export type FileLineRef = typeof FileLineRef.Type
 
@@ -1885,7 +1885,7 @@ export const ChangedFilesProps = Schema.Struct({
 	/** one column or side by side, for every file (controlled: the switch sends `RequestedLayout`) */
 	layout: Schema.optional(Schema.Literals(["unified", "split"])),
 	/** unchanged lines around each change; 3 by default */
-	context: Schema.optional(Schema.Number),
+	context: Schema.optional(Schema.Finite),
 	/** "comment" offers a button on each line */
 	can: Schema.optional(Schema.Array(Schema.Literals(["comment"]))),
 	/** the line whose thread shows under it, in the `thread` slot */
@@ -1904,7 +1904,7 @@ export const ChangedFilesMessage = UiSchema.TaggedEnum({
 	ClickedFile: { path: Schema.String },
 	ClickedLayout: { layout: Schema.Literals(["unified", "split"]) },
 	ToggledTree: {},
-	RequestedCommentFile: { path: Schema.String, side: DiffSide, line: Schema.Number },
+	RequestedCommentFile: { path: Schema.String, side: DiffSide, line: Schema.Finite },
 	OpenedCommentFile: { path: Schema.String, comment: Schema.String },
 })
 
@@ -1912,7 +1912,7 @@ export const ChangedFilesEvents = UiSchema.TaggedEnum({
 	/** the person switched between one column and side by side */
 	RequestedLayout: { id: Schema.String, layout: Schema.Literals(["unified", "split"]) },
 	/** start a discussion on a file's line: open a comment box there with `openComment` */
-	RequestedComment: { id: Schema.String, path: Schema.String, side: DiffSide, line: Schema.Number },
+	RequestedComment: { id: Schema.String, path: Schema.String, side: DiffSide, line: Schema.Finite },
 	/** a comment marker was clicked: show its thread */
 	OpenedComment: { id: Schema.String, path: Schema.String, comment: Schema.String },
 })
@@ -2101,9 +2101,9 @@ const ChangedFilesAgent = contract({
 				Schema.Struct({
 					path: Schema.String,
 					status: Schema.String,
-					added: Schema.Number,
-					removed: Schema.Number,
-					comments: Schema.Number,
+					added: Schema.Finite,
+					removed: Schema.Finite,
+					comments: Schema.Finite,
 				}),
 			),
 		}),

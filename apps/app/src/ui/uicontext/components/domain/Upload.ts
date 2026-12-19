@@ -18,9 +18,9 @@ export const UploadAccept = /* @__PURE__ */ Schema.Struct({
 	/** what a file of the wrong type isn't: "an image we can show"; "a file we can take" by default */
 	typeNoun: Schema.optional(Schema.String),
 	/** the largest file, in bytes */
-	maxSize: Schema.optional(Schema.Number),
+	maxSize: Schema.optional(Schema.Finite),
 	/** how many files in all, counting those already added */
-	maxFiles: Schema.optional(Schema.Number),
+	maxFiles: Schema.optional(Schema.Finite),
 	/** take empty files; refused by default, since a 0-byte file is almost always a mistake */
 	allowEmpty: Schema.optional(Schema.Boolean),
 })
@@ -47,13 +47,13 @@ export const UploadItem = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	/** in bytes */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** its MIME type, "" when the browser doesn't know */
 	type: Schema.String,
 	/** bytes sent so far */
-	loaded: Schema.optional(Schema.Number),
+	loaded: Schema.optional(Schema.Finite),
 	/** bytes a second, for the time left */
-	rate: Schema.optional(Schema.Number),
+	rate: Schema.optional(Schema.Finite),
 	/** the app stopped it, and can go on from `loaded` */
 	paused: Schema.optional(Schema.Boolean),
 	/** Pending while it uploads, Accepted once stored, Refused with the reason it failed; none while queued */

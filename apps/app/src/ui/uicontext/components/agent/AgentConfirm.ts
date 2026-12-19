@@ -62,11 +62,11 @@ export const ConfirmRequest = /* @__PURE__ */ Schema.Struct({
 	/** what the agent passed */
 	input: Schema.Array(ConfirmField),
 	/** how many more steps wait behind this one */
-	more: Schema.Number,
+	more: Schema.Finite,
 	/** it can be undone, so the person may allow this action for the rest of the session */
 	reversible: Schema.Boolean,
 	/** when an unanswered step is refused, in epoch milliseconds */
-	expiresAt: Schema.Number,
+	expiresAt: Schema.Finite,
 })
 export type ConfirmRequest = typeof ConfirmRequest.Type
 
@@ -244,7 +244,7 @@ const AgentConfirmMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Escape, or a click on the backdrop */
 	CancelledDialog: {},
 	/** the clock, once a second while a step waits, for the time left */
-	Ticked: { now: Schema.Number },
+	Ticked: { now: Schema.Finite },
 })
 
 const clock = (id: string) =>
@@ -427,7 +427,7 @@ export const AgentConfirm = /* @__PURE__ */ Html.component({
 		request: Schema.NullOr(ConfirmRequest),
 		remember: Schema.Boolean,
 		/** the clock's last tick; 0 until the first, which hides the time left */
-		now: Schema.Number,
+		now: Schema.Finite,
 	}),
 	message: AgentConfirmMessage,
 	reads: { locale: localeSource },

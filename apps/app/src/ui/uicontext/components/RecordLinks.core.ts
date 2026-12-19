@@ -50,7 +50,7 @@ export const RecordLinksModel = /* @__PURE__ */ Schema.Struct({
 	/** the address can't be used, once the reader tried to attach it */
 	invalid: Schema.Boolean,
 	/** requests sent so far, for fresh request ids */
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	/** the last request, held while it travels and put back if refused */
 	sent: Schema.NullOr(Sent),
 })

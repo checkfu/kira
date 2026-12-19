@@ -119,8 +119,8 @@ export const BlockImage = /* @__PURE__ */ Schema.Struct({
 	/** what the picture shows, for people who can't see it */
 	alt: Schema.optional(Schema.String),
 	/** the picture's natural size, so the page keeps its place while it loads */
-	width: Schema.optional(Schema.Number),
-	height: Schema.optional(Schema.Number),
+	width: Schema.optional(Schema.Finite),
+	height: Schema.optional(Schema.Finite),
 	/** the app is still storing it: shown dimmed, with "Uploading…" */
 	uploading: Schema.optional(Schema.Boolean),
 })
@@ -139,7 +139,7 @@ export const Block = /* @__PURE__ */ Schema.Struct({
 	type: BlockType,
 	content: Schema.Array(Inline),
 	/** nesting depth: a list item under the one before it, or a toggle's children */
-	indent: Schema.optional(Schema.Number),
+	indent: Schema.optional(Schema.Finite),
 	/** to-do */
 	checked: Schema.optional(Schema.Boolean),
 	/** numbered: the number a list counts from, where it isn't 1 ("3. Deploy") */

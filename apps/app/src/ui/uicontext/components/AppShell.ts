@@ -104,9 +104,9 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	/** the status bar's accessible name; "Status" by default */
 	statusLabel: Schema.optional(Schema.String),
 	/** widths to start from, in px: a person's saved ones */
-	sidebarWidth: Schema.optional(Schema.Number),
+	sidebarWidth: Schema.optional(Schema.Finite),
 	/** the end panel's width to start from, in px; 380 by default */
-	panelWidth: Schema.optional(Schema.Number),
+	panelWidth: Schema.optional(Schema.Finite),
 	/** start with the sidebar collapsed */
 	collapsed: Schema.optional(Schema.Boolean),
 	/** keeps the widths and whether the sidebar is collapsed in this browser, under this key */
@@ -156,8 +156,8 @@ const Size = /* @__PURE__ */ Schema.Literals(["narrow", "medium", "wide"])
 type Size = typeof Size.Type
 
 const ShellModel = /* @__PURE__ */ Schema.Struct({
-	sidebar: Schema.Number,
-	panel: Schema.Number,
+	sidebar: Schema.Finite,
+	panel: Schema.Finite,
 	collapsed: Schema.Boolean,
 	/** the narrow drawer is open */
 	drawer: Schema.Boolean,
@@ -177,8 +177,8 @@ const Shortcut = /* @__PURE__ */ Schema.Literals([
 ])
 
 const Kept = /* @__PURE__ */ Schema.Struct({
-	sidebar: Schema.Number,
-	panel: Schema.Number,
+	sidebar: Schema.Finite,
+	panel: Schema.Finite,
 	collapsed: Schema.Boolean,
 })
 type Kept = typeof Kept.Type
@@ -193,7 +193,7 @@ const ShellMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	MeasuredFrame: { size: Size },
 	DraggedResizer: {
 		side: Schema.Literals(["sidebar", "panel"]),
-		width: Schema.Number,
+		width: Schema.Finite,
 		done: Schema.Boolean,
 	},
 	PressedResizerKey: { side: Schema.Literals(["sidebar", "panel"]), key: Schema.String },
@@ -234,9 +234,9 @@ export const AppShellEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the sidebar was collapsed or expanded: save it to start from next time */
 	RequestedToggleSidebar: { collapsed: Schema.Boolean },
 	/** a drag or the arrow keys on its edge finished resizing the sidebar: save the width */
-	RequestedResizeSidebar: { width: Schema.Number },
+	RequestedResizeSidebar: { width: Schema.Finite },
 	/** the end panel was resized: save the width */
-	RequestedResizePanel: { width: Schema.Number },
+	RequestedResizePanel: { width: Schema.Finite },
 	/** the panel's close button, Escape over the page, or the sheet's backdrop asked to close it */
 	RequestedClosePanel: {},
 	/** ⌘. asked to show or hide the panel: flip `panelOpen` */
@@ -609,9 +609,9 @@ const ShellAgent = Agent.contract({
 	snapshot: {
 		schema: Schema.Struct({
 			sidebar: Schema.Literals(["shown", "collapsed", "drawer open", "drawer closed"]),
-			sidebarWidth: Schema.Number,
+			sidebarWidth: Schema.Finite,
 			panel: Schema.Boolean,
-			panelWidth: Schema.Number,
+			panelWidth: Schema.Finite,
 		}),
 		from: (model, props) => ({
 			sidebar: model.narrow

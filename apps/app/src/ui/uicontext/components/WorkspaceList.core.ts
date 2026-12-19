@@ -27,8 +27,8 @@ export const WorkspaceRow = /* @__PURE__ */ Schema.Struct({
 	pinned: Schema.optional(Schema.Boolean),
 	/** whose workspace it is, when it isn't yours: "Mei Tan" */
 	owner: Schema.optional(Schema.String),
-	additions: Schema.optional(Schema.Number),
-	deletions: Schema.optional(Schema.Number),
+	additions: Schema.optional(Schema.Finite),
+	deletions: Schema.optional(Schema.Finite),
 	/** how long ago it last changed, already formatted: "13m" */
 	age: Schema.optional(Schema.String),
 })
@@ -107,7 +107,7 @@ export const WorkspaceDisplay = /* @__PURE__ */ Schema.Struct({
 	/** a group's working agents fold into one "3 agents working" line */
 	foldWorking: Schema.Boolean,
 	/** finished workspaces archive themselves after this many hours; null keeps them */
-	archiveAfter: Schema.NullOr(Schema.Number),
+	archiveAfter: Schema.NullOr(Schema.Finite),
 	/** the facts rows show */
 	facts: Schema.Array(WorkspaceFact),
 	/** whose workspaces show: the reader's own, or everyone's; absent where a list has only the reader's */

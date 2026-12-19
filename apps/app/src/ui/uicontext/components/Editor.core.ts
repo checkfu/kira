@@ -46,7 +46,7 @@ export const Trigger = /* @__PURE__ */ Schema.Struct({
 	kind: Schema.Literals(["slash", "mention", "page", "link"]),
 	block: Schema.String,
 	/** where the `/` or `@` is (for `[[`, the second `[`) */
-	from: Schema.Number,
+	from: Schema.Finite,
 	query: Schema.String,
 })
 export type Trigger = typeof Trigger.Type
@@ -118,9 +118,9 @@ export const EditorUpload = /* @__PURE__ */ Schema.Struct({
 	/** the file's block */
 	block: Schema.String,
 	/** bytes sent so far */
-	loaded: Schema.Number,
+	loaded: Schema.Finite,
 	/** in bytes */
-	size: Schema.Number,
+	size: Schema.Finite,
 	/** it stopped: why, in a few words ("You're offline"); the card offers Retry */
 	failed: Schema.optional(Schema.String),
 })
@@ -156,7 +156,7 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	 * made for them (a table picked from `/`, made on the board before its link was written): taken as
 	 * a step of theirs to undo, not as someone else's change, which empties undo.
 	 */
-	placed: Schema.optional(Schema.Number),
+	placed: Schema.optional(Schema.Finite),
 	/** the app's own `/` commands, sent as `RequestedPickCommand` */
 	commands: Schema.optional(Schema.Array(SlashCommand)),
 	/** offered when an `https` address of another site is pasted on a line of its own; Escape keeps the link */
@@ -201,7 +201,7 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 		),
 	),
 	/** how tall each database block's view will be, by block, so the page doesn't move as views arrive */
-	databaseHeights: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
+	databaseHeights: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
 	/** the databases a button block can add rows to, with their fields; without them a button only puts blocks in */
 	buttonTargets: Schema.optional(
 		Schema.Array(
@@ -304,7 +304,7 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 		id: Schema.String,
 		block: Schema.String,
 		name: Schema.String,
-		size: Schema.Number,
+		size: Schema.Finite,
 		type: Schema.String,
 		preview: Schema.String,
 	},

@@ -74,6 +74,12 @@ export default defineConfig({
 				"effecttsgo/unsafe-effect-type-assertion": "off",
 				// the kit's backlog: many sites each (KIR-613's follow-up issue), not a change a person sees
 				"@typescript-eslint/no-non-null-assertion": "off",
+			},
+		},
+		{
+			// the canvas's numbers are still Schema.Number; the next change makes them finite and drops this
+			files: ["apps/app/src/ui/uicontext/components/canvas/**"],
+			rules: {
 				"effecttsgo/schema-number": "off",
 			},
 		},

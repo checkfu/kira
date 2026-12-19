@@ -162,7 +162,7 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	title: Schema.optional(
 		Schema.Struct({
 			label: Schema.String,
-			width: Schema.optional(Schema.Number),
+			width: Schema.optional(Schema.Finite),
 			editable: Schema.optional(Schema.Boolean),
 		}),
 	),
@@ -243,7 +243,7 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** how tall rows are: `compact` (32px, the default) or `comfortable` (40px) */
 	density: Schema.optional(Schema.Literals(["compact", "comfortable"])),
 	/** a row's height in pixels, for a height neither density gives; wins over `density` */
-	rowHeight: Schema.optional(Schema.Number),
+	rowHeight: Schema.optional(Schema.Finite),
 	/**
 	 * a row under the records where each column adds up: a count, a sum, the earliest date. The
 	 * person picks one per column; the pick comes back as `RequestedView`, in the view's `calculations`
@@ -315,7 +315,7 @@ const stillDropped = (model: Pick<DataGridModel, "dropped" | "focus" | "editing"
 
 export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	nonce: Schema.String,
-	seq: Schema.Number,
+	seq: Schema.Finite,
 	focus: Schema.NullOr(Focus),
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
@@ -343,9 +343,9 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	resizing: Schema.NullOr(
 		Schema.Struct({
 			key: Schema.String,
-			x: Schema.Number,
-			base: Schema.Number,
-			width: Schema.Number,
+			x: Schema.Finite,
+			base: Schema.Finite,
+			width: Schema.Finite,
 		}),
 	),
 	/** the press began on the cell that already had focus, so its click edits */
@@ -429,7 +429,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedCreate: { group: Schema.optional(Schema.String) },
 	ToggledGroup: { group: Schema.String },
 	PastedText: { text: Schema.String },
-	PressedResize: { key: Schema.String, x: Schema.Number },
+	PressedResize: { key: Schema.String, x: Schema.Finite },
 	ClickedAddColumn: {},
 	ToggledColumnMenu: { key: Schema.String, open: Schema.Boolean },
 	ToggledCalcMenu: { key: Schema.String, open: Schema.Boolean },
@@ -452,7 +452,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	CompletedMeasurePointer: { coarse: Schema.Boolean },
 	ClickedDismissNotice: {},
 	ClickedRedo: {},
-	MovedResize: { x: Schema.Number },
+	MovedResize: { x: Schema.Finite },
 	ReleasedResize: {},
 	ClickedPeek: { item: Schema.String },
 	/** the pointer came onto a row while the peek card is open: it shows that row */
@@ -465,7 +465,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 		found: Schema.Boolean,
 		item: Schema.String,
 		key: Schema.String,
-		retry: Schema.Number,
+		retry: Schema.Finite,
 	},
 	/** the app sent the reader to a row: now, if it is there, else once it is */
 	AskedFocus: { item: Schema.String },
@@ -473,7 +473,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	MadeRows: { items: Schema.Array(Schema.String) },
 	/** the rows changed: a row the app sent the reader to before it was there may be now */
 	CheckedWanted: {},
-	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
+	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Finite },
 })
 export type DataGridMessage = typeof DataGridMessage.Type
 
@@ -1059,7 +1059,7 @@ const edgeFade = stylex.keyframes({
 
 const RevealAddColumn = /* @__PURE__ */ Mount.make(
 	"DataGrid.RevealAddColumn",
-	{ args: { columns: Schema.Number } },
+	{ args: { columns: Schema.Finite } },
 	(button: HTMLElement, _args, changes) => {
 		const view = button.ownerDocument.defaultView
 		const viewport = button.closest("table")?.parentElement ?? null
@@ -1103,7 +1103,7 @@ const DataGridAgent = Agent.contract({
 	snapshot: {
 		schema: Schema.Struct({
 			/** the rows the view shows, after its filter */
-			records: Schema.Number,
+			records: Schema.Finite,
 			columns: Schema.Array(
 				Schema.Struct({
 					key: Schema.String,
@@ -1122,10 +1122,10 @@ const DataGridAgent = Agent.contract({
 					values: Schema.Record(Schema.String, Schema.String),
 				}),
 			),
-			more: Schema.Number,
+			more: Schema.Finite,
 			selected: Schema.Array(Schema.String),
 			peek: Schema.NullOr(Schema.String),
-			generating: Schema.Number,
+			generating: Schema.Finite,
 			refused: Schema.Array(
 				Schema.Struct({ item: Schema.String, key: Schema.String, message: Schema.String }),
 			),

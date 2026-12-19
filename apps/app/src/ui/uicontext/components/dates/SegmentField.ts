@@ -218,7 +218,7 @@ export const SegmentFieldMessage = UiSchema.TaggedEnum({
 	TypedOnScreenKeyboard: {
 		segment: SegmentKind,
 		text: Schema.String,
-		caret: Schema.NullOr(Schema.Number),
+		caret: Schema.NullOr(Schema.Finite),
 		deleted: Schema.Boolean,
 	},
 	PastedText: { text: Schema.String },
