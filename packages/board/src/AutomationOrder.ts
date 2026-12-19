@@ -213,7 +213,7 @@ export const stepsInOrder = (
 export const STEP_WORDS = {
 	agent: "bot",
 	tool: "tool",
-	act: "kira action",
+	act: "action in kira",
 	web: "web request",
 	code: "code",
 	if: "if",
