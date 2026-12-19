@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { OUTSIDE_TOOL_NOTE, UNTRUSTED_TITLE } from "../src/Outside.ts"
+import { OUTSIDE_TOOL_NOTE, readTitle, UNTRUSTED_TITLE } from "../src/Outside.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -90,5 +90,25 @@ describe("the mark on a bot's reply", () => {
 				}
 			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		}
+	})
+
+	// SEEN 2026-12-18 (KIR-860): the hover of a trusted bot marked for what it read that day said it
+	// "reads outside content"; it names what it read
+	it("names what a trusted bot's session read that day, when that marked its reply", async () => {
+		const { layer } = world((board) => {
+			board.bots.connect(MAX, "Max", person(BEA, 2), { trusted: true })
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 4), "k1")
+			board.bots.mark(MAX, 5, "KIR-9")
+			board.messages.post(
+				{ id: "m1", homeType: "issue", home: "issue_a", body: "Done, it was the cache." },
+				board.bots.admit(BEA, MAX, "mcp", 6),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(Locator.text("Done, it was the cache.")).toExist()
+			yield* page.expect(Locator.attr("title", readTitle("KIR-9"))).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

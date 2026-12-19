@@ -13,7 +13,7 @@ import { keyRuns } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
 import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
-import { OUTSIDE_TOOL_NOTE, OutsideMark, UNTRUSTED_TITLE } from "../Outside.ts"
+import { OUTSIDE_TOOL_NOTE, OutsideMark, readTitle, UNTRUSTED_TITLE } from "../Outside.ts"
 import { messageAnchor } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -531,7 +531,9 @@ export const messageView = (
 							message.outsideWhy !== "holdsTool" &&
 							(message.outsideWhy === "untrusted"
 								? OutsideMark(h, UNTRUSTED_TITLE, "not trusted")
-								: OutsideMark(h)),
+								: typeof message.outsideRead === "string"
+									? OutsideMark(h, readTitle(message.outsideRead))
+									: OutsideMark(h)),
 					),
 				follows &&
 					message.editedAt !== null &&

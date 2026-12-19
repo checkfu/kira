@@ -271,23 +271,28 @@ export const handlers = (
 		const emoji = Map.groupBy(board.emoji.on(ids), (each) => each.message)
 		const asked = Map.groupBy(board.code.askedIn(ids), (each) => each.message)
 		const pinned = board.pins.pinnedAmong(ids)
-		return messages.map((message) => ({
-			...message,
-			pinned: pinned.has(message.id),
-			...(pinned.get(message.id) === undefined ? {} : { pinnedBy: pinned.get(message.id) }),
-			sessions: (asked.get(message.id) ?? []).map((each) => each.session),
-			outside: outside.has(message.id),
-			outsideWhy: !outside.has(message.id)
+		return messages.map((message) => {
+			const outsideWhy = !outside.has(message.id)
 				? null
 				: message.by === message.author
 					? "read"
-					: board.bots.outsideWhy(message.by, message.author, message.createdAt),
-			files: files.get(message.id) ?? [],
-			emoji: (emoji.get(message.id) ?? []).map(({ emoji: mark, members }) => ({
-				emoji: mark,
-				members,
-			})),
-		}))
+					: board.bots.outsideWhy(message.by, message.author, message.createdAt)
+			return {
+				...message,
+				pinned: pinned.has(message.id),
+				...(pinned.get(message.id) === undefined ? {} : { pinnedBy: pinned.get(message.id) }),
+				sessions: (asked.get(message.id) ?? []).map((each) => each.session),
+				outside: outside.has(message.id),
+				outsideWhy,
+				outsideRead:
+					outsideWhy === "read" ? (board.bots.marked(message.by, message.createdAt) ?? null) : null,
+				files: files.get(message.id) ?? [],
+				emoji: (emoji.get(message.id) ?? []).map(({ emoji: mark, members }) => ({
+					emoji: mark,
+					members,
+				})),
+			}
+		})
 	}
 	/**
 	 * A home the caller may read, or NotFound: a direct conversation is nothing to anyone but its
