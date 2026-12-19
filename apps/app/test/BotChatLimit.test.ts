@@ -4,8 +4,8 @@ import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { assert, describe, it } from "vitest"
+import { BotChatPage, pausedWords } from "../src/bots/ChatPage.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
@@ -52,13 +52,14 @@ const stopped = (own: boolean) => {
 	board.hosted.attach(CHAT, "run_1", 6)
 	board.hosted.stood(CHAT, "idle", 8)
 	const hears = hearing()
+	const bots = board.hosted.of(BEA)
 	return Effect.scoped(
 		Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 			s
 				.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 				.loaded("costs", [])
-				.loaded("bots", own ? board.hosted.of(BEA) : [])
-				.loaded("shared", own ? [] : board.hosted.of(BEA))
+				.loaded("bots", own ? bots : [])
+				.loaded("shared", own ? [] : bots)
 				.loaded("approvals", [])
 				.loaded("files", [])
 				.loaded("me", ME)
@@ -77,8 +78,18 @@ describe("a turn that stopped at its spending limit", () => {
 				s
 					.expect(Locator.text("It stopped at its spending limit.", { exact: false }))
 					.toExist()
-					.expect(Locator.text("$1.00 of $1.00 spent this month.", { exact: false }))
+					// KIR-1019: "spent this month" read as the month's whole, which the bot's page says apart
+					.expect(
+						Locator.text(
+							"$1.00 of its monthly limit of $1.00 is spent, counted since the limit was set.",
+							{
+								exact: false,
+							},
+						),
+					)
 					.toExist()
+					.expect(Locator.text("spent this month", { exact: false }))
+					.toBeAbsent()
 					.expect(HtmlLocator.role("link", { name: "Raise the limit" }))
 					.toHaveAttribute("href", `/bots/yours/${MAX}`),
 			),
@@ -94,6 +105,16 @@ describe("a turn that stopped at its spending limit", () => {
 					.expect(HtmlLocator.role("link", { name: "Raise the limit" }))
 					.toBeAbsent(),
 			),
+		)
+	})
+})
+
+describe("a paused bot's chat", () => {
+	// KIR-1019: it said only that the bot is paused, not where it goes on
+	it("says where it goes on: on its page for its person, by its person for a teammate", () => {
+		assert.deepStrictEqual(
+			[pausedWords("Max", true), pausedWords("Max", false)],
+			["Max is paused. Resume it on its page.", "Max is paused. Only its person can resume it."],
 		)
 	})
 })

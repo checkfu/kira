@@ -247,6 +247,10 @@ export const CHAT_FEED_BROKEN =
 /** What the host says a turn ended with when it stopped at a spending limit. */
 const LIMIT_STOPS: ReadonlySet<string> = new Set(["budget_reached", "budget_unavailable"])
 
+/** Why a paused bot's box takes nothing, and where it goes on: its page, which only its person has. */
+export const pausedWords = (name: string, mine: boolean) =>
+	`${name} is paused. ${mine ? "Resume it on its page." : "Only its person can resume it."}`
+
 const ChatMessage = UiSchema.TaggedEnum({
 	SentMessage: {
 		text: Schema.String,
@@ -723,7 +727,7 @@ export const BotChatPage = Html.component({
 			? undefined
 			: `${
 					standing?._tag === "Reached"
-						? `${limitWords(standing.spent)} of ${limitWords(standing.limit)} spent this month. `
+						? `${limitWords(standing.spent)} of its monthly limit of ${limitWords(standing.limit)} is spent, counted since the limit was set. `
 						: ""
 				}${mine ? "" : "Only its person can raise the limit."}`
 		const limitTo = mine ? hostedBotHref(chat.bot) : null
@@ -1082,7 +1086,7 @@ export const BotChatPage = Html.component({
 								life._tag === "Starting" || life._tag === "NotStarted"
 									? `Wait for ${name} to start.`
 									: bot?.paused === true
-										? `${name} is paused.`
+										? pausedWords(name, mine)
 										: null,
 							hints: false,
 							// the caret is in the box as the page opens, or as soon as the box takes words: a
