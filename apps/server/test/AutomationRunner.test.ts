@@ -1478,7 +1478,7 @@ describe("running automations on Checkfu", () => {
 			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "stopped")
 			assert.strictEqual(board.automations.get("a1")?.on, true)
 			// history says who it was stopped for, and the switch how many it stopped
-			assert.strictEqual(board.automations.pausing().stopped, 1)
+			assert.deepInclude(board.automations.pausing(), { _tag: "Paused", stopped: 1 })
 			assert.strictEqual(board.records.history("automation_run", "a1.1").at(-1)?.for, ADA)
 		}),
 	)

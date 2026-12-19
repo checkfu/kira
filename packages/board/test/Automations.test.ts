@@ -8,6 +8,7 @@ import {
 	standingOf,
 	TRIGGER_KEPT,
 	upTo,
+	stoppedFor,
 } from "../src/Automations.ts"
 import type { Definition, EventCondition, EventWhen, Trigger } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
@@ -1370,7 +1371,7 @@ describe("running on Checkfu", () => {
 		const going = made.automations.work()
 		assert.deepStrictEqual(going.start, [])
 		assert.deepStrictEqual(going.follow, [
-			{ run: "a1.1", checkfuRun: "run_1", budget: 200, on: true, stopBy: null },
+			{ run: "a1.1", checkfuRun: "run_1", budget: 200, life: { _tag: "Going" } },
 		])
 		made.automations.mirrored("a1.1", { waitingOn: "approve", spent: 3 }, 31)
 		assert.strictEqual(made.automations.run("a1.1")?.state, "waiting")
@@ -1671,7 +1672,7 @@ describe("pausing every automation", () => {
 		manual(made, "k1", 20)
 		assert.strictEqual(made.automations.pause(true, ada(21), "p1"), true)
 		assert.deepStrictEqual(made.automations.pausing(), {
-			paused: true,
+			_tag: "Paused",
 			by: ADA,
 			at: 21,
 			stopped: 0,
@@ -1694,6 +1695,23 @@ describe("pausing every automation", () => {
 			made.automations.work().start.map((each) => each.run.id),
 			["a1.1"],
 		)
+		assert.deepStrictEqual(made.automations.pausing(), { _tag: "Running" })
+	})
+
+	// KIR-1093: each life a run on the host has in the runner's hands, and whom its stop is for
+	it("gives each run going one life: going, paused for who paused, turned off, or stopped by a person", () => {
+		const made = waiting()
+		const life = () => made.automations.work().follow.map((each) => each.life)
+		assert.deepStrictEqual(life(), [{ _tag: "Going" }])
+		made.automations.pause(true, ada(30), "p1")
+		assert.deepStrictEqual(life(), [{ _tag: "Paused", by: ADA }])
+		assert.strictEqual(stoppedFor({ _tag: "Paused", by: ADA }), ADA)
+		made.automations.turnOff("a1", ada(31), "off1")
+		assert.deepStrictEqual(life(), [{ _tag: "TurnedOff" }])
+		assert.strictEqual(stoppedFor({ _tag: "TurnedOff" }), undefined)
+		made.automations.stop("a1.1", ada(32), "s1")
+		assert.deepStrictEqual(life(), [{ _tag: "StoppedBy", by: ADA }])
+		assert.strictEqual(stoppedFor({ _tag: "StoppedBy", by: ADA }), ADA)
 	})
 })
 
@@ -1922,8 +1940,8 @@ describe("a dry run", () => {
 		)
 		made.automations.started("a1.1", "cr_1", 15)
 		assert.deepStrictEqual(
-			made.automations.work().follow.map((each) => each.on),
-			[true],
+			made.automations.work().follow.map((each) => each.life),
+			[{ _tag: "Going" }],
 		)
 		made.automations.ended("a1.1", "failed", 0, 16)
 		assert.strictEqual(made.automations.get("a1")?.errorsInRow, 0)
@@ -2392,7 +2410,7 @@ describe("a person stopping a run", () => {
 		// going: the runner is told to stop it, for Ada
 		made.automations.stop("a1.1", ada(32), "s1")
 		assert.deepStrictEqual(made.automations.work().follow, [
-			{ run: "a1.1", checkfuRun: "run_1", budget: 200, on: true, stopBy: ADA },
+			{ run: "a1.1", checkfuRun: "run_1", budget: 200, life: { _tag: "StoppedBy", by: ADA } },
 		])
 		// sent again with its key, it is the same stop; with another, it is refused
 		made.automations.stop("a1.1", ada(33), "s1")

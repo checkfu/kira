@@ -10,6 +10,7 @@ import { resumed } from "@kira/board/AutomationResume"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
 import { isList, isRecord } from "@kira/board/JsonValues"
+import { stoppedFor } from "@kira/board/Automations"
 import type { DryStep, EndedHow, Resumes, TraceStep } from "@kira/board/Automations"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board as TheBoard } from "@kira/board/Board"
@@ -766,15 +767,14 @@ const runnerOf = (
 		for (const going of following.follow) {
 			// turned off, every automation paused, or a person stopped it: it stops, and a stop is not
 			// counted as an error
-			if (!going.on || following.paused || going.stopBy !== null) {
+			if (going.life._tag !== "Going") {
 				if (yield* cancel(going)) {
-					// stopped by a person, for them; turned off, as before; paused, for the person who paused
 					board.automations.ended(
 						going.run,
 						"stopped",
 						0,
 						yield* Clock.currentTimeMillis,
-						going.stopBy ?? (going.on ? (following.pausedBy ?? undefined) : undefined),
+						stoppedFor(going.life),
 					)
 				}
 				continue

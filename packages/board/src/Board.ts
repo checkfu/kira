@@ -1117,7 +1117,7 @@ export const makeBoard = (
 	)
 	const rules = makeBuiltInRules(sql, records, () => any(sql, "SELECT 1 FROM code_changes LIMIT 1"))
 	const stale = makeStaleRules(sql, records, {
-		paused: () => automations.pausing().paused,
+		paused: () => automations.pausing()._tag === "Paused",
 		edit: (id, field, was, to, actor, key) => {
 			issues.edit(id, field, was, to, actor, key)
 		},
@@ -1126,7 +1126,7 @@ export const makeBoard = (
 		},
 	})
 	const slas = makeSlas(sql, records, {
-		paused: () => automations.pausing().paused,
+		paused: () => automations.pausing()._tag === "Paused",
 		happened: (it) => hear(() => happenedBoth(it)),
 	})
 	hearing.slas = slas

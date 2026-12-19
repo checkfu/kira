@@ -31,6 +31,7 @@ import {
 	runFrom,
 	runsAs,
 	upTo,
+	workLifeOf,
 } from "./AutomationRunTypes.ts"
 import type { Admitted, AutomationRun, Pause, RunRead, Traced, Work } from "./AutomationRunTypes.ts"
 import { WAITING_LONG } from "./AutomationTells.ts"
@@ -850,6 +851,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 				ORDER BY run.started_at, run.id`,
 			)
 			const stopped = paused()
+			const pause = stopped ? { by: settingOf(PAUSED_BY) ?? null } : null
 			const LocalRow = Schema.Struct({
 				...RunRow.fields,
 				definition: Schema.fromJsonString(Definition),
@@ -886,13 +888,21 @@ export const automationsRuns = (core: AutomationsCore) => {
 						).map((each) => ({ ...each, fresh: true }))),
 			].flatMap(({ definition, input, on, stopBy, fresh, ...run }) =>
 				localSafe(definition)
-					? [{ run: runFrom({ ...run, stopBy }), definition, input, fresh, on: on === 1, stopBy }]
+					? [
+							{
+								run: runFrom({ ...run, stopBy }),
+								definition,
+								input,
+								life: fresh
+									? ({ _tag: "Fresh" } as const)
+									: workLifeOf({ on: on === 1, stopBy }, pause),
+							},
+						]
 					: [],
 			)
 			return {
 				local,
 				paused: stopped,
-				pausedBy: stopped ? (settingOf(PAUSED_BY) ?? null) : null,
 				send,
 				drySend: stopped ? [] : drySend,
 				// while automations are paused, queued runs wait
@@ -901,7 +911,10 @@ export const automationsRuns = (core: AutomationsCore) => {
 					checkfuId,
 					input,
 				})),
-				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
+				follow: follow.map(({ on, stopBy, ...each }) => ({
+					...each,
+					life: workLifeOf({ on: on === 1, stopBy }, pause),
+				})),
 				unstopped: rows(
 					sql,
 					Schema.Struct({ run: Schema.String, checkfuRun: Schema.String, since: Schema.Int }),
@@ -1021,10 +1034,13 @@ export const automationsRuns = (core: AutomationsCore) => {
 		 * them since. While not paused, who last let them go again, if anyone.
 		 */
 		pausing: (): Pause => {
+			if (!paused()) {
+				return { _tag: "Running" }
+			}
 			const by = settingOf(PAUSED_BY)
 			const at = Number(settingOf(PAUSED_AT) ?? 0)
 			const stopped =
-				by === undefined || !paused()
+				by === undefined
 					? 0
 					: (rows(
 							sql,
@@ -1035,7 +1051,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 							by,
 							at,
 						)[0]?.count ?? 0)
-			return { paused: paused(), by: by ?? null, at: by === undefined ? null : at, stopped }
+			return { _tag: "Paused", by: by ?? null, at: by === undefined ? null : at, stopped }
 		},
 
 		/**

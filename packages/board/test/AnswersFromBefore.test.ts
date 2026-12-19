@@ -296,10 +296,28 @@ describe("an answer from the version before", () => {
 
 	it("reads whether automations are paused from before it said who paused them", () => {
 		assert.deepStrictEqual(Schema.decodeSync(PauseShown)({ paused: true }), {
-			paused: true,
+			_tag: "Paused",
 			by: null,
 			at: null,
 			stopped: 0,
+		})
+		assert.deepStrictEqual(Schema.decodeSync(PauseShown)({ paused: false }), { _tag: "Running" })
+	})
+
+	// KIR-1093: the answer keeps the shape every release has sent, so an older page reads it as before
+	it("sends the pause as the switch and who, when and how many, whichever case it is", () => {
+		const sent = Schema.encodeSync(PauseShown)
+		assert.deepStrictEqual(sent({ _tag: "Running" }), {
+			paused: false,
+			by: null,
+			at: null,
+			stopped: 0,
+		})
+		assert.deepStrictEqual(sent({ _tag: "Paused", by: "ada@example.com", at: 5, stopped: 2 }), {
+			paused: true,
+			by: "ada@example.com",
+			at: 5,
+			stopped: 2,
 		})
 	})
 

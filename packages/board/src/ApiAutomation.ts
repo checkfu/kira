@@ -10,6 +10,7 @@ import {
 	Definition,
 	DraftSaved,
 	NewAutomation,
+	PauseShown,
 	Policies,
 	RunListed,
 	RunRead,
@@ -362,18 +363,12 @@ export class AutomationSecretRemove extends Rpc.make("AutomationSecretRemove", {
 	error: Refused,
 }) {}
 
+export { PauseShown }
+
 /**
  * Whether automations are paused in Workspace settings: who paused them and when, and how many runs
  * going it stopped.
  */
-export const PauseShown = Schema.Struct({
-	paused: Schema.Boolean,
-	by: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	at: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	stopped: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
-})
-
-/** Whether automations are paused in Workspace settings. */
 export class AutomationsPaused extends Rpc.make("AutomationsPaused", {
 	success: PauseShown,
 	error: Refused,
