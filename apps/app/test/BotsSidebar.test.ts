@@ -102,7 +102,8 @@ describe("the Bots sidebar's conversations", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says there is none, and how to begin one, while the list is empty", async () => {
+	// KIR-1021: with no bot to talk to, nothing offers a conversation; it says where a bot is made
+	it("with no bot at all, offers no new conversation and says where to make a bot", async () => {
 		const { layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 		})
@@ -111,9 +112,8 @@ describe("the Bots sidebar's conversations", () => {
 				sidebarAt({ bot: null, chat: null, group: null, page: null }),
 				{},
 			)
-			yield* page
-				.expect(Locator.text("No conversations yet. Begin one with New conversation."))
-				.toExist()
+			yield* page.expect(Locator.text("No bots yet. Make one in Your bots.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New conversation" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -134,7 +134,7 @@ describe("the Bots sidebar's conversations", () => {
 							.keepPending("groups")
 							.expect(Locator.text("Reading your conversations", { exact: false }))
 							.toExist()
-							.expect(Locator.text("No conversations yet. Begin one with New conversation."))
+							.expect(Locator.text("No bots yet. Make one in Your bots."))
 							.toBeAbsent(),
 				),
 			),
