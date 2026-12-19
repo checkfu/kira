@@ -567,6 +567,23 @@ describe("an import of a docs export", () => {
 				// it ended: the upload is no longer held, and the sweep takes it
 				assert.isUndefined(board.imports.heldBlob("f1"))
 				assert.include(board.files.sweep(CONFIRM_WITHIN), "blob-f1")
+				// taken back whole, then brought in again from the same export: its pages stand again
+				board.undoGroups.run({ import: "i1" }, person(ADA, 300), "k-undo")
+				assert.isTrue(board.docs.get(`workspace:${"a".repeat(32)}`)?.archived)
+				upload("f3", ADA)
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody("i4", "f3")), 200)
+				yield* run("i4")
+				assert.deepStrictEqual(
+					[board.imports.get("i4")?.state, board.imports.get("i4")?.counts["documents"]],
+					["done", 2],
+				)
+				assert.deepStrictEqual(
+					[
+						board.docs.get(`workspace:${"a".repeat(32)}`)?.archived,
+						board.docs.get(`workspace:${"b".repeat(32)}`)?.archived,
+					],
+					[false, false],
+				)
 			}),
 	)
 
