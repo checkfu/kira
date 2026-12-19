@@ -310,12 +310,25 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			outside: line.outside,
 		}
 	}
-	const activityOf = (type: "issue" | "project", id: string): ReadonlyArray<ActivityLine> => {
+	/**
+	 * A record's lines of what changed. `words`: a description's old and new words, which only the
+	 * activity read asks for; get says that it changed, beside the description it already holds.
+	 */
+	const activityOf = (
+		type: "issue" | "project",
+		id: string,
+		words: "Said" | "Left" = "Left",
+	): ReadonlyArray<ActivityLine> => {
 		const who = actors()
 		const projectNames = new Map<string, string>()
 		const shown = (field: string, value: Schema.Json): string | null => {
 			// a long text: that it changed is said, not what it was
-			if (value === null || typeof value === "object" || isLong(field)) {
+			if (
+				value === null ||
+				typeof value === "object" ||
+				isLong(field) ||
+				(field === "description" && words === "Left")
+			) {
 				return null
 			}
 			if (field === "project" && typeof value === "string") {
