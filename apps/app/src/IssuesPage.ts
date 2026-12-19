@@ -554,6 +554,8 @@ const IssuesPageShown = Html.component({
 		layout: ViewLayout,
 		/** the tab's title of what is open over this list by its own address, as Settings is */
 		over: Schema.optional(Schema.String),
+		/** the list's own name, a saved view's: its heading and tab title in place of the list's */
+		named: Schema.optional(Schema.String),
 		/**
 		 * the filter in the address (`?status=todo`): the list starts with it and follows it. Left out
 		 * where the address has no say: Triage's, and Settings' over this list
@@ -1153,7 +1155,7 @@ const IssuesPageShown = Html.component({
 			props.over !== undefined
 				? props.over
 				: props.project === null
-					? TITLES[props.list]
+					? (props.named ?? TITLES[props.list])
 					: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Issues`,
 		),
 	],
@@ -1276,7 +1278,7 @@ const IssuesPageShown = Html.component({
 			{
 				trail:
 					inProject === null
-						? [{ label: TITLES[h.props.list] }]
+						? [{ label: h.props.named ?? TITLES[h.props.list] }]
 						: [
 								{ label: "Projects", href: AppRoute.Projects.href() },
 								{ label: project?.title ?? "Project", href: projectHref(inProject) },
