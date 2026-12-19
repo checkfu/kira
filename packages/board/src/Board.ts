@@ -373,31 +373,6 @@ export const makeBoard = (
 	const projectChat = makeProjectChatApp(sql)
 	// a person's sign-in to an app, at the app's own page, for a connection of theirs
 	const signIns = makeConnectionSignIns(sql)
-	/**
-	 * What a copy of a bot a teammate offers starts with, besides the bot: its tasks and its
-	 * watches. Left out, and said: a task set for a single time, which has passed, and a watch that
-	 * starts on a webhook, whose address is its owner's. `left` names each.
-	 */
-	const templateParts = (template: string, by: string) => {
-		const theirs = {
-			tasks: tasks.of(template, by),
-			watches: watches.of(template, by),
-		}
-		const left = [
-			...(theirs.tasks.some((each) => each.once)
-				? ["A task set for one time, which has passed"]
-				: []),
-			...(theirs.watches.some((each) => each.kind === "hook")
-				? ["A watch that starts on a webhook: its address is its owner's"]
-				: []),
-			"Its memory, its chats, and its connections with their keys: connect them again",
-		]
-		return {
-			tasks: theirs.tasks.filter((each) => !each.once),
-			watches: theirs.watches.filter((each) => each.kind !== "hook"),
-			left,
-		}
-	}
 	const delegations = makeBotDelegations(
 		sql,
 		hosted,
@@ -775,47 +750,101 @@ export const makeBoard = (
 			}
 			return records.undo(seq, actor, key)
 		})
+	/** What the door's TaskAdd makes: an automation on at once, the bot's chat step saying it. */
+	const botSchedule = (
+		{
+			bot,
+			person,
+			words,
+			cron,
+			timezone,
+		}: {
+			readonly bot: string
+			readonly person: string
+			readonly words: string
+			readonly cron: string
+			readonly timezone: string
+		},
+		actor: Actor,
+	): string => {
+		// one automation for what the bot would do: pressed Add again after an Undo, the same
+		// one comes back, as the same task did
+		const id = `auto_${shortOf(`${bot}:${words}`)}`
+		const made = automations.get(id)
+		if (made === undefined) {
+			automations.create(
+				{ id, title: titleOf(words), description: "", madeByBot: bot },
+				{ ...actor, by: emailOf(person) },
+				`auto:${id}:create:${actor.at}`,
+			)
+		} else if (made.archived) {
+			automations.edit(
+				id,
+				"archived",
+				true,
+				false,
+				{ ...actor, by: emailOf(person) },
+				`auto:${id}:back:${actor.at}`,
+			)
+		}
+		automations.saveDraft(
+			id,
+			made?.latest ?? 0,
+			{
+				trigger: { kind: "schedule", cron, timezone },
+				start: "chat",
+				steps: { chat: { kind: "chat", prompt: words, bot, next: null } },
+				bot: "",
+				budget: 0,
+			},
+			actor,
+			`auto:${id}:draft:${actor.at}`,
+		)
+		automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
+		return id
+	}
+	/**
+	 * What a copy of a bot a teammate offers starts with, besides the bot: its tasks and its
+	 * watches. Left out, and said: a task set for a single time, which has passed, and a watch that
+	 * starts on a webhook, whose address is its owner's. `left` names each.
+	 */
+	const templateParts = (template: string, by: string, at: number) => {
+		// what the bot set from its chat is an automation; a task from before then is still a task
+		const schedules = automations.ofBot(template, at).flatMap((each) =>
+			each.on && each.trigger?.kind === "schedule" && each.prompt !== ""
+				? [
+						{
+							prompt: each.prompt,
+							cron: each.trigger.cron,
+							timezone: each.trigger.timezone,
+							once: (each.trigger.once ?? null) !== null,
+						},
+					]
+				: [],
+		)
+		const theirs = {
+			tasks: [...tasks.of(template, by), ...schedules],
+			watches: watches.of(template, by),
+		}
+		const left = [
+			...(theirs.tasks.some((each) => each.once)
+				? ["A task set for one time, which has passed"]
+				: []),
+			...(theirs.watches.some((each) => each.kind === "hook")
+				? ["A watch that starts on a webhook: its address is its owner's"]
+				: []),
+			"Its memory, its chats, and its connections with their keys: connect them again",
+		]
+		return {
+			tasks: theirs.tasks.filter((each) => !each.once),
+			watches: theirs.watches.filter((each) => each.kind !== "hook"),
+			left,
+		}
+	}
 	const botSuggestions = makeBotSuggestions(sql, {
 		hosted,
 		tasks,
-		// what the door's TaskAdd makes: an automation on at once, the bot's chat step saying it
-		makeAutomation: ({ bot, person, words, cron, timezone }, actor) => {
-			// one automation for what the bot would do: pressed Add again after an Undo, the same
-			// one comes back, as the same task did
-			const id = `auto_${shortOf(`${bot}:${words}`)}`
-			const made = automations.get(id)
-			if (made === undefined) {
-				automations.create(
-					{ id, title: titleOf(words), description: "", madeByBot: bot },
-					{ ...actor, by: emailOf(person) },
-					`auto:${id}:create:${actor.at}`,
-				)
-			} else if (made.archived) {
-				automations.edit(
-					id,
-					"archived",
-					true,
-					false,
-					{ ...actor, by: emailOf(person) },
-					`auto:${id}:back:${actor.at}`,
-				)
-			}
-			automations.saveDraft(
-				id,
-				made?.latest ?? 0,
-				{
-					trigger: { kind: "schedule", cron, timezone },
-					start: "chat",
-					steps: { chat: { kind: "chat", prompt: words, bot, next: null } },
-					bot: "",
-					budget: 0,
-				},
-				actor,
-				`auto:${id}:draft:${actor.at}`,
-			)
-			automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
-			return id
-		},
+		makeAutomation: botSchedule,
 		// undoing an add puts the automation away, as the door's TaskRemove does
 		takeAutomationBack: (id, actor) => {
 			const made = automations.get(id)
@@ -1806,13 +1835,14 @@ export const makeBoard = (
 					actor,
 					door,
 				)
-				const copied = templateParts(template.id, template.by)
-				copied.tasks.forEach((each, index) => {
-					tasks.add(
+				const copied = templateParts(template.id, template.by, actor.at)
+				// each comes over as an automation of the copy's, on for the person who copied it
+				copied.tasks.forEach((each) => {
+					botSchedule(
 						{
-							id: `task_${shortOf(`${id}:task:${index}`)}`,
 							bot: id,
-							prompt: each.prompt,
+							person: personFor(actor),
+							words: each.prompt,
 							cron: each.cron,
 							timezone: zone,
 						},

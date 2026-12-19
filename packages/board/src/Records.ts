@@ -3,7 +3,7 @@ import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
 import { COPIED_OUTSIDE, COPIED_STILL, putBackOutside, withCopied } from "./CopiedWords.ts"
 import { batchKeys, importKeys } from "./Imports.ts"
-import { refusal } from "./Refused.ts"
+import { isRefused, refusal } from "./Refused.ts"
 import { any, rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Change, ViaRun } from "./Values.ts"
@@ -487,59 +487,69 @@ export const makeRecords = (
 			if (line === undefined) {
 				throw refusal("NotFound")
 			}
-			// undone before, and that undo still standing: putting it back again would only read as a clash
-			if (
-				any(
-					sql,
-					"SELECT 1 FROM changes AS u WHERE u.undoes = ? AND NOT EXISTS (SELECT 1 FROM changes AS w WHERE w.undoes = u.seq) LIMIT 1",
-					seq,
-				)
-			) {
-				throw refusal("Changed", "That has been undone already.")
-			}
-			const type = typeOf(line.type)
-			if (line.field === "created") {
-				change(type, line.record, "archived", false, true, actor, key, seq)
-			} else if (
-				type.parts?.field === line.field &&
-				Schema.is(Value)(line.was) &&
-				Schema.is(Value)(line.now)
-			) {
-				const back = type.parts.revert(existing(type, line.record), line.was, line.now)
-				if (back === undefined) {
-					throw refusal("Changed")
-				}
-				changeParts(type, line.record, line.field, back.full, back.was, back.now, actor, key, seq)
-			} else if (
-				(line.field === "archived" || Object.hasOwn(type.fields, line.field)) &&
-				Schema.is(Value)(line.was) &&
-				Schema.is(Value)(line.now) &&
-				line.field !== "purged"
-			) {
-				const record = existing(type, line.record)
-				const current = record[line.field]
-				if (
-					type.undoOver?.field === line.field &&
-					current !== undefined &&
-					current !== stored(line.now)
+			const putBack = () => {
+				const type = typeOf(line.type)
+				if (line.field === "created") {
+					change(type, line.record, "archived", false, true, actor, key, seq)
+				} else if (
+					type.parts?.field === line.field &&
+					Schema.is(Value)(line.was) &&
+					Schema.is(Value)(line.now)
 				) {
-					// moved on since: put back what this line changed, keeping what came after
-					const over = type.undoOver.over(record, line.was, line.now, key)
-					if (over === undefined) {
+					const back = type.parts.revert(existing(type, line.record), line.was, line.now)
+					if (back === undefined) {
 						throw refusal("Changed")
 					}
-					change(type, line.record, line.field, current, over.to, actor, key, seq)
-					left = over.left
+					changeParts(type, line.record, line.field, back.full, back.was, back.now, actor, key, seq)
+				} else if (
+					(line.field === "archived" || Object.hasOwn(type.fields, line.field)) &&
+					Schema.is(Value)(line.was) &&
+					Schema.is(Value)(line.now) &&
+					line.field !== "purged"
+				) {
+					const record = existing(type, line.record)
+					const current = record[line.field]
+					if (
+						type.undoOver?.field === line.field &&
+						current !== undefined &&
+						current !== stored(line.now)
+					) {
+						// moved on since: put back what this line changed, keeping what came after
+						const over = type.undoOver.over(record, line.was, line.now, key)
+						if (over === undefined) {
+							throw refusal("Changed")
+						}
+						change(type, line.record, line.field, current, over.to, actor, key, seq)
+						left = over.left
+					} else {
+						change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+					}
 				} else {
-					change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+					throw refusal("CannotUndo")
 				}
-			} else {
-				throw refusal("CannotUndo")
+				// what was left as it is, because someone changed it since, is said: never taken quietly
+				return left > 0
+					? { type: line.type, record: line.record, left }
+					: { type: line.type, record: line.record }
 			}
-			// what was left as it is, because someone changed it since, is said: never taken quietly
-			return left > 0
-				? { type: line.type, record: line.record, left }
-				: { type: line.type, record: line.record }
+			try {
+				return putBack()
+			} catch (error) {
+				// undone before, and that undo still standing: putting it back again reads as a clash,
+				// which is said as what it is; a refusal of who may do it is said first, as it was
+				if (
+					isRefused(error) &&
+					error.tag === "Changed" &&
+					any(
+						sql,
+						"SELECT 1 FROM changes AS u WHERE u.undoes = ? AND NOT EXISTS (SELECT 1 FROM changes AS w WHERE w.undoes = u.seq) LIMIT 1",
+						seq,
+					)
+				) {
+					throw refusal("Changed", "That has been undone already.")
+				}
+				throw error
+			}
 		})
 
 	return {
