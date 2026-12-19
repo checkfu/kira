@@ -117,7 +117,7 @@ describe("where a doc is mentioned", () => {
 			const page = yield* HtmlPlay.make(docStage("plan"), {})
 			// the count stands alone until it is pressed
 			yield* page.expect(section).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "3 backlinks" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Mentioned in 3 places" }))
 			yield* page.expect(HtmlLocator.role("heading", { name: "Mentioned in" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /Ship it/u }).pipe(Locator.inside(section)))
