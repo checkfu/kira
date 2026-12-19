@@ -754,7 +754,10 @@ export const BotsSidebar = Html.component({
 				// the page it opens, by its name: the list below is that page's bots
 				label: "Your bots",
 			}),
-			begin,
+			(!(AsyncResult.isSuccess(h.queries.bots) && AsyncResult.isSuccess(h.queries.shared)) ||
+				bots.some(canJoin) ||
+				shared.some(canJoin)) &&
+				begin,
 			h.nav.attrs({ "aria-label": "Conversations", ...sx(styles.scroll) }).children(
 				h.ul
 					.attrs({ "aria-label": "Conversations", ...sx(styles.list) })
@@ -770,7 +773,7 @@ export const BotsSidebar = Html.component({
 					AsyncResult.isSuccess(h.queries.bots) &&
 					h.p
 						.attrs({ role: "status", ...sx(styles.none) })
-						.children("No conversations yet. Begin one with New conversation."),
+						.children("No bots yet. Make one in Your bots."),
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {
