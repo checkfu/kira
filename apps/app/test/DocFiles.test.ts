@@ -1,10 +1,12 @@
+import { makeDoor } from "@kira/board/Door"
+import type { DoorCall } from "@kira/board/Door"
 import { person } from "@kira/board/Values"
 import { Refused } from "@kira/board/Refused"
 import { Effect, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it, vi } from "vitest"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { withCards, withoutCards } from "../src/DocCards.ts"
@@ -333,5 +335,34 @@ describe("a file in a doc", () => {
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(pressed, [[`/api/files/${MINE}`, ""]])
+	})
+
+	// KIR-1099: a file an agent attached to a doc showed nowhere on its page
+	it("attached through the door is drawn at the end of the doc, as its card", async () => {
+		const BOT = `agent_${"c".repeat(32)}`
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
+			made.bots.connect(BOT, "Claude", person(BEA, 3), { trusted: true })
+			const call: DoorCall = {
+				actor: { by: BOT, kind: "agent", for: BEA, door: "mcp", at: 10 },
+				link: (path) => `https://kira.test${path}`,
+				newId: (type) => `${type}_1`,
+			}
+			made.files.begin(
+				{ id: MINE, name: "notes.txt", kind: "text/plain", size: 2048, digest: "a".repeat(64) },
+				`blob-${MINE}`,
+				call.actor,
+			)
+			makeDoor(made, false).act(
+				{ command: "AttachFile", input: { doc: "d", file: MINE }, key: "attach" },
+				call,
+			)
+		})
+		assert.strictEqual(board.docs.get("d")?.text, `Before.\n\n[notes.txt](/api/files/${MINE})\n`)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("2 KB")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

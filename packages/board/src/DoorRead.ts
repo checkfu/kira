@@ -750,6 +750,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 							}
 						: {}),
 					...(doc.kind === "whiteboard" ? shapesOf(doc.id) : {}),
+					files: board.files
+						.of("doc", doc.id)
+						.map(({ name, kind, size }) => ({ name, kind, size })),
 					...outsideOf("doc", doc.id, call.actor.by),
 					...suggestionsOf(doc.id),
 					...threadOf("doc", doc.id),

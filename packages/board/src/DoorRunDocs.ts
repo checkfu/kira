@@ -3,6 +3,7 @@ import { linksOwn, wasOwn } from "./DocLinks.ts"
 import { digestOf } from "./Docs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import { SHOWN_PICTURES } from "./Files.ts"
 import { quoted } from "./FromWeb.ts"
 import { refusal } from "./Refused.ts"
 import type { Proposed } from "./Suggestions.ts"
@@ -33,6 +34,14 @@ type DocsCommand = Extract<
 	| "LinkDetach"
 	| "AttachFile"
 >
+
+/** A file's line in a doc's text: a picture drawn, any other a link its page draws as a card. */
+const fileMarkdown = (file: {
+	readonly id: string
+	readonly name: string
+	readonly kind: string
+}) =>
+	`${SHOWN_PICTURES.has(file.kind) ? "!" : ""}[${file.name.replaceAll(/[[\]\\\r\n]/gu, "") || "file"}](/api/files/${file.id})`
 
 /** The door's docs commands. */
 export const makeDocsActs = (core: DoorCore) => {
@@ -284,6 +293,21 @@ export const makeDocsActs = (core: DoorCore) => {
 								? { homeType: "doc" as const, id: findDoc(given.doc).id }
 								: { homeType: "message" as const, id: given.message ?? "" }
 				const file = board.files.attach(given.file, home.homeType, home.id, call.actor, key)
+				// in a doc a file is where its text names it, as one uploaded on its page is: at the end
+				if (home.homeType === "doc" && findDoc(home.id).kind === "doc") {
+					board.docs.editBlocks(
+						home.id,
+						[
+							{
+								_tag: "Insert",
+								markdown: fileMarkdown(file),
+								after: board.docs.blocks(home.id).at(-1)?.id ?? null,
+							},
+						],
+						call.actor,
+						`${key}:place`,
+					)
+				}
 				const did = `Attached ${file.name} (${file.kind}, ${file.size} bytes) to`
 				const at = message === undefined ? home : { homeType: message.homeType, id: message.home }
 				if (at.homeType === "issue") {

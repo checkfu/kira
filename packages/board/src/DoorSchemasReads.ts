@@ -244,13 +244,14 @@ export const LinkLine = Schema.Struct({
 
 export type LinkLine = typeof LinkLine.Type
 
+/** A file on a record, as get lists it. */
+const FileLine = Schema.Struct({ name: Schema.String, kind: Schema.String, size: Schema.Int })
+
 const linksField = {
 	links: Schema.Array(LinkLine).annotate({
 		description: "What it blocks, what blocks it, and what it relates to",
 	}),
-	files: Schema.Array(
-		Schema.Struct({ name: Schema.String, kind: Schema.String, size: Schema.Int }),
-	).annotate({
+	files: Schema.Array(FileLine).annotate({
 		description:
 			"The files on it, by name, kind and size in bytes. get shows an issue's pictures as images after the answer; other files' contents aren't served here.",
 	}),
@@ -414,6 +415,12 @@ export const DocInFull = Schema.Struct({
 	suggestions: Schema.optional(
 		Schema.Array(DocSuggestion).annotate({
 			description: "Changes suggested and not all decided yet; left out when there are none",
+		}),
+	),
+	files: Schema.optional(
+		Schema.Array(FileLine).annotate({
+			description:
+				"The files on it, by name, kind and size in bytes: in a doc, those its text names and any it no longer does",
 		}),
 	),
 	...threadFields,
