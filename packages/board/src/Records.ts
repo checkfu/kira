@@ -4,7 +4,7 @@ import { Schema } from "effect"
 import { COPIED_OUTSIDE, COPIED_STILL, putBackOutside, withCopied } from "./CopiedWords.ts"
 import { batchKeys, importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
-import { rows, stored, Value } from "./Sql.ts"
+import { any, rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Change, ViaRun } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -486,6 +486,16 @@ export const makeRecords = (
 			const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
 			if (line === undefined) {
 				throw refusal("NotFound")
+			}
+			// undone before, and that undo still standing: putting it back again would only read as a clash
+			if (
+				any(
+					sql,
+					"SELECT 1 FROM changes AS u WHERE u.undoes = ? AND NOT EXISTS (SELECT 1 FROM changes AS w WHERE w.undoes = u.seq) LIMIT 1",
+					seq,
+				)
+			) {
+				throw refusal("Changed", "That has been undone already.")
 			}
 			const type = typeOf(line.type)
 			if (line.field === "created") {
