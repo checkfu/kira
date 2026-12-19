@@ -75,8 +75,8 @@ export const Said = <M>(
 		readonly people: ReadonlyArray<Speaker>
 		/** names the chips the message draws, unique on the page */
 		readonly key: string
-		/** the workspace's issue prefix, for its keys as links */
-		readonly prefix: string
+		/** the workspace's issue prefixes, now and before, for its keys as links (`keyPrefixes`) */
+		readonly prefixes: ReadonlyArray<string>
 		/** in a channel, "@channel" and "@here" are drawn as mentions */
 		readonly broadcasts?: boolean
 	},
@@ -109,7 +109,7 @@ export const Said = <M>(
 			return [
 				h.span.children(
 					...withCodeChips(h, part, `${options.key}:${piece}`, (each) =>
-						withLinks(h, each, options.prefix),
+						withLinks(h, each, options.prefixes),
 					),
 				),
 			]

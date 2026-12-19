@@ -43,6 +43,13 @@ export class Me extends Rpc.make("Me", {
 		name: Schema.NullOr(Schema.String),
 		/** The letters before an issue's number. */
 		prefix: Schema.String,
+		/**
+		 * The prefixes the workspace had before, which still name its issues: a key written with one
+		 * is still a link. None from an older server (withDecodingDefaultKey).
+		 */
+		formerPrefixes: Schema.Array(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed([])),
+		),
 		/** Whether they may join: false for someone signed in who hasn't been invited. */
 		mayJoin: Schema.Boolean,
 		/** Nobody has joined yet: whoever joins first claims the workspace and picks its prefix. */

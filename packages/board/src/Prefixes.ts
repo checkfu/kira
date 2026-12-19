@@ -70,6 +70,13 @@ export const makePrefixes = (
 	/** the counter issue numbers are taken from */
 	counter: string,
 ) => {
+	const formerOf = (prefix: string): ReadonlyArray<string> =>
+		rows(
+			sql,
+			PrefixRow,
+			"SELECT prefix FROM prefixes WHERE prefix != ? ORDER BY prefix",
+			prefix,
+		).map((row) => row.prefix)
 	/** The row is made when it is first needed, with the prefix the workspace reads as. */
 	const ensure = (at: number): string => {
 		const now = prefixHere(sql)
@@ -127,6 +134,9 @@ export const makePrefixes = (
 			})
 		},
 
+		/** The prefixes before this one, which still name its issues. */
+		former: (): ReadonlyArray<string> => formerOf(prefixHere(sql)),
+
 		/** The prefix, the number the next issue takes, and the prefixes before this one. */
 		shown: (): PrefixShown => {
 			const prefix = prefixHere(sql)
@@ -140,12 +150,7 @@ export const makePrefixes = (
 						counter,
 						counter,
 					)[0]?.next ?? 1,
-				former: rows(
-					sql,
-					PrefixRow,
-					"SELECT prefix FROM prefixes WHERE prefix != ? ORDER BY prefix",
-					prefix,
-				).map((row) => row.prefix),
+				former: formerOf(prefix),
 			}
 		},
 	}

@@ -67,6 +67,7 @@ const member = {
 	mayJoin: true,
 	claiming: false,
 	agentService: true,
+	formerPrefixes: [],
 }
 const APP = "The app"
 const provider = (id: string, state: "key" | "service_key" | "none") => ({

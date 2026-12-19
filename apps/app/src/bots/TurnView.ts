@@ -84,8 +84,8 @@ export const turnLook = stylex.create({
  * What a bot wrote, as Markdown, with each issue key and web address in its words a link: the
  * same links a thread's messages have.
  */
-const written = <M>(h: Html.H<M>, body: string, prefix: string) => {
-	const linked = (text: string) => h.span.children(...withLinks(h, text, prefix))
+const written = <M>(h: Html.H<M>, body: string, prefixes: ReadonlyArray<string>) => {
+	const linked = (text: string) => h.span.children(...withLinks(h, text, prefixes))
 	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) } })
 }
 
@@ -234,7 +234,8 @@ export const turnView = <M>(
 	{ turn, cost, parts, answerer, opening }: ShownTurn,
 	chat: string,
 	last: boolean,
-	prefix: string,
+	/** the workspace's issue prefixes, now and before (`keyPrefixes`) */
+	prefixes: ReadonlyArray<string>,
 	moves?: TurnMoves<M>,
 	/** the words of the last turn are on their way again: no second press until they are heard */
 	sending = false,
@@ -293,7 +294,7 @@ export const turnView = <M>(
 					? h.div
 							.key(part.item.id)
 							.attrs(sx(turnLook.text))
-							.children(written(h, part.item.body, prefix))
+							.children(written(h, part.item.body, prefixes))
 					: h.div
 							.key(part.item.id)
 							.attrs(sx(turnLook.calls))

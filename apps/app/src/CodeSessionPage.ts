@@ -103,7 +103,7 @@ import {
 } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
-import { peopleOf, prefixShown } from "./kira/Selectors.ts"
+import { keyPrefixes, peopleOf, prefixShown } from "./kira/Selectors.ts"
 import { RunsOnMachine, machineEndedWords } from "./RunsOnMachine.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
@@ -1956,7 +1956,7 @@ export const CodeSessionPage = Html.component({
 												h.props.id,
 												label,
 												index === turns.length - 1,
-												prefix,
+												keyPrefixes(h.queries.me),
 												bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
 												// asking, it waits on its person: not stopped, nor over
 												asking && index === turns.length - 1
@@ -2465,7 +2465,7 @@ const turnShown = <R = never>(
 	session: string,
 	model: string,
 	last: boolean,
-	prefix: string,
+	prefixes: ReadonlyArray<string>,
 	bot: string | undefined,
 	waits: string | undefined,
 	now: number | null,
@@ -2484,7 +2484,7 @@ const turnShown = <R = never>(
 		turn,
 		model,
 		last,
-		prefix,
+		prefixes,
 		bot,
 		waits,
 		now,
@@ -2505,8 +2505,8 @@ const turnView = <M, R = never>(
 	turn: Turn,
 	model: string,
 	last: boolean,
-	/** the workspace's prefix: an issue's key in what it says is a link to that issue */
-	prefix: string,
+	/** the workspace's prefixes, now and before: an issue's key in what it says is a link to that issue */
+	prefixes: ReadonlyArray<string>,
 	/** the bot that said this turn's message, by name, when a bot did rather than the person */
 	bot?: string,
 	/** what it says in its footer's place while it rests on a yes not given yet: whose it is */
@@ -2561,7 +2561,7 @@ const turnView = <M, R = never>(
 								Prose(h, item.body, {
 									views: {
 										Text: (inner, node) =>
-											inner.span.children(...withKeyLinks(inner, node.value, prefix)),
+											inner.span.children(...withKeyLinks(inner, node.value, prefixes)),
 									},
 								}),
 							)

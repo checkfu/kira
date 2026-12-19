@@ -28,7 +28,13 @@ export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: u
  * welcome screen (Welcome.ts) asks them to join.
  */
 export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
-	success: Schema.Struct({ email: Schema.String, name: Schema.String, prefix: Schema.String }),
+	success: Schema.Struct({
+		email: Schema.String,
+		name: Schema.String,
+		prefix: Schema.String,
+		/** the prefixes it had before, which still name its issues; left out, none */
+		formerPrefixes: Schema.optionalKey(Schema.Array(Schema.String)),
+	}),
 	error: SignedOut,
 	staleTime: "1 hour",
 }) {
@@ -37,8 +43,10 @@ export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 			(client) => () =>
 				client.Me().pipe(
 					Effect.mapError(() => new SignedOut()),
-					Effect.flatMap(({ email, name, prefix }) =>
-						name === null ? Effect.fail(new SignedOut()) : Effect.succeed({ email, name, prefix }),
+					Effect.flatMap(({ email, name, prefix, formerPrefixes }) =>
+						name === null
+							? Effect.fail(new SignedOut())
+							: Effect.succeed({ email, name, prefix, formerPrefixes }),
 					),
 				),
 		),
