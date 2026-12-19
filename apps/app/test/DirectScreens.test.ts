@@ -446,6 +446,29 @@ describe("a direct conversation elsewhere", () => {
 		)
 	})
 
+	it("Bea's threads sign a thread her bot started with the bot's name, as the channel does (KIR-1075)", async () => {
+		const { layer, board } = seeded()
+		const MAX = `agent_${"d".repeat(32)}`
+		board.bots.connect(MAX, "Max", person(BEA, 2))
+		board.messages.post(
+			{ id: "t1", homeType: "channel", home: "c1", body: "The cache is warm" },
+			{ by: MAX, kind: "agent", for: BEA, door: "mcp", at: 5 },
+			"t1",
+		)
+		board.messages.post(
+			{ id: "t2", homeType: "channel", home: "c1", body: "Thanks", parent: "t1" },
+			person(SAM, 6),
+			"t2",
+		)
+		const TheThreads = staged("TheThreads", (h) => ThreadsPage(h, { key: "page", props: {} }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheThreads, {})
+			yield* page.expect(HtmlLocator.role("link", { name: /The cache is warm/u })).toExist()
+			yield* page.expect(Locator.text("Max · ")).toExist()
+			yield* page.expect(Locator.text("Bea · ")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("Bea's threads name a direct conversation's thread by who else is in it", async () => {
 		const { layer, board } = seeded()
 		board.messages.post(

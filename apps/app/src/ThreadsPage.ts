@@ -17,12 +17,12 @@ import {
 	Bots,
 	CONTACTS_A_READ,
 	Contacts,
-	nameOf,
 	People,
 	peopleOf,
 	ThreadsMine,
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
+import { namedIn, writerOf } from "./thread/MessageView.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { channelAtHref, chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -111,6 +111,8 @@ export const ThreadsPage = Html.component({
 		const threads = Option.getOrElse(AsyncResult.value(h.queries.threads), () => [])
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const people = peopleOf(h.queries.people)
+		// a thread is signed as its messages are: a bot the page can name, by its own name
+		const named = namedIn({ people: h.queries.people, named: h.queries.named, me: h.queries.me })
 		const now = nowOf(h)
 		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
@@ -159,7 +161,7 @@ export const ThreadsPage = Html.component({
 														h.span
 															.attrs(sx(styles.when))
 															.children(
-																`${nameOf(actors, thread.author)} · ${ago(thread.lastAt, now)}`,
+																`${writerOf(actors, named, thread).name} · ${ago(thread.lastAt, now)}`,
 															),
 													),
 												h.span

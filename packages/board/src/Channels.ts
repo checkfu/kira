@@ -291,6 +291,8 @@ export const ThreadMine = Schema.Struct({
 	channel: Id,
 	channelTitle: Schema.String,
 	author: Schema.String,
+	/** Who wrote it for its author: the author, or their bot; empty from a server before this. */
+	by: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	/** The start of what the first message says. */
 	body: Schema.String,
 	replies: Schema.Int,
@@ -681,7 +683,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 				sql,
 				ThreadRow,
 				`SELECT top.id AS top, top.home AS channel, channels.title AS channelTitle,
-					top.author, substr(top.body, 1, ${BODY_SHOWN}) AS body,
+					top.author, top.by, substr(top.body, 1, ${BODY_SHOWN}) AS body,
 					(SELECT COUNT(*) FROM messages AS reply
 						WHERE reply.parent = top.id AND reply.archived = 0) AS replies,
 					COALESCE((SELECT MAX(reply.created_at) FROM messages AS reply
