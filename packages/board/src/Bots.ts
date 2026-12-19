@@ -8,6 +8,9 @@ import { Email, dayOf } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** An external bot's id, made when its person allows it on the consent page. */
+export const OutsideWhy = Schema.Literals(["untrusted", "holdsTool", "read"])
+export type OutsideWhy = typeof OutsideWhy.Type
+
 export const BotId = Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u))
 
 /** The app's own name for itself ("Claude"), shown as "Ada via Claude". */
@@ -338,20 +341,15 @@ export const makeBots = (
 				why,
 			)
 		},
-		/**
-		 * Whether a bot's words for a member are marked as outside only because it holds a tool whose
-		 * words are from outside (see `readsOutside`): it is trusted, it is its person's own, and its
-		 * session that day was handed nothing. The board marks such words as it marks any other; a
-		 * screen may draw the mark more quietly where this says it is no more than that.
-		 */
-		onlyHoldsTools: (bot: string, member: string, at: number): boolean => {
+		outsideWhy: (bot: string, member: string, at: number): OutsideWhy => {
 			const found = get(bot)
-			return (
-				found?.trusted === true &&
-				found.owner === emailOf(member) &&
-				marked(bot, at) === undefined &&
-				readsOutside(bot)
-			)
+			if (found === undefined || found.owner !== emailOf(member)) {
+				return "read"
+			}
+			if (found.trusted !== true) {
+				return "untrusted"
+			}
+			return marked(bot, at) === undefined && readsOutside(bot) ? "holdsTool" : "read"
 		},
 		/** What marked a bot's session of that day, if anything has. */
 		marked,

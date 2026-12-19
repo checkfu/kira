@@ -7,6 +7,7 @@ import {
 	NewDirect,
 	ThreadMine,
 } from "./Channels.ts"
+import { OutsideWhy } from "./Bots.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { File } from "./Files.ts"
 import {
@@ -237,12 +238,8 @@ const MessageShown = Schema.Struct({
 	...Message.fields,
 	/** Its words were written by a bot its person doesn't trust. */
 	outside: Schema.Boolean,
-	/**
-	 * It is marked outside only because the bot that wrote it holds a tool whose words are from
-	 * outside, as its person's own and trusted, handed nothing from outside that day: a screen may
-	 * draw the mark more quietly, or not at all. An older server leaves it out: false.
-	 */
-	outsideSoft: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Why its words are marked as from outside, when they are. An older server leaves it out: null. */
+	outsideWhy: Schema.NullOr(OutsideWhy).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The files it carries; their bytes are at /api/files/:id. */
 	files: Schema.Array(File),
 	/** The emoji on it, each with the members who put it there. */

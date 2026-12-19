@@ -13,7 +13,7 @@ import { keyRuns } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
 import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
-import { OUTSIDE_TOOL_NOTE, OutsideMark } from "../Outside.ts"
+import { OUTSIDE_TOOL_NOTE, OutsideMark, UNTRUSTED_TITLE } from "../Outside.ts"
 import { messageAnchor } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -519,9 +519,7 @@ export const messageView = (
 							),
 						h.span
 							.attrs({
-								// nothing is drawn on the line for a bot that only holds a tool of outside words, but
-								// the fact stays one hover away
-								...(message.outside === true && message.outsideSoft === true
+								...(message.outsideWhy === "holdsTool"
 									? { title: OUTSIDE_TOOL_NOTE, "aria-description": OUTSIDE_TOOL_NOTE }
 									: {}),
 								...sx(styles.muted),
@@ -529,9 +527,11 @@ export const messageView = (
 							.children(
 								`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
 							),
-						// a bot of its own person's that only holds a tool whose words are from outside shows no
-						// mark: nothing was read, and a warning on every reply of it is noise (KIR-860)
-						message.outside === true && message.outsideSoft !== true && OutsideMark(h),
+						message.outside === true &&
+							message.outsideWhy !== "holdsTool" &&
+							(message.outsideWhy === "untrusted"
+								? OutsideMark(h, UNTRUSTED_TITLE, "not trusted")
+								: OutsideMark(h)),
 					),
 				follows &&
 					message.editedAt !== null &&
