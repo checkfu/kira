@@ -79,6 +79,31 @@ const NOTHING = {
 	not: [],
 }
 
+describe("saved views", () => {
+	// KIR-1077: the Owner column read the saver's email where every other list names the person
+	it("name who saved each, not their address", async () => {
+		const { layer } = world((board) => {
+			board.views.save(
+				{
+					id: "v1",
+					name: "Done ones",
+					home: "all",
+					tab: "all",
+					chosen: { ...NOTHING, status: ["done"] },
+					layout: "list",
+				},
+				person(BEA, 6),
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Done ones")).toExist()
+			yield* page.expect(Locator.text("Bea", { exact: false })).toExist()
+			yield* page.expect(Locator.text(BEA, { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("dashboards", () => {
 	it("lists each with how many charts it holds", async () => {
 		const { layer } = world((board) => {

@@ -12,9 +12,13 @@ import {
 	DashboardsOf,
 	failureText,
 	NOT_LOADED,
+	People,
+	peopleOf,
 	readFailed,
 	ViewsOf,
 } from "./Kira.ts"
+import type { Person } from "./Issue.ts"
+import { assigneeField } from "./fields.ts"
 import { viewsOf } from "./SavedViews.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import type { View as SavedView } from "@kira/board/Views"
@@ -57,8 +61,15 @@ const itemOf = (dashboard: Dashboard): Item => ({
 /** The page's two pills, in order. */
 const SHOWS = ["views", "dashboards"] as const
 
-const VIEW_FIELDS: ReadonlyArray<Property> = [
-	{ key: "owner", label: "Owner", kind: "text", readOnly: "Who saved it" },
+/** A saved view's columns: who saved it, by name and face as every list names a person, and whether it is shared. */
+const viewFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
+	{
+		...assigneeField(people),
+		key: "owner",
+		label: "Owner",
+		empty: "Nobody",
+		readOnly: "Who saved it",
+	},
 	{ key: "shared", label: "Shared", kind: "text", readOnly: "Whether every member sees it" },
 ]
 
@@ -91,6 +102,7 @@ export const DashboardsPage = Html.component({
 	queries: {
 		dashboards: { query: DashboardsOf, args: () => ({}) },
 		views: { query: ViewsOf, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null, show: "views" as const }),
@@ -155,7 +167,7 @@ export const DashboardsPage = Html.component({
 								heads: "View",
 								records: views.map(viewItem),
 								loading: AsyncResult.isInitial(h.queries.views),
-								fields: VIEW_FIELDS,
+								fields: viewFields(peopleOf(h.queries.people)),
 								columns: [{ key: "owner" }, { key: "shared" }],
 								barFields: false,
 								noPeekButton: true,
