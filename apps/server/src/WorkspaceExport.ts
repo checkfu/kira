@@ -37,6 +37,43 @@ const nameOf = (stem: string) => stem.split("/").at(-1) ?? stem
 /** An id here for a stem: its own id if its name ends with one. */
 export const idOf = (stem: string) => ID_AT_END.exec(nameOf(stem))?.[1] ?? hashOf(stem)
 
+/** Where a link from a page in `folder` leads, as a path in the export; undefined for one outside it. */
+const resolved = (folder: ReadonlyArray<string>, target: string) => {
+	const parts = [...folder]
+	for (const part of target.split("/")) {
+		if (part === "..") {
+			if (parts.pop() === undefined) {
+				return undefined
+			}
+		} else if (part !== "." && part !== "") {
+			parts.push(part)
+		}
+	}
+	return parts.join("/")
+}
+
+/** A page's links to other pages of the export, each to that page's doc here; any other kept as written. */
+const linkedHere = (content: string, stem: string, pages: ReadonlySet<string>) => {
+	const folder = stem.split("/").slice(0, -1)
+	return content.replaceAll(/\]\(([^()\s]+\.md)\)/giu, (link, target: string) => {
+		if (/^[a-z][a-z0-9+.-]*:|^\/|^#/iu.test(target)) {
+			return link
+		}
+		const path = resolved(folder, safeDecode(target))
+		const page = path === undefined ? undefined : stemOf(path)
+		return page !== undefined && pages.has(page) ? `](/doc/workspace:${idOf(page)})` : link
+	})
+}
+
+/** A link's address with its escapes read; as written when one is not an escape. */
+const safeDecode = (target: string) => {
+	try {
+		return decodeURIComponent(target)
+	} catch {
+		return target
+	}
+}
+
 /** Words safe inside a Markdown link's text: its brackets and marks escaped. */
 const linkText = (words: string) => words.replaceAll(/[\\[\]()*_`<>]/gu, (mark) => `\\${mark}`)
 
@@ -256,6 +293,7 @@ export const workspaceSource =
 			Effect.gen(function* () {
 				const all = placed(yield* uploadedFiles(held, key, comesIn))
 				const byStem = new Map(all.map((doc) => [doc.stem, doc]))
+				const pages = new Set(byStem.keys())
 				// a page there keeps no time of its own: when it was read
 				const at = yield* Clock.currentTimeMillis
 				const from = Number(after ?? "0")
@@ -277,7 +315,7 @@ export const workspaceSource =
 						id: idOf(stem),
 						title,
 						// a table's own page, if it has one, goes above its rows
-						content: `${moved}${[content, rows].filter((part) => part !== "").join("\n\n")}`,
+						content: `${moved}${[linkedHere(content, stem, pages), rows].filter((part) => part !== "").join("\n\n")}`,
 						createdAt: at,
 						creatorId: null,
 						projectId: null,
