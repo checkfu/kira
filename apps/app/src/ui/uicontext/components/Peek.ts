@@ -193,7 +193,12 @@ const styles = stylex.create({
 	},
 })
 
-const STEP_KEYS: Readonly<Record<string, 1 | -1>> = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }
+/** Which way each key steps through the list, by the key. */
+interface StepKeys {
+	readonly [key: string]: 1 | -1
+}
+
+const STEP_KEYS: StepKeys = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }
 
 /**
  * What a key does in an open peek: j, k and the arrows step, Mod+Enter opens the record. A plain

@@ -499,7 +499,12 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 					if (at < 0) {
 						return
 					}
-					const step: Record<string, number> = {
+					/** How far a key moves through the grid, by the key. */
+					interface GridSteps {
+						readonly [key: string]: number
+					}
+
+					const step: GridSteps = {
 						ArrowRight: 1,
 						ArrowLeft: -1,
 						ArrowDown: columns(),

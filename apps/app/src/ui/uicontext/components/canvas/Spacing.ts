@@ -133,6 +133,12 @@ export const spacingTargets = (
 // a pull this close on screen takes a neighbour's value; wider would make small values hard to reach
 const reach = 2
 
+/** A spacing as dragged, snapped to a value beside it when near, and that value. */
+interface SnappedSpacing {
+	readonly value: number
+	readonly hit: number | null
+}
+
 /**
  * The whole value a drag gives, pulled to another padding or the gap when it comes within a couple
  * of screen pixels of it. `hit` is the value it was pulled to, or null.
@@ -143,7 +149,7 @@ export const snapSpacing = (
 	sides: SpacingSides,
 	raw: number,
 	zoom: number,
-): { readonly value: number; readonly hit: number | null } => {
+): SnappedSpacing => {
 	const value = Math.max(0, Math.round(raw))
 	const layout = frame.layout
 	if (layout === undefined) {

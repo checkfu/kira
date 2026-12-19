@@ -41,10 +41,14 @@ const dayIn = (year: number, month: number, date: number) => {
 	return d.getFullYear() === year && d.getMonth() === month && d.getDate() === date ? d : null
 }
 
+/** A time of day read out of words, and the words left. */
+interface TimeIn {
+	readonly rest: string
+	readonly time?: { readonly h: number; readonly m: number }
+}
+
 /** A time of day in the phrase ("3pm", "9:30", "at noon"), and the phrase without it. */
-const timeIn = (
-	text: string,
-): { readonly rest: string; readonly time?: { readonly h: number; readonly m: number } } => {
+const timeIn = (text: string): TimeIn => {
 	const word = /(?:^| )(?:at )?(noon|midnight)(?= |$)/u.exec(text)
 	if (word !== null) {
 		return { rest: text.replace(word[0], " "), time: { h: word[1] === "noon" ? 12 : 0, m: 0 } }

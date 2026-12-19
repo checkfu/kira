@@ -203,6 +203,13 @@ export const snapMove = (
 	return { dx, dy, guides, gaps: [...(gx?.gaps ?? []), ...(gy?.gaps ?? [])] }
 }
 
+/** A box after its moved edges snapped, with the guides and gaps that show why. */
+interface SnappedEdges {
+	readonly box: Box
+	readonly guides: ReadonlyArray<Guide>
+	readonly gaps: ReadonlyArray<Gap>
+}
+
 /**
  * Snaps the edges a resize moves. `moved` says which edges the handle drags; the others stay put.
  * An edge lines up with a neighbour's edge or centre first; failing that, the size matches the
@@ -214,11 +221,7 @@ export const snapEdges = (
 	threshold: number,
 	moved: { readonly x: "start" | "end" | null; readonly y: "start" | "end" | null },
 	lines: ReadonlyArray<SnapLine> = [],
-): {
-	readonly box: Box
-	readonly guides: ReadonlyArray<Guide>
-	readonly gaps: ReadonlyArray<Gap>
-} => {
+): SnappedEdges => {
 	let { x, y, w, h } = b
 	const matched: Array<{ readonly axis: "x" | "y"; readonly target: Box }> = []
 	// how far the moved edge goes: to a neighbour's edge, else to give the nearest neighbour's size

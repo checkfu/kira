@@ -1095,7 +1095,7 @@ const RejectButton = Html.ref("Diff.reject", "button")
 const afterDecision = (props: DiffProps, hunk: string, decision: Decision) => {
 	const hunks = computed(props).hunks
 	const at = hunks.findIndex((h) => h.key === hunk)
-	const decisions: Readonly<Record<string, Decision>> = {
+	const decisions: NonNullable<DiffProps["decisions"]> = {
 		...(props.decisions ?? {}),
 		[hunk]: decision,
 	}

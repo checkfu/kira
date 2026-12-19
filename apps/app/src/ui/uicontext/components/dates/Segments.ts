@@ -120,12 +120,14 @@ export const valueOf = (kind: FieldKind, draft: Draft, hour12 = false): string |
 export const filled = (kinds: ReadonlyArray<SegmentKind>, draft: Draft) =>
 	kinds.filter((k) => draft[k] !== null).length
 
+/** The least and most a part of a date may be. */
+interface SegmentBounds {
+	readonly min: number
+	readonly max: number
+}
+
 /** The lowest and highest a part takes. */
-export const bounds = (
-	kind: SegmentKind,
-	draft: Draft,
-	hour12: boolean,
-): { readonly min: number; readonly max: number } => {
+export const bounds = (kind: SegmentKind, draft: Draft, hour12: boolean): SegmentBounds => {
 	switch (kind) {
 		case "year":
 			return { min: 1, max: 9999 }
@@ -271,7 +273,12 @@ export const display = (
 	return String(value).padStart(2, "0")
 }
 
-const placeholders: Record<string, Partial<Record<SegmentKind, string>>> = {
+/** What an empty field shows for each part of a date, by the language it is written in. */
+interface Placeholders {
+	readonly [language: string]: Partial<Record<SegmentKind, string>>
+}
+
+const placeholders: Placeholders = {
 	de: { year: "JJJJ", month: "MM", day: "TT", hour: "––", minute: "––" },
 	fr: { year: "aaaa", month: "mm", day: "jj" },
 	es: { year: "aaaa", month: "mm", day: "dd" },

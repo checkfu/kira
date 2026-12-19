@@ -103,12 +103,17 @@ const darker = (hex: string, amount: number) =>
 export const inkOn = (background: string): string =>
 	ratio("#ffffff", background) >= ratio("#18181b", background) ? "#ffffff" : "#18181b"
 
+/** The color each role the accent sets takes, by the role's token. */
+interface AccentRoles {
+	readonly [role: string]: ColorValue
+}
+
 /**
  * The color roles a theme's accent sets: the accent, its text (picked for contrast when left out),
  * the focus ring, the brand and its text, and the pressed step (a fifth darker in light, a tenth in
  * dark). Nothing when the theme has no accent. Roles the theme's `color` names win over these.
  */
-export const accentRoles = (theme: ThemeOptions): Readonly<Record<string, ColorValue>> => {
+export const accentRoles = (theme: ThemeOptions): AccentRoles => {
 	if (theme.accent === undefined) {
 		return {}
 	}

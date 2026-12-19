@@ -2941,10 +2941,14 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		paragraphLines = []
 	}
 	let i = 0
+	/** A line's words, and the note it ends with, if any. */
+	interface NotedWords {
+		readonly words: string
+		readonly note: string | undefined
+	}
+
 	/** The words of a list item or a heading: its line, and the next for as long as one ends in a line break (`\`). */
-	const wordsFrom = (
-		first: string,
-	): { readonly words: string; readonly note: string | undefined } => {
+	const wordsFrom = (first: string): NotedWords => {
 		let words = first
 		while (/(?<!\\)(?:\\\\)*\\$/u.test(words) && (lines[i + 1] ?? "").trim() !== "") {
 			i += 1
@@ -4119,11 +4123,17 @@ const placeLeft = (
 	return target < 0 ? -1 : blocks.slice(0, target).filter((b) => !moving.has(b.id)).length
 }
 
+/** The least and most a dropped block may be indented. */
+interface DropDepths {
+	readonly min: number
+	readonly max: number
+}
+
 export const dropDepths = (
 	blocks: ReadonlyArray<Block>,
 	ids: ReadonlyArray<string>,
 	before: string | null,
-): { readonly min: number; readonly max: number } => {
+): DropDepths => {
 	const lift = lifted(blocks, ids)
 	const rest = lift?.rest ?? blocks
 	const at = placeLeft(blocks, lift?.moving ?? new Set(), before)

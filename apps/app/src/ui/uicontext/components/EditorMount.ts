@@ -418,6 +418,12 @@ export const toolbarSide = (place: {
 	return above >= (place.screenTop ?? 0) ? "above" : "below"
 }
 
+/** Where a block's gutter goes, and whether that is inside the clip. */
+interface GutterPlace {
+	readonly inside: boolean
+	readonly left: number
+}
+
 /**
  * Where the gutter goes beside a block: in the margin left of it, a clear gap off the text, unless
  * that's off the page or under whatever clips it (`clip`, its left edge); then on the block's right
@@ -427,7 +433,7 @@ export const gutterPlace = (
 	block: { readonly left: number },
 	width: number,
 	clip: number,
-): { readonly inside: boolean; readonly left: number } => {
+): GutterPlace => {
 	const left = block.left - width - GUTTER_GAP
 	return { inside: left < clip, left }
 }

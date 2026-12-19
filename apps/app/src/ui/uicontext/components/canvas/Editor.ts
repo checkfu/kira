@@ -98,6 +98,12 @@ export const copyShapes = (
 	return { shapes: shapes.filter((s) => keep.has(s.id)), pastes: 0 }
 }
 
+/** The canvas with the clipboard pasted, and the clipboard to paste next. */
+interface Pasted {
+	readonly canvas: CanvasState
+	readonly clipboard: CanvasClipboard
+}
+
 /**
  * Pastes the clipboard as new shapes and selects them. They land where they were copied from, on top
  * of the originals, in the parent they came from when it's still there. With one frame or group
@@ -110,7 +116,7 @@ export const pasteCanvas = (
 	clipboard: CanvasClipboard,
 	prefix: string,
 	at?: PastePlace,
-): { readonly canvas: CanvasState; readonly clipboard: CanvasClipboard } => {
+): Pasted => {
 	if (clipboard.shapes.length === 0) {
 		return { canvas: state, clipboard }
 	}

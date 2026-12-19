@@ -63,13 +63,19 @@ export const effortsOf = (
 export const hasFast = (list: ReadonlyArray<ModelTuning>, model: string): boolean =>
 	list.find((m) => m.id === model)?.fast === true
 
+/** An effort and speed a model can take. */
+interface Tuning {
+	readonly effort: Effort
+	readonly fast: boolean
+}
+
 /** The effort and fast mode kept when the model changes: what the new model takes, else Default and off. */
 export const tuned = (
 	list: ReadonlyArray<ModelTuning>,
 	model: string,
 	effort: Effort,
 	fast: boolean,
-): { readonly effort: Effort; readonly fast: boolean } => ({
+): Tuning => ({
 	effort: effortsOf(list, model).includes(effort) ? effort : "default",
 	fast: fast && hasFast(list, model),
 })

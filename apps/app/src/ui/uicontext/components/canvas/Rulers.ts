@@ -18,11 +18,17 @@ export const RULER = 20
 /** The least space on screen between two labelled marks. */
 const LABEL_GAP = 72
 
+/** How far apart a ruler's numbered ticks and its small ones are. */
+interface RulerStep {
+	readonly major: number
+	readonly minor: number
+}
+
 /**
  * The world distance between labelled marks at `zoom`: the smallest 1, 2 or 5 times a power of ten
  * that keeps them `LABEL_GAP` pixels apart, and the small marks between them.
  */
-export const rulerStep = (zoom: number): { readonly major: number; readonly minor: number } => {
+export const rulerStep = (zoom: number): RulerStep => {
 	const want = LABEL_GAP / Math.max(zoom, 1e-6)
 	const power = 10 ** Math.floor(Math.log10(want))
 	const lead = [1, 2, 5, 10].find((n) => n * power >= want) ?? 10
