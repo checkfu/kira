@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { contract, judge, scenes } from "./gestures/contract.ts"
+import { contract, judge, RUNNERS, runsIn, scenes } from "./gestures/contract.ts"
 import type { Scenario } from "./gestures/contract.ts"
 import { known, listed } from "./gestures/known.ts"
 import { board } from "./gestures/reducer.ts"
@@ -38,7 +38,7 @@ const check = (scenario: Scenario): Array<string> => {
 describe("the gesture contract, by the reducer alone", () => {
 	// what is listed in known.ts may fail here, and must; what is not listed may not
 	for (const scenario of contract) {
-		if (scenario.app !== "board") {
+		if (!runsIn(scenario.app, "reducer")) {
 			continue
 		}
 		it(`${scenario.name} [${scenario.id}]`, () => {
@@ -52,6 +52,16 @@ describe("the gesture contract, by the reducer alone", () => {
 			}
 		})
 	}
+	it("leaves no app's scenarios unchecked: the browser runs every app, and the replay only the whiteboard", () => {
+		assert.deepStrictEqual(
+			Object.entries(RUNNERS).filter(([, runners]) => !new Set<string>(runners).has("browser")),
+			[],
+		)
+		assert.deepStrictEqual(
+			[runsIn("board", "reducer"), runsIn("design", "reducer"), runsIn("design", "invariants")],
+			[true, false, false],
+		)
+	})
 	it("names each scenario once, since known.ts lists them by name", () => {
 		const names = contract.map((scenario) => scenario.name)
 		assert.deepEqual(

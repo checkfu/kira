@@ -342,6 +342,23 @@ export interface Scenario {
 	readonly only?: "reducer"
 }
 
+/** A runner of the contract: the reducer replay, the real browser, or the invariants over generated scenes. */
+export type Runner = "reducer" | "browser" | "invariants"
+
+/**
+ * The runners that check each app's scenarios. A design's presses are decided through the page
+ * (elementsFromPoint in design/StageTrack.ts and design/Reach.ts), not by `aim`, so neither the
+ * reducer replay nor the invariants reach it: its scenarios run in the browser alone (KIR-810).
+ */
+export const RUNNERS = {
+	board: ["reducer", "browser", "invariants"],
+	design: ["browser"],
+} as const satisfies Record<Scenario["app"], ReadonlyArray<Runner>>
+
+/** Whether a runner checks an app's scenarios. */
+export const runsIn = (app: Scenario["app"], runner: Runner): boolean =>
+	new Set<Runner>(RUNNERS[app]).has(runner)
+
 /** What a runner seeds for a scenario: a whiteboard's shapes, or a design's HTML. */
 export type SceneSeed =
 	| { readonly app: "board"; readonly shapes: ReadonlyArray<Shape> }
