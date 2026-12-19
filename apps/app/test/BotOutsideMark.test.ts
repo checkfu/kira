@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { OUTSIDE_TOOL_NOTE } from "../src/Outside.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -77,10 +78,14 @@ describe("the mark on a bot's reply", () => {
 				const page = yield* HtmlPlay.make(TheIssue, {})
 				yield* page.expect(Locator.text("Done, it was the cache.")).toExist()
 				const mark = Locator.inside(Locator.tag("article"), Locator.text("from outside"))
+				const note = Locator.attr("title", OUTSIDE_TOOL_NOTE)
 				if (drawn) {
 					yield* page.expect(mark).toHaveCount(1)
+					yield* page.expect(note).toBeAbsent()
 				} else {
 					yield* page.expect(mark).toBeAbsent()
+					// nothing on the line, and the fact one hover away
+					yield* page.expect(note).toHaveCount(1)
 				}
 			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		}
