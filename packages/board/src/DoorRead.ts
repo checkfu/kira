@@ -32,6 +32,7 @@ import type {
 	TemplateHit,
 } from "./DoorSchemas.ts"
 import type { DesignAsked } from "./DesignReads.ts"
+import { labelIdsOf } from "./Labels.ts"
 import { SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
@@ -96,6 +97,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 ])
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
+
 export const GET_TAKES =
 	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), template (an issue template's name or id), mentions: true (the messages that name you) or library: true (the whiteboard library)"
 
@@ -326,6 +328,15 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 			if ((field === "original" || field === "parent") && typeof value === "string") {
 				return keyOfIssue(value) ?? value
+			}
+			// a milestone by its name, as the commands take it
+			if (field === "milestone" && typeof value === "string") {
+				return board.milestones.get(value)?.name ?? value
+			}
+			// labels by their names, as the commands take them: never the ids an agent can't read back
+			if (field === "labels" && typeof value === "string") {
+				const names = labelIdsOf(value).map((id) => board.labels.get(id)?.name ?? id)
+				return names.length === 0 ? null : names.join(", ")
 			}
 			return String(value)
 		}

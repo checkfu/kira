@@ -152,12 +152,15 @@ export const makeIssuesActs = (core: DoorCore) => {
 			case "IssueSetMilestone": {
 				const given = decode(Acts.IssueSetMilestone.input, input)
 				const listed = findIssue(given.issue)
-				const to =
-					given.milestone === null ? null : milestoneNamed(listed.project, given.milestone).id
-				return issue(
-					editIssue(given.issue, "milestone", to, undefined, call, key),
-					to === null ? "Took the milestone off" : "Put in the milestone",
-				)
+				const to = given.milestone === null ? null : milestoneNamed(listed.project, given.milestone)
+				const number = editIssue(given.issue, "milestone", to?.id ?? null, undefined, call, key)
+				return {
+					...issue(number, ""),
+					done:
+						to === null
+							? `Took ${keyOf(number)} out of its milestone`
+							: `Put ${keyOf(number)} in the milestone ${to.name}`,
+				}
 			}
 			case "MilestoneCreate": {
 				const given = decode(Acts.MilestoneCreate.input, input)
