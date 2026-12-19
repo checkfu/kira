@@ -34,4 +34,11 @@ export const OutsideMark = <M>(
 	h: Html.H<M>,
 	title: string = OUTSIDE_TITLE,
 	words: string = "from outside",
-) => h.span.attrs({ title, "aria-label": `${words}. ${title}`, ...sx(styles.mark) }).children(words)
+) =>
+	h.span
+		.attrs({
+			title,
+			"aria-label": `${words.slice(0, 1).toUpperCase()}${words.slice(1)}. ${title}`,
+			...sx(styles.mark),
+		})
+		.children(words)
