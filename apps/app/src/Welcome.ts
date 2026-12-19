@@ -13,6 +13,7 @@ import {
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
+	skippedRest,
 	STARTED,
 } from "./Onboarding.ts"
 import { tabIcon } from "./SessionsMark.ts"
@@ -293,6 +294,8 @@ const ForMembersMessage = UiSchema.TaggedEnum({
 	Started: {},
 	/** the step being asked ended, done or skipped */
 	Answered: { answer: Schema.Literals(["Done", "Skipped"]) },
+	/** every step still being asked was skipped */
+	SkippedRest: {},
 })
 
 /**
@@ -407,6 +410,15 @@ export const ForMembers = Html.component({
 				$.evolve({ setup: STARTED }).run(
 					KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop),
 				),
+			SkippedRest: () => {
+				if ($.model.setup === null) {
+					return $.model
+				}
+				const next = skippedRest($.model.setup)
+				return $.evolve({ setup: next }).run(
+					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
+				)
+			},
 			Answered: ({ answer }) => {
 				if ($.model.setup === null) {
 					return $.model
@@ -431,6 +443,7 @@ export const ForMembers = Html.component({
 		const onEnd = {
 			Answered: ({ answer }: { readonly answer: "Done" | "Skipped" }) =>
 				ForMembersMessage.Answered({ answer }),
+			SkippedRest: () => ForMembersMessage.SkippedRest(),
 		}
 		return me !== undefined && asking(model.setup)
 			? model.setup._tag === "AskingKey"

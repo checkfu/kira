@@ -25,6 +25,7 @@ const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed"
 const KEY = "sk-test-0123456789"
 const save = HtmlLocator.role("button", { name: "Save key" })
 const skip = HtmlLocator.role("button", { name: "Skip" })
+const skipRest = HtmlLocator.role("button", { name: "Skip the rest" })
 
 const keyScene = (
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof SetupKey>>>) => void,
@@ -89,6 +90,10 @@ describe("setup, step one: a model key", () => {
 		keyScene((s) => {
 			s.click(skip).emitted(SetupEvents.Answered({ answer: "Skipped" }))
 		})
+		// KIR-808: or skips this step and the rest, and the workspace opens
+		keyScene((s) => {
+			s.click(skipRest).emitted(SetupEvents.SkippedRest())
+		})
 	})
 })
 
@@ -115,6 +120,9 @@ describe("setup, step two: connecting an AI app", () => {
 		})
 		scene((s) => {
 			s.click(skip).emitted(SetupEvents.Answered({ answer: "Skipped" }))
+		})
+		scene((s) => {
+			s.click(skipRest).emitted(SetupEvents.SkippedRest())
 		})
 	})
 })

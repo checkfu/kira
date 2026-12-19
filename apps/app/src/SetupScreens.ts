@@ -32,6 +32,8 @@ export const SKIP_MACHINE =
 /** How a step ended, for the screen that placed it. */
 export const SetupEvents = UiSchema.TaggedEnum({
 	Answered: { answer: Schema.Literals(["Done", "Skipped"]) },
+	/** every step from this one on is skipped: the workspace opens now */
+	SkippedRest: {},
 })
 
 const styles = stylex.create({
@@ -60,6 +62,10 @@ const styles = stylex.create({
 	link: { color: color.fg, textDecoration: "underline" },
 })
 
+/** The button that skips this step and every one after it: the workspace opens at once. */
+const SkipRest = <M>(h: Html.H<M>, message: M) =>
+	Button(h, { emphasis: "ghost", type: "button" }).on("click", message).children("Skip the rest")
+
 /** What a key is typed into: nothing, until it is typed. */
 const NOTHING = Redacted.make("")
 
@@ -72,6 +78,7 @@ const KeyMessage = UiSchema.TaggedEnum({
 	ClickedSave: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 	ClickedSkip: {},
+	ClickedSkipRest: {},
 })
 
 /** Step one: a model key, for one provider, kept as Settings → AI models keeps it. */
@@ -119,6 +126,7 @@ export const SetupKey = Html.component({
 					? $.evolve({ save: IDLE }).emit(SetupEvents.Answered({ answer: "Done" }))
 					: $.evolve({ save: failed(error) }),
 			ClickedSkip: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Skipped" })),
+			ClickedSkipRest: () => $.set($.model).emit(SetupEvents.SkippedRest()),
 		}),
 	view: (h, model) => {
 		const locked = isSaving(model.save)
@@ -192,6 +200,7 @@ export const SetupKey = Html.component({
 						Button(h, { emphasis: "ghost", type: "button" })
 							.on("click", KeyMessage.ClickedSkip())
 							.children("Skip"),
+						SkipRest(h, KeyMessage.ClickedSkipRest()),
 					),
 					h.p.attrs(sx(styles.hint)).children(SKIP_KEY),
 					why !== null && InlineNotice(h, { tone: "danger", text: why }),
@@ -200,7 +209,11 @@ export const SetupKey = Html.component({
 	},
 })
 
-const ConnectMessage = UiSchema.TaggedEnum({ ClickedDone: {}, ClickedSkip: {} })
+const ConnectMessage = UiSchema.TaggedEnum({
+	ClickedDone: {},
+	ClickedSkip: {},
+	ClickedSkipRest: {},
+})
 
 /** Step two: the address for AI apps, and how each common app is given it. */
 export const SetupConnect = Html.component({
@@ -214,6 +227,7 @@ export const SetupConnect = Html.component({
 		ConnectMessage.match(message, {
 			ClickedDone: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Done" })),
 			ClickedSkip: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Skipped" })),
+			ClickedSkipRest: () => $.set($.model).emit(SetupEvents.SkippedRest()),
 		}),
 	view: (h) =>
 		h.div
@@ -238,6 +252,7 @@ export const SetupConnect = Html.component({
 								Button(h, { emphasis: "ghost" })
 									.on("click", ConnectMessage.ClickedSkip())
 									.children("Skip"),
+								SkipRest(h, ConnectMessage.ClickedSkipRest()),
 							),
 						h.p.attrs(sx(styles.hint)).children(SKIP_CONNECT),
 					),
