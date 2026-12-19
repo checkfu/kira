@@ -1,7 +1,7 @@
 import { Mount } from "effect/ui"
 import { Effect, Queue, Stream } from "effect"
 import { color, elevation, motion } from "./tokens.stylex.ts"
-import { isElement } from "./Nodes.ts"
+import { isElement, isHtmlElement } from "./Nodes.ts"
 
 // Drag items within and between lists, by pointer. The item lifts into a copy that follows the
 // pointer 1:1, its neighbours slide apart to show where it will land, and on release the copy settles
@@ -478,7 +478,10 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						scope = source.getAttribute("data-drag-scope")
 						view.getSelection()?.removeAllRanges()
 						const box = source.getBoundingClientRect()
-						const clone = source.cloneNode(true) as HTMLElement
+						const clone = source.cloneNode(true)
+						if (!isHtmlElement(clone)) {
+							return
+						}
 						clone.removeAttribute("data-drag-item")
 						for (const el of [clone, ...clone.querySelectorAll("[id]")]) {
 							el.removeAttribute("id")

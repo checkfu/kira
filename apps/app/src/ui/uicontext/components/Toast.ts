@@ -351,7 +351,7 @@ const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream(
 								? []
 								: [...node.ownerDocument.querySelectorAll<HTMLElement>("[data-toast-avoid]")]
 						for (const element of observed) {
-							if (avoid.includes(element as HTMLElement)) {
+							if (avoid.some((each) => each === element)) {
 								continue
 							}
 							sizes.unobserve(element)
