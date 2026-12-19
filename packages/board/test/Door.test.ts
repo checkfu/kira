@@ -2708,7 +2708,7 @@ describe("the door", () => {
 		assert.isUndefined(get({ doc: "members" }, call).doc?.outside)
 	})
 
-	it("docs: a bot writes text directly only in a doc it made that no person edited, while unmarked; elsewhere it suggests", () => {
+	it("docs: an unmarked bot writes any doc directly; a marked one suggests", () => {
 		const { act, get, board, call } = door()
 		const at = call.actor.at
 		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
@@ -2792,21 +2792,15 @@ describe("the door", () => {
 			as(CLAUDE, at + 5),
 		)
 		assert.include(again.done, "already reads so")
-		// Ada's doc it suggests in: nothing changes until she takes it
-		assert.isFalse(get({ doc: "adas" }, as(CLAUDE, at + 6)).doc?.writable)
+		assert.isTrue(get({ doc: "adas" }, as(CLAUDE, at + 6)).doc?.writable)
 		act(
 			{
-				command: "DocSuggest",
-				input: {
-					doc: "adas",
-					summary: "Tidy",
-					edits: [{ replace: board.docs.blocks("adas")[0]?.id ?? "", markdown: "Hers, tidied." }],
-				},
-				key: "s",
+				command: "DocWrite",
+				input: { doc: "adas", base: board.docs.get("adas")?.body, markdown: "Hers, tidied." },
 			},
 			as(CLAUDE, at + 6),
 		)
-		assert.strictEqual(board.docs.get("adas")?.text, "Hers.")
+		assert.strictEqual(board.docs.get("adas")?.text, "Hers, tidied.")
 		// once it reads the outside doc it is marked, and writes even its own doc only by suggesting
 		get({ doc: id }, as(CLAUDE, at + 7))
 		assert.strictEqual(board.bots.marked(CLAUDE, at + 8), id)

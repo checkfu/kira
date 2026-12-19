@@ -747,8 +747,8 @@ const RESTRICTED = {
 		why: "a person says they have seen what an agent drew",
 	},
 	"packages/board/src/Docs.ts": {
-		count: 4,
-		why: "an agent its person does not trust changes only the docs it made; a bot's own memory is not a doc to change; erasing is a person's; Docs.test.ts",
+		count: 3,
+		why: "an agent its person does not trust changes only the docs it made, and a marked session suggests; a bot's own memory is not a doc to change; erasing is a person's; Docs.test.ts",
 	},
 	"packages/board/src/Door.ts": {
 		count: 2,

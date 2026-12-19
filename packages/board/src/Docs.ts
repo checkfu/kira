@@ -307,7 +307,7 @@ const levelOf = (sql: Sql, home: string | null): number => {
 
 /** What a bot refused a direct write is told to do instead. */
 const ONLY_SUGGESTS =
-	"A bot writes a doc's text directly only in a doc its session made today that no person has edited, and never once its session is marked. Suggest the change with DocSuggest: a person takes it or leaves it."
+	"This session is marked (its person doesn't trust it, or it has read outside words), so it suggests: send the change with DocSuggest and a person takes it or leaves it."
 
 /** Who made a doc and when, as its first line says: a bot by its own id, not its person's. */
 const madeOf = (sql: Sql, id: string) =>
@@ -318,8 +318,6 @@ const madeOf = (sql: Sql, id: string) =>
 		id,
 	)[0]
 
-const DAY = 24 * 60 * 60_000
-
 /** What an undo says when everything it would take back has been changed or built on since. */
 export const ALL_BUILT_ON =
 	"Nothing was taken back: everything this change made has been changed or built on since, so it all stays as it is."
@@ -327,19 +325,10 @@ export const ALL_BUILT_ON =
 /** Whether a writer's session is marked: a bot its person doesn't trust, or one that has read outside words. */
 export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor.outside === true
 
-/**
- * Whether this writer changes a doc's text directly. A person always does. A bot does only in
- * a doc of text its own session made (the bot, the same UTC day: a session ends at midnight),
- * while no person has changed that text, and never once its session is marked (its person
- * doesn't trust it, or it has read outside words): there it suggests.
- * A design's canvas is drawn by its own rules. The board refuses by this, and the door answers
- * `writable` by it, so the two never disagree.
- */
 export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 	if (actor.kind !== "agent") {
 		return true
 	}
-	// a bot's memory is notes now (BotNotes.ts): the doc it was is closed to every writer
 	if (memoryOf(sql, id) !== null) {
 		return false
 	}
@@ -349,22 +338,7 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 		"SELECT kind FROM docs WHERE id = ?",
 		id,
 	)[0]?.kind
-	if (kind !== "doc") {
-		return kind === "design" || kind === "whiteboard"
-	}
-	const made = madeOf(sql, id)
-	return (
-		actor.outside !== true &&
-		made !== undefined &&
-		ownWork(made, actor) &&
-		Math.floor(made.at / DAY) === Math.floor(actor.at / DAY) &&
-		// one indexed look: the person-made lines of a doc's text (changes_person_body)
-		!any(
-			sql,
-			"SELECT 1 FROM changes WHERE type = 'doc' AND record = ? AND field = 'body' AND kind = 'person' LIMIT 1",
-			id,
-		)
-	)
+	return kind === "doc" ? actor.outside !== true : kind === "design" || kind === "whiteboard"
 }
 
 /** The most a bot's memory holds, in characters: it is sent to the bot whole. */
