@@ -162,4 +162,26 @@ describe("a name being typed", () => {
 			["b", "a"],
 		)
 	})
+
+	// KIR-861: "Bingo · andrew's" named the same bot two ways and said whose it was to its own person
+	it("names a reader's own bot by its app alone, and adds whose it is where that tells them apart", () => {
+		const own = { id: CLAUDE, client: "Bingo", owner: ADA.email, connected: true, connectedAt: 1 }
+		const theirs = { id: AGAIN, client: "Codex", owner: BOB.email, connected: true, connectedAt: 2 }
+		const sameName = {
+			id: GONE,
+			client: "Bingo",
+			owner: BOB.email,
+			connected: true,
+			connectedAt: 3,
+		}
+		const names = (reader: string | undefined, all: typeof bots) =>
+			mentionedBotsOf([ADA, BOB], all, reader).map((each) => each.name)
+		// the reader's own: the app's name; someone else's: with whose it is
+		assert.deepStrictEqual(names(ADA.email, [own, theirs]), ["Codex · Bob's", "Bingo"])
+		assert.deepStrictEqual(names(BOB.email, [own, theirs]), ["Codex", "Bingo · Ada's"])
+		// two people's bots of one name: each says whose it is, to everyone
+		assert.deepStrictEqual(names(ADA.email, [own, sameName]), ["Bingo · Bob's", "Bingo · Ada's"])
+		// no reader known: as it always was
+		assert.deepStrictEqual(names(undefined, [own]), ["Bingo · Ada's"])
+	})
 })

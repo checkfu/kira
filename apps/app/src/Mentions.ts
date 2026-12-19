@@ -45,14 +45,33 @@ export const mentionedBotsOf = (
 		readonly connected?: boolean
 		readonly connectedAt: number
 	}>,
-): ReadonlyArray<Person> =>
-	bots
-		.filter((bot) => bot.connected !== false)
+	/** who reads: their own bot is named by its app alone, unless another's has the same name */
+	reader?: string,
+): ReadonlyArray<Person> => {
+	const connected = bots.filter((bot) => bot.connected !== false)
+	return connected
 		.toSorted((a, b) => b.connectedAt - a.connectedAt || a.id.localeCompare(b.id))
 		.flatMap((bot) => {
 			const owner = people.find((person) => person.email === bot.owner)
-			return owner === undefined ? [] : [{ email: bot.id, name: `${bot.client} · ${owner.name}'s` }]
+			if (owner === undefined) {
+				return []
+			}
+			// "andrew's" only where it tells them apart: a bot that is someone else's, or a name that
+			// another person's bot also has
+			const shared = connected.some(
+				(other) => other.owner !== bot.owner && other.client === bot.client,
+			)
+			return [
+				{
+					email: bot.id,
+					name:
+						reader !== undefined && bot.owner === reader && !shared
+							? bot.client
+							: `${bot.client} · ${owner.name}'s`,
+				},
+			]
 		})
+}
 
 /**
  * What tells a member apart where `@` offers them by name: nothing, unless another member
