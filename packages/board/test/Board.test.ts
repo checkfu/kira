@@ -527,6 +527,26 @@ describe("history and undo", () => {
 		assert.deepStrictEqual(undo(5, ada(), "k7"), undo(5, ada(), "k7"))
 	})
 
+	// KIR-1060: the second undo read "Someone changed this since you last saw it", and nobody had
+	it("says a change undone already is, when it is undone again", () => {
+		const { issues, undo } = board()
+		issues.file({ id: "a", title: "First" }, ada(), "k1")
+		issues.edit("a", "status", "backlog", "todo", ada(), "k2")
+		undo(2, ada(), "k3")
+		try {
+			undo(2, ada(), "k4")
+			assert.fail("expected a refusal")
+		} catch (error) {
+			assert.isTrue(isRefused(error))
+			assert.strictEqual(isRefused(error) ? error.tag : "", "Changed")
+			assert.include(isRefused(error) ? error.message : "", "undone already")
+		}
+		// its undo undone, it can be undone again
+		undo(3, ada(), "k5")
+		undo(2, ada(), "k6")
+		assert.strictEqual(issues.get("a")?.status, "backlog")
+	})
+
 	it("undoes a filing by archiving, and an archive by restoring", () => {
 		const { issues, undo } = board()
 		issues.file({ id: "a", title: "First" }, ada(), "k1")
