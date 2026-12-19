@@ -133,6 +133,18 @@ describe("what a conversation of several bots said that its person has not read"
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-809: a conversation of several bots says what was last said in it, not only its bots' names
+	it("says on its row what its person last said in it, once no bot is answering", async () => {
+		const { board, layer, lane } = planning()
+		board.hosted.stood(lane, "idle", 20)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /^Planning/u }))
+				.toHaveText(/You: Plan the week/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is read once the conversation is open and showing: the dot goes", async () => {
 		const { board, layer, lane } = planning()
 		board.hosted.stood(lane, "idle", 20)

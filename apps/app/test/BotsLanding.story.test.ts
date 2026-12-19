@@ -110,6 +110,7 @@ const WORLDS: ReadonlyArray<readonly [name: string, world: World]> = [
 							lead: MAX,
 							updatedAt: 9,
 							speaking: null,
+							said: null,
 							members: [
 								{
 									bot: MAX,
