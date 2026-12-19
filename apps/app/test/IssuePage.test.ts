@@ -53,6 +53,7 @@ const detail = {
 	links: [],
 	pullRequests: [] as ReadonlyArray<PullRequest>,
 	repeats: null,
+	named: [],
 }
 
 const me = { email: "ada@example.com", name: "Ada", prefix: "KIR" }

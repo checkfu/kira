@@ -690,7 +690,7 @@ describe("the door", () => {
 	})
 
 	it("marks a duplicate by keys, and unmarking brings its status back", () => {
-		const { call, act, get } = door()
+		const { call, act, get, activity } = door()
 		act({ command: "IssueFile", input: { title: "Original" }, key: "a" }, call)
 		act({ command: "IssueFile", input: { title: "Copy", status: "todo" }, key: "b" }, call)
 		const marked = act(
@@ -708,6 +708,21 @@ describe("the door", () => {
 			call,
 		)
 		assert.deepStrictEqual([unmarked.issue?.status, unmarked.issue?.duplicateOf], ["todo", null])
+		// SEEN (KIR-1260): the unmark read "marked it a duplicate", and the workspace's activity
+		// named the other issue by its id; both reads say what it did and name it by its key
+		const back = get({ key: "KIR-2" }, call).issue?.activity.find(
+			(each) => each.from === "KIR-1" && each.to === null,
+		)
+		assert.strictEqual(back?.did, "unmarked it as a duplicate")
+		assert.deepStrictEqual(
+			activity({}, call)
+				.lines.filter((each) => each.on === "KIR-2" && each.did.includes("duplicate"))
+				.map((each) => [each.did, each.from, each.to]),
+			[
+				["marked it a duplicate", null, "KIR-1"],
+				["unmarked it as a duplicate", "KIR-1", null],
+			],
+		)
 	})
 
 	it("searches issues and projects, and reads an issue in full with its activity", () => {

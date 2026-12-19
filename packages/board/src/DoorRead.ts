@@ -33,7 +33,7 @@ import type {
 } from "./DoorSchemas.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { labelIdsOf } from "./Labels.ts"
-import { SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
+import { THREAD_SHOWN, dayText, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
@@ -337,11 +337,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 								: "restored it"
 						: kind === null
 							? recordSaid(line.field, line.now, one)
-							: (SAID.get(line.field) ?? `changed ${line.field}`)
+							: fieldSaid(line.field, line.now)
 		const plain = (value: Schema.Json): string | null =>
 			kind === null || value === null || typeof value === "object" || isLong(line.field)
 				? null
-				: String(value)
+				: kind === "issue" && (line.field === "original" || line.field === "parent")
+					? (keyOfIssue(String(value)) ?? String(value))
+					: String(value)
 		const bare = line.field === "created" || line.field === "archived"
 		return {
 			change: line.seq,
@@ -410,7 +412,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					? line.now === true
 						? "archived it"
 						: "restored it"
-					: (SAID.get(line.field) ?? `changed ${line.field}`)
+					: fieldSaid(line.field, line.now)
 		// a link's lines name the other end through the link, which history doesn't hold
 		const links = board.links.of(type, id)
 		const linkSaid = (line: Change) => {
