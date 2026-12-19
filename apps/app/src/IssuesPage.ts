@@ -1390,6 +1390,7 @@ const IssuesPageShown = Html.component({
 				cleared: IssuesPageMessage.ClearedFilters(),
 				// Save keeps the list as the views menu's Save view does: the same dialog, the same view
 				save: h.props.list === "triage" ? null : savedViews("save"),
+				saved: h.props.view?.chosen,
 			}),
 			onBoard(h.props.list, h.props.layout)
 				? boardFilter === undefined

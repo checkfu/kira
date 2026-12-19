@@ -158,6 +158,28 @@ describe("a saved view's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1216): taking a view's only filter off took Save away with the filter row
+	it("keeps Save on screen once a view's only filter is taken off", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Not yet", status: "todo" }, person(BEA, 4), "k1")
+			board.issues.file({ id: "issue_b", title: "All done", status: "done" }, person(BEA, 5), "k2")
+			board.views.save(TODO, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("All done")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the status filter" }))
+			yield* page.expect(Locator.text("All done")).toExist()
+			const bar = HtmlLocator.role("group", { name: "Filters" })
+			yield* page
+				.expect(Locator.inside(bar, HtmlLocator.role("button", { name: "Clear" })))
+				.toBeAbsent()
+			yield* page
+				.expect(Locator.inside(bar, HtmlLocator.role("button", { name: "Save" })))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// what Display shows beyond grouping and order is kept by a view too
 	it("saves what Display shows into the view: empty groups and a second grouping", async () => {
 		const { board, layer } = world((board) => {

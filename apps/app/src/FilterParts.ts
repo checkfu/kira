@@ -176,7 +176,7 @@ export const chipNote = <M>(h: Html.H<M>, words: string) =>
 /**
  * What is chosen, as a bar of its own under the toolbar: a chip per filter (its field, "is", its
  * value, its remove), a "+" that adds another, and at the end Clear and what the list adds (Save).
- * Nothing is drawn while nothing narrows the list. The value reopens the filter's menu at that field.
+ * Nothing is drawn while nothing narrows the list, unless `kept`. The value reopens the filter's menu at that field.
  */
 export const FilterChipRow = <M, K extends string, R = never>(
 	h: Html.H<M>,
@@ -190,9 +190,11 @@ export const FilterChipRow = <M, K extends string, R = never>(
 		readonly more?: View.Input<M, R>
 		/** at the end, after Clear */
 		readonly end?: View.Content<M, R> | null
+		/** drawn with no chip too: a saved view's filters taken off, so its Save stays on screen */
+		readonly kept?: boolean
 	},
 ) =>
-	options.chips.length > 0 &&
+	(options.chips.length > 0 || options.kept === true) &&
 	h.div.attrs({ role: "group", "aria-label": "Filters", ...sx(styles.row) }).children(
 		h.div.attrs(sx(styles.chips)).children(
 			...options.chips.map(({ key, label, icon, words, drawn, is, not, asks }) =>
@@ -246,9 +248,10 @@ export const FilterChipRow = <M, K extends string, R = never>(
 		h.div
 			.attrs(sx(styles.ends))
 			.children(
-				Button(h, { size: "sm", emphasis: "outline" })
-					.on("click", options.cleared)
-					.children("Clear"),
+				options.chips.length > 0 &&
+					Button(h, { size: "sm", emphasis: "outline" })
+						.on("click", options.cleared)
+						.children("Clear"),
 				options.end,
 			),
 	)
