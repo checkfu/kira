@@ -52,6 +52,16 @@ export const SAID = new Map(
 	}),
 )
 
+/** What a field's line says when it took the field's value away: one that names an issue undone. */
+const UNSET = new Map([
+	["original", "unmarked it as a duplicate"],
+	["parent", "moved it out from under an issue"],
+])
+
+/** What a line of a field says it did, its value taken away or set. */
+export const fieldSaid = (field: string, now: Schema.Json): string =>
+	(now === null ? UNSET.get(field) : undefined) ?? SAID.get(field) ?? `changed ${field}`
+
 /** What act answers: what it did, and the issue or project as it is now. */
 export interface ActAnswer {
 	/** for a bot on the agent service: the lines of history this wrote, "first-last" (RunReceipts.ts) */

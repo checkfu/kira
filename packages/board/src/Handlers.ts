@@ -604,9 +604,17 @@ export const handlers = (
 				const issue = found(board.issues.byNumber(number))
 				const original = issue.original === null ? undefined : board.issues.get(issue.original)
 				const parent = issue.parent === null ? undefined : board.issues.get(issue.parent)
+				const history = board.activity("issue", issue.id)
+				const namedIds = new Set(
+					history.flatMap((line) =>
+						line.type === "issue" && (line.field === "original" || line.field === "parent")
+							? [line.was, line.now].filter((value) => typeof value === "string")
+							: [],
+					),
+				)
 				return {
 					issue,
-					history: board.activity("issue", issue.id),
+					history,
 					outside: board.outside("issue", issue.id).filter((field) => field !== "archived"),
 					original:
 						original === undefined
@@ -621,6 +629,10 @@ export const handlers = (
 					links: board.links.of("issue", issue.id),
 					pullRequests: board.pullRequests.fixing(issue.id),
 					repeats: board.repeats.of(issue.id),
+					named: [...namedIds].flatMap((id) => {
+						const one = board.issues.get(id)
+						return one === undefined ? [] : [{ id, number: one.number, title: one.title }]
+					}),
 				}
 			}),
 		IssueFile: ({ issue, key }) => acting((actor) => board.issues.file(issue, actor, key)),

@@ -906,6 +906,7 @@ type Detail = AsyncResult.AsyncResult<
 		readonly links: ReadonlyArray<LinkShown>
 		readonly pullRequests: ReadonlyArray<PullRequest>
 		readonly repeats: Repeating | null
+		readonly named: ReadonlyArray<IssueRef>
 	},
 	{ readonly _tag: string }
 >
@@ -921,6 +922,8 @@ interface Links {
 	readonly pullRequests: ReadonlyArray<PullRequest>
 	/** the automation that files it again */
 	readonly repeats: Repeating | null
+	/** the issues its history names as what it duplicated or was under, now or before */
+	readonly named: ReadonlyArray<IssueRef>
 }
 const NO_LINKS: Links = {
 	original: null,
@@ -930,6 +933,7 @@ const NO_LINKS: Links = {
 	links: [],
 	pullRequests: [],
 	repeats: null,
+	named: [],
 }
 const linksOf = (detail: Detail): Links =>
 	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
@@ -1172,10 +1176,12 @@ const issueView = (
 						record: {
 							what: "issue",
 							fields: [
+								// a line names the issue it was about, whatever the issue points at now; first,
+								// as a line reads the first field of its key and the list's parent is a column
+								parentField(links.named.map((one) => choiceOf(prefix, one))),
+								originalField(links.named.map((one) => choiceOf(prefix, one))),
 								// the milestones too: a line that moved it names the milestone, as its picker does
 								...listFields(people, projects, bots, labels, [], milestones),
-								parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
-								originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
 							],
 						},
 						links: links.links,
