@@ -9,6 +9,7 @@ import {
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
+	skippedRest,
 	STARTED,
 } from "../src/Onboarding.ts"
 import { SetupConnect, SetupEvents, SetupKey, SetupMachine } from "../src/SetupScreens.ts"
@@ -34,6 +35,22 @@ describe("where the setup stands", () => {
 			key: "Done",
 			connect: "Skipped",
 			machine: "Done",
+		})
+	})
+
+	// KIR-808: one press from any step opens the workspace, and the answers given stay
+	it("skips every step still asked at once, keeping the answers given", () => {
+		assert.deepStrictEqual(skippedRest(STARTED), {
+			_tag: "Done",
+			key: "Skipped",
+			connect: "Skipped",
+			machine: "Skipped",
+		})
+		assert.deepStrictEqual(skippedRest(answered(STARTED, "Done")), {
+			_tag: "Done",
+			key: "Done",
+			connect: "Skipped",
+			machine: "Skipped",
 		})
 	})
 
@@ -149,6 +166,29 @@ describe("who is shown the setup", () => {
 					KeepOnboarding.make({
 						stage: { _tag: "Done", key: "Skipped", connect: "Done", machine: "Skipped" },
 					}),
+				)
+				.resolve(KeepOnboarding, Component.noop)
+				.expect(Locator.text(APP))
+				.toExist()
+			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 0 })
+		})
+	})
+
+	it("gives the app back at once when the rest is skipped from the key step", () => {
+		scene((s) => {
+			s.resolve(ReadOnboarding, null)
+				.loaded("whoami", { ...member, name: null, claiming: true })
+				.childEmit(Welcome, "welcome", WelcomeEvents.Started())
+				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
+				.resolve(KeepOnboarding, Component.noop)
+				.loaded("whoami", member)
+				.loaded("keys", NO_KEYS)
+			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
+			s.childEmit(SetupKey, "setup-key", SetupEvents.SkippedRest())
+				.expectExact(
+					KeepOnboarding.make({
+						stage: { _tag: "Done", key: "Skipped", connect: "Skipped", machine: "Skipped" },
+					}).pipe(Command.asNoop),
 				)
 				.resolve(KeepOnboarding, Component.noop)
 				.expect(Locator.text(APP))

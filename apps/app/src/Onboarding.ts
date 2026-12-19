@@ -55,6 +55,10 @@ export const answered = (stage: Onboarding, answer: Answer): Onboarding => {
 	}
 }
 
+/** Where the setup stands once every step still being asked is skipped: done, with the answers given kept. */
+export const skippedRest = (stage: Onboarding): Onboarding =>
+	stage._tag === "Done" ? stage : skippedRest(answered(stage, "Skipped"))
+
 /** Whether a step is being asked: the screen the setup shows, rather than the app. */
 export const asking = (stage: Onboarding | null): stage is Exclude<Onboarding, { _tag: "Done" }> =>
 	stage !== null && stage._tag !== "Done"
