@@ -225,8 +225,10 @@ export const columnForm = <M>(
 		),
 		footer: [
 			Button(h, { emphasis: "ghost" }).on("click", closed).children("Cancel"),
-			Button(h, { tone: "primary", type: "submit" }).children(
-				form._tag === "Adding" ? "Add column" : "Rename",
-			),
+			Button(h, { tone: "primary", type: "submit" })
+				// a column needs a name: the board refuses an empty one, and Enter in a form whose
+				// submit is disabled sends nothing
+				.attrs({ disabled: form._tag === "Shut" || form.name.trim() === "" ? "" : undefined })
+				.children(form._tag === "Adding" ? "Add column" : "Rename"),
 		],
 	})

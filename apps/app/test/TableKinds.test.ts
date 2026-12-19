@@ -69,6 +69,20 @@ describe("a checkbox column", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("cannot be added without a name", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(button("Add a column"))
+			yield* page.expect(button("Add column")).toBeDisabled()
+			yield* page.type(HtmlLocator.label("Column name"), "   ")
+			yield* page.expect(button("Add column")).toBeDisabled()
+			yield* page.type(HtmlLocator.label("Column name"), "Paid")
+			yield* page.expect(button("Add column")).toBeDisabled(false)
+			assert.lengthOf(board.tables.get("t1")?.fields ?? [], 2)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is checked with a press, and unchecked with Space", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
