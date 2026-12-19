@@ -222,6 +222,7 @@ const MERGED: ReadonlyArray<string> = [
 	"995f2a723bf1ccfd",
 	"ae5608b9ee90ca71",
 	"90255db1c1e11a85",
+	"f49bea39f796c79d",
 ]
 
 /**
@@ -350,6 +351,45 @@ describe("migrations", () => {
 				{ layer: "around-k1", around: 1 },
 				{ layer: "around-k1-box", around: 0 },
 				{ layer: "card", around: 0 },
+			],
+		)
+	})
+
+	// KIR-1090: a run a filter stopped said so as "filtered:<step>" in its why; the step moves to its
+	// own column, and why says nothing of it
+	it("move the step a filter stopped a run at out of its why, and leave other runs as they were", () => {
+		const sql = memory()
+		migrate(sql, MIGRATIONS.slice(0, -1))
+		for (const [number, id, how, why] of [
+			[1, "r1", "done", "filtered:only_big"],
+			[2, "r2", "failed", "It broke."],
+			[3, "r3", "done", null],
+		] as const) {
+			sql.run(
+				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person, budget, depth, state, ended_how, why, created_at)
+				VALUES (?, 'a1', ?, 1, '{}', ?, 'ada@example.com', 100, 0, 'ended', ?, ?, 1)`,
+				id,
+				number,
+				id,
+				how,
+				why,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					why: Schema.NullOr(Schema.String),
+					filteredAt: Schema.NullOr(Schema.String),
+				}),
+				"SELECT id, why, filtered_at AS filteredAt FROM automation_runs ORDER BY id",
+			),
+			[
+				{ id: "r1", why: null, filteredAt: "only_big" },
+				{ id: "r2", why: "It broke.", filteredAt: null },
+				{ id: "r3", why: null, filteredAt: null },
 			],
 		)
 	})

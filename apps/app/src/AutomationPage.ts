@@ -66,7 +66,9 @@ import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { AutomationHandOver } from "./AutomationHandOver.ts"
 import {
-	ENDED,
+	endedWords,
+	lifeOf,
+	lifeWords,
 	goesOn,
 	numberOf,
 	runsAsWords,
@@ -608,25 +610,30 @@ const RunWhy = <M>(h: Html.H<M>, failed: RunFailed) =>
 
 /** How a run stands, as the one mark every list and page shows for it. */
 export const runRing = (
-	run: Pick<AutomationRun, "state" | "endedHow">,
-	label: string = run.state === "ended" ? ENDED[run.endedHow ?? "done"] : run.state,
+	run: Pick<AutomationRun, "state" | "endedHow" | "life">,
+	label: string = lifeWords(lifeOf(run)),
 ): Glyph => {
-	switch (run.endedHow ?? run.state) {
-		case "done":
-			return { _tag: "Ring", color: signal.success, progress: 1, mark: "check", label }
-		case "failed":
-			return { _tag: "Ring", color: signal.danger, progress: 1, mark: "cross", label }
-		case "over_budget":
-			return { _tag: "Ring", color: signal.warning, progress: 1, mark: "cross", label }
-		case "stopped":
-		case "ended":
-			return { _tag: "Ring", color: statusColor.canceled, progress: 1, mark: "slash", label }
-		case "running":
-			return { _tag: "Ring", color: statusColor.progress, progress: 0.5, label }
-		case "waiting":
-			return { _tag: "Ring", color: signal.warning, progress: 0.25, label }
-		default:
+	const life = lifeOf(run)
+	switch (life._tag) {
+		case "Queued":
 			return { _tag: "Ring", color: statusColor.backlog, progress: 0, dashed: true, label }
+		case "Running":
+		case "Stopping":
+			return { _tag: "Ring", color: statusColor.progress, progress: 0.5, label }
+		case "Waiting":
+			return { _tag: "Ring", color: signal.warning, progress: 0.25, label }
+		case "Ended":
+			switch (life.how) {
+				case "done":
+				case "filtered":
+					return { _tag: "Ring", color: signal.success, progress: 1, mark: "check", label }
+				case "failed":
+					return { _tag: "Ring", color: signal.danger, progress: 1, mark: "cross", label }
+				case "over_budget":
+					return { _tag: "Ring", color: signal.warning, progress: 1, mark: "cross", label }
+				case "stopped":
+					return { _tag: "Ring", color: statusColor.canceled, progress: 1, mark: "slash", label }
+			}
 	}
 }
 
@@ -1926,10 +1933,10 @@ export const AutomationPage = Html.component({
 							{
 								label: "Last run",
 								// named a last run, with when: under what starts it, a bare "Done" read as part of that
-								words:
-									newest.state === "ended"
-										? `Last run ${ENDED[newest.endedHow ?? "done"].toLowerCase()} · ${ago(newest.endedAt ?? newest.createdAt, now)}`
-										: `${capitalized(newest.state)} · ${ago(newest.createdAt, now)}`,
+								words: ((life) =>
+									life._tag === "Ended"
+										? `Last run ${endedWords(life).toLowerCase()} · ${ago(newest.endedAt ?? newest.createdAt, now)}`
+										: `${lifeWords(life)} · ${ago(newest.createdAt, now)}`)(lifeOf(newest)),
 								icon: "flag" as const,
 							},
 						]),
@@ -2342,7 +2349,7 @@ export const AutomationPage = Html.component({
 										h.li
 											.key(run.id)
 											.attrs({
-												"aria-label": `Run ${run.number} ${run.state === "ended" ? (run.endedHow ?? "ended") : run.state}`,
+												"aria-label": `Run ${run.number} ${lifeWords(lifeOf(run)).toLowerCase()}`,
 												...sx(styles.run),
 											})
 											.children(
@@ -2431,20 +2438,18 @@ export const AutomationPage = Html.component({
 														),
 													),
 												// a run a filter stopped is done: it says where
-												run.endedHow === "done" &&
-													filteredWords(
-														versions.find((version) => version.number === run.version)?.definition,
-														run.why,
-													) !== null &&
+												((life) =>
+													life._tag === "Ended" &&
+													life.how === "filtered" &&
 													h.p
 														.attrs(sx(styles.note, styles.runUnder))
 														.children(
 															filteredWords(
 																versions.find((version) => version.number === run.version)
 																	?.definition,
-																run.why,
-															) ?? "",
-														),
+																life.step,
+															),
+														))(lifeOf(run)),
 												// a retry refused, said by the run it was asked of
 												model.refused?.run === run.id &&
 													h.p

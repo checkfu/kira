@@ -1,5 +1,5 @@
 import type { Problem } from "./AutomationDefinition.ts"
-import { Definition, filteredAt } from "./AutomationDefinition.ts"
+import { Definition } from "./AutomationDefinition.ts"
 import { TRY_KEPT, isGoing } from "./AutomationRunTypes.ts"
 import type { DryStep, EndedHow } from "./AutomationRunTypes.ts"
 import { REMADE_AGAIN_AFTER } from "./HostedBots.ts"
@@ -250,6 +250,8 @@ export const automationsHosting = (core: AutomationsCore) => {
 			result?: ReadonlyArray<DryStep>,
 			/** why it failed, in words: kept for a failed run only */
 			why?: string,
+			/** the filter step that ended it, done: it went no further, and that is no news */
+			filtered?: string,
 		) =>
 			sql.atomically(() => {
 				const known = runOf(run)
@@ -257,12 +259,12 @@ export const automationsHosting = (core: AutomationsCore) => {
 				if (known === undefined || life === undefined || life._tag === "Ended") {
 					return
 				}
-				if (
-					(how === "failed" || (how === "done" && filteredAt(why ?? null) !== null)) &&
-					why !== undefined &&
-					why.trim() !== ""
-				) {
+				if (how === "failed" && why !== undefined && why.trim() !== "") {
 					sql.run("UPDATE automation_runs SET why = ? WHERE id = ?", why.trim().slice(0, 500), run)
+				}
+				const filteredAt = how === "done" ? filtered : undefined
+				if (filteredAt !== undefined) {
+					sql.run("UPDATE automation_runs SET filtered_at = ? WHERE id = ?", filteredAt, run)
 				}
 				if (known.dry && result !== undefined) {
 					sql.run("UPDATE automation_runs SET result = ? WHERE id = ?", JSON.stringify(result), run)
@@ -285,7 +287,7 @@ export const automationsHosting = (core: AutomationsCore) => {
 					return
 				}
 				// filtered out is no news: the run was never meant to go on
-				if (filteredAt(why ?? null) === null) {
+				if (filteredAt === undefined) {
 					endTold(known, how, why?.slice(0, 500) ?? null, at)
 				}
 				const failed = how === "failed" || how === "over_budget"

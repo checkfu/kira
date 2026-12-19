@@ -125,7 +125,7 @@ describe("a flow kira runs itself", () => {
 			})
 			const small = deliver({ amount: 5 })
 			yield* runner.pass
-			assert.deepStrictEqual([run(small)?.endedHow, run(small)?.why], ["done", "filtered:only_big"])
+			assert.deepStrictEqual(run(small)?.life, { _tag: "Ended", how: "filtered", step: "only_big" })
 			const large = deliver({ amount: 500 })
 			yield* runner.pass
 			assert.deepStrictEqual([run(large)?.endedHow, run(large)?.why], ["done", null])

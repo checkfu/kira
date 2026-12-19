@@ -237,6 +237,25 @@ export interface Traced {
 export const DryStep = Schema.Struct({ step: Schema.String, would: Schema.Json })
 export type DryStep = typeof DryStep.Type
 
+/**
+ * Where a run is, each state its own variant, read off its columns here and nowhere else.
+ *
+ * - Queued: admitted, not yet taken by Checkfu.
+ * - Running, or Waiting at a step (`on`) for a person or a time.
+ * - Stopping: a person stopped it while it was going; Checkfu is being told, and it ends stopped.
+ * - Ended, and how: as `EndedHow` says, or `filtered`, done at the filter `step` that let it go
+ *   no further. A run that ended keeps who stopped it, but it is over: it reads Ended.
+ */
+export const RunLife = Schema.Union([
+	Schema.TaggedStruct("Queued", {}),
+	Schema.TaggedStruct("Running", {}),
+	Schema.TaggedStruct("Waiting", { on: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("Stopping", { by: Schema.String }),
+	Schema.TaggedStruct("Ended", { how: EndedHow }),
+	Schema.TaggedStruct("Ended", { how: Schema.Literal("filtered"), step: Schema.String }),
+])
+export type RunLife = typeof RunLife.Type
+
 export const AutomationRun = Schema.Struct({
 	id: Schema.String,
 	automation: Id,
@@ -266,6 +285,11 @@ export const AutomationRun = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 	/** kira ran its steps itself, without the agent service: `why` is in kira's own plain words. */
 	inKira: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/**
+	 * Where it is. Null only in an answer from a board before this was sent: its reader works it
+	 * out from `state` and `endedHow` with `runLifeOf`.
+	 */
+	life: Schema.NullOr(RunLife).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type AutomationRun = typeof AutomationRun.Type
 
@@ -303,6 +327,11 @@ export const RunListed = Schema.Struct({
 })
 export type RunListed = typeof RunListed.Type
 
+/** A column a run's life is read from, where a query asks for it. */
+const LifeColumn = Schema.NullOr(Schema.String).pipe(
+	Schema.withDecodingDefaultKey(Effect.succeed(null)),
+)
+
 export const RunRow = Schema.Struct({
 	...AutomationRun.fields,
 	cause: Schema.fromJsonString(Cause),
@@ -310,6 +339,9 @@ export const RunRow = Schema.Struct({
 	dry: Flag,
 	inKira: Flag,
 	result: Schema.NullOr(Schema.fromJsonString(Schema.Array(DryStep))),
+	waitingOn: LifeColumn,
+	stopBy: LifeColumn,
+	filteredAt: LifeColumn,
 })
 /** A run as the list reads it, with the keys it is ordered by: the next page starts after them. */
 export const RunFound = Schema.Struct({
@@ -319,18 +351,25 @@ export const RunFound = Schema.Struct({
 	endedRank: Schema.Int,
 	whenRank: Schema.Int,
 })
-/** A run as its row holds it, its flags as yes or no. */
-export const runFrom = (row: typeof RunRow.Type): AutomationRun => ({
+/** A run as its row holds it, its flags as yes or no, and where it is. */
+export const runFrom = ({
+	waitingOn,
+	stopBy,
+	filteredAt,
+	...row
+}: typeof RunRow.Type): AutomationRun => ({
 	...row,
 	outside: row.outside === 1,
 	dry: row.dry === 1,
 	inKira: row.inKira === 1,
+	life: runLifeOf({ state: row.state, endedHow: row.endedHow, waitingOn, stopBy, filteredAt }),
 })
 /** Whether kira ran a run's steps itself: it started, and has no run on the host. */
 const IN_KIRA = "(started_at IS NOT NULL AND checkfu_run IS NULL) AS inKira"
 export const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
 	outside, dry, result, only_step AS only, budget, spent, depth, state, ended_how AS endedHow, why,
-	created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt, ${IN_KIRA} FROM automation_runs`
+	created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt, ${IN_KIRA},
+	waiting_on AS waitingOn, stop_by AS stopBy, filtered_at AS filteredAt FROM automation_runs`
 
 /**
  * What Checkfu holds of an automation, as one value: the live version's digest and the policies it
@@ -444,29 +483,18 @@ export { STEP_HELD }
 /** How long an address just replaced still works, so a sender being changed drops nothing. */
 export const HOOK_OVERLAP = 10 * 60 * 1000
 
-/**
- * Where a run is, each state its own variant, read off its columns here and nowhere else.
- *
- * - Queued: admitted, not yet taken by Checkfu.
- * - Running, or Waiting at a step (`on`) for a person or a time.
- * - Stopping: a person stopped it while it was going; Checkfu is being told, and it ends stopped.
- * - Ended, and how. A run that ended keeps who stopped it, but it is over: it reads Ended.
- */
-export type RunLife =
-	| { readonly _tag: "Queued" }
-	| { readonly _tag: "Running" }
-	| { readonly _tag: "Waiting"; readonly on: string | null }
-	| { readonly _tag: "Stopping"; readonly by: string }
-	| { readonly _tag: "Ended"; readonly how: string | null }
-
+/** A run's life, from its columns: see `RunLife`. An ended row that says no how was stopped. */
 export const runLifeOf = (row: {
 	readonly state: AutomationRun["state"]
-	readonly endedHow: string | null
+	readonly endedHow: EndedHow | null
 	readonly waitingOn: string | null
 	readonly stopBy: string | null
+	readonly filteredAt: string | null
 }): RunLife => {
 	if (row.state === "ended") {
-		return { _tag: "Ended", how: row.endedHow }
+		return row.endedHow === "done" && row.filteredAt !== null
+			? { _tag: "Ended", how: "filtered", step: row.filteredAt }
+			: { _tag: "Ended", how: row.endedHow ?? "stopped" }
 	}
 	if (row.state === "queued") {
 		return { _tag: "Queued" }
@@ -486,6 +514,7 @@ export const LifeRow = Schema.Struct({
 	endedHow: Schema.NullOr(EndedHow),
 	waitingOn: Schema.NullOr(Schema.String),
 	stopBy: Schema.NullOr(Schema.String),
+	filteredAt: Schema.NullOr(Schema.String),
 })
 
 /** A retry about to start, and the run it goes on from, as Checkfu knows it. */

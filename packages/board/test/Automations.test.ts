@@ -8,8 +8,6 @@ import {
 	standingOf,
 	TRIGGER_KEPT,
 	upTo,
-	FILTERED,
-	filteredAt,
 } from "../src/Automations.ts"
 import type { Definition, EventCondition, EventWhen, Trigger } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
@@ -2609,11 +2607,11 @@ describe("a filter step", () => {
 		made.automations.work()
 		made.automations.started("a1.1", "run_1", 30)
 		// the first was filtered out; the second ran on, and it is told
-		made.automations.ended("a1.1", "done", 0, 40, undefined, undefined, `${FILTERED}only_big`)
+		made.automations.ended("a1.1", "done", 0, 40, undefined, undefined, undefined, "only_big")
 		const filtered = made.automations.run("a1.1")
 		assert.deepStrictEqual(
-			[filtered?.endedHow, filteredAt(filtered?.why ?? null)],
-			["done", "only_big"],
+			[filtered?.endedHow, filtered?.why, filtered?.life],
+			["done", null, { _tag: "Ended", how: "filtered", step: "only_big" }],
 		)
 		assert.strictEqual(toldAda(made).length, 0, "nothing told of a filtered run")
 		made.automations.work()

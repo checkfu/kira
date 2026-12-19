@@ -633,7 +633,8 @@ export const makeAutomationsCore = (
 		const row = rows(
 			sql,
 			LifeRow,
-			`SELECT state, ended_how AS endedHow, waiting_on AS waitingOn, stop_by AS stopBy
+			`SELECT state, ended_how AS endedHow, waiting_on AS waitingOn, stop_by AS stopBy,
+				filtered_at AS filteredAt
 			FROM automation_runs WHERE id = ?`,
 			run,
 		)[0]

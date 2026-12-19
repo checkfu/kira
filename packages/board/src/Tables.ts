@@ -3050,4 +3050,10 @@ UPDATE docs SET words = substr(coalesce((
 	)
 ), ''), 1, 100000) WHERE kind = 'design';
 `,
+	// the step whose filter ended a run, done: kept beside it, no longer as words in why
+	`
+ALTER TABLE automation_runs ADD COLUMN filtered_at TEXT;
+UPDATE automation_runs SET filtered_at = substr(why, 10), why = NULL
+	WHERE ended_how = 'done' AND why LIKE 'filtered:%';
+`,
 ]
