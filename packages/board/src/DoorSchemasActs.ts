@@ -691,7 +691,7 @@ export const Acts = {
 		input: Schema.Struct({ design: DocId, page: Schema.String }),
 	},
 	DesignSetToken: {
-		does: "Set a token of a design: a value its layers share by name, such as brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--brand), and every layer using it changes with it. Leave value and description out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
+		does: "Set a token of a design: a value its layers share by name, such as color-brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--color-brand), and every layer using it changes with it. Leave value and description out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
 		input: Schema.Struct({
 			design: DocId,
 			token: Schema.String.annotate({
