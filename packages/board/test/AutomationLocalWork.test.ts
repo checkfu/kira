@@ -61,15 +61,15 @@ describe("a flow kira runs itself", () => {
 		const work = board.automations.work()
 		assert.deepStrictEqual(work.start, [])
 		assert.deepStrictEqual(
-			work.local.map((each) => [each.run.id, each.fresh, each.on]),
-			[[queued, true, true]],
+			work.local.map((each) => [each.run.id, each.life]),
+			[[queued, { _tag: "Fresh" }]],
 		)
 		assert.isTrue(board.automations.startedHere(queued, 10))
 		// told twice, it starts once
 		assert.isFalse(board.automations.startedHere(queued, 11))
 		assert.deepStrictEqual(
-			board.automations.work().local.map((each) => [each.run.id, each.fresh]),
-			[[queued, false]],
+			board.automations.work().local.map((each) => [each.run.id, each.life]),
+			[[queued, { _tag: "Going" }]],
 		)
 		assert.strictEqual(board.automations.run(queued)?.state, "running")
 	})

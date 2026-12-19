@@ -106,7 +106,10 @@ describe("a run's own page", () => {
 			yield* page.expect(button("Run again from the start")).toBeAbsent()
 			yield* page.click(button("Stop"))
 			yield* page.expect(Locator.text("Stopping it.")).toExist()
-			assert.strictEqual(board.automations.work().follow[0]?.stopBy, BEA)
+			assert.deepStrictEqual(board.automations.work().follow[0]?.life, {
+				_tag: "StoppedBy",
+				by: BEA,
+			})
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

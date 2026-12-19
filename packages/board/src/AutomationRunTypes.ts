@@ -1,5 +1,5 @@
 import { STEP_HELD } from "./Approvals.ts"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, SchemaTransformation } from "effect"
 import type { EventOn, Happening } from "./AutomationEvents.ts"
 import { NEW_EVENT_FIELDS } from "./AutomationEvents.ts"
 import { ROOM } from "./AutomationPace.ts"
@@ -431,12 +431,91 @@ const LIVE =
 const WRITTEN = "|written:3"
 export const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(LIVE)} || ${secretsOf(LIVE)} || '${WRITTEN}')`
 
-/** The pause as Workspace settings shows it. */
-export interface Pause {
-	readonly paused: boolean
-	readonly by: string | null
-	readonly at: number | null
-	readonly stopped: number
+/**
+ * The pause as Workspace settings shows it: Running, or Paused by a person (null only for a pause
+ * kept before who paused was), since when, and how many runs going it stopped for them since.
+ */
+export const Pause = Schema.Union([
+	Schema.TaggedStruct("Running", {}),
+	Schema.TaggedStruct("Paused", {
+		by: Schema.NullOr(Schema.String),
+		at: Schema.NullOr(Schema.Int),
+		stopped: Schema.Int,
+	}),
+])
+export type Pause = typeof Pause.Type
+
+/** The pause as the answer carries it, as it always has: the switch, with who, when and how many. */
+const PauseWire = Schema.Struct({
+	paused: Schema.Boolean,
+	by: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	at: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	stopped: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+})
+
+/** The pause in an answer: the shape every release has sent, read as a `Pause`. */
+export const PauseShown = PauseWire.pipe(
+	Schema.decodeTo(
+		Pause,
+		SchemaTransformation.transform({
+			decode: (wire): Pause =>
+				wire.paused
+					? { _tag: "Paused", by: wire.by, at: wire.at, stopped: wire.stopped }
+					: { _tag: "Running" },
+			encode: (pause): typeof PauseWire.Type => {
+				switch (pause._tag) {
+					case "Running":
+						return { paused: false, by: null, at: null, stopped: 0 }
+					case "Paused":
+						return { paused: true, by: pause.by, at: pause.at, stopped: pause.stopped }
+				}
+			},
+		}),
+	),
+)
+
+/**
+ * What the runner does with a run it has, apart from one it starts on the host:
+ * - Fresh: kira runs it, queued, to be started now.
+ * - Going: carry it on.
+ * - StoppedBy: a person asked it to stop; it ends stopped for them.
+ * - TurnedOff: its automation was turned off; it ends stopped.
+ * - Paused: automations are paused; it ends stopped for the person who paused (`by`).
+ */
+export const WorkLife = Schema.Union([
+	Schema.TaggedStruct("Fresh", {}),
+	Schema.TaggedStruct("Going", {}),
+	Schema.TaggedStruct("StoppedBy", { by: Schema.String }),
+	Schema.TaggedStruct("TurnedOff", {}),
+	Schema.TaggedStruct("Paused", { by: Schema.NullOr(Schema.String) }),
+])
+export type WorkLife = typeof WorkLife.Type
+
+/** A run's life in the runner's hands, one taken already (`pause` null while not paused): a stop asked outranks the rest. */
+export const workLifeOf = (
+	run: { readonly on: boolean; readonly stopBy: string | null },
+	pause: { readonly by: string | null } | null,
+): Exclude<WorkLife, { readonly _tag: "Fresh" }> =>
+	run.stopBy !== null
+		? { _tag: "StoppedBy", by: run.stopBy }
+		: !run.on
+			? { _tag: "TurnedOff" }
+			: pause !== null
+				? { _tag: "Paused", by: pause.by }
+				: { _tag: "Going" }
+
+/** Whom a run the runner stops is stopped for; undefined for none (turned off), as `ended` takes it. */
+export const stoppedFor = (
+	life: Exclude<WorkLife, { readonly _tag: "Fresh" | "Going" }>,
+): string | undefined => {
+	switch (life._tag) {
+		case "StoppedBy":
+			return life.by
+		case "TurnedOff":
+			return undefined
+		case "Paused":
+			return life.by ?? undefined
+	}
 }
 
 /** Where the pause switch is kept, and what a run by hand is told while it is on. */
@@ -591,24 +670,16 @@ export interface Work {
 		readonly definition: Definition
 		/** what a webhook delivered, as JSON */
 		readonly input: string | null
-		/** queued: to be started now */
-		readonly fresh: boolean
-		/** the automation is on, or the run is a try */
-		readonly on: boolean
-		/** a person asked it to stop */
-		readonly stopBy: string | null
+		readonly life: WorkLife
 	}>
 	/** Automations are paused: runs going are stopped, and none starts. */
 	readonly paused: boolean
-	/** Who paused them: each run stopped by the pause is recorded as stopped for them. */
-	readonly pausedBy: string | null
 	readonly follow: ReadonlyArray<{
 		readonly run: string
 		readonly checkfuRun: string
 		readonly budget: number
-		readonly on: boolean
-		/** a person asked it to stop: it is cancelled, and ends stopped for them */
-		readonly stopBy: string | null
+		/** never Fresh: a run on the host was started there */
+		readonly life: Exclude<WorkLife, { readonly _tag: "Fresh" }>
 	}>
 	/** Runs that are over here and still going on the host, which failed to stop them: asked again. */
 	readonly unstopped: ReadonlyArray<{

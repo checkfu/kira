@@ -52,6 +52,7 @@ export {
 	EVENT_FIELDS,
 	EndedHow,
 	HOOK_OVERLAP,
+	PauseShown,
 	QUEUE_EVERY,
 	RETRY,
 	RunListed,
@@ -63,10 +64,13 @@ export {
 	TRY_KEPT,
 	TraceStep,
 	TriggerKept,
+	WorkLife,
 	automationRunType,
 	isGoing,
 	runLifeOf,
+	stoppedFor,
 	upTo,
+	workLifeOf,
 } from "./AutomationRunTypes.ts"
 export type {
 	Happened,

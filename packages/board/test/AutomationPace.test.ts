@@ -134,7 +134,7 @@ describe("an automation's pace", () => {
 		const fresh = () =>
 			made.automations
 				.work()
-				.local.filter((each) => each.fresh)
+				.local.filter((each) => each.life._tag === "Fresh")
 				.map((each) => each.run.number)
 		assert.deepStrictEqual(fresh(), [1, 2, 3])
 		for (const n of [1, 2, 3]) {

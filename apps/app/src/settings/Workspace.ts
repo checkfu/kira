@@ -2,6 +2,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import type { Pause } from "@kira/board/Automations"
 import { READ_BACK } from "../Archiving.ts"
 import { issueKey } from "../Issue.ts"
 import {
@@ -69,13 +70,11 @@ const prefixWords = (
 
 /** What the pause switch says: what pausing does, or who paused and what it stopped. */
 const pauseWords = (
-	pause:
-		| { readonly paused: boolean; readonly by: string | null; readonly stopped: number }
-		| undefined,
+	pause: Pause | undefined,
 	me: string | undefined,
 	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
 ) => {
-	if (pause?.paused !== true || pause.by === null) {
+	if (pause?._tag !== "Paused" || pause.by === null) {
 		return "Nothing starts, runs going stop, and queued runs wait. No automation is turned off."
 	}
 	const by = pause.by
@@ -166,7 +165,7 @@ export const Workspace = Html.component({
 			prefixing._tag === "AsSaved" || prefixing.letters === "" ? prefix : prefixing.letters
 		// undefined while it loads
 		const pause = Option.getOrUndefined(AsyncResult.value(h.queries.paused))
-		const paused = pause?.paused
+		const paused = pause === undefined ? undefined : pause._tag === "Paused"
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const people = Option.getOrUndefined(AsyncResult.value(h.queries.directory)) ?? []
 		return h.div.attrs(sx(part.section)).children(

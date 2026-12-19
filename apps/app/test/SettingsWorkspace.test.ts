@@ -19,7 +19,7 @@ describe("settings: workspace", () => {
 		scene((s) => {
 			s.loaded("me", { email: "ada@example.com", name: "Ada", prefix: "KIR" })
 				.loaded("directory", [])
-				.loaded("paused", { paused: false, by: null, at: null, stopped: 0 })
+				.loaded("paused", { _tag: "Running" })
 				.loaded("prefix", { prefix: "KIR", next: 13, former: [] })
 				.expect(
 					Locator.text(
@@ -38,7 +38,7 @@ describe("settings: workspace", () => {
 		scene((s) => {
 			s.loaded("me", { email: "ada@example.com", name: "Ada", prefix: "KIR" })
 				.loaded("directory", [])
-				.loaded("paused", { paused: false, by: null, at: null, stopped: 0 })
+				.loaded("paused", { _tag: "Running" })
 				.loaded("prefix", { prefix: "KIR", next: 13, former: [] })
 				.expect(Locator.text("Issue prefix"))
 				.toExist()
@@ -50,7 +50,7 @@ describe("settings: workspace", () => {
 		scene((s) => {
 			s.loaded("me", { email: "ada@example.com", name: "Ada", prefix: "KIR" })
 				.loaded("directory", [])
-				.loaded("paused", { paused: true, by: "ada@example.com", at: 1, stopped: 2 })
+				.loaded("paused", { _tag: "Paused", by: "ada@example.com", at: 1, stopped: 2 })
 				.loaded("prefix", { prefix: "KIR", next: 13, former: [] })
 				.expect(
 					Locator.text(
@@ -67,7 +67,7 @@ describe("settings: workspace", () => {
 			s
 				.loaded("me", { email: "ada@example.com", name: "Ada", prefix: "KIR" })
 				.loaded("directory", [])
-				.loaded("paused", { paused: false, by: null, at: null, stopped: 0 })
+				.loaded("paused", { _tag: "Running" })
 				.loaded("prefix", { prefix: "KIR", next: 13, former: [] })
 
 		it("is a field that says what the next issue will be called and that old links keep working", () => {

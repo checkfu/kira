@@ -3,7 +3,7 @@ import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
 import type { Scope, Turn } from "@kira/board/AutomationLocal"
 import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
-import { RETRY } from "@kira/board/Automations"
+import { RETRY, stoppedFor } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
@@ -114,24 +114,23 @@ export const makeLocalRunner = (board: Board) => {
 	/** Moves one run on as far as it goes now: until it waits, or is over. */
 	const advance = (entry: Entry, at: number): void => {
 		const { run, definition } = entry
-		const work = board.automations.work()
-		// turned off, every automation paused, or a person stopped it: a stop is not an error
-		if (!entry.fresh && (!entry.on || work.paused || entry.stopBy !== null)) {
-			board.automations.ended(
-				run.id,
-				"stopped",
-				0,
-				at,
-				entry.stopBy ?? (entry.on ? (work.pausedBy ?? undefined) : undefined),
-			)
-			return
-		}
-		if (entry.fresh && !board.automations.startedHere(run.id, at)) {
-			return
-		}
-		if (entry.fresh && run.triggerKey.startsWith(RETRY)) {
-			// a retry goes on from the step that failed: what was done before it is not done again
-			outputs.carry(run.triggerKey.slice(RETRY.length), run.id)
+		switch (entry.life._tag) {
+			case "StoppedBy":
+			case "TurnedOff":
+			case "Paused":
+				board.automations.ended(run.id, "stopped", 0, at, stoppedFor(entry.life))
+				return
+			case "Fresh":
+				if (!board.automations.startedHere(run.id, at)) {
+					return
+				}
+				if (run.triggerKey.startsWith(RETRY)) {
+					// a retry goes on from the step that failed: what was done before it is not done again
+					outputs.carry(run.triggerKey.slice(RETRY.length), run.id)
+				}
+				break
+			case "Going":
+				break
 		}
 		const delivered = entry.input === null ? null : bodyOf(entry.input)
 		const given = new Map<string, Json>()
@@ -391,12 +390,8 @@ export const makeLocalRunner = (board: Board) => {
 			soonest = soonest === null ? due : Math.min(soonest, due)
 		}
 		for (const entry of work.local) {
-			const open = entry.fresh ? undefined : outputs.open(entry.run.id)
-			if (entry.fresh || open === undefined) {
-				soon(at)
-				continue
-			}
-			if (!entry.on || work.paused || entry.stopBy !== null) {
+			const open = entry.life._tag === "Going" ? outputs.open(entry.run.id) : undefined
+			if (open === undefined) {
 				soon(at)
 				continue
 			}
