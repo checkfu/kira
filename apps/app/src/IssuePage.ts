@@ -1109,7 +1109,10 @@ const issueView = (
 					key: `docs:${issue.id}`,
 					props: { homeType: "issue", home: issue.id, readOnly: issue.archived, quiet: true },
 				}),
-				MentionedIn(h, { key: `mentioned:${issue.id}`, props: { number: issue.number } }),
+				MentionedIn(h, {
+					key: `mentioned:${issue.id}`,
+					props: { id: issue.id, number: issue.number },
+				}),
 				// where the work stands, when the bot given the issue works on it in a chat of its own
 				IssueDelegateState(h, {
 					key: `delegate:${issue.id}`,

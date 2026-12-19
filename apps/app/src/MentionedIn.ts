@@ -112,6 +112,8 @@ const docMention = (doc: DocListed): Mention => ({
 export const MentionedIn = Html.component({
 	name: "MentionedIn",
 	props: Schema.Struct({
+		/** the issue's id: a doc kept on it is listed in its Docs, not here */
+		id: Schema.String,
 		/** the issue's number: the docs are those that name its key */
 		number: Schema.Int,
 	}),
@@ -126,9 +128,9 @@ export const MentionedIn = Html.component({
 	view: (h) =>
 		mentionedList(
 			h,
-			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []).map(
-				docMention,
-			),
+			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => [])
+				.filter((doc) => doc.home !== `issue:${h.props.id}`)
+				.map(docMention),
 			quiet.full,
 		),
 })
