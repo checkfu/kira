@@ -402,7 +402,7 @@ const EMPTY = {
 	mine: { title: "Nothing is assigned to you", hint: "Issues assigned to you show here." },
 	triage: {
 		title: "Nothing to triage",
-		hint: "Issues filed here, or by a bot you don't trust, wait here for a yes or a no.",
+		hint: "Issues filed here wait for a yes or a no.",
 	},
 	/** any list, saved view or not, once a filter leaves nothing: the way back is Clear filters */
 	filtered: { title: "No issues match these filters." },

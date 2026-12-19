@@ -660,7 +660,7 @@ describe("a bot shared with teammates", () => {
 				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(
 					Locator.text(
-						"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. They can read what it was told.",
+						"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told.",
 					),
 				)
 				.toExist()
@@ -701,7 +701,7 @@ describe("a bot shared with teammates", () => {
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text(
-								"Ada shares Max with you. In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. Any member may change what it is told and name it; its watches, automations and memory are Ada's.",
+								"Ada shares Max with you. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. Any member may change what it is told and name it; its watches, automations and memory are Ada's.",
 							),
 						)
 						.toExist()
