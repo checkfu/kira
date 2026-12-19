@@ -1020,6 +1020,19 @@ scenarios.push(
 		expect: { picked: [], menu: { target: null, open: true } },
 	},
 
+	// W12: a picked line is bent by its middle: the middle carries the bend handle (KIR-783)
+	{
+		id: "W12",
+		name: "a picked line's middle is the handle that bends it",
+		app: "board",
+		scene: "line-200",
+		pointer: "mouse",
+		acts: [{ act: "click", at: { shape: "line", part: "middle" } }],
+		expect: {
+			picked: ["line"],
+			handles: [{ at: { shape: "line", part: "middle" }, name: "mid-0" }],
+		},
+	},
 	// W11: an empty box with rounded corners is found by its rounded line, not by its box.
 
 	{
