@@ -84,6 +84,12 @@ const PARTS = {
 				"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it an empty plain frame (to keep what an instance shows, copy the frame and change the copy instead)",
 		}),
 	),
+	prop: Schema.optional(
+		Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)).annotate({
+			description:
+				"On a text inside a component: makes its words a text prop of that component, by this name, for instances to set with given",
+		}),
+	),
 	textStyle: Schema.optional(
 		Schema.NullOr(Schema.String).annotate({
 			description:
@@ -116,6 +122,64 @@ const orNone = (value: string | null | undefined) => (value === null ? "" : valu
 /** A choice's option as the overview names it, or by its id: the id it is kept by. */
 const optionNamed = (prop: Extract<PropDef, { _tag: "Choice" }>, value: string): string =>
 	prop.options.find((option) => option.name === value)?.id ?? value
+
+/** The component a layer is in, itself or the nearest frame around it that is one. */
+export const componentHolding = (canvas: Canvas, layer: string): Layer | undefined => {
+	const seen = new Set<string>()
+	for (
+		let at = canvas.layers.get(layer);
+		at !== undefined;
+		at = canvas.layers.get(at.parent ?? "")
+	) {
+		if (at.component) {
+			return at
+		}
+		if (seen.has(at.id)) {
+			return undefined
+		}
+		seen.add(at.id)
+	}
+	return undefined
+}
+
+/** A text of a component made a text prop of it, by a name no prop of it has yet. */
+const textPropOps = (
+	canvas: Canvas | undefined,
+	layer: string,
+	name: string,
+	stem: string,
+): ReadonlyArray<Op> => {
+	const text = canvas?.layers.get(layer)
+	if (canvas === undefined || text === undefined || text.kind !== "text") {
+		throw refusal(
+			"BadInput",
+			`The layer ${layer} is no text: only a text's words become a text prop.`,
+		)
+	}
+	const component = componentHolding(canvas, layer)
+	if (component === undefined || component.id === layer) {
+		throw refusal(
+			"BadInput",
+			`The text ${layer} is in no component: make the frame around it one first (component: true).`,
+		)
+	}
+	if (component.props.some((each) => each.name === name)) {
+		throw refusal(
+			"BadInput",
+			`The component ${component.id} has a prop named ${name} already: give another name.`,
+		)
+	}
+	const made: PropDef = { _tag: "Text", id: `prop-${stem}${layer}`, name, layer }
+	return [
+		{
+			_tag: "SetLayer",
+			id: `${stem}props:${component.id}`,
+			layer: component.id,
+			slot: "props",
+			value: JSON.stringify([...component.props, made]),
+		},
+	]
+}
 
 /**
  * One layer's change as ops. Refused when a style is not allowed, or it changes nothing. A layer
@@ -164,7 +228,15 @@ export const changeOps = (
 				`The layer ${layer} is drawn in an instance: parts changes go on the instance itself (its data-layer id), not on a part.`,
 			)
 		}
-		const kept = ["name", "component", "instanceOf", "textStyle", "linkTo", "locked"] as const
+		const kept = [
+			"name",
+			"component",
+			"instanceOf",
+			"textStyle",
+			"linkTo",
+			"locked",
+			"prop",
+		] as const
 		for (const field of kept) {
 			if (change[field] !== undefined) {
 				throw refusal(
@@ -326,11 +398,12 @@ export const changeOps = (
 		),
 		...givenOps,
 		...partOps,
+		...(change.prop === undefined ? [] : textPropOps(canvas, layer, change.prop, stem)),
 	]
 	if (ops.length === 0) {
 		throw refusal(
 			"BadInput",
-			"Give styles, text, a name, hidden, locked, component, instanceOf, parts, given, source, textStyle or linkTo to change.",
+			"Give styles, text, a name, hidden, locked, component, instanceOf, parts, given, prop, source, textStyle or linkTo to change.",
 		)
 	}
 	return ops

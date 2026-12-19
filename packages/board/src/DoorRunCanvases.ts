@@ -2,7 +2,7 @@ import { placeBetween } from "./Body.ts"
 import { TEXT_STYLE_PARTS, TOKEN_NAME, checkFamily, checkTokenValue, pagesOf } from "./Canvas.ts"
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
-import { changeOps } from "./DesignWrites.ts"
+import { changeOps, componentHolding } from "./DesignWrites.ts"
 import { combined, detached, pushed, resetInstance, resetSlots } from "./InstanceEdits.ts"
 import { CANVAS_OPS, TextStyleValue, stemOf } from "./Designs.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -308,6 +308,16 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					throw refusal("BadInput", "A layer is named twice in changes: give it once.")
 				}
 				const held = board.designs.canvas(design.id)
+				// each prop made is written with the component's props as they stand: one a component
+				const making = each.flatMap(({ layer, prop }) =>
+					prop === undefined ? [] : [componentHolding(held, layer)?.id ?? layer],
+				)
+				if (new Set(making).size < making.length) {
+					throw refusal(
+						"BadInput",
+						"Make one prop of a component at a time: the next in another call.",
+					)
+				}
 				const ops = each.flatMap((change, at) =>
 					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`, held),
 				)
