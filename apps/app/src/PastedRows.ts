@@ -1,9 +1,11 @@
 import { FIRST_PREFIX } from "@kira/board/Values"
 import { linkRead } from "./TableLinks.ts"
+import { readTsv } from "./ui/uicontext/components/Tsv.ts"
 import { CHECKED, choicesCell, linkedCell } from "@kira/board/DataTables"
 import type { Cells, CellValue, TableField } from "@kira/board/DataTables"
 
-// Rows pasted from a spreadsheet: lines of cells split by tabs. When the first line names the
+// Rows pasted from a spreadsheet: lines of cells split by tabs, a quoted cell holding its own tabs,
+// line breaks and doubled quotes. When the first line names the
 // table's fields, it says which column is which, in any order; otherwise the columns are the live
 // fields in their order. Each cell is read as its field's kind takes it; a cell that can't be is
 // left empty and counted, so the rest of the paste goes in and the page says which were left out.
@@ -74,18 +76,16 @@ const cellOf = (field: TableField, text: string, prefix: string): CellValue | un
 	}
 }
 
-const lineCells = (line: string) => line.replace(/\r$/u, "").split("\t")
-
-/** A paste as rows for a table with these fields. Blank lines are skipped. */
+/** A paste as rows for a table with these fields, read as a spreadsheet writes them. Blank lines are skipped. */
 export const pastedRows = (
 	text: string,
 	fields: ReadonlyArray<TableField>,
 	/** the workspace's letters before an issue's number */
 	prefix: string = FIRST_PREFIX,
 ): Pasted => {
-	const lines = text.split("\n").filter((line) => line.trim() !== "")
+	const lines = readTsv(text).filter((cells) => cells.some((cell) => cell.trim() !== ""))
 	const live = pastable(fields)
-	const first = lines[0] === undefined ? [] : lineCells(lines[0])
+	const first = lines[0] ?? []
 	const byName = new Map(live.map((field) => [field.name.trim().toLowerCase(), field]))
 	const named = first.map((name) => byName.get(name.trim().toLowerCase()))
 	const headed = named.some((field) => field !== undefined)
@@ -94,7 +94,7 @@ export const pastedRows = (
 	const unread: Array<Unread> = []
 	const rows = body.map((line, row) =>
 		Object.fromEntries(
-			lineCells(line).flatMap((text, at) => {
+			line.flatMap((text, at) => {
 				const field = columns[at]
 				if (field === undefined) {
 					return []

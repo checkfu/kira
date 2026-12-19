@@ -80,7 +80,7 @@ import { fileType, makeFiles } from "./Files.ts"
 import { makeGoBack } from "./GoBack.ts"
 import { makeRefusals } from "./Refusals.ts"
 import { makeImports } from "./Imports.ts"
-import { makeSessions, makeUndoGroups } from "./Sessions.ts"
+import { makeSessions, makeUndoGroups, undoLines } from "./Sessions.ts"
 import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
 import { makeWhiteboardItems } from "./WhiteboardItems.ts"
@@ -127,7 +127,7 @@ import { makeWhiteboards } from "./Whiteboards.ts"
 import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import type { DocListed } from "./Docs.ts"
-import { makeRecords, postedWith } from "./Records.ts"
+import { ADDED_WITH, makeRecords, postedWith } from "./Records.ts"
 import type { Inside } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
@@ -1180,6 +1180,48 @@ export const makeBoard = (
 						: line.type.replace("_", " ")
 		return line.field === "created" ? `your new ${record}` : `your ${what} ${record}`
 	}
+	/**
+	 * The rows that came with a row's making and still stand, newest first: the whole paste it came
+	 * in, which is stopped from bringing more, or every row its command added. None for one alone.
+	 */
+	const cameWith = (line: Change, actor: Actor): ReadonlyArray<Change> => {
+		if (line.type !== "row" || line.field !== "created") {
+			return []
+		}
+		const pasted = records.importOf(line.seq)
+		if (pasted === undefined) {
+			const added = records.addedWith(line.seq)
+			return added.all > 1 ? added.standing : []
+		}
+		const state = imports.get(pasted)?.state
+		if (state === "uploaded" || state === "running") {
+			imports.stop(pasted, actor)
+		}
+		return records.standingIn({ import: pasted })
+	}
+	/** Puts back rows made together as one undo; a row changed since stays, and is said. */
+	const undoRowsTogether = (
+		line: Change,
+		together: ReadonlyArray<Change>,
+		actor: Actor,
+		key: string,
+	) => {
+		const ran = undoLines(records, together, actor, key, (_, at) =>
+			at === 0 ? key : `${key}${ADDED_WITH}${at}`,
+		)
+		const all = together.length
+		if (ran.undone === 0) {
+			throw refusal(
+				"Changed",
+				`Can't undo your ${all} new rows: every one of them has changed since.`,
+			)
+		}
+		const what =
+			ran.left === 0
+				? `your ${all} new rows`
+				: `${ran.undone} of your ${all} new rows; ${ran.left} changed since, so ${ran.left === 1 ? "it stays" : "they stay"}`
+		return { type: line.type, record: line.record, what }
+	}
 	const why: Partial<Record<RefusalTag, string>> = {
 		Changed: "it changed since",
 		Archived: "it is archived",
@@ -2096,16 +2138,24 @@ export const makeBoard = (
 			since: number,
 			key: string,
 			inside?: Inside,
-		): ReturnType<typeof undo> => {
+		): ReturnType<typeof undo> & { readonly what?: string } => {
 			personOnly("UndoLast", actor)
 			return sql.atomically(() => {
 				const before = records.ran(key)
 				if (before !== undefined) {
 					return withLine(before, key)
 				}
+				const [rowBefore] = records.rowsUnder(key)
+				if (rowBefore !== undefined) {
+					return { type: "row", record: rowBefore }
+				}
 				const line = records.lastOwn(actor.by, since, inside)
 				if (line === undefined) {
 					throw refusal("NotFound", "Nothing of yours to undo here.")
+				}
+				const together = cameWith(line, actor)
+				if (together.length > 1) {
+					return undoRowsTogether(line, together, actor, key)
 				}
 				try {
 					return { ...undo(line.seq, actor, key), what: yourChange(line) }

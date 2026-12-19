@@ -2,7 +2,7 @@ import { readable } from "./Channels.ts"
 import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
 import { COPIED_OUTSIDE, COPIED_STILL, putBackOutside, withCopied } from "./CopiedWords.ts"
-import { batchKeys, importKeys } from "./Imports.ts"
+import { batchKeys, importKeys, importOfKey } from "./Imports.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -1034,6 +1034,12 @@ export const makeRecords = (
 					each.undone === 1 ? [] : rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, each.seq),
 				),
 			}
+		},
+
+		/** The import a line came in with, a batch of rows at a time; undefined for any other line. */
+		importOf: (seq: number): string | undefined => {
+			const [line] = rows(sql, KeyRow, "SELECT key FROM changes WHERE seq = ?", seq)
+			return line === undefined ? undefined : importOfKey(line.key)
 		},
 
 		/** The rows a command wrote under its key, in the order it did: one, or all it added. */
