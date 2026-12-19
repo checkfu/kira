@@ -70,6 +70,24 @@ const modelKeySaid = (field: string, was: Schema.Json, now: Schema.Json): string
 }
 
 /** A pull request as the door says it: its checks by how they stand, and the names of those that failed. */
+/** A field changed on a record other than an issue or a project, in words: `one` is the record, "a doc". */
+const recordSaid = (field: string, now: Schema.Json, one: string): string => {
+	const said = new Map<string, string>(
+		Object.entries({
+			title: `renamed ${one}`,
+			body: `changed the words of ${one}`,
+			canvas: `drew on ${one}`,
+			latest: `saved a new version of ${one}`,
+			live: `put a version of ${one} live`,
+			turned_on: now === true ? `turned on ${one}` : `turned off ${one}`,
+			home: `moved ${one}`,
+			purged: `erased ${one} for good`,
+			ended_how: `ended ${one}`,
+		}),
+	)
+	return said.get(field) ?? `changed the ${field.replaceAll("_", " ")} of ${one}`
+}
+
 const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): PullRequestLine => ({
 	number,
 	title,
@@ -263,9 +281,32 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		return (id === undefined ? undefined : board.tables.get(id)?.title) ?? type
 	}
 	/** Any change in words, with what it was on. */
+	/** A record that is neither an issue, a project nor a table's, named as get finds it. */
+	const nameOf = ({ type, record }: Change): string | undefined => {
+		if (type === "doc") {
+			return board.docs.get(record)?.title
+		}
+		if (type === "automation") {
+			return board.automations.get(record)?.title
+		}
+		if (type === "channel") {
+			const channel = board.channels.get(record)
+			return channel === undefined ? undefined : `# ${channel.title}`
+		}
+		if (type === "file") {
+			return board.files.get(record)?.name
+		}
+		if (type === "message") {
+			const message = board.messages.get(record)
+			return message === undefined ? undefined : whereOf(message)?.in
+		}
+		return undefined
+	}
 	const changeLine = (line: Change): ChangeLine => {
 		const who = actors()
 		const kind = line.type === "issue" || line.type === "project" ? line.type : null
+		const word = line.type.replaceAll("_", " ")
+		const one = `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`
 		const on =
 			line.type === "issue"
 				? (keyOfIssue(line.record) ?? "an issue")
@@ -273,7 +314,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					? (board.projects.get(line.record)?.title ?? "a project")
 					: line.type === "table" || line.type === "row"
 						? tableOf(line)
-						: line.type
+						: (nameOf(line) ?? word)
 		const did =
 			line.type === "model_key"
 				? modelKeySaid(line.field, line.was, line.now)
@@ -282,17 +323,17 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 						? "filed the issue"
 						: kind === "project"
 							? "created the project"
-							: `added a ${line.type}`
+							: `added ${one}`
 					: line.field === "archived"
 						? line.now === true
 							? kind === null
-								? `removed a ${line.type}`
+								? `removed ${one}`
 								: "archived it"
 							: kind === null
-								? `put back a ${line.type}`
+								? `put back ${one}`
 								: "restored it"
 						: kind === null
-							? `changed a ${line.type}'s ${line.field}`
+							? recordSaid(line.field, line.now, one)
 							: (SAID.get(line.field) ?? `changed ${line.field}`)
 		const plain = (value: Schema.Json): string | null =>
 			kind === null || value === null || typeof value === "object" || isLong(line.field)
@@ -463,36 +504,42 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		url: call.link(`/${doc.kind}/${doc.id}`),
 	})
 
-	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
-	const placeOf = (
-		message: { readonly homeType: HomeType; readonly home: string },
-		call: Pick<DoorCall, "link">,
-	): { readonly in: string; readonly url: string } | undefined => {
+	/** Where a message was said, by name and by its page's path; undefined once that is gone. */
+	const whereOf = (message: {
+		readonly homeType: HomeType
+		readonly home: string
+	}): { readonly in: string; readonly path: string } | undefined => {
 		if (message.homeType === "channel") {
 			const channel = board.channels.get(message.home)
 			return channel === undefined
 				? undefined
-				: { in: `# ${channel.title}`, url: call.link(`/chat/${channel.id}`) }
+				: { in: `# ${channel.title}`, path: `/chat/${channel.id}` }
 		}
 		if (message.homeType === "doc") {
 			const doc = board.docs.get(message.home)
-			return doc === undefined ? undefined : { in: doc.title, url: call.link(`/doc/${doc.id}`) }
+			return doc === undefined ? undefined : { in: doc.title, path: `/doc/${doc.id}` }
 		}
 		if (message.homeType === "row") {
 			const row = board.tables.row(message.home)
 			const table = row === undefined ? undefined : board.tables.get(row.table)
 			return row === undefined || table === undefined
 				? undefined
-				: { in: `a row of ${table.title}`, url: call.link(`/row/${row.id}`) }
+				: { in: `a row of ${table.title}`, path: `/row/${row.id}` }
 		}
 		if (message.homeType === "issue") {
 			const key = keyOfIssue(message.home)
-			return key === null ? undefined : { in: key, url: call.link(`/issue/${key}`) }
+			return key === null ? undefined : { in: key, path: `/issue/${key}` }
 		}
 		const project = board.projects.get(message.home)
-		return project === undefined
-			? undefined
-			: { in: project.title, url: call.link(`/project/${project.id}`) }
+		return project === undefined ? undefined : { in: project.title, path: `/project/${project.id}` }
+	}
+	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
+	const placeOf = (
+		message: { readonly homeType: HomeType; readonly home: string },
+		call: Pick<DoorCall, "link">,
+	): { readonly in: string; readonly url: string } | undefined => {
+		const where = whereOf(message)
+		return where === undefined ? undefined : { in: where.in, url: call.link(where.path) }
 	}
 	/**
 	 * Who asked an agent for something in a message, and where, as that
