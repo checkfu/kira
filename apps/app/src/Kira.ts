@@ -232,6 +232,7 @@ export {
 	liveProjectsOf,
 	progressByProject,
 	prefixShown,
+	keyPrefixes,
 	meOf,
 	peopleOf,
 	botsOf,

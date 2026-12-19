@@ -67,10 +67,30 @@ export type MeResult = Loaded<{
 	readonly email: string
 	readonly name: string
 	readonly prefix: string
+	readonly formerPrefixes?: ReadonlyArray<string>
 }>
 
 /** The prefix before every issue's number: KIR until the workspace has answered. */
 export const prefixShown = (me: MeResult): string => valueOr(me, "KIR", ({ prefix }) => prefix)
+
+/** One list for one answer, so a view drawn lazily from it is not drawn again for a new list. */
+const PREFIXES_OF = new WeakMap<object, ReadonlyArray<string>>()
+const BEFORE_ANSWERED: ReadonlyArray<string> = ["KIR"]
+
+/**
+ * Every prefix a key written here may have: the one now, then those it had before, which still
+ * name its issues (a key written before a rename is still a link).
+ */
+export const keyPrefixes = (me: MeResult): ReadonlyArray<string> =>
+	valueOr(me, BEFORE_ANSWERED, (value) => {
+		const kept = PREFIXES_OF.get(value)
+		if (kept !== undefined) {
+			return kept
+		}
+		const made = [value.prefix, ...(value.formerPrefixes ?? [])]
+		PREFIXES_OF.set(value, made)
+		return made
+	})
 
 /** The person signed in, once they have joined. */
 export const meOf = (me: MeResult): Person | undefined =>

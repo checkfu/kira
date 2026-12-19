@@ -371,6 +371,7 @@ export const handlers = (
 							board.people.get(email),
 						),
 						prefix: board.settings.prefix(),
+						formerPrefixes: board.prefixes.former(),
 						mayJoin: mayCome(email) && board.people.mayJoin(email, at, vouched(email)),
 						claiming: board.people.claiming(),
 						agentService: hosted,

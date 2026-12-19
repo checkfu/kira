@@ -5,7 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { heardIn, turnsOf, withAnswers } from "../CodeRun.ts"
-import { BotChatCosts, BotChatGet, GetMe, prefixShown, RetryBotChat, settledAs } from "../Kira.ts"
+import { BotChatCosts, BotChatGet, GetMe, keyPrefixes, RetryBotChat, settledAs } from "../Kira.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -187,7 +187,7 @@ export const GroupRound = Html.component({
 			shown
 				.filter((each) => here.has(each.id))
 				.map((each) =>
-					h.lazy(turnView, each, chat.id, each.id === turns.at(-1)?.id, prefixShown(h.queries.me)),
+					h.lazy(turnView, each, chat.id, each.id === turns.at(-1)?.id, keyPrefixes(h.queries.me)),
 				),
 			lost &&
 				h.p

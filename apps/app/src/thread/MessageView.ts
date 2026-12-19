@@ -252,8 +252,8 @@ export interface Shown {
 	readonly editing: Editing | null
 	/** what "@" or "#" offers at the caret of the box it is rewritten in */
 	readonly offered: ReadonlyArray<NameOffered>
-	/** the workspace's key prefix, for links to issues named in a message */
-	readonly prefix: string
+	/** the workspace's key prefixes, now and before, for links to issues named in a message */
+	readonly prefixes: ReadonlyArray<string>
 	/** the message whose emoji picker is open */
 	readonly picking: string | null
 	/** the shell's shared time, for "5m ago" */
@@ -444,7 +444,7 @@ export const messageView = (
 		me,
 		editing,
 		offered,
-		prefix,
+		prefixes,
 		picking,
 		now,
 		offersCode,
@@ -547,11 +547,16 @@ export const messageView = (
 								.attrs(
 									sx(
 										styles.body,
-										keyRuns(message.body, prefix).some(({ key }) => key) && styles.keyed,
+										keyRuns(message.body, prefixes).some(({ key }) => key) && styles.keyed,
 									),
 								)
 								.children(
-									Said(h, message.body, { people, key: message.id, prefix, broadcasts: inChannel }),
+									Said(h, message.body, {
+										people,
+										key: message.id,
+										prefixes,
+										broadcasts: inChannel,
+									}),
 								),
 				!message.archived && filesView(h, message.id, message.files ?? []),
 				// what came of asking here: the Code sessions started from this message, as they stand now

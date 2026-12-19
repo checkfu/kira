@@ -49,7 +49,7 @@ import {
 	GetMe,
 	People,
 	PostMessage,
-	prefixShown,
+	keyPrefixes,
 	RereadThread,
 	Thread,
 	ChannelPages,
@@ -1197,7 +1197,7 @@ const ThreadPanelShown = Html.component({
 				model.editing,
 				h.props.homeType === "channel",
 			),
-			prefix: prefixShown(h.queries.me),
+			prefixes: keyPrefixes(h.queries.me),
 			picking: model.picking,
 			homeArchived: h.props.archived,
 			// a channel's messages are pinned to it and marked unread from; no other thread has either

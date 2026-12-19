@@ -15,6 +15,7 @@ const person = {
 	mayJoin: true,
 	claiming: false,
 	agentService: false,
+	formerPrefixes: [],
 }
 
 const join = HtmlLocator.role("button", { name: "Join" })

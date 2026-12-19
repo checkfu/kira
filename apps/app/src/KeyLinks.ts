@@ -8,7 +8,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 
 // Words that name an issue by its key, such as KIR-12, become links to it. Only the workspace's own
-// prefix counts, so "COVID-19" or "ISO-8601" stay text. A web address, and a link written as
+// prefixes count, the one it has and the ones it had, so "COVID-19" or "ISO-8601" stay text. A web address, and a link written as
 // [words](address), become links too: to a page here when the address starts with one slash, and in
 // a new tab when it is on the web. Any other address stays text.
 
@@ -42,12 +42,21 @@ const styles = stylex.create({
 
 const escaped = (prefix: string) => prefix.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
 
-/** The text split into plain runs and the issue keys in it, in order. */
+/**
+ * The text split into plain runs and the issue keys in it, in order. A key may have any of the
+ * workspace's prefixes, the one it has now first and the ones it had before (`keyPrefixes`).
+ */
 export const keyRuns = (
 	text: string,
-	prefix: string,
+	prefixes: ReadonlyArray<string>,
 ): ReadonlyArray<{ readonly text: string; readonly key: boolean }> => {
-	const pattern = new RegExp(`(?<![\\p{L}\\p{N}-])${escaped(prefix)}-\\d+(?![\\p{L}\\p{N}])`, "gu")
+	if (prefixes.length === 0) {
+		return text === "" ? [] : [{ text, key: false }]
+	}
+	const pattern = new RegExp(
+		`(?<![\\p{L}\\p{N}-])(?:${prefixes.map(escaped).join("|")})-\\d+(?![\\p{L}\\p{N}])`,
+		"gu",
+	)
 	const runs: Array<{ readonly text: string; readonly key: boolean }> = []
 	let at = 0
 	for (const match of text.matchAll(pattern)) {
@@ -67,8 +76,8 @@ const keyLink = <M>(h: Html.H<M>, key: string, href: string) =>
 	h.a.attrs({ href, ...sx(styles.key) }).children(h.span.attrs(sx(styles.keyWords)).children(key))
 
 /** The text, with each issue key in it a link to that issue. */
-export const withKeyLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
-	keyRuns(text, prefix).map((run) =>
+export const withKeyLinks = <M>(h: Html.H<M>, text: string, prefixes: ReadonlyArray<string>) =>
+	keyRuns(text, prefixes).map((run) =>
 		run.key
 			? keyLink(h, run.text, AppRoute.IssueByKey.href({ params: { key: run.text } }))
 			: run.text,
@@ -126,9 +135,9 @@ const hereAs = (address: string, origin: string): string =>
 		: address
 
 /** The key of the issue a path here opens, when it is one of this workspace's. */
-const issueAt = (path: string, prefix: string): string | undefined => {
+const issueAt = (path: string, prefixes: ReadonlyArray<string>): string | undefined => {
 	const key = /^\/issue\/([^/?#]+)/u.exec(path)?.[1]
-	return key !== undefined && keyRuns(key, prefix)[0]?.key === true ? key : undefined
+	return key !== undefined && keyRuns(key, prefixes)[0]?.key === true ? key : undefined
 }
 
 /**
@@ -161,13 +170,13 @@ export const messageLink = <M, R = never>(
 		.children(...content)
 
 /** The text, with each link and issue key in it a link. */
-export const withLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
+export const withLinks = <M>(h: Html.H<M>, text: string, prefixes: ReadonlyArray<string>) =>
 	linkRuns(text).flatMap((run) => {
 		if (run._tag === "Words") {
-			return withKeyLinks(h, run.text, prefix)
+			return withKeyLinks(h, run.text, prefixes)
 		}
 		const to = linkTo(run.href) ?? run
 		// an issue's address, pasted, reads as its key does when typed
-		const key = run.text === run.href ? issueAt(to.href, prefix) : undefined
+		const key = run.text === run.href ? issueAt(to.href, prefixes) : undefined
 		return [key === undefined ? messageLink(h, to, run.text) : keyLink(h, key, to.href)]
 	})
