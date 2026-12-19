@@ -58,7 +58,9 @@ const onEdge = (type: string, x: number, y: number) =>
 			? Math.abs(Math.abs(x - 0.5) + Math.abs(y - 0.5) - 0.5)
 			: Math.min(Math.abs(x), Math.abs(1 - x), Math.abs(y), Math.abs(1 - y))) < 0.03
 
-type Rec = { readonly [key: string]: unknown }
+/** What JSON.parse gives: the board's clipboard is read as this, field by field. */
+type Json = string | number | boolean | null | ReadonlyArray<Json> | Rec
+type Rec = { readonly [key: string]: Json | undefined }
 const rec = (v: unknown): Rec | undefined =>
 	v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : undefined
 const num = (v: unknown, fallback = 0) =>
