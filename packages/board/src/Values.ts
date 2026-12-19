@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Schema, SchemaTransformation } from "effect"
 
 /** The values every record type shares. Screens, the door and the store all read these. */
 
@@ -12,6 +12,23 @@ export const Title = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
 	Schema.isMaxLength(TITLE_MOST),
+)
+/**
+ * A title as a caller sends it: a line break or tab, and the spaces beside it, read as one space,
+ * and the ends trimmed, so it is one line as a title's own field makes it.
+ */
+export const TitleGiven = Schema.String.check(
+	Schema.isMinLength(1),
+	Schema.isMaxLength(TITLE_MOST),
+).pipe(
+	Schema.decodeTo(
+		Title,
+		SchemaTransformation.transform({
+			decode: (text: string): string =>
+				text.replaceAll(/\s*[\t\n\r\v\f\u2028\u2029]\s*/gu, " ").trim(),
+			encode: (title: string): string => title,
+		}),
+	),
 )
 export const Description = Schema.String.check(Schema.isMaxLength(100_000))
 
