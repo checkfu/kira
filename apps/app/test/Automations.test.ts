@@ -55,7 +55,14 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { inStep, pickStep, stepSettings } from "./stepPanel.ts"
 import { BEA, StageMessage, UNREACHED, world as worldOf } from "./world.ts"
-import { APPEARS_IN, appearsIn, STARTS, startsOnEvent, startsWith } from "./automationStarts.ts"
+import {
+	APPEARS_IN,
+	appearsIn,
+	STARTS,
+	startsOnEvent,
+	startsOnEventId,
+	startsWith,
+} from "./automationStarts.ts"
 
 // Automations on a real board in memory: the list, and one automation's page, where a person
 // turns on the version shown with a policy for each step that reaches outside.
@@ -278,26 +285,30 @@ const NEEDS = "needs the agent service"
 const MOUNT_AND_CLICK = 30_000
 
 describe("automations on a workspace with no agents' host", () => {
-	it("says nothing on the list while none that is on needs the agent service", async () => {
-		const { layer } = world(() => {}, [])
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheList, {})
-			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
-			// a definition is still worth keeping before there is a host
-			yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// one that is on and runs in kira itself, and one that needs the service but is not on
-		const kept = world((board) => made(board, inKira, true), [])
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheList, {})
-			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(kept.layer), Effect.runPromise)
-		const drafted = world((board) => made(board, needingHost, false), [])
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheList, {})
-			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(drafted.layer), Effect.runPromise)
-	})
+	it(
+		"says nothing on the list while none that is on needs the agent service",
+		async () => {
+			const { layer } = world(() => {}, [])
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheList, {})
+				yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
+				// a definition is still worth keeping before there is a host
+				yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			// one that is on and runs in kira itself, and one that needs the service but is not on
+			const kept = world((board) => made(board, inKira, true), [])
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheList, {})
+				yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(kept.layer), Effect.runPromise)
+			const drafted = world((board) => made(board, needingHost, false), [])
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheList, {})
+				yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(drafted.layer), Effect.runPromise)
+		},
+		MOUNT_AND_CLICK,
+	)
 
 	it("says on the list that an automation that is on needs it", async () => {
 		const { layer } = world((board) => made(board, needingHost, true), [])
@@ -1074,6 +1085,24 @@ describe("a new automation", () => {
 			yield* startsWith(page, "On a schedule")
 			yield* page.expect(STARTS).toHaveText("On a schedule")
 			yield* page.expect(APPEARS_IN).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// KIR-1013: an event start is the one list and only the refinements it needs, each a named menu; no select
+	it("draws an event start as the list and its refinements, with no native select among them", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "c9", title: "support" }, person(BEA, 2), "c9")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* startsOnEventId(page, "message.in_channel")
+			// the list says the event; the channel it is in is a refinement, named
+			yield* page.expect(STARTS).toHaveText("A message is posted in a channel")
+			yield* page.expect(HtmlLocator.role("button", { name: /^Which channel: / })).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Which app" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Which event" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Which channel" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2216,8 +2245,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
+			yield* startsOnEventId(page, "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "title")
 			yield* page.change(HtmlLocator.label("How condition 1 compares"), "contains")
@@ -2251,8 +2279,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which event"), "issue.status")
+			yield* startsOnEventId(page, "issue.status")
 			const ask = function* (at: number, field: string, value: string) {
 				yield* page.click(
 					HtmlLocator.role("button", { name: at === 1 ? "Only if…" : "And only if…" }),
@@ -2297,8 +2324,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
+			yield* startsOnEventId(page, "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "priority")
 			yield* page.change(HtmlLocator.label("Value for condition 1"), "urgent")
@@ -2337,8 +2363,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
+			yield* startsOnEventId(page, "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			// a label is picked by its name
 			yield* page.expect(HtmlLocator.role("option", { name: "Bug" })).toExist()

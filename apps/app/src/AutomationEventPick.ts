@@ -27,9 +27,9 @@ const EVERY_DOC = "A doc, a design or a whiteboard, as saved"
 export const isApp = (app: string): app is EventApp => app in EVENT_APPS
 
 /** The apps, as the first choice lists them. */
-export const APP_CHOICES: ReadonlyArray<readonly [EventApp, string]> = Object.entries(
-	EVENT_APPS,
-).flatMap(([app, words]) => (isApp(app) && eventsIn(app).length > 0 ? [[app, words] as const] : []))
+const APP_CHOICES: ReadonlyArray<readonly [EventApp, string]> = Object.entries(EVENT_APPS).flatMap(
+	([app, words]) => (isApp(app) && eventsIn(app).length > 0 ? [[app, words] as const] : []),
+)
 
 const conditionsIn = (trigger: FormTrigger) =>
 	trigger.conditions.map(({ field, op, value }) =>
@@ -115,7 +115,7 @@ export const startsEntries = (
 export const eventPicked = (trigger: FormTrigger): NamedEvent | undefined =>
 	pickedOf(trigger)?.event
 
-export const appPicked = (trigger: FormTrigger): EventApp => EVENT_RECORDS[trigger.on].app
+const appPicked = (trigger: FormTrigger): EventApp => EVENT_RECORDS[trigger.on].app
 
 /** The trigger an event stands for. What else the person asked of the same thing stays asked. */
 const withEvent = (trigger: FormTrigger, event: NamedEvent): FormTrigger => {
