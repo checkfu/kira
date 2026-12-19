@@ -346,6 +346,24 @@ describe("Code's home", () => {
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 
+	// KIR-1121: with nothing to run a session on, the last step pointed at a box that isn't drawn
+	it("with nothing to run a session, points at no box below: what comes first is said", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(Locator.text("Nothing here can run a session yet")).toExist()
+			yield* page.expect(Locator.text("Ask for something below")).toBeAbsent()
+			yield* page.expect(Locator.text("Once step 1 is done, ask")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([world().layer, door]), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(Locator.text("Ask for something below")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([world(undefined, ["sonnet"]).layer, door]),
+			Effect.runPromise,
+		)
+	})
+
 	it("says in view, not only on hover, why Cloud is off when there is no agent service", async () => {
 		const { layer } = world(
 			(board) => {
