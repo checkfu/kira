@@ -60,7 +60,14 @@ import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { FindBar, findIn, inDrawnTable, steppedTo } from "./Find.ts"
-import { NameFirst, record, recordActions, RecordLayout, recordToggle } from "../RecordPage.ts"
+import {
+	NameFirst,
+	record,
+	recordActions,
+	RecordLayout,
+	recordToggle,
+	SIDE_KEY,
+} from "../RecordPage.ts"
 import { AUTOMATE, changeOf, openAutomate } from "../AutomateLink.ts"
 import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
 import { AppRoute, docHref, docsHref, projectHref, tableHref } from "../routes.ts"
@@ -856,20 +863,18 @@ export const DocBody = Html.component({
 			$.model.held === null || ($.props.edits > $.model.held.seq && $.props.edits > $.model.asked)
 		return [
 			// Cmd+F or Ctrl+F opens the doc's own find bar, except from a table drawn in the doc and under a
-			// dialog: there it is the browser's
+			// dialog: there it is the browser's. ⌘. ("Show or hide the side panel") shows or hides the
+			// details, as their button in the bar does
 			HtmlSubscription.onDocument(
 				"keydown",
 				({ key, ctrl, meta, shift, alt, composing, defaultPrevented, modal }) =>
-					!composing &&
-					!defaultPrevented &&
-					!modal &&
-					(ctrl || meta) &&
-					!shift &&
-					!alt &&
-					key.toLowerCase() === "f" &&
-					!inDrawnTable()
-						? DocBodyMessage.OpenedFind()
-						: undefined,
+					composing || defaultPrevented || modal || !(ctrl || meta) || shift || alt
+						? undefined
+						: key === SIDE_KEY
+							? DocBodyMessage.ToggledDetails()
+							: key.toLowerCase() === "f" && !inDrawnTable()
+								? DocBodyMessage.OpenedFind()
+								: undefined,
 				{ preventDefault: true },
 			),
 			// a notice that named the reader in a line opens the doc at it, once the text is drawn

@@ -1287,9 +1287,14 @@ export const SHELL_KEYS: ReadonlyArray<{
 	},
 ]
 
-/** The frame's bindings, read from `SHELL_KEYS`: with a sidebar, or without one. */
-export const shellKeys = (sidebar: boolean) =>
-	SHELL_KEYS.filter((row) => sidebar || !row.needsSidebar).flatMap((row) =>
+/**
+ * The frame's bindings, read from `SHELL_KEYS`: with a sidebar, or without one. ⌘. only where the
+ * app owns a side panel (`panelOpen` given): elsewhere a page answers it with its own side.
+ */
+export const shellKeys = (sidebar: boolean, panel: boolean) =>
+	SHELL_KEYS.filter(
+		(row) => (sidebar || !row.needsSidebar) && (panel || row.shortcut !== "panel"),
+	).flatMap((row) =>
 		row.presses.map((press) => ({
 			...press,
 			message: ShellMessage.PressedShortcut({ shortcut: row.shortcut }),
@@ -1341,7 +1346,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 	subscriptions: ($) => [
 		ShellAgent($),
 		// a shell inside a host's frame hears its keys on its own element, so the host keeps them
-		$.props.filled?.sidebar !== false && pageKeys(shellKeys(true)),
+		$.props.filled?.sidebar !== false && pageKeys(shellKeys(true, $.props.panelOpen !== undefined)),
 	],
 	update: {
 		RequestedToggleSidebar: ($) => {
@@ -1575,9 +1580,15 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 						),
 				),
 			})
-			.on("keydown", hasSidebar ? () => undefined : HtmlKeyboard.shortcuts(shellKeys(false)), {
-				preventDefault: true,
-			})
+			.on(
+				"keydown",
+				hasSidebar
+					? () => undefined
+					: HtmlKeyboard.shortcuts(shellKeys(false, props.panelOpen !== undefined)),
+				{
+					preventDefault: true,
+				},
+			)
 			.onMount(MeasureFrame({}))
 			.children(
 				h.div
