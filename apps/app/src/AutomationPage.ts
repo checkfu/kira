@@ -151,6 +151,7 @@ import { peopleOf, projectsOf, refusedAs } from "./kira/Selectors.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
+import { madeAddressSource, MadeAddressKey, MadeAddressMessage } from "./MadeAddress.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -385,6 +386,8 @@ const NOT_ASKING = { _tag: "Closed" as const }
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	/** ⌘.: the Properties shown, or put away */
 	ToggledSide: {},
+	/** the page opened: an address New automation made for it, the once, is taken to show here */
+	Arrived: {},
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
 	/** it ran as someone else until now: yes to its acting and spending as the reader, on this bot */
@@ -767,7 +770,7 @@ export const AutomationPage = Html.component({
 		address: null,
 		listen: LISTEN_IDLE,
 	}),
-	reads: { locale: localeSource, now: nowSource },
+	reads: { locale: localeSource, now: nowSource, made: madeAddressSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
 		door: { query: GetDoor, args: () => ({}) },
@@ -891,6 +894,9 @@ export const AutomationPage = Html.component({
 			const standing = standingOff && $.model.listen._tag === "Idle"
 			return [
 				pageKeys([sideKey(AutomationPageMessage.ToggledSide())]),
+				Subscription.make("arrived", $.props.id, () =>
+					Stream.make(AutomationPageMessage.Arrived()),
+				),
 				...holding($.model.press),
 				// a draft of a webhook that is off listens as long as it is open: what is sent to its address
 				// is kept as a sample either way, and the card says Listening, then Heard
@@ -1056,6 +1062,15 @@ export const AutomationPage = Html.component({
 			}
 			const handled = AutomationPageMessage.match(message, {
 				ToggledSide: () => $.evolve({ side: otherSide($.model.side) }),
+				Arrived: () => {
+					const made = $.reads.made
+					return made?.automation === $.props.id
+						? $.evolve({ address: made.address }).send(
+								MadeAddressKey,
+								MadeAddressMessage.Taken({ automation: made.automation }),
+							)
+						: $.model
+				},
 				PickedPolicy: ({ step, policy }) =>
 					$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
 				ClickedTurnOn: ({ backlog }) => turnOn(backlog, false),
