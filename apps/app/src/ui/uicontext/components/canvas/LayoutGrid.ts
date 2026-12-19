@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { toScreen } from "./Camera.ts"
 import type { Camera } from "./Camera.ts"
-import type { Box, Point } from "./Geometry.ts"
+import type { Box, Point } from "@kira/board/SketchGeometry"
 import type { SnapLine } from "./Snap.ts"
 
 // Layout grids, host-free: columns, rows or a square grid kept on a frame, drawn over it while

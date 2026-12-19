@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import type { Box, Point } from "./Geometry.ts"
+import type { Box, Point } from "@kira/board/SketchGeometry"
 
 // The camera of an infinite canvas, as plain data: the world point at the viewport's top-left corner
 // and a zoom factor. A screen point s and a world point w relate by s = (w - camera) * zoom. Every

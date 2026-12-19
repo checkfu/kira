@@ -1,9 +1,13 @@
 import { Schema } from "effect"
-import { facing, gapFor, Hold, placeOf, wayOut } from "./Binding.ts"
-import { elbowWay, sideOf, sideToward, turnsBetween } from "./Elbow.ts"
-import type { ElbowEnd } from "./Elbow.ts"
-import { box, boxFromPoints, center, rotatedBounds, union } from "./Geometry.ts"
-import type { Box, Point } from "./Geometry.ts"
+import { ConnectorEnd as End } from "@kira/board/SketchBinding"
+import { box, boxFromPoints, rotatedBounds, union } from "@kira/board/SketchGeometry"
+import type { Box } from "@kira/board/SketchGeometry"
+import {
+	connectorEnds,
+	connectorRoute,
+	connectorVia,
+	isConnector,
+} from "@kira/board/SketchConnectors"
 import { fitLabels } from "./Labels.ts"
 import { boxAround, lineThrough } from "./Line.ts"
 import { LayoutGrid } from "./LayoutGrid.ts"
@@ -36,14 +40,6 @@ export const ShapeKind = /* @__PURE__ */ Schema.Literals([
 	"path",
 ])
 export type ShapeKind = typeof ShapeKind.Type
-
-/** An end of a line or an arrow: where it was put, and the shape it is on, if one, with its place there. */
-const End = /* @__PURE__ */ Schema.Struct({
-	x: Schema.Finite,
-	y: Schema.Finite,
-	...Hold.fields,
-	shape: Schema.optional(Schema.String),
-})
 
 /** A point of a vector path, from the shape's corner, with its curve handles as offsets from it. */
 export const PathNode = /* @__PURE__ */ Schema.Struct({
@@ -409,148 +405,15 @@ export const isContainer = (shape: Shape) =>
 	shape.kind === "group" ||
 	shape.kind === "component" ||
 	shape.kind === "instance"
-export const isConnector = (shape: Shape) => shape.kind === "line" || shape.kind === "arrow"
-
 // --- bounds ---------------------------------------------------------------------------------------
 
-/** The points a connector passes between its ends, in world units: its `points`, which are relative to its x and y. */
-export const connectorVia = (shape: Shape): ReadonlyArray<Point> | undefined =>
-	isConnector(shape) && shape.points !== undefined && shape.points.length > 0
-		? shape.points.map(([px, py]) => ({ x: shape.x + px, y: shape.y + py }))
-		: undefined
-
-/** A connector as it goes: where its two ends are, following the shapes they are on, and the places between them. */
-export interface ConnectorRoute {
-	readonly a: Point
-	readonly b: Point
-	readonly via: ReadonlyArray<Point> | undefined
-}
-
-/** One end of an elbow, as `elbowWay` takes it. */
-const elbowEnd = (
-	end: typeof End.Type,
-	shape: Shape | undefined,
-	place: Point | undefined,
-	gap: number,
-): ElbowEnd => {
-	if (shape === undefined) {
-		return { body: box(end.x, end.y, 0, 0), meet: () => ({ x: end.x, y: end.y }) }
-	}
-	const body = rotatedBounds(box(shape.x, shape.y, shape.w, shape.h), shape.rotation ?? 0)
-	const c = center(body),
-		far = body.w + body.h + 1000
-	if (place !== undefined) {
-		return {
-			body,
-			meet: () => place,
-			...(end.fixed !== undefined &&
-				end.mode !== "inside" && { side: sideOf(wayOut(shape, end.fixed)) }),
-		}
-	}
-	return {
-		body,
-		meet: (side, most) =>
-			facing(
-				shape,
-				{
-					x: c.x + (side === "e" ? far : side === "w" ? -far : 0),
-					y: c.y + (side === "s" ? far : side === "n" ? -far : 0),
-				},
-				Math.min(gap, most),
-			),
-	}
-}
-
-/**
- * The boxes of the other shapes an elbow between two may have to go round: each that is not a line
- * and not one of the two it joins, as it stands on the board.
- */
-const shapesInTheWay = (
-	index: SceneIndex,
-	line: Shape,
-	joined: ReadonlyArray<string | undefined>,
-): ReadonlyArray<Box> =>
-	[...index.byId.values()].flatMap((each) =>
-		each.id === line.id || joined.includes(each.id) || isConnector(each)
-			? []
-			: [rotatedBounds(box(each.x, each.y, each.w, each.h), each.rotation ?? 0)],
-	)
-
-export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute => {
-	const from = shape.from ?? { x: shape.x, y: shape.y }
-	const to = shape.to ?? { x: shape.x + shape.w, y: shape.y + shape.h }
-	const fromShape = from.shape === undefined ? undefined : index.byId.get(from.shape)
-	const toShape = to.shape === undefined ? undefined : index.byId.get(to.shape)
-	const gap = gapFor(shape.strokeWidth)
-	// an end with a place on its shape is there, whichever way the line goes; the other faces it
-	const fromPlace =
-		fromShape !== undefined && from.fixed !== undefined
-			? placeOf(fromShape, from.fixed, from.mode, gap)
-			: undefined
-	const toPlace =
-		toShape !== undefined && to.fixed !== undefined
-			? placeOf(toShape, to.fixed, to.mode, gap)
-			: undefined
-	const via = connectorVia(shape)
-	if (
-		shape.route === "elbow" &&
-		via === undefined &&
-		(fromShape !== undefined || toShape !== undefined)
-	) {
-		const way = elbowWay(
-			elbowEnd(from, fromShape, fromPlace, gap),
-			elbowEnd(to, toShape, toPlace, gap),
-			shapesInTheWay(index, shape, [from.shape, to.shape]),
-		)
-		return {
-			a: way[0] ?? from,
-			b: way.at(-1) ?? to,
-			via: way.length > 2 ? way.slice(1, -1) : undefined,
-		}
-	}
-	// an end faces where the line goes next: its first turn, or the other end
-	const meets = (
-		end: typeof End.Type,
-		on: Shape | undefined,
-		place: Point | undefined,
-		toward: Point,
-		turns: ReadonlyArray<Point>,
-	): Point => {
-		if (place !== undefined) {
-			return place
-		}
-		if (on === undefined) {
-			return { x: end.x, y: end.y }
-		}
-		if (shape.route !== "elbow") {
-			return facing(on, toward, gap)
-		}
-		// an elbow given its own turns leaves and enters at the middle of a side, so its corners land square
-		const side =
-			sideToward(on, turns) ??
-			sideOf({ x: toward.x - (on.x + on.w / 2), y: toward.y - (on.y + on.h / 2) })
-		return elbowEnd(end, on, undefined, gap).meet(side, Infinity)
-	}
-	const middle = (end: Point, on: Shape | undefined, place: Point | undefined) =>
-		place ?? (on === undefined ? end : center(on))
-	const turns = via ?? []
-	const a = meets(from, fromShape, fromPlace, turns[0] ?? middle(to, toShape, toPlace), turns)
-	const b = meets(
-		to,
-		toShape,
-		toPlace,
-		turns.at(-1) ?? middle(from, fromShape, fromPlace),
-		turns.toReversed(),
-	)
-	// an elbow's own turns reach to wherever its ends are now
-	return { a, b, via: shape.route === "elbow" && via !== undefined ? turnsBetween(a, via, b) : via }
-}
-
-/** A connector's two ends, following the shapes it's attached to. */
-export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point, Point] => {
-	const { a, b } = connectorRoute(index, shape)
-	return [a, b]
-}
+export {
+	connectorEnds,
+	connectorRoute,
+	connectorVia,
+	isConnector,
+} from "@kira/board/SketchConnectors"
+export type { ConnectorRoute } from "@kira/board/SketchConnectors"
 
 /** The world box a shape covers, rotation included. */
 export const boundsOf = (index: SceneIndex, shape: Shape): Box => {

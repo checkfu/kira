@@ -8,8 +8,8 @@ import {
 	toCss,
 	toHex,
 } from "./Color.ts"
-import { union } from "./Geometry.ts"
-import type { Box } from "./Geometry.ts"
+import { union } from "@kira/board/SketchGeometry"
+import type { Box } from "@kira/board/SketchGeometry"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
 import { arrowLabel } from "./ArrowLabel.ts"

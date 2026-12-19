@@ -2,7 +2,7 @@ import { SAID_LIMIT } from "@kira/board/LiveLine"
 import { Option, Schema } from "effect"
 import type { Pointed } from "../PulseLine.ts"
 import type { CanvasPeer } from "../ui/uicontext/components/canvas/Viewport.core.ts"
-import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
+import { Box } from "@kira/board/SketchGeometry"
 
 // What the pages on one whiteboard tell each other while they have it open: where each points, what
 // it has picked, the part of the board it shows, and whether it draws with the laser. The workspace

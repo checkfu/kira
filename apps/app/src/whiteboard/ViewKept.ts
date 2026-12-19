@@ -2,7 +2,7 @@ import { Effect, Schema, Stream } from "effect"
 import { Component, Mount } from "effect/ui"
 import { Kept } from "../Kept.ts"
 import type { KeptValue } from "../Kept.ts"
-import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
+import { Box } from "@kira/board/SketchGeometry"
 
 // Where a person was looking on a whiteboard: the part of the board on their screen, kept in this
 // browser, for them alone. Nothing is written to the board as a person pans, and nobody else's view

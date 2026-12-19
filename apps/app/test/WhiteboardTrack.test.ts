@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import type { Point } from "../src/ui/uicontext/components/canvas/Geometry.ts"
+import type { Point } from "@kira/board/SketchGeometry"
 import {
 	Press,
 	step,

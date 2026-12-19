@@ -1,5 +1,5 @@
-import { center, containsBox } from "./Geometry.ts"
-import type { Box, Point } from "./Geometry.ts"
+import { center, containsBox } from "./SketchGeometry.ts"
+import type { Box, Point } from "./SketchGeometry.ts"
 
 // The way an elbow goes from one shape to another: square at every corner, leaving each shape
 // straight out of the side it is on, and round both of them, and round any other shape that stands

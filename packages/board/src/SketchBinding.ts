@@ -1,7 +1,6 @@
 import { Schema } from "effect"
-import { box, center, edgePoint, rotatePoint } from "./Geometry.ts"
-import type { Point } from "./Geometry.ts"
-import type { Shape } from "./Scene.ts"
+import { box, center, edgePoint, rotatePoint } from "./SketchGeometry.ts"
+import type { Point } from "./SketchGeometry.ts"
 
 // How the end of a line or an arrow is put on a shape. There are three ways, by where it is let go:
 //
@@ -23,7 +22,24 @@ export const Hold = /* @__PURE__ */ Schema.Struct({
 })
 export type Hold = typeof Hold.Type
 
-type Body = Pick<Shape, "kind" | "x" | "y" | "w" | "h" | "rotation">
+/** An end of a line or an arrow: where it was put, and the shape it is on, if one, with its place there. */
+export const ConnectorEnd = /* @__PURE__ */ Schema.Struct({
+	x: Schema.Finite,
+	y: Schema.Finite,
+	...Hold.fields,
+	shape: Schema.optional(Schema.String),
+})
+export type ConnectorEnd = typeof ConnectorEnd.Type
+
+/** As much of a shape as an end is put on it by: its kind, and its box as it is turned. */
+export interface Body {
+	readonly kind: string
+	readonly x: number
+	readonly y: number
+	readonly w: number
+	readonly h: number
+	readonly rotation?: number | undefined
+}
 
 /** How far off a shape's line an end stops: clear of the line it draws. */
 export const gapFor = (strokeWidth: number | undefined) => 5 + (strokeWidth ?? 2) / 2
@@ -116,7 +132,7 @@ export const sideMiddles = (s: Body): ReadonlyArray<Point> =>
 	).map((p) => onBoard(s, p))
 
 /** The hold an end already has. */
-export const holdOf = (end: Shape["from"]): Hold | null =>
+export const holdOf = (end: ConnectorEnd | undefined): Hold | null =>
 	end?.shape === undefined
 		? null
 		: {

@@ -1,4 +1,4 @@
-import { containsPoint } from "./Geometry.ts"
+import { containsPoint } from "@kira/board/SketchGeometry"
 import { isBoard } from "./Hit.ts"
 import {
 	ancestorsOf,

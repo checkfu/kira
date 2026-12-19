@@ -33,11 +33,11 @@ import {
 	round,
 	thinPoints,
 	union,
-} from "./Geometry.ts"
-import type { Box, Point } from "./Geometry.ts"
-import type { Side } from "./Elbow.ts"
+} from "@kira/board/SketchGeometry"
+import type { Box, Point } from "@kira/board/SketchGeometry"
+import type { Side } from "@kira/board/SketchElbow"
 import { isStep, KEY_SIDES, opposite, SIDE_MIDDLE, stepsBeside, stepToward } from "./Flowchart.ts"
-import { bindDistance, Hold, holdAt, holdOf } from "./Binding.ts"
+import { bindDistance, Hold, holdAt, holdOf } from "@kira/board/SketchBinding"
 import { withLinesFramed } from "./FrameLines.ts"
 import {
 	aim,
@@ -1157,8 +1157,6 @@ export const creatingEnds = (
 	return connectorEnds(index, {
 		id: "",
 		kind: "line",
-		name: "",
-		parent: null,
 		...boxFromPoints(g.start, g.current),
 		from,
 		to,

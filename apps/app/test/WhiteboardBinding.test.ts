@@ -1,10 +1,5 @@
 import { assert, describe, it } from "vitest"
-import {
-	bindDistance,
-	gapFor,
-	holdAt,
-	sideMiddles,
-} from "../src/ui/uicontext/components/canvas/Binding.ts"
+import { bindDistance, gapFor, holdAt, sideMiddles } from "@kira/board/SketchBinding"
 import {
 	applyChanges,
 	connectorEnds,

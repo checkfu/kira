@@ -1,5 +1,5 @@
-import { boxFromPoints } from "./Geometry.ts"
-import type { Point } from "./Geometry.ts"
+import { boxFromPoints } from "@kira/board/SketchGeometry"
+import type { Point } from "@kira/board/SketchGeometry"
 import { boxAround, lineThrough } from "./Line.ts"
 import { textWidth, wrapLines } from "./Measure.ts"
 import type { ConnectorRoute, Shape } from "./Scene.ts"

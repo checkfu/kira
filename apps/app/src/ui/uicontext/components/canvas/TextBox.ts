@@ -1,5 +1,5 @@
-import { box, center, rotatePoint } from "./Geometry.ts"
-import type { Box } from "./Geometry.ts"
+import { box, center, rotatePoint } from "@kira/board/SketchGeometry"
+import type { Box } from "@kira/board/SketchGeometry"
 import { heldBy } from "./Labels.ts"
 import { textWidth, wrapLines } from "./Measure.ts"
 import type { CanvasChange, HandleName, SceneIndex, Shape, TextBox, TextStyle } from "./Scene.ts"

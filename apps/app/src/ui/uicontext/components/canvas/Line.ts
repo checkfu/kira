@@ -1,5 +1,5 @@
-import { boxFromPoints, elbowPoints, union } from "./Geometry.ts"
-import type { Box, Point } from "./Geometry.ts"
+import { boxFromPoints, elbowPoints, union } from "@kira/board/SketchGeometry"
+import type { Box, Point } from "@kira/board/SketchGeometry"
 import type { Shape } from "./Scene.ts"
 
 // A line or an arrow that turns on its way: its two ends are `from` and `to`, and `points` are the
