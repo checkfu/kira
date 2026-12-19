@@ -9,7 +9,7 @@ import { GlyphView } from "./Glyph.ts"
 import type { Glyph } from "./Glyph.ts"
 import { Grip } from "./Grip.ts"
 import { sx } from "./Sx.ts"
-import { iconPaths, slidersMark } from "./icons/paths.ts"
+import { iconPaths, isIconName, slidersMark } from "./icons/paths.ts"
 import { motionStyles } from "./Motion.ts"
 import {
 	color,
@@ -26,7 +26,7 @@ import {
 	state,
 } from "./tokens.stylex.ts"
 import { MenuLogic, MenuMessage, radioValue, searchEntries, searchFound } from "./Menu.core.ts"
-import type { FlatEntry, MenuEntry, MenuSubmenu } from "./Menu.core.ts"
+import type { MenuEntry, MenuSubmenu } from "./Menu.core.ts"
 import { isElement } from "./Nodes.ts"
 
 export {
@@ -389,7 +389,7 @@ const EntryLabel = <M>(h: Html.H<M>, label: string, description: string | undefi
 const Rows = <M>(
 	h: Html.H<M>,
 	menu: KitRowParts<M>,
-	entries: ReadonlyArray<FlatEntry>,
+	entries: ReadonlyArray<MenuEntry>,
 	gutter: boolean,
 	submenu?: (entry: typeof MenuSubmenu.Type) => ReturnType<typeof KitMenu<M>>,
 ) => {
@@ -485,7 +485,7 @@ const Rows = <M>(
 				return submenu?.(entry) ?? null
 		}
 	}
-	return (entries as ReadonlyArray<MenuEntry>).map(row)
+	return entries.map(row)
 }
 
 /** What `menuRows` sends up: a pick, and a submenu asking to open or close. */
@@ -523,7 +523,7 @@ export const menuRows = <M>(
 		RequestedQuery: () => undefined,
 		Settled: () => undefined,
 	}
-	return Rows(h, menu, entries as ReadonlyArray<FlatEntry>, gutter, (entry) =>
+	return Rows(h, menu, entries, gutter, (entry) =>
 		KitMenu(h, {
 			key: entry.value,
 			props: {
@@ -693,7 +693,7 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 																	...sx(styles.markIcon),
 																})
 																.children(h.path.attrs({ d: slidersMark }))
-														: props.icon !== undefined && props.icon in iconPaths
+														: props.icon !== undefined && isIconName(props.icon)
 															? h.svg
 																	.attrs({
 																		viewBox: "0 0 24 24",
@@ -702,7 +702,7 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 																	})
 																	.children(
 																		h.path.attrs({
-																			d: iconPaths[props.icon as keyof typeof iconPaths],
+																			d: iconPaths[props.icon],
 																		}),
 																	)
 															: h.span.attrs({ "aria-hidden": "true" }).children(props.icon ?? "⋯"),

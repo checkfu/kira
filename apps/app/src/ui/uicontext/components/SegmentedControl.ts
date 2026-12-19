@@ -160,6 +160,8 @@ const places = stylex.create({
 	6: { translate: { default: "600% 0", ":dir(rtl)": "-600% 0" } },
 	7: { translate: { default: "700% 0", ":dir(rtl)": "-700% 0" } },
 })
+const isWidth = (count: number): count is keyof typeof widths => count in widths
+const isPlace = (place: number): place is keyof typeof places => place in places
 
 /** The most segments a control lays out. */
 export const MAX_SEGMENTS = 8
@@ -202,7 +204,7 @@ export interface SegmentedControlOptions<M> {
 
 export const SegmentedControl = <M>(h: Html.H<M>, options: SegmentedControlOptions<M>) => {
 	const segments = options.options.slice(0, MAX_SEGMENTS)
-	const count = Math.max(1, segments.length) as keyof typeof widths
+	const count = Math.max(1, segments.length)
 	const place = indicatorPlace(segments, options.value)
 	const size = options.size ?? "md"
 	return KitRadioGroup(h, {
@@ -233,7 +235,11 @@ export const SegmentedControl = <M>(h: Html.H<M>, options: SegmentedControlOptio
 					place !== undefined &&
 						h.span.key("indicator").attrs({
 							"aria-hidden": "true",
-							...sx(styles.indicator, widths[count], places[place as keyof typeof places]),
+							...sx(
+								styles.indicator,
+								isWidth(count) && widths[count],
+								isPlace(place) && places[place],
+							),
 						}),
 					...segments.map((segment) =>
 						radioGroup

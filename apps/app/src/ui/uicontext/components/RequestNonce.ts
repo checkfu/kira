@@ -1,10 +1,15 @@
+/** The global object, as far as a random source goes: a phone's engine may have none. */
+type RandomPlatform = object & {
+	readonly crypto?:
+		| { readonly getRandomValues?: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> }
+		| undefined
+}
+
 /** The platform's random source, where it has one: a phone's JavaScript engine may not. Read on each call. */
-const platformRandom = () =>
-	(
-		globalThis as {
-			readonly crypto?: { readonly getRandomValues?: (bytes: Uint8Array) => Uint8Array }
-		}
-	).crypto
+const platformRandom = () => {
+	const platform: RandomPlatform = globalThis
+	return platform.crypto
+}
 
 /** A request prefix for a new instance or a history snapshot. Updates can derive IDs from the Model. */
 export const makeRequestNonce = () => {
