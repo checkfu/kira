@@ -86,6 +86,7 @@ import { WaitedPart } from "./AutomationWaited.ts"
 import { QueuePart } from "./AutomationQueuePart.ts"
 import type { QueueNeeds } from "./AutomationQueuePart.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
+import { cronFault, cronFaultWords } from "@kira/board/Cron"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localOf } from "./OnceMoment.ts"
@@ -752,6 +753,8 @@ const triggerPart = <M>(
 	const often = oftenOf(trigger.cron)
 	// the days of a schedule picked by name with a time: the time input writes them with its time
 	const days = often._tag === "Picked" && often.choice._tag === "At" ? often.choice : null
+	// a written line naming no time is said wrong where it is written, and never read as a time
+	const fault = cronFault(trigger.cron)
 	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(flow.card) }).children(
 		FlowHead(h, {
 			icon: triggerIcon(trigger.kind),
@@ -873,7 +876,7 @@ const triggerPart = <M>(
 					"Time zone",
 					// searchable: typing "ber" lists Berlin; any zone the browser knows is offered
 					Input(h)
-						.attrs({ spellcheck: "false", list: "time-zones" })
+						.attrs({ spellcheck: "false", list: "time-zones", "aria-label": "Time zone" })
 						.value(trigger.timezone)
 						.on("input", ({ value }) => set("timezone", value)),
 					h.datalist
@@ -882,6 +885,7 @@ const triggerPart = <M>(
 				),
 			),
 		trigger.kind === "schedule" &&
+			fault === null &&
 			h.p
 				.attrs(sx(styles.note))
 				.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
@@ -919,10 +923,15 @@ const triggerPart = <M>(
 					h.label.attrs(sx(kit.label)).children(
 						"As a cron line",
 						Input(h)
-							.attrs({ spellcheck: "false" })
+							.attrs({ spellcheck: "false", "aria-label": "As a cron line" })
 							.value(trigger.cron)
 							.on("input", ({ value }) => set("cron", value)),
 					),
+					fault !== null &&
+						InlineNotice(h, {
+							tone: "danger",
+							text: `That cron line names no time: ${cronFaultWords(fault)}.`,
+						}),
 				),
 		trigger.kind === "date" && DatePart(h, trigger, options_.edit),
 		trigger.kind === "date" &&

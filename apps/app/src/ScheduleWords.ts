@@ -1,3 +1,5 @@
+import { parseCron } from "@kira/board/Cron"
+
 // A schedule's cron line as a person says it, and lists in words.
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -23,9 +25,12 @@ const daysWords = (field: string): string | null => {
 
 /**
  * A schedule as a person says it: "every weekday at 9:00". The forms a person picks are said in
- * words; any other cron line is shown as it is.
+ * words; any other line, and one naming no time, is shown as it is.
  */
 export const cronWords = (cron: string): string => {
+	if (parseCron(cron) === undefined) {
+		return `on the cron schedule ${cron.trim()}`
+	}
 	const [minute = "", hour = "", day = "", month = "", week = ""] = cron.trim().split(/\s+/u)
 	const every = /^\*\/(\d+)$/u.exec(minute)
 	if (every !== null && hour === "*" && day === "*" && month === "*" && week === "*") {

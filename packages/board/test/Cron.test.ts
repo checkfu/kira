@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { isZone, nextSlot, parseCron } from "../src/Cron.ts"
+import { cronFault, cronFaultWords, isZone, nextSlot, parseCron } from "../src/Cron.ts"
 
 // Schedules: a cron line read, and the next slot it names after a moment, in a time zone.
 
@@ -142,5 +142,36 @@ describe("cron", () => {
 		assert.isUndefined(next("0 0 31 2 *", "UTC", "2026-12-12T00:00:00Z"))
 		assert.isTrue(isZone("Asia/Tokyo"))
 		assert.isFalse(isZone("Nowhere/Land"))
+	})
+})
+
+// SEEN (KIR-1250): "61 25 * * *" was refused as not "a cron line of five fields", though it has
+// five; what is wrong is named, the first field out of its range
+describe("what is wrong with a line that isn't a cron line", () => {
+	it("names its count of fields, or its first field out of range", () => {
+		const said = (line: string) => {
+			const fault = cronFault(line)
+			return fault === null ? null : cronFaultWords(fault)
+		}
+		assert.strictEqual(said("61 25 * * *"), "its minute, 61, isn't 0–59")
+		assert.strictEqual(said("0 25 * * *"), "its hour, 25, isn't 0–23")
+		assert.strictEqual(said("0 9 32 * *"), "its day of the month, 32, isn't 1–31")
+		assert.strictEqual(said("0 9 40L * *"), "its day of the month, 40L, isn't 1–31")
+		assert.strictEqual(said("0 9 * 13 *"), "its month, 13, isn't 1–12")
+		assert.strictEqual(said("0 9 * * mon"), "its day of the week, mon, isn't 0–7")
+		assert.strictEqual(said("every day"), "it has 2 fields, not 5")
+		assert.strictEqual(said("0 9 * * 1-5"), null)
+		assert.strictEqual(said("0 9 31L * *"), null)
+		// a fault exactly where the reader finds no line
+		for (const line of [
+			"61 25 * * *",
+			"*/0 * * * *",
+			"0 9 * * 1-5",
+			"",
+			"5-1 * * * *",
+			"0 9 1,31L * *",
+		]) {
+			assert.strictEqual(cronFault(line) === null, parseCron(line) !== undefined, line)
+		}
 	})
 })

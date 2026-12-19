@@ -778,6 +778,13 @@ describe("a new automation", () => {
 			yield* page.expect(Locator.text("Runs every Tuesday at 7:30", { exact: false })).toExist()
 			yield* page.expect(opened).toExist()
 			yield* page.expect(HtmlLocator.label("At")).toBeAbsent()
+			// SEEN (KIR-1250): a line naming no time read "Runs every day at 25:61"
+			yield* page.type(HtmlLocator.label("As a cron line"), "61 25 * * *")
+			yield* page
+				.expect(Locator.text("That cron line names no time: its minute, 61, isn't 0–59."))
+				.toExist()
+			yield* page.expect(Locator.text("25:61", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("Runs ", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -3595,6 +3602,7 @@ describe("an automation's words", () => {
 		assert.strictEqual(cronWords("0 * * * *"), "every hour")
 		assert.strictEqual(cronWords("0 9 1 * *"), "on day 1 of every month at 9:00")
 		assert.strictEqual(cronWords("0 9 31L * *"), "on the last day of every month at 9:00")
+		assert.strictEqual(cronWords("61 25 * * *"), "on the cron schedule 61 25 * * *")
 		assert.strictEqual(
 			cronWords("0 9 30L * *"),
 			"on day 30 of every month, or its last day, at 9:00",

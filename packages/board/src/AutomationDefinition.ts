@@ -27,7 +27,7 @@ import {
 	valueOf,
 	WAS,
 } from "./Conditions.ts"
-import { isZone, parseCron } from "./Cron.ts"
+import { cronFault, cronFaultWords, isZone } from "./Cron.ts"
 import { formatProblemsOf } from "./AutomationFormat.ts"
 import { parallelProblems } from "./AutomationParallel.ts"
 import { RuleTest, testProblem } from "./RuleTests.ts"
@@ -884,8 +884,12 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		})
 	}
 	if (definition.trigger.kind === "schedule") {
-		if (parseCron(definition.trigger.cron) === undefined) {
-			problems.push({ step: null, why: "Its schedule isn't a cron line of five fields." })
+		const fault = cronFault(definition.trigger.cron)
+		if (fault !== null) {
+			problems.push({
+				step: null,
+				why: `Its schedule isn't a cron line: ${cronFaultWords(fault)}.`,
+			})
 		}
 		if (!isZone(definition.trigger.timezone)) {
 			problems.push({ step: null, why: "Its schedule's time zone isn't one." })
