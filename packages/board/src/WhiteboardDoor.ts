@@ -64,7 +64,12 @@ const REACH = 1_000_000
 
 /** Where something is on a whiteboard, along one side. */
 export const Place = Schema.Finite.check(Schema.isBetween({ minimum: -REACH, maximum: REACH }))
-const Size = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: REACH }))
+/**
+ * The least a shape's width or height may be: one of none can't be seen or clicked, and its words
+ * stand one letter to a line (KIR-1337).
+ */
+const LEAST_SIZE = 1
+const Size = Schema.Finite.check(Schema.isBetween({ minimum: LEAST_SIZE, maximum: REACH }))
 const Color = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/u)).annotate({
 	description: 'A color as #RRGGBB, such as "#1F6FEB"',
 })
