@@ -272,6 +272,10 @@ export const handlers = (
 			...(pinned.get(message.id) === undefined ? {} : { pinnedBy: pinned.get(message.id) }),
 			sessions: (asked.get(message.id) ?? []).map((each) => each.session),
 			outside: outside.has(message.id),
+			outsideSoft:
+				outside.has(message.id) &&
+				message.by !== message.author &&
+				board.bots.onlyHoldsTools(message.by, message.author, message.createdAt),
 			files: files.get(message.id) ?? [],
 			emoji: (emoji.get(message.id) ?? []).map(({ emoji: mark, members }) => ({
 				emoji: mark,
