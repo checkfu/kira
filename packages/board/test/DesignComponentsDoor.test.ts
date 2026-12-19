@@ -222,3 +222,32 @@ describe("a component taken off a design", () => {
 		)
 	})
 })
+
+// SEEN (KIR-1329): a token set on a design with no frame was nowhere in get's answer, and its
+// description, which DesignSetToken takes, could be written and never read
+describe("a design's tokens at the door", () => {
+	it("are listed by get with their values and descriptions, a frame or none", () => {
+		const { act, get, call } = door()
+		let keys = 0
+		const run = (command: Parameters<typeof act>[0]["command"], input: unknown) =>
+			act({ command, input, key: `k${(keys += 1)}` }, call)
+		const design = run("DesignCreate", { title: "Scratch" }).doc?.id ?? ""
+		assert.include(
+			run("DesignSetToken", { design, token: "color-brand", value: "#3355ff" }).done,
+			"to #3355ff",
+		)
+		assert.deepStrictEqual(get({ doc: design }, call).doc?.tokens, [
+			{ name: "color-brand", value: "#3355ff" },
+		])
+		assert.strictEqual(
+			run("DesignSetToken", { design, token: "color-brand", description: "Buttons and links" })
+				.done,
+			"Described the token color-brand of Scratch",
+		)
+		assert.deepStrictEqual(get({ doc: design }, call).doc?.tokens, [
+			{ name: "color-brand", value: "#3355ff", description: "Buttons and links" },
+		])
+		run("DesignSetToken", { design, token: "color-brand" })
+		assert.deepStrictEqual(get({ doc: design }, call).doc?.tokens, [])
+	})
+})

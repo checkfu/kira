@@ -527,7 +527,9 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					done:
 						value === null
 							? `Deleted the token ${given.token} of ${design.title}`
-							: `Set the token ${given.token} of ${design.title} to ${value}`,
+							: given.value === undefined
+								? `Described the token ${given.token} of ${design.title}`
+								: `Set the token ${given.token} of ${design.title} to ${value}`,
 					doc: design.id,
 				}
 			}
