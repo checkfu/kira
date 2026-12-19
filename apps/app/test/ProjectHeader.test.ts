@@ -54,9 +54,7 @@ describe("a project's header", () => {
 				.expect(Locator.inside(atEnd, HtmlLocator.role("button", { name: "Copy project link" })))
 				.toExist()
 			yield* page.click(inHeader("More"))
-			yield* page
-				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Add to Following" }))
-				.toExist()
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Subscribed" })).toExist()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive project" }))
 			assert.isTrue(board.projects.get("p1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
