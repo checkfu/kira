@@ -123,9 +123,12 @@ describe("Automate on a record", () => {
 		for (const [of, trigger] of TRIGGERS.slice(0, 5)) {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheNew, { trigger })
-				const picked = page.root
-					.all(Locator.and(Locator.tag("option"), Locator.attr("selected")))
-					.filter((option) => /\blaunch$/u.test(Locator.textOf(option)))
+				// the record is said once: on the menu that picked it (a button says what it holds), or as the
+				// option a condition picked
+				const picked = [
+					...page.root.all(Locator.tag("button")),
+					...page.root.all(Locator.and(Locator.tag("option"), Locator.attr("selected"))),
+				].filter((each) => /\blaunch$/u.test(Locator.textOf(each)))
 				assert.lengthOf(picked, 1, of)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		}

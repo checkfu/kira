@@ -28,15 +28,7 @@ import type { SigningSecretNeeds } from "./AutomationSigningSecret.ts"
 import { Command } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import {
-	APP_CHOICES,
-	appPicked,
-	eventChoices,
-	eventPicked,
-	fieldChoices,
-	isWaiting,
-	startsEntries,
-} from "./AutomationEventPick.ts"
+import { eventPicked, fieldChoices, isWaiting, startsEntries } from "./AutomationEventPick.ts"
 import type { Form, FormEdit, FormKind, FormStep, FormTrigger, Within } from "./AutomationForm.ts"
 import {
 	ADDABLE,
@@ -620,31 +612,71 @@ const capitalWords = (words: string): string =>
 /** The menu's value for a start by hand that is on no record. */
 const NOWHERE = "nowhere"
 
+/** The value a menu item takes for the choice whose own value is "": any, or none. */
+const ANY = "any"
+
+/**
+ * A choice among a few, as a menu whose button says what is picked and what it is a choice of: for a
+ * refinement beside the list of what starts it. A long list can be searched.
+ */
+const choiceMenu = <M>(
+	h: Html.H<M>,
+	choice: {
+		/** what it is a choice of, and its place among the others */
+		readonly names: string
+		readonly all: ReadonlyArray<readonly [string, string]>
+		readonly picked: string
+		readonly pick: (value: string) => M
+	},
+): View.Content<M> =>
+	Menu(h, {
+		key: choice.names,
+		props: {
+			names: choice.names,
+			label: choice.all.find(([value]) => value === choice.picked)?.[1] ?? choice.all[0]?.[1] ?? "",
+			emphasis: "outline",
+			size: "sm",
+			entries: choice.all.map(([value, label]) => ({
+				_tag: "Item" as const,
+				value: value === "" ? ANY : value,
+				label,
+			})),
+			...(choice.all.length > SEARCH_FROM
+				? {
+						search: {
+							placeholder: `Find ${choice.names.toLowerCase()}…`,
+							empty: "Nothing matches",
+						},
+					}
+				: {}),
+		},
+		onEmit: only({ RequestedPick: ({ value }) => choice.pick(value === ANY ? "" : value) }),
+	})
+
+/** How many choices a menu holds before it can be searched. */
+const SEARCH_FROM = 8
+
 /** The time zone of the person at the screen. */
 const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** The project what starts it is in: any, until one is picked. */
 const inProject = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
 	const { project: picked } = options_.form.trigger
-	return Select(h, { style: styles.fit })
-		.attrs({ "aria-label": "In which project" })
-		.on("change", ({ value }) => options_.edit({ _tag: "SetTrigger", field: "project", value }))
-		.children(
-			options(
-				h,
-				[
-					["", "in any project"],
-					...options_.projects
-						.filter((project) => !project.archived || project.id === picked)
-						.map((project) => [project.id, `in ${project.title}`] as const),
-					// one not read yet, or gone: the draft keeps it until another is picked
-					...(picked === "" || options_.projects.some((project) => project.id === picked)
-						? []
-						: [[picked, "in a project"] as const]),
-				],
-				picked,
-			),
-		)
+	return choiceMenu(h, {
+		names: "In which project",
+		all: [
+			["", "in any project"],
+			...options_.projects
+				.filter((project) => !project.archived || project.id === picked)
+				.map((project) => [project.id, `in ${project.title}`] as const),
+			// one not read yet, or gone: the draft keeps it until another is picked
+			...(picked === "" || options_.projects.some((project) => project.id === picked)
+				? []
+				: [[picked, "in a project"] as const]),
+		],
+		picked,
+		pick: (value) => options_.edit({ _tag: "SetTrigger", field: "project", value }),
+	})
 }
 
 /** The channel a message is in, whom it mentions or the table a row is in: any, until one is picked. */
@@ -665,25 +697,21 @@ const onePart = <M>(
 	const names = asked.names ?? []
 	return (
 		picked !== null &&
-		Select(h, { style: styles.fit })
-			.attrs({ "aria-label": asked.label })
-			.on("change", ({ value }) => options_.edit({ _tag: "SetTrigger", field: asked.field, value }))
-			.children(
-				options(
-					h,
-					[
-						["", asked.any],
-						...names
-							.filter((each) => each.stands || each.id === picked)
-							.map(({ id, name }) => [id, name] as const),
-						// one not read yet, or gone: the draft keeps it until another is picked
-						...(picked === "" || names.some(({ id }) => id === picked)
-							? []
-							: [[picked, asked.gone] as const]),
-					],
-					picked,
-				),
-			)
+		choiceMenu(h, {
+			names: asked.label,
+			all: [
+				["", asked.any],
+				...names
+					.filter((each) => each.stands || each.id === picked)
+					.map(({ id, name }) => [id, name] as const),
+				// one not read yet, or gone: the draft keeps it until another is picked
+				...(picked === "" || names.some(({ id }) => id === picked)
+					? []
+					: [[picked, asked.gone] as const]),
+			],
+			picked,
+			pick: (value) => options_.edit({ _tag: "SetTrigger", field: asked.field, value }),
+		})
 	)
 }
 
@@ -772,27 +800,23 @@ const triggerPart = <M>(
 					}),
 				}),
 			trigger.kind === "event" && [
-				Select(h, { style: styles.fit })
-					.attrs({ "aria-label": "Which app" })
-					.on("change", ({ value }) => set("app", value))
-					.children(options(h, APP_CHOICES, appPicked(trigger))),
-				Select(h, { style: styles.fit })
-					.attrs({ "aria-label": "Which event" })
-					.on("change", ({ value }) => set("event", value))
-					.children(options(h, eventChoices(trigger), eventPicked(trigger)?.id ?? "")),
 				isWaiting(trigger) &&
 					WaitedPart(h, trigger.waited, (waited) => options_.edit({ _tag: "SetWaited", waited })),
 				changed !== null &&
-					Select(h, { style: styles.fit })
-						.attrs({ "aria-label": "Which field changes" })
-						.on("change", ({ value }) => set("whenField", value))
-						.children(options(h, changed, trigger.whenField)),
+					choiceMenu(h, {
+						names: "Which field changes",
+						all: changed,
+						picked: trigger.whenField,
+						pick: (value) => set("whenField", value),
+					}),
 				tablePart(h, trigger, options_),
 				columns !== null &&
-					Select(h, { style: styles.fit })
-						.attrs({ "aria-label": "Which column" })
-						.on("change", ({ value }) => set("whenField", value))
-						.children(options(h, columns, trigger.whenField)),
+					choiceMenu(h, {
+						names: "Which column",
+						all: columns,
+						picked: trigger.whenField,
+						pick: (value) => set("whenField", value),
+					}),
 				onePart(h, options_, {
 					field: "channel",
 					picked: chatPicked(trigger, "channel"),

@@ -21,7 +21,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { inStep } from "./stepPanel.ts"
 import { BEA, StageMessage, world } from "./world.ts"
-import { startsOnEvent } from "./automationStarts.ts"
+import { chooseIn, startsOnEvent, startsOnEventId } from "./automationStarts.ts"
 
 // What starts an automation, picked by name: an app, then one of its events, then a project.
 
@@ -223,13 +223,11 @@ describe("what starts an automation, picked by name", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which app"), "chat")
-			yield* page.change(HtmlLocator.label("Which event"), "message.mentions")
-			yield* page.change(HtmlLocator.label("Who is mentioned"), BEA)
-			yield* page.change(HtmlLocator.label("Who is mentioned"), "")
-			yield* page.change(HtmlLocator.label("Which event"), "message.in_channel")
-			yield* page.change(HtmlLocator.label("Which channel"), "c9")
+			yield* startsOnEventId(page, "message.mentions")
+			yield* chooseIn(page, "Who is mentioned", "Bea")
+			yield* chooseIn(page, "Who is mentioned", "anybody")
+			yield* startsOnEventId(page, "message.in_channel")
+			yield* chooseIn(page, "Which channel", "support")
 			yield* page.click(HtmlLocator.role("button", { name: "And only if…" }))
 			yield* page.change(HtmlLocator.label("Field for condition 2"), "body")
 			yield* page.change(HtmlLocator.label("How condition 2 compares"), "contains")
@@ -265,10 +263,8 @@ describe("what starts an automation, picked by name", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which app"), "designs")
-			yield* page.change(HtmlLocator.label("Which event"), "design.created")
-			yield* page.change(HtmlLocator.label("In which project"), "p9")
+			yield* startsOnEventId(page, "design.created")
+			yield* chooseIn(page, "In which project", "in Billing")
 			yield* inStep(
 				page,
 				"Ask a bot",
@@ -295,9 +291,7 @@ describe("what starts an automation, picked by name", () => {
 			const save = HtmlLocator.role("button", { name: "Save draft" })
 			const waits = Locator.text("Pick somebody, or it can't be turned on.")
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
-			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which app"), "chat")
-			yield* page.change(HtmlLocator.label("Which event"), "message.created")
+			yield* startsOnEventId(page, "message.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "mentions")
 			yield* page.expect(waits).toExist()
@@ -345,9 +339,8 @@ describe("what starts an automation, picked by name", () => {
 			const long = HtmlLocator.label("Unanswered for how long")
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
 			yield* startsOnEvent(page)
-			yield* page.change(HtmlLocator.label("Which app"), "bots")
 			yield* page.expect(long).toBeAbsent()
-			yield* page.change(HtmlLocator.label("Which event"), "bot.approval_waiting")
+			yield* startsOnEventId(page, "bot.approval_waiting")
 			yield* page.type(long, "30")
 			yield* inStep(
 				page,
