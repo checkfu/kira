@@ -63,4 +63,37 @@ describe("a channel's pins", () => {
 			assert.deepStrictEqual(board.pins.list("c1", BEA), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN 2026-12-19 (KIR-1156): a pin from an imported writer read by the export's raw id ("U2"),
+	// where the channel above names them
+	it("names a pinned message's imported writer as the channel does", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			const ben = made.contacts.mirror(
+				{ source: "chat", sourceId: "U2", name: "Ben Test" },
+				bea,
+				"contact:U2",
+			)
+			made.messages.import(
+				{
+					id: "m1",
+					homeType: "channel",
+					home: "c1",
+					body: "Old news",
+					author: ben.id,
+					postedAt: 3,
+				},
+				bea,
+				"m1",
+			)
+			made.pins.set("m1", true, bea, "p1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Pinned messages" }))
+			const list = HtmlLocator.role("list", { name: "Pinned" })
+			yield* page.expect(Locator.inside(list, Locator.text("Ben Test"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
