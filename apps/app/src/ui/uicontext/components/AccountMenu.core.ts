@@ -4,6 +4,7 @@ import { Actor } from "./domain/Actor.ts"
 import { Glyph } from "./domain/Glyph.ts"
 import { localeSource } from "./locale/key.ts"
 import { labels } from "./locale/labels.ts"
+import type { LabelSource } from "./locale/labels.ts"
 import { accountMenuLabels } from "./locale/en/accountMenu.ts"
 import { themeSource } from "./theme/key.ts"
 
@@ -96,7 +97,7 @@ export const markOf = (w: AccountWorkspace) => w.mark ?? w.name.slice(0, 1).toUp
 
 /** The menu's entries in drawing order, for the arrow keys and typeahead: workspaces, items, then sign out. */
 export const entriesOf = (
-	from: object,
+	from: LabelSource,
 	props: AccountMenuProps,
 ): ReadonlyArray<{
 	readonly value: string

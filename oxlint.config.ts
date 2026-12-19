@@ -77,7 +77,6 @@ export default defineConfig({
 				"@typescript-eslint/no-unsafe-type-assertion": "off",
 				"effecttsgo/schema-number": "off",
 				"quality/no-known-value-widening": "off",
-				"quality/no-object-parameters": "off",
 			},
 		},
 		{

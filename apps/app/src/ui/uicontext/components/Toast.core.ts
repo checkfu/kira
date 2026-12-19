@@ -18,9 +18,12 @@ export const ToastActionOffer = /* @__PURE__ */ Schema.Struct({
 })
 export type ToastActionOffer = typeof ToastActionOffer.Type
 
+/** A toast as the provider lists it: any object, which may carry an action of its own. */
+type ListedToast = object & { readonly action?: unknown }
+
 /** The action a toast carries, if it carries one: a toast is any object the provider lists. */
-export const offerOf = (toast: object): ToastActionOffer | undefined =>
-	"action" in toast && Schema.is(ToastActionOffer)(toast.action) ? toast.action : undefined
+export const offerOf = (toast: ListedToast): ToastActionOffer | undefined =>
+	Schema.is(ToastActionOffer)(toast.action) ? toast.action : undefined
 
 /**
  * Milliseconds a toast that offers an action stays before it closes on its own: long enough to read

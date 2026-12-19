@@ -31,6 +31,7 @@ import { iconPaths } from "./icons/paths.ts"
 import type { IconName } from "./icons/paths.ts"
 import { dateMentions } from "./domain/DateWords.ts"
 import { labels } from "./locale/labels.ts"
+import type { LabelSource } from "./locale/labels.ts"
 import { editorLabels } from "./locale/en/editor.ts"
 
 // The block editor's core, shared by the browser's Editor and the native one: what an editor takes
@@ -567,7 +568,7 @@ export const fileItem: BlockItem = {
 }
 
 /** The block types with their names and descriptions in the reader's language. */
-export const localBlockItems = (from: object): ReadonlyArray<BlockItem> =>
+export const localBlockItems = (from: LabelSource): ReadonlyArray<BlockItem> =>
 	blockItems.map((item) => {
 		const words = blockWords[itemKey(item)]
 		return words === undefined
@@ -736,7 +737,7 @@ export const menuItems = (
 	props: EditorProps,
 	trigger: Trigger | null,
 	recent: ReadonlyArray<string> = [],
-	from: object = {},
+	from: LabelSource = {},
 	/** offer File too (`fileItem`) */
 	files = false,
 ): ReadonlyArray<MenuItem> => {

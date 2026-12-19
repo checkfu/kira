@@ -12,6 +12,18 @@ import type { ArrowHead, Paint, SceneIndex, Shape, TextStyle } from "./Scene.ts"
 import { SKETCH_LEADING, sketchFonts } from "./Sketch.ts"
 import { textBoxOf, textLines } from "./TextBox.ts"
 
+/** A value an element of the file holds, as JSON writes it. */
+type FileValue =
+	| string
+	| number
+	| boolean
+	| null
+	| undefined
+	| ReadonlyArray<FileValue>
+	| { readonly [key: string]: FileValue }
+/** What one kind of element writes beside what every element has. */
+type OwnFields = { readonly [key: string]: FileValue }
+
 // A whiteboard as a file: the layout of `elements` BoardPaste.ts reads, written. A shape is one
 // element; its words, a note's and a line's are another, bound to it; a group is an id its members
 // share. What that layout has no place for goes in the element's `customData`, which other
@@ -122,7 +134,7 @@ export const boardFile = (
 	}
 
 	/** An element with what each has, and its own after. */
-	const element = (s: Shape, type: string, own: object, extra: BoardExtra = {}, id = s.id) => {
+	const element = (s: Shape, type: string, own: OwnFields, extra: BoardExtra = {}, id = s.id) => {
 		const hidden = isHidden(index, s)
 		const held = labelOf(index, index.byId.get(s.parent ?? "") ?? s)?.id === s.id
 		// a group's fade and a shape's reach what is in them; the file says each element's own
@@ -172,7 +184,7 @@ export const boardFile = (
 		text: string,
 		lines: ReadonlyArray<string>,
 		containerId: string | null,
-		own: object = {},
+		own: OwnFields = {},
 		id = s.id,
 	) => {
 		const font = s.font

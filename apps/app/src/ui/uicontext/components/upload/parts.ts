@@ -9,12 +9,13 @@ import { color, corner, font, leading, motion, space, density, stroke } from "..
 import { ShowThumbnail } from "./Receive.ts"
 import { iconStroke } from "../IconStroke.ts"
 import { countLabel, labels } from "../Locale.ts"
+import type { LabelSource } from "../locale/labels.ts"
 import { uploadLabels } from "../locale/en/upload.ts"
 
 const words = labels(uploadLabels)
 
 /** The upload sentences (hints, refusals, totals) in the reader's language, for the helpers in `domain/Upload.ts`. */
-export const uploadWords = (from: object, locale?: string): UploadWords => ({
+export const uploadWords = (from: LabelSource, locale?: string): UploadWords => ({
 	say: (key, vars) => words.t(from, key, vars),
 	files: (n) => countLabel(from, n, "file", locale),
 })
