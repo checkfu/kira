@@ -119,6 +119,8 @@ export class IssueGet extends Rpc.make("IssueGet", {
 		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** what files it again, where it repeats */
 		repeats: Schema.NullOr(Repeating).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the issues its history names as what it duplicated or was under, now or before */
+		named: Schema.Array(IssueRef).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	error: Refused,
 }) {}
