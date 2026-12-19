@@ -345,6 +345,10 @@ export const onOpenFiled = <M>(message: (key: string) => M) =>
 export const openFiled = (key: string) =>
 	Router.push(AppRoute, AppRoute.IssueByKey({ params: { key } })).pipe(Command.asNoop)
 
+/** Whether the dialog is there again once this draft is filed: Create more was on. */
+export const writesMore = (draft: Draft): boolean =>
+	draft._tag === "Saving" && draft.then === "more"
+
 /**
  * What follows a filed issue: the dialog closes, or with Create more on it's there again, empty,
  * for the next one, keeping what was picked for this one (its status, priority, assignee, bot,

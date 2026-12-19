@@ -178,6 +178,8 @@ describe("C, from any page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			// open again, emptied, still in its project and still creating more
 			yield* page.expect(HtmlLocator.label("Issue title")).toHaveValue("")
+			// SEEN 2026-12-19 (KIR-1163): with the caret, so the next title typed goes in
+			yield* page.expect(HtmlLocator.label("Issue title")).toBeFocused()
 			yield* page
 				.expect(HtmlLocator.role("switch", { name: "Create more" }))
 				.toHaveAttribute("aria-checked", "true")
