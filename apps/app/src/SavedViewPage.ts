@@ -44,6 +44,7 @@ export const SavedViewPage = Html.component({
 			props: {
 				project,
 				list: view.home === "mine" ? "mine" : "all",
+				named: view.name,
 				layout: h.props.layout ?? view.layout,
 				view: {
 					id: view.id,

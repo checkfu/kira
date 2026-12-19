@@ -86,6 +86,9 @@ describe("a saved view's page", () => {
 			const page = yield* HtmlPlay.make(TheView, {})
 			yield* page.expect(Locator.text("Not yet")).toExist()
 			yield* page.expect(Locator.text("All done")).toBeAbsent()
+			// KIR-1056: the page is headed with the view's own name, not "Issues"
+			yield* page.expect(HtmlLocator.role("heading", { name: "Still to do" })).toExist()
+			yield* page.expect(HtmlLocator.role("heading", { name: "Issues" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Rename…" })).toExist()
 			yield* page
