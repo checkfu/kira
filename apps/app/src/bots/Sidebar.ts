@@ -315,14 +315,14 @@ const groupUnread = (group: GroupListed, muted: ReadonlyArray<string>): boolean 
 			!muted.includes(member.bot),
 	)
 
-/** What a group's row says after its name: its bots, and who is answering. */
+/** What a group's row says after its name: who is answering, or what its person last said, or its bots. */
 const noteOf = (group: GroupListed) => {
 	const speaking = speakerOf(group)
-	return `${group.members.map((member) => member.name).join(", ")}${
-		speaking === undefined
-			? ""
-			: ` · ${speaking.name} ${speaking.standing === "waiting" ? "needs you" : "is answering"}`
-	}`
+	return speaking !== undefined
+		? `${speaking.name} ${speaking.standing === "waiting" ? "needs you" : "is answering"}`
+		: group.said !== null
+			? `You: ${group.said.replaceAll(/\s+/gu, " ").trim()}`
+			: group.members.map((member) => member.name).join(", ")
 }
 
 export const BotsSidebar = Html.component({

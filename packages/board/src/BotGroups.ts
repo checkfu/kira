@@ -168,6 +168,8 @@ export const GroupListed = Schema.Struct({
 	updatedAt: Schema.Int,
 	members: Schema.Array(GroupMemberView),
 	speaking: Schema.NullOr(BotId),
+	/** what its person last said in it, for its row; the bots' answers are with the agent service */
+	said: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type GroupListed = typeof GroupListed.Type
 
@@ -707,6 +709,13 @@ export const makeBotGroups = (
 			}
 		}),
 		speaking: speaking(group.id)?.bot ?? null,
+		said:
+			rows(
+				sql,
+				Schema.Struct({ text: Schema.String }),
+				"SELECT text FROM bot_group_turns WHERE grp = ? AND kind = 'said' AND state = 'sent' ORDER BY seq DESC LIMIT 1",
+				group.id,
+			)[0]?.text ?? null,
 	})
 
 	/** The session a chat of a group runs in on the agent service, once it has begun. */
