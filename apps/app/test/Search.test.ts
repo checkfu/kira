@@ -262,6 +262,24 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1230): a table made inside a doc was never found by its name
+	it("finds a table made inside a doc by its name, under Tables", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "d1", title: "Plan", text: "Money." }, person(BEA, 2), "k-d1")
+			board.tables.create({ id: "t1", title: "Budget lines", doc: "d1" }, person(BEA, 3), "k-t1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "budget")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Budget lines$/ }))
+				.toHaveAttribute("href", "/table/t1")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// SEEN on the stage: a comment found on an issue opened the issue at its top, not at the comment,
 	// though an inbox notice of the same comment lands on it.
 	it("opens a comment found on an issue at the comment, by its link and by Enter", async () => {
