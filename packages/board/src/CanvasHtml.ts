@@ -22,6 +22,7 @@ import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas, drawnOf } from "./Instances.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
+import { tagLooks } from "./TagLooks.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
 import type { Canvas, Kind, Layer, MayLoad, PartOverride } from "./Canvas.ts"
 
@@ -833,42 +834,6 @@ export interface Read {
 	readonly left: ReadonlyArray<string>
 }
 
-/** What a tag looks like with no style sheet: only what a design would miss. */
-const LOOKS: ReadonlyMap<string, Declared> = new Map<string, Declared>([
-	[
-		"h1",
-		[
-			["font-size", "32px"],
-			["font-weight", "700"],
-		],
-	],
-	[
-		"h2",
-		[
-			["font-size", "24px"],
-			["font-weight", "700"],
-		],
-	],
-	[
-		"h3",
-		[
-			["font-size", "20px"],
-			["font-weight", "600"],
-		],
-	],
-	[
-		"h4",
-		[
-			["font-size", "16px"],
-			["font-weight", "600"],
-		],
-	],
-	["strong", [["font-weight", "700"]]],
-	["b", [["font-weight", "700"]]],
-	["em", [["font-style", "italic"]]],
-	["i", [["font-style", "italic"]]],
-])
-
 /** Runs of spaces and line ends are one space, as a page shows them; a no-break space is kept. */
 const collapse = (text: string): string => text.replaceAll(/[ \t\n\r\f]+/gu, " ")
 
@@ -1020,7 +985,9 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		}
 		const read = readStyles(element.attrs.get("style") ?? "", mayLoad)
 		left.push(...read.left)
-		const styles = new Map([...(LOOKS.get(element.tag) ?? []), ...read.styles])
+		// what the tag looks like with no style sheet, under what its own style says
+		const looks = readStyles(tagLooks(element.tag)).styles
+		const styles = new Map([...looks, ...read.styles])
 		const named = element.attrs.get("data-name") ?? (element.tag === "div" ? "" : element.tag)
 		const name = named.slice(0, NAME_LIMIT)
 		if (element.tag === "svg") {
