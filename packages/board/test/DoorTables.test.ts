@@ -340,3 +340,24 @@ describe("a connected agent and tables", () => {
 		assert.strictEqual(line !== undefined && "rows" in line ? line.rows?.length : 0, 2)
 	})
 })
+
+// KIR-1059: the door's search finds what the page's search finds, rows and automations among them
+describe("the door's search and a table's rows", () => {
+	it("finds a row by its words with its table, and an automation by its name", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: [{ Name: "Acme deal" }] })
+		made.board.automations.create({ id: "a1", title: "Tell a channel" }, person(ADA, 5), "a1")
+		const found = made.search({ text: "acme" }, made.call())
+		assert.deepStrictEqual(
+			found.rows.map((row) => [row.title, row.table, row.tableTitle]),
+			[["Acme deal", table, "Leads"]],
+		)
+		assert.include(found.rows[0]?.url ?? "", "/row/")
+		const named = made.search({ text: "tell a channel" }, made.call())
+		assert.deepStrictEqual(
+			named.automations.map((automation) => [automation.id, automation.title, automation.url]),
+			[["a1", "Tell a channel", "https://app.example/automation/a1"]],
+		)
+	})
+})

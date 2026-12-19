@@ -55,6 +55,8 @@ export * from "./DoorSchemas.ts"
 /** How many docs a search lists. */
 const DOCS_FOUND = 20
 /** The most channels one search answers, as many as the projects it answers. */
+/** The most rows, and the most automations, one search answers. */
+const FOUND_ELSEWHERE = 20
 const CHANNELS_FOUND = 50
 /** The most templates one search lists: a workspace keeps no more. */
 const TEMPLATES_FOUND = 30
@@ -804,6 +806,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 				onlyWords && words !== ""
 					? board.docs.found(words, given.archived === true).slice(0, DOCS_FOUND)
 					: []
+			// rows and automations as the page's search finds them, for the same words
+			const elsewhere =
+				onlyWords && words !== ""
+					? board.search(words, FOUND_ELSEWHERE, board.readerOf(call.actor))
+					: { rows: [], automations: [] }
 			const answer = {
 				issues: entries.map((issue) => summaryOf(issue, call)),
 				more: page.cursor !== null,
@@ -846,6 +853,22 @@ export const makeDoor = (board: Board, hosted = false) => {
 				tables: onlyWords ? tables.found(words, given.archived === true, call) : [],
 				// the workspace's issue templates whose names hold the words, or all with none
 				templates: onlyWords ? templatesFound(words) : [],
+				rows: elsewhere.rows
+					.filter((row) => given.archived === true || !row.archived)
+					.map((row) => ({
+						id: row.id,
+						title: row.title,
+						table: row.table,
+						tableTitle: row.tableTitle,
+						url: call.link(`/row/${row.id}`),
+					})),
+				automations: elsewhere.automations
+					.filter((automation) => given.archived === true || !automation.archived)
+					.map((automation) => ({
+						id: automation.id,
+						title: automation.title,
+						url: call.link(`/automation/${automation.id}`),
+					})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
