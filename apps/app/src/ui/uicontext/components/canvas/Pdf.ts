@@ -8,8 +8,9 @@ const points = (px: number) => Math.round(px * 75) / 100
 
 /** A PDF of `objects`, numbered from 1 in order; the first is the catalog. Each object is its parts, joined. */
 export const pdfDocument = (objects: ReadonlyArray<ReadonlyArray<Uint8Array>>): Uint8Array => {
-	const parts: Array<Uint8Array> = [encode("%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n")]
-	let at = parts[0]!.length
+	const head = encode("%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n")
+	const parts: Array<Uint8Array> = [head]
+	let at = head.length
 	const offsets: Array<number> = []
 	objects.forEach((body, i) => {
 		offsets.push(at)

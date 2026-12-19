@@ -126,7 +126,7 @@ export const designArchive = (html: string): Uint8Array | null => {
 		.replaceAll(/\s+/gu, "")
 		.matchAll(/<!--\((\w+)\)([\w+/=-]+)\(\/\1\)-->/gu)) {
 		try {
-			const binary = atob(data!.replaceAll("-", "+").replaceAll("_", "/"))
+			const binary = atob((data ?? "").replaceAll("-", "+").replaceAll("_", "/"))
 			if (binary.length > 12 && /^[a-z]{3}-[a-z.]{4}$/u.test(binary.slice(0, 8))) {
 				return Uint8Array.from(binary, (c) => c.charCodeAt(0))
 			}

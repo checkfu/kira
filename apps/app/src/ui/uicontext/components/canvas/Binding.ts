@@ -67,7 +67,7 @@ const sidesOf = (s: Body): ReadonlyArray<readonly [Point, Point]> => {
 		s.kind === "diamond"
 			? [at(s, [0.5, 0]), at(s, [1, 0.5]), at(s, [0.5, 1]), at(s, [0, 0.5])]
 			: [at(s, [0, 0]), at(s, [1, 0]), at(s, [1, 1]), at(s, [0, 1])]
-	return corners.map((corner, i) => [corner, corners[(i + 1) % 4]!] as const)
+	return corners.map((corner, i) => [corner, corners[(i + 1) % 4] ?? corner] as const)
 }
 
 const unit = (v: Point) => {

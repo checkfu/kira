@@ -118,7 +118,11 @@ export const stepToward = (
 		return that.toSorted((p, q) => p.along + p.aside * 2 - (q.along + q.aside * 2))[0]?.each ?? null
 	}
 	const straight = (each: string) => {
-		const p = center(boundsOf(index, index.byId.get(each)!))
+		const shape = index.byId.get(each)
+		if (shape === undefined) {
+			return false
+		}
+		const p = center(boundsOf(index, shape))
 		return Math.abs(p.x - c.x) >= Math.abs(p.y - c.y) === (side === "e" || side === "w")
 	}
 	const siblings = joined

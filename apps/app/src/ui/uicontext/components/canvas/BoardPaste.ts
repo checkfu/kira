@@ -139,10 +139,18 @@ const heads: Read<ArrowHead> = {
 const head = (v: unknown): ArrowHead =>
 	heads[str(v).replace(/^(?:crowfoot|cardinality)_/u, "")] ?? "none"
 const dashes: Read<Dash> = { dashed: "dashed", dotted: "dotted" }
+const dashOf = (e: Rec) => {
+	const dash = dashes[str(e["strokeStyle"])]
+	return dash === undefined ? {} : { dash }
+}
 const fills: Read<FillStyle> = {
 	hachure: "hachure",
 	"cross-hatch": "cross-hatch",
 	zigzag: "hachure",
+}
+const fillStyleOf = (e: Rec) => {
+	const fillStyle = fills[str(e["fillStyle"])]
+	return fillStyle === undefined ? {} : { fillStyle }
 }
 
 /** The part of a picture an element shows: the layout says it in the picture's own pixels, and how many of those there are. */
@@ -252,7 +260,7 @@ export const readBoard = (
 				opened.add(g)
 				return [
 					{
-						id: groups.get(g)!,
+						id: groups.get(g) ?? g,
 						kind: "group",
 						name: "Group",
 						parent: groups.get(over[at + 1] ?? "") ?? frame ?? null,
@@ -284,12 +292,12 @@ export const readBoard = (
 		const stroke = {
 			strokes: [paint(ink, "s")],
 			strokeWidth: r2(num(e["strokeWidth"], 2)),
-			...(dashes[str(e["strokeStyle"])] !== undefined && { dash: dashes[str(e["strokeStyle"])]! }),
+			...dashOf(e),
 		}
 		const holder = byId.get(str(e["containerId"]))
 		const container = ids.get(str(e["containerId"]))
 		const frame = str(e["frameId"]) !== "" ? ids.get(str(e["frameId"])) : undefined
-		const extra = extras.get(e)!
+		const extra = extras.get(e) ?? {}
 		// words in a shape turn, fade and stay put with it
 		const faded =
 			extra.hidden === true
@@ -316,9 +324,7 @@ export const readBoard = (
 				? { fills: [] }
 				: {
 						fills: [paint(back, "f")],
-						...(fills[str(e["fillStyle"])] !== undefined && {
-							fillStyle: fills[str(e["fillStyle"])]!,
-						}),
+						...fillStyleOf(e),
 					}
 		const rounded = rec(e["roundness"]) !== undefined
 		switch (type) {
@@ -379,7 +385,11 @@ export const readBoard = (
 				if (points.length < 2) {
 					return []
 				}
-				const [first, last] = [points[0]!, points.at(-1)!]
+				const first = points[0]
+				const last = points.at(-1)
+				if (first === undefined || last === undefined) {
+					return []
+				}
 				const bound = (v: unknown, end: "from" | "to") => {
 					const on = str(rec(v)?.["elementId"])
 					const shape = ids.get(on)
@@ -486,14 +496,15 @@ export const readBoard = (
 		}
 	})
 	const left = elements.filter(
-		(e, i) => losesSome(e) || (drawn[i]!.length === 0 && own.get(str(e["containerId"])) !== e),
+		(e, i) =>
+			losesSome(e) || ((drawn[i] ?? []).length === 0 && own.get(str(e["containerId"])) !== e),
 	).length
 	const out = elements.flatMap((e, i) =>
-		drawn[i]!.length === 0
+		(drawn[i] ?? []).length === 0
 			? []
 			: [
 					...groupsOver(e, str(e["frameId"]) === "" ? undefined : ids.get(str(e["frameId"]))),
-					...drawn[i]!,
+					...(drawn[i] ?? []),
 				],
 	)
 	// a frame comes before what it holds, so its layers draw on top of it

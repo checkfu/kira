@@ -130,7 +130,8 @@ const svgPaint = (p: Paint, w: number, h: number, ctx: Context) => {
 		// gray wedges lapped the same way
 		const opacity = p.opacity ?? 1
 		const alphas = p.gradient.stops.map((s) => parseHex(s.color)?.a ?? 1)
-		const even = alphas.every((a) => Math.abs(a - alphas[0]!) < 0.001)
+		const first = alphas[0] ?? 1
+		const even = alphas.every((a) => Math.abs(a - first) < 0.001)
 		const solid = {
 			...p.gradient,
 			stops: p.gradient.stops.map((s) => ({ ...s, color: opaque(s.color) })),
@@ -143,7 +144,7 @@ const svgPaint = (p: Paint, w: number, h: number, ctx: Context) => {
 		if (!even) {
 			const fades = {
 				...p.gradient,
-				stops: p.gradient.stops.map((s, i) => ({ ...s, color: gray(alphas[i]! * opacity) })),
+				stops: p.gradient.stops.map((s, i) => ({ ...s, color: gray((alphas[i] ?? 1) * opacity) })),
 			}
 			ctx.defs.push(
 				`<mask id="${id}-fade" maskUnits="userSpaceOnUse" ${box}>${angularWedges(fades, w, h)
@@ -151,8 +152,8 @@ const svgPaint = (p: Paint, w: number, h: number, ctx: Context) => {
 					.join("")}</mask>`,
 			)
 			body = `<g mask="url(#${id}-fade)">${wedges}</g>`
-		} else if (alphas[0]! * opacity < 1) {
-			body = `<g opacity="${n(alphas[0]! * opacity)}">${wedges}</g>`
+		} else if (first * opacity < 1) {
+			body = `<g opacity="${n(first * opacity)}">${wedges}</g>`
 		}
 		ctx.defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" ${box}>${body}</pattern>`)
 		return `url(#${id})`
@@ -206,7 +207,7 @@ const designBox = (
 			// a picture covers the box, cut to its shape
 			const clip = `fill-${ctx.clips++}`
 			ctx.defs.push(`<clipPath id="${clip}">${shape(0, "")}</clipPath>`)
-			return `<image href="${esc(p.image)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${(p.opacity ?? 1) < 1 ? ` opacity="${n(p.opacity!)}"` : ""} clip-path="url(#${clip})"/>`
+			return `<image href="${esc(p.image)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${(p.opacity ?? 1) < 1 ? ` opacity="${n(p.opacity ?? 1)}"` : ""} clip-path="url(#${clip})"/>`
 		})
 		.join("")
 	const ink = (s.strokes ?? []).filter((p) => p.visible !== false)[0]
@@ -236,7 +237,8 @@ const designBox = (
 		)
 	}
 	const opacity = s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ""
-	const turn = (s.rotation ?? 0) !== 0 ? ` rotate(${n(s.rotation!)} ${n(w / 2)} ${n(h / 2)})` : ""
+	const turn =
+		(s.rotation ?? 0) !== 0 ? ` rotate(${n(s.rotation ?? 0)} ${n(w / 2)} ${n(h / 2)})` : ""
 	const body = `<g transform="translate(${n(s.x)} ${n(s.y)})${turn}"${filterId === null ? "" : ` filter="url(#${filterId})"`}>${fills}${stroke}</g>`
 	if (kids === "") {
 		return `<g${opacity}>${body}</g>`
@@ -258,7 +260,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 	const kids = (index.children.get(s.id) ?? []).map((k) => shapeSvg(index, k, o, ctx)).join("")
 	const opacity = s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ""
 	const turn =
-		(s.rotation ?? 0) !== 0 ? ` rotate(${n(s.rotation!)} ${n(s.w / 2)} ${n(s.h / 2)})` : ""
+		(s.rotation ?? 0) !== 0 ? ` rotate(${n(s.rotation ?? 0)} ${n(s.w / 2)} ${n(s.h / 2)})` : ""
 	const at = `transform="translate(${n(s.x)} ${n(s.y)})${turn}"`
 	const ink = paint(s.strokes)
 	const fill = paint(s.fills)
@@ -365,7 +367,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			// what a shape holds turns and fades with it, as on the canvas
 			const spun =
 				kids !== "" && (s.rotation ?? 0) !== 0
-					? `<g transform="rotate(${n(s.rotation!)} ${n(s.x + s.w / 2)} ${n(s.y + s.h / 2)})">${kids}</g>`
+					? `<g transform="rotate(${n(s.rotation ?? 0)} ${n(s.x + s.w / 2)} ${n(s.y + s.h / 2)})">${kids}</g>`
 					: kids
 			return `<g${opacity}>${drawn}${spun}</g>`
 		}
@@ -465,8 +467,8 @@ const aloneIn = (
 	ids: ReadonlyArray<string> | undefined,
 	look: SvgOptions["look"],
 ): string | null =>
-	look !== "design" && ids?.length === 1 && index.byId.get(ids[0]!)?.kind === "frame"
-		? ids[0]!
+	look !== "design" && ids?.length === 1 && index.byId.get(ids[0] ?? "")?.kind === "frame"
+		? (ids[0] ?? null)
 		: null
 
 /** The box an export covers: everything, or what's listed. */

@@ -38,7 +38,7 @@ export const spacingZones = (
 		h: frame.h - top - bottom,
 	}
 	const gaps = kids.slice(1).map((k, i) => {
-		const a = kids[i]!
+		const a = kids[i] ?? k
 		return row
 			? {
 					handle: "gap" as const,
@@ -127,7 +127,7 @@ export const spacingTargets = (
 		return order
 	}
 	const i = order.indexOf(handle)
-	return [handle, order[(i + 2) % 4]!]
+	return [handle, order[(i + 2) % 4] ?? handle]
 }
 
 // a pull this close on screen takes a neighbour's value; wider would make small values hard to reach
@@ -180,14 +180,20 @@ export const spacingChange = (
 	value: number,
 	sides: SpacingSides = "one",
 ): CanvasChange => {
-	const layout = frame.layout!
+	const layout = frame.layout
+	if (layout === undefined) {
+		return patch([])
+	}
 	const v = Math.max(0, Math.round(value))
 	if (handle === "gap") {
 		return patch([{ id: frame.id, patch: { layout: { ...layout, gap: v } } }])
 	}
 	const set = new Set(spacingTargets(handle, sides))
 	const [t, r, b, l] = layout.padding
-	const at = (i: number, n: number) => (set.has(order[i]!) ? v : n)
+	const at = (i: number, n: number) => {
+		const side = order[i]
+		return side !== undefined && set.has(side) ? v : n
+	}
 	const padding = [at(0, t), at(1, r), at(2, b), at(3, l)] as const
 	return patch([{ id: frame.id, patch: { layout: { ...layout, padding } } }])
 }

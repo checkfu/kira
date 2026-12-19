@@ -39,7 +39,7 @@ const reader = (data: Uint8Array) => {
 		if (at >= data.length) {
 			throw new Error("it ends early")
 		}
-		return data[at++]!
+		return data[at++] ?? 0
 	}
 	const uint = () => {
 		let n = 0
@@ -80,7 +80,8 @@ const reader = (data: Uint8Array) => {
 		if (at + 3 > data.length) {
 			throw new Error("it ends early")
 		}
-		let bits = first | (data[at]! << 8) | (data[at + 1]! << 16) | (data[at + 2]! << 24)
+		let bits =
+			first | ((data[at] ?? 0) << 8) | ((data[at + 1] ?? 0) << 16) | ((data[at + 2] ?? 0) << 24)
 		at += 3
 		// the exponent is stored first, so small numbers take one byte
 		bits = (bits << 23) | (bits >>> 9)
@@ -250,6 +251,16 @@ const writer = () => {
 	return { out, uint, int, float, string, byte: (b: number) => out.push(b) }
 }
 
+/** A type, or an enum's value, the schema doesn't have: there is no way to write it. */
+class NotInSchema extends Error {
+	constructor(what: string) {
+		super(`kiwi: ${what} isn't in the schema`)
+	}
+}
+const notInSchema = (what: string): never => {
+	throw new NotInSchema(what)
+}
+
 /** The schema as bytes. */
 export const writeSchema = (schema: Schema): Uint8Array => {
 	const w = writer()
@@ -262,7 +273,7 @@ export const writeSchema = (schema: Schema): Uint8Array => {
 		for (const f of d.fields) {
 			w.string(f.name)
 			const b = (builtin as ReadonlyArray<string>).indexOf(f.type)
-			w.int(b >= 0 ? ~b : index.get(f.type)!)
+			w.int(b >= 0 ? ~b : (index.get(f.type) ?? notInSchema(f.type)))
 			w.byte(f.array ? 1 : 0)
 			w.uint(f.value)
 		}
@@ -327,9 +338,9 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 				w.string(stringOf(v))
 				return
 		}
-		const def = defs.get(type)!
+		const def = defs.get(type) ?? notInSchema(type)
 		if (def.kind === "enum") {
-			w.uint(def.fields.find((f) => f.name === v)!.value)
+			w.uint((def.fields.find((f) => f.name === v) ?? notInSchema(`that ${type}`)).value)
 			return
 		}
 		const rec = recordOf(type, v)
@@ -340,11 +351,12 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 			return
 		}
 		for (const f of def.fields) {
-			if (rec[f.name] === undefined) {
+			const value = rec[f.name]
+			if (value === undefined) {
 				continue
 			}
 			w.uint(f.value)
-			field(f, rec[f.name]!)
+			field(f, value)
 		}
 		w.uint(0)
 	}

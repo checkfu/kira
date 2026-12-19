@@ -44,11 +44,12 @@ const local = (index: SceneIndex, shape: Shape, point: Point): Point =>
 		}, point)
 
 const nearPolyline = (p: Point, points: ReadonlyArray<Point>, r: number) => {
-	if (points.length === 1) {
-		return Math.hypot(p.x - points[0]!.x, p.y - points[0]!.y) <= r
+	const [only, ...more] = points
+	if (only !== undefined && more.length === 0) {
+		return Math.hypot(p.x - only.x, p.y - only.y) <= r
 	}
-	for (let i = 1; i < points.length; i++) {
-		if (nearSegment(p, points[i - 1]!, points[i]!, r)) {
+	for (const [i, q] of more.entries()) {
+		if (nearSegment(p, points[i] ?? q, q, r)) {
 			return true
 		}
 	}
@@ -204,8 +205,7 @@ export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): s
 	const reach = (options.slop ?? HIT) / options.zoom
 	const visit = (parent: string | null): string | null => {
 		const kids = index.children.get(parent) ?? []
-		for (let i = kids.length - 1; i >= 0; i--) {
-			const shape = kids[i]!
+		for (const shape of kids.toReversed()) {
 			if (shape.hidden === true) {
 				continue
 			}
@@ -243,8 +243,7 @@ export const attachNear = (index: SceneIndex, point: Point, reach: number): stri
 				? (index.children.get(s.id) ?? [])
 				: [],
 	)
-	for (let i = top.length - 1; i >= 0; i--) {
-		const shape = top[i]!
+	for (const shape of top.toReversed()) {
 		if (
 			shape.hidden === true ||
 			isConnector(shape) ||
@@ -298,19 +297,19 @@ export const pickTarget = (
 	if (scope !== null) {
 		const at = chain.findIndex((s) => s.id === scope)
 		if (at > 0) {
-			return chain[at - 1]!.id
+			return (chain[at - 1] ?? leaf).id
 		}
 		if (at === 0) {
 			return null
 		}
 	}
-	const root = chain.at(-1)!
+	const root = chain.at(-1) ?? leaf
 	if (isBoard(root)) {
 		if (chain.length > 1) {
-			const child = chain.at(-2)!
+			const child = chain.at(-2) ?? leaf
 			// a component set is a board whose components are boards of their own
 			if (root.componentSet === true && chain.length > 2) {
-				return chain.at(-3)!.id
+				return (chain.at(-3) ?? child).id
 			}
 			return child.id
 		}
@@ -610,8 +609,7 @@ export const enclosesNothing = (index: SceneIndex, shape: Shape): boolean => {
 /** Where a frame's name is written, on screen: a press there picks the frame, as the words do. */
 export const frameTitleAt = (index: SceneIndex, camera: Camera, screen: Point): string | null => {
 	const tops = index.children.get(null) ?? []
-	for (let i = tops.length - 1; i >= 0; i--) {
-		const f = tops[i]!
+	for (const f of tops.toReversed()) {
 		if (!((f.kind === "frame" || f.kind === "component") && f.hidden !== true)) {
 			continue
 		}
@@ -686,8 +684,8 @@ export const aim = (index: SceneIndex, camera: Camera, screen: Point, input: Aim
 			}
 		}
 	}
-	if (found !== null) {
-		const shape = index.byId.get(found)!
+	const shape = found === null ? undefined : index.byId.get(found)
+	if (found !== null && shape !== undefined) {
 		// a frame is its line: the room inside it marquees, taken up by nothing
 		if (input.sketch && isBoard(shape) && onOutline(index, shape, world, reach)) {
 			return Aim.Shape({ id: found, title: false, leaf: found })

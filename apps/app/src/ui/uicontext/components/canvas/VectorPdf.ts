@@ -79,8 +79,9 @@ const blurredGroups = (
 export const svgImages = (svg: string): ReadonlyArray<string> => {
 	const out = new Set<string>()
 	const walk = (n: SvgNode) => {
-		if (n.tag === "image" && (n.attrs["href"] ?? "") !== "") {
-			out.add(n.attrs["href"]!)
+		const href = n.attrs["href"] ?? ""
+		if (n.tag === "image" && href !== "") {
+			out.add(href)
 		}
 		n.children.forEach(walk)
 	}
@@ -147,7 +148,7 @@ const winAnsiBytes = (text: string) => {
 	let out = "",
 		missing = 0
 	for (const ch of text) {
-		const cp = ch.codePointAt(0)!
+		const cp = ch.codePointAt(0) ?? 0
 		const code = cp >= 0x20 && cp < 0x7f ? cp : cp >= 0xa0 && cp <= 0xff ? cp : winAnsi[cp]
 		if (code === undefined) {
 			missing += 1
@@ -165,7 +166,7 @@ const widthOf = (bytes: string, mono: boolean, bold: boolean) => {
 	let w = 0
 	for (let i = 0; i < bytes.length; i++) {
 		const c = bytes.charCodeAt(i)
-		w += c >= 0x20 && c < 0x7f ? sansWidths[c - 0x20]! : wideCodes.has(c) ? 1000 : 556
+		w += c >= 0x20 && c < 0x7f ? (sansWidths[c - 0x20] ?? 556) : wideCodes.has(c) ? 1000 : 556
 	}
 	return bold ? w * 1.07 : w
 }
@@ -250,14 +251,14 @@ const cssFilter = (style: string): ColorFilter | null => {
 		0.213 - cos * 0.213 - sin * 0.787,
 		0.715 - cos * 0.715 + sin * 0.715,
 		0.072 + cos * 0.928 + sin * 0.072,
-	]
+	] as const
 	const toward = (v: number) => p * (1 - v) + (1 - p) * v
 	return (c) => {
 		const [r, g, b] = [toward(c.r), toward(c.g), toward(c.b)]
 		return {
-			r: clampUnit(m[0]! * r + m[1]! * g + m[2]! * b),
-			g: clampUnit(m[3]! * r + m[4]! * g + m[5]! * b),
-			b: clampUnit(m[6]! * r + m[7]! * g + m[8]! * b),
+			r: clampUnit(m[0] * r + m[1] * g + m[2] * b),
+			g: clampUnit(m[3] * r + m[4] * g + m[5] * b),
+			b: clampUnit(m[6] * r + m[7] * g + m[8] * b),
 			a: c.a,
 		}
 	}
@@ -306,15 +307,19 @@ const dataPath = (d: string) =>
 		.filter((sub) => sub.nodes.length > 0)
 		.map((sub) => {
 			const nodes = sub.nodes
+			const [first] = nodes
+			if (first === undefined) {
+				return ""
+			}
 			const seg = (a: (typeof nodes)[number], b: (typeof nodes)[number]) =>
 				a.out === undefined && b.in === undefined
 					? `${fmt(b.x)} ${fmt(b.y)} l`
 					: `${fmt(a.x + (a.out?.x ?? 0))} ${fmt(a.y + (a.out?.y ?? 0))} ${fmt(b.x + (b.in?.x ?? 0))} ${fmt(b.y + (b.in?.y ?? 0))} ${fmt(b.x)} ${fmt(b.y)} c`
-			const runs = nodes.slice(1).map((b, i) => seg(nodes[i]!, b))
+			const runs = nodes.slice(1).map((b, i) => seg(nodes[i] ?? b, b))
 			if (sub.closed && nodes.length > 1) {
-				runs.push(seg(nodes.at(-1)!, nodes[0]!), "h")
+				runs.push(seg(nodes.at(-1) ?? first, first), "h")
 			}
-			return [`${fmt(nodes[0]!.x)} ${fmt(nodes[0]!.y)} m`, ...runs].join("\n")
+			return [`${fmt(first.x)} ${fmt(first.y)} m`, ...runs].join("\n")
 		})
 		.join("\n")
 
@@ -397,24 +402,26 @@ const shadingOf = (
 			return c === null ? [] : [{ at: Math.max(0, Math.min(1, num(s.attrs["offset"]))), c }]
 		})
 		.sort((x, y) => x.at - y.at)
-	if (stops.length === 0) {
+	const first = stops[0]
+	if (first === undefined) {
 		return null
 	}
-	if (stops[0]!.at > 0) {
-		stops.unshift({ ...stops[0]!, at: 0 })
+	if (first.at > 0) {
+		stops.unshift({ ...first, at: 0 })
 	}
-	if (stops.at(-1)!.at < 1) {
-		stops.push({ ...stops.at(-1)!, at: 1 })
+	const last = stops.at(-1) ?? first
+	if (last.at < 1) {
+		stops.push({ ...last, at: 1 })
 	}
 	const fnOf = (channels: (c: Rgb) => ReadonlyArray<number>) => {
-		const runs = stops
-			.slice(1)
-			.map(
-				(s, i) =>
-					`<< /FunctionType 2 /Domain [0 1] /C0 [${channels(stops[i]!.c).map(fmt).join(" ")}] /C1 [${channels(s.c).map(fmt).join(" ")}] /N 1 >>`,
-			)
+		const runs = stops.slice(1).map(
+			(s, i) =>
+				`<< /FunctionType 2 /Domain [0 1] /C0 [${channels((stops[i] ?? s).c)
+					.map(fmt)
+					.join(" ")}] /C1 [${channels(s.c).map(fmt).join(" ")}] /N 1 >>`,
+		)
 		return runs.length === 1
-			? runs[0]!
+			? (runs[0] ?? "")
 			: `<< /FunctionType 3 /Domain [0 1] /Functions [${runs.join(" ")}] /Bounds [${stops
 					.slice(1, -1)
 					.map((s) => fmt(s.at))
@@ -597,7 +604,7 @@ const runsOf = (text: string): ReadonlyArray<string> => {
 		setting: boolean | null = null
 	for (const ch of text) {
 		// a joiner or a variation selector goes with the character before it
-		const cp = ch.codePointAt(0)!
+		const cp = ch.codePointAt(0) ?? 0
 		const joins =
 			cp === 0x20_0d || cp === 0xfe_0e || cp === 0xfe_0f || (cp >= 0x1_f3_fb && cp <= 0x1_f3_ff)
 		const sets: boolean | null = joins ? setting : winAnsiBytes(ch).missing === 0
@@ -713,7 +720,7 @@ const drawText = (
 		}
 	}
 	w.ops.push("Q")
-	w.used.set(face.name, faces[Number(face.name.slice(2)) - 1]!)
+	w.used.set(face.name, faces[Number(face.name.slice(2)) - 1] ?? face.name)
 }
 
 /** A picture, covering its box as `slice` does, cut to the box. */
@@ -739,7 +746,7 @@ const drawImage = (w: Writer, n: SvgNode, alpha: number) => {
 	alphaOp(w, alpha, alpha)
 	w.ops.push(
 		`${fmt(dw)} 0 0 ${fmt(-dh)} ${fmt(dx)} ${fmt(dy + dh)} cm`,
-		`/Im${[...w.images.keys()].indexOf(a["href"]!)} Do`,
+		`/Im${[...w.images.keys()].indexOf(a["href"] ?? "")} Do`,
 		"Q",
 	)
 }
@@ -780,7 +787,9 @@ const walk = (
 		fill: a["fill"] ?? inherited.fill,
 		stroke: a["stroke"] ?? inherited.stroke,
 	}
-	const tint = (a["style"] ?? "").includes("filter") ? (cssFilter(a["style"]!) ?? filter) : filter
+	const tint = (a["style"] ?? "").includes("filter")
+		? (cssFilter(a["style"] ?? "") ?? filter)
+		: filter
 	const clip = w.ids.get(refOf(a["clip-path"]) ?? "")
 	w.ops.push("q")
 	if (a["transform"] !== undefined) {
@@ -902,9 +911,10 @@ export const svgToPdf = (
 	}
 	// the page is y-down in CSS pixels, as the SVG is
 	writer.ops.push(`1 0 0 -1 0 ${fmt(h)} cm`)
-	if (view.length === 4 && view.every(Number.isFinite) && view[2]! > 0 && view[3]! > 0) {
+	const [vx = 0, vy = 0, vw = 0, vh = 0] = view
+	if (view.length === 4 && view.every(Number.isFinite) && vw > 0 && vh > 0) {
 		writer.ops.push(
-			`${fmt(w / view[2]!)} 0 0 ${fmt(h / view[3]!)} ${fmt((-view[0]! * w) / view[2]!)} ${fmt((-view[1]! * h) / view[3]!)} cm`,
+			`${fmt(w / vw)} 0 0 ${fmt(h / vh)} ${fmt((-vx * w) / vw)} ${fmt((-vy * h) / vh)} cm`,
 		)
 	}
 	for (const k of root.children) {

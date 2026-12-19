@@ -52,7 +52,7 @@ export const elbowHandles = (index: SceneIndex, s: Shape) => {
 	const way = elbowCorners(index, s)
 	const words = (s.text ?? "") === "" ? null : halfway(way)
 	return way.slice(1).map((q, run) => {
-		const p = way[run]!
+		const p = way[run] ?? q
 		const on = (t: number): Point => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t })
 		const middle = on(0.5)
 		const taken = words !== null && Math.hypot(words.x - middle.x, words.y - middle.y) < 12
@@ -62,7 +62,8 @@ export const elbowHandles = (index: SceneIndex, s: Shape) => {
 
 /** An elbow with these corners of its own; none, and it finds its way by itself. */
 const turned = (s: Shape, via: ReadonlyArray<Point>): CanvasChange => {
-	const [from, to] = [kept(s)[0]!, s.to ?? { x: s.x + s.w, y: s.y + s.h }]
+	const [from = { x: s.x, y: s.y }] = kept(s)
+	const to = s.to ?? { x: s.x + s.w, y: s.y + s.h }
 	return patch([{ id: s.id, patch: placeLine(from, to, via) }])
 }
 
@@ -85,14 +86,17 @@ const kept = (s: Shape): ReadonlyArray<End> => {
 
 /** The change that gives a line these points. A ring stays one while it has three. */
 const given = (s: Shape, points: ReadonlyArray<End>): CanvasChange => {
-	const first = points[0]!
+	const [first] = points
+	if (first === undefined) {
+		return patch([])
+	}
 	const ring = isLoop(s) && points.length >= 3
 	return patch([
 		{
 			id: s.id,
 			patch: ring
 				? placeLine(first, first, points.slice(1))
-				: placeLine(first, points.at(-1)!, points.slice(1, -1)),
+				: placeLine(first, points.at(-1) ?? first, points.slice(1, -1)),
 		},
 	])
 }
@@ -122,7 +126,7 @@ export const middles = (index: SceneIndex, s: Shape): ReadonlyArray<Point> =>
 /** The run that passes within `reach` of a point; null when none does. */
 export const runAt = (index: SceneIndex, s: Shape, p: Point, reach: number): number | null => {
 	const at = runs(index, s).findIndex((run) =>
-		run.some((q, i) => i > 0 && nearSegment(p, run[i - 1]!, q, reach)),
+		run.some((q, i) => i > 0 && nearSegment(p, run[i - 1] ?? q, q, reach)),
 	)
 	return at < 0 ? null : at
 }

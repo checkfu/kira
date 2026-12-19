@@ -41,7 +41,7 @@ const decode = (s: string) =>
 const attrsOf = (source: string) => {
 	const out: Record<string, string> = {}
 	for (const m of source.matchAll(/([\w:.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/gu)) {
-		out[m[1]!.toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "")
+		out[(m[1] ?? "").toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "")
 	}
 	return out
 }
@@ -69,7 +69,7 @@ const parseHtml = (html: string): Node => {
 	const tags = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gu
 	let at = 0
 	for (let m = tags.exec(clean); m !== null; m = tags.exec(clean)) {
-		const top = stack.at(-1)!
+		const top = stack.at(-1) ?? root
 		if (m.index > at) {
 			top.children.push({
 				tag: "#text",
@@ -79,7 +79,7 @@ const parseHtml = (html: string): Node => {
 			})
 		}
 		at = m.index + m[0].length
-		const tag = m[2]!.toLowerCase()
+		const tag = (m[2] ?? "").toLowerCase()
 		if (m[1] === "/") {
 			const open = stack.findLastIndex((n) => n.tag === tag)
 			if (open > 0) {
@@ -107,7 +107,7 @@ const parseHtml = (html: string): Node => {
 		}
 	}
 	if (at < clean.length) {
-		stack.at(-1)!.children.push({
+		;(stack.at(-1) ?? root).children.push({
 			tag: "#text",
 			attrs: {},
 			children: [],
@@ -146,7 +146,7 @@ const rulesIn = (root: Node): ReadonlyArray<Rule> => {
 		.join("\n")
 		.replaceAll(/\/\*[\s\S]*?\*\//gu, "")
 		.matchAll(/([^{}@]+)\{([^}]*)\}/gu)) {
-		for (const sel of m[1]!.split(",")) {
+		for (const sel of (m[1] ?? "").split(",")) {
 			const one = /^\s*([a-z][\w-]*)?((?:\.[\w-]+)*)(#[\w-]+)?((?:\.[\w-]+)*)\s*$/iu.exec(sel)
 			if (one === null || sel.trim() === "") {
 				continue
@@ -158,7 +158,7 @@ const rulesIn = (root: Node): ReadonlyArray<Rule> => {
 				...(one[3] !== undefined && { id: one[3].slice(1) }),
 				weight:
 					(one[3] !== undefined ? 100 : 0) + classes.length * 10 + (one[1] !== undefined ? 1 : 0),
-				style: declarations(m[2]!),
+				style: declarations(m[2] ?? ""),
 			})
 		}
 	}
@@ -225,6 +225,8 @@ const num = (s: string | undefined, fallback = 0) => {
 	return Number.isFinite(n) ? n : fallback
 }
 /** A length in px: px, rem and em (against 16 or the font size), or a percent of `of`; null for auto and what can't be read. */
+const withRadius = (radius: number | null) => (radius === null ? {} : { radius })
+
 const px = (s: string | undefined, of: number, size = 16): number | null => {
 	const v = s?.trim().toLowerCase()
 	if (v === undefined || v === "" || v === "auto" || v === "none") {
@@ -284,8 +286,8 @@ const shadows = (id: string, value: string | undefined): ReadonlyArray<ShapeEffe
 					{
 						id: `${id}-e${i}`,
 						kind: /\binset\b/u.test(one) ? ("inner-shadow" as const) : ("drop-shadow" as const),
-						x: n[0]!,
-						y: n[1]!,
+						x: n[0] ?? 0,
+						y: n[1] ?? 0,
 						blur: n[2] ?? 0,
 						spread: n[3] ?? 0,
 						color:
@@ -322,7 +324,9 @@ const fontOf = (st: Style): TextStyle => {
 			: st["text-align"] === "right" || st["text-align"] === "end"
 				? "right"
 				: "left"
-	const family = (st["font-family"] ?? "Inter").split(",")[0]!.replaceAll(/["']/gu, "").trim()
+	const family = ((st["font-family"] ?? "Inter").split(",")[0] ?? "")
+		.replaceAll(/["']/gu, "")
+		.trim()
 	const decoration = st["text-decoration"]?.includes("underline")
 		? "underline"
 		: st["text-decoration"]?.includes("line-through")
@@ -470,7 +474,7 @@ export const htmlToShapes = (
 		return {
 			id: nextId(),
 			kind: "text",
-			name: text.split("\n")[0]!.slice(0, 40),
+			name: (text.split("\n")[0] ?? "").slice(0, 40),
 			parent,
 			x: 0,
 			y: 0,
@@ -535,7 +539,7 @@ export const htmlToShapes = (
 				w,
 				h,
 				...(node.attrs["src"] !== undefined && { src: node.attrs["src"] }),
-				...(px(st["border-radius"], w) !== null && { radius: px(st["border-radius"], w)! }),
+				...withRadius(px(st["border-radius"], w)),
 			})
 			return
 		}
@@ -649,7 +653,10 @@ export const htmlToShapes = (
 		// a column's block children span it
 		if (!row) {
 			for (let i = 0; i < out.length; i++) {
-				const s = out[i]!
+				const s = out[i]
+				if (s === undefined) {
+					continue
+				}
 				if (s.parent === id && s.kind === "frame" && s.sizingW === "fill") {
 					out[i] = { ...s, w: Math.round(inner) }
 				}
@@ -693,13 +700,13 @@ export const htmlToShapes = (
 		return null
 	}
 	// one box inside the wrapper: it's the frame
-	const direct = out.filter((s) => s.parent === top)
+	const [only, ...others] = out.filter((s) => s.parent === top)
 	const lifted =
-		direct.length === 1 && direct[0]!.kind === "frame"
+		only !== undefined && others.length === 0 && only.kind === "frame"
 			? out.flatMap((s) =>
 					s.id === top
 						? []
-						: s.id === direct[0]!.id
+						: s.id === only.id
 							? { ...s, parent: null, ...(title !== null && { name: title }) }
 							: s,
 				)
