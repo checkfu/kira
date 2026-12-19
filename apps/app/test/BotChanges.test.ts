@@ -186,6 +186,33 @@ describe("Undo all on a list of changes", () => {
 })
 
 describe("what a run of an automation changed", () => {
+	// KIR-229: an import's page is Settings' Import's, and its confirm asks about the import
+	it("puts an import's page under Settings and asks to undo the import", () => {
+		const { lines, plan } = told()
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Changes, { shows: { _tag: "Import", id: "imp1" } }), (s) =>
+					s
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("people", [])
+						.loaded("bots", [])
+						.loaded("projects", [])
+						.loaded("group", lines)
+						.expectMount(DialogFrame({}))
+						.expect(HtmlLocator.role("link", { name: "Import" }))
+						.toHaveAttribute("href", "/settings/import")
+						.expect(HtmlLocator.role("link", { name: "Bots" }))
+						.toBeAbsent()
+						.click(undoAll)
+						.expectExact(PlanGroupUndo.make({ group: { import: "imp1" } }).pipe(asked))
+						.resolve(PlanGroupUndo, plan)
+						.expect(HtmlLocator.role("dialog", { name: "Undo this import?" }))
+						.toExist(),
+				),
+			),
+		)
+	})
+
 	it("names the run and undoes all of it as that run's", () => {
 		const board = makeBoard(memory())
 		const bot = `agent_${"c".repeat(32)}`

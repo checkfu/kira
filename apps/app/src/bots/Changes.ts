@@ -467,7 +467,17 @@ export const Changes = Html.component({
 		}
 		return Page(
 			h,
-			{ trail: [{ label: "Bots", href: AppRoute.Bots.href() }, { label: title }] },
+			{
+				trail: [
+					shows._tag === "Import"
+						? {
+								label: "Import",
+								href: AppRoute.SettingsSection.href({ params: { section: "import" } }),
+							}
+						: { label: "Bots", href: AppRoute.Bots.href() },
+					{ label: title },
+				],
+			},
 			PageColumn(
 				h,
 				{ style: part.body },
@@ -520,7 +530,7 @@ export const Changes = Html.component({
 			ConfirmDialog(h, {
 				key: "undo-group",
 				open: preview.open,
-				title: `Undo all from ${title}?`,
+				title: shows._tag === "Import" ? "Undo this import?" : `Undo all from ${title}?`,
 				description: preview.says,
 				confirmLabel: preview.confirm,
 				confirmDisabled: !preview.can,
