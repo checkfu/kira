@@ -1,9 +1,10 @@
 import { MachineAgent } from "@kira/wire/MachineApi"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { dirname, join } from "node:path"
+import { delimiter, dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
 
 // The agents a machine runs, each by the command that starts it speaking the protocol. They are
@@ -38,13 +39,37 @@ const readKept = Effect.gen(function* () {
 	return Option.flatMap(stored, Schema.decodeOption(Kept))
 })
 
+/** Whether a command's program is found on this machine's PATH, as a shell would find it. */
+const isInstalled = (command: string) =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const program = command.trim().split(/\s+/u)[0] ?? ""
+		if (program === "") {
+			return false
+		}
+		if (program.includes("/")) {
+			return yield* files.exists(program).pipe(Effect.orElseSucceed(() => false))
+		}
+		const path = yield* Config.String("PATH").pipe(Effect.orElseSucceed(() => ""))
+		const folders = path.split(delimiter).filter((folder) => folder !== "")
+		for (const folder of folders) {
+			if (yield* files.exists(join(folder, program)).pipe(Effect.orElseSucceed(() => false))) {
+				return true
+			}
+		}
+		return false
+	})
+
 /**
- * The agents this machine runs: what its owner kept, or the usual ones until they keep any. A list
- * once kept is the whole of it, so an agent its owner took out stays out.
+ * The agents this machine runs: what its owner kept, or, until they keep any, the usual ones whose
+ * program is installed here, so a session is never offered an agent the machine can't start. A
+ * list once kept is the whole of it, so an agent its owner took out stays out.
  */
 export const readAgents = Effect.gen(function* () {
 	const kept = yield* readKept
-	return Option.getOrElse(kept, () => AGENT_PRESETS)
+	return Option.isSome(kept)
+		? kept.value
+		: yield* Effect.filter(AGENT_PRESETS, (agent) => isInstalled(agent.command))
 })
 
 export const writeAgents = (agents: ReadonlyArray<MachineAgent>) =>
