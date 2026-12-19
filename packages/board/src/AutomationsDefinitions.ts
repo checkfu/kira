@@ -37,6 +37,8 @@ import {
 	SELECT_WITH_LIVE_ON,
 	RowWithLiveOn,
 	monthOf,
+	standingOf,
+	versionOn,
 } from "./AutomationRecord.ts"
 import type { AutomationsCore } from "./AutomationsCore.ts"
 
@@ -576,13 +578,16 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					title: Schema.String,
 					prompt: Schema.NullOr(Schema.String),
 					on: Flag,
+					live: Schema.NullOr(Schema.Int),
+					errorsInRow: Schema.Int,
 					runsAs: Schema.NullOr(Schema.String),
 					definition: Schema.NullOr(Schema.fromJsonString(Definition)),
 					lastSlot: Schema.NullOr(Schema.Int),
 				}),
 				`SELECT a.id, a.title,
 					json_extract(v.definition, '$.steps.chat.prompt') AS prompt,
-					a.turned_on AS "on", json_extract(v.definition, '$.bot') AS runsAs, v.definition,
+					a.turned_on AS "on", a.live, a.errors_in_row AS errorsInRow,
+					json_extract(v.definition, '$.bot') AS runsAs, v.definition,
 					a.last_slot AS lastSlot
 				FROM automations AS a
 				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
@@ -592,15 +597,25 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 			).map((row) => {
 				const trigger = row.definition?.trigger
 				const cron = trigger?.kind === "schedule" ? parseCron(trigger.cron) : undefined
+				const on =
+					versionOn(
+						standingOf({
+							on: row.on === 1,
+							live: row.live,
+							errorsInRow: row.errorsInRow,
+							archived: false,
+						}),
+						row.live,
+					) !== null
 				const nextRunAt =
-					row.on === 0 || trigger?.kind !== "schedule" || cron === undefined
+					!on || trigger?.kind !== "schedule" || cron === undefined
 						? null
 						: (nextSlot(cron, trigger.timezone, Math.max(row.lastSlot ?? 0, at)) ?? null)
 				return {
 					id: row.id,
 					title: row.title,
 					prompt: row.prompt ?? "",
-					on: row.on === 1,
+					on,
 					runsAs: row.runsAs ?? "",
 					trigger: trigger ?? null,
 					next: nextRunAt === null ? null : new Date(nextRunAt).toISOString(),

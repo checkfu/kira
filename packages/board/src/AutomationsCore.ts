@@ -83,10 +83,31 @@ import {
 	automationsActor,
 	canonicalText,
 	chainTo,
+	standingOf,
 	waitsForMention,
 	withAgentWords,
 } from "./AutomationRecord.ts"
-import type { Whose, Automation, AutomationVersion, DraftSaved } from "./AutomationRecord.ts"
+import type {
+	Whose,
+	Automation,
+	AutomationVersion,
+	DraftSaved,
+	Standing,
+} from "./AutomationRecord.ts"
+
+/** Whether a trigger is taken in, by where its automation stands: a dry run goes while it is off. */
+const admits = (standing: Standing, dry: boolean): boolean => {
+	switch (standing._tag) {
+		case "Archived":
+			return false
+		case "Off":
+			return dry
+		case "On":
+		case "Failing":
+		case "TriggerRemoved":
+			return true
+	}
+}
 
 /** What an automation record is kept with, and every helper its parts share: built once, handed to each part. */
 export const makeAutomationsCore = (
@@ -434,7 +455,7 @@ export const makeAutomationsCore = (
 			const chosen = trigger.version ?? automation.live
 			const live = chosen === null ? undefined : version(id, chosen)
 			// a dry run goes while it is off: a draft is tried before it is turned on
-			if ((!automation.on && !dry) || automation.archived || live === undefined) {
+			if (!admits(standingOf(automation), dry) || live === undefined) {
 				return { outcome: "off" }
 			}
 			// a queue's keys are kept for good: a record it matched is worked once

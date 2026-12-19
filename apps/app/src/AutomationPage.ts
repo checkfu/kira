@@ -71,6 +71,8 @@ import {
 	lifeWords,
 	goesOn,
 	numberOf,
+	onVersion,
+	archivedNow,
 	runsAsWords,
 	standingWords,
 	ringOf,
@@ -883,7 +885,7 @@ export const AutomationPage = Html.component({
 			// the webhook's draft of an automation that is off, with its address made
 			const standingOff =
 				detail !== undefined &&
-				detail.automation.on === false &&
+				onVersion(detail.automation) === null &&
 				detail.automation.hookMadeAt !== null &&
 				drafting === "webhook"
 			const standing = standingOff && $.model.listen._tag === "Idle"
@@ -1088,18 +1090,19 @@ export const AutomationPage = Html.component({
 					$.model.picker === null ? $.model : $.evolve({ picker: { ...$.model.picker, query } }),
 				// the state's own picker turns it on or off, as the page's other controls do
 				PickedState: ({ value }) =>
-					value === "off" && detail?.automation.on === true
+					value === "off" && detail !== undefined && onVersion(detail.automation) !== null
 						? turnOff()
-						: (value === "on" && detail?.automation.on === false) || value === "latest"
+						: (value === "on" && detail !== undefined && onVersion(detail.automation) === null) ||
+							  value === "latest"
 							? turnOn(null, false)
 							: $.evolve({ picker: null }),
 				// off, it is asked first whether to turn it on and run it
 				ClickedRun: () =>
 					detail === undefined
 						? $.model
-						: !detail.automation.on && takingOf(detail, me) !== null
+						: onVersion(detail.automation) === null && takingOf(detail, me) !== null
 							? turnOn(null, true)
-							: !detail.automation.on
+							: onVersion(detail.automation) === null
 								? $.evolve({ runAsk: { _tag: "Asking" } })
 								: $.model.press._tag !== "Open"
 									? $.model
@@ -1683,6 +1686,9 @@ export const AutomationPage = Html.component({
 				)
 			}
 			const { automation, versions, outward, policies, runs, queueMatching: matching } = detail
+			// where it stands, read once: the version turned on, and whether it is put away
+			const turnedOn = onVersion(automation)
+			const archived = archivedNow(automation)
 			// the page's part, from the address's tab
 			const tab = h.props.tab ?? "build"
 			const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
@@ -1693,7 +1699,7 @@ export const AutomationPage = Html.component({
 			// a draft runs as its owner, as the automation does
 			const drafts = mine
 			// archived, it is read: only Restore and Duplicate act on it
-			const writes = !detail.automation.archived
+			const writes = !archived
 			const takes = takingOf(detail, me)
 			const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
 			const names = namesFrom({
@@ -1779,8 +1785,8 @@ export const AutomationPage = Html.component({
 				latest !== undefined &&
 				!stuck &&
 				latest.problems.length === 0 &&
-				!automation.archived &&
-				!(automation.on && automation.live === latest.number)
+				!archived &&
+				turnedOn !== latest.number
 			const nothingStarts =
 				latest === undefined ? undefined : startsNothing(latest.definition.trigger)
 			// a version with no problems may be tested up to a step, and a test that meets a bot spends
@@ -1788,7 +1794,7 @@ export const AutomationPage = Html.component({
 				latest !== undefined &&
 				(drafts || automation.live === latest.number) &&
 				latest.problems.length === 0 &&
-				!automation.archived
+				!archived
 			const spends = latest !== undefined && stepsSpend(latest.definition)
 			// a draft may be tried before it is turned on: one that is not live, with no problems
 			const draft =
@@ -1796,11 +1802,11 @@ export const AutomationPage = Html.component({
 				latest !== undefined &&
 				latest.problems.length === 0 &&
 				latest.number !== automation.live &&
-				!automation.archived
+				!archived
 					? latest
 					: undefined
 			// a try sends nothing outside, but an agent step in it still thinks, and that costs
-			const thinks = [automation.on ? live : undefined, draft].some(
+			const thinks = [turnedOn === null ? undefined : live, draft].some(
 				(version) =>
 					version !== undefined &&
 					Object.values(version.definition.steps).some((step) => step.kind === "agent"),
@@ -1821,7 +1827,7 @@ export const AutomationPage = Html.component({
 							},
 						]
 					: []),
-				...(unbuildable === null && automation.on
+				...(unbuildable === null && turnedOn !== null
 					? [
 							{
 								_tag: "Item" as const,
@@ -1855,7 +1861,7 @@ export const AutomationPage = Html.component({
 							},
 						]
 					: []),
-				...(automation.archived
+				...(archived
 					? []
 					: [
 							{ _tag: "Separator" as const },
@@ -1893,17 +1899,19 @@ export const AutomationPage = Html.component({
 					options: [
 						{
 							value: "on",
-							label: automation.on
-								? standingWords(automation)
-								: turnOn === undefined
-									? "On"
-									: `On · version ${turnOn.number}`,
-							glyph: automation.on
-								? standingRing(automation)
-								: ringOf("On", turnOn === undefined ? "On" : `On · version ${turnOn.number}`),
-							offered: automation.on || turnOn !== undefined,
+							label:
+								turnedOn !== null
+									? standingWords(automation)
+									: turnOn === undefined
+										? "On"
+										: `On · version ${turnOn.number}`,
+							glyph:
+								turnedOn !== null
+									? standingRing(automation)
+									: ringOf("On", turnOn === undefined ? "On" : `On · version ${turnOn.number}`),
+							offered: turnedOn !== null || turnOn !== undefined,
 						},
-						...(automation.on && turnOn !== undefined
+						...(turnedOn !== null && turnOn !== undefined
 							? [
 									{
 										value: "latest",
@@ -1915,15 +1923,13 @@ export const AutomationPage = Html.component({
 						{ value: "off", label: "Off", glyph: ringOf("Off", "Off") },
 					],
 				},
-				value: automation.on ? "on" : "off",
+				value: turnedOn === null ? "off" : "on",
 				empty: "State",
 				unset: { _tag: "Dashes" },
 			}
 			const newest = runs.at(0)
 			const facts: ReadonlyArray<Fact> = [
-				...(automation.archived
-					? [{ label: "State", words: "Archived", icon: "archive" as const }]
-					: []),
+				...(archived ? [{ label: "State", words: "Archived", icon: "archive" as const }] : []),
 				...(latest === undefined
 					? []
 					: [
@@ -1980,7 +1986,7 @@ export const AutomationPage = Html.component({
 				(trigger.kind === "manual" ? trigger.on !== undefined : trigger.kind !== "schedule")
 			const primary = !writes
 				? []
-				: automation.on
+				: turnedOn !== null
 					? [
 							// one that takes a record is run from that record's own menu, or tried with Test
 							!takesRecord &&
@@ -2168,7 +2174,7 @@ export const AutomationPage = Html.component({
 									h.h2
 										.attrs({ id: "version", ...sx(quietList.heading) })
 										.children(
-											`Version ${latest.number}${automation.live === latest.number && automation.on ? " · on" : ""}`,
+											`Version ${latest.number}${turnedOn === latest.number ? " · on" : ""}`,
 										),
 									// changing it is a press you can see, not only an item in "More": a saved version
 									// is read here, and Edit opens a new draft of it
@@ -2180,7 +2186,7 @@ export const AutomationPage = Html.component({
 											.children("Edit"),
 									// SEEN: with version 1 on, a saved version 2 was turned on only from the State
 									// menu, which nothing said
-									automation.on &&
+									turnedOn !== null &&
 										turnOn !== undefined &&
 										Button(h, { size: "sm" })
 											.attrs({ disabled: busy || turning !== null ? "" : undefined })
@@ -2515,7 +2521,7 @@ export const AutomationPage = Html.component({
 												h.span
 													.attrs(sx(quietList.title, styles.kind))
 													.children(
-														`${actorName(actors, { by: version.by })}${version.number === automation.live ? " · on" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
+														`${actorName(actors, { by: version.by })}${version.number === turnedOn ? " · on" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
 													),
 												h.span.attrs(sx(quietList.state)).children(ago(version.at, now)),
 											),
@@ -2561,11 +2567,7 @@ export const AutomationPage = Html.component({
 										.children(`Off after ${latest.definition.errorLimit} failed runs in a row`),
 								h.p
 									.attrs(sx(styles.note))
-									.children(
-										automation.on && automation.live !== null
-											? `Version ${automation.live} is on`
-											: "No version is on",
-									),
+									.children(turnedOn === null ? "No version is on" : `Version ${turnedOn} is on`),
 								writes &&
 									Button(h, { size: "sm" }).on("click", opened).children("Change in a new draft"),
 							],
@@ -2690,7 +2692,7 @@ export const AutomationPage = Html.component({
 					hidden: model.side === "hidden",
 					// archived: put back from here, off
 					banner:
-						automation.archived &&
+						archived &&
 						ArchivedBanner(h, {
 							what: "automation",
 							restore: { pressed: AutomationPageMessage.ClickedRestore(), busy },
@@ -2795,7 +2797,7 @@ export const AutomationPage = Html.component({
 					// what it is, as an issue's properties are: where it stands acts, the rest is read
 					side: [
 						PropertyPickers(h, {
-							rows: automation.archived ? [] : [stateRow],
+							rows: archived ? [] : [stateRow],
 							state: model.picker,
 							messages: {
 								opened: () => AutomationPageMessage.OpenedState(),
@@ -2819,7 +2821,7 @@ export const AutomationPage = Html.component({
 										]
 									: []),
 								// off, with a version to turn on: no Run now until it is, and a step can be tried before
-								...(!automation.on && turnOn !== undefined
+								...(turnedOn === null && turnOn !== undefined
 									? [
 											h.p
 												.key("test-without-on")
