@@ -738,7 +738,8 @@ export const makeRecords = (
 		 * undo inside a design never takes the design itself away, and does bring it back when its
 		 * person has just archived it there. Inside a table a change to any
 		 * of its rows counts too, their making and archiving with it, but not the first column it
-		 * was given: a table is made with one, by a call of its own.
+		 * was given: a table is made with one, by a call of its own. A message on the record counts
+		 * too, its posting and resolving with it: the comments are on its page.
 		 */
 		lastOwn: (by: string, since: number, inside?: Inside): Change | undefined =>
 			rows(
@@ -769,6 +770,10 @@ export const makeRecords = (
 				     ? = 'table' AND c.type = 'row' AND EXISTS (
 				       SELECT 1 FROM data_rows AS r WHERE r.id = c.record AND r.table_id = ?
 				     )
+				   ) OR (
+				     c.type = 'message' AND EXISTS (
+				       SELECT 1 FROM messages AS m WHERE m.id = c.record AND m.home_type = ? AND m.home = ?
+				     )
 				   ))
 				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 				   AND NOT (
@@ -784,6 +789,8 @@ export const makeRecords = (
 				since,
 				since,
 				inside?.type ?? null,
+				inside?.type ?? null,
+				inside?.id ?? null,
 				inside?.type ?? null,
 				inside?.id ?? null,
 				inside?.type ?? null,
