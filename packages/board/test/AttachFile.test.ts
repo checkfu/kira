@@ -42,7 +42,7 @@ const setUp = (options: { readonly trusted?: boolean } = {}) => {
 		Result.isFailure(result) ? result.failure.refused : "answered"
 	const why = (result: ReturnType<typeof attach>) =>
 		Result.isFailure(result) ? result.failure.reason : ""
-	return { board, call, upload, attach, tag, why }
+	return { board, call, door, upload, attach, tag, why }
 }
 
 describe("AttachFile", () => {
@@ -103,6 +103,29 @@ describe("AttachFile", () => {
 		const other = `file_${"9".repeat(32)}`
 		upload(other)
 		assert.strictEqual(tag(attach({ message: "m_dm", file: other })), "NotFound")
+	})
+
+	// KIR-1099: a file attached to a doc showed nowhere: its text did not name it, and get had no files
+	it("puts a file attached to a doc at the end of its text, and get lists it among the files", () => {
+		const { board, call, door, upload, attach, tag } = setUp()
+		board.docs.create({ id: "d", title: "Plan", text: "One.\n" }, person(ADA, 3), "kd")
+		const picture = `file_${"1".repeat(32)}`
+		const notes = `file_${"2".repeat(32)}`
+		upload(picture)
+		upload(notes, "text/plain")
+		assert.strictEqual(tag(attach({ doc: "d", file: picture }, call, "a1")), "answered")
+		assert.strictEqual(tag(attach({ doc: "d", file: notes }, call, "a2")), "answered")
+		// sent again, it is put there once
+		assert.strictEqual(tag(attach({ doc: "d", file: notes }, call, "a2")), "answered")
+		assert.strictEqual(
+			board.docs.get("d")?.text,
+			`One.\n\n![shot.png](/api/files/${picture})\n\n[shot.png](/api/files/${notes})\n`,
+		)
+		const read = door.get({ doc: "d" }, call).doc
+		assert.deepStrictEqual(read?.files, [
+			{ name: "shot.png", kind: "image/png", size: 1000 },
+			{ name: "shot.png", kind: "text/plain", size: 1000 },
+		])
 	})
 
 	it("is refused with a reason when no file was brought in, naming why", () => {
