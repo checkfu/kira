@@ -32,7 +32,10 @@ export function catchEarlyInput() {
 		if (sel === null || sel.rangeCount === 0 || copyOf(sel.focusNode) === null) {
 			return null
 		}
-		const node = sel.focusNode!
+		const node = sel.focusNode
+		if (node === null) {
+			return null
+		}
 		const blockEl = (isElement(node) ? node : node.parentElement)?.closest<HTMLElement>(
 			"[data-block]",
 		)

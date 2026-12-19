@@ -428,7 +428,10 @@ export const Activity = /* @__PURE__ */ Html.component({
 				)
 
 		const groupView = (group: ReadonlyArray<ActivityEntry>) => {
-			const first = group[0]!
+			const first = group[0]
+			if (first === undefined) {
+				return null
+			}
 			const actor = first.actor
 			// a group stays open when earlier entries join it and its first entry changes
 			const folded = group.length > FOLD && !group.some((e) => model.open.includes(e.id))
@@ -453,7 +456,7 @@ export const Activity = /* @__PURE__ */ Html.component({
 									"click",
 									ActivityMessage.ClickedShowGroup({
 										group: first.id,
-										reveal: group[FOLDED_SHOWN]!.id,
+										reveal: group[FOLDED_SHOWN]?.id ?? first.id,
 									}),
 								)
 								.children(
@@ -492,12 +495,12 @@ export const Activity = /* @__PURE__ */ Html.component({
 			// a revision list reads as one list; a timeline reads by day
 			...(compact
 				? [listView(visible, "all")]
-				: byDay(visible, timeZoneOf(h, props.timeZone)).map(({ day, entries }) =>
+				: byDay(visible, timeZoneOf(h, props.timeZone)).map(({ day, at, entries }) =>
 						h.section
 							.key(day)
 							.attrs({
 								"aria-label": dayLabel(
-									entries[0]!.at,
+									at,
 									props.now,
 									localeOf(h, props.locale),
 									timeZoneOf(h, props.timeZone),
@@ -509,7 +512,7 @@ export const Activity = /* @__PURE__ */ Html.component({
 									.attrs(sx(styles.dayLabel))
 									.children(
 										dayLabel(
-											entries[0]!.at,
+											at,
 											props.now,
 											localeOf(h, props.locale),
 											timeZoneOf(h, props.timeZone),

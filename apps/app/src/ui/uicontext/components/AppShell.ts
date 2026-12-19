@@ -362,7 +362,10 @@ const focusRegion = (root: HTMLElement, back: boolean) => {
 					? regions.length - 1
 					: 0
 				: (at + (back ? -1 : 1) + regions.length) % regions.length
-		]!
+		]
+	if (next === undefined) {
+		return
+	}
 	const focusable = (node: HTMLElement) =>
 		visible(node) && node.matches(`${tabbable}, [tabindex="-1"][role="tab"]`)
 	const current = [

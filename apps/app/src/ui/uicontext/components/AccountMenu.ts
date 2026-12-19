@@ -366,7 +366,7 @@ export const AccountMenu = /* @__PURE__ */ Html.component(AccountMenuLogic).make
 															menu.separator(h.div).attrs(sx(styles.separator)),
 															...items.flatMap((item, i) => {
 																// items in another `group` than the one before start after a line
-																const breaks = i > 0 && item.group !== items[i - 1]!.group
+																const breaks = i > 0 && item.group !== items[i - 1]?.group
 																const content = [
 																	item.glyph !== undefined && GlyphView(h, item.glyph),
 																	h.span.attrs(sx(styles.entryLabel)).children(item.label),

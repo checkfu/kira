@@ -268,7 +268,11 @@ const placeIn = (
 	}
 	const rest = items.filter((i) => i.id !== item)
 	const to = before === null ? -1 : rest.findIndex((i) => i.id === before)
-	return to < 0 ? [...rest, items[from]!] : [...rest.slice(0, to), items[from]!, ...rest.slice(to)]
+	const moved = items[from]
+	if (moved === undefined) {
+		return items
+	}
+	return to < 0 ? [...rest, moved] : [...rest.slice(0, to), moved, ...rest.slice(to)]
 }
 
 /** The rows and group headers a list draws for its props and collapsed groups, in order. */

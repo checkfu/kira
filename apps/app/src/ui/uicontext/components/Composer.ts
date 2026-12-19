@@ -1236,14 +1236,22 @@ const typeahead = (model: ComposerModel, props: ComposerProps): Typeahead | null
 /** The draft after picking the typeahead's `index`th choice. */
 const pickChoice = (model: ComposerModel, choices: Typeahead, index: number) => {
 	switch (choices.kind) {
-		case "command":
-			return insertCommand(model.draft, model.caret, choices.items[index]!)
-		case "mention":
-			return insertNamed(model.draft, model.caret, choices.items[index]!.text)
-		case "channel":
-			return insertChannel(model.draft, model.caret, choices.items[index]!.name)
-		case "emoji":
-			return insertEmoji(model.draft, model.caret, choices.items[index]!.emoji)
+		case "command": {
+			const item = choices.items[index]
+			return item === undefined ? null : insertCommand(model.draft, model.caret, item)
+		}
+		case "mention": {
+			const item = choices.items[index]
+			return item === undefined ? null : insertNamed(model.draft, model.caret, item.text)
+		}
+		case "channel": {
+			const item = choices.items[index]
+			return item === undefined ? null : insertChannel(model.draft, model.caret, item.name)
+		}
+		case "emoji": {
+			const item = choices.items[index]
+			return item === undefined ? null : insertEmoji(model.draft, model.caret, item.emoji)
+		}
 	}
 }
 
@@ -1261,7 +1269,7 @@ const commandChoices = (
 	if (typed === null) {
 		return []
 	}
-	const query = typed[1]!.toLowerCase()
+	const query = (typed[1] ?? "").toLowerCase()
 	return commands.filter((c) => c.name.toLowerCase().startsWith(query)).slice(0, 8)
 }
 
@@ -1723,6 +1731,9 @@ const ComposerShown = Html.component({
 				return $.evolve({ mention: null })
 			}
 			const next = pickChoice($.model, choices, index)
+			if (next === null) {
+				return $.model
+			}
 			const picked = $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
 				.run(...kept($.props, next.text))

@@ -246,7 +246,7 @@ export const wrapped = (text: string, start: number, end: number, mark: FieldMar
 		}
 		const whole = WHOLE_LINK.exec(inner)
 		if (whole !== null) {
-			return { text: `${before}${whole[1]}${after}`, start: s, end: s + whole[1]!.length }
+			return { text: `${before}${whole[1]}${after}`, start: s, end: s + (whole[1] ?? "").length }
 		}
 		const caret = s === e ? s + 1 : e + 3
 		return { text: `${before}[${inner}]()${after}`, start: caret, end: caret }

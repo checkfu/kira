@@ -824,7 +824,8 @@ const rangeOf = (model: DataGridModel, layout: Layout): Range | null => {
 	const from = anchor === null ? undefined : layout.row.get(anchor.item)
 	const fromCol = anchor === null ? -1 : layout.cells.indexOf(anchor.key)
 	if (from === undefined || fromCol < 0) {
-		return { rows: [layout.visible[at]!], keys: [focus.key], single: true }
+		const here = layout.visible[at]
+		return here === undefined ? null : { rows: [here], keys: [focus.key], single: true }
 	}
 	const rows = layout.visible.slice(Math.min(at, from), Math.max(at, from) + 1)
 	const keys = layout.cells.slice(Math.min(col, fromCol), Math.max(col, fromCol) + 1)
@@ -1206,7 +1207,10 @@ const DataGridAgent = Agent.contract({
 				if (locked !== undefined) {
 					return locked
 				}
-				return invalidValue(propertyOf(props, message.key)!, message.value)
+				const property = propertyOf(props, message.key)
+				return property === undefined
+					? `There's no field ${message.key}.`
+					: invalidValue(property, message.value)
 			},
 			settled: (model, props, message: { readonly item: string; readonly key: string }) =>
 				shownEdit(
@@ -2456,7 +2460,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						const fields = [...new Set(bad.map((b) => b.property.label))]
 						const why = fields
-							.map((label) => takesText(bad.find((b) => b.property.label === label)!.property))
+							.flatMap((label) =>
+								bad
+									.filter((b) => b.property.label === label)
+									.slice(0, 1)
+									.map((b) => takesText(b.property)),
+							)
 							.join(" ")
 						const row = layout.byId.get(first.item)
 						const said =
@@ -2613,8 +2622,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							return undefined
 						}
 						for (let i = model.pending.length - 1; i >= 0; i--) {
-							const edit = model.pending[i]!
-							if (!refused.has(edit.request)) {
+							const edit = model.pending[i]
+							if (edit === undefined || !refused.has(edit.request)) {
 								continue
 							}
 							const item = layout.byId.get(edit.item)
@@ -2846,7 +2855,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							// the peek card follows focus while it's open
 							...(card && model.peek !== null && entry._tag !== "Group" ? { peek: id } : {}),
 							scroll: {
-								target: { _tag: "Key", key: layout.keys[layout.at.get(id) ?? 0]! },
+								target: { _tag: "Key", key: layout.keys[layout.at.get(id) ?? 0] ?? "" },
 								align: "nearest",
 								id: model.seq,
 							},
@@ -3274,8 +3283,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									)
 								case "Home":
 								case "End": {
-									const edge = key === "Home" ? layout.cells[0]! : layout.cells.at(-1)!
-									return moveTo(mod ? (key === "Home" ? 0 : lastRow) : row, edge)
+									const edge = key === "Home" ? layout.cells[0] : layout.cells.at(-1)
+									return edge === undefined
+										? $.model
+										: moveTo(mod ? (key === "Home" ? 0 : lastRow) : row, edge)
 								}
 								case "Enter":
 								case "F2": {
@@ -3596,21 +3607,23 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								lines.pop()
 							}
 							// one value pasted on a range fills all of it
-							if (!range.single && lines.length === 1 && !lines[0]!.includes("\t")) {
+							const only = lines.length === 1 ? lines[0] : undefined
+							if (!range.single && only !== undefined && !only.includes("\t")) {
 								return commitReporting(
 									range.rows.flatMap((item) =>
 										range.keys.flatMap((key) => {
 											const property = propertyOf(props, key)
 											return property === undefined
 												? []
-												: [{ item: item.id, key, value: pastedValue(property, lines[0]!) }]
+												: [{ item: item.id, key, value: pastedValue(property, only) }]
 										}),
 									),
 									"paste",
 								)
 							}
-							const row = layout.row.get(range.rows[0]!.id) ?? 0
-							const col = layout.cells.indexOf(range.keys[0]!)
+							const firstRow = range.rows[0]
+							const row = firstRow === undefined ? 0 : (layout.row.get(firstRow.id) ?? 0)
+							const col = layout.cells.indexOf(range.keys[0] ?? "")
 							// a cell with no column to go in is counted; a line with no row makes one
 							const outside: Array<string> = []
 							const beyond: Array<Array<{ key: string; value: Value }>> = []
@@ -4017,7 +4030,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				...(props.addColumn === undefined ? [] : [":add"]),
 			]
 			// the title column narrows on a phone, so the table's width is the rest plus the title's
-			const titlePixels = widthOf(model, layout.columns[0]!)
+			const title = layout.columns[0]
+			const titlePixels = title === undefined ? 0 : widthOf(model, title)
 			const tableWidth = `calc(${leadOf(props)} + ${widths.reduce((total, width) => total + width, 0) - titlePixels}px + ${titleWidth(titlePixels)})`
 			// a finger needs 44px, whatever height the table asks for (tdTouch draws it before this is known)
 			const asked = props.rowHeight ?? (props.density === "comfortable" ? 40 : 32)
@@ -4116,7 +4130,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						Mount.map((coarse) => DataGridMessage.CompletedMeasurePointer({ coarse })),
 					),
 				)
-				.children(said !== "" ? said : refused.length === 0 ? "" : refused.at(-1)!.message)
+				.children(said !== "" ? said : (refused.at(-1)?.message ?? ""))
 
 			const headerRow = h.tr.attrs({ role: "row", "aria-rowindex": "1" }).children(
 				h.th
@@ -4148,7 +4162,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					),
 				...layout.columns.map((column, i) => {
 					const at = sorts.findIndex((s) => s.key === column.key)
-					const sorted = at < 0 ? null : sorts[at]!.direction
+					const sorted = sorts[at]?.direction ?? null
 					const isFocus = focus.item === HEADER && focus.key === column.key
 					const isField = column.key !== TITLE
 					const locked = isField ? fieldLocked(column.property) : undefined
@@ -4474,7 +4488,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				// is handed another's width
 				...widths.map((width, i) =>
 					h.col
-						.key(colKeys[i]!)
+						.key(colKeys[i] ?? String(i))
 						.attrs(
 							sx(
 								styles.width(i === 0 ? leadOf(props) : i === 1 ? titleWidth(width) : `${width}px`),
@@ -5075,10 +5089,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												colgroup,
 												h.thead.children(headerRow),
 												virtualList.list(h.tbody).children(
-													...virtualList.items.map((index) => {
-														const entry = layout.entries[index]!
+													...virtualList.items.flatMap((index) => {
+														const entry = layout.entries[index]
+														const rowKey = layout.keys[index]
+														if (entry === undefined || rowKey === undefined) {
+															return []
+														}
 														const element = virtualList.item({
-															element: rowElement(layout.keys[index]!),
+															element: rowElement(rowKey),
 															index,
 														})
 														return entry._tag === "Group"

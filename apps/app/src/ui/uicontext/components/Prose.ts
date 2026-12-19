@@ -264,7 +264,10 @@ const parse = (text: string): Markdown.Document => {
 	)
 	const { document } = MarkdownParser.parseMarkdownLenient(safe, { islands: {}, inlineIslands: {} })
 	if (parsed.size >= PARSED_LIMIT) {
-		parsed.delete(parsed.keys().next().value!)
+		const oldest = parsed.keys().next()
+		if (oldest.done !== true) {
+			parsed.delete(oldest.value)
+		}
 	}
 	parsed.set(text, document)
 	return document

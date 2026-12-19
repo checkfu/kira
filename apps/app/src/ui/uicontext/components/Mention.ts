@@ -105,7 +105,7 @@ export const mentionSegments = (
 	let plain = ""
 	let i = 0
 	while (i < text.length) {
-		const before = i === 0 ? "" : text[i - 1]!
+		const before = i === 0 ? "" : text.charAt(i - 1)
 		if (text[i] === "@" && (before === "" || /[\s([{"'“‘]/u.test(before))) {
 			const actor = byLength.find((a) => {
 				if (!text.startsWith(a.name, i + 1)) {

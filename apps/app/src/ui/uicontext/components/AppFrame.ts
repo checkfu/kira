@@ -904,7 +904,7 @@ export const PageBar = <
 				const keep = options.sidebarId === undefined && options.back === undefined ? 2 : 1
 				const hides = (at: number) =>
 					at < options.trail.length - keep ||
-					(at < options.trail.length - 1 && options.trail[at]!.href === undefined)
+					(at < options.trail.length - 1 && options.trail[at]?.href === undefined)
 				const early = hides(index)
 				const leads = index > 0 && !early && hides(index - 1)
 				const own = last && options.current !== undefined

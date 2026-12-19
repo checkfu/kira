@@ -116,7 +116,7 @@ const partsOfEpochDay = (n: number): DateParts => {
 
 /** Days since 1970-01-01. */
 /** A day's parts; a value typed as a day that isn't one is a bug, so it throws. */
-const dateParts = (iso: IsoDate): DateParts => {
+export const dateParts = (iso: IsoDate): DateParts => {
 	const parts = partsOf(iso)
 	if (parts === null) {
 		throw new Error(`${iso} isn't a date.`)
