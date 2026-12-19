@@ -12,7 +12,7 @@ import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { SkillName, SkillSource, SkillText, SkillWhen } from "./Skills.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
-import { Priority, Title } from "./Values.ts"
+import { Priority, TitleGiven } from "./Values.ts"
 import { CLICK_SIZES, DRAW_SHAPES, DoorShape, DoorShapeEdit, Place } from "./WhiteboardDoor.ts"
 import { SHAPES, SHAPE_BYTES } from "./Whiteboards.ts"
 import { Schema } from "effect"
@@ -87,7 +87,7 @@ export const Acts = {
 	IssueFile: {
 		does: "File a new issue. Answers with the issue, including its key.",
 		input: Schema.Struct({
-			title: Title,
+			title: TitleGiven,
 			description: Schema.optional(Schema.String),
 			status: Schema.optional(SettableStatus),
 			priority: Schema.optional(Priority),
@@ -119,7 +119,7 @@ export const Acts = {
 	},
 	IssueRename: {
 		does: "Change an issue's title. `was` is the title you saw; left out, the current one.",
-		input: Schema.Struct({ issue: Key, title: Title, was: Schema.optional(Schema.String) }),
+		input: Schema.Struct({ issue: Key, title: TitleGiven, was: Schema.optional(Schema.String) }),
 	},
 	IssueDescribe: {
 		does: "Replace an issue's description. `was` is the description you saw; left out, the current one.",
@@ -204,7 +204,7 @@ export const Acts = {
 	IssueTemplateSave: {
 		does: "Keep an issue template: a start the workspace's people (and agents) can file an issue from, chosen in the New issue form. Give it a name and any of the fields a new issue starts with; what you leave out, the template leaves to whoever files. At most 30 live ones. Answers with the template's name and id. Removed with IssueTemplateRemove, and an undo brings it back.",
 		input: Schema.Struct({
-			name: Title,
+			name: TitleGiven,
 			title: Schema.optional(Schema.String.check(Schema.isMaxLength(256))).annotate({
 				description:
 					'The title a new issue starts with, such as "Bug: "; whoever files it finishes it.',
@@ -308,7 +308,7 @@ export const Acts = {
 	ProjectCreate: {
 		does: "Start a project. Its lead is a person; dates are days such as 2027-03-31. Answers with the project.",
 		input: Schema.Struct({
-			name: Title,
+			name: TitleGiven,
 			description: Schema.optional(Schema.String),
 			status: Schema.optional(ProjectStatus),
 			priority: Schema.optional(Priority),
@@ -319,7 +319,7 @@ export const Acts = {
 	},
 	ProjectRename: {
 		does: "Rename a project.",
-		input: Schema.Struct({ project: ProjectName, name: Title }),
+		input: Schema.Struct({ project: ProjectName, name: TitleGiven }),
 	},
 	ProjectDescribe: {
 		does: "Replace a project's description. `was` is the description you saw; left out, the current one.",
@@ -414,7 +414,7 @@ export const Acts = {
 	DocCreate: {
 		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id.",
 		input: Schema.Struct({
-			title: Title,
+			title: TitleGiven,
 			markdown: Schema.optional(Schema.String),
 			project: Schema.optional(ProjectName),
 			issue: Schema.optional(Key),
@@ -495,7 +495,7 @@ export const Acts = {
 	},
 	DocRename: {
 		does: "Rename a doc.",
-		input: Schema.Struct({ doc: DocId, title: Title }),
+		input: Schema.Struct({ doc: DocId, title: TitleGiven }),
 	},
 	DocMove: {
 		does: "Move a doc onto an issue (by key), under another doc (by id), or to the top with top: true. Docs nest five levels at most.",
@@ -521,7 +521,7 @@ export const Acts = {
 	TableCreate: {
 		does: "Make a table, with its columns. Put it in a project (by name) or in a doc (by id), not both; with neither it sits at the top. With no columns given it has one, Name. A table in a doc shows there once a line of the doc links it, as the answer says. Answers with the table, its id and its columns. Undo archives it.",
 		input: Schema.Struct({
-			title: Title,
+			title: TitleGiven,
 			columns: Schema.optional(Schema.Array(ColumnAsked)),
 			project: Schema.optional(ProjectName),
 			under: Schema.optional(DocId),
@@ -561,7 +561,7 @@ export const Acts = {
 	DesignCreate: {
 		does: "Start a design: a canvas of layers that are real HTML and CSS, with one empty page. Put it in a project (by name), on an issue (by key) or under a doc (by id): one of the three at most. Draw on it with DesignDraw.",
 		input: Schema.Struct({
-			title: Title,
+			title: TitleGiven,
 			project: Schema.optional(ProjectName),
 			issue: Schema.optional(Key),
 			under: Schema.optional(DocId),
@@ -662,11 +662,11 @@ export const Acts = {
 	},
 	DesignAddPage: {
 		does: "Add a page at the end of a design. Draw on it with DesignDraw and its name.",
-		input: Schema.Struct({ design: DocId, name: Title }),
+		input: Schema.Struct({ design: DocId, name: TitleGiven }),
 	},
 	DesignRenamePage: {
 		does: "Rename a page of a design, named by its present name.",
-		input: Schema.Struct({ design: DocId, page: Schema.String, name: Title }),
+		input: Schema.Struct({ design: DocId, page: Schema.String, name: TitleGiven }),
 	},
 	DesignSetPageBackground: {
 		does: "Set the color behind a page's layers, the page named by its present name: a CSS color or a design token such as var(--surface). With color left out, the page goes back to the canvas's own. Undone by Undo.",
@@ -741,7 +741,7 @@ export const Acts = {
 	WhiteboardCreate: {
 		does: "Start a whiteboard: a board people draw on freehand, with shapes, sticky notes and arrows. Put it in a project (by name), on an issue (by key) or under a doc (by id): one of the three at most. Draw on it with WhiteboardDraw.",
 		input: Schema.Struct({
-			title: Title,
+			title: TitleGiven,
 			project: Schema.optional(ProjectName),
 			issue: Schema.optional(Key),
 			under: Schema.optional(DocId),
@@ -860,7 +860,7 @@ export const Acts = {
 	AutomationCreate: {
 		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
 		input: Schema.Struct({
-			title: Title,
+			title: TitleGiven,
 			description: Schema.optional(Schema.String),
 			project: Schema.optional(ProjectName),
 		}),
@@ -872,7 +872,7 @@ export const Acts = {
 			was: Schema.Int,
 			definition: DoorDefinition,
 			name: Schema.optional(
-				Schema.Struct({ was: Schema.String, to: Title }).annotate({
+				Schema.Struct({ was: Schema.String, to: TitleGiven }).annotate({
 					description:
 						"Only when you are asked for one: a short name for it, 2 to 5 words, in `to`, and in `was` the title you were given. It is renamed only while its title is still that one: a name a person gave it stands.",
 				}),
