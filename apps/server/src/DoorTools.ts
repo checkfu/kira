@@ -32,6 +32,8 @@ import {
 	RowSorts,
 	RowsMade,
 	TableHit,
+	RowHit,
+	AutomationHit,
 	TemplateHit,
 	TableInFull,
 	TableSummary,
@@ -175,7 +177,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels and the tables whose names match and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables and the automations whose names match, the table rows that say them, and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -235,6 +237,18 @@ const Search = Tool.make("search", {
 			.annotate({
 				description:
 					"The tables whose names hold the words, or the newest with no words, 20 at most, on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		rows: Schema.Array(RowHit)
+			.annotate({
+				description:
+					"Table rows whose words hold the words, with their table, 20 at most, on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		automations: Schema.Array(AutomationHit)
+			.annotate({
+				description:
+					"Automations whose names hold the words, 20 at most, on a first page that asks only for words",
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		waiting: Waiting,

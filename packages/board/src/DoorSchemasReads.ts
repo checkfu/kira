@@ -624,6 +624,26 @@ export const TableHit = Schema.Struct({
 
 export type TableHit = typeof TableHit.Type
 
+/** A table's row a search found by its words, with the table it is in. */
+export const RowHit = Schema.Struct({
+	id: Schema.String.annotate({ description: "RowSet and RowArchive take it" }),
+	title: Schema.String,
+	table: Schema.String.annotate({ description: "the table's id: get with table reads it" }),
+	tableTitle: Schema.String,
+	url: Schema.String,
+})
+
+export type RowHit = typeof RowHit.Type
+
+/** An automation a search found by its name. */
+export const AutomationHit = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	url: Schema.String,
+})
+
+export type AutomationHit = typeof AutomationHit.Type
+
 /** Which rows of a table get reads. */
 export const RowFilters = Schema.Array(
 	Schema.Struct({
