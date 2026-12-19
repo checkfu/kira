@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { refusal } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
 
 // Saved questions: what a dashboard's chart asks of the lake. The lake is a few fixed, read-only
@@ -215,7 +215,7 @@ export const compile = (question: unknown, now: number): Compiled => {
 	const by = [label, series].filter((each) => each !== null)
 	const query = [
 		`SELECT ${label ?? "NULL"} AS label, ${series ?? "NULL"} AS series, ${measure} AS value FROM ${view}`,
-		where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`,
+		whereAll(where),
 		by.length === 0 ? "" : `GROUP BY ${by.join(", ")}`,
 		by.length === 0
 			? ""
@@ -263,11 +263,7 @@ export const compileIds = (
 	const binds: Array<Bind> = []
 	const where = whereOf(view, filters, now, binds)
 	return {
-		query: [
-			`SELECT id FROM ${view}`,
-			where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`,
-			`ORDER BY created_at, id LIMIT ${MOST_ROWS}`,
-		]
+		query: [`SELECT id FROM ${view}`, whereAll(where), `ORDER BY created_at, id LIMIT ${MOST_ROWS}`]
 			.filter((part) => part !== "")
 			.join(" "),
 		binds,

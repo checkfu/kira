@@ -13,7 +13,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { isAPrefix, prefixHere } from "./Prefixes.ts"
 import { refusal } from "./Refused.ts"
-import { any, Flag, rows } from "./Sql.ts"
+import { allOf, any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { Day, Description, Email, Id, Priority, Title, personFor } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
@@ -621,7 +621,7 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 		}
 		if (parts.length > 0) {
 			// a missing due day is not inside any span: the test is never null, so "not" keeps it
-			where.push(`${due.not === true ? "NOT " : ""}COALESCE(${parts.join(" AND ")}, 0)`)
+			where.push(`${due.not === true ? "NOT " : ""}COALESCE(${allOf(parts)}, 0)`)
 		}
 	}
 	for (const [column, span] of [
@@ -640,7 +640,7 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 			parts.push(`${column} <= ?`)
 			binds.push(span.to)
 		}
-		where.push(`${span.not === true ? "NOT " : ""}(${parts.join(" AND ")})`)
+		where.push(`${span.not === true ? "NOT " : ""}(${allOf(parts)})`)
 	}
 	const typed = filter.title?.text.split(/\s+/u).filter((word) => word !== "") ?? []
 	if (filter.title !== undefined && typed.length > 0) {
@@ -677,7 +677,7 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 						binds: [key, number, key],
 					}
 		where.push(
-			`(${[named.where, ...(found.where.length > 0 ? [`(${found.where.join(" AND ")})`] : [])].join(" OR ")})`,
+			`(${[named.where, ...(found.where.length > 0 ? [`(${allOf(found.where)})`] : [])].join(" OR ")})`,
 		)
 		binds.push(...named.binds, ...found.binds)
 	} else {
@@ -1371,7 +1371,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				`SELECT ${LISTED}, status_rank AS statusRank, priority_rank AS priorityRank, projects.title AS projectTitle,
 					json_array(${keys.map((key) => key.expr).join(", ")}) AS cursorKeys
 				FROM issues LEFT JOIN projects ON projects.id = issues.project
-				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
+				${whereAll(where)}
 				ORDER BY ${orderedBy(keys)} LIMIT ?`,
 				...binds,
 				page.take + 1,
@@ -1421,7 +1421,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				read.columns === undefined || read.columns.length === 0
 					? keysOf(read)
 					: [columnKey(read.columns), ...ORDER_KEYS[read.order ?? "board"]]
-			const narrowed = where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`
+			const narrowed = whereAll(where)
 			const near = rows(
 				sql,
 				Placed,
@@ -1455,7 +1455,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				rows(
 					sql,
 					StatusTotalRow,
-					`SELECT issues.status, COUNT(*) AS total FROM issues ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`} GROUP BY issues.status`,
+					`SELECT issues.status, COUNT(*) AS total FROM issues ${whereAll(where)} GROUP BY issues.status`,
 					...binds,
 				).map((row) => [row.status, row.total]),
 			)

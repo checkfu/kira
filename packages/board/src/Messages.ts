@@ -5,7 +5,7 @@ import { refusal } from "./Refused.ts"
 import { containing } from "./Issues.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { namesPath } from "./DocLinks.ts"
-import { any, Flag, rows } from "./Sql.ts"
+import { allOf, any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id, ownWork, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -635,7 +635,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				sql,
 				FoundRow,
 				`${FOUND}
-					AND ${found.where.join(" AND ")}
+					AND ${allOf(found.where)}
 					AND ${readable.message()}
 					${channel === undefined ? "" : "AND messages.home_type = 'channel' AND messages.home = ?"}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
