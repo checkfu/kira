@@ -838,6 +838,18 @@ export const makeAutomationsCore = (
 			},
 			columnsOf: (table) => columnsInWords(tableOf(table).fields),
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
+			homeStands: (home) =>
+				any(
+					sql,
+					`SELECT 1 FROM issues WHERE id = ? UNION ALL SELECT 1 FROM channels WHERE id = ?
+					UNION ALL SELECT 1 FROM projects WHERE id = ? UNION ALL SELECT 1 FROM docs WHERE id = ?
+					UNION ALL SELECT 1 FROM data_rows WHERE id = ?`,
+					home,
+					home,
+					home,
+					home,
+					home,
+				),
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
 			...(whose.toolProblem === undefined ? {} : { toolProblem: whose.toolProblem }),
 			channelOpen,

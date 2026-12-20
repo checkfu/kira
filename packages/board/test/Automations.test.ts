@@ -574,6 +574,73 @@ describe("automations", () => {
 		assert.isFalse(commands.includes("AutomationTurnOn"))
 	})
 
+	// SEEN 2026-12-19 (KIR-1279): a message trigger for one issue's thread needed the issue's inner
+	// id, which the door never shows; {field:"home", is:"KIR-39"} saved with no problems and never started
+	it("through the door: a message's home is named by an issue's key or a channel's name, and one naming nothing is a problem", () => {
+		const made = board()
+		made.issues.file({ id: "t1", title: "Crash" }, ada(4), "t1")
+		made.channels.create({ id: "c1", title: "launch" }, ada(4), "c1")
+		const door = makeDoor(made)
+		const call = {
+			actor: claude(30),
+			link: (path: string) => `https://app.example${path}`,
+			newId: (type: string) => `${type}_x`,
+		}
+		const onMessage = (home: string): Definition => ({
+			...morning,
+			trigger: {
+				kind: "event",
+				on: "message",
+				when: { kind: "created" },
+				conditions: [{ field: "home", is: home }],
+			},
+			start: "summarize",
+			steps: { summarize: { kind: "agent", prompt: "Answer it.", next: null } },
+		})
+		const save = (was: number, home: string) =>
+			door.act(
+				{
+					command: "AutomationSaveDraft",
+					input: { automation: "a1", was, definition: onMessage(home) },
+					key: `k${was}`,
+				},
+				call,
+			).done
+		const homeSaved = (version: number) => {
+			const trigger = made.automations.version("a1", version)?.definition.trigger
+			return trigger?.kind === "event" ? trigger.conditions : undefined
+		}
+		assert.match(
+			save(0, "nowhere"),
+			/Nothing here is "nowhere" for a message to be posted on, so it never starts/u,
+		)
+		assert.match(save(1, "#Launch"), /It has no problems/u)
+		assert.deepStrictEqual(homeSaved(2), [{ field: "home", is: "c1" }])
+		assert.match(save(2, "KIR-1"), /It has no problems/u)
+		assert.deepStrictEqual(homeSaved(3), [{ field: "home", is: "t1" }])
+		// on the issue's thread, it starts when someone posts there and not elsewhere
+		made.automations.turnOn(
+			"a1",
+			3,
+			made.automations.get("a1")?.latestDigest ?? "",
+			{},
+			ada(40),
+			"on",
+		)
+		made.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: "Elsewhere" },
+			ada(41),
+			"m1",
+		)
+		assert.lengthOf(made.automations.runs("a1"), 0)
+		made.messages.post(
+			{ id: "m2", homeType: "issue", home: "t1", body: "Still broken" },
+			ada(42),
+			"m2",
+		)
+		assert.lengthOf(made.automations.runs("a1"), 1)
+	})
+
 	// SEEN: one drafted from plain words kept the person's whole sentence as its title, "When run
 	// by hand, reply with the single word PLAIN"; the bot drafting it gives it a short name
 	it("through the door: a draft names it while its title is the one it was asked from; a person's name stands", () => {

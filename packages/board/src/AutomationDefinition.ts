@@ -744,6 +744,8 @@ export interface Checking {
 	readonly columnsOf?: (table: string) => ReadonlyArray<ColumnWords>
 	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
 	readonly labelStands?: (id: string) => boolean
+	/** Whether a message's home of this id stands, for a condition on a message's home; absent, not asked. */
+	readonly homeStands?: (id: string) => boolean
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
 	readonly actProblem?: (command: string, input: unknown) => string | null
 	/** Why a tool step can't run, or null; absent, a tool step is a problem. */
@@ -794,7 +796,7 @@ const eventProblems = (
 	/** a date's trigger is not a change: nothing says what a record was or who made it */
 	byDate = false,
 ): ReadonlyArray<Problem> => {
-	const { fieldOf, labelStands } = checking
+	const { fieldOf, labelStands, homeStands } = checking
 	if (fieldOf === undefined) {
 		return []
 	}
@@ -883,6 +885,17 @@ const eventProblems = (
 			if (label !== "" && !labelStands(label)) {
 				never(`No label is called "${label}".`)
 			}
+		} else if (
+			on === "message" &&
+			field === "home" &&
+			"is" in condition &&
+			typeof condition.is === "string" &&
+			homeStands !== undefined &&
+			!homeStands(condition.is)
+		) {
+			never(
+				`Nothing here is "${condition.is}" for a message to be posted on, so it never starts: name an issue by its key or a channel by its name.`,
+			)
 		}
 	}
 	return problems
