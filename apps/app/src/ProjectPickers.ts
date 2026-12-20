@@ -91,7 +91,7 @@ const hoursWords = (hours: number): string =>
 	hours % 24 === 0 && hours >= 24
 		? `${hours / 24} ${hours === 24 ? "day" : "days"}`
 		: plural(hours, "hour")
-export const sessionHoursField: Property = {
+const sessionHoursField: Property = {
 	key: "session_hours",
 	label: "Time limit",
 	kind: "select",
@@ -103,7 +103,7 @@ export const sessionHoursField: Property = {
 }
 
 /** How a project's pull requests are merged from kira, as its field: none picked is squash. */
-export const mergeMethodField: Property = {
+const mergeMethodField: Property = {
 	key: "merge_method",
 	label: "Merge method",
 	kind: "select",
