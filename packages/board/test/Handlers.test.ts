@@ -667,6 +667,29 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	// SEEN (KIR-1168): a milestone's delete was in no history, so once the page was left nothing named it to undo
+	it.effect("a project's page lists its milestones' changes, a deleted one's too", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "p1" }, ADA)
+			yield* api.MilestoneCreate(
+				{ milestone: { id: "m", project: "p", name: "Beta" }, key: "m1" },
+				ADA,
+			)
+			yield* api.MilestoneEdit({ id: "m", field: "archived", was: false, to: true, key: "m2" }, ADA)
+			const { history } = yield* api.ProjectGet({ id: "p" }, ADA)
+			assert.deepStrictEqual(
+				history.map((line) => [line.type, line.field, line.now === true]),
+				[
+					["project", "created", false],
+					["milestone", "created", false],
+					["milestone", "archived", true],
+				],
+			)
+		}),
+	)
+
 	it.effect("a workspace's page reads what machines said stayed of its deleted sessions", () =>
 		Effect.gen(function* () {
 			const board = joined()

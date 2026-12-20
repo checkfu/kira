@@ -1843,6 +1843,18 @@ export const makeBoard = (
 					...(type === "doc" ? [] : links.historyOf(type, id)),
 				].toSorted((a, b) => a.seq - b.seq),
 			),
+		/**
+		 * A project's activity as its page shows it: `activity`, and the lines of its milestones,
+		 * deleted ones too, so a delete is there to undo.
+		 */
+		projectActivity: (id: string) =>
+			collapseImports(
+				[
+					...records.history("project", id),
+					...milestones.everOf(id).flatMap((milestone) => records.history("milestone", milestone)),
+					...links.historyOf("project", id),
+				].toSorted((a, b) => a.seq - b.seq),
+			),
 		/** Posts a message and attaches the files it names, or does neither. */
 		postMessage: (message: NewMessage, actor: Actor, key: string): Message =>
 			sql.atomically(() => {

@@ -138,6 +138,52 @@ export const archiveSaid = (now: unknown, what: string): string =>
  * same for an issue, a project or any record that describes its fields. The
  * values it names are marked: a status, a person, a label.
  */
+const MilestoneMade = Schema.Struct({ name: Schema.String })
+const madeName = Schema.decodeUnknownOption(MilestoneMade)
+
+/** A milestone's line, with the name it had then: its own page of the project's. */
+const milestoneSaid = (line: ActivityLine, name: string): Said => {
+	switch (line.field) {
+		case "created":
+			return words`made the milestone “${fact(name)}”`
+		case "archived":
+			return line.now === true
+				? words`deleted the milestone “${fact(name)}”`
+				: words`brought back the milestone “${fact(name)}”`
+		case "name":
+			return words`renamed the milestone “${fact(typeof line.was === "string" ? line.was : "")}” to “${fact(name)}”`
+		case "target":
+			return words`changed the day of the milestone “${fact(name)}”`
+		case "position":
+			return words`moved the milestone “${fact(name)}”`
+		case "purged":
+			return ["erased a milestone"]
+		default:
+			return words`changed the milestone “${fact(name)}”`
+	}
+}
+
+/** What each milestone line's milestone was called as it happened, by the line's change. */
+const milestoneNames = (activity: ReadonlyArray<ActivityLine>): ReadonlyMap<number, string> => {
+	const current = new Map<string, string>()
+	const names = new Map<number, string>()
+	for (const line of activity) {
+		if (line.type === "milestone") {
+			const named =
+				line.field === "created"
+					? Option.map(madeName(line.now), ({ name }) => name)
+					: line.field === "name" && typeof line.now === "string"
+						? Option.some(line.now)
+						: Option.none()
+			if (Option.isSome(named)) {
+				current.set(line.record, named.value)
+			}
+			names.set(line.seq, current.get(line.record) ?? "")
+		}
+	}
+	return names
+}
+
 const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Actor>): Said => {
 	const { what } = record
 	switch (line.field) {
@@ -421,11 +467,14 @@ const carriesWords = (line: ActivityLine, record: Described): boolean =>
  */
 export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 	const activity = foldedDescriptions(options.activity)
+	const milestones = milestoneNames(activity)
 	return activity.map((line, index) => {
 		const told =
 			line.type === "link"
 				? linkSaid(line, options.links ?? [], options.prefix ?? "")
-				: wordsOf(line, options.record, options.actors)
+				: line.type === "milestone"
+					? milestoneSaid(line, milestones.get(line.seq) ?? "")
+					: wordsOf(line, options.record, options.actors)
 		const shown: Said = line.undoes === null ? told : [...told, ", undoing an earlier change"]
 		const said = saidText(shown)
 		const glyph = line.type === "link" ? undefined : glyphOf(line, options.record)
@@ -452,7 +501,7 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 				...(options.undo && undoable
 					? [{ key: "undo", label: "Undo", name: `Undo: ${said}`, title: "Undo this change" }]
 					: []),
-				...(options.goBack && undoable && index < activity.length - 1
+				...(options.goBack && undoable && line.type !== "milestone" && index < activity.length - 1
 					? [
 							{
 								// not "Restore", which beside Undo read as its synonym: this sets every field back

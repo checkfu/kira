@@ -1,12 +1,12 @@
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { changeOf, milestoneField } from "../src/fields.ts"
 import { pickedChange } from "../src/IssuePickers.ts"
-import { ProjectMilestones } from "../src/ProjectMilestones.ts"
 import { withOutside } from "./outside.ts"
+import { TheMilestones } from "./TheMilestones.ts"
 import { BEA, world } from "./world.ts"
 
 // A project's milestones on its page: each with its progress, made, renamed, moved to a day and
@@ -28,7 +28,7 @@ describe("a milestone's count", () => {
 	it("opens the project's issues in that milestone", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Alpha: 1 of 2 done, show its issues" }))
 				.toHaveAttribute("href", "/project/p1/issues?milestone=m1")
@@ -40,7 +40,7 @@ describe("a project's milestones", () => {
 	it("show how far along each is, and make, rename and delete one as the board keeps them", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
 			yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toExist()
 			yield* page.expect(Locator.text("1 of 2")).toExist()
 			yield* page.expect(HtmlLocator.role("progressbar", { name: "Alpha: 1 of 2 done" })).toExist()
@@ -59,6 +59,25 @@ describe("a project's milestones", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN (KIR-1168): Delete took a milestone off its issues with no notice; only ⌘Z on the page undid it
+	it("says a deleted one is deleted in a notice, and its Undo brings it back with its issues", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
+			yield* page.click(HtmlLocator.role("button", { name: "Delete Alpha" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toBeAbsent()
+			const inNotice = (locator: Locator.Locator) =>
+				Locator.inside(Locator.attr("data-toast-viewport", ""), locator)
+			yield* page.expect(inNotice(Locator.text("Deleted the milestone Alpha"))).toExist()
+			yield* page.click(inNotice(HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.isFalse(board.milestones.get("m1")?.archived)
+		assert.strictEqual(board.issues.get("a")?.milestone, "m1")
+	})
+
 	it("move with the arrow keys on their handles, and the page says where one now stands", async () => {
 		const { board, layer } = seeded()
 		for (const name of ["Beta", "Gamma"]) {
@@ -67,7 +86,7 @@ describe("a project's milestones", () => {
 		const names = () => board.milestones.of("p1").map((each) => each.name)
 		const handle = (name: string) => HtmlLocator.role("button", { name: `Move ${name}` })
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
 			yield* page.keydown(handle("Alpha"), "ArrowDown")
 			assert.deepStrictEqual(names(), ["Beta", "Alpha", "Gamma"])
 			yield* page.expect(Locator.text("Alpha is now 2 of 3")).toExist()
@@ -84,7 +103,7 @@ describe("a project's milestones", () => {
 	it("say why when a name is taken", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
 			yield* page.type(HtmlLocator.label("New milestone's name"), "alpha")
 			yield* page.click(HtmlLocator.role("button", { name: "Add" }))
 			yield* page.expect(HtmlLocator.role("alert")).toExist()

@@ -19,7 +19,7 @@ import {
 	writingProject,
 } from "../src/NewProject.ts"
 import type { ProjectDraft } from "../src/NewProject.ts"
-import { ProjectMilestones } from "../src/ProjectMilestones.ts"
+import { TheMilestones } from "./TheMilestones.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
 import { AppRoute } from "../src/routes.ts"
 import { MAY_BE_PASTED, pasteAtRest, TablePage } from "../src/TablePage.ts"
@@ -226,7 +226,7 @@ describe("a component that says in its Model that a request is out", () => {
 		const name = HtmlLocator.label("New milestone's name")
 		const add = HtmlLocator.role("button", { name: "Add" })
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
 			const router = yield* Router.Router
 			yield* page.type(name, "Beta")
 			yield* page.click(add)
@@ -237,7 +237,7 @@ describe("a component that says in its Model that a request is out", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
 		history.go(-1)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: false })
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
 			// what was typed is there, and goes when asked for again
 			yield* page.expect(name).toHaveValue("Beta")
 			yield* page.click(add)
@@ -245,7 +245,7 @@ describe("a component that says in its Model that a request is out", () => {
 		assert.deepStrictEqual(asked, ["Beta", "Beta"])
 		// an archived project offers no new milestone
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1", archived: true })
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: true })
 			yield* page.expect(name).toBeAbsent()
 			yield* page.expect(add).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
