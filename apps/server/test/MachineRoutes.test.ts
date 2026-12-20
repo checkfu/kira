@@ -1055,7 +1055,8 @@ describe("one changed file, read from its machine for its person", () => {
 			Effect.gen(function* () {
 				const { board, asked, read } = worked(() => SHOWN)
 				board.code.housed("s1", { _tag: "Cleared", branch: "kira/s1" }, person(ADA, 9))
-				assert.strictEqual((yield* read("s1", "src/a.ts", ADA)).status, 409)
+				// a worktree that is gone won't come back by asking again: not allowed here, not unavailable
+				assert.strictEqual((yield* read("s1", "src/a.ts", ADA)).status, 403)
 				board.code.housed(
 					"s1",
 					{ _tag: "Worktree", path: "/w/repo-s1", branch: "kira/s1", base: BASE },
