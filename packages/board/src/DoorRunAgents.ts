@@ -31,6 +31,9 @@ type AgentsCommand = Extract<
 >
 
 /** The door's agents commands. */
+/** How an issue is named at the door: its workspace's prefix, a dash and its number. */
+const ISSUE_KEY = /^[a-z]{1,5}-\d{1,9}$/iu
+
 export const makeAgentsActs = (core: DoorCore) => {
 	const { board, findIssue, findProject, issue, runsAsOf } = core
 	return (command: AgentsCommand, input: unknown, call: DoorCall, key: string): Done => {
@@ -383,6 +386,11 @@ export const makeAgentsActs = (core: DoorCore) => {
 			}
 			case "AutomationRun": {
 				const given = decode(Acts.AutomationRun.input, input)
+				// an issue is named by its key, as the door names it everywhere: its id is the board's own
+				const record =
+					given.record !== undefined && ISSUE_KEY.test(given.record)
+						? findIssue(given.record).id
+						: given.record
 				// an act step starts it one deeper in its own chain, never as a fresh manual run
 				const ran =
 					call.inRun === undefined
@@ -390,14 +398,14 @@ export const makeAgentsActs = (core: DoorCore) => {
 								given.automation,
 								call.actor,
 								key,
-								given.record === undefined ? {} : { record: given.record },
+								record === undefined ? {} : { record },
 							)
 						: board.automations.chainedByAct(
 								call.inRun,
 								given.automation,
 								key,
 								call.actor.at,
-								given.record,
+								record,
 							)
 				switch (ran.outcome) {
 					case "admitted":
