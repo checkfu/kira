@@ -56,6 +56,7 @@ import {
 } from "./IssuePickers.ts"
 import { templatePick, TemplatesMenu } from "./IssueTemplatesMenu.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
 import { failedToast } from "./Toasts.ts"
 
 /**
@@ -280,6 +281,15 @@ export const openDraft = (draft: Draft, fresh: Writing): Draft =>
 /** Whether the dialog shows: its draft is being written or saved. */
 export const draftShown = (draft: Draft): draft is Writing | Saving =>
 	draft._tag === "Writing" || draft._tag === "Saving"
+
+/**
+ * Cmd/Ctrl+Enter files from anywhere in the open form. The form hears it itself, but only from an
+ * element with no keydown handler of its own: a menu's trigger (Templates) takes every keydown.
+ */
+export const fileFromAnywhere = <M>(draft: Draft, submitted: M): ReadonlyArray<PageKey<M>> =>
+	draft._tag === "Writing"
+		? [{ key: "Enter", mod: true, whileTyping: true, whileModal: true, message: submitted }]
+		: []
 
 /** The draft once the dialog's Discard is pressed: let go, and the dialog closes. */
 export const discardDraft = (draft: Draft): Draft => (draft._tag === "Saving" ? draft : closedDraft)
@@ -646,9 +656,14 @@ export const pickTemplate = <M>(
 	const asked = templatePick(value)
 	if (asked?._tag === "Use") {
 		const template = templates.find((each) => each.id === asked.id)
+		const used = template === undefined ? draft : usingTemplate(draft, template, live)
 		return {
-			draft: template === undefined ? draft : usingTemplate(draft, template, live),
-			commands: [],
+			draft: used,
+			// a template's title is for whoever files to finish ("Bug: "): the caret goes after it
+			commands: [
+				HtmlCommand.focus(NewIssueTitle, () => Component.noop),
+				HtmlCommand.select(NewIssueTitle, () => Component.noop, { start: used.title.length }),
+			],
 		}
 	}
 	if (asked?._tag === "Save" && draft.title.trim() !== "") {

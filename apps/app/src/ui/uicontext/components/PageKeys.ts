@@ -27,6 +27,8 @@ export type PageKey<M> = {
 	readonly mod?: boolean
 	/** whether it also answers in a field, as Mod+. does; off by default */
 	readonly whileTyping?: boolean
+	/** whether it also answers while a dialog holds the page, as a dialog's own Mod+Enter does; off by default */
+	readonly whileModal?: boolean
 } & (
 	| { readonly key: string; readonly keys?: never }
 	| { readonly keys: readonly [string, ...Array<string>]; readonly key?: never }
