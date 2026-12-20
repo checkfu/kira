@@ -2476,12 +2476,22 @@ describe("the door", () => {
 		)
 		assert.strictEqual(get({ doc: id }, call).doc?.shapes?.[0]?.["id"], "note")
 
+		// an id not there is refused, and nothing goes
+		assert.strictEqual(
+			refusedBy(() =>
+				act(
+					{
+						command: "WhiteboardRemove",
+						input: { whiteboard: id, shapes: ["note", "never"] },
+						key: "r0",
+					},
+					call,
+				),
+			)?.tag,
+			"NotFound",
+		)
 		act(
-			{
-				command: "WhiteboardRemove",
-				input: { whiteboard: id, shapes: ["note", "never"] },
-				key: "r",
-			},
+			{ command: "WhiteboardRemove", input: { whiteboard: id, shapes: ["note"] }, key: "r" },
 			call,
 		)
 		assert.notInclude(
