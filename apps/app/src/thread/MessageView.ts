@@ -463,6 +463,8 @@ export const messageView = (
 	follows = false,
 ) => {
 	const mine = me !== undefined && message.by === me
+	// what it was written for answers for it: a person takes down what their own agent wrote
+	const answers = me !== undefined && (message.by === me || message.author === me)
 	const writer = writerOf(actors, people, message)
 	const author = writer.name
 	// a bot the page cannot name (one since disconnected) is "Ada via a bot"; a bot it can is the
@@ -651,7 +653,7 @@ export const messageView = (
 							// a retracted message is brought back with a button of its own: nothing else is
 							// offered on it, so there is no menu. Retracting waits behind More, so the row
 							// of actions does not wrap in a narrow thread
-							mine &&
+							answers &&
 								message.archived &&
 								Button(h, ghost)
 									.on(
@@ -699,7 +701,7 @@ export const messageView = (
 												label: "Copy link",
 												description: "An address that lands on this message",
 											},
-											...(mine
+											...(answers
 												? [
 														{
 															_tag: "Item" as const,
