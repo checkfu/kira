@@ -12,6 +12,7 @@ import { personOnly } from "./People.ts"
 import type { Notices } from "./Notices.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { openProject } from "./ProjectOpen.ts"
 import { any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
@@ -388,12 +389,8 @@ export const docType = (sql: Sql): RecordType => ({
 	table: "docs",
 	fields: DocFields,
 	check: (field, value, back = false) => {
-		if (
-			field === "project" &&
-			typeof value === "string" &&
-			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND (archived = 0 OR ?)", value, back ? 1 : 0)
-		) {
-			throw refusal("NotFound", "There's no such project.")
+		if (field === "project" && typeof value === "string") {
+			openProject(sql, value, "There's no such project.", back)
 		}
 		if (
 			field === "layout" &&

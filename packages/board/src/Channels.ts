@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { openProject } from "./ProjectOpen.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
@@ -338,13 +339,9 @@ export const channelType = (sql: Sql): RecordType => ({
 	name: "channel",
 	table: "channels",
 	fields: ChannelFields,
-	check: (field, value) => {
-		if (
-			field === "project" &&
-			typeof value === "string" &&
-			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", value)
-		) {
-			throw refusal("NotFound", "There's no such project.")
+	check: (field, value, back = false) => {
+		if (field === "project" && typeof value === "string") {
+			openProject(sql, value, "There's no such project.", back)
 		}
 		if (
 			field === "listener" &&

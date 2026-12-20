@@ -774,12 +774,8 @@ export const issueType = (sql: Sql): RecordType => ({
 		if (typeof value !== "string") {
 			return
 		}
-		if (field === "project" && back) {
-			if (!any(sql, "SELECT 1 FROM projects WHERE id = ?", value)) {
-				throw refusal("NotFound", "There is no project like that to put this in.")
-			}
-		} else if (field === "project") {
-			openProject(sql, value, "There is no project like that to put this in.")
+		if (field === "project") {
+			openProject(sql, value, "There is no project like that to put this in.", back)
 		}
 		if (
 			field === "assignee" &&
