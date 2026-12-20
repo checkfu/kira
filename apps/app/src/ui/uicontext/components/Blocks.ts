@@ -2571,8 +2571,29 @@ export const toMarkdown = (
 	const inlineText = options.lossless === true ? taggedMarkdown : inlineMarkdown
 	const lines: Array<string> = []
 	let previous: Block | undefined
+	// how wide the marker is of the latest list item at each level: an item nests by their sum
+	const markers: Array<number> = []
 	for (const block of blocks) {
 		const pad = "  ".repeat(indentOf(block))
+		const marker =
+			block.type === "numbered"
+				? `${numbers.get(block.id) ?? 1}. `.length
+				: block.type === "bulleted" || block.type === "toggle" || block.type === "todo"
+					? 2
+					: undefined
+		const level = indentOf(block)
+		if (marker === undefined) {
+			markers.length = 0
+		} else {
+			markers.length = Math.min(markers.length, level)
+			while (markers.length < level) {
+				markers.push(2)
+			}
+		}
+		const listPad = " ".repeat(markers.reduce((sum, width) => sum + width, 0))
+		if (marker !== undefined) {
+			markers.push(marker)
+		}
 		const text = asWords(inlineText(withoutTail(block.content)), block.type !== "paragraph")
 		const tight = previous !== undefined && isListLike(previous.type) && isListLike(block.type)
 		if (previous !== undefined) {
@@ -2590,13 +2611,13 @@ export const toMarkdown = (
 				break
 			case "bulleted":
 			case "toggle":
-				lines.push(`${pad}- ${text}`)
+				lines.push(`${listPad}- ${text}`)
 				break
 			case "numbered":
-				lines.push(`${pad}${numbers.get(block.id) ?? 1}. ${text}`)
+				lines.push(`${listPad}${numbers.get(block.id) ?? 1}. ${text}`)
 				break
 			case "todo":
-				lines.push(`${pad}- [${block.checked === true ? "x" : " "}] ${text}`)
+				lines.push(`${listPad}- [${block.checked === true ? "x" : " "}] ${text}`)
 				break
 			case "quote":
 				lines.push(`> ${text.replaceAll("\\\n", "\n> ")}`)
@@ -3031,6 +3052,9 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		paragraphLines = []
 	}
 	let i = 0
+	// the list items above the line being read, outermost first, with the column each starts at and
+	// the one its words start at: a list line goes in under the items it is indented past
+	const trail: Array<{ readonly column: number; readonly words: number }> = []
 	/** A line's words, and the note it ends with, if any. */
 	interface NotedWords {
 		readonly words: string
@@ -3095,12 +3119,8 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 			i += 1
 			continue
 		}
-		const indent = Math.min(
-			MAX_INDENT,
-			Math.floor((/^\s*/u.exec(line)?.[0] ?? "").replaceAll("\t", "  ").length / 2),
-		)
+		const column = (/^\s*/u.exec(line)?.[0] ?? "").replaceAll("\t", "    ").length
 		const trimmed = line.trim()
-		const nest = indent > 0 ? { indent } : {}
 		// one with no words yet is its sign alone: the space after it doesn't outlast a save
 		const heading = /^(#{1,6})(?:\s+(.*))?$/u.exec(trimmed)
 		const picture = PICTURE.exec(trimmed)
@@ -3108,6 +3128,25 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		const task = /^[-*+]\s+\[([ xX])\](?:\s+(.*))?$/u.exec(trimmed)
 		const bullet = /^(?:[-*+]\s+(.*)|-)$/u.exec(trimmed)
 		const numbered = /^(\d+)(?:[.)]\s+(.*)|\.)$/u.exec(trimmed)
+		const listed = task !== null || bullet !== null || numbered !== null
+		if (listed) {
+			const under = trail.findIndex((above) => above.column >= column)
+			trail.length = under < 0 ? trail.length : under
+			// spaces past the words of the item above, or of no item, are levels of two, as they are written
+			let from = trail.at(-1)?.words ?? 0
+			while (from + 2 <= column) {
+				trail.push({ column: from, words: from + 2 })
+				from += 2
+			}
+			trail.push({
+				column,
+				words: column + Math.max(2, /^(?:[-*+]|\d+[.)])\s*/u.exec(trimmed)?.[0].length ?? 0),
+			})
+		} else {
+			trail.length = 0
+		}
+		const indent = Math.min(MAX_INDENT, listed ? trail.length - 1 : Math.floor(column / 2))
+		const nest = indent > 0 ? { indent } : {}
 		const tableCells = (row: string) =>
 			row
 				.trim()
