@@ -275,6 +275,8 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	ToggledProperty: { key: Schema.String },
 	/** what this browser kept of the Display choices, read as the page opens */
 	ReadDisplay: { kept: Schema.NullOr(DisplayKept) },
+	/** a group or a parent of the list was folded or unfolded: these are the folded ones */
+	Folded: { folded: Schema.Array(Schema.String) },
 	/** the window turned as narrow as the frame's phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
 })
@@ -605,6 +607,8 @@ const IssuesPageShown = Html.component({
 		),
 		subIssues: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 		emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** the groups and parents folded in the list, kept by this browser as Display is */
+		folded: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** the properties pressed off in Display, on this page only */
 		hidden: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** the frame is narrow: the toolbar's Filter and Display are icons (Narrow.ts) */
@@ -686,6 +690,7 @@ const IssuesPageShown = Html.component({
 			subIssues: $.props.view?.display?.subIssues ?? true,
 			emptyGroups: $.props.view?.display?.emptyGroups ?? false,
 			hidden: $.props.view?.display?.hidden ?? [],
+			folded: [],
 			narrow: false,
 		}).run(
 			ReadDisplay.make({}).pipe(Command.map((kept) => IssuesPageMessage.ReadDisplay({ kept }))),
@@ -845,6 +850,7 @@ const IssuesPageShown = Html.component({
 				subGrouping: $.model.subGrouping,
 				subIssues: $.model.subIssues,
 				emptyGroups: $.model.emptyGroups,
+				folded: $.model.folded,
 				...change,
 			}
 			const evolved = $.evolve(change)
@@ -881,6 +887,7 @@ const IssuesPageShown = Html.component({
 				key === "subIssues"
 					? kept({ subIssues: !$.model.subIssues })
 					: kept({ emptyGroups: !$.model.emptyGroups }),
+			Folded: ({ folded }) => kept({ folded }),
 			ToggledProperty: ({ key }) =>
 				kept({
 					hidden: $.model.hidden.includes(key)
@@ -898,6 +905,7 @@ const IssuesPageShown = Html.component({
 							subGrouping: kept.subGrouping,
 							subIssues: kept.subIssues,
 							emptyGroups: kept.emptyGroups,
+							folded: kept.folded,
 						}),
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
@@ -1515,6 +1523,7 @@ const IssuesPageShown = Html.component({
 										? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
 										: { ...EMPTY[empty], art: "statuses" },
 									fresh: model.fresh,
+									folded: model.folded,
 									outcomes: model.outcomes,
 								},
 								slots: {
@@ -1537,6 +1546,7 @@ const IssuesPageShown = Html.component({
 										IssuesPageMessage.RequestedAction({ action, items }),
 									OpenedMenu: ({ items }) => IssuesPageMessage.OpenedRowMenu({ items }),
 									RequestedMore: () => IssuesPageMessage.RequestedMore(),
+									Folded: ({ collapsed }) => IssuesPageMessage.Folded({ folded: collapsed }),
 									Opened: (opened) => IssuesPageMessage.OpenedIssue(opened),
 									RequestedCreate: ({ group }) =>
 										IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
