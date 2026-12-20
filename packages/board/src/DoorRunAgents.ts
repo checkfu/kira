@@ -7,6 +7,7 @@ import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { emailOf } from "./People.ts"
 import { titleOf } from "./HostedBotTypes.ts"
+import type { Definition, EventCondition } from "./Automations.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 import { onceAt, runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
 
@@ -36,6 +37,35 @@ const ISSUE_KEY = /^[a-z]{1,5}-\d{1,9}$/iu
 
 export const makeAgentsActs = (core: DoorCore) => {
 	const { board, findIssue, findProject, issue, runsAsOf } = core
+	/** A message's home as the door names it, kept as the board's id: an issue by its key, a channel by its name. */
+	const homeKept = <V>(value: V): V | string => {
+		if (typeof value !== "string") {
+			return value
+		}
+		const said = value.trim()
+		return ISSUE_KEY.test(said) ? findIssue(said).id : (board.channels.named(said)?.id ?? value)
+	}
+	const homesKept = (definition: Definition): Definition => {
+		const { trigger } = definition
+		if (trigger.kind !== "event" || trigger.on !== "message") {
+			return definition
+		}
+		const kept = (condition: EventCondition): EventCondition =>
+			condition.field === "home" && "is" in condition
+				? { ...condition, is: homeKept(condition.is) }
+				: condition
+		return {
+			...definition,
+			trigger: {
+				...trigger,
+				...(trigger.fields?.["home"] === undefined
+					? {}
+					: { fields: { ...trigger.fields, home: homeKept(trigger.fields["home"]) } }),
+				...(trigger.conditions === undefined ? {} : { conditions: trigger.conditions.map(kept) }),
+				...(trigger.any === undefined ? {} : { any: trigger.any.map(kept) }),
+			},
+		}
+	}
 	return (command: AgentsCommand, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
 			case "Remember": {
@@ -308,7 +338,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const saved = board.automations.saveDraft(
 					given.automation,
 					given.was,
-					{ ...given.definition, bot },
+					homesKept({ ...given.definition, bot }),
 					call.actor,
 					key,
 				)
