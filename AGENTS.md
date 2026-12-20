@@ -24,6 +24,7 @@ We build with Effect, Effect UI, and Alchemy, and deploy only on Cloudflare. Rea
 
 ## Verification
 
+- **Deploying.** `bun run deploy` ships the latest GitHub release; use `--from-checkout` to deploy this working copy, `--version <tag|main>` for another.
 - **Prove it works.** Check the real thing (running app, runtime, browser, real output), never "it compiles". Run the repo's checks from `package.json`; never hand the human a check you can run. On risky changes, look past grep and prove safety by running code.
 - **Test behavior, not internals.** Start bugs with a failing public test when practical; prefer a real run over mocks. Keep tests that fail when behavior breaks and survive refactors.
 - **Sequence small units.** Land one verified step at a time. Never weaken a check to pass.

@@ -1,23 +1,31 @@
 // `bun run deploy [alchemy deploy's own arguments]`: the whole setup of a new person, after `git clone`
 // and `bun install`. It signs in to Cloudflare when this machine is not, deploys the agents' service
 // when none is given (CHECKFU_URL and CHECKFU_API_KEY, both), then runs Alchemy's deploy with
-// every argument as given. Running it again updates both. What it decides is in DeployPlan.ts, tested;
+// every argument as given. Running it again updates both. By default it deploys the newest release
+// of kira, fetched into a folder of its own; `--from-checkout` deploys this working copy and
+// `--version <tag|main>` a named one. What it decides is in DeployPlan.ts, tested;
 // this file only runs programs and reads one file, and is not unit tested.
 
 import { spawn, spawnSync } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
-import { homedir } from "node:os"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
+import { join } from "node:path"
 import process from "node:process"
 import { Result } from "effect"
 import { AGENTS_SERVICE } from "../apps/server/src/AgentsPin.ts"
 import {
+	LATEST_RELEASE_URL,
 	cloudflareIn,
 	commandOf,
+	fetchCommands,
 	loginInEnvironment,
+	parseLatestRelease,
 	plan,
 	profileOf,
 	profileShow,
 	readConnection,
+	relaunchCommand,
+	sourceOf,
 } from "./DeployPlan.ts"
 import type { Command, Connection, Step } from "./DeployPlan.ts"
 
@@ -30,11 +38,23 @@ const stop = (line: string): never => {
 	return process.exit(1)
 }
 
+/** The newest release's tag, from GitHub's public API; stops with what to do when it cannot be had. */
+async function latestRelease(): Promise<{ readonly ref: string }> {
+	const read = await fetch(LATEST_RELEASE_URL, {
+		headers: { accept: "application/vnd.github+json", "user-agent": "kira-deploy" },
+		signal: AbortSignal.timeout(15_000),
+	}).then(
+		async (answer) => parseLatestRelease(answer.status, await answer.text()),
+		(error: unknown) => parseLatestRelease(0, error instanceof Error ? error.message : "no answer"),
+	)
+	return Result.isSuccess(read) ? { ref: read.success } : stop(read.failure)
+}
+
 /** Runs a command with the terminal as its own; the code it ended with. */
 const runHere = (command: Command): Promise<number> =>
 	new Promise((done) => {
 		const child = spawn(command.program, [...command.args], {
-			cwd: ROOT,
+			cwd: command.cwd ?? ROOT,
 			env: command.env,
 			stdio: "inherit",
 		})
@@ -47,7 +67,7 @@ const runShowing = (command: Command): Promise<{ code: number; tail: ReadonlyArr
 	new Promise((done) => {
 		const lines: Array<string> = []
 		const child = spawn(command.program, [...command.args], {
-			cwd: ROOT,
+			cwd: command.cwd ?? ROOT,
 			env: command.env,
 			stdio: ["inherit", "pipe", "pipe"],
 		})
@@ -76,8 +96,55 @@ const shown = (command: Command): string => {
 	return run.status === 0 ? run.stdout : ""
 }
 
-const args = process.argv.slice(2)
+const given = process.argv.slice(2)
 const env = process.env
+
+// the newest release is the default: it is fetched beside, never over, this working copy, and its own deploy runs
+const chosen = sourceOf(given, env)
+if (chosen._tag === "Refused") {
+	stop(chosen.message)
+}
+const args = chosen._tag === "Chosen" ? chosen.args : given
+if (chosen._tag === "Chosen" && chosen.source._tag !== "Checkout") {
+	const found =
+		chosen.source._tag === "Ref"
+			? { _tag: "Named" as const, ref: chosen.source.ref }
+			: await latestRelease()
+	say(
+		`Deploying kira ${found.ref}${chosen.source._tag === "Latest" ? " (the latest release)" : ""}.`,
+	)
+	const folder = mkdtempSync(join(tmpdir(), "kira-deploy-"))
+	const dir = join(folder, "kira")
+	let failure: string | undefined
+	let code = 1
+	try {
+		for (const command of fetchCommands(found.ref, dir, env)) {
+			const fetched = await runShowing(command)
+			if (fetched.code !== 0) {
+				failure = [
+					`Could not fetch kira ${found.ref} (${command.program} ended with ${fetched.code}); nothing was deployed.`,
+					"Check that the release exists and the network works, or deploy this checkout with --from-checkout.",
+					...fetched.tail.map((line) => `  ${line}`),
+				].join("\n")
+				break
+			}
+		}
+		if (failure === undefined) {
+			code = await runHere(relaunchCommand(dir, args, env))
+		}
+	} finally {
+		rmSync(folder, { recursive: true, force: true })
+	}
+	if (failure !== undefined) {
+		stop(failure)
+	}
+	say(
+		code === 0
+			? `Deployed kira ${found.ref}.`
+			: `The deploy of kira ${found.ref} ended with ${code}.`,
+	)
+	process.exit(code)
+}
 const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) && env["CI"] !== "true"
 
 // no output at all (it could not be run) is not "Cloudflare is missing": that is Unknown
