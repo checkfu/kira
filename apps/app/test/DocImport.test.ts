@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { markdownDoc } from "../src/DocImport.ts"
+import { fromMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 
 // A markdown file becomes a doc: its first heading is the title, the file's name stands in without one.
 
@@ -43,5 +44,43 @@ describe("a markdown file as a doc", () => {
 	it("gives a name that is only an extension, or nothing, a title all the same", () => {
 		assert.strictEqual(markdownDoc(".md", "").title, "Untitled")
 		assert.strictEqual(markdownDoc("", "").title, "Untitled")
+	})
+
+	// SEEN 2026-12-19 (KIR-1354): front matter was drawn as a paragraph between two rules and the file's
+	// name was the title; a picture beside the file became the words "!pic"
+	it("takes front matter off, its title naming the doc, and keeps a picture it can't show as one to choose", () => {
+		const file = [
+			"---",
+			'title: "Front matter title"',
+			"tags: [a, b]",
+			"---",
+			"",
+			"First words.",
+			"",
+			"![pic](./images/pic.png)",
+			"",
+		].join("\n")
+		const doc = markdownDoc("notes.md", file)
+		assert.deepStrictEqual(doc, {
+			title: "Front matter title",
+			text: "First words.\n\n![pic](./images/pic.png)\n",
+		})
+		const blocks = fromMarkdown(doc.text, () => "b")
+		assert.deepStrictEqual(
+			blocks.map((block) => [
+				block.type,
+				block.image?.src,
+				block.content.map((run) => run.text).join(""),
+			]),
+			[
+				["paragraph", undefined, "First words."],
+				["image", "./images/pic.png", "pic"],
+			],
+		)
+		// a rule that opens the text, with words under it, is the doc's
+		assert.strictEqual(
+			markdownDoc("a.md", "---\nJust a rule above words.\n---\n").text,
+			"---\nJust a rule above words.\n---\n",
+		)
 	})
 })
