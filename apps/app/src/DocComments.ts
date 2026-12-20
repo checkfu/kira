@@ -79,10 +79,10 @@ const wordsIn = (block: Block, index: number, quote: string): Found | undefined 
 }
 
 /**
- * Where a comment is now, given which item each block belongs to. Its own block first, if that
- * still says the words: two blocks may say the same, and the comment is on one of them. Then
- * the words wherever they are (a comment from before blocks had names, or words that were
- * moved to another block), nearest to where they were. Then its block without the words.
+ * Where a comment is now, given which item each block belongs to. A comment whose block is still
+ * there stays on it, on its words if the block still says them: other blocks may say the same
+ * words, and the comment is about this one. Only a comment with no block (made before blocks had
+ * names, or whose block was removed) looks for its words elsewhere, nearest to where they were.
  */
 export const foundOf = (
 	blocks: ReadonlyArray<Block>,
@@ -92,19 +92,17 @@ export const foundOf = (
 	const own =
 		spot.item === undefined ? -1 : blocks.findIndex((block) => owners[block.id] === spot.item)
 	const mine = blocks[own]
-	const inOwn = mine === undefined ? undefined : wordsIn(mine, own, spot.quote)
-	if (inOwn !== undefined) {
-		return inOwn
+	if (mine !== undefined) {
+		return wordsIn(mine, own, spot.quote) ?? { _tag: "Block", block: mine.id, index: own }
 	}
 	const range = placeOf(blocks, spot)
-	if (range !== undefined) {
-		return {
-			_tag: "Words",
-			range,
-			index: blocks.findIndex((block) => block.id === range.anchor.block),
-		}
-	}
-	return mine === undefined ? { _tag: "Gone" } : { _tag: "Block", block: mine.id, index: own }
+	return range === undefined
+		? { _tag: "Gone" }
+		: {
+				_tag: "Words",
+				range,
+				index: blocks.findIndex((block) => block.id === range.anchor.block),
+			}
 }
 
 /** Open threads in the order their places come in the doc, those moved or gone last. */

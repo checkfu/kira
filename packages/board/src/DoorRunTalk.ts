@@ -96,6 +96,17 @@ export const makeTalkActs = (core: DoorCore) => {
 						"Those words are not in the doc. Copy quote exactly from its text, within one paragraph.",
 					)
 				}
+				// the block's item, as a page records it: the comment stays on that block when its words leave
+				const block =
+					home.homeType !== "doc" || found === undefined
+						? undefined
+						: board.docs.blocks(home.doc.id)[found]
+				const item =
+					block !== undefined &&
+					quoted !== undefined &&
+					plainBlocks(block.content).some((words) => words.includes(quoted))
+						? block.id
+						: undefined
 				const posted = board.messages.post(
 					{
 						id: call.newId("message"),
@@ -122,6 +133,7 @@ export const makeTalkActs = (core: DoorCore) => {
 									spot: {
 										quote: given.quote,
 										at: found,
+										...(item === undefined ? {} : { item }),
 									},
 								}),
 						...(given.replyTo === undefined ? {} : { parent: given.replyTo }),

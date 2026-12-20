@@ -70,8 +70,20 @@ describe("where a comment is now, when blocks have names", () => {
 		assert.strictEqual(old._tag === "Words" ? old.index : -1, 1)
 	})
 
-	it("follows words that were moved to another block", () => {
-		const moved = foundOf(blocks, owners, { quote: "the board", at: 0, item: "i0" })
+	// SEEN 2026-12-20 (KIR-1491): the first paragraph's "Alpha beta" was edited away, and its comment
+	// jumped to the same words in the third paragraph, which nobody commented on
+	it("stays on its own block when the words left it, though another block says them", () => {
+		const edited = fromMarkdown("Alpha only.\n\nMiddle line.\n\nAlpha beta again.")
+		const items = Object.fromEntries(edited.map((block, index) => [block.id, `i${index}`]))
+		assert.deepStrictEqual(foundOf(edited, items, { quote: "Alpha beta", at: 0, item: "i0" }), {
+			_tag: "Block",
+			block: edited[0]?.id ?? "",
+			index: 0,
+		})
+	})
+
+	it("is the words elsewhere only when its own block is gone", () => {
+		const moved = foundOf(blocks, owners, { quote: "the board", at: 0, item: "i9" })
 		assert.strictEqual(moved._tag === "Words" ? moved.index : -1, 1)
 	})
 
