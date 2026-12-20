@@ -7,6 +7,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
+import { UndoKey } from "../src/UndoKey.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -120,6 +121,44 @@ describe("a notice marked done", () => {
 			yield* page.expect(Locator.text("Done: Sign-in page")).toBeAbsent()
 			yield* page.click(undo)
 			assert.deepStrictEqual(listed(board), { "Launch checklist": "unread" })
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN (KIR-1200): after e, ⌘Z said "Couldn't undo. Nothing of yours to undo here." beside the toast's Undo
+	it("comes back by ⌘Z too, and the workspace's undo says nothing", async () => {
+		const { board, layer } = twoNotices()
+		const WithUndo = Html.component({
+			name: "WithUndo",
+			model: Schema.Struct({}),
+			message: StageMessage,
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) =>
+				LocaleProvider(h, {
+					props: { locale: "en", labels: KIRA_WORDS },
+					view: () =>
+						NowProvider(h, {
+							key: "now",
+							view: () =>
+								Toaster(h, {
+									children: [
+										InboxNotices(h, { key: "inbox", props: { open: null } }),
+										UndoKey(h, { key: "undo", props: { inside: null } }),
+									],
+								}),
+						}),
+				}),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(WithUndo, {})
+			yield* page.click(doneOn("Sign-in page"))
+			yield* page.press("z", { meta: true })
+			assert.deepStrictEqual(listed(board), {
+				"Sign-in page": "unread",
+				"Launch checklist": "unread",
+			})
+			yield* page.expect(Locator.text("Couldn't undo", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

@@ -1,5 +1,5 @@
 import { Component, UiSchema } from "effect/ui"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
@@ -598,6 +598,15 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 	subscriptions: ($) => [
 		InboxAgent($),
 		// pressed inside the list, its own keydown takes these and cancels them, so this never hears them
+		// ⌘Z takes the last Done back, as z does, ahead of the workspace's own undo, which has no such
+		// change to walk (a capture listener that keeps the press: the one after it ignores it)
+		$.props.pageKeys === true &&
+			$.props.undo !== undefined &&
+			$.props.undo !== null &&
+			HtmlSubscription.shortcuts(
+				[{ key: "z", mod: true, message: InboxMessage.PressedPageKey({ key: "z" }) }],
+				{ capture: true },
+			),
 		$.props.pageKeys === true &&
 			pageKeys(
 				PAGE_KEYS.map((key) => ({
