@@ -97,7 +97,7 @@ const words = (
 	names: ReadonlyMap<string, string>,
 	links: LinkWords = linkWord,
 ) =>
-	value === undefined || value === null
+	value === undefined || value === null || value === ""
 		? null
 		: typeof value === "object"
 			? links(value)

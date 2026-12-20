@@ -93,6 +93,38 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN (KIR-1296): a text cell that went to or from "" read "cleared Note (was )" and "set Note to "
+	it("reads a line of history that holds no words as the cell going empty or filled", async () => {
+		const { board, layer } = world((made) => {
+			made.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			made.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			made.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post" } },
+				person(BEA, 6),
+				"k-r1",
+			)
+		})
+		board.records.editParts(
+			"row",
+			"r1",
+			"cells",
+			JSON.stringify({ f_name: "" }),
+			JSON.stringify({ f_name: "Write the post" }),
+			JSON.stringify({ f_name: "" }),
+			person(BEA, 20),
+			"k-legacy",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(Locator.text("cleared Name (was Write the post)")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN on the stage: a row's page showed its date as 2026-12-20, where its table shows Dec 20.
 	it("shows a date the way its table does", async () => {
 		const { board, layer } = launch()

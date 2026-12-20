@@ -279,7 +279,7 @@ export const cellsOf = (text: unknown): Cells =>
 /** A cell as one comparable text: a link's parts in one order, nothing as null. */
 const same = (a: CellValue | undefined, b: CellValue | undefined) => key(a) === key(b)
 const key = (value: CellValue | undefined) =>
-	value === undefined || value === null
+	value === undefined || value === null || value === ""
 		? "null"
 		: typeof value === "object"
 			? JSON.stringify([value.type, value.id])
@@ -548,10 +548,16 @@ const LINKED: Readonly<Record<typeof LinkType.Type, string>> = {
 /** An issue's key, where a link names it by that. */
 const KEY = /^[a-z]{1,5}-(\d{1,9})$/iu
 
-/** Cells with each link to an issue by its key ("KIR-12") as one to its id, which never changes. */
-const linksById = (sql: Sql, cells: Cells): Cells =>
+/**
+ * Cells as they are kept: no words is no value, as a cleared cell is, and each link to an issue by
+ * its key ("KIR-12") is one to its id, which never changes.
+ */
+const keptCells = (sql: Sql, cells: Cells): Cells =>
 	Object.fromEntries(
 		Object.entries(cells).map(([field, value]): readonly [string, CellValue] => {
+			if (value === "") {
+				return [field, null]
+			}
 			const number =
 				typeof value === "object" && value?.type === "issue" ? KEY.exec(value.id)?.[1] : undefined
 			const [found] =
@@ -1279,7 +1285,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 							`A table has at most ${ROWS_A_TABLE.toLocaleString("en")} rows.`,
 						)
 					}
-					const given = linksById(sql, made.cells)
+					const given = keptCells(sql, made.cells)
 					checkCells(sql, home.fields, {}, given)
 					const cells = cellsText(given)
 					if (cells.length > CELLS_A_ROW) {
@@ -1337,7 +1343,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					if (!Schema.is(Cells)(was) || !Schema.is(Cells)(to)) {
 						throw refusal("BadInput", "Those aren't a row's cells.")
 					}
-					const now = linksById(sql, to)
+					const now = keptCells(sql, to)
 					const written = Object.keys(now)
 					if (written.length === 0 || written.length > CELLS_A_WRITE) {
 						throw refusal("BadInput", `A write sets 1 to ${CELLS_A_WRITE} cells.`)
@@ -1345,6 +1351,10 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					const before = row(id)
 					if (written.some((field) => !same(before.cells[field], was[field]))) {
 						throw refusal("Changed")
+					}
+					// what is written is what is there: no change, so no line of history
+					if (written.every((field) => same(before.cells[field], now[field]))) {
+						return id
 					}
 					const full = cellsText({ ...before.cells, ...now })
 					if (full.length > CELLS_A_ROW) {
@@ -1615,7 +1625,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					throw refusal("BadInput", `${row} isn't a row of cells.`)
 				}
 				try {
-					checkCells(sql, home.fields, {}, linksById(sql, cells))
+					checkCells(sql, home.fields, {}, keptCells(sql, cells))
 				} catch (error) {
 					throw isRefused(error) ? refusal("BadInput", `${row}: ${error.message}`) : error
 				}
