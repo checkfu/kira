@@ -4,8 +4,8 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { AutomationRunsPage } from "../src/AutomationRunsPage.ts"
+import { assert, describe, it } from "vitest"
+import { AutomationRunsPage, listedAt } from "../src/AutomationRunsPage.ts"
 import { runsChosenOf } from "../src/RunFilterBar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { COULD_NOT_REACH } from "../src/RunSteps.ts"
@@ -83,6 +83,14 @@ describe("the runs page", () => {
 				.expect(HtmlLocator.role("link", { name: /#2 · Morning summary/u }))
 				.toHaveAttribute("href", "/automation/a1/run/2")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-19 (KIR-1316): ended runs are listed by when they ended, but the column showed
+	// when they started, so a run that waited hours for a yes sat out of order
+	it("shows each run at the time it is listed by", () => {
+		assert.strictEqual(listedAt({ state: "running", createdAt: 5, endedAt: null }), 5)
+		assert.strictEqual(listedAt({ state: "ended", createdAt: 5, endedAt: 50 }), 50)
+		assert.strictEqual(listedAt({ state: "ended", createdAt: 5, endedAt: null }), 5)
 	})
 
 	it("is narrowed by its address, says by what, and offers each field's choices", async () => {
