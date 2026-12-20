@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { bulkRefusal, IssuesPage } from "../src/IssuesPage.ts"
-import { EditIssue } from "../src/Kira.ts"
+import { EditIssues } from "../src/Kira.ts"
 import { chosenOf } from "../src/ListAddress.ts"
 import { NowProvider } from "../src/Now.ts"
 import { accepted, pending, refused } from "../src/ui/uicontext/components/domain/Outcome.ts"
@@ -54,7 +54,7 @@ describe("a change to several issues that the board refused", () => {
 			board.issues.file({ id: "issue_a", title: "First one" }, person(BEA, 2), "k1")
 			board.issues.file({ id: "issue_b", title: "Second one" }, person(BEA, 3), "k2")
 		})
-		const services = Layer.merge(withOutside(layer), EditIssue.toLayer(Effect.succeed(down)))
+		const services = Layer.merge(withOutside(layer), EditIssues.toLayer(Effect.succeed(down)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(Locator.text("First one")).toExist()

@@ -362,6 +362,35 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	// SEEN (KIR-1407): archiving 50 or more issues from Actions sent one edit each, and every one
+	// read the projects and the counts again while the rest were on their way
+	it.effect("a change to many issues at once makes each, and says why one was not made", () =>
+		Effect.gen(function* () {
+			const api = yield* clientOf(joined())
+			yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
+			yield* api.IssueFile({ issue: { id: "b", title: "Second" }, key: "k2" }, ADA)
+			const answered = yield* api.IssueEditMany(
+				{
+					edits: [
+						{ id: "a", field: "archived", was: false, to: true },
+						{ id: "b", field: "archived", was: true, to: false },
+					],
+					key: "k3",
+				},
+				ADA,
+			)
+			assert.deepStrictEqual(
+				answered.map(({ id, reason }) => [id, reason === null]),
+				[
+					["a", true],
+					["b", false],
+				],
+			)
+			const { issue } = yield* api.IssueGet({ number: 1 }, ADA)
+			assert.isTrue(issue.archived)
+		}),
+	)
+
 	it.effect("refusals reach the caller with their tag", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())

@@ -14,7 +14,9 @@ import type { BotChoice, Label } from "./Kira.ts"
 import { CopyText } from "./Clipboard.ts"
 import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
 import type { IssueCopy } from "./IssueCopyKeys.ts"
-import { archiveIssue, editIssue, restoreIssue, setIssueLabels } from "./kira/Edits.ts"
+import { editIssues, fieldOf, setIssueLabels } from "./kira/Edits.ts"
+import type { ManyEdit } from "./kira/Edits.ts"
+import { EDITS_AT_ONCE } from "@kira/board/Api"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
@@ -277,8 +279,9 @@ interface PaletteTarget {
 }
 
 /**
- * What a picked entry runs on its issues: an edit on each one it changes, each named by its
- * request; or the one issue's link or key to the clipboard, named by none.
+ * What a picked entry runs on its issues, each run with the requests it answers: a change or an
+ * archive is one ask for many issues at once (KIR-1407); labels are set on each issue it changes;
+ * a copy puts the one issue's link or key on the clipboard, and answers no request.
  */
 export const paletteRuns = (
 	does: Exclude<PaletteEntry["does"], { readonly step: unknown }>,
@@ -287,10 +290,18 @@ export const paletteRuns = (
 ) => {
 	if ("change" in does) {
 		const { description: _, ...change } = does.change
-		return targets.map(({ request, shown }) => ({
-			request,
-			run: editIssue(request, shown, change),
-		}))
+		const { field, to } = fieldOf(change)
+		return together(
+			targets.map(({ request, shown }) => ({
+				request,
+				id: shown.id,
+				number: shown.number,
+				field,
+				was: shown[field],
+				to,
+			})),
+			false,
+		)
 	}
 	if ("label" in does) {
 		const after = labelsAfter(
@@ -301,27 +312,41 @@ export const paletteRuns = (
 			const to = after(shown.labels)
 			return to.length === shown.labels.length
 				? []
-				: [{ request, run: setIssueLabels(request, shown, to) }]
+				: [{ requests: [request], run: setIssueLabels(request, shown, to) }]
 		})
 	}
 	if ("archive" in does) {
-		return targets.flatMap(({ request, shown }) =>
-			shown.archived === does.archive
-				? []
-				: [
-						{
-							request,
-							run: does.archive ? archiveIssue(request, shown) : restoreIssue(request, shown),
-						},
-					],
+		return together(
+			targets.flatMap(({ request, shown }) =>
+				shown.archived === does.archive
+					? []
+					: [
+							{
+								request,
+								id: shown.id,
+								number: shown.number,
+								field: "archived" as const,
+								was: !does.archive,
+								to: does.archive,
+							},
+						],
+			),
+			does.archive,
 		)
 	}
 	const [first] = targets
 	if (first === undefined) {
 		return []
 	}
-	return [{ request: null, run: CopyText.make(copying(does.copy, prefix, first.shown)) }]
+	return [{ requests: [], run: CopyText.make(copying(does.copy, prefix, first.shown)) }]
 }
+
+/** A change to many issues, as few asks as the board takes them in. */
+export const together = (edits: ReadonlyArray<ManyEdit>, archived: boolean) =>
+	Array.from({ length: Math.ceil(edits.length / EDITS_AT_ONCE) }, (_, at) => {
+		const some = edits.slice(at * EDITS_AT_ONCE, (at + 1) * EDITS_AT_ONCE)
+		return { requests: some.map(({ request }) => request), run: editIssues(some, archived) }
+	})
 
 export const shownEntries = (entries: ReadonlyArray<PaletteEntry>, query: string) => {
 	const q = query.trim().toLowerCase()

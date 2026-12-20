@@ -641,6 +641,20 @@ export const handlers = (
 		IssueCopy: ({ from, id, key }) => acting((actor) => board.issues.copy(from, id, actor, key)),
 		IssueEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.issues.edit(id, field, was, to, actor, key)),
+		IssueEditMany: ({ edits, key }) =>
+			acting((actor) =>
+				edits.map(({ id, field, was, to }, at) => {
+					try {
+						board.issues.edit(id, field, was, to, actor, `${key}:${at}`)
+						return { id, reason: null }
+					} catch (error) {
+						if (!isRefused(error)) {
+							throw error
+						}
+						return { id, reason: error.message }
+					}
+				}),
+			),
 
 		ProjectList: ({ filter, after, take }) =>
 			acting(() =>

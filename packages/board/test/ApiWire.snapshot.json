@@ -1037,6 +1037,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"IssueEditMany": {
+		"payload": "2bce0c57fa932cff",
+		"success": "7c99060f67fc49a5",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"IssueFile": {
 		"payload": "44f815b9ba988b56",
 		"success": "7902a19b60247ba8",

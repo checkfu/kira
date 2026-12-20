@@ -106,12 +106,12 @@ const SearchMessage = UiSchema.TaggedEnum({
 	Ran: { id: Schema.String },
 	SteppedBack: {},
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
-	/** an issue archived from the commands: said on the page it is done on, so here only a refusal */
-	ArchiveSettled: {
-		request: Schema.String,
-		reason: Schema.NullOr(Schema.String),
-		id: Schema.String,
-		number: Schema.Int,
+	/** a change or an archive from the commands: said on the page it is done on, so here only a refusal */
+	ManySettled: {
+		settled: Schema.Array(
+			Schema.Struct({ request: Schema.String, reason: Schema.NullOr(Schema.String) }),
+		),
+		archived: Schema.Boolean,
 	},
 	/** a doc, design, whiteboard or channel a command started: made, to open, or why not */
 	Made: {
@@ -1087,7 +1087,8 @@ const SearchShown = Html.component({
 				return command === undefined ? $.model : runShell(command)
 			},
 			EditSettled: ({ reason }) => refusal(reason),
-			ArchiveSettled: ({ reason }) => refusal(reason),
+			ManySettled: ({ settled }) =>
+				refusal(settled.find((each) => each.reason !== null)?.reason ?? null),
 			CopySettled: ({ title, copied }) =>
 				$.send(
 					ToastProvider,

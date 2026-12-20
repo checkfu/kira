@@ -1,12 +1,13 @@
 import { BotId } from "@kira/board/Bots"
 import type { Undone, UndoInside } from "@kira/board/Api"
-import type { IssueListed } from "@kira/board/Issues"
+import type { IssueField, IssueListed } from "@kira/board/Issues"
+import type { Value } from "@kira/board/Sql"
 import { Schema } from "effect"
 import { Command } from "effect/ui"
 import type { IssueChange } from "../Issue.ts"
 import type { Project as ShownProject, ProjectChange } from "../Project.ts"
 import type { Failure } from "./Client.ts"
-import { EditIssue, EditProject } from "./Issues.ts"
+import { EditIssue, EditIssues, EditProject } from "./Issues.ts"
 import { SetIssueLabels } from "./Labels.ts"
 import type { LabelColor } from "@kira/board/Labels"
 import { UndoChange, UndoLastChange } from "./Undo.ts"
@@ -192,15 +193,60 @@ export const setIssueLabels = (
 		...(make === undefined ? {} : { make }),
 	}).pipe(settled(request))
 
+/** How each issue of a change to many at once ended, by its request; `archived` for an archive. */
+export const ManySettled = Schema.TaggedStruct("ManySettled", {
+	settled: Schema.Array(
+		Schema.Struct({ request: Schema.String, reason: Schema.NullOr(Schema.String) }),
+	),
+	archived: Schema.Boolean,
+})
+
+/** One issue's part in a change to many at once: its request, and its field from what was shown. */
+export interface ManyEdit {
+	readonly request: string
+	readonly id: string
+	readonly number: number
+	readonly field: typeof IssueField.Type
+	readonly was: Value
+	readonly to: Value
+}
+
+/** The same kind of change to many issues, as one ask: `archived` when it archives them. */
+export const editIssues = (edits: ReadonlyArray<ManyEdit>, archived: boolean) =>
+	EditIssues.make({
+		edits: edits.map(({ id, number, field, was, to }) => ({ id, number, field, was, to })),
+	}).pipe(
+		Command.match({
+			onSuccess: (answers) =>
+				ManySettled.make({
+					settled: edits.map(({ request }, at) => ({
+						request,
+						reason: answers[at]?.reason ?? null,
+					})),
+					archived,
+				}),
+			onFailure: (failure: typeof Failure.Type) =>
+				ManySettled.make({
+					settled: edits.map(({ request }) => ({ request, reason: failureText(failure) })),
+					archived,
+				}),
+		}),
+	)
+
+/** The field a change to an issue names first, and what it sets it to. */
+export const fieldOf = (change: Omit<IssueChange, "description">) => {
+	// One field at a time: the first the change names. Clearing the assignee names none.
+	const field = ISSUE_FIELDS.find((name) => change[name] !== undefined) ?? "assignee"
+	return { field, to: change[field] ?? null }
+}
+
 /** One field of an issue, from what the screen showed to what the person chose. */
 export const editIssue = (
 	request: string,
 	shown: Omit<IssueListed, "projectTitle" | "subIssues" | "subIssuesDone">,
 	change: Omit<IssueChange, "description">,
 ) => {
-	// One field at a time: the first the change names. Clearing the assignee names none.
-	const field = ISSUE_FIELDS.find((name) => change[name] !== undefined) ?? "assignee"
-	const to = change[field] ?? null
+	const { field, to } = fieldOf(change)
 	return EditIssue.make({ id: shown.id, number: shown.number, field, was: shown[field], to }).pipe(
 		settled(request),
 	)
