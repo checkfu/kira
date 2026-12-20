@@ -267,7 +267,8 @@ export const BotActivity = Html.component({
 			}
 		}
 		const lineView = (did: BotDid) => {
-			const undone = did._tag === "Changed" && did.line.undoes === null && !did.line.standing
+			const undone =
+				did._tag === "Changed" && did.line.undoes === null && !did.line.standing && !did.line.fixed
 			return h.li
 				.key(did.id)
 				.attrs(sx(part.line))

@@ -2073,6 +2073,50 @@ describe("a bot's session", () => {
 		)
 	})
 
+	// SEEN (KIR-1475): an automation's saved versions stood as changes to undo, counted toward the twenty
+	// that need a yes and offered an Undo that answered "This can't be undone."
+	it("counts as standing only the changes an undo can put back", () => {
+		const made = board()
+		made.issues.file({ id: "a", title: "First" }, bot(D1 + 1), "t1")
+		made.automations.create({ id: "auto", title: "Nightly" }, bot(D1 + 2), "a1")
+		made.automations.saveDraft(
+			"auto",
+			0,
+			{
+				trigger: { kind: "manual" },
+				start: "look",
+				steps: { look: { kind: "agent", prompt: "Say hello.", next: null } },
+				bot: CLAUDE_ID,
+				budget: 100,
+			},
+			bot(D1 + 3),
+			"v1",
+		)
+		made.issues.edit("a", "priority", "none", "high", bot(D1 + 4), "e1")
+		const lines = made.sessions.changes(CLAUDE_ID, "2026-12-10", ada())
+		assert.deepStrictEqual(
+			lines.map((line) => [line.type, line.field, line.standing, line.fixed]),
+			[
+				["issue", "created", true, false],
+				["automation", "created", true, false],
+				["automation", "latest", false, true],
+				["issue", "priority", true, false],
+			],
+		)
+		assert.strictEqual(made.standingCalledBy(CLAUDE_ID, D1, D1 + 86_400_000).length, 3)
+		// the list a person puts back by lists only what can go back, so its count and Undo all agree
+		assert.deepStrictEqual(
+			made.undoGroups
+				.changes({ by: CLAUDE_ID, from: D1, until: D1 + 86_400_000 }, ada())
+				.map((line) => [line.type, line.field]),
+			[
+				["issue", "created"],
+				["automation", "created"],
+				["issue", "priority"],
+			],
+		)
+	})
+
 	// SEEN (KIR-1169): a milestone a bot made was "Can't be shown here", with no project to name it under
 	it("says a milestone's line is on the project it belongs to", () => {
 		const made = board()
