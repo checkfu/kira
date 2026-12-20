@@ -13,12 +13,18 @@ export const Title = Schema.String.check(
 	Schema.isMinLength(1),
 	Schema.isMaxLength(TITLE_MOST),
 )
+/** What is never drawn or reorders what is: control characters, bidi overrides and isolates, zero-width spaces. */
+const UNSEEN = /[\p{Cc}\u200B\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/gu
+
 /**
- * Text made one line: a line break or tab, and the spaces beside it, read as one space, and the
- * ends trimmed, as a page's one-line field makes it and draws it.
+ * Text made one line: a line break or tab, and the spaces beside it, read as one space, what is
+ * never drawn left out, and the ends trimmed, as a page's one-line field makes it and draws it.
  */
 export const onOneLineText = (text: string): string =>
-	text.replaceAll(/\s*[\t\n\r\v\f\u2028\u2029]\s*/gu, " ").trim()
+	text
+		.replaceAll(/\s*[\t\n\r\v\f\u2028\u2029]\s*/gu, " ")
+		.replaceAll(UNSEEN, "")
+		.trim()
 
 const onOneLine = SchemaTransformation.transform({
 	decode: onOneLineText,

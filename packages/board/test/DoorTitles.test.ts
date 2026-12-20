@@ -52,6 +52,26 @@ describe("a title sent through the door", () => {
 		assert.strictEqual(board.docs.get(doc)?.title, "a b")
 	})
 
+	// SEEN (KIR-1344): a bell, a right-to-left override and a zero-width space were kept in a title,
+	// and the override reorders how the rest of it reads in every list
+	it("leaves out control characters, bidi overrides and zero-width spaces", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.bots.connect(CLAUDE, "Claude", person(ADA, 1), { trusted: true })
+		let ids = 0
+		const call: DoorCall = {
+			actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_${(ids += 1)}`,
+		}
+		const { act } = makeDoor(board, false)
+		const filed = act(
+			{ command: "IssueFile", input: { title: "Ship\u0007 it\u202e now\u200b" }, key: "k1" },
+			call,
+		)
+		assert.strictEqual(filed.issue?.title, "Ship it now")
+	})
+
 	// SEEN (KIR-1451): a label's, a milestone's or a column's name kept its line break, and the page
 	// drew it on one line, so the name as drawn was not found and a second label was made beside it
 	it("is one line for a label's, a milestone's and a column's name, and found as it is drawn", () => {
