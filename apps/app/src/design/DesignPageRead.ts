@@ -15,7 +15,7 @@ import { issueKey } from "../Issue.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { arranged } from "./Stage.ts"
 import type { Layer } from "./StageTypes.ts"
-import { labelOf } from "./Layers.ts"
+import { labelOf } from "./LayerLabels.ts"
 
 // What a design's page starts new layers from and reads out of the file and its canvas: all
 // plain functions of what they are given.
@@ -412,12 +412,13 @@ export const linkTargets = (
 	pages: ReadonlyArray<{ readonly id: string; readonly name: string }>,
 	layers: ReadonlyArray<Layer>,
 ) =>
-	pages.flatMap((page) =>
-		arranged(layers, page.id).tops.map((frame) => ({
+	pages.flatMap((page) => {
+		const { tops } = arranged(layers, page.id)
+		return tops.map((frame) => ({
 			id: frame.id,
-			name: pages.length > 1 ? `${page.name} / ${labelOf(frame)}` : labelOf(frame),
-		})),
-	)
+			name: pages.length > 1 ? `${page.name} / ${labelOf(frame, tops)}` : labelOf(frame, tops),
+		}))
+	})
 
 /** A frame a link may go to: one that is there, straight on a page. */
 export const linkTarget = (layers: ReadonlyArray<Layer>, id: string) =>

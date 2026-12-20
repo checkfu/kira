@@ -12,7 +12,8 @@ import {
 } from "../src/design/Components.ts"
 import { pickedOf, restyled } from "../src/design/Picked.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
-import { labelOf, partLabel } from "../src/design/Layers.ts"
+import { labelOf } from "../src/design/LayerLabels.ts"
+import { partLabel } from "../src/design/Layers.ts"
 
 // Components on the design page: what is drawn for an instance, and the edits made for one.
 
@@ -325,5 +326,27 @@ describe("what Layers calls a nameless layer", () => {
 		assert.strictEqual(nameless("text"), "Text")
 		assert.strictEqual(nameless("text", "Save\nnow"), "Save now")
 		assert.strictEqual(labelOf({ ...LAYERS[0]!, name: "card" }), "card")
+	})
+
+	// SEEN (KIR-1405): two nameless frames side by side were both "Frame"
+	it("is numbered among the layers beside it called by the same word, as the canvas names one", () => {
+		const frame = (id: string, name = "") => ({
+			...LAYERS[0]!,
+			id,
+			name,
+			kind: "frame",
+			content: "",
+		})
+		const beside = [
+			frame("a"),
+			frame("b", "Hero"),
+			frame("c"),
+			{ ...frame("d"), kind: "image" },
+			frame("e"),
+		]
+		assert.deepStrictEqual(
+			beside.map((each) => labelOf(each, beside)),
+			["Frame", "Hero", "Frame 2", "Image", "Frame 3"],
+		)
 	})
 })
