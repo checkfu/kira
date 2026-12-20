@@ -698,7 +698,7 @@ describe("a session's setup on this machine", () => {
 		)
 	}, 30_000)
 
-	it("that fails waits for its owner's word, and starts without it when they say so", async () => {
+	it("that fails ends the start: no agent runs, kira is told how, and the session says it with the end of what the script wrote", async () => {
 		await run(
 			Effect.gen(function* () {
 				const setups: Array<SetupState> = []
@@ -706,30 +706,48 @@ describe("a session's setup on this machine", () => {
 					{ arranging: keepingFolders({}), agreed: allowed },
 					keepingSetup(setups),
 				)
-				seen.change("s1", withSetup("echo boom; exit 3"))
+				seen.change("s1", withSetup("echo boom; echo TOKEN=abcdef123456 >&2; exit 3"))
 				yield* lookUntil(
 					seen.bridge,
-					() => setups.some((state) => state._tag === "Failed"),
-					"the setup failed",
+					() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+					"the session ended",
 				)
 				const failed = setups.find((state) => state._tag === "Failed")
-				assert.deepStrictEqual(
-					failed?._tag === "Failed" ? [failed.run, failed.code, failed.output] : null,
-					[1, 3, "boom\n"],
+				assert.deepStrictEqual(failed?._tag === "Failed" ? [failed.run, failed.code] : null, [1, 3])
+				// all the session said is why it did not start: its agent never ran
+				assert.strictEqual(seen.said.length, 1)
+				const said = words(seen.said).join("\n")
+				assert.include(said, "The setup script of Notes failed (exit code 3)")
+				assert.include(said, "boom")
+				assert.include(said, "TOKEN=[hidden]")
+				assert.notInclude(said, "abcdef123456")
+				assert.isTrue(seen.logged.some((line) => line.includes("failed (exit code 3)")))
+			}),
+		)
+	}, 30_000)
+
+	it("that kira heard fail, and this program did not see, ends the start the same", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith(
+					{ arranging: keepingFolders({}), agreed: allowed },
+					keepingSetup([]),
 				)
-				yield* seen.bridge.reconcile
-				assert.deepStrictEqual(seen.placed, [])
-				const setup = seen.sessions[0]?.setup
-				if (setup !== undefined) {
-					seen.change("s1", { setup: { ...setup, answer: { _tag: "StartAnyway", run: 1 } } })
-				}
-				yield* lookUntil(seen.bridge, () => seen.placed.length === 1, "the session was placed")
-				assert.deepStrictEqual(setups.at(-1)?._tag === "Ready" ? setups.at(-1) : null, {
-					_tag: "Ready",
-					script: "failed",
-					copied: { names: [], count: 0 },
-					output: "boom\n",
+				const none = { names: [], count: 0 }
+				seen.change("s1", {
+					project: inProject(null),
+					setup: {
+						plan: { script: "exit 1", copy: null },
+						answer: null,
+						state: { _tag: "Failed", run: 1, code: 1, copied: none, output: "no space left" },
+					},
 				})
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+					"the session ended",
+				)
+				assert.include(words(seen.said).join("\n"), "no space left")
 			}),
 		)
 	}, 30_000)
