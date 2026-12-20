@@ -590,7 +590,7 @@ const misfit = (
 		case "text":
 			return typeof value === "string" ? undefined : wrong
 		case "number":
-			return typeof value === "number" ? undefined : wrong
+			return typeof value === "number" && Number.isFinite(value) ? undefined : wrong
 		case "date":
 			return typeof value === "string" &&
 				/^\d{4}-\d{2}-\d{2}$/u.test(value) &&

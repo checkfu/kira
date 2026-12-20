@@ -349,6 +349,23 @@ const NULL_ROUNDS = 8
 const samePath = (a: ReadonlyArray<PropertyKey>, b: ReadonlyArray<PropertyKey>) =>
 	a.length === b.length && a.every((step, at) => step === b[at])
 
+/** Where a number is too big to keep (1e400 reads as Infinity) or no number (NaN), as a path; none when every one is whole. */
+const unkeptNumberAt = (value: unknown, path: ReadonlyArray<string> = []): string | undefined => {
+	if (typeof value === "number") {
+		return Number.isFinite(value) ? undefined : path.join(".")
+	}
+	if (typeof value !== "object" || value === null) {
+		return undefined
+	}
+	for (const [key, child] of Object.entries(value)) {
+		const found = unkeptNumberAt(child, [...path, key])
+		if (found !== undefined) {
+			return found
+		}
+	}
+	return undefined
+}
+
 /** Each command by its input schema, to name it in a refusal. */
 let commandOf: ReadonlyMap<Schema.Top, string> | undefined
 
@@ -363,6 +380,13 @@ export const decode = <S extends Schema.Codec<unknown, unknown>>(
 ): S["Type"] => {
 	const fields = fieldsOf(schema)
 	const given = typeof input === "object" && input !== null ? Object.keys(input) : []
+	const unkept = unkeptNumberAt(input)
+	if (unkept !== undefined) {
+		throw refusal(
+			"BadInput",
+			`"${unkept}" is a number too big to keep. A number takes a value between -1.7e308 and 1.7e308.`,
+		)
+	}
 	// a key no field has is refused even where the schema would let it by (one with no fields)
 	const unknown = SchemaAST.isObjects(schema.ast)
 		? given.filter((key) => !fields.some((field) => field.name === key))
