@@ -140,3 +140,12 @@ describe("a step that does something in kira, as a form", () => {
 		assert.strictEqual(withItem("", "bug"), "bug")
 	})
 })
+
+it("keeps a picked label with a comma through saving and reopening", () => {
+	const labels = field("IssueSetLabels", "labels")
+	const picked = withItem("bug", "Scratch, comma")
+	const saved = withFieldText("{}", labels, picked) ?? ""
+	assert.deepStrictEqual(JSON.parse(saved), { labels: ["bug", "Scratch, comma"] })
+	assert.strictEqual(fieldText(saved, labels), picked)
+	assert.strictEqual(withItem(picked, "Scratch, comma"), picked)
+})

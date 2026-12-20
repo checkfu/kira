@@ -116,6 +116,18 @@ const readInput = Schema.decodeUnknownOption(
 const objectOf = (text: string): Readonly<Record<string, Schema.Json>> | undefined =>
 	Option.getOrUndefined(readInput(text === "" ? "{}" : text))
 
+const readList = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
+const listText = (items: ReadonlyArray<string>): string =>
+	items.some((item) => item.includes(",")) ? JSON.stringify(items) : items.join(", ")
+const listItems = (text: string): ReadonlyArray<string> =>
+	Option.getOrUndefined(readList(text)) ??
+	(text.includes("{{")
+		? [text]
+		: text
+				.split(",")
+				.map((item) => item.trim())
+				.filter((item) => item !== ""))
+
 /** What a field holds, as its control shows it: a list as words with commas between. */
 export const fieldText = (input: string, field: ActField): string | undefined => {
 	const value = objectOf(input)?.[field.name]
@@ -129,7 +141,7 @@ export const fieldText = (input: string, field: ActField): string | undefined =>
 		return value ? "yes" : "no"
 	}
 	if (Array.isArray(value)) {
-		return value.map(String).join(", ")
+		return listText(value.map(String))
 	}
 	return typeof value === "object" ? JSON.stringify(value) : String(value)
 }
@@ -148,12 +160,7 @@ const valueOf = (kind: ActFieldKind, text: string): Schema.Json | undefined => {
 		case "Yes":
 			return typed === "yes" ? true : typed === "no" ? false : text
 		case "List":
-			return templated
-				? [text]
-				: typed
-						.split(",")
-						.map((item) => item.trim())
-						.filter((item) => item !== "")
+			return listItems(typed)
 		case "Choice":
 		case "Text":
 		case "Long":
@@ -216,11 +223,8 @@ export const pickedValue = (
 
 /** A list field's text with one more item put in it, unless it is there. */
 export const withItem = (held: string, item: string): string => {
-	const items = held
-		.split(",")
-		.map((each) => each.trim())
-		.filter((each) => each !== "")
-	return items.includes(item) ? held : [...items, item].join(", ")
+	const items = listItems(held)
+	return items.includes(item) ? held : listText([...items, item])
 }
 
 // A message is posted in one place. Its form shows what it says, then where, as one choice that
