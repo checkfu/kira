@@ -113,6 +113,7 @@ export const typing = (
 				here: [],
 				carets: [],
 				archiving: { _tag: "AsRead" as const },
+				typing: [],
 			},
 		},
 	}).typed
