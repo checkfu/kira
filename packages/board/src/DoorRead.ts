@@ -40,6 +40,7 @@ import { THREAD_SHOWN, dayText, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
+import { ON_TRIAGE } from "./TriageOrder.ts"
 import { shapesForDoor } from "./WhiteboardDoor.ts"
 import { itemBox } from "./WhiteboardPlace.ts"
 
@@ -757,6 +758,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		estimate,
 		labels,
 		assignee,
+		assigneeOnTriage,
 		project,
 	}: IssueTemplate): TemplateHit => {
 		const outside = board.outside("template", id)
@@ -769,7 +771,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			...(priority === undefined ? {} : { priority }),
 			...(estimate === undefined ? {} : { estimate }),
 			labels: (labels ?? []).flatMap((label) => board.labels.get(label)?.name ?? []),
-			...(assignee === undefined ? {} : { assignee }),
+			...(assigneeOnTriage ? { assignee: ON_TRIAGE } : assignee === undefined ? {} : { assignee }),
 			...(project === undefined
 				? {}
 				: { project: project === null ? null : (board.projects.get(project)?.title ?? null) }),

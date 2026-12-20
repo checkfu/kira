@@ -2,6 +2,7 @@ import { Acts, dayOf, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { labelIdsText } from "./Labels.ts"
 import { refusal } from "./Refused.ts"
+import { ON_TRIAGE } from "./TriageOrder.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
 type IssuesCommand = Extract<
@@ -257,7 +258,9 @@ export const makeIssuesActs = (core: DoorCore) => {
 						...(given.priority === undefined ? {} : { priority: given.priority }),
 						...(given.assignee === undefined
 							? {}
-							: { assignee: personOrNone(given.assignee, call) }),
+							: given.assignee?.trim().toLowerCase() === ON_TRIAGE
+								? { assigneeOnTriage: true }
+								: { assignee: personOrNone(given.assignee, call) }),
 						...(given.project === undefined ? {} : { project: projectOrNone(given.project) }),
 						...(given.labels === undefined ? {} : { labels: labelIdsNamed(given.labels) }),
 						...(given.estimate === undefined ? {} : { estimate: given.estimate }),

@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { NewIssue } from "./Issues.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -20,6 +20,8 @@ const TemplateFields = Schema.Struct({
 	).fields,
 	/** not trimmed: a start such as "Bug: " is finished by whoever files it */
 	title: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+	/** whoever is on triage when an issue is filed from it is its assignee; `assignee` is then left out */
+	assigneeOnTriage: Schema.optional(Schema.Boolean),
 })
 type TemplateFields = typeof TemplateFields.Type
 
@@ -28,6 +30,7 @@ export const IssueTemplate = Schema.Struct({
 	id: Id,
 	name: Title,
 	...TemplateFields.fields,
+	assigneeOnTriage: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 })
@@ -102,6 +105,18 @@ export const templateType = (sql: Sql): RecordType => ({
 	},
 })
 
+/**
+ * A template as an issue is filed from it at a moment: one kept as "on triage" names whoever is on
+ * triage then, and leaves the assignee to whoever files when nobody is.
+ */
+export const forFiling = (template: IssueTemplate, onTriage: string | null): IssueTemplate => {
+	if (!template.assigneeOnTriage) {
+		return template
+	}
+	const { assignee: _assignee, ...rest } = template
+	return onTriage === null ? rest : { ...rest, assignee: onTriage }
+}
+
 const COLUMNS = "id, name, fields, created_by AS createdBy, created_at AS createdAt"
 
 /**
@@ -124,6 +139,7 @@ export const makeIssueTemplates = (sql: Sql, records: Records) => {
 							id: row.id,
 							name: row.name,
 							...fields.value,
+							assigneeOnTriage: fields.value.assigneeOnTriage ?? false,
 							createdBy: row.createdBy,
 							createdAt: row.createdAt,
 						},

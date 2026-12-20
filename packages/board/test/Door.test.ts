@@ -7,6 +7,7 @@ import { makeBoard } from "../src/Board.ts"
 import { pagesOf } from "../src/Canvas.ts"
 import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { memoryId } from "../src/Docs.ts"
+import { forFiling } from "../src/IssueTemplates.ts"
 import { answering, HELD_UNREADABLE, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { dayOf, person } from "../src/Values.ts"
@@ -5025,6 +5026,28 @@ describe("issue templates at the door", () => {
 		const line = board.history("template", template?.id ?? "").at(-1)
 		act({ command: "Undo", input: { change: line?.seq ?? 0 }, key: "u" }, call)
 		assert.strictEqual(search({ text: "bug" }, call).templates.length, 1)
+	})
+
+	// SEEN 2026-12-20 (KIR-1494): "on triage" was kept as this week's person, so every later issue
+	// from the template went to them, and with nobody on the rota the save was refused
+	it('keeps "on triage" as the rule, and an issue filed from it goes to whoever is on triage then', () => {
+		const { act, get, board, call } = door()
+		act(
+			{
+				command: "IssueTemplateSave",
+				input: { name: "Triage", assignee: "On triage" },
+				key: "t",
+			},
+			call,
+		)
+		assert.strictEqual(get({ template: "Triage" }, call).template?.assignee, "on triage")
+		const [template] = board.issueTemplates.of()
+		if (template === undefined) {
+			assert.fail("the template is kept")
+		}
+		assert.notProperty(forFiling(template, null), "assignee")
+		board.triage.takeTurns([ADA], person(ADA, 2), "turns")
+		assert.strictEqual(forFiling(template, board.triage.onTriage(call.actor.at)).assignee, ADA)
 	})
 
 	it("get reads one whole by its name or its id, and refuses what is not there or is two", () => {

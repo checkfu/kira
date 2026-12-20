@@ -33,6 +33,7 @@ import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
 import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
+import { forFiling } from "./IssueTemplates.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
@@ -984,7 +985,11 @@ export const handlers = (
 		Stars: (_) => acting((actor) => board.stars.of(personFor(actor))),
 		Views: (_) => acting((actor) => board.views.of(personFor(actor))),
 		ViewSave: ({ view }) => acting((actor) => board.views.save(view, actor)),
-		IssueTemplates: (_) => acting(() => board.issueTemplates.of()),
+		IssueTemplates: (_) =>
+			acting((actor) => {
+				const onTriage = board.triage.onTriage(actor.at)
+				return board.issueTemplates.of().map((template) => forFiling(template, onTriage))
+			}),
 		IssueTemplateSave: ({ template, key }) =>
 			acting((actor) => board.issueTemplates.save(template, actor, key)),
 		IssueTemplateArchive: ({ id, archived, key }) =>
