@@ -262,6 +262,62 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1319): a saved issue view and a dashboard were found by no name, though
+	// the palette says it searches everything and each has a page
+	for (const [name, words, title, href] of [
+		["a saved view", "done ones", "Done ones", "/view/v1"],
+		["a dashboard", "driver numbers", "Driver numbers", "/dashboard/dash_1"],
+	] as const) {
+		it(`finds ${name} by its name, opening its own page`, async () => {
+			const { layer } = world((board) => {
+				board.views.save(
+					{
+						id: "v1",
+						name: "Done ones",
+						home: "all",
+						tab: "all",
+						chosen: {
+							status: ["done"],
+							priority: [],
+							assignee: [],
+							delegate: [],
+							project: [],
+							archived: [],
+							parent: [],
+							outside: [],
+							labels: [],
+							creator: [],
+							member: [],
+							milestone: [],
+							due: [],
+							created: [],
+							updated: [],
+							title: [],
+							not: [],
+						},
+						layout: "list",
+					},
+					person(BEA, 2),
+				)
+				board.dashboards.create({ id: "dash_1", title: "Driver numbers" }, person(BEA, 3), "d1")
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(ThePalette, {})
+				yield* page.press("k", { meta: true })
+				yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), words)
+				yield* TestClock.adjust("200 millis")
+				yield* TestHost.settle
+				yield* page
+					.expect(HtmlLocator.role("option", { name: new RegExp(`^${title}$`, "u") }))
+					.toHaveAttribute("href", href)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+		})
+	}
+
 	// SEEN 2026-12-19 (KIR-1230): a table made inside a doc was never found by its name
 	it("finds a table made inside a doc by its name, under Tables", async () => {
 		const { layer } = world((board) => {
