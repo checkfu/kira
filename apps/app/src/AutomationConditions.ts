@@ -19,6 +19,7 @@ import type { Names } from "./AutomationNames.ts"
 import { dayToIso } from "./Project.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { DateField } from "./ui/uicontext/components/DateField.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -174,10 +175,11 @@ const valuePart = <M>(
 				: holds._tag === "Day"
 					? (dayToIso(value) ?? "")
 					: new Date(value).toISOString().slice(0, 10)
-		return Input(h, { style: styles.fit })
-			.attrs({ type: "date", "aria-label": label })
-			.value(iso)
-			.on("input", ({ value: typed }) => set(typed))
+		return DateField(h, {
+			key: label,
+			props: { label, hideLabel: true, value: iso === "" ? null : iso },
+			onEmit: { Committed: ({ value: day }) => set(day ?? ""), RequestedOpen: () => undefined },
+		})
 	}
 	return Input(h, { style: styles.grow })
 		.attrs({

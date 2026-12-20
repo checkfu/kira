@@ -20,6 +20,7 @@ import { QuestionAnswerOf } from "./kira/Dashboards.ts"
 import { botsOf, peopleOf } from "./kira/Selectors.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { DateField } from "./ui/uicontext/components/DateField.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -155,10 +156,11 @@ const filterValue = <M>(
 			]
 		case "before":
 		case "from":
-			return Input(h, { style: styles.fit })
-				.attrs({ type: "date", "aria-label": label })
-				.value(filter.value)
-				.on("input", ({ value }) => set(value))
+			return DateField(h, {
+				key: label,
+				props: { label, hideLabel: true, value: filter.value === "" ? null : filter.value },
+				onEmit: { Committed: ({ value }) => set(value ?? ""), RequestedOpen: () => undefined },
+			})
 		case "is":
 		case "isNot":
 		case "oneOf": {

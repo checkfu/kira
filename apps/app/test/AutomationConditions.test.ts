@@ -121,6 +121,30 @@ describe("a start's conditions, by name", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1327): a date in a condition was the browser's own date input, not the
+	// kit's date field the due date and milestones use
+	it("picks a day with the kit's date field", async () => {
+		const { board, layer } = asking(asks("issue", [{ field: "title", contains: "bug" }]))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
+			yield* page.change(HtmlLocator.label("Field for condition 1"), "due")
+			const field = HtmlLocator.role("group", { name: "Value for condition 1" })
+			yield* page.expect(field).toExist()
+			const month = Locator.inside(field, HtmlLocator.role("spinbutton", { name: "Month" }))
+			yield* page.focus(month)
+			for (const digit of "12312026") {
+				yield* page.press(digit)
+			}
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			const trigger = board.automations.versions("a1")[0]?.definition.trigger
+			assert.deepStrictEqual(trigger?.kind === "event" ? trigger.conditions : null, [
+				{ field: "due", is: 20_261_231 },
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picks a message's channel", async () => {
 		const { board, layer } = asking(asks("message", [{ field: "body", contains: "ship" }]))
 		await Effect.gen(function* () {

@@ -624,6 +624,22 @@ describe("a table's rows", () => {
 
 // SEEN (KIR-1241): archiving a doc put the docs inside it away with it, but left its table live:
 // rows went in, and the table showed in no list. A table goes away and comes back with its doc.
+// SEEN 2026-12-19 (KIR-1327): a date cell took 2026-02-30, a day the calendar doesn't have
+describe("a date cell", () => {
+	it("takes a day the calendar has, and refuses one it doesn't", () => {
+		const made = tasks()
+		const { tables } = made
+		tables.addField("t1", { id: "f_due", name: "Due", kind: "date" }, person(ADA, 15), "k-f5")
+		refused(
+			"BadInput",
+			() => tables.setCells("r1", {}, { f_due: "2026-02-30" }, person(ADA, 30), "k-bad"),
+			"Due takes a date, like 2026-12-31.",
+		)
+		tables.setCells("r1", {}, { f_due: "2028-02-29" }, person(ADA, 31), "k-leap")
+		assert.strictEqual(tables.row("r1")?.cells["f_due"], "2028-02-29")
+	})
+})
+
 describe("a table in a doc", () => {
 	it("is put away with its doc, or a doc above it, and comes back when that one is restored", () => {
 		const made = board()
