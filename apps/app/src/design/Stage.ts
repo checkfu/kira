@@ -4,6 +4,7 @@ import { drawnStyles } from "@kira/board/ColourText"
 import { piecesOf } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { runAttrs } from "./TextDom.ts"
+import { labelOf } from "./LayerLabels.ts"
 import { Mount } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -736,7 +737,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 											...sx(styles.label, layer.id === selected && styles.labelPicked),
 										})
 										.children(
-											layer.name === "" ? "Frame" : layer.name,
+											labelOf(layer, options.tops),
 											(options.atWork?.get(layer.id) ?? []).map((each) =>
 												h.span
 													.key(`at-work:${each.bot}`)

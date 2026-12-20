@@ -11,6 +11,7 @@ import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 import { parseColor } from "../ui/uicontext/components/canvas/CssColor.ts"
 import { arranged } from "./Stage.ts"
 import type { Layer, Where } from "./StageTypes.ts"
+import { labelOf } from "./LayerLabels.ts"
 
 // What the design page works out from a design's layers: plain functions of them, kept apart
 // from the screen so each is read, and tested, on its own.
@@ -36,17 +37,6 @@ export const pageShown = <Page extends Placed>(
 	const sorted = [...pages].sort(byPlace)
 	return sorted.find((each) => each.id === asked) ?? sorted[0]
 }
-
-/** A kind as a word, as the canvas's label above a nameless frame says it: Frame, Image. */
-const kindWord = (kind: string) => `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`
-
-/** What a row calls its layer: its name, a nameless text's words, or its kind as a word. */
-export const labelOf = (layer: Layer) =>
-	layer.name === ""
-		? layer.kind === "text" && layer.content !== ""
-			? layer.content.replaceAll(/\s*\n\s*/gu, " ")
-			: kindWord(layer.kind)
-		: layer.name
 
 /**
  * What an instance's change at this path calls the part: the name or words of the layer of the

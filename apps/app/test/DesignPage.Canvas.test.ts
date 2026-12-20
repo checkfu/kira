@@ -54,6 +54,34 @@ import {
 // A design file's page on a real board, in parts of its own so the parts run side by side
 // (designFile.ts has what they share).
 describe("a design file's page", () => {
+	// SEEN (KIR-1405): two nameless frames side by side were both "Frame" in Layers and over the canvas
+	it("numbers nameless frames in Layers and over the canvas alike: Frame, Frame 2", async () => {
+		const { board, layer } = seeded()
+		const nameless = (id: string, layerId: string, place: string) => ({
+			id,
+			_tag: "AddLayer" as const,
+			layer: layerId,
+			kind: "frame",
+			home: { page: FIRST_PAGE },
+			place,
+			name: "",
+			styles: { width: "100px", height: "100px" },
+		})
+		board.designs.edit(
+			"f",
+			0,
+			[nameless("o9", "one", "m"), nameless("o10", "two", "n")],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Frame" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			// the label over the frame on the canvas says the same
+			yield* page.expect(Locator.text("Frame 2")).toHaveCount(2)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("sets a drawing's stroke, its width and its fill on its svg", async () => {
 		const { board, layer } = seeded()
 		board.designs.edit(

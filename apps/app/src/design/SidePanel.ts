@@ -14,7 +14,7 @@ import type { ContextMenuArea } from "../ui/uicontext/components/ContextMenu.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
-import { labelOf } from "./Layers.ts"
+import { labelOf } from "./LayerLabels.ts"
 import { ShowPicked } from "./Folds.ts"
 import { LayoutIcon, layoutOf } from "./LayoutIcon.ts"
 import { treeDrag } from "./LayerTree.ts"
@@ -83,7 +83,11 @@ export const foundLayers = (
 	return tops
 		.toReversed()
 		.flatMap(walk)
-		.filter((layer) => labelOf(layer).toLowerCase().includes(words))
+		.filter((layer) =>
+			labelOf(layer, layer.parent === null ? tops : inside(layer.parent))
+				.toLowerCase()
+				.includes(words),
+		)
 }
 
 /** The icon of a kind of layer; a kind this page was not made to know is drawn as a plain box. */
@@ -360,6 +364,9 @@ export const SidePanel = <M, R = never>(
 ) => {
 	const { locked, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
 	const also = options.also
+	/** a row's name, numbered among the layers it is listed with */
+	const label = (layer: Layer) =>
+		labelOf(layer, layer.parent === null ? tops : inside(layer.parent))
 	const order = shownOrder(tops, inside, options.folded)
 	const hits = foundLayers(tops, inside, options.find)
 	// ↑ and ↓ go along the rows as they show; the canvas's keys act on the layer picked
@@ -387,7 +394,7 @@ export const SidePanel = <M, R = never>(
 		h.button
 			.attrs({
 				type: "button",
-				"aria-label": `${slot === "hidden" ? (layer.hidden ? "Show" : "Hide") : layer.locked ? "Unlock" : "Lock"} ${labelOf(layer)}`,
+				"aria-label": `${slot === "hidden" ? (layer.hidden ? "Show" : "Hide") : layer.locked ? "Unlock" : "Lock"} ${label(layer)}`,
 				"aria-pressed": layer[slot] ? "true" : "false",
 				disabled: locked ? "" : undefined,
 				...sx(panel.flag, layer[slot] && panel.flagOn),
@@ -408,7 +415,7 @@ export const SidePanel = <M, R = never>(
 		return h.button
 			.attrs({
 				type: "button",
-				"aria-label": `${folded ? "Expand" : "Collapse"} ${labelOf(layer)}`,
+				"aria-label": `${folded ? "Expand" : "Collapse"} ${label(layer)}`,
 				"aria-expanded": folded ? "false" : "true",
 				...sx(panel.fold, folded && panel.foldShut),
 			})
@@ -475,7 +482,7 @@ export const SidePanel = <M, R = never>(
 								.onMount(FocusRow({ want: layer.id === options.stepped }))
 								.children(
 									layerIcon(layer),
-									h.span.attrs(sx(side.name)).children(labelOf(layer)),
+									h.span.attrs(sx(side.name)).children(label(layer)),
 									// out of the flow of the frame it is in: its order there is not where it is
 									parent !== null &&
 										laysOut(parent.styles) &&
@@ -492,8 +499,8 @@ export const SidePanel = <M, R = never>(
 										h.span
 											.attrs({
 												role: "img",
-												"aria-label": `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
-												title: `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
+												"aria-label": `Links to ${label(linkedTo(layer) ?? layer)}`,
+												title: `Links to ${label(linkedTo(layer) ?? layer)}`,
 												...sx(panel.linked),
 											})
 											.children(FrameIcon(h, "link", 13)),

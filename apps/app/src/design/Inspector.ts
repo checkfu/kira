@@ -52,7 +52,8 @@ import {
 	UNDERLINE,
 } from "./Owned.ts"
 import type { ShadowProp } from "./Shadow.ts"
-import { isFillsLeast, labelOf } from "./Layers.ts"
+import { isFillsLeast } from "./Layers.ts"
+import { labelOf } from "./LayerLabels.ts"
 import type { Sizing } from "./Layers.ts"
 import { SizeField } from "./InspectorSizing.ts"
 import { scrub, scrubbed } from "./Scrub.ts"

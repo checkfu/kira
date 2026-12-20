@@ -1,5 +1,5 @@
 import type { Spot } from "@kira/board/Messages"
-import { labelOf } from "./Layers.ts"
+import { labelOf } from "./LayerLabels.ts"
 import type { CommentAt, Mode as ModeType } from "./Mode.ts"
 import { Mode } from "./Mode.ts"
 import type { Layer } from "./StageTypes.ts"

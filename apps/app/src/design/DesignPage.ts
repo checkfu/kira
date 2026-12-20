@@ -127,7 +127,6 @@ import {
 	colorsIn,
 	engineCanvas,
 	framesFor,
-	labelOf,
 	partLabel,
 	aloneHtml,
 	pickedHtml,
@@ -135,6 +134,7 @@ import {
 	gesturedBy,
 } from "./Layers.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
+import { labelOf } from "./LayerLabels.ts"
 import {
 	HINT_STAYS,
 	PictureInput,
@@ -776,7 +776,17 @@ const DesignPageMade = DesignPageSpec.make({
 			const said = commented.filter((each) => each.layer === layer)
 			return said[0] === undefined
 				? []
-				: [{ layer: layer.id, comment: said[0].id, count: said.length, label: labelOf(layer) }]
+				: [
+						{
+							layer: layer.id,
+							comment: said[0].id,
+							count: said.length,
+							label: labelOf(
+								layer,
+								layer.parent === null ? stage.tops : stage.inside(layer.parent),
+							),
+						},
+					]
 		})
 		// the place picked with the comment tool, with the box to write in beside it
 		const picked = commentingAt(model.mode)
@@ -1122,7 +1132,7 @@ const DesignPageMade = DesignPageSpec.make({
 			presentingFrame !== undefined &&
 				Present(h, {
 					title: file?.title ?? "the design",
-					frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
+					frame: { id: presentingFrame.id, label: labelOf(presentingFrame, tops) },
 					at: followed === undefined ? (showing?.at ?? 0) : null,
 					count: tops.length,
 					html: aloneHtml(engineCanvas(canvas), presentingFrame.id),

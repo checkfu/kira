@@ -1,6 +1,6 @@
 import type { Layer } from "./StageTypes.ts"
 import type { MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
-import { labelOf } from "./Layers.ts"
+import { labelOf } from "./LayerLabels.ts"
 
 // The list ⌘-right-click opens on the canvas: every layer under the pointer, the front one first,
 // to pick one that others cover.
