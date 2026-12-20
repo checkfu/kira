@@ -144,7 +144,7 @@ const newestFirst = (a: BotDid, b: BotDid) => b.at - a.at || (a.id < b.id ? 1 : 
 
 export const makeBotTimeline = (
 	sql: Sql,
-	records: Pick<Records, "latestBy" | "present">,
+	records: Pick<Records, "latestBy" | "present" | "canPutBack">,
 	ownerOf: (bot: string) => string | undefined,
 ) => {
 	/** The chats it was woken in: a task's or a watch's own, one a message named it in, an issue's. */

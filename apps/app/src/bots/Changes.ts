@@ -491,7 +491,7 @@ export const Changes = Html.component({
 		const lineView = (line: SessionLine) => {
 			const said = changeSaid(line, issueRecord, projectRecord, actors)
 			// put back since, by anyone: it stays in the session, struck through
-			const undone = line.undoes === null && !line.standing
+			const undone = line.undoes === null && !line.standing && !line.fixed
 			const ending = endingOf(model.undo, line.seq)
 			return h.li
 				.key(String(line.seq))

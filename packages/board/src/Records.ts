@@ -490,6 +490,25 @@ export const makeRecords = (
 	}
 
 	/**
+	 * Whether an undo can put a line back: a record's creation, and a field its type keeps, once. A
+	 * line of something kept beside the row (an automation's saved version) never can, so it is no
+	 * change that stands to be undone.
+	 */
+	const canPutBack = (line: Change): boolean => {
+		const type = types.find((candidate) => candidate.name === line.type)
+		return (
+			type !== undefined &&
+			line.field !== "purged" &&
+			(line.field === "created" ||
+				((type.parts?.field === line.field ||
+					line.field === "archived" ||
+					Object.hasOwn(type.fields, line.field)) &&
+					Schema.is(Value)(line.was) &&
+					Schema.is(Value)(line.now)))
+		)
+	}
+
+	/**
 	 * Puts back what one change changed, as a new change, so an undo can be
 	 * undone. Refused if the field has moved on since. A record's creation
 	 * is undone by archiving it.
@@ -749,6 +768,9 @@ export const makeRecords = (
 		/** Puts back one change; see `undo` above. */
 		undo,
 
+		/** Whether an undo can put a line back at all: see `canPutBack` above. */
+		canPutBack,
+
 		/**
 		 * Undoes a line in part: the field goes from what it is to `to`, as a line that says
 		 * which one it undoes. For a field whose value has parts (a doc's body), where what
@@ -947,7 +969,7 @@ export const makeRecords = (
 				until,
 				reader,
 				take,
-			).map((line) => ({ ...line, standing: line.standing === 1 })),
+			).map((line) => ({ ...line, standing: line.standing === 1 && canPutBack(line) })),
 
 		/**
 		 * The changes one caller made in that time that still stand: nothing
@@ -965,7 +987,7 @@ export const makeRecords = (
 				by,
 				from,
 				until,
-			),
+			).filter(canPutBack),
 
 		/**
 		 * The same, of only what the caller's own calls changed: an automation's run that runs as it
@@ -982,7 +1004,7 @@ export const makeRecords = (
 				by,
 				from,
 				until,
-			),
+			).filter(canPutBack),
 
 		/** Whether an automation's run made this line, whoever it ran as. */
 		madeByRun: (seq: number): boolean =>
@@ -1005,7 +1027,7 @@ export const makeRecords = (
 				| { readonly import: string; readonly batch?: number | undefined }
 				| { readonly run: string },
 		): ReadonlyArray<Change> =>
-			"run" in group
+			("run" in group
 				? rows(
 						sql,
 						ChangeRow,
@@ -1050,7 +1072,8 @@ export const makeRecords = (
 								group.until,
 								group.by ?? null,
 								group.door ?? null,
-							),
+							)
+			).filter(canPutBack),
 
 		/**
 		 * Records a fact the server learned about a record, such as the run that

@@ -60,6 +60,8 @@ export const SessionLine = Schema.Struct({
 	home: Schema.NullOr(Home),
 	/** whether it still stands: not put back by anyone, and not itself an undo, so Undo can still take it */
 	standing: Schema.Boolean,
+	/** whether no undo can put it back, such as an automation's saved version: it is neither standing nor put back */
+	fixed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** whether its record is erased: only then is a line with no home "erased since". A board from before it says not */
 	gone: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
@@ -295,7 +297,7 @@ const idsOf = (type: string, of: ReadonlyArray<{ readonly type: string; readonly
  */
 export const linesWithHomes = (
 	sql: Sql,
-	records: Pick<Records, "present">,
+	records: Pick<Records, "present" | "canPutBack">,
 	lines: ReadonlyArray<Change>,
 	stands: (seq: number) => boolean,
 ): ReadonlyArray<SessionLine> => {
@@ -359,6 +361,7 @@ export const linesWithHomes = (
 		...line,
 		home,
 		standing: stands(line.seq),
+		fixed: !records.canPutBack(line),
 		gone: home === null && present.get(line.type)?.has(line.record) !== true,
 	}))
 }
