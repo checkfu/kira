@@ -1003,7 +1003,14 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 			return refusedAt(index, "BadInput", edit.block)
 		}
 		if (blocks.length === 1 && first.kind === item.kind) {
-			set(item, "content", first.content)
+			const content = keepingNote(item.content, first.content)
+			const clear = " <!-- block: clear -->"
+			const note = NOTE.test(content) ? "" : (NOTE.exec(item.content)?.[0] ?? "")
+			set(
+				item,
+				"content",
+				content.endsWith(clear) ? content.slice(0, -clear.length) : content + note,
+			)
 			continue
 		}
 		// a kind never changes, and one block may become several: new ones in its place
