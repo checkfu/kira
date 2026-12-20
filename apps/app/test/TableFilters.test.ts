@@ -162,6 +162,24 @@ describe("a table's filters", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1310): a number column's chip wore the text mark; a column has one mark
+	// wherever it is named, the header's
+	it("names each column by the mark its header has", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			for (const [column, mark] of [
+				["Size", "#"],
+				["Name", "Aa"],
+				["Due", "◷"],
+			] as const) {
+				yield* filterBy(page, column)
+				yield* page.expect(Locator.inside(pill(column), Locator.text(mark))).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("words in a column: nothing is held back until there are some, then the table keeps them", async () => {
 		const { board, layer } = launch()
 		const kept = () => board.tables.get("t1")?.views[0].filters

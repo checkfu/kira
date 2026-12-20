@@ -104,6 +104,7 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		outlineOffset: -2,
 	},
+	mark: { width: 14, textAlign: "center", fontSize: font.xs, color: color.faint },
 	// a control in a chip, set off from the part before it
 	control: { display: "inline-flex", alignItems: "stretch", minWidth: 0 },
 	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
@@ -147,7 +148,8 @@ const styles = stylex.create({
 interface FilterChip<K extends string, M = never, R = never> {
 	readonly key: K
 	readonly label: string
-	readonly icon: IconName
+	/** the field's mark: an icon, or the short mark its kind has in a table's header */
+	readonly icon: IconName | { readonly mark: string }
 	/** what it keeps: "Todo, In progress" */
 	readonly words: string
 	/** the same, drawn: the pills of the choices it keeps */
@@ -205,7 +207,14 @@ export const FilterChipRow = <M, K extends string, R = never>(
 						...sx(styles.chip),
 					})
 					.children(
-						h.span.attrs(sx(styles.part, styles.field)).children(FrameIcon(h, icon, 14), label),
+						h.span
+							.attrs(sx(styles.part, styles.field))
+							.children(
+								typeof icon === "string"
+									? FrameIcon(h, icon, 14)
+									: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children(icon.mark),
+								label,
+							),
 						is &&
 							h.span
 								.attrs(sx(styles.part, styles.apart, styles.field))

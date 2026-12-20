@@ -7,7 +7,7 @@ import {
 	isLinkedKind,
 	linkedCell,
 } from "@kira/board/DataTables"
-import type { CellValue, DataRow, DataTable, TableField } from "@kira/board/DataTables"
+import type { CellValue, DataRow, DataTable, FieldKind, TableField } from "@kira/board/DataTables"
 import { Schema } from "effect"
 import { rowHref } from "../routes.ts"
 import { linkRead, linkWord } from "../TableLinks.ts"
@@ -15,6 +15,7 @@ import type { Outcome } from "../ui/uicontext/components/domain/Outcome.ts"
 import type {
 	Item,
 	Property,
+	PropertyKind,
 	PropertyOption,
 	Value,
 } from "../ui/uicontext/components/domain/Record.ts"
@@ -146,6 +147,28 @@ const wasWritten = (
 	return typeof was === "string" ? writtenOf(field, was, prefix) : was
 }
 
+/** The kind a table column's values are drawn as: the header's mark and the filter's follow it. */
+export const propertyKindOf = (kind: FieldKind): PropertyKind => {
+	switch (kind) {
+		case "choice":
+		case "status":
+			return "select"
+		case "multi":
+			return "multiSelect"
+		case "link":
+			return "relation"
+		case "text":
+		case "number":
+		case "date":
+		case "checkbox":
+		case "url":
+		case "email":
+		case "phone":
+		case "person":
+			return kind
+	}
+}
+
 export const propertyOf = (
 	field: TableField,
 	people: ReadonlyArray<{ email: string; name: string }>,
@@ -167,7 +190,7 @@ export const propertyOf = (
 			return {
 				key: field.id,
 				label: field.name,
-				kind: field.kind === "multi" ? "multiSelect" : "select",
+				kind: propertyKindOf(field.kind),
 				options: choiceOptions(field.choices),
 			}
 		case "person":
@@ -181,7 +204,7 @@ export const propertyOf = (
 			return {
 				key: field.id,
 				label: field.name,
-				kind: "relation",
+				kind: propertyKindOf(field.kind),
 				relation: { target: "issues, docs or rows", multiple: false },
 				options: linksFor(field),
 				searched: true,
