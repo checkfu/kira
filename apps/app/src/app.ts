@@ -936,6 +936,7 @@ export const app = createApp({
 													// the frame; until it has loaded, the frame stands with the list and a loading line
 													SessionsMark(h, {
 														key: "sessions-mark",
+														title: label,
 														view: () =>
 															DesignPage(h, {
 																key: AppRoute.printPath(route),
@@ -972,6 +973,7 @@ export const app = createApp({
 																// the tab's title and icon say how their coding sessions stand, on every page
 																SessionsMark(h, {
 																	key: "sessions-mark",
+																	title: label,
 																	// a whiteboard's steps are sent from here, so leaving its page loses none
 																	view: () =>
 																		WhiteboardSaver(h, {
