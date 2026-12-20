@@ -4911,6 +4911,37 @@ describe("a call with a field misnamed or missing", () => {
 		)
 	})
 
+	it("resolves project names on event and date triggers", () => {
+		const { act, board, call, get } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "p")
+		const made = act({ command: "AutomationCreate", input: { title: "Launch" }, key: "a" }, call)
+		const id = /\((automation_\w+)\)/u.exec(made.done)?.[1] ?? ""
+		for (const [was, trigger] of [
+			{ kind: "event", when: { kind: "created" } },
+			{ kind: "date", field: "due", offset: 0 },
+		].entries()) {
+			act(
+				{
+					command: "AutomationSaveDraft",
+					input: {
+						automation: id,
+						was,
+						definition: {
+							trigger: { ...trigger, on: "issue", project: "Launch" },
+							start: "end",
+							steps: { end: { kind: "end", result: "done" } },
+							budget: 0,
+						},
+					},
+					key: "d" + String(was),
+				},
+				call,
+			)
+			assert.include(get({ automation: id }, call).automation?.definition?.trigger ?? {}, {
+				project: "p1",
+			})
+		}
+	})
 	// SEEN (KIR-1171): a label condition saved as "Bug" was read back as the label's id, which nothing at the
 	// door says the meaning of
 	it("reads an automation's label condition by the label's name now, renamed or not", () => {
