@@ -685,7 +685,7 @@ export const DocTable = Html.component({
 					Menu(h, {
 						key: "view",
 						props: {
-							label: viewName(view),
+							label: viewName(view, table?.views ?? []),
 							names: `View of ${label}`,
 							title: "View",
 							emphasis: "ghost",
@@ -700,7 +700,7 @@ export const DocTable = Html.component({
 									value: view.id,
 									options: (table?.views ?? []).map((each) => ({
 										value: each.id,
-										label: viewName(each),
+										label: viewName(each, table?.views ?? []),
 									})),
 								},
 							],
