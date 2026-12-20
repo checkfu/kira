@@ -16,6 +16,6 @@ export const openProject = (sql: Sql, id: string, missing: string, back = false)
 	}
 	// an undo puts back the project a record was in, archived since or not
 	if (project.archived === 1 && !back) {
-		throw refusal("Archived", `${project.title} is archived: restore it first (ProjectRestore).`)
+		throw refusal("Archived", `${project.title} is archived: restore it first.`)
 	}
 }

@@ -16,9 +16,6 @@ export const openIssue = (sql: Sql, id: string, missing: string, back = false): 
 		throw refusal("NotFound", missing)
 	}
 	if (issue.archived === 1 && !back) {
-		throw refusal(
-			"Archived",
-			`${prefixHere(sql)}-${issue.number} is archived: restore it first (IssueRestore).`,
-		)
+		throw refusal("Archived", `${prefixHere(sql)}-${issue.number} is archived: restore it first.`)
 	}
 }
