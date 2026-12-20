@@ -75,14 +75,17 @@ const styles = stylex.create({
 	},
 	name: { fontSize: font.sm, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	past: { display: "flex", flexDirection: "column", gap: space.sm, margin: 0, padding: 0 },
+	// on a narrow width the link to what it brought in goes under the words, which are read whole
 	pastItem: {
 		display: "flex",
+		flexWrap: "wrap",
 		alignItems: "center",
 		justifyContent: "space-between",
 		gap: space.sm,
 		listStyle: "none",
 		fontSize: font.sm,
 	},
+	pastWords: { fontSize: font.sm, flex: "1 1 16rem", minWidth: 0 },
 	heading: { margin: 0, fontSize: font.sm, fontWeight: 600 },
 })
 
@@ -451,7 +454,7 @@ export const ImportTracker = Html.component({
 								.attrs(sx(styles.pastItem))
 								.children(
 									h.span
-										.attrs(sx(styles.name))
+										.attrs(sx(styles.pastWords))
 										.children(`${fullMoment(each.startedAt)} · ${endedText(each)}`),
 									// named for what the page shows, which is true before and after it is
 									// undone there: this list does not know whether it was
