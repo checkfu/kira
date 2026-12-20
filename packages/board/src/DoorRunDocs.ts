@@ -1,3 +1,4 @@
+import { withScheme } from "./Attachments.ts"
 import type { Edit } from "./Body.ts"
 import { linksOwn, wasOwn } from "./DocLinks.ts"
 import { digestOf } from "./Docs.ts"
@@ -345,7 +346,10 @@ export const makeDocsActs = (core: DoorCore) => {
 							homeType: home.homeType,
 							home: id,
 							address: given.address,
-							title: title === undefined || title === "" ? given.address.slice(0, 300) : title,
+							title:
+								title === undefined || title === ""
+									? withScheme(given.address).slice(0, 300)
+									: title,
 						},
 						call.actor,
 						key,
@@ -353,7 +357,7 @@ export const makeDocsActs = (core: DoorCore) => {
 				} else {
 					const attached = board.attachments
 						.of(home.homeType, id)
-						.find((each) => each.address === given.address)
+						.find((each) => each.address === withScheme(given.address))
 					if (attached === undefined) {
 						throw refusal("NotFound", "That address isn't attached here. get lists what is.")
 					}

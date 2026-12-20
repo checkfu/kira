@@ -56,6 +56,15 @@ const hostOf = (address: string): string | undefined => {
 	}
 }
 
+/**
+ * An address as it is attached: one with no scheme is on the web, as the page's Add link takes it
+ * ("example.com/path" is https://example.com/path). A colon before a port is not a scheme.
+ */
+export const withScheme = (address: string): string => {
+	const trimmed = address.trim()
+	return /^[a-z][a-z0-9+.-]*:(?!\d)/iu.test(trimmed) ? trimmed : `https://${trimmed}`
+}
+
 const AttachmentRow = Schema.Struct({ ...Attachment.fields, archived: Flag })
 const COLUMNS =
 	"id, home_type AS homeType, home, address, app, title, archived, created_at AS createdAt, updated_at AS updatedAt"
@@ -114,9 +123,19 @@ export const makeAttachments = (sql: Sql, records: Records) => {
 		attach: (attachment: NewAttachment, actor: Actor, key: string): Attachment =>
 			existing(
 				records.once(key, () => {
-					const app = Schema.is(NewAttachment)(attachment) ? hostOf(attachment.address) : undefined
+					if (!Schema.is(Title)(attachment.title)) {
+						throw refusal(
+							"BadInput",
+							"An attachment needs a title, trimmed, of 1 to 300 characters.",
+						)
+					}
+					const address = withScheme(attachment.address)
+					const app = Schema.is(Address)(address) ? hostOf(address) : undefined
 					if (app === undefined) {
-						throw refusal("BadInput", "An attachment needs a web address and a title.")
+						throw refusal(
+							"BadInput",
+							"An attachment's address must be a web address, http or https, such as example.com/path.",
+						)
 					}
 					if (
 						!any(
@@ -136,7 +155,7 @@ export const makeAttachments = (sql: Sql, records: Records) => {
 						`SELECT ${COLUMNS} FROM attachments WHERE home_type = ? AND home = ? AND address = ?`,
 						attachment.homeType,
 						attachment.home,
-						attachment.address,
+						address,
 					)
 					if (before !== undefined) {
 						if (before.archived === 0) {
@@ -154,7 +173,7 @@ export const makeAttachments = (sql: Sql, records: Records) => {
 						attachment.id,
 						attachment.homeType,
 						attachment.home,
-						attachment.address,
+						address,
 						app,
 						attachment.title,
 						actor.at,
@@ -163,7 +182,7 @@ export const makeAttachments = (sql: Sql, records: Records) => {
 					records.created(
 						"attachment",
 						attachment.id,
-						{ address: attachment.address, title: attachment.title, home: attachment.home },
+						{ address, title: attachment.title, home: attachment.home },
 						actor,
 						key,
 					)
