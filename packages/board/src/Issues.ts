@@ -930,9 +930,28 @@ export const issueType = (sql: Sql): RecordType => ({
 			)
 		}
 	},
-	hasChildren: (id) =>
-		any(sql, "SELECT 1 FROM issues WHERE original = ? OR parent = ? LIMIT 1", id, id),
+	heldBy: (id) => {
+		const keys = (where: string) =>
+			rows(sql, NumberRow, `SELECT number FROM issues WHERE ${where} = ? ORDER BY number`, id).map(
+				(row) => keyOf(sql, row.number),
+			)
+		const said = [
+			saidAs(keys("parent"), "a sub-issue", "its sub-issues"),
+			saidAs(keys("original"), "a duplicate", "its duplicates"),
+		].filter((part) => part !== undefined)
+		return said.length === 0 ? undefined : `${said.join(", and ")}: move or delete them first.`
+	},
 })
+
+const NumberRow = Schema.Struct({ number: Schema.Int })
+
+/** Issues named by key as what they are to another: "KIR-42 is a sub-issue of it", "KIR-42 and KIR-43 are its sub-issues". */
+const saidAs = (keys: ReadonlyArray<string>, one: string, many: string) =>
+	keys.length === 0
+		? undefined
+		: keys.length === 1
+			? `${keys[0]} is ${one} of it`
+			: `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)} are ${many}`
 
 /**
  * The counter an issue's number comes from, kept on the issue beside its number. Today the
@@ -1334,16 +1353,27 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		},
 
 		get: (id: string) => read(id),
-		/** The issue's own sub-issues, archived ones left out, in the order they were put in, else filed. */
+		/**
+		 * The issue's own sub-issues in the order they were put in, else filed: archived ones left out,
+		 * but for those archived with it or with the issue it went with, which it still lists.
+		 */
 		subIssuesOf: (id: string): ReadonlyArray<SubIssue> =>
 			rows(
 				sql,
 				SubIssue,
 				`SELECT issues.id, issues.number, issues.title, issues.status, issues.priority,
 					(SELECT name FROM people WHERE people.email = issues.assignee) AS assigneeName
-				FROM issues WHERE parent = ? AND archived = 0 ORDER BY (sub_place IS NULL), sub_place, number`,
+				FROM issues WHERE parent = ?
+					AND (archived = 0 OR archived_with IN (?, (SELECT archived_with FROM issues WHERE id = ?)))
+				ORDER BY (sub_place IS NULL), sub_place, number`,
+				id,
+				id,
 				id,
 			),
+		/** How many issues below this one were archived with it, and come back with it. */
+		archivedWith: (id: string): number =>
+			rows(sql, TotalRow, "SELECT COUNT(*) AS total FROM issues WHERE archived_with = ?", id)[0]
+				?.total ?? 0,
 		/**
 		 * The issues whose description links to this app's page at `path` ("/doc/x"), in the order
 		 * they were filed: archived ones left out.

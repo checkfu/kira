@@ -359,9 +359,12 @@ export const projectType = (sql: Sql): RecordType => ({
 			)
 		}
 	},
-	hasChildren: (id) =>
-		any(sql, "SELECT 1 FROM issues WHERE project = ? LIMIT 1", id) ||
-		any(sql, "SELECT 1 FROM code_sessions WHERE project = ? LIMIT 1", id),
+	heldBy: (id) =>
+		any(sql, "SELECT 1 FROM issues WHERE project = ? LIMIT 1", id)
+			? "Issues are still in it. Move them to another project first."
+			: any(sql, "SELECT 1 FROM code_sessions WHERE project = ? LIMIT 1", id)
+				? "Coding sessions still belong to it."
+				: undefined,
 })
 
 export const makeProjects = (sql: Sql, records: Records) => {

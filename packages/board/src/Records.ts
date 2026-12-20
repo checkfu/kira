@@ -72,8 +72,8 @@ export interface RecordType {
 	 * as an issue's messages: purging that record erases them with it.
 	 */
 	readonly belongingTo?: (typeName: string, id: string) => ReadonlyArray<string>
-	/** Whether anything still points at the record: a purge is refused while it does. */
-	readonly hasChildren?: (id: string) => boolean
+	/** What still points at the record, said as a refusal: a purge is refused while anything does. */
+	readonly heldBy?: (id: string) => string | undefined
 	/**
 	 * A field whose value has parts (a row's cells): a change of it writes the whole value to its
 	 * column, while its line holds only the parts that moved, before and after. Undoing a line
@@ -163,7 +163,7 @@ const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"mayChange",
 	"archivedTakes",
 	"belongingTo",
-	"hasChildren",
+	"heldBy",
 	"parts",
 ] satisfies ReadonlyArray<keyof RecordType>)
 
@@ -1169,8 +1169,9 @@ export const makeRecords = (
 			if (before["archived"] !== 1) {
 				throw refusal("NotArchived")
 			}
-			if (type.hasChildren?.(id) === true) {
-				throw refusal("HasChildren")
+			const held = type.heldBy?.(id)
+			if (held !== undefined) {
+				throw refusal("HasChildren", held)
 			}
 			// what lives on it goes with it: its words stay nowhere
 			// found first, erased after: one kind may find its own through another's rows
