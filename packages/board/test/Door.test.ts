@@ -4632,6 +4632,30 @@ describe("a call with a field misnamed or missing", () => {
 		assert.include(read?.message, "Read one thing at a time")
 	})
 
+	// SEEN (KIR-1192): setting a field to what it held wrote "set the priority high -> high", and started
+	// what waits for that field to change
+	it("writes no line, and starts nothing, for a field set to what it already holds", () => {
+		const { act, call, get } = door()
+		act({ command: "IssueFile", input: { title: "Copy probe", priority: "high" }, key: "f1" }, call)
+		const lines = () => get({ key: "KIR-1" }, call).issue?.activity.length ?? 0
+		const before = lines()
+		for (const [command, input] of [
+			["IssueSetPriority", { issue: "KIR-1", priority: "high" }],
+			["IssueSetStatus", { issue: "KIR-1", status: "backlog" }],
+			["IssueRename", { issue: "KIR-1", title: "Copy probe" }],
+			["IssueSetLabels", { issue: "KIR-1", labels: [] }],
+			["IssueAssign", { issue: "KIR-1", assignee: null }],
+		] as const) {
+			act({ command, input, key: command }, call)
+			assert.strictEqual(lines(), before, command)
+		}
+		act(
+			{ command: "IssueSetPriority", input: { issue: "KIR-1", priority: "low" }, key: "p2" },
+			call,
+		)
+		assert.strictEqual(lines(), before + 1)
+	})
+
 	// KIR-1073: a wrong edit read "Expected no excess property" once per edit shape, naming none
 	it("a wrong item in a list of shapes is named in one line with the shapes an item takes", () => {
 		const { act, call } = door()

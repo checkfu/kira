@@ -302,6 +302,10 @@ export const makeRecords = (
 		if (before[field] !== stored(was)) {
 			throw refusal("Changed")
 		}
+		// a set to what is there changes nothing: no line, nothing that waits for a change starts
+		if (undoes === null && putBack === null && before[field] === stored(to)) {
+			return
+		}
 		type.checkChange?.(before, field, to, undoes !== null)
 		sql.run(
 			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE ${keyOf(type)} = ?`,
