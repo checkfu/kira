@@ -1092,14 +1092,14 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueTemplateSave": {
-		"payload": "4b30914f35ce7f2a",
+		"payload": "d00f3df32171cc19",
 		"success": "3eacb7e067800267",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueTemplates": {
 		"payload": "3eacb7e067800267",
-		"success": "225d815a55d43c83",
+		"success": "90524f009d4c9a2d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
