@@ -40,7 +40,11 @@ describe("an agent's Undo of its own LabelCreate", () => {
 		assert.isTrue(board.labels.get(label?.id ?? "")?.archived)
 		assert.isUndefined(board.labels.named("Scratch"))
 		// a person's label stays theirs: the agent neither renames nor archives it
-		const theirs = board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(ADA, 3), "l2")
+		const theirs = board.labels.create(
+			{ id: "l_bug", name: "Bug", color: "red" },
+			person(ADA, 3),
+			"l2",
+		)
 		assert.strictEqual(
 			refusedWhy(() => board.labels.edit(theirs.id, "name", "Bug", "Bugs", call.actor, "e1")),
 			"PeopleOnly",
