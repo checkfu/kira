@@ -830,3 +830,27 @@ describe("rows as cards in a doc", () => {
 		])
 	})
 })
+
+it("lists and takes back every row of a large paste", () => {
+	const { tables, imports, undoGroups } = tasks()
+	imports.start("i1", "table-rows", person(ADA, 50), undefined, "t1")
+	imports.confirm("i1", {}, [], person(ADA, 50))
+	for (let i = 0; i < 11; i++) {
+		tables.addBatch(
+			"i1",
+			"t1",
+			i,
+			Array.from({ length: 100 }, (_, j) => ({ f_name: String(i * 100 + j) })),
+			person(ADA, 51),
+		)
+	}
+	assert.strictEqual(
+		undoGroups.changes({ by: ADA, from: 51, until: 52 }, person(ADA, 60)).length,
+		1100,
+	)
+	undoGroups.run({ import: "i1" }, person(ADA, 60), "u1")
+	assert.deepStrictEqual(
+		tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
+		["r1"],
+	)
+})
