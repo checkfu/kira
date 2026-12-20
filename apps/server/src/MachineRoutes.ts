@@ -7,6 +7,7 @@ import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
 import type { Arranged } from "@kira/board/MachineArranging"
+import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -88,6 +89,8 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
  *   POST /machine/told       { session, state, why? }: how the session's coding agent stands,
  *                            and with "ended" before a terminal, why it could not start
+ *   POST /machine/key        { session }: a new key to kira's door for a session its person gave
+ *                            kira's tools → { key }; the one before opens nothing
  *   POST /machine/housed     { session, place }: where on the machine it works
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
  *   POST /machine/extra      { session, id, terminal, state }: a terminal of it besides its agent's
@@ -753,6 +756,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											.map(({ title: _, ...terminal }) => terminal),
 										run: board.codeScriptRuns.wanted(session.id),
 										...carryOf(session.id),
+										...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
 										...(terminalIn(session.life) === null
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
@@ -782,6 +786,20 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						Effect.flatMap(CallingMachine, ({ machine }) => behind(forgetting(machine))),
 					),
 				),
+			key: ({ payload: { session } }) =>
+				Effect.gen(function* () {
+					const { machine, at } = yield* CallingMachine
+					// 32 random bytes, marked as a bot's key, which the door passes on as it does a bot's
+					const key = `kbt_${(yield* newHookSecret).secret}`
+					const digest = yield* digestOf(key)
+					// the machine's bot, made with its first key: 16 random bytes of another secret
+					const bot = `agent_${(yield* newHookSecret).secret.slice(0, 32)}`
+					return yield* asked(() => {
+						own(session, machine)
+						board.codeKeys.keyed(session, machine, { digest, bot }, at)
+						return { key }
+					})
+				}),
 			setup: ({ payload: { session, state } }) =>
 				Effect.gen(function* () {
 					const { machine } = yield* CallingMachine

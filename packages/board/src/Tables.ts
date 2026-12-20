@@ -3097,4 +3097,12 @@ UPDATE people SET owner = 1 WHERE email = (
 	SELECT email FROM people WHERE state = 'active' ORDER BY joined_at, email LIMIT 1
 );
 `,
+	// a session on a machine its person gave kira's tools: the digest of the one key it holds, and the
+	// bot that each such session on a machine acts as
+	`
+ALTER TABLE code_sessions ADD COLUMN tools INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN key_digest TEXT;
+CREATE UNIQUE INDEX code_sessions_key ON code_sessions (key_digest);
+ALTER TABLE machines ADD COLUMN bot TEXT REFERENCES bots (id);
+`,
 ]

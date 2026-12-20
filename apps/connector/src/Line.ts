@@ -147,6 +147,11 @@ export const kiraOf = (
 			Effect.asVoid(asking((calls) => calls.housed({ payload: { session, place } }))),
 		setup: (session, state) =>
 			Effect.asVoid(asking((calls) => calls.setup({ payload: { session, state } }))),
+		// the door kira's bots call, with the key made for this session
+		tools: (session) =>
+			asking((calls) => calls.key({ payload: { session } })).pipe(
+				Effect.map(({ key }) => ({ url: new URL("/bot/mcp", signedIn.door).href, key })),
+			),
 		worked: (session, work) =>
 			Effect.asVoid(asking((calls) => calls.worked({ payload: { session, work } }))),
 		said: (session, events) =>

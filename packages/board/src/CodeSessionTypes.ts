@@ -698,6 +698,8 @@ export const NewCodeSession = Schema.Struct({
 	agent: Schema.optionalKey(CodeModel),
 	/** The name of that agent, as its person knew it when starting the session; an older page sends none. */
 	agentName: Schema.optionalKey(CodeModel),
+	/** Its person gives it kira's tools: a key of its own, to read kira and comment, until it ends. */
+	tools: Schema.optionalKey(Schema.Boolean),
 })
 
 export type NewCodeSession = typeof NewCodeSession.Type

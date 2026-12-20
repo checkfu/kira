@@ -4,6 +4,7 @@ import { labelType, makeLabels } from "./Labels.ts"
 import { makeCodeCarry } from "./CodeCarry.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
+import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
@@ -492,6 +493,7 @@ export const makeBoard = (
 	const suggestions = makeSuggestions(sql, docs, records, notices.suggestionStands)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
+	const codeKeys = makeCodeSessionKeys(sql)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
 	const codeCarry = makeCodeCarry(
 		sql,
@@ -1596,6 +1598,7 @@ export const makeBoard = (
 		codeScriptRuns,
 		codeCarry,
 		codeSetup,
+		codeKeys,
 		pins,
 		/** The project an update from before was on (Updates.ts). */
 		projectOfUpdate: (id: string) => projectOfUpdate(sql, id),

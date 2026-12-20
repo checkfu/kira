@@ -253,7 +253,8 @@ const columnsOf = (sql: Sql, table: string) =>
  * gone or was asked to carry on.
  */
 export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyArray<string>>> = {
-	code_sessions: ["standing_detail", "setup", "setup_answer", "carry", "agent_lost"],
+	// and the digest of the key a session holds on its machine, which opens kira for that run alone
+	code_sessions: ["standing_detail", "setup", "setup_answer", "carry", "agent_lost", "key_digest"],
 	// the proof of a sign-in that is not finished: nothing to take back out of a backup
 	connection_signins: ["verifier", "redirect"],
 }

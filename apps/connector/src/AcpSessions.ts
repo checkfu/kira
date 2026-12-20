@@ -15,7 +15,7 @@ import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { PlatformError } from "effect/PlatformError"
 import { dirname, join } from "node:path"
-import type { AcpError, AcpFactory, PermissionAsk, Update } from "./Acp.ts"
+import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
 import { wantsSignIn } from "./Acp.ts"
 import { make as makeFeed } from "./AcpFeed.ts"
 import { keptPath } from "./SignIn.ts"
@@ -113,6 +113,8 @@ interface AcpRunnerOptions {
 	readonly attached?: ReadonlyArray<AttachedItem> | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
+	/** kira's tools, asked for once the agent says it takes them; left out for a session not given them */
+	readonly tools?: Effect.Effect<KiraTools | null> | undefined
 	/** says feed events to kira, in batches */
 	readonly said: (events: ReadonlyArray<CodeEvent>) => Effect.Effect<void>
 	/** says a reply being written, before it is done: not stored, for the live page only */
@@ -235,15 +237,23 @@ export const runAcpSession = (
 		// where the agent's session is, before anything reads from it: a kept one is loaded where the
 		// agent can, and begun again where it refuses (its own word); a lost or dead agent is not a refusal
 		const kept = options.kept
+		const tools =
+			options.tools === undefined
+				? null
+				: about.mcpHttp
+					? yield* options.tools
+					: yield* log(
+							`${agent} takes no MCP server over HTTP, so it was not given kira's tools.`,
+						).pipe(Effect.as(null))
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null
 				? false
-				: yield* connection.loadSession(keptId, options.cwd).pipe(Effect.catch(failed))
+				: yield* connection.loadSession(keptId, options.cwd, tools).pipe(Effect.catch(failed))
 		const sessionId =
 			loaded && keptId !== null
 				? keptId
-				: yield* connection.newSession(options.cwd).pipe(Effect.catch(failed))
+				: yield* connection.newSession(options.cwd, tools).pipe(Effect.catch(failed))
 		yield* keptNow(sessionId, about.loadSession)
 		// a session it had and could not load: the conversation says so, never a quiet new start
 		if (kept !== null && !loaded) {
