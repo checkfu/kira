@@ -649,7 +649,10 @@ const roundWithNoWayOut = (definition: Definition): ReadonlyArray<string> => {
 	const queue = [definition.start]
 	for (const name of queue) {
 		const step = definition.steps[name]
-		if (step === undefined || reached.includes(name)) {
+		if (step === undefined) {
+			return []
+		}
+		if (reached.includes(name)) {
 			continue
 		}
 		if (endsHere(step)) {
@@ -1031,6 +1034,9 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		}
 	}
 	for (const [name, step] of Object.entries(definition.steps)) {
+		if (step.kind === "loop" && step.each === name) {
+			problems.push({ step: name, why: "A loop cannot run itself for each item." })
+		}
 		if (!STEPS_RUN.has(step.kind)) {
 			problems.push({ step: name, why: `A ${step.kind} step can't run yet.` })
 		}
