@@ -221,6 +221,9 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 				if (parent !== null && typeof parent !== "string") {
 					throw refusal("BadInput", `The shape ${id} names its parent by id, or null.`)
 				}
+				if (held.made.has(id)) {
+					throw refusal("IdTaken", `The id ${id} is given to two shapes in this call.`)
+				}
 				if (held.parents.has(id)) {
 					throw refusal("IdTaken", `There is a shape ${id} on this whiteboard already.`)
 				}
@@ -288,6 +291,9 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 				}
 				if (change.parent !== null && withInside(held, id).includes(change.parent)) {
 					throw refusal("BadInput", `The shape ${id} cannot go inside itself.`)
+				}
+				if (change.before === id) {
+					throw refusal("BadInput", `The shape ${id} cannot go under itself.`)
 				}
 				const from = within(held, parent)
 				from.splice(from.indexOf(id), 1)
