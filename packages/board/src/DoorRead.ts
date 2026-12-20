@@ -437,7 +437,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const changeLine = (line: Change): ChangeLine => {
 		const who = actors()
 		const kind = line.type === "issue" || line.type === "project" ? line.type : null
-		const word = line.type.replaceAll("_", " ")
+		const word =
+			line.type === "doc"
+				? (board.docs.get(line.record)?.kind ?? "doc")
+				: line.type.replaceAll("_", " ")
 		const one = `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`
 		const on =
 			line.type === "issue"

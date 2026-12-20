@@ -1239,6 +1239,44 @@ describe("the door", () => {
 		)
 	})
 
+	// SEEN 2026-12-20 (KIR-1488): activity read "drew on a doc" and "archived a doc" for a whiteboard
+	// and a design, which get and the pages name by their kind
+	it("names a whiteboard and a design in activity by their kind", () => {
+		const { act, activity, call } = door()
+		const whiteboard =
+			act({ command: "WhiteboardCreate", input: { title: "Flow" } }, call).doc?.id ?? ""
+		act(
+			{
+				command: "WhiteboardDraw",
+				input: {
+					whiteboard,
+					shapes: [{ kind: "rect", x: 0, y: 0, w: 120, h: 60, text: "Start" }],
+				},
+			},
+			call,
+		)
+		act({ command: "DocArchive", input: { doc: whiteboard } }, call)
+		const design = act({ command: "DesignCreate", input: { title: "Kit" } }, call).doc?.id ?? ""
+		act(
+			{
+				command: "DesignDraw",
+				input: { design, html: `<div style="width: 390px"><p>One</p></div>` },
+			},
+			call,
+		)
+		act({ command: "DocArchive", input: { doc: design } }, call)
+		const said = (title: string) =>
+			activity({}, call)
+				.lines.filter((each) => each.on === title)
+				.map((each) => each.did)
+		assert.deepStrictEqual(said("Flow"), [
+			"added a whiteboard",
+			"drew on a whiteboard",
+			"archived a whiteboard",
+		])
+		assert.deepStrictEqual(said("Kit"), ["added a design", "drew on a design", "archived a design"])
+	})
+
 	it("answers a message's Markdown as it was typed: the app draws it, the door never does", () => {
 		const { act, call, search, get } = door()
 		act({ command: "IssueFile", input: { title: "Fix login" }, key: "f1" }, call)
