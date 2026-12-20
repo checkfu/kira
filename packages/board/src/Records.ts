@@ -1011,8 +1011,7 @@ export const makeRecords = (
 			any(sql, "SELECT 1 FROM changes WHERE seq = ? AND via_run IS NOT NULL", seq),
 
 		/**
-		 * The changes of a group that still stand, the newest first, a
-		 * thousand at most: what one caller made through one door in a
+		 * The changes of a group that still stand, the newest first: what one caller made through one door in a
 		 * window, what an automation's run made, or what an earlier group undo put back (its key).
 		 */
 		standingIn: (
@@ -1034,7 +1033,7 @@ export const makeRecords = (
 						`SELECT ${CHANGE} AS c
 						 WHERE via_run = ? AND undoes IS NULL AND field != 'purged'
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
-						 ORDER BY seq DESC LIMIT 1000`,
+						 ORDER BY seq DESC`,
 						group.run,
 					)
 				: "import" in group
@@ -1045,7 +1044,7 @@ export const makeRecords = (
 							`SELECT ${CHANGE} AS c
 						 WHERE key >= ?1 AND key < ?2 AND undoes IS NULL AND field != 'purged'
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
-						 ORDER BY seq DESC LIMIT 1000`,
+						 ORDER BY seq DESC`,
 							...(group.batch === undefined
 								? importKeys(group.import)
 								: batchKeys(group.import, group.batch)),
@@ -1057,7 +1056,7 @@ export const makeRecords = (
 								`SELECT ${CHANGE} AS c
 						 WHERE key >= ?1 || ':' AND key < ?1 || ';' AND undoes IS NOT NULL
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
-						 ORDER BY seq DESC LIMIT 1000`,
+						 ORDER BY seq DESC`,
 								group.undo,
 							)
 						: rows(
@@ -1067,7 +1066,7 @@ export const makeRecords = (
 						 WHERE at >= ?1 AND at < ?2 AND (?3 IS NULL OR by = ?3) AND (?4 IS NULL OR door = ?4)
 						   AND undoes IS NULL AND field != 'purged'
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
-						 ORDER BY seq DESC LIMIT 1000`,
+						 ORDER BY seq DESC`,
 								group.from,
 								group.until,
 								group.by ?? null,
