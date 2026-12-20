@@ -550,7 +550,7 @@ const ActMany = Tool.make("act_many", {
 
 const Approvals = Tool.make("approvals", {
 	description:
-		"What waits for a person's yes in this session (commands held as NeedsApproval), and what became of each: asked, approved and run, denied, expired or withdrawn. Only a person answers them, in kira.",
+		"What waits for a person's yes in this session (commands held as NeedsApproval), and what became of each, as its state: asked (waiting), used (approved and run), failed (approved, then refused because what it named had changed), denied, expired or withdrawn. Only a person answers them, in kira.",
 	success: Schema.Struct({ approvals: Schema.Array(SessionApproval), waiting: Waiting }),
 	failure: DoorRefused,
 	failureMode: "return",
