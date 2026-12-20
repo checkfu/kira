@@ -48,7 +48,7 @@ import type { Agreements } from "./Allowing.ts"
 import type { Landing } from "./Landing.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
-import { makeSetupScripts } from "./SetupScripts.ts"
+import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
 import { worktreesPath } from "./Places.ts"
 import type { Stays } from "./Archiving.ts"
 
@@ -152,6 +152,20 @@ export interface BridgeOptions {
 
 /** The address the board is told for a session that is not in a terminal. */
 const ACP_TERMINAL = "acp"
+
+/** Whether a session's agent may start now: or why it does not, in the words its session says. */
+type Readied =
+	| { readonly _tag: "Now" }
+	| { readonly _tag: "NotYet" }
+	| { readonly _tag: "Failed"; readonly words: string }
+
+const NOW: Readied = { _tag: "Now" }
+const NOT_YET: Readied = { _tag: "NotYet" }
+
+const failed = (
+	{ project }: MachineSession,
+	{ code, output }: { readonly code: number | null; readonly output: string },
+): Readied => ({ _tag: "Failed", words: setupFailedWords(project?.title ?? "", code, output) })
 
 const NO_WORKTREES = { _tag: "Refused", why: "no_worktree", said: "" } as const
 
@@ -696,9 +710,9 @@ export const makeBridge = (
 		 * Makes a session's worktree ready by its project's setup, as far as it goes now: whether its
 		 * agent may start. The setup comes from kira, where anyone in the workspace may write it: it runs
 		 * only once this machine's owner allowed that very text here (bun connector setup). A run that
-		 * failed waits for its owner's word in kira: run it again, or start without it.
+		 * failed ends the start: kira is told how, and the session says it in its own words.
 		 */
-		const readied = (session: MachineSession, cwd: string) =>
+		const readied = (session: MachineSession, cwd: string): Effect.Effect<Readied> =>
 			Effect.gen(function* () {
 				const { setup } = session
 				const tell = kira.setup
@@ -707,18 +721,18 @@ export const makeBridge = (
 					tell === undefined ||
 					(setup.plan.script === null && setup.plan.copy === null)
 				) {
-					return true
+					return NOW
 				}
 				const told = (state: SetupState) =>
 					tell(session.id, state).pipe(Effect.ignore({ log: true }))
 				const { plan, answer, state } = setup
 				const none = { names: [], count: 0 }
 				if (state?._tag === "Ready") {
-					return true
+					return NOW
 				}
 				if (answer?._tag === "No" && isSamePlan(answer.plan, plan)) {
 					yield* told({ _tag: "Ready", script: "refused", copied: none, output: "" })
-					return true
+					return NOW
 				}
 				const project = session.project?.id ?? ""
 				if (
@@ -730,11 +744,11 @@ export const makeBridge = (
 							`"${oneLine(session.title)}" waits: its project has a setup. To read it and allow it, run on this machine: bun connector setup`,
 						)
 					}
-					return false
+					return NOT_YET
 				}
 				const came = yield* setups.came(session.id)
 				if (came === "going") {
-					return false
+					return NOT_YET
 				}
 				if (came !== undefined) {
 					if (came.code === 0) {
@@ -744,34 +758,23 @@ export const makeBridge = (
 							copied: came.copied,
 							output: came.output,
 						})
-						return true
+						return NOW
 					}
 					yield* told({ _tag: "Failed", ...came })
-					yield* log(`The setup of "${oneLine(session.title)}" failed: it waits for you in kira`)
-					return false
+					return failed(session, came)
 				}
+				// a run kira heard failed that this program did not see: it ended the start, and ends it again
 				if (state?._tag === "Failed") {
-					if (answer?._tag === "StartAnyway" && answer.run === state.run) {
-						yield* told({
-							_tag: "Ready",
-							script: "failed",
-							copied: state.copied,
-							output: state.output,
-						})
-						return true
-					}
-					if (answer?._tag !== "RunAgain" || answer.run !== state.run) {
-						return false
-					}
+					return failed(session, state)
 				}
 				// one said to be running that nothing here runs (this program started again) is run anew
-				const run = (state?._tag === "Running" || state?._tag === "Failed" ? state.run : 0) + 1
+				const run = (state?._tag === "Running" ? state.run : 0) + 1
 				const place = yield* places?.made(session.id) ?? Effect.undefined
 				const names = place === undefined || plan.copy === null ? [] : yield* place.copy(plan.copy)
 				const copied = { names: names.slice(0, NAMED_MOST), count: names.length }
 				if (plan.script === null) {
 					yield* told({ _tag: "Ready", script: "none", copied, output: "" })
-					return true
+					return NOW
 				}
 				yield* setups.start(session.id, {
 					script: plan.script,
@@ -793,7 +796,7 @@ export const makeBridge = (
 				})
 				yield* told({ _tag: "Running", run, copied, output: "" })
 				yield* log(`Running the setup of "${oneLine(session.title)}"`)
-				return false
+				return NOT_YET
 			})
 
 		/** Start an agent for every acp session that waits for one. One at a time, so none starts twice. */
@@ -871,7 +874,14 @@ export const makeBridge = (
 							? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 							: yield* places.house(session.id, folder, session.start)
 					cwds.set(session.id, housed.cwd)
-					if (!(yield* readied(session, housed.cwd))) {
+					const ready = yield* readied(session, housed.cwd)
+					if (ready._tag === "NotYet") {
+						yield* house(session.id, housed.place)
+						continue
+					}
+					if (ready._tag === "Failed") {
+						yield* log(`"${oneLine(session.title)}": ${ready.words}`)
+						yield* acpSessions.start(session, housed.cwd, agents, ready.words)
 						yield* house(session.id, housed.place)
 						continue
 					}
