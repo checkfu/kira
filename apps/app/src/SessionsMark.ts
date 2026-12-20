@@ -76,6 +76,7 @@ const SessionsMarkMessage = UiSchema.TaggedEnum({
 
 const MarkOwner = Html.component({
 	name: "SessionsMark",
+	props: Schema.Struct({ title: Schema.String }),
 	model: Schema.Struct({
 		/** what called the reader when last looked; null until the sessions first load */
 		heard: Schema.NullOr(Schema.Array(Schema.String)),
@@ -99,9 +100,10 @@ const MarkOwner = Html.component({
 				),
 		]
 	},
-	head: ({ queries }) => {
+	head: ({ props, queries }) => {
 		const mark = markOf(Option.getOrUndefined(AsyncResult.value(queries.sessions))?.entries ?? [])
 		return [
+			Head.title(props.title),
 			Head.titleTemplate((title) => `${TITLE_MARKS[mark]}${title}`),
 			HtmlHead.link({ rel: "icon", type: "image/svg+xml", href: tabIcon(mark), key: "icon" }),
 		]
@@ -112,9 +114,14 @@ const MarkOwner = Html.component({
 /** Marks the tab for everything inside it. It draws nothing of its own. */
 export const SessionsMark = <M, R = never>(
 	h: Html.H<M>,
-	options: { readonly key?: string; readonly view: () => View.Content<M, R> },
+	options: {
+		readonly key?: string
+		readonly title: string
+		readonly view: () => View.Content<M, R>
+	},
 ) =>
 	MarkOwner(h, {
+		props: { title: options.title },
 		...(options.key === undefined ? {} : { key: options.key }),
 		view: () => options.view(),
 	})

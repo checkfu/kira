@@ -42,7 +42,7 @@ const Frame = Html.component({
 	view: (h) =>
 		h.div.children(
 			LiveIssues(h, { key: "live" }),
-			SessionsMark(h, { key: "mark", view: () => ThePage(h, { key: "page" }) }),
+			SessionsMark(h, { key: "mark", title: "Home", view: () => ThePage(h, { key: "page" }) }),
 		),
 })
 
