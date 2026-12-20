@@ -4745,6 +4745,39 @@ describe("a call with a field misnamed or missing", () => {
 		)
 	})
 
+	// SEEN (KIR-1179): the workspace's activity read a project, a milestone, labels and a due day as
+	// their ids and a number, where one issue's activity names them
+	it("names a change's values the same in the workspace's activity as in one issue's", () => {
+		const { act, activity, board, call } = door()
+		act({ command: "ProjectCreate", input: { name: "Launch" }, key: "p1" }, call)
+		act({ command: "IssueFile", input: { title: "Look" }, key: "f1" }, call)
+		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(ADA, 3), "l1")
+		act(
+			{ command: "IssueSetProject", input: { issue: "KIR-1", project: "Launch" }, key: "e1" },
+			call,
+		)
+		act({ command: "IssueSetLabels", input: { issue: "KIR-1", labels: ["Bug"] }, key: "e2" }, call)
+		act({ command: "IssueSetDue", input: { issue: "KIR-1", due: "2026-12-24" }, key: "e3" }, call)
+		const own = activity({ issue: "KIR-1" }, call).lines.filter((line) =>
+			["moved it to a project", "set the labels", "set the due date"].includes(line.did),
+		)
+		const wide = activity({}, call).lines.filter((line) =>
+			["moved it to a project", "set the labels", "set the due date"].includes(line.did),
+		)
+		assert.deepStrictEqual(
+			own.map((line) => [line.did, line.from, line.to]),
+			[
+				["moved it to a project", null, "Launch"],
+				["set the labels", null, "Bug"],
+				["set the due date", null, "2026-12-24"],
+			],
+		)
+		assert.deepStrictEqual(
+			wide.map((line) => [line.did, line.from, line.to]),
+			own.map((line) => [line.did, line.from, line.to]),
+		)
+	})
+
 	// KIR-1073: a wrong edit read "Expected no excess property" once per edit shape, naming none
 	it("a wrong item in a list of shapes is named in one line with the shapes an item takes", () => {
 		const { act, call } = door()

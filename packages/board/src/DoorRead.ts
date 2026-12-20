@@ -324,6 +324,45 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		return undefined
 	}
+	/**
+	 * What a change's old or new value says, named as the commands take it: a project, a milestone,
+	 * labels and issues by name or key, a day as a day; null for a long text, or none. `words`: a
+	 * description's words, which only the activity read asks for.
+	 */
+	const valueSaid = (
+		field: string,
+		value: Schema.Json,
+		words: "Said" | "Left" = "Said",
+	): string | null => {
+		// a long text: that it changed is said, not what it was
+		if (
+			value === null ||
+			typeof value === "object" ||
+			isLong(field) ||
+			(field === "description" && words === "Left")
+		) {
+			return null
+		}
+		if (field === "project" && typeof value === "string") {
+			return board.projects.get(value)?.title ?? value
+		}
+		if ((field === "start" || field === "target" || field === "due") && typeof value === "number") {
+			return dayText(value)
+		}
+		if ((field === "original" || field === "parent") && typeof value === "string") {
+			return keyOfIssue(value) ?? value
+		}
+		// a milestone by its name, as the commands take it
+		if (field === "milestone" && typeof value === "string") {
+			return board.milestones.get(value)?.name ?? value
+		}
+		// labels by their names, as the commands take them: never the ids an agent can't read back
+		if (field === "labels" && typeof value === "string") {
+			const names = labelIdsOf(value).map((id) => board.labels.get(id)?.name ?? id)
+			return names.length === 0 ? null : names.join(", ")
+		}
+		return String(value)
+	}
 	const changeLine = (line: Change): ChangeLine => {
 		const who = actors()
 		const kind = line.type === "issue" || line.type === "project" ? line.type : null
@@ -362,11 +401,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 							? recordSaid(line.field, line.now, one)
 							: fieldSaid(line.field, line.now)
 		const plain = (value: Schema.Json): string | null =>
-			kind === null || value === null || typeof value === "object" || isLong(line.field)
-				? null
-				: kind === "issue" && (line.field === "original" || line.field === "parent")
-					? (keyOfIssue(String(value)) ?? String(value))
-					: String(value)
+			kind === null ? null : valueSaid(line.field, value)
 		const bare = line.field === "created" || line.field === "archived"
 		return {
 			change: line.seq,
@@ -389,43 +424,6 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		words: "Said" | "Left" = "Left",
 	): ReadonlyArray<ActivityLine> => {
 		const who = actors()
-		const projectNames = new Map<string, string>()
-		const shown = (field: string, value: Schema.Json): string | null => {
-			// a long text: that it changed is said, not what it was
-			if (
-				value === null ||
-				typeof value === "object" ||
-				isLong(field) ||
-				(field === "description" && words === "Left")
-			) {
-				return null
-			}
-			if (field === "project" && typeof value === "string") {
-				if (!projectNames.has(value)) {
-					projectNames.set(value, board.projects.get(value)?.title ?? value)
-				}
-				return projectNames.get(value) ?? value
-			}
-			if (
-				(field === "start" || field === "target" || field === "due") &&
-				typeof value === "number"
-			) {
-				return dayText(value)
-			}
-			if ((field === "original" || field === "parent") && typeof value === "string") {
-				return keyOfIssue(value) ?? value
-			}
-			// a milestone by its name, as the commands take it
-			if (field === "milestone" && typeof value === "string") {
-				return board.milestones.get(value)?.name ?? value
-			}
-			// labels by their names, as the commands take them: never the ids an agent can't read back
-			if (field === "labels" && typeof value === "string") {
-				const names = labelIdsOf(value).map((id) => board.labels.get(id)?.name ?? id)
-				return names.length === 0 ? null : names.join(", ")
-			}
-			return String(value)
-		}
 		const said = (line: Change): string =>
 			line.field === "created"
 				? type === "issue"
@@ -458,8 +456,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				change: line.seq,
 				by: who(line),
 				did: didOf(line, did),
-				from: bare ? null : shown(line.field, line.was),
-				to: bare ? null : shown(line.field, line.now),
+				from: bare ? null : valueSaid(line.field, line.was, words),
+				to: bare ? null : valueSaid(line.field, line.now, words),
 				at: new Date(line.at).toISOString(),
 			}
 		})
