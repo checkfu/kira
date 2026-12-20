@@ -98,6 +98,13 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 				? titled
 				: undefined
 		if (found === undefined) {
+			const archived = board.channels.archivedNamed(name)
+			if (archived !== undefined) {
+				throw refusal(
+					"Archived",
+					`# ${archived.title} is archived. A person restores it in Chat (More, then Restore), and then it takes messages again.`,
+				)
+			}
 			const there = channelsFor(call).map((channel) => `# ${channel.title}`)
 			const named =
 				there.length === 0

@@ -518,6 +518,18 @@ export const makeChannels = (sql: Sql, records: Records) => {
 			)
 			return row === undefined ? undefined : shapedChannel(row)
 		},
+		/** The archived channel with this name, whatever its case, or with this id: the newest one so named. */
+		archivedNamed: (title: string): Channel | undefined => {
+			const [row] = rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM channels WHERE (lower(title) = lower(?) OR id = ?) AND archived = 1 AND direct IS NULL ORDER BY id = ? DESC, created_at DESC`,
+				title.trim().replace(/^#\s*/u, ""),
+				title.trim(),
+				title.trim(),
+			)
+			return row === undefined ? undefined : shapedChannel(row)
+		},
 
 		/**
 		 * Refuses, in words, the call from before that made a private channel: every channel is open,
