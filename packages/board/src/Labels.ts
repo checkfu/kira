@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { any, rows } from "./Sql.ts"
+import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { personOnly } from "./People.ts"
 import { Id } from "./Values.ts"
@@ -97,16 +97,20 @@ const Row = Schema.Struct({
 const COLUMNS = "id, name, color, archived, created_at AS createdAt"
 const shaped = (row: typeof Row.Type): Label => ({ ...row, archived: row.archived === 1 })
 
+/** Refused when a live label other than `except` has this name, whatever its case: named as it is written. */
 const nameIsFree = (sql: Sql, name: string, except: string) => {
-	if (
-		any(
-			sql,
-			"SELECT 1 FROM labels WHERE lower(name) = lower(?) AND archived = 0 AND id <> ?",
-			name,
-			except,
+	const [there] = rows(
+		sql,
+		Schema.Struct({ name: Schema.String }),
+		"SELECT name FROM labels WHERE lower(name) = lower(?) AND archived = 0 AND id <> ?",
+		name,
+		except,
+	)
+	if (there !== undefined) {
+		throw refusal(
+			"NameTaken",
+			`There's already a label named ${there.name}${there.name === name ? "" : " (names ignore case)"}.`,
 		)
-	) {
-		throw refusal("NameTaken", `There's already a label named ${name}.`)
 	}
 }
 
