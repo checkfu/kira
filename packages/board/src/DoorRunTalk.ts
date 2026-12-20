@@ -59,6 +59,17 @@ export const makeTalkActs = (core: DoorCore) => {
 				if (given.quote !== undefined && (home.homeType !== "doc" || given.replyTo !== undefined)) {
 					throw refusal("BadInput", "quote is for a new comment on a doc.")
 				}
+				if (
+					given.quote !== undefined &&
+					given.layer === undefined &&
+					home.homeType === "doc" &&
+					home.doc.kind !== "doc"
+				) {
+					throw refusal(
+						"BadInput",
+						"quote is for a comment on a doc. On a whiteboard or a design, name the shape or layer with layer.",
+					)
+				}
 				// a comment on a design is about a layer, and one on a whiteboard about a shape: what
 				// that is called, or says, is what the comment quotes
 				if (

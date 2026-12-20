@@ -1878,6 +1878,21 @@ describe("the door", () => {
 			),
 			"NotFound",
 		)
+		// SEEN 2026-12-20 (KIR-1500): quote with no layer was told to copy the words better, when a
+		// design has no paragraphs and its comments name a layer
+		assert.deepStrictEqual(
+			refusedBy(() =>
+				act(
+					{ command: "MessagePost", input: { doc: id, quote: "One", body: "?" }, key: "cm3" },
+					call,
+				),
+			),
+			{
+				tag: "BadInput",
+				message:
+					"quote is for a comment on a doc. On a whiteboard or a design, name the shape or layer with layer.",
+			},
+		)
 		// the same page as an outline: a line a layer, each with the id the commands take
 		const outline = get({ doc: id }, call).doc?.pages?.[0]?.outline ?? ""
 		assert.include(outline, `#${named("One")}`)
@@ -2722,6 +2737,16 @@ describe("the door", () => {
 		const lost = refusedBy(() => comment("nope", "cm3"))
 		assert.strictEqual(lost?.tag, "NotFound")
 		assert.include(lost?.message ?? "", "no shape like that on this whiteboard")
+		// the shape's words as a quote, with no layer, are pointed to layer (KIR-1500)
+		assert.include(
+			refusedBy(() =>
+				act(
+					{ command: "MessagePost", input: { doc: id, quote: "Start", body: "?" }, key: "cm4" },
+					call,
+				),
+			)?.message ?? "",
+			"name the shape or layer with layer",
+		)
 
 		// its own step is undone like any change, and the answer says how much went back
 		const steps = () => board.history("doc", id).filter((line) => line.field === "canvas")
