@@ -117,7 +117,7 @@ export const NOT_KEPT =
  * Why a bot outside keeps no notes, by what makes it outside: only a day's reading passes with the
  * day (KIR-1393). `did` is what was not done: "kept" or "dropped".
  */
-export const notesRefused = (why: OutsideWhy, did: "kept" | "dropped"): string => {
+const notesRefused = (why: OutsideWhy, did: "kept" | "dropped"): string => {
 	switch (why) {
 		case "untrusted":
 			return `Nothing was ${did}: your person hasn't trusted you, so you keep no notes. They can trust you in Bots, Connected.`

@@ -1514,8 +1514,9 @@ export const makeAutomationsCore = (
 
 	/**
 	 * What a run by hand on a record is given, and whether its words came from outside; null for an
-	 * automation that takes no record, run on none. Refused for one that takes a record and has
-	 * none, or the other way round, and for a record of another type, gone, or of a direct
+	 * automation that takes no record, run on none. One started by a record's event is given a
+	 * record by hand as its event would give it (KIR-1389). Refused for one that takes a record and
+	 * has none, or the other way round, and for a record of another type, gone, or of a direct
 	 * conversation.
 	 */
 	const givenTo = (
@@ -1523,7 +1524,7 @@ export const makeAutomationsCore = (
 		record: string | undefined,
 		actor?: Actor,
 	): { readonly input: string; readonly outside: boolean } | null => {
-		const on = trigger?.kind === "manual" ? trigger.on : undefined
+		const on = trigger?.kind === "manual" || trigger?.kind === "event" ? trigger.on : undefined
 		if (on === undefined) {
 			if (record === undefined) {
 				return null
@@ -1532,7 +1533,12 @@ export const makeAutomationsCore = (
 		}
 		if (record === undefined) {
 			const { noun } = EVENT_RECORDS[on]
-			throw refusal("NotAllowedHere", `It runs on ${an(noun)}: run it from the menu of one.`)
+			throw refusal(
+				"NotAllowedHere",
+				trigger?.kind === "event"
+					? `It starts by itself on ${an(noun)}: give the id of the ${noun} to run it on as \`record\`, or test it on its page.`
+					: `It runs on ${an(noun)}: run it from the menu of one.`,
+			)
 		}
 		const row = rowOf(on, record)
 		if (row === undefined || !isOn(on, row) || !heardOf(EVENT_RECORDS[on].type, record)) {
