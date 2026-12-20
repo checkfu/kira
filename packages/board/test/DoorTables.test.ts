@@ -76,6 +76,11 @@ const TEN = Array.from({ length: 10 }, (_, at) => ({
 	Owner: at % 2 === 0 ? "me" : "Bea",
 	Signed: at === 4,
 }))
+/** The tag a write was refused with. */
+const tagOf = (work: () => void) => {
+	const result = answering(work)
+	return Result.isFailure(result) ? result.failure.refused : "answered"
+}
 const namesOf = (table: ReturnType<Made["read"]>) => table.rows.map((row) => row.cells["Name"])
 
 describe("a connected agent and tables", () => {
@@ -140,6 +145,38 @@ describe("a connected agent and tables", () => {
 		// a row added alone is its own undo
 		made.act("Undo", { change: first.change })
 		assert.strictEqual(made.read(table).total, 10)
+	})
+
+	// SEEN 2026-12-19 (KIR-1346): 1e400 reads as Infinity, which the number check took, and the cell
+	// was emptied (a stored Infinity is null): the answer said it was set
+	it("refuses a number too big to keep, and leaves the cell as it was", () => {
+		const made = door()
+		const table = leads(made)
+		const added = made.act("RowAdd", { table, rows: TEN.slice(1, 2) })
+		for (const big of [Infinity, -Infinity, NaN]) {
+			const refused = refusedBy(() =>
+				made.act("RowSet", { row: added.rows?.[0], set: { Amount: big } }),
+			)
+			assert.strictEqual(refused.tag, "BadInput")
+			assert.include(refused.message, "set.Amount")
+		}
+		assert.strictEqual(made.read(table).rows[0]?.cells["Amount"], 1)
+		// and the board itself takes none, whoever asks
+		const row = made.read(table).rows[0]?.id ?? ""
+		const field =
+			made.board.tables.get(table)?.fields.find((each) => each.name === "Amount")?.id ?? ""
+		assert.strictEqual(
+			tagOf(() =>
+				made.board.tables.setCells(
+					row,
+					{ [field]: 1 },
+					{ [field]: Infinity },
+					person(ADA, 2),
+					"k-inf",
+				),
+			),
+			"BadInput",
+		)
 	})
 
 	it("leaves a row someone changed since, and says so", () => {
