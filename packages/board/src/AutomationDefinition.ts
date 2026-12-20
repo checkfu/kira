@@ -748,6 +748,10 @@ export interface Checking {
 	readonly columnsOf?: (table: string) => ReadonlyArray<ColumnWords>
 	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
 	readonly labelStands?: (id: string) => boolean
+	readonly issueReferenceStands?: (
+		field: "project" | "assignee" | "delegate",
+		value: string,
+	) => boolean
 	/** What a message's home of this id is, for a condition on a message's home; absent, not asked. */
 	readonly homeOf?: (id: string) => HomeType | undefined
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
@@ -888,6 +892,37 @@ const eventProblems = (
 				"has" in condition ? condition.has : "hasNot" in condition ? condition.hasNot : ""
 			if (label !== "" && !labelStands(label)) {
 				never(`No label is called "${label}".`)
+			}
+		} else if (on === "issue") {
+			const asked =
+				"is" in condition
+					? [condition.is]
+					: "isNot" in condition
+						? [condition.isNot]
+						: "in" in condition
+							? condition.in
+							: []
+			for (const value of asked) {
+				if (
+					holds._tag === "Choice" &&
+					(typeof value !== "string" || !Object.hasOwn(holds.words, value))
+				) {
+					never(
+						`Unknown ${field} "${String(value)}". Choose one of ${Object.keys(holds.words).join(", ")}.`,
+					)
+				} else if (
+					(column === "project" || column === "assignee" || column === "delegate") &&
+					value !== null &&
+					(typeof value !== "string" || checking.issueReferenceStands?.(column, value) === false)
+				) {
+					const need =
+						column === "project"
+							? "project id"
+							: column === "assignee"
+								? "person's email"
+								: "bot id"
+					never(`Unknown ${field} "${String(value)}". Give a ${need}.`)
+				}
 			}
 		} else if (
 			on === "message" &&
