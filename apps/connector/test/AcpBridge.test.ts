@@ -1,4 +1,4 @@
-import type { CodeEvent, MachineAgent, SessionState } from "@kira/wire/MachineApi"
+import type { CodeEvent, MachineAgent, SessionState, SetupState } from "@kira/wire/MachineApi"
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import { NodeServices } from "@effect/platform-node"
@@ -624,6 +624,112 @@ describe("where a session of a workspace starts", () => {
 				seen.change("s1", { project: inProject(null) })
 				yield* seen.bridge.reconcile
 				yield* until(() => seen.placed.length === 1, "the session was placed")
+			}),
+		)
+	}, 30_000)
+})
+
+// SEEN 2026-12-20 (KIR-1478): a project's setup script was kept in kira and shown to be allowed with
+// `bun connector setup`, and nothing on the machine ever ran it: its agent started without it, and
+// its words ("Needs you: allow its project's setup", "its setup script failed") were never reached
+describe("a session's setup on this machine", () => {
+	const withSetup = (script: string) => ({
+		project: inProject(null),
+		setup: { plan: { script, copy: null }, answer: null, state: null },
+	})
+	/** kira as it keeps what the machine says of a setup: on the session, for its next look. */
+	const keepingSetup =
+		(setups: Array<SetupState>) =>
+		(heard: () => Heard): Partial<Kira> => ({
+			setup: (id, state) =>
+				Effect.sync(() => {
+					setups.push(state)
+					const setup = heard().sessions.find((each) => each.id === id)?.setup
+					if (setup !== undefined) {
+						heard().change(id, { setup: { ...setup, state } })
+					}
+				}),
+		})
+	const allowed = { is: () => Effect.succeed(true) }
+	/** Looks at the board again and again until the thing is so. */
+	const lookUntil = (bridge: Bridge, check: () => boolean, what: string) =>
+		until(() => check(), what).pipe(
+			Effect.raceFirst(Effect.forever(Effect.andThen(bridge.reconcile, Effect.sleep("30 millis")))),
+		)
+
+	it("asks its owner here before it runs, and its agent waits", async () => {
+		await run(
+			Effect.gen(function* () {
+				const setups: Array<SetupState> = []
+				const seen = yield* setUpWith({ arranging: keepingFolders({}) }, keepingSetup(setups))
+				seen.change("s1", withSetup("touch made"))
+				yield* seen.bridge.reconcile
+				yield* seen.bridge.reconcile
+				assert.deepStrictEqual(setups, [{ _tag: "Asks" }])
+				assert.deepStrictEqual(seen.placed, [])
+				assert.include(seen.logged.join("\n"), "bun connector setup")
+				assert.isFalse(existsSync(join(seen.root, "made")))
+			}),
+		)
+	}, 30_000)
+
+	it("runs once allowed, then its agent starts", async () => {
+		await run(
+			Effect.gen(function* () {
+				const setups: Array<SetupState> = []
+				const seen = yield* setUpWith(
+					{ arranging: keepingFolders({}), agreed: allowed },
+					keepingSetup(setups),
+				)
+				seen.change("s1", withSetup("touch made"))
+				yield* lookUntil(seen.bridge, () => seen.placed.length === 1, "the session was placed")
+				assert.deepStrictEqual(
+					setups.map((state) => state._tag),
+					["Running", "Ready"],
+				)
+				assert.deepStrictEqual(setups.at(-1), {
+					_tag: "Ready",
+					script: "passed",
+					copied: { names: [], count: 0 },
+					output: "",
+				})
+				assert.isTrue(existsSync(join(seen.root, "made")))
+			}),
+		)
+	}, 30_000)
+
+	it("that fails waits for its owner's word, and starts without it when they say so", async () => {
+		await run(
+			Effect.gen(function* () {
+				const setups: Array<SetupState> = []
+				const seen = yield* setUpWith(
+					{ arranging: keepingFolders({}), agreed: allowed },
+					keepingSetup(setups),
+				)
+				seen.change("s1", withSetup("echo boom; exit 3"))
+				yield* lookUntil(
+					seen.bridge,
+					() => setups.some((state) => state._tag === "Failed"),
+					"the setup failed",
+				)
+				const failed = setups.find((state) => state._tag === "Failed")
+				assert.deepStrictEqual(
+					failed?._tag === "Failed" ? [failed.run, failed.code, failed.output] : null,
+					[1, 3, "boom\n"],
+				)
+				yield* seen.bridge.reconcile
+				assert.deepStrictEqual(seen.placed, [])
+				const setup = seen.sessions[0]?.setup
+				if (setup !== undefined) {
+					seen.change("s1", { setup: { ...setup, answer: { _tag: "StartAnyway", run: 1 } } })
+				}
+				yield* lookUntil(seen.bridge, () => seen.placed.length === 1, "the session was placed")
+				assert.deepStrictEqual(setups.at(-1)?._tag === "Ready" ? setups.at(-1) : null, {
+					_tag: "Ready",
+					script: "failed",
+					copied: { names: [], count: 0 },
+					output: "boom\n",
+				})
 			}),
 		)
 	}, 30_000)
