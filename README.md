@@ -59,7 +59,7 @@ Set variable `KIRA_STAGE` and secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACC
 
 ## Team and privacy
 
-Anyone on your Cloudflare account can start and join the workspace. Invite everyone else in **Settings → Members** (invites expire in 7 days). All members have equal permissions.
+Anyone on your Cloudflare account can start and join the workspace. Invite everyone else in **Settings → Members** (invites expire in 7 days). All members have equal permissions, except that nobody else can remove the person who started the workspace.
 
 Members and bots see everything except direct messages, which stay private to participants and their connected apps. The Cloudflare account owner has full access.
 

@@ -3090,4 +3090,11 @@ UPDATE automation_runs SET had_from = json_object('_tag', 'Again', 'of',
 	`
 ALTER TABLE suggestion_hunks ADD COLUMN decided_change INTEGER;
 `,
+	// the one who started the workspace, whom nobody else removes: the first who joined of those here
+	`
+ALTER TABLE people ADD COLUMN owner INTEGER NOT NULL DEFAULT 0;
+UPDATE people SET owner = 1 WHERE email = (
+	SELECT email FROM people WHERE state = 'active' ORDER BY joined_at, email LIMIT 1
+);
+`,
 ]

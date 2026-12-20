@@ -59,7 +59,8 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
 export const MEMBERS_LEDE = "Invite people to this workspace and see who is in it."
 
 /** By the invite field: what an invitation gives the person who takes it up. */
-export const JOINED_CAN = "Whoever joins can do all a member can, inviting and removing people too."
+export const JOINED_CAN =
+	"Whoever joins can do all a member can, inviting and removing people too; only the one who started the workspace is removed by nobody else."
 
 /** Under the invite field: who needs no invitation, and so who does. */
 export const JOIN_WITHOUT_INVITE =
@@ -255,13 +256,18 @@ const MembersShown = Html.component({
 						: members.map((person) =>
 								personRow(
 									person,
-									person.email === me?.email
+									// the one who started the workspace is removed by nobody else
+									person.email === me?.email || person.owner === true
 										? null
 										: Button(h, { size: "sm", emphasis: "outline" })
 												.attrs({ "aria-label": `Remove ${person.name}` })
 												.on("click", MembersMessage.ClickedRemove({ email: person.email }))
 												.children("Remove"),
-									person.email === me?.email ? `${person.email} · you` : person.email,
+									[
+										person.email,
+										...(person.owner === true ? ["started the workspace"] : []),
+										...(person.email === me?.email ? ["you"] : []),
+									].join(" · "),
 								),
 							),
 			),

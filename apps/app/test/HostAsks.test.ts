@@ -21,7 +21,15 @@ import { BEA, StageMessage, world } from "./world.ts"
 const SESSION = `code_${"a".repeat(32)}`
 const ADA = "ada@example.com"
 const people = [
-	{ email: ADA, name: "Ada", state: "active", joinedAt: 1, invitedBy: null, invitedAt: null },
+	{
+		email: ADA,
+		name: "Ada",
+		state: "active",
+		joinedAt: 1,
+		invitedBy: null,
+		invitedAt: null,
+		owner: false,
+	},
 	{
 		email: "ben@example.com",
 		name: "Ben",
@@ -29,6 +37,7 @@ const people = [
 		joinedAt: 1,
 		invitedBy: ADA,
 		invitedAt: 1,
+		owner: false,
 	},
 ] as const
 const shell = { id: "sevt_1", tool: "bash", input: '{\n  "command": "rm -rf build"\n}' }

@@ -1,6 +1,6 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { refusal } from "./Refused.ts"
-import { any, rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -30,8 +30,12 @@ export const Person = Schema.Struct({
 	/** Who invited them and when, while they are invited. */
 	invitedBy: Schema.NullOr(Email),
 	invitedAt: Schema.NullOr(Schema.Int),
+	/** They started the workspace: nobody else removes them. */
+	owner: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type Person = typeof Person.Type
+
+const PersonRow = Schema.Struct({ ...Person.fields, owner: Flag })
 
 /**
  * Where a person is at a moment, each state its own variant, read off their row here and nowhere
@@ -128,11 +132,18 @@ export const personOnly = (operation: PersonOnly, actor: Actor): void => {
 }
 
 const SELECT =
-	"SELECT email, name, joined_at AS joinedAt, state, invited_by AS invitedBy, invited_at AS invitedAt FROM people"
+	"SELECT email, name, joined_at AS joinedAt, state, invited_by AS invitedBy, invited_at AS invitedAt, owner FROM people"
+
+const peopleIn = (
+	sql: Sql,
+	query: string,
+	...values: ReadonlyArray<string>
+): ReadonlyArray<Person> =>
+	rows(sql, PersonRow, query, ...values).map((row) => ({ ...row, owner: row.owner === 1 }))
 
 export const makePeople = (sql: Sql) => {
 	const get = (email: string): Person | undefined =>
-		rows(sql, Person, `${SELECT} WHERE email = ?`, emailOf(email))[0]
+		peopleIn(sql, `${SELECT} WHERE email = ?`, emailOf(email))[0]
 	const active = (email: string): boolean =>
 		any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", emailOf(email))
 	/** An invitation nobody took up in 7 days is over. */
@@ -201,13 +212,14 @@ export const makePeople = (sql: Sql) => {
 				before === undefined &&
 				(vouched || !any(sql, "SELECT 1 FROM people WHERE state = 'active'"))
 			) {
-				// nobody is here yet, so the first to sign in starts the workspace; or the deployment
-				// vouches for them, which is how the people of its account join without an invitation
+				// nobody is here yet, so the first to sign in starts the workspace and owns it; or the
+				// deployment vouches for them, which is how the people of its account join without an invitation
 				sql.run(
-					"INSERT INTO people (email, name, joined_at) VALUES (?, ?, ?)",
+					"INSERT INTO people (email, name, joined_at, owner) VALUES (?, ?, ?, ?)",
 					address,
 					name,
 					actor.at,
+					any(sql, "SELECT 1 FROM people WHERE state = 'active'") ? 0 : 1,
 				)
 			} else {
 				throw refusal("NotInvited")
@@ -305,8 +317,9 @@ export const makePeople = (sql: Sql) => {
 
 		/**
 		 * Marks a member removed: they can no longer sign in to this workspace.
-		 * Refused for the last member. What follows from it (their work, their
-		 * bots) is the board's `removePerson`.
+		 * Refused for the last member, and for the one who started it unless they
+		 * leave themselves. What follows from it (their work, their bots) is the
+		 * board's `removePerson`.
 		 */
 		remove: (email: string, actor: Actor): void => {
 			personOnly("ManagePeople", actor)
@@ -316,11 +329,18 @@ export const makePeople = (sql: Sql) => {
 			if (!active(email)) {
 				throw refusal("NotFound", "They aren't a member.")
 			}
+			const removed = get(email)
+			if (removed?.owner === true && emailOf(actor.by) !== emailOf(email)) {
+				throw refusal(
+					"NotYours",
+					`${removed.name} started this workspace, so only they can leave it.`,
+				)
+			}
 			if (!any(sql, "SELECT 1 FROM people WHERE state = 'active' AND email != ?", emailOf(email))) {
 				throw refusal("LastPerson")
 			}
 			sql.run(
-				"UPDATE people SET state = 'removed', removed_at = ? WHERE email = ?",
+				"UPDATE people SET state = 'removed', removed_at = ?, owner = 0 WHERE email = ?",
 				actor.at,
 				emailOf(email),
 			)
@@ -336,14 +356,14 @@ export const makePeople = (sql: Sql) => {
 		has: active,
 		/** The members, by name. */
 		list: (): ReadonlyArray<Person> =>
-			rows(sql, Person, `${SELECT} WHERE state = 'active' ORDER BY name, email`),
+			peopleIn(sql, `${SELECT} WHERE state = 'active' ORDER BY name, email`),
 		/**
 		 * Everyone the workspace knows: members, the invited, and the removed,
 		 * whose names history still shows.
 		 */
 		everyone: (at: number): ReadonlyArray<Person> => {
 			expire(at)
-			return rows(sql, Person, `${SELECT} ORDER BY name, email`)
+			return peopleIn(sql, `${SELECT} ORDER BY name, email`)
 		},
 	}
 }

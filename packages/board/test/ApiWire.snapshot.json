@@ -1219,13 +1219,13 @@
 	},
 	"People": {
 		"payload": "3eacb7e067800267",
-		"success": "dcc6257b6a58f8b1",
+		"success": "7b4efc8c3e5d0a94",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"PersonInvite": {
 		"payload": "53321e8b484297c0",
-		"success": "acc3a9ff73cb9378",
+		"success": "453a8a9f17be9331",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1237,7 +1237,7 @@
 	},
 	"PersonRename": {
 		"payload": "8ed8681898757252",
-		"success": "acc3a9ff73cb9378",
+		"success": "453a8a9f17be9331",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

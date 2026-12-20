@@ -995,8 +995,24 @@ describe("A hosted session's page", () => {
 			throw new Error("The session was not made.")
 		}
 		const people = [
-			{ email: BEA, name: "Bea", state: "active", joinedAt: 1, invitedBy: null, invitedAt: null },
-			{ email: BEN, name: "Ben", state: "active", joinedAt: 2, invitedBy: BEA, invitedAt: 2 },
+			{
+				email: BEA,
+				name: "Bea",
+				state: "active",
+				joinedAt: 1,
+				invitedBy: null,
+				invitedAt: null,
+				owner: false,
+			},
+			{
+				email: BEN,
+				name: "Ben",
+				state: "active",
+				joinedAt: 2,
+				invitedBy: BEA,
+				invitedAt: 2,
+				owner: false,
+			},
 		] as const
 		Effect.runSync(
 			Effect.scoped(
