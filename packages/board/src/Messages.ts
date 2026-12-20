@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { containing } from "./Issues.ts"
+import { openIssue } from "./IssueOpen.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { namesPath } from "./DocLinks.ts"
 import { allOf, any, Flag, rows } from "./Sql.ts"
@@ -410,7 +411,9 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					if (read(message.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
-					if (
+					if (message.homeType === "issue") {
+						openIssue(sql, message.home, "There is no issue like that to post in.")
+					} else if (
 						!any(
 							sql,
 							`SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ? AND archived = 0`,

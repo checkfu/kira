@@ -1322,7 +1322,7 @@ describe("messages", () => {
 		const made = withIssue()
 		made.messages.post({ id: "m1", homeType: "issue", home: "t", body: "Kept" }, ada(), "k1")
 		made.issues.edit("t", "archived", false, true, ada(), "k2")
-		refused("NotFound", () =>
+		refused("Archived", () =>
 			made.messages.post({ id: "m2", homeType: "issue", home: "t", body: "Late" }, ada(), "k3"),
 		)
 		const copy = makeBoard(memory())
@@ -1439,7 +1439,7 @@ describe("sub-issues", () => {
 		issues.edit("top", "archived", false, true, ada(), "k5")
 		assert.strictEqual(issues.get("a")?.archived, true)
 		refused("Archived", () => issues.edit("a", "archived", true, false, ada(), "k6"))
-		refused("NotFound", () => issues.file({ id: "c", title: "C", parent: "top" }, ada(), "k7"))
+		refused("Archived", () => issues.file({ id: "c", title: "C", parent: "top" }, ada(), "k7"))
 		issues.edit("top", "archived", true, false, ada(), "k8")
 		assert.deepStrictEqual([issues.get("a")?.archived, issues.get("b")?.archived], [false, true])
 		assert.deepStrictEqual(
