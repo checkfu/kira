@@ -65,7 +65,8 @@ const PULL_REQUEST_WORDS = {
 } as const satisfies Readonly<Record<PullRequestState, string>>
 
 /** What a message or a file is in, as "its place is …" says it. */
-const PLACE_WORDS = {
+/** Each place a message is posted on, in words. */
+export const PLACE_WORDS = {
 	channel: "a channel",
 	issue: "an issue",
 	project: "a project",
@@ -105,6 +106,8 @@ export type NamedKind =
 	| "issue"
 	| "doc"
 	| "automation"
+	/** where a message is posted: a channel or an issue's thread */
+	| "place"
 
 /** What a field holds: which control picks a value of it, and how a value reads. */
 export type Holds =
@@ -242,7 +245,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 	],
 	channel: [offered("title", "Name", TEXT), DESCRIPTION, PROJECT, MAKER, ARCHIVED, ...ITS_OWN],
 	message: [
-		offered("home", "Channel", named("channel")),
+		offered("home", "Place", named("place")),
 		offered("author", "Author", named("actor")),
 		offered("body", "Text", TEXT),
 		offered("mentions", "Mentions", MENTIONS),
@@ -405,6 +408,7 @@ const SOME = {
 	issue: "an issue",
 	doc: "a doc",
 	automation: "an automation",
+	place: "a place",
 } as const satisfies Readonly<Record<NamedKind, string>>
 
 export const namedWords = (of: NamedKind, id: string, nameOf: NameOf): string =>

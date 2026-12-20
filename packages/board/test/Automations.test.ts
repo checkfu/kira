@@ -641,6 +641,56 @@ describe("automations", () => {
 		assert.lengthOf(made.automations.runs("a1"), 1)
 	})
 
+	// SEEN 2026-12-20 (KIR-1472): home_type channel with home KIR-21 saved with no problems though a
+	// message on an issue never has home_type channel, and an issue key nothing has was refused
+	// outright while a channel nothing has was a problem
+	it("through the door: a home of one kind asked to be of another is a problem, and an unknown key is one too", () => {
+		const made = board()
+		made.issues.file({ id: "t1", title: "Crash" }, ada(4), "t1")
+		const door = makeDoor(made)
+		const call = {
+			actor: claude(30),
+			link: (path: string) => `https://app.example${path}`,
+			newId: (type: string) => `${type}_x`,
+		}
+		const save = (was: number, conditions: ReadonlyArray<EventCondition>) =>
+			door.act(
+				{
+					command: "AutomationSaveDraft",
+					input: {
+						automation: "a1",
+						was,
+						definition: {
+							...morning,
+							trigger: { kind: "event", on: "message", when: { kind: "created" }, conditions },
+							start: "summarize",
+							steps: { summarize: { kind: "agent", prompt: "Answer it.", next: null } },
+						},
+					},
+					key: `k${was}`,
+				},
+				call,
+			).done
+		assert.match(
+			save(0, [
+				{ field: "home_type", is: "channel" },
+				{ field: "home", is: "KIR-1" },
+			]),
+			/It asks for a message on a channel, but the place it names is an issue, so it never starts/u,
+		)
+		assert.match(
+			save(1, [
+				{ field: "home_type", is: "issue" },
+				{ field: "home", is: "KIR-1" },
+			]),
+			/It has no problems/u,
+		)
+		assert.match(
+			save(2, [{ field: "home", is: "KIR-99999" }]),
+			/Nothing here is "KIR-99999" for a message to be posted on, so it never starts/u,
+		)
+	})
+
 	// SEEN: one drafted from plain words kept the person's whole sentence as its title, "When run
 	// by hand, reply with the single word PLAIN"; the bot drafting it gives it a short name
 	it("through the door: a draft names it while its title is the one it was asked from; a person's name stands", () => {

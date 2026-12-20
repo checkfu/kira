@@ -193,7 +193,7 @@ describe("what starts an automation, picked by name", () => {
 
 	it("says a message's channel and whom it mentions by name", () => {
 		const names = new Map([
-			["channel:c1", "support"],
+			["place:c1", "support"],
 			["actor:ada@example.com", "Ada"],
 		])
 		assert.strictEqual(
@@ -210,7 +210,7 @@ describe("what starts an automation, picked by name", () => {
 				},
 				(of, id) => names.get(`${of}:${id}`),
 			),
-			"When a message is posted in a channel, if its channel is support and it mentions Ada",
+			"When a message is posted in a channel, if its place is support and it mentions Ada",
 		)
 	})
 

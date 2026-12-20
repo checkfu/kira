@@ -6,7 +6,8 @@ import type { Connection } from "./Connections.ts"
 import { cellsOf } from "./DataTables.ts"
 import { admitRpc, REACH } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
-import { outwardOf, startingPolicies } from "./AutomationDefinition.ts"
+import { allConditionsOf, outwardOf, startingPolicies } from "./AutomationDefinition.ts"
+import type { Trigger } from "./AutomationDefinition.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import type { Graph } from "./AutomationGraph.ts"
 import type { TraceStep } from "./Automations.ts"
@@ -51,6 +52,27 @@ import type { Vouching } from "./Vouching.ts"
  * caller can know (`callerHeaders`), and these plain names are only what its
  * gate uses between its own workers, and what tests use.
  */
+/** Each value these triggers' conditions compare with, once: what a page names them by. */
+const conditionValues = (triggers: ReadonlyArray<Trigger>): ReadonlyArray<string> => [
+	...new Set(
+		triggers.flatMap((trigger) =>
+			trigger.kind === "event"
+				? allConditionsOf(trigger).flatMap((condition) =>
+						Object.entries(condition).flatMap(([part, value]) =>
+							part === "field"
+								? []
+								: typeof value === "string"
+									? [value]
+									: Array.isArray(value)
+										? value.filter((each): each is string => typeof each === "string")
+										: [],
+						),
+					)
+				: [],
+		),
+	),
+]
+
 export const ACTOR_HEADER = "x-kira-actor"
 export const AGENT_HEADER = "x-kira-agent"
 export interface CallerHeaders {
@@ -997,9 +1019,10 @@ export const handlers = (
 			acting((actor) => {
 				const automation = found(board.automations.get(id))
 				const latest = board.automations.version(id, automation.latest)
+				const versions = board.automations.versions(id).slice(0, 20)
 				return {
 					automation,
-					versions: board.automations.versions(id).slice(0, 20),
+					versions,
 					outward: latest === undefined ? [] : outwardOf(latest.definition),
 					policies: board.automations.policies(id),
 					history: board.history("automation", id),
@@ -1014,6 +1037,21 @@ export const handlers = (
 					remadeAt: board.automations.remadeAt(id),
 					runsAs: board.automations.runsAs(automation),
 					spentMonth: board.automations.spentMonth(id, actor.at),
+					issues: conditionValues(versions.map(({ definition }) => definition.trigger)).flatMap(
+						(named) => {
+							const issue = board.issues.get(named)
+							return issue === undefined
+								? []
+								: [
+										{
+											id: issue.id,
+											number: issue.number,
+											title: issue.title,
+											archived: issue.archived,
+										},
+									]
+						},
+					),
 				}
 			}),
 		AutomationCreate: ({ automation, key }) =>

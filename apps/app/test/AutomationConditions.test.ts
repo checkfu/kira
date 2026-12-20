@@ -145,7 +145,7 @@ describe("a start's conditions, by name", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("picks a message's channel", async () => {
+	it("picks a message's place", async () => {
 		const { board, layer } = asking(asks("message", [{ field: "body", contains: "ship" }]))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
@@ -154,13 +154,34 @@ describe("a start's conditions, by name", () => {
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "home")
 			yield* page.change(HtmlLocator.label("Value for condition 1"), "chn_1")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* page
-				.expect(Locator.text("When a message is posted, if its channel is launch"))
-				.toExist()
+			yield* page.expect(Locator.text("When a message is posted, if its place is launch")).toExist()
 			const trigger = board.automations.versions("a1")[0]?.definition.trigger
 			assert.deepStrictEqual(trigger?.kind === "event" ? trigger.conditions : null, [
 				{ field: "home", is: "chn_1" },
 			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-20 (KIR-1472): a message trigger for one issue's thread read "if its channel is a
+	// channel", never naming the issue
+	it("names an issue's thread it watches by the issue's key and title", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.issues.file({ id: "t1", title: "Crash" }, person(BEA, 2), "t1")
+			made.automations.create({ id: "a1", title: "Watch" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				asks("message", [{ field: "home", is: "t1" }]),
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(Locator.text("When a message is posted, if its place is KIR-1 Crash"))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -43,6 +43,9 @@ export const namesFrom = (read: {
 	readonly tables: ReadonlyArray<Titled & { readonly fields: ReadonlyArray<TableField> }>
 	/** docs, designs or whiteboards: those `docsNamed` asks for */
 	readonly docs?: ReadonlyArray<Titled>
+	/** the issues its conditions name, and the workspace's prefix to say them by key */
+	readonly issues?: ReadonlyArray<Titled & { readonly number: number }>
+	readonly prefix?: string
 }): Names => {
 	const titled = ({ id, title, archived }: Titled): NamedThing => ({
 		id,
@@ -57,6 +60,11 @@ export const namesFrom = (read: {
 	const bots = read.actors.flatMap(({ email, name, via }) =>
 		via === undefined ? [] : [{ id: email, name: `${name} via ${via}`, stands: true }],
 	)
+	const channels = read.channels.filter((channel) => !channel.direct).map(titled)
+	const issues = (read.issues ?? []).map((issue) => ({
+		...titled(issue),
+		name: `${read.prefix ?? ""}-${issue.number} ${issue.title}`,
+	}))
 	return {
 		person: people,
 		bot: bots,
@@ -64,7 +72,10 @@ export const namesFrom = (read: {
 		project: read.projects.map(titled),
 		label: read.labels.map(({ id, name, archived }) => ({ id, name, stands: !archived })),
 		// what is said to one person is heard by no automation
-		channel: read.channels.filter((channel) => !channel.direct).map(titled),
+		channel: channels,
+		issue: issues,
+		// a message is posted on a channel or on an issue's thread
+		place: [...channels, ...issues],
 		table: read.tables.map(titled),
 		doc: (read.docs ?? []).map(titled),
 		columns: new Map(read.tables.map(({ id, fields }) => [id, columnsInWords(fields)] as const)),
