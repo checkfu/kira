@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { activityLines, DESCRIPTION_RUN, foldedDescriptions } from "../src/ActivityFeed.ts"
+import { saidText } from "../src/StreamLines.ts"
 import { descriptionFailed } from "../src/DescriptionOn.ts"
 import type { ActivityLine } from "../src/Issue.ts"
 import { IssuePage } from "../src/IssuePage.ts"
@@ -253,6 +254,42 @@ describe("a description's saves in its activity", () => {
 		assert.deepStrictEqual(
 			folded.map((line) => line.seq),
 			[1, 2],
+		)
+	})
+
+	// SEEN (KIR-1168): a milestone's lines in a project's activity say which milestone, by the name it had then
+	it("names a milestone in its own lines, as it was called when each was made", () => {
+		const milestone = (seq: number, change: Partial<ActivityLine>) =>
+			lineOf(seq, seq * 1000, { type: "milestone", record: "m1", ...change })
+		const lines = activityLines({
+			activity: [
+				milestone(1, {
+					field: "created",
+					was: null,
+					now: { name: "Beta", target: null, position: "a" },
+				}),
+				milestone(2, { field: "name", was: "Beta", now: "Gamma" }),
+				milestone(3, { field: "archived", was: false, now: true }),
+				milestone(4, { field: "archived", was: true, now: false }),
+			],
+			actors: [],
+			record: { what: "project", fields: [] },
+			undo: true,
+			goBack: true,
+		})
+		assert.deepStrictEqual(
+			lines.map((line) => saidText(line.said)),
+			[
+				"made the milestone “Beta”",
+				"renamed the milestone “Beta” to “Gamma”",
+				"deleted the milestone “Gamma”",
+				"brought back the milestone “Gamma”",
+			],
+		)
+		// each can be undone; none sets the project back to how it was
+		assert.deepStrictEqual(
+			lines.map((line) => line.actions.map(({ key }) => key)),
+			[["undo"], ["undo"], ["undo"], ["undo"]],
 		)
 	})
 

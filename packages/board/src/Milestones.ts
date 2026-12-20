@@ -156,6 +156,15 @@ export const makeMilestones = (sql: Sql, records: Records) => {
 	return {
 		get: read,
 
+		/** The ids of every milestone a project has had, deleted or not. */
+		everOf: (project: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM milestones WHERE project = ?",
+				project,
+			).map(({ id }) => id),
+
 		/**
 		 * A project's live milestones in the order it keeps them, each with how far along it is;
 		 * every project's when none is named.

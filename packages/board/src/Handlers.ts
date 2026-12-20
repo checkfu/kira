@@ -676,7 +676,7 @@ export const handlers = (
 				const project = found(board.projects.get(id))
 				return {
 					project,
-					history: board.activity("project", id),
+					history: board.projectActivity(id),
 					outside: board.outside("project", id).filter((field) => field !== "archived"),
 					links: board.links.of("project", id),
 					left: board.code.leftOn(id),
