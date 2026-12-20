@@ -1,4 +1,4 @@
-import type { FieldKind, TableField } from "@kira/board/DataTables"
+import type { TableField } from "@kira/board/DataTables"
 import {
 	asksEmpty,
 	FILTER_OPS,
@@ -21,9 +21,10 @@ import { IsoDate } from "../ui/uicontext/components/DateField.ts"
 import { DatePicker, datePickerTrigger } from "../ui/uicontext/components/DatePicker.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
-import type { IconName } from "../ui/uicontext/components/icons/paths.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { choice } from "../ui/uicontext/components/tokens.stylex.ts"
+import { kindGlyph } from "../ui/uicontext/components/domain/RecordQuery.ts"
+import { propertyKindOf } from "./Cells.ts"
 import { choiceOptions, choicePills, holdsChoices } from "./Choices.ts"
 
 // A table's filters, as pills over its rows: a column, how it is asked, and what with. What is kept
@@ -235,21 +236,6 @@ export const askedBy = (
 			? TableFilterMenu.Values({ filter: filter.id, query: "" })
 			: filtering.menu
 	return edited(of, { ...filtering, menu }, { ...filter, op, value })
-}
-
-const ICONS: Readonly<Record<FieldKind, IconName>> = {
-	text: "type",
-	number: "type",
-	date: "calendar",
-	choice: "tag",
-	status: "circle",
-	person: "person",
-	link: "link",
-	checkbox: "check",
-	multi: "tag",
-	url: "globe",
-	email: "mail",
-	phone: "phone",
 }
 
 const OP_WORDS: Readonly<Record<FilterOp, string>> = {
@@ -478,7 +464,7 @@ export const filterPills = <M>(
 			{
 				key: filter.id,
 				label: field.name,
-				icon: ICONS[field.kind],
+				icon: { mark: kindGlyph[propertyKindOf(field.kind)] },
 				...(holdsChoices(field.kind) && kept.length > 0
 					? { drawn: choicePills(h, field.choices, kept) }
 					: {}),
