@@ -71,8 +71,12 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		if (only === undefined) {
 			throw refusal("NotFound", "That isn't here. Search lists the projects.")
 		}
+		// none live: an archived project can't be renamed, so the way out is its id (KIR-1412)
 		if (found.length > 1 && live.length !== 1) {
-			throw refusal("Ambiguous", `More than one project is named ${name}. Rename one first.`)
+			throw refusal(
+				"Ambiguous",
+				`${found.length} projects are named ${name}, all archived: ${found.map((project) => project.id).join(", ")}. Name one by its id.`,
+			)
 		}
 		return only
 	}
