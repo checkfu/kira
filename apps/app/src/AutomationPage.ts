@@ -146,7 +146,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
-import { AutomationsOf, AutomationsPausedOf } from "./kira/Automations.ts"
+import { AutomationsOf, AutomationsPausedOf, hookAddress } from "./kira/Automations.ts"
 import { peopleOf, projectsOf, refusedAs } from "./kira/Selectors.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -1521,8 +1521,17 @@ export const AutomationPage = Html.component({
 								changed: false,
 								picked: {},
 								letGo: KEPT,
-								// an address made by this save is shown from here; one made before stands
-								...(address === null ? {} : { address }),
+								// an address made by this save is shown from here, whole on the public door as
+								// "Make a new address" gives it (KIR-1263); one made before stands
+								...(address === null
+									? {}
+									: {
+											address: hookAddress(
+												Option.getOrUndefined(AsyncResult.value($.queries.door))?.url ?? null,
+												globalThis.location?.origin ?? "",
+												address,
+											),
+										}),
 							}).run(...forgetKept)
 						: $.evolve({ asked: ended(error) }),
 				TypedTitle: ({ title }) =>
