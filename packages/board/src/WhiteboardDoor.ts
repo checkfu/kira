@@ -161,6 +161,14 @@ export const isDoorKind = (kind: unknown): boolean =>
 /** The kinds that hold other shapes: what is inside one moves with it. */
 const HOLDERS: ReadonlySet<string> = new Set(["frame", "group", "component", "instance"])
 
+/** A kind with its article, as a refusal says it: an arrow, a line. */
+const aKind = (kind: string): string => `${/^[aeiou]/u.test(kind) ? "an" : "a"} ${kind}`
+/** The same where it starts a sentence. */
+const theKind = (kind: string): string => {
+	const words = aKind(kind)
+	return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+}
+
 /** What a kind is called where a refusal names it. */
 const KIND_WORDS: ReadonlyMap<string, string> = new Map([
 	["rect", "a rectangle"],
@@ -180,7 +188,7 @@ const KIND_WORDS: ReadonlyMap<string, string> = new Map([
 export const notAHolder = (id: string, kind: unknown): string | undefined =>
 	typeof kind !== "string" || HOLDERS.has(kind)
 		? undefined
-		: `${id} is ${KIND_WORDS.get(kind) ?? `a ${kind}`}: only a frame or a group holds shapes.`
+		: `${id} is ${KIND_WORDS.get(kind) ?? aKind(kind)}: only a frame or a group holds shapes.`
 
 interface At {
 	readonly x: number
@@ -273,7 +281,7 @@ const sized = (kind: string, set: DoorShapeEdit): DoorShapeEdit => {
 	if (missing.length > 0) {
 		throw refusal(
 			"BadInput",
-			`A ${kind} needs ${listed(needs)}: ${listed(missing)} ${missing.length === 1 ? "is" : "are"} missing.${click === undefined ? "" : ` Its w and h, left out, are the ${click.w} by ${click.h} a click gives it.`}`,
+			`${theKind(kind)} needs ${listed(needs)}: ${listed(missing)} ${missing.length === 1 ? "is" : "are"} missing.${click === undefined ? "" : ` Its w and h, left out, are the ${click.w} by ${click.h} a click gives it.`}`,
 		)
 	}
 	if (click === undefined) {
@@ -332,7 +340,7 @@ const written = (
 		) {
 			throw refusal(
 				"BadInput",
-				`A ${kind} is placed by its ends: give from and to, not x, y, w or h.`,
+				`${theKind(kind)} is placed by its ends: give from and to, not x, y, w or h.`,
 			)
 		}
 		if (
@@ -340,16 +348,16 @@ const written = (
 				? given.from === undefined || given.to === undefined
 				: (given.from === undefined) !== (given.to === undefined)
 		) {
-			throw refusal("BadInput", `A ${kind} has both ends: give from and to together.`)
+			throw refusal("BadInput", `${theKind(kind)} has both ends: give from and to together.`)
 		}
 		if (given.points !== undefined && given.from === undefined) {
-			throw refusal("BadInput", `Give a ${kind}'s points with its from and to.`)
+			throw refusal("BadInput", `Give ${aKind(kind)}'s points with its from and to.`)
 		}
 	} else {
 		if (given.from !== undefined || given.to !== undefined || given.points !== undefined) {
 			throw refusal(
 				"BadInput",
-				`Only a line or an arrow has ends: place a ${kind} by x, y, w and h.`,
+				`Only a line or an arrow has ends: place ${aKind(kind)} by x, y, w and h.`,
 			)
 		}
 	}
@@ -515,7 +523,7 @@ export const shapesFromDoor = (id: string, drawn: DoorShape): ReadonlyArray<Shap
 const wordless = (kind: string) =>
 	refusal(
 		"BadInput",
-		`font, fontSize and align are of a ${kind}'s words, and it has none: give text too.`,
+		`font, fontSize and align are of ${aKind(kind)}'s words, and it has none: give text too.`,
 	)
 
 /** How a label is written: what an agent's change names, and all of it with what was there. */

@@ -187,6 +187,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				const given = decode(Acts.WhiteboardPlace.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
 				intoAHolder(whiteboard.id, given.into)
+				if (
+					given.into !== undefined &&
+					board.whiteboards.shape(whiteboard.id, given.into) === undefined
+				) {
+					throw refusal(
+						"NotFound",
+						`There is no frame or group ${given.into} on ${whiteboard.title}.`,
+					)
+				}
 				const item = board.whiteboardItems.get(given.item)
 				const { shapes, top } = placedItem(item.shapes, stemOf(key), given)
 				// what an item holds from outside is marked where it is put, read or not
