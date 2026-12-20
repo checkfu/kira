@@ -24,7 +24,7 @@ import {
 	viewsOf,
 	ViewsText,
 } from "./TableViews.ts"
-import { Id, Title } from "./Values.ts"
+import { Id, isCalendarDay, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 export { FieldId, FIELDS_A_TABLE }
@@ -592,9 +592,7 @@ const misfit = (
 		case "number":
 			return typeof value === "number" && Number.isFinite(value) ? undefined : wrong
 		case "date":
-			return typeof value === "string" &&
-				/^\d{4}-\d{2}-\d{2}$/u.test(value) &&
-				!Number.isNaN(Date.parse(value))
+			return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) && isCalendarDay(value)
 				? undefined
 				: `${field.name} takes a date, like 2026-12-31.`
 		case "checkbox":

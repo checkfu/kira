@@ -7,7 +7,7 @@ import { Estimate, Status } from "./Issues.ts"
 import { LookRegion, LookScale } from "./Looks.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { FilterOp } from "./TableFilters.ts"
-import { Priority } from "./Values.ts"
+import { isCalendarDay, Priority } from "./Values.ts"
 import { READ_SHAPES } from "./WhiteboardDoor.ts"
 import { Shape as WhiteboardShape } from "./Whiteboards.ts"
 import { Effect, Schema } from "effect"
@@ -55,12 +55,6 @@ export const Assignee = Schema.NullOr(Schema.String).annotate({
 	description:
 		'"me", a person\'s email or name, "on triage" for whoever is on triage this week, or null for nobody',
 })
-
-/** A day the calendar has: 2027-02-30 is refused, not rolled over into March. */
-export const isCalendarDay = (text: string) => {
-	const date = new Date(`${text}T00:00:00Z`)
-	return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
-}
 
 export const DayText = Schema.String.check(
 	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),

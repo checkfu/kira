@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -79,6 +80,31 @@ describe("a table's date cell", () => {
 			yield* page.type(editor, "2026-12-20")
 			yield* page.keydown(editor, "Enter")
 			assert.isDefined(board.tables.row("r1")?.cells["f_start"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-19 (KIR-1327): the cell was the browser's own date input; 2026-02-30 typed into it
+	// became 60230-02-02, and the refusal quoted that, a date never typed
+	it("is typed as words: a day written any way is saved, and one that isn't a day is quoted as typed", async () => {
+		const { board, layer } = crew()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Start/u })).toExist()
+			yield* page.click(HtmlLocator.role("rowheader", { name: /tbl-Ana/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			const editor = HtmlLocator.label("Start")
+			yield* page.expect(editor).toHaveAttribute("type", "text")
+			yield* page.type(editor, "2026-02-30")
+			yield* page.keydown(editor, "Enter")
+			yield* TestHost.settle
+			assert.isUndefined(board.tables.row("r1")?.cells["f_start"])
+			yield* page.expect(Locator.text("2026-02-30", { exact: false })).toExist()
+			yield* page.expect(Locator.text("60230", { exact: false })).toBeAbsent()
+			yield* page.type(editor, "Dec 31 2026")
+			yield* page.keydown(editor, "Enter")
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_start"], "2026-12-31")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -45,6 +45,12 @@ export const Description = Schema.String.check(Schema.isMaxLength(100_000))
 export const Priority = Schema.Literals(["urgent", "high", "medium", "low", "none"])
 export type Priority = typeof Priority.Type
 
+/** A day the calendar has: 2027-02-30 is refused, not rolled over into March. */
+export const isCalendarDay = (text: string) => {
+	const date = new Date(`${text}T00:00:00Z`)
+	return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
+}
+
 /** A calendar day as a number: 20261211. */
 export const Day = Schema.Int.check(Schema.isBetween({ minimum: 19_700_101, maximum: 29_991_231 }))
 export type Day = typeof Day.Type

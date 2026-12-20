@@ -52,7 +52,6 @@ import { touchArea } from "./touch.stylex.ts"
 import { RestoreCollectionFocus } from "./CollectionFocus.ts"
 import { filterItems, isList, listOf } from "./domain/RecordQuery.ts"
 import { searchMatches } from "./Menu.core.ts"
-import { halfTyped } from "./domain/DateInput.ts"
 import { Peek } from "./Peek.ts"
 import {
 	calculate,
@@ -410,9 +409,6 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	CommittedEdit: { item: Schema.String, key: Schema.String, value: Value },
 	UpdatedDraft: { text: Schema.String },
 	SubmittedDraft: {},
-	/** Enter in a date field with no value: it is empty, or part typed (`SaidHalfTyped`) */
-	SubmittedChecked: {},
-	SaidHalfTyped: {},
 	PressedEditorKey: { key: Schema.String, shift: Schema.Boolean },
 	BlurredEditor: {},
 	/** a key pressed on New row while the row it asked for is not here yet */
@@ -985,18 +981,7 @@ const focusCell = (item: string, key: string, retry = 0) =>
 					DataGridMessage.CompletedFocus({ found, item, key, retry }),
 				)
 
-const HALF_TYPED = "That isn't a full date."
-
 const silent = () => Component.noop
-
-/** Asks the date field in focus whether its parts are part typed, as Enter is pressed in it. */
-const ReadDateInput = /* @__PURE__ */ Command.make("DataGrid.ReadDateInput", { args: {} }, () =>
-	Effect.sync(() =>
-		halfTyped(globalThis.document?.activeElement)
-			? DataGridMessage.SaidHalfTyped()
-			: DataGridMessage.SubmittedChecked(),
-	),
-)
 
 const CopyText = /* @__PURE__ */ Command.make(
 	"DataGrid.CopyText",
@@ -3414,15 +3399,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						ClickedCellAction: ({ item, key, action }) => runCellAction(item, key, action),
 						CommittedEdit: ({ item, key, value }) => commit(item, key, value, false),
 						UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
-						SubmittedDraft: () =>
-							// a date field with nothing to read may be empty, or part typed: ask which before saving it as empty
-							model.editing !== null &&
-							model.draft === "" &&
-							propertyOf(props, model.editing.key)?.kind === "date"
-								? $.run(ReadDateInput.make({}))
-								: submitDraft(),
-						SubmittedChecked: () => submitDraft(),
-						SaidHalfTyped: () => $.evolve({ said: HALF_TYPED }),
+						SubmittedDraft: () => submitDraft(),
 						PressedEditorKey: ({ key, shift }) => {
 							if (model.editing === null) {
 								return $.model

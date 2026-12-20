@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { parseDate } from "../dates/DateMath.ts"
 import type { Glyph } from "./Glyph.ts"
 import type { Outcome } from "./Outcome.ts"
 import { isComputedKind, Value } from "./Record.ts"
@@ -383,6 +384,10 @@ export const parseInput = (property: Property, text: string): Value => {
 			return trimmed.split(/[\s,]+/u).filter((part) => part !== "")
 		case "text":
 			return text
+		// a day written any way the kit's date field reads it is saved as its ISO day; else the words
+		// go as typed, so a refusal quotes what the person wrote
+		case "date":
+			return parseDate(trimmed) ?? trimmed
 		default:
 			return trimmed
 	}
@@ -423,11 +428,12 @@ export const picksMany = (property: Property) =>
 	property.kind === "multiSelect" ||
 	(property.kind === "relation" && property.relation?.multiple !== false)
 
-/** The input type for a field edited as text. */
+/**
+ * The input type for a field edited as text. A date is typed as text too: the browser's own date
+ * input turns digits typed past a part into a year never written (2026-02-30 became 60230-02-02).
+ */
 export const inputType = (property: Property) => {
 	switch (property.kind) {
-		case "date":
-			return "date"
 		case "url":
 			return "url"
 		case "email":

@@ -3,7 +3,6 @@ import type { Board } from "./Board.ts"
 import { CELL_TEXT, CHECKED, choicesCell, choicesIn, Link, linkedCell } from "./DataTables.ts"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "./DataTables.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
-import { isCalendarDay } from "./DoorSchemas.ts"
 import type {
 	Acts,
 	CellsGiven,
@@ -18,7 +17,7 @@ import type {
 } from "./DoorSchemas.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { passesFilters, rowOrder } from "./RowsAsked.ts"
-import { onOneLineText } from "./Values.ts"
+import { isCalendarDay, onOneLineText } from "./Values.ts"
 import type { RowAsked } from "./RowsAsked.ts"
 import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
 import type { ViewFilter } from "./TableFilters.ts"
