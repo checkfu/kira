@@ -155,7 +155,14 @@ const botClocksOf = (
 	moved: HostMoved,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
-		return []
+		// with no agent service nothing will check a connection: it is broken at once, and says why
+		return [
+			{
+				name: "connection checks",
+				nextDue: (now) => Effect.sync(() => (board.connections.expiresAt() === null ? null : now)),
+				tend: (now) => Effect.sync(() => board.connections.expire(now, "unchecked")),
+			},
+		]
 	}
 	/**
 	 * Runs of tasks and watches that land in their person's conversation: each is sent to the bot

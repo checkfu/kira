@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { WORKSPACE } from "@kira/board/Connections"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -213,15 +214,36 @@ const started = (
 }
 
 describe("the clocks of bots that live in kira", () => {
-	it("has none without a host", () => {
-		assert.deepStrictEqual(
-			Effect.runSync(
-				makeBotClocks(Effect.void).pipe(
-					Effect.provide([Layer.succeed(Board, makeBoard(memory()))]),
-				),
-			),
-			[],
+	// SEEN 2026-12-19 (KIR-1301): with no agent service, a server added by address read "Checking" for
+	// good: nothing checks it, and the clock that ends a long check ran only with a host
+	it("without a host, has only the one that breaks a check at once, as nothing will run it", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.connections.start(
+			{ id: "c1", owner: WORKSPACE, server: "https://example.com/mcp" },
+			person(ADA, 10),
+			"k-start",
 		)
+		const clocks = Effect.runSync(
+			makeBotClocks(Effect.void).pipe(Effect.provide([Layer.succeed(Board, board)])),
+		)
+		assert.deepStrictEqual(
+			clocks.map((clock) => clock.name),
+			["connection checks"],
+		)
+		const [checks] = clocks
+		assert.strictEqual(checks === undefined ? null : Effect.runSync(checks.nextDue(20)), 20)
+		if (checks !== undefined) {
+			Effect.runSync(checks.tend(20))
+		}
+		assert.deepStrictEqual(
+			[board.connections.get("c1")?.state, board.connections.get("c1")?.why],
+			[
+				"broken",
+				"No agent service is set up to check it: whoever runs this workspace turns one on, then checks it again.",
+			],
+		)
+		assert.strictEqual(checks === undefined ? null : Effect.runSync(checks.nextDue(30)), null)
 	})
 
 	it.effect(
