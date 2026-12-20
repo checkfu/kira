@@ -85,4 +85,22 @@ describe("⌘. on a record's page", () => {
 			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		})
 	}
+
+	// SEEN (KIR-1188): once ⌘. put Properties away, nothing on the page said so or brought them back
+	for (const shown of ["issue", "project", "automation"] as const) {
+		it(`shows the ${shown}'s Properties again from its header's button`, async () => {
+			const { layer } = records()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheRecord, { page: shown })
+				yield* page.expect(properties).toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "Hide properties" }))
+				yield* page.expect(properties).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("button", { name: "Show properties" })).toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "Show properties" }))
+				yield* page.expect(properties).toExist()
+				yield* page.press(".", { meta: true })
+				yield* page.expect(HtmlLocator.role("button", { name: "Show properties" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		})
+	}
 })

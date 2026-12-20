@@ -24,7 +24,15 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
-import { otherSide, record, recordActions, RecordLayout, sideKey, SideField } from "./RecordPage.ts"
+import {
+	otherSide,
+	record,
+	recordActions,
+	RecordLayout,
+	sideKey,
+	SideField,
+	sideToggle,
+} from "./RecordPage.ts"
 import type { Side } from "./RecordPage.ts"
 import { archivedToast, onUndoArchive } from "./ArchivedToast.ts"
 import { onRelationAsked } from "./RelationAsked.ts"
@@ -824,6 +832,8 @@ export const IssuePage = Html.component({
 									// then its place in its list
 									actions: [
 										recordActions(h, "Issue link", [copy]),
+										h.props.beside !== true &&
+											sideToggle(h, model.side, IssuePageMessage.ToggledSide()),
 										place._tag === "InAList" &&
 											WalkSteps(h, place, (by) => IssuePageMessage.Stepped({ by })),
 									],

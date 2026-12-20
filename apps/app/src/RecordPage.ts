@@ -308,6 +308,20 @@ export const otherSide = (side: Side): Side => (side === "shown" ? "hidden" : "s
 /** The model field a record page keeps its side in: shown, in a page from before too. */
 export const SideField = Side.pipe(Schema.withDecodingDefaultKey(Effect.succeed("shown" as const)))
 
+/** The button for a record page's side, beside ⌘.: it says what a press does, and is pressed while the side shows. */
+export const sideToggle = <M>(h: Html.H<M>, side: Side, message: M) =>
+	recordToggle(
+		h,
+		{
+			icon: "panel",
+			on: side === "shown",
+			label: side === "shown" ? "Hide properties" : "Show properties",
+			title: side === "shown" ? "Hide properties" : "Show properties",
+			tone: "accent",
+		},
+		message,
+	)
+
 /** The key that, with ⌘ or Ctrl, shows or hides a record page's side. */
 export const SIDE_KEY = "."
 
