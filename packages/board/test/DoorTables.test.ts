@@ -153,7 +153,7 @@ describe("a connected agent and tables", () => {
 		const made = door()
 		const table = leads(made)
 		const added = made.act("RowAdd", { table, rows: TEN.slice(1, 2) })
-		for (const big of [Infinity, -Infinity, NaN]) {
+		for (const big of [Infinity, -Infinity, Number.NaN]) {
 			const refused = refusedBy(() =>
 				made.act("RowSet", { row: added.rows?.[0], set: { Amount: big } }),
 			)
