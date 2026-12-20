@@ -125,8 +125,13 @@ export const labelType = (sql: Sql): RecordType => ({
 		}
 	},
 	// the workspace's list is kept by its people: a bot makes a label (LabelCreate at the door) and
-	// puts labels on issues, but renames, recolours and archives none
-	mayChange: (_, actor) => personOnly("Label", actor),
+	// puts labels on issues, but renames, recolours and archives none; it takes back one it made, as
+	// an undo of its own change (KIR-1386)
+	mayChange: (_, actor, field, undoing) => {
+		if (!(undoing === true && field === "archived")) {
+			personOnly("Label", actor)
+		}
+	},
 })
 
 export const makeLabels = (sql: Sql, records: Records) => {

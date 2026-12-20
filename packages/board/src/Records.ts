@@ -58,9 +58,10 @@ export interface RecordType {
 	readonly facts?: ReadonlyArray<string>
 	/**
 	 * Who may change a record, such as only its owner. Checked on every
-	 * change and undo with the field, and on a purge with "purged". Throws Refused.
+	 * change and undo with the field, and on a purge with "purged"; `undoing` says the change puts
+	 * back one the actor may undo. Throws Refused.
 	 */
-	readonly mayChange?: (record: Row, actor: Actor, field: string) => void
+	readonly mayChange?: (record: Row, actor: Actor, field: string, undoing?: boolean) => void
 	/**
 	 * The fields an archived record still takes, besides coming back: a channel's name, so one
 	 * whose name a live channel has taken can be renamed and then restored (KIR-1391).
@@ -294,7 +295,7 @@ export const makeRecords = (
 	) => {
 		accepted(type, field, to, undoes !== null)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field)
+		type.mayChange?.(before, actor, field, undoes !== null)
 		if (before["archived"] === 1 && field !== "archived" && !type.archivedTakes?.includes(field)) {
 			throw refusal("Archived")
 		}
@@ -332,7 +333,7 @@ export const makeRecords = (
 		}
 		accepted(type, field, full)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field)
+		type.mayChange?.(before, actor, field, undoes !== null)
 		if (before["archived"] === 1) {
 			throw refusal("Archived")
 		}
