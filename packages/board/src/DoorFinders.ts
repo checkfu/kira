@@ -91,7 +91,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	 * every named channel is open to everyone. A name that finds none is answered with the
 	 * channels the caller can name, ten at most, so it need not guess again.
 	 */
-	const findChannel = (name: string, call: DoorCall) => {
+	const findChannel = (name: string, call: DoorCall, reading = false) => {
 		const titled = board.channels.named(name)
 		const found =
 			titled !== undefined && board.channels.mayRead(titled.id, board.readerOf(call.actor))
@@ -99,6 +99,10 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 				: undefined
 		if (found === undefined) {
 			const archived = board.channels.archivedNamed(name)
+			// read, an archived channel is read as it is: its page does, and a doc is read archived too
+			if (archived !== undefined && reading) {
+				return archived
+			}
 			if (archived !== undefined) {
 				throw refusal(
 					"Archived",

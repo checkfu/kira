@@ -3391,6 +3391,28 @@ describe("the door", () => {
 			)
 		})
 
+		// SEEN 2026-12-19 (KIR-1181): get said there was no such channel, so an agent could not read what an
+		// archived one held, nor learn it was archived
+		it("an archived channel is read by get, says it is archived, and its messages stay", () => {
+			const { act, board, call, get } = setup()
+			board.channels.edit("c3", "archived", true, false, person(ADA, 6), "back")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c3", body: "Before it was put away" },
+				person(ADA, 7),
+				"m1",
+			)
+			board.channels.edit("c3", "archived", false, true, person(ADA, 8), "away-again")
+			const read = get({ channel: "#Old-Launch" }, call).channel
+			assert.strictEqual(read?.archived, true)
+			assert.strictEqual(read?.thread.at(0)?.body, "Before it was put away")
+			assert.isUndefined(get({ channel: "general" }, call).channel?.archived)
+			assert.strictEqual(
+				refusedBy(() => act({ command: "MessagePost", input: { channel: "c3", body: "Hi" } }, call))
+					?.tag,
+				"Archived",
+			)
+		})
+
 		it("a channel it can't find names the channels it may read", () => {
 			const { act, board, call, get } = setup()
 			const said =

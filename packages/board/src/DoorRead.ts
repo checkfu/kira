@@ -927,11 +927,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 		}
 		if (given.channel !== undefined) {
-			const channel = findChannel(given.channel, call)
+			const channel = findChannel(given.channel, call, true)
 			return {
 				channel: {
 					name: channel.title,
 					topic: channel.description,
+					...(channel.archived ? { archived: true } : {}),
 					...aboutOf(channel.project),
 					...listenerOf(channel.listener),
 					...threadOf("channel", channel.id),

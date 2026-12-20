@@ -745,6 +745,10 @@ export const DocId = Schema.String.annotate({
 export const ChannelInFull = Schema.Struct({
 	name: Schema.String,
 	topic: Schema.String,
+	archived: Schema.optional(Schema.Boolean).annotate({
+		description:
+			"True for an archived channel, which is read but takes no message until a person restores it in Chat",
+	}),
 	project: Schema.optional(Schema.String).annotate({
 		description: "The name of the project it is about, if it names a live one",
 	}),
