@@ -359,8 +359,6 @@ interface AcpConnection {
 	readonly saidPlainly: Effect.Effect<boolean>
 	/** Stops the agent: asked first, then killed where it will not go within the time given. */
 	readonly kill: Effect.Effect<void>
-	/** Kills the agent at once, for when the kind way did not work. */
-	readonly forceKill: Effect.Effect<void>
 }
 
 export interface AcpFactory {
@@ -789,7 +787,6 @@ export const makeAcp = Effect.gen(function* () {
 				saidAnything: Ref.get(conn).pipe(Effect.map((state) => state.words)),
 				saidPlainly: Ref.get(conn).pipe(Effect.map((state) => state.plainOut)),
 				kill: killKindly,
-				forceKill: child.kill({ killSignal: "SIGKILL" }).pipe(Effect.ignore),
 			}
 		})
 
