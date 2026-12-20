@@ -36,15 +36,17 @@ export const repoName = (repo: string): string => repo.slice("https://github.com
 export const cloneRoot = (repo: string): string =>
 	`/workspace/${repoName(repo).split("/")[1] ?? ""}`
 
-/**
- * A repository's address from what a person typed or pasted: spaces, a last
- * slash and a ".git" are theirs to leave in. Undefined when it is not one.
- */
+/** Normalize a pasted GitHub clone address or repository page before validating it. */
 export const repoFrom = (typed: string): Repo | undefined => {
-	const address = typed
-		.trim()
-		.replace(/\/+$/u, "")
-		.replace(/\.git$/u, "")
+	const match =
+		/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)([^/?#]+\/[^/?#]+)/iu.exec(
+			typed.trim(),
+		)
+	const path = match?.[1]
+	if (path === undefined) {
+		return undefined
+	}
+	const address = "https://github.com/" + path.replace(/\.git$/u, "")
 	return Schema.is(Repo)(address) ? address : undefined
 }
 
