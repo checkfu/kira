@@ -81,6 +81,7 @@ import { makeGoBack } from "./GoBack.ts"
 import { makeRefusals } from "./Refusals.ts"
 import { makeImports } from "./Imports.ts"
 import { makeSessions, makeUndoGroups, undoLines } from "./Sessions.ts"
+import type { PutsBack } from "./Sessions.ts"
 import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
 import { makeWhiteboardItems } from "./WhiteboardItems.ts"
@@ -662,8 +663,12 @@ export const makeBoard = (
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
-	const sessions = makeSessions(sql, records)
-	const undoGroups = makeUndoGroups(sql, records)
+	const putsBack: PutsBack = {
+		history: (type, id) => records.history(type, id),
+		undo: (seq, actor, key) => putBack(seq, actor, key),
+	}
+	const sessions = makeSessions(sql, records, putsBack)
+	const undoGroups = makeUndoGroups(sql, records, putsBack)
 	const timeline = makeBotTimeline(sql, records, (bot) => bots.get(bot)?.owner)
 	/**
 	 * Whether the reader may read a thread's home and what is said there, a message's, or a
@@ -1206,7 +1211,7 @@ export const makeBoard = (
 		actor: Actor,
 		key: string,
 	) => {
-		const ran = undoLines(records, together, actor, key, (_, at) =>
+		const ran = undoLines(putsBack, together, actor, key, (_, at) =>
 			at === 0 ? key : `${key}${ADDED_WITH}${at}`,
 		)
 		const all = together.length
@@ -1260,6 +1265,8 @@ export const makeBoard = (
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
+		/** What puts back each line of an undo of many: the board's own undo, line by line. */
+		putsBack,
 		issues: {
 			...issues,
 			/**

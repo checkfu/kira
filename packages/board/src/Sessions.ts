@@ -134,9 +134,18 @@ const standingOf = (history: ReadonlyArray<Change>): ReadonlyArray<Change> => {
 	return history.filter((line) => line.undoes === null && !undone.has(line.seq))
 }
 
+/**
+ * What puts a line back: the board's own undo, which puts back a whiteboard's step shape by shape
+ * and a doc that moved on block by block before it falls back to the line's fields (KIR-1362).
+ */
+export interface PutsBack {
+	readonly history: Records["history"]
+	readonly undo: (seq: number, actor: Actor, key: string) => object
+}
+
 /** Puts back each of these lines on its own, in the order given, and says how each ended. */
 export const undoLines = (
-	records: Records,
+	putsBack: PutsBack,
 	standing: ReadonlyArray<Change>,
 	actor: Actor,
 	key: string,
@@ -149,11 +158,11 @@ export const undoLines = (
 			if (
 				line.type === "row" &&
 				line.field === "created" &&
-				standingOf(records.history("row", line.record)).some((later) => later.seq > line.seq)
+				standingOf(putsBack.history("row", line.record)).some((later) => later.seq > line.seq)
 			) {
 				throw refusal("Changed", "Changed since it was made, so it stays.")
 			}
-			records.undo(line.seq, actor, keyOf(line, at))
+			putsBack.undo(line.seq, actor, keyOf(line, at))
 			return { seq: line.seq, outcome: "reverted", why: null }
 		} catch (error) {
 			if (!isRefused(error)) {
@@ -353,7 +362,7 @@ export const linesWithHomes = (
 	}))
 }
 
-export const makeUndoGroups = (sql: Sql, records: Records) => {
+export const makeUndoGroups = (sql: Sql, records: Records, putsBack: PutsBack) => {
 	/** The group's standing lines the caller may read: a direct conversation's are its members' alone. */
 	const standing = (group: UndoGroup, actor: Actor) => {
 		if ("import" in group && !any(sql, "SELECT 1 FROM imports WHERE id = ?", group.import)) {
@@ -369,7 +378,7 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 	// an import is undone through the import's own door: what it brought in was written by others
 	const run = (group: UndoGroup, actor: Actor, key: string) =>
 		undoLines(
-			records,
+			putsBack,
 			standing(group, actor),
 			"import" in group ? { ...actor, door: "import" } : actor,
 			key,
@@ -394,11 +403,11 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 	}
 }
 
-export const makeSessions = (sql: Sql, records: Records) => {
+export const makeSessions = (sql: Sql, records: Records, putsBack: PutsBack) => {
 	/** Puts back each standing line, the newest first, and says how each ended. */
 	const run = (bot: string, day: string, actor: Actor, key: string): UndoRun => {
 		const start = startOf(day)
-		return undoLines(records, records.standingBy(bot, start, start + DAY), actor, key)
+		return undoLines(putsBack, records.standingBy(bot, start, start + DAY), actor, key)
 	}
 	return {
 		/** Bots' sessions, the latest first. */
