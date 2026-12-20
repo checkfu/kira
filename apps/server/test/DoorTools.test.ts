@@ -1,3 +1,4 @@
+import { ApprovalState } from "@kira/board/Approvals"
 import { makeBoard } from "@kira/board/Board"
 import { PLAIN_HEADERS } from "@kira/board/Handlers"
 import type { Sql } from "@kira/board/Sql"
@@ -36,6 +37,14 @@ const picture = (id: string, kind: string) => ({
 })
 
 describe("the door's tools", () => {
+	// SEEN (KIR-1383): an approval read as state "failed", which the tool's words never named
+	it("the approvals tool names every state an approval reads as", () => {
+		const said = DoorTools.tools.approvals.description ?? ""
+		for (const state of ApprovalState.literals) {
+			assert.include(said, state)
+		}
+	})
+
 	it("an external agent gets these eight and no way out: no open, call, ask or finish", () => {
 		assert.deepStrictEqual(Object.keys(DoorTools.tools).toSorted(), [
 			"act",
