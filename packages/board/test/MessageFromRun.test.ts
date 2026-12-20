@@ -67,4 +67,30 @@ describe("a message an automation's run posted", () => {
 			[{ id: run, number: 1, automation: "a1", title: "Rows to roads" }, null],
 		)
 	})
+
+	// SEEN (KIR-1170): a change an automation's run made read as its bot's own, where the page names the run
+	it("names the automation and the run on a change it made, in an issue's activity and the workspace's", () => {
+		const { board, call, run, door } = setUp()
+		board.issues.file({ id: "i1", title: "Bug" }, ada(7), "f1")
+		door.act(
+			{ command: "IssueSetPriority", input: { issue: "KIR-1", priority: "high" }, key: "p1" },
+			call(true),
+		)
+		door.act(
+			{ command: "IssueSetStatus", input: { issue: "KIR-1", status: "todo" }, key: "s1" },
+			call(false),
+		)
+		const lines = (found: ReadonlyArray<{ did: string; by: string; run?: string | undefined }>) =>
+			found.flatMap((line) =>
+				line.did === "set the priority" || line.did === "set the status"
+					? [[line.did, line.by, line.run]]
+					: [],
+			)
+		const expected = [
+			["set the priority", "Ada via Claude, via automation Rows to roads, run 1", run],
+			["set the status", "Ada via Claude", undefined],
+		]
+		assert.deepStrictEqual(lines(door.activity({ issue: "KIR-1" }, call(false)).lines), expected)
+		assert.deepStrictEqual(lines(door.activity({}, call(false)).lines), expected)
+	})
 })

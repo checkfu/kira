@@ -120,6 +120,12 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 	"run_script",
 ])
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
+/** Who did it, then the automation and run it was made in, as the page and a thread's messages say them. */
+const viaRun = (by: string, line: Change): { readonly by: string; readonly run?: string } =>
+	line.run === null
+		? { by }
+		: { by: `${by}, via automation ${line.run.title}, run ${line.run.number}`, run: line.run.id }
+
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
@@ -442,7 +448,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		const bare = line.field === "created" || line.field === "archived"
 		return {
 			change: line.seq,
-			by: who(line),
+			...viaRun(who(line), line),
 			did: didOf(line, did),
 			from: bare ? null : plain(line.was),
 			to: bare ? null : plain(line.now),
@@ -491,7 +497,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			const bare = line.type === "link" || line.field === "created" || line.field === "archived"
 			return {
 				change: line.seq,
-				by: who(line),
+				...viaRun(who(line), line),
 				did: didOf(line, did),
 				from: bare ? null : valueSaid(line.field, line.was, words),
 				to: bare ? null : valueSaid(line.field, line.now, words),
