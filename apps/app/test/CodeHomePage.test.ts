@@ -11,13 +11,7 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { READ_BY_ALL } from "../src/CodeStart.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
-import {
-	AppRoute,
-	codeMachinesHref,
-	codeNewHref,
-	codeSessionHref,
-	codeWorkspaceHref,
-} from "../src/routes.ts"
+import { AppRoute, codeNewHref, codeSessionHref, codeWorkspaceHref } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
 import { MachineSetupOf } from "../src/MachineSetup.ts"
 import { ModelKeysOf } from "../src/ModelKeys.ts"
@@ -350,7 +344,7 @@ describe("Code's home", () => {
 	it("with nothing to run a session, points at no box below: what comes first is said", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(Locator.text("Nothing here can run a session yet")).toExist()
+			yield* page.expect(Locator.text("through the kira connector", { exact: false })).toExist()
 			yield* page.expect(Locator.text("Ask for something below")).toBeAbsent()
 			yield* page.expect(Locator.text("Once step 1 is done, ask")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([world().layer, door]), Effect.runPromise)
@@ -585,22 +579,23 @@ describe("Code's home", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toExist()
-			// SEEN on a fresh install: the step and the note under the card each said how to connect a
-			// machine and set up the host, with a "Connect a machine" each. The step names what to
-			// do and is numbered as a step; how, and the one way there, are the note's under it.
+			// SEEN (KIR-1379): the step and a note under the card each said how to connect a machine
+			// and set up the host; on a phone half the page repeated. Step 1 says it, once, and holds
+			// the one Connect a machine; the start field says nothing more
 			const where = steps("Connect a machine of your own, or set up the agent service: to do")
 			yield* page
 				.expect(where)
-				.toHaveText(/^1Connect a machine of your own, or set up the agent service$/u)
+				.toHaveText(
+					/^1Connect a machine of your own, or set up the agent serviceA machine of your own runs sessions .*through the kira connector\. Or whoever runs this workspace turns on the agent service, which runs them in the cloud\./u,
+				)
 			yield* page
-				.expect(Locator.inside(where, HtmlLocator.role("link", { name: "Connect a machine" })))
+				.expect(Locator.inside(where, HtmlLocator.role("button", { name: "Connect a machine" })))
+				.toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("link", { name: "Connect a machine" })).toBeAbsent()
+			yield* page.expect(Locator.text("Nothing here can run a session yet")).toBeAbsent()
+			yield* page
+				.expect(Locator.text("ask whoever runs this workspace", { exact: false }))
 				.toBeAbsent()
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Connect a machine" }))
-				.toHaveAttribute("href", codeMachinesHref())
-			yield* page
-				.expect(HtmlLocator.role("status"))
-				.toHaveText(/Nothing here can run a session yet.*turn on the agent service/u)
 			yield* page.expect(steps("Add a workspace for your repository: to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell kira about pull requests (optional): to do"))
@@ -613,7 +608,7 @@ describe("Code's home", () => {
 			// done, it says what stands: a fact, not the instruction it was
 			yield* page
 				.expect(steps("A machine of your own is connected: done"))
-				.toHaveText(/^A machine of your own is connected$/u)
+				.toHaveText(/^A machine of your own is connected/u)
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
 			yield* page.expect(Locator.text("CHECKFU_URL")).toBeAbsent()
 		}).pipe(
