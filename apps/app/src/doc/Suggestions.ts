@@ -17,6 +17,7 @@ import {
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { failureText } from "../kira/Selectors.ts"
+import { ReadMarkdown } from "../ReadMarkdown.ts"
 import { record } from "../RecordPage.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -53,7 +54,7 @@ const styles = stylex.create({
 		borderColor: color.line,
 	},
 	label: { margin: 0, fontSize: font.base, color: color.muted },
-	words: { margin: 0, fontSize: font.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	words: { margin: 0, fontSize: font.base, overflowWrap: "anywhere" },
 	was: { color: color.muted, textDecorationLine: "line-through" },
 	actions: { display: "flex", gap: 6, flexWrap: "wrap" },
 })
@@ -79,6 +80,9 @@ const saidOf = (hunk: Hunk, words: string): string =>
 	withoutNote(hunk.was) === withoutNote(hunk.markdown)
 		? words
 		: withoutNote(words)
+
+/** A suggestion brings no picture of its own: a picture in its words is a link until it is taken. */
+const NO_PICTURES: ReadonlySet<string> = new Set()
 
 const ACTIONS = { replace: "Rewrite", insert: "Add", delete: "Remove" } as const
 
@@ -168,9 +172,23 @@ export const Suggestions = Html.component({
 							hunk.state === "rejected" && " · Rejected",
 						),
 					hunk.was !== null &&
-						h.p.attrs(sx(styles.words, styles.was)).children(saidOf(hunk, hunk.was)),
+						h.div.attrs(sx(styles.words, styles.was)).children(
+							ReadMarkdown(h, {
+								id: `${suggestion.id}-${hunk.i}-was`,
+								label: "As it reads now",
+								text: saidOf(hunk, hunk.was),
+								pictures: NO_PICTURES,
+							}),
+						),
 					hunk.markdown !== null &&
-						h.p.attrs(sx(styles.words)).children(saidOf(hunk, hunk.markdown)),
+						h.div.attrs(sx(styles.words)).children(
+							ReadMarkdown(h, {
+								id: `${suggestion.id}-${hunk.i}-now`,
+								label: "As it would read",
+								text: saidOf(hunk, hunk.markdown),
+								pictures: NO_PICTURES,
+							}),
+						),
 					trouble !== null &&
 						InlineNotice(h, {
 							tone: "danger",

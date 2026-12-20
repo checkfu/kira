@@ -63,7 +63,7 @@ const suggested = (board: Board) => {
 	return blocks
 }
 const section = HtmlLocator.role("region", { name: "Suggestions" })
-const change = (n: number) => HtmlLocator.role("listitem", { name: `Change ${n} of 3` })
+const change = (n: number, of = 3) => HtmlLocator.role("listitem", { name: `Change ${n} of ${of}` })
 const within = (n: number, name: string) =>
 	Locator.inside(change(n), HtmlLocator.role("button", { name }))
 
@@ -76,6 +76,30 @@ describe("a doc's suggestions", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
 			yield* page.expect(section).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-19 (KIR-1311): the card showed the markdown source ("Beta line, **bold** now"), and
+	// the doc then drew it bold
+	it("draws a change's words as the doc will draw them, not as markdown", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: TEXT }, person(BEA, 2), "k1")
+			const blocks = board.docs.blocks("doc_a")
+			board.suggestions.suggest(
+				{
+					id: "s1",
+					doc: "doc_a",
+					summary: "Bold the date",
+					edits: [{ _tag: "Replace", block: blocks[1]?.id ?? "", markdown: "Ship on **Monday**." }],
+				},
+				bot(3),
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(section).toExist()
+			yield* page.expect(Locator.inside(change(1, 1), Locator.tag("strong"))).toHaveText("Monday")
+			yield* page.expect(Locator.inside(change(1, 1), Locator.text("**Monday**"))).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
