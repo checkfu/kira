@@ -586,16 +586,17 @@ describe("Code's home", () => {
 			yield* page
 				.expect(where)
 				.toHaveText(
-					/^1Connect a machine of your own, or set up the agent serviceA machine of your own runs sessions .*through the kira connector\. Or whoever runs this workspace turns on the agent service, which runs them in the cloud\./u,
+					/^1Connect a machine of your own, or set up the agent serviceA machine of your own runs sessions .*through the kira connector\. Or whoever runs kira here turns on the agent service, which runs them in the cloud\./u,
 				)
 			yield* page
 				.expect(Locator.inside(where, HtmlLocator.role("button", { name: "Connect a machine" })))
 				.toHaveCount(1)
 			yield* page.expect(HtmlLocator.role("link", { name: "Connect a machine" })).toBeAbsent()
 			yield* page.expect(Locator.text("Nothing here can run a session yet")).toBeAbsent()
-			yield* page
-				.expect(Locator.text("ask whoever runs this workspace", { exact: false }))
-				.toBeAbsent()
+			yield* page.expect(Locator.text("ask whoever runs kira here", { exact: false })).toBeAbsent()
+			// SEEN 2026-12-19 (KIR-1330): "workspace" meant both a repository's workspace (step 2) and
+			// kira's deployment ("whoever runs this workspace"); on Code it is the repository's alone
+			yield* page.expect(Locator.text("runs this workspace", { exact: false })).toBeAbsent()
 			yield* page.expect(steps("Add a workspace for your repository: to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell kira about pull requests (optional): to do"))

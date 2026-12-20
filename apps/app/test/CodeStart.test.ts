@@ -478,7 +478,7 @@ describe("starting a session", () => {
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
-					/^Nothing here can run a session yet\. Connect a machine of your own: your computer, or any machine or container that runs the kira connector \(the small program that links a machine to kira\), with the coding tools signed in there\.Connect a machineOr ask whoever runs this workspace to turn on the agent service, which runs sessions in the cloud for everyone\.$/u,
+					/^Nothing here can run a session yet\. Connect a machine of your own: your computer, or any machine or container that runs the kira connector \(the small program that links a machine to kira\), with the coding tools signed in there\.Connect a machineOr ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone\.$/u,
 				)
 				.expect(HtmlLocator.role("link", { name: "Connect a machine" }))
 				.toHaveAttribute("href", codeMachinesHref())
@@ -561,7 +561,7 @@ describe("starting a session", () => {
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
-					/^Studio is offline\. Run the kira connector there and a session can start on it\.MachinesOr ask whoever runs this workspace/u,
+					/^Studio is offline\. Run the kira connector there and a session can start on it\.MachinesOr ask whoever runs kira here/u,
 				)
 				.expect(HtmlLocator.role("link", { name: "Machines" }))
 				.toHaveAttribute("href", codeMachinesHref())

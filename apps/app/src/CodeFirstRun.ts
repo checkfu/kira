@@ -124,7 +124,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 						? null
 						: run.needsKey
 							? "The agent service is set up; it needs a model to run sessions. Add a key in "
-							: "A machine of your own runs sessions on the coding tools signed in there, through the kira connector. Or whoever runs this workspace turns on the agent service, which runs them in the cloud. ",
+							: "A machine of your own runs sessions on the coding tools signed in there, through the kira connector. Or whoever runs kira here turns on the agent service, which runs them in the cloud. ",
 					run.needsKey && !run.machine
 						? {
 								href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
@@ -167,7 +167,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					run.host ? 4 : 3,
 					run.github,
 					"Let GitHub tell kira about pull requests (optional)",
-					"Whoever runs this workspace adds a webhook to the repository, for pull requests and their checks. A session then shows its pull request and how its checks stand.",
+					"Whoever runs kira here adds a webhook to the repository, for pull requests and their checks. A session then shows its pull request and how its checks stand.",
 				),
 				// the box to ask in is drawn only once something can run a session
 				step(

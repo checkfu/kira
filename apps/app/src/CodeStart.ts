@@ -981,7 +981,7 @@ export const StartSession = Html.component({
 										.children("Settings → AI models"),
 									".",
 								]
-							: "Or ask whoever runs this workspace to turn on the agent service, which runs sessions in the cloud for everyone.",
+							: "Or ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone.",
 					),
 				)
 			}
