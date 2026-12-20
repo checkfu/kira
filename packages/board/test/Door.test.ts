@@ -644,6 +644,27 @@ describe("the door", () => {
 		assert.strictEqual(moved.issue?.parent, null)
 	})
 
+	// SEEN 2026-12-19 (KIR-1376): the same condition was refused as PeopleOnly, BadInput, NotYours
+	// and NotFound, and one asked its person first
+	it("refuses an app connected from outside kira what only a bot that lives in kira does, as one kind", () => {
+		const { board, call, act } = door()
+		const asks = [
+			["TaskAdd", { prompt: "x", cron: "0 9 * * *", timezone: "America/Los_Angeles" }],
+			["WorkOffer", { issue: "KIR-1", plan: "x" }],
+			["TaskSuggest", { what: "x", cron: "0 9 * * *", timezone: "UTC", why: "y" }],
+			["Handoff", { bot: "agent_other", what: "x" }],
+			["SecretAsk", { name: "TOKEN", header: "Authorization", why: "y" }],
+			["WatchAdd", { prompt: "x", when: "message", phrase: "hello" }],
+			["InstructionsSet", { text: "Be brief." }],
+		] as const
+		for (const [command, input] of asks) {
+			const refused = refusedBy(() => act({ command, input, key: `k-${command}` }, call))
+			assert.strictEqual(refused?.tag, "NotAllowedHere", command)
+			assert.include(refused?.message ?? "", "lives in kira", command)
+		}
+		assert.strictEqual(board.approvals.open(call.actor.at).length, 0)
+	})
+
 	// SEEN 2026-12-19 (KIR-1349): get on a parent named its own parent field and listed no children
 	it("get on a parent lists its sub-issues with their status, archived ones left out", () => {
 		const { call, act, get } = door()

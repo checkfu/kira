@@ -151,7 +151,7 @@ export const makeBotSuggestions = (
 	const itself = (actor: Actor): string => {
 		const found = hosted.get(actor.by)
 		if (actor.kind !== "agent" || found === undefined) {
-			throw refusal("BadInput", "Only a bot that lives in kira makes suggestions.")
+			throw refusal("NotAllowedHere", "Only a bot that lives in kira makes suggestions.")
 		}
 		if (actor.for !== found.owner) {
 			throw refusal("NotYours", "A bot suggests only to its own person.")

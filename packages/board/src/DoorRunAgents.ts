@@ -94,7 +94,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const itself = call.actor.kind === "agent" ? board.hosted.get(call.actor.by) : undefined
 				if (itself === undefined || itself.owner !== person) {
 					throw refusal(
-						itself === undefined ? "PeopleOnly" : "NotYours",
+						itself === undefined ? "NotAllowedHere" : "NotYours",
 						"Only a bot that lives in kira sets one of these, for the person it acts for.",
 					)
 				}

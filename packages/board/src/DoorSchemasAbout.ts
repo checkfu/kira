@@ -48,6 +48,20 @@ export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"AutomationRun",
 ])
 
+/**
+ * What only a bot that lives in kira does, for the person it acts for: an app connected from
+ * outside kira is refused these, whatever else it asks.
+ */
+export const BOTS_IN_KIRA_ONLY: ReadonlySet<Command> = new Set<Command>([
+	"SecretAsk",
+	"Handoff",
+	"TaskSuggest",
+	"WorkOffer",
+	"TaskAdd",
+	"WatchAdd",
+	"InstructionsSet",
+])
+
 /** What an agent can do next about a refusal, where there is something. */
 export const NEXT_STEP = new Map(
 	Object.entries({
