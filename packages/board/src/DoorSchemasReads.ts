@@ -17,7 +17,8 @@ export const Key = Schema.String.annotate({
 })
 
 export const ProjectName = Schema.String.annotate({
-	description: "A project's name, as search shows it",
+	description:
+		"A project's name, as search shows it, or its id (project_…) where two archived ones share a name",
 })
 
 /** The most of a hosted session's latest reply that get gives, in characters. */

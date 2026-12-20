@@ -294,7 +294,10 @@ const Get = Tool.make("get", {
 			}),
 		),
 		project: Schema.optional(
-			Schema.String.annotate({ description: "A project's name, as search shows it" }),
+			Schema.String.annotate({
+				description:
+					"A project's name, as search shows it, or its id (project_…) where two archived ones share a name",
+			}),
 		),
 		channel: Schema.optional(
 			Schema.String.annotate({ description: 'A channel\'s name, with or without its "#"' }),
