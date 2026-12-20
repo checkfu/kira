@@ -668,7 +668,10 @@ export { FIRST_PAGE } from "./CanvasStore.ts"
 const WHY: ReadonlyMap<string, string> = new Map([
 	["NotThere", "There is no such layer or page in this design."],
 	["NotAFrame", "Layers go in a frame: that layer is not one."],
-	["TopNotAFrame", "Only a frame sits straight on a page: wrap it in a div, or draw into a frame."],
+	[
+		"TopNotAFrame",
+		"Only a frame sits straight on a page. A div holding only words is text. Wrap the element in a div with a width to make a frame, or draw into a frame.",
+	],
 	["BadStyle", "A style is not allowed there."],
 	["NotAColour", NOT_A_COLOUR],
 	["BadValue", "A name or a text is too long, or a shader's settings are not ones it takes."],
