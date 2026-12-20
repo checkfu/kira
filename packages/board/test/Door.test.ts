@@ -1146,6 +1146,21 @@ describe("the door", () => {
 		assert.deepStrictEqual([told?.from, told?.to], ["First words.", "Second words, longer."])
 	})
 
+	// SEEN 2026-12-19 (KIR-1317): archiving a doc read "removed a doc" and its restore "put back a doc",
+	// where an issue reads "archived it" and the pages say Archive and Restore
+	it("words the archive and restore of a doc as the pages do", () => {
+		const { act, activity, call } = door()
+		const doc = act({ command: "DocCreate", input: { title: "Scratch" } }, call).doc?.id ?? ""
+		act({ command: "DocArchive", input: { doc } }, call)
+		act({ command: "DocRestore", input: { doc } }, call)
+		assert.deepStrictEqual(
+			activity({}, call)
+				.lines.filter((each) => each.on === "Scratch")
+				.map((each) => each.did),
+			["added a doc", "archived a doc", "restored a doc"],
+		)
+	})
+
 	it("answers a message's Markdown as it was typed: the app draws it, the door never does", () => {
 		const { act, call, search, get } = door()
 		act({ command: "IssueFile", input: { title: "Fix login" }, key: "f1" }, call)
