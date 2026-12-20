@@ -3368,6 +3368,29 @@ describe("the door", () => {
 			return made
 		}
 
+		// SEEN 2026-12-19 (KIR-1289): a post to an archived channel was told there was no such
+		// channel and to have a person make one, so the agent asked for a second channel so named
+		it("an archived channel's name is answered as archived, and how it comes back", () => {
+			const { act, call } = setup()
+			const said = {
+				tag: "Archived",
+				message:
+					"# old-launch is archived. A person restores it in Chat (More, then Restore), and then it takes messages again.",
+			}
+			assert.deepStrictEqual(
+				refusedBy(() =>
+					act({ command: "MessagePost", input: { channel: "#Old-Launch", body: "Hi" } }, call),
+				),
+				said,
+			)
+			assert.deepStrictEqual(
+				refusedBy(() =>
+					act({ command: "MessagePost", input: { channel: "c3", body: "Hi" } }, call),
+				),
+				said,
+			)
+		})
+
 		it("a channel it can't find names the channels it may read", () => {
 			const { act, board, call, get } = setup()
 			const said =
@@ -3399,7 +3422,7 @@ describe("the door", () => {
 		})
 
 		// KIR-1050: an automation's step names its channel by id, so a rename does not break it
-		it("a channel named by its id is found after it is renamed; an archived one is not", () => {
+		it("a channel named by its id is found after it is renamed; an archived one is said archived", () => {
 			const { act, board, call } = setup()
 			board.channels.edit("c2", "title", "design-reviews", "reviews", person(ADA, 6), "rename")
 			act({ command: "MessagePost", input: { channel: "c2", body: "Still here" } }, call)
@@ -3410,7 +3433,7 @@ describe("the door", () => {
 			assert.strictEqual(
 				refusedBy(() => act({ command: "MessagePost", input: { channel: "c3", body: "Hi" } }, call))
 					?.tag,
-				"NotFound",
+				"Archived",
 			)
 		})
 
