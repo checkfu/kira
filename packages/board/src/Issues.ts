@@ -450,16 +450,43 @@ export const namedIssue = (
 		: issues.list({ ...filter, numbers: [number] }, { take: 1 }).entries[0]
 }
 
+/** The punctuation a sentence puts at a word's ends, left off what a search looks for: a % or # stays. */
+const SENTENCE_ENDS =
+	/^[\p{Ps}\p{Pe}\p{Pi}\p{Pf}"'`.,;:!?]+|[\p{Ps}\p{Pe}\p{Pi}\p{Pf}"'`.,;:!?]+$/gu
+
+/**
+ * What a search looks for, as people type or paste it: a phrase in quotes is looked for whole; a
+ * word loses what a sentence puts at its ends, and one joined by a hyphen or an apostrophe is looked for
+ * by its parts, a lone letter left over dropped ("Copy's" is Copy). Words of punctuation alone are
+ * looked for as typed, as nothing else is left of them.
+ */
+const searchTerms = (text: string): ReadonlyArray<string> => {
+	// a NUL ends a string to the index, so it parts words as a space does
+	const spaced = text.replaceAll("\0", " ")
+	const terms = Array.from(spaced.matchAll(/"([^"]*)"|(\S+)/gu)).flatMap(([, phrase, word]) => {
+		if (phrase !== undefined) {
+			const whole = phrase.trim().replaceAll(/\s+/gu, " ")
+			return whole === "" ? [] : [whole]
+		}
+		const pieces = (word ?? "")
+			.replaceAll(SENTENCE_ENDS, "")
+			.split(/[-'\u2018\u2019\u2010\u2011\u2013]+/u)
+			.filter((piece) => piece !== "")
+		return pieces.length > 1 ? pieces.filter((piece) => piece.length > 1) : pieces
+	})
+	return terms.length > 0
+		? terms
+		: spaced
+				.trim()
+				.split(/\s+/u)
+				.filter((word) => word !== "")
+}
+
 /** The words of a search, as SQL over a words table and the text it indexes. */
 export const containing = (text: string, words: string, title: string, rowid: string) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
-	// a NUL ends a string to the index, so it parts words as a space does
-	const parts = text
-		.replaceAll("\0", " ")
-		.trim()
-		.split(/\s+/u)
-		.filter((word) => word !== "")
+	const parts = searchTerms(text)
 	const long = parts.filter((word) => word.length >= 3)
 	if (long.length > 0) {
 		where.push(`${rowid} IN (SELECT rowid FROM ${words} WHERE ${words} MATCH ?)`)
