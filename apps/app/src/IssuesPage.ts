@@ -5,7 +5,7 @@ import { LIST_ROW } from "./Density.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -96,6 +96,7 @@ import type { PaletteEntry, PaletteState as PaletteStateType } from "./ActionsPa
 import {
 	ActionsPalette,
 	openPalette,
+	PaletteField,
 	labelsOf,
 	paletteEntries,
 	paletteRuns,
@@ -727,6 +728,7 @@ const IssuesPageShown = Html.component({
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
 			loaded().filter((issue) => items.includes(issue.id))
+		const focusPalette = HtmlCommand.focus(PaletteField, () => Component.noop)
 		const palette = (part: Partial<PaletteStateType>) =>
 			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
 		/** runs a command of the palette's, or the same one from a row's menu, on these issues */
@@ -1054,7 +1056,7 @@ const IssuesPageShown = Html.component({
 			RequestedAction: ({ action, items }) => {
 				const copy = copyOfAction(action)
 				return action === "actions"
-					? $.evolve({ palette: openPalette(items) })
+					? $.evolve({ palette: openPalette(items) }).run(focusPalette)
 					: copy !== undefined
 						? carriedOut({ copy }, items)
 						: fromRowMenu(action, items)
@@ -1088,7 +1090,7 @@ const IssuesPageShown = Html.component({
 					return $.model
 				}
 				if ("step" in entry.does) {
-					return palette({ step: entry.does.step, query: "", highlight: 0 })
+					return palette({ step: entry.does.step, query: "", highlight: 0 }).run(focusPalette)
 				}
 				return carriedOut(entry.does, open.items)
 			},
