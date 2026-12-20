@@ -85,6 +85,7 @@ type ConnectionsMessageOf = typeof ConnectionsMessage.Type
 
 export const styles = stylex.create({
 	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	nextSection: { marginBlockStart: 16 },
 	section: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
 	// the same columns as the wall of apps below, so the two line up
 	cards: {

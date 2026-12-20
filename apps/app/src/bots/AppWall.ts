@@ -258,7 +258,7 @@ export const AppWall = Html.component({
 							.attrs({
 								"aria-label": "Search apps",
 								type: "search",
-								placeholder: "Search apps and press Enter",
+								placeholder: "Search apps",
 							})
 							.value(model.typed)
 							.on("input", ({ value }) => WallMessage.TypedSearch({ value })),
