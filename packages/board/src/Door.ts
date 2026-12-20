@@ -194,16 +194,24 @@ export const makeDoor = (board: Board, hosted = false) => {
 		}
 		return answer
 	}
-	/** The answer to activity: the lines, the newest position, and whether more wait. */
+	/**
+	 * The answer to activity: the lines, the newest position, and whether more wait. With no lines
+	 * it is never past the newest change the caller may read: a position from elsewhere, or mistyped,
+	 * would otherwise be echoed for good and nothing after it ever shown.
+	 */
 	const answerOf = (
 		lines: ReadonlyArray<ChangeLine>,
 		more: boolean,
 		after: number | undefined,
-	) => ({
-		lines,
-		position: lines.at(-1)?.change ?? after ?? board.changesSince(undefined, 1, "")[0]?.seq ?? 0,
-		more,
-	})
+		call: DoorCall,
+	) => {
+		const newest = board.changesSince(undefined, 1, board.readerOf(call.actor))[0]?.seq ?? 0
+		return {
+			lines,
+			position: lines.at(-1)?.change ?? Math.min(after ?? newest, newest),
+			more,
+		}
+	}
 	/**
 	 * What waits for a person's yes: an agent's big undo, and the asks that
 	 * are another person's to answer. How many issues and projects an agent
@@ -657,7 +665,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return handing(
 					call,
 					on,
-					answerOf(lines, all.length > lines.length && given.after !== undefined, given.after),
+					answerOf(
+						lines,
+						all.length > lines.length && given.after !== undefined,
+						given.after,
+						call,
+					),
 				)
 			}
 			const day = utcDayOf(call.actor.at)
@@ -676,6 +689,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					shownLines.map(changeLine),
 					given.after !== undefined && found.length > take,
 					given.after,
+					call,
 				),
 			)
 		},
