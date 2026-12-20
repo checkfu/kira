@@ -254,6 +254,13 @@ const optionsFor = (
 	return when === null ? [] : [dateOf(when, now, phrase, locale)]
 }
 
+/** The first suggestion for each day: on a Sunday "tomorrow" and "next week" are one Monday. */
+const onePerDay = (found: ReadonlyArray<DateMention>): ReadonlyArray<DateMention> =>
+	found.filter(
+		(each, at) =>
+			found.findIndex((other) => other.kind === each.kind && other.id === each.id) === at,
+	)
+
 /**
  * The dates (and, with `reminders`, the reminders) the `@` menu offers for what was typed after it:
  * a few suggestions with nothing typed, the date a phrase names, or the suggestions it starts.
@@ -267,7 +274,9 @@ export const dateMentions = (
 	const reminders = options.reminders === true
 	const suggested = SUGGESTED.filter((phrase) => reminders || !phrase.startsWith("remind"))
 	if (typed === "") {
-		return suggested.flatMap((phrase) => optionsFor(phrase, now, reminders, options.locale))
+		return onePerDay(
+			suggested.flatMap((phrase) => optionsFor(phrase, now, reminders, options.locale)),
+		)
 	}
 	const found = optionsFor(typed, now, reminders, options.locale)
 	if (found.length > 0) {
@@ -275,7 +284,9 @@ export const dateMentions = (
 	}
 	return typed.length < 2
 		? []
-		: suggested
-				.filter((phrase) => phrase.startsWith(typed))
-				.flatMap((phrase) => optionsFor(phrase, now, reminders, options.locale))
+		: onePerDay(
+				suggested
+					.filter((phrase) => phrase.startsWith(typed))
+					.flatMap((phrase) => optionsFor(phrase, now, reminders, options.locale)),
+			)
 }
