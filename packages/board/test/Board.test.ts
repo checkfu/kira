@@ -211,7 +211,16 @@ describe("projects", () => {
 		)
 		// what a person pastes is tidied to it; what is not one stays not one
 		assert.strictEqual(repoFrom(" https://github.com/acme/api.git/ "), REPO)
-		assert.strictEqual(repoFrom("github.com/acme/api"), undefined)
+		for (const pasted of [
+			"github.com/acme/api",
+			"git@github.com:acme/api.git",
+			"https://github.com/acme/api/tree/main",
+			"http://github.com/acme/api",
+			"https://www.github.com/acme/api?tab=readme",
+		]) {
+			assert.strictEqual(repoFrom(pasted), REPO)
+		}
+		assert.strictEqual(repoFrom("https://github.com.example.com/acme/api"), undefined)
 		assert.strictEqual(repoName(REPO), "acme/api")
 	})
 
