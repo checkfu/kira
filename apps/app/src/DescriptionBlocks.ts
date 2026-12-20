@@ -49,6 +49,38 @@ export const descriptionBlocks = (
 		return asLink(block)
 	})
 
+/** A to-do's box in a description's line: "- [ ] ", with what is in it. */
+const BOX = /^(\s*[-*+]\s+\[)([ xX])(\])/u
+
+const todosOf = (text: string) =>
+	fromMarkdown(text)
+		.filter((block) => block.type === "todo")
+		.map((block) => block.checked === true)
+
+/**
+ * The description with its `nth` to-do (from 0, as the reading view draws them) ticked or not, its
+ * other words as they were: the one line whose box, changed, gives just that (KIR-1392). Undefined
+ * when there is no such to-do, or it is already so.
+ */
+export const withTicked = (text: string, nth: number, checked: boolean): string | undefined => {
+	const was = todosOf(text)
+	if (was[nth] === undefined || was[nth] === checked) {
+		return undefined
+	}
+	const want = was.with(nth, checked)
+	const lines = text.split("\n")
+	for (const [at, line] of lines.entries()) {
+		if (BOX.test(line)) {
+			const next = lines.with(at, line.replace(BOX, `$1${checked ? "x" : " "}$3`)).join("\n")
+			const now = todosOf(next)
+			if (now.length === want.length && now.every((each, i) => each === want[i])) {
+				return next
+			}
+		}
+	}
+	return undefined
+}
+
 /**
  * What leaving a description's field writes: the text exactly as typed, or nothing when it is
  * the text already kept. So focus and blur with no typing never writes.

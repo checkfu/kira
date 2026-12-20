@@ -139,6 +139,8 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	sync: Schema.optional(EditorSync),
 	/** shown as plain elements, with no editing (below Can edit, a locked page) */
 	readOnly: Schema.optional(Schema.Boolean),
+	/** read-only, its to-dos still tick: each press is a `RequestedTick` (a description's) */
+	ticks: Schema.optional(Schema.Boolean),
 	/** `compact`: smaller type and no block handles, for comments and descriptions in a dense app */
 	density: Schema.optional(Schema.Literals(["comfortable", "compact"])),
 	/** @deprecated Use `density: "compact"`. */
@@ -270,6 +272,8 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	},
 	/** Mod+click on a link, or a click on a card */
 	RequestedOpenLink: { id: Schema.String, href: Schema.String },
+	/** read-only with `ticks`: the `nth` to-do of the blocks (from 0) was ticked, or not */
+	RequestedTick: { id: Schema.String, nth: Schema.Int, checked: Schema.Boolean },
 	/** a click on a mention of a person, agent or page: open it */
 	RequestedOpenMention: { id: Schema.String, mention: MentionRef },
 	/** the caret or the selection moved, or left the text (null) */

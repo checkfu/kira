@@ -190,6 +190,8 @@ export const blockStyles = stylex.create({
 		accentColor: color.accent,
 		cursor: "pointer",
 	},
+	// a box only drawn, not to press (a read-only page's)
+	checkDrawn: { cursor: "default" },
 	done: {
 		color: color.faint,
 		textDecorationLine: "line-through",
@@ -1478,9 +1480,12 @@ export const BlocksView = <M>(
 		readonly style?: Style
 		/** each database block's height, by block: the size its view will have */
 		readonly databaseHeights?: Readonly<Record<string, number>>
+		/** given, a to-do's box ticks: the `nth` to-do of the blocks (from 0); else it is drawn only */
+		readonly ticks?: (nth: number, checked: boolean) => M
 	},
 ) => {
 	const numbers = numbering(options.blocks)
+	const todos = options.blocks.filter((block) => block.type === "todo")
 	const view = (block: Block, index: number) => {
 		// a collapsed toggle's blocks sit in its closed disclosure, so nothing is hidden by style here
 		const attrs = {
@@ -1712,20 +1717,29 @@ export const BlocksView = <M>(
 							),
 					)
 			}
-			case "todo":
+			case "todo": {
+				const ticks = options.ticks
+				const box = h.input
+					.attrs({
+						type: "checkbox",
+						"aria-label": t(h, "editorBlocks.done"),
+						...sx(blockStyles.check, ticks === undefined && blockStyles.checkDrawn),
+					})
+					.checked(block.checked === true)
+				const marker = h.label.attrs(
+					sx(...markerStyle(block), ticks !== undefined && blockStyles.checkMarker),
+				)
 				return h.div.attrs(attrs).children(
-					h.label.attrs(sx(...markerStyle(block), blockStyles.checkMarker)).children(
-						h.input
-							.attrs({
-								type: "checkbox",
-								"aria-label": t(h, "editorBlocks.done"),
-								...sx(blockStyles.check),
-							})
-							.checked(block.checked === true)
-							.disabled(true),
+					// a press on the box is the box's: not the click of what holds the blocks (a
+					// description opens its words on one)
+					(ticks === undefined ? marker : marker.on("click", () => undefined)).children(
+						ticks === undefined
+							? box.disabled(true)
+							: box.on("change", ({ checked }) => ticks(todos.indexOf(block), checked)),
 					),
 					contentView(h, block),
 				)
+			}
 			case "toggle":
 				return h.div.attrs(attrs).children(
 					h.span.attrs(sx(...markerStyle(block))).children(

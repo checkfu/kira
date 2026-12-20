@@ -4,7 +4,7 @@ import { Editor } from "./ui/uicontext/components/Editor.ts"
 
 /**
  * Markdown drawn to be read: the one place the app does it. The text is drawn as the block
- * editor's blocks, read-only, and never written back. A picture shows only when it is one of
+ * editor's blocks, read-only, and never written back by it: a to-do ticked is the caller's to write. A picture shows only when it is one of
  * `pictures`, the stored files of the record the text belongs to; any other is a link.
  */
 export const ReadMarkdown = <M>(
@@ -16,6 +16,8 @@ export const ReadMarkdown = <M>(
 		readonly label: string
 		readonly text: string
 		readonly pictures: ReadonlySet<string>
+		/** given, its to-dos tick: the `nth` (from 0) ticked, or not */
+		readonly onTick?: (nth: number, checked: boolean) => M
 	},
 ) =>
 	Editor(h, {
@@ -25,5 +27,10 @@ export const ReadMarkdown = <M>(
 			label: options.label,
 			blocks: descriptionBlocks(options.text, options.pictures),
 			readOnly: true,
+			...(options.onTick !== undefined && { ticks: true }),
 		},
+		...(options.onTick !== undefined && {
+			onEmit: (event) =>
+				event._tag === "RequestedTick" ? options.onTick?.(event.nth, event.checked) : undefined,
+		}),
 	})

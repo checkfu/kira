@@ -13,7 +13,7 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { descriptionChange } from "./DescriptionBlocks.ts"
+import { descriptionChange, withTicked } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { uploaded, withoutUploading, withUploading } from "./PastedPictures.ts"
 import {
@@ -106,6 +106,8 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 		end: Schema.Int,
 	},
 	Left: {},
+	/** a to-do's box was pressed while reading: its line is ticked, or not, and saved */
+	Ticked: { nth: Schema.Int, checked: Schema.Boolean },
 	/** typing paused, or the page was hidden: what is typed is saved now */
 	SaveDue: {},
 	/** a move to another page, held until what is typed is saved */
@@ -243,6 +245,7 @@ const EDITS: ReadonlySet<(typeof DescriptionMessage.Type)["_tag"]> = new Set([
 	"Typed",
 	"PressedMark",
 	"Attached",
+	"Ticked",
 ])
 
 /**
@@ -604,6 +607,24 @@ const DescriptionShown = Html.component({
 					: typedTo(tidy, null).evolve({ field: READING })
 			},
 			SaveDue: () => flush(),
+			Ticked: ({ nth, checked }) => {
+				const save = $.model.save
+				const now = heldOf(save) ?? $.props.text
+				const ticked = withTicked(now, nth, checked)
+				if (ticked === undefined) {
+					return $.evolve({})
+				}
+				switch (save._tag) {
+					case "Clean":
+					case "Saved":
+						return sendHeld({ typed: ticked, from: now }, $.model.leaving)
+					case "Dirty":
+					case "Failed":
+						return sendHeld({ typed: ticked, from: save.from }, $.model.leaving)
+					case "Saving":
+						return $.evolve({ save: { ...save, typed: ticked } })
+				}
+			},
 			// words that met another's hold the move until the reader chooses
 			Leaving: ({ attempt }) =>
 				metOthers($.model.save, $.props.text, $.model.mine)
@@ -873,6 +894,7 @@ const DescriptionShown = Html.component({
 											label: "Description",
 											text: shown,
 											pictures,
+											onTick: (nth, checked) => DescriptionMessage.Ticked({ nth, checked }),
 										}),
 									),
 					// what the save is doing is said, dim, under the text's end (a landed one for a moment)
