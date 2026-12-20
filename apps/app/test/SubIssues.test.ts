@@ -70,6 +70,31 @@ describe("an issue's sub-issues", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1291): an archived parent's page had no Sub-issues at all, though its
+	// sub-issues were archived with it and its purge was refused for them
+	it("an archived issue still lists the sub-issues archived with it", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+			board.issues.file(
+				{ id: "issue_b", title: "Write the notes", parent: "issue_a" },
+				person(BEA, 3),
+				"k2",
+			)
+			board.issues.edit("issue_a", "archived", false, true, person(BEA, 4), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Sub-issues" }),
+						Locator.text("Write the notes"),
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("move a sub-issue by dragging its row onto another: above the middle puts it before, below, after", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")

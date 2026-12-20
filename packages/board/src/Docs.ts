@@ -563,7 +563,10 @@ export const docType = (sql: Sql): RecordType => ({
 					`issue:${id}`,
 				).map((row) => row.id)
 			: [],
-	hasChildren: (id) => any(sql, "SELECT 1 FROM docs WHERE home = ? LIMIT 1", under(id)),
+	heldBy: (id) =>
+		any(sql, "SELECT 1 FROM docs WHERE home = ? LIMIT 1", under(id))
+			? "Docs are still nested under it. Move them out first."
+			: undefined,
 })
 
 const ListedRow = Schema.Struct({ ...DocListed.fields, archived: Flag })

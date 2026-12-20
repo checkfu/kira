@@ -523,6 +523,27 @@ describe("the door", () => {
 		assert.strictEqual(board.changesSince(undefined, 100, ADA).length, archived)
 	})
 
+	// SEEN 2026-12-19 (KIR-1291): archiving a parent answered "Archived KIR-1" and took its two
+	// sub-issues along without a word
+	it("says the sub-issues an issue's archive takes with it and its restore brings back", () => {
+		const { board, call, act } = door()
+		board.issues.file({ id: "top", title: "Top" }, person(ADA, 1), "kt")
+		board.issues.file({ id: "a", title: "A", parent: "top" }, person(ADA, 2), "ka")
+		board.issues.file({ id: "b", title: "B", parent: "top" }, person(ADA, 3), "kb")
+		assert.strictEqual(
+			act({ command: "IssueArchive", input: { issue: "KIR-1" } }, call).done,
+			"Archived KIR-1 and the 2 sub-issues under it",
+		)
+		assert.strictEqual(
+			act({ command: "IssueRestore", input: { issue: "KIR-1" } }, call).done,
+			"Restored KIR-1 and the 2 sub-issues under it",
+		)
+		assert.strictEqual(
+			act({ command: "IssueArchive", input: { issue: "KIR-2" } }, call).done,
+			"Archived KIR-2",
+		)
+	})
+
 	it("runs a project's commands by its name, and moves the other day along", () => {
 		const { call, act, get } = door()
 		const created = act(

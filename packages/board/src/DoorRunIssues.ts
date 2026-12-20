@@ -315,10 +315,14 @@ export const makeIssuesActs = (core: DoorCore) => {
 						issue: listed.number,
 					}
 				}
-				return issue(
-					editIssue(given.issue, "archived", archive, !archive, call, key),
-					archive ? "Archived" : "Restored",
-				)
+				const below = board.issues.archivedWith(listed.id)
+				editIssue(given.issue, "archived", archive, !archive, call, key)
+				// those under it go and come back with it
+				const along = archive ? board.issues.archivedWith(listed.id) : below
+				return {
+					done: `${archive ? "Archived" : "Restored"} ${keyOf(listed.number)}${along === 0 ? "" : ` and the ${along === 1 ? "sub-issue" : `${along} sub-issues`} under it`}`,
+					issue: listed.number,
+				}
 			}
 			case "IssueSetProject": {
 				const given = decode(Acts.IssueSetProject.input, input)

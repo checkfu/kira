@@ -1161,6 +1161,37 @@ describe("purging an issue", () => {
 		refused("HasChildren", () => issues.purge("top", ada(), "k8"))
 		refused("HasChildren", () => issues.purge("orig", ada(), "k9"))
 	})
+
+	// SEEN 2026-12-19 (KIR-1291): archiving a parent took its sub-issues along unseen; its archived
+	// page listed none, and its purge was refused "Other things still point at this" naming nothing
+	it("lists the sub-issues archived with it, and a purge names what still points at it", () => {
+		const { issues } = board()
+		issues.file({ id: "top", title: "Top" }, ada(), "k1")
+		issues.file({ id: "a", title: "A", parent: "top" }, ada(), "k2")
+		issues.file({ id: "b", title: "B", parent: "top" }, ada(), "k3")
+		issues.file({ id: "c", title: "C", parent: "a" }, ada(), "k4")
+		issues.file({ id: "gone", title: "Gone before", parent: "top" }, ada(), "k5")
+		issues.edit("gone", "archived", false, true, ada(), "k6")
+		issues.edit("top", "archived", false, true, ada(), "k7")
+		assert.strictEqual(issues.archivedWith("top"), 3)
+		assert.deepStrictEqual(
+			issues.subIssuesOf("top").map((sub) => sub.title),
+			["A", "B"],
+		)
+		assert.deepStrictEqual(
+			issues.subIssuesOf("a").map((sub) => sub.title),
+			["C"],
+		)
+		try {
+			issues.purge("top", ada(), "k8")
+			assert.fail("expected HasChildren")
+		} catch (error) {
+			assert.strictEqual(
+				isRefused(error) ? error.message : String(error),
+				"KIR-2, KIR-3 and KIR-5 are its sub-issues: move or delete them first.",
+			)
+		}
+	})
 })
 
 describe("filters", () => {
