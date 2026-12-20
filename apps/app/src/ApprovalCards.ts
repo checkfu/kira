@@ -33,6 +33,7 @@ import {
 import type { ApprovalAnswered } from "./Kira.ts"
 import type { Actor } from "./Issue.ts"
 import { priorityLabel } from "./Issue.ts"
+import { changesSinceHref } from "./routes.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -77,6 +78,7 @@ const CHOICES_FOR_ALL = [
 interface Fact {
 	readonly label: string
 	readonly value: string
+	readonly href?: string
 }
 
 /**
@@ -134,10 +136,17 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "IssueArchive":
 		case "ProjectCreate":
 		case "ProjectArchive":
-		case "UndoSession":
 		case "InstructionsSet":
 		case "act_many":
 			return told()
+		case "UndoSession":
+			return told([
+				{
+					label: "Changes",
+					value: "Every one it made that day, and still stands",
+					href: changesSinceHref(approval.bot, Date.parse(approval.day)),
+				},
+			])
 		case "CodeStart": {
 			const machine = fields.get("Machine")
 			const project = facts(["Project", fields.get("Project")], ["Issue", fields.get("Issue")])
