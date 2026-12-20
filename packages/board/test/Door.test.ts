@@ -107,6 +107,17 @@ const batch = (from: number, count: number) => ({
 })
 
 describe("the door", () => {
+	it("gives the same date range for due dates and milestone targets", () => {
+		const { act, call } = door()
+		const due = "1900-01-01"
+		for (const request of [
+			{ command: "IssueFile", input: { title: "Plan", due } },
+			{ command: "IssueSetDue", input: { issue: "KIR-1", due } },
+			{ command: "MilestoneCreate", input: { project: "Launch", name: "Plan", target: due } },
+		] as const) {
+			assert.include(refusedBy(() => act(request, call))?.message, "1970-01-01 to 2999-12-31")
+		}
+	})
 	// A bot that lives in kira sent its person to the inbox with an id and a link, for a yes its chat
 	// shows under its answer; an agent outside kira has only the link. The door knows which asks.
 	it("says where a held command's yes is given by who asks: a bot in kira its chat, any other agent the inbox's link", () => {
