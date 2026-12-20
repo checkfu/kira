@@ -656,6 +656,44 @@ const endsFollowed = (all: ReadonlyArray<Shape>) => {
 }
 
 /**
+ * What removing these shapes does to the lines and arrows left on them: as the page does, each end
+ * on a shape that goes, or on what is inside one that goes, keeps the point it is drawn at and
+ * holds on to nothing (KIR-1275).
+ */
+export const endsLetGo = (all: ReadonlyArray<Shape>, ids: ReadonlyArray<string>) => {
+	const sketched = all.flatMap((shape) => Option.toArray(asSketched(shape)))
+	const byId = new Map(sketched.map((each) => [each.id, each]))
+	const gone = new Set(ids)
+	for (let grew = true; grew;) {
+		grew = false
+		for (const shape of all) {
+			const id = String(shape["id"])
+			if (!gone.has(id) && typeof shape["parent"] === "string" && gone.has(shape["parent"])) {
+				gone.add(id)
+				grew = true
+			}
+		}
+	}
+	return sketched.flatMap((line) => {
+		const fromGone = line.from?.shape !== undefined && gone.has(line.from.shape)
+		const toGone = line.to?.shape !== undefined && gone.has(line.to.shape)
+		if (gone.has(line.id) || !isConnector(line) || (!fromGone && !toGone)) {
+			return []
+		}
+		const { a, b } = connectorRoute({ byId }, line)
+		return [
+			{
+				id: line.id,
+				patch: {
+					...(fromGone && { from: { x: a.x, y: a.y } }),
+					...(toGone && { to: { x: b.x, y: b.y } }),
+				},
+			},
+		]
+	})
+}
+
+/**
  * A whiteboard's shapes as a read answers them: as they are kept, the first of them, with any
  * field too long to read (a pen stroke's points, a picture held in its address) left out and
  * said so in its place.

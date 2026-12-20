@@ -22,6 +22,7 @@ import { tokenDeleted } from "./TokenEdits.ts"
 import { tokensNamed } from "./TokenKinds.ts"
 import { refusedToken, refusedValue } from "./StyleValues.ts"
 import {
+	endsLetGo,
 	holdsLabel,
 	isDoorKind,
 	notAHolder,
@@ -232,14 +233,27 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "WhiteboardRemove": {
 				const given = decode(Acts.WhiteboardRemove.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
+				const all = board.whiteboards.read(whiteboard.id).shapes
+				const shapes = [...new Set(given.shapes)]
+				const missing = shapes.filter((id) => !all.some((shape) => shape["id"] === id))
+				if (missing.length > 0) {
+					throw refusal(
+						"NotFound",
+						`There is no shape ${missing.join(", ")} on ${whiteboard.title}: nothing was taken off.`,
+					)
+				}
+				const letGo = endsLetGo(all, shapes)
 				board.whiteboards.change(
 					whiteboard.id,
-					[{ _tag: "Remove", ids: given.shapes }],
+					[
+						...(letGo.length === 0 ? [] : [{ _tag: "Patch" as const, patches: letGo }]),
+						{ _tag: "Remove", ids: shapes },
+					],
 					call.actor,
 					key,
 				)
 				return {
-					done: `Took ${given.shapes.join(", ")} off ${whiteboard.title}`,
+					done: `Took ${shapes.join(", ")} off ${whiteboard.title}`,
 					doc: whiteboard.id,
 				}
 			}
