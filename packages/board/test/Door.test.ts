@@ -1663,7 +1663,7 @@ describe("the door", () => {
 			next?.map((block) => block.id),
 			ids,
 		)
-		// one block, with the note it was read with
+		// Plain words keep the column and indentation.
 		const left = next?.[2]
 		act(
 			{
@@ -1674,14 +1674,26 @@ describe("the door", () => {
 						{
 							replace: left?.id,
 							was: left?.markdown,
-							markdown: left?.markdown.replace("Left.", "On the left."),
+							markdown: "On the left.",
 						},
+						{ replace: next?.[1]?.id, markdown: "Go." },
 					],
 				},
 			},
 			call,
 		)
-		assert.strictEqual(board.docs.get(id)?.text, changed.replace("Left.", "On the left."))
+		assert.strictEqual(
+			board.docs.get(id)?.text,
+			changed.replace("Left.", "On the left.").replace("Ship it now.", "Go."),
+		)
+		act(
+			{
+				command: "DocEditBlocks",
+				input: { doc: id, edits: [{ replace: left?.id, markdown: "Left. <!-- block: clear -->" }] },
+			},
+			call,
+		)
+		assert.strictEqual(get({ doc: id }, call).doc?.blocks?.[2]?.markdown, "Left.")
 	})
 
 	it("docs: a writer edits a doc block by block, beside a person typing in another block", () => {

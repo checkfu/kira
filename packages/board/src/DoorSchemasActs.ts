@@ -429,7 +429,7 @@ export const Acts = {
 		input: Schema.Struct({ doc: DocId, base: Schema.String, markdown: Schema.String }),
 	},
 	DocEditBlocks: {
-		does: "Change a doc block by block, leaving the rest alone. get gives each block's id. Every edit applies or none does. Answers with the blocks the edits made, to go on from.",
+		does: "Change a doc block by block, leaving the rest alone. get gives each block's id. Replacing one block with the same kind keeps its layout note unless you supply another note or end with <!-- block: clear -->. Every edit applies or none does. Answers with the blocks the edits made, to go on from.",
 		input: Schema.Struct({
 			doc: DocId,
 			edits: Schema.Array(
