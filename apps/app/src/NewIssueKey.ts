@@ -51,6 +51,7 @@ import {
 	parentChoices,
 	pick,
 	draftShown,
+	fileFromAnywhere,
 	writing,
 	toDescription,
 	caretInDescription,
@@ -201,8 +202,11 @@ export const NewIssueKey = Html.component({
 	init: () => ({ draft: closedDraft, pastes: 0 }),
 	// the page keys' rule: not while typing, where it is a letter, nor while a dialog or menu holds
 	// the page
-	subscriptions: () => [
-		pageKeys([{ key: "c", message: NewIssueKeyMessage.Pressed() }]),
+	subscriptions: ($) => [
+		pageKeys([
+			{ key: "c", message: NewIssueKeyMessage.Pressed() },
+			...fileFromAnywhere($.model.draft, NewIssueKeyMessage.Submitted()),
+		]),
 		onOpenFiled((key) => NewIssueKeyMessage.OpenedFiled({ key })),
 		onUndoTemplate((id, name) => NewIssueKeyMessage.UndoneTemplate({ id, name })),
 		// Search's New issue: as C

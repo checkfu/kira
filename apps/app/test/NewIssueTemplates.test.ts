@@ -122,6 +122,20 @@ describe.each(stages)("the New issue form's templates, opened by $name", ({ list
 		assert.strictEqual(filed?.estimate, 2)
 	})
 
+	// SEEN 2026-12-19 (KIR-1266): focus stayed on Templates, so the title's next words went into the menu
+	it("puts the caret in the title once a template is picked, and files on Cmd+Enter from the menu's button", async () => {
+		const { layer, board } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened(list)
+			yield* page.click(templatesMenu)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Bug report" }))
+			yield* page.expect(HtmlLocator.label("Issue title")).toBeFocused()
+			yield* page.focus(templatesMenu)
+			yield* page.press("Enter", { meta: true })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.issues.byNumber(1)?.title, "Bug:")
+	})
+
 	it("keeps what was written as a template, named by its title", async () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {

@@ -79,6 +79,7 @@ import {
 	parentChoices,
 	pick,
 	draftShown,
+	fileFromAnywhere,
 	NewIssueTitle,
 	writing,
 	toDescription,
@@ -703,6 +704,7 @@ const IssuesPageShown = Html.component({
 			? [
 					pageKeys([
 						{ key: "c", message: IssuesPageMessage.ChangedComposer({ open: true }) },
+						...fileFromAnywhere($.model.draft, IssuesPageMessage.SubmittedNewIssue()),
 						// F opens the Filter menu at its fields, as a press on Filter does
 						...ISSUE_LIST_KEYS.map(({ key }) => ({
 							key,
