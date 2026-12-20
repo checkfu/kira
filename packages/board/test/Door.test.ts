@@ -484,6 +484,45 @@ describe("the door", () => {
 		)
 	})
 
+	// SEEN 2026-12-19 (KIR-1294): a second IssueArchive, DocArchive or ProjectArchive (and a
+	// Restore of a live one) answered "Someone changed this since you last saw it" forever
+	it("answers that an issue, doc or project is already archived, or not, and changes nothing", () => {
+		const { board, call, act } = door()
+		act({ command: "IssueFile", input: { title: "One" } }, call)
+		act({ command: "ProjectCreate", input: { name: "Launch" } }, call)
+		const doc = act({ command: "DocCreate", input: { title: "Plan", markdown: "Words." } }, call)
+			.doc?.id
+		assert.isDefined(doc)
+		const twice = [
+			{ command: "IssueRestore", input: { issue: "KIR-1" } },
+			{ command: "DocRestore", input: { doc } },
+			{ command: "ProjectRestore", input: { project: "Launch" } },
+		] as const
+		const changes = board.changesSince(undefined, 100, ADA).length
+		assert.deepStrictEqual(
+			twice.map((each) => act(each, call).done),
+			[
+				"KIR-1 is already not archived",
+				"Plan is already not archived",
+				"Launch is already not archived",
+			],
+		)
+		act({ command: "IssueArchive", input: { issue: "KIR-1" } }, call)
+		act({ command: "DocArchive", input: { doc } }, call)
+		act({ command: "ProjectArchive", input: { project: "Launch" } }, call)
+		const archived = board.changesSince(undefined, 100, ADA).length
+		assert.strictEqual(archived, changes + 3)
+		assert.deepStrictEqual(
+			[
+				act({ command: "IssueArchive", input: { issue: "KIR-1" } }, call).done,
+				act({ command: "DocArchive", input: { doc } }, call).done,
+				act({ command: "ProjectArchive", input: { project: "Launch" } }, call).done,
+			],
+			["KIR-1 is already archived", "Plan is already archived", "Launch is already archived"],
+		)
+		assert.strictEqual(board.changesSince(undefined, 100, ADA).length, archived)
+	})
+
 	it("runs a project's commands by its name, and moves the other day along", () => {
 		const { call, act, get } = door()
 		const created = act(
