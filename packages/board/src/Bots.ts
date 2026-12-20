@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -55,8 +55,41 @@ export const BotName = Schema.Struct({
 	client: ClientName,
 	owner: Email,
 	connectedAt: Schema.Int,
+	/** its one name (`connectionName`); empty from a workspace from before */
+	name: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 })
 export type BotName = typeof BotName.Type
+
+/** What a connection is named by: its app's name, its person, and when it was made. */
+interface Connection {
+	readonly id: string
+	readonly client: string
+	readonly owner: string
+	readonly connectedAt: number
+}
+
+/**
+ * A connected app's one name, the same at the door and on every page: the first of a person's
+ * connections of an app is called by the app's name, each later one numbered in the order they
+ * were made ("Claude Code 2"), connected now or not, so a name never moves to another.
+ */
+export const connectionName = (bots: ReadonlyArray<Connection>, bot: Connection): string => {
+	const same = bots
+		.filter(
+			(each) => each.owner === bot.owner && each.client.toLowerCase() === bot.client.toLowerCase(),
+		)
+		.toSorted((a, b) => a.connectedAt - b.connectedAt || a.id.localeCompare(b.id))
+	const at = same.findIndex((each) => each.id === bot.id)
+	return at <= 0 ? bot.client : `${bot.client} ${at + 1}`
+}
+
+const NameRow = Schema.Struct({
+	id: BotId,
+	client: ClientName,
+	owner: Email,
+	connectedAt: Schema.Int,
+	connected: Flag,
+})
 
 /** What a person chooses about their bot, on the consent page and after. */
 export const BotChoice = Schema.Literals(["paused", "mayWrite", "trusted", "mayStartCode"])
@@ -353,21 +386,18 @@ export const makeBots = (
 		},
 		/** What marked a bot's session of that day, if anything has. */
 		marked,
-		/** The connected bots an app calls by this name ("Claude"), whatever the case. */
-		connectedNamed: (client: string): ReadonlyArray<Bot> =>
-			rows(
+		/** Every connected bot, by its name and person only, in the order they were connected. */
+		names: (): ReadonlyArray<BotName> => {
+			// numbered among every connection its person made of its app, gone ones too
+			const all = rows(
 				sql,
-				Row,
-				`${SELECT} WHERE connected = 1 AND lower(client) = lower(?) ORDER BY connected_at DESC, id`,
-				client.trim(),
-			).map(shown),
-		/** Every connected bot, by name and person only, in the order they were connected. */
-		names: (): ReadonlyArray<BotName> =>
-			rows(
-				sql,
-				BotName,
-				"SELECT id, client, owner, connected_at AS connectedAt FROM bots WHERE connected = 1 ORDER BY connected_at, id",
-			),
+				NameRow,
+				"SELECT id, client, owner, connected_at AS connectedAt, connected FROM bots ORDER BY connected_at, id",
+			)
+			return all.flatMap(({ connected, ...bot }) =>
+				connected ? [{ ...bot, name: connectionName(all, bot) }] : [],
+			)
+		},
 		/** A person's bots, newest first. */
 		of: (owner: string): ReadonlyArray<Bot> =>
 			rows(

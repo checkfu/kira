@@ -25,7 +25,7 @@ import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { makeOpened } from "./Opened.ts"
 import { Schema } from "effect"
 import { botsIn, makeBotMentions } from "./BotMentions.ts"
-import { actorOf, cannotRun, makeBots } from "./Bots.ts"
+import { actorOf, cannotRun, connectionName, makeBots } from "./Bots.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
@@ -1801,8 +1801,11 @@ export const makeBoard = (
 			doc: docs.get,
 			code: code.get,
 		}),
-		/** A bot's own name for itself ("Claude"), for "Ada via Claude". */
-		botName: (id: string): string | undefined => bots.get(id)?.client,
+		/** A bot's one name (`connectionName`: "Claude", "Claude 2"), for "Ada via Claude". */
+		botName: (id: string): string | undefined => {
+			const bot = bots.get(id)
+			return bot === undefined ? undefined : connectionName(bots.of(bot.owner), bot)
+		},
 
 		/** A record's history, oldest first. */
 		history: records.history,

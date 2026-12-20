@@ -495,6 +495,24 @@ describe("a channel's listener", () => {
 	})
 })
 
+// SEEN 2026-12-19 (KIR-1209): an app connected again and again was listed as many identical
+// "Driver scratch agent (Driver)" options; each is listed by its one name, the door's
+describe("a channel's listener, among an app connected twice", () => {
+	it("lists each connection by its one name", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(`agent_${"c".repeat(32)}`, "Claude Code", person(BEA, 2))
+			made.bots.connect(`agent_${"d".repeat(32)}`, "Claude Code", person(BEA, 3))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 4), "c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.expect(HtmlLocator.role("option", { name: "Claude Code (Bea)" })).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("option", { name: "Claude Code 2 (Bea)" })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a channel mirrored from outside", () => {
 	const CLAUDE = `agent_${"c".repeat(32)}`
 	it("has no listener and no new thread of a member's, only replies, and says where it comes from", async () => {

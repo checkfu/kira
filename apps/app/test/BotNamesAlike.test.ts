@@ -5,7 +5,6 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { describe, it } from "vitest"
-import { fullDay } from "../src/Dates.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -15,9 +14,10 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// Two of a person's bots can share a name: an app connected again after it was disconnected, or
-// connected twice. A picker tells them apart by their state, then by when each was connected; a
-// name no other bot has stays bare.
+// Two of a person's bots can share an app's name: an app connected again after it was
+// disconnected, or connected twice. Each has one name, the door's too (KIR-1209): the first
+// connection the app's name, each later one numbered in the order they were made ("Rex 2"); one
+// no longer connected says so.
 
 const OLD_REX = `agent_${"a".repeat(32)}`
 const REX = `agent_${"b".repeat(32)}`
@@ -81,7 +81,7 @@ const TheIssue = Html.component({
 const choice = (name: string) => HtmlLocator.role("menuitem", { name })
 
 describe("bots that share a name", () => {
-	it("are named for their state in the filter, a unique name stays bare", async () => {
+	it("are numbered in the filter, a disconnected one says so, a unique name stays bare", async () => {
 		const { layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
 			board.bots.connect(OLD_REX, "Rex", person(BEA, 3))
@@ -93,14 +93,14 @@ describe("bots that share a name", () => {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Handed to a bot" }))
-			// the one disconnected says so; the one connected now is the Rex
+			// the one disconnected says so; the one connected now is the second Rex
 			yield* page.expect(choice("Rex · disconnected")).toExist()
-			yield* page.expect(choice("Rex")).toHaveCount(1)
+			yield* page.expect(choice("Rex 2")).toHaveCount(1)
 			yield* page.expect(choice("Claude")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("are named for when each was connected in the issue's picker, which offers no disconnected one", async () => {
+	it("are numbered in the issue's picker, which offers no disconnected one", async () => {
 		const { layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
 			board.bots.connect(OLD_REX, "Rex", person(BEA, on(1)))
@@ -116,8 +116,8 @@ describe("bots that share a name", () => {
 			const assign = HtmlLocator.role("button", { name: "Assign" })
 			yield* page.expect(assign).toExist()
 			yield* page.click(assign)
-			yield* page.expect(choice(`Rex · connected ${fullDay(on(3))}`)).toExist()
-			yield* page.expect(choice(`Rex · connected ${fullDay(on(4))}`)).toExist()
+			yield* page.expect(choice("Rex 2")).toExist()
+			yield* page.expect(choice("Rex 3")).toExist()
 			yield* page.expect(choice("Claude")).toExist()
 			// work goes to a bot connected now: the disconnected one is not offered
 			yield* page.expect(choice("Rex · disconnected")).toBeAbsent()

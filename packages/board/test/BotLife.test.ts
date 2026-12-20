@@ -57,7 +57,6 @@ const NOT_MOVES = {
 	marked: "a read",
 	writesOutside: "a read: whether what it writes is marked as from outside",
 	outsideWhy: "a read: why a bot's words are marked as from outside, so a screen says it plainly",
-	connectedNamed: "a read",
 	names: "a read",
 	of: "a read: a person's bots",
 	signedIn: "a read: whether its sign-in stands, which a pause does not end",
