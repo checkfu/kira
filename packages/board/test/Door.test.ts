@@ -644,6 +644,13 @@ describe("the door", () => {
 		assert.strictEqual(moved.issue?.parent, null)
 	})
 
+	// SEEN 2026-12-19 (KIR-1377): SkillSave drafted a skill and sent its person to a Skills page the
+	// app no longer has
+	it("has no command whose result no screen shows", () => {
+		const names: ReadonlyArray<string> = COMMANDS
+		assert.notInclude(names, "SkillSave")
+	})
+
 	// SEEN 2026-12-19 (KIR-1376): the same condition was refused as PeopleOnly, BadInput, NotYours
 	// and NotFound, and one asked its person first
 	it("refuses an app connected from outside kira what only a bot that lives in kira does, as one kind", () => {

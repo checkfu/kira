@@ -119,7 +119,6 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	WatchRemove: ["Removing a watch", "Removed a watch"],
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
-	SkillSave: ["Drafting a skill", "Drafted a skill"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],

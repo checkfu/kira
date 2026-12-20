@@ -22,7 +22,7 @@ export const A_BOT_MOST = 16
 const SKILL_TEXT_MOST = 50_000
 
 /** A skill's name, as the agent service takes one: it names the folder a bot reads it from. */
-export const SkillName = Schema.String.check(
+const SkillName = Schema.String.check(
 	Schema.makeFilter((name) =>
 		name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name)
 			? undefined
@@ -30,22 +30,20 @@ export const SkillName = Schema.String.check(
 	),
 )
 /** When to use it, in one line: all a bot sees of a skill until it reads it. */
-export const SkillWhen = Schema.String.check(
+const SkillWhen = Schema.String.check(
 	Schema.makeFilter((when) =>
 		when.trim() !== "" && when.length <= 300 && !/[\r\n]/u.test(when)
 			? undefined
 			: "When to use a skill is one line of at most 300 characters",
 	),
 )
-export const SkillText = Schema.String.check(
+const SkillText = Schema.String.check(
 	Schema.makeFilter((text) =>
 		text.trim() !== "" && text.length <= SKILL_TEXT_MOST
 			? undefined
 			: `A skill's instructions are one to ${SKILL_TEXT_MOST.toLocaleString("en")} characters`,
 	),
 )
-/** Where a skill's words came from, such as a page's address. */
-export const SkillSource = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(300))
 /** What a draft says of its source when its writer had read outside words and named no place. */
 export const FROM_OUTSIDE = "words from outside the team"
 

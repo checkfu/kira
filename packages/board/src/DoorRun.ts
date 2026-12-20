@@ -125,7 +125,6 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "DesignCombineVariants":
 				return canvases(command, input, call, key)
 			case "Remember":
-			case "SkillSave":
 			case "Forget":
 			case "Recall":
 			case "TaskSuggest":

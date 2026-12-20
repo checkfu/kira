@@ -46,8 +46,6 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	TaskSuggest: "BotSuggestionAnswer",
 	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
 	WorkOffer: "IssueEdit",
-	// a bot drafts a skill at the door; a person writes one on the Skills page, saved as it is made
-	SkillSave: "SkillMake",
 }
 
 /** The door commands that change one field of an issue, as IssueEdit does. */

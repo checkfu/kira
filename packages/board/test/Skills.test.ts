@@ -1,6 +1,5 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/DoorSchemas.ts"
 import { isRefused } from "../src/Refused.ts"
 import { A_BOT_MOST, FROM_OUTSIDE } from "../src/Skills.ts"
@@ -50,7 +49,7 @@ const world = () => {
 			board.hosted.heard(work.bot.id, work.asOf)
 		}
 	}
-	return { board, door: makeDoor(board, true), call, give, hear }
+	return { board, call, give, hear }
 }
 
 describe("the workspace's skills", () => {
@@ -110,10 +109,12 @@ describe("the workspace's skills", () => {
 
 describe("a skill a bot writes", () => {
 	it("is a draft that says where its words came from, and no bot has it until a person saves it", () => {
-		const { board, door, call, give } = world()
-		door.act(
-			{ command: "SkillSave", input: { ...REPORT, source: "https://example.com/how" }, key: "d1" },
-			call(),
+		const { board, call, give } = world()
+		board.skills.propose(
+			{ id: "s_draft", ...REPORT },
+			"https://example.com/how",
+			call().actor,
+			"d1",
 		)
 		const [draft] = board.skills.list(false, ADA)
 		const id = draft?.id ?? ""
@@ -152,8 +153,8 @@ describe("a skill a bot writes", () => {
 	})
 
 	it("is not another member's to put away, by its id or by undoing its first line", () => {
-		const { board, door, call } = world()
-		door.act({ command: "SkillSave", input: REPORT, key: "d1" }, call())
+		const { board, call } = world()
+		board.skills.propose({ id: "s_draft", ...REPORT }, undefined, call().actor, "d1")
 		const id = board.skills.list(false, ADA)[0]?.id ?? ""
 		assert.strictEqual(
 			tag(() => board.skills.archive(id, true, person(BEN, DAY + 1), "ka")),

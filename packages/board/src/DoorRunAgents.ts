@@ -13,7 +13,6 @@ import { onceAt, runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
 type AgentsCommand = Extract<
 	Command,
 	| "Remember"
-	| "SkillSave"
 	| "Forget"
 	| "Recall"
 	| "TaskSuggest"
@@ -40,18 +39,6 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const given = decode(Acts.Remember.input, input)
 				board.botNotes.remember(given.path, given.text, call.actor)
 				return { done: `Kept the note ${given.path}` }
-			}
-			case "SkillSave": {
-				const { source, ...words } = decode(Acts.SkillSave.input, input)
-				const skill = board.skills.propose(
-					{ id: call.newId("skill"), ...words },
-					source,
-					call.actor,
-					key,
-				)
-				return {
-					done: `Drafted the skill ${skill.name}. No bot is given it until a person saves it under Bots, Skills: ${call.link("/bots/skills")}`,
-				}
 			}
 			case "Forget": {
 				const given = decode(Acts.Forget.input, input)

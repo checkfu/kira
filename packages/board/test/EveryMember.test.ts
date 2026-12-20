@@ -256,8 +256,6 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,
 	Propose: OF_THE_AGENT,
-	SkillSave:
-		"A draft is its person's alone: Skills.test.ts and EveryMember (RESTRICTED, Skills.ts)",
 }
 
 /** What one thing did: it ran, or the tag of its refusal. */
@@ -655,7 +653,7 @@ const PERSON_ONLY_WHY: Readonly<
 	},
 	LibraryItem: { why: "the whiteboard's library of shapes is a person's", ask: true },
 	Skill: {
-		why: "a skill is read by every bot: a person saves it; an agent writes a draft (SkillSave), its person's alone",
+		why: "a skill is read by every bot: a person saves it; an agent writes a draft, its person's alone",
 	},
 }
 

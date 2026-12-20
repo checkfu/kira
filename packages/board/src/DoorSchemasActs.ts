@@ -10,7 +10,6 @@ import { Estimate, SettableStatus, Status } from "./Issues.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
-import { SkillName, SkillSource, SkillText, SkillWhen } from "./Skills.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
 import { Priority, TitleGiven } from "./Values.ts"
 import { CLICK_SIZES, DRAW_SHAPES, DoorShape, DoorShapeEdit, Place } from "./WhiteboardDoor.ts"
@@ -1067,19 +1066,6 @@ export const Acts = {
 			text: Schema.String.annotate({
 				description: "The note, in markdown: its first line says what it is",
 			}),
-		}),
-	},
-	SkillSave: {
-		does: "Write down how a job is done, as a skill any of the team's bots can be given: when your person asks you to, or agrees that a way of working you worked out together is worth keeping. It is a draft: no bot is given it, you neither, until a person reads and saves it under Bots, Skills; tell them it waits there. Say in source where its words came from when they are not your person's and yours: a page's address, a file's name. Never put a secret or what someone told you in confidence in one: the whole team reads it. What is only for you and your person is a note (Remember).",
-		input: Schema.Struct({
-			name: SkillName.annotate({ description: "Small letters, digits and hyphens: weekly-report" }),
-			when: SkillWhen.annotate({
-				description: "One line saying when to use it: all a bot sees until it reads the skill",
-			}),
-			text: SkillText.annotate({ description: "The instructions, in markdown" }),
-			source: Schema.optional(
-				SkillSource.annotate({ description: "Where its words came from, when from elsewhere" }),
-			),
 		}),
 	},
 	Forget: {
