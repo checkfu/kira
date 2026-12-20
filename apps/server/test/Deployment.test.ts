@@ -55,7 +55,11 @@ describe("the workflows' actions", () => {
 		)
 		assert.isAbove(used.length, 0)
 		assert.deepStrictEqual(
-			used.filter((line) => !/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/u.test(line)),
+			used.filter(
+				(line) =>
+					line !== "deploy.yml: ./.github/workflows/check.yml" &&
+					!/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/u.test(line),
+			),
 			[],
 		)
 	})
@@ -75,5 +79,23 @@ describe("the stage a rehearsal's name stands for", () => {
 		for (const refused of ["", "live_you", "rehearsal_try1", "a b", "try1\nlive", "../x", "Try"]) {
 			assert.isNull(stageOf(refused), refused)
 		}
+	})
+})
+
+describe("the deploy workflow", () => {
+	const deploy = read(".github/workflows/deploy.yml")
+	const check = read(".github/workflows/check.yml")
+
+	it("requires the full parallel check before the live job", () => {
+		assert.include(deploy, "uses: ./.github/workflows/check.yml")
+		assert.include(deploy, "deploy:\n    needs: [resolve, check]")
+		assert.notInclude(deploy, "run: bun run check")
+	})
+
+	it("checks and deploys the same resolved commit even when the latest release moves", () => {
+		assert.include(deploy, "revision: ${{ needs.resolve.outputs.revision }}")
+		assert.include(check, "ref: ${{ inputs.revision }}")
+		assert.include(deploy, "ref: ${{ needs.resolve.outputs.revision }}")
+		assert.include(deploy, "bun run deploy --from-checkout")
 	})
 })
