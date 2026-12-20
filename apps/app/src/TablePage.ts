@@ -1859,7 +1859,9 @@ export const TablePage = Html.component({
 									resizable: !table.archived,
 									movable: !table.archived,
 									hideable: !table.archived,
-									loading: loaded === undefined && !readFailed(h.queries.rows),
+									loading:
+										(loaded === undefined && !readFailed(h.queries.rows)) ||
+										(view.sort.length > 0 && reading?._tag === "Going"),
 									// an archived table offers no New row, so its words do not send a person to one
 									empty: emptyWords(
 										h.queries.rows,
