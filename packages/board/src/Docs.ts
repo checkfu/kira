@@ -16,7 +16,7 @@ import { openProject } from "./ProjectOpen.ts"
 import { any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
-import { prefixHere } from "./Prefixes.ts"
+import { prefixesHere } from "./Prefixes.ts"
 import { Id, Kind, ownWork, Title, personFor } from "./Values.ts"
 import { compared, countsOf } from "./VersionDiff.ts"
 import type { Actor } from "./Values.ts"
@@ -179,8 +179,9 @@ export const DocFilter = Schema.Struct({
 	/** Docs unless it says design files: a list is of one kind. */
 	kind: Schema.optional(DocKind),
 	/**
-	 * Docs whose text names the issue of this number by its key ("KIR-12"): in a card, a link or
-	 * plain words. A longer number ("KIR-120") is another issue.
+	 * Docs whose text names the issue of this number by its key ("KIR-12"), with the prefix now or
+	 * one the workspace had: in a card, a link or plain words. A longer number ("KIR-120") is
+	 * another issue.
 	 */
 	mentions: Schema.optional(
 		Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
@@ -1296,15 +1297,20 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 			)
 			where.push(...found.where)
 			binds.push(...found.binds)
-			// the index finds the key as a run of letters; whether it stands alone is read from the text
-			const key =
-				filter.mentions === undefined ? undefined : `${prefixHere(sql)}-${filter.mentions}`
-			if (key !== undefined) {
+			// the index finds the key as a run of letters; whether it stands alone is read from the text.
+			// a key written before a prefix rename names the issue still (KIR-1380)
+			const keys =
+				filter.mentions === undefined
+					? []
+					: prefixesHere(sql).map((prefix) => `${prefix}-${filter.mentions}`)
+			if (keys.length > 0) {
 				where.push("docs.rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?)")
-				binds.push(`"${key}"`)
+				binds.push(keys.map((key) => `"${key}"`).join(" OR "))
 			}
 			const alone =
-				key === undefined ? undefined : new RegExp(`(?<![A-Za-z0-9])${key}(?![0-9])`, "u")
+				keys.length === 0
+					? undefined
+					: new RegExp(`(?<![A-Za-z0-9])(?:${keys.join("|")})(?![0-9])`, "u")
 			const named = (id: string) =>
 				alone === undefined ||
 				alone.test(
