@@ -13,12 +13,15 @@ import { BEA, world } from "./world.ts"
 
 const ADA = "ada@example.com"
 
-/** A board where Bea, the one signed in, was a member and was removed: she may not join again. */
+/**
+ * A board where Bea, the one signed in, was a member and left: she may not join again. She started
+ * it, so nobody else removes her (KIR-225).
+ */
 const outside = () =>
 	world((board) => {
 		board.people.invite(ADA, person(BEA, 2))
 		board.people.join(ADA, "Ada", person(ADA, 3))
-		board.people.remove(BEA, person(ADA, 4))
+		board.people.remove(BEA, person(BEA, 4))
 	})
 
 const welcome = Locator.text("You haven't been invited to this workspace", { exact: false })
@@ -100,7 +103,7 @@ describe("the app for someone who has not joined", () => {
 		const { layer } = world((board) => {
 			board.people.invite(ADA, person(BEA, 2))
 			board.people.join(ADA, "Ada", person(ADA, 3))
-			board.people.remove(BEA, person(ADA, 4))
+			board.people.remove(BEA, person(BEA, 4))
 			// an invitation lasts a week from when it was sent: this one, now
 			board.people.invite(BEA, person(ADA, Date.now()))
 		})
@@ -118,7 +121,7 @@ describe("the app for someone who has not joined", () => {
 		const { board, layer } = world((board) => {
 			board.people.invite(ADA, person(BEA, 2))
 			board.people.join(ADA, "Ada", person(ADA, 3))
-			board.people.remove(BEA, person(ADA, 4))
+			board.people.remove(BEA, person(BEA, 4))
 			board.people.invite(BEA, person(ADA, Date.now()))
 		})
 		// a reload is counted, not made: the page is to go on without one

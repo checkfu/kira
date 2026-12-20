@@ -428,16 +428,16 @@ const taking = (sql: Sql): ReadonlySet<string> => {
 /** Puts each table's rows in, refusing a table or a column the database doesn't have. */
 const putIn = (sql: Sql, tables: Backup["tables"]) => {
 	const known = taking(sql)
-	for (const [table, held] of Object.entries(tables)) {
-		if (held.length === 0) {
-			continue
-		}
-		if (!known.has(table)) {
-			throw refusal(
-				"BadInput",
-				`The backup has a table this version doesn't, ${table.slice(0, 60)}, so what it holds would be lost. Restore it into the version that took it, then upgrade.`,
-			)
-		}
+	const filled = Object.entries(tables).filter(([, held]) => held.length > 0)
+	// a table it can't take at all is said before any column of one it can: that is what is lost
+	const unknown = filled.find(([table]) => !known.has(table))?.[0]
+	if (unknown !== undefined) {
+		throw refusal(
+			"BadInput",
+			`The backup has a table this version doesn't, ${unknown.slice(0, 60)}, so what it holds would be lost. Restore it into the version that took it, then upgrade.`,
+		)
+	}
+	for (const [table, held] of filled) {
 		const columns = columnsOf(sql, table)
 		for (const row of held) {
 			const given = Object.keys(row)

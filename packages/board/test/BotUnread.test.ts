@@ -192,7 +192,8 @@ describe("a muted bot", () => {
 		const two = memory()
 		const gone = board(two)
 		gone.hosted.mute(MAX, true, person(BOB, 11))
-		gone.removePerson(ADA, person(BOB, 12), "k1")
+		// the one who started the workspace is removed by nobody else (KIR-225): she leaves
+		gone.removePerson(ADA, person(ADA, 12), "k1")
 		assert.deepStrictEqual(left(two), [])
 
 		// and the mutes of one who left go with them, the bot staying

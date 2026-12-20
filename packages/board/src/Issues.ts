@@ -468,6 +468,10 @@ const searchTerms = (text: string): ReadonlyArray<string> => {
 			const whole = phrase.trim().replaceAll(/\s+/gu, " ")
 			return whole === "" ? [] : [whole]
 		}
+		// a key (OPS-3) is one term: split, its prefix alone would find every issue that says it
+		if (/^[A-Za-z]{1,5}-\d+$/u.test(word ?? "")) {
+			return [word ?? ""]
+		}
 		const pieces = (word ?? "")
 			.replaceAll(SENTENCE_ENDS, "")
 			.split(/[-'\u2018\u2019\u2010\u2011\u2013]+/u)

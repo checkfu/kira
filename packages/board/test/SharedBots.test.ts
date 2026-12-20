@@ -253,7 +253,8 @@ describe("a shared bot's keys", () => {
 	it("is shared no longer once its person leaves: it answers no teammate, on any key", () => {
 		const sql = memory()
 		const board = sharing(true, sql)
-		board.removePerson(ADA, ben(10), "gone")
+		// the one who started the workspace is removed by nobody else (KIR-225): she leaves
+		board.removePerson(ADA, ada(10), "gone")
 		assert.deepStrictEqual(
 			rows(
 				sql,
@@ -290,7 +291,7 @@ describe("a shared bot's keys", () => {
 		["unshared", (board) => board.hosted.edit(MAX, { shared: false }, ada(10))],
 		["removed by its person", (board) => board.bots.disconnect(MAX, ada(10))],
 		["the teammate removed", (board) => board.removePerson(BEN, ada(10), "gone")],
-		["its person removed", (board) => board.removePerson(ADA, ben(10), "gone")],
+		["its person gone", (board) => board.removePerson(ADA, ada(10), "gone")],
 	]
 	for (const [what, end] of deaths) {
 		it(`drops a teammate's key when the bot is ${what}`, () => {
