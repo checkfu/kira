@@ -16,6 +16,7 @@ import type { Backlog } from "./AutomationRunTypes.ts"
 import { nextSlot, parseCron } from "./Cron.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
+import { openProject } from "./ProjectOpen.ts"
 import { Flag, any, rows } from "./Sql.ts"
 import type { Value } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -235,11 +236,8 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 						throw refusal("IdTaken")
 					}
 					const project = given.project ?? null
-					if (
-						project !== null &&
-						!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", project)
-					) {
-						throw refusal("NotFound")
+					if (project !== null) {
+						openProject(sql, project, "There is no project like that.")
 					}
 					const description = given.description ?? ""
 					sql.run(

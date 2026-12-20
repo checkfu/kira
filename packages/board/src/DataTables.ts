@@ -4,6 +4,7 @@ import { batchKeys } from "./Imports.ts"
 import { LabelColor } from "./Labels.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
+import { openProject } from "./ProjectOpen.ts"
 import { markOf, touchedSince } from "./RowsMoved.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
@@ -723,13 +724,9 @@ export const tableType = (sql: Sql): RecordType => ({
 	name: "table",
 	table: "data_tables",
 	fields: { title: Title, project: Schema.NullOr(Id), fields: FieldsText, views: ViewsText },
-	check: (field, value) => {
-		if (
-			field === "project" &&
-			typeof value === "string" &&
-			!any(sql, "SELECT 1 FROM projects WHERE id = ?", value)
-		) {
-			throw refusal("NotFound", "There is no project like that.")
+	check: (field, value, back = false) => {
+		if (field === "project" && typeof value === "string") {
+			openProject(sql, value, "There is no project like that.", back)
 		}
 	},
 	checkChange: (record, field, to) => {
@@ -1039,8 +1036,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 						throw refusal("NotFound", "There is no doc like that to put a table in.")
 					}
 					const project = made.doc === undefined ? (made.project ?? null) : null
-					if (project !== null && !any(sql, "SELECT 1 FROM projects WHERE id = ?", project)) {
-						throw refusal("NotFound", "There is no project like that.")
+					if (project !== null) {
+						openProject(sql, project, "There is no project like that.")
 					}
 					sql.run(
 						`INSERT INTO data_tables (id, title, home, project, created_by, created_at, updated_at)
