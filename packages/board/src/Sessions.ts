@@ -212,6 +212,7 @@ const PLACED: ReadonlyArray<{ readonly kind: string; readonly select: string }> 
 	{ kind: "message", select: "SELECT id, home_type AS type, home FROM messages" },
 	{ kind: "update", select: "SELECT id, 'project' AS type, project AS home FROM updates" },
 	{ kind: "link", select: "SELECT id, source_type AS type, source AS home FROM links" },
+	{ kind: "milestone", select: "SELECT id, 'project' AS type, project AS home FROM milestones" },
 	{ kind: "attachment", select: "SELECT id, home_type AS type, home FROM attachments" },
 	{
 		kind: "automation_run",

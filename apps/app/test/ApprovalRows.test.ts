@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ApprovalCards } from "../src/ApprovalCards.ts"
+import { changesSinceHref } from "../src/routes.ts"
 import { buttonStyle } from "../src/ui/uicontext/components/Button.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -189,4 +190,36 @@ describe("the inbox's approval cards", () => {
 			/cardOf\(approval, alone === undefined \? "row" : "card"/u,
 		)
 	})
+
+	// SEEN (KIR-1169): "undo its 33 changes from today" asked for a yes without saying which, or
+	// linking the page that lists exactly them
+	it("link an undo of a day's changes to the page that lists them", async () => {
+		const today = dayOf(Date.now())
+		const { layer } = world((board) => {
+			board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
+			const at = Date.now()
+			board.approvals.ask(
+				{
+					id: "approval_undo",
+					bot: CLAUDE,
+					for: BEA,
+					day: dayOf(at),
+					why: "More than 20 at once waits.",
+					held: { command: "UndoSession", input: "{}", key: "u1" },
+					shown: shownOf("UndoSession", {}),
+				},
+				at,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCards, {})
+			yield* page
+				.expect(
+					HtmlLocator.role("link", {
+						name: "Every one it made that day, and still stands",
+					}),
+				)
+				.toHaveAttribute("href", changesSinceHref(CLAUDE, Date.parse(today)))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}, 30_000)
 })

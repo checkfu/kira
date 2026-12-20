@@ -2073,6 +2073,22 @@ describe("a bot's session", () => {
 		)
 	})
 
+	// SEEN (KIR-1169): a milestone a bot made was "Can't be shown here", with no project to name it under
+	it("says a milestone's line is on the project it belongs to", () => {
+		const made = board()
+		made.projects.create({ id: "p", title: "Launch" }, bot(D1 + 1), "p1")
+		made.milestones.create({ id: "ms", project: "p", name: "Beta" }, bot(D1 + 2), "ms1")
+		assert.deepStrictEqual(
+			made.sessions
+				.changes(CLAUDE_ID, "2026-12-10", ada())
+				.map((line) => [line.type, line.home?.title]),
+			[
+				["project", "Launch"],
+				["milestone", "Launch"],
+			],
+		)
+	})
+
 	it("says what issue or project each line is on: a message's is the issue it sits on", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch" }, bot(D1 + 1), "p1")
