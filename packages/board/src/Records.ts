@@ -62,6 +62,11 @@ export interface RecordType {
 	 */
 	readonly mayChange?: (record: Row, actor: Actor, field: string) => void
 	/**
+	 * The fields an archived record still takes, besides coming back: a channel's name, so one
+	 * whose name a live channel has taken can be renamed and then restored (KIR-1391).
+	 */
+	readonly archivedTakes?: ReadonlyArray<string>
+	/**
 	 * The records of this type that live on a record of another type, such
 	 * as an issue's messages: purging that record erases them with it.
 	 */
@@ -153,6 +158,7 @@ const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"undoOver",
 	"facts",
 	"mayChange",
+	"archivedTakes",
 	"belongingTo",
 	"hasChildren",
 	"parts",
@@ -287,7 +293,7 @@ export const makeRecords = (
 		accepted(type, field, to, undoes !== null)
 		const before = existing(type, id)
 		type.mayChange?.(before, actor, field)
-		if (before["archived"] === 1 && field !== "archived") {
+		if (before["archived"] === 1 && field !== "archived" && !type.archivedTakes?.includes(field)) {
 			throw refusal("Archived")
 		}
 		if (before[field] !== stored(was)) {
@@ -439,7 +445,7 @@ export const makeRecords = (
 		accepted(type, field, to)
 		const before = existing(type, id)
 		type.mayChange?.(before, actor, field)
-		if (before["archived"] === 1 && field !== "archived") {
+		if (before["archived"] === 1 && field !== "archived" && !type.archivedTakes?.includes(field)) {
 			throw refusal("Archived")
 		}
 		if (before[field] !== stored(was)) {
