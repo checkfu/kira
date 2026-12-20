@@ -48,7 +48,9 @@ import {
 	prefixShown,
 	Projects,
 	readFailed,
+	DashboardsOf,
 	TablesOf,
+	ViewsOf,
 	TeamCodeSessions,
 	UNTITLED,
 	ALL_LABELS,
@@ -407,6 +409,35 @@ const groupsOf = (
 			})),
 		},
 		{
+			name: "Views",
+			hits: byName(
+				byNames.views.map((view) => ({ ...view, title: view.name, archived: false })),
+				query,
+			).map((view) => ({
+				id: view.id,
+				href: AppRoute.View.href({ params: { id: view.id }, search: {} }),
+				key: "",
+				lead: { icon: "filter" },
+				title: view.title,
+				context: undefined,
+				archived: false,
+				rank: searchRank(view, query),
+			})),
+		},
+		{
+			name: "Dashboards",
+			hits: byName(byNames.dashboards, query).map((dashboard) => ({
+				id: dashboard.id,
+				href: AppRoute.Dashboard.href({ params: { id: dashboard.id } }),
+				key: "",
+				lead: { icon: "chart" },
+				title: dashboard.title,
+				context: undefined,
+				archived: dashboard.archived,
+				rank: searchRank(dashboard, query),
+			})),
+		},
+		{
 			name: "Bots",
 			hits: byName(
 				byNames.bots.map((bot) => ({ ...bot, title: bot.name, archived: false })),
@@ -523,6 +554,13 @@ interface Named {
 	}>
 	readonly channels: ReadonlyArray<ChannelListed>
 	readonly sessions: ReadonlyArray<SessionNamed>
+	/** the reader's saved issue views, and the shared ones */
+	readonly views: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	readonly dashboards: ReadonlyArray<{
+		readonly id: string
+		readonly title: string
+		readonly archived: boolean
+	}>
 	/** each with the reader's conversation with it, once there is one */
 	readonly bots: ReadonlyArray<{
 		readonly id: string
@@ -531,7 +569,14 @@ interface Named {
 	}>
 }
 
-const NOTHING_NAMED: Named = { tables: [], channels: [], sessions: [], bots: [] }
+const NOTHING_NAMED: Named = {
+	tables: [],
+	channels: [],
+	sessions: [],
+	views: [],
+	dashboards: [],
+	bots: [],
+}
 
 /**
  * The records whose title holds every word asked, in search order and as many as the palette
@@ -673,6 +718,8 @@ const namedOf = (queries: {
 	readonly tables: Read<Named["tables"]>
 	readonly channels: Read<Named["channels"]>
 	readonly sessions: Read<ReadonlyArray<CodeSessionListed>>
+	readonly views: Read<Named["views"]>
+	readonly dashboards: Read<Named["dashboards"]>
 	readonly pulls: Read<{ readonly pulls: ReadonlyArray<SessionPull>; readonly seen: number }>
 	readonly bots: Read<ReadonlyArray<HostedBot>>
 	readonly shared: Read<ReadonlyArray<HostedBot>>
@@ -691,6 +738,8 @@ const namedOf = (queries: {
 			...session,
 			pull: open.find((each) => each.session === session.id)?.number ?? null,
 		})),
+		views: listed(queries.views),
+		dashboards: listed(queries.dashboards),
 		bots: [...listed(queries.bots), ...listed(queries.shared)].map(({ id, name }) => ({
 			id,
 			name,
@@ -908,6 +957,9 @@ const SearchShown = Html.component({
 		},
 		// coding sessions and bots, found by name here: the board's search reads neither
 		sessions: { query: TeamCodeSessions, args: ({ model }) => (model.open ? {} : undefined) },
+		// saved views and dashboards, found by name here: the board's search reads neither
+		views: { query: ViewsOf, args: ({ model }) => (model.open ? {} : undefined) },
+		dashboards: { query: DashboardsOf, args: ({ model }) => (model.open ? {} : undefined) },
 		pulls: { query: SessionPulls, args: ({ model }) => (model.open ? {} : undefined) },
 		bots: { query: HostedBots, args: ({ model }) => (model.open ? {} : undefined) },
 		shared: { query: HostedBotsShared, args: ({ model }) => (model.open ? {} : undefined) },
