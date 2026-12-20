@@ -208,13 +208,16 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 				: `COALESCE(AVG(${columnOf(view, question.measure.avg, ["number"])}), 0)`
 	// days and weeks are the asker's own: their minutes from UTC, a whole number within a day
 	const shift = `'${Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))} minutes'`
+	// a number is one figure for the whole question: what it would split by is not asked
+	const whole = question.shape === "number"
 	const bucket =
-		question.bucket === undefined
+		question.bucket === undefined || whole
 			? null
 			: question.bucket === "day"
 				? `date(${timeOf(view)} / 1000, 'unixepoch', ${shift})`
 				: `strftime('%Y-W%W', ${timeOf(view)} / 1000, 'unixepoch', ${shift})`
-	const group = question.group === undefined ? null : columnOf(view, question.group, ["text"])
+	const group =
+		question.group === undefined || whole ? null : columnOf(view, question.group, ["text"])
 	const label = bucket ?? group
 	const series = bucket !== null && group !== null ? group : null
 	const by = [label, series].filter((each) => each !== null)
