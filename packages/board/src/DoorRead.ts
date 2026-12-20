@@ -1,5 +1,7 @@
 import { botsIn } from "./BotMentions.ts"
 import type { Schema } from "effect"
+import type { Definition } from "./Automations.ts"
+import type { EventCondition } from "./AutomationDefinition.ts"
 import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
@@ -362,6 +364,41 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			return names.length === 0 ? null : names.join(", ")
 		}
 		return String(value)
+	}
+	const labelName = (id: string) => board.labels.get(id)?.name ?? id
+	/** A condition on a label as the door says it: by the label's name now, as it was written. */
+	const labelNamed = (condition: EventCondition): EventCondition => {
+		if (condition.field !== "labels") {
+			return condition
+		}
+		if ("has" in condition) {
+			return { field: condition.field, has: labelName(condition.has) }
+		}
+		if ("hasNot" in condition) {
+			return { field: condition.field, hasNot: labelName(condition.hasNot) }
+		}
+		return condition
+	}
+	/** A definition with each label its issue trigger's conditions name said by name, as it is saved. */
+	const labelsNamed = (definition: Definition): Definition => {
+		const { trigger } = definition
+		if (
+			(trigger.kind !== "event" && trigger.kind !== "date") ||
+			trigger.on !== "issue" ||
+			(trigger.conditions === undefined && trigger.any === undefined)
+		) {
+			return definition
+		}
+		return {
+			...definition,
+			trigger: {
+				...trigger,
+				...(trigger.conditions === undefined
+					? {}
+					: { conditions: trigger.conditions.map(labelNamed) }),
+				...(trigger.any === undefined ? {} : { any: trigger.any.map(labelNamed) }),
+			},
+		}
 	}
 	const changeLine = (line: Change): ChangeLine => {
 		const who = actors()
@@ -833,7 +870,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					...(latest === undefined
 						? {}
 						: {
-								definition: latest.definition,
+								definition: labelsNamed(latest.definition),
 								problems: latest.problems,
 								...(latest.outside || copiesOutside(latest.definition) ? { outside: true } : {}),
 							}),

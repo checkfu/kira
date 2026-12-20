@@ -4778,6 +4778,54 @@ describe("a call with a field misnamed or missing", () => {
 		)
 	})
 
+	// SEEN (KIR-1171): a label condition saved as "Bug" was read back as the label's id, which nothing at the
+	// door says the meaning of
+	it("reads an automation's label condition by the label's name now, renamed or not", () => {
+		const { act, board, call, get } = door()
+		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(ADA, 3), "l1")
+		const made = act(
+			{ command: "AutomationCreate", input: { title: "Bugs go high" }, key: "a1" },
+			call,
+		)
+		const id = /\((automation_\w+)\)/u.exec(made.done)?.[1] ?? ""
+		act(
+			{
+				command: "AutomationSaveDraft",
+				input: {
+					automation: id,
+					was: 0,
+					definition: {
+						trigger: {
+							kind: "event",
+							on: "issue",
+							when: { kind: "created" },
+							conditions: [{ field: "labels", has: "Bug" }],
+						},
+						start: "set",
+						steps: {
+							set: {
+								kind: "act",
+								command: "IssueSetPriority",
+								input: { issue: "{{trigger.body.key}}", priority: "high" },
+								next: null,
+							},
+						},
+						budget: 0,
+					},
+				},
+				key: "d1",
+			},
+			call,
+		)
+		const conditions = () => {
+			const { trigger } = get({ automation: id }, call).automation?.definition ?? {}
+			return trigger?.kind === "event" ? trigger.conditions : undefined
+		}
+		assert.deepStrictEqual(conditions(), [{ field: "labels", has: "Bug" }])
+		board.labels.edit("l_bug", "name", "Bug", "Defect", person(ADA, 4), "l2")
+		assert.deepStrictEqual(conditions(), [{ field: "labels", has: "Defect" }])
+	})
+
 	// KIR-1073: a wrong edit read "Expected no excess property" once per edit shape, naming none
 	it("a wrong item in a list of shapes is named in one line with the shapes an item takes", () => {
 		const { act, call } = door()
