@@ -43,6 +43,18 @@ const refusedBy = (work: () => void): string | undefined => {
 
 // SEEN (KIR-1471): three refusals of the whiteboard door gave a reason that was not the cause
 describe("what the whiteboard door says when it refuses", () => {
+	it("names the missing frame for an unnamed shape", () => {
+		const { run, id } = door()
+		assert.strictEqual(
+			refusedBy(() =>
+				run("WhiteboardDraw", {
+					whiteboard: id,
+					shapes: [{ kind: "rect", x: 0, y: 0, into: "nope" }],
+				}),
+			),
+			"There is no frame or group nope on Flow.",
+		)
+	})
 	it("names an id given twice in one draw, not a shape that is there already", () => {
 		const { board, id, run } = door()
 		assert.strictEqual(
