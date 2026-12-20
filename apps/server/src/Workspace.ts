@@ -1,3 +1,4 @@
+import { limitCall } from "./BodyCap.ts"
 import { shownKey } from "@kira/board/CodeSessions"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
@@ -427,7 +428,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const room = makeRoom({
 					sitters: () => state.raw.getWebSockets().flatMap((socket) => sitterOf(socket) ?? []),
 					mayRead: (person, id) => mayOpen(board, person, id),
-					removed: (person) => board.people.get(person)?.state === "removed",
+					removed: (person) => !board.people.member(person),
 					now: Date.now,
 				})
 				// an agent's look at a design is drawn by a page that has it open
@@ -718,16 +719,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// who the gate said this is, kept on the socket: a page is never asked who it is
 							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
 							// before the upgrade: a socket taken and then refused would stay open with no page
-							if (person !== undefined && board.people.get(person)?.state === "removed") {
-								return HttpServerResponse.text("No longer a member", { status: 403 })
+							if (person === undefined || !board.people.member(person)) {
+								return HttpServerResponse.text("Join the workspace first", { status: 403 })
 							}
 							const [response, socket] = yield* Cloudflare.upgrade()
-							if (person !== undefined) {
-								const tab = freeTab(
-									state.raw.getWebSockets().flatMap((each) => seatOf(each)?.tab ?? []),
-								)
-								socket.ws.serializeAttachment({ person, here: null, tab } satisfies Seat)
-							}
+							const tab = freeTab(
+								state.raw.getWebSockets().flatMap((each) => seatOf(each)?.tab ?? []),
+							)
+							socket.ws.serializeAttachment({ person, here: null, tab } satisfies Seat)
 							yield* socket.send(String(board.pulse()))
 							return response
 						}
@@ -764,6 +763,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								})
 							}
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
+								limitCall,
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(headers) }),
@@ -902,6 +902,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								rpc,
 								Effect.andThen(settled, Effect.andThen(fileGate.sweep, gate.sweepShown)),
 							).pipe(
+								limitCall,
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import {
 	AuthorizationError,
 	CimdFetchError,
@@ -134,7 +135,9 @@ const signedOutEnds = async (
 			}
 		}
 	} catch {
-		// the answer below stands either way: the call is refused whether or not the store answered
+		Effect.runSync(
+			Effect.logWarning("The sign-in ended, but the door could not confirm grant revocation."),
+		)
 	}
 	const resource = "agent" in made ? "mcp" : "machine"
 	return new Response("This sign-in has ended. Connect again.", {
