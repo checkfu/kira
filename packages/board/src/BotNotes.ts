@@ -4,6 +4,7 @@ import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import type { OutsideWhy } from "./Bots.ts"
 import type { Actor } from "./Values.ts"
 
 // What a bot keeps from one conversation to the next: notes, each with a path, private to the bot
@@ -112,6 +113,23 @@ const lineOf = (row: typeof NoteRow.Type): NoteLine => ({
 export const NOT_KEPT =
 	"Nothing was kept: you read words from outside today, so you save no notes until tomorrow."
 
+/**
+ * Why a bot outside keeps no notes, by what makes it outside: only a day's reading passes with the
+ * day (KIR-1393). `did` is what was not done: "kept" or "dropped".
+ */
+export const notesRefused = (why: OutsideWhy, did: "kept" | "dropped"): string => {
+	switch (why) {
+		case "untrusted":
+			return `Nothing was ${did}: your person hasn't trusted you, so you keep no notes. They can trust you in Bots, Connected.`
+		case "holdsTool":
+			return `Nothing was ${did}: you hold a tool that brings in words from outside, so you keep no notes while you hold it.`
+		case "read":
+			return did === "kept"
+				? NOT_KEPT
+				: "Nothing was dropped: you read words from outside today, so you change no notes until tomorrow."
+	}
+}
+
 /** A bot acting for its owner. */
 interface BotFor {
 	readonly bot: string
@@ -129,6 +147,8 @@ export const makeBotNotes = (
 	sql: Sql,
 	/** a bot's owner, or undefined for none */
 	ownerOf: (bot: string) => string | undefined,
+	/** what makes a bot's session outside, for its person, at a time */
+	outsideWhy: (bot: string, person: string, at: number) => OutsideWhy,
 ) => {
 	/** The person whose notes these are: a bot's owner, nobody else. */
 	const ownerOnly = (bot: string, person: string): string => {
@@ -310,13 +330,13 @@ export const makeBotNotes = (
 		},
 
 		/**
-		 * The bot keeps a note for its owner. Refused on a day it read outside words, or for a
+		 * The bot keeps a note for its owner. Refused while it is outside (`notesRefused`), or for a
 		 * teammate. The same text again is nothing.
 		 */
 		remember: (path: string, text: string, actor: Actor): void => {
 			const { bot, person } = botFor(actor)
 			if (actor.outside === true) {
-				throw refusal("NotAllowedHere", NOT_KEPT)
+				throw refusal("NotAllowedHere", notesRefused(outsideWhy(bot, person, actor.at), "kept"))
 			}
 			Schema.decodeSync(NotePath)(path)
 			sql.atomically(() => {
@@ -332,7 +352,7 @@ export const makeBotNotes = (
 		rememberOver: (text: string, base: string, actor: Actor): void => {
 			const { bot, person } = botFor(actor)
 			if (actor.outside === true) {
-				throw refusal("NotAllowedHere", NOT_KEPT)
+				throw refusal("NotAllowedHere", notesRefused(outsideWhy(bot, person, actor.at), "kept"))
 			}
 			sql.atomically(() => {
 				const had = rowOf(bot, person, MEMORY_NOTE)
@@ -347,15 +367,18 @@ export const makeBotNotes = (
 			})
 		},
 
-		/** The bot drops a note of its owner's. Refused on an outside day or for a teammate. */
+		/** The bot drops a note of its owner's. Refused while it is outside, or for a teammate. */
 		forget: (path: string, actor: Actor): void => {
 			const { bot, person } = botFor(actor)
-			if (actor.outside === true) {
-				throw refusal("NotAllowedHere", NOT_KEPT)
-			}
 			sql.atomically(() => {
 				if (rowOf(bot, person, path) === undefined) {
 					throw refusal("NotFound", "You have no note at that path: whoami lists them.")
+				}
+				if (actor.outside === true) {
+					throw refusal(
+						"NotAllowedHere",
+						notesRefused(outsideWhy(bot, person, actor.at), "dropped"),
+					)
 				}
 				set(bot, person, path, null, bot, "bot", actor.at)
 			})

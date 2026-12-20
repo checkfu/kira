@@ -365,7 +365,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	// what a bot keeps between conversations: its person's alone
-	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner)
+	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner, bots.outsideWhy)
 	// notes a shared bot proposes from a teammate's conversation, for its person to add
 	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
 	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
