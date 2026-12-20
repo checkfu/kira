@@ -1,4 +1,4 @@
-import type { Html } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -328,6 +328,9 @@ export const shownEntries = (entries: ReadonlyArray<PaletteEntry>, query: string
 	return q === "" ? entries : entries.filter((entry) => entry.label.toLowerCase().includes(q))
 }
 
+/** The palette's field: focused by its page as the palette opens and at each step, as it is drawn anew. */
+export const PaletteField = Html.ref("ActionsPalette.field", "input")
+
 export const paletteHint: Record<PaletteStep, string> = {
 	commands: "Type a command or search…",
 	status: "Change status…",
@@ -495,9 +498,9 @@ export const ActionsPalette = <M>(
 					"aria-activedescendant":
 						shown[highlight] === undefined ? undefined : `${listId}-${highlight}`,
 					autocomplete: "off",
-					autofocus: "",
 					...sx(styles.input),
 				})
+				.ref(PaletteField)
 				.value(state.query)
 				.on("input", ({ value }) => messages.typed(value))
 				.on("keydown", keys, { preventDefault: true }),

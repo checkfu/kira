@@ -13,7 +13,6 @@ import { assert, describe, it } from "vitest"
 
 /** The files that may say `autofocus`, each with why the browser honours it there every time. */
 const HONOURED = new Map<string, string>([
-	["ActionsPalette.ts", "the palette is a popover the browser opens"],
 	["NewIssue.ts", "the new issue form is a dialog the browser opens"],
 	["NewProject.ts", "the new project form is a popover the browser opens"],
 	["SavedViews.ts", "naming a view is a dialog the browser opens"],
