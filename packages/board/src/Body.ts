@@ -531,6 +531,40 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
 	})
 }
 
+/** What a block's marks say besides its words: its sign, then each mark that wraps words or links them. */
+const SIGN_OF: Readonly<Partial<Record<Kind, RegExp>>> = {
+	heading: /^#{1,6}[ \t]*/u,
+	quote: /^>[ \t]?/gmu,
+	listItem: /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/u,
+}
+const PICTURE_OR_LINK = /!?\[([^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)/gu
+const STRONG = /(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/gu
+const SLANT = /(?<![\w\\])([*_])(?=\S)(.+?)(?<=\S)\1(?!\w)/gu
+const CODE_SPAN = /(`+)(.+?)\1/gu
+const ESCAPED = /\\([\\`*_{}[\]()#+\-.!|<>~])/gu
+
+/** A block's words as a reader sees them: no sign, no marks, no note. */
+const plainOf = (block: Block): string => {
+	const content = withoutNote(block.content)
+	if (block.kind === "code") {
+		const lines = content.split("\n")
+		return lines.slice(1, FENCE_END.test(lines.at(-1) ?? "") ? -1 : undefined).join("\n")
+	}
+	return content
+		.replace(SIGN_OF[block.kind] ?? "", "")
+		.replaceAll(CODE_SPAN, "$2")
+		.replaceAll(PICTURE_OR_LINK, "$1")
+		.replaceAll(STRONG, "$2")
+		.replaceAll(SLANT, "$2")
+		.replaceAll(ESCAPED, "$1")
+}
+
+/**
+ * The words of each block of a text as a page shows them, in order: what a comment quotes, and
+ * what a quote is looked for in. A quote is never across two of them.
+ */
+export const plainBlocks = (text: string): ReadonlyArray<string> => blocksOf(text).map(plainOf)
+
 /** Whether a block of the text is the item as it stands: the same words, of the same kind. */
 const same = (item: Item | undefined, block: Block | undefined) =>
 	item !== undefined &&
