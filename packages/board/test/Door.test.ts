@@ -352,6 +352,39 @@ describe("the door", () => {
 		)
 	})
 
+	it("LinkAttach takes an address as the page does: no scheme is https, and a bad one is refused for the address", () => {
+		const { board, act, get, call } = door()
+		act({ command: "IssueFile", input: { title: "With links" }, key: "f" }, call)
+		const attach = (address: string, key: string) =>
+			act({ command: "LinkAttach", input: { issue: "KIR-1", address }, key }, call)
+		attach("example.com/path", "l1")
+		attach("localhost:3000/x", "l2")
+		assert.deepStrictEqual(get({ key: "KIR-1" }, call).issue?.attachments, [
+			{
+				title: "https://example.com/path",
+				address: "https://example.com/path",
+				app: "example.com",
+			},
+			{ title: "https://localhost:3000/x", address: "https://localhost:3000/x", app: "localhost" },
+		])
+		// detached by the same words it was attached with
+		act(
+			{ command: "LinkDetach", input: { issue: "KIR-1", address: "example.com/path" }, key: "l3" },
+			call,
+		)
+		assert.lengthOf(get({ key: "KIR-1" }, call).issue?.attachments ?? [], 1)
+		for (const address of ["javascript:alert(1)", "ftp://example.com/x", "data:text/plain,hi"]) {
+			const refusedWith = refusedBy(() => attach(address, `bad-${address}`))
+			assert.strictEqual(refusedWith?.tag, "BadInput")
+			assert.match(refusedWith?.message ?? "", /web address/u)
+			assert.notMatch(refusedWith?.message ?? "", /title/u)
+		}
+		assert.lengthOf(
+			board.attachments.of("issue", board.issues.list({}, { take: 1 }).entries[0]?.id ?? ""),
+			1,
+		)
+	})
+
 	it("get lists an issue's files and what other apps show on it, never the bytes' key", () => {
 		const { board, act, get, call } = door()
 		act({ command: "IssueFile", input: { title: "With things on it" }, key: "f" }, call)
