@@ -37,6 +37,20 @@ export const CONNECTIONS_MOST = 19
 export const TOOLS_MOST = 128
 /** How long a check may run before it counts as failed. */
 export const CHECK_LASTS = 10 * 60 * 1000
+/** Why a check gets no answer: it ran past its time, or there is no agent service to run it. */
+export type Unanswered = "late" | "unchecked"
+const UNANSWERED: Record<
+	Unanswered,
+	{ readonly after: number; readonly words: string; readonly key: string }
+> = {
+	late: { after: CHECK_LASTS, words: "The check took too long.", key: "expired" },
+	unchecked: {
+		after: 0,
+		words:
+			"No agent service is set up to check it: whoever runs this workspace turns one on, then checks it again.",
+		key: "unchecked",
+	},
+}
 /** Who owns a bridge's connection: the workspace, not an agent. */
 export const WORKSPACE = "workspace"
 
@@ -581,7 +595,6 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				)
 			}),
 
-		/** Checks that ran past their time have failed. */
 		/** When the first connection still being checked runs out of time; null with none being checked. */
 		expiresAt: (): number | null => {
 			const [soonest] = rows(
@@ -592,19 +605,21 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			return soonest?.since === null || soonest === undefined ? null : soonest.since + CHECK_LASTS
 		},
 
-		expire: (at: number): void =>
+		/** Checks that will get no answer have failed: those past their time, or every one where nothing checks. */
+		expire: (at: number, why: Unanswered = "late"): void =>
 			sql.atomically(() => {
+				const ended = UNANSWERED[why]
 				for (const { id, attempt } of rows(
 					sql,
 					Schema.Struct({ id: Schema.String, attempt: Schema.Int }),
 					"SELECT id, attempt FROM connections WHERE state = 'checking' AND checking_since IS NOT NULL AND checking_since <= ?",
-					at - CHECK_LASTS,
+					at - ended.after,
 				)) {
 					learn(
 						id,
-						{ state: "broken", why: "The check took too long.", checking_since: null },
+						{ state: "broken", why: ended.words, checking_since: null },
 						system(at),
-						`connection:${id}:check:${attempt}:expired`,
+						`connection:${id}:check:${attempt}:${ended.key}`,
 					)
 				}
 			}),
