@@ -124,10 +124,12 @@ const ruleDefinition = (
 		},
 		start: first[0],
 		steps: Object.fromEntries(
-			acts.map(([id, command, input], index): readonly [string, Step] => [
-				id,
-				{ kind: "act", command, input, next: acts.at(index + 1)?.[0] ?? null },
-			]),
+			acts.map(([id, command, input], index): readonly [string, Step] => {
+				const next = acts.at(index + 1)?.[0] ?? null
+				// with nobody on triage the assignee stays as it is, and the rest of the rule still sets
+				const failed = id === "assign" && assignee?._tag === "OnTriage" ? { failed: next } : {}
+				return [id, { kind: "act", command, input, next, ...failed }]
+			}),
 		),
 		bot: rule.bot,
 		// it uses no model
