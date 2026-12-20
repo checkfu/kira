@@ -224,6 +224,8 @@ export const ConditionsPart = <M>(
 	edit: (edit: FormEdit) => M,
 	/** the ones said in another place, so not drawn here */
 	said: ReadonlyArray<FormCondition> = [],
+	/** fields a new line is not offered: ones that never vary where this is asked. A saved one stays. */
+	leaving: ReadonlyArray<string> = [],
 ): View.Content<M> => {
 	const columns = columnsIn(trigger, names)
 	const kindOf = (field: string) =>
@@ -232,7 +234,9 @@ export const ConditionsPart = <M>(
 	const offered = [
 		// a row's table is picked in its own picker, never on a line
 		...[...columns, ...FIELDS[trigger.on]].flatMap((each) =>
-			each.offered && each.field !== "table_id" ? [each.field] : [],
+			each.offered && each.field !== "table_id" && !leaving.includes(each.field)
+				? [each.field]
+				: [],
 		),
 		...askedOfChange(trigger, any),
 	]

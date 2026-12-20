@@ -89,6 +89,28 @@ describe("Triage's rules", () => {
 		assert.lengthOf(board.triage.shown(10).rules, 1)
 	})
 
+	// SEEN 2026-12-19 (KIR-1348): a rule is tried on a new issue in Triage, so one asking its status or
+	// whether it is archived never differs: such a rule fired on every issue or on none
+	it("do not offer to ask what never varies for a new issue", async () => {
+		const { layer } = ready()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRules, {})
+			yield* page.click(button("Rules"))
+			yield* page.click(button("Add a rule"))
+			const field = HtmlLocator.label("Field for condition 1")
+			for (const asked of ["its title", "its priority"]) {
+				yield* page
+					.expect(Locator.inside(field, HtmlLocator.role("option", { name: asked })))
+					.toExist()
+			}
+			for (const never of ["its status", "whether it is archived"]) {
+				yield* page
+					.expect(Locator.inside(field, HtmlLocator.role("option", { name: never })))
+					.toBeAbsent()
+			}
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("say who is on triage this week, from those who take turns", async () => {
 		const { board, layer } = ready()
 		await Effect.gen(function* () {

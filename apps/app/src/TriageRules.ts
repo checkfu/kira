@@ -51,6 +51,9 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 // "Rules" on Triage: what a new issue is given on arrival, rule by rule in the order they are
 // tried, and who is on triage this week. Each rule is an automation, opened by its name.
 
+/** What a rule is never asked of: a new issue in Triage is in Triage, and is not archived. */
+const NEVER_VARIES: ReadonlyArray<string> = ["status", "archived"]
+
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: space.lg },
 	part: { display: "flex", flexDirection: "column", gap: space.sm },
@@ -433,6 +436,8 @@ export const TriageRules = Html.component({
 								{},
 								names,
 								(edit) => Message.Edited({ edit }),
+								[],
+								NEVER_VARIES,
 							),
 						h.div.children(
 							Button(h, { size: "sm", emphasis: "ghost", type: "button" })
