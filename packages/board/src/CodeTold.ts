@@ -282,7 +282,8 @@ export const TOLD_WORDS: ToldWords = {
 export const SETUP_NEEDS = {
 	asks: (machine: string) =>
 		`Needs you: allow its project's setup on ${machine} with bun connector setup there.`,
-	failed: (machine: string) => `Its project's setup script failed on ${machine}, so the agent did not start.`,
+	failed: (machine: string) =>
+		`Its project's setup script failed on ${machine}, so the agent did not start.`,
 } as const
 
 /**
