@@ -2193,6 +2193,18 @@ describe("the door", () => {
 		act({ command: "DesignRemove", input: { design: id, layer: third?.id }, key: "g" }, call)
 		assert.strictEqual(layers().length, 3)
 
+		assert.include(
+			refusedBy(() =>
+				act(
+					{
+						command: "DesignDraw",
+						input: { design: id, html: '<div style="width:200px">Loose</div>' },
+					},
+					call,
+				),
+			)?.message,
+			"A div holding only words is text",
+		)
 		// refused whole, with nothing drawn: a text straight on a page, a style not allowed in a change, a doc of text
 		assert.strictEqual(
 			refusedBy(() =>
