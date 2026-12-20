@@ -69,8 +69,20 @@ const fieldsFor = (runs: ReadonlyArray<RunListed>): ReadonlyArray<Property> => [
 	},
 	{ key: "cause", label: "Cause", kind: "text", readOnly: "What started it" },
 	{ key: "spent", label: "Spent", kind: "text", readOnly: "What it spent of its budget" },
-	{ key: "when", label: "When", kind: "text", readOnly: "When it was started" },
+	{
+		key: "when",
+		label: "When",
+		kind: "text",
+		readOnly: "When it was started, or once it ended, when",
+	},
 ]
+
+/**
+ * The time a run is listed by, which the board orders the list by too: a run still going, when it
+ * was started; an ended one, when it ended. So the column reads in order down the list.
+ */
+export const listedAt = (run: Pick<RunListed, "state" | "createdAt" | "endedAt">): number =>
+	run.state === "ended" ? (run.endedAt ?? run.createdAt) : run.createdAt
 
 /** Where a run is, in words: queued, running, waiting at a step, or how it ended. */
 const runState = (run: RunListed): string => lifeWords(lifeOf(run))
@@ -95,7 +107,7 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 		state: stateWords(run),
 		cause: causeWords(run.cause),
 		spent: run.spent > 0 ? `${money(run.spent)} of ${money(run.budget)}` : "",
-		when: ago(run.createdAt, now),
+		when: ago(listedAt(run), now),
 	},
 })
 
