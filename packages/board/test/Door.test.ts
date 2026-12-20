@@ -3893,6 +3893,22 @@ describe("the door", () => {
 		assert.strictEqual(activity({ mine: true }, call).lines.length, 3)
 	})
 
+	// SEEN 2026-12-19 (KIR-1364): a position past the newest change was echoed back for good, so an
+	// agent that kept a bad one never saw another change
+	it("activity after a position past the newest answers the newest, and what comes next shows", () => {
+		const { act, activity, call } = door()
+		act({ command: "IssueFile", input: { title: "One" } }, call)
+		const newest = activity({}, call).position
+		const past = activity({ after: 999_999_999 }, call)
+		assert.deepStrictEqual([past.lines, past.position], [[], newest])
+		act({ command: "IssueRename", input: { issue: "KIR-1", title: "One, renamed" } }, call)
+		assert.deepStrictEqual(
+			activity({ after: past.position }, call).lines.map((line) => line.did),
+			["renamed it"],
+		)
+		assert.strictEqual(activity({ issue: "KIR-1", after: 999_999_999 }, call).position, newest + 1)
+	})
+
 	it("activity names a doc, a message and an automation as get finds them, in words", () => {
 		const { act, activity, call } = door()
 		act({ command: "IssueFile", input: { title: "One" } }, call)
