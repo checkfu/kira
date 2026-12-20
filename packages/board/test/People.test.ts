@@ -38,6 +38,7 @@ describe("people", () => {
 			state: "active",
 			invitedBy: null,
 			invitedAt: null,
+			owner: true,
 		})
 		assert.deepStrictEqual(
 			people.list().map((each) => each.email),
@@ -253,6 +254,36 @@ describe("members", () => {
 		refused("NotInvited", () =>
 			people.join("cy@example.com", "Cy", person("cy@example.com", 22 + 7 * DAY)),
 		)
+	})
+
+	// KIR-225: a person invited a minute ago was offered Remove beside the one who started the
+	// workspace, and could take it from them
+	it("the one who started the workspace is removed by nobody else, and may leave themselves", () => {
+		const made = board()
+		const { people } = made
+		people.invite(BOB, person(ADA, 2))
+		people.join(BOB, "Bob", person(BOB, 3))
+		assert.deepStrictEqual(
+			people.list().map((each) => [each.email, each.owner]),
+			[
+				[ADA, true],
+				[BOB, false],
+			],
+		)
+		try {
+			made.removePerson(ADA, person(BOB, 4), "r1")
+			assert.fail("removed the owner")
+		} catch (error) {
+			assert.isTrue(isRefused(error))
+			assert.strictEqual(
+				isRefused(error) ? error.message : "",
+				"Ada started this workspace, so only they can leave it.",
+			)
+		}
+		assert.isTrue(people.has(ADA))
+		made.removePerson(ADA, person(ADA, 5), "r2")
+		assert.isFalse(people.has(ADA))
+		assert.isFalse(people.get(ADA)?.owner)
 	})
 
 	it("removing a member disconnects their bots and unassigns their work, and each can be put back", () => {

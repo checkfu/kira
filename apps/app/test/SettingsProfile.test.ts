@@ -19,6 +19,7 @@ const ada = (name: string) => ({
 	state: "active" as const,
 	invitedBy: null,
 	invitedAt: null,
+	owner: false,
 })
 
 // what the board answers is not this test's: only what was asked

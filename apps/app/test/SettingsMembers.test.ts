@@ -31,6 +31,7 @@ const person = (email: string, name: string) => ({
 	state: "active" as const,
 	invitedBy: null,
 	invitedAt: null,
+	owner: false,
 })
 
 // what the board answers is not this test's: only what was asked
@@ -118,6 +119,19 @@ describe("settings: members", () => {
 				.expect(HtmlLocator.role("button", { name: "Remove Ben" }))
 				.toHaveCount(1)
 				.expect(Locator.text("ada@example.com · you"))
+				.toExist()
+		})
+	})
+
+	// KIR-225: a person invited a minute ago was offered Remove beside the one who started the workspace
+	it("offers no Remove beside the one who started the workspace, and says they did", () => {
+		scene((s) => {
+			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
+				.loaded("directory", [person(ADA, "Ada"), { ...person(BEN, "Ben"), owner: true }])
+				.loaded("automations", [])
+				.expect(HtmlLocator.role("button", { name: "Remove Ben" }))
+				.toBeAbsent()
+				.expect(Locator.text("ben@example.com · started the workspace"))
 				.toExist()
 		})
 	})
