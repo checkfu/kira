@@ -23,6 +23,19 @@ describe("a bot's face", () => {
 		}
 	})
 
+	// SEEN 2026-12-19 (KIR-1368): an amber triangle face read as a warning sign beside the marks that
+	// do say something failed
+	it("is never a triangle in a warning color, picked, hashed from an id, or kept from before", () => {
+		const warning = new Set(["red", "orange", "amber"])
+		const looksLikeAWarning = (face: { shape: string; color: string }) =>
+			face.shape === "triangle" && warning.has(face.color)
+		const hashed = Array.from({ length: 2000 }, (_, at) => old(`agent_${at.toString(36)}`))
+		assert.isTrue(hashed.some((face) => face.shape === "triangle"))
+		assert.deepStrictEqual(hashed.filter(looksLikeAWarning), [])
+		assert.deepStrictEqual(FACES.filter(looksLikeAWarning), [])
+		assert.isFalse(looksLikeAWarning(faceOf({ id: "agent_x", emoji: "triangle-red" })))
+	})
+
 	it("offers eight to choose from, no two alike in shape or in color", () => {
 		assert.lengthOf(FACES, 8)
 		assert.lengthOf(new Set(FACES.map((face) => face.shape)), 8)

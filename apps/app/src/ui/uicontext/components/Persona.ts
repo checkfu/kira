@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import {
+	calmPersona,
 	Persona,
 	PersonaColor,
 	personaColors,
@@ -31,6 +32,7 @@ import { personaColor } from "./persona.stylex.ts"
 //   PersonaAvatar(h, { persona: { shape: "drop", color: "blue" }, size: "md", state: "working" })
 
 export {
+	calmPersona,
 	Persona,
 	PersonaColor,
 	personaColors,
