@@ -1,3 +1,4 @@
+import { ADDRESS, bareAddress } from "@kira/board/LinkAddress"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -94,9 +95,10 @@ type LinkRun =
 	  }
 
 // [words](address), or an address on its own; the address is a page here or on the web
-const LINKS = /\[([^\]\n]+)\]\(((?:https?:\/\/|\/(?!\/))[^\s)]*)\)|https?:\/\/[^\s<>]+/giu
-// what a sentence puts after an address is not part of it
-const TRAILING = /[.,;:!?'")\]]+$/u
+const LINKS = new RegExp(
+	String.raw`\[([^\]\n]+)\]\(((?:https?:\/\/|\/(?!\/))(?:${ADDRESS})?)\)|https?:\/\/[^\s<>]+`,
+	"giu",
+)
 
 /** The text split into words and the links in it, in order. */
 export const linkRuns = (text: string): ReadonlyArray<LinkRun> => {
@@ -115,7 +117,7 @@ export const linkRuns = (text: string): ReadonlyArray<LinkRun> => {
 			at = match.index + whole.length
 			continue
 		}
-		const address = whole.replace(TRAILING, "")
+		const address = bareAddress(whole)
 		words(match.index)
 		runs.push({ _tag: "Link", text: address, href: address, outside: true })
 		at = match.index + address.length

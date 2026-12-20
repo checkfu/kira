@@ -1,3 +1,4 @@
+import { ADDRESS } from "@kira/board/LinkAddress"
 import { Schema } from "effect"
 import { readTsv } from "./Tsv.ts"
 import { BlockButton } from "./domain/BlockButton.ts"
@@ -1919,7 +1920,7 @@ export const inlineShortcut = (
 	const before = offsetText(block.content).slice(0, caret.offset)
 	// `[words](address)` becomes the words, linked, once its bracket closes: only an address a page may
 	// follow, and not `![…](…)`, which is a picture
-	const link = before.endsWith(")") ? /\[([^[\]]+)\]\(([^()\s]+)\)$/u.exec(before) : null
+	const link = before.endsWith(")") ? TYPED_LINK.exec(before) : null
 	if (link !== null) {
 		const [whole, words = "", address = ""] = link
 		const open = before.length - whole.length
@@ -2814,6 +2815,13 @@ const pairs = (opener: Run, closer: Run) => {
 	)
 }
 
+/** `[words](address)` in markdown, at the start of what is left to read. */
+const INLINE_LINK = new RegExp(String.raw`^\[((?:\\[\s\S]|[^\]\\])*)\]\((${ADDRESS})\)`, "u")
+/** A line that is a picture alone: `![words](address)`. */
+const PICTURE = new RegExp(String.raw`^!\[([^\]]*)\]\((${ADDRESS})\)$`, "u")
+/** `[words](address)` just typed, its bracket closed at the caret. */
+const TYPED_LINK = new RegExp(String.raw`\[([^[\]]+)\]\((${ADDRESS})\)$`, "u")
+
 /**
  * Reads `**bold**`, `*italic*` (or `_`), `` `code` ``, `~~strike~~` and `[text](url)`, as
  * Markdown pairs its delimiters: by the characters on either side of each run, nearest opener
@@ -2869,7 +2877,7 @@ export const parseInline = (
 			i += tag.length
 			continue
 		}
-		const link = /^\[((?:\\[\s\S]|[^\]\\])*)\]\(([^)\s]+)\)/u.exec(rest)
+		const link = INLINE_LINK.exec(rest)
 		if (link !== null) {
 			flush()
 			const href = safeHref(link[2] ?? "")
@@ -3037,7 +3045,7 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		const nest = indent > 0 ? { indent } : {}
 		// one with no words yet is its sign alone: the space after it doesn't outlast a save
 		const heading = /^(#{1,6})(?:\s+(.*))?$/u.exec(trimmed)
-		const picture = /^!\[([^\]]*)\]\(([^)\s]+)\)$/u.exec(trimmed)
+		const picture = PICTURE.exec(trimmed)
 		const pictureSrc = picture === null ? undefined : imageSrc(picture[2] ?? "")
 		const task = /^[-*+]\s+\[([ xX])\](?:\s+(.*))?$/u.exec(trimmed)
 		const bullet = /^(?:[-*+]\s+(.*)|-)$/u.exec(trimmed)
