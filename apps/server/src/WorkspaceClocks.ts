@@ -11,18 +11,15 @@ import { makeGroupClock } from "./GroupClock.ts"
 import { makeLimitClock } from "./LimitClock.ts"
 import { makeScheduler } from "./Scheduler.ts"
 import { Board, Host, Pulse } from "./Services.ts"
-import type { Clock as Timed } from "./Scheduler.ts"
+import type { Alarm, Clock as Timed } from "./Scheduler.ts"
 
 // Everything a workspace does on time, on the object's one alarm: each clock, and the scheduler
 // that sets the alarm to the earliest of them. It is apart from the object so that a test can ring
 // the alarm and see what comes of it: a clock left out of the list here never runs, and nothing
 // else would say so.
 
-/** What is used of the object's storage: its alarm, and when the errors clock next runs. */
+/** What is used of the object's storage: when the errors clock next runs. */
 export interface ClockStorage {
-	readonly getAlarm: () => Promise<number | null>
-	readonly setAlarm: (at: number) => Promise<void>
-	readonly deleteAlarm: () => Promise<void>
 	readonly get: (key: string) => Promise<number | undefined>
 	readonly put: (key: string, at: number) => Promise<void>
 	readonly delete: (key: string) => Promise<boolean>
@@ -33,14 +30,14 @@ export interface ClockStorage {
 /** What the clocks are given besides the services they read (the board, the pulse, the host where there is one). */
 interface WorkspaceClocksGiven {
 	readonly storage: ClockStorage
+	/** the object's one alarm, as the scheduler sets it */
+	readonly alarm: Alarm
 	/** automations' runs on the agent service: sent, started and followed while any is going */
 	readonly runner: AutomationRunner
 	/** deletes what is kept in kira's bucket under a key: whether it is gone */
 	readonly erase: (key: string) => Effect.Effect<boolean>
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
-	/** the earliest wake the alarm's other user holds */
-	readonly other: Effect.Effect<number | null>
 }
 
 /**
@@ -72,7 +69,7 @@ const clocksOf = ({
 	erase,
 	tell,
 	settle,
-	other,
+	alarm,
 	made,
 }: WorkspaceClocksGiven & {
 	readonly board: TheBoard
@@ -182,25 +179,17 @@ const clocksOf = ({
 		tend: () => Effect.andThen(local.pass, tell),
 	}
 	// the one alarm: whichever clock is due first sets it
-	const scheduler = makeScheduler(
-		{
-			get: Effect.promise(() => storage.getAlarm()),
-			set: (at) => Effect.promise(() => storage.setAlarm(at)),
-			clear: Effect.promise(() => storage.deleteAlarm()),
-		},
-		[
-			schedulesClock,
-			datesClock,
-			waitingClock,
-			queuesClock,
-			staleClock,
-			slaClock,
-			startFilesClock,
-			runsClock,
-			localClock,
-			...made,
-		],
-		other,
-	)
+	const scheduler = makeScheduler(alarm, [
+		schedulesClock,
+		datesClock,
+		waitingClock,
+		queuesClock,
+		staleClock,
+		slaClock,
+		startFilesClock,
+		runsClock,
+		localClock,
+		...made,
+	])
 	return { scheduler }
 }
