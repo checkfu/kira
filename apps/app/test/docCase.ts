@@ -67,6 +67,7 @@ export const typing = (
 				projectId: null,
 				top: true,
 				under: null,
+				issue: null,
 				home: null,
 				site: SITE,
 			},
