@@ -58,20 +58,22 @@ const full = (sql: Sql): boolean =>
 		TEMPLATES_A_WORKSPACE - 1,
 	)
 
-/** Whether a live template other than `id` has this name, whatever its case or spaces at its ends. */
-const nameTaken = (sql: Sql, name: string, id: string): boolean =>
-	any(
+/** Refused when a live template other than `id` has this name, whatever its case or spaces at its ends: named as it is written. */
+const nameIsFree = (sql: Sql, name: string, id: string): void => {
+	const [there] = rows(
 		sql,
-		"SELECT 1 FROM issue_templates WHERE archived = 0 AND id != ? AND lower(trim(name)) = lower(trim(?))",
+		Schema.Struct({ name: Schema.String }),
+		"SELECT name FROM issue_templates WHERE archived = 0 AND id != ? AND lower(trim(name)) = lower(trim(?))",
 		id,
 		name,
 	)
-
-const taken = (name: string) =>
-	refusal(
-		"NameTaken",
-		`There's already a template named ${name.trim()}. Use it, or pick another name.`,
-	)
+	if (there !== undefined) {
+		throw refusal(
+			"NameTaken",
+			`There's already a template named ${there.name.trim()}${there.name.trim() === name.trim() ? "" : " (names ignore case)"}. Use it, or pick another name.`,
+		)
+	}
+}
 
 const tooMany = () =>
 	refusal(
@@ -96,9 +98,7 @@ export const templateType = (sql: Sql): RecordType => ({
 			throw tooMany()
 		}
 		const name = typeof record.name === "string" ? record.name : ""
-		if (nameTaken(sql, name, typeof record.id === "string" ? record.id : "")) {
-			throw taken(name)
-		}
+		nameIsFree(sql, name, typeof record.id === "string" ? record.id : "")
 	},
 })
 
@@ -140,9 +140,7 @@ export const makeIssueTemplates = (sql: Sql, records: Records) => {
 				if (full(sql)) {
 					throw tooMany()
 				}
-				if (nameTaken(sql, template.name, template.id)) {
-					throw taken(template.name)
-				}
+				nameIsFree(sql, template.name, template.id)
 				const { id, name, ...fields } = template
 				sql.run(
 					"INSERT INTO issue_templates (id, name, fields, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",

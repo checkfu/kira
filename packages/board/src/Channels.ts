@@ -387,15 +387,18 @@ export const makeChannels = (sql: Sql, records: Records) => {
 	 * share a name, whatever its case.
 	 */
 	const nameIsFree = (title: string, except: string, then = "") => {
-		if (
-			any(
-				sql,
-				"SELECT 1 FROM channels WHERE lower(title) = lower(?) AND archived = 0 AND id <> ?",
-				title,
-				except,
+		const [there] = rows(
+			sql,
+			Schema.Struct({ title: Schema.String }),
+			"SELECT title FROM channels WHERE lower(title) = lower(?) AND archived = 0 AND id <> ?",
+			title,
+			except,
+		)
+		if (there !== undefined) {
+			throw refusal(
+				"NameTaken",
+				`There's already a channel named ${there.title}${there.title === title ? "" : " (names ignore case)"}.${then}`,
 			)
-		) {
-			throw refusal("NameTaken", `There's already a channel named ${title}.${then}`)
 		}
 	}
 
