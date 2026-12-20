@@ -1,64 +1,17 @@
 import { Effect, Schema } from "effect"
 import { Command, Component } from "effect/ui"
-import { HtmlScene } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
-	answered,
-	asking,
+	remaining,
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
-	skippedRest,
 	STARTED,
 } from "../src/Onboarding.ts"
 import { SetupConnect, SetupEvents, SetupKey, SetupMachine } from "../src/SetupScreens.ts"
 import { ForMembers, Welcome, WelcomeEvents } from "../src/Welcome.ts"
-
-// The setup after starting the workspace: where it stands as each step is answered, and who is
-// shown it: only the person who started the workspace, once, and never again after all answers.
-
-describe("where the setup stands", () => {
-	it("goes from the key to the connection to the machine to done, keeping what was skipped", () => {
-		const asked = answered(STARTED, "Skipped")
-		assert.deepStrictEqual(asked, { _tag: "AskingConnect", key: "Skipped" })
-		const machine = answered(asked, "Done")
-		assert.deepStrictEqual(machine, { _tag: "AskingMachine", key: "Skipped", connect: "Done" })
-		assert.deepStrictEqual(answered(machine, "Skipped"), {
-			_tag: "Done",
-			key: "Skipped",
-			connect: "Done",
-			machine: "Skipped",
-		})
-		assert.deepStrictEqual(answered(answered(answered(STARTED, "Done"), "Skipped"), "Done"), {
-			_tag: "Done",
-			key: "Done",
-			connect: "Skipped",
-			machine: "Done",
-		})
-	})
-
-	// KIR-808: one press from any step opens the workspace, and the answers given stay
-	it("skips every step still asked at once, keeping the answers given", () => {
-		assert.deepStrictEqual(skippedRest(STARTED), {
-			_tag: "Done",
-			key: "Skipped",
-			connect: "Skipped",
-			machine: "Skipped",
-		})
-		assert.deepStrictEqual(skippedRest(answered(STARTED, "Done")), {
-			_tag: "Done",
-			key: "Done",
-			connect: "Skipped",
-			machine: "Skipped",
-		})
-	})
-
-	it("stays done once it is", () => {
-		const done: Onboarding = { _tag: "Done", key: "Done", connect: "Done", machine: "Done" }
-		assert.deepStrictEqual(answered(done, "Skipped"), done)
-	})
-})
 
 const member = {
 	email: "bea@example.com",
@@ -121,149 +74,79 @@ describe("who is shown the setup", () => {
 		})
 	})
 
-	it("goes on where it was left: the step that was being asked, in place of the app", () => {
-		scene((s) => {
-			s.resolve(ReadOnboarding, STARTED).loaded("whoami", member).loaded("keys", NO_KEYS)
-			s.expect(Locator.text(APP)).toBeAbsent()
-			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
-		})
-		scene((s) => {
-			s.resolve(ReadOnboarding, { _tag: "AskingConnect", key: "Done" }).loaded("whoami", member)
-			s.expect(Locator.text(APP)).toBeAbsent()
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 1, machine: 0 })
-		})
-	})
-
-	it("starts for the person who started the workspace, steps through all three, and gives the app back", () => {
+	it("opens the app immediately and lets its starter choose a step out of order", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, null)
 				.loaded("whoami", { ...member, name: null, claiming: true })
 				.childEmit(Welcome, "welcome", WelcomeEvents.Started())
 				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
 				.resolve(KeepOnboarding, Component.noop)
-				// the board has taken the join: they are a member, and what is asked is the key
 				.loaded("whoami", member)
 				.loaded("keys", NO_KEYS)
-			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
+				.loaded("machines", [])
+				.expect(Locator.text(APP))
+				.toExist()
+			s.click(HtmlLocator.role("button", { name: "Connect a computer" })).loaded("machines", [
+				machine(member.email, "Mac", true),
+			])
+			assert.equal(shows(s).machine, 1)
+			s.childEmit(SetupMachine, "setup-machine", SetupEvents.Answered({ answer: "Done" }))
+				.expectExact(
+					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: ["key", "connect"] } }).pipe(
+						Command.asNoop,
+					),
+				)
+				.resolve(KeepOnboarding, Component.noop)
+				.expect(Locator.text(APP))
+				.toExist()
+			s.click(HtmlLocator.role("button", { name: "Add a model key" }))
 			s.childEmit(SetupKey, "setup-key", SetupEvents.Answered({ answer: "Skipped" }))
 				.expectExact(
-					KeepOnboarding.make({ stage: { _tag: "AskingConnect", key: "Skipped" } }).pipe(
+					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: ["connect"] } }).pipe(
 						Command.asNoop,
 					),
 				)
 				.resolve(KeepOnboarding, Component.noop)
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 1, machine: 0 })
-			s.childEmit(SetupConnect, "setup-connect", SetupEvents.Answered({ answer: "Done" }))
+			s.click(HtmlLocator.role("button", { name: "Connect an AI app" }))
+			s.childEmit(SetupConnect, "setup-connect", SetupEvents.SkippedRest())
 				.expectExact(
-					KeepOnboarding.make({
-						stage: { _tag: "AskingMachine", key: "Skipped", connect: "Done" },
-					}).pipe(Command.asNoop),
+					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: [] } }).pipe(Command.asNoop),
 				)
 				.resolve(KeepOnboarding, Component.noop)
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 1 })
-			s.loaded("machines", [])
-			s.childEmit(SetupMachine, "setup-machine", SetupEvents.Answered({ answer: "Skipped" }))
-				.expectExact(
-					KeepOnboarding.make({
-						stage: { _tag: "Done", key: "Skipped", connect: "Done", machine: "Skipped" },
-					}),
-				)
-				.resolve(KeepOnboarding, Component.noop)
-				.expect(Locator.text(APP))
-				.toExist()
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 0 })
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
 		})
 	})
-
-	it("gives the app back at once when the rest is skipped from the key step", () => {
-		scene((s) => {
-			s.resolve(ReadOnboarding, null)
-				.loaded("whoami", { ...member, name: null, claiming: true })
-				.childEmit(Welcome, "welcome", WelcomeEvents.Started())
-				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
-				.resolve(KeepOnboarding, Component.noop)
-				.loaded("whoami", member)
-				.loaded("keys", NO_KEYS)
-			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
-			s.childEmit(SetupKey, "setup-key", SetupEvents.SkippedRest())
-				.expectExact(
-					KeepOnboarding.make({
-						stage: { _tag: "Done", key: "Skipped", connect: "Skipped", machine: "Skipped" },
-					}).pipe(Command.asNoop),
-				)
-				.resolve(KeepOnboarding, Component.noop)
-				.expect(Locator.text(APP))
-				.toExist()
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 0 })
-		})
-	})
-
-	it("does not ask the key step when the workspace already holds a key", () => {
+	it("hides an existing key and only the reader's online machine", () =>
 		scene((s) => {
 			s.resolve(ReadOnboarding, STARTED)
 				.loaded("whoami", member)
-				.loaded("keys", keysOf(provider("openai", "none"), provider("anthropic", "service_key")))
+				.loaded("keys", keysOf(provider("openai", "service_key")))
+				.loaded("machines", [machine("other", "Mac", true), machine(member.email, "Mine", false)])
+				.expect(Locator.text("Add a model key"))
+				.toBeAbsent()
+				.expect(Locator.text("Connect a computer"))
+				.toExist()
+				.loaded("machines", [machine(member.email, "Mine", true)])
+				.expect(Locator.text("Connect a computer"))
+				.toBeAbsent()
+				.click(HtmlLocator.role("button", { name: "Dismiss" }))
 				.expectExact(
-					KeepOnboarding.make({ stage: { _tag: "AskingConnect", key: "Done" } }).pipe(
-						Command.asNoop,
-					),
-				)
-				.resolve(KeepOnboarding, Component.noop)
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 1, machine: 0 })
-		})
-	})
-
-	it("stays where it is when a key is saved on the key step: only the first look can skip it", () => {
-		scene((s) => {
-			s.resolve(ReadOnboarding, STARTED)
-				.loaded("whoami", member)
-				.loaded("keys", NO_KEYS)
-				.loaded("keys", keysOf(provider("openai", "key")))
-			assert.deepStrictEqual(shows(s), { key: 1, connect: 0, machine: 0 })
-		})
-	})
-
-	it("asks the machine step while the reader has no machine online", () => {
-		scene((s) => {
-			s.resolve(ReadOnboarding, { _tag: "AskingMachine", key: "Done", connect: "Done" })
-				.loaded("whoami", member)
-				.loaded("machines", [
-					machine("bea@example.com", "laptop", false),
-					machine("sam@example.com", "desk", true),
-				])
-			s.expect(Locator.text(APP)).toBeAbsent()
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 1 })
-		})
-	})
-
-	it("does not ask the machine step when the reader already has a machine online", () => {
-		scene((s) => {
-			s.resolve(ReadOnboarding, { _tag: "AskingMachine", key: "Done", connect: "Skipped" })
-				.loaded("whoami", member)
-				.loaded("machines", [machine("bea@example.com", "laptop", true)])
-				.expectExact(
-					KeepOnboarding.make({
-						stage: { _tag: "Done", key: "Done", connect: "Skipped", machine: "Done" },
-					}).pipe(Command.asNoop),
+					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: [] } }).pipe(Command.asNoop),
 				)
 				.resolve(KeepOnboarding, Component.noop)
 				.expect(Locator.text(APP))
 				.toExist()
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 0 })
-		})
+		}))
+	it("resumes unfinished steps from older browsers", () => {
+		assert.deepStrictEqual(remaining({ _tag: "AskingConnect", key: "Done" }), [
+			"connect",
+			"machine",
+		])
+		assert.deepStrictEqual(remaining({ _tag: "AskingMachine", key: "Done", connect: "Skipped" }), [
+			"machine",
+		])
 	})
-
-	it("stays on the machine step when a machine connects while it is asked", () => {
-		scene((s) => {
-			s.resolve(ReadOnboarding, { _tag: "AskingMachine", key: "Done", connect: "Done" })
-				.loaded("whoami", member)
-				.loaded("machines", [])
-				.loaded("machines", [machine("bea@example.com", "laptop", true)])
-			s.expect(Locator.text(APP)).toBeAbsent()
-			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 1 })
-		})
-	})
-
 	it("shows someone who has not joined the welcome, never the setup", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, STARTED).loaded("whoami", { ...member, name: null })
@@ -290,7 +173,7 @@ describe("what the browser keeps", () => {
 		const as = Schema.fromJsonString(Onboarding)
 		const old = Schema.decodeSync(as)('{"_tag":"Done","key":"Skipped","connect":"Done"}')
 		assert.deepStrictEqual(old, { _tag: "Done", key: "Skipped", connect: "Done", machine: "Done" })
-		assert.isFalse(asking(old))
+		assert.deepStrictEqual(remaining(old), [])
 	})
 
 	it("reads back each case it wrote", () => {

@@ -8,20 +8,27 @@ import { REFUSALS } from "@kira/board/Refused"
 import { JoinWorkspace, Machines, RefreshAll, Whoami } from "./Kira.ts"
 import { ModelKeysOf } from "./ModelKeys.ts"
 import {
-	answered,
-	asking,
+	remaining,
+	Step,
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
-	skippedRest,
 	STARTED,
 } from "./Onboarding.ts"
 import { tabIcon } from "./SessionsMark.ts"
-import { SetupConnect, SetupKey, SetupMachine } from "./SetupScreens.ts"
+import {
+	SKIP_MACHINE,
+	SKIP_CONNECT,
+	SKIP_KEY,
+	SetupConnect,
+	SetupKey,
+	SetupMachine,
+} from "./SetupScreens.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { safeArea } from "./ui/uicontext/components/safeArea.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -66,6 +73,21 @@ const failureOf = (asked: Joining): string | null => (asked._tag === "Failed" ? 
 const withoutFailure = (asked: Joining): Joining => (asked._tag === "Failed" ? IDLE : asked)
 
 const styles = stylex.create({
+	checklist: {
+		position: "fixed",
+		bottom: { default: space.xxl, "@media (max-width: 639px)": `calc(64px + ${safeArea.bottom})` },
+		right: space.md,
+		width: "min(320px, 90vw)",
+		maxHeight: "70vh",
+		overflowY: "auto",
+		backgroundColor: color.app,
+		boxShadow: "0 4px 20px rgba(0,0,0,0.18)",
+		padding: space.lg,
+		borderRadius: "12px",
+		display: "grid",
+		gap: space.md,
+	},
+	contents: { display: "contents" },
 	cover: {
 		position: "fixed",
 		inset: 0,
@@ -287,148 +309,70 @@ export const Welcome = Html.component({
 const ForMembersMessage = UiSchema.TaggedEnum({
 	/** what this browser kept of the setup, read as the app starts */
 	ReadSetup: { stage: Schema.NullOr(Onboarding) },
-	/** the owners of the machines that are online, as the board read them while the machine step is asked */
-	SawMachines: { owners: Schema.Array(Schema.String) },
-	SawKeys: { held: Schema.Boolean },
-	/** the person started the workspace here: the setup is offered to them */
 	Started: {},
-	/** the step being asked ended, done or skipped */
-	Answered: { answer: Schema.Literals(["Done", "Skipped"]) },
-	/** every step still being asked was skipped */
-	SkippedRest: {},
+	Open: { step: Step },
+	Finish: {},
+	Dismiss: {},
 })
+const choices = {
+	key: ["Add a model key", SKIP_KEY],
+	connect: ["Connect an AI app", SKIP_CONNECT],
+	machine: ["Connect a computer", SKIP_MACHINE],
+} as const
 
-/**
- * The app for a member; for anyone else, the welcome alone. Someone who has not joined sees no
- * rail, sidebar, bottom bar, Search or Settings, by address or by key: none of it is drawn, so
- * nothing behind the welcome offers them a way in or asks the board for what it would refuse
- * them. Until the board has said who they are, the app draws as for a member: the board refuses
- * what they may not read, and a failed read is not a reason to show nothing.
- *
- * The person who has just started the workspace, where it has an agent service, is asked three
- * things before the app (Onboarding.ts): where that stands is kept by this browser, and the app
- * takes the screen once all are answered or skipped.
- */
 export const ForMembers = Html.component({
 	name: "ForMembers",
 	model: Schema.Struct({
-		/** where the setup stands; null when it was never offered here, or is not read yet */
 		setup: Schema.NullOr(Onboarding),
-		/**
-		 * whether the machine step has looked for the reader's machines yet. Only that first look
-		 * can skip the step: one who connects a machine on the step stays to see it connected.
-		 */
-		machines: Schema.Literals(["NotRead", "Read"]),
-		/**
-		 * whether the key step has looked at the workspace's keys yet. Only that first look can
-		 * skip the step: one who saves a key on it is moved on by the step itself, once.
-		 */
-		keys: Schema.Literals(["NotRead", "Read"]),
+		open: Schema.NullOr(Step),
 	}),
 	message: ForMembersMessage,
 	slots: ["content"],
 	queries: {
 		whoami: { query: Whoami, args: () => ({}) },
-		// read only while the key step is asked: a workspace given a key at deploy time is not asked
 		keys: {
 			query: ModelKeysOf,
 			args: ({ model, queries }) => {
 				const me = Option.getOrUndefined(AsyncResult.value(queries.whoami))
-				return model.setup?._tag === "AskingKey" &&
-					me !== undefined &&
-					standingOf(me)._tag === "Member"
+				return me !== undefined &&
+					standingOf(me)._tag === "Member" &&
+					remaining(model.setup).includes("key")
 					? {}
 					: undefined
 			},
-			onChange: (result) => {
-				const listed = Option.getOrUndefined(AsyncResult.value(result))
-				return listed === undefined
-					? undefined
-					: ForMembersMessage.SawKeys({
-							held: listed.providers.some((each) => each.state !== "none"),
-						})
-			},
 		},
-		// read only while the machine step is asked: one who already has a machine is not asked
 		machines: {
 			query: Machines,
-			args: ({ model }) => (model.setup?._tag === "AskingMachine" ? {} : undefined),
-			onChange: (result) => {
-				const list = Option.getOrUndefined(AsyncResult.value(result))
-				return list === undefined
-					? undefined
-					: ForMembersMessage.SawMachines({
-							owners: list.filter((each) => each.online).map((each) => each.owner),
-						})
+			args: ({ model, queries }) => {
+				const me = Option.getOrUndefined(AsyncResult.value(queries.whoami))
+				return me !== undefined &&
+					standingOf(me)._tag === "Member" &&
+					remaining(model.setup).includes("machine")
+					? {}
+					: undefined
 			},
 		},
 	},
 }).make({
 	init: ($) =>
-		$.set({ setup: null, machines: "NotRead", keys: "NotRead" }).run(
+		$.set({ setup: null, open: null }).run(
 			ReadOnboarding.make({}).pipe(Command.map((stage) => ForMembersMessage.ReadSetup({ stage }))),
 		),
-	update: ($, message) =>
-		ForMembersMessage.match(message, {
-			// what the browser kept is read once; a setup begun since is not replaced by it
+	update: ($, message) => {
+		const keep = (stage: Onboarding) =>
+			$.set({ setup: stage, open: null }).run(KeepOnboarding.make({ stage }).pipe(Command.asNoop))
+		return ForMembersMessage.match(message, {
 			ReadSetup: ({ stage }) => ($.model.setup === null ? $.evolve({ setup: stage }) : $.model),
-			// the workspace already holds a model key: the step is not asked, it is answered as done
-			SawKeys: ({ held }) => {
-				const stage = $.model.setup
-				if ($.model.keys === "Read" || stage === null || stage._tag !== "AskingKey") {
-					return $.model
-				}
-				if (!held) {
-					return $.evolve({ keys: "Read" })
-				}
-				const next = answered(stage, "Done")
-				return $.evolve({ setup: next, keys: "Read" }).run(
-					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
-				)
-			},
-			// a machine of theirs is already connected: the step is not asked, it is answered as done
-			SawMachines: ({ owners }) => {
-				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
-				const stage = $.model.setup
-				if (
-					$.model.machines === "Read" ||
-					stage === null ||
-					stage._tag !== "AskingMachine" ||
-					me === undefined
-				) {
-					return $.model
-				}
-				if (!owners.includes(me.email)) {
-					return $.evolve({ machines: "Read" })
-				}
-				const next = answered(stage, "Done")
-				return $.evolve({ setup: next, machines: "Read" }).run(
-					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
-				)
-			},
-			Started: () =>
-				$.evolve({ setup: STARTED }).run(
-					KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop),
-				),
-			SkippedRest: () => {
-				if ($.model.setup === null) {
-					return $.model
-				}
-				const next = skippedRest($.model.setup)
-				return $.evolve({ setup: next }).run(
-					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
-				)
-			},
-			Answered: ({ answer }) => {
-				if ($.model.setup === null) {
-					return $.model
-				}
-				const next = answered($.model.setup, answer)
-				return $.evolve({ setup: next }).run(
-					KeepOnboarding.make({ stage: next }).pipe(Command.asNoop),
-				)
-			},
-		}),
+			Started: () => keep(STARTED),
+			Open: ({ step }) => $.evolve({ open: step }),
+			Finish: () =>
+				keep({
+					_tag: "Checklist",
+					remaining: remaining($.model.setup).filter((step) => step !== $.model.open),
+				}),
+			Dismiss: () => keep({ _tag: "Checklist", remaining: [] }),
+		})
+	},
 	head: () => [
 		HtmlHead.link({ rel: "icon", type: "image/svg+xml", href: tabIcon("none"), key: "icon" }),
 	],
@@ -441,16 +385,52 @@ export const ForMembers = Html.component({
 			})
 		}
 		const onEnd = {
-			Answered: ({ answer }: { readonly answer: "Done" | "Skipped" }) =>
-				ForMembersMessage.Answered({ answer }),
-			SkippedRest: () => ForMembersMessage.SkippedRest(),
+			Answered: () => ForMembersMessage.Finish(),
+			SkippedRest: () => ForMembersMessage.Dismiss(),
 		}
-		return me !== undefined && asking(model.setup)
-			? model.setup._tag === "AskingKey"
-				? SetupKey(h, { key: "setup-key", onEmit: onEnd })
-				: model.setup._tag === "AskingConnect"
-					? SetupConnect(h, { key: "setup-connect", onEmit: onEnd })
-					: SetupMachine(h, { key: "setup-machine", onEmit: onEnd })
-			: h.slots.content
+		if (me === undefined) {
+			return h.slots.content
+		}
+		switch (model.open) {
+			case "key":
+				return SetupKey(h, { key: "setup-key", onEmit: onEnd })
+			case "connect":
+				return SetupConnect(h, { key: "setup-connect", onEmit: onEnd })
+			case "machine":
+				return SetupMachine(h, { key: "setup-machine", onEmit: onEnd })
+			case null:
+				break
+		}
+		const keys = Option.getOrUndefined(AsyncResult.value(h.queries.keys))
+		const machines = Option.getOrUndefined(AsyncResult.value(h.queries.machines))
+		const configured = {
+			key: keys?.providers.some((each) => each.state !== "none"),
+			machine: machines?.some((each) => each.owner === me.email && each.online),
+			connect: false,
+		}
+		const pending = remaining(model.setup).filter((step) => !configured[step])
+		return pending.length === 0
+			? h.slots.content
+			: h.div
+					.attrs(sx(styles.contents))
+					.children(
+						h.slots.content,
+						h.aside
+							.attrs(sx(styles.checklist))
+							.children(
+								h.strong.children("Finish setting up"),
+								...pending.map((step) =>
+									h.div.children(
+										Button(h, { emphasis: "ghost", type: "button" })
+											.on("click", ForMembersMessage.Open({ step }))
+											.children(choices[step][0]),
+										h.p.attrs(sx(styles.hint)).children(choices[step][1]),
+									),
+								),
+								Button(h, { emphasis: "ghost", type: "button" })
+									.on("click", ForMembersMessage.Dismiss())
+									.children("Dismiss"),
+							),
+					)
 	},
 })
