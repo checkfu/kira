@@ -107,6 +107,32 @@ const batch = (from: number, count: number) => ({
 })
 
 describe("the door", () => {
+	it("reads messages with the same batch time in posting order", () => {
+		const { actMany, board, call } = door()
+		board.channels.create({ id: "c1", title: "general" }, person(ADA, 2), "c")
+		const bodies = Array.from({ length: 60 }, (_, index) => String(index))
+		const batch = { ...call, newId: (type: string) => `${type}_batch` }
+		actMany(
+			{
+				commands: bodies.map((body) => ({
+					command: "MessagePost",
+					input: { channel: "general", body },
+					key: `m${body}`,
+				})),
+			},
+			batch,
+		)
+		assert.deepStrictEqual(
+			board.messages.thread("channel", "c1").map((message) => message.body),
+			bodies,
+		)
+		assert.deepStrictEqual(
+			makeDoor(board, false)
+				.get({ channel: "general" }, call)
+				.channel?.thread.map((message) => message.body),
+			bodies.slice(-50),
+		)
+	})
 	it("gives the same date range for due dates and milestone targets", () => {
 		const { act, call } = door()
 		const due = "1900-01-01"

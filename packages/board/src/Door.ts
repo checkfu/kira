@@ -1254,7 +1254,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return given.commands.map((one, index) => {
 				// every command makes its own ids: the call's seed, then its place. Unique while a
 				// command makes at most one record of a type, as every command does today.
-				const own: DoorCall = { ...call, newId: (type) => `${call.newId(type)}_${index}` }
+				const own: DoorCall = {
+					...call,
+					newId: (type) =>
+						`${call.newId(type)}_${String(index).padStart(String(MANY).length, "0")}`,
+				}
 				const result = answering(() => receipted(own, () => door.act(one, own)))
 				const key = one.key ?? null
 				if (Result.isFailure(result)) {
