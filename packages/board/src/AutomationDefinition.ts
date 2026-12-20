@@ -621,6 +621,45 @@ export const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 	}
 }
 
+/** Whether a run that works out can end at this step: it is an end, a filter, or one of its ways on is none. */
+const endsHere = (step: Step): boolean => {
+	switch (step.kind) {
+		case "end":
+			return true
+		case "if":
+			return step.filter === true || exitsOf(step).includes(null)
+		case "tool":
+		case "web":
+		case "code":
+		case "act":
+			// a failure that goes nowhere fails the run: it is no way to finish
+			return step.next === null
+		default:
+			return exitsOf(step).includes(null)
+	}
+}
+
+/**
+ * The steps from the start round which no run can finish: every step they reach goes on to another,
+ * so a run goes round until its cap. Empty when some path ends, or when the start is no step.
+ */
+const roundWithNoWayOut = (definition: Definition): ReadonlyArray<string> => {
+	const reached: Array<string> = []
+	const queue = [definition.start]
+	for (const name of queue) {
+		const step = definition.steps[name]
+		if (step === undefined || reached.includes(name)) {
+			continue
+		}
+		if (endsHere(step)) {
+			return []
+		}
+		reached.push(name)
+		queue.push(...exitsOf(step).filter((exit) => exit !== null))
+	}
+	return reached
+}
+
 /**
  * A URL's host, when it is named outright: https, a plain host (letters, digits, dots, dashes) with
  * a port if it has one, then a path, a query, a fragment or nothing, and nothing filled in before
@@ -927,6 +966,14 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			...dateProblems(definition.trigger).map((why) => ({ step: null, why })),
 			...eventProblems({ on, conditions, any }, checking, true),
 		)
+	}
+	// the agent service refuses any path back to a step, so it says this of a flow sent there
+	const circle = localSafe(definition) ? roundWithNoWayOut(definition) : []
+	if (circle.length > 0) {
+		problems.push({
+			step: null,
+			why: `Its steps go round in a circle with no way out (${circle.join(", ")}): one of them must end, or lead to an end step.`,
+		})
 	}
 	problems.push(...parallelProblems(definition), ...formatProblemsOf(definition))
 	if (checking.secretOf !== undefined) {
