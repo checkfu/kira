@@ -68,12 +68,19 @@ type CanvasesCommand = Extract<
 export const makeCanvasesActs = (core: DoorCore) => {
 	const { board, findDesign, findProject, findWhiteboard, homeOfDoc, labelChanges, pageNamed } =
 		core
-	/** Refuses a shape named to go into that holds no shapes: one that is not there is said later. */
-	const intoAHolder = (whiteboard: string, into: string | undefined) => {
-		const wrong =
-			into === undefined
-				? undefined
-				: notAHolder(into, board.whiteboards.shape(whiteboard, into)?.["kind"])
+	const intoAHolder = (
+		whiteboard: ReturnType<typeof findWhiteboard>,
+		into: string | undefined,
+		drawnKind?: string,
+	) => {
+		if (into === undefined) {
+			return
+		}
+		const kind = drawnKind ?? board.whiteboards.shape(whiteboard.id, into)?.["kind"]
+		if (kind === undefined) {
+			throw refusal("NotFound", `There is no frame or group ${into} on ${whiteboard.title}.`)
+		}
+		const wrong = notAHolder(into, kind)
 		if (wrong !== undefined) {
 			throw refusal("BadInput", wrong)
 		}
@@ -152,14 +159,11 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				// what a shape is drawn into is a frame or a group, drawn in this call or there already
 				for (const shape of given.shapes) {
 					if (shape.into !== undefined) {
-						const wrong = notAHolder(
+						intoAHolder(
+							whiteboard,
 							shape.into,
-							given.shapes.find((each) => each.id === shape.into)?.kind ??
-								board.whiteboards.shape(whiteboard.id, shape.into)?.["kind"],
+							given.shapes.find((each) => each.id === shape.into)?.kind,
 						)
-						if (wrong !== undefined) {
-							throw refusal("BadInput", wrong)
-						}
 					}
 				}
 				// a shape that is there is changed by WhiteboardEdit, never drawn over; the same
@@ -186,16 +190,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "WhiteboardPlace": {
 				const given = decode(Acts.WhiteboardPlace.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
-				intoAHolder(whiteboard.id, given.into)
-				if (
-					given.into !== undefined &&
-					board.whiteboards.shape(whiteboard.id, given.into) === undefined
-				) {
-					throw refusal(
-						"NotFound",
-						`There is no frame or group ${given.into} on ${whiteboard.title}.`,
-					)
-				}
+				intoAHolder(whiteboard, given.into)
 				const item = board.whiteboardItems.get(given.item)
 				const { shapes, top } = placedItem(item.shapes, stemOf(key), given)
 				// what an item holds from outside is marked where it is put, read or not
@@ -269,7 +264,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "WhiteboardMove": {
 				const given = decode(Acts.WhiteboardMove.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
-				intoAHolder(whiteboard.id, given.into)
+				intoAHolder(whiteboard, given.into)
 				// a shape named twice is moved, and said, once
 				const shapes = [...new Set(given.shapes)]
 				board.whiteboards.change(
