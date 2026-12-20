@@ -224,6 +224,7 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	PressedMenuKey: { key: MenuKey, blocks: Schema.optional(Schema.Array(Block)) },
 	PressedShortcut: { shortcut: Schema.Literals(["link", "toolbar", "escape", "comment"]) },
 	ClickedLink: { href: Schema.String },
+	TickedTodo: { nth: Schema.Int, checked: Schema.Boolean },
 	ClickedMention: { mention: MentionRef },
 	HoveredBlock: { block: Schema.String },
 	FocusedCell: { block: Schema.String, row: Schema.Finite, column: Schema.Finite },
@@ -1959,6 +1960,10 @@ export const Editor = /* @__PURE__ */ Html.component({
 					return showToolbar($.model, p) ? $.run(HtmlCommand.focus(TurnSelect, silent)) : $.model
 				case "ClickedLink":
 					return $.emit(EditorEvents.RequestedOpenLink({ id: p.id, href: message.href }))
+				case "TickedTodo":
+					return $.emit(
+						EditorEvents.RequestedTick({ id: p.id, nth: message.nth, checked: message.checked }),
+					)
 				case "AddedFile":
 					return $.emit(
 						EditorEvents.RequestedUpload({ id: p.id, block: message.block, ...message.file }),
@@ -2231,6 +2236,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 						blocks: p.blocks,
 						label: p.label,
 						density: compactOf(p) ? "compact" : "comfortable",
+						...(p.ticks === true && {
+							ticks: (nth, checked) => EditorMessage.TickedTodo({ nth, checked }),
+						}),
 					}),
 				)
 			}

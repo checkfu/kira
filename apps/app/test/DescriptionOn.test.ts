@@ -1012,3 +1012,23 @@ describe("marks typed in a description with Mod+B, Mod+I and Mod+K", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 })
+
+// SEEN (KIR-1392): a to-do in a description was drawn disabled, with a pointer and a tap area, and a
+// press opened the markdown source; a person ticked one by typing [x] by hand
+describe("a to-do in a description", () => {
+	it("ticks with a press and saves that line, without opening the words", async () => {
+		const { board, layer } = made("- [ ] open item\n- [x] closed item\n\nplain line")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			const boxes = Locator.inside(read, HtmlLocator.role("checkbox", { name: "Done" }))
+			yield* page.expect(boxes).toHaveCount(2)
+			// the one open box: the first item's
+			yield* page.click(
+				Locator.inside(read, HtmlLocator.role("checkbox", { name: "Done", checked: false })),
+			)
+			yield* TestHost.settle
+			yield* page.expect(field).toBeAbsent()
+			assert.deepStrictEqual(writesOf(board), ["- [x] open item\n- [x] closed item\n\nplain line"])
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+})
