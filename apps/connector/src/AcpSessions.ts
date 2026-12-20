@@ -90,8 +90,6 @@ export interface AcpRunner {
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
 	/** Stop the turn under way: the agent stays for the next words. */
 	readonly stop: Effect.Effect<void>
-	/** Kill the agent now, where stopping kindly did not work. */
-	readonly forceStop: Effect.Effect<void>
 	/** The session is asked to end: the agent is stopped, kindly first. */
 	readonly end: Effect.Effect<void>
 	/** When the runner is over, and why it stopped. */
@@ -201,7 +199,6 @@ export const runAcpSession = (
 				say: () => Effect.void,
 				pick: () => Effect.void,
 				stop: Effect.void,
-				forceStop: Effect.void,
 				end: Effect.void,
 				exited: Effect.succeed("ended" as const),
 			}
@@ -449,7 +446,6 @@ export const runAcpSession = (
 				}
 				yield* connection.cancel(sessionId)
 			}),
-			forceStop: connection.forceKill,
 			end: Effect.gen(function* () {
 				if (!(yield* markEnded)) {
 					return
