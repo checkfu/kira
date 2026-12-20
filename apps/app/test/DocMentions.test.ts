@@ -1,6 +1,11 @@
 import { assert, describe, it } from "vitest"
 import { asEdited } from "../src/doc/Items.ts"
-import { namedMentions, readMentions, writtenMentions } from "../src/doc/Mentions.ts"
+import {
+	issueTitlesByKey,
+	namedMentions,
+	readMentions,
+	writtenMentions,
+} from "../src/doc/Mentions.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 
@@ -155,6 +160,14 @@ describe("an issue named in a doc's text", () => {
 		)
 		assert.strictEqual(toMarkdown(writtenMentions(blocks)), text)
 		assert.strictEqual(asEdited(asEdited(text)), asEdited(text))
+	})
+
+	// SEEN (KIR-1380): a key written before the prefix was renamed was drawn with no title
+	it("written with a prefix the workspace had before, is drawn with its title too", () => {
+		const titles = issueTitlesByKey([{ number: 2, title: "Crash on export" }], ["KRA", "KIR"])
+		const blocks = namedMentions(read("See [KIR-2](/issue/KIR-2).\n"), [], new Map(), titles)
+		assert.strictEqual(blocks[0]?.content[1]?.text, "KIR-2 Crash on export")
+		assert.strictEqual(titles.get("KRA-2"), "Crash on export")
 	})
 
 	it("is drawn as its key and the title it has now, and written as its key", () => {

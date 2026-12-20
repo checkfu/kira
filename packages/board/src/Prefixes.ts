@@ -39,6 +39,20 @@ export const prefixHere = (sql: Sql): string =>
 	rows(sql, PrefixRow, "SELECT prefix FROM workspace WHERE id = ?", WORKSPACE)[0]?.prefix ??
 	FIRST_PREFIX
 
+/** Every prefix a key here may have: the one now, then those it had, which still name its issues. */
+export const prefixesHere = (sql: Sql): ReadonlyArray<string> => {
+	const now = prefixHere(sql)
+	return [
+		now,
+		...rows(
+			sql,
+			PrefixRow,
+			"SELECT prefix FROM prefixes WHERE prefix != ? ORDER BY prefix",
+			now,
+		).map((row) => row.prefix),
+	]
+}
+
 /** Whether letters are a prefix the workspace has: its own, or one it had. Any case. */
 export const isAPrefix = (sql: Sql, letters: string): boolean => {
 	const upper = letters.toUpperCase()

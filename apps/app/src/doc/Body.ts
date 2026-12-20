@@ -36,6 +36,7 @@ import {
 	GetMe,
 	meOf,
 	loadedIssues,
+	keyPrefixes,
 	prefixShown,
 	Issues,
 	Thread,
@@ -131,7 +132,13 @@ import { fileLine, fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pi
 import { docsAbove } from "./Above.ts"
 import { visitNoted } from "./Visits.ts"
 import { addressToTellApart } from "../Mentions.ts"
-import { issuePath, namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
+import {
+	issuePath,
+	issueTitlesByKey,
+	namedMentions,
+	readMentions,
+	writtenMentions,
+} from "./Mentions.ts"
 import {
 	drawn,
 	Held,
@@ -1900,10 +1907,9 @@ export const DocBody = Html.component({
 		const members = people.filter((person) => person.state === "active")
 		// the named issues as they are now; undefined until the read answers, and with no card to draw
 		// each issue named in the words, by key: drawn with its title
-		const issueTitles = new Map(
-			h.queries.cards._tag === "Success"
-				? loadedIssues(h.queries.cards).map((issue) => [issueKey(prefix, issue), issue.title])
-				: [],
+		const issueTitles = issueTitlesByKey(
+			h.queries.cards._tag === "Success" ? loadedIssues(h.queries.cards) : [],
+			keyPrefixes(h.queries.me),
 		)
 		const cards =
 			h.queries.cards._tag === "Success"

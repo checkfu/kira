@@ -606,6 +606,20 @@ describe("docs", () => {
 		)
 		assert.deepStrictEqual(b.docs.list({ mentions: 7 }), [])
 	})
+
+	// SEEN (KIR-1380): after a prefix rename, a doc that named an issue by its old key was in no
+	// issue's "Mentioned in"
+	it("lists a doc that names the issue by a prefix the workspace had before", () => {
+		const b = board()
+		b.docs.create({ id: "before", title: "before", text: "See KIR-12.\n" }, ada(2), "m:before")
+		b.prefixes.set("ENG", undefined, ada(3), "p1")
+		b.docs.create({ id: "after", title: "after", text: "See ENG-12.\n" }, ada(4), "m:after")
+		b.docs.create({ id: "other", title: "other", text: "OPS-12 is not ours.\n" }, ada(5), "m:o")
+		assert.deepStrictEqual(
+			b.docs.list({ mentions: 12 }).map((doc) => doc.id),
+			["before", "after"],
+		)
+	})
 })
 
 const png = (id: string, kind = "image/png") => ({

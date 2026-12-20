@@ -67,6 +67,20 @@ const PROJECT_ADDRESS = /^\/project\/([A-Za-z0-9_-]+)$/u
 
 const ISSUE_ADDRESS = /^\/issue\/([A-Za-z][A-Za-z0-9]*-[1-9][0-9]{0,8})$/u
 
+/**
+ * Each issue's title by every key it may be written with: the prefix now, and each the workspace
+ * had before, which still names it (KIR-1380). What `namedMentions` draws an issue's mention by.
+ */
+export const issueTitlesByKey = (
+	issues: ReadonlyArray<{ readonly number: number; readonly title: string }>,
+	prefixes: ReadonlyArray<string>,
+): ReadonlyMap<string, string> =>
+	new Map(
+		issues.flatMap((issue) =>
+			prefixes.map((prefix) => [`${prefix}-${issue.number}`, issue.title] as const),
+		),
+	)
+
 /** An issue's link in this app, by its key. */
 export const issuePath = (key: string) => `/issue/${key}`
 
