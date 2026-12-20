@@ -289,6 +289,7 @@ const parentOf = (home: string | null): string | null =>
 const Home = Schema.Struct({ home: Schema.NullOr(Schema.String) })
 const Count = Schema.Struct({ count: Schema.Int })
 const KindRow = Schema.Struct({ kind: Schema.String })
+const IdRow = Schema.Struct({ id: Schema.String })
 const Look = Schema.Struct({
 	icon: Schema.NullOr(Schema.String),
 	cover: Schema.NullOr(Schema.String),
@@ -1260,10 +1261,16 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 		 * Docs, design files and whiteboards whose words match, the newest first: what a search
 		 * finds. A design or a whiteboard is found by its title, having no text.
 		 */
-		found: (text: string, archived = false): ReadonlyArray<DocListed> =>
-			DocKind.literals
+		found: (text: string, archived = false): ReadonlyArray<DocListed> => {
+			// one put away by an archive above it is found as archived too (KIR-1370)
+			const away = archived
+				? new Set(rows(sql, IdRow, `${TREE} SELECT id FROM gone`).map((row) => row.id))
+				: new Set<string>()
+			return DocKind.literals
 				.flatMap((kind) => docs.list({ text, kind, ...(archived ? { archived } : {}) }))
-				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1)),
+				.map((doc) => (away.has(doc.id) ? { ...doc, archived: true } : doc))
+				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
+		},
 
 		/** Docs, oldest first, a thousand at most: a workspace's tree is read whole. */
 		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
