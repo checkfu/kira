@@ -12,6 +12,7 @@ import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { isAPrefix, prefixHere } from "./Prefixes.ts"
+import { openIssue } from "./IssueOpen.ts"
 import { openProject } from "./ProjectOpen.ts"
 import { refusal } from "./Refused.ts"
 import { allOf, any, Flag, rows, whereAll } from "./Sql.ts"
@@ -734,9 +735,7 @@ const topOf = (sql: Sql, id: string) => {
  * here and not archived, isn't the child or below it, and the levels fit.
  */
 const checkParent = (sql: Sql, child: string | null, parent: string) => {
-	if (!any(sql, "SELECT 1 FROM issues WHERE id = ? AND archived = 0", parent)) {
-		throw refusal("NotFound", "There is no issue like that to put this under.")
-	}
+	openIssue(sql, parent, "There is no issue like that to put this under.")
 	const inside = child === null ? [] : below(sql, child)
 	if (inside.some((issue) => issue.id === parent)) {
 		throw refusal("BadInput", "An issue can't go inside itself or its own sub-issues.")
@@ -754,10 +753,7 @@ const projectUnder = (sql: Sql, parent: string) => topOf(sql, parent)?.project ?
 export const DUPLICATE_NEEDS_ORIGINAL =
 	"A duplicate needs the issue it duplicates, and this has none: mark it a duplicate of an issue instead."
 
-const OriginalArchivedRow = Schema.Struct({
-	original: Schema.NullOr(Schema.String),
-	archived: Schema.Int,
-})
+const OriginalRow = Schema.Struct({ original: Schema.NullOr(Schema.String) })
 
 export const issueType = (sql: Sql): RecordType => ({
 	name: "issue",
@@ -837,14 +833,15 @@ export const issueType = (sql: Sql): RecordType => ({
 		if (to === id) {
 			throw refusal("BadInput", "An issue can't be a duplicate of itself.")
 		}
+		// an undo that puts an original back may bring it back archived, as it may a label or a project
+		openIssue(sql, String(to), "There is no issue like that to be a duplicate of.", back)
 		const [original] = rows(
 			sql,
-			OriginalArchivedRow,
-			"SELECT original, archived FROM issues WHERE id = ?",
+			OriginalRow,
+			"SELECT original FROM issues WHERE id = ?",
 			String(to),
 		)
-		// an undo that puts an original back may bring it back archived, as it may a label or a project
-		if (original === undefined || (original.archived === 1 && !back)) {
+		if (original === undefined) {
 			throw refusal("NotFound", "There is no issue like that to be a duplicate of.")
 		}
 		if (original.original !== null) {
