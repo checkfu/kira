@@ -110,6 +110,20 @@ describe("saved questions", () => {
 		)
 	})
 
+	// SEEN 2026-12-19 (KIR-1287): a chart drawn as a number showed its first group or first day
+	it("answer a number as one figure for the whole, whatever it would split by", () => {
+		const made = board()
+		made.issues.file({ id: "a", title: "One", priority: "high" }, ada(NOW - 2 * DAY), "k1")
+		made.issues.file({ id: "b", title: "Two" }, ada(NOW - DAY), "k2")
+		made.issues.file({ id: "c", title: "Three" }, ada(NOW - DAY), "k3")
+		const split = question({ group: "priority", bucket: "day", shape: "number" })
+		assert.deepStrictEqual(
+			made.ask(split, NOW).map((row) => [row.label, row.series, row.value]),
+			[[null, null, 3]],
+		)
+		assert.strictEqual(made.ask({ ...split, shape: "bar" }, NOW).length, 2)
+	})
+
 	it("count a day as the asker's own day: 07:30 on the 19th in UTC is the 18th eight hours west", () => {
 		const made = board()
 		const at = Date.UTC(2026, 11, 19, 7, 30)
