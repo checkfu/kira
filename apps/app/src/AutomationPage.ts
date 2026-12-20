@@ -74,7 +74,7 @@ import {
 	onVersion,
 	archivedNow,
 	runsAsWords,
-	standingWords,
+	standingIn,
 	ringOf,
 	retrySendsAgain,
 } from "./AutomationWords.ts"
@@ -146,7 +146,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
-import { AutomationsOf } from "./kira/Automations.ts"
+import { AutomationsOf, AutomationsPausedOf } from "./kira/Automations.ts"
 import { peopleOf, projectsOf, refusedAs } from "./kira/Selectors.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -800,6 +800,7 @@ export const AutomationPage = Html.component({
 		hosted: { query: HostedBots, args: () => ({}) },
 		channels: { query: Channels, args: () => ({}) },
 		secrets: { query: AutomationSecretsOf, args: () => ({}) },
+		paused: { query: AutomationsPausedOf, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		// a trigger's labels are said by name; archived ones too, as an issue shows them
@@ -1703,6 +1704,7 @@ export const AutomationPage = Html.component({
 			const { automation, versions, outward, policies, runs, queueMatching: matching } = detail
 			// where it stands, read once: the version turned on, and whether it is put away
 			const turnedOn = onVersion(automation)
+			const pause = Option.getOrUndefined(AsyncResult.value(h.queries.paused))
 			const archived = archivedNow(automation)
 			// the page's part, from the address's tab
 			const tab = h.props.tab ?? "build"
@@ -1916,7 +1918,7 @@ export const AutomationPage = Html.component({
 							value: "on",
 							label:
 								turnedOn !== null
-									? standingWords(automation)
+									? standingIn(automation, pause)
 									: turnOn === undefined
 										? "On"
 										: `On · version ${turnOn.number}`,

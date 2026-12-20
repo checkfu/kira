@@ -2,6 +2,7 @@ import { runLifeOf, standingOf, versionOn } from "@kira/board/Automations"
 import type {
 	Automation,
 	AutomationRun,
+	Pause,
 	Definition,
 	EndedHow,
 	RunFrom,
@@ -42,6 +43,15 @@ export const standingWords = (automation: Automation): string => {
 		case "TriggerRemoved":
 			return "Off · this trigger was removed"
 	}
+}
+
+/** Its standing in words while the workspace's automations may be paused: one on is said to wait. */
+export const standingIn = (automation: Automation, pause: Pause | undefined): string => {
+	const words = standingWords(automation)
+	const now = standing(automation)._tag
+	return pause?._tag === "Paused" && (now === "On" || now === "Failing")
+		? `${words} · paused for the workspace`
+		: words
 }
 
 /** Its standing as the dot before its name says it. */

@@ -1,18 +1,11 @@
 import { keptDrawn } from "./Drawn.ts"
 import { filledColumns } from "./FilledColumns.ts"
-import {
-	ENDED,
-	onVersion,
-	ringOf,
-	runsAsWords,
-	standing,
-	standingWords,
-} from "./AutomationWords.ts"
+import { ENDED, onVersion, ringOf, runsAsWords, standing, standingIn } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { needsHostAt, needsHostWords } from "@kira/board/AutomationLocal"
-import type { Automation, AutomationGlance, Definition, Step } from "@kira/board/Automations"
+import type { Automation, AutomationGlance, Definition, Pause, Step } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -27,6 +20,7 @@ import {
 	actorsOf,
 	AutomationGlancesOf,
 	AutomationsOf,
+	AutomationsPausedOf,
 	BotNames,
 	Bots,
 	BuiltInRulesOf,
@@ -195,6 +189,7 @@ const fieldsFor = (
 	bots: ReadonlyArray<readonly [string, Faced]>,
 	// each person one with no bot acts for, by the words its column says
 	people: ReadonlyArray<readonly [string, Person]> = [],
+	pause: Pause | undefined = undefined,
 ): ReadonlyArray<Property> => [
 	{
 		key: "starts",
@@ -217,7 +212,7 @@ const fieldsFor = (
 				// the two a built-in rule has
 				["On", "On"] as const,
 				["Off", "Off"] as const,
-				...automations.map((each) => [standingWords(each), standing(each)._tag] as const),
+				...automations.map((each) => [standingIn(each, pause), standing(each)._tag] as const),
 			]).entries(),
 		].map(([words, tag]) => ({
 			value: words,
@@ -336,13 +331,17 @@ const glanceValues = (
 	}
 }
 
-const itemOf = (automation: Automation, values: Readonly<Record<string, string | null>>): Item => ({
+const itemOf = (
+	automation: Automation,
+	values: Readonly<Record<string, string | null>>,
+	pause: Pause | undefined,
+): Item => ({
 	id: automation.id,
 	title: automation.title,
 	note: automation.description,
 	href: automationHref(automation.id),
 	values: {
-		state: standingWords(automation),
+		state: standingIn(automation, pause),
 		...values,
 		draft:
 			automation.latest === 0
@@ -418,6 +417,7 @@ export const AutomationsPage = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 		rules: { query: BuiltInRulesOf, args: () => ({}) },
 		stale: { query: StaleRulesOf, args: () => ({}) },
+		paused: { query: AutomationsPausedOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null, find: "" }),
@@ -491,6 +491,7 @@ export const AutomationsPage = Html.component({
 		// the rules kira comes with, after the ones people made; with none made, the list says how to
 		// make one, and the sidebar still names these
 		const rules = Option.getOrUndefined(AsyncResult.value(h.queries.rules))
+		const pause = Option.getOrUndefined(AsyncResult.value(h.queries.paused))
 		const builtIn =
 			// the ones a bot made lists those alone: a rule of the workspace's is not one of them
 			view._tag === "Archived" ||
@@ -509,6 +510,7 @@ export const AutomationsPage = Html.component({
 				itemOf(
 					automation,
 					glanceValues(glances.get(automation.id), botName, now, whomOf(automation)),
+					pause,
 				),
 			),
 			...builtIn,
@@ -563,7 +565,7 @@ export const AutomationsPage = Html.component({
 						heads: "Automation",
 						records,
 						loading: AsyncResult.isInitial(h.queries.automations),
-						fields: fieldsFor(all, shownBots, shownPeople),
+						fields: fieldsFor(all, shownBots, shownPeople, pause),
 						columns: filledColumns(
 							[
 								// what starts it, by its mark, before its name
@@ -574,7 +576,7 @@ export const AutomationsPage = Html.component({
 									width:
 										Math.min(
 											220,
-											Math.max(3, ...all.map((each) => standingWords(each).length)) * 7,
+											Math.max(3, ...all.map((each) => standingIn(each, pause).length)) * 7,
 										) + 32,
 								},
 								// as wide as its longest words and the face before them: a crowded row gave way here
