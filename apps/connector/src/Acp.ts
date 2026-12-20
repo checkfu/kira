@@ -456,7 +456,11 @@ export const makeAcp = Effect.gen(function* () {
 			const note = (line: string, fromStdout: boolean) =>
 				Ref.update(conn, (state) => ({
 					...state,
-					tail: `${state.tail}${line}\n`.slice(-TAIL_KEPT),
+					// what it said in words, never the protocol's own frames, which are no words to a person
+					tail:
+						fromStdout && Option.isSome(readWire(line.trim()))
+							? state.tail
+							: `${state.tail}${line}\n`.slice(-TAIL_KEPT),
 					...(line.trim() === ""
 						? {}
 						: {

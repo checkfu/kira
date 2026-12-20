@@ -23,7 +23,12 @@ const FAKE = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
 type Options = Parameters<typeof runAcpSession>[0]
 
 /** What the runner said, gathered: the feed's events in the order they were said, and the states. */
-const world = (mode: string, kept: SessionKept | null = null, delay = 500) => {
+const world = (
+	mode: string,
+	kept: SessionKept | null = null,
+	delay = 500,
+	command = `FAKE_ACP_MODE=${mode} FAKE_ACP_DELAY=${delay} bun ${FAKE}`,
+) => {
 	const events: Array<CodeEvent> = []
 	const told: Array<SessionState> = []
 	const written: Array<SessionKept> = []
@@ -33,7 +38,7 @@ const world = (mode: string, kept: SessionKept | null = null, delay = 500) => {
 		const options: Options = {
 			session: "code_t1",
 			title: "T",
-			command: `FAKE_ACP_MODE=${mode} FAKE_ACP_DELAY=${delay} bun ${FAKE}`,
+			command,
 			agentName: "fake",
 			cwd: process.cwd(),
 			prompt: null,
@@ -194,7 +199,38 @@ describe("a session's runner", () => {
 		const died = seen.events.find((each) => each.type === "session.status_terminated")
 		assert.isDefined(died)
 		assert.include(died?.text ?? "", "Not signed in")
+		assert.include(died?.text ?? "", "Sign in to fake on this machine, then start a new session.")
 		assert.strictEqual(seen.told.at(-1), "ended")
+	}, 60_000)
+
+	// KIR-754: an agent whose command is not on the machine says so, with the one thing to do
+	it("an agent whose command is not found says it is not installed, and what to do", async () => {
+		const seen = world("missing", null, 500, "kira-no-such-agent-command")
+		const error = await run(seen.make.pipe(Effect.flatMap(runAcpSession), Effect.flip))
+		assert.strictEqual(error._tag, "AcpGone")
+		const died = seen.events.find((each) => each.type === "session.status_terminated")
+		assert.strictEqual(
+			died?.text,
+			"fake is not installed on this machine: its command was not found. Install it, then start a new session.",
+		)
+		assert.strictEqual(seen.told.at(-1), "ended")
+	}, 60_000)
+
+	// KIR-754: an agent that goes away in the middle of a turn says it stopped and how, never in the protocol's frames
+	it("an agent that dies in the middle of a turn says it stopped, with its exit", async () => {
+		const seen = world("crash")
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* seen.make.pipe(Effect.flatMap(runAcpSession))
+				yield* runner.say("hello")
+				yield* until(
+					() => seen.events.some((each) => each.type === "session.status_terminated"),
+					"the death was said",
+				)
+			}),
+		)
+		const died = seen.events.find((each) => each.type === "session.status_terminated")
+		assert.strictEqual(died?.text, "The agent stopped (exit 1).")
 	}, 60_000)
 
 	it("an agent that dies while it opens a session says so", async () => {
