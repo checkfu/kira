@@ -4,7 +4,7 @@ import { writeClipboard } from "./Clipboard.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Menu, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Equal, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { buttonStyle } from "./Button.ts"
 import { Outcome } from "./domain/Outcome.ts"
@@ -469,6 +469,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	MadeRows: { items: Schema.Array(Schema.String) },
 	/** the rows changed: a row the app sent the reader to before it was there may be now */
 	CheckedWanted: {},
+	ChangedSort: {},
 	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Finite },
 })
 export type DataGridMessage = typeof DataGridMessage.Type
@@ -2236,11 +2237,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				? DataGridMessage.MadeRows({ items: props.madeRows.items })
 				: props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
 					? DataGridMessage.AskedFocus({ item: props.focusRecord })
-					: props.focusRecord !== undefined && props.records !== previous.records
-						? DataGridMessage.CheckedWanted()
-						: props.selectionScope !== previous.selectionScope
-							? DataGridMessage.ClickedClearSelection()
-							: undefined,
+					: !Equal.equals(props.view?.sort ?? [], previous.view?.sort ?? [])
+						? DataGridMessage.ChangedSort()
+						: props.focusRecord !== undefined && props.records !== previous.records
+							? DataGridMessage.CheckedWanted()
+							: props.selectionScope !== previous.selectionScope
+								? DataGridMessage.ClickedClearSelection()
+								: undefined,
 		subscriptions: ($) => [
 			DataGridAgent($),
 			RefusalToasts(untoasted($.model.pending, $.props.outcomes, $.model.toasted), (requests) =>
@@ -3883,6 +3886,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							// a row not laid out yet is asked for again once it is
 							return layout.byId.has(item) ? askFor(item) : $.evolve({ wanted: item })
 						},
+						ChangedSort: () =>
+							$.evolve({
+								// The first row starts below the sticky header.
+								scroll: {
+									target: { _tag: "Index", index: 0, offset: model.coarse ? -45 : -32 },
+									id: model.seq,
+								},
+								seq: model.seq + 1,
+							}),
 						CheckedWanted: () => {
 							const item = model.wanted
 							return item === null || !layout.byId.has(item) ? $.model : askFor(item)
