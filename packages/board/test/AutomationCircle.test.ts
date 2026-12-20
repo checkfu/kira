@@ -58,3 +58,13 @@ describe("steps that go round with no way out", () => {
 		)
 	})
 })
+
+it("distinguishes a missing step from recursion", () => {
+	assert.deepStrictEqual(problemsOf({ a: say("missing") }), [
+		"It goes to missing, which isn't a step.",
+	])
+	assert.match(
+		problemsOf({ a: { kind: "loop", items: "[]", max: 1, each: "a", next: null } })[0] ?? "",
+		/itself/u,
+	)
+})
