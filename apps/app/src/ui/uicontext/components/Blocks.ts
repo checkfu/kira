@@ -3124,7 +3124,6 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		// one with no words yet is its sign alone: the space after it doesn't outlast a save
 		const heading = /^(#{1,6})(?:\s+(.*))?$/u.exec(trimmed)
 		const picture = PICTURE.exec(trimmed)
-		const pictureSrc = picture === null ? undefined : imageSrc(picture[2] ?? "")
 		const task = /^[-*+]\s+\[([ xX])\](?:\s+(.*))?$/u.exec(trimmed)
 		const bullet = /^(?:[-*+]\s+(.*)|-)$/u.exec(trimmed)
 		const numbered = /^(\d+)(?:[.)]\s+(.*)|\.)$/u.exec(trimmed)
@@ -3206,12 +3205,14 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		} else if (/^(?:-{3,}|\*{3,}|_{3,})$/u.test(trimmed)) {
 			flush()
 			out.push(noted({ id: makeId(), type: "divider", content: [] }, note))
-		} else if (pictureSrc !== undefined) {
+		} else if (picture !== null) {
 			flush()
+			// an address the page can't show (a file beside the one imported) keeps its place: the block
+			// offers to choose a picture, and the address is written back as it came
 			out.push(
 				noted(
-					makeBlock(makeId(), "image", parseInline(picture?.[1] ?? ""), {
-						image: { src: pictureSrc },
+					makeBlock(makeId(), "image", parseInline(picture[1] ?? ""), {
+						image: { src: (picture[2] ?? "").trim() },
 						indent: indent > 0 ? indent : undefined,
 					}),
 					note,
