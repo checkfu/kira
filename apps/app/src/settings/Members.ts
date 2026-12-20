@@ -270,7 +270,7 @@ const MembersShown = Html.component({
 				open: removing !== undefined,
 				title: `Remove ${removing?.name ?? "this member"}?`,
 				description:
-					"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
+					"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. The removal itself can't be undone: invite them again to bring them back. The changes it makes are yours in history, each to put back on its own.",
 				...(stopping.length === 0
 					? {}
 					: {

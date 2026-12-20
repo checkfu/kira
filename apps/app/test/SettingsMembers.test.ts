@@ -217,6 +217,19 @@ describe("settings: removing a member automations run as", () => {
 		const driven = Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(InSettings, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Remove Ben" }))
+			// SEEN 2026-12-19 (KIR-1280): the ask said "Each change can be put back from history",
+			// but the removal itself is in no history: only a new invitation brings them back
+			yield* page.expect(Locator.text("put back from history", { exact: false })).toBeAbsent()
+			yield* page
+				.expect(
+					Locator.text(
+						"The removal itself can't be undone: invite them again to bring them back.",
+						{
+							exact: false,
+						},
+					),
+				)
+				.toExist()
 			yield* page
 				.expect(Locator.text("Morning summary runs as them and turns off", { exact: false }))
 				.toExist()
