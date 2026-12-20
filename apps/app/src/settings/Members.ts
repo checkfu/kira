@@ -226,6 +226,7 @@ const MembersShown = Html.component({
 							personRow(
 								person,
 								Button(h, { size: "sm", emphasis: "outline" })
+									.attrs({ "aria-label": `Withdraw the invite for ${person.email}` })
 									.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
 									.children("Withdraw"),
 								`Invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,

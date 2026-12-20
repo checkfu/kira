@@ -31,6 +31,22 @@ const isName = Schema.is(LabelName)
 const isColor = Schema.is(LabelColor)
 
 /**
+ * A label as its row and its buttons are named: its name, and where another shares it, its colour,
+ * then which of those it is, so each row's Restore or Archive says which one it acts on.
+ */
+const namedApart = (label: Label, all: ReadonlyArray<Label>): string => {
+	const named = all.filter((other) => other.name.toLowerCase() === label.name.toLowerCase())
+	if (named.length < 2) {
+		return label.name
+	}
+	const colored = named.filter((other) => other.color === label.color)
+	const colour = COLOR_NAMES[label.color]
+	return colored.length < 2
+		? `${label.name} (${colour})`
+		: `${label.name} (${colour}, ${colored.findIndex((other) => other.id === label.id) + 1} of ${colored.length})`
+}
+
+/**
  * A name in a field: being typed, or sent and not yet kept. Sent, the field still shows it, and
  * takes no keys until the board answers: kept, the field lets it go; not kept, it is typed again,
  * there to send again or copy, with why beside it.
@@ -184,9 +200,10 @@ export const Labels = Html.component({
 		)
 		const rowOf = (label: Label) => {
 			const name = model.names[label.id]?.name ?? label.name
+			const apart = namedApart(label, labels)
 			return h.div
 				.key(label.id)
-				.attrs({ role: "group", "aria-label": label.name, ...sx(styles.row) })
+				.attrs({ role: "group", "aria-label": apart, ...sx(styles.row) })
 				.children(
 					h.span
 						.attrs(sx(styles.preview))
@@ -237,7 +254,7 @@ export const Labels = Html.component({
 							.attr("aria-label", `Automate issues with ${label.name}`)
 							.children(AUTOMATE.label),
 					Button(h, { size: "sm", emphasis: "outline" })
-						.attr("aria-label", `${label.archived ? "Restore" : "Archive"} ${label.name}`)
+						.attr("aria-label", `${label.archived ? "Restore" : "Archive"} ${apart}`)
 						.on("click", LabelsMessage.ClickedArchive({ id: label.id, archived: !label.archived }))
 						.children(label.archived ? "Restore" : "Archive"),
 				)

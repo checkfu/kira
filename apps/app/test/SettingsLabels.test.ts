@@ -47,6 +47,32 @@ describe("settings: labels", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1360): three archived labels named Bug each had a "Restore Bug" button,
+	// so a screen reader could not tell which row a Restore acted on
+	it("names each archived label's Restore apart where their names are the same", async () => {
+		const { board, layer } = world((board) => {
+			for (const [id, color] of [
+				["l_1", "red"],
+				["l_2", "red"],
+				["l_3", "blue"],
+			] as const) {
+				board.labels.create({ id, name: "Bug", color }, person(BEA, 1), `make:${id}`)
+				board.labels.edit(id, "archived", false, true, person(BEA, 2), `archive:${id}`)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Labels, {})
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Restore Bug (Red, 1 of 2)" }))
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Restore Bug (Red, 2 of 2)" }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore Bug (Blue)" }))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.isFalse(board.labels.get("l_3")?.archived)
+	})
+
 	it("says why when a rename takes a name another label has", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

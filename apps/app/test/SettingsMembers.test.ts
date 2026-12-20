@@ -132,7 +132,7 @@ describe("settings: members", () => {
 				.loaded("automations", [])
 				.expect(Locator.text("Invited by Ada"))
 				.toExist()
-				.click(HtmlLocator.role("button", { name: "Withdraw" }))
+				.click(HtmlLocator.role("button", { name: `Withdraw the invite for ${BEN}` }))
 				.expectExact(WithdrawInvite.make({ email: BEN }).pipe(asked))
 				.resolve(WithdrawInvite, undefined)
 		})
