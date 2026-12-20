@@ -76,14 +76,28 @@ export const personaWords = {
 	readonly color: Record<PersonaColor, string>
 }
 
+/**
+ * The colors a triangle is never drawn in, each with the one it is drawn in instead: a red, orange
+ * or amber triangle reads as a warning sign beside the marks that do say something failed.
+ */
+const CALM_TRIANGLE: Partial<Record<PersonaColor, PersonaColor>> = {
+	red: "purple",
+	orange: "teal",
+	amber: "blue",
+}
+
+/** A face as it is drawn: never a triangle in a warning color. */
+export const calmPersona = (face: Persona): Persona =>
+	face.shape === "triangle" ? { ...face, color: CALM_TRIANGLE[face.color] ?? face.color } : face
+
 /** A face for an agent that has none yet, fixed by its id, so it keeps it everywhere. */
 export const personaFor = (id: string): Persona => {
 	let hash = 0
 	for (let i = 0; i < id.length; i++) {
 		hash = (hash * 31 + id.charCodeAt(i)) >>> 0
 	}
-	return {
+	return calmPersona({
 		shape: personaShapes[hash % personaShapes.length] ?? PersonaShape.literals[0],
 		color: personaColors[(hash >>> 3) % personaColors.length] ?? PersonaColor.literals[0],
-	}
+	})
 }

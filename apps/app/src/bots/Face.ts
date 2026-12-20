@@ -3,6 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import type { FieldControlAttrs } from "../ui/uicontext/components/FormControls.ts"
 import {
+	calmPersona,
 	PersonaAvatar,
 	PersonaColor,
 	personaFor,
@@ -33,7 +34,7 @@ export const faceWords = (face: Persona): string =>
 /** The face a stored mark names; none when the mark is not a face. */
 export const faceIn = (mark: string): Persona | undefined => {
 	const [shape, tint] = mark.split("-")
-	return isShape(shape) && isColor(tint) ? { shape, color: tint } : undefined
+	return isShape(shape) && isColor(tint) ? calmPersona({ shape, color: tint }) : undefined
 }
 
 /** The faces a new bot chooses from: one of each shape, each in its own color. */
@@ -43,7 +44,7 @@ export const FACES: ReadonlyArray<Persona> = [
 	{ shape: "square", color: "green" },
 	{ shape: "cloud", color: "purple" },
 	{ shape: "hexagon", color: "teal" },
-	{ shape: "triangle", color: "red" },
+	{ shape: "triangle", color: "brown" },
 	{ shape: "pill", color: "pink" },
 	{ shape: "circle", color: "amber" },
 ]
