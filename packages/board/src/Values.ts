@@ -14,22 +14,26 @@ export const Title = Schema.String.check(
 	Schema.isMaxLength(TITLE_MOST),
 )
 /**
- * A title as a caller sends it: a line break or tab, and the spaces beside it, read as one space,
- * and the ends trimmed, so it is one line as a title's own field makes it.
+ * Text made one line: a line break or tab, and the spaces beside it, read as one space, and the
+ * ends trimmed, as a page's one-line field makes it and draws it.
  */
+export const onOneLineText = (text: string): string =>
+	text.replaceAll(/\s*[\t\n\r\v\f\u2028\u2029]\s*/gu, " ").trim()
+
+const onOneLine = SchemaTransformation.transform({
+	decode: onOneLineText,
+	encode: (text: string): string => text,
+})
+
+/** A name as a caller sends it: made one line, then checked as `name` is. */
+export const givenOnOneLine = <Name extends Schema.Codec<string, string>>(name: Name) =>
+	Schema.String.pipe(Schema.decodeTo(name, onOneLine))
+
+/** A title as a caller sends it, made one line as a title's own field makes it. */
 export const TitleGiven = Schema.String.check(
 	Schema.isMinLength(1),
 	Schema.isMaxLength(TITLE_MOST),
-).pipe(
-	Schema.decodeTo(
-		Title,
-		SchemaTransformation.transform({
-			decode: (text: string): string =>
-				text.replaceAll(/\s*[\t\n\r\v\f\u2028\u2029]\s*/gu, " ").trim(),
-			encode: (title: string): string => title,
-		}),
-	),
-)
+).pipe(Schema.decodeTo(Title, onOneLine))
 export const Description = Schema.String.check(Schema.isMaxLength(100_000))
 
 export const Priority = Schema.Literals(["urgent", "high", "medium", "low", "none"])

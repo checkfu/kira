@@ -18,6 +18,7 @@ import type {
 } from "./DoorSchemas.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { passesFilters, rowOrder } from "./RowsAsked.ts"
+import { onOneLineText } from "./Values.ts"
 import type { RowAsked } from "./RowsAsked.ts"
 import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
 import type { ViewFilter } from "./TableFilters.ts"
@@ -134,12 +135,12 @@ const choicesFor = ({ name, kind, choices }: ColumnAsked): ReadonlyArray<Choice>
 			}))
 }
 
-/** A column by its name, in any case, or by its id. No two live ones share a name. */
+/** A column by its name as it is drawn, on one line and in any case, or by its id. No two live ones share a name. */
 const findColumn = (table: DataTable, name: string): TableField => {
-	const wanted = name.trim().toLowerCase()
+	const wanted = onOneLineText(name).toLowerCase()
 	const columns = live(table)
 	const found =
-		columns.find((field) => field.name.toLowerCase() === wanted) ??
+		columns.find((field) => onOneLineText(field.name).toLowerCase() === wanted) ??
 		columns.find((field) => field.id === name)
 	if (found === undefined) {
 		throw refusal(
