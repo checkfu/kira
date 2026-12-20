@@ -1,8 +1,12 @@
 import { Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import * as stylex from "@stylexjs/stylex"
 import { CopyText } from "../Clipboard.ts"
+import { Bots, botsOf, HostedBots } from "../Kira.ts"
+import type { BotChoice, Loaded } from "../kira/Selectors.ts"
+import { AppRoute } from "../routes.ts"
 import { DOOR_UNREAD, GetDoor } from "../settings/Door.ts"
 import {
 	addressOf,
@@ -18,7 +22,24 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { styles } from "./InspectorStyles.ts"
 
 // How an agent of one's own comes to draw on this design, where a person would look for it: in the
-// inspector, while nothing is picked. Settings has the same address with more about it.
+// inspector, while nothing is picked. Settings has the same address with more about it. A person
+// whose own app is connected already is not shown the steps again, only where they are.
+
+/** Whether the signed-in person has an app of their own connected, as far as is read yet. */
+type OwnApp = "Reading" | "Connected" | "None"
+
+/** Connected when one of the person's bots is connected and is no bot made in kira. */
+const ownApp = (
+	bots: Loaded<ReadonlyArray<BotChoice>>,
+	hosted: Loaded<ReadonlyArray<{ readonly id: string; readonly emoji: string }>>,
+): OwnApp =>
+	AsyncResult.isFailure(bots)
+		? "None"
+		: Option.isNone(AsyncResult.value(bots))
+			? "Reading"
+			: botsOf(bots, hosted).some((bot) => bot.connected && bot.emoji === undefined)
+				? "Connected"
+				: "None"
 
 const ConnectAgentMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
@@ -34,7 +55,11 @@ export const ConnectAgent = Html.component({
 	name: "DesignConnectAgent",
 	model: Schema.Struct({}),
 	message: ConnectAgentMessage,
-	queries: { door: { query: GetDoor, args: () => ({}) } },
+	queries: {
+		door: { query: GetDoor, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
+	},
 })
 	.make({
 		init: () => ({}),
@@ -48,6 +73,23 @@ export const ConnectAgent = Html.component({
 					),
 			}),
 		view: (h) => {
+			const mine = ownApp(h.queries.bots, h.queries.hosted)
+			if (mine !== "None") {
+				// SEEN (KIR-1398): the steps took a third of the inspector on every design, for a
+				// person whose agent had just drawn on it
+				return h.p
+					.attrs({ "aria-label": "Connect your agent", ...sx(styles.none) })
+					.children(
+						mine === "Connected"
+							? [
+									"Your agent is connected. ",
+									h.a
+										.attrs({ href: AppRoute.SettingsSection.href({ params: { section: "mcp" } }) })
+										.children("Connect another"),
+								]
+							: [],
+					)
+			}
 			const address = addressOf(h.queries.door)
 			const copied = (label: string, text: string, title: string) =>
 				Button(h, { size: "sm", emphasis: "outline" })
