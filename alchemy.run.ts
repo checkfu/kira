@@ -109,6 +109,9 @@ export default Alchemy.Stack(
 					name: "kira",
 					type: "self_hosted",
 					policies: [{ decision: "allow", include: ["everyone"] }],
+					// how long a sign-in lasts before the person signs in again: a month, as web apps
+					// people use every day keep it (Cloudflare's own default is a day)
+					sessionDuration: "720h",
 					// A deployment made before this was its own resource keeps its application.
 				}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
 		const app = yield* Cloudflare.Website.EffectUI("App", {
