@@ -521,8 +521,9 @@ export const SavedViewLinks = Html.component({
 		const views = viewsOf(h.queries.views)
 		return h.div.children(
 			views.length > 0 &&
-				h.section.attrs({ "aria-label": "Views", ...sx(sidebar.group) }).children(
-					h.h3.attrs(sx(sidebar.groupName)).children("Views"),
+				// "Saved views", as the views menu calls them: the Views link sits just above (KIR-1385)
+				h.section.attrs({ "aria-label": "Saved views", ...sx(sidebar.group) }).children(
+					h.h3.attrs(sx(sidebar.groupName)).children("Saved views"),
 					...views.map((view) =>
 						sidebarLink(h, {
 							href: AppRoute.View.href({ params: { id: view.id } }),
