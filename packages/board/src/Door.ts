@@ -38,6 +38,7 @@ import {
 	COMMANDS,
 	MANY,
 	NEXT_STEP,
+	BOTS_IN_KIRA_ONLY,
 	PERSONS_ONLY,
 	decode,
 	mentionsWaiting,
@@ -1087,6 +1088,18 @@ export const makeDoor = (board: Board, hosted = false) => {
 								throw refusal(
 									"NotYours",
 									`${board.botName(call.actor.by) ?? "This bot"} is shared with you by its person: only they set its tasks, watches and automations.`,
+								)
+							}
+							if (
+								BOTS_IN_KIRA_ONLY.has(given.command) &&
+								call.actor.kind === "agent" &&
+								board.hosted.get(call.actor.by) === undefined
+							) {
+								// a misnamed field is told first: the agent fixes its call, then learns it may not
+								decode(Acts[given.command].input, given.input)
+								throw refusal(
+									"NotAllowedHere",
+									"Only a bot that lives in kira does this, for the person it acts for. An app connected from outside kira can't.",
 								)
 							}
 							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes

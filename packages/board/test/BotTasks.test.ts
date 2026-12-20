@@ -736,7 +736,7 @@ describe("a bot setting its own tasks at the door", () => {
 			input: { prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC" },
 		}
 		// a bot of the workspace that doesn't live in kira, and any caller acting for nobody's own
-		refused("PeopleOnly", () =>
+		refused("NotAllowedHere", () =>
 			door.act(ask, {
 				actor: actorOf(ADA, OTHER, "mcp", MONDAY_8),
 				link: (path) => path,

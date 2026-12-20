@@ -100,7 +100,7 @@ export const makeBotHandoffs = (
 		const owner = emailOf(person)
 		if (me === undefined || me.owner !== owner) {
 			throw refusal(
-				"NotYours",
+				me === undefined ? "NotAllowedHere" : "NotYours",
 				"Only a bot that lives in kira hands work on, and only to another of its own person's bots.",
 			)
 		}
