@@ -175,3 +175,10 @@ describe("what is wrong with a line that isn't a cron line", () => {
 		}
 	})
 })
+
+it("detects impossible dates without ruling out leap days or weekday alternatives", () => {
+	assert.isNotNull(cronFault("0 0 31 2 *"))
+	for (const line of ["0 0 29 2 *", "0 0 31 2 1", "0 0 31L 2 *", "0 0 31 2,3 *"]) {
+		assert.isNull(cronFault(line))
+	}
+})
