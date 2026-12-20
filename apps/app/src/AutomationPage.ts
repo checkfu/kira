@@ -121,7 +121,7 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { PropertyFact, PropertyPickers } from "./PropertyPickers.ts"
 import type { Fact, PickerRow } from "./PropertyPickers.ts"
 import { quietList } from "./QuietRow.ts"
-import { otherSide, record, RecordLayout, sideKey, SideField } from "./RecordPage.ts"
+import { otherSide, record, RecordLayout, sideKey, SideField, sideToggle } from "./RecordPage.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import {
 	AppRoute,
@@ -2711,6 +2711,7 @@ export const AutomationPage = Html.component({
 								onEmit: only({ RequestedPick: ({ value }) => morePicked(value) }),
 							}),
 						...primary,
+						sideToggle(h, model.side, AutomationPageMessage.ToggledSide()),
 					],
 				},
 				RecordLayout(h, {

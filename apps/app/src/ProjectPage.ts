@@ -16,7 +16,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
-import { otherSide, record, RecordLayout, sideKey, SideField } from "./RecordPage.ts"
+import { otherSide, record, RecordLayout, sideKey, SideField, sideToggle } from "./RecordPage.ts"
 import type { Side } from "./RecordPage.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { RecordKey } from "./ui/uicontext/components/RecordMarks.ts"
@@ -645,15 +645,18 @@ export const ProjectPage = Html.component({
 									part: "start",
 								},
 							}),
-							actions: ProjectActions(h, {
-								key: `actions:${project.value.id}`,
-								props: {
-									id: project.value.id,
-									title: project.value.title,
-									archived: project.value.archived,
-									part: "end",
-								},
-							}),
+							actions: [
+								ProjectActions(h, {
+									key: `actions:${project.value.id}`,
+									props: {
+										id: project.value.id,
+										title: project.value.title,
+										archived: project.value.archived,
+										part: "end",
+									},
+								}),
+								sideToggle(h, model.side, ProjectPageMessage.ToggledSide()),
+							],
 						}
 					: {}),
 				trail: [
