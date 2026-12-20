@@ -127,6 +127,10 @@ export const DocPage = Html.component({
 			const projectId = under?.type === "issue" ? under.project : doc.project
 			const project = projectsOf(h.queries.projects).find((p) => p.id === projectId)
 			const prefix = prefixShown(h.queries.me)
+			const issue =
+				under?.type === "issue"
+					? { label: `${issueKey(prefix, under)} ${under.title}`, href: issueHref(prefix, under) }
+					: null
 			return DocBody(h, {
 				key: `body:${doc.id}`,
 				props: {
@@ -159,10 +163,8 @@ export const DocPage = Html.component({
 							? null
 							: under.type === "doc"
 								? { label: under.title, href: docHref(under.id) }
-								: {
-										label: `${issueKey(prefix, under)} ${under.title}`,
-										href: issueHref(prefix, under),
-									},
+								: issue,
+					issue,
 				},
 			})
 		}

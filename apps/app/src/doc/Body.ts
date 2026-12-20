@@ -292,6 +292,7 @@ const styles = stylex.create({
 		borderBlockStartColor: color.line,
 	},
 	meta: { margin: 0, marginBlockStart: -8, fontSize: font.base, color: color.muted },
+	metaLink: { color: "inherit", textDecoration: { default: "none", ":hover": "underline" } },
 	// who else is here: their avatars, before the page's actions
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	// its icon and its title
@@ -658,6 +659,8 @@ export const DocBody = Html.component({
 		top: Schema.Boolean,
 		/** what it sits under, by name, and where that opens */
 		under: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
+		/** the issue it was made on, by key and title, and where that opens: named under its title */
+		issue: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
 		/** what it sits under, as the board names it; null at the top */
 		home: Schema.NullOr(Schema.String),
 		/** this site's address: a line that is a link to one of its issues or docs draws as a card */
@@ -2033,7 +2036,14 @@ export const DocBody = Html.component({
 			h.p
 				.attrs(sx(styles.meta))
 				.onMount(ReadDetailsOpen().pipe(Mount.map((open) => DocBodyMessage.ReadDetails({ open }))))
-				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
+				.children(
+					props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`,
+					props.issue !== null && " · ",
+					props.issue !== null &&
+						h.a
+							.attrs({ href: props.issue.href, ...sx(styles.metaLink) })
+							.children(props.issue.label),
+				),
 			visitNoted(h, props.id),
 			h.span
 				.attrs({ hidden: "" })

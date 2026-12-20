@@ -529,6 +529,27 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1373): a doc made on an issue named it nowhere on its page with its details
+	// shut, so a reader come from search had no way back to the issue
+	it("names the issue it is on under its title, as a link to the issue", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k0")
+			board.issues.file({ id: "issue_a", title: "Ship it", project: "p1" }, person(BEA, 2), "k1")
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "Words.\n", home: "issue:issue_a" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Show details" })).toExist()
+			const back = HtmlLocator.role("link", { name: /^KIR-\d+ Ship it$/u })
+			yield* page.expect(back).toExist()
+			yield* page.expect(back).toHaveAttribute("href", /^\/issue\/KIR-\d+\//u)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("moves the doc under another from its details, and back to the top level", async () => {
 		const { board, layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
