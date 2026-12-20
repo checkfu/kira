@@ -123,11 +123,43 @@ describe("a bot's notes, through the door", () => {
 		)
 		assert.include(reason, NOT_KEPT)
 		assert.include(NOT_KEPT, "Nothing was kept")
-		assert.strictEqual(
-			doorTag(() => act({ command: "Forget", input: { path: "a.md" }, key: "f1" }, call(true))),
-			"NotAllowedHere",
-		)
 		assert.deepStrictEqual(board.botNotes.list(CLAUDE, ADA), [])
+		act({ command: "Remember", input: { path: "a.md", text: "One" }, key: "r2" }, call())
+		assert.strictEqual(
+			doorReason(() => act({ command: "Forget", input: { path: "a.md" }, key: "f1" }, call(true))),
+			"Nothing was dropped: you read words from outside today, so you change no notes until tomorrow.",
+		)
+		assert.strictEqual(board.botNotes.list(CLAUDE, ADA).length, 1)
+	})
+
+	// SEEN (KIR-1393): an agent its person hadn't trusted was told it saves no notes "until
+	// tomorrow", and Forget of a note that wasn't there got the same words
+	it("are refused to a bot its person doesn't trust for that reason, not the day's", () => {
+		const { act, board, call } = setUp()
+		act({ command: "Remember", input: { path: "a.md", text: "One" }, key: "r1" }, call())
+		board.bots.set(CLAUDE, "trusted", false, person(ADA, 4))
+		const untrusted = (): DoorCall => ({
+			...call(),
+			actor: { ...call(true).actor, untrusted: true },
+		})
+		assert.strictEqual(
+			doorReason(() =>
+				act({ command: "Remember", input: { path: "b.md", text: "Two" }, key: "r2" }, untrusted()),
+			),
+			"Nothing was kept: your person hasn't trusted you, so you keep no notes. They can trust you in Bots, Connected.",
+		)
+		assert.strictEqual(
+			doorReason(() => act({ command: "Forget", input: { path: "a.md" }, key: "f1" }, untrusted())),
+			"Nothing was dropped: your person hasn't trusted you, so you keep no notes. They can trust you in Bots, Connected.",
+		)
+		assert.strictEqual(
+			doorTag(() => act({ command: "Forget", input: { path: "c.md" }, key: "f2" }, untrusted())),
+			"NotFound",
+		)
+		assert.deepStrictEqual(
+			board.botNotes.list(CLAUDE, ADA).map((note) => note.path),
+			["a.md"],
+		)
 	})
 
 	it("hold 100,000 characters a note and 1,000 notes, and a path is a path", () => {
