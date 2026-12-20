@@ -157,6 +157,7 @@ import {
 	prefixShown,
 	Bots,
 	HostedBots,
+	nextLabelColor,
 	ALL_LABELS,
 	LabelsOf,
 	MilestonesOf,
@@ -209,6 +210,8 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	UndoneTemplate: { id: Schema.String, name: Schema.String },
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
+	MakeRowLabel: { label: Schema.String, items: Schema.Array(Schema.String) },
+	MadeRowLabel: { answer: LabelAnswer, items: Schema.Array(Schema.String) },
 	SubmittedNewIssue: {},
 	PickedThen: { then: Then },
 	Discarded: {},
@@ -1101,6 +1104,16 @@ const IssuesPageShown = Html.component({
 				}
 				return carriedOut(entry.does, open.items)
 			},
+			MakeRowLabel: ({ label, items }) =>
+				$.run(
+					makeLabel({ name: label, color: nextLabelColor(labelsOf($.queries.labels)) }, (answer) =>
+						IssuesPageMessage.MadeRowLabel({ answer, items }),
+					),
+				),
+			MadeRowLabel: ({ answer, items }) =>
+				answer._tag === "Kept"
+					? carriedOut({ label: answer.id }, items)
+					: $.send(ToastProvider, failedToast("new-label", answer.reason)),
 			RequestedEdit: ({ request, item, key, value }) => {
 				const change = changeOf(key, value)
 				const labels = key === "labels" ? labelIds(value) : undefined
@@ -1540,6 +1553,8 @@ const IssuesPageShown = Html.component({
 											: null,
 								},
 								onEmit: only({
+									RequestedNewChoice: ({ label, items }) =>
+										IssuesPageMessage.MakeRowLabel({ label, items }),
 									RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
 									RequestedReorder: (drop) => IssuesPageMessage.RequestedReorder(drop),
 									RequestedAction: ({ action, items }) =>
