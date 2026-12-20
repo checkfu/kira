@@ -324,6 +324,12 @@ const carry = (
 const letGoHere = (key: string | undefined) =>
 	key === undefined ? [] : [KeepDraft.make({ key, text: "" }).pipe(Command.asNoop)]
 
+/** The name of a bot's person, as a teammate reads it. */
+const personOf = (
+	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
+	owner: string,
+): string => people.find((one) => one.email === owner)?.name ?? "A teammate"
+
 /** One bot of the caller's, by id. */
 const InstructionsField = Html.ref("BotHome.instructions", "textarea")
 
@@ -385,6 +391,49 @@ const BotHomeShown = Html.component({
 		},
 		// whether the agents' host answers: a page that says nothing looks ready when it is not
 		models: { query: CodeModels, args: () => ({}) },
+	},
+	// the sections a first page folds away and a set-up page shows at once: kept whichever place
+	// draws them, so a watch just set, the first thing that unfolds the page, finishes its work
+	children: ({ props, queries }) => {
+		const own = Option.getOrElse(AsyncResult.value(queries.bots), () => []).find(
+			(each) => each.id === props.id,
+		)
+		const bot =
+			own ??
+			Option.getOrElse(AsyncResult.value(queries.shared), () => []).find(
+				(each) => each.id === props.id,
+			)
+		const spend = Option.getOrUndefined(AsyncResult.value(queries.spend))
+		const mine = own === undefined ? undefined : { bot: own.id, name: own.name }
+		return {
+			spend:
+				bot !== undefined &&
+				spend !== undefined &&
+				Component.child(Spend, {
+					key: `spend:${bot.id}`,
+					props: {
+						bot: bot.id,
+						month: spend.month,
+						standing: spend.standing,
+						mine: own !== undefined,
+						person: personOf(
+							Option.getOrElse(AsyncResult.value(queries.people), () => []),
+							bot.owner,
+						),
+					},
+				}),
+			choices:
+				mine !== undefined &&
+				Component.child(BotChoices, { key: `choices:${mine.bot}`, props: mine }),
+			connections:
+				mine !== undefined &&
+				Component.child(BotConnections, { key: `connections:${mine.bot}`, props: mine }),
+			checkIn:
+				mine !== undefined &&
+				Component.child(CheckIn, { key: `check-in:${mine.bot}`, props: mine }),
+			watches:
+				mine !== undefined && Component.child(Watches, { key: `watches:${mine.bot}`, props: mine }),
+		}
 	},
 }).make({
 	init: () => ({
@@ -634,10 +683,10 @@ const BotHomeShown = Html.component({
 		}
 		const ready = bot.state === "ready"
 		const teammate = own === undefined
-		const person =
-			Option.getOrElse(AsyncResult.value(h.queries.people), () => []).find(
-				(one) => one.email === bot.owner,
-			)?.name ?? "A teammate"
+		const person = personOf(
+			Option.getOrElse(AsyncResult.value(h.queries.people), () => []),
+			bot.owner,
+		)
 		const draft = draftOf(model.mode)
 		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
@@ -698,19 +747,9 @@ const BotHomeShown = Html.component({
 		const stopped = spend?.standing._tag === "Reached"
 		const spending =
 			spend !== undefined &&
-			h.section.attrs({ "aria-label": "What it costs", ...sx(styles.section) }).children(
-				h.h2.attrs(sx(styles.sectionTitle)).children("What it costs"),
-				Spend(h, {
-					key: `spend:${bot.id}`,
-					props: {
-						bot: bot.id,
-						month: spend.month,
-						standing: spend.standing,
-						mine: !teammate,
-						person,
-					},
-				}),
-			)
+			h.section
+				.attrs({ "aria-label": "What it costs", ...sx(styles.section) })
+				.children(h.h2.attrs(sx(styles.sectionTitle)).children("What it costs"), h.children.spend())
 		// a bot with no conversation yet is a place to say something: what it costs, may do and does on its own waits behind the fold
 		// (and nothing spent or limited: a bot that has a limit or a bill shows it)
 		const nothingSpent =
@@ -744,22 +783,21 @@ const BotHomeShown = Html.component({
 				.attrs({ "aria-label": "What it may do", ...sx(styles.section) })
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
-					BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+					h.children.choices(),
 				)
 		const mayUse =
 			!teammate &&
-			h.section.attrs({ "aria-label": "What it may use", ...sx(styles.section) }).children(
-				h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
-				BotConnections(h, {
-					key: `connections:${bot.id}`,
-					props: { bot: bot.id, name: bot.name },
-				}),
-			)
+			h.section
+				.attrs({ "aria-label": "What it may use", ...sx(styles.section) })
+				.children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
+					h.children.connections(),
+				)
 		const onItsOwn =
 			!teammate &&
 			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
 				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-				CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+				h.children.checkIn(),
 				// the automations it made from its chat, each to its page, where its person turns it on
 				made !== undefined &&
 					made.length > 0 &&
@@ -786,7 +824,7 @@ const BotHomeShown = Html.component({
 				.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
-					Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+					h.children.watches(),
 				)
 		return Page(
 			h,
