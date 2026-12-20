@@ -2,12 +2,12 @@ import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -31,13 +31,13 @@ const General = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
+						Toaster(h, {
+							children: [
 								ThreadPanel(h, {
 									key: "thread",
 									props: { homeType: "channel", home: "c1", archived: false },
 								}),
+							],
 						}),
 				}),
 		}),
@@ -82,7 +82,7 @@ describe("Delete pressed twice", () => {
 			yield* page.click(retract)
 			yield* Deferred.succeed(answer, undefined)
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("This message was deleted.")).toExist()
+			yield* page.expect(Locator.text("Lunch?")).toBeAbsent()
 			yield* page.expect(Locator.text("changed this")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(asked.times, 1)
@@ -107,10 +107,11 @@ describe("Delete pressed twice", () => {
 			)
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Delete/u }))
-			yield* page.expect(Locator.text("This message was deleted.")).toExist()
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Lunch?")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* TestHost.settle
 			yield* page.expect(Locator.text("Lunch?")).toExist()
-			yield* page.expect(Locator.text("This message was deleted.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isFalse(board.messages.thread("channel", "c1").find((m) => m.id === "m1")?.archived)
 	})

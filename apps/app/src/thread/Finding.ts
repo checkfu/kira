@@ -21,9 +21,14 @@ interface Said {
 	readonly archived: boolean
 	readonly resolved: boolean
 	readonly spot: { readonly quote: string } | null
+	/** in a channel, the live replies its thread holds, read apart */
+	readonly replies?: { readonly count: number } | null | undefined
 }
 
-/** The first message of each thread to show. A thread is found by any message in it, or its quote. */
+/**
+ * The first message of each thread to show. A thread is found by any message in it, or its quote.
+ * A deleted one is shown only where replies hang off it, so they keep their place; with none it is gone.
+ */
 export const threadsShown = <M extends Said>(
 	messages: ReadonlyArray<M>,
 	showing: Showing,
@@ -33,9 +38,14 @@ export const threadsShown = <M extends Said>(
 	const says = (message: M) =>
 		(!message.archived && message.body.toLowerCase().includes(sought)) ||
 		(message.spot?.quote.toLowerCase().includes(sought) ?? false)
+	const holdsReplies = (first: M) =>
+		first.parent === null &&
+		((first.replies?.count ?? 0) > 0 ||
+			messages.some((reply) => reply.parent === first.id && !reply.archived))
 	return messages.filter(
 		(first) =>
 			(first.parent === null || first.alsoInChannel === true) &&
+			(!first.archived || holdsReplies(first)) &&
 			(showing === "all" || first.resolved === (showing === "resolved")) &&
 			(sought === "" ||
 				says(first) ||

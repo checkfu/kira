@@ -355,7 +355,7 @@ describe("a message an agent wrote", () => {
 	// SEEN 2026-12-19 (KIR-1305): the person an agent works for could not delete what it wrote, though
 	// the board lets them take it down; editing its words stays with it
 	it("can be deleted by the person it was written for, who cannot edit it", async () => {
-		const { layer } = world((made) => {
+		const { board, layer } = world((made) => {
 			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
 			made.bots.connect(MAX, "Max", person(BEA, 3))
 			made.messages.post(
@@ -372,10 +372,11 @@ describe("a message an agent wrote", () => {
 				.toBeAbsent()
 			yield* page.click(more("Max"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Delete/u }))
-			yield* page
-				.expect(Locator.inside(toolbar("Max"), HtmlLocator.role("button", { name: "Undo" })))
-				.toExist()
+			yield* TestHost.settle
+			// taken down: with no replies it goes from the channel
+			yield* page.expect(Locator.text("Lunch is at noon.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isTrue(board.messages.thread("channel", "c1").find((m) => m.id === "m1")?.archived)
 	})
 })
 
