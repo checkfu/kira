@@ -216,6 +216,67 @@ const words = (events: ReadonlyArray<CodeEvent>): Array<string> =>
 	events.map((each) => `${each.type}:${each.text}`)
 
 describe("the bridge over agent sessions", () => {
+	it("gives kira's tools, on a key made for it, only to a session its person gave them, and only to an agent that takes them", async () => {
+		await run(
+			Effect.gen(function* () {
+				const servers = join(scratch(), "servers")
+				const agent = (http: boolean) => ({
+					...FAKE_AGENT,
+					command: `FAKE_ACP_MODE=ok FAKE_ACP_SERVERS=${servers} FAKE_ACP_HTTP=${http ? 1 : 0} bun ${FAKE}`,
+				})
+				const opened = () =>
+					existsSync(servers)
+						? readFileSync(servers, "utf8")
+								.trim()
+								.split("\n")
+								.map((line) => JSON.parse(line) as unknown)
+						: []
+				const asked: Array<string> = []
+				const tools = (session: string) =>
+					Effect.sync(() => {
+						asked.push(session)
+						return { url: "https://door.example/bot/mcp", key: `kbt_${session}` }
+					})
+				// given them, by an agent that takes them: its door, with its own key
+				const given = yield* setUpWith({ arranging: agentsOf(() => [agent(true)]) }, () => ({
+					tools,
+				}))
+				given.change("s1", { tools: true })
+				yield* given.bridge.reconcile
+				yield* until(() => opened().length === 1, "the session was opened")
+				assert.deepStrictEqual(opened(), [
+					[
+						{
+							type: "http",
+							name: "kira",
+							url: "https://door.example/bot/mcp",
+							headers: [{ name: "Authorization", value: "Bearer kbt_s1" }],
+						},
+					],
+				])
+				assert.deepStrictEqual(asked, ["s1"])
+				// not given them: no key is asked for, and it has none
+				const not = yield* setUpWith({ arranging: agentsOf(() => [agent(true)]) }, () => ({
+					tools,
+				}))
+				not.change("s1", { id: "s2" })
+				yield* not.bridge.reconcile
+				yield* until(() => opened().length === 2, "the second session was opened")
+				assert.deepStrictEqual(opened()[1], [])
+				assert.deepStrictEqual(asked, ["s1"])
+				// given them, by an agent that takes no server over HTTP: none, and no key is made
+				const cannot = yield* setUpWith({ arranging: agentsOf(() => [agent(false)]) }, () => ({
+					tools,
+				}))
+				cannot.change("s1", { id: "s3", tools: true })
+				yield* cannot.bridge.reconcile
+				yield* until(() => opened().length === 3, "the third session was opened")
+				assert.deepStrictEqual(opened()[2], [])
+				assert.deepStrictEqual(asked, ["s1"])
+			}),
+		)
+	}, 60_000)
+
 	it("a kept state that cannot be read does not stop the session starting", async () => {
 		await run(
 			Effect.gen(function* () {

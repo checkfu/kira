@@ -20,6 +20,7 @@ import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
+import { digestOf } from "@kira/board/HookSecret"
 import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
 import type { Arranging, ForgetAnswer, LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
@@ -537,6 +538,52 @@ describe("a connector built before the calls were declared", () => {
 				assert.deepStrictEqual([...kept], [["terminals/s1", last]])
 				assert.strictEqual(board.code.shown("s1")?.size, last.length)
 				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Closed", terminal: "t7" })
+			}),
+	)
+
+	it.effect(
+		"makes a key to kira's door for a session given kira's tools, each ask a new one, and none once it ends (KIR-841)",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				board.machines.saidAcp(MINI, true)
+				board.code.start(
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp", tools: true },
+					person(ADA, 6),
+					"k1",
+				)
+				board.code.start(
+					{ id: "s2", title: "Other", machine: MINI, harness: "acp" },
+					person(ADA, 6),
+					"k2",
+				)
+				const told = startsOf((yield* send("GET", "/machine/sessions")).text).sessions
+				assert.deepStrictEqual(
+					told.map((session) => [session.id, session.tools]),
+					[
+						["s1", true],
+						["s2", undefined],
+					],
+				)
+				const keyOf = (answer: { readonly text: string }) =>
+					Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ key: Schema.String })))(
+						answer.text,
+					).key
+				const first = keyOf(yield* send("POST", "/machine/key", { session: "s1" }))
+				assert.match(first, /^kbt_[0-9a-f]{64}$/u)
+				const opens = (key: string) =>
+					Effect.map(digestOf(key), (digest) => board.codeKeys.byKey(digest)?.person)
+				assert.strictEqual(yield* opens(first), ADA)
+				const second = keyOf(yield* send("POST", "/machine/key", { session: "s1" }))
+				assert.isUndefined(yield* opens(first))
+				assert.strictEqual(yield* opens(second), ADA)
+				// one not given them has none, and neither has one on another machine
+				assert.strictEqual((yield* send("POST", "/machine/key", { session: "s2" })).status, 404)
+				board.code.told("s1", "ended", person(ADA, 9), 9)
+				assert.isUndefined(yield* opens(second))
+				assert.strictEqual((yield* send("POST", "/machine/key", { session: "s1" })).status, 404)
 			}),
 	)
 

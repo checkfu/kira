@@ -32,6 +32,7 @@ import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
 import { keptAs } from "./Drafts.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -548,6 +549,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	/** where it starts from, as typed */
 	TypedStartFrom: { text: Schema.String },
+	/** whether a session on a machine is given kira's tools */
+	ToggledTools: { on: Schema.Boolean },
 	/** the words written after Send are kept for the session's box: the page may move there */
 	Carried: { id: Schema.String },
 })
@@ -647,6 +650,8 @@ export const StartSession = Html.component({
 		notGiven: Schema.Array(NotGiven).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** where the workspace's repository is on the machine, when it is asked: cloned for them, or theirs */
 		folder: FolderPick.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLONED))),
+		/** a session on a machine is given kira's tools: it reads kira and comments, on a key of its own */
+		tools: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: StartSessionMessage,
 	events: StartSessionEvents,
@@ -684,6 +689,7 @@ export const StartSession = Html.component({
 			startFrom: "",
 			notGiven: [],
 			folder: CLONED,
+			tools: false,
 		}),
 		update: ($, message) => {
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
@@ -716,6 +722,7 @@ export const StartSession = Html.component({
 					...harnessOf(runsOf($.model.runs, offered), offered),
 					askedIn: $.props.from?.id ?? null,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
+					...($.model.tools ? { tools: true } : {}),
 				})
 			}
 			// the session on a machine that keeps no folder for the workspace's repository: the machine is
@@ -903,6 +910,7 @@ export const StartSession = Html.component({
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				TypedStartFrom: ({ text }) => $.evolve({ startFrom: text }),
+				ToggledTools: ({ on }) => $.evolve({ tools: on }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			})
 		},
@@ -1144,6 +1152,15 @@ export const StartSession = Html.component({
 									),
 							]
 				})(),
+				// off until its person turns it on: a key to the workspace is theirs to hand out
+				machine !== null &&
+					machine !== undefined &&
+					Checkbox(h, {
+						key: "kira-tools",
+						checked: model.tools,
+						label: "Let it read kira and comment, on a key that ends with the session",
+						onToggle: (on) => StartSessionMessage.ToggledTools({ on }),
+					}),
 				// a pull request from a fork is someone else's code: said before the session starts
 				pullTyped(model.startFrom) &&
 					h.p

@@ -147,6 +147,11 @@ export const MachineSession = Schema.Struct({
 	 * the agent is told it with them. Left out when they name nothing, and by a kira built before it.
 	 */
 	attached: Schema.optionalKey(AttachedItems),
+	/**
+	 * Its person gave it kira's tools: the machine asks for its key (`key`) before its agent starts.
+	 * Left out when they did not, and by a kira built before them.
+	 */
+	tools: Schema.optionalKey(Schema.Literal(true)),
 })
 export type MachineSession = typeof MachineSession.Type
 
@@ -266,6 +271,16 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		 * How far making a session's worktree ready is. A call of its own, so a machine built before it
 		 * says nothing, and a kira built before it answers 404 to one that does.
 		 */
+		/**
+		 * A key to kira's door for a session its person gave kira's tools, made now: the one it held before
+		 * opens nothing. Only for a session of this machine's that has not ended. A kira built before it
+		 * answers 404.
+		 */
+		HttpApiEndpoint.post("key", "/key", {
+			payload: Schema.Struct({ session: Schema.String }),
+			success: Schema.Struct({ key: Schema.String }),
+			error: MachineRefused,
+		}),
 		HttpApiEndpoint.post("setup", "/setup", {
 			payload: Schema.Struct({ session: Schema.String, state: SetupState }),
 			success: Schema.Struct({ session: Schema.String }),

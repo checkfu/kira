@@ -369,6 +369,13 @@ export const makeCodeSessions = (
 					if (session.agentName !== undefined && session.agent === undefined) {
 						throw refusal("BadInput", "An agent's name is given only with the agent it names.")
 					}
+					if (session.tools === true && actor.kind !== "person") {
+						throw refusal("PeopleOnly", "Only its person gives a session kira's tools.")
+					}
+					// a terminal's tool is given no server by kira: only an agent kira talks to is
+					if (session.tools === true && session.harness !== "acp") {
+						throw refusal("BadInput", "Only an agent session can be given kira's tools.")
+					}
 					const before = read(session.id)
 					if (before !== undefined) {
 						ownedBy(before.owner, actor)
@@ -385,8 +392,8 @@ export const makeCodeSessions = (
 					type.check?.("project", project)
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -402,6 +409,7 @@ export const makeCodeSessions = (
 						base === undefined ? null : writeBase(base),
 						session.agent ?? null,
 						session.agentName ?? null,
+						session.tools === true ? 1 : 0,
 						actor.at,
 						actor.at,
 					)
@@ -414,6 +422,7 @@ export const makeCodeSessions = (
 							harness: session.harness,
 							machine: session.machine,
 							...(base === undefined ? {} : { base: writeBase(base) }),
+							...(session.tools === true ? { tools: 1 } : {}),
 							...(session.issue === undefined || session.issue === null
 								? {}
 								: { issue: session.issue }),

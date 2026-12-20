@@ -115,7 +115,28 @@ interface AgentAbout {
 	readonly protocolVersion: number
 	readonly authMethods: ReadonlyArray<string>
 	readonly loadSession: boolean
+	/** whether it takes an MCP server over HTTP, as kira's tools are */
+	readonly mcpHttp: boolean
 }
+
+/** kira's door for one session: where it is, and the key made for that session. */
+export interface KiraTools {
+	readonly url: string
+	readonly key: string
+}
+
+/** kira's tools, as a session is given an MCP server at its start. */
+const mcpServersOf = (tools: KiraTools | null) =>
+	tools === null
+		? []
+		: [
+				{
+					type: "http",
+					name: "kira",
+					url: tools.url,
+					headers: [{ name: "Authorization", value: `Bearer ${tools.key}` }],
+				},
+			]
 
 /** How long hello or a session may take. A turn itself takes as long as it takes: its
  * person sees it move, and the agent's death ends a hung one. */
@@ -320,7 +341,14 @@ const InitializeAnswer = Schema.Struct({
 		Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.optionalKey(Schema.String) }))),
 	),
 	agentCapabilities: Schema.optionalKey(
-		Schema.NullOr(Schema.Struct({ loadSession: Schema.optionalKey(Schema.Boolean) })),
+		Schema.NullOr(
+			Schema.Struct({
+				loadSession: Schema.optionalKey(Schema.Boolean),
+				mcpCapabilities: Schema.optionalKey(
+					Schema.NullOr(Schema.Struct({ http: Schema.optionalKey(Schema.Boolean) })),
+				),
+			}),
+		),
 	),
 })
 const NewSessionAnswer = Schema.Struct({ sessionId: Schema.String })
@@ -330,11 +358,15 @@ const PromptAnswer = Schema.Struct({ stopReason: Schema.optionalKey(Schema.Strin
 interface AcpConnection {
 	/** Says hello. The agent's answer, or why there was none. */
 	readonly initialize: Effect.Effect<AgentAbout, AcpError>
-	/** A session in a folder. */
-	readonly newSession: (cwd: string) => Effect.Effect<string, AcpError>
+	/** A session in a folder, with kira's tools when it was given them. */
+	readonly newSession: (cwd: string, tools?: KiraTools | null) => Effect.Effect<string, AcpError>
 	/** A session again, with what it kept: what the agent replays of its history is not said again.
 	 * False where the agent refused to; any other failure is the agent's own. */
-	readonly loadSession: (sessionId: string, cwd: string) => Effect.Effect<boolean, AcpError>
+	readonly loadSession: (
+		sessionId: string,
+		cwd: string,
+		tools?: KiraTools | null,
+	) => Effect.Effect<boolean, AcpError>
 	/** One turn: what is asked, as text. Answers how the turn ended. */
 	readonly prompt: (
 		sessionId: string,
@@ -711,16 +743,21 @@ export const makeAcp = Effect.gen(function* () {
 							each.name === undefined ? [] : [each.name],
 						),
 						loadSession: answer.agentCapabilities?.loadSession === true,
+						mcpHttp: answer.agentCapabilities?.mcpCapabilities?.http === true,
 					})),
 				),
-				newSession: (cwd: string) =>
-					call("session/new", { cwd, mcpServers: [] }, NewSessionAnswer).pipe(
+				newSession: (cwd: string, tools: KiraTools | null = null) =>
+					call("session/new", { cwd, mcpServers: mcpServersOf(tools) }, NewSessionAnswer).pipe(
 						Effect.map((answer) => answer.sessionId),
 					),
-				loadSession: (sessionId: string, cwd: string) =>
+				loadSession: (sessionId: string, cwd: string, tools: KiraTools | null = null) =>
 					Ref.update(conn, (state) => ({ ...state, replaying: true })).pipe(
 						Effect.andThen(
-							call("session/load", { sessionId, cwd, mcpServers: [] }, Schema.Unknown).pipe(
+							call(
+								"session/load",
+								{ sessionId, cwd, mcpServers: mcpServersOf(tools) },
+								Schema.Unknown,
+							).pipe(
 								Effect.as(true),
 								// only the agent's own refusal is "it cannot": a lost or dead agent is not
 								Effect.catchTag("AcpRefused", () => Effect.succeed(false)),

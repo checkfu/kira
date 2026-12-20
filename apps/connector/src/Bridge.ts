@@ -41,7 +41,7 @@ import type { Scope } from "effect/Scope"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
-import type { AcpError } from "./Acp.ts"
+import type { AcpError, KiraTools } from "./Acp.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
@@ -129,6 +129,8 @@ export interface Kira {
 	readonly ran: (session: string, id: string, state: RunState) => Effect.Effect<void, KiraError>
 	/** How far making a session's worktree ready is. Left out, no setup is run here. */
 	readonly setup?: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
+	/** kira's door for a session its person gave kira's tools, with a key made now. Left out, none is given them. */
+	readonly tools?: (session: string) => Effect.Effect<KiraTools, KiraError>
 }
 
 export interface BridgeOptions {
@@ -447,6 +449,17 @@ export const makeBridge = (
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
 									),
+									tools:
+										session.tools === true && kira.tools !== undefined
+											? kira.tools(session.id).pipe(
+													// a key kira would not make leaves the session without its tools, said here
+													Effect.catch((error) =>
+														Console.log(
+															`"${session.title}": kira made no key to its tools: ${error.message}`,
+														).pipe(Effect.as(null)),
+													),
+												)
+											: undefined,
 									said: (events) =>
 										(kira.said?.(session.id, events) ?? Effect.void).pipe(
 											// what kira did not take is asked for again until it does: the feed never loses a place

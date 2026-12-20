@@ -1,7 +1,7 @@
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { RadioGroup as KitRadioGroup } from "effect/ui/kit"
+import { Checkbox as KitCheckbox, RadioGroup as KitRadioGroup } from "effect/ui/kit"
 import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
 import { makeBoard } from "@kira/board/Board"
@@ -185,6 +185,50 @@ describe("starting a session", () => {
 				.expectExact(startsOnAgent("omp"))
 				.resolve(StartCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("on a machine, gives the session kira's tools only once its person ticks it, off as it opens (KIR-841)", () => {
+		const TOOLS = HtmlLocator.role("checkbox", {
+			name: "Let it read kira and comment, on a key that ends with the session",
+		})
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				.expect(TOOLS)
+				.toBeChecked(false)
+				.childEmit(KitCheckbox, "kira-tools", { _tag: "Toggled", checked: true })
+				.expect(TOOLS)
+				.toBeChecked()
+				.childEmit(Composer, "start", sent)
+				.expectExact(
+					StartCode.make({
+						prompt: "Tidy up",
+						project: null,
+						machine: STUDIO,
+						harness: "acp",
+						agent: "omp",
+						agentName: "omp",
+						askedIn: null,
+						tools: true,
+					}).pipe(answered),
+				)
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+		// on the agents' host there is nothing to tick
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet", "other"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.expect(TOOLS)
+				.toBeAbsent()
 		})
 	})
 

@@ -757,7 +757,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// digest names the bot and the person it acts for. A key that names none is refused
 							// plainly; there is no grant for the door to end.
 							const key = Option.getOrUndefined(Headers.get(request.headers, BOT_KEY_HEADER))
-							const keyed = key === undefined ? undefined : board.hosted.byKey(yield* digestOf(key))
+							// a session its person gave kira's tools on their machine comes the same way, with its own
+							const digest = key === undefined ? undefined : yield* digestOf(key)
+							const keyed =
+								digest === undefined
+									? undefined
+									: (board.hosted.byKey(digest) ?? board.codeKeys.byKey(digest))
 							if (key !== undefined && keyed === undefined) {
 								return HttpServerResponse.text("That key opens nothing here.", { status: 401 })
 							}

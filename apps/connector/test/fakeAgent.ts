@@ -3,11 +3,15 @@
 // it does is chosen by FAKE_ACP_MODE, never by arguments.
 
 import * as Schema from "effect/Schema"
-import { writeFileSync } from "node:fs"
+import { appendFileSync, writeFileSync } from "node:fs"
 
 const mode = process.env.FAKE_ACP_MODE ?? "ok"
 // how long a "slow" turn takes, in milliseconds
 const delay = Number(process.env.FAKE_ACP_DELAY ?? "500")
+// where a test has this write the MCP servers each session was opened with, one JSON line each
+const serversFile = process.env.FAKE_ACP_SERVERS
+// whether it says it takes an MCP server over HTTP
+const takesHttp = process.env.FAKE_ACP_HTTP === "1"
 // where a test has this say its process id, to see when it is gone
 const pidFile = process.env.FAKE_ACP_PID
 if (pidFile !== undefined) {
@@ -32,6 +36,7 @@ const Wire = Schema.Struct({
 	params: Schema.optionalKey(
 		Schema.Struct({
 			sessionId: Schema.optionalKey(Schema.String),
+			mcpServers: Schema.optionalKey(Schema.Unknown),
 			prompt: Schema.optionalKey(
 				Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
 			),
@@ -68,11 +73,17 @@ const onMessage = (message: Wire) => {
 				protocolVersion: 1,
 				agentInfo: { name: "Fake", version: "1.2.3" },
 				authMethods: [],
-				agentCapabilities: { loadSession: mode.startsWith("load") },
+				agentCapabilities: {
+					loadSession: mode.startsWith("load"),
+					mcpCapabilities: { http: takesHttp },
+				},
 			})
 			return
 		}
 		case "session/new": {
+			if (serversFile !== undefined) {
+				appendFileSync(serversFile, `${JSON.stringify(message.params?.mcpServers ?? null)}\n`)
+			}
 			if (mode === "new-crash") {
 				process.exit(1)
 				return
