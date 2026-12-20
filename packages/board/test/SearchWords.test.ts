@@ -41,4 +41,37 @@ describe("the words of a search", () => {
 			[[], ["p"], ["p"]],
 		)
 	})
+
+	// SEEN 2026-12-19 (KIR-1357): a quoted phrase, or a word with punctuation, found nothing: each part
+	// was looked for with its quotes and punctuation kept
+	it("find a quoted phrase whole, and a word without the punctuation at its ends or inside it", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", ada)
+		board.issues.file({ id: "a", title: "Copy probe" }, ada, "a")
+		board.issues.file({ id: "b", title: "Probe the copy" }, ada, "b")
+		board.docs.create({ id: "d", title: "Copy probe notes", text: "Hello" }, ada, "d")
+		board.messages.post(
+			{ id: "m", homeType: "issue", home: "a", body: "the thread root" },
+			ada,
+			"m",
+		)
+		const issues = (text: string) =>
+			board.issues.list({ text }, { take: 5 }).entries.map((each) => each.id)
+		assert.deepStrictEqual(issues('"Copy probe"'), ["a"])
+		assert.deepStrictEqual(issues("probe!").toSorted(), ["a", "b"])
+		assert.deepStrictEqual(issues("Copy-probe").toSorted(), ["a", "b"])
+		assert.deepStrictEqual(issues("Copy's").toSorted(), ["a", "b"])
+		assert.deepStrictEqual(
+			board.docs.list({ text: '"copy probe"' }).map((each) => each.id),
+			["d"],
+		)
+		assert.deepStrictEqual(
+			board.messages.find('"thread root"', 5, ADA).map((each) => each.id),
+			["m"],
+		)
+		assert.deepStrictEqual(
+			board.messages.find("root!", 5, ADA).map((each) => each.id),
+			["m"],
+		)
+	})
 })
