@@ -11,6 +11,18 @@ const OTHER = `file_${"b".repeat(32)}`
 const TEXT = `Before\n\n![shot](${fileSrc(MINE)})\n\n![theirs](${fileSrc(OTHER)})\n\n![web](https://example.com/x.png)\n`
 
 describe("pictures in a doc", () => {
+	it("draws an MCP attachment only when it belongs to this doc", () => {
+		const mine = `attachment_01${"a".repeat(24)}`
+		const other = `attachment_01${"b".repeat(24)}`
+		const blocks = fromMarkdown(`![mine](${fileSrc(mine)})\n\n![other](${fileSrc(other)})`)
+		const drawn = withLinks(blocks, new Set([mine]))
+
+		assert.strictEqual(drawn[0]?.type, "image")
+		assert.strictEqual(drawn[0]?.image?.src, fileSrc(mine))
+		assert.strictEqual(drawn[1]?.type, "paragraph")
+		assert.deepStrictEqual(drawn[1]?.content, [{ text: "other", href: fileSrc(other) }])
+	})
+
 	it("draws its own stored picture, and a link for any other", () => {
 		const blocks = fromMarkdown(TEXT)
 		const drawn = withLinks(blocks, new Set([MINE]))
