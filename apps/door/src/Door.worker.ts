@@ -15,6 +15,7 @@ import { CONNECT_PATH, connectBody } from "@kira/board/Connect"
 import { hookAtDoor } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
+	MACHINE_CAN_HEADER,
 	MACHINE_HEADER,
 	MACHINE_NAME_HEADER,
 	MACHINE_PROTOCOL,
@@ -68,6 +69,18 @@ interface Grant {
 const MACHINE_SCOPE = "machine"
 const SCOPES = ["kira", MACHINE_SCOPE, "offline_access"]
 const MACHINE_PATH = "/machine"
+
+export const cleanRequest = (request: Request) => {
+	const clean = new Request(request)
+	dropClaims(clean.headers)
+	// A connector declares its own capabilities. Its identity comes from OAuth.
+	const can = request.headers.get(MACHINE_CAN_HEADER)
+	if (can !== null && new URL(request.url).pathname.startsWith(`${MACHINE_PATH}/`)) {
+		clean.headers.set(MACHINE_CAN_HEADER, can)
+	}
+	return clean
+}
+
 const MACHINE_METADATA = "/.well-known/oauth-protected-resource/machine"
 
 const roles = new Map<
@@ -391,8 +404,7 @@ export default {
 		}
 		const { auth, mcp, machine } = rolesFor(url.origin)
 		// Nothing a caller sends may claim to be a person or an agent.
-		const clean = new Request(request)
-		dropClaims(clean.headers)
+		const clean = cleanRequest(request)
 		try {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)

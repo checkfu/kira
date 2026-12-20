@@ -1,10 +1,17 @@
 import { ACT_RUN_HEADER, ACT_SECRET_HEADER, ACT_STEP_HEADER } from "@kira/board/AutomationActWire"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { AUTOMATION_ACT_PATH, automationHookPath } from "@kira/board/HookSecret"
-import { MACHINE_PROTOCOL, protocolToken, tokenProtocol } from "@kira/wire/Machine"
+import {
+	ACP_SESSIONS,
+	MACHINE_CAN_HEADER,
+	MACHINE_HEADER,
+	MACHINE_PROTOCOL,
+	protocolToken,
+	tokenProtocol,
+} from "@kira/wire/Machine"
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
-import door from "../src/Door.worker.ts"
+import door, { cleanRequest } from "../src/Door.worker.ts"
 import { LIMITS } from "../src/Limits.ts"
 import type { Limiter, Limiters } from "../src/Limits.ts"
 
@@ -445,4 +452,18 @@ describe("how often the door is asked", () => {
 		const { ask } = setUp({ CALL_LIMIT: broken })
 		assert.strictEqual((await ask("/dump", { method: "POST" })).status, 200)
 	})
+})
+
+it("keeps connector capabilities only on machine calls and drops caller identities", () => {
+	const headers = {
+		[ACTOR_HEADER]: "other",
+		[MACHINE_HEADER]: "fake",
+		[MACHINE_CAN_HEADER]: ACP_SESSIONS,
+	}
+	for (const path of ["/machine/sessions", "/mcp"]) {
+		const clean = cleanRequest(new Request(DOOR + path, { headers }))
+		assert.isNull(clean.headers.get(ACTOR_HEADER))
+		assert.isNull(clean.headers.get(MACHINE_HEADER))
+		assert.equal(clean.headers.get(MACHINE_CAN_HEADER), path === "/mcp" ? null : ACP_SESSIONS)
+	}
 })
