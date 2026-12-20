@@ -1075,7 +1075,7 @@ describe("the door", () => {
 	})
 
 	it('an agent takes an issue as "me", finds its work, and a name two agents share asks which', () => {
-		const { act, board, call, search } = door()
+		const { act, board, call, search, whoami } = door()
 		act({ command: "IssueFile", input: { title: "Write the docs" }, key: "f1" }, call)
 		act({ command: "IssueFile", input: { title: "Other" }, key: "f2" }, call)
 		const taken = act(
@@ -1094,12 +1094,30 @@ describe("the door", () => {
 		)
 		// by name, while only one connected agent goes by it
 		act({ command: "IssueDelegate", input: { issue: "KIR-2", agent: "claude" }, key: "d2" }, call)
+		// SEEN 2026-12-19 (KIR-1209): an app connected again is numbered in whoami ("Claude 2"), and
+		// IssueDelegate refused that name: it takes it now
 		const second = `agent_${"d".repeat(32)}`
 		board.bots.connect(second, "Claude", person(ADA, 3), { trusted: false })
+		assert.include(
+			whoami(call).bots.map((bot) => bot.name),
+			"Claude 2",
+		)
+		assert.strictEqual(
+			act(
+				{ command: "IssueDelegate", input: { issue: "KIR-2", agent: "claude 2" }, key: "d3" },
+				call,
+			).issue?.delegate,
+			"Claude 2",
+		)
+		// another person's app of that name: the name alone asks which
+		const BEN = "ben@example.com"
+		board.people.invite(BEN, person(ADA, 4))
+		board.people.join(BEN, "Ben", person(BEN, 5))
+		board.bots.connect(`agent_${"e".repeat(32)}`, "Claude", person(BEN, 6), { trusted: false })
 		assert.strictEqual(
 			tagOf(() =>
 				act(
-					{ command: "IssueDelegate", input: { issue: "KIR-2", agent: "Claude" }, key: "d3" },
+					{ command: "IssueDelegate", input: { issue: "KIR-2", agent: "Claude" }, key: "d5" },
 					call,
 				),
 			),

@@ -165,7 +165,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		duplicateOf: keyOfIssue(issue.original),
 		parent: keyOfIssue(issue.parent),
 		// a disconnected agent's name, as it was
-		delegate: issue.delegate === null ? null : (board.bots.get(issue.delegate)?.client ?? null),
+		delegate: issue.delegate === null ? null : (board.botName(issue.delegate) ?? null),
 		// an archived label still shows where it stays
 		labels: issue.labels.flatMap((id) => {
 			const name = board.labels.get(id)?.name

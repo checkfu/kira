@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { BotId } from "./Bots.ts"
+import { BotId, connectionName } from "./Bots.ts"
 import type { Board } from "./Board.ts"
 import { HOSTED_HARNESS, NO_HOST } from "./CodeSessions.ts"
 import type { CodeHarness, MachineHarness } from "./CodeSessions.ts"
@@ -16,25 +16,6 @@ import { personFor } from "./Values.ts"
 const CHANNELS_NAMED = 10
 
 /** How the door finds what an agent names: an issue by its key, a project, a channel or a machine by its name, a person by "me", an email or a name. */
-
-/**
- * An app connected from outside, by the name it gave: the first of a person's connections of it as
- * it is, each later one numbered in the order they were made, so a list tells them apart.
- */
-const connectionName = (
-	bots: ReadonlyArray<{
-		readonly id: string
-		readonly client: string
-		readonly connectedAt: number
-	}>,
-	bot: { readonly id: string; readonly client: string },
-) => {
-	const same = bots
-		.filter((each) => each.client.toLowerCase() === bot.client.toLowerCase())
-		.toSorted((a, b) => a.connectedAt - b.connectedAt || a.id.localeCompare(b.id))
-	const at = same.findIndex((each) => each.id === bot.id)
-	return at <= 0 ? bot.client : `${bot.client} ${at + 1}`
-}
 
 export const makeDoorFinders = (board: Board, hosted = false) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
@@ -233,7 +214,8 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	 */
 	const botNamed = (value: string, call: DoorCall): string => {
 		const said = value.trim()
-		if (said.toLowerCase() === "me") {
+		const wanted = said.toLowerCase()
+		if (wanted === "me") {
 			if (call.actor.kind !== "agent") {
 				throw refusal("BadInput", '"me" names an agent only when an agent calls.')
 			}
@@ -245,7 +227,11 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			}
 			return said
 		}
-		const named = board.bots.connectedNamed(said)
+		// by its one name, as whoami and Runs as give it; else by its app's name, if only one has it
+		const names = board.bots.names()
+		const called = names.filter((bot) => bot.name.toLowerCase() === wanted)
+		const named =
+			called.length > 0 ? called : names.filter((bot) => bot.client.toLowerCase() === wanted)
 		const [only, ...others] = named
 		if (only === undefined) {
 			throw refusal("NotFound", "No connected agent by that name.")
@@ -254,7 +240,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			throw refusal(
 				"Ambiguous",
 				`More than one connected agent is called that: ${named
-					.map((agent) => `${agent.client} (${agent.id}, for ${agent.owner})`)
+					.map((agent) => `${agent.name} (${agent.id}, for ${agent.owner})`)
 					.join(", ")}. Name one by its id.`,
 			)
 		}

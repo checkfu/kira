@@ -1,4 +1,4 @@
-import { dayLabel, exactMoment, filedOn, fullDay, slaLeft, todayIso } from "./Dates.ts"
+import { dayLabel, exactMoment, filedOn, slaLeft, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
@@ -12,6 +12,7 @@ import {
 	STATUSES,
 	statusLabel,
 } from "./Issue.ts"
+import { connectionName } from "@kira/board/Bots"
 import { ESTIMATES, Estimate } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -399,34 +400,17 @@ export const assigneeField = (
 const NO_BOT = "No bot"
 
 /**
- * What each of a person's bots is called where they are listed together, by id. A name no other
- * bot in the list has stays bare: "Claude". Two that share one are told apart by their state, the
- * disconnected one reading "Rex · disconnected"; two connected ones by when each was connected,
- * "Rex · connected Dec 3, 2026". Any still alike (an app connected twice in a day) end with their
- * ids' last characters.
+ * What each of a person's bots is called where they are listed together, by id: its one name
+ * (`connectionName`), numbered among every connection of its app, as the door names it. One no
+ * longer connected says so.
  */
-export const botNames = (bots: ReadonlyArray<BotChoice>): ReadonlyMap<string, string> => {
-	const alike = (bot: BotChoice, by: (other: BotChoice) => boolean) =>
-		bots.some((other) => other.id !== bot.id && other.client === bot.client && by(other))
-	const named = bots.map((bot) => ({
-		id: bot.id,
-		name: !alike(bot, () => true)
-			? bot.client
-			: !bot.connected
-				? `${bot.client} · disconnected`
-				: alike(bot, (other) => other.connected)
-					? `${bot.client} · connected ${fullDay(bot.connectedAt)}`
-					: bot.client,
-	}))
-	return new Map(
-		named.map(({ id, name }) => [
-			id,
-			named.some((other) => other.id !== id && other.name === name)
-				? `${name} · …${id.slice(-4)}`
-				: name,
-		]),
+export const botNames = (bots: ReadonlyArray<BotChoice>): ReadonlyMap<string, string> =>
+	new Map(
+		bots.map((bot) => {
+			const name = connectionName(bots, bot)
+			return [bot.id, bot.connected ? name : `${name} · disconnected`]
+		}),
 	)
-}
 
 /**
  * The delegate field. A picker offers the bots that can be given work, and
@@ -440,7 +424,7 @@ export const delegateField = (
 	current: string | null | "all" = null,
 ): Property => {
 	const listed = bots.filter((bot) => current === "all" || bot.connected || bot.id === current)
-	const names = botNames(listed)
+	const names = botNames(bots)
 	return {
 		key: "delegate",
 		label: "Delegate",

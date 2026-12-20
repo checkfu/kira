@@ -300,7 +300,7 @@ describe("the server's answers", () => {
 			// Ben's own list holds none of Ada's; the names hold hers, by name and person only
 			assert.deepStrictEqual(yield* api.Bots(undefined, BEN), [])
 			assert.deepStrictEqual(yield* api.BotNames(undefined, BEN), [
-				{ id: AGENT, client: "Claude", owner: "ada@example.com", connectedAt: 2 },
+				{ id: AGENT, client: "Claude", owner: "ada@example.com", connectedAt: 2, name: "Claude" },
 			])
 		}),
 	)

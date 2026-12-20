@@ -1091,7 +1091,9 @@ export const ChatPage = Html.component({
 																					value: bot.id,
 																					selected: bot.id === channel.listener ? "" : undefined,
 																				})
-																				.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+																				.children(
+																					`${bot.name === "" ? bot.client : bot.name} (${nameOf(people, bot.owner)})`,
+																				),
 																		),
 																	),
 																h.p
