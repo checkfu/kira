@@ -417,3 +417,24 @@ describe("a table a doc links", () => {
 		assert.isTrue(got?.blocks.some((block) => block.markdown.startsWith("[Leads](")))
 	})
 })
+
+// SEEN (KIR-1296): a text cell emptied with "" was kept apart from an empty one, and the row's history
+// read "cleared Name (was )" and "set Name to " with nothing after them
+describe("an emptied text cell", () => {
+	it("is an empty one: kept as none, and not a line of its own when it is none already", () => {
+		const made = door()
+		const table = leads(made)
+		const row = made.act("RowAdd", { table, rows: [{ Name: "Row three" }] }).rows?.[0] ?? ""
+		const cell = () => made.board.tables.row(row)?.cells
+		const lines = () => made.board.records.history("row", row).length
+		made.act("RowSet", { row, set: { Name: "" } })
+		assert.deepStrictEqual(Object.values(cell() ?? { x: "?" }), [])
+		const before = lines()
+		made.act("RowSet", { row, set: { Name: null } })
+		assert.strictEqual(lines(), before)
+		made.act("RowSet", { row, set: { Name: "" } })
+		assert.strictEqual(lines(), before)
+		made.act("RowSet", { row, set: { Name: "Row three" } })
+		assert.deepStrictEqual(Object.values(cell() ?? {}), ["Row three"])
+	})
+})
