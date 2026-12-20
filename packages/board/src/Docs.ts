@@ -1288,7 +1288,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 			binds.push(filter.kind ?? "doc")
 			// a bot's old memory is no list's or search's: its words are notes, which only its person reads
 			where.push("docs.memory_of IS NULL")
-			const found = containing(filter.text ?? "", "doc_words", "docs.title", "docs.rowid")
+			const found = containing(
+				filter.text ?? "",
+				"doc_words",
+				"docs.title || ' ' || docs.text || ' ' || docs.words",
+				"docs.rowid",
+			)
 			where.push(...found.where)
 			binds.push(...found.binds)
 			// the index finds the key as a run of letters; whether it stands alone is read from the text

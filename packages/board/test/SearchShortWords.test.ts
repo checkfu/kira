@@ -39,3 +39,25 @@ describe("a search of many short words", () => {
 		)
 	})
 })
+
+describe("a short word in a doc's text", () => {
+	it("is found where the long ones are: in the title and the text", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.docs.create(
+			{ id: "d1", title: "Suggest probe", text: "Gamma line edited by person" },
+			person(ADA, 2),
+			"k-d1",
+		)
+		board.docs.create(
+			{ id: "d2", title: "Other", text: "Delta line edited alone" },
+			person(ADA, 3),
+			"k-d2",
+		)
+		const found = (text: string) => board.docs.list({ text, kind: "doc" }).map((doc) => doc.id)
+		assert.deepStrictEqual(found("edited by person"), ["d1"])
+		assert.deepStrictEqual(found("by"), ["d1"])
+		assert.deepStrictEqual(found("edited person"), ["d1"])
+		assert.deepStrictEqual(found("by alone"), [])
+	})
+})
