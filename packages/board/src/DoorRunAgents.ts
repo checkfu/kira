@@ -56,10 +56,14 @@ export const makeAgentsActs = (core: DoorCore) => {
 			throw error
 		}
 	}
-	const homesKept = (definition: Definition): Definition => {
-		const { trigger } = definition
+	const referencesKept = (definition: Definition): Definition => {
+		const given = definition.trigger
+		const trigger =
+			(given.kind === "event" || given.kind === "date") && given.project !== undefined
+				? { ...given, project: findProject(given.project).id }
+				: given
 		if (trigger.kind !== "event" || trigger.on !== "message") {
-			return definition
+			return { ...definition, trigger }
 		}
 		const kept = (condition: EventCondition): EventCondition =>
 			condition.field === "home" && "is" in condition
@@ -349,7 +353,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const saved = board.automations.saveDraft(
 					given.automation,
 					given.was,
-					homesKept({ ...given.definition, bot }),
+					referencesKept({ ...given.definition, bot }),
 					call.actor,
 					key,
 				)
