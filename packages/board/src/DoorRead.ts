@@ -348,12 +348,16 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 							: `added ${one}`
 					: line.field === "archived"
 						? line.now === true
-							? kind === null
-								? `removed ${one}`
-								: "archived it"
-							: kind === null
-								? `put back ${one}`
-								: "restored it"
+							? kind !== null
+								? "archived it"
+								: line.type === "message"
+									? `removed ${one}`
+									: `archived ${one}`
+							: kind !== null
+								? "restored it"
+								: line.type === "message"
+									? `put back ${one}`
+									: `restored ${one}`
 						: kind === null
 							? recordSaid(line.field, line.now, one)
 							: fieldSaid(line.field, line.now)
