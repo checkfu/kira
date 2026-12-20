@@ -4489,14 +4489,17 @@ describe("the door: messages that name an agent", () => {
 		assert.strictEqual(quoted("fox jumps.", "q3"), "answered")
 		assert.strictEqual(quoted("bold word and a link here", "q4"), "answered")
 		assert.strictEqual(quoted("second", "q5"), "answered")
+		// each with its block's item, as a page records it, so the comment stays on that block (KIR-1491)
+		const item = (at: number) => board.docs.blocks("marks")[at]?.id
 		assert.deepStrictEqual(
 			board.messages.thread("doc", "marks").map((message) => message.spot),
 			[
-				{ quote: "fox jumps.", at: 0 },
-				{ quote: "bold word and a link here", at: 2 },
-				{ quote: "second", at: 4 },
+				{ quote: "fox jumps.", at: 0, item: item(0) },
+				{ quote: "bold word and a link here", at: 2, item: item(2) },
+				{ quote: "second", at: 4, item: item(4) },
 			],
 		)
+		assert.lengthOf(new Set([item(0), item(2), item(4)]), 3)
 	})
 
 	it("docs: an agent comments on words of a doc, reads the comments with it, and a quote from outside is marked", () => {
@@ -4521,7 +4524,11 @@ describe("the door: messages that name an agent", () => {
 		assert.strictEqual(said.done, "Commented on Plan")
 		const [first] = board.messages.thread("doc", "plan")
 		// the place is the paragraph the words are in
-		assert.deepStrictEqual(first?.spot, { quote: "the board", at: 1 })
+		assert.deepStrictEqual(first?.spot, {
+			quote: "the board",
+			at: 1,
+			item: board.docs.blocks("plan")[1]?.id,
+		})
 		// words that are not in the doc, a quote on a reply, and a quote anywhere else are refused
 		for (const input of [
 			{ doc: "plan", body: "Hm", quote: "the kanban" },
