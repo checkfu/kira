@@ -644,6 +644,22 @@ describe("the door", () => {
 		assert.strictEqual(moved.issue?.parent, null)
 	})
 
+	// SEEN 2026-12-19 (KIR-1349): get on a parent named its own parent field and listed no children
+	it("get on a parent lists its sub-issues with their status, archived ones left out", () => {
+		const { call, act, get } = door()
+		act({ command: "IssueFile", input: { title: "Top" }, key: "a" }, call)
+		act({ command: "IssueFile", input: { title: "First", parent: "KIR-1" }, key: "b" }, call)
+		act({ command: "IssueFile", input: { title: "Second", parent: "KIR-1" }, key: "c" }, call)
+		act({ command: "IssueSetStatus", input: { issue: "KIR-2", status: "done" }, key: "d" }, call)
+		act({ command: "IssueFile", input: { title: "Third", parent: "KIR-1" }, key: "f" }, call)
+		act({ command: "IssueArchive", input: { issue: "KIR-4" }, key: "e" }, call)
+		assert.deepStrictEqual(get({ key: "KIR-1" }, call).issue?.subIssues, [
+			{ key: "KIR-2", title: "First", status: "done" },
+			{ key: "KIR-3", title: "Second", status: "backlog" },
+		])
+		assert.deepStrictEqual(get({ key: "KIR-2" }, call).issue?.subIssues, [])
+	})
+
 	it("a key names its own issue, never another whose words hold the number", () => {
 		const { call, act, get } = door()
 		act({ command: "IssueFile", input: { title: "Top" }, key: "a" }, call)
