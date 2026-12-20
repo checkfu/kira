@@ -1407,8 +1407,10 @@ const numericWidth = (
 	records: ReadonlyArray<Item>,
 	locale: string | undefined,
 ) => {
+	// a width the list asks for gives way, down to its name, before the columns after it are pushed
+	// off the row's end (KIR-1421)
 	if (column.width !== undefined) {
-		return styles.sized(`${Math.max(28, column.width)}px`)
+		return styles.fits(`${Math.max(28, column.width)}px`)
 	}
 	if (iconOnly(column) || !MEASURED.has(property.kind)) {
 		return null
