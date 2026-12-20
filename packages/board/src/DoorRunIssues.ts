@@ -303,13 +303,22 @@ export const makeIssuesActs = (core: DoorCore) => {
 				)
 				return issue(listed.number, given.labels.length === 0 ? "Took the labels off" : "Labelled")
 			}
-			case "IssueArchive": {
-				const given = decode(Acts.IssueArchive.input, input)
-				return issue(editIssue(given.issue, "archived", true, false, call, key), "Archived")
-			}
+			case "IssueArchive":
 			case "IssueRestore": {
-				const given = decode(Acts.IssueRestore.input, input)
-				return issue(editIssue(given.issue, "archived", false, true, call, key), "Restored")
+				const given = decode(Acts[command].input, input)
+				const archive = command === "IssueArchive"
+				const listed = findIssue(given.issue)
+				// one already so is not changed again: that would answer "changed since you saw it"
+				if (listed.archived === archive) {
+					return {
+						done: `${keyOf(listed.number)} is already ${archive ? "archived" : "not archived"}`,
+						issue: listed.number,
+					}
+				}
+				return issue(
+					editIssue(given.issue, "archived", archive, !archive, call, key),
+					archive ? "Archived" : "Restored",
+				)
 			}
 			case "IssueSetProject": {
 				const given = decode(Acts.IssueSetProject.input, input)

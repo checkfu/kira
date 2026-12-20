@@ -246,6 +246,13 @@ export const makeDocsActs = (core: DoorCore) => {
 				const given = decode(Acts[command].input, input)
 				const doc = findDoc(given.doc)
 				const archive = command === "DocArchive"
+				// one put away with a doc above it goes on to the board, which names that doc
+				if (doc.archived === archive && !doc.hidden) {
+					return {
+						done: `${doc.title} is already ${archive ? "archived" : "not archived"}`,
+						doc: doc.id,
+					}
+				}
 				board.docs.edit(doc.id, "archived", !archive, archive, call.actor, key)
 				return { done: `${archive ? "Archived" : "Restored"} ${doc.title}`, doc: doc.id }
 			}

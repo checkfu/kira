@@ -18,7 +18,7 @@ type ProjectsCommand = Extract<
 
 /** The door's projects commands. */
 export const makeProjectsActs = (core: DoorCore) => {
-	const { board, editProject, personOrNone } = core
+	const { board, editProject, findProject, personOrNone } = core
 	return (command: ProjectsCommand, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
 			case "ProjectCreate": {
@@ -103,15 +103,19 @@ export const makeProjectsActs = (core: DoorCore) => {
 					project: id,
 				}
 			}
-			case "ProjectArchive": {
-				const given = decode(Acts.ProjectArchive.input, input)
-				const { id } = editProject(given.project, "archived", true, false, call, key)
-				return { done: `Archived ${given.project}`, project: id }
-			}
+			case "ProjectArchive":
 			case "ProjectRestore": {
-				const given = decode(Acts.ProjectRestore.input, input)
-				const { id } = editProject(given.project, "archived", false, true, call, key)
-				return { done: `Restored ${given.project}`, project: id }
+				const given = decode(Acts[command].input, input)
+				const archive = command === "ProjectArchive"
+				const listed = findProject(given.project)
+				if (listed.archived === archive) {
+					return {
+						done: `${listed.title} is already ${archive ? "archived" : "not archived"}`,
+						project: listed.id,
+					}
+				}
+				const { id } = editProject(given.project, "archived", archive, !archive, call, key)
+				return { done: `${archive ? "Archived" : "Restored"} ${given.project}`, project: id }
 			}
 		}
 	}
