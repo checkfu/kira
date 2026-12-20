@@ -33,6 +33,7 @@ import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
 import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { emailOf, personOnly } from "./People.ts"
+import { ADDED_WITH } from "./Records.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
@@ -647,7 +648,15 @@ export const handlers = (
 			acting((actor) =>
 				edits.map(({ id, field, was, to }, at) => {
 					try {
-						board.issues.edit(id, field, was, to, actor, `${key}:${at}`)
+						// one press, so one undo: each line is under the press's key
+						board.issues.edit(
+							id,
+							field,
+							was,
+							to,
+							actor,
+							at === 0 ? key : `${key}${ADDED_WITH}${at}`,
+						)
 						return { id, reason: null }
 					} catch (error) {
 						if (!isRefused(error)) {

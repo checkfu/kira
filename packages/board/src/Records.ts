@@ -574,6 +574,34 @@ export const makeRecords = (
 			}
 		})
 
+	/**
+	 * The lines of one type a command wrote under one key, `key` and `key:added-with:n`, with the
+	 * line given: its own alone when it wrote one. `standing` are those nothing has undone, newest first.
+	 */
+	const madeWith = (type: string, key: string | undefined): AddedWith => {
+		const first = key?.split(ADDED_WITH)[0]
+		if (first === undefined) {
+			return { all: 0, standing: [] }
+		}
+		const found = rows(
+			sql,
+			SeqUndoneRow,
+			// a key range, so the unique key index reads it
+			`SELECT seq, EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
+			FROM changes AS c WHERE (key = ?1 OR (key >= ?2 AND key < ?3)) AND type = ?4 ORDER BY seq DESC`,
+			first,
+			`${first}${ADDED_WITH}`,
+			`${first}${ADDED_WITH.slice(0, -1)};`,
+			type,
+		)
+		return {
+			all: found.length,
+			standing: found.flatMap((each) =>
+				each.undone === 1 ? [] : rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, each.seq),
+			),
+		}
+	}
+
 	return {
 		/**
 		 * Runs a command once. Sent again with the same key (a retry after a
@@ -1060,34 +1088,22 @@ export const makeRecords = (
 		 * The lines of every row one command added, or put back or away again, with the line given:
 		 * its own alone when it was one row. `standing` are those nothing has undone, newest first.
 		 */
-		addedWith: (seq: number): AddedWith => {
-			const [line] = rows(
-				sql,
-				KeyRow,
-				"SELECT key FROM changes WHERE seq = ? AND type = 'row' AND field IN ('created', 'archived')",
-				seq,
-			)
-			const first = line?.key.split(ADDED_WITH)[0]
-			if (first === undefined) {
-				return { all: 0, standing: [] }
-			}
-			const found = rows(
-				sql,
-				SeqUndoneRow,
-				// a key range, so the unique key index reads it
-				`SELECT seq, EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
-				FROM changes AS c WHERE (key = ?1 OR (key >= ?2 AND key < ?3)) AND type = 'row' ORDER BY seq DESC`,
-				first,
-				`${first}${ADDED_WITH}`,
-				`${first}${ADDED_WITH.slice(0, -1)};`,
-			)
-			return {
-				all: found.length,
-				standing: found.flatMap((each) =>
-					each.undone === 1 ? [] : rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, each.seq),
-				),
-			}
-		},
+		addedWith: (seq: number): AddedWith =>
+			madeWith(
+				"row",
+				rows(
+					sql,
+					KeyRow,
+					"SELECT key FROM changes WHERE seq = ? AND type = 'row' AND field IN ('created', 'archived')",
+					seq,
+				)[0]?.key,
+			),
+		/** The lines of every issue one press changed together (a bulk edit), with the line given. */
+		editedWith: (seq: number): AddedWith =>
+			madeWith(
+				"issue",
+				rows(sql, KeyRow, "SELECT key FROM changes WHERE seq = ? AND type = 'issue'", seq)[0]?.key,
+			),
 
 		/** The import a line came in with, a batch of rows at a time; undefined for any other line. */
 		importOf: (seq: number): string | undefined => {

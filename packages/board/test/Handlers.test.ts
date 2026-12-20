@@ -391,6 +391,53 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	// SEEN 2026-12-19 (KIR-1167): after Archive 2 issues from Actions, one Cmd+Z took back only one;
+	// the press made one change per issue and the undo walked them one at a time
+	it.effect(
+		"one undo takes back a change to many issues made in one press; a single change on its own",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const api = yield* clientOf(board)
+				for (const [id, title, key] of [
+					["a", "First", "k1"],
+					["b", "Second", "k2"],
+					["c", "Third", "k3"],
+				] as const) {
+					yield* api.IssueFile({ issue: { id, title }, key }, ADA)
+				}
+				yield* api.IssueEdit(
+					{ id: "c", field: "status", was: "backlog", to: "todo", key: "k4" },
+					ADA,
+				)
+				yield* api.IssueEditMany(
+					{
+						edits: [
+							{ id: "a", field: "archived", was: false, to: true },
+							{ id: "b", field: "archived", was: false, to: true },
+						],
+						key: "k5",
+					},
+					ADA,
+				)
+				const both = yield* api.UndoLast({ since: 0, key: "u1" }, ADA)
+				assert.strictEqual(both.what, "your changes to 2 issues")
+				assert.deepStrictEqual(
+					["a", "b", "c"].map((id) => [
+						board.issues.get(id)?.archived,
+						board.issues.get(id)?.status,
+					]),
+					[
+						[false, "backlog"],
+						[false, "backlog"],
+						[false, "todo"],
+					],
+				)
+				yield* api.UndoLast({ since: 0, key: "u2" }, ADA)
+				assert.strictEqual(board.issues.get("c")?.status, "backlog")
+			}),
+	)
+
 	it.effect("refusals reach the caller with their tag", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
