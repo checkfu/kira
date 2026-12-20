@@ -106,6 +106,7 @@ const FIELDS = [
 
 /** Why a line isn't a cron line: its count of fields, or the first field that can't be read. */
 type CronFault =
+	| { readonly _tag: "Impossible" }
 	| { readonly _tag: "Fields"; readonly count: number }
 	| {
 			readonly _tag: "Field"
@@ -123,6 +124,19 @@ export const cronFault = (line: string): CronFault | null => {
 		.filter((part) => part !== "")
 	if (parts.length !== FIELDS.length) {
 		return { _tag: "Fields", count: parts.length }
+	}
+	const cron = parseCron(line)
+	if (cron !== undefined) {
+		if (
+			cron.weekdays.any &&
+			cron.orLast.length === 0 &&
+			![...cron.months].some(
+				(month) => Math.min(...cron.days.values) <= new Date(Date.UTC(2000, month, 0)).getUTCDate(),
+			)
+		) {
+			return { _tag: "Impossible" }
+		}
+		return null
 	}
 	const wrong = FIELDS.findIndex(({ name, lowest, highest }, at) => {
 		const text = parts[at] ?? ""
@@ -145,6 +159,8 @@ export const cronFault = (line: string): CronFault | null => {
 /** A fault said as the rest of a sentence about the line: "its minute, 61, isn't 0–59". */
 export const cronFaultWords = (fault: CronFault): string => {
 	switch (fault._tag) {
+		case "Impossible":
+			return "no selected month has a selected day"
 		case "Fields":
 			return `it has ${fault.count} ${fault.count === 1 ? "field" : "fields"}, not ${FIELDS.length}`
 		case "Field":
