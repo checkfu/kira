@@ -6,7 +6,7 @@ import { fromMarkdown } from "./ui/uicontext/components/Blocks.ts"
 // written back. It is edited as plain text, and drawn as blocks only to be read.
 
 /** The address the board serves a stored file at, and nothing else. */
-const STORED = /^\/api\/files\/(file_[0-9a-f]{32})$/u
+const STORED = /^\/api\/files\/(file_[0-9a-f]{32}|attachment_[0-7][0-9a-hjkmnp-tv-z]{25})$/u
 
 /** The stored file a picture's address names, if it is one of the board's. */
 export const storedFileOf = (src: string): string | undefined => STORED.exec(src.trim())?.[1]

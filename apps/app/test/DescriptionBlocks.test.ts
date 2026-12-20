@@ -34,6 +34,8 @@ describe("a description's pictures", () => {
 			`/api/files/${A}/../x`,
 			`/api/files/${A}?x=1`,
 			"/api/files/file_short",
+			"/api/files/attachment_short",
+			`/api/files/attachment_01${"a".repeat(24)}?x=1`,
 			`data:image/png;base64,AAAA`,
 		]) {
 			assert.isUndefined(storedFileOf(src), src)
