@@ -29,6 +29,7 @@ import {
 	patchFromDoor,
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
+import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -83,6 +84,23 @@ export const makeCanvasesActs = (core: DoorCore) => {
 		const wrong = notAHolder(into, kind)
 		if (wrong !== undefined) {
 			throw refusal("BadInput", wrong)
+		}
+	}
+	const checkEnds = (
+		whiteboard: ReturnType<typeof findWhiteboard>,
+		id: string | undefined,
+		ends: DoorShapeEdit,
+		earlier?: ReadonlySet<string>,
+	) => {
+		for (const end of [ends.from, ends.to]) {
+			const target = end?.shape
+			if (
+				target !== undefined &&
+				(target === id ||
+					(!earlier?.has(target) && board.whiteboards.shape(whiteboard.id, target) === undefined))
+			) {
+				throw refusal("NotFound", `There is no shape ${target} on ${whiteboard.title}.`)
+			}
 		}
 	}
 	return (command: CanvasesCommand, input: unknown, call: DoorCall, key: string): Done => {
@@ -157,7 +175,12 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				)
 				const drawn = given.shapes.map((shape, index) => shape.id ?? `${stem}${index}`)
 				// what a shape is drawn into is a frame or a group, drawn in this call or there already
+				const earlier = new Set<string>()
 				for (const shape of given.shapes) {
+					checkEnds(whiteboard, shape.id, shape, earlier)
+					if (shape.id !== undefined) {
+						earlier.add(shape.id)
+					}
 					if (shape.into !== undefined) {
 						intoAHolder(
 							whiteboard,
@@ -217,6 +240,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						`The shape ${given.shape} is a ${String(kind)}: that kind is a person's to change on the whiteboard itself.`,
 					)
 				}
+				checkEnds(whiteboard, given.shape, given.set)
 				const patch = patchFromDoor(given.shape, kind, given.set, shape)
 				if (Object.values(given.set).every((value) => value === undefined)) {
 					throw refusal("BadInput", "Name at least one field to set.")

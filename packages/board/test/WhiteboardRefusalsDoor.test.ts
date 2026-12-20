@@ -43,6 +43,38 @@ const refusedBy = (work: () => void): string | undefined => {
 
 // SEEN (KIR-1471): three refusals of the whiteboard door gave a reason that was not the cause
 describe("what the whiteboard door says when it refuses", () => {
+	it("binds ends only to existing shapes or earlier shapes in this draw", () => {
+		const { run, id, board } = door()
+		const rect = { kind: "rect", id: "box", x: 10, y: 20 }
+		const arrow = (shape: string) => ({
+			kind: "arrow",
+			id: "link",
+			from: { shape, x: 0, y: 0 },
+			to: { x: 50, y: 50 },
+		})
+		const before = board.whiteboards.read(id)
+		for (const shape of ["nope", "link", "box"]) {
+			assert.strictEqual(
+				refusedBy(() => run("WhiteboardDraw", { whiteboard: id, shapes: [arrow(shape), rect] })),
+				`There is no shape ${shape} on Flow.`,
+			)
+		}
+		for (const shape of ["nope", "a1"]) {
+			assert.strictEqual(
+				refusedBy(() =>
+					run("WhiteboardEdit", {
+						whiteboard: id,
+						shape: "a1",
+						set: { to: { shape, x: 2, y: 3 } },
+					}),
+				),
+				`There is no shape ${shape} on Flow.`,
+			)
+		}
+		assert.deepStrictEqual(board.whiteboards.read(id), before)
+		run("WhiteboardDraw", { whiteboard: id, shapes: [rect, arrow("box")] })
+		assert.deepInclude(board.whiteboards.shape(id, "link")?.["from"], { shape: "box" })
+	})
 	it("names the missing frame for an unnamed shape", () => {
 		const { run, id } = door()
 		assert.strictEqual(
