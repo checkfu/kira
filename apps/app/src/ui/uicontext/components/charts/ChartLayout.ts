@@ -471,6 +471,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 			xs[0] ?? 0,
 			xs[n - 1] ?? 0,
 			Math.max(2, Math.floor((plotRight - left) / 84)),
+			unit,
 		)
 		for (const value of t.values) {
 			const at = timeScale(value)
