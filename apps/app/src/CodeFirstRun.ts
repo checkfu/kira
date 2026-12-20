@@ -106,9 +106,9 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 		.children(
 			h.h2.attrs({ id: h.id("code-first-run"), ...sx(styles.heading) }).children("Getting started"),
 			h.ol.attrs(sx(styles.steps)).children(
-				// somewhere to run a session: a machine of your own is the nearest, the host the other
-				// Until there is one, the note under this card says how and holds the way to Machines:
-				// the step names what to do, once.
+				// somewhere to run a session: a machine of your own is the nearest, the host the other.
+				// Said here once, with the way to connect one: the start field under the card says
+				// nothing more of it (KIR-1379)
 				step(
 					"where",
 					1,
@@ -120,15 +120,22 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 							: run.needsKey
 								? "Add a model key, or connect a machine of your own"
 								: "Connect a machine of your own, or set up the agent service",
-					run.needsKey && !run.machine
-						? "The agent service is set up; it needs a model to run sessions. Add a key in "
-						: null,
+					run.machine
+						? null
+						: run.needsKey
+							? "The agent service is set up; it needs a model to run sessions. Add a key in "
+							: "A machine of your own runs sessions on the coding tools signed in there, through the kira connector. Or whoever runs this workspace turns on the agent service, which runs them in the cloud. ",
 					run.needsKey && !run.machine
 						? {
 								href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
 								label: "Settings → AI models",
 							}
 						: undefined,
+					!run.host &&
+						ConnectMachineLink(h, {
+							key: "connect-machine",
+							props: { label: "Connect a machine", offered: !run.machine },
+						}),
 				),
 				// with a host, somewhere to run is already there: a machine of your own is the other,
 				// said apart from it, and optional. Without a host the step above and the note say how.

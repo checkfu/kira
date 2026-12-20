@@ -619,6 +619,11 @@ export const StartSession = Html.component({
 		after: Schema.optional(Schema.NullOr(StartAfter)),
 		/** Words the box starts with, for its person to change: never sent by themselves. */
 		draft: Schema.optional(Schema.String),
+		/**
+		 * The page's Getting started says how to get somewhere to run a session, with its link: while
+		 * there is nowhere, nothing more is said here (KIR-1379). A machine that is offline still is.
+		 */
+		toldWhere: Schema.optional(Schema.Boolean),
 	}),
 	// the pickers' words: kira's, from the shell
 	reads: { locale: localeSource },
@@ -930,6 +935,13 @@ export const StartSession = Html.component({
 					mine.length > 0
 						? `${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the kira connector there and a session can start on it.`
 						: null
+				if (
+					h.props.toldWhere === true &&
+					mine.length === 0 &&
+					!AsyncResult.isFailure(h.queries.models)
+				) {
+					return h.div
+				}
 				// a host is set up and did not answer: that is not a workspace with none
 				if (AsyncResult.isFailure(h.queries.models)) {
 					return h.div

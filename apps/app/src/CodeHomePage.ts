@@ -303,6 +303,7 @@ export const CodeHome = Html.component({
 								project: model.project,
 								from: h.props.from,
 								after: h.props.after ?? null,
+								toldWhere: firstRun,
 							},
 							onEmit: only({
 								PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),
