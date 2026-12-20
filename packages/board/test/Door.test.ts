@@ -4700,6 +4700,29 @@ describe("a call with a field misnamed or missing", () => {
 		assert.strictEqual(lines(), before + 1)
 	})
 
+	// SEEN (KIR-1273): "@Andy Probe" posted by name notified him, and the message drew it as plain words
+	it("keeps a member named by name in a message as their email, as the editor writes a mention", () => {
+		const { act, board, call, get } = door()
+		board.people.invite("bea@example.com", person(ADA, 5))
+		board.people.join("bea@example.com", "Bea Probe", person("bea@example.com", 6))
+		act({ command: "IssueFile", input: { title: "Look" }, key: "f1" }, call)
+		act(
+			{
+				command: "MessagePost",
+				input: {
+					issue: "KIR-1",
+					body: "@Bea Probe please look, and @bea@example.com too, not @Bea Probes",
+				},
+				key: "m1",
+			},
+			call,
+		)
+		assert.strictEqual(
+			get({ key: "KIR-1" }, call).issue?.thread.at(-1)?.body,
+			"@bea@example.com please look, and @bea@example.com too, not @Bea Probes",
+		)
+	})
+
 	// KIR-1073: a wrong edit read "Expected no excess property" once per edit shape, naming none
 	it("a wrong item in a list of shapes is named in one line with the shapes an item takes", () => {
 		const { act, call } = door()

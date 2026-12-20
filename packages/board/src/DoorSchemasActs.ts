@@ -275,7 +275,7 @@ export const Acts = {
 		}),
 	},
 	MessagePost: {
-		does: "Say something in an issue's or project's thread, in a channel, or as a comment on a doc: give the issue's key, the project's name, the channel's name or the doc's id. replyTo answers a message there, by its id; replies go one level deep. On a doc, quote names the words of the doc the comment is about, copied exactly from its text. On a design, layer names the layer the comment is about, by its data-layer id.",
+		does: "Say something in an issue's or project's thread, in a channel, or as a comment on a doc: give the issue's key, the project's name, the channel's name or the doc's id. replyTo answers a message there, by its id; replies go one level deep. Mention a member as @ followed by their name, such as @Ada, when only one member has it, or by their email: it is kept as their email, so it shows as a mention and survives a rename. On a doc, quote names the words of the doc the comment is about, copied exactly from its text. On a design, layer names the layer the comment is about, by its data-layer id.",
 		input: Schema.Struct({
 			issue: Schema.optional(Key),
 			project: Schema.optional(ProjectName),
