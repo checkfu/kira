@@ -1190,6 +1190,10 @@ export const makeBoard = (
 	 * in, which is stopped from bringing more, or every row its command added. None for one alone.
 	 */
 	const cameWith = (line: Change, actor: Actor): ReadonlyArray<Change> => {
+		if (line.type === "issue") {
+			const edited = records.editedWith(line.seq)
+			return edited.all > 1 ? edited.standing : []
+		}
 		if (line.type !== "row" || line.field !== "created") {
 			return []
 		}
@@ -1204,7 +1208,7 @@ export const makeBoard = (
 		}
 		return records.standingIn({ import: pasted })
 	}
-	/** Puts back rows made together as one undo; a row changed since stays, and is said. */
+	/** Puts back what one press made together as one undo; one changed since stays, and is said. */
 	const undoRowsTogether = (
 		line: Change,
 		together: ReadonlyArray<Change>,
@@ -1215,16 +1219,15 @@ export const makeBoard = (
 			at === 0 ? key : `${key}${ADDED_WITH}${at}`,
 		)
 		const all = together.length
+		// the rows a paste added, or the issues one press changed
+		const things = line.type === "issue" ? `changes to ${all} issues` : `${all} new rows`
 		if (ran.undone === 0) {
-			throw refusal(
-				"Changed",
-				`Can't undo your ${all} new rows: every one of them has changed since.`,
-			)
+			throw refusal("Changed", `Can't undo your ${things}: every one of them has changed since.`)
 		}
 		const what =
 			ran.left === 0
-				? `your ${all} new rows`
-				: `${ran.undone} of your ${all} new rows; ${ran.left} changed since, so ${ran.left === 1 ? "it stays" : "they stay"}`
+				? `your ${things}`
+				: `${ran.undone} of your ${things}; ${ran.left} changed since, so ${ran.left === 1 ? "it stays" : "they stay"}`
 		return { type: line.type, record: line.record, what }
 	}
 	const why: Partial<Record<RefusalTag, string>> = {
