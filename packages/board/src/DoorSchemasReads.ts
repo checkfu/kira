@@ -163,8 +163,19 @@ export const SessionApproval = Schema.Struct({
 	result: Schema.NullOr(Schema.String),
 })
 
+/** The bots a message's words name: they name a bot by its id, "@agent_…" (KIR-1387). */
+const botsNamedField = {
+	bots: Schema.optional(
+		Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })).annotate({
+			description:
+				'The bots its words name, as "@" and their id: each id with the bot\'s name. Left out when it names none',
+		}),
+	),
+}
+
 /** One message in an issue's or project's thread. */
 export const ThreadMessage = Schema.Struct({
+	...botsNamedField,
 	id: Schema.String.annotate({ description: "The message's id: MessageEdit and replyTo take it" }),
 	replyTo: Schema.NullOr(Schema.String),
 	by: Schema.String.annotate({
@@ -890,6 +901,7 @@ export const MentionLine = Schema.Struct({
 	replyTo: Schema.NullOr(Schema.String),
 	by: Schema.String,
 	said: Schema.String,
+	...botsNamedField,
 	at: Schema.String,
 	url: Schema.String.annotate({ description: "Where a person opens it in the app" }),
 	outside: Schema.optional(Schema.Boolean),

@@ -3923,6 +3923,7 @@ describe("the door: messages that name an agent", () => {
 						replyTo: null,
 						by: "Bea",
 						said: `@${CLAUDE} can you look at the login bug?`,
+						bots: [{ id: CLAUDE, name: "Claude" }],
 						at: new Date(AT - 10).toISOString(),
 						url: "https://app.example/chat/c1",
 					},

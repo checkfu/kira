@@ -244,6 +244,15 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		const found = project === null ? undefined : board.projects.get(project)
 		return found === undefined || found.archived ? {} : { project: found.title }
 	}
+	/** The bots a message's words name by id, with their names; nothing when it names none. */
+	const botsNamed = (body: string) => {
+		const named = botsIn(body).flatMap((id) => {
+			const name = board.botName(id)
+			return name === undefined ? [] : [{ id, name }]
+		})
+		return named.length === 0 ? {} : { bots: named }
+	}
+
 	const threadOf = (type: "issue" | "project" | "channel" | "doc", id: string) => {
 		// a doc's comment quotes the doc: when an untrusted agent wrote the body, so are the quoted words
 		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
@@ -266,6 +275,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					replyTo: message.parent,
 					by: run === undefined ? by : `${by}, via automation ${run.title}, run ${run.number}`,
 					body: message.archived ? null : message.body,
+					...(message.archived ? {} : botsNamed(message.body)),
 					...(run === undefined ? {} : { run: run.id }),
 					edited: message.editedAt !== null,
 					at: new Date(message.createdAt).toISOString(),
@@ -629,6 +639,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 						replyTo: message.parent,
 						by: via === undefined ? person : `${person} via ${via}`,
 						said: message.body,
+						...botsNamed(message.body),
 						at: new Date(message.createdAt).toISOString(),
 						url: place.url,
 						// it named nobody: this agent heard it as its channel's listener
