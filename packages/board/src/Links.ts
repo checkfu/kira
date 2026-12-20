@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { prefixHere } from "./Prefixes.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -91,6 +92,8 @@ const linkOfRow = (row: typeof LinkRow.Type): NewLink => ({
 	target: row.target,
 })
 
+const NumberRow = Schema.Struct({ number: Schema.Int })
+
 /** The rules a link must meet each time it is turned on. */
 const checkOn = (sql: Sql, link: NewLink) => {
 	if (!ALLOWED[link.kind](link.sourceType, link.targetType)) {
@@ -128,7 +131,15 @@ const checkOn = (sql: Sql, link: NewLink) => {
 			linkId({ ...link, source: link.target, target: link.source }),
 		)
 	) {
-		throw refusal("BlockingBothWays")
+		// named by keys, which way it already goes: a blocked_by is asked as the blocks it means
+		const keyOf = (id: string) => {
+			const [issue] = rows(sql, NumberRow, "SELECT number FROM issues WHERE id = ?", id)
+			return issue === undefined ? id : `${prefixHere(sql)}-${issue.number}`
+		}
+		throw refusal(
+			"BlockingBothWays",
+			`${keyOf(link.target)} already blocks ${keyOf(link.source)}: two issues can't block each other.`,
+		)
 	}
 }
 
