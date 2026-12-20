@@ -339,6 +339,7 @@ export const channelType = (sql: Sql): RecordType => ({
 	name: "channel",
 	table: "channels",
 	fields: ChannelFields,
+	archivedTakes: ["title"],
 	check: (field, value, back = false) => {
 		if (field === "project" && typeof value === "string") {
 			openProject(sql, value, "There's no such project.", back)
@@ -385,7 +386,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 	 * People and bots name a channel by its words, so no two live channels
 	 * share a name, whatever its case.
 	 */
-	const nameIsFree = (title: string, except: string) => {
+	const nameIsFree = (title: string, except: string, then = "") => {
 		if (
 			any(
 				sql,
@@ -394,7 +395,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 				except,
 			)
 		) {
-			throw refusal("NameTaken", `There's already a channel named ${title}.`)
+			throw refusal("NameTaken", `There's already a channel named ${title}.${then}`)
 		}
 	}
 
@@ -589,8 +590,9 @@ export const makeChannels = (sql: Sql, records: Records) => {
 					if (field === "title" && typeof to === "string") {
 						nameIsFree(to, id)
 					}
+					// an archived channel is renamed in its details, so its name is free to come back (KIR-1391)
 					if (field === "archived" && to === false && !channel.direct) {
-						nameIsFree(channel.title, id)
+						nameIsFree(channel.title, id, " Rename this one in its details first.")
 					}
 					records.edit("channel", id, field, was, to, actor, key)
 					return id

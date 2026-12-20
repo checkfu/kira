@@ -259,7 +259,8 @@ const moreMenu = <M>(
 		key: "more",
 		follow: null,
 		groups: [
-			...(given.rename === undefined || given.channel.archived
+			// an archived channel is renamed too: its name may be taken, and it can't come back under it
+			...(given.rename === undefined
 				? []
 				: [[{ value: "rename", label: "Rename", does: given.rename }]]),
 			// a direct conversation is its people's: nothing else is started by what is said there
@@ -965,11 +966,7 @@ export const ChatPage = Html.component({
 																.children("Name"),
 															Input(h, { size: "sm" })
 																.ref(NameField)
-																.attrs({
-																	id: "channel-title",
-																	autocomplete: "off",
-																	disabled: channel.archived ? "" : undefined,
-																})
+																.attrs({ id: "channel-title", autocomplete: "off" })
 																.value(model.typing.title?.words ?? channel.title)
 																.on("input", ({ value }) =>
 																	ChatPageMessage.Typed({ field: "title", words: value }),
