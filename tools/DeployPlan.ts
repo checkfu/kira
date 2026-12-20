@@ -191,6 +191,8 @@ export interface Command {
 	readonly program: string
 	readonly args: ReadonlyArray<string>
 	readonly env: Readonly<Record<string, string>>
+	/** the folder it runs in; the repository's root when left out */
+	readonly cwd?: string
 }
 
 /** Alchemy's own program, run from the repository's root. */
@@ -297,3 +299,126 @@ export const readConnection = (
 		? Result.succeed({ url: decoded.success.url, apiKey: decoded.success.api_key })
 		: Result.fail(`${file} is not a saved connection: it needs a url and an api_key.`)
 }
+
+// ---- which kira is deployed ------------------------------------------------------------------
+
+/** Where a deploy takes kira's code from. */
+export type Source =
+	/** the working copy this command runs in */
+	| { readonly _tag: "Checkout" }
+	/** the newest release of kira on GitHub */
+	| { readonly _tag: "Latest" }
+	/** a named release tag, or the branch `main` */
+	| { readonly _tag: "Ref"; readonly ref: string }
+
+export type SourceChoice =
+	| { readonly _tag: "Chosen"; readonly source: Source; readonly args: ReadonlyArray<string> }
+	| { readonly _tag: "Refused"; readonly message: string }
+
+/** Where kira's releases are published, and what asks for the newest. */
+const REPOSITORY = "checkfu/kira"
+export const LATEST_RELEASE_URL = `https://api.github.com/repos/${REPOSITORY}/releases/latest`
+const REPOSITORY_URL = `https://github.com/${REPOSITORY}.git`
+
+/** A tag or branch name git takes as a name: never one that starts like an option. */
+const REF_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/u
+
+/** Set on the run a release makes of itself, so that it deploys the folder it is in. */
+export const SOURCE_VARIABLE = "KIRA_DEPLOY_SOURCE"
+
+/**
+ * Which code a deploy ships: the newest release unless `--from-checkout` (this working copy) or
+ * `--version <tag>` (a named release, or `main`) says otherwise. Both flags are kept from Alchemy,
+ * so `args` is what is left to give it. A question for Alchemy, a run of continuous integration (it
+ * has checked out what it means to deploy) and the run a release makes of itself deploy the checkout.
+ */
+export const sourceOf = (args: ReadonlyArray<string>, env: Environment): SourceChoice => {
+	const rest: Array<string> = []
+	let version: string | undefined
+	let checkout = false
+	for (let at = 0; at < args.length; at += 1) {
+		const arg = args[at] ?? ""
+		if (arg === "--from-checkout") {
+			checkout = true
+		} else if (arg.startsWith("--version=")) {
+			version = arg.slice("--version=".length)
+		} else if (arg === "--version" && !noNameFollows(args[at + 1])) {
+			version = args[at + 1] ?? ""
+			at += 1
+		} else {
+			rest.push(arg)
+		}
+	}
+	if (version !== undefined && checkout) {
+		return {
+			_tag: "Refused",
+			message: "--from-checkout and --version name different code: give one of them.",
+		}
+	}
+	if (version !== undefined) {
+		return REF_NAME.test(version)
+			? { _tag: "Chosen", source: { _tag: "Ref", ref: version }, args: rest }
+			: {
+					_tag: "Refused",
+					message: `"${version}" is not a release tag: give --version a tag such as v0.0.1, or main.`,
+				}
+	}
+	const asks = rest.some((arg) => ASKS.has(arg))
+	return {
+		_tag: "Chosen",
+		source:
+			checkout || asks || isCi(env) || given(env, SOURCE_VARIABLE) === "checkout"
+				? { _tag: "Checkout" }
+				: { _tag: "Latest" },
+		args: rest,
+	}
+}
+
+/** A bare `--version` (nothing after it, or another flag) is Alchemy's question, not a release name. */
+const noNameFollows = (next: string | undefined): boolean =>
+	next === undefined || next.startsWith("-")
+
+/** The tag of the newest release, from the answer GitHub gave; or what to do instead. */
+export const parseLatestRelease = (status: number, text: string): Result.Result<string, string> => {
+	const instead =
+		"Nothing was deployed. Name a release with --version <tag> (or main), or deploy this checkout with --from-checkout."
+	if (status === 404) {
+		return Result.fail(`kira has published no release yet. ${instead}`)
+	}
+	const decoded = Schema.decodeResult(Schema.fromJsonString(LatestRelease))(text)
+	if (status !== 200 || Result.isFailure(decoded) || !REF_NAME.test(decoded.success.tag_name)) {
+		return Result.fail(
+			`GitHub did not name the latest release (it answered ${status}), so nothing was deployed. ` +
+				`Check the network and try again, name a release with --version <tag> (or main), or deploy this checkout with --from-checkout.`,
+		)
+	}
+	return Result.succeed(decoded.success.tag_name)
+}
+
+const LatestRelease = Schema.Struct({ tag_name: Schema.String })
+
+/** The commands that bring a release into an empty folder: clone its tag, then install from the lockfile as it is. */
+export const fetchCommands = (
+	ref: string,
+	dir: string,
+	env: Environment,
+): ReadonlyArray<Command> => [
+	{
+		program: "git",
+		args: ["clone", "--depth", "1", "--branch", ref, REPOSITORY_URL, dir],
+		env: without(env, []),
+	},
+	{ program: "bun", args: ["install", "--frozen-lockfile"], env: without(env, []), cwd: dir },
+]
+
+/** The release's own deploy, run in its folder as a checkout with the arguments the person gave. */
+export const relaunchCommand = (
+	dir: string,
+	args: ReadonlyArray<string>,
+	env: Environment,
+): Command => ({
+	program: "bun",
+	args: ["tools/deploy.ts", ...args],
+	env: { ...without(env, []), [SOURCE_VARIABLE]: "checkout" },
+	cwd: dir,
+})

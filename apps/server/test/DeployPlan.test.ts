@@ -1,14 +1,19 @@
 import { assert, describe, it } from "vitest"
 import { Result } from "effect"
 import {
+	LATEST_RELEASE_URL,
 	cloudflareIn,
 	commandOf,
 	configDirOf,
+	fetchCommands,
 	loginInEnvironment,
+	parseLatestRelease,
 	plan,
 	profileOf,
 	profileShow,
 	readConnection,
+	relaunchCommand,
+	sourceOf,
 	stageOf,
 } from "../../../tools/DeployPlan.ts"
 import type { CloudflareLogin, Plan, Situation, Step } from "../../../tools/DeployPlan.ts"
@@ -303,5 +308,114 @@ describe("the saved connection", () => {
 			assert.isTrue(Result.isFailure(read), text)
 			assert.include(Result.isFailure(read) ? read.failure : "", FILE)
 		}
+	})
+})
+
+describe("which kira a deploy ships", () => {
+	const chosen = (args: ReadonlyArray<string>, env: Record<string, string> = {}) => {
+		const picked = sourceOf(args, env)
+		assert.equal(picked._tag, "Chosen")
+		return picked._tag === "Chosen" ? picked : assert.fail("refused")
+	}
+
+	it("takes the latest release unless told otherwise, and passes every other argument on", () => {
+		const picked = chosen(["--stage", "trial", "--yes"])
+		assert.deepEqual(picked.source, { _tag: "Latest" })
+		assert.deepEqual(picked.args, ["--stage", "trial", "--yes"])
+	})
+
+	it("deploys this checkout on --from-checkout, without passing the flag on", () => {
+		const picked = chosen(["--yes", "--from-checkout"])
+		assert.deepEqual(picked.source, { _tag: "Checkout" })
+		assert.deepEqual(picked.args, ["--yes"])
+	})
+
+	it("names a release with --version in both spellings, and main as a branch", () => {
+		assert.deepEqual(chosen(["--version", "v0.0.1"]).source, { _tag: "Ref", ref: "v0.0.1" })
+		assert.deepEqual(chosen(["--version=v0.0.2", "--yes"]).args, ["--yes"])
+		assert.deepEqual(chosen(["--version", "main"]).source, { _tag: "Ref", ref: "main" })
+	})
+
+	it("refuses both a release and the checkout, and a name git could read as an option", () => {
+		assert.equal(sourceOf(["--from-checkout", "--version", "v0.0.1"], {})._tag, "Refused")
+		assert.equal(sourceOf(["--version=v1;rm"], {})._tag, "Refused")
+		assert.equal(sourceOf(["--version=-x"], {})._tag, "Refused")
+		assert.equal(sourceOf(["--version="], {})._tag, "Refused")
+	})
+
+	it("leaves a question for Alchemy and the run a release made of itself on this checkout", () => {
+		for (const ask of ["--help", "-h", "-v", "--version", "--completions"]) {
+			assert.deepEqual(chosen([ask]).source, { _tag: "Checkout" }, ask)
+			assert.deepEqual(chosen([ask]).args, [ask])
+		}
+		assert.deepEqual(chosen(["--yes"], { KIRA_DEPLOY_SOURCE: "checkout" }).source, {
+			_tag: "Checkout",
+		})
+	})
+
+	it("deploys what continuous integration checked out, unless a release is named", () => {
+		assert.deepEqual(chosen(["--yes"], { CI: "true" }).source, { _tag: "Checkout" })
+		assert.deepEqual(chosen(["--version", "v0.0.1"], { CI: "true" }).source, {
+			_tag: "Ref",
+			ref: "v0.0.1",
+		})
+	})
+})
+
+describe("the latest release", () => {
+	it("is read from GitHub's public API", () => {
+		assert.equal(LATEST_RELEASE_URL, "https://api.github.com/repos/checkfu/kira/releases/latest")
+	})
+
+	it("is the tag the answer names", () => {
+		const read = parseLatestRelease(200, JSON.stringify({ tag_name: "v0.0.1", name: "x" }))
+		assert.deepEqual(read, Result.succeed("v0.0.1"))
+	})
+
+	it("says what to do when there is no release, or the answer cannot be read", () => {
+		const none = parseLatestRelease(404, "{}")
+		assert.isTrue(Result.isFailure(none))
+		assert.include(Result.isFailure(none) ? none.failure : "", "--from-checkout")
+		assert.include(Result.isFailure(none) ? none.failure : "", "no release")
+		for (const [status, text] of [
+			[500, "oops"],
+			[403, JSON.stringify({ message: "rate limit exceeded" })],
+			[200, "not json"],
+			[200, JSON.stringify({ tag_name: "" })],
+			[200, JSON.stringify({ tag_name: "-bad" })],
+		] as const) {
+			const read = parseLatestRelease(status, text)
+			assert.isTrue(Result.isFailure(read), `${status} ${text}`)
+			assert.include(Result.isFailure(read) ? read.failure : "", "--version")
+			assert.include(Result.isFailure(read) ? read.failure : "", "nothing was deployed")
+		}
+	})
+})
+
+describe("fetching a release", () => {
+	it("clones the tag shallowly into the folder, and installs from the lockfile as it is", () => {
+		const [clone, install] = fetchCommands("v0.0.1", "/tmp/k", { PATH: "/bin" })
+		assert.deepEqual(clone?.args, [
+			"clone",
+			"--depth",
+			"1",
+			"--branch",
+			"v0.0.1",
+			"https://github.com/checkfu/kira.git",
+			"/tmp/k",
+		])
+		assert.equal(clone?.program, "git")
+		assert.equal(install?.program, "bun")
+		assert.deepEqual(install?.args, ["install", "--frozen-lockfile"])
+		assert.equal(install?.cwd, "/tmp/k")
+	})
+
+	it("runs the release's own deploy there, as a checkout, with the arguments given", () => {
+		const command = relaunchCommand("/tmp/k", ["--stage", "t"], { PATH: "/bin", USER: "ada" })
+		assert.equal(command.program, "bun")
+		assert.deepEqual(command.args, ["tools/deploy.ts", "--stage", "t"])
+		assert.equal(command.cwd, "/tmp/k")
+		assert.equal(command.env["KIRA_DEPLOY_SOURCE"], "checkout")
+		assert.equal(command.env["USER"], "ada")
 	})
 })
