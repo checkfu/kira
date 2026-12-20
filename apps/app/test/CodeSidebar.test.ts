@@ -65,6 +65,31 @@ describe("Code's sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-1477: an agent is not a terminal, and is not said to be one
+	it("says an agent's session stops, with no terminal in it, and when the machine is away", async () => {
+		const machine = `machine_${"a".repeat(32)}`
+		const { layer } = world((board) => {
+			const bea = person(BEA, 3)
+			board.machines.connect({ id: machine, name: "Studio" }, bea)
+			board.machines.saidAcp(machine, true)
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine, harness: "acp", agent: "codex" },
+				bea,
+				"k1",
+			)
+			board.code.placed("s1", "acp", bea, "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Archive/u }))
+			yield* page
+				.expect(
+					Locator.text("Its agent stops on Studio, once that machine is back.", { exact: false }),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("groups its sessions by workspace, whoever started them", async () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 2)

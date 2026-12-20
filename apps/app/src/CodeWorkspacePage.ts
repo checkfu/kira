@@ -12,6 +12,7 @@ import {
 	EditProject,
 	failureText,
 	GetMe,
+	Machines,
 	ProjectGet,
 } from "./Kira.ts"
 import { ProjectBase } from "./ProjectBase.ts"
@@ -283,6 +284,8 @@ export const CodeWorkspacePage = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		project: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) },
+		// whether a session's machine is up, for what a delete says it will do there
+		machines: { query: Machines, args: () => ({}) },
 		sessions: {
 			query: CodeListed,
 			args: ({ props }) => ({
@@ -439,6 +442,7 @@ export const CodeWorkspacePage = Html.component({
 				.attrs({ "aria-label": `Restore ${session.title || session.id}` })
 				.on("click", Message.ClickedRestore({ id: session.id }))
 				.children("Restore")
+		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
 		const deleteOf = (session: CodeSessionListed) => {
 			const label = session.title || session.id
 			const { deleting } = model
@@ -453,7 +457,7 @@ export const CodeWorkspacePage = Html.component({
 						.children(
 							session.machine === null
 								? "Its chat and saved work are removed for good."
-								: "Its chat and saved work are removed for good, and its machine forgets the branch and the folder.",
+								: `Its chat and saved work are removed for good, and its machine forgets the branch and the folder${machines.some((each) => each.id === session.machine && !each.online) ? ", once it is back" : ""}.`,
 						),
 					h.button
 						.attrs({

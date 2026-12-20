@@ -113,6 +113,48 @@ describe("a Code workspace's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-1477: what a machine does about a deleted session is said, and when it will
+	describe("deleting an archived session that ran on a machine", () => {
+		const machine = `machine_${"a".repeat(32)}`
+		const seeded = (up: ReadonlyArray<string>) =>
+			world(
+				(made) => {
+					made.people.join(BEA, "Bea", person(BEA, 1))
+					made.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+					made.machines.connect({ id: machine, name: "Studio" }, person(BEA, 2))
+					made.code.start(
+						{ id: "s1", title: "Old", project: "p1", machine, harness: "codex" },
+						person(BEA, 3),
+						"k2",
+					)
+					made.code.edit("s1", "archived", false, true, person(BEA, 4), "k3")
+				},
+				[],
+				{ environments: [], vaults: [] },
+				null,
+				up,
+			)
+		const asked = (up: ReadonlyArray<string>, said: string) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Stage, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Archived (1)" }))
+				yield* page.click(HtmlLocator.role("button", { name: /^Delete Old/u }))
+				yield* page.expect(Locator.text(said)).toExist()
+			}).pipe(Effect.scoped, Effect.provide(seeded(up).layer), Effect.runPromise)
+
+		it("says its machine forgets the branch and the folder, once it is back when it is away", () =>
+			asked(
+				[],
+				"Its chat and saved work are removed for good, and its machine forgets the branch and the folder, once it is back.",
+			))
+
+		it("says its machine forgets them, when it is up", () =>
+			asked(
+				[machine],
+				"Its chat and saved work are removed for good, and its machine forgets the branch and the folder.",
+			))
+	})
+
 	it("restores an archived session of its own: it leaves the Archived list", async () => {
 		const { layer, board } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
