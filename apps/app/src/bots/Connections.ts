@@ -325,7 +325,7 @@ export const Connections = Html.component({
 									]
 								: []),
 						),
-				h.h2.attrs(sx(styles.section)).children("Add an app"),
+				h.h2.attrs(sx(styles.section, styles.nextSection)).children("Add an app"),
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),
