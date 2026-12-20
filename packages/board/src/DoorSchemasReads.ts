@@ -117,6 +117,10 @@ export const ActivityLine = Schema.Struct({
 	from: Schema.NullOr(Schema.String),
 	to: Schema.NullOr(Schema.String),
 	at: Schema.String,
+	run: Schema.optional(Schema.String).annotate({
+		description:
+			'The id of the automation run that made it, left out for one no run made. Its by then ends ", via automation <name>, run <number>"',
+	}),
 })
 
 export type ActivityLine = typeof ActivityLine.Type
