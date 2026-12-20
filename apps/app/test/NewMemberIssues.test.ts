@@ -109,6 +109,26 @@ describe("a new member's first day with Issues", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("creates a label from the list and applies it to the selected issues", async () => {
+		const { board, layer } = firstDay()
+		board.issues.file({ id: "issue_b", title: "Mend the logout" }, person(ADA, 5), "k2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
+			for (const k of ["j", "x", "j", "x", "l"]) {
+				yield* page.press(k, key(k))
+			}
+			yield* TestHost.settle
+			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
+			yield* page.click(HtmlLocator.role("menuitem", { name: /New label\s*Perf/u }))
+			yield* TestHost.settle
+			const labels = board.issues.get("issue_a")?.labels
+			assert.lengthOf(labels ?? [], 1)
+			assert.deepStrictEqual(board.issues.get("issue_b")?.labels, labels)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("selects two rows with x and sets both at once", async () => {
 		const { board, layer } = firstDay()
 		board.issues.file({ id: "issue_b", title: "Mend the logout" }, person(ADA, 5), "k2")
