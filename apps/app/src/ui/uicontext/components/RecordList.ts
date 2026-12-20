@@ -13,6 +13,7 @@ import { groupValue, isList, sortedDropValues } from "./domain/RecordQuery.ts"
 import {
 	createIn,
 	foldKey,
+	togglesGroup,
 	groupKey,
 	iconOnly,
 	layoutOf,
@@ -222,6 +223,8 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedSelectionField: { field: Schema.String },
 	ClickedAction: { action: Schema.String },
 	ToggledGroup: { group: Schema.String },
+	/** the app gave other folded groups and parents than the list holds: those are the list's now */
+	FoldedByApp: { folded: Schema.Array(Schema.String) },
 	NearedEnd: {},
 	/** the newest of `fresh` is on the list now: the view goes to it, in its group */
 	FreshLanded: { item: Schema.String },
@@ -1582,7 +1585,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		selecting: "picked" as const,
 	}),
 }).make({
-	init: () => ({
+	init: ($) => ({
 		nonce: makeRequestNonce(),
 		seq: 0,
 		focus: null,
@@ -1595,7 +1598,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		pending: [],
 		dismissed: [],
 		toasted: [],
-		collapsed: [],
+		collapsed: $.props.folded ?? [],
 		scroll: null,
 		dragging: null,
 		placed: [],
@@ -1615,9 +1618,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			p.records.some((record) => record.id === newest)
 		return newest !== undefined && landed(props) && !landed(previous)
 			? RecordListMessage.FreshLanded({ item: newest })
-			: props.records !== previous.records || props.more !== previous.more
-				? RecordListMessage.RecordsCame()
-				: undefined
+			: props.folded !== undefined && props.folded !== previous.folded
+				? RecordListMessage.FoldedByApp({ folded: props.folded })
+				: props.records !== previous.records || props.more !== previous.more
+					? RecordListMessage.RecordsCame()
+					: undefined
 	},
 	subscriptions: ($) => [
 		ListAgent($),
@@ -1679,6 +1684,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const pending = prunePending(model.pending, props.records, props.outcomes, model.dismissed)
 		const shortcuts = usableShortcuts(props.shortcuts, props.fields)
 		const closed = { editing: null, targets: [], draft: "", query: "" }
+		/** the groups and parents folded now, said to the app, which may keep them */
+		const folded = (next: ReadonlyArray<string>) =>
+			$.evolve({ collapsed: next }).emit(RecordListEvents.Folded({ collapsed: next }))
 
 		/**
 		 * Opens a record (Enter on its title, a row activated, Open on its peek): a record drawn as a
@@ -2198,11 +2206,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							const collapsed = entry.collapsed
 							return (inlineKey(key, $.reads.direction) === "ArrowLeft") === collapsed
 								? $.model
-								: $.evolve({
-										collapsed: collapsed
-											? model.collapsed.filter((g) => g !== entry.group.value)
-											: [...model.collapsed, entry.group.value],
-									})
+								: folded(togglesGroup(model.collapsed, entry.group.value, collapsed))
 						}
 						const forward = inlineKey(key, $.reads.direction) === "ArrowRight"
 						// on a parent's title, the arrows unfold and fold its rows first
@@ -2213,11 +2217,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							forward === (entry.folded === true)
 						) {
 							const fold = foldKey(entry.item.id)
-							return $.evolve({
-								collapsed: forward
-									? model.collapsed.filter((g) => g !== fold)
-									: [...model.collapsed, fold],
-							})
+							return folded(togglesGroup(model.collapsed, fold, forward))
 						}
 						const next = layout.cells[col + (forward ? 1 : -1)]
 						return next === undefined ? $.model : moveTo(index, next, false)
@@ -2225,11 +2225,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					case "Enter":
 					case "F2":
 						if (onGroup) {
-							return $.evolve({
-								collapsed: entry.collapsed
-									? model.collapsed.filter((g) => g !== entry.group.value)
-									: [...model.collapsed, entry.group.value],
-							})
+							return folded(togglesGroup(model.collapsed, entry.group.value, entry.collapsed))
 						}
 						if (focus.key === TITLE) {
 							return key === "Enter" ? opened(entry.item.id) : $.model
@@ -2272,13 +2268,15 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					? $.model
 					: $.emit(RecordListEvents.RequestedAction({ action, items }))
 			},
-			ToggledGroup: ({ group }) =>
-				$.evolve({
-					collapsed: model.collapsed.includes(group)
-						? model.collapsed.filter((g) => g !== group)
-						: [...model.collapsed, group],
-					// a folded group can leave the list too short to scroll: ask for more now
-				}).emit(...(props.more === true ? [RecordListEvents.RequestedMore()] : [])),
+			ToggledGroup: ({ group }) => {
+				const next = togglesGroup(model.collapsed, group, model.collapsed.includes(group))
+				// a folded group can leave the list too short to scroll: ask for more now
+				return $.evolve({ collapsed: next }).emit(
+					RecordListEvents.Folded({ collapsed: next }),
+					...(props.more === true ? [RecordListEvents.RequestedMore()] : []),
+				)
+			},
+			FoldedByApp: ({ folded: kept }) => $.evolve({ collapsed: kept }),
 			NearedEnd: () => (props.more === true ? $.emit(RecordListEvents.RequestedMore()) : $.model),
 			RecordsCame: () => (model.selecting === "everything" ? selectEverything() : $.model),
 			// a row in a folded group, or filtered out, has no place to go to: the view stays

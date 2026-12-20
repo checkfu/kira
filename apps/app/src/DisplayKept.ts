@@ -18,6 +18,8 @@ export const DisplayKept = Schema.Struct({
 	),
 	subIssues: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** the groups and parents folded in the list, so they are folded when it comes back */
+	folded: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type DisplayKept = typeof DisplayKept.Type
 

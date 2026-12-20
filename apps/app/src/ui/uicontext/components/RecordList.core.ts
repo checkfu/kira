@@ -128,6 +128,11 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	/** records the app just added, tinted until it takes them off the list */
 	fresh: Schema.optional(Schema.Array(Schema.String)),
 	/**
+	 * the groups and parents folded, as the app kept them from an earlier visit (`Folded` says each
+	 * change): the list starts with these folded, and takes another list the app gives
+	 */
+	folded: Schema.optional(Schema.Array(Schema.String)),
+	/**
 	 * what a right click (a long press by touch) on a record opens: its fields' choices, then the app's
 	 * entries. It applies to the selection when the record is in it. Without it, the browser's own menu
 	 */
@@ -167,6 +172,8 @@ export const RecordListEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	Opened: { item: Schema.String, among: Schema.Array(Schema.String) },
 	/** a record's menu is opening, for these records: the app's entries can be the ones for them */
 	OpenedMenu: { items: Schema.Array(Schema.String) },
+	/** a group or a parent was folded or unfolded: these are the folded ones now, for the app to keep */
+	Folded: { collapsed: Schema.Array(Schema.String) },
 })
 export type RecordListEvents = typeof RecordListEvents.Type
 
@@ -462,6 +469,14 @@ export const layoutOf = (
 
 /** The key a folded parent row keeps in `collapsed`, beside the folded groups. */
 export const foldKey = (id: string) => rowKey(id)
+
+/** The folded ones with this one folded, or unfolded when it is folded now. */
+export const togglesGroup = (
+	folded: ReadonlyArray<string>,
+	group: string,
+	isFolded: boolean,
+): ReadonlyArray<string> =>
+	isFolded ? folded.filter((each) => each !== group) : [...folded, group]
 
 /** The view with its filter cleared, for "Clear filters" under a filtered list. */
 export const unfiltered = (props: RecordListProps) => {

@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ReadDisplay } from "../src/DisplayKept.ts"
+import { KeepDisplay, ReadDisplay } from "../src/DisplayKept.ts"
 import type { DisplayKept } from "../src/DisplayKept.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NewIssueKey, shellTakesC } from "../src/NewIssueKey.ts"
@@ -927,6 +927,7 @@ describe("the issue list's kept Display", () => {
 				subGrouping: null,
 				subIssues: true,
 				emptyGroups: false,
+				folded: [],
 			})
 			// a reload: a new page reads what was kept, and shows it
 			const next = yield* HtmlPlay.make(AllIssues, {})
@@ -984,6 +985,7 @@ describe("the issue list's first read", () => {
 		subGrouping: null,
 		subIssues: false,
 		emptyGroups: false,
+		folded: [],
 	}
 
 	it("asks for the list once, as this browser keeps it shown", async () => {
@@ -1248,5 +1250,65 @@ describe("the Issues page's pills", () => {
 			yield* created.expect(Locator.text("I filed this")).toExist()
 			yield* created.expect(Locator.text("Sam filed this")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+})
+
+// SEEN (KIR-1403): a group folded on the issue list was open again when the person came back
+describe("the issue list's folded groups", () => {
+	const seeded = () =>
+		world((made) => {
+			made.issues.file({ id: "a", title: "Going", status: "in_progress" }, person(BEA, 2), "k1")
+			made.issues.file({ id: "b", title: "Finished", status: "done" }, person(BEA, 2), "k2")
+		})
+
+	it("are folded again when this browser comes back to the list", async () => {
+		const { layer } = seeded()
+		const kept = ReadDisplay.toLayer(
+			Effect.succeed(() =>
+				Effect.succeed({
+					hidden: [],
+					grouping: null,
+					ordering: null,
+					subGrouping: null,
+					subIssues: true,
+					emptyGroups: false,
+					folded: ["done"],
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Going")).toExist()
+			yield* page.expect(Locator.text("Finished")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(kept.pipe(Layer.provideMerge(layer))), Effect.runPromise)
+	})
+
+	it("are kept by this browser as they are folded", async () => {
+		const { layer } = seeded()
+		const keptAs: Array<ReadonlyArray<string>> = []
+		const keeping = KeepDisplay.toLayer(
+			Effect.succeed(({ kept }) =>
+				Effect.sync(() => {
+					keptAs.push(kept.folded)
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Finished")).toExist()
+			yield* page.click(
+				Locator.make("the Done group's heading", (root) =>
+					Locator.elements(root).filter(
+						(node) => node.attrs?.["role"] === "gridcell" && /^Done/u.test(Locator.textOf(node)),
+					),
+				),
+			)
+			yield* page.expect(Locator.text("Finished")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(keeping.pipe(Layer.provideMerge(layer))),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(keptAs.at(-1), ["done"])
 	})
 })
