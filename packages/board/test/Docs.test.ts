@@ -829,3 +829,13 @@ describe("a doc's edits", () => {
 		assert.isAbove(reverted?.edits ?? 0, bots.edits)
 	})
 })
+
+it("lists the whole tree after the thousandth doc", () => {
+	const { docs } = board()
+	for (let i = 0; i <= 1000; i++) {
+		docs.create({ id: "doc" + i, title: "Page " + i, text: "" }, ada(i + 1), key())
+	}
+	const listed = docs.list({})
+	assert.strictEqual(listed.length, 1001)
+	assert.strictEqual(listed.at(-1)?.id, "doc1000")
+})

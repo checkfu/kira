@@ -1273,7 +1273,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
 		},
 
-		/** Docs, oldest first, a thousand at most: a workspace's tree is read whole. */
+		/** Docs, oldest first: a workspace's tree is read whole. */
 		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
 			const where: Array<string> = []
 			const binds: Array<Bind> = []
@@ -1330,7 +1330,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				`${TREE} SELECT ${LISTED_COLUMNS}
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
 				${whereAll(where)}
-				ORDER BY docs.created_at, docs.id LIMIT 1000`,
+				ORDER BY docs.created_at, docs.id`,
 				...binds,
 			)
 				.filter((row) => named(row.id))
