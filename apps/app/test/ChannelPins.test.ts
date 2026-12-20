@@ -64,6 +64,40 @@ describe("a channel's pins", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1321): a pinned message that was deleted stayed in the list with its words,
+	// while the channel read "This message was deleted."; Undo of the delete lists it again
+	it("leaves a deleted message out of the list, and lists it again once it is brought back", async () => {
+		const pinned = (restore: boolean) =>
+			world((made) => {
+				const bea = person(BEA, 2)
+				made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+				made.messages.post(
+					{ id: "m1", homeType: "channel", home: "c1", body: "Release is Friday" },
+					bea,
+					"m1",
+				)
+				made.pins.set("m1", true, bea, "p1")
+				made.messages.edit("m1", "archived", false, true, person(BEA, 3), "del")
+				if (restore) {
+					made.messages.edit("m1", "archived", true, false, person(BEA, 4), "undo")
+				}
+			}).layer
+		const list = HtmlLocator.role("list", { name: "Pinned" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Pinned messages" }))
+			yield* page.expect(Locator.text("Release is Friday")).toBeAbsent()
+			yield* page
+				.expect(Locator.text("Nothing is pinned here. Pin a message from its More menu."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(pinned(false)), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Pinned messages" }))
+			yield* page.expect(Locator.inside(list, Locator.text("Release is Friday"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(pinned(true)), Effect.runPromise)
+	})
+
 	// SEEN 2026-12-19 (KIR-1156): a pin from an imported writer read by the export's raw id ("U2"),
 	// where the channel above names them
 	it("names a pinned message's imported writer as the channel does", async () => {

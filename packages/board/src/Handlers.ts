@@ -1307,17 +1307,9 @@ export const handlers = (
 			acting((actor) =>
 				board.pins.list(id, board.readerOf(actor)).flatMap((pin) => {
 					const said = board.messages.get(pin.message)
-					return said === undefined
+					return said === undefined || said.archived
 						? []
-						: [
-								{
-									...pin,
-									author: said.author,
-									body: said.body,
-									said: said.createdAt,
-									archived: said.archived,
-								},
-							]
+						: [{ ...pin, author: said.author, body: said.body, said: said.createdAt }]
 				}),
 			),
 		PinSet: ({ message, on, key }) =>
