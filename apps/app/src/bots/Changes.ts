@@ -30,7 +30,7 @@ import {
 	UndoGroupRun,
 } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { projectFields } from "../ProjectPage.ts"
+import { projectFields } from "../ProjectPickers.ts"
 import {
 	AppRoute,
 	automationHref,

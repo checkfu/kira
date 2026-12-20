@@ -27,7 +27,7 @@ import {
 	UndoChange,
 } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { projectFields } from "../ProjectPage.ts"
+import { projectFields } from "../ProjectPickers.ts"
 import { botChatHref, botsYoursHref, codeSessionHref, hostedBotHref, placeHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"

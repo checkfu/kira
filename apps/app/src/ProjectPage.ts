@@ -33,17 +33,14 @@ import {
 	pickedProjectChange,
 	ProjectPickerKey,
 	ProjectPickers,
-	leadField,
-	mergeMethodField,
-	projectStatusField,
-	sessionHoursField,
+	projectFields,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { quiet } from "./QuietRow.ts"
-import { priorityField, statusField } from "./fields.ts"
+import { statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { OPEN } from "@kira/board/Issues"
 import { repoFrom } from "@kira/board/Projects"
@@ -51,7 +48,6 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { CodeHostSettings } from "./CodeRun.ts"
 import type { HostThing } from "./CodeRun.ts"
 import type { IssueListed } from "@kira/board/Issues"
-import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectMilestones } from "./ProjectMilestones.ts"
 import { ProjectPrompts } from "./ProjectPrompts.ts"
@@ -347,17 +343,6 @@ const hookWords = (heard: HookHeard | undefined): string | null => {
 		? `GitHub doesn't send kira these events from this repository: ${names}. Until they are ticked in its webhook, nothing of them reaches a session.`
 		: `kira hasn't heard these events from this repository yet: ${names}. If one has happened there, check that the repository has a webhook to kira with all of them ticked.`
 }
-
-export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
-	projectStatusField,
-	priorityField,
-	leadField(people),
-	{ key: "start", label: "Start date", kind: "date" },
-	{ key: "target", label: "Target date", kind: "date" },
-	{ key: "repo", label: "Repository", kind: "url" },
-	sessionHoursField,
-	mergeMethodField,
-]
 
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
