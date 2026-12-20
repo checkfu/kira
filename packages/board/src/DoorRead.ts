@@ -850,6 +850,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					description: issue?.description ?? "",
 					filedAt: new Date(listed.createdAt).toISOString(),
 					activity: activityOf("issue", listed.id),
+					subIssues: board.issues.subIssuesOf(listed.id).map((sub) => ({
+						key: keyOf(sub.number),
+						title: sub.title,
+						status: sub.status,
+					})),
 					...outsideOf("issue", listed.id),
 					links: linksOf("issue", listed.id),
 					...onIt("issue", listed.id),

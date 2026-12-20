@@ -277,11 +277,24 @@ const linksField = {
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 }
 
+/** A sub-issue as its parent's get lists it. */
+const SubIssueLine = Schema.Struct({
+	key: Schema.String,
+	title: Schema.String,
+	status: Status,
+})
+
 export const IssueInFull = Schema.Struct({
 	...IssueSummary.fields,
 	description: Schema.String,
 	filedAt: Schema.String,
 	activity: Schema.Array(ActivityLine),
+	subIssues: Schema.Array(SubIssueLine)
+		.annotate({
+			description:
+				"The issues put under it, as its page lists them under Sub-issues: in the order they were put in, archived ones left out",
+		})
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	...outsideField,
 	...linksField,
 	...threadFields,
