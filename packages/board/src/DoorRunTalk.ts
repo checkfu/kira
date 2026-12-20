@@ -1,3 +1,4 @@
+import { plainBlocks } from "./Body.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
 import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -73,10 +74,11 @@ export const makeTalkActs = (core: DoorCore) => {
 							: "There is no layer like that in this design. Read it with get: data-layer is a layer's id.",
 					)
 				}
-				// where the quoted words are in the doc's text: its blocks are set apart by blank lines
+				// where the quoted words are in the doc: the block that says them as a reader sees them
+				const quoted = given.quote
 				const found =
-					home.homeType === "doc" && given.quote !== undefined && given.layer === undefined
-						? home.doc.text.indexOf(given.quote)
+					home.homeType === "doc" && quoted !== undefined && given.layer === undefined
+						? plainBlocks(home.doc.text).findIndex((words) => words.includes(quoted))
 						: undefined
 				if (found !== undefined && found < 0) {
 					throw refusal(
@@ -105,7 +107,7 @@ export const makeTalkActs = (core: DoorCore) => {
 							: {
 									spot: {
 										quote: given.quote,
-										at: home.doc.text.slice(0, found).split(/\n\s*\n/u).length - 1,
+										at: found,
 									},
 								}),
 						...(given.replyTo === undefined ? {} : { parent: given.replyTo }),

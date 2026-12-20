@@ -4211,6 +4211,36 @@ describe("the door: messages that name an agent", () => {
 		})
 	})
 
+	it("docs: a quote is the words of one block as a reader sees them, not across blocks and not with markdown marks", () => {
+		const { act, board, call } = door()
+		board.docs.create(
+			{
+				id: "marks",
+				title: "Marks",
+				text: "The quick brown fox jumps.\n\nThe quick brown fox again.\n\nA **bold** word and a [link](https://example.com/a_(b)) here.\n\n- first\n- [x] second",
+			},
+			person(ADA, 4),
+			"km",
+		)
+		const quoted = (quote: string, key: string) =>
+			tagOf(() =>
+				act({ command: "MessagePost", input: { doc: "marks", body: "Note", quote }, key }, call),
+			)
+		assert.strictEqual(quoted("fox jumps.\n\nThe quick", "q1"), "BadInput")
+		assert.strictEqual(quoted("**bold** word", "q2"), "BadInput")
+		assert.strictEqual(quoted("fox jumps.", "q3"), "answered")
+		assert.strictEqual(quoted("bold word and a link here", "q4"), "answered")
+		assert.strictEqual(quoted("second", "q5"), "answered")
+		assert.deepStrictEqual(
+			board.messages.thread("doc", "marks").map((message) => message.spot),
+			[
+				{ quote: "fox jumps.", at: 0 },
+				{ quote: "bold word and a link here", at: 2 },
+				{ quote: "second", at: 4 },
+			],
+		)
+	})
+
 	it("docs: an agent comments on words of a doc, reads the comments with it, and a quote from outside is marked", () => {
 		const { act, get, board, sql, call } = door()
 		const at = call.actor.at
