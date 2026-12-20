@@ -1337,6 +1337,10 @@ describe("automations", () => {
 							on: "issue",
 							when: { kind: "changed", field: "colour" },
 							conditions: [
+								{ field: "project", is: "Launch" },
+								{ field: "assignee", is: "nobody@example.com" },
+								{ field: "status", is: "flying" },
+								{ field: "priority", is: "extreme" },
 								{ field: "labels", has: "Nope" },
 								{ field: "title", has: "x" },
 							],
@@ -1349,6 +1353,10 @@ describe("automations", () => {
 					saved.problems.map((problem) => problem.why),
 					[
 						"It starts when colour changes, which isn't a field an issue has.",
+						'Unknown project "Launch". Give a project id.',
+						'Unknown assignee "nobody@example.com". Give a person\'s email.',
+						'Unknown status "flying". Choose one of triage, backlog, todo, in_progress, in_review, done, canceled, duplicate.',
+						'Unknown priority "extreme". Choose one of urgent, high, medium, low, none.',
 						'No label is called "Nope".',
 						"Its trigger asks whether title has a value, but an issue keeps one value there: ask whether it is the value.",
 					],

@@ -841,6 +841,16 @@ export const makeAutomationsCore = (
 							: "value"
 			},
 			columnsOf: (table) => columnsInWords(tableOf(table).fields),
+			issueReferenceStands: (field, value) => {
+				switch (field) {
+					case "project":
+						return any(sql, "SELECT 1 FROM projects WHERE id = ?", value)
+					case "assignee":
+						return any(sql, "SELECT 1 FROM people WHERE email = ?", value)
+					case "delegate":
+						return any(sql, "SELECT 1 FROM bots WHERE id = ?", value)
+				}
+			},
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
 			homeOf: (home) =>
 				rows(
