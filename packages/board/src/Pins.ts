@@ -24,14 +24,12 @@ export const Pin = Schema.Struct({
 })
 export type Pin = typeof Pin.Type
 
-/** A pin with what it pins: the message's author, words and time, for a list of them. */
+/** A pin with what it pins: the message's author, words and time, for a list of them. One whose message was deleted is not listed. */
 export const PinnedMessage = Schema.Struct({
 	...Pin.fields,
 	author: Schema.String,
 	body: Schema.String,
 	said: Schema.Int,
-	/** it has replies of its own */
-	archived: Schema.Boolean,
 })
 export type PinnedMessage = typeof PinnedMessage.Type
 
