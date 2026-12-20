@@ -8,7 +8,7 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
-const ARCHIVED = "Old plans is archived: restore it first (ProjectRestore)."
+const ARCHIVED = "Old plans is archived: restore it first."
 
 // SEEN (KIR-1367, KIR-1336): with a project archived, an issue put in it was refused by its name,
 // a doc, design or whiteboard "There's no such project.", an automation "That isn't here", and a

@@ -275,7 +275,11 @@ const PROJECT_GLYPH = { _tag: "Text", text: "", icon: "cube" } as const
  * The project field: the projects an issue can join. A picker shows each one's status ring; on an
  * issue, in a list or on a board, it is a chip with a project's icon that says the status on hover.
  */
-export const projectField = (projects: ReadonlyArray<Project>): Property => ({
+export const projectField = (
+	projects: ReadonlyArray<Project>,
+	/** "live": an archived project still reads as an issue's value, but no picker offers it */
+	offering: "live" | "all" = "all",
+): Property => ({
 	key: "project",
 	label: "Project",
 	kind: "select",
@@ -284,6 +288,7 @@ export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 		value: project.id,
 		label: project.title,
 		glyph: projectRing(project.status),
+		...(offering === "live" && project.archived ? { offered: false } : {}),
 		chip: {
 			glyph: PROJECT_GLYPH,
 			note: `${project.title}, ${projectStatusLabel[project.status]}`,
@@ -548,7 +553,7 @@ export const listFields = (
 	// in a list an issue with no bot shows nothing there, not a dash
 	{ ...delegateField(bots, "all"), emptyAs: "blank" },
 	labelsField(labels),
-	projectField(projects),
+	projectField(projects, "live"),
 	estimateField,
 	dueField,
 	{ key: "sla", label: "SLA", kind: "text", empty: "", readOnly: "Counted down to by its SLA" },

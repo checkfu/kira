@@ -61,7 +61,7 @@ describe("a project's milestones", () => {
 				return isRefused(error) ? [error.tag, error.message] : String(error)
 			}
 		}
-		const archived = ["Archived", "Web is archived: restore it first (ProjectRestore)."]
+		const archived = ["Archived", "Web is archived: restore it first."]
 		assert.deepStrictEqual(
 			said(() => made.milestones.create({ id: "m1", project: "p2", name: "M1" }, ada(5), "m1")),
 			archived,

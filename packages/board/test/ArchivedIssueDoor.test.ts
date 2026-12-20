@@ -33,7 +33,7 @@ describe("an archived issue named at the door", () => {
 		const gone = run("IssueFile", { title: "Old work" }).issue?.key ?? ""
 		const issue = run("IssueFile", { title: "New work" }).issue?.key ?? ""
 		run("IssueArchive", { issue: gone })
-		const archived = ["Archived", `${gone} is archived: restore it first (IssueRestore).`]
+		const archived = ["Archived", `${gone} is archived: restore it first.`]
 		assert.deepStrictEqual(
 			[
 				refused("IssueFile", { title: "Under it", parent: gone }),
