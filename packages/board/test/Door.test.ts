@@ -4569,6 +4569,30 @@ describe("a call with a field misnamed or missing", () => {
 		)
 	})
 
+	// SEEN (KIR-1341): given a channel and an issue, MessagePost posted on the issue and said nothing of the
+	// channel; get read the doc alone beside an issue
+	it("is refused more than one place to post in or one thing to read, and nothing is posted", () => {
+		const { act, call, get } = door()
+		act({ command: "IssueFile", input: { title: "Fix login" }, key: "f1" }, call)
+		act({ command: "ProjectCreate", input: { name: "Launch" }, key: "p1" }, call)
+		const refused = refusedBy(() =>
+			act(
+				{
+					command: "MessagePost",
+					input: { channel: "general", issue: "KIR-1", body: "Twice" },
+					key: "m1",
+				},
+				call,
+			),
+		)
+		assert.strictEqual(refused?.tag, "BadInput")
+		assert.include(refused?.message, "Give one place to post in")
+		assert.deepStrictEqual(get({ key: "KIR-1" }, call).issue?.thread, [])
+		const read = refusedBy(() => get({ key: "KIR-1", project: "Launch" }, call))
+		assert.strictEqual(read?.tag, "BadInput")
+		assert.include(read?.message, "Read one thing at a time")
+	})
+
 	// KIR-1073: a wrong edit read "Expected no excess property" once per edit shape, naming none
 	it("a wrong item in a list of shapes is named in one line with the shapes an item takes", () => {
 		const { act, call } = door()

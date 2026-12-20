@@ -30,6 +30,15 @@ export const makeTalkActs = (core: DoorCore) => {
 		switch (command) {
 			case "MessagePost": {
 				const given = decode(Acts.MessagePost.input, input)
+				const places = [given.issue, given.project, given.channel, given.doc].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length > 1) {
+					throw refusal(
+						"BadInput",
+						"Give one place to post in: the issue's key, the project's name, the channel's name or the doc's id, not several.",
+					)
+				}
 				const home =
 					given.issue !== undefined
 						? { homeType: "issue" as const, issue: findIssue(given.issue) }

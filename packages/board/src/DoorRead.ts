@@ -722,6 +722,24 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		} & RowsWanted,
 		call: DoorCall,
 	) => {
+		const subjects = [
+			given.template,
+			given.table,
+			given.key,
+			given.project,
+			given.channel,
+			given.doc,
+			given.code,
+			given.automation,
+			given.mentions === true ? "mentions" : undefined,
+			given.library === true ? "library" : undefined,
+		].filter((subject) => subject !== undefined)
+		if (subjects.length > 1) {
+			throw refusal(
+				"BadInput",
+				`Read one thing at a time: ${GET_TAKES}. This call named ${subjects.length}.`,
+			)
+		}
 		if (given.template !== undefined) {
 			const found = board.issueTemplates.named(given.template)
 			const [one, ...more] = found
