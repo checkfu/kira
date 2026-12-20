@@ -137,6 +137,9 @@ import {
 	issueTitlesByKey,
 	namedMentions,
 	readMentions,
+	typedIn,
+	withKeys,
+	withoutKeys,
 	writtenMentions,
 } from "./Mentions.ts"
 import {
@@ -751,6 +754,8 @@ export const DocBody = Html.component({
 		unnamed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
+		/** the blocks the reader's last edit changed: a key in them is drawn as typed until they edit elsewhere */
+		typing: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	message: DocBodyMessage,
 	// Back, forward and a reload start no call again: nothing is on its way, no move away waits
@@ -855,6 +860,7 @@ export const DocBody = Html.component({
 			leave: "alone",
 			carets: [],
 			archiving: AS_READ,
+			typing: [],
 		}).run(AskOpened.make({ id: $.props.id })),
 	subscriptions: ($) => {
 		const sync = $.model.sync
@@ -1129,12 +1135,19 @@ export const DocBody = Html.component({
 			QueriedMention: ({ query }) => $.evolve({ mentionQuery: query }),
 			ChangedBlocks: ({ blocks }) => {
 				const next = ownPaths(
-					withoutCards(withoutLinks(blocks, $.model.blocks)),
+					withoutCards(
+						withoutLinks(
+							withoutKeys(blocks, $.model.blocks, prefixShown($.queries.me)),
+							$.model.blocks,
+						),
+					),
 					$.model.blocks,
 					$.props.site,
 				)
+				const changed = typedIn(next, $.model.blocks)
 				const edited = $.evolve({
 					blocks: next,
+					typing: (typing) => (changed.length === 0 ? typing : changed),
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
 					wait: SAVE_AFTER,
 					stopped: false,
@@ -2134,20 +2147,24 @@ export const DocBody = Html.component({
 					id: `doc-${props.id}`,
 					label: "Doc text",
 					blocks: namedMentions(
-						withLinks(
-							withViews(
-								withCards(
-									model.blocks,
+						withKeys(
+							withLinks(
+								withViews(
+									withCards(
+										model.blocks,
+										props.site,
+										{ issues: cards, docs: docCards, rows: rowCards, files: fileCards },
+										(number) => `${prefix}-${number}`,
+										// an archived doc is read, not acted from
+										props.archived ? undefined : model.card,
+										!props.archived,
+									),
 									props.site,
-									{ issues: cards, docs: docCards, rows: rowCards, files: fileCards },
-									(number) => `${prefix}-${number}`,
-									// an archived doc is read, not acted from
-									props.archived ? undefined : model.card,
-									!props.archived,
 								),
-								props.site,
+								pictures,
 							),
-							pictures,
+							prefix,
+							model.typing,
 						),
 						people,
 						titles,

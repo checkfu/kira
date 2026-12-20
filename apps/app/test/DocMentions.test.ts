@@ -4,6 +4,8 @@ import {
 	issueTitlesByKey,
 	namedMentions,
 	readMentions,
+	withKeys,
+	withoutKeys,
 	writtenMentions,
 } from "../src/doc/Mentions.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
@@ -233,5 +235,42 @@ describe("a date named in a doc's text", () => {
 				text,
 			)
 		}
+	})
+})
+
+// KIR-1053: a key typed bare in words links to its issue, as chat links one, and stays as typed
+describe("an issue's key written bare in a doc's words", () => {
+	it("is drawn as a link to the issue; another prefix, a longer word, code and a key alone stay", () => {
+		const blocks = withKeys(
+			read("See KIR-12 and KIR-3, not ABC-1 or XKIR-4 or KIR-5x.\n\n`KIR-6`\n\nKIR-7\n"),
+			"KIR",
+		)
+		assert.deepStrictEqual(
+			blocks[0]?.content.map((inline) => [inline.text, inline.href ?? null]),
+			[
+				["See ", null],
+				["KIR-12", "/issue/KIR-12"],
+				[" and ", null],
+				["KIR-3", "/issue/KIR-3"],
+				[", not ABC-1 or XKIR-4 or KIR-5x.", null],
+			],
+		)
+		assert.isUndefined(blocks[1]?.content[0]?.href)
+		// a line that is a key alone is left as typed: a link alone would be drawn as a card
+		assert.isUndefined(blocks[2]?.content[0]?.href)
+	})
+
+	it("is bare again in a line nobody edited, and a link in a line that was edited", () => {
+		const kept = read("See KIR-12 here.\n\nAnd KIR-3 there.\n")
+		const drawn = withKeys(kept, "KIR")
+		const [first, second] = drawn
+		assert.isDefined(first)
+		assert.isDefined(second)
+		const edited = [first, { ...second, content: [...second.content, { text: " Done." }] }]
+		const back = withoutKeys(edited, kept, "KIR")
+		assert.strictEqual(
+			toMarkdown(writtenMentions(back)),
+			"See KIR-12 here.\n\nAnd [KIR-3](/issue/KIR-3) there. Done.",
+		)
 	})
 })
