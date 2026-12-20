@@ -349,6 +349,36 @@ describe("pinning a message", () => {
 	})
 })
 
+describe("a message an agent wrote", () => {
+	const MAX = `agent_${"d".repeat(32)}`
+
+	// SEEN 2026-12-19 (KIR-1305): the person an agent works for could not delete what it wrote, though
+	// the board lets them take it down; editing its words stays with it
+	it("can be deleted by the person it was written for, who cannot edit it", async () => {
+		const { layer } = world((made) => {
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			made.bots.connect(MAX, "Max", person(BEA, 3))
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Lunch is at noon." },
+				made.bots.admit(BEA, MAX, "mcp", 4),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Lunch is at noon.")).toExist()
+			yield* page
+				.expect(Locator.inside(toolbar("Max"), HtmlLocator.role("button", { name: "Edit" })))
+				.toBeAbsent()
+			yield* page.click(more("Max"))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Delete/u }))
+			yield* page
+				.expect(Locator.inside(toolbar("Max"), HtmlLocator.role("button", { name: "Undo" })))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("the link to a message", () => {
 	it("lands on it in its channel, beside the thread it is in, and on another page where it is read", () => {
 		assert.strictEqual(
