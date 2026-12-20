@@ -12,7 +12,7 @@ import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 import { touchArea } from "./touch.stylex.ts"
-import { emojiMatches, emojiQuery, insertEmoji } from "./Emoji.ts"
+import { closedEmoji, emojiMatches, emojiQuery, insertEmoji } from "./Emoji.ts"
 import { Format, FormatBar, formatOfKey, formatSelection } from "./FormatBar.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./KeptDraft.ts"
 import { insertNamed, mentionMatches, mentionSegments, mentionsIn, namingAt } from "./Mention.ts"
@@ -1597,6 +1597,19 @@ const ComposerShown = Html.component({
 		},
 		// typing ends dictation: the person has taken the field back
 		ChangedDraft: ($, { text, caret, end }) => {
+			const closed = selectedTo(caret, end) === null ? closedEmoji(text, caret) : null
+			if (closed !== null) {
+				return $.evolve({
+					draft: closed.text,
+					caret: closed.caret,
+					selectedTo: null,
+					mention: 0,
+					hearing: undefined,
+				})
+					.emit(ComposerEvents.Drafted({ text: closed.text }))
+					.run(...kept($.props, closed.text))
+					.run(HtmlCommand.select(Draft, silent, { start: closed.caret }))
+			}
 			const typed = $.evolve({
 				draft: text,
 				caret: caret ?? null,
