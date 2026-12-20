@@ -900,7 +900,7 @@ export const Acts = {
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 			record: Schema.optional(Schema.String).annotate({
 				description:
-					'The id of the record it runs on, for one whose trigger is {kind:"manual", on} or {kind:"event", on}, which needs one: its run is given that record as trigger.body, as its event would give it.',
+					'The record it runs on, for one whose trigger is {kind:"manual", on} or {kind:"event", on}, which needs one: an issue\'s key such as KIR-12, or the id of a doc, a row or another record as get shows it. Its run is given that record as trigger.body, as its event would give it.',
 			}),
 		}),
 	},

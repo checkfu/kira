@@ -55,7 +55,7 @@ describe("an automation started by an event, run through the door", () => {
 			assert.strictEqual(result.failure.refused, "NotAllowedHere")
 			assert.strictEqual(
 				result.failure.reason,
-				"It starts by itself on an issue: give the id of the issue to run it on as `record`, or test it on its page.",
+				"It starts by itself on an issue: give the issue's key, such as KIR-12, to run it on as `record`, or test it on its page.",
 			)
 		}
 		assert.deepStrictEqual(board.automations.runs("a1"), [])
@@ -75,6 +75,26 @@ describe("an automation started by an event, run through the door", () => {
 			"a1.1",
 		)[0]?.input
 		assert.strictEqual(input?.title, "The app is slow")
+		assert.lengthOf(board.automations.runs("a1"), 1)
+	})
+
+	// SEEN (KIR-1202): the door names an issue by its key, and its id is never shown, so a record given by
+	// key was refused "That isn't here"
+	it("takes the issue by its key, as the door names it, and says what to give when none is found", () => {
+		const { board, call, door } = setUp()
+		const key = board.issues.get("i1")?.number
+		const ran = door.act(
+			{ command: "AutomationRun", input: { automation: "a1", record: `KIR-${key}` }, key: "r1" },
+			call,
+		)
+		assert.strictEqual(ran.done, "Queued the run a1.1")
+		const result = answering(() =>
+			door.act(
+				{ command: "AutomationRun", input: { automation: "a1", record: "KIR-999" }, key: "r2" },
+				call,
+			),
+		)
+		assert.isTrue(Result.isFailure(result))
 		assert.lengthOf(board.automations.runs("a1"), 1)
 	})
 })

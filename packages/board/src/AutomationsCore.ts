@@ -113,6 +113,10 @@ const admits = (standing: Standing, dry: boolean): boolean => {
 /** What an automation record is kept with, and every helper its parts share: built once, handed to each part. */
 const writeFrom = Schema.encodeSync(Schema.fromJsonString(RunFrom))
 
+/** What a record is named by, to say what to give. */
+const recordWords = (on: EventOn): string =>
+	on === "issue" ? "the issue's key, such as KIR-12," : `the id of the ${EVENT_RECORDS[on].noun}`
+
 export const makeAutomationsCore = (
 	sql: Sql,
 	records: Records,
@@ -1536,13 +1540,16 @@ export const makeAutomationsCore = (
 			throw refusal(
 				"NotAllowedHere",
 				trigger?.kind === "event"
-					? `It starts by itself on ${an(noun)}: give the id of the ${noun} to run it on as \`record\`, or test it on its page.`
-					: `It runs on ${an(noun)}: run it from the menu of one.`,
+					? `It starts by itself on ${an(noun)}: give ${recordWords(on)} to run it on as \`record\`, or test it on its page.`
+					: `It runs on ${an(noun)}: give ${recordWords(on)} to run it on as \`record\`, or run it from the menu of one.`,
 			)
 		}
 		const row = rowOf(on, record)
 		if (row === undefined || !isOn(on, row) || !heardOf(EVENT_RECORDS[on].type, record)) {
-			throw refusal("NotFound")
+			throw refusal(
+				"NotFound",
+				`There is no ${EVENT_RECORDS[on].noun} like that to run it on: give ${recordWords(on)} as \`record\`.`,
+			)
 		}
 		return {
 			input: eventBody(
