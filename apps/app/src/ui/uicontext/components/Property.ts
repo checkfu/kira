@@ -692,7 +692,7 @@ export const ValueView = <M>(
 						}),
 						words,
 					)
-				: h.span.attrs(sx(styles.value, styles.number)).children(words)
+				: h.span.attrs(sx(styles.value, styles.number, styles.words)).children(words)
 		}
 		case "url":
 			return h.a
