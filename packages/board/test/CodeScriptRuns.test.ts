@@ -96,7 +96,7 @@ describe("a project's run in a session", () => {
 	it("is not started without a script, or on a machine that knows of no runs", () => {
 		assert.strictEqual(
 			refusedAs(() => board(null).runs.start("s1", "r1", ada(6), 6, can)),
-			"Unavailable",
+			"NotAllowedHere",
 		)
 		const { runs } = board()
 		assert.strictEqual(

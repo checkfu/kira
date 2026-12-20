@@ -75,7 +75,7 @@ describe("a session's other terminals", () => {
 		made.code.told("s1", "ended", ada(9), 9)
 		assert.strictEqual(
 			refusedAs(() => terminals.add({ ...SHELL, id: "x2" }, "s1", ada(9), 9)),
-			"Unavailable",
+			"NotAllowedHere",
 		)
 	})
 

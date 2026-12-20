@@ -148,7 +148,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			)
 		}
 		if (!hosted) {
-			throw refusal("Unavailable", NO_HOST)
+			throw refusal("NotAllowedHere", NO_HOST)
 		}
 		return null
 	}

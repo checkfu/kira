@@ -397,7 +397,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
 			if (!hosted) {
-				throw refusal("Unavailable", NO_HOST)
+				throw refusal("NotAllowedHere", NO_HOST)
 			}
 			const session = board.code.get(given.code)
 			if (session === undefined) {

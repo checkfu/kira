@@ -1,0 +1,51 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { assert, describe, it } from "vitest"
+
+// The door tells an agent that Unavailable means "try the same call again", and a page retries it.
+// So only a condition that passes may be refused with it. Each file below holds the sites that are
+// such conditions: a thing still starting, a host or a machine that can't be reached just now, a
+// bot that is answering. A lasting one (no agent service, an ended session) is NotAllowedHere.
+// A new site is added here only once it is a passing condition.
+
+const SITES = {
+	// a bot that isn't ready, or is still answering
+	"packages/board/src/BotGroups.ts": 2,
+	"packages/board/src/BotHandoffs.ts": 1,
+	// a machine not connected just now, a session still starting or carrying on
+	"packages/board/src/CodeCarry.ts": 2,
+	"packages/board/src/CodeScriptRuns.ts": 1,
+	"packages/board/src/CodeSessions.ts": 2,
+	"packages/board/src/CodeTerminals.ts": 1,
+	// the board could not be read just now
+	"packages/board/src/DataTables.ts": 1,
+	"packages/board/src/Handlers.ts": 2,
+	// the agent service could not be reached just now
+	"apps/server/src/Workspace.ts": 3,
+	"apps/server/src/Looks.ts": 2,
+	"apps/server/src/DoorTools.ts": 2,
+} satisfies Record<string, number>
+
+const root = join(import.meta.dirname, "..", "..", "..")
+
+const sourceFiles = (dir: string): ReadonlyArray<string> =>
+	readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) =>
+		entry.isDirectory()
+			? sourceFiles(join(dir, entry.name))
+			: entry.name.endsWith(".ts")
+				? [join(dir, entry.name)]
+				: [],
+	)
+
+describe("refusals with the tag Unavailable", () => {
+	it("are the passing conditions listed here, and no other", () => {
+		const found: Record<string, number> = {}
+		for (const file of [...sourceFiles("packages/board/src"), ...sourceFiles("apps/server/src")]) {
+			const count = readFileSync(join(root, file), "utf8").match(/refusal\(\s*"Unavailable"/gu)
+			if (count !== null) {
+				found[file] = count.length
+			}
+		}
+		assert.deepStrictEqual(found, SITES)
+	})
+})

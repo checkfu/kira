@@ -606,7 +606,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									hosted: checkfu !== undefined,
 									stepsOf: (checkfuRun) =>
 										checkfu === undefined
-											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											? Effect.fail(
+													refusal("NotAllowedHere", "This workspace has no agent service."),
+												)
 											: checkfu.automationRun(checkfuRun).pipe(
 													Effect.flatMap((run) => wholeRun(checkfu, run, { outputs: true })),
 													Effect.flatMap((run) =>
@@ -629,13 +631,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 												),
 									testStep: (graph, step, samples) =>
 										checkfu === undefined
-											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											? Effect.fail(
+													refusal("NotAllowedHere", "This workspace has no agent service."),
+												)
 											: Effect.mapError(checkfu.testStep(graph, step, samples), (error) =>
 													refusal("Unavailable", hostWords(error)),
 												),
 									catalogActions: (entry) =>
 										checkfu === undefined
-											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											? Effect.fail(
+													refusal("NotAllowedHere", "This workspace has no agent service."),
+												)
 											: Effect.mapError(checkfu.catalogActions(entry), (error) =>
 													refusal("Unavailable", hostWords(error)),
 												),
