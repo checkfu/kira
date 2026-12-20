@@ -94,7 +94,7 @@ import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
 import { makeHostMoved } from "./HostMoved.ts"
 import { makeRunTending } from "./RunTending.ts"
 import * as Services from "./Services.ts"
-import type { Alarm } from "./Scheduler.ts"
+import { makeClocksAlarm } from "./ClocksAlarm.ts"
 import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
 import { recovering } from "./Recover.ts"
 
@@ -110,6 +110,11 @@ export { SEED_KEY, SEED_PATH } from "./SeedRoute.ts"
 export const pathOf = (url: string) =>
 	new URL(url, "http://localhost").pathname.replace(/(?<=.)\/$/u, "")
 
+/** The clocks' ring, once the scheduler is made: the scheduled callback that runs it is made first. */
+interface Ringing {
+	ring?: Effect.Effect<void>
+}
+
 /**
  * The workspace: one Durable Object that holds the board in its own SQLite
  * and answers everything about it. One writer at a time, so a command reads,
@@ -120,15 +125,6 @@ export const pathOf = (url: string) =>
  * board's pulse whenever it moves; a page that hears a newer pulse than it
  * holds reads its lists again. The sockets sleep with the object.
  */
-/** The scheduler's wake, once the scheduler is made: for what is made before it. */
-/** The clocks' ring, once the scheduler is made: the scheduled callback that runs it is made first. */
-interface Ringing {
-	ring?: Effect.Effect<void>
-}
-
-/** The one job of the clocks' callback: its time is the alarm the scheduler sets. */
-const RING = "ring"
-
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",
 	Effect.map(
@@ -488,18 +484,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const clocksRing = yield* Alchemy.makeCallback("workspace-clocks", () =>
 					Effect.suspend(() => ringing.ring ?? Effect.void),
 				)
-				const clocksAlarm: Alarm = {
-					get: clocksRing.getStatus(RING).pipe(
-						Effect.map((status) => status?.scheduledAt ?? null),
-						Effect.orDie,
-						Effect.provideContext(runtime),
-					),
-					set: (at) =>
-						clocksRing
-							.schedule(RING, { at, payload: {} })
-							.pipe(Effect.orDie, Effect.provideContext(runtime)),
-					clear: clocksRing.cancel(RING).pipe(Effect.orDie, Effect.provideContext(runtime)),
-				}
+				const clocksAlarm = yield* makeClocksAlarm(clocksRing, runtime)
 				const tendMachines = yield* makeMachineTending(machines).pipe(
 					Effect.provideService(Services.Board, board),
 				)
