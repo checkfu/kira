@@ -87,9 +87,15 @@ const filed = (
 				doing === undefined
 					? undefined
 					: acted(made, door, run.id, doing, input, `${run.id}:${step}`, at, `${run.id}${step}`)
-			assert.strictEqual(came?._tag, "Done", JSON.stringify(came))
 			const at_ = made.automations.version(automation, 1)?.definition.steps[step]
-			step = at_?.kind === "act" ? at_.next : null
+			const onward = at_?.kind === "act" ? at_ : undefined
+			// a step that says where to go when it is refused goes there, as the runner does
+			if (came?._tag === "Refused" && onward?.failed !== undefined) {
+				step = onward.failed
+				continue
+			}
+			assert.strictEqual(came?._tag, "Done", JSON.stringify(came))
+			step = onward?.next ?? null
 		}
 		made.automations.ended(run.id, "done", 0, at)
 		return [automation]
@@ -125,6 +131,19 @@ describe("a new issue in Triage", () => {
 		)
 		// filed past Triage: no rule of its
 		assert.deepStrictEqual(filed(made, "i3", "Another crash", "backlog"), [])
+	})
+
+	// SEEN 2026-12-19 (KIR-1369): with nobody taking turns, a rule giving it to whoever is on triage
+	// failed at that step, so nothing after it was set and the issue stayed in Triage
+	it("with nobody on triage, keeps its assignee and is given the rest the rule sets", () => {
+		const made = board()
+		made.triage.add(crashes, ada(), "r1")
+		assert.deepStrictEqual(filed(made, "i1", "The app has a crash"), ["crashes"])
+		const issue = made.issues.get("i1")
+		assert.deepStrictEqual(
+			[issue?.status, issue?.priority, issue?.assignee, issue?.project, issue?.labels],
+			["todo", "urgent", null, "p1", ["l_bug", "l_web"]],
+		)
 	})
 
 	it("shows each thing a rule set in its activity, and a person can undo it", () => {
