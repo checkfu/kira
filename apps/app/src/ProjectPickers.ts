@@ -315,3 +315,15 @@ export const ProjectPickers = <M>(
 					],
 	})
 }
+
+/** A project's fields, as its page and the activity lines that name its changes read them. */
+export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
+	projectStatusField,
+	priorityField,
+	leadField(people),
+	{ key: "start", label: "Start date", kind: "date" },
+	{ key: "target", label: "Target date", kind: "date" },
+	{ key: "repo", label: "Repository", kind: "url" },
+	sessionHoursField,
+	mergeMethodField,
+]
