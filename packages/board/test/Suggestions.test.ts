@@ -83,6 +83,35 @@ describe("suggestions", () => {
 		assert.deepStrictEqual(made.suggestions.forDoc("d"), [suggestion])
 	})
 
+	// SEEN 2026-12-19 (KIR-1371): an add placed after a block the same suggestion removes was taken,
+	// and once the removal was accepted the add could only be rejected
+	it("refuses an add placed after a block it also removes, saying how to send it instead", () => {
+		const made = board()
+		const last = idAt(made, 2)
+		let said = ""
+		try {
+			made.suggestions.suggest(
+				{
+					id: "s",
+					doc: "d",
+					summary: "Close it",
+					edits: [
+						{ _tag: "Delete", block: last },
+						{ _tag: "Insert", markdown: "A new closing line.", after: last },
+					],
+				},
+				claude(2000),
+			)
+		} catch (error) {
+			said = isRefused(error) ? `${error.tag}: ${error.message}` : String(error)
+		}
+		assert.strictEqual(
+			said,
+			`BadInput: Change 2 of 2 adds after block ${last}, which change 1 removes. Replace that block with the new words instead, or add them after another block. Nothing was suggested.`,
+		)
+		assert.deepStrictEqual(made.suggestions.forDoc("d"), [])
+	})
+
 	it("refuses one with no change, too many, a change that changes nothing, a block not there, an archived doc", () => {
 		const made = board()
 		const suggest = (edits: ReadonlyArray<Proposed>, doc = "d") =>

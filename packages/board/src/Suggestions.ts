@@ -251,9 +251,24 @@ export const makeSuggestions = (
 					)
 				}
 				const blocks = new Map(docs.blocks(doc.id).map((item) => [item.id, item.content]))
+				const removing = given.edits.flatMap((edit, i) =>
+					edit._tag === "Delete" ? [{ block: edit.block, i }] : [],
+				)
 				const hunks = given.edits.map((edit, i) => {
 					const tried: Edits = docs.tryEdits(doc.id, [edit])
 					const which = `Change ${i + 1} of ${given.edits.length}`
+					// each change is accepted on its own, in any order: one placed after a block another
+					// removes would have nowhere to go once that removal is taken
+					const gone =
+						edit._tag === "Insert"
+							? removing.find((removal) => removal.block === edit.after)
+							: undefined
+					if (gone !== undefined) {
+						throw refusal(
+							"BadInput",
+							`${which} adds after block ${gone.block}, which change ${gone.i + 1} removes. Replace that block with the new words instead, or add them after another block. Nothing was suggested.`,
+						)
+					}
 					if (tried.refused !== undefined) {
 						const block = tried.refused.block ?? ""
 						throw tried.refused.tag === "NotFound"
