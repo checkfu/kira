@@ -254,6 +254,38 @@ describe("A session an agent runs on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-1476: a branch that is nowhere was told to the connector's log alone
+	it("says in its header when it began where its folder stands, not where it was asked to", async () => {
+		const { layer } = onStudio(
+			BEA,
+			(board) => {
+				placed("idle")(board)
+				board.code.housed(
+					"code_one",
+					{
+						_tag: "Worktree",
+						path: "/Users/bea/kira-work/web",
+						branch: "kira/code_one",
+						base: "0123456789abcdef",
+						fellBack: { why: "not_found", name: "release/2" },
+					},
+					person(BEA, 5),
+				)
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"Started from where its folder stands: release/2 is nowhere on origin or on that machine.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says over its conversation that its machine is offline, and what becomes of a message", async () => {
 		const away = onStudio(BEA, placed("working"))
 		const home = onStudio(BEA, placed("working"), true)

@@ -49,6 +49,7 @@ import {
 	setupFailure,
 	PROPOSE_PLAN_TOOL,
 } from "@kira/board/CodeFeed"
+import { fellBackWords } from "./FellBackWords.ts"
 import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
@@ -1741,6 +1742,13 @@ export const CodeSessionPage = Html.component({
 										}),
 									)
 							})(),
+						card !== undefined &&
+							onMachine &&
+							card.place?._tag === "Worktree" &&
+							card.place.fellBack !== undefined &&
+							h.span
+								.attrs({ role: "note", ...sx(...factLook()) })
+								.children(fellBackWords(card.place.fellBack)),
 						// what it opens beside it; on a phone, their own line, their words in line with the facts'
 						card !== undefined &&
 							h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(
