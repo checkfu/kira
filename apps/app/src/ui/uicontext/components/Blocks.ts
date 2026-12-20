@@ -1,4 +1,4 @@
-import { ADDRESS } from "@kira/board/LinkAddress"
+import { ADDRESS, bareAddress } from "@kira/board/LinkAddress"
 import { Schema } from "effect"
 import { readTsv } from "./Tsv.ts"
 import { BlockButton } from "./domain/BlockButton.ts"
@@ -1941,6 +1941,29 @@ export const inlineShortcut = (
 			}
 		}
 	}
+	// an address typed and followed by a space becomes a link, as a pasted one is
+	const lastWord = before.endsWith(" ") ? wordBefore(before) : ""
+	if (WEB_ADDRESS.test(lastWord)) {
+		const address = bareAddress(lastWord)
+		const href = safeHref(webAddress(address))
+		const open = before.length - 1 - lastWord.length
+		const words = slice(block.content, open, open + address.length)
+		if (
+			href !== undefined &&
+			address.length > 4 &&
+			words.every((inline) => inline.href === undefined && inline.mention === undefined)
+		) {
+			const content = [
+				...slice(block.content, 0, open),
+				...words.map((inline) => ({ ...inline, href })),
+				...slice(block.content, open + address.length),
+			]
+			return {
+				blocks: replaceAt(blocks, index, 1, withContent(block, content)),
+				caret,
+			}
+		}
+	}
 	// `$x^2$` becomes an equation in the line; a price like "$5-$6" has no letters or LaTeX in it and stays
 	if (before.endsWith("$") && before.length > 2) {
 		const close = before.length - 1
@@ -2819,6 +2842,17 @@ const pairs = (opener: Run, closer: Run) => {
 const INLINE_LINK = new RegExp(String.raw`^\[((?:\\[\s\S]|[^\]\\])*)\]\((${ADDRESS})\)`, "u")
 /** A line that is a picture alone: `![words](address)`. */
 const PICTURE = new RegExp(String.raw`^!\[([^\]]*)\]\((${ADDRESS})\)$`, "u")
+/** A web address on its own in markdown, `<…>` around it or not: the start of what is left to read. */
+const AUTOLINK = /^<(https?:\/\/[^\s<>]+)>/iu
+const BARE_ADDRESS = /^(?:https?:\/\/|www\.)[^\s<>*~`]+/iu
+const WEB_ADDRESS = /^(?:https?:\/\/|www\.)\S+$/iu
+/** The word just before the space that ends `text`. */
+const wordBefore = (text: string): string => {
+	const body = text.slice(0, -1)
+	return body.slice(Math.max(body.lastIndexOf(" "), body.lastIndexOf("\n")) + 1)
+}
+/** The address written, as a page may follow it: a "www." one is on the web as http. */
+const webAddress = (address: string) => (/^www\./iu.test(address) ? `http://${address}` : address)
 /** `[words](address)` just typed, its bracket closed at the caret. */
 const TYPED_LINK = new RegExp(String.raw`\[([^[\]]+)\]\((${ADDRESS})\)$`, "u")
 
@@ -2870,6 +2904,18 @@ export const parseInline = (
 			i += opening.length + closing.index + closing[0].length
 			continue
 		}
+		const autolink = ch === "<" ? AUTOLINK.exec(rest) : null
+		const autohref = autolink === null ? undefined : safeHref(autolink[1] ?? "")
+		if (autolink !== null && autohref !== undefined) {
+			flush()
+			parts.push({
+				_tag: "Read",
+				content: [{ text: autolink[1] ?? "", href: autohref }],
+				added: [],
+			})
+			i += autolink[0].length
+			continue
+		}
 		const tag = ch === "<" ? readTag(rest) : null
 		if (tag !== null) {
 			flush()
@@ -2889,6 +2935,18 @@ export const parseInline = (
 			})
 			i += link[0].length
 			continue
+		}
+		// an address standing alone in the words is a link, as it is in a message; not one inside a word
+		const bare = /[\p{L}\p{N}]/u.test(source.charAt(i - 1)) ? null : BARE_ADDRESS.exec(rest)
+		if (bare !== null) {
+			const address = bareAddress(bare[0])
+			const href = safeHref(webAddress(address))
+			if (href !== undefined && address.length > 4) {
+				flush()
+				parts.push({ _tag: "Read", content: [{ text: address, href }], added: [] })
+				i += address.length
+				continue
+			}
 		}
 		if (ch === "*" || ch === "_" || ch === "~") {
 			let length = 1

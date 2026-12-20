@@ -3346,7 +3346,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 						)
 					: null
 			const inlineEdit =
-				blockEdit === null && "*_~`$)".includes(data) ? inlineShortcut(doc, caret) : null
+				blockEdit === null && "*_~`$) ".includes(data) ? inlineShortcut(doc, caret) : null
 			const shortcut = blockEdit ?? inlineEdit
 			if (shortcut !== null) {
 				// undo goes back to the text as typed
