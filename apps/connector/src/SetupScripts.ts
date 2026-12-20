@@ -1,4 +1,4 @@
-import { OUTPUT_MOST } from "@kira/wire/MachineApi"
+import { OUTPUT_MOST, oneLine } from "@kira/wire/MachineApi"
 import type { Copied } from "@kira/wire/MachineApi"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -18,6 +18,18 @@ import { withoutSecrets } from "./Secrets.ts"
 
 /** How long it may take. Then it is stopped, and counts as failed. */
 const SCRIPT_TAKES = "10 minutes"
+
+/** How much of what a failed script wrote its session says: the end. */
+const SAID_MOST = 2000
+
+/** What a session says of a setup script that failed, so its agent did not start: how, and the end of what it wrote. */
+export const setupFailedWords = (project: string, code: number | null, output: string): string => {
+	const how = code === null ? "was cut off or could not be run" : `failed (exit code ${code})`
+	const end = output.trim().slice(-SAID_MOST)
+	return `The setup script of ${oneLine(project)} ${how} on this machine, so the agent did not start.${
+		end === "" ? "" : `\n\n${end}\n\n`
+	}Fix the script in the project, then start a new session.`
+}
 
 /** One run of a session's setup script. */
 interface SetupRun {

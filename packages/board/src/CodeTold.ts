@@ -281,8 +281,8 @@ export const TOLD_WORDS: ToldWords = {
 /** What the owner of a machine is told while a session there can't start without them (CodeSetup.ts). */
 export const SETUP_NEEDS = {
 	asks: (machine: string) =>
-		`Needs you: allow its project's setup on ${machine}, or start without it.`,
-	failed: (machine: string) => `Needs you: its project's setup script failed on ${machine}.`,
+		`Needs you: allow its project's setup on ${machine} with bun connector setup there.`,
+	failed: (machine: string) => `Its project's setup script failed on ${machine}, so the agent did not start.`,
 } as const
 
 /**
