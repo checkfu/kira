@@ -80,15 +80,14 @@ const NARROW = "@media (max-width: 639px)"
 
 const styles = stylex.create({
 	row: { display: "flex", alignItems: "center", gap: 8, paddingBlock: 8, paddingInline: 12 },
-	// how it looks on an issue; a phone leaves it out, for the name field's room
-	preview: {
-		display: { default: "flex", [NARROW]: "none" },
-		flexShrink: 0,
-		width: 120,
-		minWidth: 0,
-		overflow: "hidden",
-	},
+	// on a phone a live label's name field has the first line to itself; the rest wrap below it
+	rowWraps: { flexWrap: { default: "nowrap", [NARROW]: "wrap" } },
+	// how it looks on an issue: an archived label's name, so it stays on a phone
+	preview: { display: "flex", flexShrink: 0, width: 120, minWidth: 0, overflow: "hidden" },
+	// a live label's name field names it, so a phone leaves the preview out
+	wideOnly: { display: { default: "flex", [NARROW]: "none" } },
 	name: { display: "flex", flexGrow: 1, minWidth: 0 },
+	nameAlone: { flexBasis: { default: "auto", [NARROW]: "100%" } },
 	// the colour's menu keeps one width, so the fields line up whatever colour each label has
 	color: { display: "flex", flexShrink: 0, width: 92 },
 })
@@ -203,14 +202,18 @@ export const Labels = Html.component({
 			const apart = namedApart(label, labels)
 			return h.div
 				.key(label.id)
-				.attrs({ role: "group", "aria-label": apart, ...sx(styles.row) })
+				.attrs({
+					role: "group",
+					"aria-label": apart,
+					...sx(styles.row, !label.archived && styles.rowWraps),
+				})
 				.children(
 					h.span
-						.attrs(sx(styles.preview))
+						.attrs(sx(styles.preview, !label.archived && styles.wideOnly))
 						.children(Pill(h, { value: label.id, label: name || label.name, tone: label.color })),
 					label.archived
 						? h.span.attrs(sx(styles.name, part.hint)).children("Archived")
-						: h.span.attrs(sx(styles.name)).children(
+						: h.span.attrs(sx(styles.name, styles.nameAlone)).children(
 								Input(h, { size: "sm" })
 									.attrs({ "aria-label": `Rename ${label.name}`, maxlength: "40" })
 									.value(name)

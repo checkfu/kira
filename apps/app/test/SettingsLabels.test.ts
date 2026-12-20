@@ -1,4 +1,5 @@
 import { Refused } from "@kira/board/Refused"
+import * as stylex from "@stylexjs/stylex"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -6,6 +7,7 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CreateLabel, EditLabel } from "../src/Kira.ts"
 import { Labels } from "../src/settings/Labels.ts"
+import { sx } from "../src/ui/uicontext/components/Sx.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, world } from "./world.ts"
 
@@ -19,6 +21,24 @@ const seeded = () =>
 		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
 		board.labels.create({ id: "l_perf", name: "Perf", color: "blue" }, person(BEA, 1), "l2")
 	})
+
+// The host draws no layout: what is pinned is that each part carries the place the section's own
+// styles give it on a phone. StyleX writes one class per declaration, so the same declaration
+// written here is the same class there.
+const NARROW = "@media (max-width: 639px)"
+const places = stylex.create({
+	wideOnly: { display: { default: "flex", [NARROW]: "none" } },
+	wraps: { flexWrap: { default: "nowrap", [NARROW]: "wrap" } },
+	alone: { flexBasis: { default: "auto", [NARROW]: "100%" } },
+})
+type Place = (typeof places)[keyof typeof places]
+const carries = (node: Locator.Node | undefined, style: Place) => {
+	const has = new Set(String(node?.attrs?.["class"] ?? "").split(/\s+/u))
+	return String(sx(style).class ?? "")
+		.split(/\s+/u)
+		.filter((one) => one !== "")
+		.every((one) => has.has(one))
+}
 
 describe("settings: labels", () => {
 	it("makes a label, renames it, recolours it, archives and restores it", async () => {
@@ -71,6 +91,39 @@ describe("settings: labels", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Restore Bug (Blue)" }))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.isFalse(board.labels.get("l_3")?.archived)
+	})
+
+	// SEEN 2026-12-19 (KIR-1292): at 390 wide an archived label's row read only "Archived" and
+	// Restore, with no name, and a live label's name field was cut to "Defec"
+	it("names every label on a phone: an archived one by its chip, a live one on a line of its own", async () => {
+		const { layer } = world((board) => {
+			board.labels.create({ id: "l_bug", name: "Defect", color: "red" }, person(BEA, 1), "l1")
+			board.labels.create({ id: "l_old", name: "Spacey", color: "blue" }, person(BEA, 1), "l2")
+			board.labels.edit("l_old", "archived", false, true, person(BEA, 2), "a2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Labels, {})
+			yield* page.expect(HtmlLocator.role("group", { name: "Spacey" })).toExist()
+			const [old] = page.root.all(HtmlLocator.role("group", { name: "Spacey" }))
+			const [live] = page.root.all(HtmlLocator.role("group", { name: "Defect" }))
+			const inside = (row: Locator.Node | undefined) =>
+				row === undefined ? [] : Locator.elements(row)
+			// the live row's preview is left out on a phone, the archived row's chip is not
+			assert.lengthOf(
+				inside(live).filter((node) => carries(node, places.wideOnly)),
+				1,
+			)
+			assert.lengthOf(
+				inside(old).filter((node) => carries(node, places.wideOnly)),
+				0,
+			)
+			assert.include(Locator.textOf(old!), "Spacey")
+			assert.isTrue(carries(live, places.wraps))
+			assert.lengthOf(
+				inside(live).filter((node) => carries(node, places.alone)),
+				1,
+			)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("says why when a rename takes a name another label has", async () => {
