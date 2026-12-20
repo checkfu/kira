@@ -63,13 +63,42 @@ describe("deleting a message", () => {
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Delete/u }))
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("This message was deleted.")).toExist()
+			// with no replies it goes from the channel: the notice is the way back
+			yield* page.expect(HtmlLocator.role("article", { name: "Bea's message" })).toBeAbsent()
+			yield* page.expect(Locator.text("This message was deleted.")).toBeAbsent()
 			yield* page.expect(inNotice(Locator.text("Message deleted"))).toExist()
 			yield* page.click(inNotice(HtmlLocator.role("button", { name: "Undo" })))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Lunch?")).toExist()
-			yield* page.expect(Locator.text("This message was deleted.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isFalse(board.messages.thread("channel", "c1").find((m) => m.id === "m1")?.archived)
+	})
+})
+
+// SEEN 2026-12-19 (KIR-1363): a deleted message with no replies stayed in the channel as a
+// "This message was deleted." row; #roads held four of them in a row
+describe("a deleted message in a channel", () => {
+	it("is gone with no replies, and keeps its line where a thread hangs off it", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Alone" }, bea, "m1")
+			made.messages.post({ id: "m2", homeType: "channel", home: "c1", body: "Asked" }, bea, "m2")
+			made.messages.post(
+				{ id: "m3", homeType: "channel", home: "c1", body: "Answered", parent: "m2" },
+				person(BEA, 3),
+				"m3",
+			)
+			made.messages.edit("m1", "archived", false, true, person(BEA, 4), "d1")
+			made.messages.edit("m2", "archived", false, true, person(BEA, 5), "d2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* TestHost.settle
+			// one line for the deleted message that holds a reply, none for the one alone
+			yield* page.expect(HtmlLocator.role("article", { name: "Bea's message" })).toHaveCount(1)
+			yield* page.expect(Locator.text("This message was deleted.")).toHaveCount(1)
+			yield* page.expect(Locator.text("1 reply", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
