@@ -400,6 +400,14 @@ export const NOT_SAVED: Record<Field, string> = {
 const notKept = (field: Field, reason: string) =>
 	`${field === "title" ? "The channel's name" : "What the channel is for"} was not saved: ${reason}`
 
+/** What a field's typed words are refused for, while they are still in it: none for words not yet sent. */
+const refusalOf = (field: Field, typed: Typed | undefined): string | undefined =>
+	typed?._tag === "NotSaved"
+		? NOT_SAVED[field]
+		: typed?._tag === "NotKept"
+			? notKept(field, typed.reason)
+			: undefined
+
 export const ChatPageMessage = UiSchema.TaggedEnum({
 	/** the tab came to the front, or went behind another */
 	Shown: { visible: Schema.Boolean },
@@ -907,6 +915,8 @@ export const ChatPage = Html.component({
 					),
 				)
 			}
+			const titleRefusal = refusalOf("title", model.typing.title)
+			const descriptionRefusal = refusalOf("description", model.typing.description)
 			return Page(
 				h,
 				{
@@ -966,7 +976,16 @@ export const ChatPage = Html.component({
 																.children("Name"),
 															Input(h, { size: "sm" })
 																.ref(NameField)
-																.attrs({ id: "channel-title", autocomplete: "off" })
+																.attrs({
+																	id: "channel-title",
+																	autocomplete: "off",
+																	...(titleRefusal === undefined
+																		? {}
+																		: {
+																				"aria-invalid": "true",
+																				"aria-describedby": "channel-title-refused",
+																			}),
+																})
 																.value(model.typing.title?.words ?? channel.title)
 																.on("input", ({ value }) =>
 																	ChatPageMessage.Typed({ field: "title", words: value }),
@@ -974,6 +993,11 @@ export const ChatPage = Html.component({
 																.on("change", ({ value }) =>
 																	ChatPageMessage.Changed({ field: "title", words: value }),
 																),
+															// beside the field too: the page's line is behind this popover
+															titleRefusal !== undefined &&
+																h.p
+																	.attrs({ id: "channel-title-refused", ...sx(styles.error) })
+																	.children(titleRefusal),
 														),
 														h.div.attrs(sx(styles.about)).children(
 															h.label
@@ -985,6 +1009,12 @@ export const ChatPage = Html.component({
 																	rows: "2",
 																	placeholder: "What it is for",
 																	disabled: channel.archived ? "" : undefined,
+																	...(descriptionRefusal === undefined
+																		? {}
+																		: {
+																				"aria-invalid": "true",
+																				"aria-describedby": "channel-description-refused",
+																			}),
 																})
 																.value(model.typing.description?.words ?? channel.description)
 																.on("input", ({ value }) =>
@@ -993,6 +1023,10 @@ export const ChatPage = Html.component({
 																.on("change", ({ value }) =>
 																	ChatPageMessage.Changed({ field: "description", words: value }),
 																),
+															descriptionRefusal !== undefined &&
+																h.p
+																	.attrs({ id: "channel-description-refused", ...sx(styles.error) })
+																	.children(descriptionRefusal),
 														),
 														// the project it is about: it shows on that project's page
 														h.div.attrs(sx(styles.about)).children(
@@ -1099,18 +1133,13 @@ export const ChatPage = Html.component({
 					// on the page, not only in Details: leaving a field may have shut it
 					!channel.direct &&
 						Field.literals.map((field) => {
-							const typed = model.typing[field]
-							return typed?._tag === "NotSaved"
-								? h.p
+							const refusal = refusalOf(field, model.typing[field])
+							return refusal === undefined
+								? null
+								: h.p
 										.key(field)
 										.attrs({ role: "alert", ...sx(styles.error) })
-										.children(NOT_SAVED[field])
-								: typed?._tag === "NotKept"
-									? h.p
-											.key(field)
-											.attrs({ role: "alert", ...sx(styles.error) })
-											.children(notKept(field, typed.reason))
-									: null
+										.children(refusal)
 						}),
 					h.div.attrs(sx(styles.conversation)).children(
 						ThreadPanel(h, {

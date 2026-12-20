@@ -661,6 +661,16 @@ describe("a channel's name and what it is for", () => {
 				.expect(Locator.text("There's already a channel named random.", { exact: false }))
 				.toExist()
 			yield* page.expect(name).toHaveValue("random")
+			// SEEN 2026-12-19 (KIR-1345): the page's line is behind the open popover, so the field says it too
+			yield* page
+				.expect(
+					Locator.inside(
+						details,
+						Locator.text("There's already a channel named random.", { exact: false }),
+					),
+				)
+				.toExist()
+			yield* page.expect(name).toHaveAttribute("aria-invalid", "true")
 		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
 	})
 
