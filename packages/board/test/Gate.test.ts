@@ -73,7 +73,6 @@ describe("the gate", () => {
 			"InstructionsSet",
 			"SecretAsk",
 			"Handoff",
-			"SkillSave",
 			"Recall",
 		]
 		const reached = new Set<string>(

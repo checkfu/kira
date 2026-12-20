@@ -576,11 +576,6 @@ const ROWS = {
 	// a teammate's chat may propose a note, which waits for the teammate's own yes
 	Propose: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NeedsApproval" },
 	Remember: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NotYours" },
-	// a skill is read by everyone, so nothing of a teammate's chat becomes one
-	SkillSave: {
-		input: () => ({ name: "review", when: "To review", text: "Read it twice." }),
-		expect: "NotYours",
-	},
 	Forget: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	Recall: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	// no error group is Ben's: it is not there to link

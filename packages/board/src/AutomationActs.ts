@@ -35,8 +35,6 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"Remember",
 	"Forget",
 	"Recall",
-	// a skill is worked out with a person, in a chat
-	"SkillSave",
 	// a run may not switch automations off or archive them: that is a person's call, as only a
 	// person turns one on
 	"AutomationTurnOff",

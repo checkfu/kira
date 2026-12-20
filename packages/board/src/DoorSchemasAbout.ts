@@ -30,7 +30,6 @@ export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"SecretAsk",
 	"Handoff",
 	"Remember",
-	"SkillSave",
 	"Forget",
 	"Recall",
 	"TaskSuggest",
