@@ -38,11 +38,12 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  resolve:
     if: vars.KIRA_STAGE != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: live
+    timeout-minutes: 5
+    outputs:
+      revision: ${{ steps.commit.outputs.revision }}
     steps:
       # The whole history, so a short commit id resolves: checkout itself takes
       # only a branch, a tag or a full id, and failed on a short one.
@@ -50,11 +51,29 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Check out the commit to deploy
-        if: inputs.ref != ''
+      - id: commit
         env:
-          REF: ${{ inputs.ref }}
-        run: git checkout --detach "$(git rev-parse --verify "origin/$REF^{commit}" 2>/dev/null || git rev-parse --verify "$REF^{commit}")"
+          REF: ${{ inputs.ref || 'main' }}
+        run: |
+          revision=$(git rev-parse --verify --quiet --end-of-options "origin/$REF^{commit}" ||
+            git rev-parse --verify --end-of-options "$REF^{commit}")
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: resolve
+    uses: ./.github/workflows/check.yml
+    with:
+      revision: ${{ needs.resolve.outputs.revision }}
+
+  deploy:
+    needs: [resolve, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: live
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.resolve.outputs.revision }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
@@ -62,8 +81,6 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      # The commit that deploys is the commit that was checked, here and now.
-      - run: bun run check
       # A rehearsal's stage always starts with rehearsal_, so no name given here can be the
       # live board's stage; anything but letters and digits is refused.
       - name: Pick the stage
@@ -79,7 +96,7 @@ jobs:
             echo "A rehearsal's name is 1 to 20 lower-case letters and digits." >&2
             exit 1
           fi
-      - run: bun run deploy --stage "$STAGE" --yes
+      - run: bun run deploy --from-checkout --stage "$STAGE" --yes
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

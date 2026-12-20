@@ -8,6 +8,11 @@ name: check
 # imported .github/rulesets/main.json. Until then the run on main stays: take `main` out of
 # `push` in the same change that turns the queue on.
 on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
   push:
     branches: [main, "candidate/**"]
   pull_request:
@@ -21,7 +26,7 @@ on:
 # the format check, lint, the type checks, the tests its change can reach (below) and the MCP
 # conformance suite. It leaves out the specs, which check specs/ and seldom change.
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ inputs.revision || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -52,6 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ inputs.revision }}
           # the tests a change reaches are read against where it left main
           fetch-depth: ${{ startsWith(matrix.part, 'changed') && '0' || '1' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
