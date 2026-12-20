@@ -1953,7 +1953,8 @@ export const AutomationPage = Html.component({
 				empty: "State",
 				unset: { _tag: "Dashes" },
 			}
-			const newest = runs.at(0)
+			// a try or a test to a step is not a run: the list names the newest real one
+			const newest = runs.find((run) => !run.dry && run.only === null)
 			const facts: ReadonlyArray<Fact> = [
 				...(archived ? [{ label: "State", words: "Archived", icon: "archive" as const }] : []),
 				...(latest === undefined

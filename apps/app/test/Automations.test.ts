@@ -1736,6 +1736,31 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1356): after Try it the page read "Failing" beside "Last run done" (the try),
+	// where the list names the last real run
+	it("names the last run that was not a try, as the list does", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "failed", 0, 7)
+			made.automations.runNow("a1", person(BEA, 8), "k2", { dry: true, version: 1 })
+			made.automations.ended("a1.2", "done", 0, 9)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const state = HtmlLocator.role("complementary", { name: "Properties" })
+			yield* page
+				.expect(Locator.inside(state, Locator.text("Last run failed · ", { exact: false })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(state, Locator.text("Last run done · ", { exact: false })))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says in words what a step takes from one before, and never a step's id or a {{…}}", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
