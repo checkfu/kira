@@ -95,7 +95,7 @@ export const makeCodeTerminals = (
 		)
 		const found = code.get(session)
 		if (over || found === undefined || found.endAskedAt !== null) {
-			throw refusal("Unavailable", "This session has ended, so it opens no more terminals.")
+			throw refusal("NotAllowedHere", "This session has ended, so it opens no more terminals.")
 		}
 		return { machine, of: found }
 	}

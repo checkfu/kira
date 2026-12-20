@@ -106,7 +106,7 @@ export const makeCodeScriptRuns = (
 				"Its terminal is not open yet. Run this once it is.",
 			)
 			if (over || (code.get(session)?.endAskedAt ?? null) !== null) {
-				throw refusal("Unavailable", "This session has ended, so nothing is run in it.")
+				throw refusal("NotAllowedHere", "This session has ended, so nothing is run in it.")
 			}
 			const before = of(session)
 			if (before?.id === id) {
@@ -116,7 +116,7 @@ export const makeCodeScriptRuns = (
 				throw refusal("Changed", "It runs already. Stop it first.")
 			}
 			if ((projectOf(session)?.run_script ?? null) === null) {
-				throw refusal("Unavailable", "This project has no run script. Add one on its page.")
+				throw refusal("NotAllowedHere", "This project has no run script. Add one on its page.")
 			}
 			if (!can) {
 				throw refusal(

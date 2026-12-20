@@ -873,7 +873,7 @@ describe("code sessions", () => {
 			} as const
 			const file = { path: "src/a.ts", kind: "changed", lines: { added: 1, removed: 0 } } as const
 			// before its machine has said where it works or what changed, there is nothing to read
-			refused("Unavailable", () => code.patchOf("m1", "src/a.ts", ada()))
+			refused("NotAllowedHere", () => code.patchOf("m1", "src/a.ts", ada()))
 			code.housed("m1", place, ada())
 			refused("NotFound", () => code.patchOf("m1", "src/a.ts", ada()))
 			code.worked("m1", { files: [file], more: 0 }, ada())
@@ -886,7 +886,7 @@ describe("code sessions", () => {
 			refused("PeopleOnly", () => code.patchOf("m1", "src/a.ts", claude))
 			// a session in its folder itself has nothing to compare with
 			code.housed("m1", { _tag: "Folder", path: "/w/repo" }, ada())
-			refused("Unavailable", () => code.patchOf("m1", "src/a.ts", ada()))
+			refused("NotAllowedHere", () => code.patchOf("m1", "src/a.ts", ada()))
 			code.housed("m1", place, ada())
 			machines.revoke(MINI.id, ada())
 			refused("NotFound", () => code.patchOf("m1", "src/a.ts", ada()))

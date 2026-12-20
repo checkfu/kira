@@ -3481,7 +3481,7 @@ describe("the door", () => {
 			const bare = door()
 			assert.deepStrictEqual(
 				[said(start, bare)?.tag, said(start, bare)?.message],
-				["Unavailable", NO_HOST],
+				["NotAllowedHere", NO_HOST],
 			)
 			assert.strictEqual(bare.board.approvals.open(bare.call.actor.at).length, 0)
 			assert.strictEqual(sessionsOn(bare.board).length, 0)
@@ -4322,7 +4322,7 @@ describe("saying something more to a hosted session", () => {
 		const refusedFor = (made: ReturnType<typeof door>, text?: string) =>
 			refusedBy(() => made.act(say(text), made.call))
 		assert.deepStrictEqual(refusedFor(withSession(true, false)), {
-			tag: "Unavailable",
+			tag: "NotAllowedHere",
 			message: NO_HOST,
 		})
 		assert.strictEqual(refusedFor(door(true))?.tag, "NotFound")

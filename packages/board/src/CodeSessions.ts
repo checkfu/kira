@@ -1435,7 +1435,7 @@ export const makeCodeSessions = (
 				)
 			}
 			if (session.place?._tag !== "Worktree") {
-				throw refusal("Unavailable", "This session has no worktree of its own to read from.")
+				throw refusal("NotAllowedHere", "This session has no worktree of its own to read from.")
 			}
 			const [row] = rows(
 				sql,

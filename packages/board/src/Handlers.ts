@@ -205,7 +205,7 @@ export const handlers = (
 	 */
 	const mayCome = (email: string) => board.people.get(email) !== undefined || vouched(email)
 	/** A refusal in words where there is no host: the caller is a member already, the gate saw to it. */
-	const hosting = hosted ? Effect.void : Effect.fail(refusal("Unavailable", NO_HOST))
+	const hosting = hosted ? Effect.void : Effect.fail(refusal("NotAllowedHere", NO_HOST))
 	// a person's yes runs the held command through the door it came in by
 	const door = makeDoor(board, hosted)
 	/** What a doc's home names, for a page to link to: an issue by number, a doc by id. */
@@ -418,7 +418,7 @@ export const handlers = (
 			acting((actor) => {
 				personOnly("MakeBot", actor)
 				if (!hosted) {
-					throw refusal("Unavailable", NO_HOST)
+					throw refusal("NotAllowedHere", NO_HOST)
 				}
 				return board.hosted.make(
 					bot,
@@ -430,7 +430,7 @@ export const handlers = (
 			acting((actor) => {
 				personOnly("MakeBot", actor)
 				if (!hosted) {
-					throw refusal("Unavailable", NO_HOST)
+					throw refusal("NotAllowedHere", NO_HOST)
 				}
 				return board.copyBot(
 					from,
@@ -482,7 +482,7 @@ export const handlers = (
 				personOnly("ChatWithBot", actor)
 				board.opened.mark(personFor(actor), chat.id, actor.at)
 				if (!hosted) {
-					throw refusal("Unavailable", NO_HOST)
+					throw refusal("NotAllowedHere", NO_HOST)
 				}
 				const at =
 					board.hosted.chat(chat.id) === undefined
