@@ -3963,6 +3963,39 @@ describe("the door", () => {
 		assert.isUndefined(get({ key: "KIR-2" }, call).issue?.outside)
 	})
 
+	// SEEN 2026-12-19 (KIR-1267): the activity read a milestone's and a template's lines only by
+	// their kind ("removed a milestone" on "milestone"), and an issue's milestone by its id once the
+	// milestone was removed
+	it("activity names each milestone and template its lines are on, removed ones too", () => {
+		const { act, activity, call } = door()
+		act({ command: "IssueFile", input: { title: "One" } }, call)
+		act({ command: "ProjectCreate", input: { name: "Launch" } }, call)
+		const start = activity({}, call).position
+		act({ command: "MilestoneCreate", input: { project: "Launch", name: "Late one" } }, call)
+		act({ command: "MilestoneCreate", input: { project: "Launch", name: "Delta" } }, call)
+		act({ command: "IssueSetProject", input: { issue: "KIR-1", project: "Launch" } }, call)
+		act({ command: "IssueSetMilestone", input: { issue: "KIR-1", milestone: "Delta" } }, call)
+		act({ command: "MilestoneRemove", input: { project: "Launch", milestone: "Late one" } }, call)
+		act({ command: "MilestoneRemove", input: { project: "Launch", milestone: "Delta" } }, call)
+		act({ command: "IssueTemplateSave", input: { name: "Dup probe" } }, call)
+		act({ command: "IssueTemplateRemove", input: { template: "Dup probe" } }, call)
+		const lines = activity({ after: start }, call).lines
+		assert.deepStrictEqual(
+			lines
+				.filter((line) => line.on !== "KIR-1" || line.did === "set the milestone")
+				.map((line) => [line.on, line.did, ...(line.on === "KIR-1" ? [line.to] : [])]),
+			[
+				["Launch › Late one", "added a milestone"],
+				["Launch › Delta", "added a milestone"],
+				["KIR-1", "set the milestone", "Delta"],
+				["Launch › Late one", "archived a milestone"],
+				["Launch › Delta", "archived a milestone"],
+				["Dup probe", "added a template"],
+				["Dup probe", "archived a template"],
+			],
+		)
+	})
+
 	it("activity answers what changed after a position: everywhere, on one issue, or in the caller's session", () => {
 		const { act, activity, call } = door()
 		act({ command: "IssueFile", input: { title: "One" } }, call)

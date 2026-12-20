@@ -304,9 +304,37 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		const id = type === "table" ? record : board.tables.row(record)?.table
 		return (id === undefined ? undefined : board.tables.get(id)?.title) ?? type
 	}
-	/** Any change in words, with what it was on. */
+	/** A record's name as its history last says it: what it was made with, or renamed to; kept once it is gone. */
+	const nameInHistory = (type: string, id: string): string | undefined => {
+		for (const line of [...board.history(type, id)].reverse()) {
+			if (line.field === "name" && typeof line.now === "string") {
+				return line.now
+			}
+			if (line.field === "created") {
+				const made = line.now
+				const name =
+					typeof made === "object" && made !== null && "name" in made ? made["name"] : undefined
+				return typeof name === "string" ? name : undefined
+			}
+		}
+		return undefined
+	}
+	/** A milestone as the commands take it: its name, after its project's while that is here. */
+	const milestoneSaid = (id: string): string | undefined => {
+		const milestone = board.milestones.get(id)
+		const name = milestone?.name ?? nameInHistory("milestone", id)
+		const project =
+			milestone === undefined ? undefined : board.projects.get(milestone.project)?.title
+		return name === undefined || project === undefined ? name : `${project} › ${name}`
+	}
 	/** A record that is neither an issue, a project nor a table's, named as get finds it. */
 	const nameOf = ({ type, record }: Change): string | undefined => {
+		if (type === "milestone") {
+			return milestoneSaid(record)
+		}
+		if (type === "template") {
+			return nameInHistory("template", record)
+		}
 		if (type === "doc") {
 			return board.docs.get(record)?.title
 		}
@@ -356,7 +384,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		// a milestone by its name, as the commands take it
 		if (field === "milestone" && typeof value === "string") {
-			return board.milestones.get(value)?.name ?? value
+			return board.milestones.get(value)?.name ?? nameInHistory("milestone", value) ?? value
 		}
 		// labels by their names, as the commands take them: never the ids an agent can't read back
 		if (field === "labels" && typeof value === "string") {
