@@ -181,6 +181,7 @@ const ROWS = {
 	PinSet: { ask: (api, as) => api.PinSet({ message: "said1", on: true, key: "pin1" }, as) },
 	IssueFile: { none: "files an issue" },
 	IssueEdit: { none: "edits an issue" },
+	IssueEditMany: { none: "edits issues" },
 	ProjectCreate: { none: "makes a project" },
 	IssueCopy: { none: "an issue" },
 	IssueReorder: { none: "an issue's place" },

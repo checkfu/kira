@@ -215,6 +215,58 @@ export class EditIssue extends AppCommand.Service<EditIssue>()("kira/EditIssue",
 	)
 }
 
+/** One issue's change in a change to many at once: as EditIssue's args. */
+const ManyEdit = Schema.Struct({
+	id: Id,
+	number: Schema.Int,
+	field: IssueField,
+	was: Value,
+	to: Value,
+})
+
+/**
+ * The same kind of change to many issues at once, as one ask (KIR-1407): what the pages read is
+ * read again once it has answered, not once for each issue while the rest are on their way.
+ */
+export class EditIssues extends AppCommand.Service<EditIssues>()("kira/EditIssues", {
+	args: { edits: Schema.Array(ManyEdit) },
+	success: Schema.Array(Schema.Struct({ id: Id, reason: Schema.NullOr(Schema.String) })),
+	error: Failure,
+	optimistic: ({ edits }) => [
+		Issues.patchAll((page) =>
+			edits.reduce((each, { id, field, to }) => changeOf(each, id, { [field]: to }), page),
+		),
+		...edits.map(({ number, field, to }) =>
+			IssueGet.patch({ number }, (detail) => ({
+				...detail,
+				issue: { ...detail.issue, [field]: to },
+			})),
+		),
+	],
+	invalidates: ({ edits }) => [
+		Issues,
+		IssueCounts,
+		IssuePlace,
+		Projects,
+		...edits.map(({ number }) => IssueGet.entry({ number })),
+	],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ edits }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.IssueEditMany({
+								edits: edits.map(({ id, field, was, to }) => ({ id, field, was, to })),
+								key,
+							}),
+						),
+					),
+		),
+	)
+}
+
 /** Erases an archived issue for good: a person's choice, on the issue's page. It can't be undone. */
 export class PurgeIssue extends AppCommand.Service<PurgeIssue>()("kira/PurgeIssue", {
 	args: { id: Id, number: Schema.Int },
@@ -347,6 +399,7 @@ export const IssuesData = together(
 	held(CopyIssue),
 	held(ReorderIssue),
 	held(EditIssue),
+	held(EditIssues),
 	held(PurgeIssue),
 	held(SetStar),
 	held(SetFollow),

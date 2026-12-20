@@ -78,6 +78,7 @@ export {
 	ReorderIssue,
 	Everything,
 	EditIssue,
+	EditIssues,
 	PurgeIssue,
 	StarsOf,
 	SetStar,

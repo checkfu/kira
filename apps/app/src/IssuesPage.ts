@@ -102,6 +102,7 @@ import {
 	paletteEntries,
 	paletteRuns,
 	PaletteState,
+	together,
 } from "./ActionsPalette.ts"
 import { CopyText } from "./Clipboard.ts"
 import { OpenTab } from "./OpenTab.ts"
@@ -154,7 +155,6 @@ import {
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
-	restoreIssue,
 	Bots,
 	HostedBots,
 	ALL_LABELS,
@@ -244,12 +244,12 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChosePalette: { id: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
-	/** an issue archived, or why not: once all of a batch have answered, the notice with Undo */
-	ArchiveSettled: {
-		request: Schema.String,
-		reason: Schema.NullOr(Schema.String),
-		id: Schema.String,
-		number: Schema.Int,
+	/** how each issue of a change to many ended; an archive's notice with Undo once all have answered */
+	ManySettled: {
+		settled: Schema.Array(
+			Schema.Struct({ request: Schema.String, reason: Schema.NullOr(Schema.String) }),
+		),
+		archived: Schema.Boolean,
 	},
 	/** Undo, on the notice of issues just archived */
 	UndoneArchive: { issues: Schema.Array(Schema.Struct({ id: Schema.String, number: Schema.Int })) },
@@ -749,10 +749,7 @@ const IssuesPageShown = Html.component({
 			)
 			return $.evolve({
 				palette: null,
-				outcomes: (o) => [
-					...o,
-					...runs.flatMap(({ request }) => (request === null ? [] : [pending(request)])),
-				],
+				outcomes: (o) => [...o, ...runs.flatMap(({ requests }) => requests.map(pending))],
 			}).run(...runs.map(({ run }) => run))
 		}
 		/** a pick of the page's own entries in a row's menu, for the issues it was open on */
@@ -1134,16 +1131,23 @@ const IssuesPageShown = Html.component({
 			},
 			EditSettled: ({ request, reason }) =>
 				$.evolve({ outcomes: (o) => answered(o, request, reason) }),
-			ArchiveSettled: ({ request, reason }) => {
-				const outcomes = answered($.model.outcomes, request, reason)
-				const archived = loadedIssues($.queries.issues).filter(({ id }) =>
-					archivedOnce(outcomes, request).includes(id),
+			ManySettled: ({ settled, archived: archiving }) => {
+				const outcomes = settled.reduce(
+					(each, { request, reason }) => answered(each, request, reason),
+					$.model.outcomes,
 				)
+				const last = settled.at(-1)?.request
+				const archived =
+					!archiving || last === undefined
+						? []
+						: loadedIssues($.queries.issues).filter(({ id }) =>
+								archivedOnce(outcomes, last).includes(id),
+							)
 				const [first] = archived
-				const settled = $.evolve({ outcomes: () => outcomes })
+				const kept = $.evolve({ outcomes: () => outcomes })
 				return first === undefined
-					? settled
-					: settled.send(
+					? kept
+					: kept.send(
 							ToastProvider,
 							archivedToast(archived, issueKey(prefixShown($.queries.me), first)),
 						)
@@ -1154,7 +1158,19 @@ const IssuesPageShown = Html.component({
 				)
 				return $.evolve({
 					outcomes: (o) => [...o, ...requests.map(pending)],
-				}).run(...issues.map((issue, at) => restoreIssue(requests[at] ?? "", issue)))
+				}).run(
+					...together(
+						issues.map((issue, at) => ({
+							request: requests[at] ?? "",
+							id: issue.id,
+							number: issue.number,
+							field: "archived" as const,
+							was: true,
+							to: false,
+						})),
+						false,
+					).map(({ run }) => run),
+				)
 			},
 		})
 	},

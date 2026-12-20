@@ -158,6 +158,26 @@ export class IssueEdit extends Rpc.make("IssueEdit", {
 	error: Refused,
 }) {}
 
+/** How many issues one change to many at once may name. */
+export const EDITS_AT_ONCE = 500
+
+/**
+ * The same kind of change to many issues at once (KIR-1407): each one stands alone, as IssueEdit
+ * would make it, and answers why it was not made, null when it was. One call, so what pages read
+ * is read again once.
+ */
+export class IssueEditMany extends Rpc.make("IssueEditMany", {
+	payload: {
+		edits: Schema.Array(Schema.Struct({ id: Id, field: IssueField, was: Value, to: Value })).check(
+			Schema.isMinLength(1),
+			Schema.isMaxLength(EDITS_AT_ONCE),
+		),
+		key: Key,
+	},
+	success: Schema.Array(Schema.Struct({ id: Id, reason: Schema.NullOr(Schema.String) })),
+	error: Refused,
+}) {}
+
 export class ProjectList extends Rpc.make("ProjectList", {
 	payload: { filter: ProjectFilter, after: Schema.optional(Schema.String), take: Take },
 	success: page(ProjectListed),
@@ -708,6 +728,7 @@ export const WorkCalls = RpcGroup.make(
 	IssueCopy,
 	IssueReorder,
 	IssueEdit,
+	IssueEditMany,
 	ProjectList,
 	ProjectGet,
 	ProjectCreate,

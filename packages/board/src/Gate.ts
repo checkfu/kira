@@ -50,6 +50,26 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	SkillSave: "SkillMake",
 }
 
+/** The door commands that change one field of an issue, as IssueEdit does. */
+const ISSUE_EDITS: ReadonlyArray<Command> = [
+	"IssueRename",
+	"IssueDescribe",
+	"IssueSetStatus",
+	"IssueSetPriority",
+	"IssueSetDue",
+	"IssueSetEstimate",
+	"IssueSetMilestone",
+	"IssueAssign",
+	"IssueDelegate",
+	"IssueSetLabels",
+	"IssueArchive",
+	"IssueRestore",
+	"IssueSetProject",
+	"IssueSetParent",
+	"IssueMarkDuplicate",
+	"IssueUnmarkDuplicate",
+]
+
 export const REACH = {
 	Me: "read",
 	People: "read",
@@ -108,26 +128,9 @@ export const REACH = {
 	IssueCopy: { act: ["IssueFile"] },
 	// a place in the manual order: a screen's drag, an agent's IssueMove
 	IssueReorder: { act: ["IssueMove"] },
-	IssueEdit: {
-		act: [
-			"IssueRename",
-			"IssueDescribe",
-			"IssueSetStatus",
-			"IssueSetPriority",
-			"IssueSetDue",
-			"IssueSetEstimate",
-			"IssueSetMilestone",
-			"IssueAssign",
-			"IssueDelegate",
-			"IssueSetLabels",
-			"IssueArchive",
-			"IssueRestore",
-			"IssueSetProject",
-			"IssueSetParent",
-			"IssueMarkDuplicate",
-			"IssueUnmarkDuplicate",
-		],
-	},
+	IssueEdit: { act: ISSUE_EDITS },
+	// the same change to many at once: each as IssueEdit makes it
+	IssueEditMany: { act: ISSUE_EDITS },
 	ProjectCreate: { act: ["ProjectCreate"] },
 	ProjectEdit: {
 		act: [
