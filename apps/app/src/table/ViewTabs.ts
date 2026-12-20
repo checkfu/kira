@@ -42,7 +42,7 @@ const styles = stylex.create({
 
 /** A name no view here has: "Board", then "Board 2". */
 const freshName = (views: ReadonlyArray<TableView>, name: string): string => {
-	const taken = new Set(views.map(viewName))
+	const taken = new Set(views.map((view) => viewName(view, views)))
 	let n = 2
 	if (!taken.has(name)) {
 		return name
@@ -168,7 +168,7 @@ export const ViewTabs = Html.component({
 				switch (value) {
 					case "rename": {
 						return $.evolve({
-							naming: Naming.Open({ view: current.id, name: viewName(current) }),
+							naming: Naming.Open({ view: current.id, name: viewName(current, views) }),
 							error: null,
 						})
 					}
@@ -180,7 +180,10 @@ export const ViewTabs = Html.component({
 					}
 					case "duplicate": {
 						const { id: _, ...as } = current
-						return make({ ...as, name: freshName(views, `${viewName(current).slice(0, 80)} copy`) })
+						return make({
+							...as,
+							name: freshName(views, `${viewName(current, views).slice(0, 80)} copy`),
+						})
 					}
 					case "delete": {
 						return $.evolve({ error: null }).run(
@@ -215,7 +218,7 @@ export const ViewTabs = Html.component({
 					ToastProvider,
 					showToast({
 						id: "table-view:deleted",
-						title: `Deleted ${viewName(view)}`,
+						title: `Deleted ${viewName(view, views)}`,
 						variant: "success" as const,
 						action: {
 							label: "Undo",
@@ -262,7 +265,7 @@ export const ViewTabs = Html.component({
 											view.id === current?.id && pillStyle.on,
 										),
 									})
-									.children(viewName(view)),
+									.children(viewName(view, views)),
 							),
 						),
 			}),
@@ -271,8 +274,8 @@ export const ViewTabs = Html.component({
 				Menu(h, {
 					key: "view",
 					props: {
-						label: `${viewName(current)} view menu`,
-						title: viewName(current),
+						label: `${viewName(current, views)} view menu`,
+						title: viewName(current, views),
 						iconOnly: true,
 						icon: "chevron",
 						size: "xs",

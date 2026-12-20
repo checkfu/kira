@@ -135,6 +135,32 @@ describe("a table's views", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN 2026-12-19 (KIR-1282): the first view turned to a board took the name "Board", so with
+	// an unnamed board view beside it both tabs read "Board"
+	it("no two tabs read alike: the first stays All rows as a board, and a second unnamed board is counted", async () => {
+		const { board, layer } = tasks()
+		board.tables.changeView(
+			"t1",
+			{ _tag: "Added", view: "b1", as: { ...plain, layout: "board" } },
+			bea(20),
+			"v20",
+		)
+		board.tables.changeView(
+			"t1",
+			{ _tag: "Added", view: "b2", as: { ...plain, layout: "board" } },
+			bea(21),
+			"v21",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(tableAt(), {})
+			assert.deepStrictEqual(tabs(page.root.container), ["All rows", "Board", "Board 2"])
+			yield* page.click(HtmlLocator.role("radio", { name: "Board" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.get("t1")?.views[0]?.layout, "board")
+			assert.deepStrictEqual(tabs(page.root.container), ["All rows", "Board", "Board 2"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("a board's filter holds its cards back", async () => {
 		const { board, layer } = tasks()
 		const filter = { id: "f", field: "size", op: "gt" as const, value: 4 }
