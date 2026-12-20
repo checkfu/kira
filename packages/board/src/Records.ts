@@ -123,6 +123,8 @@ const ChangeRow = Schema.Struct({
 	outside: Schema.fromJsonString(Schema.Boolean),
 	run: Schema.NullOr(Schema.fromJsonString(ViaRun)),
 })
+/** A record, and the run it was made in. */
+const MadeInRun = Schema.Struct({ record: Schema.String, run: Schema.fromJsonString(ViaRun) })
 /** A line, and whether it still stands. */
 const StandingRow = Schema.Struct({ ...ChangeRow.fields, standing: Schema.Int })
 const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE WHEN outside = 1 OR (field = 'created' AND json_array_length(now, '$.${COPIED_OUTSIDE}') > 0) THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along, (SELECT json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) FROM automation_runs AS made JOIN automations ON automations.id = made.automation WHERE made.id = via_run) AS run FROM changes`
@@ -825,6 +827,25 @@ export const makeRecords = (
 				typeName,
 				id,
 			).map((row) => row.field),
+
+		/**
+		 * The automation run each of these records was made in, for those a run made: what its
+		 * "created" line names (KIR-1388). One read for a whole thread.
+		 */
+		madeInRuns: (typeName: string, ids: ReadonlyArray<string>): ReadonlyMap<string, ViaRun> =>
+			new Map(
+				rows(
+					sql,
+					MadeInRun,
+					`SELECT c.record, json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) AS run
+					 FROM changes AS c
+					 JOIN automation_runs AS made ON made.id = c.via_run
+					 JOIN automations ON automations.id = made.automation
+					 WHERE c.type = ? AND c.field = 'created' AND c.record IN (SELECT value FROM json_each(?))`,
+					typeName,
+					JSON.stringify(ids),
+				).map((row) => [row.record, row.run]),
+			),
 
 		/**
 		 * Which of these records hold words from outside: one of their fields'

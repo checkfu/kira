@@ -14,7 +14,7 @@ import { nameOf, peopleOf } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
 import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
 import { OUTSIDE_TOOL_NOTE, OutsideMark, readTitle, UNTRUSTED_TITLE } from "../Outside.ts"
-import { messageAnchor } from "../routes.ts"
+import { automationRunHref, messageAnchor } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { FileList } from "../ui/uicontext/components/FileList.ts"
@@ -86,6 +86,10 @@ const styles = stylex.create({
 	meta: { display: "flex", gap: 8, alignItems: "baseline" },
 	author: { fontWeight: 500 },
 	muted: { color: color.muted },
+	runLink: {
+		color: "inherit",
+		textDecoration: { default: "none", ":hover": "underline", ":focus-visible": "underline" },
+	},
 	body: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	// a finger gets 44px around an issue's key (KeyLinks.ts), 11px of it under the last line: without
 	// this room the row of actions under the words took those taps
@@ -467,6 +471,7 @@ export const messageView = (
 		message.by === message.author || writer.bot
 			? null
 			: (actors.find((actor) => actor.email === message.by)?.via ?? "a bot")
+	const run = message.run ?? null
 	const ghost = { size: "sm", emphasis: "ghost" } as const
 	return h.article
 		.key(`message:${message.id}`)
@@ -516,6 +521,17 @@ export const messageView = (
 									isBot(message.by) &&
 									NamedBotFace(h, { key: `by:${message.id}`, props: { bot: message.by } }),
 								via,
+							),
+						// posted by an automation's run: which, as an issue's activity names it (KIR-1388)
+						run !== null &&
+							h.span.attrs(sx(styles.muted)).children(
+								"via automation ",
+								h.a
+									.attrs({
+										href: automationRunHref(run.automation, run.number),
+										...sx(styles.runLink),
+									})
+									.children(`${run.title}, run ${run.number}`),
 							),
 						h.span
 							.attrs({

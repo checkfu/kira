@@ -2132,6 +2132,8 @@ export const makeBoard = (
 		outside: records.outside,
 		/** Which of these records hold words from outside; see `Records.outsideAmong`. */
 		outsideAmong: records.outsideAmong,
+		/** The run each of these records was made in; see `Records.madeInRuns`. */
+		madeInRuns: records.madeInRuns,
 		/** Puts back one change; see `undo` above. */
 		undo,
 		/**

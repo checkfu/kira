@@ -267,6 +267,7 @@ export const handlers = (
 	const carried = (messages: ReadonlyArray<Message>) => {
 		const ids = messages.map((message) => message.id)
 		const outside = board.outsideAmong("message", ids)
+		const runs = board.madeInRuns("message", ids)
 		const files = Map.groupBy(board.files.onMessages(ids), (file) => file.home)
 		const emoji = Map.groupBy(board.emoji.on(ids), (each) => each.message)
 		const asked = Map.groupBy(board.code.askedIn(ids), (each) => each.message)
@@ -286,6 +287,7 @@ export const handlers = (
 				outsideWhy,
 				outsideRead:
 					outsideWhy === "read" ? (board.bots.marked(message.by, message.createdAt) ?? null) : null,
+				run: runs.get(message.id) ?? null,
 				files: files.get(message.id) ?? [],
 				emoji: (emoji.get(message.id) ?? []).map(({ emoji: mark, members }) => ({
 					emoji: mark,

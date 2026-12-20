@@ -250,15 +250,23 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		const nameOf = namer()
 		const all = board.messages.thread(type, id)
 		const drawn = type === "doc" && board.docs.get(id)?.kind !== "doc"
+		const shown = all.slice(-THREAD_SHOWN)
+		const runs = board.madeInRuns(
+			"message",
+			shown.map((message) => message.id),
+		)
 		return {
-			thread: all.slice(-THREAD_SHOWN).map((message) => {
+			thread: shown.map((message) => {
 				const person = nameOf(message.author)
 				const via = message.by === message.author ? undefined : board.botName(message.by)
+				const run = runs.get(message.id)
+				const by = via === undefined ? person : `${person} via ${via}`
 				return {
 					id: message.id,
 					replyTo: message.parent,
-					by: via === undefined ? person : `${person} via ${via}`,
+					by: run === undefined ? by : `${by}, via automation ${run.title}, run ${run.number}`,
 					body: message.archived ? null : message.body,
+					...(run === undefined ? {} : { run: run.id }),
 					edited: message.editedAt !== null,
 					at: new Date(message.createdAt).toISOString(),
 					...(board.outside("message", message.id).some((field) => field !== "archived")

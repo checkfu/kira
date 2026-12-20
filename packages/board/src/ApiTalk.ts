@@ -26,7 +26,7 @@ import { Inbox, NoticeState, NotifyChange, NotifySettings, SubjectType } from ".
 import { PinnedMessage } from "./Pins.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
-import { Change, Id } from "./Values.ts"
+import { Change, Id, ViaRun } from "./Values.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Gated, Key } from "./ApiShared.ts"
@@ -244,6 +244,8 @@ const MessageShown = Schema.Struct({
 	outsideRead: Schema.NullOr(Schema.String).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** The automation run that posted it; null for one no run posted. An older server leaves it out: null. */
+	run: Schema.NullOr(ViaRun).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The files it carries; their bytes are at /api/files/:id. */
 	files: Schema.Array(File),
 	/** The emoji on it, each with the members who put it there. */
