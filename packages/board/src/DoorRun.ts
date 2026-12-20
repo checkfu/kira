@@ -146,7 +146,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				decode(Acts.UndoSession.input, input)
 				const start = Date.parse(`${utcDayOf(call.actor.at)}T00:00:00.000Z`)
 				const ran = undoLines(
-					board.records,
+					board.putsBack,
 					// what its own calls changed for the person it acts for now: a shared bot's other people's
 					// are theirs, and an automation's run as it is the run's
 					board
@@ -155,8 +155,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 					call.actor,
 					key,
 				)
+				const why = [...new Set(ran.lines.flatMap((line) => (line.why === null ? [] : [line.why])))]
 				return {
-					done: `Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be, because they have changed since`}`,
+					done: `Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be: ${why.join(" ")}`}`,
 				}
 			}
 			case "Undo": {
@@ -181,7 +182,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				// the rows one command added go back together, whichever of them is named
 				const together = board.records.addedWith(given.change)
 				if (together.all > 1) {
-					const ran = undoLines(board.records, together.standing, call.actor, key, (_, at) =>
+					const ran = undoLines(board.putsBack, together.standing, call.actor, key, (_, at) =>
 						at === 0 ? key : `${key}${ADDED_WITH}${at}`,
 					)
 					if (ran.undone === 0) {
