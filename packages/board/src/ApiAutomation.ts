@@ -89,6 +89,15 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		runsAs: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** cents its runs made since the first of this month, UTC, have spent */
 		spentMonth: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+		/** the issues its versions' conditions name, for a page to say them by key and title */
+		issues: Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				number: Schema.Int,
+				title: Schema.String,
+				archived: Schema.Boolean,
+			}),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	error: Refused,
 }) {}

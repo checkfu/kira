@@ -3,7 +3,7 @@ import { suggestionId } from "./BotSuggestions.ts"
 import { isZone } from "./Cron.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
-import { refusal } from "./Refused.ts"
+import { isRefused, refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { emailOf } from "./People.ts"
 import { titleOf } from "./HostedBotTypes.ts"
@@ -43,7 +43,18 @@ export const makeAgentsActs = (core: DoorCore) => {
 			return value
 		}
 		const said = value.trim()
-		return ISSUE_KEY.test(said) ? findIssue(said).id : (board.channels.named(said)?.id ?? value)
+		return (ISSUE_KEY.test(said) ? issueOf(said) : board.channels.named(said)?.id) ?? value
+	}
+	/** An issue's id by its key; none for a key nothing here has, which saving says as a problem. */
+	const issueOf = (key: string): string | undefined => {
+		try {
+			return findIssue(key).id
+		} catch (error) {
+			if (isRefused(error)) {
+				return undefined
+			}
+			throw error
+		}
 	}
 	const homesKept = (definition: Definition): Definition => {
 		const { trigger } = definition

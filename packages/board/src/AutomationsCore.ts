@@ -53,6 +53,7 @@ import { parseCron } from "./Cron.ts"
 import { fieldsOf } from "./DataTables.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Prefixes.ts"
+import { HomeType } from "./Messages.ts"
 import type { NewMessage } from "./Messages.ts"
 import { waitingKey } from "./Notices.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
@@ -95,6 +96,9 @@ import type {
 	DraftSaved,
 	Standing,
 } from "./AutomationRecord.ts"
+
+/** What a message is posted on, by the id of its place. */
+const HomeRow = Schema.Struct({ type: HomeType })
 
 /** Whether a trigger is taken in, by where its automation stands: a dry run goes while it is off. */
 const admits = (standing: Standing, dry: boolean): boolean => {
@@ -838,18 +842,15 @@ export const makeAutomationsCore = (
 			},
 			columnsOf: (table) => columnsInWords(tableOf(table).fields),
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
-			homeStands: (home) =>
-				any(
+			homeOf: (home) =>
+				rows(
 					sql,
-					`SELECT 1 FROM issues WHERE id = ? UNION ALL SELECT 1 FROM channels WHERE id = ?
-					UNION ALL SELECT 1 FROM projects WHERE id = ? UNION ALL SELECT 1 FROM docs WHERE id = ?
-					UNION ALL SELECT 1 FROM data_rows WHERE id = ?`,
+					HomeRow,
+					`SELECT 'issue' AS type FROM issues WHERE id = ?1 UNION ALL SELECT 'channel' FROM channels WHERE id = ?1
+					UNION ALL SELECT 'project' FROM projects WHERE id = ?1 UNION ALL SELECT 'doc' FROM docs WHERE id = ?1
+					UNION ALL SELECT 'row' FROM data_rows WHERE id = ?1 LIMIT 1`,
 					home,
-					home,
-					home,
-					home,
-					home,
-				),
+				)[0]?.type,
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
 			...(whose.toolProblem === undefined ? {} : { toolProblem: whose.toolProblem }),
 			channelOpen,

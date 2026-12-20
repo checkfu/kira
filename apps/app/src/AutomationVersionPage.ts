@@ -24,11 +24,13 @@ import {
 	Bots,
 	Channels,
 	failureText,
+	GetMe,
 	HostedBots,
 	LabelsOf,
 	nameOf,
 	People,
 	peopleOf,
+	prefixShown,
 	Projects,
 	projectsOf,
 	refusedAs,
@@ -205,6 +207,7 @@ export const AutomationVersionPage = Html.component({
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
+		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
@@ -319,6 +322,8 @@ export const AutomationVersionPage = Html.component({
 			channels: AsyncResult.getOrElse(h.queries.channels, () => []),
 			tables: AsyncResult.getOrElse(h.queries.tables, () => []),
 			docs: AsyncResult.getOrElse(h.queries.docs, () => []),
+			issues: detail.issues,
+			prefix: prefixShown(h.queries.me),
 		})
 		const startsWords = (trigger: typeof definition.trigger) =>
 			capitalized(triggerWords(trigger, nameIn(names), (table) => columnsFor(names, table)))

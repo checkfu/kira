@@ -21,6 +21,7 @@ import {
 	EditAutomation,
 	failureText,
 	GetMe,
+	prefixShown,
 	actorName,
 	nameOf,
 	AutomationSamplesOf,
@@ -1736,6 +1737,8 @@ export const AutomationPage = Html.component({
 				channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 				tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
 				docs: Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),
+				issues: detail.issues,
+				prefix: prefixShown(h.queries.me),
 			})
 			const nameBy = nameIn(names)
 			const columnsBy = (table: string) => columnsFor(names, table)

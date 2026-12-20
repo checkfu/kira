@@ -13,7 +13,7 @@ const NAMES = new Map([
 	["actor:ada@example.com", "Ada"],
 	["project:p1", "Billing"],
 	["label:lbl_1", "Bug"],
-	["channel:chn_1", "launch"],
+	["place:chn_1", "launch"],
 	["table:tbl_1", "Leads"],
 	["actor:agent_1", "Claude"],
 	["doc:doc_1", "Home page"],
@@ -77,7 +77,7 @@ describe("a field in words", () => {
 			["issue", { field: "was.status", is: "todo" }, "its status before the change is Todo"],
 			["issue", { field: "by_kind", is: "agent" }, "the one who changed it is a bot"],
 			["project", { field: "status", is: "started" }, "its status is In Progress"],
-			["message", { field: "home", is: "chn_1" }, "its channel is launch"],
+			["message", { field: "home", is: "chn_1" }, "its place is launch"],
 			// what "A comment is posted on a table's row" asks, shown under "Only if"
 			["message", { field: "home_type", is: "row" }, "its place is a table's row"],
 			["message", { field: "by", is: "agent_1" }, "the one who changed it is Claude"],

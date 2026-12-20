@@ -68,6 +68,7 @@ const KIND_OF = {
 	issue: "an issue",
 	doc: "a doc",
 	automation: "an automation",
+	place: "a place",
 } as const
 
 /** What a value is picked from by name, and how none picked reads; undefined for one that is typed. */

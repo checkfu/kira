@@ -33,7 +33,8 @@ import { parallelProblems } from "./AutomationParallel.ts"
 import { RuleTest, testProblem } from "./RuleTests.ts"
 import { columnIn } from "./RowEvents.ts"
 import type { ColumnWords } from "./RowEvents.ts"
-import { fieldAsked, subjectWords } from "./FieldWords.ts"
+import { fieldAsked, PLACE_WORDS, subjectWords } from "./FieldWords.ts"
+import { HomeType } from "./Messages.ts"
 import { stillToGive } from "./UnpickedConditions.ts"
 import { Waited } from "./ApprovalsWaiting.ts"
 import { isRefused } from "./Refused.ts"
@@ -744,8 +745,8 @@ export interface Checking {
 	readonly columnsOf?: (table: string) => ReadonlyArray<ColumnWords>
 	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
 	readonly labelStands?: (id: string) => boolean
-	/** Whether a message's home of this id stands, for a condition on a message's home; absent, not asked. */
-	readonly homeStands?: (id: string) => boolean
+	/** What a message's home of this id is, for a condition on a message's home; absent, not asked. */
+	readonly homeOf?: (id: string) => HomeType | undefined
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
 	readonly actProblem?: (command: string, input: unknown) => string | null
 	/** Why a tool step can't run, or null; absent, a tool step is a problem. */
@@ -796,7 +797,7 @@ const eventProblems = (
 	/** a date's trigger is not a change: nothing says what a record was or who made it */
 	byDate = false,
 ): ReadonlyArray<Problem> => {
-	const { fieldOf, labelStands, homeStands } = checking
+	const { fieldOf, labelStands, homeOf } = checking
 	if (fieldOf === undefined) {
 		return []
 	}
@@ -890,12 +891,23 @@ const eventProblems = (
 			field === "home" &&
 			"is" in condition &&
 			typeof condition.is === "string" &&
-			homeStands !== undefined &&
-			!homeStands(condition.is)
+			homeOf !== undefined
 		) {
-			never(
-				`Nothing here is "${condition.is}" for a message to be posted on, so it never starts: name an issue by its key or a channel by its name.`,
+			const home = homeOf(condition.is)
+			// every one of its conditions must hold: a place of one kind asked to be of another never is
+			const asked = (trigger.conditions ?? []).flatMap((each) =>
+				each.field === "home_type" && "is" in each && typeof each.is === "string" ? [each.is] : [],
 			)
+			const other = asked.find((kind) => kind !== home)
+			if (home === undefined) {
+				never(
+					`Nothing here is "${condition.is}" for a message to be posted on, so it never starts: name an issue by its key or a channel by its name.`,
+				)
+			} else if (other !== undefined) {
+				never(
+					`It asks for a message on ${Schema.is(HomeType)(other) ? PLACE_WORDS[other] : `"${other}"`}, but the place it names is ${PLACE_WORDS[home]}, so it never starts: take one of the two out.`,
+				)
+			}
 		}
 	}
 	return problems
