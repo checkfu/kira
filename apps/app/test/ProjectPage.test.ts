@@ -1,12 +1,13 @@
 import { promptsHeld } from "@kira/board/SavedPrompts"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { automateHref, inProject } from "../src/AutomateLink.ts"
+import { CodeHostSettings } from "../src/CodeRun.ts"
 import { NOT_A_REPO, ProjectPage, TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -82,6 +83,37 @@ describe("a project's page", () => {
 			yield* page.expect(heading("Thread")).toBeAbsent()
 			yield* page.expect(Locator.text("Shipping Friday")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	// SEEN 2026-12-19 (KIR-1339): every project page asked the agents' host for its environments, and
+	// where none is set up each load logged a 503
+	it("asks the agents' host only for a project that codes", async () => {
+		for (const [made, asked] of [
+			[{ title: "Plain" }, 0],
+			[{ title: "Coding", code: true }, 1],
+		] as const) {
+			const { layer } = world((board) => {
+				board.projects.create({ id: "p1", ...made }, person(BEA, 2), "k1")
+			})
+			let hosts = 0
+			const counting = CodeHostSettings.toLayer(
+				Effect.succeed(() =>
+					Effect.sync(() => {
+						hosts += 1
+						return { environments: [], vaults: [] }
+					}),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheProject, {})
+				yield* page.expect(HtmlLocator.label("Project name")).toHaveValue(made.title)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(withOutside(layer), counting)),
+				Effect.runPromise,
+			)
+			assert.strictEqual(hosts > 0, asked > 0, made.title)
+		}
 	})
 
 	it("keeps saved prompts: adds, changes and removes one, and says why one can't be kept", async () => {

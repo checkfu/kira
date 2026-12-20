@@ -319,6 +319,9 @@ type Detail = AsyncResult.AsyncResult<
 	unknown
 >
 
+/** what coding sessions need (their repository, base branch, setup, spend, saved prompts) is for a Code workspace, or a project that already has a repository */
+const codes = (project: DetailedProject): boolean => project.code || project.repo !== null
+
 const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
 	Option.map(AsyncResult.value(detail), ({ project }) => project)
 
@@ -368,7 +371,11 @@ export const ProjectPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
-		host: { query: CodeHostSettings, args: () => ({}) },
+		// only a project that codes has host pickers to fill: no other asks, so none fails where no host is set up
+		host: {
+			query: CodeHostSettings,
+			args: ({ queries }) => (Option.exists(projectOf(queries.detail), codes) ? {} : undefined),
+		},
 		channels: { query: ProjectChannels, args: ({ props }) => ({ project: props.id }) },
 		automations: { query: AutomationsOf, args: () => ({}) },
 		open: {
@@ -897,9 +904,7 @@ const projectView = (
 	/** whether the open issues are still on their way: their empty words wait for the answer */
 	loadingOpen: boolean,
 ) => {
-	// what coding sessions need (their repository, base branch, setup, spend, saved prompts) is for
-	// a Code workspace, or a project that already has a repository: no other project shows it
-	const coding = project.code || project.repo !== null
+	const coding = codes(project)
 	return RecordLayout(h, {
 		id: project.id,
 		kind: "project",
