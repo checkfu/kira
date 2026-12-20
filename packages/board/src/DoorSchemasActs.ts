@@ -11,7 +11,7 @@ import { LabelColor, LabelName } from "./Labels.ts"
 import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
-import { Priority, TitleGiven } from "./Values.ts"
+import { givenOnOneLine, Priority, TitleGiven } from "./Values.ts"
 import { CLICK_SIZES, DRAW_SHAPES, DoorShape, DoorShapeEdit, Place } from "./WhiteboardDoor.ts"
 import { SHAPES, SHAPE_BYTES } from "./Whiteboards.ts"
 import { Schema } from "effect"
@@ -60,8 +60,12 @@ const TableId = Schema.String.annotate({ description: "A table's id, as search a
 
 const RowId = Schema.String.annotate({ description: "A row's id, as get with its table shows it" })
 
+/** A milestone's or a label's name as a caller sends it, one line as the page draws it. */
+const MilestoneNameGiven = givenOnOneLine(MilestoneName)
+const LabelNameGiven = givenOnOneLine(LabelName)
+
 const ColumnParts = {
-	name: Schema.String,
+	name: givenOnOneLine(Schema.String),
 	kind: FieldKind,
 	choices: Schema.optional(Schema.Array(Schema.Union([Schema.String, Choice]))).annotate({
 		description:
@@ -96,7 +100,7 @@ export const Acts = {
 				description:
 					"File it as a sub-issue of this issue, by key. It then shows its top issue's project.",
 			}),
-			labels: Schema.optional(Schema.Array(Schema.String)).annotate({
+			labels: Schema.optional(Schema.Array(LabelNameGiven)).annotate({
 				description:
 					"The labels it carries from the start, by name, written in the one change that files it. Only labels the workspace has; its people make them in the app.",
 			}),
@@ -154,13 +158,13 @@ export const Acts = {
 	},
 	IssueSetMilestone: {
 		does: "Put an issue in one of its project's milestones, by name, or null to take it out of its milestone. The project must have the milestone: MilestoneCreate makes one.",
-		input: Schema.Struct({ issue: Key, milestone: Schema.NullOr(MilestoneName) }),
+		input: Schema.Struct({ issue: Key, milestone: Schema.NullOr(MilestoneNameGiven) }),
 	},
 	MilestoneCreate: {
 		does: "Make a milestone in a project: a step of it with a name (free among the project's, at most 80 characters) and, if you give one, the day it should be done. It goes last. Issues of the project go in it with IssueSetMilestone.",
 		input: Schema.Struct({
 			project: ProjectName,
-			name: MilestoneName,
+			name: MilestoneNameGiven,
 			target: Schema.optional(Schema.NullOr(DayText)),
 		}),
 	},
@@ -168,14 +172,14 @@ export const Acts = {
 		does: "Rename a milestone of a project, by its name, or set the day it should be done (null for none). Give name, target or both.",
 		input: Schema.Struct({
 			project: ProjectName,
-			milestone: MilestoneName,
-			name: Schema.optional(MilestoneName),
+			milestone: MilestoneNameGiven,
+			name: Schema.optional(MilestoneNameGiven),
 			target: Schema.optional(Schema.NullOr(DayText)),
 		}),
 	},
 	MilestoneRemove: {
 		does: "Delete a milestone of a project, by its name. Its issues keep it as far as the record goes, and show none: undoing the change brings it back with them.",
-		input: Schema.Struct({ project: ProjectName, milestone: MilestoneName }),
+		input: Schema.Struct({ project: ProjectName, milestone: MilestoneNameGiven }),
 	},
 	IssueMove: {
 		does: 'Put an issue in a place in the manual order everyone shares: before another issue, or last when `before` is left out. It is the order Display\'s "Manual" shows.',
@@ -193,7 +197,7 @@ export const Acts = {
 		does: "Set the labels an issue carries, by name: the whole list, so [] takes them all off. Only labels the workspace has go on: make a missing one with LabelCreate first. `was` is the list you saw; left out, the current one.",
 		input: Schema.Struct({
 			issue: Key,
-			labels: Schema.Array(Schema.String),
+			labels: Schema.Array(LabelNameGiven),
 			was: Schema.optional(Schema.Array(Schema.String)),
 			keep: Schema.optional(Schema.Boolean).annotate({
 				description: "true puts these on beside the labels it has, and takes none off.",
@@ -213,7 +217,7 @@ export const Acts = {
 			priority: Schema.optional(Priority),
 			assignee: Schema.optional(Assignee),
 			project: Schema.optional(ProjectName),
-			labels: Schema.optional(Schema.Array(Schema.String)).annotate({
+			labels: Schema.optional(Schema.Array(LabelNameGiven)).annotate({
 				description: "Labels by name. Only labels the workspace has.",
 			}),
 			estimate: Schema.optional(Schema.NullOr(Estimate)).annotate({
@@ -228,7 +232,7 @@ export const Acts = {
 	LabelCreate: {
 		does: "Make a label the workspace's issues can carry. Its name is free among the live ones, at most 40 characters; the colour is one of gray, red, orange, yellow, green, blue, indigo, purple (gray if left out). Put it on an issue with IssueSetLabels or IssueFile. Answers with the label's name.",
 		input: Schema.Struct({
-			name: LabelName,
+			name: LabelNameGiven,
 			color: Schema.optional(LabelColor),
 		}),
 	},
