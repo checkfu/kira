@@ -2,6 +2,7 @@ import { plainBlocks } from "./Body.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
 import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
+import { mentionsByEmail } from "./Notices.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
@@ -107,7 +108,11 @@ export const makeTalkActs = (core: DoorCore) => {
 									: home.homeType === "doc"
 										? home.doc.id
 										: home.channel.id,
-						body: given.body.trim(),
+						// a member named by name is stored as the editor stores a mention, by email
+						body: mentionsByEmail(
+							given.body.trim(),
+							board.people.list().filter((each) => each.state === "active"),
+						),
 						...(given.layer === undefined || said === undefined
 							? {}
 							: { spot: { quote: (given.quote ?? said).slice(0, 500), at: 0, item: given.layer } }),

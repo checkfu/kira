@@ -301,20 +301,16 @@ export interface Member {
 
 const NAME_CHAR = /[\p{L}\p{N}_]/u
 
-/**
- * Who a message mentions, each once, in the order written. The editor writes
- * a mention as the member's email ("@ada@example.com"); a bot may write a
- * name ("@Ada"), which counts only when exactly one member has it.
- */
-export const mentionsIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => {
-	const emails = new Set(members.map((member) => member.email))
-	const found: Array<{ readonly at: number; readonly email: string }> = []
-	for (const match of body.matchAll(MENTION)) {
-		const email = (match[1] ?? "").replace(/\.+$/u, "").toLowerCase()
-		if (emails.has(email)) {
-			found.push({ at: match.index, email })
-		}
-	}
+/** A member named by their name in a body: where "@name" starts, how long it is, and who. */
+interface NameMention {
+	readonly at: number
+	readonly length: number
+	readonly email: string
+}
+
+/** The mentions of a member by name ("@Ada"): a name only one member has, as a whole word. */
+const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<NameMention> => {
+	const found: Array<NameMention> = []
 	const byName = new Map<string, Array<Member>>()
 	for (const member of members) {
 		const name = member.name.toLowerCase()
@@ -333,12 +329,44 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
 				(before === "" || /[\s([{"'“‘]/u.test(before)) &&
 				(after === undefined || !NAME_CHAR.test(after))
 			) {
-				found.push({ at, email: only.email })
+				found.push({ at, length: 1 + name.length, email: only.email })
 			}
 		}
 	}
+	return found
+}
+
+/**
+ * Who a message mentions, each once, in the order written. The editor writes
+ * a mention as the member's email ("@ada@example.com"); a bot may write a
+ * name ("@Ada"), which counts only when exactly one member has it.
+ */
+export const mentionsIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => {
+	const emails = new Set(members.map((member) => member.email))
+	const found: Array<{ readonly at: number; readonly email: string }> = []
+	for (const match of body.matchAll(MENTION)) {
+		const email = (match[1] ?? "").replace(/\.+$/u, "").toLowerCase()
+		if (emails.has(email)) {
+			found.push({ at: match.index, email })
+		}
+	}
+	found.push(...namesIn(body, members))
 	return [...new Set(found.toSorted((a, b) => a.at - b.at).map((each) => each.email))]
 }
+
+/**
+ * A body with each member named by name ("@Ada") written as the editor writes a mention, by their
+ * email: it is drawn as a mention, and still names them after a rename.
+ */
+export const mentionsByEmail = (body: string, members: ReadonlyArray<Member>): string =>
+	namesIn(body, members)
+		// already written as an email: "@ada@example.com" is left as it is
+		.filter(({ at, length }) => body[at + length] !== "@")
+		.toSorted((a, b) => b.at - a.at)
+		.reduce(
+			(text, { at, length, email }) => `${text.slice(0, at)}@${email}${text.slice(at + length)}`,
+			body,
+		)
 
 /** What starts a line of a doc's text as a list item, a to-do, a heading or a quote: not its words. */
 const LEAD = /^(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/u
