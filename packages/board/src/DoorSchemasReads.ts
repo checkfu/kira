@@ -171,6 +171,12 @@ export const ThreadMessage = Schema.Struct({
 		description: 'Who wrote it: a person\'s name, or "Ada via Claude" for an agent acting for Ada',
 	}),
 	body: Schema.NullOr(Schema.String).annotate({ description: "What it says; null once retracted" }),
+	run: Schema.optional(
+		Schema.String.annotate({
+			description:
+				"The id of the automation run that posted it, which the run commands take; `by` names the automation and the run's number",
+		}),
+	),
 	outside: Schema.optional(
 		Schema.Boolean.annotate({
 			description:

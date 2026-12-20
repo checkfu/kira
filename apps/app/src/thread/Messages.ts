@@ -1,5 +1,6 @@
 import type { File as StoredFile } from "@kira/board/Files"
 import type { OutsideWhy } from "@kira/board/Bots"
+import type { ViaRun } from "@kira/board/Values"
 import type { Message as Stored, Replies } from "@kira/board/Messages"
 import { PageWay } from "@kira/board/Messages"
 import { Schema } from "effect"
@@ -11,6 +12,8 @@ export type Message = Stored & {
 	readonly outside?: boolean
 	readonly outsideWhy?: OutsideWhy | null
 	readonly outsideRead?: string | null
+	/** The automation run that posted it, or null. */
+	readonly run?: ViaRun | null
 	readonly files?: ReadonlyArray<StoredFile>
 	/** It is pinned to its channel now. */
 	readonly pinned?: boolean

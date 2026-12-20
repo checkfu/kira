@@ -1554,6 +1554,7 @@ const ThreadPanelShown = Html.component({
 				!newDay &&
 				before.author === first.author &&
 				before.by === first.by &&
+				before.run?.id === first.run?.id &&
 				first.createdAt - before.createdAt < FOLLOWS_WITHIN &&
 				!before.archived &&
 				!first.archived &&
