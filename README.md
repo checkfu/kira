@@ -46,7 +46,7 @@ To try kira locally without a Cloudflare account, run `bun run dev` (~1 min firs
 
 Deploying requires a Cloudflare account with Workers Paid, R2, and free Zero Trust.
 
-`bun run deploy` signs you in to Cloudflare on the first run and deploys both kira and its agent service, [Checkfu](https://github.com/checkfu/checkfu) `0.0.8+`. It deploys the latest release of kira (fetched into a temporary folder, never over your checkout) and prints which version; pass `--version <tag>` for a named release or `main` for its tip, or `--from-checkout` to deploy your working copy. Run it again to update, or pass `--stage <name>` for a separate workspace. To use an existing Checkfu instance, set `CHECKFU_URL` and `CHECKFU_API_KEY` and redeploy.
+`bun run deploy` signs you in to Cloudflare on the first run and deploys both kira and its agent service, [Checkfu](https://github.com/checkfu/checkfu) `0.0.9+`. It deploys the latest release of kira (fetched into a temporary folder, never over your checkout) and prints which version; pass `--version <tag>` for a named release or `main` for its tip, or `--from-checkout` to deploy your working copy. Run it again to update, or pass `--stage <name>` for a separate workspace. To use an existing Checkfu instance, set `CHECKFU_URL` and `CHECKFU_API_KEY` and redeploy.
 
 To deploy from GitHub Actions instead:
 
