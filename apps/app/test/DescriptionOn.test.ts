@@ -677,7 +677,11 @@ describe("a description", () => {
 	// seconds, its own writes released at once were taken for another's, and "Not saved yet" stood
 	// for many seconds while writes were going out
 	describe("a long run of steady typing, with the board slow to answer or holding its answers", () => {
-		const WORDS = "Typed steadily, word by word, with a key each 130 ms for fifteen seconds"
+		const WORDS =
+			"Typed steadily, word by word, with a key each 130 ms for fifteen seconds while the board is still saving the earlier words".slice(
+				0,
+				115,
+			)
 		/** A key each 130 ms for 15 s: the box holds one more letter each time. */
 		const steadily = (page: Effect.Success<typeof opened>) =>
 			Effect.gen(function* () {
@@ -688,8 +692,8 @@ describe("a description", () => {
 				}
 			})
 
-		it("sends a write at least every 1.2 s, whatever the answers take, and the last words as the page is hidden", async () => {
-			for (const answer of ["0 millis", "3 seconds", "9 seconds"] as const) {
+		for (const answer of ["0 millis", "3 seconds", "9 seconds"] as const) {
+			it(`sends a write at least every 1.2 s and the last words on hide when answers take ${answer}`, async () => {
 				const { board, layer } = made("Old words")
 				const sent: Array<{ readonly at: number; readonly to: string }> = []
 				const answering = EditIssue.toLayer(
@@ -706,6 +710,7 @@ describe("a description", () => {
 					const page = yield* opened
 					yield* page.click(read)
 					yield* steadily(page)
+					assert.isAbove(sent.length, 1)
 					const gaps = sent.slice(1).map((write, at) => write.at - (sent[at]?.at ?? 0))
 					assert.isTrue(
 						gaps.every((gap) => gap <= 1200),
@@ -721,8 +726,8 @@ describe("a description", () => {
 					Effect.provide(Layer.merge(services(layer), answering)),
 					Effect.runPromise,
 				)
-			}
-		})
+			})
+		}
 
 		it("says Saving while a write is on its way, never Not saved yet, and never takes its own writes for another's when the held answers all come at once", async () => {
 			const { board, layer } = made("Old words")
