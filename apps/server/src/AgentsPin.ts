@@ -3,7 +3,7 @@
  * says in `checkfu-release-revision` on /health, and the name that release goes by. The one line
  * to change when kira is moved to another release, after `tools/agents-canary.ts` passed on it.
  */
-export const AGENTS_SERVICE = { revision: "57459150f9", release: "v0.0.8" } as const
+export const AGENTS_SERVICE = { revision: "e0ee2863dc", release: "v0.0.9" } as const
 
 /** How a service's reported revision stands against the pin. */
 type PinCheck =
