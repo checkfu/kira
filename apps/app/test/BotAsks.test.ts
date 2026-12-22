@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { serverNameOf } from "@kira/board/Connections"
-import { appNameOf, askWords, BotAsks, BotAsksOf, DropBotAsk } from "../src/bots/Asks.ts"
+import { appNameOf, askWords, BotAsks, botWait, BotAsksOf, DropBotAsk } from "../src/bots/Asks.ts"
 import { AnswerBotAsk } from "../src/BrowserPane.ts"
 import { StageMessage, world } from "./world.ts"
 
@@ -20,7 +20,8 @@ const Stage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => BotAsks(h, { key: "asks", props: { id: CHAT, bot: MAX, waiting: true } }),
+	view: (h) =>
+		BotAsks(h, { key: "asks", props: { id: CHAT, bot: MAX, settled: [], waiting: true } }),
 })
 
 const server = (asks: ReadonlyArray<{ id: string; tool: string; input: string }>) => {
@@ -61,7 +62,53 @@ describe("what a bot's run waits on a yes for", () => {
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Deny" }))
 			assert.deepStrictEqual(given, [{ ask: "ask_1", allow: false, why: "Not in that folder" }])
+			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Drop the question" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("reconciles an answer in another tab with stale, empty and subsequent host lists", () => {
+		const call = { id: "ask_1", tool: "bash", input: "{}" }
+		const asked = {
+			seq: 1,
+			id: call.id,
+			type: "agent.tool_use",
+			at: "",
+			text: "",
+			tool: call.tool,
+			toolId: "tool_1",
+			kind: null,
+			isError: false,
+			tokens: 0,
+			gate: "asked",
+		} as const
+		const answer = {
+			...asked,
+			seq: 2,
+			id: "answer",
+			type: "user.tool_confirmation",
+			gate: "denied",
+		} as const
+		const settled = botWait([asked, answer], true)
+		const show = (asks: ReadonlyArray<typeof call>) =>
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, ...settled }), (scene) =>
+						scene.loaded("asks", { asks }).loaded("connections", []),
+					),
+				),
+			)
+		const reason = HtmlLocator.label("Why not, told to the bot with a Deny")
+		show([call]).expect(reason).toBeAbsent()
+		show([])
+			.expect(HtmlLocator.role("button", { name: "Drop the question" }))
+			.toBeAbsent()
+		show([call, { ...call, id: "ask_2" }])
+			.expect(reason)
+			.toExist()
+		assert.isTrue(
+			botWait([asked, answer, { ...asked, seq: 3, id: "ask_2", toolId: "tool_2" }], true).waiting,
+		)
 	})
 
 	it("leaves the browser take-over to its own card", async () => {
@@ -131,11 +178,13 @@ describe("a question the agent service can no longer show", () => {
 		const said = (waiting: boolean) =>
 			Effect.runSync(
 				Effect.scoped(
-					Effect.map(HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, waiting }), (scene) =>
-						scene
-							.loaded("asks", { asks: [] })
-							.loaded("connections", [])
-							.expect(HtmlLocator.role("button", { name: "Drop the question" })),
+					Effect.map(
+						HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, settled: [], waiting }),
+						(scene) =>
+							scene
+								.loaded("asks", { asks: [] })
+								.loaded("connections", [])
+								.expect(HtmlLocator.role("button", { name: "Drop the question" })),
 					),
 				),
 			)

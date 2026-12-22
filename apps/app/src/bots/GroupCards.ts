@@ -101,6 +101,7 @@ export const GroupCards = Html.component({
 					props: { kind: "bot", id: chat, title: `The browser ${name} drives` },
 				}),
 			...chatCards(h, {
+				events,
 				chat,
 				bot,
 				name,

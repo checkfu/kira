@@ -1173,6 +1173,7 @@ export const BotChatPage = Html.component({
 			),
 			h.div.attrs(sx(styles.dock)).children(
 				...chatCards(h, {
+					events,
 					chat: chat.id,
 					bot: chat.bot,
 					name,

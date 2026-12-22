@@ -1,3 +1,4 @@
+import type { CodeEvent } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -7,7 +8,7 @@ import { readFailed } from "../Kira.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { BotAsks } from "./Asks.ts"
+import { BotAsks, botWait } from "./Asks.ts"
 import { botFileHref, sizeWord } from "./Chat.ts"
 import type { BotFile } from "./Chat.ts"
 import { HandoffCards } from "./Handoffs.ts"
@@ -54,6 +55,7 @@ interface ChatCardsOptions<M, E> {
 	readonly over: boolean
 	/** its turn rests on a yes the agents' host waits for */
 	readonly asked: boolean
+	readonly events: ReadonlyArray<CodeEvent>
 	/** kira's board says the chat waits on its person: said when the question can't be shown */
 	readonly waiting: boolean
 	/** the bot hears its person's answer in the chat, as if they had said it */
@@ -95,7 +97,10 @@ export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) =
 		// what the host holds its run for a yes on: read while the turn rests on one
 		!over &&
 			(asked || waiting) &&
-			BotAsks(h, { key: `host-asks:${chat}`, props: { id: chat, bot, waiting } }),
+			BotAsks(h, {
+				key: `host-asks:${chat}`,
+				props: { id: chat, bot, ...botWait(options.events, waiting) },
+			}),
 		// what it holds for its person's yes, answered here, where it asked
 		!over &&
 			ApprovalCards(h, {

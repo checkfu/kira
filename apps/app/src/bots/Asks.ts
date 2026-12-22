@@ -1,4 +1,4 @@
-import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
+import { type CodeEvent, callStates, HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AppCommand } from "../AppCommand.ts"
@@ -139,6 +139,28 @@ const BotAsksMessage = UiSchema.TaggedEnum({
 	Dropped: { error: Schema.NullOr(Schema.String) },
 })
 
+// The board, transcript and host's pending list refresh independently, including in another tab.
+export const botWait = (events: ReadonlyArray<CodeEvent>, waiting: boolean) => {
+	const stateOf = callStates(events)
+	const settled: Array<string> = []
+	let answered = false
+	let pendingCall = false
+	for (const event of events) {
+		if (event.type === "user.message") {
+			answered = false
+			pendingCall = false
+		} else if (event.gate === "asked") {
+			if (stateOf(event)._tag === "Waiting") {
+				pendingCall = true
+			} else {
+				settled.push(event.id)
+				answered = true
+			}
+		}
+	}
+	return { settled, waiting: waiting && (!answered || pendingCall) }
+}
+
 export const BotAsks = Html.component({
 	name: "BotAsks",
 	props: Schema.Struct({
@@ -146,11 +168,13 @@ export const BotAsks = Html.component({
 		bot: Schema.String,
 		/** kira's board says the chat waits on its person: a card that is not drawn is then said */
 		waiting: Schema.Boolean,
+		settled: Schema.Array(Schema.String),
 	}),
 	model: Schema.Struct({
 		/** what its person typed as a reason, by call: told to the bot with a Deny */
 		why: Schema.Record(Schema.String, Schema.String),
 		outcome: Schema.NullOr(Outcome),
+		answered: Schema.Array(Schema.String),
 		/** dropping a wait that cannot be shown: sent, and what came back if it was refused */
 		dropping: Schema.Boolean,
 		dropFailed: Schema.NullOr(Schema.String),
@@ -162,11 +186,14 @@ export const BotAsks = Html.component({
 		connections: { query: ConnectionsOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ why: {}, outcome: null, dropping: false, dropFailed: null }),
+	init: () => ({ why: {}, answered: [], outcome: null, dropping: false, dropFailed: null }),
 	update: ($, message) =>
 		BotAsksMessage.match(message, {
 			Typed: ({ ask, why }) => $.evolve({ why: { ...$.model.why, [ask]: why } }),
 			Picked: ({ ask, allow }) => {
+				if ($.props.settled.includes(ask) || $.model.answered.includes(ask)) {
+					return $.model
+				}
 				const why = ($.model.why[ask] ?? "").trim()
 				return $.evolve({ outcome: pending(ask) }).run(
 					AnswerBotAsk.make({
@@ -188,7 +215,10 @@ export const BotAsks = Html.component({
 				)
 			},
 			Answered: ({ ask, failed, text }) =>
-				$.evolve({ outcome: failed ? refused(ask, text) : accepted(ask) }),
+				$.evolve({
+					outcome: failed ? refused(ask, text) : accepted(ask),
+					answered: failed ? $.model.answered : [...$.model.answered, ask],
+				}),
 			ClickedDrop: () =>
 				$.model.dropping
 					? $.model
@@ -206,7 +236,12 @@ export const BotAsks = Html.component({
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
 		const connections = Option.getOrElse(AsyncResult.value(h.queries.connections), () => [])
 		// the take-over of its browser has a card of its own, beside the browser
-		const asks = (read?.asks ?? []).filter((ask) => ask.tool !== HANDOFF_TOOL)
+		const asks = (read?.asks ?? []).filter(
+			(ask) =>
+				ask.tool !== HANDOFF_TOOL &&
+				!h.props.settled.includes(ask.id) &&
+				!model.answered.includes(ask.id),
+		)
 		const late =
 			model.outcome?._tag === "Refused" && !asks.some((ask) => ask.id === model.outcome?.request)
 				? model.outcome.reason
@@ -216,7 +251,7 @@ export const BotAsks = Html.component({
 		// on its way, nor before the first read
 		const unseen =
 			h.props.waiting &&
-			model.outcome === null &&
+			(model.outcome === null || h.props.settled.includes(model.outcome.request)) &&
 			(read === undefined ? AsyncResult.isFailure(h.queries.asks) : read.asks.length === 0)
 		if (unseen) {
 			return h.section
