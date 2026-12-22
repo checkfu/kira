@@ -1424,7 +1424,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			const { where, binds } = whereOf(filter, has)
 			const text = filter.text ?? ""
 			const named = page.namedFirst === true && namesAnIssue(text, has) ? numberIn(text) : undefined
-			const keys =
+			const keys: ReadonlyArray<Key> =
 				named === undefined
 					? keysOf(page)
 					: [{ expr: `(issues.number = ${named})`, desc: true }, ...keysOf(page)]
