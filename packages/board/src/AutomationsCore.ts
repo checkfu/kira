@@ -204,19 +204,38 @@ export const makeAutomationsCore = (
 		id: string,
 		queue: Extract<Trigger, { readonly kind: "queue" }>,
 		at: number,
-	): ReadonlyArray<string> => {
+	) => {
 		const { query, binds } = compileIds(queue.view, queue.filters, at)
-		return rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds)
-			.map((row) => row.id)
-			.filter(
-				(record) =>
-					!any(
-						sql,
-						"SELECT 1 FROM automation_triggers WHERE automation = ? AND key = ?",
-						id,
-						`${QUEUE}${record}`,
-					),
-			)
+		const eligible = `FROM (${query}) AS candidate WHERE NOT EXISTS (
+			SELECT 1 FROM automation_triggers WHERE automation = ? AND key = ? || candidate.id
+		)`
+		const values = [...binds, id, QUEUE]
+		return {
+			count: () =>
+				rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					`SELECT COUNT(*) AS count ${eligible}`,
+					...values,
+				)[0]?.count ?? 0,
+			skip: () =>
+				sql.run(
+					`INSERT INTO automation_triggers (automation, key, outcome, why, at)
+					SELECT ?, ? || candidate.id, 'skipped', 'It matched before the queue was turned on.', ? ${eligible}`,
+					id,
+					QUEUE,
+					at,
+					...values,
+				),
+			oldest: (limit: number) =>
+				rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					`SELECT id ${eligible} ORDER BY created_at, id LIMIT ?`,
+					...values,
+					limit,
+				),
+		}
 	}
 
 	/** Automations that are on with a queue, and when each is next to be asked: null when not. */
@@ -228,14 +247,15 @@ export const makeAutomationsCore = (
 				definition: Schema.fromJsonString(Definition),
 				due: Schema.NullOr(Schema.Int),
 				asked: Schema.NullOr(Schema.Int),
+				waiting: Schema.Int,
 			}),
 			`SELECT automations.id, automation_versions.definition, automations.queue_due AS due,
-				automations.queue_asked AS asked
+				automations.queue_asked AS asked, automations.waiting
 			FROM automations
 			JOIN automation_versions ON automation_versions.automation = automations.id
 				AND automation_versions.number = automations.live
 			WHERE automations.turned_on = 1 AND automations.archived = 0`,
-		).flatMap(({ id, definition, due, asked }) =>
+		).flatMap(({ id, definition, due, asked, waiting }) =>
 			definition.trigger.kind === "queue"
 				? // never asked: due at once, for what already waits
 					[
@@ -243,7 +263,7 @@ export const makeAutomationsCore = (
 							id,
 							queue: definition.trigger,
 							due: due ?? (asked === null ? 0 : null),
-							most: queueMostOf(definition),
+							room: Math.max(0, queueMostOf(definition) - waiting),
 						},
 					]
 				: [],
@@ -1345,7 +1365,12 @@ export const makeAutomationsCore = (
 	const sampleOf = (trigger: Trigger, at: number): string | null => {
 		if (trigger.kind === "queue") {
 			const { query, binds } = compileIds(trigger.view, trigger.filters, at)
-			const [first] = rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds)
+			const [first] = rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`${query} ORDER BY created_at,id LIMIT 1`,
+				...binds,
+			)
 			return first === undefined ? null : queueBody(trigger.view, first.id)
 		}
 		if (trigger.kind === "manual" && trigger.on !== undefined) {

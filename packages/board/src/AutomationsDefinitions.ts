@@ -11,7 +11,7 @@ import { graphOf } from "./AutomationGraph.ts"
 import { localSafe } from "./AutomationLocal.ts"
 import { makeStepOutputs } from "./AutomationOutputs.ts"
 import { queueMostOf } from "./AutomationPace.ts"
-import { EndedHow, HOOK_OVERLAP, QUEUE } from "./AutomationRunTypes.ts"
+import { EndedHow, HOOK_OVERLAP } from "./AutomationRunTypes.ts"
 import type { Backlog } from "./AutomationRunTypes.ts"
 import { nextSlot, parseCron } from "./Cron.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -409,17 +409,9 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 						const waiting = matchingNow(id, shown.definition.trigger, actor.at)
 						// a backlog larger than the waiting cap is left unless the person asks for it
 						const choice =
-							backlog ?? (waiting.length > queueMostOf(shown.definition) ? "only_new" : "work")
+							backlog ?? (waiting.count() > queueMostOf(shown.definition) ? "only_new" : "work")
 						if (choice === "only_new") {
-							for (const record of waiting) {
-								sql.run(
-									`INSERT INTO automation_triggers (automation, key, outcome, why, at)
-									VALUES (?, ?, 'skipped', 'It matched before the queue was turned on.', ?)`,
-									id,
-									`${QUEUE}${record}`,
-									actor.at,
-								)
-							}
+							waiting.skip()
 						}
 						sql.run(
 							"UPDATE automations SET queue_asked = ?, queue_due = NULL WHERE id = ?",

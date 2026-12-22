@@ -65,7 +65,7 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		 */
 		queueMatching: (id: string, number: number, at: number): number | null => {
 			const trigger = version(id, number)?.definition.trigger
-			return trigger?.kind === "queue" ? matchingNow(id, trigger, at).length : null
+			return trigger?.kind === "queue" ? matchingNow(id, trigger, at).count() : null
 		},
 
 		/**
@@ -325,32 +325,16 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 				if (each.due === null || each.due > now) {
 					return []
 				}
-				const { query, binds } = compileIds(each.queue.view, each.queue.filters, now)
-				const matched = rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds)
+				const matched = matchingNow(each.id, each.queue, now).oldest(each.room + 1)
 				sql.run(
-					"UPDATE automations SET queue_asked = ?, queue_due = NULL WHERE id = ?",
+					"UPDATE automations SET queue_asked = ?, queue_due = ? WHERE id = ?",
 					now,
+					matched.length > each.room ? now + QUEUE_EVERY : null,
 					each.id,
 				)
 				const admitted: Array<Admitted> = []
-				for (const { id: record } of matched) {
+				for (const { id: record } of matched.slice(0, each.room)) {
 					const key = `${QUEUE}${record}`
-					if (
-						any(
-							sql,
-							"SELECT 1 FROM automation_triggers WHERE automation = ? AND key = ?",
-							each.id,
-							key,
-						)
-					) {
-						continue
-					}
-					if (
-						any(sql, "SELECT 1 FROM automations WHERE id = ? AND waiting >= ?", each.id, each.most)
-					) {
-						sql.run("UPDATE automations SET queue_due = ? WHERE id = ?", now + QUEUE_EVERY, each.id)
-						break
-					}
 					admitted.push(
 						admit(
 							each.id,
