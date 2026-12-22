@@ -85,6 +85,21 @@ describe("pasted rows", () => {
 		])
 	})
 
+	it("leaves malformed number cells empty without changing grouped decimals", () => {
+		const pasted = pastedRows(
+			"Name\tSize\nA\t12,50\nB\t1,2,3\nC\t1,234.56\nD\t,\nE\t-1,234,567.5\nF\t.25\nG\t2e3",
+			FIELDS,
+		)
+		assert.deepStrictEqual(
+			pasted.rows.map((row) => row["f_size"]),
+			[null, null, 1234.56, null, -1_234_567.5, 0.25, 2000],
+		)
+		assert.deepStrictEqual(
+			pasted.unread,
+			[1, 2, 4].map((row) => ({ row, field: "Size", kind: "number" })),
+		)
+	})
+
 	it("read a date and a choice only as the field takes them", () => {
 		const pasted = pastedRows(
 			"Name\tDay\tState\nA\t2026-03-04\tDone\nB\tMarch 4\tDone\nC\t2026-03-05\tLater",
