@@ -211,6 +211,10 @@ export const makeAgentsActs = (core: DoorCore) => {
 					given.catchUp === undefined
 				) {
 					if (given.paused === false) {
+						const trigger = board.automations.version(given.task, made.latest)?.definition.trigger
+						if (trigger?.kind === "schedule" && typeof trigger.once !== "number") {
+							nextOf(trigger.cron, trigger.timezone, call.actor.at)
+						}
 						board.automations.turnOnMadeByBot(
 							given.task,
 							emailOf(personFor(call.actor)),
@@ -232,6 +236,9 @@ export const makeAgentsActs = (core: DoorCore) => {
 				}
 				const cron = given.cron ?? trigger.cron
 				const timezone = given.timezone ?? trigger.timezone
+				if (typeof trigger.once !== "number") {
+					nextOf(cron, timezone, call.actor.at)
+				}
 				board.automations.saveDraft(
 					given.task,
 					made.latest,
@@ -241,7 +248,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 							kind: "schedule",
 							cron,
 							timezone,
-							...(trigger.once === null ? {} : { once: trigger.once }),
+							...(typeof trigger.once !== "number" ? {} : { once: trigger.once }),
 							...(given.catchUp === undefined
 								? { catchUp: trigger.catchUp }
 								: { catchUp: given.catchUp }),

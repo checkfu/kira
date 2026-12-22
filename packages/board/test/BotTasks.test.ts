@@ -827,6 +827,61 @@ describe("a bot setting its own tasks at the door", () => {
 		})
 	}
 
+	it("checks every gap in a recurring schedule at creation and when editing", () => {
+		const b = board()
+		const door = makeDoor(b)
+		let ids = 0
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01doorrate${(ids += 1)}`,
+		}
+		const add = (cron: string) =>
+			door.act(
+				{ command: "TaskAdd", input: { prompt: "Review issues", cron, timezone: "UTC" } },
+				call,
+			)
+		refused("BadInput", () => add("1,15,16 * * * *"))
+		assert.lengthOf(b.automations.list(), 0)
+		add("0 9 * * *")
+		const task = b.automations.list()[0]?.id ?? ""
+		const change = (cron: string) =>
+			door.act({ command: "TaskChange", input: { task, cron } }, call)
+		refused("BadInput", () => change("* * * * *"))
+		assert.strictEqual(b.automations.nextScheduled(), MONDAY_8 + HOUR)
+		door.act({ command: "TaskChange", input: { task, paused: true } }, call)
+		refused("BadInput", () => change("1,59 8,9 * * *"))
+		assert.strictEqual(b.automations.get(task)?.latest, 1)
+		assert.isNull(b.automations.nextScheduled())
+		const initial = b.automations.version(task, 1)
+		assert.isDefined(initial)
+		b.automations.saveDraft(
+			task,
+			1,
+			{
+				...initial.definition,
+				trigger: { kind: "schedule", cron: "1,15,16 * * * *", timezone: "UTC" },
+			},
+			call.actor,
+			"older-schedule",
+		)
+		refused("BadInput", () =>
+			door.act({ command: "TaskChange", input: { task, paused: false } }, call),
+		)
+		assert.strictEqual(b.automations.get(task)?.latest, 2)
+		assert.isFalse(b.automations.get(task)?.on)
+	})
+
+	it("checks the hour and date boundaries that the schedule can actually cross", () => {
+		for (const after of [MONDAY_8, MONDAY_8 + 17 * 60_000]) {
+			refused("BadInput", () => nextOf("1,59 8,9 * * *", "UTC", after))
+			refused("BadInput", () => nextOf("1,59 0,23 * * 1-2", "UTC", after))
+			refused("BadInput", () => nextOf("1,59 1,3 * * *", "America/New_York", after))
+			assert.isNumber(nextOf("1,59 8,10 * * *", "UTC", after))
+			assert.isNumber(nextOf("1,59 0,23 * * 1", "UTC", after))
+		}
+	})
+
 	it("keeps a once's own moment, not the cron sent beside it", () => {
 		const b = board()
 		const door = makeDoor(b)

@@ -448,7 +448,11 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 					slot = next
 					next = nextAfter(slot)
 				}
-				if (schedule.once === null && schedule.catchUp !== true && now - slot > MISSED_AFTER) {
+				if (
+					typeof schedule.once !== "number" &&
+					schedule.catchUp !== true &&
+					now - slot > MISSED_AFTER
+				) {
 					sql.atomically(() => {
 						// the missed slots are marked taken, so none of them is asked for again
 						sql.run("UPDATE automations SET last_slot = ? WHERE id = ?", slot, each.id)
@@ -472,7 +476,7 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 					now,
 				)
 				// its one moment spent, a once automation is off, whatever came of the run
-				if (schedule.once !== null && admitted.outcome !== "off") {
+				if (typeof schedule.once === "number" && admitted.outcome !== "off") {
 					sql.run("UPDATE automations SET turned_on = 0 WHERE id = ?", each.id)
 				}
 				return [admitted]

@@ -247,6 +247,72 @@ export const dayStart = (zone: string, day: number): number | undefined => {
 			)
 }
 
+const matchesDay = (cron: Cron, day: Date): boolean => {
+	const dayOfMonth = day.getUTCDate()
+	const weekday = day.getUTCDay()
+	if (!cron.months.has(day.getUTCMonth() + 1)) {
+		return false
+	}
+	const lastOfMonth = new Date(
+		Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0),
+	).getUTCDate()
+	const byDay =
+		cron.days.values.has(dayOfMonth) ||
+		cron.orLast.some((each) => Math.min(each, lastOfMonth) === dayOfMonth)
+	const byWeekday = cron.weekdays.values.has(weekday)
+	return cron.days.any && cron.weekdays.any
+		? true
+		: cron.days.any
+			? byWeekday
+			: cron.weekdays.any
+				? byDay
+				: byDay || byWeekday
+}
+
+/** Compare ordinary wall-clock gaps once. Only dates around a clock change need individual instants. */
+export const hasShortGap = (cron: Cron, zone: string, after: number, minimum: number): boolean => {
+	const clock = clockOf(zone)
+	if (clock === undefined) {
+		return false
+	}
+	const times = cron.hours.flatMap((hour) =>
+		cron.minutes.map((minute) => (hour * 60 + minute) * MINUTE),
+	)
+	const short = (slots: ReadonlyArray<number>) =>
+		slots.some((at, i) => {
+			const prior = slots[i - 1]
+			return prior !== undefined && at > prior && at - prior < minimum
+		})
+	if (short(times)) {
+		return true
+	}
+	const midnight = DAY + (times[0] ?? 0) - (times.at(-1) ?? 0) < minimum
+	if (zone === "UTC" && !midnight) {
+		return false
+	}
+	const start = Math.floor((after + offsetAt(clock, after)) / DAY) * DAY
+	for (let index = 0; index < LOOK_AHEAD_DAYS; index += 1) {
+		const day = start + index * DAY
+		if (!matchesDay(cron, new Date(day))) {
+			continue
+		}
+		const tomorrow = matchesDay(cron, new Date(day + DAY))
+		if (midnight && tomorrow) {
+			return true
+		}
+		if (zone !== "UTC" && offsetAt(clock, day - DAY) !== offsetAt(clock, day + 2 * DAY)) {
+			const slots = times.map((time) => momentOf(clock, day + time))
+			if (tomorrow) {
+				slots.push(...times.map((time) => momentOf(clock, day + DAY + time)))
+			}
+			if (short(slots.sort((a, b) => a - b))) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 /**
  * The first slot of the line after `after`, as a moment, in the zone; undefined when it names none
  * in the next year or so, or the zone isn't one.
@@ -261,27 +327,7 @@ export const nextSlot = (cron: Cron, zone: string, after: number): number | unde
 	const firstDay = Math.floor(wallNow / DAY) * DAY
 	for (let index = 0; index < LOOK_AHEAD_DAYS; index += 1) {
 		const day = new Date(firstDay + index * DAY)
-		const dayOfMonth = day.getUTCDate()
-		const weekday = day.getUTCDay()
-		if (!cron.months.has(day.getUTCMonth() + 1)) {
-			continue
-		}
-		const lastOfMonth = new Date(
-			Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0),
-		).getUTCDate()
-		const byDay =
-			cron.days.values.has(dayOfMonth) ||
-			cron.orLast.some((each) => Math.min(each, lastOfMonth) === dayOfMonth)
-		const byWeekday = cron.weekdays.values.has(weekday)
-		const fits =
-			cron.days.any && cron.weekdays.any
-				? true
-				: cron.days.any
-					? byWeekday
-					: cron.weekdays.any
-						? byDay
-						: byDay || byWeekday
-		if (!fits) {
+		if (!matchesDay(cron, day)) {
 			continue
 		}
 		// Times come in the clocks' order, but one they skip falls after others that come later on

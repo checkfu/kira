@@ -4,7 +4,7 @@ import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
-import { isZone, nextSlot, parseCron } from "./Cron.ts"
+import { hasShortGap, isZone, nextSlot, parseCron } from "./Cron.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import type { Notices } from "./Notices.ts"
@@ -339,8 +339,7 @@ export const nextOf = (cron: string, timezone: string, after: number): number =>
 	if (first === undefined) {
 		throw refusal("BadInput", `"${cron}" in ${timezone} never comes round.`)
 	}
-	const second = nextSlot(parsed, timezone, first)
-	if (second !== undefined && second - first < TASK_EVERY_LEAST) {
+	if (hasShortGap(parsed, timezone, after, TASK_EVERY_LEAST)) {
 		throw refusal("BadInput", "A task runs at most every 5 minutes.")
 	}
 	return first
