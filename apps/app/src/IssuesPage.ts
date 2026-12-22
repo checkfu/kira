@@ -75,6 +75,7 @@ import {
 	restoreTemplate,
 	TemplateAnswer,
 	templateToast,
+	filingFailure,
 	newIssueOf,
 	parentChoices,
 	pick,
@@ -359,7 +360,8 @@ const fileIssue = (draft: Writing) => {
 					title: issue.title,
 					labels: issue.labels,
 				}),
-			onFailure: (failure) => IssuesPageMessage.FailedCreateIssue({ reason: failureText(failure) }),
+			onFailure: (failure) =>
+				IssuesPageMessage.FailedCreateIssue({ reason: filingFailure(failure) }),
 		}),
 	)
 }

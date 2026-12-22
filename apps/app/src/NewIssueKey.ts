@@ -10,7 +10,6 @@ import {
 	Bots,
 	botsOf,
 	Docs,
-	failureText,
 	FileIssue,
 	HostedBots,
 	IssueTemplatesOf,
@@ -47,6 +46,7 @@ import {
 	DraftSchema,
 	NewIssueDialog,
 	makeLabel,
+	filingFailure,
 	newIssueOf,
 	parentChoices,
 	pick,
@@ -302,7 +302,8 @@ export const NewIssueKey = Html.component({
 									title: issue.title,
 									labels: issue.labels,
 								}),
-							onFailure: (failure) => NewIssueKeyMessage.Refused({ reason: failureText(failure) }),
+							onFailure: (failure) =>
+								NewIssueKeyMessage.Refused({ reason: filingFailure(failure) }),
 						}),
 					),
 				)

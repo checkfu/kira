@@ -204,7 +204,7 @@ export const createApp = <
 	const AppMessage = appMessage(routeSchema)
 	const auth: AuthOptions<Route> | false = options.auth === true ? {} : (options.auth ?? false)
 	const agent = options.agent
-	const offline = options.offline ?? "You're offline. Changes will be sent when you reconnect."
+	const offline = options.offline
 	const theme = options.theme
 	// no scheme of its own unless the theme pins one: the page's shows, which follows the device or
 	// the person's pick on <html data-scheme> (ChangeScheme), with no flash

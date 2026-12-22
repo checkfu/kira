@@ -1,3 +1,4 @@
+import type { Failure } from "./kira/Client.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { FILE_KEYS, fileKey } from "./FileKey.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -402,6 +403,11 @@ export const putPickedLabels = <M>(
 			onFailure: (failure) => done(failureText(failure)),
 		}),
 	)
+
+export const filingFailure = (failure: typeof Failure.Type) =>
+	failure._tag === "Refused"
+		? failure.message
+		: "Couldn't confirm creation. Your draft is still here. When you're online, press Create issue again."
 
 export const newIssueOf = (draft: Writing) => ({
 	title: draft.title.trim(),
