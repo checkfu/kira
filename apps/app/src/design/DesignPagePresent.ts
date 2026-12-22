@@ -1,7 +1,7 @@
 import { arranged } from "./Stage.ts"
 import { topOf } from "./Layers.ts"
 import { Mode, presentingOf, presented } from "./Mode.ts"
-import { stepped, presentKey } from "./Present.ts"
+import { presentKey } from "./Present.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 
@@ -17,16 +17,6 @@ export const presentUpdates = {
 		const top = selected === undefined ? undefined : topOf(layers, selected)
 		const at = tops.findIndex((each) => each.id === top?.id)
 		return enter(Mode.Presenting({ at: Math.max(0, at), trail: [] }))
-	}),
-	SteppedPresent: DesignPageSpec.update("SteppedPresent", ($, { by }) => {
-		const { layers, shownPage } = scopeOf($)
-		const { tops } = arranged(layers, shownPage()?.id)
-		const showing = presentingOf($.model.mode)
-		return showing === null
-			? $.model
-			: $.evolve({
-					mode: Mode.Presenting({ at: stepped(showing.at, by, tops.length), trail: [] }),
-				})
 	}),
 	ClosedPresent: DesignPageSpec.update("ClosedPresent", ($) => {
 		return $.evolve({ mode: presented })
@@ -48,7 +38,7 @@ export const presentUpdates = {
 		return next === undefined
 			? $.model
 			: $.evolve({
-					mode: next === null ? Mode.Idle() : Mode.Presenting({ at: next, trail: showing.trail }),
+					mode: next === null ? Mode.Idle() : Mode.Presenting({ at: next, trail: [] }),
 				})
 	}),
 }

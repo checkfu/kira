@@ -230,7 +230,6 @@ export const Present = <M>(
 		/** the page it is on: its own color behind the frame, as the stage draws it */
 		readonly page?: PresentedPage
 		readonly to: {
-			readonly stepped: (by: number) => M
 			readonly closed: () => M
 			readonly pressed: (key: string) => M
 			/** a linked layer was pressed: the frame it goes to */
@@ -271,14 +270,14 @@ export const Present = <M>(
 									"aria-label": "Previous frame",
 									disabled: options.at === 0 ? "" : undefined,
 								})
-								.on("click", options.to.stepped(-1))
+								.on("click", options.to.pressed("ArrowLeft"))
 								.children("←"),
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({
 									"aria-label": "Next frame",
 									disabled: options.count < 2 ? "" : undefined,
 								})
-								.on("click", options.to.stepped(1))
+								.on("click", options.to.pressed("ArrowRight"))
 								.children("→"),
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.on("click", options.to.closed())
