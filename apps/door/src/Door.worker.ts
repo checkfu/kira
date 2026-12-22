@@ -50,9 +50,21 @@ import type { WaitingStore } from "./Waiting.ts"
  * terminals are; it reads nothing of the board.
  */
 
+interface GrantStore extends WaitingStore {
+	list(options: {
+		readonly prefix: string
+		readonly cursor?: string
+		readonly limit?: number
+	}): Promise<{
+		readonly keys: ReadonlyArray<{ readonly name: string }>
+		readonly list_complete: boolean
+		readonly cursor?: string | undefined
+	}>
+}
+
 export interface Env extends Limiters {
 	/** The sign-in library's store; the door itself reads and writes only who is waiting. */
-	readonly OAUTH_KV: WaitingStore & { readonly delete: (key: string) => Promise<void> }
+	readonly OAUTH_KV: GrantStore
 	readonly KIRA: { readonly fetch: (request: Request) => Promise<Response> }
 	/** The app worker's origin, where the consent page lives. */
 	readonly APP_URL: string
@@ -116,30 +128,37 @@ const madeFor = (
 
 // The provider also pages internally over empty grant pages and a grant's tokens.
 // Count the KV operations themselves, including each grant read and token deletion.
-const cleanupStore = (store: WaitingStore) => {
+const cleanupStore = (store: GrantStore): GrantStore => {
 	let left = 800
 	const pages = new Set<string>()
-	return new Proxy(store, {
-		get(target, property) {
-			const method: unknown = Reflect.get(target, property)
-			if (typeof method !== "function") {
-				return method
+	const spend = () => {
+		if (left-- <= 0) {
+			throw new Error("Grant cleanup exceeded its operation budget")
+		}
+	}
+	return {
+		list(options) {
+			spend()
+			const page = JSON.stringify([options.prefix, options.cursor])
+			if (pages.has(page)) {
+				throw new Error("Grant cleanup repeated a page")
 			}
-			return (...args: ReadonlyArray<unknown>): unknown => {
-				if (left-- <= 0) {
-					throw new Error("Grant cleanup exceeded its operation budget")
-				}
-				if (property === "list") {
-					const page = JSON.stringify(args[0])
-					if (pages.has(page)) {
-						throw new Error("Grant cleanup repeated a page")
-					}
-					pages.add(page)
-				}
-				return Reflect.apply(method, target, args)
-			}
+			pages.add(page)
+			return store.list(options)
 		},
-	})
+		get(...args) {
+			spend()
+			return store.get(...args)
+		},
+		delete(key) {
+			spend()
+			return store.delete(key)
+		},
+		put(...args) {
+			spend()
+			return store.put(...args)
+		},
+	}
 }
 
 const signedOutEnds = async (
