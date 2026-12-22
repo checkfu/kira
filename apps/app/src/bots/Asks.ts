@@ -1,4 +1,5 @@
-import { type CodeEvent, callStates, HANDOFF_TOOL } from "@kira/board/CodeFeed"
+import type { CodeEvent } from "@kira/board/CodeFeed"
+import { callStates, HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AppCommand } from "../AppCommand.ts"
