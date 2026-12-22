@@ -8,6 +8,7 @@ import { ReviewLooks } from "./CodeReviews.ts"
 import { refusal } from "./Refused.ts"
 import { PromptsText } from "./SavedPrompts.ts"
 import { RefName as BaseBranch } from "./SessionBase.ts"
+import type { ScriptReview } from "./MachineArranging.ts"
 import { CopyFiles, SetupScript } from "./SetupWords.ts"
 import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
 import { any, Flag, rows, whereAll } from "./Sql.ts"
@@ -496,6 +497,30 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				}),
 			),
 
+		importScripts: (
+			id: string,
+			{ source, before }: ScriptReview,
+			actor: Actor,
+			key: string,
+		): void => {
+			personOnly("Machine", actor)
+			sql.atomically(() => {
+				const project = existing(id)
+				if (project.archived) {
+					throw refusal("Archived")
+				}
+				const fields = ["setup_script", "archive_script"] as const
+				if (fields.some((field) => (project[field] ?? null) !== before[field])) {
+					throw refusal("Changed", "The project scripts changed. Review them again.")
+				}
+				for (const field of fields) {
+					const next = source.scripts[field]
+					if (next !== undefined && next !== before[field]) {
+						records.edit("project", id, field, before[field], next, actor, key + "-" + field)
+					}
+				}
+			})
+		},
 		/** Changes one field; see `Records.edit`. */
 		edit: (
 			id: string,

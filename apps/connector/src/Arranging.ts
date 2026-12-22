@@ -1,4 +1,4 @@
-import { OFFERED_MOST, Repo } from "@kira/wire/MachineApi"
+import { OFFERED_MOST, Repo, WorktreeScripts } from "@kira/wire/MachineApi"
 import type {
 	ArrangeChange,
 	Arranged,
@@ -10,6 +10,7 @@ import type {
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
@@ -27,6 +28,9 @@ import type { Git } from "./Places.ts"
 
 const { join, resolve } = paths
 
+const parseScripts = Schema.decodeUnknownOption(Schema.fromJsonString(WorktreeScripts), {
+	onExcessProperty: "error",
+})
 const isRepo = Schema.is(Repo)
 
 /** What git says of a clone that could not read the repository: it is private, or there is no such address. */
@@ -169,6 +173,43 @@ export const makeArranging = (options: ArrangingOptions) =>
 		/** Makes one change. A folder is looked at before it is kept; one that won't do is not. */
 		const change = (wanted: ArrangeChange, title: string | null) =>
 			Effect.gen(function* () {
+				if (wanted._tag === "Defaults") {
+					const missing = { _tag: "Defaults", source: null } as const
+					const folder = yield* here(folderOf(wanted.project))
+					if (!folder || (wanted.repo && !(yield* isCloneOf(folder, wanted.repo)))) {
+						return missing
+					}
+					const fromGit = (...args: ReadonlyArray<string>) =>
+						Effect.map(run(folder, ["--no-replace-objects", ...args]), (r) =>
+							r.code === 0 ? r.out : "",
+						)
+					const revision = (yield* fromGit("rev-parse", "--verify", "HEAD")).trim()
+					if (!revision) {
+						return missing
+					}
+					const entry = yield* fromGit(
+						"ls-tree",
+						"-l",
+						"--full-tree",
+						revision,
+						"--",
+						".kira/worktree.json",
+					)
+					const match = /^100(?:644|755) blob ([a-f0-9]+) +([0-9]+)\t/u.exec(entry)
+					if (!match?.[1] || Number(match[2]) > 65_536) {
+						return missing
+					}
+					const json = yield* fromGit("cat-file", "blob", match[1])
+					const scripts = Option.getOrUndefined(parseScripts(json))
+					if (
+						!scripts ||
+						json.includes("\uFFFD") ||
+						(yield* fromGit("rev-parse", "--verify", "HEAD")).trim() !== revision
+					) {
+						return missing
+					}
+					return { _tag: "Defaults", source: { folder, revision, scripts } } as const
+				}
 				if (wanted._tag === "Model") {
 					yield* here(keepModel(wanted.tool, wanted.model))
 					return null

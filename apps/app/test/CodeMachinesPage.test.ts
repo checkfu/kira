@@ -382,7 +382,7 @@ describe("The Machines screen", () => {
 				command.kept = asked.command
 			} else if (asked._tag === "Agents") {
 				agents.kept = asked.agents
-			} else {
+			} else if (asked._tag === "Model") {
 				keep(models, asked.tool, asked.model)
 			}
 			return { _tag: "Stands", arrangement: read() } as const

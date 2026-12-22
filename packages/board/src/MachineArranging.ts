@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { MachineTool, NamedTool } from "./MachineWords.ts"
+import { SetupScript } from "./SetupWords.ts"
 import { Repo } from "./RepoAddress.ts"
 
 /**
@@ -114,8 +115,31 @@ export const Arrangement = Schema.Struct({
 })
 export type Arrangement = typeof Arrangement.Type
 
+export const WorktreeScripts = Schema.Struct({
+	setup_script: Schema.optionalKey(SetupScript),
+	archive_script: Schema.optionalKey(SetupScript),
+}).check(Schema.makeFilter((s) => s.setup_script !== undefined || s.archive_script !== undefined))
+export const ScriptSource = Schema.Struct({
+	folder: FolderPath,
+	revision: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u)),
+	scripts: WorktreeScripts,
+})
+export const ScriptReview = Schema.Struct({
+	source: ScriptSource,
+	before: Schema.Struct({
+		setup_script: Schema.NullOr(SetupScript),
+		archive_script: Schema.NullOr(SetupScript),
+	}),
+})
+export type ScriptReview = typeof ScriptReview.Type
+
 /** One change to it, its owner's. Null takes the folder, or the model, away. */
 export const ArrangeChange = Schema.Union([
+	Schema.TaggedStruct("Defaults", {
+		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+		repo: Schema.optionalKey(Repo),
+		confirm: Schema.optionalKey(ScriptReview),
+	}),
 	Schema.TaggedStruct("Folder", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		path: Schema.NullOr(FolderPath),
@@ -140,6 +164,7 @@ export type ArrangeChange = typeof ArrangeChange.Type
 
 /** What reading or changing it came to: how it stands now, or why nothing was changed. */
 export const Arranged = Schema.Union([
+	Schema.TaggedStruct("Defaults", { source: Schema.NullOr(ScriptSource) }),
 	Schema.TaggedStruct("Stands", { arrangement: Arrangement }),
 	/** what testing an agent's command learned: the app words it */
 	Schema.TaggedStruct("Probe", { result: ProbeResult }),

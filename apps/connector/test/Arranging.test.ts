@@ -8,10 +8,19 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	symlinkSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { vi } from "vitest"
+import { isAgreed, keepAgreed } from "../src/Agreed.ts"
 import { makeArranging } from "../src/Arranging.ts"
 import { makeGit } from "../src/Machine.ts"
 import type { Git } from "../src/Places.ts"
@@ -50,6 +59,61 @@ const stands = (arranged: Arranged): Arrangement => {
 }
 
 describe("A machine's setup", () => {
+	it.effect(
+		"reads only committed regular worktree defaults in the mapped repository",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, work } = yield* setUp()
+				const cwd = join(work, "web")
+				const git = (...args: Array<string>) =>
+					execFileSync(
+						"git",
+						["-C", cwd, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com", ...args],
+						{ encoding: "utf8" },
+					).trim()
+				const read = arranging.arrange({ _tag: "Defaults", project: "p1" }, null)
+				const missing = { _tag: "Defaults", source: null }
+				assert.deepStrictEqual(yield* read, missing)
+				yield* arranging.arrange({ _tag: "Folder", project: "p1", path: cwd }, "web")
+				mkdirSync(join(cwd, ".kira"))
+				const file = join(cwd, ".kira/worktree.json")
+				const scripts = { setup_script: "echo setup" }
+				writeFileSync(file, JSON.stringify(scripts))
+				assert.deepStrictEqual(yield* read, missing)
+				const save = () => {
+					git("add", "--", ".kira")
+					git("commit", "-qm", "fixture")
+					return git("rev-parse", "HEAD")
+				}
+				const revision = save()
+				const plan = (script: string) => ({ _tag: "Setup", plan: { script, copy: null } }) as const
+				yield* keepAgreed("p1", plan("echo old"))
+				writeFileSync(file, "private uncommitted bytes")
+				assert.deepStrictEqual(yield* read, {
+					_tag: "Defaults",
+					source: { folder: cwd, revision, scripts },
+				})
+				assert.isTrue(yield* isAgreed("p1", plan("echo old")))
+				assert.isFalse(yield* isAgreed("p1", plan(scripts.setup_script)))
+				for (const text of [
+					"{",
+					"{}",
+					'{"archive_script":" "}',
+					'{"setup_script":"x","run_script":"y"}',
+					JSON.stringify({ setup_script: "a".repeat(65_537) }),
+				]) {
+					writeFileSync(file, text)
+					save()
+					assert.deepStrictEqual(yield* read, missing)
+				}
+				git("rm", "-q", ".kira/worktree.json")
+				mkdirSync(join(cwd, ".kira"), { recursive: true })
+				symlinkSync("../private", file)
+				save()
+				assert.deepStrictEqual(yield* read, missing)
+			}).pipe(Effect.provide(NodeServices.layer)),
+		30_000,
+	)
 	it.effect("offers the repositories where sessions start, and says nothing of other folders", () =>
 		Effect.gen(function* () {
 			const { arranging, work } = yield* setUp()

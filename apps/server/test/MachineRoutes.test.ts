@@ -2381,6 +2381,11 @@ describe("landing a session's work from its machine", () => {
 })
 
 describe("setting a machine up", () => {
+	const defaults = {
+		folder: "/work/web",
+		revision: "c".repeat(40),
+		scripts: { setup_script: "echo hello" },
+	}
 	const setUpArranging = () => {
 		const { board } = setUp()
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
@@ -2392,6 +2397,9 @@ describe("setting a machine up", () => {
 			arrange: (_, asking) =>
 				Effect.sync(() => {
 					asked.push(asking)
+					if (asking.change?._tag === "Defaults") {
+						return { _tag: "Answered", arranged: { _tag: "Defaults", source: defaults } } as const
+					}
 					return { _tag: "Answered", arranged: { _tag: "Refused", why: "missing" } } as const
 				}),
 		})
@@ -2416,6 +2424,27 @@ describe("setting a machine up", () => {
 		return { board, ask, asked }
 	}
 
+	it.effect("rechecks the owner and source before importing project scripts", () =>
+		Effect.gen(function* () {
+			const { ask, board } = setUpArranging()
+			const read = { _tag: "Defaults", project: "p1" }
+			const before = { setup_script: null, archive_script: null }
+			const apply = { ...read, confirm: { source: defaults, before } }
+			assert.strictEqual(yield* ask(BEN, apply), 403)
+			assert.strictEqual(yield* ask(ADA, read), 200)
+			assert.strictEqual(
+				yield* ask(ADA, {
+					...read,
+					confirm: { source: { ...defaults, revision: "a".repeat(40) }, before },
+				}),
+				409,
+			)
+			assert.isNull(board.projects.get("p1")?.setup_script ?? null)
+			assert.strictEqual(yield* ask(ADA, apply), 200)
+			assert.strictEqual(board.projects.get("p1")?.setup_script, "echo hello")
+			assert.strictEqual(yield* ask(ADA, apply), 409)
+		}),
+	)
 	it.effect("is its owner's alone, to read and to change, until it is revoked", () =>
 		Effect.gen(function* () {
 			const { board, ask, asked } = setUpArranging()

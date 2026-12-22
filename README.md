@@ -95,6 +95,21 @@ Repository sessions use isolated Git worktrees (`kira/<session id>`). Changes st
 
 Opening a pull request requires local Git with push access to `origin` and a signed-in GitHub CLI (`gh`). The connector can update an existing pull request in the same repository with Git alone. Run `bun connector --help` for options.
 
+#### Import session scripts
+
+Commit a regular file named `.kira/worktree.json` at the repository root. It can contain either or both of these fields.
+
+```json
+{
+  "setup_script": "echo ready",
+  "archive_script": "echo finished"
+}
+```
+
+Use nonblank commands up to 8,000 characters each. The file can be at most 64 KiB. On the project page, choose **Review repository scripts** on your mapped machine. Check the folder, commit and proposed changes before choosing **Apply scripts**. The connector reads only the checked-out commit. Repeat the review to import later edits.
+
+Import leaves omitted fields, run commands and copy patterns alone. Remove scripts in project settings. Sessions use the saved settings, and the machine owner approves each changed script before use. A local `.worktreeinclude` still takes precedence over project copy patterns.
+
 ## Integrations
 
 External services call `<door URL>`, not `app`.

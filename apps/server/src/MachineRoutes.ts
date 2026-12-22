@@ -1066,6 +1066,48 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									}),
 							),
 						)).change
+			if (change?._tag === "Defaults") {
+				const { project, confirm } = change
+				const target = board.projects.get(project)
+				if (!target || target.archived) {
+					return yield* not("Choose an active project.")
+				}
+				yield* askBoard(() => board.projects.mayEdit(project, "setup_script", actor()))
+				yield* askBoard(() => board.projects.mayEdit(project, "archive_script", actor()))
+				const reply = yield* arrangedOf(
+					yield* hand.arrange(id, {
+						change: { _tag: "Defaults", project, ...(target.repo ? { repo: target.repo } : {}) },
+						title: null,
+					}),
+				)
+				if (reply._tag !== "Defaults" || !reply.source) {
+					return yield* not(
+						"Map the project to a clone and commit a valid .kira/worktree.json there.",
+					)
+				}
+				if (confirm) {
+					const { source } = confirm
+					if (
+						source.folder !== reply.source.folder ||
+						source.revision !== reply.source.revision ||
+						source.scripts.setup_script !== reply.source.scripts.setup_script ||
+						source.scripts.archive_script !== reply.source.scripts.archive_script
+					) {
+						return yield* not("The repository changed. Review its scripts again.")
+					}
+					const key = yield* (yield* SecureRandom.SecureRandom).uuidV4()
+					yield* askBoard(() => {
+						board.machines.arranged(id, actor())
+						if (board.projects.get(project)?.repo !== target.repo) {
+							throw refusal("Changed")
+						}
+						board.projects.importScripts(project, confirm, actor(), key)
+					})
+				}
+				return HttpServerResponse.jsonUnsafe(reply, {
+					headers: { "cache-control": "private, no-store" },
+				})
+			}
 			// the machine is told of no project that is not here; a folder kept for one that went can still go
 			const title =
 				change?._tag === "Folder" && change.path !== null
