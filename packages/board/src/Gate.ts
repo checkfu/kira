@@ -223,6 +223,8 @@ export const REACH = {
 	HostedBotRetry: { person: "ChangeBot" },
 	BotChats: "read",
 	BotChatsMine: "read",
+	BotReplyPins: "read",
+	BotReplyPin: { person: "ChatWithBot" },
 	BotChatGet: "read",
 	BotChatMade: "read",
 	BotChatHandoffs: "read",

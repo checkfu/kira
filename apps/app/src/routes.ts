@@ -199,7 +199,7 @@ export const AppRoute = Route.union(
 		// an address no chat could have matches nothing, and reads as a page not found
 		BotChat: Route.make("/bots/chats/:id", {
 			params: { id: ChatId },
-			search: { reply: Schema.optional(Schema.String) },
+			search: { reply: Schema.optional(Schema.String), turn: Schema.optional(Schema.String) },
 		}),
 		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload

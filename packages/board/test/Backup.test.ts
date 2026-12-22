@@ -9,6 +9,25 @@ import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
 
 /** One row of each table a backup carries beyond a workspace's records, as the board writes them. */
+it("restores only the reader's private reply references from a personal backup", () => {
+	const sql = memory()
+	makeBoard(sql)
+	for (const who of ["ada", "ben"])
+		sql.run(
+			"INSERT INTO bot_reply_pins VALUES (?,?,?)",
+			who + "@example.com",
+			"chat_" + who,
+			"turn",
+		)
+	const copy = memory()
+	makeBoard(copy)
+	restore(copy, backup(sql, "ada@example.com"))
+	assert.deepStrictEqual(
+		rows(copy, Schema.Struct({ chat: Schema.String }), "SELECT chat FROM bot_reply_pins"),
+		[{ chat: "chat_ada" }],
+	)
+})
+
 const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | number | null>>]> = [
 	["design_versions", { file: "f", mark: 3, canvas: "{}" }],
 	[

@@ -19,6 +19,8 @@ import { ApprovalsPastOf } from "../kira/Notices.ts"
 import type { Turn } from "../CodeRun.ts"
 import {
 	BotChatCosts,
+	BotReplyPins,
+	PinBotReply,
 	BotChatGet,
 	BotSpend,
 	EditBotChat,
@@ -266,6 +268,7 @@ export const pausedWords = (name: string, mine: boolean) =>
 const FindInput = Html.ref("BotChat.find", "input")
 const FindButton = Html.ref("BotChat.openFind", "button")
 const ChatMessage = UiSchema.TaggedEnum({
+	Pin: { turn: Schema.String, pinned: Schema.Boolean },
 	OpenedFind: {},
 	ClosedFind: {},
 	ChangedFind: { query: Schema.String },
@@ -335,6 +338,7 @@ const ChatMessage = UiSchema.TaggedEnum({
 
 /** What the last turn's footer asks of the page: the same functions each time, so no turn is drawn again for them. */
 const TURN_MOVES = {
+	pin: (turn: string, pinned: boolean) => ChatMessage.Pin({ turn, pinned }),
 	again: (text: string) => ChatMessage.AskedAgain({ text }),
 	edit: (text: string) => ChatMessage.Edited({ text }),
 	quote: (text: string) => ChatMessage.Quoted({ text }),
@@ -401,7 +405,11 @@ const timeOf = (at: string | undefined): number | null => {
 /** One chat with a bot, by id. */
 export const BotChatPage = Html.component({
 	name: "BotChat",
-	props: Schema.Struct({ reply: Schema.optional(Schema.String), id: Schema.String }),
+	props: Schema.Struct({
+		turn: Schema.optional(Schema.String),
+		reply: Schema.optional(Schema.String),
+		id: Schema.String,
+	}),
 	reads: { now: nowSource },
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
@@ -440,6 +448,7 @@ export const BotChatPage = Html.component({
 	}),
 	message: ChatMessage,
 	queries: {
+		pins: { query: BotReplyPins, args: () => ({}) },
 		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
 		costs: { query: BotChatCosts, args: ({ props }) => ({ id: props.id }) },
 		// how it stands to its monthly limit, for the line that says it stopped at one
@@ -534,6 +543,12 @@ export const BotChatPage = Html.component({
 	update: ($, message) => {
 		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 		return ChatMessage.match(message, {
+			Pin: ({ turn, pinned }) =>
+				$.run(
+					PinBotReply.make({ chat: $.props.id, turn, pinned }).pipe(
+						settledAs((reason) => ChatMessage.Settled({ reason })),
+					),
+				),
 			OpenedFind: () =>
 				$.evolve({ finding: { query: "", turn: null, occurrence: 0 } }).run(
 					HtmlCommand.focus(FindInput, () => Component.noop),
@@ -814,15 +829,20 @@ export const BotChatPage = Html.component({
 		)
 		const found =
 			model.finding === null ? undefined : findIn(turns, { events, preview, lost }, model.finding)
+		const pins = AsyncResult.isSuccess(h.queries.pins)
+			? new Set(h.queries.pins.value.filter((pin) => pin.chat === chat.id).map((pin) => pin.turn))
+			: undefined
 		const target =
 			model.finding !== null
 				? found?.current?.turn
-				: !lost && h.props.reply !== undefined
+				: !lost && (h.props.turn !== undefined || h.props.reply !== undefined)
 					? turns.find(
 							(turn) =>
 								turn.state === "done" &&
 								turn.endSeq !== null &&
-								String(turn.endSeq) === h.props.reply &&
+								(h.props.turn !== undefined
+									? turn.id === h.props.turn
+									: String(turn.endSeq) === h.props.reply) &&
 								turn.items.some((item) => item._tag === "Text"),
 						)?.id
 					: undefined
@@ -1024,6 +1044,15 @@ export const BotChatPage = Html.component({
 							.on("click", ChatMessage.ClickedArchive())
 							.children("Start afresh"),
 					),
+			model.finding === null &&
+				h.props.turn !== undefined &&
+				target === undefined &&
+				AsyncResult.isSuccess(h.queries.feed) &&
+				h.p
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children(
+						lost ? "Waiting for the conversation to reconnect." : "This reply is unavailable.",
+					),
 			model.finding !== null &&
 				found !== undefined &&
 				h.div.attrs({ role: "search", ...sx(styles.find) }).children(
@@ -1134,6 +1163,7 @@ export const BotChatPage = Html.component({
 									limitSays,
 									limitTo,
 									found?.current?.turn === shown.id ? found.current : undefined,
+									pins?.has(shown.id),
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),

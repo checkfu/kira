@@ -163,7 +163,7 @@ export const makeHostedBots = (
 		}
 	}
 	/** A person's own chat, and the bot it is with, whatever became of the bot. */
-	const chatWith = (id: string, actor: Actor) => {
+	const readableChat = (id: string, actor: Actor) => {
 		const found = chat(id)
 		const bot = found === undefined ? undefined : row(found.bot)
 		if (
@@ -173,9 +173,14 @@ export const makeHostedBots = (
 			// a teammate has a chat with a live bot only while its person shares it
 			(bot.stay === "live" && bot.owner !== found.person && bot.shared !== 1)
 		) {
-			throw refusal("NotFound")
+			return undefined
 		}
 		return { chat: found, bot }
+	}
+	const chatWith = (id: string, actor: Actor) => {
+		const found = readableChat(id, actor)
+		if (found === undefined) throw refusal("NotFound")
+		return found
 	}
 
 	/** Makes a bot for the member who asks, on a screen. See `make` below for what it answers. */
@@ -924,6 +929,36 @@ export const makeHostedBots = (
 
 		/** A chat its person may read: theirs, whatever became of its bot. */
 		readChat: (id: string, actor: Actor): BotChat => chatWith(id, actor).chat,
+
+		replyPins: (actor: Actor) => {
+			personOnly("ChatWithBot", actor)
+			return rows(
+				sql,
+				Schema.Struct({ chat: Schema.String, turn: Schema.String }),
+				"SELECT chat,turn FROM bot_reply_pins WHERE person = ? ORDER BY rowid DESC",
+				emailOf(actor.by),
+			).map((pin) => ({ ...pin, title: readableChat(pin.chat, actor)?.chat.title ?? null }))
+		},
+
+		pinReply: (id: string, turn: string, pinned: boolean, actor: Actor) => {
+			personOnly("ChatWithBot", actor)
+			if (pinned) {
+				chatWith(id, actor)
+				sql.run(
+					"INSERT INTO bot_reply_pins (person,chat,turn) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+					emailOf(actor.by),
+					id,
+					turn,
+				)
+			} else {
+				sql.run(
+					"DELETE FROM bot_reply_pins WHERE person = ? AND chat = ? AND turn = ?",
+					emailOf(actor.by),
+					id,
+					turn,
+				)
+			}
+		},
 
 		/** Chats whose run hasn't started, with a bot the host has made: the server starts them. */
 		unstarted: (take: number): ReadonlyArray<UnstartedChat> =>

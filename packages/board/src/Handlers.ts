@@ -481,6 +481,9 @@ export const handlers = (
 			),
 		BotChatsMine: (_) => acting((actor) => board.hosted.chatsOf(personFor(actor))),
 		BotChats: ({ bot }) => acting((actor) => board.hosted.chats(bot, personFor(actor))),
+		BotReplyPins: (_) => acting((actor) => board.hosted.replyPins(actor)),
+		BotReplyPin: ({ chat, turn, pinned }) =>
+			acting((actor) => board.hosted.pinReply(chat, turn, pinned, actor)),
 		BotChatGet: ({ id }) => acting((actor) => board.hosted.readChat(id, actor)),
 		BotChatCosts: ({ id }) =>
 			acting((actor) => {
