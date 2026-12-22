@@ -8,6 +8,7 @@ import type { Scene } from "./scene.ts"
 
 /** Issues in a project: some under way, one late, one of someone's. */
 export const issues: Scene = {
+	ready: "text=Write the announcement",
 	path: "/issues",
 	seed: (board) => {
 		board.projects.create({ id: "look_launch", title: "Launch" }, bea(1), "look-project")
@@ -34,6 +35,7 @@ export const issues: Scene = {
 
 /** Issues as a busy team has them: labels of several, one or none, projects of long and short names. */
 export const issuesChips: Scene = {
+	ready: "text=Fix save",
 	path: "/issues",
 	seed: (board) => {
 		board.projects.create({ id: "chips_a", title: "kira v0.0.1" }, bea(1), "chips-project-a")
@@ -99,6 +101,7 @@ const ISSUE_BOT = `agent_${"c".repeat(32)}`
 
 /** An issue a bot of Bea's (one that read outside words) filed, linked, moved and commented on: its activity as a person reads it. */
 export const issueActivity: Scene = {
+	ready: '[aria-label="Title"]',
 	path: "/issue/KIR-1",
 	seed: (board) => {
 		board.hosted.make({ id: ISSUE_BOT, name: "Max", emoji: "🦊", instructions: "" }, bea(1), null)
@@ -140,6 +143,7 @@ export const issueActivity: Scene = {
 
 /** An automation with a step, saved as a draft. */
 export const automation: Scene = {
+	ready: 'button:has-text("Test to here")',
 	path: "/automation/look_automation",
 	seed: (board) => {
 		board.bots.connect(BOT, "Helper", bea(0))
@@ -173,6 +177,7 @@ export const automation: Scene = {
 
 /** A table of three rows. */
 export const table: Scene = {
+	ready: "text=Grace",
 	path: "/table/look_table",
 	seed: (board) => {
 		board.tables.create({ id: "look_table", title: "Guests" }, bea(1), "look-table")
@@ -200,6 +205,7 @@ export const table: Scene = {
 
 /** A channel with a few messages. */
 export const chat: Scene = {
+	ready: "text=Morning. The page is ready to read.",
 	path: "/chat/look_channel",
 	seed: (board) => {
 		board.channels.create({ id: "look_channel", title: "launch" }, bea(1), "look-channel")
@@ -222,6 +228,7 @@ const CHAT = `chat_${"1".repeat(32)}`
 
 /** A person's conversation with a bot that suggested a task and offered to take an issue. */
 export const suggestions: Scene = {
+	ready: "text=Morning, Max.",
 	path: `/bots/chats/${CHAT}`,
 	seed: (board) => {
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea(1), null)
@@ -266,6 +273,7 @@ export const suggestions: Scene = {
 
 /** A Code workspace with sessions of its own and of a teammate's, and one archived. */
 export const workspace: Scene = {
+	ready: "text=Fix login",
 	path: "/code/w/look_web",
 	seed: (board) => {
 		const bea2 = bea(2)
@@ -301,6 +309,7 @@ export const workspace: Scene = {
 
 /** Code's home with the sidebar: two workspaces, one with sessions, one new and empty. */
 export const code: Scene = {
+	ready: "text=Web",
 	path: "/code",
 	seed: (board) => {
 		board.projects.create(
@@ -330,6 +339,7 @@ export const models: Scene = {
 
 /** A tool step on a workspace connection, its fields said by the action's schema. */
 export const automationTool: Scene = {
+	ready: 'button:has-text("Test to here")',
 	path: "/automation/look_tool",
 	seed: (board) => {
 		const server = "https://tools.example.com/mcp"
@@ -385,6 +395,7 @@ export const automationTool: Scene = {
 
 /** A webhook trigger with its address, and a delivery kept as a sample. */
 export const automationListen: Scene = {
+	ready: 'button:has-text("Test to here")',
 	path: "/automation/look_listen",
 	seed: (board) => {
 		board.automations.create(
@@ -424,6 +435,7 @@ export const automationListen: Scene = {
 
 /** A chat step: the run asks the workspace's bot and waits for what it says. */
 export const automationChat: Scene = {
+	ready: 'button:has-text("Test to here")',
 	path: "/automation/look_chat",
 	seed: (board) => {
 		board.bots.connect(BOT, "Helper", bea(0))
@@ -453,6 +465,7 @@ export const automationChat: Scene = {
 
 /** An automation a bot made from its chat, on the list that filters it. */
 export const automationMade: Scene = {
+	ready: "text=every morning at 9",
 	path: "/automations",
 	seed: (board) => {
 		board.bots.connect(BOT, "Helper", bea(0))
@@ -511,6 +524,7 @@ const ADA = "ada@example.com"
  * offers Sam alone, and taking Owl out of Planning puts it away and sends Bea to Pip's chat.
  */
 export const bots: Scene = {
+	ready: "text=Pip",
 	path: "/bots",
 	seed: (board) => {
 		for (const [id, name, emoji] of [

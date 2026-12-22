@@ -1,7 +1,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, Schema } from "effect"
 import type { PlatformError } from "effect"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 import type { Page } from "playwright-core"
 import { SCENES } from "../apps/app/scenes/index.ts"
@@ -18,7 +18,7 @@ bun run look --list
 
 --standin runs the agent service stand-in beside the stage, so pages that read a workspace's
 model keys show them as the stand-in holds them (one key for OpenAI, none for the rest).`
-const OUT = new URL("../.look", import.meta.url).pathname
+const OUT = fileURLToPath(new URL("../.look", import.meta.url))
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
@@ -73,7 +73,11 @@ const look = (name: string, path: string | undefined) =>
 		const said: Array<Said> = []
 		const sizes: ReadonlyArray<Size> = ["wide", "phone"]
 		for (const size of sizes) {
-			const seen = yield* looked(open, new URL(path ?? scene.path, app).href, size, { act })
+			const seen = yield* looked(open, new URL(path ?? scene.path, app).href, size, {
+				act,
+				ready: path === undefined || path === scene.path ? scene.ready : undefined,
+				diagnostics: `${OUT}/${name}`,
+			})
 			said.push(...seen.said)
 			const { width, height } = SIZES[size]
 			yield* Console.log(yield* written(`${OUT}/${name}`, `${width}x${height}.png`, seen.picture))
