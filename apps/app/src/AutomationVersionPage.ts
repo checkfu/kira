@@ -1,3 +1,6 @@
+import { templateOf } from "./AutomationTemplate.ts"
+import { AppCommand } from "./AppCommand.ts"
+import { saveFile } from "./Download.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
 import type { AutomationVersion } from "@kira/board/Automations"
@@ -62,6 +65,12 @@ const NARROW_PAGE = "@container page (max-width: 759px)"
 
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm, minWidth: 0 },
+	preview: {
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		maxBlockSize: "24rem",
+		overflowY: "auto",
+	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
 	heading: {
 		display: "flex",
@@ -127,10 +136,16 @@ const ShowCall = Mount.make("Automation.ShowCall", {}, (node: HTMLElement) =>
 	Effect.sync(() => node.scrollIntoView({ block: "center" })).pipe(Effect.as(Component.noop)),
 )
 
+const DownloadTemplate = AppCommand.make(
+	"Automation/DownloadTemplate",
+	{ args: { text: Schema.String } },
+	({ text }) => saveFile("automation.kira.json", "application/json", text),
+)
 const AutomationVersionPageMessage = UiSchema.TaggedEnum({
 	/** which version to compare with; "" for none */
 	PickedOther: { value: Schema.String },
 	ClickedRestore: {},
+	Downloaded: { text: Schema.String },
 	Restored: {},
 	Refused: { text: Schema.String },
 })
@@ -247,6 +262,7 @@ export const AutomationVersionPage = Html.component({
 						}),
 					).pipe(Command.asNoop),
 				),
+			Downloaded: ({ text }) => $.run(DownloadTemplate.make({ text }).pipe(Command.asNoop)),
 			ClickedRestore: () => {
 				const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
 				const version = detail?.versions.find((each) => String(each.number) === number)
@@ -317,6 +333,7 @@ export const AutomationVersionPage = Html.component({
 		}
 		const { automation } = detail
 		const { definition } = version
+		const template = templateOf(definition)
 		const now = nowOf(h)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const names = namesFrom({
@@ -395,6 +412,22 @@ export const AutomationVersionPage = Html.component({
 							tone: "warning",
 							text: "A bot its person doesn't trust wrote this version. Read every step before using it.",
 						}),
+					h.details.children(
+						h.summary.children("Review template for export"),
+						template.text === undefined
+							? h.p.attrs(sx(styles.note)).children(template.error)
+							: h.div.attrs(sx(styles.section)).children(
+									h.p
+										.attrs(sx(styles.note))
+										.children(
+											"Check every line for private text before sharing. Only these fields travel. The bot, budget, notifications and run history stay here.",
+										),
+									h.pre.attrs(sx(styles.preview)).children(template.text),
+									Button(h, { size: "sm", emphasis: "outline" })
+										.on("click", AutomationVersionPageMessage.Downloaded({ text: template.text }))
+										.children("Download reviewed template"),
+								),
+					),
 					others.length > 0 &&
 						h.section
 							.attrs({ "aria-labelledby": "version-changes", ...sx(styles.section) })
