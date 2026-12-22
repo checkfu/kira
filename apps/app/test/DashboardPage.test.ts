@@ -139,6 +139,22 @@ describe("dashboards", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("finds archived dashboards separately from active dashboards", async () => {
+		const { layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Mercury" }, person(BEA, 2), "d1")
+			board.dashboards.edit("dash_1", "archived", false, true, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Dashboards" }))
+			yield* page.expect(Locator.text("Mercury")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Show archived" }))
+			yield* page.expect(Locator.text("Mercury")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Show active" }))
+			yield* page.expect(Locator.text("Mercury")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// KIR-265: "Dashboards" in the sidebar is Views: the saved views of the issue lists, and the
 	// dashboards, two pills of one page. Opening a view goes to it; with none, the page says how to save one.
 	it("lists the saved views, each opening its own page, and says how to save one when there are none", async () => {

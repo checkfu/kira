@@ -20,6 +20,7 @@ import {
 import type { Person } from "./Issue.ts"
 import { assigneeField } from "./fields.ts"
 import { viewsOf } from "./SavedViews.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import type { View as SavedView } from "@kira/board/Views"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -41,7 +42,14 @@ import { plural } from "./Plural.ts"
 const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	// the page's two pills, with the room the list's own toolbar gives its views
-	pills: { paddingInline: 12, paddingBlock: 6 },
+	pills: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		flexWrap: "wrap",
+		paddingInline: 12,
+		paddingBlock: 6,
+	},
 })
 
 const FIELDS: ReadonlyArray<Property> = [
@@ -82,6 +90,7 @@ const viewItem = (view: SavedView): Item => ({
 
 const DashboardsMessage = UiSchema.TaggedEnum({
 	ChosePill: { show: Schema.Literals(SHOWS) },
+	ToggledArchive: {},
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 })
@@ -92,15 +101,18 @@ export const DashboardsPage = Html.component({
 	reads: { locale: localeSource },
 	/** show: which pill is lit, the saved views or the dashboards, read from the address */
 	props: Schema.Struct({ show: Schema.Literals(SHOWS) }),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({ archived: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
 	message: DashboardsMessage,
 	queries: {
-		dashboards: { query: DashboardsOf, args: () => ({}) },
+		dashboards: {
+			query: DashboardsOf,
+			args: ({ model }) => (model.archived ? { archived: true } : {}),
+		},
 		views: { query: ViewsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ archived: false, error: null }),
 	update: ($, message) =>
 		DashboardsMessage.match(message, {
 			ChosePill: ({ show }) =>
@@ -110,6 +122,7 @@ export const DashboardsPage = Html.component({
 						AppRoute.Dashboards(show === "dashboards" ? { search: { show } } : {}),
 					).pipe(Command.asNoop),
 				),
+			ToggledArchive: () => $.evolve({ archived: !$.model.archived }),
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
 					CreateDashboard.make({ dashboard: { title: "Untitled dashboard" } }).pipe(
@@ -156,7 +169,13 @@ export const DashboardsPage = Html.component({
 					: {}),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-			h.div.attrs(sx(styles.pills)).children(pills),
+			h.div.attrs(sx(styles.pills)).children(
+				pills,
+				h.props.show === "dashboards" &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", DashboardsMessage.ToggledArchive())
+						.children(model.archived ? "Show active" : "Show archived"),
+			),
 			h.props.show === "views"
 				? h.div.attrs(sx(styles.list)).children(
 						RecordList(h, {
@@ -188,8 +207,8 @@ export const DashboardsPage = Html.component({
 							props: {
 								pageKeys: true,
 								rowHeight: LIST_ROW,
-								label: "Dashboards",
-								heads: "Dashboard",
+								label: model.archived ? "Archived dashboards" : "Dashboards",
+								heads: model.archived ? "Archived dashboard" : "Dashboard",
 								records: AsyncResult.getOrElse(h.queries.dashboards, () => []).map(itemOf),
 								loading: AsyncResult.isInitial(h.queries.dashboards),
 								fields: FIELDS,
@@ -200,11 +219,17 @@ export const DashboardsPage = Html.component({
 								noun: { one: "dashboard", other: "dashboards" },
 								empty: failed
 									? { title: "Couldn't load the dashboards", hint: NOT_LOADED, art: "statuses" }
-									: {
-											title: "No dashboards yet",
-											hint: "A dashboard is a page of charts: issues by status, sessions a day, errors by service. Start one with New dashboard.",
-											art: "statuses",
-										},
+									: model.archived
+										? {
+												title: "No archived dashboards",
+												hint: "Dashboards you archive will appear here.",
+												art: "statuses",
+											}
+										: {
+												title: "No dashboards yet",
+												hint: "A dashboard is a page of charts: issues by status, sessions a day, errors by service. Start one with New dashboard.",
+												art: "statuses",
+											},
 							},
 							slots: {
 								empty: failed

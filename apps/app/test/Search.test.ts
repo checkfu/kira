@@ -296,6 +296,7 @@ describe("search", () => {
 	for (const [name, words, title, href] of [
 		["a saved view", "done ones", "Done ones", "/view/v1"],
 		["a dashboard", "driver numbers", "Driver numbers", "/dashboard/dash_1"],
+		["an archived dashboard", "mercury launch", "Mercury launch.*Archived", "/dashboard/dash_2"],
 	] as const) {
 		it(`finds ${name} by its name, opening its own page`, async () => {
 			const { layer } = world((board) => {
@@ -329,6 +330,8 @@ describe("search", () => {
 					person(BEA, 2),
 				)
 				board.dashboards.create({ id: "dash_1", title: "Driver numbers" }, person(BEA, 3), "d1")
+				board.dashboards.create({ id: "dash_2", title: "Mercury launch" }, person(BEA, 4), "d2")
+				board.dashboards.edit("dash_2", "archived", false, true, person(BEA, 5), "a2")
 			})
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(ThePalette, {})
