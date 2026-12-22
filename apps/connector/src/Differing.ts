@@ -16,7 +16,8 @@ export const filesOf = (numstat: string, nameStatus: string): ReadonlyArray<Work
 	const lines = new Map<string, WorkFile["lines"]>()
 	const counts = numstat.split("\0")
 	for (let at = 0; at < counts.length; at += 1) {
-		const [added, removed, path] = (counts[at] ?? "").split("\t")
+		// Only the first two tabs delimit fields. A path may contain tabs and newlines.
+		const [, added, removed, path] = /^(\d+|-)\t(\d+|-)\t(.*)$/su.exec(counts[at] ?? "") ?? []
 		if (added === undefined || removed === undefined || path === undefined) {
 			continue
 		}
