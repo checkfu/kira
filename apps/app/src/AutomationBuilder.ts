@@ -1080,6 +1080,7 @@ const drafted = (form: Form, id: string): NamedStep | undefined => {
 		: {
 				called: `step ${numberOf(form, step)}, ${nameWords(id)}`,
 				writes: step.kind === "agent",
+				filesIssue: step.kind === "act" && step.command === "IssueFile",
 			}
 }
 

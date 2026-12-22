@@ -1,3 +1,4 @@
+import { issueOutputs } from "./AutomationSample.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Component } from "effect/ui"
 import type { View } from "effect/ui"
@@ -122,7 +123,15 @@ export const saidBy =
 	(token) =>
 		tokenWords(
 			token,
-			(step) => (allSteps(form).some((each) => each.id === step) ? nameWords(step) : undefined),
+			(step) => {
+				const found = allSteps(form).find((each) => each.id === step)
+				if (!found) return undefined
+				return found.kind === "act" &&
+					found.command === "IssueFile" &&
+					token === `{{nodes.${step}.output}}`
+					? nameWords(step) + " · " + issueOutputs.get("output")
+					: nameWords(step)
+			},
 			recordOf(form.trigger),
 		)
 

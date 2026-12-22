@@ -20,7 +20,7 @@ import {
 } from "./AutomationFormPaths.ts"
 import { QueueEdit, editedQueue } from "./AutomationQueueForm.ts"
 import { pickTable } from "./AutomationRowPick.ts"
-import { outputFields } from "./AutomationSample.ts"
+import { issueOutputs, outputFields } from "./AutomationSample.ts"
 import { AT_ONCE, FAILED } from "./AutomationTree.ts"
 import { WaitUnit, waitSeconds } from "./AutomationWait.ts"
 import { FormWaited } from "./AutomationWaited.ts"
@@ -85,16 +85,16 @@ export const stepsBefore = (
 ): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
 	const going = stillGoing(form, within)
 	const numbers = stepNumbers(form)
-	return stepsRunBefore(form, within, at).flatMap((step) =>
-		going.has(step.id)
-			? []
-			: [
-					{
-						text: `{{nodes.${step.id}.output}}`,
-						words: `Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`,
-					},
-				],
-	)
+	return stepsRunBefore(form, within, at).flatMap((step) => {
+		if (going.has(step.id)) return []
+		const words = `Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`
+		return step.kind === "act" && step.command === "IssueFile"
+			? [...issueOutputs].map(([field, label]) => ({
+					text: `{{nodes.${step.id}.${field}}}`,
+					words: words + " · " + label,
+				}))
+			: [{ text: `{{nodes.${step.id}.output}}`, words }]
+	})
 }
 
 /** The fields of what the steps before gave back in the last test, as each is filled in from. */
@@ -106,7 +106,7 @@ export const stepFieldsBefore = (
 	const going = stillGoing(form, within)
 	const numbers = stepNumbers(form)
 	return stepsRunBefore(form, within, at).flatMap((step) =>
-		going.has(step.id)
+		going.has(step.id) || (step.kind === "act" && step.command === "IssueFile")
 			? []
 			: outputFields(
 					step.id,
