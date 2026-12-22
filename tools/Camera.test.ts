@@ -10,9 +10,11 @@ import { looked } from "./Camera.ts"
 
 const fixture = (script: string) =>
 	"data:text/html," +
-	encodeURIComponent(`<div id="app"><p>Loading this page</p></div><script>${script}</script>`)
+	encodeURIComponent(
+		`<div id="app"><button hidden>Test to here</button><p>Loading this page</p></div><script>${script}</script>`,
+	)
 
-test("capture waits for seeded content once, before a script can navigate", async (t) => {
+await test("capture waits for seeded content once, before a script can navigate", async (t) => {
 	const open = await chromium.launch()
 	t.after(() => open.close())
 	const ready = 'button:has-text("Test to here")'
@@ -24,7 +26,7 @@ test("capture waits for seeded content once, before a script can navigate", asyn
 			looked(open, delayed, size, {
 				ready,
 				act: async (page) => {
-					assert.ok(await page.locator(ready).isVisible())
+					assert.ok(await page.locator(ready).last().isVisible())
 					await page.setContent("<main>Another route</main>")
 				},
 				part: "main",

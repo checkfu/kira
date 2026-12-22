@@ -127,7 +127,11 @@ export const looked = (
 					{ timeout: 120_000 },
 				)
 				if (ready !== undefined) {
-					await page.locator(ready).first().waitFor({ state: "visible", timeout })
+					await page
+						.locator(ready)
+						.filter({ visible: true })
+						.first()
+						.waitFor({ state: "visible", timeout })
 				}
 				await page.evaluate(() => document.fonts.ready.then(() => undefined))
 			},
