@@ -1985,7 +1985,10 @@ export const TablePage = Html.component({
 							// the field's own value, as the form's name below: opened again it starts empty
 							.value(written ?? "")
 							.on("input", ({ value }) => TablePageMessage.TypedPaste({ value })),
+						pasted?.conflict !== undefined &&
+							InlineNotice(h, { tone: "danger", text: pasted.conflict }),
 						pasted !== null &&
+							pasted.conflict === undefined &&
 							h.p
 								.attrs(sx(record.muted))
 								.children(
