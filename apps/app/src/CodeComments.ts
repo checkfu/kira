@@ -170,11 +170,12 @@ export const CommentWords = <M>(h: Html.H<M>, comment: CodeComment) =>
 
 const Box = Html.ref("CodeThread.box", "textarea")
 
-/** What is being written: a new comment, or other words for one that is there. */
-const Writing = Schema.Union([
-	Schema.TaggedStruct("New", {}),
-	Schema.TaggedStruct("Changing", { id: Schema.String, was: Schema.String }),
-])
+/** Keep the original words for the conflict check when saving a revision. */
+export const CommentEdit = Schema.Struct({
+	id: Schema.String,
+	was: Schema.String,
+	text: Schema.String,
+})
 
 const ThreadMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
@@ -189,6 +190,7 @@ const ThreadMessage = UiSchema.TaggedEnum({
 })
 
 const CodeThreadEvents = UiSchema.TaggedEnum({
+	Edited: { edit: Schema.NullOr(CommentEdit) },
 	/** the words of a new comment so far, kept by the page so that looking elsewhere loses none */
 	Wrote: { text: Schema.String },
 	Closed: {},
@@ -212,31 +214,38 @@ export const CodeThread = Html.component({
 		comments: Schema.Array(CodeComment),
 		/** what was written here before and not kept */
 		draft: Schema.String,
+		edit: Schema.NullOr(CommentEdit),
 		me: Schema.NullOr(Schema.String),
 		/** the reader may send these to the agent, and it can take them now */
 		sends: Schema.Boolean,
 	}),
-	model: Schema.Struct({ writing: Writing, text: Schema.String, asked: Asked }),
+	model: Schema.Struct({ asked: Asked }),
 	message: ThreadMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	events: CodeThreadEvents,
 	queries: { people: { query: People, args: () => ({}) } },
 }).make({
-	init: ($) => ({ writing: { _tag: "New" }, text: $.props.draft, asked: IDLE }),
+	init: () => ({ asked: IDLE }),
 	update: ($, message) =>
 		ThreadMessage.match(message, {
 			Typed: ({ text }) => {
-				const typed = $.evolve({ text, asked: withoutFailure($.model.asked) })
-				return $.model.writing._tag === "New" ? typed.emit(CodeThreadEvents.Wrote({ text })) : typed
+				const typed = $.evolve({ asked: withoutFailure($.model.asked) })
+				return typed.emit(
+					$.props.edit
+						? CodeThreadEvents.Edited({ edit: { ...$.props.edit, text } })
+						: CodeThreadEvents.Wrote({ text }),
+				)
 			},
 			ClickedEdit: ({ comment }) =>
-				isBusy($.model.asked)
+				isBusy($.model.asked) || $.props.edit
 					? $.model
-					: $.evolve({
-							writing: { _tag: "Changing", id: comment.id, was: comment.text },
-							text: comment.text,
-							asked: IDLE,
-						}).run(HtmlCommand.focus(Box, () => Component.noop)),
+					: $.evolve({ asked: IDLE })
+							.emit(
+								CodeThreadEvents.Edited({
+									edit: { id: comment.id, was: comment.text, text: comment.text },
+								}),
+							)
+							.run(HtmlCommand.focus(Box, () => Component.noop)),
 			ClickedDelete: ({ id }) =>
 				isBusy($.model.asked)
 					? $.model
@@ -245,13 +254,14 @@ export const CodeThread = Html.component({
 						),
 			ClickedSend: ({ id }) => $.evolve({}).emit(CodeThreadEvents.AskedToSend({ id })),
 			ClickedSave: () => {
-				const { writing, asked } = $.model
-				const text = $.model.text.trim()
+				const { asked } = $.model
+				const writing = $.props.edit
+				const text = (writing?.text ?? $.props.draft).trim()
 				if (isBusy(asked) || text === "") {
 					return $.model
 				}
 				return $.evolve({ asked: BUSY }).run(
-					writing._tag === "New"
+					writing === null
 						? AddCodeComment.make({
 								comment: {
 									session: $.props.session,
@@ -270,18 +280,18 @@ export const CodeThread = Html.component({
 			},
 			// back from changing one to the new one begun before it; from that, out
 			ClickedCancel: () =>
-				$.model.writing._tag === "Changing"
-					? $.evolve({ writing: { _tag: "New" }, text: $.props.draft, asked: IDLE })
-					: $.evolve({ text: "" })
+				$.props.edit !== null
+					? $.evolve({ asked: IDLE }).emit(CodeThreadEvents.Edited({ edit: null }))
+					: $.evolve({})
 							.emit(CodeThreadEvents.Wrote({ text: "" }))
 							.emit(CodeThreadEvents.Closed()),
 			Saved: ({ reason }) => {
 				if (reason !== null) {
 					return $.evolve({ asked: ended(reason) })
 				}
-				return $.model.writing._tag === "Changing"
-					? $.evolve({ writing: { _tag: "New" }, text: $.props.draft, asked: IDLE })
-					: $.evolve({ text: "", asked: IDLE })
+				return $.props.edit !== null
+					? $.evolve({ asked: IDLE }).emit(CodeThreadEvents.Edited({ edit: null }))
+					: $.evolve({ asked: IDLE })
 							.emit(CodeThreadEvents.Wrote({ text: "" }))
 							.emit(CodeThreadEvents.Closed())
 			},
@@ -293,7 +303,8 @@ export const CodeThread = Html.component({
 		const now = nowOf(h)
 		const busy = isBusy(model.asked)
 		const failure = failureOf(model.asked)
-		const changing = model.writing._tag === "Changing" ? model.writing.id : null
+		const changing = h.props.edit?.id ?? null
+		const text = h.props.edit?.text ?? h.props.draft
 		const named = changing === null ? `Comment on ${linesWords(place)}` : "Change your comment"
 		return h.div.attrs(sx(styles.thread)).children(
 			comments.length > 0 &&
@@ -312,6 +323,7 @@ export const CodeThread = Html.component({
 										comment.from !== comment.to && h.span.children(linesWords(comment)),
 										became !== null && h.span.children(became),
 										comment.state._tag === "Draft" &&
+											changing === null &&
 											comment.by === me &&
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.on("click", ThreadMessage.ClickedEdit({ comment }))
@@ -334,13 +346,14 @@ export const CodeThread = Html.component({
 					),
 			Textarea(h)
 				.ref(Box)
+				.disabled(busy)
 				.attrs({
 					"aria-label": named,
 					placeholder: named,
 					rows: "3",
 					maxlength: String(COMMENT_MOST),
 				})
-				.value(model.text)
+				.value(text)
 				.on("input", ({ value }) => ThreadMessage.Typed({ text: value }))
 				.on("keydown", ({ key, meta, ctrl, composing }) => {
 					if (composing) {
@@ -350,17 +363,16 @@ export const CodeThread = Html.component({
 						return ThreadMessage.ClickedSave()
 					}
 					// Escape closes a box with nothing in it, and takes nobody's words
-					return key === "Escape" && model.text.trim() === ""
-						? ThreadMessage.ClickedCancel()
-						: undefined
+					return key === "Escape" && text.trim() === "" ? ThreadMessage.ClickedCancel() : undefined
 				}),
 			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
 			h.div.attrs(sx(styles.actions)).children(
 				Button(h, { size: "sm", tone: "accent" })
-					.disabled(busy || model.text.trim() === "")
+					.disabled(busy || text.trim() === "")
 					.on("click", ThreadMessage.ClickedSave())
 					.children(changing === null ? "Comment" : "Save"),
 				Button(h, { size: "sm", emphasis: "ghost" })
+					.disabled(busy)
 					.on("click", ThreadMessage.ClickedCancel())
 					.children("Cancel"),
 			),

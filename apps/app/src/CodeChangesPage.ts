@@ -21,6 +21,7 @@ import {
 	byViewed,
 	isViewed,
 	CodeThread,
+	CommentEdit,
 	CommentWords,
 	markersOf,
 	onWords,
@@ -171,6 +172,7 @@ const Message = UiSchema.TaggedEnum({
 	OpenedLines: { place: Place },
 	ClosedLines: {},
 	/** a comment not yet kept, so far */
+	Edited: { place: Place, edit: Schema.NullOr(CommentEdit) },
 	Wrote: { place: Place, text: Schema.String },
 	ToggledComments: { open: Schema.Boolean },
 	/** from the list of them all: to its file, at its line */
@@ -348,6 +350,7 @@ export const CodeChangesPage = Html.component({
 		turn: Schema.NullOr(Schema.Int),
 		layout: DiffLayout,
 		talk: Talk,
+		edits: Schema.Record(Schema.String, Schema.NullOr(CommentEdit)),
 		drafts: Schema.Record(Schema.String, Schema.String),
 		/** the list of every comment is open */
 		listing: Schema.Boolean,
@@ -433,6 +436,7 @@ export const CodeChangesPage = Html.component({
 		layout: FIRST_LAYOUT,
 		talk: { _tag: "Closed" },
 		drafts: {},
+		edits: {},
 		listing: false,
 		asked: IDLE,
 	}),
@@ -465,6 +469,8 @@ export const CodeChangesPage = Html.component({
 						),
 			OpenedLines: ({ place }) => $.evolve({ talk: { _tag: "Open", place } }),
 			ClosedLines: () => $.evolve({ talk: { _tag: "Closed" } }),
+			Edited: ({ place, edit }) =>
+				$.evolve({ edits: (edits) => ({ ...edits, [placeKey(place)]: edit }) }),
 			Wrote: ({ place, text }) =>
 				$.evolve({ drafts: (drafts) => ({ ...drafts, [placeKey(place)]: text }) }),
 			ToggledComments: ({ open }) => $.evolve({ listing: open }),
@@ -482,7 +488,8 @@ export const CodeChangesPage = Html.component({
 						),
 			// one press at a time: the next waits for what became of this one
 			ClickedSend: ({ comments }) =>
-				isBusy($.model.asked)
+				isBusy($.model.asked) ||
+				Object.values($.model.edits).some((edit) => edit !== null && comments.includes(edit.id))
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							SendComments.make({ id: $.props.id, comments }).pipe(sent),
@@ -601,6 +608,8 @@ export const CodeChangesPage = Html.component({
 		const over =
 			session !== undefined && (session.life._tag === "Ended" || session.life._tag === "Closed")
 		const sends = mine && !over
+		const editing = (id: string) => Object.values(model.edits).some((edit) => edit?.id === id)
+		const blocked = waiting.find((comment) => editing(comment.id))
 		/** One comment among all of them: where it is, who wrote what, and what became of it. */
 		const listed = (comment: CodeComment) => {
 			const { name } = pathParts(comment.path)
@@ -640,7 +649,7 @@ export const CodeChangesPage = Html.component({
 						h.div.children(
 							Button(h, { size: "sm" })
 								.attr("aria-label", `Send the comment on ${where} to the agent`)
-								.disabled(busy)
+								.disabled(busy || editing(comment.id))
 								.on("click", Message.ClickedSend({ comments: [comment.id] }))
 								.children("Send to the agent"),
 						),
@@ -672,9 +681,24 @@ export const CodeChangesPage = Html.component({
 								.attrs(sx(styles.said))
 								.children("The session ended, so its agent takes no comments.")
 						: Button(h, { size: "sm", tone: "accent" })
-								.disabled(busy)
+								.disabled(busy || blocked !== undefined)
 								.on("click", Message.ClickedSend({ comments: waiting.map(({ id }) => id) }))
 								.children(`Send ${plural(waiting.length, "comment")} to the agent`)),
+				sends &&
+					blocked !== undefined &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on(
+							"click",
+							Message.OpenedComment({
+								place: {
+									path: blocked.path,
+									from: blocked.from,
+									to: blocked.to,
+									side: blocked.side,
+								},
+							}),
+						)
+						.children("Save or cancel your edit before sending."),
 				// asked only once the answer did not come: while a press is on its way nobody is late
 				mine &&
 					unknown > 0 &&
@@ -787,10 +811,12 @@ export const CodeChangesPage = Html.component({
 													({ side, to }) => side === open.side && to === open.to,
 												),
 												draft: model.drafts[placeKey(open)] ?? "",
+												edit: model.edits[placeKey(open)] ?? null,
 												me: me?.email ?? null,
 												sends,
 											},
 											onEmit: {
+												Edited: ({ edit }) => Message.Edited({ place: open, edit }),
 												Wrote: ({ text }) => Message.Wrote({ place: open, text }),
 												Closed: () => Message.ClosedLines(),
 												AskedToSend: ({ id }) => Message.ClickedSend({ comments: [id] }),
