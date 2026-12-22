@@ -578,21 +578,29 @@ const initDeployTerminal = (): void => {
 
 const initCopyButton = (): void => {
 	const btn = document.getElementById("copy-quickstart")
-	if (!btn) {
+	const code = document.getElementById("quickstart")
+	const status = document.getElementById("copy-status")
+	if (!btn || !code || !status) {
 		return
 	}
+	let timer: number | undefined
+	const reset = (): void => {
+		btn.textContent = "Copy"
+		btn.classList.remove("copied")
+	}
 	const copyText = async (): Promise<void> => {
-		const text = btn.dataset.copy ?? ""
+		window.clearTimeout(timer)
+		status.textContent = ""
 		try {
-			await navigator.clipboard.writeText(text)
+			await navigator.clipboard.writeText(code.textContent)
 			btn.textContent = "Copied"
 			btn.classList.add("copied")
-			window.setTimeout(() => {
-				btn.textContent = "Copy"
-				btn.classList.remove("copied")
-			}, 1600)
+			timer = window.setTimeout(reset, 1600)
 		} catch {
-			btn.textContent = "Copy"
+			reset()
+			window.getSelection()?.selectAllChildren(code)
+			status.textContent =
+				"Couldn’t copy the commands. Copy the three lines above manually before pasting."
 		}
 	}
 	btn.addEventListener("click", () => {

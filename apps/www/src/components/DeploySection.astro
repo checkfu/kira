@@ -13,16 +13,10 @@ bun run deploy`
 				<div class="copy-box">
 					<div class="copy-head">
 						<span>Quick start</span>
-						<button
-							type="button"
-							class="copy-btn"
-							id="copy-quickstart"
-							data-copy={quickSnippet}
-						>
-							Copy
-						</button>
+						<button type="button" class="copy-btn" id="copy-quickstart">Copy</button>
 					</div>
-					<pre><code>{quickSnippet}</code></pre>
+					<pre><code id="quickstart">{quickSnippet}</code></pre>
+					<p id="copy-status" role="status"></p>
 				</div>
 			</div>
 
