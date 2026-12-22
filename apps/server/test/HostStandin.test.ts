@@ -1,3 +1,5 @@
+import { vi } from "vitest"
+import { fileChange } from "../src/HostWork.ts"
 import http from "node:http"
 import type { Buffer } from "node:buffer"
 import { assert, describe, it } from "@effect/vitest"
@@ -317,3 +319,66 @@ describe("the stand-in agent service", () => {
 		assert.notStrictEqual(BOOT, "xxxxxxxx")
 	})
 })
+
+it("pages completed turns, shows the saved edit, and retries a fork at a turn boundary", async () => {
+	const server = await startStandin(0)
+	const address = server.address()
+	const url = `http://localhost:${typeof address === "object" && address !== null ? address.port : 0}`
+	vi.stubEnv("STANDIN_RELEASE", "newest")
+	try {
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const client = yield* makeCheckfu({ url, key: Redacted.make("test") })
+				const made = yield* client.makeBot(BOT, "https://door.standin.example", "kbt_test")
+				const parent = yield* client.startChat({
+					kiraId: "chat_00000012",
+					attempt: "test-parent",
+					agent: made.agent,
+					vault: made.vault,
+					title: "Test",
+					text: "Edit notes",
+				})
+				yield* Effect.sleep("1 second")
+				const [first] = yield* client.runs(parent)
+				if (first?.last_event_seq === null || first?.last_event_seq === undefined) {
+					throw new Error("Missing turn")
+				}
+				const diff = yield* client.runDiff(parent, first.id)
+				const path = "/workspace/README.md"
+				const file = yield* client.workspaceFile(parent, path)
+				if (file._tag === "None") {
+					throw new Error("Missing file")
+				}
+				const patch = fileChange(path, file.value, [diff])
+				assert.deepStrictEqual(patch, {
+					_tag: "Shown",
+					before: "# Notes\n",
+					after: file.value.content,
+				})
+				const options = {
+					kiraId: "code_fork",
+					attempt: "test-fork",
+					from: parent,
+					at: first.last_event_seq,
+					title: "Retry fork",
+					mode: "works",
+					context: "A new branch",
+					text: "Check the change",
+				} as const
+				assert.strictEqual((yield* Effect.flip(client.fork({ ...options, at: 1 }))).status, 400)
+				assert.strictEqual((yield* Effect.flip(client.fork(options))).status, 409)
+				const fork = yield* client.fork(options)
+				assert.notStrictEqual(fork, parent)
+				yield* Effect.sleep("1 second")
+				assert.include((yield* client.latest(fork))?.said ?? "", `event ${options.at}`)
+				assert.strictEqual((yield* client.runs(fork)).length, 2)
+				assert.deepStrictEqual(yield* client.runs(parent), [first])
+				assert.strictEqual((yield* Effect.flip(client.runDiff(fork, first.id))).status, 404)
+			}),
+		)
+		assert.deepStrictEqual(drifted, [])
+	} finally {
+		vi.unstubAllEnvs()
+		server.close()
+	}
+}, 20_000)

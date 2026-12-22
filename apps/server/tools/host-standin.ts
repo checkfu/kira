@@ -8,6 +8,7 @@
 //
 // What a message to a bot does, by its words:
 //   ask:  it calls a tool that wants a yes (the session rests, "requires_action"), then goes on when answered
+//   In newest mode, fork with title "Retry fork" to receive a 409 once.
 //   long: it writes a long reply, streamed in pieces over a few seconds
 //   else  it answers in a line
 // Every reply it makes is read against `@checkfu/sdk`'s contract before it is sent (see `check`): one that
@@ -40,6 +41,8 @@ interface Event {
 	readonly type: string
 }
 interface Session {
+	readonly from?: number
+	forkRefused?: boolean
 	readonly id: string
 	agent: string
 	title: string | null
@@ -249,7 +252,11 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		resting(session, { type: "end_turn" })
 		return
 	}
-	log(session, { type: "agent.message", content: message(`You said: ${text.slice(0, 200)}`) })
+	const prefix = session.from === undefined ? "" : `Forked at event ${session.from}. `
+	log(session, {
+		type: "agent.message",
+		content: message(`${prefix}You said: ${text.slice(0, 200)}`),
+	})
 	log(session, {
 		type: "span.model_request_end",
 		model_request_start_id: idOf("evt"),
@@ -309,6 +316,58 @@ const userText = (event: { readonly [key: string]: Json }): string => {
 					)
 					.join("\n")
 			: ""
+}
+
+const completed = (held: Session) =>
+	held.events
+		.filter(
+			(event) =>
+				event.type === "session.status_idle" &&
+				typeof event["stop_reason"] === "object" &&
+				event["stop_reason"] !== null &&
+				"type" in event["stop_reason"] &&
+				event["stop_reason"]["type"] === "end_turn",
+		)
+		.map((event, index, ends) => ({
+			type: "session_run",
+			id: `run_${held.id}_${event.seq}`,
+			session_id: held.id,
+			turn: index + 1,
+			status: "completed",
+			stop_reason: event["stop_reason"] ?? null,
+			text: null,
+			usage: null,
+			tool_calls: [],
+			tool_call_count: 0,
+			error: null,
+			first_event_seq: (ends[index - 1]?.seq ?? 0) + 1,
+			last_event_seq: event.seq,
+			started_at: held.events[ends[index - 1]?.seq ?? 0]?.["created_at"] ?? null,
+			completed_at: event["created_at"] ?? null,
+			output: null,
+			output_grade: null,
+		}))
+
+const savedDiff = (run: ReturnType<typeof completed>[number]): Json => {
+	const path = "/workspace/README.md"
+	const before = "# Notes\n"
+	const size = Buffer.byteLength(WORKSPACE.get(path) ?? "")
+	const changed = run.turn === 1
+	return {
+		type: "session_run_diff",
+		run_id: run.id,
+		session_id: run.session_id,
+		base_commit_id: changed ? "notes-before" : "notes-after",
+		commit_id: "notes-after",
+		files: changed
+			? [{ path, status: "modified", size, previous_size: Buffer.byteLength(before) }]
+			: [],
+		file_count: changed ? 1 : 0,
+		patch_truncated: false,
+		patch: changed
+			? `--- a${path}\n+++ b${path}\n@@ -1 +1,3 @@\n # Notes\n+\n+The launch checklist lives in docs/checklist.md.\n`
+			: "",
+	}
 }
 
 const take = (session: Session, incoming: ReadonlyArray<{ readonly [key: string]: Json }>) => {
@@ -686,6 +745,63 @@ const route = async (
 			return missing("The session")
 		}
 		const sub = session[2]
+		if (process.env["STANDIN_RELEASE"] === "newest") {
+			if (sub === "runs" && method === "GET") {
+				const turns = completed(held)
+				if (url.searchParams.get("order") === "desc") {
+					turns.reverse()
+				}
+				// One run per page exercises the client's cursor even on a two-turn session.
+				const start = Number(url.searchParams.get("page") ?? 0)
+				return ok({
+					data: turns.slice(start, start + 1),
+					next_page: start + 1 < turns.length ? String(start + 1) : null,
+				})
+			}
+			const diff = sub?.match(/^runs\/([^/]+)\/diff$/u)
+			if (diff !== undefined && diff !== null && method === "GET") {
+				const run = completed(held).find((each) => each.id === diff[1])
+				return run === undefined ? missing("The run") : ok(savedDiff(run))
+			}
+			if (sub === "fork" && method === "POST") {
+				const at = body["at_seq"]
+				if (typeof at !== "number" || !completed(held).some((each) => each.last_event_seq === at)) {
+					return {
+						status: 400,
+						body: {
+							type: "error",
+							error: {
+								type: "invalid_request_error",
+								message: "Choose the end of a completed turn.",
+							},
+						},
+					}
+				}
+				if (body["title"] === "Retry fork" && !held.forkRefused) {
+					held.forkRefused = true
+					return {
+						status: 409,
+						body: {
+							type: "error",
+							error: { type: "api_error", message: "The first fork attempt failed. Try again." },
+						},
+					}
+				}
+				const fork: Session = {
+					agent: held.agent,
+					id: idOf("sess"),
+					title: typeof body["title"] === "string" ? body["title"] : held.title,
+					metadata: { ...held.metadata },
+					events: held.events.slice(0, at),
+					watchers: new Set(),
+					waiting: null,
+					from: at,
+				}
+				sessions.set(fork.id, fork)
+				return { status: 201, body: sessionJson(fork) }
+			}
+		}
+
 		if (sub === undefined && method === "GET") {
 			return ok(sessionJson(held))
 		}
@@ -747,8 +863,17 @@ const route = async (
 			})
 		}
 		if (sub === "workspace/files/content" && method === "GET") {
-			const content = WORKSPACE.get(url.searchParams.get("path") ?? "")
-			return content === undefined ? missing("The file") : ok({ encoding: "utf8", content })
+			const path = url.searchParams.get("path") ?? ""
+			const content = WORKSPACE.get(path)
+			return content === undefined
+				? missing("The file")
+				: ok({
+						...(process.env["STANDIN_RELEASE"] === "newest"
+							? { type: "session_workspace_file", path, size: Buffer.byteLength(content) }
+							: {}),
+						encoding: "utf8",
+						content,
+					})
 		}
 		if (sub === "workspace/search" && method === "GET") {
 			const query = url.searchParams.get("query") ?? ""
@@ -1050,20 +1175,21 @@ const CATALOG: ReadonlyArray<{ readonly [key: string]: Json }> = [
 
 const agentOf = (id: string): Json => {
 	const held = agents.get(id)
-	return held === undefined
-		? {
-				id,
-				type: "agent",
-				version: 1,
-				name: "",
-				harness: "pi",
-				model: { id: "standin/model-1" },
-				system: "",
-				description: "",
-				mcp_servers: [],
-				tools: [],
-			}
-		: agentJson(held)
+	if (held !== undefined && process.env["STANDIN_RELEASE"] !== "newest") {
+		return agentJson(held)
+	}
+	return {
+		id,
+		type: "agent",
+		version: held?.version ?? 1,
+		name: held?.name ?? "",
+		harness: "pi",
+		model: held?.model ?? { id: "standin/model-1" },
+		system: held?.system ?? "",
+		description: "",
+		mcp_servers: held?.mcp_servers ?? [],
+		tools: held?.tools ?? [],
+	}
 }
 
 /** One request the stand-in answers: what of the body it reads, and what it notes of its reply. */
