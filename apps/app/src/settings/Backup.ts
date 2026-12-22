@@ -22,7 +22,6 @@ export const sizeWords = (bytes: number): string =>
 			: ""
 	}`
 
-/** Everything the workspace holds, as one file to keep. */
 export const Backup = Html.component({
 	name: "SettingsBackup",
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
@@ -48,7 +47,7 @@ export const Backup = Html.component({
 				...header(
 					h,
 					"Backup",
-					"Everything the workspace holds, as one file: issues, projects, people, history and code sessions. Keep it somewhere safe. To put it into another workspace, ask whoever deploys this one.",
+					"Your personal backup excludes direct conversations you’re not part of. Uploaded files stay in R2. Keep the JSON file somewhere safe. For full workspace recovery, ask whoever deploys this workspace.",
 				),
 				h.div
 					.attrs(sx(part.card))
