@@ -5,6 +5,7 @@ import type { Size } from "./Alone.ts"
 import { notAColour } from "./ColourText.ts"
 import {
 	checkStyle,
+	frameMode,
 	CONTENT_LIMIT,
 	DRAWN_APART,
 	layersIn,
@@ -219,16 +220,8 @@ const write = (
 
 /** The file's tokens as the custom properties that define them. */
 const definitions = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => {
-	let root = layer
-	while (root.parent !== null) {
-		const parent = canvas.layers.get(root.parent)
-		if (parent === undefined) {
-			break
-		}
-		root = parent
-	}
 	return new Map(
-		tokensInMode(tokensOf(canvas), root.styles.get("color-scheme")).map((token) => [
+		tokensInMode(tokensOf(canvas), frameMode(canvas, layer)).map((token) => [
 			`--${token.name}`,
 			token.value,
 		]),

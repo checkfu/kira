@@ -21,12 +21,15 @@ export const themeUpdates = {
 		return $.evolve({ mint })
 	}),
 	SetToken: DesignPageSpec.update("SetToken", ($, { name, value, dark }) => {
-		const { canvas, edit, atOnce } = scopeOf($)
-		return canvas === undefined || readFile($.queries)?.archived === true
-			? $.model
-			: value === null
-				? atOnce(tokenDeleted(canvas, name))
-				: edit([{ _tag: "SetToken", token: name, value, ...(dark !== undefined && { dark }) }])
+		const { canvas, edit, atOnce, said } = scopeOf($)
+		if (canvas === undefined || readFile($.queries)?.archived === true) {
+			return $.model
+		}
+		if (value !== null) {
+			return edit([{ _tag: "SetToken", token: name, value, ...(dark !== undefined && { dark }) }])
+		}
+		const changes = tokenDeleted(canvas, name)
+		return typeof changes === "string" ? said(changes) : atOnce(changes)
 	}),
 	AddedToken: DesignPageSpec.update("AddedToken", ($, { kind }) => {
 		const { taken, naming } = scopeOf($)

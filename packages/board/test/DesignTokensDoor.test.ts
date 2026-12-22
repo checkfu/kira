@@ -1,3 +1,5 @@
+import { FIRST_PAGE } from "../src/CanvasStore.ts"
+import { layerHtml } from "../src/CanvasHtml.ts"
 import { Result } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
@@ -101,4 +103,132 @@ it("updates a dark color alone, preserves it on default edits and clears it sepa
 	assert.isUndefined(read()?.dark)
 	assert.strictEqual(read()?.value, "#333333")
 	assert.isFalse(read()?.deleted)
+})
+
+const themed = (rich: boolean, choice = false) => {
+	const { act, board, call } = door()
+	const design =
+		act({ command: "DesignCreate", input: { title: "Colors" }, key: "create" }, call).doc?.id ?? ""
+	const color = "var(--color-brand)"
+	const result = board.designs.edit(
+		design,
+		0,
+		[
+			{ _tag: "SetToken", id: "base", token: "color-brand", value: "#fff", dark: "#333" },
+			{ _tag: "SetToken", id: "alias", token: "color-title", value: color },
+			{
+				_tag: "AddLayer",
+				id: "master",
+				layer: "master",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "a",
+				styles: { color },
+			},
+			{
+				_tag: "AddLayer",
+				id: "label",
+				layer: "label",
+				kind: "text",
+				home: { parent: "master" },
+				place: "a",
+				content: "Label",
+				styles: { color },
+				...(rich && { runs: [{ from: 1, to: 3, styles: { color } }] }),
+			},
+			{ _tag: "SetLayer", id: "component", layer: "master", slot: "component", value: "1" },
+			{
+				_tag: "AddLayer",
+				id: "frame",
+				layer: "dark",
+				kind: "frame",
+				home: { page: FIRST_PAGE },
+				place: "b",
+				styles: { "color-scheme": "dark", color },
+			},
+			{
+				_tag: "AddLayer",
+				id: "child",
+				layer: "child",
+				kind: "text",
+				home: { parent: "dark" },
+				place: "a",
+				content: "Title",
+				styles: { color, "background-color": "var(--color-title)" },
+				runs: [{ from: 1, to: 3, styles: { color } }],
+			},
+			{
+				_tag: "AddLayer",
+				id: "copy",
+				layer: "use",
+				kind: "frame",
+				home: { parent: "dark" },
+				place: "b",
+			},
+			{ _tag: "SetLayer", id: "mastered", layer: "use", slot: "master", value: "master" },
+		],
+		call.actor,
+	)
+	assert.isTrue(
+		result.outcomes.every((outcome) => outcome === "applied"),
+		result.outcomes.join(","),
+	)
+	if (choice) {
+		const value = JSON.stringify([
+			{
+				_tag: "Choice",
+				id: "tone",
+				name: "Tone",
+				default: "normal",
+				options: [
+					{ id: "normal", name: "Normal", parts: {} },
+					{ id: "muted", name: "Muted", parts: { label: { styles: { color } } } },
+				],
+			},
+		])
+		const set = board.designs.edit(
+			design,
+			0,
+			[{ _tag: "SetLayer", id: "options", layer: "master", slot: "props", value }],
+			call.actor,
+		)
+		assert.deepStrictEqual(set.outcomes, ["applied"])
+	}
+	const canvas = () => board.designs.canvas(design)
+	const html = (id: string) => layerHtml(canvas(), canvas().layers.get(id)!, { tokens: true })
+	return {
+		canvas,
+		html,
+		remove: () =>
+			act(
+				{ command: "DesignSetToken", input: { design, token: "color-brand" }, key: "delete" },
+				call,
+			),
+	}
+}
+it("freezes dark and light styles, rich text, aliases and shared component parts on deletion", () => {
+	const { html, remove, canvas } = themed(false)
+	assert.include(html("dark"), "--color-brand: #333")
+	assert.include(html("master"), "--color-brand: #fff")
+	remove()
+	assert.include(html("dark"), "--color-title: #333")
+	assert.include(html("master"), "--color-title: #fff")
+	assert.notInclude(html("dark"), "--color-brand")
+	assert.notInclude(html("master"), "--color-brand")
+	assert.notInclude(html("dark"), "#fff")
+	assert.include(html("master"), "color: #fff")
+	assert.strictEqual(canvas().layers.get("child")?.runs?.[0]?.styles["color"], "#333")
+	assert.strictEqual(canvas().layers.get("use")?.parts.get("label")?.styles?.get("color"), "#333")
+})
+it("refuses a deletion that would freeze shared rich text as instance content", () => {
+	const { html, remove } = themed(true)
+	const original = html("dark")
+	assert.include(refusedBy(remove) ?? "", "rich text")
+	assert.equal(html("dark"), original)
+})
+
+it("keeps a token needed by an inactive choice", () => {
+	const { remove, canvas } = themed(false, true)
+	assert.include(refusedBy(remove) ?? "", "Muted")
+	assert.isFalse(canvas().tokens.get("color-brand")?.deleted)
 })
