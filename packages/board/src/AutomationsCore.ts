@@ -49,7 +49,6 @@ import type { CannotRun } from "./Bots.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { withMessageFacts, withNewMentions } from "./ChatEvents.ts"
 import { aboutChange, listOf } from "./Conditions.ts"
-import { parseCron } from "./Cron.ts"
 import { fieldsOf } from "./DataTables.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Prefixes.ts"
@@ -175,7 +174,7 @@ export const makeAutomationsCore = (
 			? personOf(automation.turnedOnBy)
 			: personOf(automation.createdBy)
 
-	/** The automations that are on with a schedule: each with its line read, and its last slot. */
+	/** The automations that are on with a schedule: each with its trigger, and its last slot. */
 	const scheduled = () =>
 		rows(
 			sql,
@@ -193,10 +192,7 @@ export const makeAutomationsCore = (
 			if (definition.trigger.kind !== "schedule") {
 				return []
 			}
-			const cron = parseCron(definition.trigger.cron)
-			return cron === undefined
-				? []
-				: [{ id, cron, timezone: definition.trigger.timezone, lastSlot: lastSlot ?? 0 }]
+			return [{ id, schedule: definition.trigger, lastSlot: lastSlot ?? 0 }]
 		})
 
 	/** The records a queue matches now that it has not matched before, by id. */

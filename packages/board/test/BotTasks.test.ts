@@ -787,6 +787,46 @@ describe("a bot setting its own tasks at the door", () => {
 		assert.strictEqual(b.automations.countOfBot(MAX), 0)
 	})
 
+	for (const [once, timezone, late] of [
+		["2026-12-14T08:00:30.123Z", "UTC", 0],
+		["2027-12-14T08:05:00Z", "UTC", 0],
+		["2027-11-07T01:30:00-08:00", "America/Los_Angeles", 72 * HOUR],
+	] as const) {
+		it(`delivers the exact instant ${once} only once`, () => {
+			const sql = memory()
+			const b = board(sql)
+			const door = makeDoor(b)
+			const call: DoorCall = {
+				actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+				link: (path) => path,
+				newId: (type) => `${type}_01door`,
+			}
+			door.act(
+				{ command: "TaskAdd", input: { prompt: "Remind me.", cron: "* * * * *", timezone, once } },
+				call,
+			)
+			const moment = Date.parse(once)
+			const task = door.whoami(call).automations?.[0]
+			const id = task?.id ?? ""
+			assert.strictEqual(task?.next, new Date(moment).toISOString())
+			assert.strictEqual(b.automations.glances(MONDAY_8)[0]?.nextRunAt, moment)
+			assert.strictEqual(b.automations.nextScheduled(), moment)
+			assert.deepStrictEqual(b.automations.tendSchedules(moment - 1), [])
+			assert.isTrue(b.automations.get(id)?.on)
+			assert.deepStrictEqual(
+				b.automations.tendSchedules(moment + late).map((each) => each.outcome),
+				["admitted"],
+			)
+			assert.deepStrictEqual(b.automations.runs(id)[0]?.cause, { kind: "schedule", slot: moment })
+			assert.isFalse(b.automations.get(id)?.on)
+			assert.isNull(b.automations.nextScheduled())
+			assert.deepStrictEqual(b.automations.tendSchedules(moment + late), [])
+			const reopened = makeBoard(sql)
+			assert.deepStrictEqual(reopened.automations.tendSchedules(moment + late + 1), [])
+			assert.lengthOf(reopened.automations.runs(id), 1)
+		})
+	}
+
 	it("keeps a once's own moment, not the cron sent beside it", () => {
 		const b = board()
 		const door = makeDoor(b)
