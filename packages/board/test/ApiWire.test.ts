@@ -2,7 +2,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
-import { GoBack } from "../src/ApiWork.ts"
+import { UndoGroup } from "../src/Sessions.ts"
+import { GoBack, GroupUndo } from "../src/ApiWork.ts"
 import { Api } from "../src/Api.ts"
 
 // The wire: every call a page or a bot may make, with what it sends and what it gets back. An old
@@ -41,6 +42,21 @@ const wire = () =>
 	)
 
 describe("the wire", () => {
+	it("rejects unchecked group confirmations across versions in both directions", () => {
+		const old = Schema.Struct({ group: UndoGroup, key: Schema.String })
+		const group = { from: 1, until: 9 }
+		const decode = Schema.decodeUnknownResult(GroupUndo.payloadSchema)
+		assert.strictEqual(decode({ group, key: "k" })._tag, "Failure")
+		for (const action of [
+			{ reviewed: { group, revision: "version" } },
+			{ undo: "k" },
+			{ rows: "imp" },
+		]) {
+			const request = { action, key: "next" }
+			assert.strictEqual(decode(request)._tag, "Success")
+			assert.strictEqual(Schema.decodeUnknownResult(old)(request)._tag, "Failure")
+		}
+	})
 	it("rejects a restore that only names the historical version", () => {
 		const old = Schema.Struct({
 			type: Schema.String,

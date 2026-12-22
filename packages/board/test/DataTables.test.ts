@@ -913,7 +913,11 @@ describe("rows brought in from an upload", () => {
 		assert.strictEqual(tables.addBatch("i1", "t1", 1, [{ f_name: "Three" }], person(ADA, 53)), 1)
 		assert.strictEqual(tables.row("i1-r1001")?.cells["f_name"], "Three")
 		assert.strictEqual(tables.rows("t1", { take: 10 }).rows.length, 4)
-		undoGroups.run({ import: "i1", batch: 0 }, person(ADA, 60), "k-undo-b0")
+		undoGroups.run(
+			undoGroups.plan({ import: "i1", batch: 0 }, person(ADA, 60)),
+			person(ADA, 60),
+			"k-undo-b0",
+		)
 		assert.deepStrictEqual(
 			tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
 			["r1", "i1-r1001"],
@@ -931,7 +935,10 @@ describe("rows brought in from an upload", () => {
 			person(ADA, 52),
 			"k-edit",
 		)
-		const run = undoGroups.run({ import: "i1" }, person(ADA, 60), "k-undo-all")
+		refused("NotAllowedHere", () => undoGroups.run({ rows: "i1" }, person(ADA, 58), "k-undo-all"))
+		imports.stop("i1", person(ADA, 59))
+		const run = undoGroups.run({ rows: "i1" }, person(ADA, 60), "k-undo-all")
+		assert.deepStrictEqual(undoGroups.run({ rows: "i1" }, person(ADA, 61), "k-undo-all"), run)
 		assert.strictEqual(run.undone, 1)
 		assert.strictEqual(run.left, 1)
 		assert.deepStrictEqual(
@@ -987,7 +994,7 @@ it("lists and takes back every row of a large paste", () => {
 		undoGroups.changes({ by: ADA, from: 51, until: 52 }, person(ADA, 60)).length,
 		1100,
 	)
-	undoGroups.run({ import: "i1" }, person(ADA, 60), "u1")
+	undoGroups.run(undoGroups.plan({ import: "i1" }, person(ADA, 60)), person(ADA, 60), "u1")
 	assert.deepStrictEqual(
 		tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
 		["r1"],

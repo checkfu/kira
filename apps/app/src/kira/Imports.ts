@@ -210,7 +210,7 @@ export class UndoRowsImport extends AppCommand.Service<UndoRowsImport>()("kira/U
 										const imports = yield* client.ImportList()
 										const found = imports.find((each) => each.id === id && each.target === table)
 										if (found === undefined || isOpenImport(found)) {
-											return yield* Effect.fail(error)
+											return yield* error
 										}
 										return found
 									}),
@@ -218,7 +218,7 @@ export class UndoRowsImport extends AppCommand.Service<UndoRowsImport>()("kira/U
 							),
 						)
 						const run = yield* UiRpc.wrap(
-							keyed((key) => client.GroupUndo({ group: { import: id }, key })),
+							keyed((key) => client.GroupUndo({ action: { rows: id }, key })),
 						)
 						return { undone: run.undone, left: run.left }
 					}),

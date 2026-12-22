@@ -1,4 +1,6 @@
 import { Effect, Schema } from "effect"
+import { digestOf } from "./TextDigest.ts"
+import { TABLE_ROWS } from "./Imports.ts"
 import { BotId } from "./Bots.ts"
 import { personOnly } from "./People.ts"
 import { mayReadChange, readerOf } from "./Channels.ts"
@@ -204,7 +206,24 @@ export const UndoGroup = Schema.Union([
 ])
 export type UndoGroup = typeof UndoGroup.Type
 
-/** Group undo: planned first, then run; both answer the same lines. Only a person may. */
+const ReviewedGroup = Schema.Struct({ group: UndoGroup, revision: Schema.String })
+export const GroupPreview = Schema.Struct({ reviewed: ReviewedGroup, run: UndoRun })
+export type GroupPreview = typeof GroupPreview.Type
+
+export const GroupAction = Schema.Union([
+	Schema.Struct({ reviewed: ReviewedGroup }),
+	Schema.Struct({ undo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) }),
+	Schema.Struct({ rows: Id }),
+])
+export type GroupAction = typeof GroupAction.Type
+
+const GroupReceipt = Schema.Struct({
+	target: Schema.String,
+	result: Schema.fromJsonString(UndoRun),
+})
+const groupKey = (actor: Actor, key: string) => JSON.stringify(["group", actor.by, key])
+const normalized = (group: UndoGroup) => JSON.stringify(group, Object.keys(group).toSorted())
+
 /**
  * How a record that sits on another is placed: the record it sits on, by its own kind. Each is
  * its own statement, never a UNION of them: a compound SELECT may have at most
@@ -376,25 +395,77 @@ export const makeUndoGroups = (sql: Sql, records: Records, putsBack: PutsBack) =
 			throw refusal("NotFound", "There is no such run.")
 		}
 		return records
-			.standingIn(group)
+			.standingIn("undo" in group ? { undo: groupKey(actor, group.undo) } : group)
 			.filter((line) => mayReadChange(sql, line.seq, readerOf(sql, actor)))
 	}
-	// an import is undone through the import's own door: what it brought in was written by others
-	const run = (group: UndoGroup, actor: Actor, key: string) =>
-		undoLines(
+	const apply = (group: UndoGroup, actor: Actor, key: string): GroupPreview => {
+		const lines = standing(group, actor)
+		const run = undoLines(
 			putsBack,
-			standing(group, actor),
+			lines,
 			"import" in group ? { ...actor, door: "import" } : actor,
 			key,
 		)
+		const revision = digestOf(JSON.stringify([actor.by, normalized(group), lines, run]))
+		return { reviewed: { group, revision }, run }
+	}
 	return {
-		run: (group: UndoGroup, actor: Actor, key: string): UndoRun => {
+		run: (action: GroupAction, actor: Actor, key: string): UndoRun => {
 			personOnly("UndoGroup", actor)
-			return run(group, actor, key)
+			return sql.atomically(() => {
+				const prior = rows(
+					sql,
+					GroupReceipt,
+					"SELECT target,result FROM group_undos WHERE person = ? AND key = ?",
+					actor.by,
+					key,
+				)[0]
+				const group =
+					"reviewed" in action
+						? action.reviewed.group
+						: "undo" in action
+							? { undo: action.undo }
+							: { import: action.rows }
+				const revision = "reviewed" in action ? action.reviewed.revision : null
+				const target = JSON.stringify([normalized(group), revision])
+				if (prior !== undefined) {
+					if (prior.target !== target) {
+						throw refusal("IdTaken")
+					}
+					const reader = readerOf(sql, actor)
+					if (!prior.result.lines.every((line) => mayReadChange(sql, line.seq, reader))) {
+						throw refusal("NotFound")
+					}
+					return prior.result
+				}
+				if (
+					"rows" in action &&
+					!any(
+						sql,
+						"SELECT 1 FROM imports WHERE id = ? AND source = ? AND state IN ('done','failed','stopped')",
+						action.rows,
+						TABLE_ROWS,
+					)
+				) {
+					throw refusal("NotAllowedHere", "Stop the row import before undoing it.")
+				}
+				const result = apply(group, actor, groupKey(actor, key))
+				if (revision !== null && result.reviewed.revision !== revision) {
+					throw refusal("Changed", "These changes have moved on. Review them again before undoing.")
+				}
+				sql.run(
+					"INSERT INTO group_undos (person,key,target,result) VALUES (?,?,?,?)",
+					actor.by,
+					key,
+					target,
+					JSON.stringify(result.run),
+				)
+				return result.run
+			})
 		},
-		plan: (group: UndoGroup, actor: Actor): UndoRun => {
+		plan: (group: UndoGroup, actor: Actor): GroupPreview => {
 			personOnly("UndoGroup", actor)
-			return tryOut(sql, () => run(group, actor, `plan:group:${actor.at}`))
+			return tryOut(sql, () => apply(group, actor, `plan:group:${actor.at}`))
 		},
 		/**
 		 * What a group undo would take, oldest first: the same lines its plan

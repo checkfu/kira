@@ -1456,7 +1456,7 @@ export const handlers = (
 		MessageEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.messages.edit(id, field, was, to, actor, key)),
 
-		GroupUndo: ({ group, key }) => acting((actor) => board.undoGroups.run(group, actor, key)),
+		GroupUndo: ({ action, key }) => acting((actor) => board.undoGroups.run(action, actor, key)),
 		ImportList: (_) =>
 			acting((actor) => {
 				personOnly("Import", actor)

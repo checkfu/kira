@@ -3143,4 +3143,13 @@ ALTER TABLE design_tokens ADD COLUMN dark TEXT;
 	`
 ALTER TABLE design_layers ADD COLUMN export_settings TEXT;
 `,
+	`
+CREATE TABLE group_undos (
+	person TEXT NOT NULL,
+	key TEXT NOT NULL,
+	target TEXT NOT NULL,
+	result TEXT NOT NULL,
+	PRIMARY KEY (person, key)
+);
+`,
 ]

@@ -1,13 +1,12 @@
 import { bodyOf } from "@kira/board/AutomationActWire"
 import type { Definition } from "@kira/board/Automations"
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { DatabaseSync } from "node:sqlite"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 import { actKeyOf, actProofOf, ACT_PATH, makeAutomationAct } from "../src/AutomationAct.ts"
 
 // An automation's act step reaches the door as a request: its proof in a header, its run and step in
@@ -17,17 +16,6 @@ import { actKeyOf, actProofOf, ACT_PATH, makeAutomationAct } from "../src/Automa
 const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
 const BOUNDARY = "0123456789abcdef0123456789abcdef"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const starting: Definition = {
 	trigger: { kind: "manual" },
@@ -157,7 +145,11 @@ describe("an automation's act step, called by the agent service", () => {
 			assert.isNotEmpty(made)
 			// a person's own change is no run's, and stays
 			board.issues.file({ id: "mine", title: "Mine" }, person(ADA, 9), "mine")
-			const undone = board.undoGroups.run({ run }, person(ADA, 10), "undo-run")
+			const undone = board.undoGroups.run(
+				board.undoGroups.plan({ run }, person(ADA, 10)),
+				person(ADA, 10),
+				"undo-run",
+			)
 			assert.isAbove(undone.undone, 0)
 			assert.strictEqual(undone.left, 0)
 			assert.isEmpty(board.undoGroups.changes({ run }, person(ADA, 11)))

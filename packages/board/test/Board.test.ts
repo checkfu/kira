@@ -1667,8 +1667,8 @@ describe("undo your last change", () => {
 		made.projects.edit("p", "target", null, 20_270_228, ada(3), "move")
 		const group = { by: ADA, from: 3, until: 4 }
 		const preview = made.undoGroups.plan(group, ada(5))
-		assert.strictEqual(preview.undone, 2)
-		assert.deepStrictEqual(made.undoGroups.run(group, ada(6), "undo").lines, preview.lines)
+		assert.strictEqual(preview.run.undone, 2)
+		assert.deepStrictEqual(made.undoGroups.run(preview, ada(6), "undo").lines, preview.run.lines)
 		assert.strictEqual(made.projects.get("p")?.target, null)
 		assert.strictEqual(made.projects.get("p")?.start, 20_280_229)
 	})
@@ -1902,6 +1902,103 @@ describe("a bot's session", () => {
 		assert.isFalse(lines.some((line) => line.gone))
 	})
 
+	it("rejects a changed group without undoing even one of the changes", () => {
+		const made = board()
+		const group = { by: ADA, from: 0, until: 100 }
+		made.issues.file({ id: "a", title: "A" }, ada(2), "a")
+		const plan = made.undoGroups.plan(group, ada(3))
+		assert.strictEqual(made.lastLine(), 1)
+		made.issues.file({ id: "b", title: "B" }, ada(4), "b")
+		assert.strictEqual(made.lastLine(), 2)
+		refused("Changed", () => made.undoGroups.run(plan, ada(5), "u1"))
+		assert.deepStrictEqual(
+			[made.lastLine(), made.issues.get("a")?.archived, made.issues.get("b")?.archived],
+			[2, false, false],
+		)
+	})
+
+	it("matches the reviewed sequences even when an undo and replacement leave the count unchanged", () => {
+		const made = board()
+		const group = { by: ADA, from: 0, until: 100 }
+		made.issues.file({ id: "a", title: "A" }, ada(2), "a")
+		const first = made.undoGroups.plan(group, ada(3))
+		made.undo(1, ada(4), "individual")
+		made.issues.file({ id: "b", title: "B" }, ada(5), "b")
+		const second = made.undoGroups.plan(group, ada(6))
+		assert.deepStrictEqual([first.run.lines[0]?.seq, second.run.lines[0]?.seq], [1, 3])
+		refused("Changed", () => made.undoGroups.run(first, ada(7), "u"))
+		assert.deepStrictEqual(
+			[made.lastLine(), made.issues.get("a")?.archived, made.issues.get("b")?.archived],
+			[3, true, false],
+		)
+		assert.deepStrictEqual(made.undoGroups.run(second, ada(8), "u"), second.run)
+		assert.strictEqual(made.lastLine(), 4)
+		refused("IdTaken", () => made.undoGroups.run(first, ada(9), "u"))
+	})
+	it("rolls back a stale outcome and refresh hints, then accepts the reviewed mix despite unrelated work", () => {
+		const made = board()
+		const { issues, messages, undoGroups } = made
+		made.people.invite(BEN, ada(1))
+		made.people.join(BEN, "Ben", person(BEN, 2))
+		issues.file({ id: "a", title: "A" }, ada(3), "a")
+		messages.post(
+			{ id: "theirs", homeType: "issue", home: "a", body: "before" },
+			person(BEN, 4),
+			"theirs",
+		)
+		messages.edit("theirs", "body", "before", "after", person(BEN, 10), "change")
+		issues.edit("a", "title", "A", "B", ada(11), "title")
+		messages.post({ id: "mine", homeType: "issue", home: "a", body: "mine" }, ada(12), "mine")
+		made.toNudge()
+		const group = { from: 10, until: 13 }
+		const before = undoGroups.plan(group, ada(15))
+		assert.deepStrictEqual(made.toNudge(), [])
+		issues.edit("a", "title", "B", "C", person(BEN, 16), "new")
+		const seq = made.lastLine()
+		refused("Changed", () => undoGroups.run(before, ada(17), "retry"))
+		assert.deepStrictEqual(
+			[made.lastLine(), messages.get("mine")?.archived, made.toNudge()],
+			[seq, false, []],
+		)
+		const after = undoGroups.plan(group, ada(18))
+		assert.deepStrictEqual(
+			after.run.lines.map((line) => line.outcome),
+			["reverted", "conflict", "cannot"],
+		)
+		issues.file({ id: "other", title: "Elsewhere" }, ada(20), "elsewhere")
+		assert.deepStrictEqual(undoGroups.run(after, ada(21), "retry"), after.run)
+		assert.deepStrictEqual(made.toNudge(), ["a"])
+		const refusedOnly = undoGroups.plan(group, ada(22))
+		assert.strictEqual(refusedOnly.run.undone, 0)
+		assert.deepStrictEqual(undoGroups.run(refusedOnly, ada(23), "refused"), refusedOnly.run)
+		refused("IdTaken", () => undoGroups.run(after, ada(24), "refused"))
+	})
+	it("binds empty reviews to each person, the optional group fields and the key", () => {
+		const made = board()
+		made.people.invite(BEN, ada(1))
+		made.people.join(BEN, "Ben", person(BEN, 2))
+		const group = { from: 20, until: 30 }
+		const preview = made.undoGroups.plan(group, ada(3))
+		refused("Changed", () =>
+			made.undoGroups.run(
+				{ reviewed: { ...preview.reviewed, group: { ...group, door: "import" } } },
+				ada(4),
+				"u",
+			),
+		)
+		assert.deepStrictEqual(made.undoGroups.run(preview, ada(5), "u"), {
+			undone: 0,
+			left: 0,
+			lines: [],
+		})
+		refused("Changed", () => made.undoGroups.run(preview, person(BEN, 6), "u"))
+		made.issues.file({ id: "a", title: "A" }, ada(21), "a")
+		assert.deepStrictEqual(made.undoGroups.run(preview, ada(22), "u"), preview.run)
+		refused("IdTaken", () =>
+			made.undoGroups.run(made.undoGroups.plan(group, ada(23)), ada(24), "u"),
+		)
+		assert.isFalse(made.issues.get("a")?.archived)
+	})
 	it("stories 3 and 4: five issues changed, one edited since: four go back, one conflicts; then that undo is undone", () => {
 		const made = board()
 		const { issues, undoGroups } = made
@@ -1918,7 +2015,8 @@ describe("a bot's session", () => {
 		issues.edit("c", "title", "Morning c", "Ben's c", person(BEN, 150), "bc")
 		const morning = { by: ADA, from: 50, until: 200 }
 		refused("PeopleOnly", () => undoGroups.plan(morning, bot(300)))
-		const plan = undoGroups.plan(morning, ada(300))
+		const preview = undoGroups.plan(morning, ada(300))
+		const plan = preview.run
 		assert.deepStrictEqual([plan.undone, plan.left], [4, 1])
 		assert.strictEqual(
 			plan.lines.find((line) => line.outcome === "conflict")?.why?.includes("changed"),
@@ -1936,14 +2034,13 @@ describe("a bot's session", () => {
 			listed.map((line) => [line.home?.title, line.standing]),
 			names.map((id) => [id === "c" ? "Ben's c" : `Morning ${id}`, true]),
 		)
-		const ran = undoGroups.run(morning, ada(301), "undo-1")
+		const ran = undoGroups.run(preview, ada(301), "undo-1")
 		assert.deepStrictEqual(ran.lines, plan.lines)
 		assert.deepStrictEqual(
 			names.map((id) => issues.get(id)?.title),
 			["Issue a", "Issue b", "Ben's c", "Issue d", "Issue e"],
 		)
-		// run again (a retry): nothing more to put back but the one in conflict
-		assert.deepStrictEqual(undoGroups.run(morning, ada(302), "undo-1").undone, 0)
+		assert.deepStrictEqual(undoGroups.run(preview, ada(302), "undo-1"), ran)
 		// story 4: the undo itself is undone, by its key
 		const back = undoGroups.run({ undo: "undo-1" }, ada(400), "undo-2")
 		assert.deepStrictEqual([back.undone, back.left], [4, 0])
@@ -2404,7 +2501,7 @@ describe("an import", () => {
 			"import:i1:c1",
 		)
 		imports.finish("i1", { counts: { issues: 1, messages: 1 } }, 200)
-		const ran = undoGroups.run({ import: "i1" }, ada(301), "undo-import")
+		const ran = undoGroups.run(undoGroups.plan({ import: "i1" }, ada(301)), ada(301), "undo-import")
 		assert.deepStrictEqual([ran.undone, ran.left], [3, 0])
 		assert.deepStrictEqual(undoGroups.changes({ import: "i1" }, ada(302)), [])
 	})
@@ -2429,11 +2526,14 @@ describe("an import", () => {
 			undoGroups.changes({ import: "i1" }, ada(300)).map((line) => line.record),
 			["tracker:x", "tracker:y", "tracker:z"],
 		)
-		const ran = undoGroups.run({ import: "i1" }, ada(301), "undo-import")
+		const ran = undoGroups.run(undoGroups.plan({ import: "i1" }, ada(301)), ada(301), "undo-import")
 		assert.deepStrictEqual([ran.undone, ran.left], [3, 0])
 		// what is already put back is not taken again
 		assert.deepStrictEqual(undoGroups.changes({ import: "i1" }, ada(302)), [])
-		assert.strictEqual(undoGroups.run({ import: "i1" }, ada(303), "undo-import-2").undone, 0)
+		assert.strictEqual(
+			undoGroups.run(undoGroups.plan({ import: "i1" }, ada(303)), ada(303), "undo-import-2").undone,
+			0,
+		)
 		assert.deepStrictEqual(
 			["tracker:x", "tracker:y", "tracker:z", "near"].map((id) => issues.get(id)?.archived),
 			[true, true, true, false],
@@ -2644,7 +2744,7 @@ describe("a tracker import's pages", () => {
 		assert.deepStrictEqual(run.page("documents", page), { added: 0, skipped: 0 })
 		assert.strictEqual(made.docs.get("tracker:a")?.text, edited.text)
 		// the import's undo takes the docs back with the rest
-		made.undoGroups.run({ import: "i1" }, ada(600), "undo-docs")
+		made.undoGroups.run(made.undoGroups.plan({ import: "i1" }, ada(600)), ada(600), "undo-docs")
 		assert.deepStrictEqual(
 			["b", "c"].map((id) => made.docs.get(`tracker:${id}`)?.archived),
 			[true, true],
@@ -2687,7 +2787,7 @@ describe("a tracker import's pages", () => {
 		assert.deepStrictEqual([moved("6", "5"), moved("7", "6"), moved("5", "4")], [true, true, false])
 		// once more: nothing twice
 		assert.deepStrictEqual(run.page("issues", chain), { added: 0, skipped: 0 })
-		made.undoGroups.run({ import: "i1" }, ada(400), "undo-deep")
+		made.undoGroups.run(made.undoGroups.plan({ import: "i1" }, ada(400)), ada(400), "undo-deep")
 		assert.isFalse(moved("6", "5"))
 		assert.strictEqual(made.issues.get("tracker:7")?.archived, true)
 	})

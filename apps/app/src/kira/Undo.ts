@@ -1,7 +1,7 @@
 import { Api, Undone, UndoInside } from "@kira/board/Api"
 import { BotId } from "@kira/board/Bots"
 import { GoBackLine, Reviewed } from "@kira/board/GoBack"
-import { UndoGroup, UndoRun } from "@kira/board/Sessions"
+import { GroupAction, UndoRun } from "@kira/board/Sessions"
 import { Id } from "@kira/board/Values"
 import { Clock, Effect, Layer, Schema } from "effect"
 import { UiRpc } from "effect/ui"
@@ -174,7 +174,7 @@ export class PlanGroupUndo extends UiRpc.CommandService<PlanGroupUndo>()("kira/P
  * key too: undoing `{undo: key}` puts back what this undo did.
  */
 export class UndoGroupRun extends AppCommand.Service<UndoGroupRun>()("kira/UndoGroupRun", {
-	args: { group: UndoGroup },
+	args: { action: GroupAction },
 	success: Schema.Struct({ run: UndoRun, key: Schema.String }),
 	error: Failure,
 	invalidates: () => [
@@ -191,10 +191,10 @@ export class UndoGroupRun extends AppCommand.Service<UndoGroupRun>()("kira/UndoG
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ group }) =>
+				({ action }) =>
 					UiRpc.wrap(
 						keyed((key) =>
-							client.GroupUndo({ group, key }).pipe(Effect.map((run) => ({ run, key }))),
+							client.GroupUndo({ action, key }).pipe(Effect.map((run) => ({ run, key }))),
 						),
 					),
 		),
