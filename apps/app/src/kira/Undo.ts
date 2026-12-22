@@ -1,6 +1,6 @@
 import { Api, Undone, UndoInside } from "@kira/board/Api"
 import { BotId } from "@kira/board/Bots"
-import { GoBackLine } from "@kira/board/GoBack"
+import { GoBackLine, Reviewed } from "@kira/board/GoBack"
 import { UndoGroup, UndoRun } from "@kira/board/Sessions"
 import { Id } from "@kira/board/Values"
 import { Clock, Effect, Layer, Schema } from "effect"
@@ -27,7 +27,7 @@ export class GoBackPlanOf extends UiRpc.QueryService<GoBackPlanOf>()("kira/GoBac
 
 /** Sets a record back to how it was just after one of its changes: each field its own undoable change. */
 export class GoBackTo extends AppCommand.Service<GoBackTo>()("kira/GoBackTo", {
-	args: { type: Schema.Literals(["issue", "project"]), id: Id, seq: Schema.Int },
+	args: { type: Schema.Literals(["issue", "project"]), id: Id, reviewed: Reviewed },
 	success: Schema.Array(GoBackLine),
 	error: Failure,
 	invalidates: () => [Issues, IssueCounts, Projects, IssueGet, ProjectGet, GoBackPlanOf],
@@ -35,8 +35,8 @@ export class GoBackTo extends AppCommand.Service<GoBackTo>()("kira/GoBackTo", {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ type, id, seq }) =>
-					UiRpc.wrap(keyed((key) => client.GoBack({ type, id, seq, key }))),
+				({ type, id, reviewed }) =>
+					UiRpc.wrap(keyed((key) => client.GoBack({ type, id, reviewed, key }))),
 		),
 	)
 }

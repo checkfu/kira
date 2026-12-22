@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
+import { GoBack } from "../src/ApiWork.ts"
 import { Api } from "../src/Api.ts"
 
 // The wire: every call a page or a bot may make, with what it sends and what it gets back. An old
@@ -40,6 +41,19 @@ const wire = () =>
 	)
 
 describe("the wire", () => {
+	it("rejects a restore that only names the historical version", () => {
+		const old = Schema.Struct({
+			type: Schema.String,
+			id: Schema.String,
+			seq: Schema.Int,
+			key: Schema.String,
+		})
+		const legacy = { type: "issue", id: "a", seq: 1, key: "k" }
+		const reviewed = { type: "issue", id: "a", reviewed: { seq: 1, revision: "version" }, key: "k" }
+		assert.strictEqual(Schema.decodeUnknownResult(GoBack.payloadSchema)(legacy)._tag, "Failure")
+		assert.strictEqual(Schema.decodeUnknownResult(GoBack.payloadSchema)(reviewed)._tag, "Success")
+		assert.isFalse(Schema.is(old)(reviewed))
+	})
 	it("is what it was: every call's tag, payload, answer and error", () => {
 		const now = wire()
 		if (process.env["UPDATE_API_WIRE"] === "1") {
