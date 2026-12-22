@@ -72,21 +72,23 @@ const LOOK_AGAIN = [250, 500, 750]
  * one place what was written in another, so one not there yet (or not answered yet, for a caller
  * that needs the answer) is looked for a few times more before it is believed to be gone.
  */
-export const readWaitingWhen = async (
+export const readWaitingWhen = (
 	kv: WaitingStore,
 	id: string,
 	ready: (waiting: Waiting) => boolean,
-): Promise<Waiting | null> => {
-	let waiting = await readWaiting(kv, id)
-	for (const wait of WAITING_ID.test(id) ? LOOK_AGAIN : []) {
-		if (waiting !== null && ready(waiting)) {
-			break
+) =>
+	Effect.gen(function* () {
+		const read = Effect.tryPromise(() => readWaiting(kv, id))
+		let waiting = yield* read
+		for (const wait of WAITING_ID.test(id) ? LOOK_AGAIN : []) {
+			if (waiting !== null && ready(waiting)) {
+				break
+			}
+			yield* Effect.sleep(wait)
+			waiting = yield* read
 		}
-		await Effect.runPromise(Effect.sleep(wait))
-		waiting = await readWaiting(kv, id)
-	}
-	return waiting
-}
+		return waiting
+	})
 
 export const writeWaiting = (kv: WaitingStore, id: string, waiting: Waiting) =>
 	kv.put(waitingKey(id), JSON.stringify(waiting), { expirationTtl: WAITING_SECONDS })

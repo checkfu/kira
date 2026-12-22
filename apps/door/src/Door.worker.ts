@@ -302,7 +302,10 @@ const authorize = async (request: Request, env: Env, auth: OAuthAuthorizationSer
 const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServer<Env>) => {
 	const oauth = auth.getOAuthApi(env)
 	const id = new URL(request.url).searchParams.get("sign-in") ?? ""
-	const waiting = await readWaitingWhen(env.OAUTH_KV, id, ({ answer }) => answer !== undefined)
+	const waiting = await Effect.runPromise(
+		readWaitingWhen(env.OAUTH_KV, id, ({ answer }) => answer !== undefined),
+		{ signal: request.signal },
+	)
 	if (waiting?.answer === undefined) {
 		return page(400, "This sign-in has expired or was already used. Start again from your app.")
 	}
