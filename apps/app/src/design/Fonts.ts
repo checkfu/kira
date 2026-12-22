@@ -1,5 +1,5 @@
 import type { CanvasEdited } from "@kira/board/Designs"
-import { FontSource, withFace } from "@kira/board/FontFile"
+import { FONT_FAMILY, FontSource, withFace } from "@kira/board/FontFile"
 import type { FontAxis, FontFaces, FontFeature, FontRead } from "@kira/board/FontFile"
 import { Effect, Schema, Stream } from "effect"
 import { Component, Mount } from "effect/ui"
@@ -11,9 +11,6 @@ import type { Change } from "./DesignPageRead.ts"
  * by, how a layer names one, which a layer's HTML names, and holding them in the page's
  * document while the stage draws.
  */
-
-/** A family the board allows (Canvas.ts checkFamily): a plain name, so it is safe in a rule. */
-export const isFamily = (family: string) => /^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u.test(family)
 
 /** The fonts the file carries, by family, without the deleted. */
 export const fontsOf = (canvas: CanvasEdited | undefined) =>
@@ -49,7 +46,7 @@ export const familyOf = (name: string): string => {
 		.trim()
 		.slice(0, 40)
 		.trim()
-	return isFamily(words) ? words : "Font"
+	return FONT_FAMILY.test(words) ? words : "Font"
 }
 
 /** A font as a page knows it: its family, and what its files can draw once they have been read. */
@@ -159,7 +156,7 @@ export const fontsIn = <F extends { readonly family: string }>(
 
 /** A font the board let through: a family it allows, from a file of the design's. */
 const allowed = (font: { readonly family: string; readonly file: string }) =>
-	isFamily(font.family) && /^\/api\/files\/[\w-]{1,80}$/u.test(font.file)
+	FONT_FAMILY.test(font.family) && /^\/api\/files\/[\w-]{1,80}$/u.test(font.file)
 
 /**
  * Holds the fonts the design carries in the page's document, so its layers are drawn in them:

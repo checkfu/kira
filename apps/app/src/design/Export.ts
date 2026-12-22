@@ -1,9 +1,8 @@
 import { DRAWN_STYLE } from "@kira/board/Alone"
-import { fontRule } from "@kira/board/FontFile"
+import { FONT_FAMILY, fontRule } from "@kira/board/FontFile"
 import type { FontSource } from "@kira/board/FontFile"
 import { covers } from "../PageFaces.ts"
 import type { Face } from "../PageFaces.ts"
-import { isFamily } from "./Fonts.ts"
 
 /** A stored file's address in a layer's HTML: an image's, or a fill's in its style. */
 const STORED_SRC = /src="(\/api\/files\/[\w-]{1,80})"/gu
@@ -164,7 +163,7 @@ export const facesOf = (fonts: ReadonlyArray<HeldFont>): string =>
 		? ""
 		: `<style>${fonts
 				.flatMap((font) =>
-					isFamily(font.family) && /^data:[\w/+.-]+;base64,[\w+/=]*$/u.test(font.data)
+					FONT_FAMILY.test(font.family) && /^data:[\w/+.-]+;base64,[\w+/=]*$/u.test(font.data)
 						? [ranged(fontRule(font, font.data), font.range)]
 						: [],
 				)
