@@ -122,6 +122,14 @@ const onMessage = (message: Wire) => {
 		}
 		case "session/prompt": {
 			const sessionId = message.params?.sessionId ?? "fake_session_1"
+			if (mode === "refuse") {
+				say(sessionId, {
+					sessionUpdate: "agent_message_chunk",
+					content: { type: "text", text: "before refusal" },
+				})
+				fail(id, -32_000, "Prompt refused")
+				return
+			}
 			if (mode === "ok" || mode === "load") {
 				say(sessionId, {
 					sessionUpdate: "agent_message_chunk",

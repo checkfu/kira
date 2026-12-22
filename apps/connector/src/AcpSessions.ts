@@ -80,7 +80,7 @@ type Phase =
 	| { readonly _tag: "Idle" }
 	| { readonly _tag: "Turning" }
 	| { readonly _tag: "Asking"; readonly ask: PermissionAsk }
-	| { readonly _tag: "Ended" }
+	| { readonly _tag: "Ended"; readonly failure: string | null }
 
 export interface AcpRunner {
 	readonly session: string
@@ -184,9 +184,10 @@ export const runAcpSession = (
 		const move = (to: (from: Phase) => Phase) =>
 			Ref.update(phase, (from) => (from._tag === "Ended" ? from : to(from)))
 		/** Ends the phase: true for whoever ended it, so what an end says is said once. */
-		const markEnded = Ref.modify(phase, (from): readonly [boolean, Phase] =>
-			from._tag === "Ended" ? [false, from] : [true, { _tag: "Ended" }],
-		)
+		const markEnded = (failure: string | null = null) =>
+			Ref.modify(phase, (from): readonly [boolean, Phase] =>
+				from._tag === "Ended" ? [false, from] : [true, { _tag: "Ended", failure }],
+			)
 
 		// a session that may not start, or no command for the agent it names: it ends with why
 		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
@@ -222,7 +223,7 @@ export const runAcpSession = (
 		const failed = (error: AcpError) =>
 			Effect.gen(function* () {
 				const words = wordsOf(error, agent)
-				yield* markEnded
+				yield* markEnded()
 				yield* options.said(feed.died(words)).pipe(Effect.ignore({ log: true }))
 				yield* options.told("ended")
 				yield* log(`${error._tag}: ${error.message}`)
@@ -299,16 +300,6 @@ export const runAcpSession = (
 		/** the person's words that wait, and the one consumer that turns them into prompts */
 		const waiting = yield* Queue.bounded<Said, Cause.Done>(WAITING_MOST)
 
-		/** the agent is gone or failed in a turn: said once, by whoever ended it first */
-		const died = (words: string) =>
-			Effect.gen(function* () {
-				if (yield* markEnded) {
-					yield* said(() => feed.died(words))
-					yield* options.told("ended")
-				}
-				yield* clearWriting
-			})
-
 		/** the turn: asked for, read while it goes, said when it ends */
 		const turn = ({ text, attached }: Said) =>
 			Effect.gen(function* () {
@@ -321,7 +312,9 @@ export const runAcpSession = (
 				const how = yield* connection.prompt(sessionId, text, attached).pipe(Effect.result)
 				if (how._tag === "Failure") {
 					// what the agent says it could not do is the person's to read, not a hidden state
-					yield* died(wordsOf(how.failure, agent))
+					if ((yield* markEnded(wordsOf(how.failure, agent))) && how.failure._tag !== "AcpGone") {
+						yield* connection.kill
+					}
 					return
 				}
 				// everything the agent said in the turn is said before the end, never after
@@ -331,7 +324,7 @@ export const runAcpSession = (
 				yield* options.told("idle")
 			})
 
-		yield* Effect.forkScoped(Stream.runForEach(Stream.fromQueue(waiting), turn))
+		const turning = yield* Effect.forkScoped(Stream.runForEach(Stream.fromQueue(waiting), turn))
 
 		// the agent's updates are gathered; a beat says them, and the live page sees the reply grow
 		const updating = yield* Effect.forkScoped(
@@ -370,24 +363,27 @@ export const runAcpSession = (
 			connection.ended.pipe(
 				Effect.flatMap((how) =>
 					Effect.gen(function* () {
-						yield* Queue.end(waiting)
-						// what it wrote before it went is said first
+						yield* Queue.shutdown(waiting)
+						yield* Fiber.await(turning)
 						yield* Fiber.await(updating)
 						if (how === "died") {
 							const tail = (yield* connection.whatItSaid).trim().slice(-300)
-							yield* died(
+							yield* markEnded(
 								tail === ""
 									? "The agent stopped unexpectedly."
 									: `The agent stopped unexpectedly. ${tail}`,
 							)
 						} else {
-							yield* markEnded
-							yield* said()
+							yield* markEnded()
 						}
+						const last = yield* Ref.get(phase)
+						const failure = last._tag === "Ended" ? last.failure : null
+						yield* said(() => (failure === null ? [] : feed.died(failure)))
 						yield* clearWriting
+						yield* options.told("ended")
 						yield* Deferred.succeed(
 							exited,
-							how === "closed" ? ("ended" as const) : ("died" as const),
+							failure === null ? ("ended" as const) : ("died" as const),
 						)
 					}),
 				),
@@ -457,7 +453,7 @@ export const runAcpSession = (
 				yield* connection.cancel(sessionId)
 			}),
 			end: Effect.gen(function* () {
-				if (!(yield* markEnded)) {
+				if (!(yield* markEnded())) {
 					return
 				}
 				yield* Queue.end(waiting)

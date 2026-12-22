@@ -203,6 +203,25 @@ describe("a session's runner", () => {
 		assert.strictEqual(seen.told.at(-1), "ended")
 	}, 60_000)
 
+	it("releases a live agent after its prompt refusal and publishes one final status", async () => {
+		const seen = world("refuse")
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* seen.make.pipe(Effect.flatMap(runAcpSession))
+				yield* runner.say("hello")
+				yield* until(() => seen.told.includes("ended"), "refusal")
+				yield* runner.end
+				assert.strictEqual(yield* runner.exited.pipe(Effect.timeout("2 seconds")), "died")
+			}),
+		)
+		assert.deepStrictEqual(seen.told, ["working", "ended"])
+		assert.strictEqual(
+			seen.events.filter((each) => each.type === "session.status_terminated").length,
+			1,
+		)
+		assert.include(seen.events.at(-1)?.text ?? "", "Prompt refused")
+		assert.isTrue(seen.events.some((each) => each.text.includes("before refusal")))
+	})
 	// KIR-754: an agent whose command is not on the machine says so, with the one thing to do
 	it("an agent whose command is not found says it is not installed, and what to do", async () => {
 		const seen = world("missing", null, 500, "kira-no-such-agent-command")
