@@ -16,7 +16,7 @@ import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
 import { harnessLabel } from "./Code.ts"
 import { call } from "./CodeRun.ts"
-import { CodeProjects, liveProjectsOf, Projects } from "./Kira.ts"
+import { CodeProjects, liveProjectsOf, ProjectGet, Projects } from "./Kira.ts"
 import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
@@ -51,7 +51,12 @@ export class ArrangeMachine extends AppCommand.Service<ArrangeMachine>()("kira/A
 	args: { id: Schema.String, change: ArrangeChange },
 	success: Arranged,
 	error: Schema.String,
-	invalidates: () => [MachineSetupOf],
+	invalidates: ({ change }) =>
+		change._tag === "Defaults"
+			? change.confirm
+				? [ProjectGet.entry({ id: change.project })]
+				: []
+			: [MachineSetupOf],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
@@ -413,6 +418,8 @@ export const MachineSetup = Html.component({
 					case "Refused": {
 						return refused(FAULTS[arranged.why])
 					}
+					case "Defaults":
+						return $.model
 					case "Probe": {
 						// a test's answer, to the test that asked
 						return came._tag === "Sending" && came.change._tag === "TestAgent"

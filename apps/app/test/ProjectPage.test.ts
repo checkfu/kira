@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { automateHref, inProject } from "../src/AutomateLink.ts"
+import { ArrangeMachine } from "../src/MachineSetup.ts"
 import { CodeHostSettings } from "../src/CodeRun.ts"
 import { NOT_A_REPO, ProjectPage, TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -187,6 +188,49 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("reviews repository scripts and saves only on explicit confirmation", async () => {
+		const id = "machine_" + "a".repeat(32)
+		const { layer, board } = world(
+			(made) => {
+				made.machines.connect({ id, name: "Studio" }, person(BEA, 2))
+				made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 3), "k1")
+			},
+			[],
+			undefined,
+			undefined,
+			[id],
+		)
+		const source = {
+			folder: "/web",
+			revision: "a".repeat(40),
+			scripts: { setup_script: "echo hello" },
+		}
+		let reads = 0
+		const machine = ArrangeMachine.toLayer(
+			Effect.succeed(({ change }) =>
+				Effect.sync(() => {
+					reads++
+					if (change._tag === "Defaults" && change.confirm) {
+						board.projects.importScripts("p1", change.confirm, person(BEA, 5), "import")
+					}
+					return { _tag: "Defaults", source } as const
+				}),
+			),
+		)
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			assert.strictEqual(reads, 0)
+			yield* page.click(button("Review repository scripts on Studio"))
+			yield* page.expect(Locator.text("echo hello")).toExist()
+			yield* page.click(button("Cancel import"))
+			assert.isNull(board.projects.get("p1")?.setup_script ?? null)
+			yield* page.click(button("Review repository scripts on Studio"))
+			yield* page.click(button("Apply scripts"))
+			yield* page.expect(button("Remove setup script")).toExist()
+			assert.strictEqual(board.projects.get("p1")?.setup_script, "echo hello")
+		}).pipe(Effect.scoped, Effect.provide([withOutside(layer), machine]), Effect.runPromise)
+	}, 30_000)
 	it("keeps what makes its new folders ready: a script, and files from inside the repository", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")

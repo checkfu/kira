@@ -9,9 +9,12 @@ import {
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { UiSchema } from "effect/ui"
+import { ScriptReview, ScriptSource } from "@kira/board/MachineArranging"
+import { ArrangeMachine } from "./MachineSetup.ts"
+import { mineOf } from "./CodeStart.ts"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
+import { EditProject, GetMe, Machines, ProjectGet, settledAs } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -62,7 +65,13 @@ const Writing = Schema.Union([
 type Writing = typeof Writing.Type
 const NOTHING: Writing = { _tag: "Nothing" }
 
+const Preview = Schema.Struct({ machine: Schema.String, review: ScriptReview })
 const ProjectSetupMessage = UiSchema.TaggedEnum({
+	Inspect: { machine: Schema.String },
+	Apply: {},
+	Dismiss: {},
+	Imported: { error: Schema.NullOr(Schema.String) },
+	Inspected: { machine: Schema.String, source: ScriptSource },
 	ClickedEdit: { field: Field },
 	ClickedRemove: { field: Field },
 	ToggledBranch: { on: Schema.Boolean },
@@ -124,16 +133,27 @@ const wrongWith = (field: Field, text: string): string | null => {
 export const ProjectSetup = Html.component({
 	name: "ProjectSetup",
 	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
-	model: Schema.Struct({ writing: Writing, error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({
+		preview: Schema.NullOr(Preview),
+		busy: Schema.Boolean,
+		writing: Writing,
+		error: Schema.NullOr(Schema.String),
+	}),
 	message: ProjectSetupMessage,
-	queries: { detail: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) } },
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		machines: { query: Machines, args: () => ({}) },
+		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) },
+	},
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
 	restore: (model) => ({
 		...model,
+		preview: null,
+		busy: false,
 		writing: model.writing._tag === "Writing" ? { ...model.writing, saving: false } : model.writing,
 	}),
 }).make({
-	init: () => ({ writing: NOTHING, error: null }),
+	init: () => ({ preview: null, busy: false, writing: NOTHING, error: null }),
 	update: ($, message) => {
 		const project = Option.getOrNull(AsyncResult.value($.queries.detail))?.project
 		const { writing } = $.model
@@ -141,7 +161,43 @@ export const ProjectSetup = Html.component({
 			EditProject.make({ id: $.props.project, field, was: project?.[field] ?? null, to }).pipe(
 				settledAs((reason) => ProjectSetupMessage.Saved({ reason })),
 			)
+		const send = (machine: string, confirm?: ScriptReview) =>
+			$.evolve({ busy: true, error: null }).run(
+				ArrangeMachine.make({
+					id: machine,
+					change: { _tag: "Defaults", project: $.props.project, ...(confirm ? { confirm } : {}) },
+				}).pipe(
+					Command.match({
+						onFailure: (error) => ProjectSetupMessage.Imported({ error }),
+						onSuccess: (reply) =>
+							reply._tag !== "Defaults" || !reply.source
+								? ProjectSetupMessage.Imported({ error: "Could not read the repository scripts." })
+								: confirm
+									? ProjectSetupMessage.Imported({ error: null })
+									: ProjectSetupMessage.Inspected({ machine, source: reply.source }),
+					}),
+				),
+			)
 		return ProjectSetupMessage.match(message, {
+			Inspect: ({ machine }) => send(machine),
+			Apply: () =>
+				$.model.preview ? send($.model.preview.machine, $.model.preview.review) : $.model,
+			Dismiss: () => $.evolve({ preview: null, error: null }),
+			Imported: ({ error }) => $.evolve({ preview: null, busy: false, error }),
+			Inspected: ({ machine, source }) =>
+				$.evolve({
+					busy: false,
+					preview: {
+						machine,
+						review: {
+							source,
+							before: {
+								setup_script: project?.setup_script ?? null,
+								archive_script: project?.archive_script ?? null,
+							},
+						},
+					},
+				}),
 			ClickedEdit: ({ field }) =>
 				$.evolve({
 					writing: { _tag: "Writing", field, text: project?.[field] ?? "", saving: false },
@@ -268,7 +324,64 @@ export const ProjectSetup = Html.component({
 							.children(stored),
 				)
 		}
+		const review = model.preview?.review
+		const changes = (["setup_script", "archive_script"] as const).filter(
+			(field) =>
+				review &&
+				review.source.scripts[field] !== undefined &&
+				review.source.scripts[field] !== review.before[field],
+		)
 		return h.div.attrs(sx(styles.root)).children(
+			!archived &&
+				(review
+					? h.section.attrs(sx(styles.box)).children(
+							h.h2.attrs(sx(styles.title)).children("Review repository scripts"),
+							h.pre
+								.attrs(sx(styles.text))
+								.children(review.source.folder + "/.kira/worktree.json\n" + review.source.revision),
+							changes.map((field) =>
+								h.div
+									.key(field)
+									.attrs(sx(styles.row))
+									.children(
+										h.h3.attrs(sx(styles.title)).children(FIELDS[field].label),
+										h.span.children("Current"),
+										h.pre.attrs(sx(styles.text)).children(review.before[field] ?? "None"),
+										h.span.children("Proposed"),
+										h.pre.attrs(sx(styles.text)).children(review.source.scripts[field] ?? ""),
+									),
+							),
+							h.p
+								.attrs(sx(styles.note))
+								.children(
+									changes.length === 0
+										? "These scripts already match."
+										: "Nothing runs during import. Each machine owner must approve changed scripts before use.",
+								),
+							h.div
+								.attrs(sx(styles.ends))
+								.children(
+									changes.length > 0 &&
+										Button(h, { size: "sm", tone: "accent" })
+											.disabled(model.busy)
+											.on("click", ProjectSetupMessage.Apply())
+											.children("Apply scripts"),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.disabled(model.busy)
+										.on("click", ProjectSetupMessage.Dismiss())
+										.children("Cancel import"),
+								),
+						)
+					: writing._tag === "Nothing" &&
+						mineOf(h.queries)
+							.filter((machine) => machine.online)
+							.map((machine) =>
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.key(machine.id)
+									.disabled(model.busy)
+									.on("click", ProjectSetupMessage.Inspect({ machine: machine.id }))
+									.children("Review repository scripts on " + machine.name),
+							)),
 			isSetUp &&
 				h.section
 					.key("setup")

@@ -10,6 +10,38 @@ const ada = (at: number) => person(ADA, at)
 // workspace; one that has issues stays visible in Issues. The filter reads the flag.
 
 describe("a project's Code flag", () => {
+	it("applies reviewed scripts together, checks both fields and leaves omitted fields alone", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", ada(1))
+		board.projects.create({ id: "p1", title: "web" }, ada(2), "k1")
+		const source = {
+			folder: "/work",
+			revision: "a".repeat(40),
+			scripts: { setup_script: "echo ready", archive_script: "echo done" },
+		}
+		const before = { setup_script: null, archive_script: null }
+		const change = (
+			at: number,
+			setup_script: string | null,
+			archive_script: string | null,
+			scripts: Partial<typeof source.scripts>,
+		) =>
+			board.projects.importScripts(
+				"p1",
+				{ source: { ...source, scripts }, before: { setup_script, archive_script } },
+				ada(at),
+				"test" + at,
+			)
+		board.projects.importScripts("p1", { source, before }, ada(3), "first")
+		assert.include(board.projects.get("p1"), source.scripts)
+		assert.throws(() => change(4, "echo ready", null, { setup_script: "echo new" }))
+		assert.include(board.projects.get("p1"), source.scripts)
+		change(5, "echo ready", "echo done", { setup_script: "echo new" })
+		const saved = board.projects.get("p1")
+		assert.include(saved, { setup_script: "echo new", archive_script: "echo done" })
+		change(6, "echo new", "echo done", { setup_script: "echo new" })
+		assert.deepStrictEqual(board.projects.get("p1"), saved)
+	})
 	it("marks a project that only has a repository as a Code workspace, and one with issues as not", () => {
 		const sql = memory()
 		const made = makeBoard(sql)
