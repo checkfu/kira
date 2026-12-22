@@ -10,7 +10,7 @@ import {
 	textStylesOf,
 	tokensOf,
 } from "./Canvas.ts"
-import { hiddenSet, reworded, restyled } from "./InstanceEdits.ts"
+import { copiedOverrides, hiddenSet, reworded, restyled } from "./InstanceEdits.ts"
 import type { Canvas, Home, Layer, Op, PropDef } from "./Canvas.ts"
 import { readStyles, readWords } from "./CanvasHtml.ts"
 import { refusal } from "./Refused.ts"
@@ -519,71 +519,7 @@ export const copyOps = (
 				})
 			}
 		}
-		// its values for its component's props, and each part's
-		for (const [prop, value] of layer.given) {
-			ops.push({
-				_tag: "SetGiven",
-				id: `given:${id}:${prop}`,
-				layer: id,
-				part: "",
-				prop,
-				value,
-			})
-		}
-		// an instance's changes to what its component draws go with it, each its own op
-		for (const [path, change] of layer.parts) {
-			for (const [prop, value] of change.given ?? []) {
-				ops.push({
-					_tag: "SetGiven",
-					id: `part:${id}:${path}:given:${prop}`,
-					layer: id,
-					part: path,
-					prop,
-					value,
-				})
-			}
-			for (const [prop, value] of change.styles ?? []) {
-				ops.push({
-					_tag: "SetPartStyle",
-					id: `part:${id}:${path}:${prop}`,
-					layer: id,
-					part: path,
-					prop,
-					value,
-				})
-			}
-			if (change.content !== undefined) {
-				ops.push({
-					_tag: "SetPartLayer",
-					id: `part:${id}:${path}:content`,
-					layer: id,
-					part: path,
-					slot: "content",
-					value: change.content,
-					...(change.runs !== undefined && { runs: change.runs }),
-				})
-			}
-			if (change.hidden !== undefined) {
-				ops.push({
-					_tag: "SetPartLayer",
-					id: `part:${id}:${path}:hidden`,
-					layer: id,
-					part: path,
-					slot: "hidden",
-					value: change.hidden ? "1" : "",
-				})
-			}
-			if (change.master !== undefined) {
-				ops.push({
-					_tag: "SetPartLayer",
-					id: `part:${id}:${path}:master`,
-					layer: id,
-					part: path,
-					slot: "master",
-					value: change.master,
-				})
-			}
-		}
+		ops.push(...copiedOverrides(layer, id))
 		for (const each of layersIn(canvas, { parent: layer.id })) {
 			copy(each, { parent: id }, each.place)
 		}

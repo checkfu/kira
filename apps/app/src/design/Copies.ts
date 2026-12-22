@@ -1,4 +1,6 @@
 import { placeBetween } from "@kira/board/Body"
+import { copiedOverrides } from "@kira/board/InstanceEdits"
+import { engineLayer } from "@kira/board/Designs"
 import type { CanvasChange } from "@kira/board/Designs"
 import { byPlace, dropped } from "./Layers.ts"
 import type { Layer, Where } from "./StageTypes.ts"
@@ -12,6 +14,10 @@ import { around } from "./Walk.ts"
 
 type Change = typeof CanvasChange.Type
 type Home = { readonly page: string } | { readonly parent: string }
+
+/** The page assigns fresh op IDs to every change in a copy. */
+export const overridesForCopy = (source: Layer, id: string): ReadonlyArray<Change> =>
+	copiedOverrides(engineLayer(source), id).map(({ id: _, ...change }) => change)
 
 /** Where a copy goes: in what, at which place among its layers, and at which offsets if it has any. */
 export interface Spot {
@@ -66,45 +72,8 @@ export const copiesOf = (
 				changes.push({ _tag: "SetLayer", layer: id, slot, value })
 			}
 		}
-		// an instance's changes to what its component draws go with it, each its own op
-		for (const [path, change] of Object.entries(layer.parts ?? {})) {
-			for (const [prop, value] of Object.entries(change.styles ?? {})) {
-				changes.push({
-					_tag: "SetPartStyle",
-					layer: id,
-					part: path,
-					prop,
-					value,
-				})
-			}
-			if (change.content !== undefined) {
-				changes.push({
-					_tag: "SetPartLayer",
-					layer: id,
-					part: path,
-					slot: "content",
-					value: change.content,
-					...(change.runs !== undefined && { runs: change.runs }),
-				})
-			}
-			if (change.hidden !== undefined) {
-				changes.push({
-					_tag: "SetPartLayer",
-					layer: id,
-					part: path,
-					slot: "hidden",
-					value: change.hidden ? "1" : "",
-				})
-			}
-			if (change.master !== undefined) {
-				changes.push({
-					_tag: "SetPartLayer",
-					layer: id,
-					part: path,
-					slot: "master",
-					value: change.master,
-				})
-			}
+		if (layer.master !== null) {
+			changes.push(...overridesForCopy(layer, id))
 		}
 		// an instance holds no layers of its own: its component's are drawn in it
 		if (layer.master === null) {

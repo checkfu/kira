@@ -415,9 +415,13 @@ describe("an instance inside a component", () => {
 			{ id: "13", _tag: "SetGiven", layer: "use", part: "inner", prop: "words", value: "Hello" },
 		])
 		assert.deepStrictEqual(given.outcomes, ["applied", "applied"])
-		const drawn = drawnCanvas(given.canvas).layers.get("use~inner~t")
-		assert.strictEqual(drawn?.styles.get("color"), "red")
-		assert.strictEqual(drawn?.content, "Hello")
+		const copied = copyOps(given.canvas, layerOf(given.canvas, "use"), { page: "p" }, "9", "copy")
+		const after = drawnCanvas(wholly(given.canvas, copied.ops))
+		for (const instance of ["use", copied.copies.get("use")]) {
+			const drawn = after.layers.get(`${instance}~inner~t`)
+			assert.strictEqual(drawn?.styles.get("color"), "red")
+			assert.strictEqual(drawn?.content, "Hello")
+		}
 	})
 
 	it("stays an instance, drawn once and as it was, when the instance holding it is detached", () => {
