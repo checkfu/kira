@@ -232,22 +232,16 @@ export const make = (
 					const kind = KIND_OF.get(update.kind ?? known?.kind ?? "other") ?? "other"
 					const input = update.rawInput !== undefined ? oneLine(update.rawInput) : ""
 					// the call is said once, at its first word; a later word only changes it
-					const held: ToolSaid =
-						known === undefined
-							? {
-									title,
-									kind,
-									saidPaths: new Set(),
-									resultSaid: false,
-									output: update.output ?? null,
-								}
-							: {
-									...known,
-									...(title !== "" ? { title } : {}),
-									...(update.output !== undefined && known.output === null
-										? { output: update.output }
-										: {}),
-								}
+					const output = update.output ?? known?.output ?? null
+					const finished = update.status === "completed" || update.status === "failed"
+					const resultSaid = finished || known?.resultSaid === true
+					const held: ToolSaid = {
+						title: title || known?.title || "",
+						kind: known?.kind ?? kind,
+						saidPaths: known?.saidPaths ?? new Set(),
+						resultSaid,
+						output: resultSaid ? null : output,
+					}
 					tools.set(update.id, held)
 					// a call that came with its diffs says them, not a card for the call besides
 					if (known === undefined && (update.diffs?.length ?? 0) === 0) {
@@ -283,22 +277,11 @@ export const make = (
 							}),
 						)
 					}
-					// what it printed is kept for the result
-					if (update.output !== undefined && held.output === null) {
-						tools.set(update.id, { ...held, output: update.output })
-					}
-					// the result is said once, on the word that finished it
-					const finished = update.status === "completed" || update.status === "failed"
-					if (finished && !held.resultSaid) {
-						tools.set(update.id, { ...held, resultSaid: true })
+					if (finished && !known?.resultSaid) {
 						events.push(
 							event({
 								type: FEED_TYPES.toolResult,
-								// the agent's own error, where it gave one
-								text:
-									update.status === "failed"
-										? said(update.output ?? "It did not go through.")
-										: said(update.output ?? ""),
+								text: said(output ?? (update.status === "failed" ? "It did not go through." : "")),
 								tool: null,
 								toolId: update.id,
 								kind: null,
