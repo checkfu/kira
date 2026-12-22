@@ -93,6 +93,13 @@ const heldBy = (sql: Sql) => ({
 	),
 	memories: idsOf(sql, "docs", "id", "WHERE memory_of IS NOT NULL"),
 	designs: idsOf(sql, "docs", "id", "WHERE kind = 'design'"),
+	comparisons: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, shown: Schema.Int, mark: Schema.Int }),
+		`SELECT d.id, d.canvas AS shown, MAX(v.mark) AS mark FROM docs d
+		 JOIN design_versions v ON v.file = d.id AND v.mark <> d.canvas
+		 WHERE d.kind = 'design' GROUP BY d.id, d.canvas`,
+	),
 	whiteboards: idsOf(sql, "docs", "id", "WHERE kind = 'whiteboard'"),
 	versions: rows(
 		sql,
@@ -381,9 +388,10 @@ const readsOf = (
 			(doc) => api.DocSuggestions({ doc }, who),
 		),
 		DesignCompare: each(
-			held.designs,
-			(id) => `docs ${id}`,
-			(id) => api.DesignCompare({ id, target: { _tag: "Version", mark: 0, shown: 0 } }, who),
+			held.comparisons,
+			({ id }) => `docs ${id}`,
+			({ id, mark, shown }) =>
+				api.DesignCompare({ id, target: { _tag: "Version", mark, shown } }, who),
 		),
 		DesignVersions: each(
 			held.designs,
