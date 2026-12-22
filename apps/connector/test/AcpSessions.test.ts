@@ -22,6 +22,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
+import { makeDeliveries } from "../src/Deliveries.ts"
 import { makeAcp } from "../src/Acp.ts"
 import { forgetKept, readKept, runAcpSession, writeKept, uploadFeed } from "../src/AcpSessions.ts"
 import type { SessionKept } from "../src/AcpSessions.ts"
@@ -358,6 +359,98 @@ describe("a session's runner", () => {
 		assert.strictEqual(seen.events[0]?.type, "session.started_over")
 	}, 60_000)
 
+	const twoAsks = Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const path = join(yield* files.makeTempDirectoryScoped(), "answers")
+		const seen = world(
+			"two-asks",
+			null,
+			500,
+			`FAKE_ACP_MODE=two-asks FAKE_ACP_REPLIES=${path} bun ${FAKE}`,
+		)
+		const runner = yield* seen.make.pipe(Effect.flatMap(runAcpSession))
+		yield* runner.say("start")
+		const cards = () => seen.events.filter((event) => event.gate === "asked")
+		yield* until(() => cards().length === 2, "both asks")
+		const ids = cards().map((event) => event.ask?.id ?? "")
+		return { seen, runner, ids, replies: () => readFileSync(path, "utf8").trim().split("\n") }
+	})
+	for (const reverse of [false, true]) {
+		it(`keeps both approvals addressable in ${reverse ? "reverse" : "arrival"} order`, async () => {
+			await run(
+				Effect.gen(function* () {
+					const { seen, runner, ids, replies } = yield* twoAsks
+					assert.notStrictEqual(ids[0], ids[1])
+					const first = reverse ? 1 : 0
+					const second = 1 - first
+					const answer = (which: number) =>
+						runner.pick(ids[which] ?? "", which === 0 ? "allow_once" : "reject_once")
+					assert.strictEqual(yield* runner.say("Allow once"), false)
+					yield* runner.pick("stale", null)
+					yield* runner.pick(ids[first] ?? "", "unavailable")
+					assert.isFalse(seen.events.some((event) => event.type === "user.tool_confirmation"))
+					yield* answer(first)
+					yield* answer(first)
+					assert.strictEqual(seen.told.at(-1), "waiting")
+					const deliver = yield* makeDeliveries
+					assert.strictEqual(
+						yield* deliver("s", "id", (attempt) =>
+							Effect.map(runner.say("Allow once", [], [], attempt), (result) =>
+								result === "asks" ? "asks" : "failed",
+							),
+						),
+						"asks",
+					)
+					yield* answer(second)
+					yield* until(() => seen.told.at(-1) === "idle", "both replies received")
+					yield* answer(second)
+					assert.deepStrictEqual(
+						seen.events
+							.filter((event) => event.type === "user.tool_confirmation")
+							.map((event) => [event.toolId, event.gate]),
+						[first, second].map((index) => [`call_${index}`, index === 0 ? "allowed" : "denied"]),
+					)
+					const expected = ['[1,"allow_once"]', '["1","reject_once"]']
+					assert.deepStrictEqual(replies(), reverse ? expected.toReversed() : expected)
+					assert.lengthOf(
+						seen.events.filter((event) => event.text === "end_turn"),
+						1,
+					)
+					yield* runner.end
+				}),
+			)
+		}, 60_000)
+	}
+	for (const end of [false, true]) {
+		it(`clears both approvals on ${end ? "End" : "Stop"} and ignores late picks`, async () => {
+			await run(
+				Effect.gen(function* () {
+					const { seen, runner, replies } = yield* twoAsks
+					yield* end ? runner.end : runner.stop
+					yield* runner.pick("1", "allow_once")
+					assert.deepStrictEqual(
+						seen.events
+							.filter((event) => event.type === "user.tool_confirmation")
+							.map((event) => [event.toolId, event.gate]),
+						[
+							["call_0", "denied"],
+							["call_1", "denied"],
+						],
+					)
+					if (!end) {
+						yield* until(() => seen.told.at(-1) === "idle", "cancelled")
+						assert.deepStrictEqual(replies(), ['[1,"cancelled"]', '["1","cancelled"]'])
+						assert.isTrue(yield* runner.say("next"))
+						yield* until(
+							() => seen.told.filter((state) => state === "idle").length === 2,
+							"next prompt finished",
+						)
+						yield* runner.end
+					}
+				}),
+			)
+		}, 60_000)
+	}
 	it("an ask that comes while the session loads is still said", async () => {
 		const kept: SessionKept = { sessionId: "old_session", loadSession: true, lastSeq: null }
 		const seen = world("load-ask", kept)

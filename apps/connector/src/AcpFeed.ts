@@ -67,7 +67,7 @@ export interface AcpFeed {
 	readonly update: (update: Update) => ReadonlyArray<FeedEvent>
 	/** where the agent asks to run something gated */
 	readonly ask: (ask: PermissionAsk) => ReadonlyArray<FeedEvent>
-	/** the answer to one of those: the gate lands on the call it belongs to, and the turn is at work again; none for an ask that is not open */
+	/** the answer to one of those: the gate lands on the call it belongs to, and the last answer resumes the turn; none for an ask that is not open */
 	readonly answered: (
 		askId: number | string,
 		optionId: string | null,
@@ -376,8 +376,7 @@ export const make = (
 						? "denied"
 						: "allowed",
 			})
-			// answered, the turn goes on: said as any turn at work is, so the page stops waiting too
-			return [gate, running()]
+			return asks.size === 0 ? [gate, running()] : [gate]
 		},
 		ended: (why, tokens) => {
 			const last = flush()
