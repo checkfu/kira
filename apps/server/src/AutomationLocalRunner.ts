@@ -157,8 +157,7 @@ export const makeLocalRunner = (board: Board) => {
 			visits.set(step, visit)
 			const here: string = step
 			const turn = turnOf(definition, here, scope)
-			const rowAt = () =>
-				outputs.list(run.id).find((each) => each.step === here && each.visit === visit)
+			const rowAt = () => outputs.at(run.id, here, visit)
 			let row = rowAt()
 			if (row === undefined) {
 				outputs.begin(run.id, here, visit, at)

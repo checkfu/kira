@@ -85,17 +85,23 @@ export const localStep = (visit: StepOutput): TraceStep => {
 }
 
 export const makeStepOutputs = (sql: Sql) => {
-	const read = (run: string, step?: string): ReadonlyArray<StepOutput> =>
+	const read = (
+		run: string,
+		where: string,
+		...binds: ReadonlyArray<string | number>
+	): ReadonlyArray<StepOutput> =>
 		rows(
 			sql,
 			Row,
-			`SELECT ${OUT} FROM automation_step_outputs WHERE run = ? ${step === undefined ? "" : "AND step = ?"}
-			ORDER BY started_at, rowid`,
-			...(step === undefined ? [run] : [run, step]),
+			`SELECT ${OUT} FROM automation_step_outputs WHERE run = ? ${where}`,
+			run,
+			...binds,
 		).map((each) => ({ ...each, failed: each.failed === 1 }))
+	const list = (run: string) => read(run, "ORDER BY started_at, rowid")
 	return {
-		/** Every visit of a run, in the order they began. */
-		list: (run: string): ReadonlyArray<StepOutput> => read(run),
+		list,
+		at: (run: string, step: string, visit: number) =>
+			read(run, "AND step = ? AND visit = ?", step, visit).at(0),
 		/** A step's visit begins: told twice, it begins once. */
 		begin: (run: string, step: string, visit: number, at: number, output?: unknown): void =>
 			sql.run(
@@ -138,7 +144,7 @@ export const makeStepOutputs = (sql: Sql) => {
 			),
 		/** A retry begins with every visit of the run it retries but the one that run failed at. */
 		carry: (from: string, run: string): void => {
-			const visits = read(from).filter((visit) => visit.finishedAt !== null)
+			const visits = list(from).filter((visit) => visit.finishedAt !== null)
 			for (const visit of visits.at(-1)?.failed === true ? visits.slice(0, -1) : visits) {
 				sql.run(
 					`INSERT OR IGNORE INTO automation_step_outputs (run, step, visit, output, failed, started_at, finished_at)
@@ -155,14 +161,6 @@ export const makeStepOutputs = (sql: Sql) => {
 		},
 		/** A run's earliest visit with no end: the step it waits at, with what it waits for. */
 		open: (run: string): StepOutput | undefined =>
-			rows(
-				sql,
-				Row,
-				`SELECT ${OUT} FROM automation_step_outputs WHERE run = ? AND finished_at IS NULL
-				ORDER BY started_at, rowid LIMIT 1`,
-				run,
-			)
-				.map((each) => ({ ...each, failed: each.failed === 1 }))
-				.at(0),
+			read(run, "AND finished_at IS NULL ORDER BY started_at, rowid LIMIT 1").at(0),
 	}
 }
