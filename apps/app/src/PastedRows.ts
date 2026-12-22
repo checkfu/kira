@@ -45,6 +45,11 @@ const cellOf = (field: TableField, text: string, prefix: string): CellValue | un
 		case "link":
 			return linkRead(trimmed, prefix)
 		case "number": {
+			if (
+				!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(trimmed)
+			) {
+				return undefined
+			}
 			const number = Number(trimmed.replaceAll(",", ""))
 			return Number.isFinite(number) ? number : undefined
 		}
