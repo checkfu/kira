@@ -125,6 +125,8 @@ const NOT_MOVES = {
 	turnDownPlan: "planTurnedDown, with the go-ahead taken back: never its life",
 	planApproved: "its person approved its agent's plan, so it plans first no more: never its life",
 	planTurnedDown: "its agent's plan was turned down, so it plans first again: never its life",
+	worktreeOf: "a read of the machine holding the owner’s worktree",
+	findPrompts: "a read of the owner’s original prompts",
 	archivedOn: "a read: the archived sessions with a worktree still on a machine",
 	asksTo: "a read: the session with what its agent asks, for its owner",
 	list: "a read",
