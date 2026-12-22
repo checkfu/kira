@@ -47,11 +47,20 @@ const UNMOVED_WORDS =
 /** The most a path may be, said where it is typed. */
 const PATH_HINT = "such as people/ada.md"
 
+const Draft = Schema.Struct({
+	bot: Schema.String,
+	path: Schema.String,
+	base: Schema.String,
+	text: Schema.String,
+})
+const sameDraft = Schema.toEquivalence(Draft)
+
 const MemoryMessage = UiSchema.TaggedEnum({
 	ClickedNote: { path: Schema.String },
 	ClickedAdd: {},
 	TypedPath: { value: Schema.String },
-	TypedText: { value: Schema.String },
+	TypedText: { value: Schema.String, base: Schema.NullOr(Schema.String) },
+	Reviewed: { base: Schema.String },
 	ClickedSave: {},
 	ClickedDrop: {},
 	ClickedClose: {},
@@ -60,7 +69,7 @@ const MemoryMessage = UiSchema.TaggedEnum({
 	/** a note a teammate's conversation proposed: added to the notes, or dismissed */
 	AnsweredProposal: { id: Schema.String, add: Schema.Boolean },
 	Settled: { reason: Schema.NullOr(Schema.String) },
-	Saved: { reason: Schema.NullOr(Schema.String) },
+	Saved: { draft: Draft, reason: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
@@ -132,10 +141,7 @@ export const Memory = Html.component({
 	model: Schema.Struct({
 		/** the note open: its path, or "" while a new one is being made, or none */
 		open: Schema.NullOr(Schema.String),
-		/** a new note's path */
-		path: Schema.String,
-		/** what is typed, once it is: none until then, so the note as read shows */
-		typed: Schema.NullOr(Schema.String),
+		draft: Schema.NullOr(Draft),
 		history: Schema.Boolean,
 		asked: Asked,
 	}),
@@ -145,7 +151,7 @@ export const Memory = Html.component({
 		notes: { query: BotNotes, args: ({ props }) => ({ bot: props.bot }) },
 		note: {
 			query: BotNoteGet,
-			args: ({ props, model }) => ({ bot: props.bot, path: model.open ?? "" }),
+			args: ({ props, model }) => (model.open ? { bot: props.bot, path: model.open } : undefined),
 		},
 		proposals: { query: BotNoteProposals, args: ({ props }) => ({ bot: props.bot }) },
 		changes: {
@@ -154,47 +160,56 @@ export const Memory = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ open: null, path: "", typed: null, history: false, asked: IDLE }),
+	init: () => ({ open: null, draft: null, history: false, asked: IDLE }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => MemoryMessage.Settled({ reason }))
 		return MemoryMessage.match(message, {
-			ClickedNote: ({ path }) =>
-				$.evolve({ open: path, typed: null, path: "", asked: withoutFailure($.model.asked) }),
+			ClickedNote: ({ path }) => $.evolve({ open: path, asked: withoutFailure($.model.asked) }),
 			ClickedAdd: () =>
-				$.evolve({ open: "", typed: "", path: "", asked: withoutFailure($.model.asked) }),
-			TypedPath: ({ value }) => $.evolve({ path: value }),
-			TypedText: ({ value }) => $.evolve({ typed: value }),
-			ClickedClose: () => $.evolve({ open: null, typed: null, path: "" }),
+				$.evolve({
+					open: "",
+					draft: { bot: $.props.bot, path: "", base: "", text: "" },
+					asked: withoutFailure($.model.asked),
+				}),
+			TypedPath: ({ value }) =>
+				$.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, path: value } }),
+			TypedText: ({ value, base }) => {
+				const { draft, open } = $.model
+				return open === null || base === null
+					? $.model
+					: $.evolve({
+							draft: { ...(draft ?? { bot: $.props.bot, path: open, base }), text: value },
+						})
+			},
+			Reviewed: ({ base }) =>
+				$.model.draft === null
+					? $.model
+					: $.evolve({ draft: { ...$.model.draft, base }, asked: withoutFailure($.model.asked) }),
+			ClickedClose: () =>
+				$.evolve({ open: null, draft: null, asked: withoutFailure($.model.asked) }),
 			ClickedHistory: () => $.evolve({ history: !$.model.history }),
 			ClickedSave: () => {
-				const open = $.model.open
-				const text = $.model.typed
-				if (open === null || text === null || isBusy($.model.asked)) {
+				const { draft, asked } = $.model
+				if (draft === null || isBusy(asked) || draft.path.trim() === "" || draft.text.trim() === "")
 					return $.model
-				}
-				const path = open === "" ? $.model.path.trim() : open
-				if (path === "" || text.trim() === "") {
-					return $.model
-				}
-				const read = Option.getOrNull(AsyncResult.value($.queries.note))
 				return $.evolve({ asked: BUSY }).run(
-					SaveBotNote.make({
-						bot: $.props.bot,
-						path,
-						text,
-						base: open === "" ? "" : (read?.base ?? ""),
-					}).pipe(settledAs((reason) => MemoryMessage.Saved({ reason }))),
+					SaveBotNote.make(
+						$.model.open === "" ? { ...draft, path: draft.path.trim() } : draft,
+					).pipe(settledAs((reason) => MemoryMessage.Saved({ draft, reason }))),
 				)
 			},
-			Saved: ({ reason }) =>
-				reason === null
-					? $.evolve({ asked: IDLE, open: null, typed: null, path: "" })
-					: $.evolve({ asked: ended(reason) }),
+			Saved: ({ draft, reason }) => {
+				if ($.model.draft === null || !sameDraft($.model.draft, draft))
+					return $.evolve({ asked: IDLE })
+				return reason === null
+					? $.evolve({ asked: IDLE, open: null, draft: null })
+					: $.evolve({ asked: ended(reason) })
+			},
 			ClickedDrop: () => {
 				const open = $.model.open
 				return open === null || open === "" || isBusy($.model.asked)
 					? $.model
-					: $.evolve({ open: null, typed: null, asked: withoutFailure($.model.asked) }).run(
+					: $.evolve({ open: null, asked: withoutFailure($.model.asked) }).run(
 							DropBotNote.make({ bot: $.props.bot, path: open }).pipe(settled),
 						)
 			},
@@ -203,7 +218,7 @@ export const Memory = Html.component({
 					AnswerNoteProposal.make({ id, add }).pipe(settled),
 				),
 			ClickedUndo: ({ seq }) =>
-				$.evolve({ typed: null, asked: withoutFailure($.model.asked) }).run(
+				$.evolve({ asked: withoutFailure($.model.asked) }).run(
 					UndoBotNote.make({ bot: $.props.bot, seq }).pipe(settled),
 				),
 			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
@@ -220,8 +235,12 @@ export const Memory = Html.component({
 		const proposals = Option.getOrElse(AsyncResult.value(h.queries.proposals), () => [])
 		const failed = failureOf(model.asked)
 		const unread = notRead(h, h.queries.notes)
-		const text = model.typed ?? read?.text ?? ""
+		const text = model.draft?.text ?? read?.text ?? ""
 		const making = model.open === ""
+		const latest =
+			!making && model.draft !== null && read !== null && model.draft.base !== read.base
+				? read
+				: null
 		return h.div.children(
 			h.p.attrs(sx(part.hint, styles.said)).children(MEMORY_NOTE_WORDS(h.props.name)),
 			listed?.unmoved === true && InlineNotice(h, { tone: "info", text: UNMOVED_WORDS }),
@@ -287,6 +306,7 @@ export const Memory = Html.component({
 										h.div.attrs(sx(styles.buttons)).children(
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.attrs({ "aria-label": `Read and edit ${note.path}` })
+												.disabled(model.draft !== null)
 												.on("click", MemoryMessage.ClickedNote({ path: note.path }))
 												.children(model.open === note.path ? "Open" : "Read"),
 										),
@@ -303,28 +323,49 @@ export const Memory = Html.component({
 							? FormField(h, { id: `note-path-${h.props.bot}`, label: "Path" }, (attrs) =>
 									Input(h, { size: "sm" })
 										.attrs({ ...attrs, maxLength: "120", placeholder: PATH_HINT })
-										.value(model.path)
+										.value(model.draft?.path ?? "")
 										.on("input", ({ value }) => MemoryMessage.TypedPath({ value })),
 								)
 							: h.p.attrs(sx(part.hint)).children(model.open),
+						latest !== null &&
+							h.div.attrs(sx(styles.form)).children(
+								h.strong.children(
+									"The saved note has changed. Review it before replacing it with your draft.",
+								),
+								h.div.attrs(sx(styles.proposed)).children(latest.text),
+								Button(h, { size: "sm" })
+									.attrs({ type: "button" })
+									.on("click", MemoryMessage.Reviewed({ base: latest.base }))
+									.children("Use latest as base"),
+							),
 						FormField(
 							h,
 							{ id: `note-text-${h.props.bot}`, label: making ? "The note" : "Its text" },
 							(attrs) =>
 								Textarea(h, { size: "sm" })
 									.attrs({ ...attrs, rows: "8" })
+									.disabled(!making && read === null && model.draft === null)
 									.value(text)
-									.on("input", ({ value }) => MemoryMessage.TypedText({ value })),
+									.on("input", ({ value }) =>
+										MemoryMessage.TypedText({
+											value,
+											base: model.draft?.base ?? read?.base ?? null,
+										}),
+									),
 						),
 						h.div.attrs(sx(styles.buttons)).children(
 							Button(h, { size: "sm" })
-								.attrs({ type: "submit", disabled: isBusy(model.asked) ? "" : undefined })
+								.attrs({
+									type: "submit",
+									disabled: isBusy(model.asked) || model.draft === null ? "" : undefined,
+								})
 								.children(isBusy(model.asked) ? "Saving…" : "Save note"),
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ type: "button" })
 								.on("click", MemoryMessage.ClickedClose())
-								.children("Close"),
+								.children(model.draft === null ? "Close" : "Discard draft"),
 							!making &&
+								model.draft === null &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ type: "button", "aria-label": `Drop ${model.open}` })
 									.on("click", MemoryMessage.ClickedDrop())
@@ -334,6 +375,7 @@ export const Memory = Html.component({
 			h.div.attrs(sx(styles.buttons, styles.addRow)).children(
 				!making &&
 					Button(h, { size: "sm", emphasis: "ghost" })
+						.disabled(model.draft !== null)
 						.on("click", MemoryMessage.ClickedAdd())
 						.children("Add a note"),
 				changes.length > 0 &&
