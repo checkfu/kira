@@ -23,6 +23,7 @@ import {
 	dropUnnamed,
 	fontsOf,
 	hasVersion,
+	HeadRow,
 	keepVersion,
 	VERSION_BYTES,
 	versionBytes,
@@ -45,7 +46,7 @@ import { lookedAt } from "./Looks.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { Run, sameRuns } from "./Runs.ts"
-import { rows } from "./Sql.ts"
+import { rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import { NOT_A_COLOUR } from "./ColourText.ts"
@@ -806,7 +807,31 @@ export const makeDesigns = (
 			.map(({ seq: _, deleted, ...style }) => ({ ...style, deleted: deleted === 1 })),
 	})
 
+	const designFile = (id: string, writer?: Actor) => {
+		const file = docs.get(id)
+		if (file === undefined) {
+			throw refusal("NotFound")
+		}
+		if (file.kind !== "design") {
+			throw refusal("NotAllowedHere", "Only a design file has a canvas.")
+		}
+		if (writer !== undefined) {
+			if (file.archived || file.hidden) {
+				throw refusal("Archived")
+			}
+			docType(sql).mayChange?.({ id }, writer, "body")
+		}
+		return file
+	}
+
 	const designs = {
+		preview: <A>(work: () => A) => tryOut(sql, work),
+		/** A canvas mark can be shown again. Its per-file sequence also advances on undo. */
+		revision: (id: string, actor: Actor) => {
+			designFile(id, actor)
+			const head = rows(sql, HeadRow, "SELECT seq, kept FROM design_heads WHERE file = ?", id)[0]
+			return JSON.stringify([id, head?.seq ?? 1])
+		},
 		/**
 		 * Changes a design file's canvas by ops, from a caller that held it at `since` (0: it
 		 * holds nothing), and answers what that caller lacks. Each op has its own outcome: one
@@ -821,21 +846,11 @@ export const makeDesigns = (
 			key?: string,
 		): CanvasEdited =>
 			sql.atomically(() => {
-				const file = docs.get(id)
-				if (file === undefined) {
-					throw refusal("NotFound")
-				}
-				if (file.kind !== "design") {
-					throw refusal("NotAllowedHere", "Only a design file has a canvas.")
-				}
+				const file = designFile(id, ops.length === 0 ? undefined : actor)
 				const head = opened(sql, id)
 				if (ops.length === 0) {
 					return { outcomes: [], ...told(id, since, head.seq) }
 				}
-				if (file.archived || file.hidden) {
-					throw refusal("Archived")
-				}
-				docType(sql).mayChange?.({ id }, actor, "body")
 				const before = canvasOf(sql, id)
 				let canvas = before
 				// a text style rewrites every text using it: no more of them than one call may draw,

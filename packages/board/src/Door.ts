@@ -150,7 +150,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 	} = finders
 	const tables = makeDoorTables(board, finders)
 	const { run: execute } = makeDoorRun(board, finders, tables)
-	// A successful write can leave no line of history. Its receipt keeps only an id.
+	// A successful write can leave no line of history. Keep the target, never its contents.
 	const targetOf = (
 		command: Command,
 		input: unknown,
@@ -192,21 +192,40 @@ export const makeDoor = (board: Board, hosted = false) => {
 	}
 	const run = (command: Command, input: unknown, call: DoorCall, key: string): Done => {
 		const person = personFor(call.actor)
-		const saved = board.records.noChange(key)
+		// A held edit reaches this point directly. Its writer may have lost permission since review.
+		if (command === "DesignChange") {
+			admitCommand(command, call.actor, input, (bot) => board.bots.get(bot)?.mayWrite)
+		}
+		const design = command === "DesignChange" ? decode(Acts.DesignChange.input, input) : undefined
+		if (design?.preview === true) {
+			return board.designs.preview(() =>
+				execute(command, input, call, "preview:" + call.newId("issue")),
+			)
+		}
+		const saved = board.records.doorReceipt(key)
 		if (saved !== undefined && (saved.person !== person || saved.command !== command)) {
 			throw refusal("IdTaken")
 		}
-		const target = targetOf(command, input)
+		const target =
+			design === undefined
+				? targetOf(command, input)
+				: { id: digestOf(JSON.stringify(design)), where: { doc: design.design } }
 		if (saved !== undefined) {
 			if (target === undefined || target.id !== saved.target) {
 				throw refusal("IdTaken")
 			}
+			if (design !== undefined) {
+				board.designs.revision(design.design, call.actor)
+			}
 			return again(target.where)
+		}
+		if (command === "DesignChange" && board.ran(key) !== undefined) {
+			throw refusal("IdTaken")
 		}
 		const work = () => execute(command, input, call, key)
 		return target === undefined
 			? work()
-			: board.records.noteUnchanged(key, person, command, target.id, work)
+			: board.records.noteDoorResult(key, person, command, target.id, work)
 	}
 
 	const {
@@ -542,7 +561,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		const refused: Array<string> = []
 		commands.forEach((one, index) => {
 			const key = `${call.actor.by}:${one.key ?? `${id}_${index}`}`
-			if (board.ran(key) !== undefined) {
+			if (one.command !== "DesignChange" && board.ran(key) !== undefined) {
 				ran += 1
 				return
 			}
@@ -1148,7 +1167,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		): ActAnswer => {
 			// A key is the agent's own: two agents may pick the same one.
 			const key = `${call.actor.by}:${given.key ?? call.newId("issue")}`
-			const ran = board.ran(key)
+			const ran = given.command === "DesignChange" ? undefined : board.ran(key)
 			const result: Done =
 				ran === undefined
 					? noting(given.command, call, () => {
@@ -1183,7 +1202,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								(bot) => board.bots.get(bot)?.mayWrite,
 							)
 							hold(given.command, given.input, call, key)
-							return given.key === undefined
+							return given.key === undefined && given.command !== "DesignChange"
 								? execute(given.command, given.input, call, key)
 								: run(given.command, given.input, call, key)
 						})
@@ -1210,6 +1229,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					return {
 						done: result.done,
 						doc: docSummaryOf(findDoc(result.doc), call),
+						...(result.preview === undefined ? {} : { preview: result.preview }),
 						...(result.drawn === undefined ? {} : { drawn: result.drawn }),
 						...(result.copies === undefined ? {} : { copies: result.copies }),
 						...(result.made === undefined
@@ -1338,6 +1358,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
 					...(result.success.change === undefined ? {} : { change: result.success.change }),
 					...(result.success.drawn === undefined ? {} : { drawn: result.success.drawn }),
+					...(result.success.preview === undefined ? {} : { preview: result.success.preview }),
 					...(result.success.copies === undefined ? {} : { copies: result.success.copies }),
 				}
 			})

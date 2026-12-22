@@ -129,7 +129,7 @@ const MadeInRun = Schema.Struct({ record: Schema.String, run: Schema.fromJsonStr
 /** A line, and whether it still stands. */
 const StandingRow = Schema.Struct({ ...ChangeRow.fields, standing: Schema.Int })
 const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE WHEN outside = 1 OR (field = 'created' AND json_array_length(now, '$.${COPIED_OUTSIDE}') > 0) THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along, (SELECT json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) FROM automation_runs AS made JOIN automations ON automations.id = made.automation WHERE made.id = via_run) AS run FROM changes`
-const NoChange = Schema.Struct({
+const DoorReceipt = Schema.Struct({
 	person: Schema.String,
 	command: Schema.String,
 	target: Schema.String,
@@ -641,14 +641,14 @@ export const makeRecords = (
 
 		/** The record a command with this key touched, if one ran. */
 		ran: ranBefore,
-		noChange: (key: string) =>
+		doorReceipt: (key: string) =>
 			rows(
 				sql,
-				NoChange,
+				DoorReceipt,
 				"SELECT person, command, target FROM door_unchanged WHERE key = ?",
 				key,
 			)[0],
-		noteUnchanged: <A>(
+		noteDoorResult: <A>(
 			key: string,
 			person: string,
 			command: string,
@@ -657,7 +657,8 @@ export const makeRecords = (
 		): A =>
 			sql.atomically(() => {
 				const answer = work()
-				if (ranBefore(key) === undefined) {
+				// A design revision alone cannot distinguish two proposed edits under one key.
+				if (command === "DesignChange" || ranBefore(key) === undefined) {
 					sql.run(
 						"INSERT INTO door_unchanged(key, person, command, target) VALUES (?, ?, ?, ?)",
 						key,

@@ -62,8 +62,14 @@ const UNSET = new Map([
 export const fieldSaid = (field: string, now: Schema.Json): string =>
 	(now === null ? UNSET.get(field) : undefined) ?? SAID.get(field) ?? `changed ${field}`
 
+const DesignPreview = Schema.Struct({
+	revision: Schema.String,
+	changes: Schema.Array(Schema.Struct({ layer: Schema.String, proposed: Schema.String })),
+})
+
 /** What act answers: what it did, and the issue or project as it is now. */
 export interface ActAnswer {
+	readonly preview?: typeof DesignPreview.Type
 	/** for a bot on the agent service: the lines of history this wrote, "first-last" (RunReceipts.ts) */
 	readonly receipt?: string
 	readonly done: string
@@ -109,6 +115,7 @@ export const Receipt = Schema.optional(
 
 /** What act and act_many both say of layers a command made. */
 export const LayersMade = {
+	preview: Schema.optional(DesignPreview),
 	drawn: Schema.optional(
 		Schema.String.annotate({
 			description: "After DesignDraw: the layers it drew, a line a layer, each with its #id",
@@ -432,6 +439,7 @@ export interface WhereItIs {
 
 /** What a command did, and the issue or project to show for it. */
 export type Done = {
+	readonly preview?: typeof DesignPreview.Type
 	readonly done: string
 	readonly issue?: number
 	readonly project?: string
