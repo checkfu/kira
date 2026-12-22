@@ -903,15 +903,18 @@ export const ChatPage = Html.component({
 						h,
 						{ width: "narrow", style: styles.column },
 						failedRead(h, "the channels", h.queries.channels),
-						// Chat's own page that has loaded is drawn above: this is a channel not found
-						loaded &&
-							EmptyState(h, {
-								title: "No channel like that",
-								hint: "It may have been erased. The sidebar lists the channels there are.",
-								density: "comfortable",
-								// a whole page's empty sits where every page's does
-								placement: "page",
-							}),
+						h.props.id !== null &&
+							(AsyncResult.isInitial(h.queries.channels) ||
+								AsyncResult.isWaiting(h.queries.channels))
+							? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Loading channel…")
+							: loaded &&
+									EmptyState(h, {
+										title: "No channel like that",
+										hint: "It may have been erased. The sidebar lists the channels there are.",
+										density: "comfortable",
+										// a whole page's empty sits where every page's does
+										placement: "page",
+									}),
 					),
 				)
 			}
