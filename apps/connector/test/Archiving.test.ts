@@ -109,6 +109,113 @@ const everything = (cwd: string) => {
 }
 
 describe("an archived session's worktree", () => {
+	for (const edit of ["files", "branch", "ignored", "untracked"] as const) {
+		it.effect(
+			"preserves a change after worktree creation: " + edit,
+			() =>
+				Effect.gen(function* () {
+					const { places, cwd, repo } = yield* ended(everything)
+					yield* places.putAway("code_a")
+					const saved = sh(repo, "for-each-ref", "refs/kira")
+					assert.isNotEmpty(saved)
+					sh(repo, "worktree", "add", cwd, "kira/code_a")
+					switch (edit) {
+						case "files":
+							put(cwd, "a.txt", "mine")
+							put(cwd, "b.txt", "staged by me")
+							sh(cwd, "add", "b.txt")
+							break
+						case "branch":
+							sh(cwd, "switch", "-c", "different")
+							break
+						case "ignored":
+							put(cwd, ".env", "private")
+							break
+						case "untracked":
+							put(cwd, "new/deep.txt", "mine")
+							break
+					}
+					const before = filesIn(cwd)
+					const index = sh(cwd, "write-tree")
+					const writes: Array<string> = []
+					const watching: Git = (path, args, env) => {
+						if (args[0] === "read-tree" && !env?.GIT_INDEX_FILE) {
+							writes.push(args.join(" "))
+						}
+						return git(path, args, env)
+					}
+					const answer = yield* makePlaces({ ...here, git: watching }).restore("code_a")
+					assert.deepStrictEqual(writes, [])
+					assert.strictEqual(answer?._tag, "Stays")
+					assert.deepStrictEqual(filesIn(cwd), before)
+					assert.strictEqual(sh(cwd, "write-tree"), index)
+					assert.strictEqual(sh(repo, "for-each-ref", "refs/kira"), saved)
+				}),
+			60_000,
+		)
+	}
+
+	it.effect(
+		"stops at a failed phase, resumes the files and index separately and releases the ref last",
+		() =>
+			Effect.gen(function* () {
+				const { places, cwd, repo } = yield* ended(everything)
+				const files = filesIn(cwd)
+				yield* places.putAway("code_a")
+				const saved = sh(repo, "for-each-ref", "refs/kira")
+				let stop = 1
+				const writes: Array<string> = []
+				const failing: Git = (path, args, env) => {
+					if (args[0] === "read-tree" && !env?.GIT_INDEX_FILE) {
+						writes.push(args.includes("-u") ? "files" : "index")
+						if (--stop === 0) {
+							return Effect.succeed({ code: 1, out: "" })
+						}
+					}
+					return git(path, args, env)
+				}
+				const retry = () => makePlaces({ ...here, git: failing }).restore("code_a")
+				assert.deepInclude(yield* retry(), { _tag: "Stays" })
+				assert.deepStrictEqual(writes, ["files"])
+				assert.strictEqual(sh(repo, "for-each-ref", "refs/kira"), saved)
+				stop = 2
+				assert.deepInclude(yield* retry(), { _tag: "Stays" })
+				assert.deepStrictEqual(writes, ["files", "files", "index"])
+				assert.strictEqual(sh(repo, "for-each-ref", "refs/kira"), saved)
+				assert.deepInclude(yield* retry(), { _tag: "Back", whole: true })
+				assert.deepStrictEqual(writes, ["files", "files", "index", "index"])
+				assert.deepStrictEqual(filesIn(cwd), files)
+				assert.strictEqual(sh(cwd, "show", ":a.txt"), "staged")
+				assert.strictEqual(sh(repo, "for-each-ref", "refs/kira"), "")
+			}),
+		60_000,
+	)
+
+	it.effect(
+		"refuses to remove changed files between saving and clearing on either retry path",
+		() =>
+			Effect.gen(function* () {
+				const beforeRemoval: Git = (path, args, env) =>
+					args[0] === "rev-parse" && args.includes("--git-common-dir")
+						? Effect.die("before removal")
+						: git(path, args, env)
+				const { places, cwd, repo } = yield* ended(everything, beforeRemoval)
+				assert.strictEqual((yield* Effect.exit(places.putAway("code_a")))._tag, "Failure")
+				const ref = sh(repo, "for-each-ref", "refs/kira")
+				assert.isNotEmpty(ref)
+				put(cwd, "a.txt", "late edit")
+				sh(cwd, "add", "a.txt")
+				put(cwd, "late.log", "ignored")
+				const after = makePlaces(here)
+				assert.deepInclude(yield* after.putAway("code_a"), { _tag: "Stays", why: "changed" })
+				assert.deepInclude(yield* after.restore("code_a"), { _tag: "Stays", why: "changed" })
+				assert.strictEqual(sh(cwd, "show", ":a.txt"), "late edit")
+				assert.strictEqual(readFileSync(join(cwd, "late.log"), "utf8"), "ignored")
+				assert.strictEqual(sh(repo, "for-each-ref", "refs/kira"), ref)
+			}),
+		60_000,
+	)
+
 	it.effect("goes, and comes back with every file and what was staged", () =>
 		Effect.gen(function* () {
 			const { repo, places, cwd } = yield* ended(everything)

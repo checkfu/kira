@@ -396,6 +396,92 @@ const holdsFile = (
 		return false
 	})
 
+/** Evidence for the only two index transitions we can resume without discarding work. */
+const snapshot = (
+	run: Git,
+	files: FileSystem.FileSystem,
+	session: string,
+	{ top, path }: Tree,
+	saved: Saved,
+	branch: string | null,
+) =>
+	Effect.gen(function* () {
+		const info = yield* Effect.option(files.lstat(path))
+		if (Option.isNone(info) || info.value.type !== "Directory") {
+			return
+		}
+		const root = yield* run(top, [
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-common-dir",
+			savedRef(session, saved.commit),
+		])
+		const here = yield* run(path, [
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-common-dir",
+			"--show-toplevel",
+			"--absolute-git-dir",
+			"HEAD",
+			"HEAD^{tree}",
+			saved.commit + "^{tree}",
+			saved.commit + "^2^{tree}",
+		])
+		if (root.code !== 0 || here.code !== 0) {
+			return
+		}
+		const [common, work, dir, head, base, contents, staged] = line(here).split("\n")
+		if (
+			!common ||
+			!dir ||
+			!base ||
+			!contents ||
+			!staged ||
+			work !== path ||
+			head !== saved.head ||
+			line(root) !== common + "\n" + saved.commit ||
+			dirname(dir) !== join(common, "worktrees")
+		) {
+			return
+		}
+		const registered = yield* Effect.option(files.readFileString(join(dir, "gitdir")))
+		if (Option.isNone(registered) || registered.value.trim() !== join(path, ".git")) {
+			return
+		}
+		for (const name of UNDER_WAY) {
+			if (yield* isThere(files, join(dir, name))) {
+				return
+			}
+		}
+		const on = yield* run(path, ["symbolic-ref", "-q", "HEAD"])
+		if (branch === null ? on.code !== 1 : on.code !== 0 || line(on) !== "refs/heads/" + branch) {
+			return
+		}
+		const index = yield* run(path, ["write-tree"])
+		if (index.code !== 0) {
+			return
+		}
+		return { base, contents, staged, index: line(index) }
+	})
+
+export const canClear = (
+	run: Git,
+	files: FileSystem.FileSystem,
+	session: string,
+	tree: Tree,
+	saved: Saved,
+) =>
+	Effect.gen(function* () {
+		const path = yield* Effect.result(files.lstat(tree.path))
+		if (path._tag === "Failure") {
+			return path.failure.reason._tag === "NotFound"
+		}
+		const now = yield* snapshot(run, files, session, tree, saved, saved.on)
+		return (
+			now !== undefined && now.index === now.staged && (yield* isAllSaved(run, files, tree, saved))
+		)
+	})
+
 /** Removes the folder of a worktree that is saved whole, and git's note of it. Answers whether it is gone. */
 export const remove = (run: Git, files: FileSystem.FileSystem, { top, path }: Tree) =>
 	Effect.gen(function* () {
@@ -451,33 +537,48 @@ export const bringBack = (
 		if ((yield* run(top, ["cat-file", "-e", `${saved.commit}^{commit}`])).code !== 0) {
 			return stays("lost")
 		}
-		// made already, by a start of this program that was cut off: gone on with, never removed
 		const there = yield* isThere(files, path)
-		const on = there ? yield* run(path, ["symbolic-ref", "--short", "-q", "HEAD"]) : undefined
-		const branch = on === undefined ? yield* made : on.code === 0 ? line(on) : tree.branch
+		const branch = there ? (saved.on ?? tree.branch) : yield* made
 		if (branch === undefined) {
 			return stays("unmade")
 		}
-		const restored = yield* run(path, ["read-tree", "--reset", "-u", `${saved.commit}^{tree}`])
-		const staged = yield* run(path, ["read-tree", `${saved.commit}^2^{tree}`])
-		yield* run(path, ["update-index", "-q", "--refresh"])
-		const moved = yield* moveBack(files, tree, aside, saved)
-		const whole =
-			restored.code === 0 &&
-			staged.code === 0 &&
-			moved &&
-			(yield* isBack(run, files, path, saved.commit))
-		if (whole) {
-			yield* run(top, ["update-ref", "-d", savedRef(session, saved.commit), saved.commit])
+		const check = snapshot(run, files, session, tree, saved, saved.on === null ? null : branch)
+		const now = yield* check
+		if (now === undefined) {
+			return stays("changed")
 		}
-		return { _tag: "Back", branch, whole }
+		const { base, contents, staged, index } = now
+		const onDisk = (from: string) => withIndex(files, (env) => treeNow(run, path, from, env))
+		let current = index
+		if (index === base && contents !== base && (yield* onDisk(base)) === base) {
+			// The second tree may introduce a file that is ignored in this checkout.
+			const others = yield* run(path, ["ls-files", "--others", "-z"])
+			if (others.code !== 0 || others.out !== "") {
+				return stays("changed")
+			}
+			const restored = yield* run(path, ["read-tree", "-m", "-u", base, contents])
+			if (restored.code !== 0) {
+				return stays("not_all_back")
+			}
+			current = contents
+		}
+		if ((current !== contents && current !== staged) || (yield* onDisk(contents)) !== contents) {
+			return stays("changed")
+		}
+		if (current !== staged) {
+			if ((yield* check)?.index !== contents) {
+				return stays("changed")
+			}
+			if ((yield* run(path, ["read-tree", staged])).code !== 0) {
+				return stays("not_all_back")
+			}
+			yield* run(path, ["update-index", "-q", "--refresh"])
+		}
+		if ((yield* check)?.index !== staged) {
+			return stays("changed")
+		}
+		if (!(yield* moveBack(files, tree, aside, saved))) {
+			return stays("not_all_back")
+		}
+		return { _tag: "Back", branch, whole: true }
 	})
-
-/** Whether the files that were saved are on disk as they were. */
-const isBack = (run: Git, files: FileSystem.FileSystem, path: string, commit: string) =>
-	withIndex(files, (env) =>
-		Effect.gen(function* () {
-			const wanted = yield* run(path, ["rev-parse", `${commit}^{tree}`])
-			return wanted.code === 0 && (yield* treeNow(run, path, commit, env)) === line(wanted)
-		}),
-	)

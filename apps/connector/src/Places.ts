@@ -19,6 +19,7 @@ import type { Machine } from "./Machine.ts"
 import { paths } from "./Paths.ts"
 import {
 	bringBack,
+	canClear,
 	isAllSaved,
 	moveBack,
 	moveOut,
@@ -657,6 +658,24 @@ export const makePlaces = (machine: Machine) => {
 			)
 		})
 
+	/** Never release a save through a failed record write or a ref that changed hands. */
+	const release = (session: string, next: Kept, saved: Saved) =>
+		Effect.gen(function* () {
+			const written = yield* read(session)
+			if (
+				written?.state !== next.state ||
+				written.branch !== next.branch ||
+				written.top !== next.top ||
+				written.path !== next.path ||
+				written.saved?.commit !== next.saved?.commit ||
+				written.saved?.commit === saved.commit
+			) {
+				return false
+			}
+			yield* run(written.top, ["update-ref", "-d", savedRef(session, saved.commit), saved.commit])
+			return true
+		})
+
 	/** Removes the folder of a worktree that is saved, and writes down that it is gone. */
 	const clear = (
 		session: string,
@@ -664,6 +683,12 @@ export const makePlaces = (machine: Machine) => {
 		deleteBranch: boolean,
 	): Effect.Effect<SessionPlace | Stays> =>
 		Effect.gen(function* () {
+			if (
+				record.saved === undefined ||
+				!(yield* canClear(run, machine.files, session, record, record.saved))
+			) {
+				return stays("changed")
+			}
 			if (!(yield* remove(run, machine.files, record))) {
 				return stays("folder_left")
 			}
@@ -680,8 +705,7 @@ export const makePlaces = (machine: Machine) => {
 	/**
 	 * Puts a session's worktree away once its terminals are over and its session is archived: saves
 	 * all that is in it, then removes its folder (Archiving.ts). Cut off at any point it goes on from
-	 * there the next time: nothing is removed before the record says it is saved whole, and once it
-	 * says so nothing is read from the folder again. Answers nothing where there is nothing to do.
+	 * there the next time, rechecking the saved contents before removing the folder. Answers nothing where there is nothing to do.
 	 */
 	const putting = (
 		session: string,
@@ -709,12 +733,14 @@ export const makePlaces = (machine: Machine) => {
 				ignored: [...new Set([...before, ...done.saved.ignored])],
 			}
 			yield* write(session, { ...record, saved })
-			if (record.saved !== undefined) {
-				yield* run(record.top, ["update-ref", "-d", savedRef(session, record.saved.commit)])
+			if ((yield* read(session))?.saved?.commit !== saved.commit) {
+				return stays("unwritten")
+			}
+			if (record.saved !== undefined && record.saved.commit !== saved.commit) {
+				yield* release(session, { ...record, saved }, record.saved)
 			}
 			const aside = asidePath(session)
 			const whole =
-				(yield* read(session))?.saved?.commit === saved.commit &&
 				(yield* moveOut(machine.files, record, aside, saved)) &&
 				(yield* isAllSaved(run, machine.files, record, saved))
 			const away: Kept = { ...record, state: "saved", saved, stays: undefined }
@@ -725,7 +751,7 @@ export const makePlaces = (machine: Machine) => {
 			if (!whole || (yield* read(session))?.state !== "saved") {
 				if (yield* moveBack(machine.files, record, aside, saved)) {
 					yield* write(session, record)
-					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
+					yield* release(session, record, saved)
 				}
 				return stays("changed")
 			}
@@ -760,7 +786,7 @@ export const makePlaces = (machine: Machine) => {
 				const whole = yield* moveBack(machine.files, record, aside, saved)
 				if (whole) {
 					yield* write(session, rest)
-					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
+					yield* release(session, rest, saved)
 				}
 				const now: Kept = whole ? rest : { ...record, stays: "not_all_back" satisfies Stay }
 				if (!whole) {
@@ -788,9 +814,11 @@ export const makePlaces = (machine: Machine) => {
 				...rest,
 				state: "kept",
 				branch: back.branch,
-				...(back.whole ? {} : { stays: "not_all_back" satisfies Stay }),
 			}
 			yield* write(session, open)
+			if (!(yield* release(session, open, saved))) {
+				return stays("unwritten")
+			}
 			return { _tag: "Back", place: placeOf(open), whole: back.whole } as const
 		})
 
