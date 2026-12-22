@@ -121,7 +121,9 @@ describe("a conversation of many turns", () => {
 					const scroller = viewportOf(s.view)
 					assert.isDefined(scroller)
 					assert.deepStrictEqual(scroller, { openAt, unread: false, unfinished: false })
-					if (turn === "missing") s.expect(Locator.text("This reply is unavailable.")).toExist()
+					if (turn === "missing") {
+						s.expect(Locator.text("This reply is unavailable.")).toExist()
+					}
 					s.expect(Locator.text("Unpin reply")).toExist()
 					if (reply === undefined) {
 						const button = (name: string) => HtmlLocator.role("button", { name })
