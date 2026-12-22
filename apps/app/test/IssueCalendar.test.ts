@@ -108,7 +108,8 @@ describe("the calendar layout", () => {
 it.each(["overdue", "none", "week", "outside"])(
 	"keeps the %s list due filter when the calendar changes month",
 	async (preset) => {
-		vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 30) })
+		const now = new Date(2026, 11, 30)
+		vi.useFakeTimers({ toFake: ["Date"], now })
 		try {
 			const { layer, board } = world((b) => {
 				b.issues.file({ id: "a", title: "Still owed", due: 20_261_207 }, person(BEA, 2), "a")
@@ -125,7 +126,7 @@ it.each(["overdue", "none", "week", "outside"])(
 				const due =
 					preset === "outside"
 						? { from: 20_261_210, to: 20_261_220, not: true }
-						: dueSpan(preset, new Date())
+						: dueSpan(preset, now)
 				const filter = { due }
 				const page = yield* HtmlPlay.make(IssueCalendar, { filter })
 				const matches = board.issues.list(filter, { take: 10 }).entries
