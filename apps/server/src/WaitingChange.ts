@@ -34,8 +34,8 @@ export const originalText = Effect.gen(function* () {
 	return yield* Effect.mapError(
 		Effect.flatMap(request.text, (text) =>
 			text === ""
-				? Effect.succeed(undefined)
-				: Effect.map(Schema.decodeUnknownEffect(TakenBack)(text), (data) => data.was),
+				? Effect.undefined
+				: Effect.map(Schema.decodeEffect(TakenBack)(text), (data) => data.was),
 		),
 		() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 	)
