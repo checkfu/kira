@@ -2,7 +2,7 @@ import type { Definition } from "@kira/board/Automations"
 import { ranStep } from "@kira/board/AutomationTrace"
 import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -262,11 +262,7 @@ describe("a run's steps on its page", () => {
 				assert.isAtLeast(completed, 1)
 				assert.strictEqual(started, end === undefined ? 3 : 1)
 				yield* page.expect(HtmlLocator.role("list", { name: "Steps run" })).toExist()
-			}).pipe(
-				Effect.scoped,
-				Effect.provide(Layer.mergeAll(layer, trace, TestClock.layer())),
-				Effect.runPromise,
-			)
+			}).pipe(Effect.scoped, Effect.provide([layer, trace, TestClock.layer()]), Effect.runPromise)
 		})
 	}
 
@@ -277,7 +273,7 @@ describe("a run's steps on its page", () => {
 			Effect.succeed(() =>
 				Effect.gen(function* () {
 					if (++starts === 1) {
-						return yield* Effect.fail(refusal("Unavailable"))
+						return yield* refusal("Unavailable")
 					}
 					return { steps: [ranStep({ step: "read", output: "ok" })], started: null }
 				}),
@@ -293,11 +289,7 @@ describe("a run's steps on its page", () => {
 			yield* TestHost.settle
 			assert.strictEqual(starts, 2)
 			yield* page.expect(HtmlLocator.role("list", { name: "Steps run" })).toExist()
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layer, trace, TestClock.layer())),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layer, trace, TestClock.layer()]), Effect.runPromise)
 	})
 	it("says a step of a run still going is not done yet", async () => {
 		const { layer } = withRun([ranStep({ step: "read", output: "ok" })])
