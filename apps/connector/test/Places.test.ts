@@ -566,6 +566,58 @@ describe("what kira has not taken", () => {
 		])
 	})
 
+	it("keeps every tab of a path after the two counts, in either record order", () => {
+		const records = [
+			"1\t2\tlog",
+			"3\t4\tlog\tcopy",
+			"-\t-\t\tbinary",
+			"5\t0\t\tnew",
+			"6\t1\t\0old\tname\0new\tname",
+			"9\t2\t\0old\tname\0copy\tname",
+			"7\t8",
+			"bad\t2\tbroken",
+		]
+		const status =
+			"M\0log\0M\0log\tcopy\0M\0\tbinary\0A\0\tnew\0R085\0old\tname\0new\tname\0C100\0old\tname\0copy\tname\0M\0broken\0"
+		for (const order of [records, records.toReversed()]) {
+			expect(filesOf(order.join("\0") + "\0", status)).toEqual([
+				{ path: "log", kind: "changed", lines: { added: 1, removed: 2 } },
+				{ path: "log\tcopy", kind: "changed", lines: { added: 3, removed: 4 } },
+				{ path: "\tbinary", kind: "changed", lines: null },
+				{ path: "\tnew", kind: "added", lines: { added: 5, removed: 0 } },
+				{ path: "new\tname", from: "old\tname", kind: "renamed", lines: { added: 6, removed: 1 } },
+				{ path: "copy\tname", kind: "added", lines: { added: 9, removed: 2 } },
+				{ path: "broken", kind: "changed", lines: null },
+			])
+		}
+	})
+
+	it("matches Git’s per-file and total counts for names sharing a prefix before a tab", () => {
+		const { repo } = scratch()
+		writeFileSync(join(repo, "log"), "one\ntwo\n")
+		writeFileSync(join(repo, "log\tcopy"), "A\nB\nC\nD\n")
+		sh(repo, "add", ".")
+		sh(repo, "commit", "-qm", "logs")
+		writeFileSync(join(repo, "log"), "three\n")
+		writeFileSync(join(repo, "log\tcopy"), "E\nF\nG\n")
+		const files = filesOf(
+			sh(repo, "diff", "--numstat", "-z", "-M", "HEAD"),
+			sh(repo, "diff", "--name-status", "-z", "-M", "HEAD"),
+		)
+		expect(files.map(({ path, lines }) => [path, lines])).toEqual([
+			["log", { added: 1, removed: 2 }],
+			["log\tcopy", { added: 3, removed: 4 }],
+		])
+		const totals = files.reduce<readonly [number, number]>(
+			([a, r], file) => [a + (file.lines?.added ?? 0), r + (file.lines?.removed ?? 0)],
+			[0, 0],
+		)
+		expect(sh(repo, "diff", "--shortstat", "HEAD").match(/\d+/gu)?.map(Number)).toEqual([
+			files.length,
+			...totals,
+		])
+	})
+
 	it.effect("says no more files than a reading holds, and counts the rest", () =>
 		Effect.gen(function* () {
 			const { repo } = scratch()
