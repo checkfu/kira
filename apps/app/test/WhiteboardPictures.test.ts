@@ -157,8 +157,12 @@ describe("a picture on a whiteboard", () => {
 				.toExist()
 			const [kept] = picturesOn(board)
 			assert.strictEqual(kept?.src, fileSrc(KEPT))
-			// the view opens on the words there are: the two together stand in its middle, over them
-			assert.deepStrictEqual(middleOf(kept), [0, 50])
+			const left = 40 + 120 + 32 // Leave a gap after the existing text.
+			assert.deepStrictEqual(middleOf(kept), [left + size.width / 2, 50])
+			const rectangle = board.whiteboards
+				.read("w")
+				.shapes.find((shape) => shape.id !== "n1" && shape.id !== kept?.id)
+			assert.deepStrictEqual([rectangle?.x, rectangle?.y], [left + 200, 10])
 			yield* page.click(undo)
 			assert.deepStrictEqual(picturesOn(board), [])
 			assert.strictEqual(board.whiteboards.read("w").shapes.length, 1)
