@@ -116,7 +116,7 @@ describe("every channel is open", () => {
 			Effect.provide(Layer.merge(withOutside(layer), delayed)),
 			Effect.runPromise,
 		)
-	}, 30000)
+	}, 30_000)
 	it("draws a channel asked for as private like any other", async () => {
 		const { layer } = seeded()
 		const Hiring = staged("Hiring", (h) => ChatPage(h, { key: "page", props: { id: HIRING } }))
