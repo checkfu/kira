@@ -334,6 +334,21 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("releases a refusing agent so the same session can start again", async () => {
+		await run(
+			Effect.gen(function* () {
+				let agent = { ...FAKE_AGENT, command: `FAKE_ACP_MODE=refuse bun ${FAKE}` }
+				const seen = yield* setUpWith({ arranging: agentsOf(() => [agent]) })
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.told.some(([, state]) => state === "ended"), "refusal")
+				agent = FAKE_AGENT
+				seen.change("s1", { state: null, terminal: null })
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.told.some(([, state]) => state === "idle"), "restarted agent")
+				assert.strictEqual(seen.told.filter(([, state]) => state === "ended").length, 1)
+			}),
+		)
+	})
 	it("an agent set up after the first look runs at the next, with no restart", async () => {
 		await run(
 			Effect.gen(function* () {

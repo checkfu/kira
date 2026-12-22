@@ -501,7 +501,6 @@ export const makeBridge = (
 								// the board learns the session is started here, so it is not offered again
 								yield* kira.placed(session.id, ACP_TERMINAL).pipe(Effect.ignore({ log: true }))
 								yield* runner.exited
-								yield* kira.told(session.id, "ended").pipe(Effect.ignore({ log: true }))
 							}),
 						).pipe(
 							// a runner that never started is said with its why, and nobody waits for it
