@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { STEP_WORDS } from "@kira/board/AutomationOrder"
-import { KIND_WORDS } from "../src/AutomationFormShape.ts"
+import { STEP_UI } from "../src/AutomationFormShape.ts"
 import { versionDiffers } from "../src/AutomationVersionDiff.ts"
 import { capitalized } from "../src/ScheduleWords.ts"
 import { AutomationVersionPage } from "../src/AutomationVersionPage.ts"
@@ -172,7 +172,7 @@ describe("a version's page", () => {
 describe("a step kind's name", () => {
 	it("reads on the version page as the editor names it", () => {
 		for (const kind of ["act", "web", "code", "wait"] as const) {
-			assert.strictEqual(capitalized(STEP_WORDS[kind]), KIND_WORDS[kind])
+			assert.strictEqual(capitalized(STEP_WORDS[kind]), STEP_UI[kind].label)
 		}
 	})
 })

@@ -1,3 +1,4 @@
+import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { FormDate } from "./AutomationDateForm.ts"
 import { FormQueue } from "./AutomationQueueForm.ts"
 import { WaitUnit } from "./AutomationWait.ts"
@@ -19,7 +20,6 @@ export const FORM_KINDS = [
 	"web",
 	"code",
 	"wait",
-	"end",
 	"act",
 	"if",
 	"decide",
@@ -29,48 +29,39 @@ export const FORM_KINDS = [
 	"transform",
 	"filter",
 	"parallel",
+	"end",
 ] as const
 
 export type FormKind = (typeof FORM_KINDS)[number]
 
-/** The kinds a person adds here. */
-export const ADDABLE: ReadonlyArray<FormKind> = [
-	"agent",
-	"chat",
-	"tool",
-	"web",
-	"code",
-	"wait",
-	"if",
-	"decide",
-	"approve",
-	"loop",
-	"sub",
-	"transform",
-	"filter",
-	"parallel",
-	"end",
-]
+export const STEP_UI = {
+	agent: { label: "Bot", group: "flow", icon: "bot", tint: "bot" },
+	chat: { label: "Message a bot", group: "flow", icon: "chat", tint: null },
+	tool: { label: "App action", group: "outside", icon: "plug", tint: "reach" },
+	web: { label: "Web request", group: "outside", icon: "globe", tint: "reach" },
+	code: { label: "Code", group: "outside", icon: "terminal", tint: "code" },
+	wait: { label: "Wait", group: "flow", icon: "clock", tint: "wait" },
+	end: { label: "End", group: "flow", icon: "flag", tint: null },
+	act: { label: "Action in kira", group: "catalog", icon: "flow", tint: null },
+	if: { label: "If", group: "flow", icon: "branch", tint: "logic" },
+	decide: { label: "Decide", group: "flow", icon: "branch", tint: "logic" },
+	approve: { label: "Approval", group: "flow", icon: "check", tint: "approve" },
+	loop: { label: "Loop", group: "flow", icon: "flow", tint: "logic" },
+	sub: { label: "Run another automation", group: "flow", icon: "flow", tint: "logic" },
+	transform: { label: "Format", group: "flow", icon: "sliders", tint: "logic" },
+	filter: { label: "Filter", group: "flow", icon: "branch", tint: "logic" },
+	parallel: { label: "At once", group: "flow", icon: "grid4", tint: "logic" },
+} as const satisfies Record<
+	FormKind,
+	{
+		readonly label: string
+		readonly group: "flow" | "outside" | "catalog"
+		readonly icon: FrameIconName
+		readonly tint: "bot" | "reach" | "code" | "logic" | "wait" | "approve" | null
+	}
+>
 
-/** How each kind is called where a person picks one. */
-export const KIND_WORDS = {
-	agent: "Bot",
-	chat: "Message a bot",
-	tool: "App action",
-	web: "Web request",
-	code: "Code",
-	wait: "Wait",
-	end: "End",
-	act: "Action in kira",
-	if: "If",
-	decide: "Decide",
-	approve: "Approval",
-	loop: "Loop",
-	sub: "Run another automation",
-	transform: "Format",
-	filter: "Filter",
-	parallel: "At once",
-} as const satisfies Record<FormKind, string>
+export const ADDABLE = FORM_KINDS.filter((kind) => STEP_UI[kind].group !== "catalog")
 
 export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
 

@@ -35,7 +35,7 @@ import {
 	caretKey,
 	cronAt,
 	cronPicked,
-	KIND_WORDS,
+	STEP_UI,
 	nameWords,
 	OFTEN,
 	oftenOf,
@@ -2205,7 +2205,7 @@ const appIconOf = (step: FormStep) => {
 }
 
 /** What a step that does something in kira is called on its card: its action. */
-const actionOf = (step: FormStep) => catalogAction(step.command ?? "")?.name ?? KIND_WORDS.act
+const actionOf = (step: FormStep) => catalogAction(step.command ?? "")?.name ?? STEP_UI.act.label
 
 /** A step in a list: its tile, what it is and does, and its name, which opens its settings. */
 const stepCard = <M>(
@@ -2232,7 +2232,7 @@ const stepCard = <M>(
 			FlowHead(h, {
 				icon: appIconOf(step) ?? stepIcon(step.kind),
 				tint: stepTint(step.kind),
-				kind: [`Step ${number}`, step.kind === "act" ? actionOf(step) : KIND_WORDS[step.kind]],
+				kind: [`Step ${number}`, step.kind === "act" ? actionOf(step) : STEP_UI[step.kind].label],
 				title: h.button
 					.ref(StepCard.at(step.id))
 					.attrs({
@@ -2294,7 +2294,7 @@ const stepPanel = <M>(
 					options(
 						h,
 						[...new Set<FormKind>([...ADDABLE, step.kind])].map(
-							(kind) => [kind, KIND_WORDS[kind]] as const,
+							(kind) => [kind, STEP_UI[kind].label] as const,
 						),
 						step.kind,
 					),

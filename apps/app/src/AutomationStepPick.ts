@@ -1,30 +1,11 @@
 import { actionsOf, CATALOG_APPS, catalogAction } from "@kira/board/ActCatalog"
 import type { FlatEntry, MenuEntry } from "./ui/uicontext/components/Menu.core.ts"
 import type { FormKind } from "./AutomationForm.ts"
-import { KIND_WORDS } from "./AutomationForm.ts"
+import { ADDABLE, STEP_UI } from "./AutomationForm.ts"
 
 // Picking a step to add: the app first, then one of its actions, as picking what starts an
 // automation is the app first, then its event. kira's own apps list what an automation can do in
 // them; "Flow" holds what steers a run, and "Outside" what reaches beyond kira.
-
-/** What steers a run: the kinds that are no app's. */
-const FLOW: ReadonlyArray<FormKind> = [
-	"agent",
-	"chat",
-	"wait",
-	"if",
-	"decide",
-	"approve",
-	"loop",
-	"sub",
-	"transform",
-	"filter",
-	"parallel",
-	"end",
-]
-
-/** What reaches beyond kira. */
-const OUTSIDE: ReadonlyArray<FormKind> = ["tool", "web", "code"]
 
 const ACT = "act:"
 
@@ -36,11 +17,11 @@ interface StepPick {
 
 /** The picker's entries: each app with its actions, then Flow and Outside. */
 export const stepEntries = (last: boolean): ReadonlyArray<MenuEntry> => {
-	const kinds = (held: ReadonlyArray<FormKind>): ReadonlyArray<FlatEntry> =>
-		held.flatMap((kind) =>
-			kind === "end" && !last
+	const kinds = (group: "flow" | "outside"): ReadonlyArray<FlatEntry> =>
+		ADDABLE.flatMap((kind) =>
+			STEP_UI[kind].group !== group || (kind === "end" && !last)
 				? []
-				: [{ _tag: "Item" as const, value: kind, label: KIND_WORDS[kind] }],
+				: [{ _tag: "Item" as const, value: kind, label: STEP_UI[kind].label }],
 		)
 	return [
 		...CATALOG_APPS.map((app) => ({
@@ -54,8 +35,13 @@ export const stepEntries = (last: boolean): ReadonlyArray<MenuEntry> => {
 			})),
 		})),
 		{ _tag: "Separator" as const },
-		{ _tag: "Submenu" as const, value: "flow", label: "Flow", entries: kinds(FLOW) },
-		{ _tag: "Submenu" as const, value: "outside", label: "Outside kira", entries: kinds(OUTSIDE) },
+		{ _tag: "Submenu" as const, value: "flow", label: "Flow", entries: kinds("flow") },
+		{
+			_tag: "Submenu" as const,
+			value: "outside",
+			label: "Outside kira",
+			entries: kinds("outside"),
+		},
 	]
 }
 
@@ -65,6 +51,6 @@ export const stepPicked = (value: string): StepPick | undefined => {
 		const command = value.slice(ACT.length)
 		return catalogAction(command) === undefined ? undefined : { kind: "act", command }
 	}
-	const kind = [...FLOW, ...OUTSIDE].find((each) => each === value)
+	const kind = ADDABLE.find((each) => each === value)
 	return kind === undefined ? undefined : { kind }
 }
