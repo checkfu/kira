@@ -1,5 +1,6 @@
 import type { Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { EVENT_CATALOG } from "../src/AutomationEvents.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -194,6 +195,50 @@ describe("a bot's tasks", () => {
 		refused("BadInput", () => b.tasks.runNow(TASK, person(ADA, at + 2 * HOUR)))
 	})
 
+	it("keeps an outstanding wake across restart and a later slot until its actual answer", () => {
+		const sql = memory()
+		const b = board(sql)
+		const event = EVENT_CATALOG.find((each) => each.id === "bot.task_finished")
+		if (event === undefined) {
+			return assert.fail("missing task event")
+		}
+		b.hosted.make({ id: OTHER, name: "Zoe", emoji: "🦊", instructions: "" }, person(ADA, 3), DOOR)
+		b.hosted.made(OTHER, { agent: "host_zoe", vault: "vlt_zoe", keyDigest: "d2" }, 4)
+		b.automations.create({ id: "listen", title: "Listen" }, person(ADA, 5), "start")
+		const saved = b.automations.saveDraft(
+			"listen",
+			0,
+			{
+				trigger: { kind: "event", on: event.on, when: event.when, conditions: event.implied },
+				start: "look",
+				steps: { look: { kind: "agent", prompt: "Look", next: null } },
+				bot: OTHER,
+				budget: 25,
+			},
+			person(ADA, 6),
+			"draft",
+		)
+		b.automations.turnOn("listen", 1, saved.digest, {}, person(ADA, 7), "on")
+		b.automations.sent("listen", "aut_listen", b.automations.work().send[0]?.digest ?? "")
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		const first = MONDAY_8 + HOUR
+		const [chat = ""] = b.tasks.due(first)
+		b.hosted.attach(chat, "sesn_1", first + 1)
+		const wake = b.tasks.unheard()
+		const again = makeBoard(sql)
+		assert.deepStrictEqual(again.tasks.unheard(), wake)
+		const later = first + DAY
+		assert.deepStrictEqual(again.tasks.due(later), [taskChatId(TASK, later)])
+		assert.deepStrictEqual(again.tasks.unheard(), wake)
+		assert.lengthOf(again.automations.runs("listen"), 0)
+		again.tasks.told(chat, { _tag: "Said", text: "Done" }, later + 1)
+		again.tasks.told(chat, { _tag: "Said", text: "Duplicate" }, later + 2)
+		assert.lengthOf(again.automations.runs("listen"), 1)
+		assert.deepStrictEqual(
+			again.tasks.history(TASK, person(ADA, later + 3)).map((each) => each.state),
+			["waiting", "answered"],
+		)
+	})
 	it("keeps the times it ran, newest first, each saying how it went", () => {
 		const b = board()
 		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
