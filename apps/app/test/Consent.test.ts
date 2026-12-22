@@ -1,6 +1,6 @@
 import { CONSENT_PATH, readWaiting, writeWaiting } from "@kira/door/Waiting"
 import type { WaitingStore } from "@kira/door/Waiting"
-import { assert, describe, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import { handleConsent } from "../Consent.ts"
 
 const APP = "https://kira.test"
@@ -46,6 +46,25 @@ const setUp = async () => {
 }
 
 describe("the page that lets an app use kira as a person", () => {
+	it("stops polling when a consent request is aborted", async () => {
+		const controller = new AbortController()
+		let reads = 0
+		const request = new Request(`${APP}${CONSENT_PATH}?sign-in=${ID}`, {
+			signal: controller.signal,
+		})
+		const kv: WaitingStore = {
+			get: async () => {
+				reads += 1
+				controller.abort()
+				return null
+			},
+			put: async () => undefined,
+			delete: async () => undefined,
+		}
+		await expect(handleConsent(request, kv, "bea@example.com")).rejects.toBeDefined()
+		assert.strictEqual(reads, 1)
+	})
+
 	it("waits a moment for a sign-in the store doesn't show here yet", async () => {
 		const kept = new Map<string, string>()
 		let looks = 0

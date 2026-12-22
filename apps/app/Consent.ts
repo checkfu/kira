@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import { CONSENT_PATH, readWaitingWhen, RETURN_PATH, writeWaiting } from "@kira/door/Waiting"
 import type { Waiting, WaitingStore } from "@kira/door/Waiting"
 
@@ -125,9 +126,14 @@ export const handleConsent = async (
 			"<h1>You're signed out</h1><p>Sign in to kira, then start again from your app.</p>",
 		)
 	}
+	const read = (id: string) =>
+		Effect.runPromise(
+			readWaitingWhen(kv, id, () => true),
+			{ signal: request.signal },
+		)
 	if (request.method === "GET") {
 		const id = new URL(request.url).searchParams.get("sign-in") ?? ""
-		const waiting = await readWaitingWhen(kv, id, () => true)
+		const waiting = await read(id)
 		return waiting === null || waiting.answer !== undefined
 			? expired()
 			: consent(id, waiting, person)
@@ -140,7 +146,7 @@ export const handleConsent = async (
 	}
 	const form = await request.formData()
 	const id = String(form.get("sign-in") ?? "")
-	const waiting = await readWaitingWhen(kv, id, () => true)
+	const waiting = await read(id)
 	if (waiting === null || waiting.answer !== undefined) {
 		return expired()
 	}
