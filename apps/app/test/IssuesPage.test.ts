@@ -1312,3 +1312,14 @@ describe("the issue list's folded groups", () => {
 		assert.deepStrictEqual(keptAs.at(-1), ["done"])
 	})
 })
+
+it("offers a way back instead of creation in a missing project", async () => {
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(ProjectIssues, {})
+		yield* page.expect(Locator.text("There's no such project")).toExist()
+		yield* page
+			.expect(HtmlLocator.role("link", { name: "Go to Projects" }))
+			.toHaveAttribute("href", "/projects")
+		yield* page.expect(HtmlLocator.role("button", { name: /^New (issue|doc|table)/u })).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+})

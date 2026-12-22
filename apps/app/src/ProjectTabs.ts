@@ -1,3 +1,8 @@
+import type { AsyncResult } from "effect/reactivity"
+import { readFailed, refusedAs } from "./Kira.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -62,3 +67,15 @@ export const ProjectTabs = <M, R = never>(
 		),
 		end,
 	)
+
+export const projectUnavailable = <M>(
+	h: Html.H<M>,
+	detail: AsyncResult.AsyncResult<unknown, unknown>,
+) => {
+	if (refusedAs(detail, "NotFound")) {
+		return NoSuchPage(h, { key: "no-such-project", props: { what: "project" } })
+	}
+	return readFailed(detail)
+		? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
+		: SkeletonList(h, { label: "Loading this project", count: 4 })
+}
