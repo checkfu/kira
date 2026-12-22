@@ -92,14 +92,17 @@ const prepare = (
 		!enabled ||
 		!authorized ||
 		revision !== 1 ||
-		elapsed >= 30000 ||
+		elapsed >= 30_000 ||
 		Math.max(box.width, box.height) > LOOK_SIDE
-	)
+	) {
 		throw new Error("Refused")
+	}
 	const { html } = lookedAt(readVersion(saved), "root")
 	assert(html.includes("Read only"))
 	assert.deepEqual(storedIn(html), [file])
-	if (!hasFont || !assets.has(file)) throw new Error("Incomplete")
+	if (!hasFont || !assets.has(file)) {
+		throw new Error("Incomplete")
+	}
 	return groundOf(html, assets)
 }
 const assets = new Map([[file, picture]])
@@ -107,7 +110,7 @@ for (const input of [
 	[false, true, 1, 0],
 	[true, false, 1, 0],
 	[true, true, 2, 0],
-	[true, true, 1, 30000],
+	[true, true, 1, 30_000],
 ] as const) {
 	assert.throws(() => prepare(input[0], input[1], input[2], input[3], assets, true), /Refused/u)
 }
@@ -115,9 +118,9 @@ assert.throws(() => prepare(true, true, 1, 0, new Map(), true), /Incomplete/u)
 assert.throws(() => prepare(true, true, 1, 0, assets, false), /Incomplete/u)
 const started = performance.now()
 const ground = prepare(true, true, 1, 0, assets, true)
-const browser = await chromium.launch({ timeout: 30000 })
+const browser = await chromium.launch({ timeout: 30_000 })
 try {
-	const remaining = () => Math.max(1, 30000 - (performance.now() - started))
+	const remaining = () => Math.max(1, 30_000 - (performance.now() - started))
 	const page = await browser.newPage({
 		viewport: { width: box.width, height: box.height },
 		deviceScaleFactor: 1,
@@ -129,7 +132,9 @@ try {
 	})
 	await page.evaluate(async () => {
 		const loaded = await document.fonts.load("24px Inter")
-		if (!loaded.length || document.images.length !== 1) throw new Error("Incomplete")
+		if (!loaded.length || document.images.length !== 1) {
+			throw new Error("Incomplete")
+		}
 		await document.images[0]?.decode()
 	})
 	const shot = await page.screenshot({ timeout: remaining() })
@@ -152,11 +157,16 @@ try {
 	assert.equal(a.height, b.height)
 	assert(shot.length <= LOOK_BYTES)
 	let different = 0
-	for (let i = 0; i < a.data.length; i += 4)
-		if (a.data.readUInt32BE(i) !== b.data.readUInt32BE(i)) different++
+	for (let i = 0; i < a.data.length; i += 4) {
+		if (a.data.readUInt32BE(i) !== b.data.readUInt32BE(i)) {
+			different++
+		}
+	}
 	const ms = Math.round(performance.now() - started)
-	assert(ms < 30000)
-	console.log({ pixels: a.width * a.height, different, bytes: shot.length, ms })
+	assert(ms < 30_000)
+	process.stdout.write(
+		JSON.stringify({ pixels: a.width * a.height, different, bytes: shot.length, ms }) + "\n",
+	)
 } finally {
 	await browser.close()
 }
