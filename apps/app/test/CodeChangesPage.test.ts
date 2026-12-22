@@ -322,7 +322,7 @@ describe("what is said of a session's changes", () => {
 			assert.isDefined(saved)
 			assert.deepStrictEqual(sent, [[saved.id]])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
-	}, 30000)
+	}, 30_000)
 	it("keeps a draft when sending an unrelated review comment fails", async () => {
 		const { sql, layers, sent } = page(MARKED, () => Effect.succeed(THREE), BEA, {
 			on: "machine",
@@ -347,7 +347,7 @@ describe("what is said of a session's changes", () => {
 			yield* play.click(button("Save or cancel your edit before sending."))
 			yield* play.expect(change).toHaveValue("Link Revised")
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
-	}, 30000)
+	}, 30_000)
 	it("keeps a comment on a line and one dragged over lines, and its owner sends both at once", async () => {
 		const { board, layers, sent } = page(MARKED, () => Effect.succeed(THREE), BEA)
 		const kept = () => board.codeComments.of("code_one", person(BEA, 9)).comments
