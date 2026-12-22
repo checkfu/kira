@@ -1,7 +1,11 @@
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import { kiraOf } from "../src/Line.ts"
+import { make } from "../src/AcpFeed.ts"
 import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
 import { NodeServices } from "@effect/platform-node"
 import * as Clock from "effect/Clock"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import type * as FileSystem from "effect/FileSystem"
 import type { Scope } from "effect/Scope"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
@@ -11,7 +15,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
 import { makeAcp } from "../src/Acp.ts"
-import { readKept, runAcpSession, writeKept } from "../src/AcpSessions.ts"
+import { readKept, runAcpSession, writeKept, uploadFeed } from "../src/AcpSessions.ts"
 import type { SessionKept } from "../src/AcpSessions.ts"
 
 // The runner of one agent session, on a real fake agent over real pipes: how a
@@ -274,7 +278,7 @@ describe("a session's runner", () => {
 		const seen = world("load-refuse", kept)
 		await run(
 			Effect.gen(function* () {
-				const runner = yield* seen.make.pipe(Effect.flatMap(runAcpSession))
+				const runner = yield* runAcpSession({ ...(yield* seen.make), lastSeq: 10 })
 				yield* runner.say("hello")
 				yield* until(
 					() => seen.events.some((each) => each.type === "session.status_idle"),
@@ -284,7 +288,7 @@ describe("a session's runner", () => {
 			}),
 		)
 		// the feed went on from where the last run stopped
-		assert.isAbove(seen.events[0]?.seq ?? 0, 7)
+		assert.strictEqual(seen.events[0]?.seq, 11)
 		assert.strictEqual(seen.written.at(-1)?.sessionId, "fake_session_1")
 		// KIR-745: and the conversation says the agent started over, before anything else
 		assert.strictEqual(seen.events[0]?.type, "session.started_over")
@@ -304,4 +308,81 @@ describe("a session's runner", () => {
 		// it loaded: nothing says the agent started over
 		assert.isFalse(seen.events.some((each) => each.type === "session.started_over"))
 	}, 60_000)
+})
+it("stops at a refused upload without checkpointing the refused turn", async () => {
+	const seen = world("ok")
+	let calls = 0
+	await run(
+		Effect.gen(function* () {
+			const options = yield* seen.make
+			const runner = yield* runAcpSession({
+				...options,
+				said: () =>
+					Effect.suspend(() => {
+						calls += 1
+						return Effect.fail({ message: "kira answered 403" })
+					}),
+			})
+			yield* runner.say("hello")
+			assert.strictEqual(yield* runner.exited.pipe(Effect.timeout("2 seconds")), "died")
+		}),
+	)
+	assert.strictEqual(calls, 1)
+	assert.strictEqual(seen.written.at(-1)?.lastSeq, 0)
+	assert.include(seen.logged.join(" "), "403")
+	assert.deepStrictEqual(seen.told, ["ended"])
+})
+
+it("sends ordered chunks through the machine client and checkpoints only the accepted prefix", async () => {
+	const door = "https://door.example"
+	const session = 's"🎉'
+	const sizes: Array<number> = []
+	const client = kiraOf(
+		{
+			door,
+			current: Effect.succeed({
+				door,
+				client: "test",
+				access: "test",
+				refresh: null,
+				expires: 1000,
+			}),
+		},
+		Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make((request) =>
+				Effect.sync(() => {
+					if (request.body._tag !== "Uint8Array") {
+						throw new Error("Expected a JSON body")
+					}
+					sizes.push(request.body.body.byteLength)
+					return HttpClientResponse.fromWeb(request, Response.json({}))
+				}),
+			),
+		),
+	)
+	const feed = make({ id: session, seq: 1 })
+	const events = Array.from({ length: 501 }, () => feed.running())
+	const big = { ...feed.running(), text: "🎉".repeat(600_000) }
+	const all = [...events, big, { ...big, seq: 503 }, { ...big, seq: 504, text: big.text.repeat(2) }]
+	const acknowledged: Array<number> = []
+	const result = await Effect.runPromise(
+		Effect.flip(
+			uploadFeed(
+				session,
+				all,
+				(chunk) => client.said?.(session, chunk) ?? Effect.die("missing feed"),
+				(seq) =>
+					Effect.sync(() => {
+						acknowledged.push(seq)
+					}),
+			),
+		),
+	)
+	assert.include(result.message, "504")
+	assert.deepStrictEqual(acknowledged, [500, 502, 503])
+	assert.strictEqual(sizes.length, 3)
+	for (const size of sizes) {
+		assert.isAtMost(size, 4_000_000)
+	}
 })

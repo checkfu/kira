@@ -112,6 +112,8 @@ export type MachineFile = typeof MachineFile.Type
 
 /** A session as its machine is told of it. */
 export const MachineSession = Schema.Struct({
+	/** Last feed event the board stored, including uploads whose acknowledgements never reached the connector. */
+	lastSeq: Schema.optionalKey(Schema.Int),
 	id: Schema.String,
 	title: Schema.String,
 	harness: MachineTool,
@@ -207,6 +209,9 @@ export class Admitted extends HttpApiMiddleware.Service<
 	Admitted,
 	{ provides: CallingMachine; requires: never }
 >()("kira/MachineApi/Admitted", { error: MachineRefused }) {}
+
+export const MACHINE_BODY_MOST = 4_000_000
+export const MACHINE_EVENTS_MOST = 500
 
 class MachineCalls extends HttpApiGroup.make("machine")
 	.add(
@@ -364,7 +369,7 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		HttpApiEndpoint.post("said", "/said", {
 			payload: Schema.Struct({
 				session: Schema.String,
-				events: Schema.Array(CodeEvent).check(Schema.isMaxLength(500)),
+				events: Schema.Array(CodeEvent).check(Schema.isMaxLength(MACHINE_EVENTS_MOST)),
 			}),
 			success: Schema.Struct({}),
 			error: MachineRefused,

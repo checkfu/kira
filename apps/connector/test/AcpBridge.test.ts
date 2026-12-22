@@ -603,7 +603,9 @@ describe("where a session of a workspace starts", () => {
 	it("ends only the affected session when folder lookup fails and keeps paths local", async () => {
 		await run(
 			Effect.gen(function* () {
+				const cwd = realpathSync(mkdtempSync(join(tmpdir(), "kira-fallback-")))
 				const seen = yield* setUpWith({
+					cwd,
 					arranging: {
 						...keepingFolders({}),
 						folderOf: () => Effect.fail(new FoldersError({ message: "/private/folders.json" })),
@@ -616,7 +618,7 @@ describe("where a session of a workspace starts", () => {
 					"the session ended",
 				)
 				assert.deepStrictEqual(seen.housed, [])
-				assert.deepStrictEqual(readdirSync(seen.root), [])
+				assert.deepStrictEqual(readdirSync(cwd), [])
 				assert.include(seen.logged.join("\n"), "/private/folders.json")
 				const said = words(seen.said).join("\n")
 				assert.notInclude(said, "/private")

@@ -35,6 +35,7 @@ import {
 	Admitted,
 	CallingMachine,
 	MachineApi,
+	MACHINE_BODY_MOST,
 	MachineBadInput,
 	MachineConflict,
 	MachineNotAllowed,
@@ -540,9 +541,6 @@ const answering = <R2>(
 		answeringFault("code: a request failed", fault, call),
 	)
 
-/** The most a machine's call may carry: a batch of 500 events, or a terminal's picture. */
-const MACHINE_BODY_MOST = 4_000_000
-
 /** The replies being written on machines, by session and by the event each will become. */
 interface Previews {
 	readonly set: (session: string, id: string, text: string) => void
@@ -745,6 +743,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										title: session.title,
 										harness: session.harness,
 										...agentOf(session.id),
+										...(session.harness === "acp"
+											? { lastSeq: board.code.lastSeq(session.id) }
+											: {}),
 										terminal: terminalIn(session.life),
 										state: stateIn(session.life),
 										// what to ask first, only until its terminal has started
