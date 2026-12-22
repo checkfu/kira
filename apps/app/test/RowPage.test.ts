@@ -187,6 +187,30 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("names the document to restore when a row inherits its archive state", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "plan", title: "Launch plan" }, person(BEA, 1), "doc")
+			board.tables.create({ id: "t1", title: "Tasks", doc: "plan" }, person(BEA, 2), "table")
+			board.tables.addField(
+				"t1",
+				{ id: "name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"field",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { name: "Review" } },
+				person(BEA, 4),
+				"row",
+			)
+			board.docs.edit("plan", "archived", false, true, person(BEA, 5), "archive")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(Locator.text("Restore “Launch plan” to bring it back.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("keeps existing comments readable with the table archived but closes the composer", async () => {
 		const { board, layer } = launch()
 		board.messages.post(

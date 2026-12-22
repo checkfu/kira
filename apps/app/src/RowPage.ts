@@ -393,7 +393,7 @@ export const RowPage = Html.component({
 							what: "table",
 							...(table.archivedWith === null
 								? {}
-								: { more: `Restore “${table.archivedWith}” to bring it back.` }),
+								: { more: h.span.children(`Restore “${table.archivedWith}” to bring it back.`) }),
 						})
 					: row.archived &&
 							ArchivedBanner(h, {
