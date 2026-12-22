@@ -1006,3 +1006,86 @@ it.effect("checks the live input names again and keeps mapped dry calls dry", ()
 		assert.include(api.run(started.outcome === "admitted" ? started.run : "")?.why ?? "", "subject")
 	}),
 )
+describe("one-time action examples", () => {
+	const example = { step: "file", result: { issue: { key: "KIR-12" } } }
+	const flow: Definition = {
+		...big,
+		trigger: { kind: "manual" },
+		start: "file",
+		steps: {
+			file: { kind: "act", command: "IssueFile", input: { title: "Test" }, next: "check" },
+			check: {
+				kind: "if",
+				rules: [
+					{
+						when: "matches",
+						test: { all: [{ op: "is", value: "{{nodes.file.output.issue.key}}", to: "KIR-12" }] },
+						next: "yes",
+					},
+				],
+				otherwise: "no",
+			},
+			yes: { kind: "end", result: "yes" },
+			no: { kind: "end", result: "no" },
+		},
+	}
+	it.effect("uses a supplied object only for this try and keeps the proposed write", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
+			const { board } = setUp(flow)
+			const api = board.automations
+			for (const [key, result, branch] of [
+				["full", example.result, "yes"],
+				["empty", {}, "no"],
+				["plain", undefined, "no"],
+			] as const) {
+				const started = api.runNow("a1", person(ADA, 10), key, {
+					version: 1,
+					dry: true,
+					...(result === undefined ? {} : { examples: [{ step: "file", result }] }),
+				})
+				const id = started.outcome === "admitted" ? started.run : ""
+				yield* makeLocalRunner(board).pass
+				const visits = api.outputs.list(id)
+				assert.deepStrictEqual(
+					visits.map((row) => row.step),
+					["file", "check", branch],
+				)
+				const output = JSON.parse(visits[0]?.output ?? "null")
+				assert.deepStrictEqual(output.would_do, { command: "IssueFile", input: { title: "Test" } })
+				assert.deepStrictEqual(output.example, result)
+				assert.isUndefined(board.issues.byNumber(1))
+			}
+		}),
+	)
+	it("refuses live, unversioned, duplicate, unknown, oversized and unsupported examples before admission", () => {
+		const { board } = setUp(flow)
+		const api = board.automations
+		const examples = [example]
+		for (const options of [
+			{ version: 1, examples },
+			{ dry: true, examples },
+			...[
+				[example, example],
+				[{ ...example, step: "check" }],
+				[{ ...example, step: "unknown" }],
+				[{ step: "file", result: { text: "x".repeat(20_001) } }],
+			].map((list) => ({ dry: true, version: 1, examples: list })),
+		]) {
+			assert.throws(() => api.runNow("a1", person(ADA, 10), "bad", options))
+		}
+		assert.isEmpty(api.runs("a1"))
+		const other = setUp({
+			...flow,
+			start: "wait",
+			steps: { ...flow.steps, wait: { kind: "wait", seconds: 10, next: "file" } },
+		})
+		assert.throws(() =>
+			other.board.automations.runNow("a1", person(ADA, 10), "bad", {
+				dry: true,
+				version: 1,
+				examples,
+			}),
+		)
+	})
+})

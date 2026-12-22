@@ -1,3 +1,4 @@
+import { ActionExamples } from "./AutomationOutputs.ts"
 import { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
 import {
 	Admitted,
@@ -122,6 +123,7 @@ export class IssueRepeat extends Rpc.make("IssueRepeat", {
 /** Runs an automation that is on, now, by hand; the run is for the caller. The key makes a retry one run. */
 export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
 	payload: {
+		examples: Schema.optional(ActionExamples),
 		id: Id,
 		key: Key,
 		/** A dry run, by a person: outward steps say what they would have sent. */

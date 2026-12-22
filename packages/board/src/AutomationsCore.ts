@@ -600,8 +600,8 @@ export const makeAutomationsCore = (
 			const forPerson = trigger.forPerson ?? runsAsPerson(automation)
 			sql.run(
 				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
-					outside, dry, only_step, budget, depth, before, input, had_from, state, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+					outside, dry, only_step, examples, budget, depth, before, input, had_from, state, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
 				run,
 				id,
 				number,
@@ -612,6 +612,7 @@ export const makeAutomationsCore = (
 				outside ? 1 : 0,
 				dry ? 1 : 0,
 				trigger.only ?? null,
+				trigger.examples ?? null,
 				budget,
 				before.length,
 				JSON.stringify(before),

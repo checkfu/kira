@@ -4187,3 +4187,33 @@ describe("leaving a draft that isn't saved", () => {
 		assert.strictEqual(board.automations.get("a1")?.latest, 1)
 	})
 })
+
+it("sends a reviewed example once with the draft test without changing its definition", async () => {
+	const { board, layer } = world(
+		(b) =>
+			made(
+				b,
+				{
+					...inKira,
+					start: "file",
+					steps: {
+						file: { kind: "act", command: "IssueFile", input: { title: "New" }, next: null },
+					},
+				},
+				false,
+			),
+		[],
+	)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheAutomation, {})
+		const field = HtmlLocator.label("Example for File")
+		yield* page.type(field, "{}")
+		yield* page.click(HtmlLocator.role("button", { name: /^Test to /u }))
+		yield* page.expect(field).toHaveValue("")
+		assert.deepStrictEqual(board.automations.work().local[0]?.examples, [
+			{ step: "file", result: {} },
+		])
+		assert.strictEqual(board.automations.get("a1")?.latest, 1)
+		assert.isUndefined(board.issues.byNumber(1))
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+})

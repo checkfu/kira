@@ -5,7 +5,13 @@ import type { Scope } from "./AutomationLocal.ts"
 import { at as valueAt, changedInput, inputWords } from "./AutomationFill.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe, returnsLocally } from "./AutomationLocal.ts"
-import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
+import {
+	ActionExamples,
+	canUseExamples,
+	OUTPUT_MOST,
+	localStep,
+	makeStepOutputs,
+} from "./AutomationOutputs.ts"
 import { ROOM } from "./AutomationPace.ts"
 import {
 	ACTED,
@@ -184,6 +190,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 			how: {
 				readonly dry?: boolean
 				readonly version?: number
+				readonly examples?: ActionExamples
 				readonly step?: string
 				/** the record it is run on, for one that takes one */
 				readonly record?: string
@@ -220,6 +227,28 @@ export const automationsRuns = (core: AutomationsCore) => {
 				}
 			}
 			const tried = asked?.definition
+			const examples = how.examples
+			if (examples !== undefined) {
+				if (!dry || how.version === undefined || tried === undefined || !canUseExamples(tried)) {
+					throw refusal(
+						"BadInput",
+						"Example results need a versioned test containing only actions in kira, conditions and End steps.",
+					)
+				}
+				if (!Schema.is(ActionExamples)(examples) || JSON.stringify(examples).length > OUTPUT_MOST) {
+					throw refusal(
+						"BadInput",
+						"Use up to 20 JSON object examples totaling at most 20,000 characters.",
+					)
+				}
+				const seen = new Set<string>()
+				for (const example of examples) {
+					if (seen.has(example.step) || tried.steps[example.step]?.kind !== "act") {
+						throw refusal("BadInput", "Choose each action in kira once for its example.")
+					}
+					seen.add(example.step)
+				}
+			}
 			if (how.step !== undefined) {
 				const at = tried?.steps[how.step]
 				if (how.version === undefined || at === undefined) {
@@ -259,6 +288,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					dry,
 					...(how.version === undefined ? {} : { version: how.version }),
 					...(how.step === undefined ? {} : { only: how.step }),
+					...(examples === undefined ? {} : { examples: JSON.stringify(examples) }),
 					...(sample === null ? {} : { input: sample }),
 				},
 				actor.at,
@@ -901,13 +931,14 @@ export const automationsRuns = (core: AutomationsCore) => {
 			const stopped = paused()
 			const pause = stopped ? { by: settingOf(PAUSED_BY) ?? null } : null
 			const LocalRow = Schema.Struct({
+				examples: Schema.NullOr(Schema.fromJsonString(ActionExamples)),
 				...RunRow.fields,
 				definition: Schema.fromJsonString(Definition),
 				input: Schema.NullOr(Schema.String),
 				on: Flag,
 				stopBy: Schema.NullOr(Schema.String),
 			})
-			const localSelect = `SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
+			const localSelect = `SELECT run.examples,run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
 					run.depth, run.state, run.ended_how AS endedHow, run.why, run.created_at AS createdAt,
 					run.started_at AS startedAt, run.ended_at AS endedAt, run.started_at IS NOT NULL AS inKira,
@@ -934,10 +965,11 @@ export const automationsRuns = (core: AutomationsCore) => {
 									OR (run.dry = 1 AND automations.archived = 0))
 							ORDER BY run.created_at, run.id`,
 						).map((each) => ({ ...each, fresh: true }))),
-			].flatMap(({ definition, input, on, stopBy, fresh, ...run }) =>
+			].flatMap(({ definition, input, on, stopBy, fresh, examples, ...run }) =>
 				localSafe(definition)
 					? [
 							{
+								examples,
 								run: runFrom({ ...run, stopBy }),
 								definition: run.only === null ? definition : upTo(definition, run.only),
 								input,

@@ -1,3 +1,4 @@
+import { canUseExamples } from "@kira/board/AutomationOutputs"
 import { keptDrawn } from "./Drawn.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
@@ -142,7 +143,7 @@ import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
-import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
+import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
@@ -384,7 +385,9 @@ const RunAsk = Schema.Union([
 
 const NOT_ASKING = { _tag: "Closed" as const }
 
+const readExample = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.JsonObject))
 const AutomationPageMessage = UiSchema.TaggedEnum({
+	ChangedExample: { version: Schema.Int, step: Schema.String, text: Schema.String },
 	/** ⌘.: the Properties shown, or put away */
 	ToggledSide: {},
 	/** the page opened: an address New automation made for it, the once, is taken to show here */
@@ -686,6 +689,9 @@ export const AutomationPage = Html.component({
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
 		/** the test being asked about before it runs, since it would spend; null when none is */
+		examples: Schema.optional(
+			Schema.Struct({ version: Schema.Int, values: Schema.Record(Schema.String, Schema.String) }),
+		),
 		testing: Schema.NullOr(Schema.Struct({ version: Schema.Int, step: Schema.String })),
 		/**
 		 * The version the open draft started from (0: none yet). Its save says it replaces this
@@ -1062,7 +1068,37 @@ export const AutomationPage = Html.component({
 							),
 						)
 			}
+			const exampleArgs = (version: number | null) => {
+				const held = $.model.examples
+				if (held === undefined || held.version !== version) {
+					return {}
+				}
+				const examples: Array<{ step: string; result: Schema.JsonObject }> = []
+				for (const [step, text] of Object.entries(held.values)) {
+					if (text.trim() === "") {
+						continue
+					}
+					const result = readExample(text)
+					if (Option.isNone(result)) {
+						return {
+							error: "Enter a JSON object for " + nameWords(step) + " or clear the example.",
+						}
+					}
+					examples.push({ step, result: result.value })
+				}
+				return examples.length === 0 ? {} : { examples }
+			}
 			const handled = AutomationPageMessage.match(message, {
+				ChangedExample: ({ version, step, text }) =>
+					$.evolve({
+						examples: {
+							version,
+							values: {
+								...($.model.examples?.version === version ? $.model.examples.values : {}),
+								[step]: text,
+							},
+						},
+					}),
 				ToggledSide: () => $.evolve({ side: otherSide($.model.side) }),
 				Arrived: () => {
 					const made = $.reads.made
@@ -1167,11 +1203,19 @@ export const AutomationPage = Html.component({
 				AskedTest: ({ version, step }) =>
 					$.evolve({ testing: { version, step }, asked: withoutFailure($.model.asked) }),
 				CanceledTest: () => $.evolve({ testing: null }),
-				ClickedTest: ({ version, step }) =>
-					detail === undefined || isBusy($.model.asked)
+				ClickedTest: ({ version, step }) => {
+					const args = exampleArgs(version)
+					if ("error" in args && args.error !== undefined) {
+						return $.evolve({ asked: { _tag: "Failed", text: args.error } })
+					}
+					return detail === undefined || isBusy($.model.asked)
 						? $.model
-						: $.evolve({ asked: BUSY, testing: null }).run(
-								RunAutomationNow.make({ id: detail.automation.id, version, step }).pipe(
+						: $.evolve({
+								asked: BUSY,
+								examples: undefined,
+								testing: null,
+							}).run(
+								RunAutomationNow.make({ ...args, id: detail.automation.id, version, step }).pipe(
 									Command.match({
 										onSuccess: (ran) =>
 											AutomationPageMessage.Ran({
@@ -1189,12 +1233,18 @@ export const AutomationPage = Html.component({
 											AutomationPageMessage.Done({ error: failureText(failure) }),
 									}),
 								),
-							),
-				ClickedTry: ({ version }) =>
-					detail === undefined
+							)
+				},
+				ClickedTry: ({ version }) => {
+					const args = exampleArgs(version)
+					if ("error" in args && args.error !== undefined) {
+						return $.evolve({ asked: { _tag: "Failed", text: args.error } })
+					}
+					return detail === undefined
 						? $.model
-						: $.evolve({ asked: BUSY }).run(
+						: $.evolve({ asked: BUSY, ...(version === null ? {} : { examples: undefined }) }).run(
 								RunAutomationNow.make({
+									...args,
 									id: detail.automation.id,
 									dry: true,
 									...(version === null ? {} : { version }),
@@ -1216,7 +1266,8 @@ export const AutomationPage = Html.component({
 											AutomationPageMessage.Done({ error: failureText(failure) }),
 									}),
 								),
-							),
+							)
+				},
 				// one is run by hand to see what it does: its own page opens as it goes, unless a changed
 				// draft would be left for it. Its row links to it all the same
 				Ran: ({ said, opens, about }) => {
@@ -2262,6 +2313,38 @@ export const AutomationPage = Html.component({
 								// SEEN by the owner: the steps were rows in one box, with nothing saying what
 								// starts them. As the kit's flow diagram draws a workflow: what starts it on the
 								// first card, each step a card under it, a line from each to the next
+								testable &&
+									canUseExamples(latest.definition) &&
+									Object.values(latest.definition.steps).some((step) => step.kind === "act") &&
+									h.details.children(
+										h.summary.children("Example results for one test"),
+										h.p
+											.attrs(sx(styles.note))
+											.children(
+												"Use made-up data only. Everyone who can read the run can see these results. Enter a JSON object for each action to simulate, then test the draft or use Test to here. Leave blank for the usual preview.",
+											),
+										Object.entries(latest.definition.steps).map(
+											([step, action]) =>
+												action.kind === "act" &&
+												h.label.children(
+													"Example for " + nameWords(step),
+													Textarea(h)
+														.attrs({ placeholder: '{"issue":{"key":"KIR-12"}}', rows: 2 })
+														.value(
+															model.examples?.version === latest.number
+																? (model.examples.values[step] ?? "")
+																: "",
+														)
+														.on("input", ({ value }) =>
+															AutomationPageMessage.ChangedExample({
+																version: latest.number,
+																step,
+																text: value,
+															}),
+														),
+												),
+										),
+									),
 								VersionFlow(h, {
 									version: latest,
 									starts: capitalized(triggerWords(latest.definition.trigger, nameBy, columnsBy)),

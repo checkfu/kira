@@ -90,11 +90,17 @@ const wouldAct = (command: string, input: Schema.Json): string => {
 
 /** What a try's step would have done, in a line: "POST https://hooks.example.com/x". */
 export const wouldWords = (would: Schema.Json): string => {
+	if (isRecord(would) && would["exampleSkipped"] === true) {
+		return "Example skipped · step not reached"
+	}
 	if (typeof would === "string") {
 		return `would run ${would}`
 	}
 	if (isRecord(would) && typeof would["command"] === "string") {
-		return wouldAct(would["command"], would["input"] ?? null)
+		return (
+			wouldAct(would["command"], would["input"] ?? null) +
+			(would["exampleUsed"] === true ? " · Example result used" : "")
+		)
 	}
 	if (
 		typeof would === "object" &&

@@ -115,6 +115,7 @@ export interface Trigger_ {
 	readonly version?: number
 	/** A test: the step it stops after. */
 	readonly only?: string
+	readonly examples?: string
 	/** A person's command that made it, as a retry is: its first line is theirs, under their key. */
 	readonly by?: { readonly actor: Actor; readonly key: string }
 	/** A delivery run again, by a person: its schedule slot was taken by the run before it. */

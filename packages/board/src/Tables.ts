@@ -3117,4 +3117,7 @@ CREATE TABLE door_unchanged (
 	target TEXT NOT NULL
 );
 `,
+	`
+ALTER TABLE automation_runs ADD COLUMN examples TEXT;
+`,
 ]
