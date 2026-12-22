@@ -54,7 +54,7 @@ describe("Code's sidebar", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: /Retry fork.*Didn't start/u })).toExist()
 			yield* page.expect(Locator.text("Checks failed")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	}, 30000)
+	}, 30_000)
 	it("says how many terminals close before it archives a session open on a machine", async () => {
 		const machine = `machine_${"a".repeat(32)}`
 		const { board, layer } = world((board) => {
