@@ -301,10 +301,22 @@ describe("the connections screen", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
 			yield* page.type(HtmlLocator.label("Server address"), "https://mail.example.com/mcp")
-			yield* page.click(HtmlLocator.role("switch", { name: "This is my own account" }))
+			const own = HtmlLocator.role("switch", { name: "This is my own account" })
+			const team = Locator.text("Anyone in the workspace can use this account", { exact: false })
+			const personal = Locator.text("Only your bot sessions and automations you turn on", {
+				exact: false,
+			})
+			yield* page.expect(team).toExist()
+			yield* page.click(own)
+			yield* page.expect(team).toBeAbsent()
+			yield* page.expect(personal).toExist()
 			yield* page
-				.expect(Locator.text("Only your own sessions with this bot", { exact: false }))
+				.expect(Locator.text("Every workspace member can read", { exact: false }))
 				.toExist()
+			yield* page.click(own)
+			yield* page.expect(personal).toBeAbsent()
+			yield* page.expect(team).toExist()
+			yield* page.click(own)
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 			// the sheet closes; the card opens to the account said as theirs
 			yield* page.click(

@@ -638,7 +638,7 @@ export const CustomServerForm = Html.component({
 				h.p
 					.attrs(sx(styles.warn))
 					.children(
-						"Calendars, inboxes and trackers carry text written by people outside kira. Connecting a server shares its tools with the bots that take it: you say which on each bot's page. Every bot in the workspace can use this.",
+						"Calendars, inboxes and trackers carry text written by people outside kira. Choose which bots can use this server on each bot’s page.",
 					),
 				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
 					Input(h, { size: "sm" })
@@ -662,13 +662,14 @@ export const CustomServerForm = Html.component({
 					checked: model.own,
 					onToggle: (on) => FormMessage.ToggledOwn({ on }),
 				}),
-				model.own
-					? h.p
-							.attrs(sx(styles.warn))
-							.children(
-								"Only your own sessions with this bot, and automations you turn on, can use your account, to read or to send. Nobody else can ask the bot to use it, change its settings, or answer its approvals. What your bots read from it is kept in their sessions, which every member can open.",
-							)
-					: h.div.attrs({ hidden: "" }),
+				h.p
+					.attrs({ ...sx(styles.warn), "aria-live": "polite" })
+					.children(
+						model.own
+							? "Only your bot sessions and automations you turn on can use this account to read or send. Only you can change its settings or approve requests. "
+							: "Anyone in the workspace can use this account through the bots you connect. ",
+						"Every workspace member can read results saved in bot sessions.",
+					),
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),
