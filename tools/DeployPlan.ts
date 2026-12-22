@@ -134,8 +134,8 @@ const needsAgentService = (env: Environment) =>
 export const configDirOf = (home: string, stage: string): string =>
 	`${home.replace(/\/+$/u, "")}/.config/kira/agents/${stage}`
 
-const yes = Schema.is(Schema.TrueLiterals)
-const no = Schema.is(Schema.FalseLiterals)
+const yes = Schema.is(Schema.Literals(["true", "yes", "on", "1", "y"]))
+const no = Schema.is(Schema.Literals(["false", "no", "off", "0", "n"]))
 const invalidPreview = {
 	_tag: "Refused",
 	message: "Give --dry-run once, with true or false, or omit it.",
