@@ -1911,6 +1911,47 @@ describe("a bot's session", () => {
 		)
 	})
 
+	it("applies only the reviewed differences and remembers a whole restore across reopen", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", ada(1))
+		const { goBack, issues } = made
+		issues.file({ id: "a", title: "Original", priority: "low" }, ada(2), "k1")
+		const version = made.lastLine()
+		issues.edit("a", "title", "Original", "Other", ada(3), "k2")
+		const stale = goBack.plan("issue", "a", version, ada(4))
+		issues.edit("a", "priority", "low", "high", ada(5), "k3")
+		const before = made.lastLine()
+		refused("Changed", () => goBack.run("issue", "a", stale.reviewed, ada(6), "g"))
+		assert.strictEqual(made.lastLine(), before)
+		const plan = goBack.plan("issue", "a", version, ada(7))
+		issues.file({ id: "b", title: "Unrelated" }, ada(8), "other")
+		assert.deepStrictEqual(goBack.run("issue", "a", plan.reviewed, ada(9), "g"), plan.lines)
+		issues.edit("a", "title", "Original", "Later", ada(10), "later")
+		const after = made.lastLine()
+		assert.deepStrictEqual(
+			makeBoard(sql).goBack.run("issue", "a", plan.reviewed, ada(11), "g"),
+			plan.lines,
+		)
+		assert.strictEqual(made.lastLine(), after)
+		assert.strictEqual(issues.get("a")?.title, "Later")
+		refused("IdTaken", () => goBack.run("issue", "a", stale.reviewed, ada(12), "g"))
+	})
+	it("remembers an empty project restore and rejects old confirmations when dates change", () => {
+		const made = board()
+		const { projects, goBack } = made
+		projects.create({ id: "p", title: "Launch" }, ada(1), "p")
+		const seq = made.lastLine()
+		const empty = goBack.plan("project", "p", seq, ada(2))
+		assert.deepStrictEqual(goBack.run("project", "p", empty.reviewed, ada(3), "empty"), [])
+		projects.edit("p", "title", "Launch", "Release", ada(4), "title")
+		const plan = goBack.plan("project", "p", seq, ada(5))
+		projects.edit("p", "target", null, 20_261_231, ada(6), "target")
+		const before = made.lastLine()
+		refused("Changed", () => goBack.run("project", "p", plan.reviewed, ada(7), "stale"))
+		assert.deepStrictEqual(goBack.run("project", "p", empty.reviewed, ada(8), "empty"), [])
+		assert.strictEqual(made.lastLine(), before)
+	})
 	it("an issue goes back to an earlier version: each differing field set back, each undoable", () => {
 		const made = board()
 		const { issues, goBack } = made
@@ -1927,7 +1968,7 @@ describe("a bot's session", () => {
 		const plan = goBack.plan("issue", "a", version, ada(7))
 		// status ended where it was then, so it isn't listed
 		assert.deepStrictEqual(
-			plan.map((line) => [line.field, line.outcome]),
+			plan.lines.map((line) => [line.field, line.outcome]),
 			[
 				["title", "reverted"],
 				["priority", "reverted"],
@@ -1935,7 +1976,7 @@ describe("a bot's session", () => {
 		)
 		assert.strictEqual(made.pulse(), pulse)
 		assert.strictEqual(issues.get("a")?.title, "Three")
-		assert.deepStrictEqual(goBack.run("issue", "a", version, ada(8), "g"), plan)
+		assert.deepStrictEqual(goBack.run("issue", "a", plan.reviewed, ada(8), "g"), plan.lines)
 		assert.deepStrictEqual([issues.get("a")?.title, issues.get("a")?.priority], ["Two", "low"])
 		// going back is itself in history: undo its title line and the title is Three again
 		const line = made.history("issue", "a").find((each) => each.field === "title" && each.at === 8)

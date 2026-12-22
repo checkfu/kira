@@ -1460,8 +1460,8 @@ export const handlers = (
 			),
 		GroupChanges: ({ group }) => acting((actor) => board.undoGroups.changes(group, actor)),
 		GroupUndoPlan: ({ group }) => acting((actor) => board.undoGroups.plan(group, actor)),
-		GoBack: ({ type, id, seq, key }) =>
-			acting((actor) => board.goBack.run(type, id, seq, actor, key)),
+		GoBack: ({ type, id, reviewed, key }) =>
+			acting((actor) => board.goBack.run(type, id, reviewed, actor, key)),
 		GoBackPlan: ({ type, id, seq }) => acting((actor) => board.goBack.plan(type, id, seq, actor)),
 		Undo: ({ seq, key }) => acting((actor) => board.undo(seq, actor, key)),
 		UndoLast: ({ since, inside, key }) =>

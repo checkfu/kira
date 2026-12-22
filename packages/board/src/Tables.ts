@@ -3120,4 +3120,13 @@ CREATE TABLE door_unchanged (
 	`
 ALTER TABLE automation_runs ADD COLUMN examples TEXT;
 `,
+	`
+CREATE TABLE restores (
+	person TEXT NOT NULL,
+	key TEXT NOT NULL,
+	revision TEXT NOT NULL,
+	lines TEXT NOT NULL,
+	PRIMARY KEY (person, key)
+);
+`,
 ]

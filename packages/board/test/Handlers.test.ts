@@ -970,7 +970,12 @@ describe("the server's answers", () => {
 				ReviewSession: refusedTag(
 					api.SessionReview({ bot: AGENT, day: "2026-12-11", on: true }, CLAUDE),
 				),
-				GoBack: refusedTag(api.GoBack({ type: "issue", id: "t", seq: 1, key: "g" }, CLAUDE)),
+				GoBack: refusedTag(
+					api.GoBack(
+						{ type: "issue", id: "t", reviewed: { seq: 1, revision: "preview" }, key: "g" },
+						CLAUDE,
+					),
+				),
 				UndoGroup: refusedTag(api.GroupUndo({ group: { from: 0, until: 1 }, key: "gu" }, CLAUDE)),
 				UndoSession: refusedTag(
 					api.SessionUndo({ bot: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),

@@ -24,7 +24,7 @@ import { Contact, SeenContact } from "./Contacts.ts"
 import { Cost } from "./Costs.ts"
 import { RowFound } from "./DataTables.ts"
 import { DocListed } from "./Docs.ts"
-import { GoBackLine } from "./GoBack.ts"
+import { GoBackLine, Preview, Reviewed } from "./GoBack.ts"
 import { HookHeard } from "./HookEvents.ts"
 import { Import, PeopleMatches } from "./Imports.ts"
 import { PlaceInList } from "./IssuePlace.ts"
@@ -421,7 +421,7 @@ const RecordType = Schema.Literals(["issue", "project"])
 
 /** Sets an issue or a project back to how it was just after one of its changes. People only. */
 export class GoBack extends Rpc.make("GoBack", {
-	payload: { type: RecordType, id: Id, seq: Schema.Int, key: Key },
+	payload: { type: RecordType, id: Id, reviewed: Reviewed, key: Key },
 	success: Schema.Array(GoBackLine),
 	error: Refused,
 }) {}
@@ -429,7 +429,7 @@ export class GoBack extends Rpc.make("GoBack", {
 /** What going back would do, field by field, without doing it. People only. */
 export class GoBackPlan extends Rpc.make("GoBackPlan", {
 	payload: { type: RecordType, id: Id, seq: Schema.Int },
-	success: Schema.Array(GoBackLine),
+	success: Preview,
 	error: Refused,
 }) {}
 

@@ -230,6 +230,31 @@ describe("a record's activity", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("asks for a new confirmation when another field changes during review", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it", priority: "low" }, person(BEA, 2), "k1")
+			board.issues.edit("issue_a", "title", "Ship it", "Ship it soon", person(BEA, 3), "k2")
+			board.issues.edit("issue_a", "title", "Ship it soon", "Ship it now", person(BEA, 4), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(
+				HtmlLocator.role("button", {
+					name: /^Go back to how it stood after this change: .*Ship it soon/,
+				}),
+			)
+			const confirm = HtmlLocator.role("button", { name: "Set 1 back" })
+			yield* page.expect(confirm).toExist()
+			board.issues.edit("issue_a", "priority", "low", "high", person(BEA, 5), "priority")
+			yield* page.click(confirm)
+			const updated = HtmlLocator.role("button", { name: "Set 2 back" })
+			yield* page.expect(updated).toExist()
+			assert.strictEqual(board.issues.get("issue_a")?.priority, "high")
+			yield* page.click(updated)
+			yield* page.expect(updated).toBeAbsent()
+			assert.strictEqual(board.issues.get("issue_a")?.priority, "low")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 	// the sheet's other action: the same ask as the line's own Go back
 	it("asks before going back from a line's sheet, as from the line", async () => {
 		const { board, layer } = world((board) => {

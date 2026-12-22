@@ -166,6 +166,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		table: "door_unchanged",
 		why: "retry receipts for the original workspace and its agents, without content",
 	},
+	{ table: "restores", why: "confirmation receipts for the original workspace history" },
 	{ table: "amended", why: "retry bookkeeping for a field's current run of saves, not content" },
 	{ table: "approvals", why: "a held command waiting for a yes: not history" },
 	{ table: "refusals", why: "the gate's log of refused commands: not history" },

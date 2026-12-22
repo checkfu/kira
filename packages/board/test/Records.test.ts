@@ -73,7 +73,13 @@ describe("words put back", () => {
 		made.issues.edit("t", "description", "Start.", "Do this.", stranger(3), "a")
 		const then = made.activity("issue", "t").at(-1)?.seq ?? 0
 		made.issues.edit("t", "description", "Do this.", "Ours.", person(ADA, 4), "b")
-		made.goBack.run("issue", "t", then, person(ADA, 5), "c")
+		made.goBack.run(
+			"issue",
+			"t",
+			made.goBack.plan("issue", "t", then, person(ADA, 5)).reviewed,
+			person(ADA, 5),
+			"c",
+		)
 		assert.strictEqual(made.issues.get("t")?.description, "Do this.")
 		assert.deepStrictEqual(made.outside("issue", "t"), ["description"])
 	})

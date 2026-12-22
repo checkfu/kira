@@ -364,7 +364,7 @@ describe("the items never go stale", () => {
 		inStep("a version brought back")
 		// going back to how the doc was after its first line
 		const [created] = made.history("doc", "d")
-		made.goBack.run("doc", "d", created?.seq ?? 0, ada(50_000), "g1")
+		made.goBack.runDoc("d", created?.seq ?? 0, ada(50_000), "g1")
 		inStep("gone back")
 		// put away and brought back
 		made.docs.edit("d", "archived", false, true, ada(60_000), "a1")

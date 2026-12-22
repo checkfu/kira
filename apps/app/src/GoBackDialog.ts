@@ -1,4 +1,4 @@
-import type { GoBackLine } from "@kira/board/GoBack"
+import { Reviewed, type GoBackLine } from "@kira/board/GoBack"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -33,7 +33,8 @@ const fieldName = (field: string) => FIELD_NAMES.get(field) ?? field
 
 const GoBackMessage = UiSchema.TaggedEnum({
 	Canceled: {},
-	Confirmed: {},
+	Confirmed: { reviewed: Reviewed },
+	Stale: { revision: Schema.String },
 	Went: { lines: Schema.Array(Schema.Struct({ outcome: Schema.String })) },
 	Failed: { reason: Schema.String },
 })
@@ -82,7 +83,7 @@ export const GoBackDialog = Html.component({
 		id: Schema.String,
 		seq: Schema.Int,
 	}),
-	model: Schema.Struct({ running: Schema.Boolean }),
+	model: Schema.Struct({ running: Schema.Boolean, stale: Schema.NullOr(Schema.String) }),
 	message: GoBackMessage,
 	events: GoBackEvents,
 	queries: {
@@ -92,16 +93,20 @@ export const GoBackDialog = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ running: false }),
+	init: () => ({ running: false, stale: null }),
 	update: ($, message) =>
 		GoBackMessage.match(message, {
 			Canceled: () => $.emit(GoBackEvents.Closed()),
-			Confirmed: () =>
+			Stale: ({ revision }) => $.evolve({ running: false, stale: revision }),
+			Confirmed: ({ reviewed }) =>
 				$.evolve({ running: true }).run(
-					GoBackTo.make({ type: $.props.type, id: $.props.id, seq: $.props.seq }).pipe(
+					GoBackTo.make({ type: $.props.type, id: $.props.id, reviewed }).pipe(
 						Command.match({
 							onSuccess: (lines) => GoBackMessage.Went({ lines }),
-							onFailure: (failure) => GoBackMessage.Failed({ reason: failureText(failure) }),
+							onFailure: (failure) =>
+								failure._tag === "Refused" && failure.tag === "Changed"
+									? GoBackMessage.Stale({ revision: reviewed.revision })
+									: GoBackMessage.Failed({ reason: failureText(failure) }),
 						}),
 					),
 				),
@@ -124,17 +129,28 @@ export const GoBackDialog = Html.component({
 					.emit(GoBackEvents.Closed()),
 		}),
 	view: (h, model) => {
-		const plan = Option.getOrUndefined(AsyncResult.value(h.queries.plan))
+		const failed = AsyncResult.isFailure(h.queries.plan)
+		const preview = failed ? undefined : Option.getOrUndefined(AsyncResult.value(h.queries.plan))
+		const plan = preview?.reviewed.revision === model.stale ? undefined : preview?.lines
 		const back = plan?.filter((line) => line.outcome === "reverted").length ?? 0
 		return ConfirmDialog(h, {
 			key: "go-back",
 			open: true,
 			title: "Go back to this version?",
-			description: plan === undefined ? "Working out what would change…" : sentenceOf(plan),
+			description: failed
+				? "The preview couldn’t load. Refresh the page and try again."
+				: plan === undefined
+					? "Working out what would change…"
+					: model.stale === null
+						? sentenceOf(plan)
+						: "This record changed. Review the updated preview. " + sentenceOf(plan),
 			confirmLabel: back === 0 ? "Go back" : `Set ${back} back`,
 			confirmDisabled: plan === undefined || back === 0 || model.running,
 			onCancel: GoBackMessage.Canceled(),
-			onConfirm: GoBackMessage.Confirmed(),
+			onConfirm:
+				preview === undefined
+					? GoBackMessage.Canceled()
+					: GoBackMessage.Confirmed({ reviewed: preview.reviewed }),
 			body:
 				plan === undefined || plan.length === 0
 					? []

@@ -2,7 +2,8 @@ import { Schema } from "effect"
 import { personOnly } from "./People.ts"
 import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
-import { tryOut, Value } from "./Sql.ts"
+import { digestOf } from "./TextDigest.ts"
+import { rows, tryOut, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
@@ -14,6 +15,14 @@ export const GoBackLine = Schema.Struct({
 	why: Schema.NullOr(Schema.String),
 })
 export type GoBackLine = typeof GoBackLine.Type
+
+export const Reviewed = Schema.Struct({ seq: Schema.Int, revision: Schema.String })
+export type Reviewed = typeof Reviewed.Type
+export const Preview = Schema.Struct({ reviewed: Reviewed, lines: Schema.Array(GoBackLine) })
+const Receipt = Schema.Struct({
+	revision: Schema.String,
+	lines: Schema.fromJsonString(Schema.Array(GoBackLine)),
+})
 
 /**
  * One record back to how it was just after one of its changes: every field
@@ -37,7 +46,7 @@ export const makeGoBack = (sql: Sql, records: Records) => {
 			}
 			now.set(line.field, line.now)
 		}
-		return [...then].flatMap(([field, { was, from }]): ReadonlyArray<GoBackLine> => {
+		const lines = [...then].flatMap(([field, { was, from }]): ReadonlyArray<GoBackLine> => {
 			const current = now.get(field)
 			if (JSON.stringify(was) === JSON.stringify(current)) {
 				return []
@@ -55,15 +64,69 @@ export const makeGoBack = (sql: Sql, records: Records) => {
 				return [{ field, outcome: "cannot", why: error.message }]
 			}
 		})
+		const revision = digestOf(
+			JSON.stringify([
+				typeName,
+				id,
+				seq,
+				history.map((line) => [line.seq, line.field, line.was, line.now]),
+				lines,
+			]),
+		)
+		return { reviewed: { seq, revision }, lines }
 	}
 	return {
-		/** Sets the record back. Only a person may. */
-		run: (typeName: string, id: string, seq: number, actor: Actor, key: string) => {
+		runDoc: (id: string, seq: number, actor: Actor, key: string) => {
 			personOnly("GoBack", actor)
-			return sql.atomically(() => run(typeName, id, seq, actor, key))
+			return sql.atomically(() => run("doc", id, seq, actor, key).lines)
 		},
-		/** What going back would do, field by field, without doing it. Only a person may. */
-		plan: (typeName: string, id: string, seq: number, actor: Actor) => {
+		run: (
+			typeName: "issue" | "project",
+			id: string,
+			reviewed: Reviewed,
+			actor: Actor,
+			key: string,
+		) => {
+			personOnly("GoBack", actor)
+			return sql.atomically(() => {
+				const before = rows(
+					sql,
+					Receipt,
+					"SELECT revision, lines FROM restores WHERE person = ? AND key = ?",
+					actor.by,
+					key,
+				)[0]
+				const target = JSON.stringify([typeName, id, reviewed.seq, reviewed.revision])
+				if (before !== undefined) {
+					if (before.revision !== target) {
+						throw refusal("IdTaken")
+					}
+					return before.lines
+				}
+				// The trial includes permissions and dependent records that can change a field's outcome.
+				const scoped = JSON.stringify(["restore", actor.by, key])
+				const preview = tryOut(sql, () => run(typeName, id, reviewed.seq, actor, scoped))
+				if (preview.reviewed.revision !== reviewed.revision) {
+					throw refusal(
+						"Changed",
+						"This record changed. Review the updated preview before going back.",
+					)
+				}
+				const result = run(typeName, id, reviewed.seq, actor, scoped)
+				if (result.reviewed.revision !== reviewed.revision) {
+					throw refusal("Changed")
+				}
+				sql.run(
+					"INSERT INTO restores (person,key,revision,lines) VALUES (?,?,?,?)",
+					actor.by,
+					key,
+					target,
+					JSON.stringify(result.lines),
+				)
+				return result.lines
+			})
+		},
+		plan: (typeName: "issue" | "project", id: string, seq: number, actor: Actor) => {
 			personOnly("GoBack", actor)
 			return tryOut(sql, () => run(typeName, id, seq, actor, `plan:${id}:${seq}:${actor.at}`))
 		},
