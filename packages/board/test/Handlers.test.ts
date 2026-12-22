@@ -337,7 +337,7 @@ describe("the server's answers", () => {
 				page.entries.map((issue) => issue.id),
 				["a"],
 			)
-			assert.strictEqual(yield* api.Pulse(undefined, ADA), 2)
+			assert.strictEqual(yield* api.Pulse(undefined, ADA), 3)
 		}),
 	)
 

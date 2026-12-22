@@ -28,6 +28,35 @@ const board = () => {
 }
 
 describe("people", () => {
+	it("advances the pulse only for committed changes in membership", () => {
+		const sql = memory()
+		const { people, pulse } = makeBoard(sql)
+		const start = pulse()
+		people.join(ADA, "Ada", person(ADA, 1))
+		people.join(BOB, "Bob", person(BOB, 2), true)
+		assert.strictEqual(pulse(), start + 2)
+		people.rename(BOB, "Bob II", person(BOB, 3))
+		assert.strictEqual(pulse(), start + 3)
+		people.rename(BOB, "Bob II", person(BOB, 4))
+		people.join(BOB, "Bob", person(BOB, 5))
+		people.everyone(6)
+		refused("NotYours", () => people.rename(BOB, "Other", person(ADA, 7)))
+		assert.throws(() =>
+			sql.atomically(() => {
+				people.rename(BOB, "Other", person(BOB, 8))
+				throw new Error("roll back")
+			}),
+		)
+		assert.strictEqual(people.get(BOB)?.name, "Bob II")
+		assert.strictEqual(pulse(), start + 3)
+		people.remove(BOB, person(ADA, 9))
+		people.invite(BOB, person(ADA, 10))
+		people.invite(BOB, person(ADA, 10))
+		people.invite(BOB, person(ADA, 11))
+		people.withdraw(BOB, person(ADA, 12))
+		assert.strictEqual(pulse(), start + 7)
+	})
+
 	it("a person joins once, as themselves, whatever the case of their address", () => {
 		const { people } = board()
 		const again = people.join("Ada@Example.com", "Someone else", person("ADA@example.com", 5))

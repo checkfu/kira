@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
-import type { Sql } from "./Sql.ts"
+import type { Bind, Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
@@ -141,14 +141,20 @@ const peopleIn = (
 ): ReadonlyArray<Person> =>
 	rows(sql, PersonRow, query, ...values).map((row) => ({ ...row, owner: row.owner === 1 }))
 
-export const makePeople = (sql: Sql) => {
+export const makePeople = (sql: Sql, beat: () => void) => {
+	const change = (statement: string, ...values: ReadonlyArray<Bind>) =>
+		sql.atomically(() => {
+			if (any(sql, `${statement} RETURNING 1`, ...values)) {
+				beat()
+			}
+		})
 	const get = (email: string): Person | undefined =>
 		peopleIn(sql, `${SELECT} WHERE email = ?`, emailOf(email))[0]
 	const active = (email: string): boolean =>
 		any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", emailOf(email))
 	/** An invitation nobody took up in 7 days is over. */
 	const expire = (at: number) =>
-		sql.run(
+		change(
 			`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
 			WHERE state = 'invited' AND invited_at <= ?`,
 			at,
@@ -194,7 +200,6 @@ export const makePeople = (sql: Sql) => {
 			if (!Schema.is(Email)(address) || !Schema.is(PersonName)(name)) {
 				throw refusal("BadInput")
 			}
-			expire(actor.at)
 			const before = get(address)
 			const life = before === undefined ? undefined : personLifeOf(before, actor.at)
 			if (before !== undefined && life?._tag === "Member") {
@@ -202,7 +207,7 @@ export const makePeople = (sql: Sql) => {
 			}
 			if (life?._tag === "Invited") {
 				// accepting the invitation: they are a member from now
-				sql.run(
+				change(
 					"UPDATE people SET state = 'active', name = ?, joined_at = ?, invited_by = NULL, invited_at = NULL WHERE email = ?",
 					name,
 					actor.at,
@@ -214,7 +219,7 @@ export const makePeople = (sql: Sql) => {
 			) {
 				// nobody is here yet, so the first to sign in starts the workspace and owns it; or the
 				// deployment vouches for them, which is how the people of its account join without an invitation
-				sql.run(
+				change(
 					"INSERT INTO people (email, name, joined_at, owner) VALUES (?, ?, ?, ?)",
 					address,
 					name,
@@ -241,7 +246,8 @@ export const makePeople = (sql: Sql) => {
 			if (emailOf(actor.by) !== address) {
 				throw refusal("NotYours", "You can only change your own name.")
 			}
-			if (!active(address)) {
+			const member = get(address)
+			if (member?.state !== "active") {
 				throw refusal("NotAMember", "Only a member of this workspace can change their name.")
 			}
 			if (!Schema.is(PersonName)(name)) {
@@ -250,17 +256,19 @@ export const makePeople = (sql: Sql) => {
 					"A name needs a letter or more, up to 100, with no space at either end.",
 				)
 			}
-			sql.run("UPDATE people SET name = ? WHERE email = ?", name, address)
-			// a bot that lives in kira is told who it acts for, by name: the host hears the new one
-			sql.run(
-				"UPDATE hosted_bots SET behind = 1 WHERE bot IN (SELECT id FROM bots WHERE owner = ?)",
-				address,
-			)
-			const renamed = get(address)
-			if (renamed === undefined) {
-				throw refusal("NotFound")
+			if (member.name === name) {
+				return member
 			}
-			return renamed
+			sql.atomically(() => {
+				sql.run("UPDATE people SET name = ? WHERE email = ?", name, address)
+				// a bot that lives in kira is told who it acts for, by name: the host hears the new one
+				sql.run(
+					"UPDATE hosted_bots SET behind = 1 WHERE bot IN (SELECT id FROM bots WHERE owner = ?)",
+					address,
+				)
+				beat()
+			})
+			return { ...member, name }
 		},
 
 		/**
@@ -277,14 +285,14 @@ export const makePeople = (sql: Sql) => {
 			if (!active(actor.by)) {
 				throw refusal("NotAMember")
 			}
-			expire(actor.at)
 			if (active(address)) {
 				throw refusal("NameTaken", "They are already a member.")
 			}
-			sql.run(
+			change(
 				`INSERT INTO people (email, name, joined_at, state, invited_by, invited_at) VALUES (?, ?, ?, 'invited', ?, ?)
 				ON CONFLICT (email) DO UPDATE SET state = 'invited', invited_by = excluded.invited_by,
-					invited_at = excluded.invited_at, removed_at = NULL`,
+					invited_at = excluded.invited_at, removed_at = NULL
+					WHERE state != 'invited' OR invited_by IS NOT excluded.invited_by OR invited_at IS NOT excluded.invited_at`,
 				address,
 				address,
 				actor.at,
@@ -308,7 +316,7 @@ export const makePeople = (sql: Sql) => {
 			if (invited === undefined || personLifeOf(invited, actor.at)._tag !== "Invited") {
 				throw refusal("NotFound", "There is no open invitation for that address.")
 			}
-			sql.run(
+			change(
 				"UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL WHERE email = ?",
 				actor.at,
 				emailOf(email),
@@ -339,7 +347,7 @@ export const makePeople = (sql: Sql) => {
 			if (!any(sql, "SELECT 1 FROM people WHERE state = 'active' AND email != ?", emailOf(email))) {
 				throw refusal("LastPerson")
 			}
-			sql.run(
+			change(
 				"UPDATE people SET state = 'removed', removed_at = ?, owner = 0 WHERE email = ?",
 				actor.at,
 				emailOf(email),

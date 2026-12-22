@@ -1,6 +1,8 @@
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Effect, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import { LiveIssues } from "../src/LiveIssues.ts"
+import { Effect, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { refusal } from "@kira/board/Refused"
@@ -197,7 +199,32 @@ const InSettings = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
-		ToastProvider(h, { props: {}, view: () => Members(h, { key: "members", props: {} }) }),
+		ToastProvider(h, {
+			props: {},
+			view: () =>
+				h.div.children(LiveIssues(h, { key: "live" }), Members(h, { key: "members", props: {} })),
+		}),
+})
+
+it("refreshes a mounted member list when someone joins and renames themselves", async () => {
+	const { board, layer, pulse } = world()
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(InSettings, {})
+		const refresh = pulse.pipe(
+			Effect.andThen(TestHost.settle),
+			Effect.andThen(TestClock.adjust("3 seconds")),
+			Effect.andThen(TestHost.settle),
+		)
+		yield* refresh
+		const remove = (name: string) => HtmlLocator.role("button", { name: `Remove ${name}` })
+		yield* page.expect(remove("Ben")).toBeAbsent()
+		board.people.join(BEN, "Ben", by(BEN, 2), true)
+		yield* refresh
+		yield* page.expect(remove("Ben")).toExist()
+		board.people.rename(BEN, "Ben II", by(BEN, 3))
+		yield* refresh
+		yield* page.expect(remove("Ben II")).toExist()
+	}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 })
 
 describe("settings: removing a member automations run as", () => {

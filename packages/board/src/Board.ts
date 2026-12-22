@@ -234,7 +234,7 @@ export const makeBoard = (
 	} = {},
 ) => {
 	migrate(sql, MIGRATIONS)
-	const people = makePeople(sql)
+	const people = makePeople(sql, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
 	const hearing: Hearing = {}
 	/** What an automation makes of something that happened never stops the thing itself. */
