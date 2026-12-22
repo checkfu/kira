@@ -111,7 +111,7 @@ To import issues from an external tracker, set `TRACKER_API_URL` to its HTTPS Gr
 
 ## Backup and upgrades
 
-Download a JSON backup in **Settings → Backup** (uploaded files stay in R2). To restore into an empty workspace, upload it to R2 as `seed/backup.json` and call `POST <door URL>/seed`.
+Download a personal JSON backup in **Settings → Backup**. It excludes direct conversations you’re not part of. Uploaded files stay in R2. For full workspace recovery, contact the deployer. To seed an empty workspace with your copy, upload the JSON to R2 as `seed/backup.json` and call `POST <door URL>/seed`.
 
 Upgrades run migrations automatically; back up first. Before each schema migration on Cloudflare, kira saves a 30-day recovery bookmark under `bookmarks/` in R2. To rewind:
 

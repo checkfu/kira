@@ -12,6 +12,12 @@ const seen = (bytes: number | null, there: string, absent: string) =>
 		Effect.scoped(
 			Effect.map(HtmlScene.make(Backup, {}), (s) => {
 				s.loaded("size", { bytes })
+					.expect(Locator.text("direct conversations you’re not part of", { exact: false }))
+					.toExist()
+					.expect(Locator.text("Uploaded files stay in R2", { exact: false }))
+					.toExist()
+					.expect(Locator.text("Everything the workspace holds", { exact: false }))
+					.toBeAbsent()
 					.expect(Locator.text(there, { exact: false }))
 					.toExist()
 					.expect(Locator.text(absent, { exact: false }))
