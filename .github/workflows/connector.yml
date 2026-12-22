@@ -1,7 +1,7 @@
 name: connector
 
 # A tag `connector/v<N>` builds the connector for each platform and publishes
-# the binaries as a release, which `kira connect` downloads.
+# the binaries as release assets.
 on:
   push:
     tags: ["connector/v*"]
