@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import { scheme } from "../ui/uicontext/components/themes.stylex.ts"
 import { Effect, Queue, Stream } from "effect"
-import { Component, Mount } from "effect/ui"
+import { Mount } from "effect/ui"
+import { Dialog } from "effect/ui/kit"
 import type { Html } from "effect/ui/html"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -35,11 +36,6 @@ const styles = stylex.create({
 	name: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
 	frame: { flex: 1, width: "100%", borderWidth: 0 },
 })
-
-/** What takes the keys as it opens: the presentation, so its arrows and Escape are heard. */
-const FocusHere = Mount.make("Present.FocusHere", {}, (node: HTMLElement) =>
-	Effect.sync(() => node.focus({ preventScroll: true })).pipe(Effect.as(Component.noop)),
-)
 
 /** The page a frame is presented from: its own color, and the file's tokens that color may name. */
 interface PresentedPage {
@@ -242,58 +238,69 @@ export const Present = <M>(
 		}
 	},
 ) =>
-	h.div
-		.key("present")
-		.attrs({
-			role: "dialog",
-			"aria-modal": "true",
-			"aria-label": `Presenting ${options.title}`,
-			tabindex: "-1",
-			...sx(styles.present),
-		})
-		.onMount(FocusHere())
-		.on("keydown", ({ key }) => options.to.pressed(key))
-		.children(
-			// SEEN in a light theme: the bar's buttons took the light theme's dark words onto its
-			// dark ground and could not be read. The bar is dark whatever the theme; the frame below
-			// keeps the app's scheme, which picks the ground a page with no color is drawn on
-			h.div.attrs(sx(scheme.dark, styles.bar)).children(
-				h.span.attrs(sx(styles.name)).children(options.frame.label),
-				options.at === null
-					? Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", options.to.pressed("Escape"))
-							.children("Back")
-					: h.span.children(`${options.at + 1} / ${options.count}`),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.attrs({ "aria-label": "Previous frame", disabled: options.at === 0 ? "" : undefined })
-					.on("click", options.to.stepped(-1))
-					.children("←"),
-				Button(h, { size: "sm", emphasis: "ghost" })
+	Dialog(h, {
+		key: "present",
+		props: { open: true },
+		onEmit: {
+			RequestedOpen: () => undefined,
+			RequestedClose: () => undefined,
+			Settled: () => undefined,
+		},
+		view: (dialog) =>
+			dialog.portal(h.div)?.children(
+				dialog
+					.popup(h.div)
 					.attrs({
-						"aria-label": "Next frame",
-						disabled: options.count < 2 ? "" : undefined,
+						"aria-label": `Presenting ${options.title}`,
+						...sx(styles.present),
 					})
-					.on("click", options.to.stepped(1))
-					.children("→"),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.on("click", options.to.closed())
-					.children("Done"),
-			),
-			h.iframe
-				.key(options.frame.id)
-				.attrs({
-					title: options.frame.label,
-					sandbox: "allow-same-origin",
-					srcdoc: presented(options.html, options.faces, options.page),
-					...sx(styles.frame),
-				})
-				.onMount(
-					ListenInside().pipe(
-						Mount.map((inside: Inside) =>
-							inside._tag === "Followed"
-								? options.to.followed(inside.frame)
-								: options.to.pressed(inside.key),
+					.on("keydown", ({ key }) => options.to.pressed(key))
+					.children(
+						// SEEN in a light theme: the bar's buttons took the light theme's dark words onto its
+						// dark ground and could not be read. The bar is dark whatever the theme; the frame below
+						// keeps the app's scheme, which picks the ground a page with no color is drawn on
+						h.div.attrs(sx(scheme.dark, styles.bar)).children(
+							h.span.attrs(sx(styles.name)).children(options.frame.label),
+							options.at === null
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", options.to.pressed("Escape"))
+										.children("Back")
+								: h.span.children(`${options.at + 1} / ${options.count}`),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({
+									"aria-label": "Previous frame",
+									disabled: options.at === 0 ? "" : undefined,
+								})
+								.on("click", options.to.stepped(-1))
+								.children("←"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({
+									"aria-label": "Next frame",
+									disabled: options.count < 2 ? "" : undefined,
+								})
+								.on("click", options.to.stepped(1))
+								.children("→"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", options.to.closed())
+								.children("Done"),
 						),
+						h.iframe
+							.key(options.frame.id)
+							.attrs({
+								title: options.frame.label,
+								sandbox: "allow-same-origin",
+								srcdoc: presented(options.html, options.faces, options.page),
+								...sx(styles.frame),
+							})
+							.onMount(
+								ListenInside().pipe(
+									Mount.map((inside: Inside) =>
+										inside._tag === "Followed"
+											? options.to.followed(inside.frame)
+											: options.to.pressed(inside.key),
+									),
+								),
+							),
 					),
-				),
-		)
+			),
+	})
