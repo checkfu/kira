@@ -1,3 +1,4 @@
+import { PROJECT_FIELDS, PROJECT_FILTER } from "./ProjectKeys.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -134,6 +135,20 @@ const SHEETS = {
 		},
 	],
 	table: () => [...anywhere(), { heading: "In a table", entries: gridKeymap }],
+	Projects: () => [
+		...anywhere(),
+		{
+			heading: "In Projects",
+			entries: [
+				{ keys: ["j", "↓"], does: "Next project" },
+				{ keys: ["k", "↑"], does: "Previous project" },
+				{ keys: ["enter"], does: "Open the project" },
+				{ keys: ["space"], does: "Peek at the project" },
+				{ keys: [PROJECT_FILTER], does: "Filter projects" },
+				...PROJECT_FIELDS.map(({ key, field }) => ({ keys: [key], does: `Set project ${field}` })),
+			],
+		},
+	],
 	issues: () => [
 		...anywhere(),
 		{ heading: "In an issue list", entries: IN_A_LIST },
