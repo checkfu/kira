@@ -391,10 +391,9 @@ export const RowPage = Html.component({
 				table.archived
 					? ArchivedBanner(h, {
 							what: "table",
-							more:
-								table.archivedWith === null
-									? null
-									: `Restore “${table.archivedWith}” to bring it back.`,
+							...(table.archivedWith === null
+								? {}
+								: { more: `Restore “${table.archivedWith}” to bring it back.` }),
 						})
 					: row.archived &&
 							ArchivedBanner(h, {
