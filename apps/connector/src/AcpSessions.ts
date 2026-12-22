@@ -1,3 +1,4 @@
+import type { Attempt } from "./Deliveries.ts"
 import type { AttachedItem } from "@kira/wire/Machine"
 import type { SessionState } from "@kira/wire/MachineApi"
 import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
@@ -96,7 +97,8 @@ export interface AcpRunner {
 		text: string,
 		attached?: ReadonlyArray<AttachedItem>,
 		paths?: ReadonlyArray<string>,
-	) => Effect.Effect<boolean>
+		attempt?: Attempt,
+	) => Effect.Effect<boolean | "asks" | "busy">
 	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
 	/** Stop the turn under way: the agent stays for the next words. */
@@ -191,6 +193,7 @@ const BEAT = "150 millis"
 
 /** The person's words that wait, and what kira read of what they name. */
 interface Said {
+	readonly attempt?: Attempt | undefined
 	readonly paths?: ReadonlyArray<string>
 	readonly text: string
 	readonly attached: ReadonlyArray<AttachedItem>
@@ -369,8 +372,12 @@ export const runAcpSession = (
 		/** the person's words that wait, and the one consumer that turns them into prompts */
 		const waiting = yield* Queue.bounded<Said, Cause.Done>(WAITING_MOST)
 
+		const rest = Effect.gen(function* () {
+			yield* move(() => (Queue.sizeUnsafe(waiting) > 0 ? { _tag: "Turning" } : { _tag: "Idle" }))
+			yield* options.told("idle")
+		})
 		/** the turn: asked for, read while it goes, said when it ends */
-		const turn = ({ text, attached, paths = [] }: Said) =>
+		const turn = ({ text, attached, paths = [], attempt }: Said) =>
 			Effect.gen(function* () {
 				if ((yield* Ref.get(phase))._tag === "Ended") {
 					return
@@ -398,6 +405,10 @@ export const runAcpSession = (
 						: [text, "Attached pictures:", ...paths.map((path) => "- " + path)]
 								.filter(Boolean)
 								.join("\n")
+				if (attempt !== undefined && !(yield* attempt.dispatch)) {
+					yield* rest
+					return
+				}
 				const how = yield* connection.prompt(sessionId, prompt, attached).pipe(Effect.result)
 				if (how._tag === "Failure") {
 					// what the agent says it could not do is the person's to read, not a hidden state
@@ -406,17 +417,23 @@ export const runAcpSession = (
 					}
 					return
 				}
+				if (attempt !== undefined) {
+					yield* attempt.confirm
+				}
 				// everything the agent said in the turn is said before the end, never after
 				yield* said(() => feed.ended(how.success, 0))
 				yield* clearWriting
 				if (refused) {
 					return
 				}
-				yield* move(() => ({ _tag: "Idle" }))
-				yield* options.told("idle")
+				yield* rest
 			})
 
-		const turning = yield* Effect.forkScoped(Stream.runForEach(Stream.fromQueue(waiting), turn))
+		const turning = yield* Effect.forkScoped(
+			Stream.runForEach(Stream.fromEffectRepeat(Queue.take(waiting)), (message) =>
+				turn(message).pipe(Effect.ensuring(message.attempt?.ended ?? Effect.void)),
+			),
+		)
 
 		// the agent's updates are gathered; a beat says them, and the live page sees the reply grow
 		const updating = yield* Effect.forkScoped(
@@ -510,17 +527,21 @@ export const runAcpSession = (
 			options.prompt.trim() !== "" &&
 			(kept === null || kept.sessionId === null)
 		) {
+			yield* move(() => ({ _tag: "Turning" }))
 			yield* Queue.offer(waiting, { text: options.prompt, attached: options.attached ?? [] })
 		}
 
 		const runner: AcpRunner = {
 			session: options.session,
-			say: (text, attached = [], paths = []) =>
+			say: (text, attached = [], paths = [], attempt) =>
 				Effect.gen(function* () {
 					// a yes said while it waits on one: matched by the ask's own ways, answered on
 					// the call it belongs to
 					const way = yield* claimAsk(
-						(ask) => paths.length === 0 && ask.options.some((each) => each.name === text.trim()),
+						(ask) =>
+							attempt === undefined &&
+							paths.length === 0 &&
+							ask.options.some((each) => each.name === text.trim()),
 					)
 					if (Option.isSome(way)) {
 						const found = way.value.options.find((each) => each.name === text.trim())
@@ -529,10 +550,29 @@ export const runAcpSession = (
 						}
 						return true
 					}
-					if ((yield* Ref.get(phase))._tag === "Ended") {
-						return false
+					const message = { text, attached, paths, attempt }
+					const admission = yield* Ref.modify(
+						phase,
+						(from): readonly [boolean | "asks" | "busy" | "queue", Phase] => {
+							if (from._tag === "Ended") {
+								return [false, from]
+							}
+							if (from._tag === "Idle") {
+								// Reserve the empty runner and publish the message in one step.
+								return Queue.offerUnsafe(waiting, message)
+									? [true, { _tag: "Turning" }]
+									: [false, from]
+							}
+							if (attempt !== undefined) {
+								return [from._tag === "Asking" ? "asks" : "busy", from]
+							}
+							return ["queue", from]
+						},
+					)
+					if (admission !== "queue") {
+						return admission
 					}
-					return yield* Queue.offer(waiting, { text, attached, paths })
+					return yield* Queue.offer(waiting, message)
 				}),
 			pick: (askId, option) =>
 				Effect.gen(function* () {

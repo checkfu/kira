@@ -1,3 +1,4 @@
+import { makeDeliveries } from "../src/Deliveries.ts"
 import { FoldersError } from "../src/Folders.ts"
 import type { CodeEvent, MachineAgent, SessionState, SetupState } from "@kira/wire/MachineApi"
 import { readFromMachine } from "@kira/wire/Machine"
@@ -5,6 +6,7 @@ import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import { NodeServices } from "@effect/platform-node"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -218,7 +220,174 @@ const alive = (pid: number): boolean => {
 const words = (events: ReadonlyArray<CodeEvent>): Array<string> =>
 	events.map((each) => `${each.type}:${each.text}`)
 
+const promptsAt = (path: string) =>
+	existsSync(path)
+		? readFileSync(path, "utf8")
+				.trim()
+				.split("\n")
+				.map((row) =>
+					Schema.decodeSync(
+						Schema.fromJsonString(Schema.Array(Schema.Struct({ text: Schema.String }))),
+					)(row)
+						.map((block) => block.text)
+						.join(""),
+				)
+		: []
+const recording = (path: string, mode = "ok") =>
+	agentsOf(() => [
+		{ ...FAKE_AGENT, command: `FAKE_ACP_MODE=${mode} FAKE_ACP_PROMPTS=${path} bun ${FAKE}` },
+	])
+const follow = (ask: number, id: string, text = "again") =>
+	({
+		_tag: "say",
+		ask,
+		session: "s1",
+		text,
+		mode: "rest",
+		id,
+		...(ask === 1 ? { byItself: true as const } : {}),
+	}) as const
+const answered = (line: Effect.Success<ReturnType<typeof overLine>>, ask: number) =>
+	Effect.gen(function* () {
+		const answer = () => line.said.find((each) => each._tag === "said" && each.ask === ask)
+		yield* until(() => answer() !== undefined, "answer for " + ask)
+		const found = answer()
+		return found?._tag === "said" ? found.outcome : undefined
+	})
 describe("the bridge over agent sessions", () => {
+	it("answers a named retry without dispatching twice, even when a new name has identical text", async () => {
+		await run(
+			Effect.gen(function* () {
+				const path = join(scratch(), "prompts")
+				const seen = yield* setUpWith({ arranging: recording(path) })
+				const line = yield* overLine(seen.bridge)
+				const idle = () => seen.told.filter(([, state]) => state === "idle").length
+				yield* until(() => idle() === 1, "initial idle")
+				yield* line.send(follow(1, "w1"))
+				yield* until(() => idle() === 2, "first delivery")
+				assert.strictEqual(yield* answered(line, 1), "sent")
+				yield* line.send(follow(2, "w1"))
+				assert.strictEqual(yield* answered(line, 2), "sent")
+				yield* line.send(follow(3, "w2"))
+				assert.strictEqual(yield* answered(line, 3), "sent")
+				yield* until(() => idle() >= 3, "fresh delivery")
+				assert.deepStrictEqual(promptsAt(path), ["hello", "again", "again"])
+			}),
+		)
+	}, 60_000)
+
+	it("does not confirm a named delivery when its feed upload is refused before dispatch", async () => {
+		await run(
+			Effect.gen(function* () {
+				const path = join(scratch(), "prompts")
+				const deliveries = yield* makeDeliveries
+				const seen = yield* setUpWith({ deliveries, arranging: recording(path) }, () => ({
+					said: (_, events) =>
+						events.some((each) => each.type === "user.message" && each.text === "again")
+							? Effect.fail({ ...UNREACHABLE, status: 403 })
+							: Effect.void,
+				}))
+				const line = yield* overLine(seen.bridge)
+				yield* until(() => seen.told.some(([, state]) => state === "idle"), "initial idle")
+				yield* line.send(follow(1, "w1"))
+				yield* until(() => seen.told.some(([, state]) => state === "ended"), "runner stopped")
+				assert.deepStrictEqual(promptsAt(path), ["hello"])
+				assert.strictEqual(yield* answered(line, 1), "no_terminal")
+				const retry = yield* setUpWith({ deliveries, arranging: recording(path) })
+				const fresh = yield* overLine(retry.bridge)
+				yield* until(() => retry.told.some(([, state]) => state === "idle"), "replacement idle")
+				yield* fresh.send(follow(2, "w1"))
+				assert.strictEqual(yield* answered(fresh, 2), "sent")
+				assert.deepStrictEqual(promptsAt(path), ["hello", "hello", "again"])
+			}),
+		)
+	}, 60_000)
+
+	it("shares confirmed deliveries with a replacement bridge before looking for a runner", async () => {
+		await run(
+			Effect.gen(function* () {
+				const path = join(scratch(), "prompts")
+				const deliveries = yield* makeDeliveries
+				yield* Effect.scoped(
+					Effect.gen(function* () {
+						const first = yield* setUpWith({ deliveries, arranging: recording(path) })
+						const line = yield* overLine(first.bridge)
+						yield* until(() => first.told.some(([, state]) => state === "idle"), "initial idle")
+						yield* line.send(follow(1, "w1"))
+						assert.strictEqual(yield* answered(line, 1), "sent")
+					}),
+				)
+				const next = yield* setUpWith({ deliveries, arranging: recording(path) })
+				next.sessions.length = 0
+				const line = yield* overLine(next.bridge)
+				yield* line.send(follow(2, "w1"))
+				yield* line.send(follow(3, "w2"))
+				assert.strictEqual(yield* answered(line, 2), "sent")
+				assert.strictEqual(yield* answered(line, 3), "no_terminal")
+				assert.deepStrictEqual(promptsAt(path), ["hello", "again"])
+			}),
+		)
+	}, 60_000)
+
+	it("turns a waiting message away during an ask, then takes it once without answering a permission by name", async () => {
+		await run(
+			Effect.gen(function* () {
+				const path = join(scratch(), "prompts")
+				const seen = yield* setUpWith({ arranging: recording(path, "ask") })
+				const line = yield* overLine(seen.bridge)
+				const times = (wanted: string) => seen.told.filter(([, state]) => state === wanted).length
+				const pick = (ask: number) =>
+					line.send({
+						_tag: "say",
+						ask,
+						session: "s1",
+						text: "",
+						pick: { ask: "9001", option: "allow_once" },
+					})
+				yield* until(() => times("waiting") === 1, "the first ask")
+				yield* line.send(follow(1, "w1", "Allow once"))
+				assert.strictEqual(yield* answered(line, 1), "asks")
+				yield* pick(2)
+				yield* until(() => times("idle") === 1, "the first explicit pick")
+				yield* line.send(follow(3, "w1", "Allow once"))
+				yield* until(() => times("waiting") === 2, "the retry reached the agent")
+				yield* line.send(follow(4, "w1", "Allow once"))
+				assert.strictEqual(yield* answered(line, 4), "failed")
+				yield* pick(5)
+				assert.strictEqual(yield* answered(line, 3), "sent")
+				assert.deepStrictEqual(promptsAt(path), ["hello", "Allow once"])
+			}),
+		)
+	}, 60_000)
+
+	it("turns away named work while the first turn is blocked, without dropping unkeyed work", async () => {
+		await run(
+			Effect.gen(function* () {
+				const path = join(scratch(), "prompts")
+				const began = yield* Deferred.make<void>()
+				const resume = yield* Deferred.make<void>()
+				const seen = yield* setUpWith({ arranging: recording(path) }, () => ({
+					said: (_, events) =>
+						events.some((each) => each.type === "user.message" && each.text === "hello")
+							? Effect.andThen(Deferred.succeed(began, undefined), Deferred.await(resume))
+							: Effect.void,
+				}))
+				const line = yield* overLine(seen.bridge)
+				yield* Deferred.await(began)
+				yield* line.send(follow(1, "blocked"))
+				assert.strictEqual(yield* answered(line, 1), "busy")
+				yield* line.send({ _tag: "say", session: "s1", ask: 2, text: "queued" })
+				assert.strictEqual(yield* answered(line, 2), "sent")
+				yield* Deferred.succeed(resume, undefined)
+				yield* until(
+					() => seen.told.filter(([, state]) => state === "idle").length === 2,
+					"queued message",
+				)
+				assert.deepStrictEqual(promptsAt(path), ["hello", "queued"])
+			}),
+		)
+	}, 60_000)
+
 	it("gives kira's tools, on a key made for it, only to a session its person gave them, and only to an agent that takes them", async () => {
 		await run(
 			Effect.gen(function* () {
@@ -439,16 +608,7 @@ describe("the bridge over agent sessions", () => {
 						30_000,
 					)
 				}
-				const prompts = readFileSync(log, "utf8")
-					.trim()
-					.split("\n")
-					.map((row) =>
-						Schema.decodeSync(
-							Schema.fromJsonString(Schema.Array(Schema.Struct({ text: Schema.String }))),
-						)(row)
-							.map((block) => block.text)
-							.join(""),
-					)
+				const prompts = promptsAt(log)
 				assert.strictEqual(prompts.length, 3)
 				assert.strictEqual(prompts[0], "hello")
 				assert.isTrue(prompts[1]?.startsWith("Attached pictures:\n") === true)

@@ -1,3 +1,4 @@
+import type { Attempt } from "./Deliveries.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { SaidPicture, ToMachine } from "@kira/wire/Machine"
 import type { MachineFile } from "@kira/wire/MachineApi"
@@ -137,13 +138,22 @@ export const deliverToAgent = (
 		pictures = [],
 	}: Pick<Extract<ToMachine, { _tag: "say" }>, "session" | "text" | "attached" | "pictures">,
 	storage: Pictures | undefined,
+	attempt?: Attempt,
 ) =>
 	Effect.gen(function* () {
 		const paths =
 			pictures.length === 0
 				? []
 				: yield* storage?.keep(session, pictures) ?? Effect.fail("no pictures folder")
-		if (paths.length !== pictures.length || !(yield* runner.say(text, attached, paths))) {
+		if (paths.length !== pictures.length) {
+			return yield* Effect.fail("incomplete pictures")
+		}
+		const accepted = yield* runner.say(text, attached, paths, attempt)
+		if (accepted === false) {
 			return yield* Effect.fail("not sent")
 		}
+		if (accepted !== true) {
+			return accepted
+		}
+		return attempt === undefined ? ("sent" as const) : yield* attempt.answer
 	})
