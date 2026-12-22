@@ -344,6 +344,9 @@ describe("the bridge over agent sessions", () => {
 				agent = FAKE_AGENT
 				seen.change("s1", { state: null, terminal: null })
 				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.length === 2, "the session was placed again")
+				const line = yield* overLine(seen.bridge)
+				yield* line.send({ _tag: "say", ask: 1, session: "s1", text: "again", mode: "rest" })
 				yield* until(() => seen.told.some(([, state]) => state === "idle"), "restarted agent")
 				assert.strictEqual(seen.told.filter(([, state]) => state === "ended").length, 1)
 			}),

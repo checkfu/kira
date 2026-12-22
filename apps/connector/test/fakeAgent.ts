@@ -127,7 +127,7 @@ const onMessage = (message: Wire) => {
 					sessionUpdate: "agent_message_chunk",
 					content: { type: "text", text: "before refusal" },
 				})
-				fail(id, -32000, "Prompt refused")
+				fail(id, -32_000, "Prompt refused")
 				return
 			}
 			if (mode === "ok" || mode === "load") {
