@@ -10,14 +10,17 @@ import type * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint"
 import * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as UrlParams from "effect/http/UrlParams"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import * as SchemaRepresentation from "effect/SchemaRepresentation"
 import * as Stream from "effect/Stream"
 import { recipeDefinition, RECIPES } from "../../app/src/AutomationRecipes.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
+import pinned from "./fixtures/openapi-e0ee2863dc.json" with { type: "json" }
 import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
 // Every request kira sends the agent service, read by the service's own contract. The service
@@ -29,6 +32,7 @@ import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 interface Sent {
 	readonly method: string
 	readonly path: string
+	readonly query?: Readonly<Record<string, string | ReadonlyArray<string>>>
 	readonly keyed: boolean
 	readonly json: string | null
 }
@@ -78,8 +82,29 @@ const THING = {
 	agent: { id: "agent_1" },
 }
 
+const queryOf = (request: HttpClientRequest.HttpClientRequest) => {
+	const params = UrlParams.toRecord(
+		UrlParams.appendAll(request.urlParams, new URL(request.url).searchParams),
+	)
+	const delta = params["event_deltas[]"]
+	if (typeof delta === "string") {
+		params["event_deltas[]"] = [delta]
+	}
+	// SessionsHandlers accepts repeated types[] under the OpenAPI name types.
+	const types = params["types[]"]
+	if (
+		types !== undefined &&
+		params.types === undefined &&
+		new URL(request.url).pathname.endsWith("/events")
+	) {
+		delete params["types[]"]
+		params.types = typeof types === "string" ? [types] : types
+	}
+	return params
+}
 const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
 	method: request.method,
+	query: queryOf(request),
 	path: new URL(request.url).pathname,
 	keyed: "idempotency-key" in request.headers,
 	json:
@@ -103,7 +128,7 @@ const WHOLE: ReadonlySet<string> = new Set([
 ])
 
 /** The document a release publishes of itself. */
-type Release = typeof newest | typeof live
+type Release = typeof pinned | typeof newest | typeof live
 
 /** A host that keeps what it is sent. `lists` are the things its lists hold, by path. */
 const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =>
@@ -113,13 +138,16 @@ const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =
 			Effect.sync(() => {
 				const one = sentOf(request)
 				sent.push(one)
+				if (one.path === "/openapi.json") {
+					return HttpClientResponse.fromWeb(request, Response.json(release))
+				}
 				const whole: { readonly [key: string]: Schema.Json } = recordOf(lists[one.path])
 				return HttpClientResponse.fromWeb(
 					request,
 					Response.json(
 						WHOLE.has(one.path)
-							? { ...THING, ...release, ...whole }
-							: { ...THING, ...release, data: lists[one.path] ?? [] },
+							? { ...THING, ...whole }
+							: { ...THING, data: lists[one.path] ?? [] },
 					),
 				)
 			}),
@@ -534,7 +562,7 @@ const calls = (host: Checkfu) =>
 		workspaceFolder: [host.workspaceFolder(SESSION, "src", "p2")],
 		workspaceSearch: [host.workspaceSearch(SESSION, "todo", "src", 10)],
 		outputs: [host.outputs(SESSION)],
-		outputHistory: [host.outputHistory(SESSION, "p2")],
+		outputHistory: [host.outputHistory(SESSION, "2")],
 		attachedFile: [host.attachedFile(SESSION, "/mnt/session/uploads/a/note.txt")],
 		fileBytes: [host.fileBytes("file_1")],
 		attach: [
@@ -671,6 +699,57 @@ const SINCE_0_0_6: ReadonlyArray<RegExp> = []
 // which is the same said twice. To be emptied, not added to (KIR-554).
 const UNKEYED: ReadonlyArray<string> = [`POST /v1/sessions/${SESSION}/events`]
 
+interface Operation {
+	readonly body?: Schema.JsonObject
+	readonly query?: Schema.JsonObject
+	readonly required?: boolean
+}
+const checkSchema = (schema: Schema.JsonObject, value: unknown) => {
+	const codec = SchemaRepresentation.fromJsonSchemaDocument(
+		{ dialect: "draft-2020-12", schema, definitions: pinned.definitions },
+		{ patterns: "apply" },
+	)
+	if (!readsAlone(codec)) {
+		return "cannot read schema"
+	}
+	const result = Schema.decodeUnknownResult(codec)(value, { onExcessProperty: "error" })
+	return result._tag === "Success" ? null : result.failure.message
+}
+const operations = Object.entries(pinned.paths).flatMap(([path, methods]) =>
+	Object.entries<Operation>(methods).map(([method, operation]) => ({
+		method: method.toUpperCase(),
+		pattern: new RegExp("^" + path.replaceAll(/\{[^}]+\}/gu, "[^/]+") + "$", "u"),
+		operation,
+	})),
+)
+const pinnedRefusal = (sent: Sent): string | null => {
+	const line = sent.method + " " + sent.path
+	const found = operations.find(
+		({ method, pattern }) => method === sent.method && pattern.test(sent.path),
+	)
+	if (!found) {
+		return line + ": missing operation"
+	}
+	const { query, body, required } = found.operation
+	const params = sent.query ?? {}
+	const error = query
+		? checkSchema(query, params)
+		: Object.keys(params).length > 0
+			? "unexpected query"
+			: null
+	if (error) {
+		return line + ": " + error
+	}
+	if (sent.json === null) {
+		return required ? line + ": missing body" : null
+	}
+	if (!body) {
+		return line + ": unexpected body"
+	}
+	const reason = checkSchema(body, JSON.parse(sent.json))
+	return reason === null ? null : line + ": " + reason
+}
+
 const sentTo = (lists: Lists, release: Release = newest) =>
 	Effect.gen(function* () {
 		const sent: Array<Sent> = []
@@ -691,10 +770,26 @@ const sentTo = (lists: Lists, release: Release = newest) =>
 	})
 
 describe("what kira sends the agent service", () => {
+	it("rejects an absent operation and invalid query or body at the pin", () => {
+		const read = { method: "GET", path: "/v1/sessions", keyed: false, json: null }
+		assert.match(pinnedRefusal({ ...read, path: "/absent" }) ?? "", /missing operation/u)
+		assert.isString(pinnedRefusal({ ...read, query: { limit: "101" } }))
+		assert.isString(pinnedRefusal({ ...read, query: { typo: "1" } }))
+		assert.isString(pinnedRefusal({ ...read, method: "POST", json: '{"typo":true}' }))
+	})
 	for (const [which, lists] of [
 		["new", NEW],
 		["used before", USED],
 	] as const) {
+		it.effect(`matches pinned query and body schemas on a host that is ${which}`, () =>
+			Effect.gen(function* () {
+				const sent = yield* sentTo(lists, pinned)
+				assert.deepStrictEqual(
+					sent.flatMap((one) => pinnedRefusal(one) ?? []),
+					[],
+				)
+			}),
+		)
 		it.effect(`is taken by the service's own contract, whole: a host that is ${which}`, () =>
 			Effect.gen(function* () {
 				const refused = (yield* sentTo(lists)).flatMap((one) => refusalOf(one) ?? [])
@@ -735,7 +830,7 @@ describe("what kira sends the agent service", () => {
 				person: "bea@example.com",
 				priority: "high",
 			}
-			for (const release of [live, newest]) {
+			for (const release of [live, newest, pinned]) {
 				const sent: Array<Sent> = []
 				const host = yield* makeCheckfu(
 					{ url: "https://host.test", key: Redacted.make("k") },
@@ -755,6 +850,14 @@ describe("what kira sends the agent service", () => {
 						graph: made.graph,
 						as: null,
 					})
+				}
+				if (release === pinned) {
+					assert.deepStrictEqual(
+						sent
+							.filter((one) => one.path !== "/openapi.json")
+							.flatMap((one) => pinnedRefusal(one) ?? []),
+						[],
+					)
 				}
 				const bodies = sent.filter(({ json }) => json !== null)
 				assert.isAtLeast(bodies.length, RECIPES.length)
