@@ -9,7 +9,7 @@ import type { SortBy } from "./TableViews.ts"
 // everyone who asks the same of the same rows is given the same ones in the same order.
 
 /** A row as far as it can be asked about. */
-export interface RowAsked {
+interface RowAsked {
 	readonly id: string
 	readonly createdAt: number
 	readonly cells: Cells
@@ -134,7 +134,7 @@ export const passesFilters = (
 	return (cells) => asked.every(({ field, filter }) => answers(field, cells[field.id], filter))
 }
 
-export interface RowPosition {
+interface RowPosition {
 	readonly id: string
 	readonly createdAt: number
 	readonly values: ReadonlyArray<number | string | null>
