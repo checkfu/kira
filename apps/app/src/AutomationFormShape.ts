@@ -103,6 +103,7 @@ export const FormStep = Schema.Struct({
 	max: Schema.optional(Schema.String),
 	/** sub: the automation it runs, by id */
 	automation: Schema.optional(Schema.String),
+	mapping: Schema.optional(Schema.String),
 	requireResult: Schema.optional(Schema.String),
 	/** transform (Format): what it makes, text or JSON, with `{{path | formatter}}` in it */
 	template: Schema.optional(Schema.String),
@@ -165,6 +166,7 @@ export type FormCondition = typeof FormCondition.Type
 export const FormTrigger = Schema.Struct({
 	kind: Schema.Literals(TRIGGER_KINDS),
 	/** by hand: the type of record it is run on; null for one that takes none */
+	inputs: Schema.optional(Schema.String),
 	runOn: Schema.NullOr(RunOn).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	cron: Schema.String,
 	timezone: Schema.String,

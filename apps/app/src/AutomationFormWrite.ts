@@ -1,3 +1,4 @@
+import { InputNames, InputMap } from "@kira/board/AutomationDefinition"
 import { waitsFor } from "./AutomationConditionForm.ts"
 import { dateOn, dateUnwritten, offsetOf } from "./AutomationDateForm.ts"
 import { isWaiting, whenOf } from "./AutomationEventPick.ts"
@@ -75,8 +76,22 @@ export const writeCondition = ({ field, op, value }: FormCondition): EventCondit
 
 const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } => {
 	switch (trigger.kind) {
-		case "manual":
+		case "manual": {
+			const names = trigger.inputs?.trim()
+			if (names) {
+				const inputs = names.split(",").map((name) => name.trim())
+				if (!Schema.is(InputNames)(inputs)) {
+					return {
+						why: "Use up to 20 distinct, unreserved input names with lowercase letters, digits and underscores.",
+					}
+				}
+				if (trigger.runOn !== null) {
+					return { why: "Remove the record start before requiring inputs." }
+				}
+				return { kind: "manual", inputs }
+			}
 			return trigger.runOn === null ? { kind: "manual" } : { kind: "manual", on: trigger.runOn }
+		}
 		case "webhook":
 			return {
 				kind: trigger.kind,
@@ -321,11 +336,29 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 		}
 		case "sub": {
 			const automation = (step.automation ?? "").trim()
+			const mapping = step.mapping?.trim()
+				? step.mapping.split("\n").map((line) => {
+						const index = line.indexOf("=")
+						if (index < 0) {
+							return undefined
+						}
+						const name = line.slice(0, index).trim()
+						const source = line.slice(index + 1).trim()
+						return source.startsWith("{{") && source.endsWith("}}")
+							? { name, kind: "path", value: source.slice(2, -2).trim() }
+							: { name, kind: "literal", value: Option.getOrUndefined(readJson(source)) }
+					})
+				: undefined
+			if (mapping !== undefined && !Schema.is(InputMap)(mapping)) {
+				return { step: step.id, why: "Map each name to a field or quoted text, one per line." }
+			}
+
 			return automation === ""
 				? { step: step.id, why: "Pick the automation it runs." }
 				: {
 						kind: "sub",
 						automation,
+						...(mapping ? { mapping } : {}),
 						...(step.requireResult === "1" ? { requireResult: true as const } : {}),
 						next,
 					}

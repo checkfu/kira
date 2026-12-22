@@ -65,10 +65,21 @@ const big: Definition = {
 }
 
 /** A board with the automation on and a clock the test moves. */
-const setUp = (definition: Definition = big, manual = false, sql = memory()) => {
+const setUp = (
+	definition: Definition = big,
+	manual = false,
+	sql = memory(),
+	child?: Definition,
+) => {
 	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.bots.connect(BOT, "Claude", person(ADA, 2))
+	if (child !== undefined) {
+		board.automations.create({ id: "child", title: "Classifier" }, person(ADA, 2), "child")
+		const draft = board.automations.saveDraft("child", 0, child, person(ADA, 2), "child-draft")
+		assert.deepStrictEqual(draft.problems, [])
+		board.automations.turnOn("child", 1, draft.digest, {}, person(ADA, 2), "child-on")
+	}
 	board.automations.create({ id: "a1", title: "Local" }, person(ADA, 3), "a1")
 	const saved = board.automations.saveDraft(
 		"a1",
@@ -871,3 +882,114 @@ describe("a local child result", () => {
 		)
 	}
 })
+
+describe("a local call with required text", () => {
+	for (const value of ["billing", "", 42, undefined]) {
+		it.effect("maps only declared fields for " + String(value), () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(1000)
+				const { board, runner, deliver, run } = setUp(
+					{
+						...big,
+						start: "call",
+						steps: {
+							call: {
+								kind: "sub",
+								automation: "child",
+								mapping: [
+									{ name: "text", kind: "path", value: "trigger.body.subject" },
+									{ name: "label", kind: "literal", value: "queue" },
+								],
+								requireResult: true,
+								next: "done",
+							},
+							done: { kind: "end", result: "{{nodes.call.output.result}}" },
+						},
+					},
+					false,
+					memory(),
+					{
+						...big,
+						trigger: { kind: "manual", inputs: ["text", "label"] },
+						start: "answer",
+						steps: {
+							answer: {
+								kind: "end",
+								result: "{{trigger.body.label}}:{{trigger.body.text}}:{{trigger.body.private}}",
+							},
+						},
+					},
+				)
+				const api = board.automations
+				const id = deliver({
+					private: "unrelated",
+					...(value === undefined ? {} : { subject: value }),
+				})
+				yield* runner.pass
+				if (typeof value !== "string") {
+					assert.lengthOf(api.runs("child"), 0)
+					assert.strictEqual(run(id)?.endedHow, "failed")
+					assert.include(run(id)?.why ?? "", "text")
+					return
+				}
+				const child = api.runs("child")[0]
+				assert.isDefined(child)
+				assert.deepStrictEqual(api.child(id, "call", 1, 1001), {
+					outcome: "admitted",
+					run: child?.id,
+				})
+				yield* makeLocalRunner(board).pass
+				yield* runner.pass
+				assert.lengthOf(api.runs("child"), 1)
+				assert.strictEqual(
+					api.outputs.list(id).at(-1)?.output,
+					JSON.stringify({ result: "queue:" + value + ":" }),
+				)
+				assert.throws(() => api.runNow("child", person(ADA, 1002), "manual"), /inputs/u)
+			}),
+		)
+	}
+})
+it.effect("checks the live input names again and keeps mapped dry calls dry", () =>
+	Effect.gen(function* () {
+		yield* TestClock.setTime(1000)
+		const child: Definition = {
+			...big,
+			trigger: { kind: "manual", inputs: ["text"] },
+			start: "answer",
+			steps: { answer: { kind: "end", result: "{{trigger.body.text}}" } },
+		}
+		const parent: Definition = {
+			...big,
+			trigger: { kind: "manual" },
+			start: "call",
+			steps: {
+				call: {
+					kind: "sub",
+					automation: "child",
+					mapping: [{ name: "text", kind: "literal", value: "billing" }],
+					next: null,
+				},
+			},
+		}
+		const { board, runner } = setUp(parent, false, memory(), child)
+		const api = board.automations
+		api.runNow("a1", person(ADA, 10), "dry", { dry: true })
+		yield* runner.pass
+		yield* runner.pass
+		yield* runner.pass
+		assert.isTrue(api.runs("child")[0]?.dry)
+		const changed = api.saveDraft(
+			"child",
+			1,
+			{ ...child, trigger: { kind: "manual", inputs: ["subject"] } },
+			person(ADA, 11),
+			"rename",
+		)
+		api.turnOn("child", 2, changed.digest, {}, person(ADA, 12), "on-again")
+		const started = api.runNow("a1", person(ADA, 13), "live")
+		yield* runner.pass
+		assert.lengthOf(api.runs("child"), 1)
+		assert.include(api.run(started.outcome === "admitted" ? started.run : "")?.why ?? "", "subject")
+	}),
+)

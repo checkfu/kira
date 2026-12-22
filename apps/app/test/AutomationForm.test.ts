@@ -840,3 +840,32 @@ it("offers the child End result before testing and keeps legacy calls unchanged"
 		)
 	}
 })
+
+it("round trips required inputs, mapped paths, and literal text", () => {
+	const definition: Definition = {
+		trigger: { kind: "manual", inputs: ["subject"] },
+		start: "call",
+		steps: {
+			call: {
+				kind: "sub",
+				automation: "classifier",
+				mapping: [
+					{ name: "text", kind: "path", value: "trigger.body.subject" },
+					{ name: "label", kind: "literal", value: '{{verbatim}}\n"queue"' },
+				],
+				next: null,
+			},
+		},
+		bot: BOT,
+		budget: 0,
+	}
+	const form = formFrom(definition)
+	assert.deepStrictEqual(definitionFrom(form), definition)
+	assert.deepStrictEqual(
+		startedFields(form.trigger).map((field) => field.text),
+		["{{trigger.body.subject}}"],
+	)
+	for (const inputs of ["run", "subject,subject", "constructor", "bad name"]) {
+		assert.isTrue("why" in definitionOf({ ...form, trigger: { ...form.trigger, inputs } }))
+	}
+})

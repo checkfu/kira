@@ -169,7 +169,7 @@ export const makeLocalRunner = (board: Board) => {
 			}
 			if (row.finishedAt === null) {
 				// the step's turn: it ends here, or it waits and a later pass comes back to it
-				if (visitStep(entry, here, visit, turn, row.output, at) === "waits") {
+				if (visitStep(entry, here, visit, turn, row.output, at, scope) === "waits") {
 					waitingOn = here
 					break
 				}
@@ -228,6 +228,7 @@ export const makeLocalRunner = (board: Board) => {
 		turn: Turn,
 		held: string | null,
 		at: number,
+		scope: Scope,
 	): "done" | "waits" => {
 		const { run, definition } = entry
 		const finish = (output: unknown, failed = false) => {
@@ -356,7 +357,7 @@ export const makeLocalRunner = (board: Board) => {
 				}
 			}
 			case "Sub": {
-				const sub = board.automations.child(run.id, step, visit, at)
+				const sub = board.automations.child(run.id, step, visit, at, undefined, scope)
 				if (sub.outcome !== "admitted") {
 					return finish(
 						{

@@ -174,6 +174,20 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 			return Option.some({
 				...blank("sub"),
 				automation: payload.automation,
+				...(payload.mapping
+					? {
+							mapping: payload.mapping
+								.map(
+									(field) =>
+										field.name +
+										" = " +
+										(field.kind === "literal"
+											? JSON.stringify(field.value)
+											: "{{" + field.value + "}}"),
+								)
+								.join("\n"),
+						}
+					: {}),
 				...(payload.requireResult ? { requireResult: "1" } : {}),
 			})
 		default:
@@ -235,7 +249,12 @@ export const formConditions = (
 const formTrigger = (trigger: Trigger): FormTrigger | null => {
 	switch (trigger.kind) {
 		case "manual":
-			return { ...BLANK_TRIGGER, kind: "manual", runOn: trigger.on ?? null }
+			return {
+				...BLANK_TRIGGER,
+				kind: "manual",
+				runOn: trigger.on ?? null,
+				...(trigger.inputs ? { inputs: trigger.inputs.join(", ") } : {}),
+			}
 		case "webhook":
 			// a board from before sends none: the check is nothing, as it always was
 			return { ...BLANK_TRIGGER, kind: trigger.kind, verification: trigger.verification }
