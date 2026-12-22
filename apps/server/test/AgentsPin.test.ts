@@ -1,9 +1,18 @@
 import { assert, describe, it } from "vitest"
 import { AGENTS_SERVICE, pinCheck, pinWords, revisionAt } from "../src/AgentsPin.ts"
+import evidence from "./fixtures/agents-contract.json" with { type: "json" }
 
 const header = (value: string | null) => ({ headers: { get: () => value } })
 
 describe("the agents' service kira is tested against", () => {
+	it("identifies the release covered by the offline contract", ({ skip }) => {
+		if (pinCheck(evidence.revision)._tag !== "Pinned") {
+			skip(
+				`No offline evidence for ${AGENTS_SERVICE.revision}. Tested ${evidence.release} at ${evidence.revision}.`,
+			)
+		}
+		assert.strictEqual(evidence.release, AGENTS_SERVICE.release)
+	})
 	it("is the pinned release when it says that commit, as long or as short as it likes", () => {
 		assert.deepStrictEqual(pinCheck(AGENTS_SERVICE.revision), { _tag: "Pinned" })
 		assert.deepStrictEqual(pinCheck(`${AGENTS_SERVICE.revision}0123456789abcdef0123456789ab`), {
