@@ -1063,12 +1063,12 @@ export const BotChatPage = Html.component({
 						.on("input", ({ value }) => ChatMessage.ChangedFind({ query: value }))
 						.on("keydown", ({ key, shift, composing }) =>
 							composing
-								? Component.noop
+								? undefined
 								: key === "Escape"
 									? ChatMessage.ClosedFind()
 									: key === "Enter"
 										? ChatMessage.MovedFind({ by: shift ? -1 : 1 })
-										: Component.noop,
+										: undefined,
 						),
 					h.span
 						.attrs({ role: "status", ...sx(styles.note) })
