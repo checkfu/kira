@@ -484,6 +484,15 @@ const ARCHIVED_WITH = `(WITH RECURSIVE above(id, level) AS (
 	)
 	SELECT docs.title FROM above JOIN docs ON docs.id = above.id WHERE docs.archived = 1
 	ORDER BY above.level DESC LIMIT 1)`
+/** Effective archive flag for row r in table t. Expand archived docs once per statement. */
+export const ROW_ARCHIVED = `(r.archived OR t.archived OR (t.home IS NOT NULL AND t.home IN (
+	WITH RECURSIVE away(home) AS (
+		SELECT 'doc:' || id FROM docs WHERE archived = 1
+		UNION SELECT 'doc:' || d.id FROM docs AS d JOIN away ON d.home = away.home
+	)
+	SELECT home FROM away
+)))`
+
 const TABLE_COLUMNS = `t.id, t.title, t.home, t.project, t.fields, t.schema, t.views,
 	(SELECT COUNT(*) FROM data_rows WHERE table_id = t.id AND archived = 0) AS rows,
 	t.archived, ${ARCHIVED_WITH} AS archivedWith, t.created_by AS createdBy, t.created_at AS createdAt, t.updated_at AS updatedAt`
@@ -1454,11 +1463,10 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					...RowRow.fields,
 					tableTitle: Schema.String,
 					fields: Schema.String,
-					tableArchived: Flag,
 				}),
-				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, r.archived,
+				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, ${ROW_ARCHIVED} AS archived,
 					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
-					t.title AS tableTitle, t.fields, t.archived AS tableArchived
+					t.title AS tableTitle, t.fields
 				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
 				WHERE NOT EXISTS (
 					SELECT 1 FROM json_each(?) AS word WHERE NOT EXISTS (
@@ -1482,7 +1490,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 								table: row.table,
 								title: name,
 								tableTitle: each.tableTitle,
-								archived: row.archived || each.tableArchived === 1,
+								archived: row.archived,
 							},
 						]
 					: []
@@ -1494,7 +1502,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			rows(
 				sql,
 				Schema.Struct({ ...RowRow.fields, tableTitle: Schema.String, fields: Schema.String }),
-				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, r.archived,
+				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, ${ROW_ARCHIVED} AS archived,
 					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
 					t.title AS tableTitle, t.fields
 				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
@@ -1529,7 +1537,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
 					t.title AS tableTitle, t.fields
 				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
-				WHERE r.assignee = ? AND r.archived = 0 AND t.archived = 0
+				WHERE r.assignee = ? AND NOT ${ROW_ARCHIVED}
 				ORDER BY r.updated_at DESC, r.id LIMIT 2000`,
 				person,
 			)

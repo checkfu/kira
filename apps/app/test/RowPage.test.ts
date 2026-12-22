@@ -187,6 +187,23 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps existing comments readable with the table archived but closes the composer", async () => {
+		const { board, layer } = launch()
+		board.messages.post(
+			{ id: "m1", homeType: "row", home: "r1", body: "Ship it Friday" },
+			person(BEA, 20),
+			"k-m1",
+		)
+		board.tables.edit("t1", "archived", false, true, person(BEA, 21), "k-a")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(Locator.text("Ship it Friday")).toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Leave a comment" })).toBeDisabled()
+			yield* page.expect(Locator.text("This table is archived.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("reads an archived row's thread, and its composer is shut and says why", async () => {
 		const { board, layer } = launch()
 		board.messages.post(

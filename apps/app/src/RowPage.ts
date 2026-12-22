@@ -192,7 +192,9 @@ const linesOf = (
 			said: [shown],
 			...(line.outside === undefined ? {} : { outside: line.outside }),
 			actions:
-				line.field === "purged" || (archived && !(line.field === "archived" && line.now === true))
+				table.archived ||
+				line.field === "purged" ||
+				(archived && !(line.field === "archived" && line.now === true))
 					? []
 					: [{ key: "undo", label: "Undo", name: `Undo: ${shown}`, title: "Undo this change" }],
 		}
@@ -357,26 +359,27 @@ export const RowPage = Html.component({
 				],
 				heading: false,
 				beside: recordActions(h, "Row", [
-					// archived or not, as every record's bar: Archive, or Restore, is in More
 					recordMore(h, {
 						key: `more:${row.id}`,
 						// a comment written on it follows it, so More is where to stop
 						follow: { type: "row", id: row.id },
 						groups: [
-							row.archived ? [] : [{ runsOn: { on: "row", record: row.id } }],
-							[
-								row.archived
-									? {
-											value: "restore",
-											label: "Restore row",
-											does: RowPageMessage.ClickedRestore({ table: table.id }),
-										}
-									: {
-											value: "archive",
-											label: "Archive row",
-											does: RowPageMessage.ClickedArchive({ table: table.id }),
-										},
-							],
+							locked !== undefined ? [] : [{ runsOn: { on: "row", record: row.id } }],
+							table.archived
+								? []
+								: [
+										row.archived
+											? {
+													value: "restore",
+													label: "Restore row",
+													does: RowPageMessage.ClickedRestore({ table: table.id }),
+												}
+											: {
+													value: "archive",
+													label: "Archive row",
+													does: RowPageMessage.ClickedArchive({ table: table.id }),
+												},
+									],
 						],
 					}),
 				]),
@@ -385,14 +388,22 @@ export const RowPage = Html.component({
 				h,
 				{ width: "reading", style: [styles.body, record.alone] },
 				// archived: said first, above the title, as on every record's page
-				row.archived &&
-					ArchivedBanner(h, {
-						what: "row",
-						restore: {
-							pressed: RowPageMessage.ClickedRestore({ table: table.id }),
-							busy: model.archiving._tag === "OnItsWay",
-						},
-					}),
+				table.archived
+					? ArchivedBanner(h, {
+							what: "table",
+							more:
+								table.archivedWith === null
+									? null
+									: `Restore “${table.archivedWith}” to bring it back.`,
+						})
+					: row.archived &&
+							ArchivedBanner(h, {
+								what: "row",
+								restore: {
+									pressed: RowPageMessage.ClickedRestore({ table: table.id }),
+									busy: model.archiving._tag === "OnItsWay",
+								},
+							}),
 				// the cells take the grid's own pickers and editors, and the title is written in place
 				Detail(h, {
 					key: `cells:${row.id}`,
@@ -420,7 +431,7 @@ export const RowPage = Html.component({
 					props: {
 						homeType: "row",
 						home: row.id,
-						archived: row.archived,
+						archived: locked !== undefined,
 						heading: "Activity",
 						lines: linesOf(history, row.archived, table, names, links),
 					},
