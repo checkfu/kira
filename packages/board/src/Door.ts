@@ -14,7 +14,7 @@ import { emailOf, personOnly } from "./People.ts"
 import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
-import { namedIssue, OPEN } from "./Issues.ts"
+import { OPEN } from "./Issues.ts"
 import type { Status } from "./Issues.ts"
 import type { Actor } from "./Values.ts"
 import type {
@@ -871,24 +871,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: { delegate: given.delegate === "none" ? null : botNamed(given.delegate, call) }),
 				...(given.archived === true ? { archived: true } : {}),
 			}
-			// the issue a number or this workspace's key names leads the first page, read by itself: a
-			// page of what holds the words may not reach it; it takes one of the page's places, and
-			// later pages leave it out
-			const named = namedIssue(board.issues, words, filter, (letters) =>
-				board.prefixes.has(letters),
-			)
-			const take = given.limit ?? 50
-			const page = board.issues.list(
+			const { entries, cursor } = board.issues.list(
 				{ ...filter, ...(words === "" ? {} : { text: words }) },
 				{
-					take: named !== undefined && given.after === undefined && take > 1 ? take - 1 : take,
+					namedFirst: true,
+					take: given.limit ?? 50,
 					...(given.after === undefined ? {} : { after: given.after }),
 				},
 			)
-			const entries = [
-				...(named === undefined || given.after !== undefined ? [] : [named]),
-				...page.entries.filter((issue) => issue.id !== named?.id),
-			]
 			// Projects come with a first page that asks only for words: a filter by
 			// status, project or assignee is a question about issues.
 			const onlyWords =
@@ -909,8 +899,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: { rows: [], automations: [] }
 			const answer = {
 				issues: entries.map((issue) => summaryOf(issue, call)),
-				more: page.cursor !== null,
-				cursor: page.cursor,
+				more: cursor !== null,
+				cursor,
 				projects: onlyWords
 					? board.projects
 							.list(

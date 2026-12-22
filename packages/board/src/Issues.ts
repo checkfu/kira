@@ -1416,11 +1416,18 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				readonly order?: IssueOrder
 				readonly group?: IssueGroup
 				readonly after?: string
+				readonly namedFirst?: boolean
 				readonly take: number
 			},
 		): Page<IssueListed> => {
-			const { where, binds } = whereOf(filter, (letters) => isAPrefix(sql, letters))
-			const keys = keysOf(page)
+			const has = (letters: string) => isAPrefix(sql, letters)
+			const { where, binds } = whereOf(filter, has)
+			const text = filter.text ?? ""
+			const named = page.namedFirst === true && namesAnIssue(text, has) ? numberIn(text) : undefined
+			const keys =
+				named === undefined
+					? keysOf(page)
+					: [{ expr: `(issues.number = ${named})`, desc: true }, ...keysOf(page)]
 			if (page.after !== undefined) {
 				where.push(afterKeys(keys))
 				binds.push(...afterBinds(cursorAt(page.after, page.order, keys.length)))
