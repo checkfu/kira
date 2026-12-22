@@ -1,8 +1,14 @@
 import { inWords } from "../src/AutomationSteps.ts"
 import { saidBy } from "../src/AutomationPillField.ts"
-import { stepsBefore } from "../src/AutomationForm.ts"
 import { assert, describe, it } from "vitest"
-import { definitionOf, edited, formOf, STARTER, stepFieldsBefore } from "../src/AutomationForm.ts"
+import {
+	definitionOf,
+	edited,
+	formOf,
+	STARTER,
+	stepsBefore,
+	stepFieldsBefore,
+} from "../src/AutomationForm.ts"
 import { insertedAt, outputFields, sampleFields } from "../src/AutomationSample.ts"
 
 // A sample of what a webhook delivers gives a step its fields to pick, and what fills in goes where
@@ -87,7 +93,9 @@ it("offers issue fields and labels existing whole-result messages as JSON", () =
 		},
 	} as const
 	const draft = formOf(definition)
-	if (!("form" in draft)) throw new Error("Expected an editable action")
+	if (!("form" in draft)) {
+		throw new Error("Expected an editable action")
+	}
 	const choices = stepsBefore(draft.form, 1)
 	assert.deepStrictEqual(
 		choices.map((choice) => choice.text),
