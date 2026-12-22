@@ -88,7 +88,12 @@ bun connector run                          # reconnect
 bun connector folder "<project>" <folder>  # map a project
 ```
 
-Sessions run in isolated git worktrees (`kira/<session id>`) and never push. Run `bun connector --help` for options.
+Repository sessions use isolated Git worktrees (`kira/<session id>`). Changes stay local by default. As the session owner, you can publish in two ways.
+
+- While the agent is listening and idle, ask it to open a pull request. The request tells it to commit and push any remaining edits first.
+- After the session ends, ask the connector to push existing commits. Uncommitted edits stay in the worktree.
+
+Opening a pull request requires local Git with push access to `origin` and a signed-in GitHub CLI (`gh`). The connector can update an existing pull request in the same repository with Git alone. Run `bun connector --help` for options.
 
 ## Integrations
 
