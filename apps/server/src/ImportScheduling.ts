@@ -110,7 +110,7 @@ export const makeImportScheduling = (
 				const at = yield* Clock.currentTimeMillis
 				const next = yield* stepOf(payload.id, at)
 				yield* tell
-				if (next._tag !== "Idle") {
+				if (next._tag === "Now" || next._tag === "After") {
 					yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at).pipe(
 						orRedelivered("imports: the next step could not be scheduled"),
 						Effect.annotateLogs({ import: payload.id }),

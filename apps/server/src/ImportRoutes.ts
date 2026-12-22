@@ -129,14 +129,22 @@ export const makeImportRoutes = (
 			if (body.source === TABLE_ROWS) {
 				// every row is checked before any is written: a bad file is refused whole, its first bad row named
 				const checked = yield* rows.check(body.id)
-				if (checked.why !== null) {
-					board.imports.finish(body.id, { why: checked.why }, at)
-					yield* job.forget(body.id)
-					return say(400, checked.why)
+				const result = board.imports.commit(outcome, () => {
+					if (checked.why !== null) {
+						board.imports.finish(body.id, { why: checked.why }, at)
+					} else {
+						board.imports.confirm(body.id, {}, [], admitted)
+						board.imports.progress(body.id, 0, checked.total)
+					}
+				})
+				if (result._tag !== "Applied" || checked.why !== null) {
+					if (result._tag !== "Superseded") {
+						yield* job.forget(body.id)
+					}
+					return result._tag === "Applied" && checked.why !== null
+						? say(400, checked.why)
+						: say(409, "That import is no longer waiting to start.")
 				}
-				// rows ask nobody's say: starting it was the person's
-				board.imports.confirm(body.id, {}, [], admitted)
-				board.imports.progress(body.id, 0, checked.total)
 			}
 			yield* started(body.id)
 			return HttpServerResponse.jsonUnsafe(board.imports.get(body.id) ?? outcome)

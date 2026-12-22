@@ -146,6 +146,22 @@ export const makeImports = (sql: Sql) => {
 	return {
 		get,
 		existing,
+		/** The source read may have outlived Stop or another delivery of this step. */
+		commit: <A>(expected: Import, write: () => A) =>
+			sql.atomically(() => {
+				const now = get(expected.id)
+				if (now === undefined || (now.state !== "uploaded" && now.state !== "running")) {
+					return { _tag: "Terminal" } as const
+				}
+				if (
+					now.state !== expected.state ||
+					now.target !== expected.target ||
+					now.done !== expected.done
+				) {
+					return { _tag: "Superseded" } as const
+				}
+				return { _tag: "Applied", value: write() } as const
+			}),
 		/** Where the bytes of an upload an open import holds are kept; none once it ends. */
 		// The import job's alone: the key never leaves the server.
 		heldBlob: (file: string): string | undefined =>
