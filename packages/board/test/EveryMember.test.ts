@@ -767,8 +767,8 @@ const RESTRICTED = {
 		why: "the gate refuses an agent a person's own operation (PERSON_ONLY)",
 	},
 	"packages/board/src/GoBack.ts": {
-		count: 2,
-		why: "going back to an earlier version is a person's (PERSON_ONLY GoBack)",
+		count: 3,
+		why: "only a person can preview or apply an earlier version (PERSON_ONLY GoBack)",
 	},
 	"packages/board/src/Handlers.ts": {
 		count: 6,
@@ -779,8 +779,8 @@ const RESTRICTED = {
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/HostedBots.ts": {
-		count: 15,
-		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; and where a person last was in a chat is theirs alone to mark (open, Opened.ts); HostedBots.test.ts, SharedBots.test.ts, Opened.test.ts",
+		count: 17,
+		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; a person owns their reply pins and reading position (open, Opened.ts); HostedBots.test.ts, SharedBots.test.ts, Opened.test.ts",
 	},
 	"packages/board/src/Imports.ts": {
 		count: 3,
