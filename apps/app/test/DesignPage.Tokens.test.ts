@@ -429,7 +429,8 @@ describe("a design file's page", () => {
 			"f",
 			0,
 			[
-				{ id: "t1", _tag: "SetToken", token: "brand", value: "#ff8800" },
+				{ id: "t1", _tag: "SetToken", token: "brand", value: "#ff8800", dark: "#334455" },
+				{ id: "scheme", _tag: "SetStyle", layer: "card", prop: "color-scheme", value: "dark" },
 				{ id: "t2", _tag: "SetToken", token: "accent", value: "var(--brand)" },
 				{
 					id: "t3",
@@ -448,10 +449,17 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Delete" }))
 			yield* page.expect(HtmlLocator.label("Token accent")).toHaveValue("#ff8800")
 			yield* page.expect(HtmlLocator.label("Token brand")).toBeAbsent()
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(HtmlLocator.label("Token brand")).toHaveValue("#ff8800")
+			assert.strictEqual(
+				read(board).find((each) => each.id === "card")?.styles["background-color"],
+				"var(--brand)",
+			)
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			read(board).find((each) => each.id === "card")?.styles["background-color"],
-			"#ff8800",
+			"#334455",
 		)
 	})
 

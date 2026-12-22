@@ -597,9 +597,13 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					given.description === undefined &&
 					given.dark === undefined
 				) {
+					const changes = tokenDeleted(edited, given.token)
+					if (typeof changes === "string") {
+						throw refusal("BadInput", changes)
+					}
 					board.designs.change(
 						design.id,
-						tokenDeleted(edited, given.token).map((change, at) => ({
+						changes.map((change, at) => ({
 							...change,
 							id: `${stemOf(key)}token:${at}`,
 						})),

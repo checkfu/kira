@@ -261,6 +261,19 @@ export interface Canvas {
 	readonly seen: ReadonlySet<string>
 }
 
+/** Only the outer frame chooses which set of token values its descendants inherit. */
+export const frameMode = (canvas: Canvas, layer: Layer): string | undefined => {
+	let root = layer
+	while (root.parent !== null) {
+		const parent = canvas.layers.get(root.parent)
+		if (parent === undefined) {
+			break
+		}
+		root = parent
+	}
+	return root.styles.get("color-scheme")
+}
+
 export const empty: Canvas = {
 	pages: new Map(),
 	layers: new Map(),
