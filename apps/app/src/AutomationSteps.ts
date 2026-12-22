@@ -149,7 +149,9 @@ export const pathWords = (
 		const step = stepNamed(id)
 		if (step?.filesIssue) {
 			const label = issueOutputs.get(rest.join("."))
-			if (label !== undefined) return label + " from " + step.called
+			if (label !== undefined) {
+				return label + " from " + step.called
+			}
 		}
 		return step === undefined
 			? FILLED_WHEN_IT_RUNS

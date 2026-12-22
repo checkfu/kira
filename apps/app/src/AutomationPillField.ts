@@ -125,7 +125,9 @@ export const saidBy =
 			token,
 			(step) => {
 				const found = allSteps(form).find((each) => each.id === step)
-				if (!found) return undefined
+				if (!found) {
+					return undefined
+				}
 				return found.kind === "act" &&
 					found.command === "IssueFile" &&
 					token === `{{nodes.${step}.output}}`
