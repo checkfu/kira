@@ -443,7 +443,7 @@ describe("the bridge over agent sessions", () => {
 					.trim()
 					.split("\n")
 					.map((row) =>
-						Schema.decodeUnknownSync(
+						Schema.decodeSync(
 							Schema.fromJsonString(Schema.Array(Schema.Struct({ text: Schema.String }))),
 						)(row)
 							.map((block) => block.text)

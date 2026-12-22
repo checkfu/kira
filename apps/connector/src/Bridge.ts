@@ -1081,17 +1081,17 @@ export const makeBridge = (
 								// an agent that is not in a terminal: the words are asked for, or the pick
 								// answers the ask, on the runner that carries this session
 								return yield* Effect.forkScoped(
-									(words.pick !== undefined
-										? acpSessions.pick(words.session, words.pick.ask, words.pick.option)
-										: acpSessions.say(words)
-									).pipe(
-										Effect.matchEffect({
+									Effect.matchEffect(
+										words.pick !== undefined
+											? acpSessions.pick(words.session, words.pick.ask, words.pick.option)
+											: acpSessions.say(words),
+										{
 											// the agent never started: the words did not reach it
 											onFailure: () =>
 												say({ _tag: "said", ask: words.ask, outcome: "failed" as const }),
 											onSuccess: () =>
 												say({ _tag: "said", ask: words.ask, outcome: "sent" as const }),
-										}),
+										},
 									),
 								)
 							})
