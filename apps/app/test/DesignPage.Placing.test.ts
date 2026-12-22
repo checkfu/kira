@@ -1301,3 +1301,19 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+it("waits for the populated canvas before showing layer and component instructions", async () => {
+	const ready = Deferred.makeUnsafe<void>()
+	const { layer } = seeded(Deferred.await(ready))
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(File, {})
+		yield* page.expect(Locator.text("Loading design…")).toExist()
+		yield* page.expect(Locator.text("No layers on this page.")).toBeAbsent()
+		yield* page
+			.expect(Locator.text("No components yet. Make one from a frame (⌥⌘K), or ask your agent."))
+			.toBeAbsent()
+		yield* Deferred.succeed(ready, undefined)
+		yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toExist()
+		yield* page.expect(Locator.text("Loading design…")).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+})

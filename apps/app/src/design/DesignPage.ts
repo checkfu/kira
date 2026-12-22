@@ -1033,7 +1033,7 @@ const DesignPageMade = DesignPageSpec.make({
 								: exportOf(event.value),
 					}),
 				// with no design read there is nothing to present, talk about or copy
-				...(canvas === undefined && missing !== "loading"
+				...(canvas === undefined
 					? []
 					: [
 							// the header's actions keep their places too: one that does not apply is off, and
@@ -1084,7 +1084,11 @@ const DesignPageMade = DesignPageSpec.make({
 		// no canvas to draw: said in words, in place of panels and a stage nobody could use
 		const notLoaded = h.div
 			.attrs(sx(styles.root))
-			.children(NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }))
+			.children(
+				missing === "loading"
+					? h.p.attrs({ role: "status", ...sx(styles.empty) }).children("Loading design…")
+					: NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }),
+			)
 		// where this person last looked is read as the file opens, and kept as it changes
 		const overlays = [
 			// where this person last looked is read as the file opens, and kept as it changes
@@ -1850,7 +1854,7 @@ const DesignPageMade = DesignPageSpec.make({
 						})
 		if (h.props.framed !== true) {
 			return pageOf(
-				canvas === undefined && missing !== "loading"
+				canvas === undefined
 					? notLoaded
 					: h.div.attrs(sx(styles.root)).children(
 							...overlays,
@@ -1900,7 +1904,7 @@ const DesignPageMade = DesignPageSpec.make({
 					return h.div.key("list").attrs(sx(sidebar.frame)).children(listed)
 			}
 		}
-		if (canvas === undefined && missing !== "loading") {
+		if (canvas === undefined) {
 			return frame({
 				rail: h.slots.rail,
 				sidebar: h.div.attrs(sx(sidebar.frame)).children(listed),
