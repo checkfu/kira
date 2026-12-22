@@ -10,6 +10,7 @@ import { toldTo } from "../../../packages/board/test/Told.ts"
 import { makeAutomationRunner } from "../src/AutomationRunner.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
 import { Board, Host, Pulse } from "../src/Services.ts"
+import { makeSeedRoute } from "../src/SeedRoute.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
@@ -59,10 +60,12 @@ const stored = () => {
 	return { alarm, held, storage }
 }
 
-const workspace = () => {
+const workspace = (empty = false) => {
 	const board = makeBoard(memory())
-	board.people.join(ADA, "Ada", person(ADA, 1))
-	board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
+	if (!empty) {
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
+	}
 	const { alarm, held, storage } = stored()
 	const { scheduler } = Effect.runSync(
 		makeWorkspaceClocks({
@@ -90,6 +93,62 @@ const workspace = () => {
 }
 
 describe("the workspace's alarm", () => {
+	it.effect("wakes an idle workspace for an admitted run in a restored backup", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(START)
+			const { board: donor } = workspace()
+			const actor = person(ADA, START)
+			donor.automations.create({ id: "a1", title: "Local" }, actor, "a1")
+			const saved = donor.automations.saveDraft(
+				"a1",
+				0,
+				{
+					trigger: { kind: "schedule", cron: "0 9 * * *", timezone: "UTC" },
+					start: "done",
+					steps: { done: { kind: "end", result: "finished" } },
+					bot: CLAUDE,
+					budget: 0,
+				},
+				actor,
+				"draft",
+			)
+			donor.automations.turnOn("a1", 1, saved.digest, {}, actor, "on")
+			assert.strictEqual(
+				donor.automations.runNow("a1", actor, "test", { dry: true }).outcome,
+				"admitted",
+			)
+			const { board, alarm, scheduler, ringWhenDue } = workspace(true)
+			const seed = makeSeedRoute(
+				board,
+				{
+					get: () => Effect.succeed({ text: () => Effect.succeed(JSON.stringify(donor.backup())) }),
+					delete: () => Effect.void,
+				},
+				scheduler.wake,
+			)
+			assert.strictEqual((yield* seed).status, 200)
+			assert.strictEqual(alarm.at, START)
+			yield* ringWhenDue
+			assert.deepStrictEqual(
+				board.automations.runs("a1").map((run) => run.endedHow),
+				["done"],
+			)
+			assert.strictEqual(alarm.at, NINE)
+			const again = workspace(true)
+			const restored = yield* makeSeedRoute(
+				again.board,
+				{
+					get: () => Effect.succeed({ text: () => Effect.succeed(JSON.stringify(board.backup())) }),
+					delete: () => Effect.void,
+				},
+				again.scheduler.wake,
+			)
+			assert.strictEqual(restored.status, 200)
+			assert.strictEqual(again.alarm.at, NINE)
+			assert.deepStrictEqual(again.board.automations.runs("a1"), board.automations.runs("a1"))
+		}),
+	)
+
 	it.effect("asks a queue never asked at once, and answers the change that woke it", () =>
 		Effect.gen(function* () {
 			const { board, alarm, scheduler, ringWhenDue } = workspace()

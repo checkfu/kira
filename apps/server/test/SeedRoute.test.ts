@@ -47,7 +47,7 @@ describe("seeding an empty workspace from its bucket", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			const held = new Map([[SEED_KEY, backupText()]])
-			const seed = makeSeedRoute(board, bucketOf(held))
+			const seed = makeSeedRoute(board, bucketOf(held), Effect.void)
 
 			assert.strictEqual((yield* seed).status, 200)
 			assert.strictEqual(board.issues.list({}, { take: 10 }).entries[0]?.title, "Carried over")
@@ -61,16 +61,24 @@ describe("seeding an empty workspace from its bucket", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			const held = new Map([[SEED_KEY, backupText()]])
-			const seed = makeSeedRoute(board, {
-				...bucketOf(held),
-				delete: () => Effect.fail("the bucket would not delete"),
-			})
+			let wakes = 0
+			const seed = makeSeedRoute(
+				board,
+				{
+					...bucketOf(held),
+					delete: () => Effect.fail("the bucket would not delete"),
+				},
+				Effect.sync(() => {
+					wakes += 1
+				}),
+			)
 			// the workspace was restored: saying it could not be read would be untrue
 			assert.strictEqual((yield* seed).status, 200)
 			assert.strictEqual(board.issues.list({}, { take: 10 }).entries[0]?.title, "Carried over")
 			// the backup is still there, and is not restored into a workspace that now holds something
 			assert.isTrue(held.has(SEED_KEY))
 			assert.notStrictEqual((yield* seed).status, 200)
+			assert.strictEqual(wakes, 1)
 			assert.strictEqual(board.issues.list({}, { take: 10 }).entries.length, 1)
 		}),
 	)
@@ -82,13 +90,17 @@ describe("seeding an empty workspace from its bucket", () => {
 			board.issues.file({ id: "issue_9", title: "Already here" }, person(ADA, 2), "k9")
 			const bucket = bucketOf(new Map([[SEED_KEY, backupText()]]))
 			let read = 0
-			const seed = makeSeedRoute(board, {
-				...bucket,
-				get: (key) => {
-					read += 1
-					return bucket.get(key)
+			const seed = makeSeedRoute(
+				board,
+				{
+					...bucket,
+					get: (key) => {
+						read += 1
+						return bucket.get(key)
+					},
 				},
-			})
+				Effect.void,
+			)
 
 			assert.strictEqual((yield* seed).status, 409)
 			// and the backup left there was never read: anyone may ask, as often as they like
@@ -101,9 +113,16 @@ describe("seeding an empty workspace from its bucket", () => {
 	it.effect("refuses what is not a backup, and answers when nothing was left", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
-			const junk = makeSeedRoute(board, bucketOf(new Map([[SEED_KEY, "{not a backup"]])))
+			const junk = makeSeedRoute(
+				board,
+				bucketOf(new Map([[SEED_KEY, "{not a backup"]])),
+				Effect.void,
+			)
 			assert.strictEqual((yield* junk).status, 400)
-			assert.strictEqual((yield* makeSeedRoute(board, bucketOf(new Map()))).status, 404)
+			assert.strictEqual(
+				(yield* makeSeedRoute(board, bucketOf(new Map()), Effect.void)).status,
+				404,
+			)
 			assert.deepStrictEqual(board.people.list(), [])
 		}),
 	)

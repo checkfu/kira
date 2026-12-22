@@ -659,10 +659,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
-				const seed = makeSeedRoute(board, {
-					get: (key) => bucket.get(key),
-					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
-				})
+				const seed = makeSeedRoute(
+					board,
+					{
+						get: (key) => bucket.get(key),
+						delete: (keys) => Effect.asVoid(bucket.delete(keys)),
+					},
+					scheduler.wake,
+				)
 				const rewind = makeRewindRoute(
 					{
 						get: (key) => bucket.get(key),
