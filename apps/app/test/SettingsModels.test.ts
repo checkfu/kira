@@ -1,4 +1,5 @@
-import { Effect, Layer, Redacted, Schema } from "effect"
+import { CodeHostFailed } from "@kira/wire/CodeApi"
+import { Deferred, Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -89,6 +90,47 @@ const replaceOpenai = HtmlLocator.role("button", { name: "Replace OpenAI key" })
 const sheetKey = () => HtmlLocator.placeholder("sk-…")
 
 describe("settings: AI models", () => {
+	it("waits for the model service before showing setup guidance", async () => {
+		const ready = Deferred.makeUnsafe<ModelKeysListed>()
+		const delayed = ModelKeysOf.toLayer(Effect.succeed(() => Deferred.await(ready)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(Locator.text("This workspace has no agent service.", { exact: false }))
+				.toBeAbsent()
+			yield* page.expect(Locator.text("Loading AI models…")).toExist()
+			yield* Deferred.succeed(ready, listed)
+			yield* page.expect(addAnthropic).toExist()
+			yield* page.expect(Locator.text("Loading AI models…")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(serving(listed, []), delayed)),
+			Effect.runPromise,
+		)
+	})
+	it("retries the model service itself after a failed read", async () => {
+		let reads = 0
+		const flaky = ModelKeysOf.toLayer(
+			Effect.succeed(() =>
+				reads++ === 0
+					? Effect.fail(new CodeHostFailed({ error: "service unavailable" }))
+					: Effect.succeed(listed),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(Locator.text("This workspace has no agent service.", { exact: false }))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
+			yield* page.expect(addAnthropic).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(serving(listed, []), flaky)),
+			Effect.runPromise,
+		)
+	})
+
 	it("says how each provider stands, and names the ones saved elsewhere", async () => {
 		const sent: Array<string> = []
 		await Effect.gen(function* () {
