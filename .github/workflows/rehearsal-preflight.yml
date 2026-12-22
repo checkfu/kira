@@ -1,0 +1,26 @@
+name: Rehearsal access check
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  membership:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: live
+    timeout-minutes: 2
+    steps:
+      - name: Verify the deploy identity can list Cloudflare account members
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing deploy token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing account ID}"
+          curl --silent --show-error --fail --max-time 30 \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/members?per_page=1" |
+            jq -e '.success == true and (.result | type == "array")' >/dev/null
