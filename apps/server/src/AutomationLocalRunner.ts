@@ -111,7 +111,8 @@ const wouldOf = (board: Board, entry: Entry) => {
 			isRecord(read["would_do"])
 		) {
 			used.add(visit.step)
-			return [{ step: visit.step, would: { ...read["would_do"], exampleUsed: true } }]
+			const would: Readonly<Record<string, Json>> = read["would_do"]
+			return [{ step: visit.step, would: { ...would, exampleUsed: true } }]
 		}
 		return isRecord(read) && read["dry"] === true && read["would_do"] !== undefined
 			? [{ step: visit.step, would: read["would_do"] }]
