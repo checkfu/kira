@@ -704,6 +704,14 @@ describe("a chat step of a bot's automation", () => {
 						runs.map((row) => (row._tag === "Ran" ? [row.cause, row.state] : row._tag)),
 						[["automation", "waiting"]],
 					)
+					const [first] = runs
+					assert.deepStrictEqual(first?._tag === "Ran" ? first.origin : undefined, {
+						run: "a1.1",
+						automation: "a1",
+						number: 1,
+						step: "ask",
+						visit: 1,
+					})
 					assert.includeDeepMembers([...board.timeline.of(asked, who).did], [...runs])
 					assert.throws(() => board.timeline.of(asked, person("ben@example.com", SLOT)))
 					assert.deepStrictEqual((yield* rehearse(memory(), board.backup(), SLOT)).findings, [])
@@ -752,7 +760,12 @@ describe("a chat step of a bot's automation", () => {
 			board.conversationRuns.sent(queued?.id ?? "", CHAT, SLOT + 2)
 			// sent: no clock hurries it — its answer is the wake
 			assert.isNull(runner.nextDue(SLOT + 3))
-			board.tasks.told(CHAT, { _tag: "Said", text: "Three cards are due." }, SLOT + HOUR)
+			board.tasks.told(CHAT, { _tag: "Said", text: "Three cards are due." }, SLOT + HOUR, 37)
+			const [answer] = board.timeline.of(
+				{ bot: BotId.make(BOT), take: 10, kind: "runs" },
+				person(ADA, SLOT + HOUR),
+			).did
+			assert.strictEqual(answer?._tag === "Ran" ? answer.replySeq : undefined, 37)
 			// answered, the run waits on nothing but the runner's next look: due now, with no other
 			// run's write to ring the clock (a Durable Object has one alarm, and the scheduler runs
 			// only the clocks whose next look is due)

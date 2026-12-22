@@ -99,6 +99,14 @@ export const runCardOf = (
 export const runIdOf = (what: RunSource, id: string, at: number | string) =>
 	`kira-run-${what}-${id}-${typeof at === "number" ? Math.floor(at / 60_000).toString(36) : at}`
 
+export const AutomationVisit = Schema.Struct({
+	run: Schema.String,
+	automation: Schema.String,
+	number: Schema.Int,
+	step: Schema.String,
+	visit: Schema.Int,
+	branch: Schema.optional(Schema.String),
+})
 const Row = Schema.Struct({
 	id: Schema.String,
 	source: RunSource,
@@ -138,6 +146,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				readonly id: string
 				readonly source: RunSource
 				readonly sourceId: string
+				readonly origin?: typeof AutomationVisit.Type
 				readonly bot: string
 				readonly person: string
 				readonly slot: number
@@ -154,8 +163,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			}
 			sql.run(
 				`INSERT INTO bot_conversation_runs
-					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'due', 'due', ?)`,
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, created_at, automation_visit)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'due', 'due', ?, ?)`,
 				run.id,
 				run.source,
 				run.sourceId,
@@ -167,6 +176,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				run.text,
 				run.outside ? 1 : 0,
 				at,
+				run.origin === undefined ? null : JSON.stringify(run.origin),
 			)
 			beat()
 			return true
@@ -176,6 +186,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				readonly id: string
 				readonly source: "task" | "automation"
 				readonly sourceId: string
+				readonly origin?: typeof AutomationVisit.Type
 				readonly bot: string
 				readonly person: string
 				readonly title: string
@@ -188,8 +199,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			}
 			sql.run(
 				`INSERT INTO bot_conversation_runs
-					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, chat, created_at, sent_at)
-				VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', 0, 'tried', 'sent', ?, ?, ?)`,
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, chat, created_at, sent_at, automation_visit)
+				VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', 0, 'tried', 'sent', ?, ?, ?, ?)`,
 				run.id,
 				run.source,
 				run.sourceId,
@@ -200,6 +211,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				run.chat,
 				at,
 				at,
+				run.origin === undefined ? null : JSON.stringify(run.origin),
 			)
 			beat()
 		},
@@ -354,6 +366,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			at: number,
 			/** what the bot said, kept with the run for the chat step that asked */
 			said: string | null = null,
+			replySeq?: number,
 		): ConversationRun | undefined => {
 			const run = rows(
 				sql,
@@ -365,10 +378,11 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				return undefined
 			}
 			sql.run(
-				"UPDATE bot_conversation_runs SET state = ?, why = ?, answer = ?, ended_at = ? WHERE id = ?",
+				"UPDATE bot_conversation_runs SET state = ?, why = ?, answer = ?, reply_seq = ?, ended_at = ? WHERE id = ?",
 				how,
 				why,
 				said,
+				how === "answered" && said !== null ? (replySeq ?? null) : null,
 				at,
 				run.id,
 			)

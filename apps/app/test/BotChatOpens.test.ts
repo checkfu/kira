@@ -36,7 +36,7 @@ const event = (seq: number, type: string, second: number, text = ""): CodeEvent 
 
 /** What the page gives its scroller: the props of the viewport child it drew, found in the view. */
 interface Scroller {
-	readonly openAt: boolean
+	readonly openAt: string | null
 	readonly unread: boolean
 	readonly unfinished: boolean
 }
@@ -56,7 +56,7 @@ const viewportOf = (view: unknown): Scroller | undefined => {
 				props.label === "Chat with Max"
 			) {
 				return {
-					openAt: "openAt" in props,
+					openAt: "openAt" in props && typeof props.openAt === "string" ? props.openAt : null,
 					unread: "unread" in props,
 					unfinished: "unfinished" in props,
 				}
@@ -74,7 +74,11 @@ const viewportOf = (view: unknown): Scroller | undefined => {
 }
 
 describe("a conversation of many turns", () => {
-	it("is drawn whole on its first frame, the newest turn last", () => {
+	it.each([
+		[undefined, null],
+		["48", "reply-e46"],
+		["47", null],
+	] as const)("opens only a matched terminal event %s", (reply, openAt) => {
 		const board = makeBoard(memory())
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
@@ -90,7 +94,7 @@ describe("a conversation of many turns", () => {
 		])
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT, reply }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("costs", [])
@@ -108,12 +112,9 @@ describe("a conversation of many turns", () => {
 						.expect(Locator.text(`Answer ${turns}`))
 						.toExist()
 						.loaded("files", [])
-					// on that same frame the scroller is given no place to open at (no unread line, no message
-					// named) and is a whole conversation, not one read from its middle: it opens on the
-					// newest, and follows
 					const scroller = viewportOf(s.view)
 					assert.isDefined(scroller)
-					assert.deepStrictEqual(scroller, { openAt: false, unread: false, unfinished: false })
+					assert.deepStrictEqual(scroller, { openAt, unread: false, unfinished: false })
 				}),
 			),
 		)

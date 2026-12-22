@@ -1042,6 +1042,7 @@ export interface HostTurn {
 	/** a ready turn's stop reason, as the host said it: "end_turn", "retries_exhausted", … */
 	readonly stopped?: string
 	/** the place of the event that ended the turn: one per turn, so it names it */
+	readonly replySeq?: number
 	readonly endedAt?: number
 }
 
@@ -2187,6 +2188,14 @@ export const makeCheckfu = (
 									? "ready"
 									: "working",
 						said: said === undefined ? null : textOf(said.content),
+						...(status?.type === "session.status_idle" &&
+						status.stop_reason?.type === "end_turn" &&
+						before?.type === "session.status_running" &&
+						said !== undefined &&
+						before.seq < said.seq &&
+						said.seq < status.seq
+							? { replySeq: status.seq }
+							: {}),
 						asks: restsOnAYes(status),
 						// stopped while it rested on a yes: at rest again with nothing run since it asked
 						unanswered:

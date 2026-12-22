@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { approvalLifeOf, ApprovalState } from "./Approvals.ts"
 import { BotId } from "./Bots.ts"
 import { TaskRunState, wokenState } from "./BotTasks.ts"
-import { RunSource, RunState } from "./ConversationRuns.ts"
+import { AutomationVisit, RunSource, RunState } from "./ConversationRuns.ts"
 import { emailOf } from "./People.ts"
 import type { Records } from "./Records.ts"
 import { refusal, RefusalTag } from "./Refused.ts"
@@ -46,6 +46,8 @@ export const BotDid = Schema.Union([
 		why: Schema.NullOr(Schema.String),
 		/** none for a run that never was */
 		place: Schema.NullOr(RunPlace),
+		origin: Schema.optional(AutomationVisit),
+		replySeq: Schema.optional(Schema.Int),
 	}),
 	Schema.TaggedStruct("Changed", { id: Schema.String, at: Schema.Int, line: SessionLine }),
 	/** what it sent is never kept, so never here */
@@ -98,6 +100,8 @@ const Woken = Schema.Struct({
 	named: Schema.NullOr(Schema.Int),
 })
 const InConversation = Schema.Struct({
+	origin: Schema.NullOr(Schema.fromJsonString(AutomationVisit)),
+	replySeq: Schema.NullOr(Schema.Int),
 	id: Schema.String,
 	at: Schema.Int,
 	source: RunSource,
@@ -184,7 +188,7 @@ export const makeBotTimeline = (
 		rows(
 			sql,
 			InConversation,
-			`SELECT id, slot AS at, source, title, state, why, chat FROM bot_conversation_runs
+			`SELECT id, slot AS at, source, title, state, why, chat,automation_visit AS origin,reply_seq AS replySeq FROM bot_conversation_runs
 			WHERE bot = ? AND person = ? AND slot >= ? AND slot < ? ORDER BY slot DESC, id DESC LIMIT ?`,
 			bot,
 			owner,
@@ -199,6 +203,8 @@ export const makeBotTimeline = (
 			title: run.title,
 			state: run.state === "due" || run.state === "sent" ? "waiting" : run.state,
 			why: run.why,
+			...(run.origin === null ? {} : { origin: run.origin }),
+			...(run.replySeq === null || run.origin === null ? {} : { replySeq: run.replySeq }),
 			place: run.chat === null ? null : { _tag: "Chat", id: run.chat },
 		}))
 

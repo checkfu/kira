@@ -28,7 +28,14 @@ import {
 } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPickers.ts"
-import { botChatHref, botsYoursHref, codeSessionHref, hostedBotHref, placeHref } from "../routes.ts"
+import {
+	automationRunHref,
+	botChatHref,
+	botsYoursHref,
+	codeSessionHref,
+	hostedBotHref,
+	placeHref,
+} from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { DateField, IsoDate } from "../ui/uicontext/components/DateField.ts"
@@ -238,11 +245,18 @@ export const BotActivity = Html.component({
 						did.place === null
 							? null
 							: did.place._tag === "Chat"
-								? botChatHref(did.place.id)
+								? botChatHref(did.place.id, did.replySeq)
 								: codeSessionHref(did.place.id)
 					return [
 						`${CAUSES[did.cause]}: `,
 						href === null ? did.title : link(href, did.title),
+						did.origin !== undefined && [
+							" · ",
+							link(
+								automationRunHref(did.origin.automation, did.origin.number),
+								`Run #${did.origin.number}`,
+							),
+						],
 						` · ${RAN[did.state]}${did.why === null ? "" : `: ${did.why}`}`,
 					]
 				}

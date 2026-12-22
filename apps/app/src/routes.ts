@@ -197,7 +197,10 @@ export const AppRoute = Route.union(
 		/** Everything one of them did, newest first. */
 		HostedBotActivity: Route.make("/bots/yours/:id/activity", { params: { id: Schema.String } }),
 		// an address no chat could have matches nothing, and reads as a page not found
-		BotChat: Route.make("/bots/chats/:id", { params: { id: ChatId } }),
+		BotChat: Route.make("/bots/chats/:id", {
+			params: { id: ChatId },
+			search: { reply: Schema.optional(Schema.String) },
+		}),
 		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
@@ -575,7 +578,11 @@ export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { i
 export const botActivityHref = (id: string) => AppRoute.HostedBotActivity.href({ params: { id } })
 
 /** A chat with a bot. */
-export const botChatHref = (id: string) => AppRoute.BotChat.href({ params: { id } })
+export const botChatHref = (id: string, reply?: number) =>
+	AppRoute.BotChat.href({
+		params: { id },
+		search: reply === undefined ? {} : { reply: String(reply) },
+	})
 
 /** Where a doc, a design or a whiteboard opens, by its kind. */
 export const fileHref = (kind: "doc" | "design" | "whiteboard", id: string): string => {
