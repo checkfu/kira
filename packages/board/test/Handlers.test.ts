@@ -72,7 +72,7 @@ const ACCOUNT: Vouching = { _tag: "These", emails: ["Ada@Example.com", "cy@examp
 
 it.effect("keeps open import reviews but never polls past rosters", () =>
 	Effect.gen(function* () {
-		const payloads: string[] = []
+		const payloads: Array<string> = []
 		for (const size of [1, 100]) {
 			const b = joined()
 			const api = yield* clientOf(b)
