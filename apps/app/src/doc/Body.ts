@@ -1418,7 +1418,7 @@ export const DocBody = Html.component({
 					DownloadDoc.make({
 						id: $.props.id,
 						name: `${$.props.title}.md`,
-						text: toMarkdown(writtenMentions($.model.blocks)),
+						text: toMarkdown(writtenMentions($.model.blocks), { lossless: true }),
 					}).pipe(settled),
 				),
 			ReadDue: () =>
