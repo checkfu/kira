@@ -295,6 +295,19 @@ describe("the ACP feed mapping", () => {
 		expect(feed.answered(9001, "allow_once")).toEqual([])
 	})
 
+	it("keeps the turn waiting until the last permission is answered", () => {
+		const feed = make(at)
+		for (const id of [1, 2]) {
+			feed.ask({ id, sessionId: "s", toolCallId: `call_${id}`, title: "Tool", options: [] })
+		}
+		expect(feed.answered(2, "reject_once").map((event) => [event.toolId, event.gate])).toEqual([
+			["call_2", "denied"],
+		])
+		expect(feed.answered(2, null)).toEqual([])
+		const [allowed, running] = feed.answered(1, "allow_once")
+		expect([allowed?.toolId, allowed?.gate]).toEqual(["call_1", "allowed"])
+		expect(running?.type).toBe("session.status_running")
+	})
 	it("what looks like a secret is taken out before it leaves", () => {
 		const feed = make(at)
 		feed.update({

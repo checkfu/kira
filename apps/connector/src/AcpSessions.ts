@@ -8,7 +8,6 @@ import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
-import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
@@ -87,7 +86,8 @@ export const forgetKept = (
 type Phase =
 	| { readonly _tag: "Idle" }
 	| { readonly _tag: "Turning" }
-	| { readonly _tag: "Asking"; readonly ask: PermissionAsk }
+	| { readonly _tag: "Asking"; readonly asks: ReadonlyMap<string, PermissionAsk> }
+	| { readonly _tag: "Stopping" }
 	| { readonly _tag: "Ended"; readonly failure: string | null }
 
 export interface AcpRunner {
@@ -343,18 +343,14 @@ export const runAcpSession = (
 		 * Says what the agent gathered, then what `make` adds, in one batch and in the order counted.
 		 * The count and the saying are one step: two sayings never cross.
 		 */
-		const said = (make: () => ReadonlyArray<CodeEvent> = () => []) =>
-			Semaphore.withPermits(
-				counting,
-				1,
-			)(
-				Effect.gen(function* () {
-					const batch = yield* Ref.getAndSet(gathered, [])
-					const events = [...batch.flatMap((update) => feed.update(update)), ...make()]
-					yield* sendEvents(events)
-				}),
-			)
-
+		const ordered = Semaphore.withPermits(counting, 1)
+		const publish = (make: () => ReadonlyArray<CodeEvent> = () => []) =>
+			Effect.gen(function* () {
+				const batch = yield* Ref.getAndSet(gathered, [])
+				const events = [...batch.flatMap((update) => feed.update(update)), ...make()]
+				yield* sendEvents(events)
+			})
+		const said = (make?: () => ReadonlyArray<CodeEvent>) => ordered(publish(make))
 		/** the reply being written is said to the live page when it changed since last said */
 		const showWriting = Effect.gen(function* () {
 			const text = yield* Ref.get(writing)
@@ -426,7 +422,9 @@ export const runAcpSession = (
 				if (refused) {
 					return
 				}
-				yield* rest
+				if ((yield* Ref.get(phase))._tag !== "Ended") {
+					yield* rest
+				}
 			})
 
 		const turning = yield* Effect.forkScoped(
@@ -461,16 +459,33 @@ export const runAcpSession = (
 		// the agent's asks: said at once, with nothing gathered thrown away
 		yield* Effect.forkScoped(
 			Stream.runForEach(connection.permissionAsks, (ask) =>
-				Effect.gen(function* () {
-					yield* move(() => ({ _tag: "Asking", ask }))
-					yield* said(() => feed.ask(ask))
-					if (!refused) {
-						yield* options.told("waiting")
-					}
-				}),
+				ordered(
+					Effect.gen(function* () {
+						const current = yield* Ref.get(phase)
+						if (current._tag === "Ended" || current._tag === "Stopping") {
+							return
+						}
+						const asks = new Map(current._tag === "Asking" ? current.asks : [])
+						if (Array.from(asks.values()).some((open) => open.id === ask.id)) {
+							return
+						}
+						// ACP distinguishes numeric and text IDs. The page can only send back a string.
+						let key = String(ask.id)
+						let alias = feed.nextSeq()
+						while (asks.has(key) || key.length > 200) {
+							key = `approval_${alias}`
+							alias += 1
+						}
+						asks.set(key, ask)
+						yield* move(() => ({ _tag: "Asking", asks }))
+						yield* publish(() => feed.ask({ ...ask, id: key }))
+						if (!refused) {
+							yield* options.told("waiting")
+						}
+					}),
+				),
 			),
 		)
-
 		// the agent's own end settles the runner's end, in the words the board reads
 		const exited = yield* Deferred.make<"ended" | "died">()
 		yield* Effect.forkScoped(
@@ -505,22 +520,84 @@ export const runAcpSession = (
 			),
 		)
 
-		/** the person's way for an ask: taken at once, so two answers never go to one ask */
-		const answer = (ask: PermissionAsk, optionId: string | null, kind: string | undefined) =>
-			Effect.gen(function* () {
-				// the gate is counted where every event is, so it is said in the order it was counted
-				yield* said(() => feed.answered(ask.id, optionId, kind))
-				yield* connection.answerPermission(ask.id, optionId)
-				// the turn goes on once its person said
-				yield* options.told("working")
-			})
-		const claimAsk = (matches: (ask: PermissionAsk) => boolean) =>
-			Ref.modify(phase, (from): readonly [Option.Option<PermissionAsk>, Phase] =>
-				from._tag === "Asking" && matches(from.ask)
-					? [Option.some(from.ask), { _tag: "Turning" }]
-					: [Option.none(), from],
+		type Pick = { readonly key: string; readonly option: string | null }
+		type Claim = Pick & { readonly ask: PermissionAsk; readonly last: boolean }
+		const answer = (choice: Pick | { readonly label: string }) =>
+			ordered(
+				Effect.gen(function* () {
+					const claimed = yield* Ref.modify(
+						phase,
+						(from): readonly [Claim | false | undefined, Phase] => {
+							if (from._tag !== "Asking") {
+								return [undefined, from]
+							}
+							let pick: Pick | undefined
+							if ("label" in choice) {
+								const matching = Array.from(from.asks).flatMap(([key, ask]) =>
+									ask.options
+										.filter((each) => each.name === choice.label)
+										.map((each) => ({ key, option: each.id })),
+								)
+								if (matching.length > 1) {
+									return [false, from]
+								}
+								pick = matching[0]
+							} else {
+								pick = choice
+							}
+							if (pick === undefined) {
+								return [undefined, from]
+							}
+							const ask = from.asks.get(pick.key)
+							if (ask === undefined) {
+								return [undefined, from]
+							}
+							const asks = new Map(from.asks)
+							asks.delete(pick.key)
+							const last = asks.size === 0
+							return [{ ...pick, ask, last }, last ? { _tag: "Turning" } : { _tag: "Asking", asks }]
+						},
+					)
+					if (claimed === undefined || claimed === false) {
+						return claimed
+					}
+					const { ask, key, option, last } = claimed
+					const found = ask.options.find((each) => each.id === option)
+					yield* publish(() => feed.answered(key, option, found?.kind))
+					yield* connection.answerPermission(ask.id, option)
+					if (last && !refused) {
+						yield* options.told("working")
+					}
+					return true
+				}),
 			)
 
+		const cancel = (end: boolean) =>
+			ordered(
+				Effect.gen(function* () {
+					const current = yield* Ref.get(phase)
+					if (current._tag === "Ended" || (!end && current._tag === "Idle")) {
+						return
+					}
+					if (end) {
+						yield* markEnded()
+						yield* Queue.end(waiting)
+					} else {
+						yield* move(() => ({ _tag: "Stopping" }))
+					}
+					if (current._tag === "Asking") {
+						yield* publish(() =>
+							Array.from(current.asks.keys()).flatMap((key) => feed.answered(key, null)),
+						)
+					}
+					if (current._tag !== "Stopping") {
+						yield* connection.cancel(sessionId)
+					}
+					if (end) {
+						yield* connection.kill
+					}
+				}),
+			)
 		// the words the session was started with are its first turn
 		if (
 			options.prompt !== null &&
@@ -535,20 +612,15 @@ export const runAcpSession = (
 			session: options.session,
 			say: (text, attached = [], paths = [], attempt) =>
 				Effect.gen(function* () {
-					// a yes said while it waits on one: matched by the ask's own ways, answered on
-					// the call it belongs to
-					const way = yield* claimAsk(
-						(ask) =>
-							attempt === undefined &&
-							paths.length === 0 &&
-							ask.options.some((each) => each.name === text.trim()),
-					)
-					if (Option.isSome(way)) {
-						const found = way.value.options.find((each) => each.name === text.trim())
-						if (found !== undefined) {
-							yield* answer(way.value, found.id, found.kind)
+					if (
+						attempt === undefined &&
+						paths.length === 0 &&
+						(yield* Ref.get(phase))._tag === "Asking"
+					) {
+						const answered = yield* answer({ label: text.trim() })
+						if (answered !== undefined) {
+							return answered
 						}
-						return true
 					}
 					const message = { text, attached, paths, attempt }
 					const admission = yield* Ref.modify(
@@ -574,32 +646,9 @@ export const runAcpSession = (
 					}
 					return yield* Queue.offer(waiting, message)
 				}),
-			pick: (askId, option) =>
-				Effect.gen(function* () {
-					const ask = yield* claimAsk((open) => String(open.id) === askId)
-					if (Option.isNone(ask)) {
-						return
-					}
-					const found = ask.value.options.find((each) => each.id === option)
-					yield* answer(ask.value, option, found?.kind)
-				}),
-			stop: Effect.gen(function* () {
-				// an ask left open is taken back, and the turn under way is cancelled; the
-				// agent stays for the next words
-				const open = yield* claimAsk(() => true)
-				if (Option.isSome(open)) {
-					yield* said(() => feed.answered(open.value.id, null))
-				}
-				yield* connection.cancel(sessionId)
-			}),
-			end: Effect.gen(function* () {
-				if (!(yield* markEnded())) {
-					return
-				}
-				yield* Queue.end(waiting)
-				yield* connection.cancel(sessionId)
-				yield* connection.kill
-			}),
+			pick: (key, option) => Effect.asVoid(answer({ key, option })),
+			stop: cancel(false),
+			end: cancel(true),
 			exited: Deferred.await(exited),
 		}
 

@@ -31,7 +31,14 @@ const say = (sessionId: string, update: unknown) =>
 
 const Wire = Schema.Struct({
 	jsonrpc: Schema.optionalKey(Schema.String),
-	id: Schema.optionalKey(Schema.Finite),
+	id: Schema.optionalKey(Schema.Union([Schema.Finite, Schema.String])),
+	result: Schema.optionalKey(
+		Schema.Struct({
+			outcome: Schema.optionalKey(
+				Schema.Struct({ outcome: Schema.String, optionId: Schema.optionalKey(Schema.String) }),
+			),
+		}),
+	),
 	method: Schema.optionalKey(Schema.String),
 	params: Schema.optionalKey(
 		Schema.Struct({
@@ -52,7 +59,28 @@ let askId: number | null = null
 
 const endTurn = (id: number) => answer(id, { stopReason: "end_turn" })
 
+const outstanding = new Set<string | number>()
+const replies = process.env.FAKE_ACP_REPLIES
 const onMessage = (message: Wire) => {
+	if (
+		mode === "two-asks" &&
+		message.method === undefined &&
+		message.id !== undefined &&
+		promptId !== null
+	) {
+		const outcome = message.result?.outcome
+		if (replies !== undefined) {
+			appendFileSync(
+				replies,
+				JSON.stringify([message.id, outcome?.optionId ?? outcome?.outcome]) + "\n",
+			)
+		}
+		outstanding.delete(message.id)
+		if (outstanding.size === 0) {
+			endTurn(promptId)
+		}
+		return
+	}
 	// an answer to the ask: the turn ends on whatever was picked
 	if (message.method === undefined && message.id !== undefined && askId !== null) {
 		if (message.id === askId) {
@@ -64,7 +92,7 @@ const onMessage = (message: Wire) => {
 		return
 	}
 	const { id } = message
-	if (id === undefined) {
+	if (typeof id !== "number") {
 		return
 	}
 	switch (message.method) {
@@ -166,21 +194,32 @@ const onMessage = (message: Wire) => {
 				}, delay)
 				return
 			}
-			if (mode === "ask") {
+			if (mode === "two-asks" && promptId !== null) {
+				endTurn(id)
+				return
+			}
+			if (mode === "ask" || mode === "two-asks") {
 				promptId = id
-				askId = 9001
-				write({
-					jsonrpc: "2.0",
-					id: askId,
-					method: "session/request_permission",
-					params: {
-						sessionId,
-						options: [
-							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
-							{ optionId: "reject_once", name: "Deny", kind: "reject_once" },
-						],
-					},
-				})
+				const ids = mode === "ask" ? [9001] : [1, "1"]
+				askId = mode === "ask" ? 9001 : null
+				for (const [index, request] of ids.entries()) {
+					outstanding.add(request)
+					write({
+						jsonrpc: "2.0",
+						id: request,
+						method: "session/request_permission",
+						params: {
+							sessionId,
+							...(mode === "two-asks"
+								? { toolCall: { toolCallId: `call_${index}`, title: "Tool" } }
+								: {}),
+							options: [
+								{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+								{ optionId: "reject_once", name: "Deny", kind: "reject_once" },
+							],
+						},
+					})
+				}
 				return
 			}
 			if (mode === "crash") {
