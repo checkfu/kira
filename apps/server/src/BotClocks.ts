@@ -23,7 +23,7 @@ import { Board, Host, HostMoved as Moved } from "./Services.ts"
 
 /** How often a chat a task started is asked after, until its bot has answered. */
 export const ASK_EVERY = 30_000
-/** How long a task's chat is waited for before its person hears that it said nothing. */
+/** How long to wait for evidence of a result when the host has no current answer. */
 export const GIVE_UP_AFTER = 30 * 60_000
 /** How often a coding session a bot started is asked after, until it stops. */
 export const CODE_EVERY = 60_000
@@ -346,6 +346,7 @@ const botClocksOf = (
 									: Effect.sync(() => {
 											if (turn.turn === "working") {
 												board.tasks.waitsNoMore(chat.chat)
+												return
 											}
 											// a turn that stopped before the bot was woken is not its answer; without the
 											// host's time, idle before it said anything may be its run not begun yet
@@ -356,7 +357,7 @@ const botClocksOf = (
 														answer === null &&
 														now - chat.startedAt < ASK_EVERY * 4
 													: turn.at <= chat.startedAt
-											if (turn.turn !== "working" && !early) {
+											if (!early) {
 												const stop = limitStopOf(turn.stopped)
 												board.tasks.told(
 													chat.chat,
@@ -364,10 +365,8 @@ const botClocksOf = (
 													now,
 													turn.replySeq,
 												)
-											} else if (now - Math.max(chat.startedAt, turn.at ?? 0) > GIVE_UP_AFTER) {
-												// a run carried on turn after turn is not waited on from when it began, but
-												// from when its turn did
-												board.tasks.told(chat.chat, { _tag: "Silent" }, now)
+											} else if (now - chat.startedAt > GIVE_UP_AFTER) {
+												board.tasks.told(chat.chat, { _tag: "Unconfirmed" }, now)
 											}
 										}),
 					),

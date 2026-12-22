@@ -427,21 +427,56 @@ describe("the clocks of bots that live in kira", () => {
 			}),
 	)
 
-	it.effect(
-		"waits while the bot works, and tells its person it said nothing once it waited too long",
-		() =>
+	for (const limited of [false, true]) {
+		it.effect(`keeps polling a working turn until its late ${limited ? "limit" : "answer"}`, () =>
 			Effect.gen(function* () {
-				const { board, tasks, heard } = setUp(() => Effect.succeed({ turn: "working", said: null }))
+				let turn: Turn = { turn: "working", said: null }
+				const { board, tasks, heard, stopped, asked } = setUp(() => Effect.succeed(turn))
 				yield* tasks.tend(NINE)
-				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
-				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+				const chat = board.tasks.of(MAX, ADA)[0]?.lastChat ?? ""
+				board.hosted.attach(chat, "sesn_1", NINE + 1000)
+				const wake = board.tasks.unheard()
 				yield* heard.tend(NINE + ASK_EVERY)
+				const late = NINE + GIVE_UP_AFTER + 1
+				yield* heard.tend(late)
+				assert.deepStrictEqual(board.tasks.unheard(), wake)
 				assert.deepStrictEqual(toldOf(board), [])
-				yield* heard.tend(NINE + GIVE_UP_AFTER + 1)
-				assert.deepStrictEqual(toldOf(board), ["It finished without saying anything."])
+				assert.strictEqual(board.tasks.history(TASK, person(ADA, late))[0]?.state, "waiting")
+				assert.strictEqual(yield* heard.nextDue(late), late + ASK_EVERY)
+				turn = {
+					turn: "ready",
+					said: "Late answer",
+					at: late + 1,
+					...(limited ? { stopped: "budget_reached" } : {}),
+				}
+				yield* heard.tend(late + ASK_EVERY)
+				yield* heard.tend(late + 2 * ASK_EVERY)
+				assert.strictEqual(asked.length, 3)
+				assert.deepStrictEqual(stopped, [])
+				assert.strictEqual(
+					board.tasks.history(TASK, person(ADA, late))[0]?.state,
+					limited ? "stopped" : "answered",
+				)
+				assert.deepStrictEqual(toldOf(board), [
+					limited
+						? "Stopped: it reached its spending limit. Raise the limit, then ask it to go on."
+						: "Late answer",
+				])
 			}),
+		)
+	}
+	it.effect("a stale idle event cannot confirm the current wake", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: "Earlier answer", at: NINE - 1 }),
+			)
+			yield* tasks.tend(NINE)
+			board.hosted.attach(board.tasks.of(MAX, ADA)[0]?.lastChat ?? "", "sesn_1", NINE + 1000)
+			yield* heard.tend(NINE + GIVE_UP_AFTER + 1)
+			assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "failed")
+			assert.notInclude(toldOf(board).join(" "), "Earlier answer")
+		}),
 	)
-
 	it.effect(
 		"tells its person once that a run waits for their yes, however many calls it holds, and waits for them",
 		() =>
