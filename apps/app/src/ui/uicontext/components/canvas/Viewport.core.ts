@@ -4795,7 +4795,7 @@ const step = (
 				let placed = box(at.x - area.w / 2, at.y - area.h / 2, area.w, area.h)
 				for (const other of occupied) {
 					if (intersects(placed, other)) {
-						placed = { ...placed, x: other.x + other.w + 32 }
+						placed = box(other.x + other.w + 32, placed.y, area.w, area.h)
 					}
 				}
 				const camera = bringIntoView(m.camera, placed, m.size, insets)
