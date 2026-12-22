@@ -14,7 +14,9 @@ it("prints one safe reconnect command for a signed-out machine", async () => {
 		response.writeHead(401).end()
 	})
 	try {
-		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+		await new Promise<void>((resolve) => {
+			server.listen(0, "127.0.0.1", resolve)
+		})
 		const address = server.address()
 		if (address === null || typeof address === "string") {
 			throw new Error("Missing port")
