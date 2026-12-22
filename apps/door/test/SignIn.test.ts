@@ -1,6 +1,6 @@
 import { SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import * as Schema from "effect/Schema"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import door from "../src/Door.worker.ts"
 import { readWaiting, writeWaiting } from "../src/Waiting.ts"
 import { CONNECT_PATH, ConnectRequest } from "@kira/board/Connect"
@@ -32,12 +32,19 @@ class MemoryStore {
 	async delete(key: string) {
 		this.#held.delete(key)
 	}
-	async list(options?: { readonly prefix?: string }) {
+	async list(options?: {
+		readonly prefix?: string
+		readonly cursor?: string
+		readonly limit?: number
+	}) {
+		const names = [...this.#held.keys()]
+			.filter((name) => name.startsWith(options?.prefix ?? "") && name > (options?.cursor ?? ""))
+			.toSorted()
+		const page = names.slice(0, Math.min(1, options?.limit ?? 1))
 		return {
-			keys: [...this.#held.keys()].flatMap((name) =>
-				name.startsWith(options?.prefix ?? "") ? [{ name }] : [],
-			),
-			list_complete: true,
+			keys: page.map((name) => ({ name })),
+			list_complete: names.length === page.length,
+			cursor: page.at(-1),
 			cacheStatus: null,
 		}
 	}
@@ -81,14 +88,14 @@ const base64url = (bytes: Uint8Array) =>
 const SERVED = () => new Response("the server answered")
 
 /** A door, with what kira answers each call set by the test. */
-const setUp = () => {
+const setUp = (resource = "mcp", store = new MemoryStore()) => {
 	let answer = SERVED
 	/** What kira answers each call from now on. */
 	const kiraAnswers = (next: () => Response) => {
 		answer = next
 	}
 	const env = {
-		OAUTH_KV: new MemoryStore(),
+		OAUTH_KV: store,
 		KIRA: {
 			// kira reads the door's connect request with the one shape both sides share: a door that
 			// names a field its own way is refused here, as the server would refuse it
@@ -126,11 +133,11 @@ const setUp = () => {
 			response_type: "code",
 			client_id: client,
 			redirect_uri: BACK,
-			scope: "kira offline_access",
+			scope: resource === "machine" ? "machine offline_access" : "kira offline_access",
 			state: "s1",
 			code_challenge: challenge,
 			code_challenge_method: "S256",
-			resource: `${DOOR}/mcp`,
+			resource: `${DOOR}/${resource}`,
 		})
 		const sent = await ask(`/authorize?${authorize}`)
 		assert.strictEqual(sent.status, 302, await sent.clone().text())
@@ -157,7 +164,7 @@ const setUp = () => {
 				redirect_uri: BACK,
 				client_id: client,
 				code_verifier: verifier,
-				resource: `${DOOR}/mcp`,
+				resource: `${DOOR}/${resource}`,
 			}),
 		})
 		assert.strictEqual(traded.status, 200, await traded.clone().text())
@@ -165,7 +172,7 @@ const setUp = () => {
 		return { client, ...tokens }
 	}
 	const call = (token: string) =>
-		ask("/mcp", {
+		ask(resource === "machine" ? "/machine/line" : "/mcp", {
 			method: "POST",
 			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
 			body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
@@ -207,6 +214,72 @@ describe("an app signed in through the door", () => {
 		const refused = await refresh(client, next.refresh_token)
 		assert.strictEqual(refused.status, 400)
 		assert.strictEqual(Failed(await refused.json()).error, "invalid_grant")
+	})
+
+	for (const resource of ["mcp", "machine"]) {
+		it(`revokes only the matching ${resource} grant beyond the first page`, async () => {
+			const store = new MemoryStore()
+			const { kiraAnswers, signIn, call, refresh } = setUp(resource, store)
+			const tokens = await signIn()
+			const unrelated = `grant:${ADA}:!other`
+			await store.put(unrelated, JSON.stringify({ id: "!other", metadata: { agent: "other" } }))
+			kiraAnswers(
+				() => new Response(null, { status: 401, headers: { [SIGNED_OUT_HEADER]: resource } }),
+			)
+			const ended = await call(tokens.access_token)
+			assert.strictEqual(ended.status, 401)
+			assert.include(ended.headers.get("WWW-Authenticate") ?? "", "invalid_token")
+			assert.isNotNull(await store.get(unrelated))
+			assert.strictEqual((await refresh(tokens.client, tokens.refresh_token)).status, 400)
+		})
+	}
+
+	it("stops a cycle of empty pages and keeps the signed-out response", async () => {
+		const store = new MemoryStore()
+		const { kiraAnswers, signIn, call } = setUp("mcp", store)
+		const tokens = await signIn()
+		let pages = 0
+		const listing = vi.spyOn(store, "list").mockImplementation(async (options) => {
+			pages += 1
+			if (pages > 4) {
+				throw new Error("unexpected extra page")
+			}
+			return {
+				keys: [],
+				list_complete: false,
+				cursor: options?.cursor === "a" ? "b" : "a",
+				cacheStatus: null,
+			}
+		})
+		kiraAnswers(() => new Response(null, { status: 401 }))
+		assert.strictEqual((await call(tokens.access_token)).status, 401)
+		assert.strictEqual(listing.mock.calls.length, 0)
+		kiraAnswers(
+			() => new Response(null, { status: 401, headers: { [SIGNED_OUT_HEADER]: "agent" } }),
+		)
+		const ended = await call(tokens.access_token)
+		assert.strictEqual(ended.status, 401)
+		assert.include(ended.headers.get("WWW-Authenticate") ?? "", "invalid_token")
+		assert.strictEqual(listing.mock.calls.length, 3)
+	})
+
+	it("bounds the provider's own reads even when every page has a new cursor", async () => {
+		const store = new MemoryStore()
+		const { kiraAnswers, signIn, call } = setUp("mcp", store)
+		const tokens = await signIn()
+		let pages = 0
+		vi.spyOn(store, "list").mockImplementation(async () => {
+			pages += 1
+			return { keys: [], list_complete: pages >= 1000, cursor: String(pages), cacheStatus: null }
+		})
+		kiraAnswers(
+			() => new Response(null, { status: 401, headers: { [SIGNED_OUT_HEADER]: "agent" } }),
+		)
+		const ended = await call(tokens.access_token)
+		assert.strictEqual(ended.status, 401)
+		assert.include(ended.headers.get("WWW-Authenticate") ?? "", "invalid_token")
+		assert.isBelow(pages, 1000)
+		assert.isAbove(pages, 1)
 	})
 
 	it("keeps its sign-in when kira only refuses a call, as for a paused app", async () => {

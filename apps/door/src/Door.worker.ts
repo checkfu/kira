@@ -114,6 +114,34 @@ const madeFor = (
 		: "machine" in note && note.machine === made.machine
 }
 
+// The provider also pages internally over empty grant pages and a grant's tokens.
+// Count the KV operations themselves, including each grant read and token deletion.
+const cleanupStore = (store: WaitingStore) => {
+	let left = 800
+	const pages = new Set<string>()
+	return new Proxy(store, {
+		get(target, property) {
+			const method: unknown = Reflect.get(target, property)
+			if (typeof method !== "function") {
+				return method
+			}
+			return (...args: ReadonlyArray<unknown>): unknown => {
+				if (left-- <= 0) {
+					throw new Error("Grant cleanup exceeded its operation budget")
+				}
+				if (property === "list") {
+					const page = JSON.stringify(args[0])
+					if (pages.has(page)) {
+						throw new Error("Grant cleanup repeated a page")
+					}
+					pages.add(page)
+				}
+				return Reflect.apply(method, target, args)
+			}
+		},
+	})
+}
+
 const signedOutEnds = async (
 	response: Response,
 	env: Env,
@@ -126,14 +154,21 @@ const signedOutEnds = async (
 	if (response.status !== 401 || !response.headers.has(SIGNED_OUT_HEADER)) {
 		return response
 	}
-	const oauth = auth.getOAuthApi(env)
 	try {
-		const grants = await oauth.listUserGrants(person, { limit: 1000 })
-		for (const grant of grants.items) {
-			if (madeFor(grant.metadata, made)) {
-				await oauth.revokeGrant(grant.id, person)
+		const oauth = auth.getOAuthApi({ ...env, OAUTH_KV: cleanupStore(env.OAUTH_KV) })
+		let cursor: string | undefined
+		do {
+			const grants = await oauth.listUserGrants(person, {
+				limit: 50,
+				...(cursor === undefined ? {} : { cursor }),
+			})
+			for (const grant of grants.items) {
+				if (madeFor(grant.metadata, made)) {
+					await oauth.revokeGrant(grant.id, person)
+				}
 			}
-		}
+			cursor = grants.cursor
+		} while (cursor !== undefined)
 	} catch {
 		Effect.runSync(
 			Effect.logWarning("The sign-in ended, but the door could not confirm grant revocation."),
