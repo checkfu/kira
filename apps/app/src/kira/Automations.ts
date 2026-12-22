@@ -227,12 +227,7 @@ export class EditAutomation extends AppCommand.Service<EditAutomation>()("kira/E
 	args: { id: Id, field: AutomationField, was: Value, to: Value },
 	success: Automation,
 	error: Failure,
-	invalidates: ({ id }) => [
-		AutomationsOf,
-		AutomationGlancesOf,
-		AutomationRunsOf,
-		AutomationOf.entry({ id }),
-	],
+	invalidates: () => [AutomationsOf, AutomationGlancesOf, AutomationRunsOf, AutomationOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -283,12 +278,7 @@ export class TurnOnAutomation extends AppCommand.Service<TurnOnAutomation>()(
 		},
 		success: Automation,
 		error: Failure,
-		invalidates: ({ id }) => [
-			AutomationsOf,
-			AutomationGlancesOf,
-			AutomationRunsOf,
-			AutomationOf.entry({ id }),
-		],
+		invalidates: () => [AutomationsOf, AutomationGlancesOf, AutomationRunsOf, AutomationOf],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -333,12 +323,7 @@ export class TurnOffAutomation extends AppCommand.Service<TurnOffAutomation>()(
 		args: { id: Id },
 		success: Automation,
 		error: Failure,
-		invalidates: ({ id }) => [
-			AutomationsOf,
-			AutomationGlancesOf,
-			AutomationRunsOf,
-			AutomationOf.entry({ id }),
-		],
+		invalidates: () => [AutomationsOf, AutomationGlancesOf, AutomationRunsOf, AutomationOf],
 	},
 ) {
 	static readonly layer = this.toLayer(

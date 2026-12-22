@@ -576,6 +576,7 @@ export const app = createApp({
 						id: route.params.id,
 						number: route.params.number,
 						other: route.search.with ?? null,
+						step: route.search.step,
 					},
 				})
 			case "Dashboards":

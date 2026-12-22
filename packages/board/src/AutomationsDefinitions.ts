@@ -88,6 +88,31 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 	return {
 		get: read,
 
+		callers: (child: string) => {
+			const matches = rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					title: Schema.String,
+					version: Schema.Int,
+					steps: Schema.fromJsonString(Schema.Array(Schema.String)),
+					total: Schema.Int,
+				}),
+				`SELECT a.id, a.title, a.live AS version, json_group_array(step.key ORDER BY step.key) AS steps, count(*) OVER () AS total
+				FROM automations a JOIN automation_versions v ON v.automation=a.id AND v.number=a.live
+				JOIN json_each(v.definition, '$.steps') step
+				WHERE a.archived=0 AND a.turned_on=1 AND a.id<>?
+				AND json_extract(step.value, '$.kind')='sub' AND json_extract(step.value, '$.automation')=?
+				GROUP BY a.id ORDER BY a.title COLLATE NOCASE,a.id LIMIT 20`,
+				child,
+				child,
+			)
+			return {
+				count: matches[0]?.total ?? 0,
+				parents: matches.map(({ total: _, ...parent }) => parent),
+			}
+		},
+
 		version,
 
 		/** Automations, the newest first; archived ones only when asked for. */
