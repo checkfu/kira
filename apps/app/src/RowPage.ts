@@ -177,6 +177,7 @@ const rowSaid = (
 
 const linesOf = (
 	history: ReadonlyArray<Change>,
+	archived: boolean,
 	table: DataTable,
 	names: ReadonlyMap<string, string>,
 	links: LinkWords = linkWord,
@@ -191,7 +192,7 @@ const linesOf = (
 			said: [shown],
 			...(line.outside === undefined ? {} : { outside: line.outside }),
 			actions:
-				line.field === "purged"
+				line.field === "purged" || (archived && !(line.field === "archived" && line.now === true))
 					? []
 					: [{ key: "undo", label: "Undo", name: `Undo: ${shown}`, title: "Undo this change" }],
 		}
@@ -421,7 +422,7 @@ export const RowPage = Html.component({
 						home: row.id,
 						archived: row.archived,
 						heading: "Activity",
-						lines: linesOf(history, table, names, links),
+						lines: linesOf(history, row.archived, table, names, links),
 					},
 					onEmit: only({
 						PressedLine: ({ line, action }) => RowPageMessage.PressedLine({ line, action }),

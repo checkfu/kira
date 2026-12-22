@@ -172,6 +172,21 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("offers cell undo only after restoring the archived row", async () => {
+		const { board, layer } = launch()
+		board.tables.editRow("r1", "archived", false, true, person(BEA, 21), "k-a")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			const cell = HtmlLocator.role("button", { name: "Undo: changed Points from 3 to 5" })
+			yield* page.expect(Locator.text("changed Points from 3 to 5")).toExist()
+			yield* page.expect(cell).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo: archived the row" }))
+			assert.strictEqual(board.tables.row("r1")?.archived, false)
+			yield* page.click(cell)
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("reads an archived row's thread, and its composer is shut and says why", async () => {
 		const { board, layer } = launch()
 		board.messages.post(
