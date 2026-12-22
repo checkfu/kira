@@ -28,6 +28,7 @@ import { shaderIn } from "./Shader.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
 import { notAColour } from "./ColourText.ts"
 import { refusedDark, refusedValue } from "./StyleValues.ts"
+import { savedExports } from "./ExportSettings.ts"
 import { guidesKept } from "./LayerGuides.ts"
 import type { FontFaces } from "./FontFile.ts"
 
@@ -184,6 +185,7 @@ export interface Layer {
 	readonly link: string | null
 	/** a frame's layout guides as the text LayerGuides.ts reads, or null: drawn over it, never exported */
 	readonly guides: string | null
+	readonly exportSettings?: string | null | undefined
 }
 
 /**
@@ -349,6 +351,7 @@ export type Op =
 				| "textStyle"
 				| "link"
 				| "guides"
+				| "exportSettings"
 				| "props"
 				| "source"
 				| FlagSlot
@@ -411,6 +414,7 @@ export type Op =
 				| "textStyle"
 				| "link"
 				| "guides"
+				| "exportSettings"
 				| "props"
 				| "source"
 				| FlagSlot
@@ -1433,8 +1437,8 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 								? (layer.textStyle ?? "")
 								: slot === "link"
 									? (layer.link ?? "")
-									: slot === "guides"
-										? (layer.guides ?? "")
+									: slot === "guides" || slot === "exportSettings"
+										? (layer[slot] ?? "")
 										: layer[slot]
 			if (
 				op.strict === true &&
@@ -1531,6 +1535,17 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				return refused === undefined
 					? applied(withLayer(canvas, op.id, { ...layer, link: op.value === "" ? null : op.value }))
 					: refuse(refused)
+			}
+			if (slot === "exportSettings") {
+				if (op.value !== "") {
+					const settings = savedExports(op.value)
+					if (
+						settings === undefined ||
+						(layer.kind !== "vector" && settings.some(({ as }) => as === "svg"))
+					)
+						return refuse("BadValue")
+				}
+				return applied(withLayer(canvas, op.id, { ...layer, exportSettings: op.value || null }))
 			}
 			if (slot === "guides") {
 				if (op.value === "") {

@@ -1,11 +1,18 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import {
+	ExportSetting,
+	ExportSize,
+	Format,
+	savedExports,
+	SCALES,
+	WIDEST,
+} from "@kira/board/ExportSettings"
+export { ExportSetting, ExportSize, Format, SCALES, WIDEST }
 
-// How a layer is saved: as what, how large and under what name. Each layer picked has a list of
-// these, shown in the inspector's Export section; saving writes a file for each. Pure.
-
-export const Format = Schema.Literals(["png", "jpg", "webp", "avif", "svg", "pdf", "html"])
-export type Format = typeof Format.Type
+export const settingsFor = (
+	layer: { readonly id: string; readonly exportSettings?: string | null | undefined },
+	drafts: Readonly<Record<string, ReadonlyArray<ExportSetting>>> | undefined,
+): ReadonlyArray<ExportSetting> =>
+	drafts?.[layer.id] ?? savedExports(layer.exportSettings) ?? [FIRST_EXPORT]
 
 export const MIME: Readonly<Record<Format, string>> = {
 	png: "image/png",
@@ -27,33 +34,12 @@ export const FORMAT_NAMES: Readonly<Record<Format, string>> = {
 	html: "HTML",
 }
 
-/** How large a picture is: so many times its drawn size, or at a width or a height in pixels. */
-export const ExportSize = UiSchema.TaggedEnum({
-	Times: { by: Schema.Finite },
-	Width: { px: Schema.Finite },
-	Height: { px: Schema.Finite },
-})
-export type ExportSize = typeof ExportSize.Type
-
-export const ExportSetting = Schema.Struct({
-	as: Format,
-	size: ExportSize,
-	/** what its file's name ends with, after the layer's */
-	suffix: Schema.String,
-})
-export type ExportSetting = typeof ExportSetting.Type
-
-export const SCALES = [0.5, 1, 2, 3, 4] as const
-
 /** What a layer is saved as until something else is chosen. */
 export const FIRST_EXPORT: ExportSetting = {
 	as: "png",
-	size: ExportSize.Times({ by: 2 }),
+	size: ExportSize.cases.Times.make({ by: 2 }),
 	suffix: "",
 }
-
-/** The most a picture is made wide or high: a browser draws no larger. */
-export const WIDEST = 16_000
 
 /** Whether a format is drawn at a size: an SVG and a page of HTML are the size they say. */
 export const isSized = (as: Format): boolean => as !== "svg" && as !== "html"
@@ -110,7 +96,7 @@ export const another = (settings: ReadonlyArray<ExportSetting>): ExportSetting =
 		settings.flatMap(({ as, size }) => (as === last.as && size._tag === "Times" ? [size.by] : [])),
 	)
 	const by = [1, 2, 3, 4, 0.5].find((each) => !used.has(each)) ?? 1
-	return { as: last.as, size: ExportSize.Times({ by }), suffix: `@${by}x` }
+	return { as: last.as, size: ExportSize.cases.Times.make({ by }), suffix: `@${by}x` }
 }
 
 /** A name a file may have: without the marks a computer keeps for itself. */

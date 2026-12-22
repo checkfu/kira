@@ -214,3 +214,27 @@ it("exports the enclosing frame's palette through a nested instance in each code
 		}
 	}
 })
+
+it("rejects unsafe export settings and keeps them out of the rendered HTML", () => {
+	const setting = { as: "png", size: { _tag: "Width", px: 160 }, suffix: "-release" }
+	const save = (settings: ReadonlyArray<unknown>) =>
+		apply(CANVAS, {
+			_tag: "SetLayer",
+			id: "export",
+			layer: "card",
+			slot: "exportSettings",
+			value: JSON.stringify(settings),
+		}).canvas
+	for (const bad of [
+		[{ ...setting, as: "svg" }],
+		[{ ...setting, suffix: "/folder" }],
+		[{ ...setting, suffix: "a".repeat(41) }],
+		[{ ...setting, size: { _tag: "Width", px: 16001 } }],
+		Array.from({ length: 13 }, () => setting),
+	]) {
+		assert.isUndefined(save(bad).layers.get("card")?.exportSettings)
+	}
+	const saved = save([setting])
+	assert.isDefined(saved.layers.get("card")?.exportSettings)
+	assert.notInclude(framesOf(saved, ["screen"]).html, "-release")
+})

@@ -260,7 +260,7 @@ export const DesignPageSpec = Html.component({
 		pixelsOff: Schema.optional(Schema.Array(PixelChoice)),
 		/** the size a click with the frame tool makes: the one last picked in this browser */
 		preset: Schema.optional(Schema.String),
-		/** how each layer is saved, for those changed from the first: kept while the page is open */
+		/** unsaved export choices override a layer’s saved settings while this page is open */
 		exports: Schema.optional(Schema.Record(Schema.String, Schema.Array(ExportSetting))),
 		/** the formats this browser writes beside those all do; none until it has said */
 		formats: Schema.optional(Schema.Array(Format)),

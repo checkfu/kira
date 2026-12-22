@@ -1,3 +1,4 @@
+import { MAX_EXPORTS, MAX_SUFFIX } from "@kira/board/ExportSettings"
 import type { Html } from "effect/ui/html"
 import { Html as HtmlMake } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -19,7 +20,7 @@ import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 
 // The inspector's last section: how what is picked is saved, and the ways to copy it as code or
-// as a picture. The page holds the settings; nothing here writes to the design.
+// as a picture. Only Save settings writes to the design.
 
 /** The button that saves: the Export key goes to it. */
 export const ExportRef = HtmlMake.ref("DesignExport.save", "button")
@@ -41,12 +42,14 @@ export const ExportSection = <M>(
 		readonly drawn: { readonly width: number; readonly height: number } | null
 		readonly settings: ReadonlyArray<ExportSetting>
 		readonly formats: ReadonlyArray<Format>
-		/** how many layers are picked: each is saved every way */
-		readonly picked: number
+		readonly otherFiles: number
+		readonly canSave: boolean
+		readonly changed: boolean
 		/** whether what is picked is several frames: they may be the pages of one PDF */
 		readonly pages: boolean
 		readonly to: {
 			readonly changed: (settings: ReadonlyArray<ExportSetting>) => M
+			readonly kept: () => M
 			readonly saved: () => M
 			readonly combined: () => M
 			readonly copied: (as: NonNullable<ReturnType<typeof copyOf>>) => M
@@ -58,10 +61,10 @@ export const ExportSection = <M>(
 		to.changed(settings.map((each, at) => (at === index ? { ...each, ...change } : each)))
 	const sized = (value: string): ExportSize =>
 		value === "width"
-			? ExportSize.Width({ px: Math.round((drawn?.width ?? 1) * 2) })
+			? ExportSize.cases.Width.make({ px: Math.round((drawn?.width ?? 1) * 2) })
 			: value === "height"
-				? ExportSize.Height({ px: Math.round((drawn?.height ?? 1) * 2) })
-				: ExportSize.Times({ by: Number(value) })
+				? ExportSize.cases.Height.make({ px: Math.round((drawn?.height ?? 1) * 2) })
+				: ExportSize.cases.Times.make({ by: Number(value) })
 	const rows = settings.map((setting, index) => {
 		const called = settings.length === 1 ? "" : ` ${index + 1}`
 		const { size } = setting
@@ -94,7 +97,7 @@ export const ExportSection = <M>(
 										.children(
 											options.formats.includes(each)
 												? FORMAT_NAMES[each]
-												: `${FORMAT_NAMES[each]} · not for this layer`,
+												: `${FORMAT_NAMES[each]} · unavailable here`,
 										),
 								),
 							),
@@ -152,7 +155,7 @@ export const ExportSection = <M>(
 							value: setting.suffix,
 							spellcheck: "false",
 						})
-						.on("change", ({ value }) => put(index, { suffix: value.trim().slice(0, 40) })),
+						.on("change", ({ value }) => put(index, { suffix: value.trim().slice(0, MAX_SUFFIX) })),
 				),
 			)
 	})
@@ -161,16 +164,23 @@ export const ExportSection = <M>(
 		first === undefined || drawn === null || settings.length > 1 || !isSized(first.as)
 			? null
 			: pixelsOf(drawn, scaleOf(first.size, drawn))
-	const files = options.picked * settings.length
+	const files = options.otherFiles + settings.length
 	const section = Section(
 		h,
 		"Export",
-		IconButton(h, {
-			label: "Add an export setting",
-			icon: "plus",
-			on: to.changed([...settings, another(settings)]),
-		}),
+		settings.length < MAX_EXPORTS &&
+			IconButton(h, {
+				label: "Add an export setting",
+				icon: "plus",
+				on: to.changed([...settings, another(settings)]),
+			}),
 		...rows,
+		options.canSave &&
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.attrs({ ...sx(styles.wide), title: "Keep these settings with this layer for everyone" })
+				.disabled(!options.changed)
+				.on("click", to.kept())
+				.children(settings.length === 0 ? "Reset to default" : "Save settings"),
 		settings.some((each) => each.as === "pdf") &&
 			h.p
 				.attrs(sx(styles.none, styles.wide))
@@ -186,7 +196,7 @@ export const ExportSection = <M>(
 								? undefined
 								: `${pixels.width} by ${pixels.height} pixels`,
 				})
-				.disabled(drawn === null || settings.length === 0)
+				.disabled(drawn === null || files === 0)
 				.on("click", to.saved())
 				.children(files > 1 ? `Export ${files} files` : "Export"),
 			options.pages &&

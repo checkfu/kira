@@ -190,10 +190,13 @@ describe("how a layer is saved", () => {
 	const DRAWN = { width: 320, height: 200 }
 
 	it("is so many times its size, or a width or a height, and no larger than a browser draws", () => {
-		assert.strictEqual(scaleOf(ExportSize.Times({ by: 3 }), DRAWN), 3)
-		assert.strictEqual(scaleOf(ExportSize.Width({ px: 640 }), DRAWN), 2)
-		assert.strictEqual(scaleOf(ExportSize.Height({ px: 100 }), DRAWN), 0.5)
-		assert.strictEqual(scaleOf(ExportSize.Times({ by: 4 }), { width: 8000, height: 10 }), 2)
+		assert.strictEqual(scaleOf(ExportSize.cases.Times.make({ by: 3 }), DRAWN), 3)
+		assert.strictEqual(scaleOf(ExportSize.cases.Width.make({ px: 640 }), DRAWN), 2)
+		assert.strictEqual(scaleOf(ExportSize.cases.Height.make({ px: 100 }), DRAWN), 0.5)
+		assert.strictEqual(
+			scaleOf(ExportSize.cases.Times.make({ by: 4 }), { width: 8000, height: 10 }),
+			2,
+		)
 	})
 
 	it("offers SVG for a drawing alone, and what not every browser writes where this one does", () => {
@@ -211,7 +214,11 @@ describe("how a layer is saved", () => {
 	it("adds the next size of the last format, named for it", () => {
 		assert.deepStrictEqual(another([]), FIRST_EXPORT)
 		const second = another([FIRST_EXPORT])
-		assert.deepStrictEqual(second, { as: "png", size: ExportSize.Times({ by: 1 }), suffix: "@1x" })
+		assert.deepStrictEqual(second, {
+			as: "png",
+			size: ExportSize.cases.Times.make({ by: 1 }),
+			suffix: "@1x",
+		})
 		assert.strictEqual(another([FIRST_EXPORT, second]).suffix, "@3x")
 	})
 

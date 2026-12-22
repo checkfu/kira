@@ -37,7 +37,7 @@ import type { CanvasVersion } from "@kira/board/Designs"
 import { Component, Head, Mount, Subscription } from "effect/ui"
 import type { View } from "effect/ui"
 import { ExportSection } from "./ExportSection.ts"
-import { FIRST_EXPORT, formatsFor } from "./ExportSettings.ts"
+import { settingsFor, formatsFor } from "./ExportSettings.ts"
 import { CopyText } from "../Clipboard.ts"
 import { ShareMenu } from "../ShareMenu.ts"
 import { designLinks } from "./LinkTo.ts"
@@ -1742,9 +1742,17 @@ const DesignPageMade = DesignPageSpec.make({
 															width: model.box.width / model.camera.zoom,
 															height: model.box.height / model.camera.zoom,
 														},
-											settings: model.exports?.[selected.id] ?? [FIRST_EXPORT],
+											settings: settingsFor(selected, model.exports),
+											canSave: drawnOwner === undefined && model.editing === undefined,
+											changed: model.exports?.[selected.id] !== undefined,
 											formats: formatsFor(selected.kind, model.formats ?? []),
-											picked: Math.max(1, pickedBoxes.length),
+											otherFiles: layers.reduce(
+												(count, layer) =>
+													also.has(layer.id)
+														? count + settingsFor(layer, model.exports).length
+														: count,
+												0,
+											),
 											pages:
 												pickedBoxes.length > 1 &&
 												[selected.id, ...also].every(
@@ -1753,6 +1761,7 @@ const DesignPageMade = DesignPageSpec.make({
 											to: {
 												changed: (settings) =>
 													DesignPageMessage.ChangedExports({ layer: selected.id, settings }),
+												kept: () => DesignPageMessage.ClickedSaveExports(),
 												saved: () => DesignPageMessage.ClickedExportAll(),
 												combined: () => DesignPageMessage.ClickedCombinedPdf(),
 												copied: (as) =>

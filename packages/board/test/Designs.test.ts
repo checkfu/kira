@@ -2120,3 +2120,28 @@ it("rejects non-color overrides and cycles through a default alias", () => {
 		["BadStyle", "BadStyle", "applied", "BadStyle"],
 	)
 })
+
+it("keeps layer exports through replay, undo, restore and backup", () => {
+	const made = board()
+	made.designs.edit("f", 0, [frame], ada(20))
+	const value = JSON.stringify([
+		{ as: "png", size: { _tag: "Times", by: 2 }, suffix: "" },
+		{ as: "jpg", size: { _tag: "Width", px: 160 }, suffix: "-small" },
+	])
+	const save: Op = { _tag: "SetLayer", id: "save", layer: "card", slot: "exportSettings", value }
+	made.designs.edit("f", 0, [save], ada(21))
+	made.designs.edit("f", 0, [save], ada(22))
+	const [kept] = made.designs.history("f")
+	assert.strictEqual(layerOf(made, "card")?.exportSettings, value)
+	const copy = makeBoard(memory())
+	copy.restore(made.backup())
+	assert.strictEqual(layerOf(copy, "card")?.exportSettings, value)
+	const undone = made.undoLast(ada(23), 0, "back-settings")
+	assert.isNull(layerOf(made, "card")?.exportSettings)
+	made.undo(undone.line ?? 0, ada(24), "redo-settings")
+	assert.strictEqual(layerOf(made, "card")?.exportSettings, value)
+	made.designs.edit("f", 0, [{ ...save, id: "clear", value: "" }], ada(25))
+	assert.isNull(layerOf(made, "card")?.exportSettings)
+	made.designs.restore("f", kept?.mark ?? 0, ada(26), "restore-settings")
+	assert.strictEqual(layerOf(made, "card")?.exportSettings, value)
+})

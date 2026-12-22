@@ -62,6 +62,7 @@ const LayerRow = Schema.Struct({
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	textStyle: Schema.NullOr(Schema.String),
 	link: Schema.NullOr(Schema.String),
+	exportSettings: Schema.NullOr(Schema.String),
 	guides: Schema.NullOr(Schema.String),
 	seq: Schema.Int,
 })
@@ -210,7 +211,7 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 		sql,
 		LayerRow,
 		`SELECT layer AS id, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, around, master, parts, given, props, source, styles,
-			text_style AS textStyle, link, guides, seq
+			text_style AS textStyle, link, guides, export_settings AS exportSettings, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
 		after,
@@ -382,15 +383,15 @@ const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
 
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, around, master, parts, given, props, source, styles, text_style, link, guides, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, opening, around, master, parts, given, props, source, styles, text_style, link, guides, export_settings, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content, runs = excluded.runs,
 			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
 			component = excluded.component, opening = excluded.opening, around = excluded.around, master = excluded.master,
 			parts = excluded.parts, given = excluded.given, props = excluded.props, source = excluded.source,
 			styles = excluded.styles, text_style = excluded.text_style,
-			link = excluded.link, guides = excluded.guides, seq = excluded.seq`,
+			link = excluded.link, guides = excluded.guides, export_settings=excluded.export_settings, seq = excluded.seq`,
 		file,
 		layer.id,
 		kind,
@@ -415,6 +416,7 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: 
 		layer.textStyle,
 		layer.link,
 		layer.guides,
+		layer.exportSettings ?? null,
 		seq,
 	)
 
@@ -492,6 +494,9 @@ const Version = Schema.fromJsonString(
 				),
 				// nor links, before a layer could have one
 				link: Schema.NullOr(Schema.String).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed(null)),
+				),
+				exportSettings: Schema.NullOr(Schema.String).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
 				// nor layout guides
@@ -748,6 +753,7 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.master === other.master &&
 	one.textStyle === other.textStyle &&
 	one.link === other.link &&
+	(one.exportSettings ?? null) === (other.exportSettings ?? null) &&
 	one.guides === other.guides &&
 	sameGiven(one.given, other.given) &&
 	sameParts(one.parts, other.parts) &&

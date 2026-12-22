@@ -197,7 +197,8 @@ const setOn = (changes: ReadonlyArray<Change>, layer: string) =>
 					: change.slot === "master" ||
 						  change.slot === "textStyle" ||
 						  change.slot === "link" ||
-						  change.slot === "guides"
+						  change.slot === "guides" ||
+						  change.slot === "exportSettings"
 						? [[change.slot, change.value === "" ? null : change.value]]
 						: [],
 		),
