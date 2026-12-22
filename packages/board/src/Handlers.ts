@@ -1232,9 +1232,10 @@ export const handlers = (
 			acting((actor) => board.repeats.start({ issue, automation, bot }, repeat, actor, key)),
 		AutomationsHere: ({ on, record }) =>
 			acting((actor) => board.automations.onRecord(on, record, actor.at)),
-		AutomationRunNow: ({ id, key, dry, version, step, record }) =>
+		AutomationRunNow: ({ id, key, dry, version, step, record, examples }) =>
 			acting((actor) =>
 				board.automations.runNow(id, actor, key, {
+					...(examples === undefined ? {} : { examples }),
 					...(dry === undefined ? {} : { dry }),
 					...(version === undefined ? {} : { version }),
 					...(step === undefined ? {} : { step }),

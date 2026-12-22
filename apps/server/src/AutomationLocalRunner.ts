@@ -100,14 +100,31 @@ const reasonOf = (output: string | null): string => {
 }
 
 /** What a try's actions said they would do: its result, as a try on the agent service gives one. */
-const wouldOf = (board: Board, run: string) =>
-	board.automations.outputs.list(run).flatMap((visit) => {
+const wouldOf = (board: Board, entry: Entry) => {
+	const used = new Set<string>()
+	const previews = board.automations.outputs.list(entry.run.id).flatMap((visit) => {
 		const read = outputOf(visit.output)
+		if (
+			isRecord(read) &&
+			read["dry"] === true &&
+			read["example"] !== undefined &&
+			isRecord(read["would_do"])
+		) {
+			used.add(visit.step)
+			return [{ step: visit.step, would: { ...read["would_do"], exampleUsed: true } }]
+		}
 		return isRecord(read) && read["dry"] === true && read["would_do"] !== undefined
 			? [{ step: visit.step, would: read["would_do"] }]
 			: []
 	})
 
+	return [
+		...previews,
+		...(entry.examples ?? [])
+			.filter((each) => !used.has(each.step))
+			.map((each) => ({ step: each.step, would: { exampleSkipped: true } })),
+	]
+}
 export const makeLocalRunner = (board: Board) => {
 	const door = makeDoor(board, true)
 	const outputs = board.automations.outputs
@@ -181,7 +198,10 @@ export const makeLocalRunner = (board: Board) => {
 			}
 			const out = outputOf(finished.output)
 			if (out !== undefined) {
-				given.set(here, out)
+				given.set(
+					here,
+					run.dry && turn._tag === "Act" && isRecord(out) ? (out["example"] ?? out) : out,
+				)
 			}
 			const onward = onwardOf(definition, here, finished, scope)
 			if ("fails" in onward) {
@@ -195,7 +215,7 @@ export const makeLocalRunner = (board: Board) => {
 					0,
 					at,
 					undefined,
-					run.dry ? wouldOf(board, run.id) : undefined,
+					run.dry ? wouldOf(board, entry) : undefined,
 				)
 				return
 			}
@@ -207,7 +227,7 @@ export const makeLocalRunner = (board: Board) => {
 					0,
 					at,
 					undefined,
-					run.dry ? wouldOf(board, run.id) : undefined,
+					run.dry ? wouldOf(board, entry) : undefined,
 					undefined,
 					filtersOut(definition, here, scope) ? here : undefined,
 				)
@@ -245,7 +265,19 @@ export const makeLocalRunner = (board: Board) => {
 			case "Act": {
 				if (run.dry) {
 					// a try says what it would do, and does nothing
-					return finish({ dry: true, would_do: { command: turn.command, input: turn.input } })
+					const example = entry.examples?.find((each) => each.step === step)
+					const preview = {
+						dry: true,
+						would_do: { command: turn.command, input: turn.input },
+						...(example === undefined ? {} : { example: example.result }),
+					}
+					if (example !== undefined && JSON.stringify(preview).length > OUTPUT_MOST) {
+						return finish(
+							{ reason: "The proposed action and example are too large to store together." },
+							true,
+						)
+					}
+					return finish(preview)
 				}
 				const acting = board.automations.actingFor(run.id, run.automation, step)
 				if (acting === undefined) {

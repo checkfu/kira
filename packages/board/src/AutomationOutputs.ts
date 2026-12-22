@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
 import { hiddenOutput } from "./AutomationGraph.ts"
-import type { TraceStep } from "./Automations.ts"
+import type { Definition, TraceStep } from "./Automations.ts"
 import { isRecord } from "./JsonValues.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -11,6 +11,15 @@ import type { Sql } from "./Sql.ts"
 
 /** The most one step's output keeps: more is cut, and says so. */
 export const OUTPUT_MOST = 20_000
+
+export const ActionExamples = Schema.Array(
+	Schema.Struct({ step: Schema.String, result: Schema.JsonObject }),
+).check(Schema.isMinLength(1), Schema.isMaxLength(20))
+export type ActionExamples = typeof ActionExamples.Type
+export const canUseExamples = (definition: Definition) =>
+	Object.values(definition.steps).every(
+		(step) => step.kind === "act" || step.kind === "if" || step.kind === "end",
+	)
 
 const Row = Schema.Struct({
 	step: Schema.String,

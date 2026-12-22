@@ -1,3 +1,4 @@
+import { ActionExamples } from "@kira/board/AutomationOutputs"
 import { mailAddressWith } from "@kira/board/HookSecret"
 import { Api } from "@kira/board/Api"
 import {
@@ -361,6 +362,7 @@ export class RunAutomationNow extends AppCommand.Service<RunAutomationNow>()(
 			id: Id,
 			dry: Schema.optional(Schema.Boolean),
 			version: Schema.optional(Schema.Int),
+			examples: Schema.optional(ActionExamples),
 			step: Schema.optional(Schema.String),
 			record: Schema.optional(Id),
 		},
@@ -377,10 +379,11 @@ export class RunAutomationNow extends AppCommand.Service<RunAutomationNow>()(
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, dry, version, step, record }) =>
+				({ id, dry, version, step, record, examples }) =>
 					UiRpc.wrap(
 						keyed((key) =>
 							client.AutomationRunNow({
+								...(examples === undefined ? {} : { examples }),
 								id,
 								key,
 								...(dry === undefined ? {} : { dry }),
