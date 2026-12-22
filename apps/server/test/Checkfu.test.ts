@@ -1791,6 +1791,43 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("releases discarded responses without waiting for the body", () =>
+		Effect.gen(function* () {
+			const replies = [
+				new Response(new ReadableStream()),
+				new Response(null, { status: 204 }),
+				new Response("ignored"),
+				new Response("already finished", { status: 409 }),
+				new Response("already gone", { status: 404 }),
+				Response.json(newest),
+				new Response(new ReadableStream()),
+				Response.json({ version: 1, tools: [] }),
+				new Response(new ReadableStream()),
+			]
+			const signals: Array<AbortSignal> = []
+			const checkfu = yield* client(
+				Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make((request, _url, signal) => {
+						const response = replies[signals.length]
+						assert.isDefined(response)
+						signals.push(signal)
+						return Effect.succeed(HttpClientResponse.fromWeb(request, response))
+					}),
+				),
+			)
+			yield* checkfu.cancelRun("run_1")
+			yield* checkfu.dropFile("file_1")
+			yield* checkfu.end("sesn_1")
+			yield* checkfu.cancelRun("run_2")
+			yield* checkfu.dropFile("file_2")
+			assert.isTrue(yield* checkfu.hasRoute("get", "/health"))
+			assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1"), "synced")
+			assert.lengthOf(signals, replies.length)
+			assert.isTrue(signals.every((signal) => signal.aborted))
+		}),
+	)
+
 	it.effect("includes a stalled error body in the original deadline, even for a feed", () =>
 		Effect.gen(function* () {
 			const checkfu = yield* client(

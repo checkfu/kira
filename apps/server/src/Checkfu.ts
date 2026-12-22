@@ -37,6 +37,7 @@ import { identity } from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Hex from "effect/encoding/Hex"
 import * as HttpClient from "effect/http/HttpClient"
+import type { HttpClientError } from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import type * as Layer from "effect/Layer"
@@ -1247,30 +1248,38 @@ export const makeCheckfu = (
 		const clientFor = (request: HttpClientRequest.HttpClientRequest) =>
 			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : host
 
-		const answer = (request: HttpClientRequest.HttpClientRequest) =>
-			clientFor(request)
-				.execute(request)
-				.pipe(
-					// every call to the host is a span of its own, named by its route (ids made :id)
-					Effect.withSpan(`Checkfu ${request.method} ${routeOf(request.url)}`, {
-						attributes: { "http.url": request.url },
-					}),
-					Effect.mapError((error) =>
-						error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
-							? notInTime
-							: new CheckfuError({ status: 502, message: error.message }),
-					),
-					Effect.filterOrElse((response) => response.status < 300, failed),
-				)
+		const answer = <R>(
+			request: HttpClientRequest.HttpClientRequest,
+			transport: HttpClient.HttpClient.With<HttpClientError, R>,
+		) =>
+			transport.execute(request).pipe(
+				// every call to the host is a span of its own, named by its route (ids made :id)
+				Effect.withSpan(`Checkfu ${request.method} ${routeOf(request.url)}`, {
+					attributes: { "http.url": request.url },
+				}),
+				Effect.mapError((error) =>
+					error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
+						? notInTime
+						: new CheckfuError({ status: 502, message: error.message }),
+				),
+				Effect.filterOrElse((response) => response.status < 300, failed),
+			)
+
+		const openStream = (request: HttpClientRequest.HttpClientRequest) =>
+			answer(request, clientFor(request)).pipe(withinDeadline)
 
 		const send = (request: HttpClientRequest.HttpClientRequest) =>
-			answer(request).pipe(withinDeadline)
+			answer(request, HttpClient.withScope(clientFor(request))).pipe(
+				Effect.map((response) => response.headers),
+				withinDeadline,
+				Effect.scoped,
+			)
 
 		const json = <S extends Schema.Top & { readonly DecodingServices: never }>(
 			schema: S,
 			request: HttpClientRequest.HttpClientRequest,
 		) =>
-			answer(request).pipe(
+			answer(request, HttpClient.withScope(clientFor(request))).pipe(
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
 				Effect.mapError((error) =>
 					error._tag === "CheckfuError"
@@ -1278,6 +1287,7 @@ export const makeCheckfu = (
 						: new CheckfuError({ status: 502, message: `Unexpected answer: ${error.message}` }),
 				),
 				withinDeadline,
+				Effect.scoped,
 			)
 
 		const random = yield* SecureRandom.SecureRandom
@@ -1456,7 +1466,7 @@ export const makeCheckfu = (
 		const releaseTurn = Semaphore.makeUnsafe(1)
 		/** The commit a host says it was released from, for the log; null when it says none. */
 		const releaseName = send(HttpClientRequest.get("/v1/auth/verify")).pipe(
-			Effect.map((answer) => answer.headers["checkfu-release-revision"] ?? null),
+			Effect.map((headers) => headers["checkfu-release-revision"] ?? null),
 			Effect.timeout(RELEASE_READ_WITHIN),
 			Effect.orElseSucceed(() => null),
 		)
@@ -2752,7 +2762,7 @@ export const makeCheckfu = (
 		const follow = (session: string, after: number) =>
 			Stream.unwrap(
 				Effect.map(
-					send(
+					openStream(
 						HttpClientRequest.get(`/v1/sessions/${session}/events/stream`).pipe(
 							HttpClientRequest.setUrlParam("after", String(after)),
 							HttpClientRequest.setUrlParam("event_deltas[]", "agent.message"),
@@ -4185,7 +4195,7 @@ export const makeCheckfu = (
 				),
 			/** A file's bytes, as the host streams them. */
 			fileBytes: (file: string) =>
-				send(HttpClientRequest.get(`/v1/files/${encodeURIComponent(file)}/content`)).pipe(
+				openStream(HttpClientRequest.get(`/v1/files/${encodeURIComponent(file)}/content`)).pipe(
 					Effect.map((response) =>
 						response.stream.pipe(
 							Stream.mapError((error) => new CheckfuError({ status: 502, message: error.message })),
