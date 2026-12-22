@@ -398,6 +398,8 @@ export {
 	BotChatsMine,
 	ConversationsOpenedOf,
 	OpenConversation,
+	BotReplyPins,
+	PinBotReply,
 	BotChatGet,
 	BotChatHandoffs,
 	BotChatCosts,

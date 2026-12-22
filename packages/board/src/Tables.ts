@@ -3129,4 +3129,12 @@ CREATE TABLE restores (
 	PRIMARY KEY (person, key)
 );
 `,
+	`
+CREATE TABLE bot_reply_pins (
+	person TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	turn TEXT NOT NULL,
+	PRIMARY KEY (person, chat, turn)
+);
+`,
 ]

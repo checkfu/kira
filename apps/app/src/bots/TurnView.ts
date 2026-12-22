@@ -1,3 +1,4 @@
+import { Button } from "../ui/uicontext/components/Button.ts"
 import type { Hit } from "./Find.ts"
 import type { Made } from "@kira/board/ChatMade"
 import type { CodeEvent } from "@kira/board/CodeFeed"
@@ -209,6 +210,7 @@ export const openingLabel = (opening: Opening): string =>
  * first. The same functions each time, so a turn is not drawn again for them.
  */
 interface TurnMoves<M> {
+	readonly pin?: (turn: string, pinned: boolean) => M
 	readonly again: (words: string) => M
 	readonly edit: (words: string) => M
 	/** the turn's answer, to be quoted in a reply */
@@ -247,6 +249,7 @@ export const turnView = <M>(
 	limitWords?: string,
 	limitHref?: string | null,
 	hit?: Hit,
+	pinned?: boolean,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -325,6 +328,15 @@ export const turnView = <M>(
 				limitWords !== undefined &&
 				limitFixView(h, { words: limitWords, href: limitHref ?? null }),
 			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
+			moves?.pin !== undefined &&
+				pinned !== undefined &&
+				turn.state === "done" &&
+				answer?._tag === "Text" &&
+				answer.body.trim() !== "" &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({ "aria-pressed": pinned ? "true" : "false", title: "Only you can see your pins" })
+					.on("click", moves.pin(turn.id, !pinned))
+					.children(pinned ? "Unpin reply" : "Pin reply"),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				TurnFooter(h, {

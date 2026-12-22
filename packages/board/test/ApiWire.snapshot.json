@@ -347,6 +347,18 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotReplyPin": {
+		"payload": "bf7351a55ac33970",
+		"success": "3eacb7e067800267",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotReplyPins": {
+		"payload": "3eacb7e067800267",
+		"success": "c88f89aada26657e",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotSet": {
 		"payload": "2442230113643bc5",
 		"success": "07d636468ed78345",

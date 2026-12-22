@@ -305,6 +305,22 @@ export class BotChatsMine extends Rpc.make("BotChatsMine", {
 	error: Refused,
 }) {}
 
+export class BotReplyPins extends Rpc.make("BotReplyPins", {
+	success: Schema.Array(
+		Schema.Struct({ chat: ChatId, turn: Schema.String, title: Schema.NullOr(Schema.String) }),
+	),
+	error: Refused,
+}) {}
+export class BotReplyPin extends Rpc.make("BotReplyPin", {
+	payload: {
+		chat: ChatId,
+		turn: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
+		pinned: Schema.Boolean,
+	},
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** One of the caller's chats. */
 export class BotChatGet extends Rpc.make("BotChatGet", {
 	payload: { id: ChatId },
@@ -734,6 +750,8 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBotRetry,
 	BotChats,
 	BotChatsMine,
+	BotReplyPins,
+	BotReplyPin,
 	BotChatGet,
 	BotChatMade,
 	BotChatCosts,

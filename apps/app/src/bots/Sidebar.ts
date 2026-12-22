@@ -11,13 +11,22 @@ import { AsyncResult } from "effect/reactivity"
 import { SHOWN } from "../CodeRows.ts"
 import type { Standing } from "../CodeRows.ts"
 import { mutedMark } from "../ChannelMark.ts"
-import { BotChatsMine, BotsMuted, HostedBots, HostedBotsShared, MuteBot, People } from "../Kira.ts"
+import {
+	PinBotReply,
+	BotReplyPins,
+	BotChatsMine,
+	BotsMuted,
+	HostedBots,
+	HostedBotsShared,
+	MuteBot,
+	People,
+} from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { AppRoute, botChatHref, botGroupHref, hostedBotHref } from "../routes.ts"
 import { keptDrawn } from "../Drawn.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "../Sidebar.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -281,6 +290,7 @@ export const elsewhere = (listed: BotListed): BotChat | undefined =>
 
 export const SidebarMessage = UiSchema.TaggedEnum({
 	/** a bot's bell pressed: mute it, or stop */
+	Unpin: { chat: Schema.String, turn: Schema.String },
 	PressedMute: { id: Schema.String, on: Schema.Boolean },
 	/** the picker opened or shut; shut, it keeps nothing */
 	ChangedOpen: { open: Schema.Boolean },
@@ -353,6 +363,7 @@ export const BotsSidebar = Html.component({
 		shared: { query: HostedBotsShared, args: () => ({}) },
 		chats: { query: BotChatsMine, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		pins: { query: BotReplyPins, args: () => ({}) },
 		muted: { query: BotsMuted, args: () => ({}) },
 		groups: { query: GroupsOf, args: () => ({}) },
 	},
@@ -361,6 +372,12 @@ export const BotsSidebar = Html.component({
 	init: () => ({ open: false, title: "", chosen: [], lead: null, asked: IDLE }),
 	update: ($, message) =>
 		SidebarMessage.match(message, {
+			Unpin: ({ chat, turn }) =>
+				$.run(
+					PinBotReply.make({ chat, turn, pinned: false }).pipe(
+						Command.match({ onSuccess: () => Component.noop, onFailure: () => Component.noop }),
+					),
+				),
 			PressedMute: ({ id, on }) =>
 				$.set($.model).run(
 					// the bell shows what the server keeps: one that could not be kept is as it was
@@ -745,6 +762,7 @@ export const BotsSidebar = Html.component({
 			],
 		})
 
+		const pins = Option.getOrElse(AsyncResult.value(h.queries.pins), () => [])
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Bots"),
 			sidebarLink(h, {
@@ -759,6 +777,26 @@ export const BotsSidebar = Html.component({
 				shared.some(canJoin)) &&
 				begin,
 			h.nav.attrs({ "aria-label": "Conversations", ...sx(styles.scroll) }).children(
+				pins.length > 0 &&
+					h.details.children(
+						h.summary.attrs(sx(styles.none)).children("Pinned replies · " + pins.length),
+						pins.map(({ chat, turn, title }, i) =>
+							h.div
+								.key(chat + ":" + turn)
+								.children(
+									title === null
+										? h.span.children("Unavailable reply")
+										: ButtonLink(
+												h,
+												AppRoute.BotChat.href({ params: { id: chat }, search: { turn } }),
+												{ size: "sm", emphasis: "ghost" },
+											).children((title || "Chat") + " · " + (i + 1)),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", SidebarMessage.Unpin({ chat, turn }))
+										.children("Unpin"),
+								),
+						),
+					),
 				h.ul
 					.attrs({ "aria-label": "Conversations", ...sx(styles.list) })
 					.children(conversations.flatMap((each) => each.row())),

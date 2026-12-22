@@ -60,6 +60,35 @@ const refusedAs = (work: () => void): string => {
 	}
 }
 
+it("keeps private references across reload and checks current chat access", () => {
+	const sql = memory()
+	const board = sharing(true, sql)
+	const pins = board.hosted
+	pins.pinReply(CHAT, "turn", true, ben(6))
+	pins.pinReply(CHAT, "turn", true, ben(7))
+	assert.isEmpty(pins.replyPins(ada(7)))
+	assert.strictEqual(
+		refusedAs(() => pins.pinReply(CHAT, "turn", true, ada(7))),
+		"NotFound",
+	)
+	pins.pinReply(CHAT, "turn", false, ada(8))
+	assert.deepStrictEqual(makeBoard(sql).hosted.replyPins(ben(8)), [
+		{ chat: CHAT, turn: "turn", title: "Hello" },
+	])
+	pins.edit(MAX, { shared: false }, ada(9))
+	assert.deepStrictEqual(pins.replyPins(ben(10)), [{ chat: CHAT, turn: "turn", title: null }])
+	assert.strictEqual(
+		refusedAs(() => pins.pinReply(CHAT, "other", true, ben(10))),
+		"NotFound",
+	)
+	pins.pinReply(CHAT, "turn", false, ben(11))
+	assert.isEmpty(makeBoard(sql).hosted.replyPins(ben(11)))
+	pins.edit(MAX, { shared: true }, ada(12))
+	pins.pinReply(CHAT, "turn", true, ben(13))
+	board.disconnectBot(MAX, ada(14))
+	assert.strictEqual(pins.replyPins(ben(15))[0]?.title, "Hello")
+})
+
 describe("a shared bot's keys", () => {
 	it("asks for a teammate's key at their first chat, and a teammate's key opens the door for them alone", () => {
 		const board = sharing(false)

@@ -642,7 +642,7 @@ export const app = createApp({
 				return BotChatPage(h, {
 					fallback: arriving(h, LoadingShape.Bot()),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id, reply: route.search.reply },
+					props: { id: route.params.id, reply: route.search.reply, turn: route.search.turn },
 				})
 			case "BotsChanges":
 				return BotsPage(h, {

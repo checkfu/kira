@@ -78,10 +78,12 @@ const viewportOf = (view: unknown): Scroller | undefined => {
 
 describe("a conversation of many turns", () => {
 	it.each([
-		[undefined, null],
-		["48", "reply-e46"],
-		["47", null],
-	] as const)("opens only a matched terminal event %s", (reply, openAt) => {
+		[undefined, null, undefined],
+		["48", "reply-e46", "e46"],
+		["48", null, "missing"],
+		["48", "reply-e46", undefined],
+		["47", null, undefined],
+	] as const)("opens only a matched terminal event %s", (reply, openAt, turn) => {
 		const board = makeBoard(memory())
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
@@ -97,9 +99,10 @@ describe("a conversation of many turns", () => {
 		])
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT, reply }), (s) => {
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT, reply, turn }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("pins", [{ chat: CHAT, turn: "e46", title: "Turn 1" }])
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
@@ -118,6 +121,8 @@ describe("a conversation of many turns", () => {
 					const scroller = viewportOf(s.view)
 					assert.isDefined(scroller)
 					assert.deepStrictEqual(scroller, { openAt, unread: false, unfinished: false })
+					if (turn === "missing") s.expect(Locator.text("This reply is unavailable.")).toExist()
+					s.expect(Locator.text("Unpin reply")).toExist()
 					if (reply === undefined) {
 						const button = (name: string) => HtmlLocator.role("button", { name })
 						const field = HtmlLocator.role("textbox", { name: "Find in conversation" })
