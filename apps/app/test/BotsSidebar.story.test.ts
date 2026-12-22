@@ -60,6 +60,7 @@ const chat = (id: string, by: string): BotChat => ({
 const PROPS = { bot: null, chat: null, group: null, page: null } as const
 /** Max is Bea's, with a conversation already; Owl is hers with none; Sam is Ada's, shared. */
 const READS = {
+	pins: [],
 	bots: [bot(MAX, "Max"), bot(OWL, "Owl")],
 	shared: [bot(SAM, "Sam", ADA, true)],
 	chats: [chat(MAIN, MAX)],

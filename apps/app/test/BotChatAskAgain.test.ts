@@ -90,6 +90,7 @@ describe("a finished answer", () => {
 		const board = chatOf()
 		const hears = hearing()
 		return s
+			.loaded("pins", [])
 			.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 			.loaded("costs", [])
 			.loaded("bots", board.hosted.of(BEA))

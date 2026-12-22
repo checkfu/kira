@@ -123,7 +123,8 @@ describe("a retired bot's conversation", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
-					s.loaded("chat", board.hosted.readChat(CHAT, person(BEA, 8)))
+					s.loaded("pins", [])
+						.loaded("chat", board.hosted.readChat(CHAT, person(BEA, 8)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])

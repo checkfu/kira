@@ -44,6 +44,7 @@ const page = (failed: boolean) => {
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		// with no run yet there are no files to read
 		s
+			.loaded("pins", [])
 			.loaded("chat", chat)
 			.loaded("costs", [])
 			.loaded("bots", bots)
@@ -113,7 +114,8 @@ describe("a message to a bot that could not be sent", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
-					s.loaded("chat", chat)
+					s.loaded("pins", [])
+						.loaded("chat", chat)
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
@@ -176,7 +178,8 @@ describe("a chat's feed", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
-					s.loaded("chat", chat)
+					s.loaded("pins", [])
+						.loaded("chat", chat)
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])

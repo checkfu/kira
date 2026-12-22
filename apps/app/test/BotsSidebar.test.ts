@@ -128,6 +128,7 @@ describe("the Bots sidebar's conversations", () => {
 							.expectMount(DialogFrame({}))
 							.keepPending("bots")
 							.keepPending("shared")
+							.keepPending("pins")
 							.keepPending("chats")
 							.keepPending("people")
 							.keepPending("muted")

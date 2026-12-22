@@ -59,7 +59,8 @@ describe("a bot's face", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
-					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+					s.loaded("pins", [])
+						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
@@ -90,7 +91,8 @@ describe("a bot's face", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
-					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+					s.loaded("pins", [])
+						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
