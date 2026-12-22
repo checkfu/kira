@@ -49,6 +49,23 @@ describe("a message to a session with a picture", () => {
 		])
 	})
 
+	it("sends Local pictures with or without a caption without any hosted upload", async () => {
+		posted = []
+		const file = new File([new Uint8Array([1, 2, 3])], "one.png", { type: "image/png" })
+		await Effect.gen(function* () {
+			const client = yield* HttpClient.HttpClient
+			for (const text of ["", "Details"]) {
+				yield* sendCode(client)({ id: "code_1", text, files: [file], local: true })
+			}
+		}).pipe(Effect.provide(http), Effect.runPromise)
+		assert.deepStrictEqual(
+			posted.map(({ path, body }) => ({ path, body: JSON.parse(body) })),
+			["", "Details"].map((text) => ({
+				path: "/api/code/sessions/code_1/messages",
+				body: { text, pictures: [{ mediaType: "image/png", data: "AQID" }] },
+			})),
+		)
+	})
 	it("with no picture, goes as words alone, and stops with no text", async () => {
 		posted = []
 		await Effect.gen(function* () {

@@ -12,6 +12,7 @@ export class SendCode extends AppCommand.Service<SendCode>()("kira/SendCode", {
 	args: {
 		id: Schema.String,
 		text: Schema.NullOr(Schema.String),
+		local: Schema.optional(Schema.Boolean),
 		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
 		/** while its agent works: steer the turn it is in, or wait for it to end; none: as the server has it */
 		how: Schema.optional(WhileRunning),

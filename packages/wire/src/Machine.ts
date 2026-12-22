@@ -103,6 +103,7 @@ const Reason = Schema.String.pipe(
 /** The most one message to an agent may hold, in characters. */
 export const SAID_MOST = 100_000
 
+export const FOLLOW_UP_PICTURES = "follow_up_pictures_v1"
 /** The most pictures one message to an agent may have. */
 export const SAID_PICTURES_MOST = 8
 

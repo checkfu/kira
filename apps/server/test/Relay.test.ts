@@ -1,5 +1,6 @@
 import {
 	NAMES,
+	FOLLOW_UP_PICTURES,
 	ACP_SESSIONS,
 	ARRANGES,
 	CHECKS_PROGRAM,
@@ -267,6 +268,15 @@ describe("the relay between a machine and its pages", () => {
 	})
 })
 
+it("never forwards pictures or their caption until the connector promises delivery", () => {
+	const old = setUp({ online: true, can: [ACP_SESSIONS] })
+	const current = setUp({ online: true, can: [ACP_SESSIONS, FOLLOW_UP_PICTURES] })
+	const said = { text: "Look", pictures: [{ kind: "png", data: "AQID" }] } as const
+	old.relay.askSay("s1", said, (answer) => assert.strictEqual(answer._tag, "Outdated"))
+	assert.deepStrictEqual(old.words(), [])
+	current.relay.askSay("s1", said, () => {})
+	assert.deepStrictEqual(current.words(), [{ _tag: "say", ask: 1, session: "s1", ...said }])
+})
 it("only asks for tracked names on a capable machine and scopes replies to their request", () => {
 	const results: Array<ReadonlyArray<string>> = []
 	const collect = (names: ReadonlyArray<string>) => {

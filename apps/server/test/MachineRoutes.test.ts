@@ -30,7 +30,7 @@ import {
 	PATCH_UNANSWERED,
 	UNCLAIMED,
 } from "../src/MachineRoutes.ts"
-import type { MachineHand } from "../src/MachineRoutes.ts"
+import { NOT_CONNECTED } from "./offlineMachine.ts"
 
 /** What a page or a machine sends, as JSON. */
 type Said = Readonly<Record<string, Schema.Json>>
@@ -44,30 +44,6 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const MINI = `machine_${"a".repeat(32)}`
 const OTHER = `machine_${"b".repeat(32)}`
-
-/**
- * A hand that reaches no machine, whole: every fake of one is made from it, so a call a hand
- * has can never be left out of a fake and pass here, while the real one has none.
- */
-const NOT_CONNECTED: MachineHand = {
-	names: () => Effect.succeed([]),
-	stop: () => Effect.succeed({ _tag: "Offline" }),
-	say: () => Effect.succeed({ _tag: "Offline" }),
-	forget: () => Effect.succeed({ _tag: "Offline" }),
-	online: () => Effect.succeed(false),
-	outdated: () => Effect.succeed(false),
-	commit: () => Effect.succeed({ _tag: "Offline" }),
-	review: () => Effect.succeed({ _tag: "Offline" }),
-	push: () => Effect.succeed({ _tag: "Offline" }),
-	pushTo: () => Effect.succeed({ _tag: "Offline" }),
-	merge: () => Effect.succeed({ _tag: "Offline" }),
-	arrange: () => Effect.succeed({ _tag: "Offline" }),
-	turns: () => Effect.succeed({ _tag: "Offline" }),
-	poke: () => Effect.void,
-	runs: () => Effect.succeed(false),
-	carries: () => Effect.succeed(false),
-	takesFiles: () => Effect.succeed(false),
-}
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -1380,6 +1356,26 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		}),
 	)
 
+	it.effect("rejects unsupported or unwritable follow-up pictures with a retry action", () =>
+		Effect.gen(function* () {
+			const { route, placed } = working(STOPPED, SAID, [
+				{ _tag: "Outdated" },
+				{ _tag: "Answered", outcome: "failed" },
+			])
+			placed()
+			const send = () =>
+				route("messages", ADA, "s1", {
+					text: "",
+					pictures: [{ mediaType: "image/png", data: "AQID" }],
+				})
+			const old = yield* send()
+			assert.strictEqual(old.status, 409)
+			assert.include(old.said, "Update the connector")
+			const failed = yield* send()
+			assert.strictEqual(failed.status, 409)
+			assert.include(failed.said, "pictures folder")
+		}),
+	)
 	it.effect("is spoken to by its owner alone, once it has a terminal and until it ends", () =>
 		Effect.gen(function* () {
 			const { board, heard, placed, route } = working()
