@@ -137,6 +137,7 @@ const STEP_FIELDS = [
 	"max",
 	"automation",
 	"requireResult",
+	"mapping",
 	"bot",
 	"runsIn",
 	"template",
@@ -145,6 +146,7 @@ const STEP_FIELDS = [
 const TRIGGER_FIELDS = [
 	"kind",
 	"runOn",
+	"inputs",
 	"cron",
 	"timezone",
 	"catchUp",

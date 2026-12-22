@@ -802,6 +802,15 @@ const triggerPart = <M>(
 						RequestedPick: ({ value }) => set("runOn", value === NOWHERE ? "" : value),
 					}),
 				}),
+			trigger.kind === "manual" &&
+				trigger.runOn === null &&
+				h.label.attrs(sx(kit.label, styles.grow)).children(
+					"Required inputs for calls",
+					Input(h)
+						.attrs({ placeholder: "Optional, e.g. text, label" })
+						.value(trigger.inputs ?? "")
+						.on("input", ({ value }) => set("inputs", value)),
+				),
 			trigger.kind === "event" && [
 				isWaiting(trigger) &&
 					WaitedPart(h, trigger.waited, (waited) => options_.edit({ _tag: "SetWaited", waited })),
@@ -1023,6 +1032,7 @@ const iconButton = <M>(
 		)
 
 type TextField =
+	| "mapping"
 	| "prompt"
 	| "url"
 	| "body"
@@ -1728,6 +1738,12 @@ const stepFields = <M>(
 						picked: (id) => set("automation", id),
 					}),
 				),
+				stepText(h, options_, step, at, "mapping", "Inputs (one per line)", "prose", within),
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						'For example, text = {{trigger.body.title}} or label = "billing". Leave blank to pass the original delivery.',
+					),
 				Checkbox(h, {
 					key: `result-${step.id}`,
 					checked: step.requireResult === "1",

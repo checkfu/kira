@@ -46,7 +46,7 @@ export const runInput = (
 }
 
 /** A place in a value by its keys, as Checkfu reads a path: nothing where a key is missing. */
-const at = (value: Json | undefined, keys: ReadonlyArray<string>): Json | undefined =>
+export const at = (value: Json | undefined, keys: ReadonlyArray<string>): Json | undefined =>
 	keys.reduce<Json | undefined>(
 		(here, key) => (isList(here) ? here[Number(key)] : isRecord(here) ? here[key] : undefined),
 		value,

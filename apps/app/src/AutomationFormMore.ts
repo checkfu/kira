@@ -116,7 +116,13 @@ export const startedFields = (
 				{ text: WHAT_STARTED_IT, words: "The whole email" },
 			]
 		case "manual":
-			return trigger.runOn === null ? [] : recordFields(trigger.runOn)
+			return trigger.runOn === null
+				? (trigger.inputs ?? "")
+						.split(",")
+						.map((name) => name.trim())
+						.filter(Boolean)
+						.map((name) => ({ text: "{{trigger.body." + name + "}}", words: name }))
+				: recordFields(trigger.runOn)
 		case "schedule":
 			return []
 	}

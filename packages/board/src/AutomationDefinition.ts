@@ -13,7 +13,7 @@ import { canHappen, EVENT_FACTS, EVENT_RECORDS, EventOn, Happening } from "./Aut
 import { DATE_TRIGGER, dateProblems } from "./AutomationDates.ts"
 import { RunOn } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
-import { localSafe } from "./AutomationLocal.ts"
+import { localSafe, returnsLocally } from "./AutomationLocal.ts"
 import { PACE_FIELDS } from "./AutomationPace.ts"
 import { Notify } from "./AutomationTells.ts"
 import {
@@ -59,6 +59,33 @@ export const ERROR_LIMIT = 3
 const STEP_TEXT = 20_000
 
 const Text = Schema.String.check(Schema.isMaxLength(STEP_TEXT))
+const reserved = new Set([
+	"body",
+	"automation",
+	"run",
+	"cause",
+	"for",
+	"outside",
+	"constructor",
+	"prototype",
+	"secrets",
+])
+export const InputName = Schema.String.check(
+	Schema.isPattern(/^[a-z][a-z0-9_]{0,39}$/u),
+	Schema.makeFilter((name) => !reserved.has(name)),
+)
+export const InputNames = Schema.Array(InputName).check(
+	Schema.isMinLength(1),
+	Schema.isMaxLength(20),
+	Schema.isUnique(),
+)
+export const InputMap = Schema.Array(
+	Schema.Struct({
+		name: InputName,
+		kind: Schema.Literals(["literal", "path"]),
+		value: Text,
+	}),
+).check(Schema.isMinLength(1), Schema.isMaxLength(20))
 
 /** A step's name in its automation: what other steps go to. */
 export const StepId = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,39}$/u))
@@ -198,6 +225,7 @@ export const Step = Schema.Union([
 	Schema.Struct({
 		kind: Schema.Literal("sub"),
 		automation: Id,
+		mapping: Schema.optional(InputMap),
 		requireResult: Schema.optional(Schema.Literal(true)),
 		next: Next,
 	}),
@@ -467,7 +495,11 @@ export const Trigger = Schema.Union([
 	 * By hand: the caller picks the key. With `on`, it is run on a record of that type, from the
 	 * record's own menu, and its run is given that record as `trigger.body`.
 	 */
-	Schema.Struct({ kind: Schema.Literal("manual"), on: Schema.optional(RunOn) }),
+	Schema.Struct({
+		kind: Schema.Literal("manual"),
+		inputs: Schema.optional(InputNames),
+		on: Schema.optional(RunOn),
+	}),
 	/**
 	 * On a schedule: a cron line in a time zone. A missed slot is never caught up, unless
 	 * `catchUp`: then it is run once, late, while it is no more than MISSED_AFTER late. With
@@ -602,6 +634,63 @@ const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
 		`${name} may only read, so it can't run this. Let it change things, or pick another under Runs as.`,
 }
 
+export const mappingProblem = (
+	parent: Definition,
+	at: string,
+	sub: Extract<Step, { kind: "sub" }>,
+	child: Definition | undefined,
+	known = true,
+): string | undefined => {
+	const names = child?.trigger.kind === "manual" ? child.trigger.inputs : undefined
+	const mapping = sub.mapping ?? []
+	if (names === undefined && mapping.length === 0) {
+		return undefined
+	}
+	if (!localSafe(parent) || (child !== undefined && !localSafe(child))) {
+		return "Mapped inputs require two local automations."
+	}
+	if (
+		known &&
+		(names === undefined ||
+			mapping.length !== names.length ||
+			names.some((name) => !mapping.some((field) => field.name === name)))
+	) {
+		return names === undefined
+			? "Remove the mapping or choose a manual automation with required inputs."
+			: "Map each required input once: " + names.join(", ") + "."
+	}
+	for (const field of mapping) {
+		if (field.kind === "literal") {
+			continue
+		}
+		const match = /^nodes\.([a-z][a-z0-9_]*)\.output(?:\.[a-zA-Z0-9_-]+)*$/u.exec(field.value)
+		if (/^trigger\.body(?:\.[a-zA-Z0-9_-]+)*$/u.test(field.value)) {
+			continue
+		}
+		const source = match?.[1]
+		if (source === undefined || parent.steps[source] === undefined || source === at) {
+			return "Choose a trigger field or earlier step output for " + field.name + "."
+		}
+		const pending = [parent.start]
+		const seen = new Set<string>()
+		for (const id of pending) {
+			if (id === at) {
+				return "The step " + source + " must run before input " + field.name + " is read."
+			}
+			const step = parent.steps[id]
+			if (id !== source && !seen.has(id) && step !== undefined) {
+				seen.add(id)
+				for (const next of exitsOf(step)) {
+					if (next !== null) {
+						pending.push(next)
+					}
+				}
+			}
+		}
+	}
+	return undefined
+}
+
 /** A step's places to go next. */
 export const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 	switch (step.kind) {
@@ -733,7 +822,7 @@ export interface Checking {
 	 * since a run acts as its owner. Absent, not asked.
 	 */
 	readonly owner?: string
-	readonly returnsLocally?: (id: string) => boolean
+	readonly childDefinition?: (id: string) => Definition | undefined
 	/** Whether this automation stands, for a sub step. */
 	readonly automationStands: (id: string) => boolean
 	/** Whether another automation was ever turned on, for a step that runs it; absent, not asked. */
@@ -968,6 +1057,16 @@ const QUESTION_MOST = 4096
 
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
+	if (
+		definition.trigger.kind === "manual" &&
+		definition.trigger.inputs !== undefined &&
+		(definition.trigger.on !== undefined || !localSafe(definition))
+	) {
+		problems.push({
+			step: null,
+			why: "Required inputs need a local manual automation without a record trigger.",
+		})
+	}
 	const names = Object.keys(definition.steps)
 	if (names.length === 0) {
 		problems.push({ step: null, why: "It has no steps." })
@@ -1229,14 +1328,28 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				problems.push({ step: name, why: "It runs itself." })
 			} else if (!checking.automationStands(step.automation)) {
 				problems.push({ step: name, why: "It runs an automation that isn't here." })
-			} else if (
-				step.requireResult &&
-				(!localSafe(definition) || checking.returnsLocally?.(step.automation) === false)
-			) {
-				problems.push({
-					step: name,
-					why: "To use a result, both automations must run locally and the other must have an End step with a result.",
-				})
+			} else {
+				const child = checking.childDefinition?.(step.automation)
+				if (
+					step.requireResult &&
+					(!localSafe(definition) ||
+						(checking.childDefinition !== undefined && !returnsLocally(child)))
+				) {
+					problems.push({
+						step: name,
+						why: "To use a result, both automations must run locally and the other must have an End step with a result.",
+					})
+				}
+				const why = mappingProblem(
+					definition,
+					name,
+					step,
+					child,
+					checking.childDefinition !== undefined,
+				)
+				if (why !== undefined) {
+					problems.push({ step: name, why })
+				}
 			}
 		}
 	}

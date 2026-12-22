@@ -1,7 +1,8 @@
 import { stepAskPrefix } from "./Approvals.ts"
-import { Definition, Policies } from "./AutomationDefinition.ts"
+import { Definition, Policies, mappingProblem } from "./AutomationDefinition.ts"
 import { actionOfStep } from "./AutomationTools.ts"
-import { changedInput, inputWords } from "./AutomationFill.ts"
+import type { Scope } from "./AutomationLocal.ts"
+import { at as valueAt, changedInput, inputWords } from "./AutomationFill.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe, returnsLocally } from "./AutomationLocal.ts"
 import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
@@ -230,6 +231,14 @@ export const automationsRuns = (core: AutomationsCore) => {
 				mustTestAlone(id)
 			}
 			const runs = tried ?? version(id, existing(id).live ?? 0)?.definition
+			if (runs?.trigger.kind === "manual" && runs.trigger.inputs !== undefined) {
+				throw refusal(
+					"BadInput",
+					"Call this automation from another automation with inputs: " +
+						runs.trigger.inputs.join(", ") +
+						".",
+				)
+			}
 			const never = runs === undefined ? null : cannotStart(runs)
 			if (never !== null) {
 				throw refusal("NotAllowedHere", never)
@@ -401,14 +410,20 @@ export const automationsRuns = (core: AutomationsCore) => {
 		 * one deeper in the chain, for the same person, with the same delivery, dry when the run is.
 		 * The other automation must be on. What became of it: its run, or why none started.
 		 */
-		child: (parent: string, step: string, visit: number, at: number, branch?: string): Admitted => {
+		child: (
+			parent: string,
+			step: string,
+			visit: number,
+			at: number,
+			branch?: string,
+			scope?: Scope,
+		): Admitted => {
 			const key = `${CHILD}${parent}:${step}:${visit}${branch === undefined ? "" : `:${branch}`}`
 			const known = runOf(parent)
-			const sub =
-				known === undefined
-					? undefined
-					: version(known.automation, known.version)?.definition.steps[step]
-			if (known === undefined || sub?.kind !== "sub") {
+			const parentDefinition =
+				known === undefined ? undefined : version(known.automation, known.version)?.definition
+			const sub = parentDefinition?.steps[step]
+			if (known === undefined || parentDefinition === undefined || sub?.kind !== "sub") {
 				return { outcome: "dropped", why: `${step} runs no other automation.` }
 			}
 			const before = rows(
@@ -431,11 +446,30 @@ export const automationsRuns = (core: AutomationsCore) => {
 			if (other === undefined || !other.on) {
 				return { outcome: "dropped", why: `${other?.title ?? sub.automation} is off.` }
 			}
-			if (
-				sub.requireResult &&
-				!returnsLocally(version(sub.automation, other.live ?? 0)?.definition)
-			) {
+			const child = version(sub.automation, other.live ?? 0)?.definition
+			if (sub.requireResult && !returnsLocally(child)) {
 				return { outcome: "dropped", why: "The child no longer has a local End result." }
+			}
+			const why = mappingProblem(parentDefinition, step, sub, child)
+			if (why !== undefined) {
+				return { outcome: "dropped", why }
+			}
+			const mapped: Record<string, string> = {}
+			for (const field of sub.mapping ?? []) {
+				const [root, key, ...rest] = field.value.split(".")
+				const value =
+					field.kind === "literal"
+						? field.value
+						: root === "trigger"
+							? valueAt(scope?.trigger, rest)
+							: valueAt(scope?.outputs.get(key ?? ""), rest.slice(1))
+				if (typeof value !== "string" || value.length > 20_000) {
+					return {
+						outcome: "dropped",
+						why: "Input " + field.name + " needs text up to 20,000 characters.",
+					}
+				}
+				mapped[field.name] = value
 			}
 			const kept = rows(
 				sql,
@@ -455,7 +489,11 @@ export const automationsRuns = (core: AutomationsCore) => {
 					forPerson: known.forPerson,
 					before: [...(kept?.before ?? []), known.automation],
 					dry: known.dry,
-					...(kept?.input === null || kept?.input === undefined ? {} : { input: kept.input }),
+					...(sub.mapping !== undefined
+						? { input: JSON.stringify(mapped) }
+						: kept?.input === null || kept?.input === undefined
+							? {}
+							: { input: kept.input }),
 				},
 				at,
 			)
