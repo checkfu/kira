@@ -59,7 +59,7 @@ jobs:
         with:
           ref: ${{ inputs.revision }}
           # the tests a change reaches are read against where it left main
-          fetch-depth: ${{ startsWith(matrix.part, 'changed') && '0' || '1' }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
@@ -90,6 +90,7 @@ jobs:
         run: echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c
       - run: tools/ci.sh "$MATRIX_PART"
         env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MATRIX_PART: ${{ matrix.part }}
           GH_TOKEN: ${{ github.token }}
 
