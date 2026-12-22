@@ -213,13 +213,17 @@ describe("an issue list's orders and groups", () => {
 			Schema.fromJsonString(Schema.Tuple([Schema.Int, Schema.Int, Schema.Int])),
 		)(first.cursor ?? "[]")
 		assert.strictEqual(number, last?.number)
-		const old = board.issues.list(
-			{},
-			{ order: "board", take: 5, after: `${status}:${priority}:${number}` },
-		)
-		const now = board.issues.list({}, { order: "board", take: 5, after: first.cursor ?? "" })
-		assert.deepStrictEqual(old, now)
-		for (const bad of ["[1]", "nonsense", '[1,2,"x",4]']) {
+		const legacy = `${status}:${priority}:${number}`
+		for (const order of ["board", "priority", "newest"] as const) {
+			const after = JSON.stringify(
+				[status, priority, number].slice(order === "board" ? 0 : order === "priority" ? 1 : 2),
+			)
+			assert.deepStrictEqual(
+				board.issues.list({}, { order, take: 5, after: legacy }),
+				board.issues.list({}, { order, take: 5, after }),
+			)
+		}
+		for (const bad of ["[1]", "nonsense", '[1,2,"x",4]', "1:2.5:3", "1: :3", "1:2:3:4", "1:2:"]) {
 			try {
 				board.issues.list({}, { order: "board", take: 5, after: bad })
 				assert.fail(`read ${bad}`)
