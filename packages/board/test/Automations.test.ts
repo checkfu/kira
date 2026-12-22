@@ -1,3 +1,4 @@
+import { graphOf } from "../src/AutomationGraph.ts"
 import { assert, describe, it } from "vitest"
 import { APPROVAL_LASTS } from "../src/Approvals.ts"
 import { Automation } from "../src/AutomationRecord.ts"
@@ -2815,5 +2816,43 @@ describe("a filter step", () => {
 		assert.strictEqual(toldAda(made).length, 0, "a done run lists no row now, as asked")
 		// neither is a failure: the count of failures in a row stays at none
 		assert.strictEqual(made.automations.get("a1")?.on, true)
+	})
+})
+
+describe("hosted child capabilities", () => {
+	it("never translates mapped inputs or a required answer into a completion-only signal", () => {
+		for (const options of [
+			{ requireResult: true as const },
+			{ mapping: [{ name: "text", kind: "literal" as const, value: "billing" }] },
+		]) {
+			const definition: Definition = {
+				...morning,
+				start: "child",
+				steps: {
+					child: { kind: "sub", automation: "a2", next: "summarize", ...options },
+					...morning.steps,
+				},
+			}
+			for (const dry of [false, true]) {
+				const translated = graphOf(definition, () => true, {}, { dry })
+				assert.isTrue(
+					"problems" in translated &&
+						translated.problems.some(
+							(problem) => problem.step === "child" && problem.why.includes("completion"),
+						),
+				)
+			}
+		}
+	})
+	it("keeps parallel completion-only calls distinct when the parent polls again", () => {
+		const made = parentAndChild(true)
+		const call = (branch: string) => made.automations.child("a1.1", "child", 1, 21, branch)
+		const first = call("left")
+		const second = call("right")
+		assert.deepStrictEqual(first, { outcome: "admitted", run: "a2.1" })
+		assert.deepStrictEqual(second, { outcome: "admitted", run: "a2.2" })
+		assert.deepStrictEqual(call("right"), second)
+		assert.deepStrictEqual(call("left"), first)
+		assert.lengthOf(made.automations.runs("a2"), 2)
 	})
 })

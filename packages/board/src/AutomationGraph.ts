@@ -527,6 +527,11 @@ const nodeOf = (
 				},
 			}
 		case "sub":
+			if (step.requireResult || step.mapping !== undefined) {
+				return {
+					why: "The agent service can signal completion only. Use two local automations for mapped inputs or a child result.",
+				}
+			}
 			// kira runs the other automation itself, through its own admitting, and wakes this run
 			// when that one is done; a run that never wakes is given up after SUB_WAIT
 			return !turnedOnOnce(step.automation)
