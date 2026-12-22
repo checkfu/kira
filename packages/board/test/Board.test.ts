@@ -52,12 +52,13 @@ describe("issues", () => {
 
 	it("a command sent twice runs once", () => {
 		const { issues, pulse } = board()
+		const before = pulse()
 		issues.file({ id: "a", title: "First" }, ada(), "k1")
 		const again = issues.file({ id: "a", title: "First" }, ada(), "k1")
 		assert.strictEqual(again.number, 1)
 		issues.edit("a", "status", "backlog", "todo", ada(), "k2")
 		issues.edit("a", "status", "backlog", "todo", ada(), "k2")
-		assert.strictEqual(pulse(), 2)
+		assert.strictEqual(pulse() - before, 2)
 	})
 
 	it("refuses an edit made on a value someone has since changed", () => {
