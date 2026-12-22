@@ -624,9 +624,13 @@ describe("a doc's page", () => {
 
 	it("downloads the doc as one markdown file, with the docs inside it", async () => {
 		const { layer } = world((board) => {
-			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
 			board.docs.create(
-				{ id: "doc_b", title: "Notes", text: "Inside words.\n", home: "doc:doc_a" },
+				{ id: "doc_a", title: "Plan", text: "<u>Ship on Wednesday</u>\n" },
+				person(BEA, 2),
+				"k1",
+			)
+			board.docs.create(
+				{ id: "doc_b", title: "Notes", text: "<u>Ship on Wednesday</u>\n", home: "doc:doc_a" },
 				person(BEA, 3),
 				"k2",
 			)
@@ -641,9 +645,10 @@ describe("a doc's page", () => {
 			const file = files[0]
 			assert.strictEqual(file?.name, "Plan.md")
 			const text = file === undefined ? "" : yield* Effect.promise(() => file.text())
-			assert.include(text, "Words.")
-			assert.include(text, "Notes")
-			assert.include(text, "Inside words.")
+			assert.strictEqual(
+				text,
+				"<u>Ship on Wednesday</u>\n\n---\n\n# Notes\n\n<u>Ship on Wednesday</u>\n",
+			)
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
