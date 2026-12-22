@@ -2117,7 +2117,7 @@ describe("another automation run as a step", () => {
 			automations.create({ id: "extra_" + i, title: "Other " + i }, ada(i + 30), "extra_" + i)
 		}
 		const callers = () => automations.callers("a2")
-		const parent = { id: "a1", title: automations.get("a1")?.title, version: 1, steps: ["child"] }
+		const parent = { id: "a1", title: "Triage new issues", version: 1, steps: ["child"] }
 		assert.deepStrictEqual(callers(), { count: 1, parents: [parent] })
 		const draft = automations.saveDraft("a1", 1, morning, ada(600), "v2")
 		assert.deepStrictEqual(callers(), { count: 1, parents: [parent] })
