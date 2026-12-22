@@ -952,6 +952,13 @@ describe("the door", () => {
 			[first.issues.length, first.issues[0]?.key, first.more],
 			[2, "KIR-2", true],
 		)
+		for (const after of ["[3", "bogus", "[]", "1:2", "1::3", "x:2:3", "1:Infinity:3", "1:2:3:4"]) {
+			assert.strictEqual(
+				tagOf(() => search({ limit: 1, after }, call)),
+				"BadInput",
+				after,
+			)
+		}
 		const next = search({ text: "KIR-2", limit: 2, after: first.cursor ?? "" }, call)
 		assert.deepStrictEqual([...first.issues, ...next.issues].map((issue) => issue.key).toSorted(), [
 			"KIR-2",
@@ -3615,7 +3622,7 @@ describe("the door", () => {
 			assert.deepStrictEqual(names({ text: "old", archived: true }), [])
 			// a question about issues, or a later page, is not about channels
 			assert.deepStrictEqual(names({ status: "open" }), [])
-			assert.deepStrictEqual(names({ after: "x" }), [])
+			assert.deepStrictEqual(names({ after: "[1]" }), [])
 		})
 	})
 

@@ -382,21 +382,18 @@ const cursorAt = (
 	if (read._tag === "Some" && read.value.length === length) {
 		return read.value
 	}
-	const [status = 0, priority = 0, number = 0] = cursor.split(":").map(Number)
-	const old =
-		order === "board"
-			? [status, priority, number]
-			: order === "priority"
-				? [priority, number]
-				: [number]
+	const parts = cursor.split(":")
+	const old = parts.map(Number)
+	const width = order === "board" ? 3 : order === "priority" ? 2 : 1
 	if (
-		read._tag === "Some" ||
-		old.length !== length ||
-		old.some((value) => !Number.isFinite(value))
+		width !== length ||
+		parts.length !== 3 ||
+		!parts.every((part) => /^-?\d+$/u.test(part)) ||
+		!old.every(Number.isSafeInteger)
 	) {
 		throw refusal("BadInput", "That is not where a page of this list starts.")
 	}
-	return old
+	return old.slice(-width)
 }
 const Placed = Schema.Struct({
 	number: Schema.Int,
