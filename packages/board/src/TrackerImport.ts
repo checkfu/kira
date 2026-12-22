@@ -507,6 +507,9 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 */
 	const chatMessages = (items: ReadonlyArray<TrackerChatMessage>) =>
 		each(items, (message) => {
+			if (left.has(message.channelId)) {
+				return false
+			}
 			const home = idOf(message.channelId)
 			const body = message.body.trim()
 			if (board.channels.get(home) === undefined || body === "") {
