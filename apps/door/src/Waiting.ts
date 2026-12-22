@@ -78,13 +78,7 @@ export const readWaitingWhen = (
 	ready: (waiting: Waiting) => boolean,
 ) =>
 	Effect.gen(function* () {
-		const read = Effect.tryPromise({
-			try: () => readWaiting(kv, id),
-			catch: (error) =>
-				error instanceof Error
-					? error
-					: new Error("Could not read the waiting sign-in.", { cause: error }),
-		})
+		const read = Effect.tryPromise(() => readWaiting(kv, id))
 		let waiting = yield* read
 		for (const wait of WAITING_ID.test(id) ? LOOK_AGAIN : []) {
 			if (waiting !== null && ready(waiting)) {
