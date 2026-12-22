@@ -717,16 +717,16 @@ const RESTRICTED = {
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSessions.ts": {
-		count: 24,
-		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend, giving it kira's tools and erasing an archived one for good are theirs; CodeSessions.test.ts",
+		count: 25,
+		why: "only a person can search their own original prompts. The session owner controls machine reads, pins, reviews, forks, spending, tool access and permanent deletion. See CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSetup.ts": {
 		count: 2,
 		why: "what runs on a person's own machine is that person's to say",
 	},
 	"packages/board/src/CodeWaiting.ts": {
-		count: 6,
-		why: "what waits to be sent to a session is its owner's to read, send and take back",
+		count: 7,
+		why: "the session owner can read, send and take back queued messages and can edit only their own instructions. See CodeWaiting.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
 		count: 12,
