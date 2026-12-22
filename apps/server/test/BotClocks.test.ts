@@ -92,6 +92,9 @@ const setUp = (
 	const cap = { read: { capped: false, carried: 0 } }
 	/** the calls the host holds the run for a yes on, and the answers it was given */
 	const held: Array<{ id: string; tool: string; input: string }> = []
+	const failures = new Set<string>()
+	const afterDenial: Array<() => void> = []
+	const down = new CheckfuError({ status: 503, message: "Unavailable" })
 	const answered: Array<{
 		readonly run: string
 		readonly ask: string
@@ -124,9 +127,20 @@ const setUp = (
 							}
 						}),
 					wanted: () => Effect.succeed("send_channel_message"),
-					asks: () => Effect.succeed(held.map((each) => ({ ...each }))),
+					asks: () =>
+						failures.has("asks")
+							? Effect.fail(down)
+							: Effect.succeed(held.map((each) => ({ ...each }))),
 					confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
-						Effect.sync(() => void answered.push({ run, ask, allow, why })),
+						failures.has(ask)
+							? Effect.fail(down)
+							: Effect.sync(() => {
+									const index = held.findIndex((item) => item.id === ask)
+									assert.isAtLeast(index, 0)
+									held.splice(index, 1)
+									answered.push({ run, ask, allow, why })
+									afterDenial.shift()?.()
+								}),
 					interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
 					message: (
 						run: string,
@@ -180,6 +194,8 @@ const setUp = (
 		cap,
 		carriedOn,
 		held,
+		failures,
+		afterDenial,
 		answered,
 		starts: () => starts,
 	}
@@ -503,6 +519,92 @@ describe("the clocks of bots that live in kira", () => {
 			}),
 	)
 
+	it.effect("retries failed approval reads and denies only the remaining question", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard, held, answered, failures } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+			)
+			held.push({ id: "a", tool: "bash", input: "{}" }, { id: "b", tool: "write", input: "{}" })
+			yield* tasks.tend(NINE)
+			const chat = board.tasks.of(MAX, ADA)[0]?.lastChat ?? ""
+			board.hosted.attach(chat, "sesn_1", NINE + 1000)
+			const deadline = NINE + 1000 + ASK_WAIT
+			failures.add("asks")
+			yield* heard.tend(deadline)
+			assert.isNotNull(yield* heard.nextDue(deadline))
+			assert.deepStrictEqual(toldOf(board), [])
+			failures.clear()
+			failures.add("b")
+			yield* heard.tend(deadline + ASK_EVERY)
+			assert.deepStrictEqual(
+				answered.map((each) => each.ask),
+				["a"],
+			)
+			assert.isNotNull(yield* heard.nextDue(deadline + ASK_EVERY))
+			assert.notInclude(toldOf(board).join(" "), "finished")
+			failures.clear()
+			yield* heard.tend(deadline + 2 * ASK_EVERY)
+			yield* heard.tend(deadline + 3 * ASK_EVERY)
+			assert.deepStrictEqual(
+				answered.map((each) => [each.ask, each.allow]),
+				[
+					["a", false],
+					["b", false],
+				],
+			)
+			assert.lengthOf(toldOf(board), 1)
+			assert.include(toldOf(board).join(" "), "nobody answered")
+			assert.isNull(yield* heard.nextDue(deadline + 3 * ASK_EVERY))
+		}),
+	)
+	it.effect("skips a question answered concurrently while declining others", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard, held, answered, afterDenial } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+			)
+			held.push({ id: "a", tool: "bash", input: "{}" }, { id: "b", tool: "write", input: "{}" })
+			afterDenial.push(() => {
+				held.length = 0
+			})
+			yield* tasks.tend(NINE)
+			board.hosted.attach(board.tasks.of(MAX, ADA)[0]?.lastChat ?? "", "sesn_1", NINE + 1000)
+			yield* heard.tend(NINE + 1000 + ASK_WAIT)
+			assert.deepStrictEqual(
+				answered.map((each) => each.ask),
+				["a"],
+			)
+			assert.notInclude(toldOf(board).join(" "), "other call")
+		}),
+	)
+	it.effect("still records a confirmed silent turn as answered", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: null, at: NINE + 1000 }),
+			)
+			yield* tasks.tend(NINE)
+			board.hosted.attach(board.tasks.of(MAX, ADA)[0]?.lastChat ?? "", "sesn_1", NINE + 1000)
+			yield* heard.tend(NINE + ASK_WAIT + ASK_EVERY)
+			assert.deepStrictEqual(toldOf(board), ["It finished without saying anything."])
+			assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "answered")
+		}),
+	)
+
+	it.effect("reports a persistent approval failure instead of a silent answer", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard, held, failures } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+			)
+			held.push({ id: "a", tool: "bash", input: "{}" })
+			failures.add("a")
+			yield* tasks.tend(NINE)
+			board.hosted.attach(board.tasks.of(MAX, ADA)[0]?.lastChat ?? "", "sesn_1", NINE + 1000)
+			const end = NINE + 1000 + ASK_WAIT + GIVE_UP_AFTER
+			yield* heard.tend(end)
+			assert.isNull(yield* heard.nextDue(end))
+			assert.include(toldOf(board).join(" "), "Open the chat")
+			assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "failed")
+		}),
+	)
 	it.effect("asks a host that can't be reached again next time", () =>
 		Effect.gen(function* () {
 			const { board, tasks, heard, asked } = setUp(() =>

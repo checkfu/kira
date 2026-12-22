@@ -141,13 +141,14 @@ export type TaskRunState = typeof TaskRunState.Type
 
 /**
  * How a chat kira woke its bot in came to rest, each its own case: the bot said something; it
- * finished and said nothing (or could not be read before kira gave up); or it stopped to ask
+ * finished and said nothing, or the service never confirmed the outcome; or it stopped to ask
  * for a yes, which nobody in a chat kira started is there to give, and was stopped. `what` is
  * the tool it wanted the yes for, when the host says.
  */
 export type Heard =
 	| { readonly _tag: "Said"; readonly text: string }
 	| { readonly _tag: "Silent" }
+	| { readonly _tag: "Unconfirmed" }
 	| { readonly _tag: "Asked"; readonly what: string | null }
 	/** its turns kept ending at the service's cap, and it was carried on as often as it is */
 	| { readonly _tag: "Capped" }
@@ -185,9 +186,10 @@ const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
 const askedWords = (what: string | null) =>
 	`Stopped before it finished: it asked for a yes nobody here can give${what === null ? "" : ` (to use ${what.slice(0, 40)})`}. Open the chat to tell it another way.`
 
-/** In `code_sessions.told`: the chat came to rest answered, or stopped because it asked for a yes. */
+/** In `code_sessions.told`: the outcome of a chat the board woke. */
 const TOLD_ANSWERED = 1
 const TOLD_STOPPED = 2
+const TOLD_FAILED = 3
 
 /** How a chat kira woke a bot in went, read off its row here and nowhere else. */
 export const wokenState = (chat: {
@@ -199,9 +201,11 @@ export const wokenState = (chat: {
 		? "failed"
 		: chat.wokenAt !== null
 			? "waiting"
-			: chat.told === TOLD_STOPPED
-				? "stopped"
-				: "answered"
+			: chat.told === TOLD_FAILED
+				? "failed"
+				: chat.told === TOLD_STOPPED
+					? "stopped"
+					: "answered"
 
 /** One time a task ran: the chat it started, and how that went. */
 const TaskRun = Schema.Struct({
@@ -1126,7 +1130,11 @@ export const makeBotTasks = (
 					answered_at = CASE WHEN standing IS 'idle' OR ?2 = 0 THEN answered_at
 						ELSE MAX(COALESCE(answered_at, 0), ?3) END
 					WHERE id = ?4`,
-					stopped(heard) ? TOLD_STOPPED : TOLD_ANSWERED,
+					heard._tag === "Unconfirmed"
+						? TOLD_FAILED
+						: stopped(heard)
+							? TOLD_STOPPED
+							: TOLD_ANSWERED,
 					found.namedAt === null || stopped(heard) ? 1 : 0,
 					at,
 					chat,
@@ -1146,13 +1154,15 @@ export const makeBotTasks = (
 								? cappedWords
 								: heard._tag === "Unanswered"
 									? unansweredWords(heard.what, heard.count)
-									: heard._tag === "Limited"
-										? LIMITED_WORDS[heard.stop]
-										: ""
+									: heard._tag === "Unconfirmed"
+										? "The agent service could not confirm the result. Open the chat to check for pending questions before trying again."
+										: heard._tag === "Limited"
+											? LIMITED_WORDS[heard.stop]
+											: ""
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,
-					stopped(heard) ? "stopped" : "answered",
+					heard._tag === "Unconfirmed" ? "failed" : stopped(heard) ? "stopped" : "answered",
 					stopped(heard) ? words : null,
 					at,
 					stopped(heard) || words === "" ? null : words,
