@@ -301,5 +301,5 @@ export const Present = <M>(
 								),
 							),
 					),
-			),
+			) ?? h.span.attrs({ hidden: "" }),
 	})
