@@ -342,8 +342,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			}
 			case "DesignChange": {
 				const given = decode(Acts.DesignChange.input, input)
-				const { design: _, changes, ...one } = given
+				const { design: _, changes, preview, revision: expected, ...one } = given
 				const design = findDesign(given.design)
+				const revision = board.designs.revision(design.id, call.actor)
+				if (expected !== undefined && expected !== revision) {
+					throw refusal(
+						"Changed",
+						"The design has changed. Preview the layers again before applying.",
+					)
+				}
 				if ((changes === undefined) === (one.layer === undefined)) {
 					throw refusal(
 						"BadInput",
@@ -412,6 +419,19 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					)
 				}
 				board.designs.change(design.id, ops, call.actor, key)
+				if (preview === true) {
+					return {
+						done: "Previewed the proposed layers without changing the design.",
+						doc: design.id,
+						preview: {
+							revision,
+							changes: each.map(({ layer, ...patch }) => {
+								const text = JSON.stringify(patch)
+								return { layer, proposed: text.length > 512 ? text.slice(0, 511) + "…" : text }
+							}),
+						},
+					}
+				}
 				return {
 					done:
 						each.length === 1

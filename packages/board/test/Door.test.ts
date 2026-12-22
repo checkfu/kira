@@ -1878,6 +1878,124 @@ describe("the door", () => {
 		)
 	})
 
+	it("previews a batch at a design revision without consuming its key and acknowledges one application", () => {
+		const { board, sql, act, call, answer } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const design = act({ command: "DesignCreate", input: { title: "Layout" } }, call).doc?.id ?? ""
+		const other = act({ command: "DesignCreate", input: { title: "Other" } }, call).doc?.id ?? ""
+		act(
+			{
+				command: "DesignDraw",
+				input: { design, html: '<div style="width:200px"><p>One</p><p>Two</p></div>' },
+			},
+			call,
+		)
+		const later = { ...call, actor: { ...call.actor, at: call.actor.at + 3600000 } }
+		const layers = () =>
+			[...board.designs.canvas(design).layers.values()].filter((layer) => !layer.deleted)
+		const changes = ["One", "Two"].map((text) => ({
+			layer: layers().find((layer) => layer.content === text)?.id ?? "",
+			text: text + "!",
+		}))
+		const change = (input: unknown, key = "review") =>
+			act({ command: "DesignChange", input, key }, later)
+		const state = () => ({
+			layers: layers(),
+			history: board.designs.history(design),
+			last: board.lastLine(),
+			versions: sql.all("SELECT file,mark FROM design_versions"),
+			approvals: board.approvals.open(later.actor.at),
+			receipts: sql.all("SELECT * FROM door_unchanged"),
+		})
+		const before = state()
+		const preview = change({ design, changes, preview: true }).preview
+		assert.deepStrictEqual(
+			preview?.changes,
+			changes.map(({ layer, text }) => ({ layer, proposed: JSON.stringify({ text }) })),
+		)
+		assert.deepStrictEqual(state(), before)
+		const revision = preview?.revision
+		assert.isString(revision)
+		const invalid = { design, changes: [...changes, { layer: "gone", text: "no" }] }
+		assert.deepStrictEqual(
+			refusedBy(() => change({ ...invalid, preview: true })),
+			refusedBy(() => change(invalid)),
+		)
+		assert.strictEqual(
+			tagOf(() => change({ design: other, changes, revision })),
+			"Changed",
+		)
+		assert.deepStrictEqual(state(), before)
+		const asked = { design, changes, revision }
+		change(asked)
+		assert.deepStrictEqual(
+			layers()
+				.map((layer) => layer.content)
+				.filter(Boolean)
+				.toSorted(),
+			["One!", "Two!"],
+		)
+		const after = state()
+		assert.include(change(asked).done, "how it is now")
+		assert.strictEqual(
+			tagOf(() => change({ ...asked, changes: changes.toReversed() })),
+			"IdTaken",
+		)
+		assert.deepStrictEqual(state(), after)
+		board.undo(after.last, person(ADA, later.actor.at + 1), "undo")
+		assert.deepStrictEqual(
+			layers()
+				.map((layer) => layer.content)
+				.filter(Boolean)
+				.toSorted(),
+			["One", "Two"],
+		)
+		const undone = state()
+		assert.strictEqual(
+			tagOf(() => change(asked, "stale")),
+			"Changed",
+		)
+		assert.include(change(asked).done, "how it is now")
+		assert.deepStrictEqual(state(), undone)
+		const single = { design, layer: changes[0]?.layer, text: "One" }
+		const noOp = { ...single, revision: change({ ...single, preview: true }).preview?.revision }
+		change(noOp, "same")
+		const key = CLAUDE + ":held"
+		const held = board.approvals.ask(
+			{
+				id: "hold",
+				bot: CLAUDE,
+				for: ADA,
+				day: dayOf(later.actor.at),
+				why: "Review",
+				held: {
+					command: "DesignChange",
+					input: JSON.stringify({ ...asked, revision: noOp.revision }),
+					key,
+				},
+				shown: "Review",
+			},
+			later.actor.at,
+		)
+		change({ ...single, text: "New" }, "first")
+		const grouped = change({ design, changes, preview: true }).preview?.revision
+		const size = board.designs.history(design).length
+		change({ ...single, text: "Newest" }, "second")
+		assert.strictEqual(board.designs.history(design).length, size)
+		assert.strictEqual(
+			tagOf(() => change({ ...asked, revision: grouped }, "stale2")),
+			"Changed",
+		)
+		assert.strictEqual(answer(held.id, true, person(ADA, later.actor.at + 10)).state, "failed")
+		assert.include(change(noOp, "same").done, "how it is now")
+		assert.strictEqual(layers().find((layer) => layer.id === single.layer)?.content, "Newest")
+		board.bots.set(CLAUDE, "mayWrite", false, person(ADA, later.actor.at + 11))
+		assert.strictEqual(
+			tagOf(() => change(asked)),
+			"ReadOnlyAgent",
+		)
+	})
+
 	it("designs: an agent moves layers, adds and renames a page, hides and locks a layer", () => {
 		const { act, get, board, call } = door()
 		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))

@@ -591,9 +591,11 @@ export const Acts = {
 		}),
 	},
 	DesignChange: {
-		does: `Change layers of a design, each named by its data-layer id: styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, a name, or whether a frame is a component or an instance of one. One layer: give layer and what to change beside it. Several, up to ${CHANGED_LAYERS}: give them in changes instead, each with its own. Everything given is changed together or nothing is. A component is linked to where it lives in code with source ({path, export}, or null to unlink it), a text in a component becomes a text prop of it with prop (its name), an instance sets its component's props with given (by the prop's name), and what the instance changes of its layers its component draws with parts.`,
+		does: `Set preview to true to review without editing. Send the returned revision with the edit to apply only if the design is unchanged. Change layers of a design, each named by its data-layer id: styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, a name, or whether a frame is a component or an instance of one. One layer: give layer and what to change beside it. Several, up to ${CHANGED_LAYERS}: give them in changes instead, each with its own. Everything given is changed together or nothing is. A component is linked to where it lives in code with source ({path, export}, or null to unlink it), a text in a component becomes a text prop of it with prop (its name), an instance sets its component's props with given (by the prop's name), and what the instance changes of its layers its component draws with parts.`,
 		input: Schema.Struct({
 			design: DocId,
+			preview: Schema.optional(Schema.Boolean),
+			revision: Schema.optional(Schema.String),
 			...ONE_CHANGE,
 			changes: Schema.optional(
 				Schema.Array(LayerChange)
