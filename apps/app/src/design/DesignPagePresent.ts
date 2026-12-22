@@ -18,6 +18,10 @@ export const presentUpdates = {
 		const at = tops.findIndex((each) => each.id === top?.id)
 		return enter(Mode.Presenting({ at: Math.max(0, at), trail: [] }))
 	}),
+	TriedChoice: DesignPageSpec.update("TriedChoice", ($, { trial }) => {
+		const showing = presentingOf($.model.mode)
+		return showing === null ? $.model : $.evolve({ mode: Mode.Presenting({ ...showing, trial }) })
+	}),
 	ClosedPresent: DesignPageSpec.update("ClosedPresent", ($) => {
 		return $.evolve({ mode: presented })
 	}),
@@ -30,7 +34,7 @@ export const presentUpdates = {
 		// Escape goes back along the links followed before it ends the presentation
 		if (key === "Escape" && showing.trail.length > 0) {
 			return $.evolve({
-				mode: Mode.Presenting({ at: showing.at, trail: showing.trail.slice(0, -1) }),
+				mode: Mode.Presenting({ ...showing, trail: showing.trail.slice(0, -1) }),
 			})
 		}
 		const { tops } = arranged(layers, shownPage()?.id)
@@ -38,7 +42,7 @@ export const presentUpdates = {
 		return next === undefined
 			? $.model
 			: $.evolve({
-					mode: next === null ? Mode.Idle() : Mode.Presenting({ at: next, trail: [] }),
+					mode: next === null ? Mode.Idle() : Mode.Presenting({ ...showing, at: next, trail: [] }),
 				})
 	}),
 }

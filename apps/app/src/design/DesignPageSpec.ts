@@ -304,9 +304,11 @@ export const DesignPageSpec = Html.component({
 		...NOT_DRAGGED,
 		// a text typed in opens again with the board's words, and owes none kept
 		mode:
-			model.mode._tag === "Typing"
-				? Mode.Typing({ layer: model.mode.layer })
-				: saidEnded(model.mode),
+			model.mode._tag === "Presenting"
+				? Mode.Idle()
+				: model.mode._tag === "Typing"
+					? Mode.Typing({ layer: model.mode.layer })
+					: saidEnded(model.mode),
 		following: null,
 		// the name is shown, not a field without the caret
 		naming: NAME_SHOWN,

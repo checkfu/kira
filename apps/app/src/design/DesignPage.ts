@@ -55,6 +55,7 @@ import { QUIET_AFTER_MS } from "@kira/board/AtWork"
 import { BotFace } from "../bots/Face.ts"
 import { pickedWithin, recoloredBy, usedColors } from "./SelectionColors.ts"
 import { copiesIn, Drag, shownBy } from "./Drag.ts"
+import { tryChoices } from "./PresentChoices.ts"
 import { Mode, armedOf, inHand, penOf, pointsOf, presentingOf, typingOf } from "./Mode.ts"
 import { Side } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
@@ -549,6 +550,10 @@ const DesignPageMade = DesignPageSpec.make({
 				? undefined
 				: linkTarget(layers, showing.trail.at(-1) ?? "")
 		const presentingFrame = showing === null ? undefined : (followed ?? tops[showing.at])
+		const preview =
+			presentingFrame === undefined
+				? undefined
+				: tryChoices(engineCanvas(canvas), presentingFrame.id, showing?.trial)
 		const locked = file?.archived === true
 		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
@@ -1141,15 +1146,19 @@ const DesignPageMade = DesignPageSpec.make({
 					onConfirm: DesignPageMessage.ConfirmedStopComponent(),
 				}),
 			presentingFrame !== undefined &&
+				preview !== undefined &&
 				Present(h, {
 					title: file?.title ?? "the design",
 					frame: { id: presentingFrame.id, label: labelOf(presentingFrame, tops) },
 					at: followed === undefined ? (showing?.at ?? 0) : null,
 					count: tops.length,
-					html: aloneHtml(engineCanvas(canvas), presentingFrame.id),
+					choices: preview,
+					expired: showing?.trial?.frame === presentingFrame.id && !preview.active,
+					html: aloneHtml(preview.canvas, presentingFrame.id),
 					faces: fontFaces(engineCanvas(canvas)),
 					page: { background: page?.background, tokens: tokensOf(canvas) },
 					to: {
+						tried: (trial) => DesignPageMessage.TriedChoice({ trial }),
 						closed: () => DesignPageMessage.ClosedPresent(),
 						pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
 						followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
