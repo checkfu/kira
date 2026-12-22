@@ -78,7 +78,7 @@ const reply = (response: HttpClientResponse.HttpClientResponse, id: number) =>
 					Stream.map((event) => event.data),
 				)
 		const match = yield* messages.pipe(
-			Stream.map(decodeResult),
+			Stream.map((data) => decodeResult(data)),
 			Stream.filter((read) => Option.isSome(read) && read.value.id === id),
 			Stream.runHead,
 		)
