@@ -21,6 +21,7 @@
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
 import { Option, Schema } from "effect"
+import { tokensInMode } from "./TokenKinds.ts"
 import { isRulerGuides } from "./RulerGuides.ts"
 import { inOrder, Run, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import { shaderIn } from "./Shader.ts"
@@ -273,6 +274,10 @@ export const frameMode = (canvas: Canvas, layer: Layer): string | undefined => {
 	}
 	return root.styles.get("color-scheme")
 }
+
+/** The CSS variables a layer inherits from its frame, including aliases in that mode. */
+export const tokensFor = (canvas: Canvas, layer: Layer) =>
+	tokensInMode(tokensOf(canvas), frameMode(canvas, layer))
 
 export const empty: Canvas = {
 	pages: new Map(),

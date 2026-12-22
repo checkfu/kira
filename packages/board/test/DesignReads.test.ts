@@ -178,3 +178,39 @@ describe("narrow reads of a design", () => {
 		assert.strictEqual(html.split('data-layer="wide"').length, 2)
 	})
 })
+
+it("exports the enclosing frame's palette through a nested instance in each code format", () => {
+	const canvas = made([
+		{ id: "page", _tag: "AddPage", page: "one", name: "Page", place: "a" },
+		{ id: "brand", _tag: "SetToken", token: "color-brand", value: "#fff", dark: "#333" },
+		{ id: "text", _tag: "SetToken", token: "color-title", value: "var(--color-brand)" },
+		{ id: "line", _tag: "SetToken", token: "color-line", value: "#abc" },
+		{ id: "unused", _tag: "SetToken", token: "color-unused", value: "#cba" },
+		add("master", { page: "one" }, {}),
+		add(
+			"words",
+			{ parent: "master" },
+			{ color: "var(--color-title)", "background-color": "var(--color-line)" },
+			{ content: "Save" },
+		),
+		{ id: "component", _tag: "SetLayer", layer: "master", slot: "component", value: "1" },
+		add("dark", { page: "one" }, { "color-scheme": "dark", color: "var(--color-brand)" }),
+		add("instance", { parent: "dark" }, {}),
+		{ id: "mastered", _tag: "SetLayer", layer: "instance", slot: "master", value: "master" },
+	])
+	for (const as of ["html", "react", "tailwind"] as const) {
+		for (const layer of ["words", "dark", "instance", "instance~words"]) {
+			const read = readDesign(canvas, { what: "layer", layer, as }, "")
+			if (read.what !== "layer") {
+				throw new Error("Expected an exported layer")
+			}
+			const message = as + " " + layer
+			assert.include(read.text, layer === "words" ? "#fff" : "#333", message)
+			assert.include(read.text, "#abc", message)
+			assert.include(read.text, "var(--color-brand)", message)
+			if (as === "tailwind") {
+				assert.notInclude(read.text, "#cba", message)
+			}
+		}
+	}
+})

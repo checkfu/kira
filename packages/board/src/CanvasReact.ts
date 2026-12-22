@@ -1,5 +1,5 @@
 import { alone } from "./Alone.ts"
-import { DRAWN_APART, layersIn, tokensOf } from "./Canvas.ts"
+import { DRAWN_APART, layersIn, tokensFor } from "./Canvas.ts"
 import { drawnOf } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
@@ -283,7 +283,7 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 	const { canvas: drawn, layer: root } = alone(whole, whole.layers.get(layer.id) ?? layer, {
 		boxes: true,
 	})
-	const defined = tokensOf(drawn).map((token) => [`--${token.name}`, token.value] as const)
+	const defined = tokensFor(drawn, root).map((token) => [`--${token.name}`, token.value] as const)
 	return layerJsx(
 		drawn,
 		root,

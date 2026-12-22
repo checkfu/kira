@@ -1,11 +1,9 @@
-import { tokensInMode } from "./TokenKinds.ts"
 import { Option, Schema } from "effect"
 import { alone } from "./Alone.ts"
 import type { Size } from "./Alone.ts"
 import { notAColour } from "./ColourText.ts"
 import {
 	checkStyle,
-	frameMode,
 	CONTENT_LIMIT,
 	DRAWN_APART,
 	layersIn,
@@ -15,7 +13,7 @@ import {
 	OptionChange,
 	PROPERTIES,
 	fontsOf,
-	tokensOf,
+	tokensFor,
 	textStylesOf,
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
@@ -220,12 +218,7 @@ const write = (
 
 /** The file's tokens as the custom properties that define them. */
 const definitions = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => {
-	return new Map(
-		tokensInMode(tokensOf(canvas), frameMode(canvas, layer)).map((token) => [
-			`--${token.name}`,
-			token.value,
-		]),
-	)
+	return new Map(tokensFor(canvas, layer).map((token) => [`--${token.name}`, token.value]))
 }
 
 /**
