@@ -195,7 +195,12 @@ export const Step = Schema.Union([
 	/** A yes or no from the person the run acts as. */
 	Schema.Struct({ kind: Schema.Literal("approve"), message: Text, yes: Next, no: Next }),
 	/** Another automation, run as a step. */
-	Schema.Struct({ kind: Schema.Literal("sub"), automation: Id, next: Next }),
+	Schema.Struct({
+		kind: Schema.Literal("sub"),
+		automation: Id,
+		requireResult: Schema.optional(Schema.Literal(true)),
+		next: Next,
+	}),
 	/** Branches at once, then on together. */
 	Schema.Struct({ kind: Schema.Literal("parallel"), branches: Schema.Array(StepId), next: Next }),
 	/** The end, with what the run answers. */
@@ -728,6 +733,7 @@ export interface Checking {
 	 * since a run acts as its owner. Absent, not asked.
 	 */
 	readonly owner?: string
+	readonly returnsLocally?: (id: string) => boolean
 	/** Whether this automation stands, for a sub step. */
 	readonly automationStands: (id: string) => boolean
 	/** Whether another automation was ever turned on, for a step that runs it; absent, not asked. */
@@ -1223,6 +1229,14 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				problems.push({ step: name, why: "It runs itself." })
 			} else if (!checking.automationStands(step.automation)) {
 				problems.push({ step: name, why: "It runs an automation that isn't here." })
+			} else if (
+				step.requireResult &&
+				(!localSafe(definition) || checking.returnsLocally?.(step.automation) === false)
+			) {
+				problems.push({
+					step: name,
+					why: "To use a result, both automations must run locally and the other must have an End step with a result.",
+				})
 			}
 		}
 	}

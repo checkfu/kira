@@ -171,7 +171,11 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 				max: String(payload.max),
 			})
 		case "sub":
-			return Option.some({ ...blank("sub"), automation: payload.automation })
+			return Option.some({
+				...blank("sub"),
+				automation: payload.automation,
+				...(payload.requireResult ? { requireResult: "1" } : {}),
+			})
 		default:
 			return Option.none()
 	}

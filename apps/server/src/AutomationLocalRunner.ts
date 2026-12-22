@@ -1,3 +1,4 @@
+import { OUTPUT_MOST } from "@kira/board/AutomationOutputs"
 import { acted } from "@kira/board/ActRun"
 import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
@@ -365,12 +366,43 @@ export const makeLocalRunner = (board: Board) => {
 					)
 				}
 				const child = board.automations.run(sub.run)
-				if (child === undefined || child.state !== "ended") {
+				if (child === undefined) {
+					return finish({ run: sub.run, reason: "The child run is missing." }, true)
+				}
+				if (child.state !== "ended") {
 					return "waits"
 				}
-				return child.endedHow === "done"
-					? finish({ run: sub.run })
-					: finish({ reason: "the automation it runs didn't finish." }, true)
+				if (child.endedHow !== "done") {
+					return finish({ run: sub.run, reason: "the automation it runs didn't finish." }, true)
+				}
+				if (!turn.requireResult) {
+					return finish({ run: sub.run })
+				}
+				const last = outputs.list(sub.run).at(-1)
+				const terminal =
+					last === undefined
+						? undefined
+						: board.automations.version(child.automation, child.version)?.definition.steps[
+								last.step
+							]
+				const value = outputOf(last?.output ?? null)
+				const result = isRecord(value) ? value["result"] : undefined
+				const answer = { run: sub.run, result }
+				if (
+					terminal?.kind !== "end" ||
+					terminal.result === undefined ||
+					last?.failed ||
+					last === undefined ||
+					last.finishedAt === null ||
+					typeof result !== "string" ||
+					JSON.stringify(answer).length > OUTPUT_MOST
+				) {
+					return finish(
+						{ run: sub.run, reason: "The child did not return a complete End result." },
+						true,
+					)
+				}
+				return finish({ run: sub.run, result })
 			}
 		}
 	}
