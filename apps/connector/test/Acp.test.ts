@@ -1,5 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
-import { Effect, Fiber, Stream } from "effect"
+import * as Spawner from "effect/process/ChildProcessSpawner"
+import { systemError } from "effect/PlatformError"
+import { Deferred, Effect, Fiber, Sink, Stream } from "effect"
 import { existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it } from "vitest"
@@ -288,3 +290,99 @@ describe("the probe of a start command", () => {
 		assert.strictEqual(said._tag, "SignInFirst")
 	}, 120_000)
 })
+for (const failure of ["stdin", "stdout", "last reply", "full queue"] as const) {
+	it(`settles the connection after a broken pipe: ${failure}`, async () => {
+		let released = 0
+		await run(
+			Effect.scoped(
+				Effect.gen(function* () {
+					const wrote = yield* Deferred.make<void>()
+					const broken = yield* Deferred.make<void>()
+					const error = systemError({ _tag: "Unknown", module: "ChildProcess", method: "pipe" })
+					const stdin = Sink.forEach((_: Uint8Array) =>
+						Effect.gen(function* () {
+							yield* Deferred.succeed(wrote, undefined)
+							if (failure === "stdout") {
+								return yield* Effect.never
+							}
+							yield* Deferred.await(broken)
+							return yield* error
+						}),
+					)
+					const stdout = Stream.fromEffect(
+						Effect.gen(function* () {
+							yield* Deferred.await(broken)
+							if (failure === "stdout") {
+								return yield* error
+							}
+							if (failure === "last reply") {
+								return new TextEncoder().encode(
+									'{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}\n',
+								)
+							}
+							return yield* Effect.never
+						}),
+					)
+					const handle = Spawner.makeHandle({
+						pid: Spawner.ProcessId(1),
+						exitCode:
+							failure === "last reply"
+								? Effect.as(Deferred.await(broken), Spawner.ExitCode(0))
+								: Effect.never,
+						exitStatus: Effect.never,
+						isRunning: Effect.succeed(true),
+						kill: () => Effect.void,
+						stdin,
+						stdout,
+						stderr: Stream.empty,
+						all: Stream.empty,
+						getInputFd: () => stdin,
+						getOutputFd: () => stdout,
+						unref: Effect.never,
+					})
+					const spawner = Spawner.make(() =>
+						Effect.acquireRelease(Effect.succeed(handle), () =>
+							Effect.sync(() => {
+								released += 1
+							}),
+						),
+					)
+					const make = yield* makeAcp.pipe(
+						Effect.provideService(Spawner.ChildProcessSpawner, spawner),
+					)
+					const connection = yield* make.run({ command: "unused", cwd: process.cwd() })
+					const turn = yield* Effect.forkScoped(connection.prompt("s", "hello").pipe(Effect.result))
+					yield* Deferred.await(wrote)
+					if (failure === "full queue") {
+						for (let i = 0; i < 256; i++) {
+							yield* connection.cancel("s")
+						}
+						const blocked = yield* Effect.forkScoped(connection.prompt("s", "never sent"), {
+							startImmediately: true,
+						})
+						yield* Fiber.interrupt(blocked)
+					}
+					const pending = yield* Effect.forkScoped(
+						connection.prompt("s", "waiting").pipe(Effect.flip),
+						{ startImmediately: true },
+					)
+					yield* Deferred.succeed(broken, undefined)
+					assert.strictEqual((yield* Fiber.join(pending))._tag, "AcpGone")
+					const result = yield* Fiber.join(turn)
+					if (failure === "last reply") {
+						assert.strictEqual(result._tag, "Success")
+						assert.strictEqual(yield* connection.ended, "closed")
+					} else {
+						assert.strictEqual(result._tag, "Failure")
+						assert.strictEqual(yield* connection.ended, "died")
+						assert.strictEqual(
+							(yield* Effect.flip(connection.prompt("s", "again")))._tag,
+							"AcpGone",
+						)
+					}
+				}),
+			).pipe(Effect.timeout("4 seconds")),
+		)
+		assert.strictEqual(released, 1)
+	})
+}
