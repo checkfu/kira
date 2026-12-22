@@ -134,7 +134,29 @@ export type MergeWords = typeof MergeWords.Type
 export const MACHINE_PING = "kira-ping"
 export const MACHINE_PONG = "kira-pong"
 
-/** kira to a machine. */
+export const REVIEWS = "reviews_v1"
+export const ReviewKey = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))
+export const BranchReview = Schema.TaggedStruct("Reviewed", {
+	snapshot: ReviewKey,
+	branch: Schema.String,
+	head: Schema.String,
+	base: Schema.String,
+	target: Schema.NullOr(Schema.String),
+	remote: Schema.NullOr(Schema.String),
+	commits: Schema.Array(Schema.String).check(Schema.isMaxLength(100)),
+	more: Schema.Int,
+	files: Schema.Array(
+		Schema.Struct({
+			side: Schema.Literals(["Committed", "Staged", "Unstaged", "Untracked"]),
+			path: Schema.String,
+			from: Schema.optionalKey(Schema.String),
+			kind: Schema.String,
+			patch: Schema.NullOr(Schema.String.check(Schema.isMaxLength(32_000))),
+			omitted: Schema.NullOr(Schema.String),
+		}),
+	).check(Schema.isMaxLength(100)),
+})
+export type BranchReview = typeof BranchReview.Type
 export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
 	Schema.TaggedStruct("open", {
@@ -216,7 +238,9 @@ export const ToMachine = Schema.Union([
 	 * A session's owner pressed to have its branch pushed and its pull request opened. This and
 	 * `merge` are sent only to a machine that has said it `lands`.
 	 */
+	Schema.TaggedStruct("review", { ask: Ask, session: Schema.String }),
 	Schema.TaggedStruct("push", {
+		snapshot: Schema.optionalKey(ReviewKey),
 		ask: Ask,
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		/** the key of the issue it works on, for the description to name */
@@ -228,6 +252,7 @@ export const ToMachine = Schema.Union([
 	 * has said it `lands_pull`, and checked there again against the session's own start.
 	 */
 	Schema.TaggedStruct("pushTo", {
+		snapshot: Schema.optionalKey(ReviewKey),
 		ask: Ask,
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		number: Schema.Int,
@@ -402,7 +427,8 @@ export type PullPushOutcome = typeof PullPushOutcome.Type
 export const MergeOutcome = Schema.Union([Schema.TaggedStruct("Taken", {}), Refused])
 export type MergeOutcome = typeof MergeOutcome.Type
 
-/** A machine to kira. */
+export const ReviewOutcome = Schema.Union([BranchReview, Refused])
+export type ReviewOutcome = typeof ReviewOutcome.Type
 export const FromMachine = Schema.Union([
 	/**
 	 * The first thing on its line: what this connector can do. One built before this says nothing,
@@ -419,7 +445,7 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("stopped", { ask: Ask, outcome: StopOutcome }),
 	/** What a `say` came to. */
 	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),
-	/** What a `push` came to. */
+	Schema.TaggedStruct("reviewed", { ask: Ask, outcome: ReviewOutcome }),
 	Schema.TaggedStruct("pushed", { ask: Ask, outcome: PushOutcome }),
 	/** What a `pushTo` came to. */
 	Schema.TaggedStruct("pushedTo", { ask: Ask, outcome: PullPushOutcome }),

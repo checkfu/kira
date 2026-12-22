@@ -80,6 +80,7 @@ const setUp = () => {
 			runs: () => Effect.succeed(false),
 			carries: () => Effect.succeed(false),
 			takesFiles: () => Effect.sync(() => line.up && line.takes),
+			review: offline,
 			push: offline,
 			pushTo: offline,
 			merge: offline,

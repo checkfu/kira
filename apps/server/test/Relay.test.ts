@@ -5,6 +5,7 @@ import {
 	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
+	REVIEWS,
 	packView,
 	REASON_MOST,
 	SAID_PICTURE_MOST,
@@ -341,6 +342,25 @@ describe("a changed file asked of a machine", () => {
 			{ _tag: "Outdated" },
 			{ _tag: "Offline" },
 		])
+	})
+
+	it("never sends branch reviews or reviewed pushes to an older connector", () => {
+		const heard: Array<string> = []
+		const old = setUp({ online: true, can: [LANDS] })
+		old.relay.askReview("s1", (answer) => void heard.push(answer._tag))
+		old.relay.askPush("s1", null, (answer) => void heard.push(answer._tag), "a".repeat(64))
+		assert.deepStrictEqual(old.words(), [])
+		const { relay, words } = setUp({ online: true, can: [REVIEWS] })
+		relay.askReview("s1", (answer) => void heard.push(answer._tag))
+		assert.deepStrictEqual(words(), [{ _tag: "review", session: "s1", ask: 1 }])
+		relay.machineSaid(
+			JSON.stringify({
+				_tag: "reviewed",
+				ask: 1,
+				outcome: { _tag: "Refused", why: "no_worktree", said: "" },
+			}),
+		)
+		assert.deepStrictEqual(heard, ["Outdated", "Outdated", "Answered"])
 	})
 
 	it("has it push only when its connector can, and knows a push it never heard the end of", () => {

@@ -986,11 +986,50 @@ export const makePlaces = (machine: Machine) => {
 		 * person removed the worktree. Nothing for a session with none, whose empty one was removed, or
 		 * that is archived: it is restored first.
 		 */
-		landing: (session: string) =>
+		landing: (session: string, review = false) =>
 			Effect.gen(function* () {
 				const record = isNameable(session) ? yield* read(session) : undefined
 				if (record === undefined || record.state === "cleared" || record.state === "saved") {
 					return undefined
+				}
+				if (review) {
+					if (record.saved !== undefined || !(yield* isThere(record.path))) {
+						return undefined
+					}
+					const root = yield* run(record.top, [
+						"rev-parse",
+						"--path-format=absolute",
+						"--git-common-dir",
+					])
+					const work = yield* run(record.path, [
+						"rev-parse",
+						"--path-format=absolute",
+						"--git-common-dir",
+						"--show-toplevel",
+						"--absolute-git-dir",
+					])
+					const [common, path, dir] = line(work).split("\n")
+					if (
+						root.code !== 0 ||
+						work.code !== 0 ||
+						line(root) !== common ||
+						path !== record.path ||
+						dir === undefined ||
+						dirname(dir) !== join(line(root), "worktrees")
+					) {
+						return undefined
+					}
+					const link = yield* attempt(machine.files.readFileString(join(dir, "gitdir")))
+					if (Option.isNone(link) || link.value.trim() !== join(path, ".git")) {
+						return undefined
+					}
+					const regular = (name: string) =>
+						Effect.gen(function* () {
+							const file = join(path, name)
+							const found = yield* machine.files.lstat(file)
+							return found.type === "File" && (yield* machine.files.realPath(file)) === file
+						}).pipe(Effect.orElseSucceed(() => false))
+					return { path, branch: record.branch, base: record.base, pull: record.pull, regular }
 				}
 				const path = (yield* isThere(record.path)) ? record.path : record.top
 				return { path, branch: record.branch, base: record.base, pull: record.pull }

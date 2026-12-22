@@ -19,6 +19,7 @@ import {
 	ARRANGES,
 	LANDS,
 	LANDS_PULL,
+	REVIEWS,
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
@@ -995,7 +996,7 @@ export const makeBridge = (
 						ACP_SESSIONS,
 						ATTACHES,
 						...(options.arranging === undefined ? [] : [ARRANGES]),
-						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL]),
+						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 					],
 				})
@@ -1100,19 +1101,44 @@ export const makeBridge = (
 								)
 							})
 						}
-						case "push": {
+						case "review": {
 							return Effect.forkScoped(
 								Effect.flatMap(
-									options.landing?.push(words.session, words.fixes) ?? Effect.succeed(NO_WORKTREES),
-									(outcome) => say({ _tag: "pushed", ask: words.ask, outcome }),
+									options.landing?.review(words.session) ?? Effect.succeed(NO_WORKTREES),
+									(outcome) => say({ _tag: "reviewed", ask: words.ask, outcome }),
 								),
 							)
 						}
+						case "push":
 						case "pushTo": {
+							if (words.snapshot === undefined) {
+								return say({
+									_tag: words._tag === "push" ? "pushed" : "pushedTo",
+									ask: words.ask,
+									outcome: {
+										_tag: "Refused",
+										why: "push_failed",
+										said: "Review the branch before pushing.",
+									},
+								})
+							}
+							if (words._tag === "push") {
+								return Effect.forkScoped(
+									Effect.flatMap(
+										options.landing?.push(words.session, words.fixes, words.snapshot) ??
+											Effect.succeed(NO_WORKTREES),
+										(outcome) => say({ _tag: "pushed", ask: words.ask, outcome }),
+									),
+								)
+							}
 							return Effect.forkScoped(
 								Effect.flatMap(
-									options.landing?.pushTo(words.session, words.number, words.branch) ??
-										Effect.succeed(NO_WORKTREES),
+									options.landing?.pushTo(
+										words.session,
+										words.number,
+										words.branch,
+										words.snapshot,
+									) ?? Effect.succeed(NO_WORKTREES),
 									(outcome) => say({ _tag: "pushedTo", ask: words.ask, outcome }),
 								),
 							)
