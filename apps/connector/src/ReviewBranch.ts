@@ -19,7 +19,7 @@ export const reviewBranch = (
 ): Effect.Effect<ReviewOutcome> =>
 	Effect.gen(function* () {
 		const at = yield* places.landing(session, true)
-		if (at === undefined) {
+		if (at === undefined || at.regular === undefined) {
 			return { _tag: "Refused", why: "no_worktree", said: "" } as const
 		}
 		const { path, branch, pull } = at
@@ -101,6 +101,10 @@ export const reviewBranch = (
 				const entry = { side, path: name, kind, ...(from === undefined ? {} : { from }) }
 				if (paths.some(holdsSecret)) {
 					files.push({ ...entry, patch: null, omitted: "Sensitive file" })
+					continue
+				}
+				if (side === "Untracked" && !(yield* at.regular(name))) {
+					files.push({ ...entry, patch: null, omitted: "Not a regular file" })
 					continue
 				}
 				const patch =

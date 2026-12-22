@@ -1023,7 +1023,13 @@ export const makePlaces = (machine: Machine) => {
 					if (Option.isNone(link) || link.value.trim() !== join(path, ".git")) {
 						return undefined
 					}
-					return { path, branch: record.branch, base: record.base, pull: record.pull }
+					const regular = (name: string) =>
+						Effect.gen(function* () {
+							const file = join(path, name)
+							const found = yield* machine.files.lstat(file)
+							return found.type === "File" && (yield* machine.files.realPath(file)) === file
+						}).pipe(Effect.orElseSucceed(() => false))
+					return { path, branch: record.branch, base: record.base, pull: record.pull, regular }
 				}
 				const path = (yield* isThere(record.path)) ? record.path : record.top
 				return { path, branch: record.branch, base: record.base, pull: record.pull }
