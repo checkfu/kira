@@ -123,13 +123,38 @@ export class ShowBrowserNotice extends AppCommand.Service<ShowBrowserNotice>()(
 					resume(Effect.succeed(false))
 					return
 				}
-				const shown = new Notification(title, { body, tag })
-				shown.addEventListener("click", () => {
-					window.focus()
-					resume(Effect.succeed(true))
-					shown.close()
-				})
-				shown.addEventListener("close", () => resume(Effect.succeed(false)))
+				let shown: Notification
+				try {
+					shown = new Notification(title, { body, tag })
+				} catch {
+					resume(Effect.succeed(false))
+					return
+				}
+				let live = true
+				const finish = (event?: Event) => {
+					if (!live) {
+						return
+					}
+					live = false
+					shown.removeEventListener("click", finish)
+					shown.removeEventListener("close", finish)
+					shown.removeEventListener("error", finish)
+					if (event?.type !== "close") {
+						shown.close()
+					}
+					if (event === undefined) {
+						return
+					}
+					const pressed = event.type === "click"
+					if (pressed) {
+						window.focus()
+					}
+					resume(Effect.succeed(pressed))
+				}
+				shown.addEventListener("click", finish)
+				shown.addEventListener("close", finish)
+				shown.addEventListener("error", finish)
+				return Effect.sync(() => finish())
 			}),
 		),
 	)
