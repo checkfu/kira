@@ -144,7 +144,7 @@ export const Welcome = (
 						Button(h, { size: "sm" })
 							.key("open")
 							.on("click", BoardMessage.ClickedOpenFile())
-							.children("Open a file"),
+							.children("Add shapes from file…"),
 						!phone &&
 							Button(h, { size: "sm" })
 								.key("help")

@@ -4781,6 +4781,37 @@ const step = (
 					.filter((s) => !pasted.has(s.parent ?? ""))
 					.map((s) => box(s.x, s.y, s.w, s.h)),
 			)
+			if (
+				props.sketch !== undefined &&
+				message.outside === true &&
+				message.x === undefined &&
+				area !== null
+			) {
+				// Automatic imports fill the first gap to the right. Explicit drops keep their target.
+				const occupied = (index.children.get(null) ?? [])
+					.filter((s) => !isHidden(index, s))
+					.map((s) => boundsOf(index, s))
+					.sort((a, b) => a.x - b.x)
+				let placed = box(at.x - area.w / 2, at.y - area.h / 2, area.w, area.h)
+				for (const other of occupied) {
+					if (intersects(placed, other)) {
+						placed = { ...placed, x: other.x + other.w + 32 }
+					}
+				}
+				const camera = bringIntoView(m.camera, placed, m.size, insets)
+				const next = camera === null ? none : moved(camera)
+				return {
+					model: next.model,
+					events: [
+						...next.events,
+						CanvasViewportEvents.RequestedPaste({
+							shapes: message.shapes,
+							at: { ...center(placed), into: null },
+							...(message.source !== undefined && { source: message.source }),
+						}),
+					],
+				}
+			}
 			const shapes =
 				message.outside === true || (area !== null && !intersects(area, view))
 					? centeredOn(message.shapes, at)
