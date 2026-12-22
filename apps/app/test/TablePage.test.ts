@@ -625,6 +625,28 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("previews impossible spreadsheet dates by field and row", async () => {
+		const { board, layer } = launch()
+		board.tables.addField(
+			"t1",
+			{ id: "f_day", name: "Start", kind: "date" },
+			person(BEA, 7),
+			"k-day",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
+			yield* page.type(
+				HtmlLocator.label("Rows"),
+				"Name\tStart\nA\t2026-02-29\nB\t2026-04-31\nC\t2028-02-29",
+			)
+			yield* page.expect(Locator.text("3 rows into Name, Start.")).toExist()
+			yield* page
+				.expect(Locator.text("Start in row 1, Start in row 2.", { exact: false }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("blocks repeated spreadsheet columns and names both positions", async () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {

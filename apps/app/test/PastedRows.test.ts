@@ -100,6 +100,18 @@ describe("pasted rows", () => {
 		)
 	})
 
+	it("identifies impossible dates in the affected column and keeps leap day", () => {
+		const pasted = pastedRows("Name\tDay\nA\t2026-02-29\nB\t2026-04-31\nC\t2028-02-29", WITH_DATES)
+		assert.deepStrictEqual(
+			pasted.rows.map((row) => row["f_day"]),
+			[null, null, "2028-02-29"],
+		)
+		assert.deepStrictEqual(
+			pasted.unread,
+			[1, 2].map((row) => ({ row, field: "Day", kind: "date" })),
+		)
+	})
+
 	it("read a date and a choice only as the field takes them", () => {
 		const pasted = pastedRows(
 			"Name\tDay\tState\nA\t2026-03-04\tDone\nB\tMarch 4\tDone\nC\t2026-03-05\tLater",

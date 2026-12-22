@@ -79,7 +79,7 @@ import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { CopyLink } from "./CopyLink.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
-import { leftOutNote, pastedRows } from "./PastedRows.ts"
+import { leftOutNote, pastedRows, unreadPreview } from "./PastedRows.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -1994,6 +1994,9 @@ export const TablePage = Html.component({
 								.children(
 									`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no columns"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
 								),
+						pasted !== null &&
+							pasted.unread.length > 0 &&
+							InlineNotice(h, { tone: "warning", text: unreadPreview(pasted.unread) }),
 						// a refused paste is said in the dialog: the page's own line is behind it
 						model.paste._tag === "Refused" &&
 							InlineNotice(h, { tone: "danger", text: model.paste.reason }),

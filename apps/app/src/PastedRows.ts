@@ -1,4 +1,4 @@
-import { FIRST_PREFIX } from "@kira/board/Values"
+import { FIRST_PREFIX, isCalendarDay } from "@kira/board/Values"
 import { linkRead } from "./TableLinks.ts"
 import { readTsv } from "./ui/uicontext/components/Tsv.ts"
 import { CHECKED, choicesCell, linkedCell } from "@kira/board/DataTables"
@@ -54,9 +54,7 @@ const cellOf = (field: TableField, text: string, prefix: string): CellValue | un
 			return Number.isFinite(number) ? number : undefined
 		}
 		case "date":
-			return /^\d{4}-\d{2}-\d{2}$/u.test(trimmed) && !Number.isNaN(Date.parse(trimmed))
-				? trimmed
-				: undefined
+			return /^\d{4}-\d{2}-\d{2}$/u.test(trimmed) && isCalendarDay(trimmed) ? trimmed : undefined
 		case "checkbox": {
 			const said = trimmed.toLowerCase()
 			return CHECKED_WORDS.has(said) ? CHECKED : UNCHECKED_WORDS.has(said) ? null : undefined
@@ -165,6 +163,12 @@ const rowsSaid = (rows: ReadonlyArray<number>) => {
 	return named.length > 1
 		? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`
 		: (named[0] ?? "")
+}
+
+export const unreadPreview = (cells: ReadonlyArray<Unread>) => {
+	const shown = cells.slice(0, 5).map(({ field, row }) => `${field} in row ${row}`)
+	const more = cells.length - shown.length
+	return `Couldn't read ${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}. These cells will be left empty.`
 }
 
 /** One line for the cells a paste left empty: how many, in which rows, and what they were not. */
