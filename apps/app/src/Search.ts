@@ -736,6 +736,7 @@ const namedOf = (queries: {
 	readonly sessions: Read<ReadonlyArray<CodeSessionListed>>
 	readonly views: Read<Named["views"]>
 	readonly dashboards: Read<Named["dashboards"]>
+	readonly archivedDashboards: Read<Named["dashboards"]>
 	readonly pulls: Read<{ readonly pulls: ReadonlyArray<SessionPull>; readonly seen: number }>
 	readonly bots: Read<ReadonlyArray<HostedBot>>
 	readonly shared: Read<ReadonlyArray<HostedBot>>
@@ -755,7 +756,7 @@ const namedOf = (queries: {
 			pull: open.find((each) => each.session === session.id)?.number ?? null,
 		})),
 		views: listed(queries.views),
-		dashboards: listed(queries.dashboards),
+		dashboards: [...listed(queries.dashboards), ...listed(queries.archivedDashboards)],
 		bots: [...listed(queries.bots), ...listed(queries.shared)].map(({ id, name }) => ({
 			id,
 			name,
@@ -976,6 +977,10 @@ const SearchShown = Html.component({
 		// saved views and dashboards, found by name here: the board's search reads neither
 		views: { query: ViewsOf, args: ({ model }) => (model.open ? {} : undefined) },
 		dashboards: { query: DashboardsOf, args: ({ model }) => (model.open ? {} : undefined) },
+		archivedDashboards: {
+			query: DashboardsOf,
+			args: ({ model }) => (model.open ? { archived: true } : undefined),
+		},
 		pulls: { query: SessionPulls, args: ({ model }) => (model.open ? {} : undefined) },
 		bots: { query: HostedBots, args: ({ model }) => (model.open ? {} : undefined) },
 		shared: { query: HostedBotsShared, args: ({ model }) => (model.open ? {} : undefined) },
