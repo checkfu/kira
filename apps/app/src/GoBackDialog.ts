@@ -1,4 +1,5 @@
-import { Reviewed, type GoBackLine } from "@kira/board/GoBack"
+import { Reviewed } from "@kira/board/GoBack"
+import type { GoBackLine } from "@kira/board/GoBack"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
