@@ -771,6 +771,95 @@ describe("a session's setup on this machine", () => {
 			Effect.raceFirst(Effect.forever(Effect.andThen(bridge.reconcile, Effect.sleep("30 millis")))),
 		)
 
+	it("cancels a booting agent before acknowledging End without waiting for its tools", async () => {
+		await run(
+			Effect.gen(function* () {
+				const order: Array<string> = []
+				const seen = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{ ...FAKE_AGENT, command: "FAKE_ACP_HTTP=1 " + FAKE_AGENT.command },
+						]),
+					},
+					() => ({
+						tools: () =>
+							Effect.gen(function* () {
+								order.push("boot")
+								return yield* Effect.never.pipe(
+									Effect.ensuring(Effect.sync(() => order.push("cleanup"))),
+								)
+							}),
+						told: (_, state) =>
+							Effect.sync(() => {
+								order.push(state)
+							}),
+					}),
+				)
+				seen.change("s1", { terminal: "acp", tools: true })
+				yield* seen.bridge.reconcile
+				yield* until(() => order.includes("boot"), "tools requested")
+				seen.change("s1", { ending: true })
+				yield* seen.bridge.reconcile
+				assert.deepStrictEqual(order, ["boot", "cleanup", "ended"])
+				assert.deepStrictEqual(seen.placed, [])
+			}),
+		)
+	}, 30_000)
+
+	it("never restarts an agent from a snapshot with an outstanding End", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
+				seen.change("s1", { terminal: "acp", ending: true })
+				const first = seen.sessions[0]
+				assert.isDefined(first)
+				seen.sessions.push({ ...first, id: "s2", ending: false, terminal: null })
+				yield* seen.bridge.reconcile
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.some(([id]) => id === "s2"), "healthy session")
+				assert.deepStrictEqual(
+					seen.told.filter(([id]) => id === "s1"),
+					[["s1", "ended"]],
+				)
+				assert.notInclude(seen.housed, "s1")
+			}),
+		)
+	}, 30_000)
+
+	it("stops a blocked setup before acknowledging Archive and never retries it", async () => {
+		await run(
+			Effect.gen(function* () {
+				const setups: Array<SetupState> = []
+				let pid = 0
+				const seen = yield* setUpWith(
+					{ arranging: keepingFolders({}), agreed: allowed },
+					(heard) => ({
+						...keepingSetup(setups)(heard),
+						told: (id, state) =>
+							Effect.sync(() => {
+								assert.isFalse(alive(pid))
+								heard().told.push([id, state])
+							}),
+					}),
+				)
+				seen.change("s1", withSetup("echo $$ > pid; exec sleep 60"))
+				yield* seen.bridge.reconcile
+				const path = join(seen.root, "pid")
+				yield* until(
+					() => existsSync(path) && readFileSync(path, "utf8").trim() !== "",
+					"setup started",
+				)
+				pid = Number(readFileSync(path, "utf8"))
+				seen.change("s1", { ending: true })
+				yield* seen.bridge.reconcile
+				yield* seen.bridge.reconcile
+				assert.lengthOf(setups, 1)
+				assert.deepStrictEqual(seen.placed, [])
+				assert.deepStrictEqual(seen.told[0], ["s1", "ended"])
+			}),
+		)
+	}, 30_000)
+
 	it("asks its owner here before it runs, and its agent waits", async () => {
 		await run(
 			Effect.gen(function* () {

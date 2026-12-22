@@ -1414,8 +1414,14 @@ export const makeBoard = (
 					if (field === "reviewed" && to === true) {
 						notices.codeLookedOver(edited.owner, id)
 					}
-					// put away, nobody looks at its terminals any more: its machine closes them
-					if (field === "archived" && to === true && edited.life._tag === "Terminal") {
+					if (
+						field === "archived" &&
+						to === true &&
+						(edited.life._tag === "Terminal" ||
+							(edited.machine !== null &&
+								edited.life._tag === "Starting" &&
+								codeSetup.wanted(id).state?._tag === "Running"))
+					) {
 						code.askEnd(id, actor.at)
 					}
 					return edited

@@ -524,7 +524,22 @@ export const makeBridge = (
 			pick: (session: string, ask: string, option: string | null) =>
 				toRunner(session, (runner) => runner.pick(ask, option)),
 			stop: (session: string) => toRunner(session, (runner) => runner.stop),
-			end: (session: string) => toRunner(session, (runner) => runner.end),
+			/** True when a started agent published its own end. A booting agent has no runner to ask. */
+			end: (session: string) =>
+				Effect.gen(function* () {
+					const ready = (yield* Ref.get(runners)).get(session)
+					const ended =
+						ready !== undefined &&
+						(yield* Deferred.isDone(ready)) &&
+						(yield* Deferred.await(ready).pipe(
+							Effect.flatMap((runner) => Effect.andThen(runner.end, runner.exited)),
+							Effect.as(true),
+							Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.succeed(false) }),
+							Effect.orElseSucceed(() => false),
+						))
+					yield* FiberMap.remove(running, session)
+					return ended
+				}),
 		}
 
 		/** Run scripts: one child process a project, in the session's folder. */
@@ -660,20 +675,6 @@ export const makeBridge = (
 					code: null,
 					output: "",
 				})
-			})
-
-		const endAsked = (sessions: ReadonlyArray<MachineSession>, running: ReadonlySet<string>) =>
-			Effect.gen(function* () {
-				for (const session of sessions) {
-					if (session.ending !== true || session.state === "ended") {
-						continue
-					}
-					yield* runStop(session).pipe(Effect.ignore({ log: true }))
-					if (running.has(session.id)) {
-						yield* acpSessions.end(session.id).pipe(Effect.ignore({ log: true }))
-					}
-					yield* kira.told(session.id, "ended").pipe(Effect.ignore({ log: true }))
-				}
 			})
 
 		/** Where each session's agent was started on this machine: its run script goes there too. */
@@ -821,13 +822,24 @@ export const makeBridge = (
 				const live = new Set(sessions.map(({ id }) => id))
 				// agents are read at each look: one added in kira runs without a restart
 				const agents = yield* options.arranging?.agentsOf ?? Effect.succeed([])
+				yield* setups.stopBut(
+					new Set(sessions.filter((s) => s.state !== "ended" && !s.ending).map((s) => s.id)),
+				)
 				yield* bringBack(live)
 				// an archived session is not among them: the pictures sent to it go
 				yield* pictures?.clearBut(live) ?? Effect.void
 				// the sessions whose agent runs here now, read before any is ended or started
 				const running = yield* runningNow()
-				yield* endAsked(sessions, running)
 				for (const session of sessions) {
+					if (session.ending === true) {
+						if (session.state !== "ended") {
+							yield* runStop(session).pipe(Effect.ignore({ log: true }))
+							if (!(yield* acpSessions.end(session.id))) {
+								yield* kira.told(session.id, "ended").pipe(Effect.ignore({ log: true }))
+							}
+						}
+						continue
+					}
 					// terminals are gone: only agent sessions that are not in a terminal run.
 					// An old terminal-era row decodes, and ends here with why, so its page says so.
 					if (session.harness !== "acp") {
@@ -1019,29 +1031,27 @@ export const makeBridge = (
 							// it and what was kept of its agent. What stayed is said to kira in the answer,
 							// and here in words, with what to do about it
 							return Effect.forkScoped(
-								Effect.gen(function* () {
-									yield* acpSessions.end(words.session).pipe(Effect.ignore({ log: true }))
-									yield* toRunner(words.session, (runner) => runner.exited).pipe(
-										Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.void }),
-										Effect.ignore({ log: true }),
-									)
-									yield* FiberMap.remove(running, words.session)
-									const left = yield* options.places?.forget(words.session) ?? Effect.succeed([])
-									yield* forgetKept(words.session).pipe(
-										Effect.provideService(FileSystem.FileSystem, files),
-										Effect.ignore({ log: true }),
-									)
-									yield* log(
-										left.length === 0
-											? `Removed the work of a deleted session (${words.session})`
-											: `The work of a deleted session could not all be removed (${words.session}): ${left.map(leftWords).join("; ")}. It is tried again when kira asks.`,
-									)
-									yield* say({
-										_tag: "forgotten",
-										ask: words.ask,
-										outcome: left.length === 0 ? { _tag: "Forgotten" } : { _tag: "Left", left },
-									})
-								}),
+								one.withPermits(1)(
+									Effect.gen(function* () {
+										yield* setups.stop(words.session)
+										yield* acpSessions.end(words.session)
+										const left = yield* options.places?.forget(words.session) ?? Effect.succeed([])
+										yield* forgetKept(words.session).pipe(
+											Effect.provideService(FileSystem.FileSystem, files),
+											Effect.ignore({ log: true }),
+										)
+										yield* log(
+											left.length === 0
+												? `Removed the work of a deleted session (${words.session})`
+												: `The work of a deleted session could not all be removed (${words.session}): ${left.map(leftWords).join("; ")}. It is tried again when kira asks.`,
+										)
+										yield* say({
+											_tag: "forgotten",
+											ask: words.ask,
+											outcome: left.length === 0 ? { _tag: "Forgotten" } : { _tag: "Left", left },
+										})
+									}),
+								),
 							)
 						}
 						case "say": {

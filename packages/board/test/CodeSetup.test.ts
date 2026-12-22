@@ -120,7 +120,10 @@ describe("what makes a worktree ready", () => {
 	it("keeps its session in its machine's sight while the script runs, also once archived", () => {
 		const { made, setup } = asked()
 		setup.told("s1", { _tag: "Running", run: 1, copied: COPIED, output: "" }, 5)
-		made.code.askEnd("s1", 5)
+		assert.strictEqual(
+			refusedAs(() => made.code.steered("s1", ada(5))),
+			"Unavailable",
+		)
 		made.code.edit("s1", "archived", false, true, ada(5), "a1")
 		assert.deepStrictEqual(
 			made.code.onMachine(MINI).map(({ id, endAskedAt }) => [id, endAskedAt]),
@@ -128,6 +131,17 @@ describe("what makes a worktree ready", () => {
 		)
 		setup.told("s1", { _tag: "Failed", run: 1, code: null, copied: COPIED, output: "" }, 6)
 		assert.deepStrictEqual(made.code.onMachine(MINI), [])
+	})
+
+	it("ends a setup first reported after archive", () => {
+		const { made, setup } = asked()
+		made.code.edit("s1", "archived", false, true, ada(5), "a1")
+		assert.deepStrictEqual(made.code.onMachine(MINI), [])
+		setup.told("s1", { _tag: "Running", run: 1, copied: COPIED, output: "" }, 6)
+		assert.deepStrictEqual(
+			made.code.onMachine(MINI).map(({ endAskedAt }) => endAskedAt),
+			[5],
+		)
 	})
 
 	it("tells its machine's owner alone, once each, until it doesn't, and lists no row", () => {

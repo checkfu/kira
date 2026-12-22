@@ -106,7 +106,22 @@ export const makeSetupScripts = (
 		const scope = yield* Effect.scope
 		const context = yield* Effect.context<ChildProcessSpawner>()
 		const going = new Map<string, Fiber.Fiber<SetupEnd>>()
+		const stop = (session: string) =>
+			Effect.gen(function* () {
+				const fiber = going.get(session)
+				if (fiber !== undefined) {
+					yield* Fiber.interrupt(fiber)
+					going.delete(session)
+				}
+			})
 		return {
+			stop,
+			stopBut: (live) =>
+				Effect.forEach(
+					[...going.keys()].filter((id) => !live.has(id)),
+					stop,
+					{ discard: true },
+				),
 			start: (session, run) =>
 				Effect.map(
 					Effect.forkIn(Effect.provideContext(endOf(run, takes), context), scope),
@@ -129,6 +144,8 @@ export const makeSetupScripts = (
 	})
 
 export interface SetupScripts {
+	readonly stop: (session: string) => Effect.Effect<void>
+	readonly stopBut: (live: ReadonlySet<string>) => Effect.Effect<void>
 	/** Starts one. It is asked about with `came` until it is over. */
 	readonly start: (session: string, run: SetupRun) => Effect.Effect<void>
 	/** How one ended, said once; "going" while it runs; nothing for a session with none. */

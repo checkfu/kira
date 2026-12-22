@@ -1633,7 +1633,17 @@ export const makeCodeSessions = (
 					AND (archived = 0 OR ${STILL_THERE})
 				ORDER BY created_at, id`,
 				machine,
-			).flatMap(sessionOf),
+			).flatMap((row) =>
+				sessionOf(
+					// A setup can first report Running after Archive has committed.
+					row.archived === 1 &&
+						row.endAskedAt === null &&
+						row.terminal === null &&
+						row.state === null
+						? { ...row, endAskedAt: row.updatedAt }
+						: row,
+				),
+			),
 
 		/**
 		 * The archived sessions with a worktree still on this machine, and nothing running there: for
