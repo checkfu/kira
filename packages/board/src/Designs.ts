@@ -993,14 +993,17 @@ export const makeDesigns = (
 
 		compare: (id: string, target: typeof ComparisonTarget.Type) => {
 			const file = docs.get(id)
-			if (file?.kind !== "design") throw refusal("NotFound")
+			if (file?.kind !== "design") {
+				throw refusal("NotFound")
+			}
 			const marks = () => {
 				if (target._tag === "Version") {
-					if (file.canvas !== target.shown)
+					if (file.canvas !== target.shown) {
 						throw refusal(
 							"BadInput",
 							"The design changed. Reopen Versions to compare the latest save.",
 						)
+					}
 					return { from: target.mark, to: file.canvas }
 				}
 				const [line] = rows(
@@ -1010,14 +1013,17 @@ export const makeDesigns = (
 					id,
 					target.seq,
 				)
-				if (line === undefined) throw refusal("NotFound", "This edit is unavailable.")
+				if (line === undefined) {
+					throw refusal("NotFound", "This edit is unavailable.")
+				}
 				return { from: Number(line.was), to: Number(line.now) }
 			}
 			const { from, to } = marks()
 			const before = versionOf(sql, id, from)
 			const after = versionOf(sql, id, to)
-			if (!before || !after)
+			if (!before || !after) {
 				throw refusal("NotFound", "A version needed for comparison is no longer available.")
+			}
 			return { from, to, before: versionText(before), after: versionText(after) }
 		},
 

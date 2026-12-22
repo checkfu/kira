@@ -594,7 +594,7 @@ export const versionOf = (sql: Sql, file: string, mark: number): Canvas | undefi
 	return kept === undefined ? undefined : unpack(kept.canvas)
 }
 
-export const readVersion = (text: string) => unpack(Schema.decodeUnknownSync(Version)(text))
+export const readVersion = (text: string) => unpack(Schema.decodeSync(Version)(text))
 
 const unpack = (canvas: typeof Version.Type): Canvas => {
 	return {
