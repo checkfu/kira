@@ -2073,7 +2073,7 @@ it("keeps a dark color through partial writes, undo and reload, and restores a d
 	const made = board()
 	const set = { _tag: "SetToken", token: "color-brand", value: "#123456" } as const
 	let at = 20
-	const edit = (...ops: Op[]) => made.designs.edit("f", 0, ops, ada(at++)).outcomes
+	const edit = (...ops: Array<Op>) => made.designs.edit("f", 0, ops, ada(at++)).outcomes
 	const read = () => made.designs.canvas("f").tokens.get("color-brand")
 	assert.deepStrictEqual(edit(frame, { ...set, id: "base" }), ["applied", "applied"])
 	const first = made.designs.history("f")[0]
@@ -2108,7 +2108,7 @@ it("keeps a dark color through partial writes, undo and reload, and restores a d
 
 it("rejects non-color overrides and cycles through a default alias", () => {
 	const made = board()
-	const edit = (...ops: Op[]) => made.designs.edit("f", 0, ops, ada(20)).outcomes
+	const edit = (...ops: Array<Op>) => made.designs.edit("f", 0, ops, ada(20)).outcomes
 	const token = { _tag: "SetToken", token: "color-a", value: "#123456" } as const
 	assert.deepStrictEqual(
 		edit(

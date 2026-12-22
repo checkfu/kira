@@ -192,19 +192,28 @@ export const refusedDark = (tokens: ReadonlyArray<Tokened>): string | undefined 
 	const palette = tokensInMode(tokens, "dark")
 	const byName = new Map(palette.map((token) => [token.name, token]))
 	for (const token of tokens) {
-		if (token.dark === undefined) continue
-		if (kindOf(token, tokens) !== "color" || !isColourText(token.value))
+		if (token.dark === undefined) {
+			continue
+		}
+		if (kindOf(token, tokens) !== "color" || !isColourText(token.value)) {
 			return "Only a color token can have a dark color."
+		}
 		const wrong = refusedToken(token.name, token.dark, palette)
-		if (wrong !== undefined) return wrong
+		if (wrong !== undefined) {
+			return wrong
+		}
 		const seen = new Set<string>()
 		let value = token.dark
 		while (!seen.has(value)) {
 			seen.add(value)
 			const alias = /^var\(\s*--([a-z][a-z0-9-]*)\s*\)$/u.exec(value)?.[1]
 			const target = alias === undefined ? undefined : byName.get(alias)
-			if (target === undefined) break
-			if (!isColourText(target.value)) return NOT_A_COLOUR
+			if (target === undefined) {
+				break
+			}
+			if (!isColourText(target.value)) {
+				return NOT_A_COLOUR
+			}
 			value = target.value
 		}
 	}

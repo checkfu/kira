@@ -38,11 +38,17 @@ const appearance = (canvas: Canvas, layer: Layer) => {
 	const collect = (text: string) => {
 		for (const match of text.matchAll(/var\(\s*--([\w-]+)/gu)) {
 			const name = match[1]
-			if (name !== undefined && !used.has(name)) used.set(name, values.get(name))
+			if (name !== undefined && !used.has(name)) {
+				used.set(name, values.get(name))
+			}
 		}
 	}
 	collect(html)
-	for (const value of used.values()) if (value !== undefined) collect(value)
+	for (const value of used.values()) {
+		if (value !== undefined) {
+			collect(value)
+		}
+	}
 	return JSON.stringify([
 		html,
 		[...used],
@@ -59,8 +65,9 @@ export const frameChanges = (before: Canvas, after: Canvas): typeof ChangeList.T
 	for (const id of new Set([...from.keys(), ...to.keys()])) {
 		const a = from.get(id)
 		const b = to.get(id)
-		if (a !== undefined && b !== undefined && appearance(before, a) === appearance(after, b))
+		if (a !== undefined && b !== undefined && appearance(before, a) === appearance(after, b)) {
 			continue
+		}
 		frames.push({
 			id,
 			name: (b ?? a)?.name || "Untitled frame",

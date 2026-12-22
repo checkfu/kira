@@ -1,4 +1,5 @@
-import { tokensInMode, type Tokened } from "@kira/board/TokenKinds"
+import { tokensInMode } from "@kira/board/TokenKinds"
+import type { Tokened } from "@kira/board/TokenKinds"
 import { DRAWN_STYLE } from "@kira/board/Alone"
 import { drawingSrc } from "@kira/board/CanvasHtml"
 import { drawnStyles } from "@kira/board/ColourText"

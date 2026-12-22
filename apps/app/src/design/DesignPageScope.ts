@@ -534,9 +534,12 @@ export const scopeOf = ($: PageUpdate) => {
 		// a token is read among the tokens as this edit leaves them: one renamed names the new one
 		const palette = new Map(tokensOf(canvas).map((token) => [token.name, token]))
 		for (const change of changes) {
-			if (change._tag !== "SetToken") continue
-			if (change.value === null) palette.delete(change.token)
-			else {
+			if (change._tag !== "SetToken") {
+				continue
+			}
+			if (change.value === null) {
+				palette.delete(change.token)
+			} else {
 				const dark =
 					change.dark === undefined ? palette.get(change.token)?.dark : (change.dark ?? undefined)
 				palette.set(change.token, {

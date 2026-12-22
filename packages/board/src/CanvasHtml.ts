@@ -222,7 +222,9 @@ const definitions = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> 
 	let root = layer
 	while (root.parent !== null) {
 		const parent = canvas.layers.get(root.parent)
-		if (parent === undefined) break
+		if (parent === undefined) {
+			break
+		}
 		root = parent
 	}
 	return new Map(

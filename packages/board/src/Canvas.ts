@@ -1883,7 +1883,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			}
 			const dark =
 				op.dark === undefined ? (was === null ? undefined : held?.dark) : (op.dark ?? undefined)
-			if (dark !== undefined && !checkTokenValue(dark)) return refuse("BadStyle")
+			if (dark !== undefined && !checkTokenValue(dark)) {
+				return refuse("BadStyle")
+			}
 			const tokens = tokensOf(canvas)
 			if (
 				(dark !== undefined || tokens.some((token) => token.dark !== undefined)) &&
@@ -1891,8 +1893,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					...tokens.filter((token) => token.name !== op.token),
 					{ name: op.token, value: op.value, dark },
 				]) !== undefined
-			)
+			) {
 				return refuse("BadStyle")
+			}
 			const description = op.description ?? (was === null ? "" : (held?.description ?? ""))
 			return applied(
 				withToken(canvas, op.id, {

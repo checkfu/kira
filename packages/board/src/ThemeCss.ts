@@ -146,7 +146,9 @@ export const readTheme = (css: string): ThemeRead => {
 			DECLARED,
 		)) {
 			const token = found.get(name)
-			if (token !== undefined && checkTokenValue(dark)) found.set(name, { ...token, dark })
+			if (token !== undefined && checkTokenValue(dark)) {
+				found.set(name, { ...token, dark })
+			}
 		}
 	}
 	const classes = [...said.matchAll(TEXT_STYLE)].map((each) =>

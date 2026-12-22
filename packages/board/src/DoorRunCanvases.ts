@@ -587,8 +587,9 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					throw refusal("BadInput", wrong)
 				}
 				const value = given.value ?? held?.value
-				if (value === undefined)
+				if (value === undefined) {
 					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
+				}
 				// SEEN (KIR-1268): deleted here, the layers that used it drew nothing. As the Theme
 				// tab's Delete does, what named it says its value first, in the same edit
 				if (
