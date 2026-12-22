@@ -9,6 +9,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { githubKey } from "@kira/board/GitHubKey"
 import { afterEach, vi } from "vitest"
 import * as Effect from "effect/Effect"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -207,21 +208,20 @@ const setUp = (
 			}),
 		rowsJob,
 	)
-	const start = (headers: Record<string, string>, body: string) =>
-		Effect.map(
-			Effect.provideService(
-				route,
-				HttpServerRequest.HttpServerRequest,
-				HttpServerRequest.fromWeb(
-					new Request("http://kira/api/imports/start", {
-						method: "POST",
-						headers: { "content-length": String(Buffer.byteLength(body)), ...headers },
-						body,
-					}),
-				),
+	const post = (headers: Record<string, string>, body: string) =>
+		Effect.provideService(
+			route,
+			HttpServerRequest.HttpServerRequest,
+			HttpServerRequest.fromWeb(
+				new Request("http://kira/api/imports/start", {
+					method: "POST",
+					headers: { "content-length": String(Buffer.byteLength(body)), ...headers },
+					body,
+				}),
 			),
-			(response) => response.status,
 		)
+	const start = (headers: Record<string, string>, body: string) =>
+		Effect.map(post(headers, body), (response) => response.status)
 	/** Steps the job until it rests, and the wakes it asked for on the way. */
 	const run = (id: string) =>
 		Effect.gen(function* () {
@@ -235,7 +235,7 @@ const setUp = (
 			}
 			return asked
 		})
-	return { sql, board, kept, script, start, run, nudged, job, uploads, store, rowsJob }
+	return { sql, board, kept, script, post, start, run, nudged, job, uploads, store, rowsJob }
 }
 
 const BODY = JSON.stringify({ id: "i1", source: "tracker", key: KEY })
@@ -455,11 +455,11 @@ describe("an import's job", () => {
 			const fiber = yield* Effect.forkChild(delayed.step("i1", 30))
 			yield* gate.entered
 			script.failing = 2
-			assert.deepStrictEqual(yield* job.step("i1", 40), { _tag: "After", ms: 30000 })
+			assert.deepStrictEqual(yield* job.step("i1", 40), { _tag: "After", ms: 30_000 })
 			yield* gate.release
 			assert.deepStrictEqual(yield* Fiber.join(fiber), { _tag: "Superseded" })
 			assert.deepStrictEqual(sql.all("SELECT id FROM projects"), [])
-			assert.deepStrictEqual(yield* job.step("i1", 50), { _tag: "After", ms: 120000 })
+			assert.deepStrictEqual(yield* job.step("i1", 50), { _tag: "After", ms: 120_000 })
 			assert.strictEqual((yield* job.step("i1", 60))._tag, "Now")
 			const before = board.lastLine()
 			yield* store.put(jobName("i1"), first)
@@ -1050,25 +1050,98 @@ const withRows = (list: ReadonlyArray<unknown>, pause = Effect.void) => {
 		"k-f2",
 	)
 	const bytes = new TextEncoder().encode(JSON.stringify(list))
-	board.files.begin(
-		{
-			id: "f1",
-			name: "rows.json",
-			kind: "application/json",
-			size: bytes.length,
-			digest: "0".repeat(64),
-		},
-		"blob-f1",
-		person(ADA, 4),
-	)
-	uploads.set("blob-f1", bytes)
-	return made
+	const upload = (id: string) => {
+		board.files.begin(
+			{
+				id,
+				name: "rows.json",
+				kind: "application/json",
+				size: bytes.length,
+				digest: "0".repeat(64),
+			},
+			`blob-${id}`,
+			person(ADA, 4),
+		)
+		uploads.set(`blob-${id}`, bytes)
+	}
+	upload("f1")
+	return { ...made, upload }
 }
 const body = JSON.stringify({ id: "i1", source: "table-rows", key: "f1", target: "t1" })
 const many = (count: number) =>
 	Array.from({ length: count }, (_, at) => ({ f_name: `Lead ${at + 1}`, f_size: at }))
 
 describe("rows for a table, from the person's own upload", () => {
+	it.effect(
+		"acknowledges the original paste after a lost start reply without taking a fresh upload",
+		() =>
+			Effect.gen(function* () {
+				const { board, post, start, upload, rowsJob, job, kept, nudged, uploads } = withRows(
+					many(1001),
+				)
+				const headers = { [ACTOR_HEADER]: ADA }
+				yield* post(headers, body)
+				upload("f2")
+				const retry = { id: "i1", source: "table-rows", key: "f2", target: "t1" }
+				const again = JSON.stringify(retry)
+				const check = Effect.gen(function* () {
+					const before = board.lastLine()
+					const original = board.imports.existing("i1")
+					const response = yield* post(headers, again)
+					assert.strictEqual(response.status, 200)
+					assert.deepStrictEqual(
+						yield* Effect.promise(() => HttpServerResponse.toWeb(response).json()),
+						original,
+					)
+					assert.deepStrictEqual(board.imports.list(), [original])
+					assert.strictEqual(board.lastLine(), before)
+					assert.deepStrictEqual(nudged, ["i1"])
+					assert.isUndefined(board.imports.heldBlob("f2"))
+				})
+				const reads = vi.spyOn(uploads, "get")
+				yield* check
+				assert.strictEqual(reads.mock.calls.length, 0)
+				assert.strictEqual(kept.get(keyName("i1")), "f1")
+				assert.strictEqual((yield* rowsJob.step("i1", 100))._tag, "Now")
+				yield* check
+				assert.strictEqual(board.imports.existing("i1").done, 1000)
+				assert.strictEqual(kept.get(keyName("i1")), "f1")
+				assert.strictEqual((yield* rowsJob.step("i1", 101))._tag, "Idle")
+				yield* job.forget("i1")
+				yield* check
+				assert.strictEqual(board.imports.existing("i1").state, "done")
+				assert.strictEqual(kept.size, 0)
+				assert.deepStrictEqual(reads.mock.calls, [["blob-f1"], ["blob-f1"]])
+				assert.strictEqual(board.tables.get("t1")?.rows, 1001)
+				assert.strictEqual(board.tables.row("i1-r1001")?.cells["f_name"], "Lead 1001")
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: BEN }, again), 409)
+				for (const change of [{ target: undefined }, { target: "t2" }, { source: "tracker" }]) {
+					assert.strictEqual(yield* start(headers, JSON.stringify({ ...retry, ...change })), 409)
+				}
+				assert.strictEqual(yield* start(headers, JSON.stringify({ ...retry, id: "i2" })), 200)
+				assert.deepStrictEqual(nudged, ["i1", "i2"])
+			}),
+	)
+	it.effect("does not restart a validating, failed or stopped paste", () =>
+		Effect.gen(function* () {
+			const { board, start, nudged, kept } = withRows(many(1))
+			for (const state of ["uploaded", "failed", "stopped"]) {
+				board.imports.start(state, "table-rows", person(ADA, 10), "f1", "t1")
+				if (state === "failed") {
+					board.imports.finish(state, { why: "not rows" }, 20)
+				}
+				if (state === "stopped") {
+					board.imports.stop(state, person(ADA, 20))
+				}
+				const before = board.imports.existing(state)
+				const retry = JSON.stringify({ id: state, source: "table-rows", key: "f1", target: "t1" })
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, retry), 409)
+				assert.deepStrictEqual(board.imports.get(state), before)
+			}
+			assert.strictEqual(kept.size, 0)
+			assert.deepStrictEqual(nudged, [])
+		}),
+	)
 	it.effect("stopping during initial validation never starts the job", () =>
 		Effect.gen(function* () {
 			const gate = yield* barrier
@@ -1141,12 +1214,12 @@ describe("rows for a table, from the person's own upload", () => {
 			const fiber = yield* Effect.forkChild(delayed.step("i1", 100))
 			yield* gate.entered
 			assert.strictEqual((yield* rowsJob.step("i1", 101))._tag, "Now")
-			assert.deepStrictEqual(yield* down.step("i1", 102), { _tag: "After", ms: 30000 })
+			assert.deepStrictEqual(yield* down.step("i1", 102), { _tag: "After", ms: 30_000 })
 			const before = board.lastLine()
 			yield* gate.release
 			assert.deepStrictEqual(yield* Fiber.join(fiber), { _tag: "Superseded" })
 			assert.strictEqual(board.lastLine(), before)
-			assert.deepStrictEqual(yield* down.step("i1", 103), { _tag: "After", ms: 120000 })
+			assert.deepStrictEqual(yield* down.step("i1", 103), { _tag: "After", ms: 120_000 })
 			assert.strictEqual((yield* rowsJob.step("i1", 104))._tag, "Idle")
 			assert.strictEqual(board.tables.get("t1")?.rows, 1001)
 		}),

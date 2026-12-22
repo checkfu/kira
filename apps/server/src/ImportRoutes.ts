@@ -92,7 +92,21 @@ export const makeImportRoutes = (
 		if (body.source !== TABLE_ROWS && Option.isNone(sourceFor(body.source, body.key))) {
 			return say(400, "This workspace can't read from that source.")
 		}
-		if (yield* job.holdsKey(body.id)) {
+		const held = yield* job.holdsKey(body.id)
+		// A retry sends a fresh upload under the same attempt id. Only the first upload belongs to the paste.
+		if (body.source === TABLE_ROWS) {
+			const previous = board.imports.get(body.id)
+			if (previous !== undefined) {
+				return previous.by === admitted.by &&
+					previous.source === TABLE_ROWS &&
+					body.target !== undefined &&
+					previous.target === body.target &&
+					(previous.state === "running" || previous.state === "done")
+					? HttpServerResponse.jsonUnsafe(previous)
+					: say(409, "That import has already started.")
+			}
+		}
+		if (held) {
 			return say(409, "That import has already started.")
 		}
 		const outcome = (() => {
