@@ -804,3 +804,60 @@ it.effect(
 			expect(other.cwd).not.toBe(cwd)
 		}),
 )
+
+it.effect(
+	"counts and shows only readable regular files without following links or opening special entries",
+	() =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			const { cwd } = yield* makePlaces(here).house("code_a", repo)
+			writeFileSync(join(cwd, "plain"), "a\nb")
+			writeFileSync(join(cwd, "pipe"), "not regular")
+			writeFileSync(join(cwd, "binary"), Buffer.from([1, 0, 2]))
+			writeFileSync(join(cwd, "large"), Buffer.alloc(1024 * 1024 + 1))
+			writeFileSync(join(cwd, ".env"), "SECRET")
+			symlinkSync(join(cwd, "plain"), join(cwd, "link"))
+			mkdirSync(join(cwd, "folder"))
+			const reads: string[] = []
+			const places = makePlaces({
+				...here,
+				git: (dir, args, env) =>
+					args[0] === "ls-files"
+						? Effect.succeed({
+								code: 0,
+								out: "plain\0link\0folder\0pipe\0large\0gone\0.env\0binary\0",
+							})
+						: here.git(dir, args, env),
+				files: {
+					...here.files,
+					lstat: (path) =>
+						path === join(cwd, "pipe")
+							? Effect.map(here.files.lstat(path), (info) => ({
+									...info,
+									type: "FIFO" as const,
+								}))
+							: here.files.lstat(path),
+					readFile: (path) => {
+						reads.push(path)
+						return here.files.readFile(path)
+					},
+				},
+			})
+			const summary = yield* places.work("code_a")
+			expect(summary?.files.map(({ path, lines }) => [path, lines])).toEqual([
+				["plain", { added: 2, removed: 0 }],
+				["link", null],
+				["folder", null],
+				["pipe", null],
+				["large", null],
+				["gone", null],
+				[".env", null],
+				["binary", null],
+			])
+			expect(reads).toEqual([join(cwd, "plain"), join(cwd, "binary")])
+			reads.length = 0
+			expect(yield* places.patch("code_a", "plain")).toMatchObject({ _tag: "Shown", after: "a\nb" })
+			expect(yield* places.patch("code_a", "link")).toMatchObject({ _tag: "Shown", after: "" })
+			expect(reads).toEqual([join(cwd, "plain")])
+		}),
+)

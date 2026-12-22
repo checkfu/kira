@@ -262,7 +262,8 @@ const recordsOn = (files: FileSystem.FileSystem) => {
 	/** How many lines a new file holds; null for one that is binary, too large, or cannot be read. */
 	const linesIn = (path: string): Effect.Effect<number | null, PlatformError> =>
 		Effect.gen(function* () {
-			if (Number((yield* files.stat(path)).size) > COUNTED_MOST) {
+			const entry = yield* files.lstat(path)
+			if (entry.type !== "File" || Number(entry.size) > COUNTED_MOST) {
 				return null
 			}
 			return linesOf(yield* files.readFile(path))
