@@ -692,6 +692,111 @@ const said = (path: string, value: unknown) => ({
 
 describe("an import of a chat export", () => {
 	it.effect(
+		"honors each archive's choices even when earlier imports made the channels",
+		() =>
+			Effect.gen(function* () {
+				const uploads = new Map<string, Uint8Array>()
+				const { sql, board, start, run } = setUp({
+					chat: chatSource({
+						blobOf: (file) => board.imports.heldBlob(file),
+						open: (blob) => Effect.succeed(openIn(uploads, blob)),
+						isMember: (email) => board.people.get(email)?.state === "active",
+					}),
+				})
+				const all = ["C1", "G1", "M1", "D1"]
+				const optional = all.slice(1)
+				const marks = () =>
+					sql.all(
+						"SELECT * FROM read_marks WHERE subject IN ('chat:G1','chat:M1','chat:D1') ORDER BY person,subject",
+					)
+				const read = (n: number, ticked: ReadonlyArray<string>, expected: number) =>
+					Effect.gen(function* () {
+						const file = `f${n}`
+						const id = `i${n}`
+						const zip = yield* Effect.promise(() =>
+							zipOf([
+								said("users.json", [
+									{ id: "U1", profile: { real_name: "Ada", email: ADA } },
+									{ id: "U2", profile: { real_name: "Ben", email: BEN } },
+									{ id: "U3", profile: { real_name: "Cy" } },
+								]),
+								...["channels", "groups", "mpims", "dms"].map((name, i) =>
+									said(`${name}.json`, [{ id: all[i], name: all[i], members: ["U1"] }]),
+								),
+								...(n === 5
+									? Array.from({ length: 100 }, (_, day) => said(`G1/2023-${day}.json`, []))
+									: []),
+								...all.map((channel) =>
+									said(`${channel}/2024-01-01.json`, [
+										{ user: "U1", text: "Root", ts: "1704100000.000100" },
+										...Array.from({ length: n === 1 ? 0 : n < 5 ? 1 : 2 }, (_, i) => ({
+											user: channel === "C1" ? "U1" : "U3",
+											text: `Reply ${i}`,
+											thread_ts: "1704100000.000100",
+											ts: `170410000${i + 1}.000000`,
+											reactions: [{ name: "+1", users: ["U2"] }],
+										})),
+									]),
+								),
+							]),
+						)
+						board.files.begin(
+							{
+								id: file,
+								name: "chat.zip",
+								kind: "application/zip",
+								size: zip.length,
+								digest: "0".repeat(64),
+							},
+							file,
+							person(ADA, 0),
+						)
+						uploads.set(file, zip)
+						assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, chatBody(id, file)), 200)
+						yield* run(id)
+						board.imports.confirm(id, { U1: ADA, U2: BEN, U3: null }, ticked, person(ADA, 50))
+						yield* run(id)
+						const job = board.imports.get(id)
+						assert.strictEqual(job?.state, "done")
+						assert.strictEqual(job?.counts["messages"] ?? 0, expected)
+						assert.lengthOf(
+							sql.all("SELECT key FROM changes WHERE key LIKE ?", `import:${id}:message:%`),
+							expected,
+						)
+					})
+				yield* read(1, optional, 4)
+				const before = marks()
+				yield* read(2, [], 1)
+				assert.deepStrictEqual(marks(), before)
+				assert.isEmpty(sql.all("SELECT * FROM contacts"))
+				assert.lengthOf(sql.all("SELECT * FROM emoji"), 1)
+				const check = (channel: string, count: number) => {
+					const [root, ...replies] = board.messages.thread("channel", `chat:${channel}`)
+					assert.strictEqual(root?.body, "Root")
+					assert.lengthOf(replies, count)
+					for (const reply of replies) {
+						assert.strictEqual(reply.parent, root?.id)
+					}
+				}
+				check("C1", 1)
+				for (const channel of optional) {
+					check(channel, 0)
+				}
+				yield* read(3, optional, 3)
+				yield* read(4, optional, 0)
+				for (const channel of all) {
+					check(channel, 1)
+				}
+				assert.lengthOf(sql.all("SELECT * FROM emoji"), 4)
+				yield* read(5, ["M1"], 2)
+				for (const channel of all) {
+					check(channel, channel === "C1" || channel === "M1" ? 2 : 1)
+				}
+			}),
+		30_000,
+	)
+
+	it.effect(
 		"offers its people and private parts, brings public channels and their threads, and keeps no stranger's email",
 		() =>
 			Effect.gen(function* () {
