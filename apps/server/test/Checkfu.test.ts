@@ -2379,6 +2379,23 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("links only an answer between this turn's running and completed events", () =>
+		Effect.gen(function* () {
+			for (const reply of [8, 3]) {
+				const data = [
+					{ id: "end", seq: 9, type: "session.status_idle", stop_reason: { type: "end_turn" } },
+					{ id: "answer", seq: reply, type: "agent.message", content: "Answer" },
+					{ id: "start", seq: 6, type: "session.status_running" },
+				].sort((a, b) => b.seq - a.seq)
+				const checkfu = yield* client(
+					slow(() => Effect.succeed(Response.json({ data, next_page: null }))),
+				)
+				const turn = yield* checkfu.latest("sesn_1")
+				assert.strictEqual(turn.replySeq, reply === 8 ? 9 : undefined)
+			}
+		}),
+	)
+
 	it.effect("leaves a call that answers in time as it was", () =>
 		Effect.gen(function* () {
 			const checkfu = yield* client(
