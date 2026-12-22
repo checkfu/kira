@@ -72,7 +72,7 @@ describe("A machine's setup", () => {
 						{ encoding: "utf8" },
 					).trim()
 				const read = arranging.arrange({ _tag: "Defaults", project: "p1" }, null)
-				const missing = { _tag: "Defaults", source: null }
+				const missing = { _tag: "Defaults", source: null } as const
 				assert.deepStrictEqual(yield* read, missing)
 				yield* arranging.arrange({ _tag: "Folder", project: "p1", path: cwd }, "web")
 				mkdirSync(join(cwd, ".kira"))
