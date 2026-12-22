@@ -269,6 +269,13 @@ const botClocksOf = (
 				return heardOnce(now)
 			}),
 	}
+	// A failed host operation says nothing about whether a question was answered.
+	const unconfirmed = (chat: string, since: number, now: number) =>
+		Effect.sync(() => {
+			if (now - since >= ASK_WAIT + GIVE_UP_AFTER) {
+				board.tasks.told(chat, { _tag: "Unconfirmed" }, now)
+			}
+		})
 	const heardOnce = (now: number) =>
 		Effect.forEach(
 			board.tasks.unheard(),
@@ -303,14 +310,21 @@ const botClocksOf = (
 												// an answer, and they are told what was not done
 												board.tasks.waitingOnYes(chat.chat, first.tool, waiting.length, now)
 												if (waited >= ASK_WAIT) {
-													yield* Effect.forEach(
-														waiting,
-														(ask) => checkfu.confirm(chat.run, ask.id, false, "Nobody answered"),
-														{ discard: true },
-													)
+													let denied = 0
+													for (const ask of waiting) {
+														// A person can answer another call while the previous denial is in flight.
+														if (
+															ask !== first &&
+															!(yield* checkfu.asks(chat.run)).some((held) => held.id === ask.id)
+														) {
+															continue
+														}
+														yield* checkfu.confirm(chat.run, ask.id, false, "Nobody answered")
+														denied += 1
+													}
 													board.tasks.told(
 														chat.chat,
-														{ _tag: "Unanswered", what: first.tool, count: waiting.length },
+														{ _tag: "Unanswered", what: first.tool, count: denied },
 														now,
 													)
 												}
@@ -324,7 +338,11 @@ const botClocksOf = (
 													now,
 												)
 											}
-										})
+										}).pipe(
+											Effect.catchTag("CheckfuError", () =>
+												unconfirmed(chat.chat, turn.at ?? chat.startedAt, now),
+											),
+										)
 									: Effect.sync(() => {
 											if (turn.turn === "working") {
 												board.tasks.waitsNoMore(chat.chat)
@@ -356,14 +374,7 @@ const botClocksOf = (
 					Effect.tap(({ turn }) =>
 						turn.turn === "working" ? Effect.void : usedBy(checkfu, board, chat.chat, chat.run),
 					),
-					// a host that can't be reached is asked again next time, until it has waited too long
-					Effect.catch(() =>
-						Effect.sync(() => {
-							if (now - chat.startedAt > GIVE_UP_AFTER) {
-								board.tasks.told(chat.chat, { _tag: "Silent" }, now)
-							}
-						}),
-					),
+					Effect.catchTag("CheckfuError", () => unconfirmed(chat.chat, chat.startedAt, now)),
 				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
