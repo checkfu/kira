@@ -134,9 +134,63 @@ const needsAgentService = (env: Environment) =>
 export const configDirOf = (home: string, stage: string): string =>
 	`${home.replace(/\/+$/u, "")}/.config/kira/agents/${stage}`
 
+const yes = Schema.is(Schema.TrueLiterals)
+const no = Schema.is(Schema.FalseLiterals)
+const invalidPreview = {
+	_tag: "Refused",
+	message: "Give --dry-run once, with true or false, or omit it.",
+} as const
+
+// Older releases recognize only the bare flag when deciding whether to deploy the agents' service.
+const previewArgs = (args: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
+	const out: Array<string> = []
+	let preview: boolean | undefined
+	for (let index = 0; index < args.length; index += 1) {
+		const arg = args[index] ?? ""
+		const negative = arg === "--no-dry-run"
+		if (!negative && arg !== "--dry-run" && !arg.startsWith("--dry-run=")) {
+			if (arg.startsWith("--no-dry-run=")) {
+				return undefined
+			}
+			out.push(arg)
+			continue
+		}
+		if (preview !== undefined || out.includes("--")) {
+			return undefined
+		}
+		const next = args[index + 1]
+		let value = arg === "--dry-run" ? "true" : arg.slice("--dry-run=".length)
+		if (negative) {
+			if (yes(next) || no(next)) {
+				return undefined
+			}
+			value = "false"
+		} else if (arg === "--dry-run" && (yes(next) || no(next))) {
+			value = next
+			index += 1
+		}
+		if (!yes(value) && !no(value)) {
+			return undefined
+		}
+		preview = yes(value)
+		if (yes(args[index + 1]) || no(args[index + 1])) {
+			return undefined
+		}
+	}
+	if (preview !== undefined) {
+		const end = out.indexOf("--")
+		out.splice(end === -1 ? out.length : end, 0, preview ? "--dry-run" : "--dry-run=false")
+	}
+	return out
+}
+
 /** The steps a deploy takes, or why it cannot. */
 export const plan = (situation: Situation): Plan => {
-	const { args, env, cloudflare } = situation
+	const { env, cloudflare } = situation
+	const args = previewArgs(situation.args)
+	if (args === undefined) {
+		return invalidPreview
+	}
 	if (args.some((arg) => ASKS.has(arg))) {
 		return { _tag: "Run", steps: [{ _tag: "Deploy", args }] }
 	}
@@ -332,7 +386,11 @@ export const SOURCE_VARIABLE = "KIRA_DEPLOY_SOURCE"
  * so `args` is what is left to give it. A question for Alchemy, a run of continuous integration (it
  * has checked out what it means to deploy) and the run a release makes of itself deploy the checkout.
  */
-export const sourceOf = (args: ReadonlyArray<string>, env: Environment): SourceChoice => {
+export const sourceOf = (givenArgs: ReadonlyArray<string>, env: Environment): SourceChoice => {
+	const args = previewArgs(givenArgs)
+	if (args === undefined) {
+		return invalidPreview
+	}
 	const rest: Array<string> = []
 	let version: string | undefined
 	let checkout = false
