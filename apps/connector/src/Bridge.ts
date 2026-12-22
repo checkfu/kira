@@ -1,3 +1,5 @@
+import { makeDeliveries } from "./Deliveries.ts"
+import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
 	CodeEvent,
 	FolderFault,
@@ -26,7 +28,7 @@ import {
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
-import type { FromMachine, LeftBehind, ToMachine } from "@kira/wire/Machine"
+import type { FromMachine, LeftBehind, ToMachine, SayOutcome } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Deferred from "effect/Deferred"
@@ -140,6 +142,7 @@ export interface Kira {
 }
 
 export interface BridgeOptions {
+	readonly deliveries?: Deliveries
 	/** The folder new sessions start in. */
 	readonly cwd: string
 	/** The folders this machine keeps, which its owner may read and change from kira. Left
@@ -240,6 +243,7 @@ export const makeBridge = (
 	options: BridgeOptions,
 ): Effect.Effect<Bridge, never, Scope | FileSystem.FileSystem | ChildProcessSpawner> =>
 	Effect.gen(function* () {
+		const deliver = options.deliveries ?? (yield* makeDeliveries)
 		const log = options.log ?? (() => Effect.void)
 		const files = yield* FileSystem.FileSystem
 		const one = yield* Semaphore.make(1)
@@ -270,11 +274,6 @@ export const makeBridge = (
 						? Effect.succeed(Option.none<AcpRunner>())
 						: Effect.asSome(Deferred.await(ready))
 				}),
-			)
-		/** What goes to a session's runner once it runs; nothing to a session that is not running here. */
-		const toRunner = (session: string, words: (runner: AcpRunner) => Effect.Effect<void>) =>
-			runnerOf(session).pipe(
-				Effect.flatMap((ready) => (Option.isNone(ready) ? Effect.void : words(ready.value))),
 			)
 		const { places, pictures } = options
 		/**
@@ -527,17 +526,32 @@ export const makeBridge = (
 						),
 					)
 				}).pipe(Effect.asVoid),
-			say: (words: Extract<ToMachine, { _tag: "say" }>) =>
+			say: (
+				words: Extract<ToMachine, { _tag: "say" }>,
+				attempt?: Attempt,
+			): Effect.Effect<SayOutcome> =>
 				Effect.gen(function* () {
 					const ready = yield* runnerOf(words.session)
 					if (Option.isNone(ready)) {
-						return yield* Effect.fail("ended")
+						return "no_terminal" as const
 					}
-					return yield* deliverToAgent(ready.value, words, pictures)
-				}),
-			pick: (session: string, ask: string, option: string | null) =>
-				toRunner(session, (runner) => runner.pick(ask, option)),
-			stop: (session: string) => toRunner(session, (runner) => runner.stop),
+					if (words.pick !== undefined) {
+						yield* ready.value.pick(words.pick.ask, words.pick.option)
+						return "sent" as const
+					}
+					const hand = deliverToAgent(ready.value, words, pictures, attempt)
+					if (attempt === undefined) {
+						return yield* hand
+					}
+					return yield* Effect.raceFirst(
+						hand,
+						ready.value.exited.pipe(Effect.andThen(attempt.ended), Effect.andThen(attempt.answer)),
+					)
+				}).pipe(Effect.orElseSucceed(() => "failed" as const)),
+			stop: (session: string) =>
+				runnerOf(session).pipe(
+					Effect.flatMap((ready) => (Option.isNone(ready) ? Effect.void : ready.value.stop)),
+				),
 			/** True when a started agent published its own end. A booting agent has no runner to ask. */
 			end: (session: string) =>
 				Effect.gen(function* () {
@@ -1071,30 +1085,13 @@ export const makeBridge = (
 							)
 						}
 						case "say": {
-							return Effect.gen(function* () {
-								if (!(yield* acpSessions.has(words.session))) {
-									// an old terminal-era session: there is no agent to say it to
-									return yield* Effect.forkScoped(
-										say({ _tag: "said", ask: words.ask, outcome: "no_terminal" }),
-									)
-								}
-								// an agent that is not in a terminal: the words are asked for, or the pick
-								// answers the ask, on the runner that carries this session
-								return yield* Effect.forkScoped(
-									Effect.matchEffect(
-										words.pick !== undefined
-											? acpSessions.pick(words.session, words.pick.ask, words.pick.option)
-											: acpSessions.say(words),
-										{
-											// the agent never started: the words did not reach it
-											onFailure: () =>
-												say({ _tag: "said", ask: words.ask, outcome: "failed" as const }),
-											onSuccess: () =>
-												say({ _tag: "said", ask: words.ask, outcome: "sent" as const }),
-										},
-									),
-								)
-							})
+							const answer =
+								words.id === undefined || words.mode === undefined || words.pick !== undefined
+									? acpSessions.say(words)
+									: deliver(words.session, words.id, (attempt) => acpSessions.say(words, attempt))
+							return Effect.forkScoped(
+								Effect.flatMap(answer, (outcome) => say({ _tag: "said", ask: words.ask, outcome })),
+							)
 						}
 						case "stop": {
 							return Effect.gen(function* () {

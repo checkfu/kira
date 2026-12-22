@@ -5,8 +5,9 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { CHECKS_PROGRAM, readToMachine } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect } from "effect"
+import { Duration, Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
+import { makeDeliveries } from "../../connector/src/Deliveries.ts"
 import { SAY_WAIT } from "../src/Machine.ts"
 import type { SayAsked } from "../src/Machine.ts"
 import { makeMachineWaiting } from "../src/MachineWaiting.ts"
@@ -29,6 +30,17 @@ const memory = (): Sql => {
 		atomically: (work) => work(),
 	}
 }
+
+const linesTo = (sent: Array<string | Uint8Array>) => ({
+	machine: () => ({
+		send: (message: string | Uint8Array) => void sent.push(message),
+		close: () => {},
+		pinged: null,
+		can: [CHECKS_PROGRAM],
+		saidCan: () => {},
+	}),
+	pages: () => [],
+})
 
 describe("a message that waits for an agent on a machine", () => {
 	it.effect("stays maybe sent when an older reading of it is sent and turned away", () =>
@@ -68,18 +80,77 @@ describe("a message that waits for an agent on a machine", () => {
 		}),
 	)
 
+	it.effect(
+		"retries a lost reply under a new ask without dispatching the same instruction twice",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.code.host({ id: SESSION, title: "Go", prompt: "Go", model: "m" }, person(ADA, 2), "k")
+				const row = board.codeWaiting.add(
+					{ id: "w1", session: SESSION, text: "again" },
+					person(ADA, 3),
+				)
+				const sent: Array<string | Uint8Array> = []
+				const relay = makeRelay(linesTo(sent), 7)
+				const deliver = yield* makeDeliveries
+				const dispatched: Array<string> = []
+				const waiting = makeMachineWaiting(
+					board,
+					{
+						online: () => Effect.succeed(true),
+						say: (_, session, said) =>
+							Effect.gen(function* () {
+								const answers: Array<SayAnswer> = []
+								const giveUp = relay.askSay(session, said, (answer) => void answers.push(answer))
+								const last = sent.at(-1)
+								const word = typeof last === "string" ? readToMachine(last) : undefined
+								if (word?._tag !== "say" || word.id === undefined) {
+									return yield* Effect.die("expected named say")
+								}
+								assert.strictEqual(word.id, "kira-waiting-w1")
+								const outcome = yield* deliver(word.session, word.id, (attempt) =>
+									Effect.gen(function* () {
+										assert.isTrue(yield* attempt.dispatch)
+										dispatched.push(word.text)
+										yield* attempt.confirm
+										return yield* attempt.answer
+									}),
+								)
+								if (word.ask === 8) {
+									assert.isTrue(word.byItself)
+									yield* Effect.sleep(SAY_WAIT)
+									giveUp()
+									return { _tag: "Unanswered" } as const
+								}
+								assert.strictEqual(word.ask, 9)
+								assert.isUndefined(word.byItself)
+								relay.machineSaid(JSON.stringify({ _tag: "said", ask: word.ask, outcome }))
+								return answers[0] ?? ({ _tag: "Unanswered" } as const)
+							}),
+					},
+					(work) => work,
+				)
+				const sending = yield* Effect.forkScoped(waiting.send("m", row, "byItself"))
+				yield* TestClock.adjust(SAY_WAIT)
+				assert.deepStrictEqual(yield* Fiber.join(sending), { _tag: "Unanswered" })
+				yield* TestClock.adjust(Duration.millis(UNSURE_AFTER - Duration.toMillis(SAY_WAIT) - 1))
+				assert.deepStrictEqual(yield* waiting.send("m", row, "pressed"), { _tag: "OnItsWay" })
+				yield* TestClock.adjust("1 millis")
+				assert.deepStrictEqual(yield* waiting.send("m", row, "byItself"), { _tag: "OnItsWay" })
+				assert.strictEqual(board.codeWaiting.list(SESSION, person(ADA, 4))[0]?.state, "Sending")
+				assert.deepStrictEqual(yield* waiting.send("m", row, "pressed"), {
+					_tag: "Answered",
+					outcome: "sent",
+				})
+				assert.deepStrictEqual(dispatched, ["again"])
+				assert.deepStrictEqual(board.codeWaiting.list(SESSION, person(ADA, 4)), [])
+			}),
+	)
+
 	it("is not taken as sent by a late answer to what was asked before the relay was made again", () => {
 		const sent: Array<string | Uint8Array> = []
-		const lines = {
-			machine: () => ({
-				send: (message: string | Uint8Array) => void sent.push(message),
-				close: () => {},
-				pinged: null,
-				can: [CHECKS_PROGRAM],
-				saidCan: () => {},
-			}),
-			pages: () => [],
-		}
+		const lines = linesTo(sent)
 		const ask = (relay: ReturnType<typeof makeRelay>, text: string) => {
 			const heard: Array<SayAnswer> = []
 			relay.askSay(SESSION, { text, mode: "rest", id: text }, (answer) => void heard.push(answer))

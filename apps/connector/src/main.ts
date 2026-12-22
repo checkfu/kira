@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { makeDeliveries } from "./Deliveries.ts"
 import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
@@ -104,6 +105,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		const files = yield* Effect.context<FileSystem.FileSystem>()
 		const signedIn = yield* signedInAs(signed, now)
 		// over every line this program holds: a message cut off with one is not typed again over the next
+		const deliveries = yield* makeDeliveries
 		const scripts = yield* makeArchiveScripts((project, script) =>
 			Effect.provideContext(isArchiveAgreed(project, script), files),
 		)
@@ -121,6 +123,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				const arranging = yield* makeArranging({ start: cwd, usual })
 				const places = makePlaces(yield* thisMachine)
 				const bridge = yield* makeBridge(kira, {
+					deliveries,
 					cwd,
 					arranging,
 					places,
