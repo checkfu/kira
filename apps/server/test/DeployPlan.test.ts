@@ -180,8 +180,49 @@ describe("choosing the steps", () => {
 		assert.deepEqual(tags(plan(situation({ env: { CI: "true" }, interactive: false }))), ["Deploy"])
 	})
 
-	it("leaves it out of a dry run, which changes nothing", () => {
-		assert.deepEqual(tags(plan(situation({ args: ["--dry-run"] }))), ["Deploy"])
+	it("keeps previews safe across checkout, release and older wrapper handoffs", () => {
+		for (const args of [["--dry-run"], ["--dry-run=true"], ["--dry-run", "yes"], ["--dry-run=1"]]) {
+			assert.deepEqual(tags(plan(situation({ args }))), ["Deploy"])
+			assert.deepEqual(tags(plan(situation({ args, cloudflare: { _tag: "Missing" } }))), [
+				"SignIn",
+				"Deploy",
+			])
+			assert.deepEqual(
+				tags(
+					plan(
+						situation({ args, env: { USER: "ada", CHECKFU_URL: "url", CHECKFU_API_KEY: "key" } }),
+					),
+				),
+				["Deploy"],
+			)
+			for (const source of [[], ["--version", "main"], ["--from-checkout"]]) {
+				const picked = sourceOf([...source, ...args], {})
+				if (picked._tag === "Refused") {
+					assert.fail(picked.message)
+				}
+				assert.deepEqual(picked.args, ["--dry-run"])
+				assert.deepEqual(relaunchCommand("/tmp/k", picked.args, {}).args, [
+					"tools/deploy.ts",
+					"--dry-run",
+				])
+			}
+		}
+	})
+	it("preserves explicit false and refuses ambiguous previews before choosing code", () => {
+		for (const args of [[], ["--dry-run=false"], ["--dry-run", "off"], ["--no-dry-run"]]) {
+			assert.deepEqual(tags(plan(situation({ args }))), ["AgentService", "Deploy"])
+		}
+		for (const args of [
+			["--dry-run="],
+			["--dry-run=maybe"],
+			["--dry-run=true", "false"],
+			["--", "--dry-run"],
+			["--dry-run", "--dry-run=false"],
+			["--no-dry-run", "--dry-run"],
+		]) {
+			assert.equal(sourceOf(args, {})._tag, "Refused")
+			assert.equal(plan(situation({ args }))._tag, "Refused")
+		}
 	})
 
 	it("only passes a question to Alchemy on", () => {
