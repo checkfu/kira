@@ -241,7 +241,11 @@ export const pageMessages = {
 	PressedPresentKey: { key: Schema.String },
 	FollowedLink: { frame: Schema.String },
 	Linked: { frame: Schema.String },
-	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
+	SetToken: {
+		name: Schema.String,
+		dark: Schema.optional(Schema.NullOr(Schema.String)),
+		value: Schema.NullOr(Schema.String),
+	},
 	AddedToken: { kind: Schema.Literals(TOKEN_KINDS.map((each) => each.kind)) },
 	/** a token given another name, everything that names it following */
 	RenamedToken: { from: Schema.String, to: Schema.String },

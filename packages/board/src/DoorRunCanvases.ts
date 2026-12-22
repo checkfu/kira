@@ -586,12 +586,16 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				if (wrong !== undefined) {
 					throw refusal("BadInput", wrong)
 				}
-				if (given.value === undefined && held === undefined) {
+				const value = given.value ?? held?.value
+				if (value === undefined)
 					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
-				}
 				// SEEN (KIR-1268): deleted here, the layers that used it drew nothing. As the Theme
 				// tab's Delete does, what named it says its value first, in the same edit
-				if (given.value === undefined && given.description === undefined) {
+				if (
+					given.value === undefined &&
+					given.description === undefined &&
+					given.dark === undefined
+				) {
 					board.designs.change(
 						design.id,
 						tokenDeleted(edited, given.token).map((change, at) => ({
@@ -606,9 +610,6 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						doc: design.id,
 					}
 				}
-				// with words and no value, the token stays what it is and is only described
-				const value =
-					given.value ?? (given.description === undefined ? null : (held?.value ?? null))
 				board.designs.change(
 					design.id,
 					[
@@ -617,6 +618,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 							id: `${stemOf(key)}token`,
 							token: given.token,
 							value,
+							...(given.dark !== undefined && { dark: given.dark }),
 							...(given.description !== undefined && {
 								description: describedAs(given.description),
 							}),
@@ -627,8 +629,8 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				)
 				return {
 					done:
-						value === null
-							? `Deleted the token ${given.token} of ${design.title}`
+						given.dark !== undefined
+							? `Updated the dark color of ${given.token} in ${design.title}`
 							: given.value === undefined
 								? `Described the token ${given.token} of ${design.title}`
 								: `Set the token ${given.token} of ${design.title} to ${value}`,

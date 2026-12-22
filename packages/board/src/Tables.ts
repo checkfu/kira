@@ -3137,4 +3137,7 @@ CREATE TABLE bot_reply_pins (
 	PRIMARY KEY (person, chat, turn)
 );
 `,
+	`
+ALTER TABLE design_tokens ADD COLUMN dark TEXT;
+`,
 ]

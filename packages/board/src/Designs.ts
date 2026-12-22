@@ -177,6 +177,8 @@ const CHANGES = {
 	SetToken: {
 		token: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
 		value: Schema.NullOr(Schema.String),
+		dark: Schema.optional(Schema.NullOr(Schema.String)),
+		beforeDark: Schema.optional(Schema.NullOr(Schema.String)),
 		/** what it is for; "" says nothing, and left out, what was said stays */
 		description: Schema.optional(Schema.String.check(Schema.isMaxLength(DESCRIPTION_LIMIT))),
 		before: Schema.optional(Schema.NullOr(Schema.String)),
@@ -400,6 +402,7 @@ export const toldLayer = (layer: Layer): LayerTold => ({
 const TokenTold = Schema.Struct({
 	name: Schema.String,
 	value: Schema.String,
+	dark: Schema.optional(Schema.String),
 	description: Schema.optional(Schema.String),
 	deleted: Schema.Boolean,
 })

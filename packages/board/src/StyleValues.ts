@@ -1,5 +1,5 @@
 import { isColourText, NOT_A_COLOUR } from "./ColourText.ts"
-import { kindOf } from "./TokenKinds.ts"
+import { kindOf, tokensInMode } from "./TokenKinds.ts"
 import type { Tokened } from "./TokenKinds.ts"
 
 // What a layer's sizes, type, corners and turn may be set to, and what a token of each kind may
@@ -185,4 +185,28 @@ export const refusedToken = (
 			: "An opacity token is a number from 0 to 1, or a percentage up to 100%."
 	}
 	return kind === "family" ? undefined : refusedValue(STANDS_FOR[kind], value)
+}
+
+// A default alias can close a cycle only in the dark palette.
+export const refusedDark = (tokens: ReadonlyArray<Tokened>): string | undefined => {
+	const palette = tokensInMode(tokens, "dark")
+	const byName = new Map(palette.map((token) => [token.name, token]))
+	for (const token of tokens) {
+		if (token.dark === undefined) continue
+		if (kindOf(token, tokens) !== "color" || !isColourText(token.value))
+			return "Only a color token can have a dark color."
+		const wrong = refusedToken(token.name, token.dark, palette)
+		if (wrong !== undefined) return wrong
+		const seen = new Set<string>()
+		let value = token.dark
+		while (!seen.has(value)) {
+			seen.add(value)
+			const alias = /^var\(\s*--([a-z][a-z0-9-]*)\s*\)$/u.exec(value)?.[1]
+			const target = alias === undefined ? undefined : byName.get(alias)
+			if (target === undefined) break
+			if (!isColourText(target.value)) return NOT_A_COLOUR
+			value = target.value
+		}
+	}
+	return undefined
 }

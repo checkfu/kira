@@ -529,7 +529,10 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 		const chosen = optionScope(component, layer)
 		const instance: L = {
 			...layer,
-			styles: over(over(component.styles, withPart(component.styles, chosen.root)), layer.styles),
+			styles: over(
+				withPart(component.styles, { ...chosen.root, "color-scheme": TAKEN }),
+				layer.styles,
+			),
 		}
 		put(instance)
 		fill(instance, 1, new Set())

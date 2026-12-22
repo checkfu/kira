@@ -13,6 +13,7 @@ import type { TextStyleValue } from "./Canvas.ts"
 export interface Themed {
 	readonly name: string
 	readonly value: string
+	readonly dark?: string | undefined
 	readonly description?: string | undefined
 }
 
@@ -49,6 +50,16 @@ export const themeCss = (
 			return `  --${name}: ${value};${words === "" ? "" : ` /* ${words} */`}`
 		}),
 		"}",
+		...(tokens.some((t) => t.dark !== undefined)
+			? [
+					"",
+					'[data-theme="dark"] {',
+					...tokens.flatMap(({ name, dark }) =>
+						dark === undefined ? [] : [`  --${name}: ${dark};`],
+					),
+					"}",
+				]
+			: []),
 		...styles.flatMap((style) => [
 			"",
 			`@utility type-${style.name} {`,
@@ -128,6 +139,14 @@ export const readTheme = (css: string): ThemeRead => {
 			}
 			const description = words === undefined ? "" : describedAs(words)
 			found.set(name, { name, value, ...(description !== "" && { description }) })
+		}
+	}
+	for (const block of said.matchAll(/\[data-theme="dark"\]\s*\{/gu)) {
+		for (const [, name = "", dark = ""] of directly(said, block.index + block[0].length).matchAll(
+			DECLARED,
+		)) {
+			const token = found.get(name)
+			if (token !== undefined && checkTokenValue(dark)) found.set(name, { ...token, dark })
 		}
 	}
 	const classes = [...said.matchAll(TEXT_STYLE)].map((each) =>

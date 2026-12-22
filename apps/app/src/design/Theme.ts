@@ -45,6 +45,14 @@ const theme = stylex.create({
 		},
 	},
 	token: { display: "flex", flexDirection: "column", gap: 2 },
+	dark: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		paddingInlineStart: 34,
+		paddingInlineEnd: 28,
+		color: color.muted,
+	},
 	// in from the token it is about, and as quiet as a caption
 	words: { marginInlineStart: 8, width: "auto", color: color.muted },
 	top: { display: "flex", alignItems: "center", gap: 4 },
@@ -66,7 +74,7 @@ const PART_WORDS = {
 interface ThemeTo<M> {
 	readonly searched: (query: string) => M
 	/** a token takes a value; null deletes it */
-	readonly tokenSet: (name: string, value: string | null) => M
+	readonly tokenSet: (name: string, value: string | null, dark?: string | null) => M
 	readonly tokenAdded: (kind: TokenKind) => M
 	readonly tokenRenamed: (from: string, to: string) => M
 	readonly tokenCopied: (name: string) => M
@@ -211,7 +219,29 @@ export const Theme = <M>(
 		)
 
 	const row = (token: Themed, kind: TokenKind | undefined) =>
-		h.div.key(token.name).attrs(sx(theme.token)).children(line(token, kind), describing(token))
+		h.div
+			.key(token.name)
+			.attrs(sx(theme.token))
+			.children(
+				line(token, kind),
+				kind === "color" &&
+					h.label.attrs(sx(theme.dark)).children(
+						"Dark",
+						Input(h, { size: "sm", style: [styles.control, theme.value] })
+							.key(`dark:${token.name}:${token.dark ?? ""}`)
+							.attrs({
+								"aria-label": `Dark color for ${token.name}`,
+								placeholder: "Use default",
+								value: token.dark ?? "",
+								disabled: locked ? "" : undefined,
+								spellcheck: "false",
+							})
+							.on("change", ({ value }) =>
+								to.tokenSet(token.name, token.value, value.trim() || null),
+							),
+					),
+				describing(token),
+			)
 
 	const kinds = new Map(tokens.map((token) => [token.name, kindOf(token, tokens)]))
 	const group = (

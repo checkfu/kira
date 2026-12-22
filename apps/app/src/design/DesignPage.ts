@@ -1210,7 +1210,8 @@ const DesignPageMade = DesignPageSpec.make({
 								fonts: fontsOf(canvas),
 								to: {
 									searched: (query) => DesignPageMessage.SearchedTheme({ query }),
-									tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
+									tokenSet: (name, value, dark) =>
+										DesignPageMessage.SetToken({ name, value, dark }),
 									tokenAdded: (kind) => DesignPageMessage.AddedToken({ kind }),
 									tokenRenamed: (from, to) => DesignPageMessage.RenamedToken({ from, to }),
 									tokenCopied: (name) => DesignPageMessage.CopiedToken({ name }),

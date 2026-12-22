@@ -97,3 +97,11 @@ describe("a design's theme as CSS", () => {
 		assert.strictEqual(describedAs("  For */ the\n buttons "), "For the buttons")
 	})
 })
+
+it("copies dark overrides while leaving default-only aliases linked", () => {
+	const tokens = [
+		{ name: "color-base", value: "#fff", dark: "#333" },
+		{ name: "color-title", value: "var(--color-base)" },
+	]
+	assert.deepStrictEqual(readTheme(themeCss(tokens)).tokens, tokens)
+})

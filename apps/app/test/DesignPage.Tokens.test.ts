@@ -1529,3 +1529,21 @@ describe("a design file's page", () => {
 		})
 	})
 })
+
+it("edits an optional dark override separately from the default in Theme", async () => {
+	const { board, layer } = seeded()
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(File, {})
+		yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+		yield* page.click(HtmlLocator.role("button", { name: "New color token" }))
+		const field = HtmlLocator.label("Dark color for color-1")
+		yield* page.change(field, "#112233")
+		const token = () => board.designs.canvas("f").tokens.get("color-1")
+		assert.strictEqual(token()?.dark, "#112233")
+		yield* page.change(HtmlLocator.label("Token color-1"), "#ffffff")
+		assert.strictEqual(token()?.dark, "#112233")
+		yield* page.change(field, "")
+		assert.isUndefined(token()?.dark)
+		assert.strictEqual(token()?.value, "#ffffff")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+})

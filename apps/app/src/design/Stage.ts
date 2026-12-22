@@ -1,3 +1,4 @@
+import { tokensInMode, type Tokened } from "@kira/board/TokenKinds"
 import { DRAWN_STYLE } from "@kira/board/Alone"
 import { drawingSrc } from "@kira/board/CanvasHtml"
 import { drawnStyles } from "@kira/board/ColourText"
@@ -490,7 +491,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			readonly y: number
 		}>
 		/** the file's tokens: custom properties every layer may name */
-		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+		readonly tokens: ReadonlyArray<Tokened>
 		/** the fonts the design carries, loaded for its layers to be drawn in */
 		readonly fonts: Parameters<typeof fontSources>[0]
 		/** where those layers were last measured to be */
@@ -729,7 +730,16 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								.key(layer.id)
 								.attrs(sx(styles.artboard))
 								// a frame that has been put somewhere is there; one never moved waits in the row
-								.style(onCanvas(layer.styles))
+								.style({
+									...onCanvas(layer.styles),
+									...(layer.styles["color-scheme"] === "dark" &&
+										Object.fromEntries(
+											tokensInMode(options.tokens, "dark").map((token) => [
+												`--${token.name}`,
+												token.value,
+											]),
+										)),
+								})
 								.children(
 									h.p
 										.attrs({
