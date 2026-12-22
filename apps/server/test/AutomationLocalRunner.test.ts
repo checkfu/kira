@@ -272,6 +272,65 @@ describe("a flow kira runs itself", () => {
 		}),
 	)
 
+	for (const resumed of [false, true]) {
+		it.effect(
+			"stops a " + (resumed ? "resumed" : "fresh") + " local try at the selected action",
+			() =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(1000)
+					const { board, runner, steps } = setUp({ ...big, start: "file" }, true)
+					const queued = board.automations.runNow("a1", person(ADA, 6), "try", {
+						dry: true,
+						version: 1,
+						step: "file",
+					})
+					const id = queued.outcome === "admitted" ? queued.run : ""
+					if (resumed) {
+						assert.isTrue(board.automations.startedHere(id, 7))
+					}
+					yield* runner.pass
+					assert.deepStrictEqual(steps(id), [["file", false]])
+					assert.strictEqual(board.issues.byNumber(1), undefined)
+					const live = board.automations.runNow("a1", person(ADA, 8), "live")
+					yield* runner.pass
+					assert.deepStrictEqual(steps(live.outcome === "admitted" ? live.run : ""), [
+						["file", false],
+						["done", false],
+					])
+					assert.isDefined(board.issues.byNumber(1))
+				}),
+		)
+	}
+	it("keeps a draft with a hosted suffix on the hosted runner even when testing its first action", () => {
+		const { board } = setUp(
+			{
+				...big,
+				budget: 100,
+				steps: { ...big.steps, done: { kind: "agent", prompt: "Summarize", next: null } },
+			},
+			true,
+		)
+		board.automations.runNow("a1", person(ADA, 6), "try", { version: 1, step: "file" })
+		const work = board.automations.work()
+		assert.deepStrictEqual(work.local, [])
+		assert.lengthOf(work.drySend, 1)
+	})
+	it.effect("does not force a selected action on a missed branch", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
+			const { board, runner, steps } = setUp(big, true)
+			const queued = board.automations.runNow("a1", person(ADA, 6), "try", {
+				dry: true,
+				version: 1,
+				step: "file",
+			})
+			yield* runner.pass
+			assert.deepStrictEqual(steps(queued.outcome === "admitted" ? queued.run : ""), [
+				["check", false],
+				["small", false],
+			])
+		}),
+	)
 	it.effect("says what a try would do, and does nothing", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(1000)
@@ -281,7 +340,10 @@ describe("a flow kira runs itself", () => {
 			yield* runner.pass
 			assert.strictEqual(run(id)?.state, "ended")
 			assert.strictEqual(board.issues.byNumber(1), undefined)
-			assert.strictEqual(steps(id).at(0)?.[0], "file")
+			assert.deepStrictEqual(steps(id), [
+				["file", false],
+				["done", false],
+			])
 			// and the run keeps what it would have done, as a try on the agent service does
 			assert.deepStrictEqual(
 				run(id)?.result?.map((each) => each.step),
