@@ -7,7 +7,7 @@ import { Estimate, Status } from "./Issues.ts"
 import { LookRegion, LookScale } from "./Looks.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { FilterOp } from "./TableFilters.ts"
-import { isCalendarDay, Priority } from "./Values.ts"
+import { Priority } from "./Values.ts"
 import { READ_SHAPES } from "./WhiteboardDoor.ts"
 import { Shape as WhiteboardShape } from "./Whiteboards.ts"
 import { Effect, Schema } from "effect"
@@ -55,16 +55,6 @@ export const Assignee = Schema.NullOr(Schema.String).annotate({
 	description:
 		'"me", a person\'s email or name, "on triage" for whoever is on triage this week, or null for nobody',
 })
-
-export const DayText = Schema.String.check(
-	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
-	Schema.makeFilter((text) => isCalendarDay(text) || "Expected a day the calendar has"),
-	Schema.makeFilter(
-		(text) =>
-			(text >= "1970-01-01" && text <= "2999-12-31") ||
-			"Expected a day from 1970-01-01 to 2999-12-31",
-	),
-).annotate({ description: "A day from 1970-01-01 to 2999-12-31" })
 
 /** 20270331 as 2027-03-31, and back. */
 export const dayText = (day: number | null) => {

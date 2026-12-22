@@ -18,6 +18,7 @@ import { waitWords } from "./AutomationWait.ts"
 import { waitedWords, WAITING_EVENT } from "./AutomationWaited.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
+import { scheduleEnded } from "@kira/board/AutomationSchedule"
 import { cronWords, listed } from "./ScheduleWords.ts"
 import { plural } from "./Plural.ts"
 
@@ -86,8 +87,14 @@ export const triggerWords = (
 			return trigger.on === undefined
 				? "Run by hand"
 				: `Run by hand on ${an(EVENT_RECORDS[trigger.on].noun)}`
-		case "schedule":
-			return `${cronWords(trigger.cron)} (${trigger.timezone})`
+		case "schedule": {
+			const when = `${cronWords(trigger.cron)} (${trigger.timezone})`
+			if (trigger.through === undefined) {
+				return when
+			}
+			const ended = scheduleEnded(trigger.through, trigger.timezone, new Date().getTime())
+			return `${when}, ${ended ? "ended on" : "through"} ${trigger.through}`
+		}
 		case "event": {
 			const conditions = conditionsOf(trigger)
 			const named = eventNamed(trigger.on, trigger.when, conditions)

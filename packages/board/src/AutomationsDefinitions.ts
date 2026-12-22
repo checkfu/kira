@@ -13,7 +13,7 @@ import { makeStepOutputs } from "./AutomationOutputs.ts"
 import { queueMostOf } from "./AutomationPace.ts"
 import { EndedHow, HOOK_OVERLAP } from "./AutomationRunTypes.ts"
 import type { Backlog } from "./AutomationRunTypes.ts"
-import { slotsOf } from "./AutomationSchedule.ts"
+import { scheduleEnded, slotsOf } from "./AutomationSchedule.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
@@ -558,6 +558,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 			readonly on: boolean
 			readonly runsAs: string
 			readonly trigger: Trigger | null
+			readonly ended?: true
 			readonly next: string | null
 		}> =>
 			rows(
@@ -610,6 +611,9 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					on,
 					runsAs: row.runsAs ?? "",
 					trigger: trigger ?? null,
+					...(trigger?.kind === "schedule" && scheduleEnded(trigger.through, trigger.timezone, at)
+						? { ended: true as const }
+						: {}),
 					next: nextRunAt === null ? null : new Date(nextRunAt).toISOString(),
 				}
 			}),

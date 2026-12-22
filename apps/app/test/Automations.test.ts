@@ -980,6 +980,23 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("saves a recurring schedule through its last local day", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* startsWith(page, "On a schedule")
+			yield* page.change(HtmlLocator.label("Last day"), "2020-03-12")
+			yield* page.expect(Locator.text("Ended on 2020-03-12", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.label("Run once at")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const trigger = board.automations.version(made?.id ?? "", 1)?.definition.trigger
+		assert.strictEqual(trigger?.kind === "schedule" ? trigger.through : undefined, "2020-03-12")
+	})
+
 	it("picks a schedule by name, and offers a start by email", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

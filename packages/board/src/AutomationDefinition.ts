@@ -39,7 +39,7 @@ import { stillToGive } from "./UnpickedConditions.ts"
 import { Waited } from "./ApprovalsWaiting.ts"
 import { isRefused } from "./Refused.ts"
 import { compileIds, Filter, RecordView } from "./Questions.ts"
-import { Id } from "./Values.ts"
+import { DayText, Id } from "./Values.ts"
 import { secretProblems, secretsIn } from "./SecretRefs.ts"
 import type { SecretOf } from "./SecretRefs.ts"
 import { HeaderName, WebHeaders } from "./WebHeaders.ts"
@@ -509,6 +509,8 @@ export const Trigger = Schema.Union([
 		kind: Schema.Literal("schedule"),
 		cron: Schema.String.check(Schema.isMaxLength(100)),
 		timezone: Schema.String.check(Schema.isMaxLength(64)),
+		/** Inclusive final day in the schedule’s time zone. */
+		through: Schema.optional(DayText),
 		/** the one moment it runs at, as ms from the epoch; left out for a schedule that repeats */
 		once: Schema.NullOr(Schema.Finite).pipe(
 			Schema.optional,
@@ -519,7 +521,14 @@ export const Trigger = Schema.Union([
 			Schema.optional,
 			Schema.withDecodingDefaultType(Effect.succeed(false)),
 		),
-	}),
+	}).check(
+		Schema.makeFilter(
+			(schedule) =>
+				schedule.through === undefined ||
+				typeof schedule.once !== "number" ||
+				"A one-time reminder cannot have a final day.",
+		),
+	),
 	/**
 	 * Something happening in kira: a change of one kind to a type of record, maybe in a project,
 	 * holding its conditions after it. `fields` are conditions of "is", as written before
