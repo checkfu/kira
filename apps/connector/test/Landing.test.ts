@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { vi } from "vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { makeLanding, NOT_THERE, runHere, saidBy } from "../src/Landing.ts"
@@ -143,6 +143,19 @@ describe("local commits", () => {
 				expect(sh(cwd, "rev-parse", "HEAD")).toBe(before)
 				writeFileSync(join(cwd, "a.txt"), "mine")
 				writeFileSync(hook, "#!/bin/sh\nexit 0\n")
+				const blocked = { ...request, message: "blocked ref" }
+				const lock = join(repo, ".git", sh(cwd, "symbolic-ref", "HEAD") + ".lock")
+				writeFileSync(lock, "", { flag: "wx" })
+				expect(yield* landing.commit("code_a", blocked)).toMatchObject({
+					_tag: "Rejected",
+					reason: expect.stringContaining("Check the local branch"),
+				})
+				unlinkSync(lock)
+				expect(yield* landing.commit("code_a", blocked)).toMatchObject({
+					_tag: "Rejected",
+					reason: expect.stringContaining("Check the local branch"),
+				})
+				expect(sh(cwd, "rev-parse", "HEAD")).toBe(before)
 				const answer = yield* landing.commit("code_a", request)
 				expect(answer).toEqual({ _tag: "Committed", head: sh(cwd, "rev-parse", "HEAD") })
 				expect(yield* landing.commit("code_a", request)).toEqual(answer)

@@ -110,12 +110,33 @@ export const commitFiles =
 					const now = yield* review
 					return now._tag === "Reviewed" && now.snapshot === snapshot
 				})
-				if (!(yield* matching)) {
-					return rejected(changed)
+				// Compare the actual index prepared for commit, even if a concurrent edit was reverted.
+				for (const name of selected) {
+					const file = seen.files.find((entry) => entry.side !== "Committed" && entry.path === name)
+					const staged = yield* run(
+						[
+							"diff",
+							"--no-ext-diff",
+							"--no-textconv",
+							"--no-color",
+							"--full-index",
+							"--cached",
+							seen.head,
+							"--",
+							name,
+						],
+						env,
+					)
+					if (staged !== file?.patch?.trim()) {
+						return rejected(changed)
+					}
 				}
-				yield* run(["commit", "-m", message], env)
+				yield* run(["commit", "--cleanup=verbatim", "-m", message], env)
 				const head = yield* run(["rev-parse", "HEAD"], env)
-				if ((yield* run(["rev-parse", "HEAD^", "HEAD^{tree}"], env)) !== seen.head + "\n" + tree) {
+				if (
+					(yield* run(["rev-parse", "HEAD^", "HEAD^{tree}"], env)) !== seen.head + "\n" + tree ||
+					(yield* run(["log", "-1", "--format=%B"], env)) !== message.trim()
+				) {
 					return rejected("A hook or another edit changed the reviewed files. Review them again.")
 				}
 				yield* files.makeDirectory(receipts, { recursive: true, mode: 0o700 })
