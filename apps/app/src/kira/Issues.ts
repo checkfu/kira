@@ -1,3 +1,5 @@
+import { Faults } from "./Faults.ts"
+import { failureText } from "./Selectors.ts"
 import { Api } from "@kira/board/Api"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
@@ -13,7 +15,7 @@ import {
 	IssueOrder,
 } from "@kira/board/Issues"
 import { Id } from "@kira/board/Values"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Fiber, Option, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import {
@@ -255,14 +257,63 @@ export class EditIssues extends AppCommand.Service<EditIssues>()("kira/EditIssue
 		withClient(
 			(client, keyed) =>
 				({ edits }) =>
-					UiRpc.wrap(
-						keyed((key) =>
-							client.IssueEditMany({
-								edits: edits.map(({ id, field, was, to }) => ({ id, field, was, to })),
-								key,
+					Effect.gen(function* () {
+						const report = (yield* Effect.service(Faults)).reporter()
+						const batch = yield* Effect.forkDetach(
+							UiRpc.wrap(
+								keyed((key) =>
+									client.IssueEditMany({
+										edits: edits.map(({ id, field, was, to }) => ({ id, field, was, to })),
+										key,
+									}),
+								),
+							),
+						)
+						const finishAway = Fiber.join(batch).pipe(
+							Effect.match({
+								onFailure: (failure) =>
+									edits.map(({ number }) => ({ number, reason: failureText(failure) })),
+								onSuccess: (answers) =>
+									edits.flatMap(({ number }, at) => {
+										const reason = answers[at]?.reason
+										return reason === null || reason === undefined ? [] : [{ number, reason }]
+									}),
 							}),
-						),
-					),
+							Effect.tap((failed) =>
+								Effect.sync(() => {
+									const [first] = failed
+									if (first === undefined) {
+										return
+									}
+									const numbers = failed.map(({ number }) => `#${number}`).join(", ")
+									report({
+										id: `issue-edits:${numbers}`,
+										title:
+											failed.length === 1
+												? `Issue ${numbers} was not changed`
+												: `Issues ${numbers} were not changed`,
+										description: first.reason,
+									})
+								}),
+							),
+							Effect.andThen(
+								Effect.all(
+									[
+										Issues.invalidate(),
+										IssueCounts.invalidate(),
+										IssuePlace.invalidate(),
+										Projects.invalidate(),
+										...edits.map(({ number }) => IssueGet.invalidate({ number })),
+									],
+									{ discard: true },
+								),
+							),
+						)
+						// An interrupted command skips invalidations and its page cannot show refusals.
+						return yield* Fiber.join(batch).pipe(
+							Effect.onInterrupt(() => Effect.asVoid(Effect.forkDetach(finishAway))),
+						)
+					}),
 		),
 	)
 }
