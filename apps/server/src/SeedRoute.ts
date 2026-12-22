@@ -33,7 +33,11 @@ const refusedAs = (refusal: Refused) =>
 	HttpServerResponse.text(refusal.message, { status: REFUSAL_STATUS[refusal.tag] })
 
 /** Takes the backup left in the bucket, if the board is empty and one is there. */
-export const makeSeedRoute = <E, R>(board: Board, bucket: SeedBucket<E, R>) =>
+export const makeSeedRoute = <E, R>(
+	board: Board,
+	bucket: SeedBucket<E, R>,
+	wake: Effect.Effect<void>,
+) =>
 	Effect.gen(function* () {
 		// anyone may ask, so a workspace that holds something answers before the bucket is read: a
 		// backup left there is never read and parsed again for every asker
@@ -55,6 +59,7 @@ export const makeSeedRoute = <E, R>(board: Board, bucket: SeedBucket<E, R>) =>
 		if (refused !== undefined) {
 			return refusedAs(refused)
 		}
+		yield* wake.pipe(recovering("seed: restored, but the clocks could not be woken", undefined))
 		// it is restored whether or not the backup left there could be taken away: a workspace that
 		// holds something is never restored into again, so one left behind does no harm, and is said
 		yield* bucket
