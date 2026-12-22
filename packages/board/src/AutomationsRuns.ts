@@ -895,7 +895,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 					? [
 							{
 								run: runFrom({ ...run, stopBy }),
-								definition,
+								definition: run.only === null ? definition : upTo(definition, run.only),
 								input,
 								life: fresh
 									? ({ _tag: "Fresh" } as const)
