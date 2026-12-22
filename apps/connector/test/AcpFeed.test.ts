@@ -103,6 +103,38 @@ describe("the ACP feed mapping", () => {
 		expect(feed.update({ _tag: "tool_call", id: "t1", status: "completed" })).toEqual([])
 	})
 
+	it("reports the latest output of each interleaved call once, masking it at completion", () => {
+		const feed = make(at)
+		const progress = (id: string, output: string) =>
+			feed.update({ _tag: "tool_call", status: "in_progress", id, output })
+		progress("a", "first snapshot")
+		progress("b", "failed because sk-abcdef1234567890abcdef")
+		progress("a", "latest snapshot")
+		const failed = feed.update({ _tag: "tool_call", id: "b", status: "failed" })
+		expect(failed).toMatchObject([{ type: "agent.tool_result", toolId: "b", isError: true }])
+		expect(failed[0]?.text).toContain("failed because")
+		expect(failed[0]?.text).not.toContain("sk-abcdef1234567890abcdef")
+		expect(feed.update({ _tag: "tool_call", id: "a", status: "completed" })).toMatchObject([
+			{ type: "agent.tool_result", toolId: "a", text: "latest snapshot", isError: false },
+		])
+		expect(
+			feed.update({ _tag: "tool_call", id: "a", status: "failed", output: "duplicate" }),
+		).toEqual([])
+	})
+	it("respects explicit final output, including empty text, and defaults only for missing output", () => {
+		const feed = make(at)
+		for (const output of ["replacement", ""]) {
+			const id = "call-" + output
+			feed.update({ _tag: "tool_call", id, status: "in_progress", output: "old" })
+			expect(feed.update({ _tag: "tool_call", id, status: "failed", output })[0]?.text).toBe(output)
+		}
+		for (const status of ["completed", "failed"] as const) {
+			expect(feed.update({ _tag: "tool_call", id: status, status }).at(-1)?.text).toBe(
+				status === "completed" ? "" : "It did not go through.",
+			)
+		}
+	})
+
 	it("each diff is said once, by its file, under one call id", () => {
 		const feed = make(at)
 		const events = feed.update({
