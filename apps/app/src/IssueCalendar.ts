@@ -137,7 +137,6 @@ const styles = stylex.create({
 const IssueCalendarShown = Html.component({
 	name: "IssueCalendar",
 	props: Schema.Struct({
-		/** the list's own filter; its due-day part gives way to the month shown */
 		filter: IssueFilter,
 	}),
 	/** the month shown as 202612; null is this month */
@@ -150,7 +149,7 @@ const IssueCalendarShown = Html.component({
 				order: "due" as const,
 				filter: {
 					...props.filter,
-					due: spanOf(model.month ?? monthOf(new Date())),
+					dueWithin: spanOf(model.month ?? monthOf(new Date())),
 				},
 			}),
 		},
@@ -168,6 +167,7 @@ const IssueCalendarShown = Html.component({
 	view: (h, model) => {
 		const now = new Date()
 		const month = model.month ?? monthOf(now)
+		const due = h.props.filter.due
 		const prefix = prefixShown(h.queries.me)
 		const issues = loadedIssues(h.queries.issues)
 		const on = new Map<number, Array<IssueListed>>()
@@ -193,6 +193,11 @@ const IssueCalendarShown = Html.component({
 					.on("click", IssueCalendarMessage.Moved({ by: 1 }))
 					.children(FrameIcon(h, "forward", 14)),
 			),
+			due?.none === true &&
+				due.not !== true &&
+				h.p.children(
+					"Issues without a due date can’t appear on a calendar. Choose Display → List to see them.",
+				),
 			h.p.attrs(sx(styles.swipe)).children("Swipe sideways for the rest of the week."),
 			h.div.attrs(sx(styles.scroller)).children(
 				h.div

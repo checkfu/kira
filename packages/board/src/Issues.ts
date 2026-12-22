@@ -196,6 +196,8 @@ export const IssueFilter = Schema.Struct({
 	),
 	/** Due on these days, inclusive; or with no due day; and, with `open`, only while it is owed. */
 	due: Schema.optional(DueFilter),
+	/** The calendar window stays in force even when the reader negates a due filter. */
+	dueWithin: Schema.optional(Schema.Struct({ from: Day, to: Day })),
 	/** Filed, or last changed, within these times (milliseconds), inclusive. */
 	created: Schema.optional(TimeFilter),
 	updated: Schema.optional(TimeFilter),
@@ -631,6 +633,10 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 			WHERE c.type = 'issue' AND c.record = issues.id AND c.field = 'created'
 				AND (c.by IN (SELECT value FROM json_each(?)) OR c.on_behalf IN (SELECT value FROM json_each(?))))`)
 		binds.push(JSON.stringify(out.creators), JSON.stringify(out.creators))
+	}
+	if (filter.dueWithin !== undefined) {
+		where.push("issues.due BETWEEN ? AND ?")
+		binds.push(filter.dueWithin.from, filter.dueWithin.to)
 	}
 	const due = filter.due
 	if (due !== undefined) {
