@@ -1791,6 +1791,35 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("includes a stalled error body in the original deadline, even for a feed", () =>
+		Effect.gen(function* () {
+			const checkfu = yield* client(
+				slow(() =>
+					Effect.sleep("40 seconds").pipe(
+						Effect.as(new Response(new ReadableStream(), { status: 400 })),
+					),
+				),
+			)
+			const calls = [
+				checkfu.cancelRun("run_1"),
+				checkfu.dropFile("file_1"),
+				checkfu.end("sesn_1"),
+				Stream.runDrain(checkfu.follow("sesn_1", 0)),
+			]
+			const asking = yield* Effect.forkChild(
+				Effect.all(calls.map(Effect.flip), { concurrency: "unbounded" }),
+			)
+			yield* TestClock.adjust("46 seconds")
+			assert.isDefined(asking.pollUnsafe())
+			assert.deepStrictEqual(
+				(yield* Fiber.join(asking)).map((error) =>
+					error._tag === "CheckfuError" ? error.status : error._tag,
+				),
+				[504, 504, 504, 504],
+			)
+		}),
+	)
+
 	it.effect("does not cut a stream of events that began in time, however long it runs", () =>
 		Effect.gen(function* () {
 			const encoder = new TextEncoder()
