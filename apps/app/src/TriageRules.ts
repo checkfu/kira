@@ -367,7 +367,7 @@ export const TriageRules = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"A new issue in Triage is tried against each, from the top. One no rule moves waits here.",
+								"When a new issue enters Triage, kira checks the rules from top to bottom. If no rule moves it out of Triage, it stays here for review.",
 							),
 						read.rules.length > 0 && h.ul.attrs(sx(styles.list)).children(read.rules.map(row)),
 						h.div.children(
