@@ -1,3 +1,4 @@
+import { automationRunHref, botChatHref } from "../src/routes.ts"
 import { person } from "@kira/board/Values"
 import type { Actor } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -129,4 +130,54 @@ describe("a bot's activity", () => {
 		assert.strictEqual(new Date(from).getHours(), 0)
 		assert.isTrue(from <= MONDAY && MONDAY < until && until <= TUESDAY)
 	})
+})
+it("keeps repeated visits to the same chat distinct after later replies", async () => {
+	const { board, layer } = busy()
+	const chat = "chat_adamax00"
+	board.hosted.startChat({ id: chat, bot: MAX, text: "Hi" }, person(BEA, MONDAY))
+	for (const number of [1, 2, 3]) {
+		const id = "delivery-" + number
+		board.conversationRuns.tried(
+			{
+				id,
+				source: "automation",
+				sourceId: "a1",
+				bot: MAX,
+				person: BEA,
+				title: "Same title",
+				chat,
+				origin: { automation: "a1", run: "a1." + number, number, step: "ask", visit: 1 },
+			},
+			TUESDAY + number,
+		)
+		if (number !== 3) {
+			board.conversationRuns.answered(
+				chat,
+				"answered",
+				null,
+				TUESDAY + number,
+				"Private answer",
+				number * 10,
+			)
+		}
+	}
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(ThePage, {})
+		for (const number of [1, 2, 3]) {
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Run #" + number }))
+				.toHaveAttribute("href", automationRunHref("a1", number))
+			yield* page
+				.expect(
+					Locator.make("chat target", (root) =>
+						Locator.elements(root).filter(
+							(node) =>
+								node.attrs?.["href"] === botChatHref(chat, number === 3 ? undefined : number * 10),
+						),
+					),
+				)
+				.toExist()
+		}
+		yield* page.expect(Locator.text("Private answer")).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 })

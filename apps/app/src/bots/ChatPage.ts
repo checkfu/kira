@@ -383,9 +383,7 @@ const timeOf = (at: string | undefined): number | null => {
 /** One chat with a bot, by id. */
 export const BotChatPage = Html.component({
 	name: "BotChat",
-	props: Schema.Struct({
-		id: Schema.String,
-	}),
+	props: Schema.Struct({ reply: Schema.optional(Schema.String), id: Schema.String }),
 	reads: { now: nowSource },
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
@@ -767,6 +765,16 @@ export const BotChatPage = Html.component({
 			events,
 			Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
 		)
+		const target =
+			!lost && h.props.reply !== undefined
+				? turns.find(
+						(turn) =>
+							turn.state === "done" &&
+							turn.endSeq !== null &&
+							String(turn.endSeq) === h.props.reply &&
+							turn.items.some((item) => item._tag === "Text"),
+					)
+				: undefined
 		// once the bot has opened its browser, its person can watch it, and take over
 		const browsed = browserUsed(events)
 		// who has it: the bot, or its person asked to take over, or taken over
@@ -977,6 +985,7 @@ export const BotChatPage = Html.component({
 					key: h.props.id,
 					props: {
 						label: `Chat with ${name}`,
+						...(target === undefined ? {} : { openAt: "reply-" + target.id }),
 						...(model.latest === "" ? {} : { latest: model.latest }),
 					},
 					slots: {

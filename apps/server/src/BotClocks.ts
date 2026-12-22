@@ -343,6 +343,7 @@ const botClocksOf = (
 													chat.chat,
 													stop === null ? heardOf(turn.said) : { _tag: "Limited", stop },
 													now,
+													turn.replySeq,
 												)
 											} else if (now - Math.max(chat.startedAt, turn.at ?? 0) > GIVE_UP_AFTER) {
 												// a run carried on turn after turn is not waited on from when it began, but

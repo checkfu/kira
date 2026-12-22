@@ -1099,7 +1099,7 @@ export const makeBotTasks = (
 		 * time it is woken. A bot that stopped to ask for a yes did not answer: its person is told
 		 * so wherever the chat began, since nothing was said where it was named either.
 		 */
-		told: (chat: string, heard: Heard, at: number): void => {
+		told: (chat: string, heard: Heard, at: number, replySeq?: number): void => {
 			// how its task's runs are going is counted after its person is told of this one, so what
 			// they read last is that the task was paused, when it was
 			const counting: Array<string> = []
@@ -1157,6 +1157,7 @@ export const makeBotTasks = (
 					stopped(heard) ? words : null,
 					at,
 					stopped(heard) || words === "" ? null : words,
+					heard._tag === "Said" ? replySeq : undefined,
 				)
 				if (ran?.source === "task" && ran.kind !== "tried") {
 					happened(

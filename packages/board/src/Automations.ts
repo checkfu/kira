@@ -129,6 +129,7 @@ export const makeAutomations = (
 			run: {
 				readonly id: string
 				readonly automation: string
+				readonly number: number
 				readonly forPerson: string
 				/** whether the run was started by words from outside the team: they stay marked so */
 				readonly outside: boolean
@@ -145,6 +146,13 @@ export const makeAutomations = (
 			zone: string,
 			at: number,
 		): string => {
+			const origin = {
+				run: run.id,
+				automation: run.automation,
+				number: run.number,
+				step: step.name,
+				visit: step.visit,
+			}
 			const title = existing(run.automation).title
 			const id = runIdOf("automation", `${run.id}:${step.name}:${step.visit}`, at)
 			if (step.runsIn === "local") {
@@ -170,6 +178,7 @@ export const makeAutomations = (
 							id,
 							source: "automation",
 							sourceId: run.automation,
+							origin,
 							bot: step.bot,
 							person: run.forPerson,
 							title,
@@ -185,6 +194,7 @@ export const makeAutomations = (
 					id,
 					source: "automation",
 					sourceId: run.automation,
+					origin,
 					bot: step.bot,
 					person: run.forPerson,
 					slot: at,

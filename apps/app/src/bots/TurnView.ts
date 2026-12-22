@@ -264,6 +264,7 @@ export const turnView = <M>(
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
 		.attrs({
+			id: "reply-" + turn.id,
 			"aria-label": opening === undefined ? openedLabel(opened) : `Turn: ${openingLabel(opening)}`,
 			...sx(turnLook.turn),
 		})

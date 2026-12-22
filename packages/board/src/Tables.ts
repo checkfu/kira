@@ -3105,4 +3105,8 @@ ALTER TABLE code_sessions ADD COLUMN key_digest TEXT;
 CREATE UNIQUE INDEX code_sessions_key ON code_sessions (key_digest);
 ALTER TABLE machines ADD COLUMN bot TEXT REFERENCES bots (id);
 `,
+	`
+ALTER TABLE bot_conversation_runs ADD COLUMN automation_visit TEXT;
+ALTER TABLE bot_conversation_runs ADD COLUMN reply_seq INTEGER;
+`,
 ]
