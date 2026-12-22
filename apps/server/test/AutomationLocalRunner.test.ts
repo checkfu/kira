@@ -64,8 +64,8 @@ const big: Definition = {
 }
 
 /** A board with the automation on and a clock the test moves. */
-const setUp = (definition: Definition = big, manual = false) => {
-	const board = makeBoard(memory())
+const setUp = (definition: Definition = big, manual = false, sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.bots.connect(BOT, "Claude", person(ADA, 2))
 	board.automations.create({ id: "a1", title: "Local" }, person(ADA, 3), "a1")
@@ -331,6 +331,55 @@ describe("a flow kira runs itself", () => {
 			])
 		}),
 	)
+	for (const count of [20, 80]) {
+		it.effect(`reads a linear number of stored output rows across ${count} visits`, () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(1000)
+				const sql = memory()
+				let rows = 0
+				const names = Array.from({ length: count }, (_, i) => `step${i}`)
+				const flow: Definition = {
+					...big,
+					start: "step0",
+					steps: Object.fromEntries(
+						names.map((name, i): [string, Definition["steps"][string]] => {
+							const next = names[i + 1]
+							return [
+								name,
+								next === undefined
+									? { kind: "end", result: "finished" }
+									: { kind: "act", command: "IssueFile", input: { title: name }, next },
+							]
+						}),
+					),
+				}
+				const { board, runner, run } = setUp(flow, true, {
+					...sql,
+					all: (query, ...binds) => {
+						const found = sql.all(query, ...binds)
+						if (query.includes("automation_step_outputs")) {
+							rows += found.length
+						}
+						return found
+					},
+				})
+				const queued = board.automations.runNow("a1", person(ADA, 6), "try", { dry: true })
+				const id = queued.outcome === "admitted" ? queued.run : ""
+				rows = 0
+				yield* runner.pass
+				const measured = rows
+				const visits = board.automations.outputs.list(id)
+				assert.strictEqual(run(id)?.endedHow, "done")
+				assert.deepStrictEqual(
+					visits.map((v) => v.step),
+					names,
+				)
+				assert.strictEqual(visits.at(-1)?.output, JSON.stringify({ result: "finished" }))
+				assert.isAbove(measured, 0)
+				assert.isAtMost(measured, count * 5 + 5)
+			}),
+		)
+	}
 	it.effect("says what a try would do, and does nothing", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(1000)
