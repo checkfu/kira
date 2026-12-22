@@ -8,7 +8,7 @@ import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
 import type { Arranged } from "@kira/board/MachineArranging"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
-import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
+import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
@@ -223,6 +223,7 @@ interface ShownBucket<E, R, BodyE> {
 	readonly delete: (keys: Array<string>) => Effect.Effect<unknown, E, R>
 }
 const SHOWN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/shown$/u
+const NAMES_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/names$/u
 const PATCH_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/patch$/u
 
 /** Asks a machine's own object for one changed file of a session. */
@@ -237,6 +238,11 @@ export const PATCH_OFFLINE =
 
 /** What the routes need of a machine's own object to stop and end a session there. */
 export interface MachineHand {
+	readonly names: (
+		machine: string,
+		session: string,
+		query: string,
+	) => Effect.Effect<ReadonlyArray<string>>
 	/** Stops what a session's agent is doing. */
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
 	/** Says something to a session's agent. */
@@ -568,6 +574,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	askPatch: AskPatch = () => Effect.succeed({ _tag: "Offline" }),
 	/** how a machine is asked to stop and end; without it every one reads as not connected */
 	hand: MachineHand = {
+		names: () => Effect.succeed([]),
 		stop: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
 		forget: () => Effect.succeed({ _tag: "Offline" }),
@@ -1020,6 +1027,19 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})
 		})
 
+	const names = (id: string) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* signedInAs
+			const at = yield* Clock.currentTimeMillis
+			const machine = yield* askBoard(() => board.code.worktreeOf(id, onScreen(board, email, at)))
+			const query = new URL(request.url, "http://kira").searchParams.get("query") ?? ""
+			const paths = fileQuery(query) ? yield* hand.names(machine, id, query) : []
+			return HttpServerResponse.jsonUnsafe(
+				{ id, machine, query, paths: paths.filter((path) => trackedName(path, query)) },
+				{ headers: { "cache-control": "private, no-store" } },
+			)
+		})
 	/**
 	 * One file a session's work changed, for the person whose session and machine it is: read
 	 * from the machine now and answered whole. Nothing is kept, and nothing of it is logged.
@@ -1821,6 +1841,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		},
 		/** Answers the route for one changed file, or None when the path is not it. */
 		patch: (path: string, method: string) => {
+			const [, session] = NAMES_ROUTE.exec(path) ?? []
+			if (session !== undefined && method === "GET")
+				return Option.some(
+					answering({ method: "GET", path }, names(session), "kira couldn't list those files."),
+				)
 			const [, id] = PATCH_ROUTE.exec(path) ?? []
 			return Option.map(
 				Option.fromUndefinedOr(id === undefined || method !== "GET" ? undefined : patch(id)),

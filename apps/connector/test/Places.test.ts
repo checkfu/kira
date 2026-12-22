@@ -767,3 +767,40 @@ describe("the files git ignores that a worktree starts with", () => {
 		}),
 	)
 })
+
+it.effect(
+	"suggests only available tracked names in the requested worktree, with literal and bounded matching",
+	() =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			for (const name of [
+				"login.ts",
+				"login?.ts",
+				"login.pem",
+				"login-gone.ts",
+				".env.login",
+				...Array.from({ length: 100 }, (_, i) => "other" + i),
+			])
+				writeFileSync(join(repo, "app", name), "")
+			sh(repo, "add", ".")
+			sh(repo, "commit", "-qm", "files")
+			const places = makePlaces(here)
+			const { cwd } = yield* places.house("code_a", repo)
+			const other = yield* places.house("code_b", repo)
+			rmSync(join(cwd, "app", "login-gone.ts"))
+			writeFileSync(join(cwd, "login-new"), "")
+			mkdirSync(join(cwd, "ignored"))
+			writeFileSync(join(cwd, "ignored", "login"), "")
+			symlinkSync(join(cwd, "app", "login.ts"), join(cwd, "login-link"))
+			sh(cwd, "add", "login-link")
+			const names = yield* places.names("code_a", "LOGIN")
+			expect(names).toEqual(["app/login.ts", "app/login?.ts"])
+			expect(yield* places.names("code_a", "in?")).toEqual(["app/login?.ts"])
+			expect(yield* places.names("code_b", "login-gone")).toEqual(["app/login-gone.ts"])
+			expect(yield* places.names("code_a", "other")).toHaveLength(12)
+			expect(yield* places.names("code_a", "a".repeat(97))).toEqual([])
+			expect(yield* places.names("../code_b", "login")).toEqual([])
+			expect((yield* places.patch("code_b", "app/login.ts"))._tag).toBe("Failed")
+			expect(other.cwd).not.toBe(cwd)
+		}),
+)

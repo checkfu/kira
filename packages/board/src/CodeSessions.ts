@@ -327,7 +327,26 @@ export const makeCodeSessions = (
 		return row?.seq ?? 0
 	}
 
+	const worktreeOf = (id: string, actor: Actor) => {
+		personOnly("Machine", actor)
+		const session = read(id)
+		if (session === undefined || session.machine === null || session.archived) {
+			throw refusal("NotFound")
+		}
+		const { machine, steer } = machines.open(session.machine, actor)
+		if (!steer || session.owner !== actor.by) {
+			throw refusal(
+				"NotYours",
+				"Only the person whose session and machine this is reads a file from that machine.",
+			)
+		}
+		if (session.place?._tag !== "Worktree") {
+			throw refusal("NotAllowedHere", "This session has no worktree of its own to read from.")
+		}
+		return machine.id
+	}
 	return {
+		worktreeOf,
 		lastSeq,
 		/** The session a bot asked in this message's thread for its person already holds, if any. */
 		seated,
@@ -1436,21 +1455,7 @@ export const makeCodeSessions = (
 		 * the session's work changed: a path is no way to read anything else there.
 		 */
 		patchOf: (id: string, path: string, actor: Actor): PatchOf => {
-			personOnly("Machine", actor)
-			const session = read(id)
-			if (session === undefined || session.machine === null || session.archived) {
-				throw refusal("NotFound")
-			}
-			const { machine, steer } = machines.open(session.machine, actor)
-			if (!steer || session.owner !== actor.by) {
-				throw refusal(
-					"NotYours",
-					"Only the person whose session and machine this is reads a file from that machine.",
-				)
-			}
-			if (session.place?._tag !== "Worktree") {
-				throw refusal("NotAllowedHere", "This session has no worktree of its own to read from.")
-			}
+			const machine = worktreeOf(id, actor)
 			const [row] = rows(
 				sql,
 				Schema.Struct({ work: Schema.NullOr(Schema.String) }),
@@ -1463,7 +1468,7 @@ export const makeCodeSessions = (
 			if (file === undefined) {
 				throw refusal("NotFound", "That file is not among what this session's work changed.")
 			}
-			return { machine: machine.id, file }
+			return { machine, file }
 		},
 
 		/**

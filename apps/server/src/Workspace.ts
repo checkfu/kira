@@ -212,6 +212,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.patch(session, path)
 							.pipe(Effect.orElseSucceed((): PatchAsked => ({ _tag: "Offline" }))),
 					{
+						names: (machine, session, query) =>
+							machines
+								.getByName(machine)
+								.names(session, query)
+								.pipe(Effect.orElseSucceed(() => [])),
 						stop: (machine, session) =>
 							machines
 								.getByName(machine)
