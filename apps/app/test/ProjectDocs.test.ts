@@ -1,3 +1,5 @@
+import { Refused } from "@kira/board/Refused"
+import { ProjectGet } from "../src/Kira.ts"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -121,4 +123,39 @@ describe("a project's docs", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "New doc" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+})
+
+it("offers a way back instead of creation in a missing project", async () => {
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(stage, {})
+		yield* page.expect(Locator.text("There's no such project")).toExist()
+		yield* page
+			.expect(HtmlLocator.role("link", { name: "Go to Projects" }))
+			.toHaveAttribute("href", "/projects")
+		yield* page.expect(HtmlLocator.role("button", { name: /^New (issue|doc|table)/u })).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+})
+
+it("retries a failed project read before offering an empty docs tab", async () => {
+	const { board, layer } = world((b) => {
+		b.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k1")
+	})
+	const project = board.projects.get("p1")
+	assert.isDefined(project)
+	let offline = true
+	const detail = ProjectGet.toLayer(
+		Effect.succeed(() =>
+			offline
+				? Effect.fail(new Refused({ tag: "Unavailable", message: "Offline" }))
+				: Effect.succeed({ project, history: [], outside: [], links: [], left: [] }),
+		),
+	)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(stage, {})
+		yield* page.expect(Locator.text("No docs in this project yet")).toBeAbsent()
+		yield* page.expect(Locator.text("There's no such project")).toBeAbsent()
+		offline = false
+		yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
+		yield* page.expect(Locator.text("No docs in this project yet")).toExist()
+	}).pipe(Effect.scoped, Effect.provide([layer, detail]), Effect.runPromise)
 })

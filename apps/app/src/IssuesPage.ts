@@ -125,7 +125,7 @@ import { ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import { AppRoute, issueHref, MINE_TABS, projectHref } from "./routes.ts"
 import type { ListSearch, MineTab } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
-import { ProjectTabs } from "./ProjectTabs.ts"
+import { ProjectTabs, projectUnavailable } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import {
 	countsOf,
@@ -149,6 +149,7 @@ import {
 	People,
 	peopleOf,
 	Projects,
+	ProjectGet,
 	IssueCounts,
 	Docs,
 	Issues,
@@ -547,8 +548,6 @@ const labelIds = (value: Value): ReadonlyArray<string> | undefined =>
 			? value.filter((each): each is string => typeof each === "string")
 			: undefined
 
-const projectOf = (id: string | null) => (id === null ? null : id)
-
 const IssuesPageShown = Html.component({
 	name: "IssuesPage",
 	// the pieces' words: kira's, from the shell; and its time, for what an SLA leaves
@@ -663,6 +662,10 @@ const IssuesPageShown = Html.component({
 				return filter === undefined ? undefined : { filter }
 			},
 		},
+		detail: {
+			query: ProjectGet,
+			args: ({ props }) => (props.project === null ? undefined : { id: props.project }),
+		},
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -708,7 +711,8 @@ const IssuesPageShown = Html.component({
 		onNarrow((narrow) => IssuesPageMessage.ChangedWidth({ narrow })),
 		// C starts a new issue in the list's own dialog, which marks the row it files; not where the
 		// list only stands behind another page (an issue, Settings), whose C is the shell's
-		...($.props.over === undefined
+		...($.props.over === undefined &&
+		($.props.project === null || AsyncResult.isSuccess($.queries.detail))
 			? [
 					pageKeys([
 						{ key: "c", message: IssuesPageMessage.ChangedComposer({ open: true }) },
@@ -732,7 +736,7 @@ const IssuesPageShown = Html.component({
 		...freshFades($.model.fresh, () => IssuesPageMessage.FreshFaded()),
 	],
 	update: ($, message) => {
-		const inProject = projectOf($.props.project)
+		const inProject = $.props.project
 		const loaded = () => keptBy($.model.chosen.archived, loadedIssues($.queries.issues))
 		const people = () => peopleOf($.queries.people)
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
@@ -1199,11 +1203,13 @@ const IssuesPageShown = Html.component({
 		),
 	],
 	view: keptDrawn((h, model) => {
-		const inProject = projectOf(h.props.project)
-		const project =
-			inProject === null
-				? undefined
-				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
+		const inProject = h.props.project
+		const project = AsyncResult.isSuccess(h.queries.detail)
+			? h.queries.detail.value.project
+			: undefined
+		if (inProject !== null && project === undefined) {
+			return projectUnavailable(h, h.queries.detail)
+		}
 		const projects = liveProjectsOf(h.queries.projects)
 		const boardFilter = filterShown({ props: h.props, model, queries: h.queries })
 		// the list's saved views: on a narrow frame its icon alone

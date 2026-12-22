@@ -26,7 +26,7 @@ import {
 import { failedRead, NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
-import { ProjectTabs } from "./ProjectTabs.ts"
+import { ProjectTabs, projectUnavailable } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -162,7 +162,10 @@ export const ProjectDocs = Html.component({
 		),
 	],
 	view: keptDrawn((h, model) => {
-		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		if (!AsyncResult.isSuccess(h.queries.detail)) {
+			return projectUnavailable(h, h.queries.detail)
+		}
+		const detail = h.queries.detail.value
 		const tree = projectTree(
 			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
 			// one in a doc is drawn under its doc, when that is in the project
@@ -174,38 +177,34 @@ export const ProjectDocs = Html.component({
 			h,
 			{
 				// the project's own actions, as on its other tabs
-				...(detail === undefined
-					? {}
-					: {
-							beside: ProjectActions(h, {
-								key: `beside:${detail.project.id}`,
-								props: {
-									id: detail.project.id,
-									title: detail.project.title,
-									archived: detail.project.archived,
-									part: "start",
-								},
-							}),
-							actions: ProjectActions(h, {
-								key: `actions:${detail.project.id}`,
-								props: {
-									id: detail.project.id,
-									title: detail.project.title,
-									archived: detail.project.archived,
-									part: "end",
-								},
-							}),
-						}),
+				beside: ProjectActions(h, {
+					key: `beside:${detail.project.id}`,
+					props: {
+						id: detail.project.id,
+						title: detail.project.title,
+						archived: detail.project.archived,
+						part: "start",
+					},
+				}),
+				actions: ProjectActions(h, {
+					key: `actions:${detail.project.id}`,
+					props: {
+						id: detail.project.id,
+						title: detail.project.title,
+						archived: detail.project.archived,
+						part: "end",
+					},
+				}),
 				trail: [
 					{ label: "Projects", href: AppRoute.Projects.href() },
-					{ label: detail?.project.title ?? "Project" },
+					{ label: detail.project.title },
 				],
 			},
 			ProjectTabs(h, h.props.id, "docs", totalOf(h.queries.counts) ?? 0),
 			PageColumn(
 				h,
 				{ width: "narrow", style: styles.body },
-				!(detail?.project.archived ?? false) &&
+				!detail.project.archived &&
 					h.div.attrs(sx(styles.bar)).children(
 						NewEntry(h, {
 							key: "new",
