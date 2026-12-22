@@ -4407,6 +4407,20 @@ describe("the door: messages that name an agent", () => {
 		return { ...made, say, marked }
 	}
 
+	it("only get with mentions consumes unread messages, one batch per call", () => {
+		const { say, get, call, whoami } = setup()
+		const ids = Array.from({ length: 21 }, (_, i) => "m" + String(i + 1))
+		ids.forEach((id, i) => say(id, `@${CLAUDE} see ${id}`, person(BEA, AT - 21 + i)))
+		get({ channel: "general" }, call)
+		assert.strictEqual(whoami(call).mentions, 21)
+		const read = () => get({ mentions: true }, call).mentions?.messages.map((message) => message.id)
+		assert.deepStrictEqual(read(), ids.slice(0, 20))
+		assert.strictEqual(whoami(call).mentions, 1)
+		assert.deepStrictEqual(read(), ids.slice(20))
+		assert.strictEqual(whoami(call).mentions, 0)
+		assert.deepStrictEqual(read(), [])
+	})
+
 	it("says so on whoami and in one sentence, hands them over by get, and marks them read", () => {
 		const { call, get, whoami, waiting, say, marked } = setup()
 		assert.strictEqual(waiting(call), undefined)
