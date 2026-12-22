@@ -1,3 +1,5 @@
+import { Refused } from "@kira/board/Refused"
+import { GroupChangesOf } from "../src/Kira.ts"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -20,7 +22,7 @@ const BOT = `agent_${"c".repeat(32)}`
 /** The run's page, or what it changed, inside what the shell gives every page. */
 const Screen = Html.component({
 	name: "Screen",
-	props: Schema.Struct({ shows: Schema.Literals(["run", "changes"]) }),
+	props: Schema.Struct({ shows: Schema.Literals(["run", "changes", "import"]) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -40,6 +42,11 @@ const Screen = Html.component({
 								h.div.children(
 									h.props.shows === "run" &&
 										AutomationRunPage(h, { key: "run", props: { id: "a1", number: "1" } }),
+									h.props.shows === "import" &&
+										Changes(h, {
+											key: "import",
+											props: { shows: { _tag: "Import", id: "missing" } },
+										}),
 									h.props.shows === "changes" &&
 										Changes(h, {
 											key: "changes",
@@ -115,4 +122,45 @@ describe("what a run of an automation changed", () => {
 			yield* page.expect(Locator.text("Undo all puts back", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+})
+
+it.each(["automation", "run", "import"] as const)(
+	"recovers from a missing %s without showing Undo",
+	async (what) => {
+		const { layer } = world((b) => {
+			if (what === "run") {
+				b.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Screen, { shows: what === "import" ? "import" : "changes" })
+			yield* page.expect(Locator.text(`There's no such ${what}`)).toExist()
+			yield* page
+				.expect(
+					HtmlLocator.role("link", {
+						name: what === "import" ? "Go to Import" : "Go to Automations",
+					}),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Undo/u })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	},
+)
+
+it("retries unavailable import history and shows a successful empty read", async () => {
+	let offline = true
+	const group = GroupChangesOf.toLayer(
+		Effect.succeed(() =>
+			offline
+				? Effect.fail(new Refused({ tag: "Unavailable", message: "Offline" }))
+				: Effect.succeed([]),
+		),
+	)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(Screen, { shows: "import" })
+		yield* page.expect(Locator.text("There's no such import")).toBeAbsent()
+		offline = false
+		yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
+		yield* page.expect(Locator.text("Nothing the import brought in still stands.")).toExist()
+	}).pipe(Effect.scoped, Effect.provide([world().layer, group]), Effect.runPromise)
 })

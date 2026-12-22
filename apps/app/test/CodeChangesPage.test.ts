@@ -25,6 +25,7 @@ const STUDIO = `machine_${"a".repeat(32)}`
 
 const Stage = Html.component({
 	name: "Stage",
+	props: Schema.Struct({ id: Schema.optional(Schema.String) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -35,7 +36,7 @@ const Stage = Html.component({
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
 				ToastProvider(h, {
-					view: () => CodeChangesPage(h, { key: "page", props: { id: "code_one" } }),
+					view: () => CodeChangesPage(h, { key: "page", props: { id: h.props.id ?? "code_one" } }),
 				}),
 		}),
 })
@@ -468,4 +469,16 @@ describe("which file is read", () => {
 		assert.strictEqual(layoutNamed("unified"), "unified")
 		assert.strictEqual(layoutNamed("sideways"), "split")
 	})
+})
+
+it("recovers from a missing session before showing panel errors", async () => {
+	const { layers } = page(WORK, shownText)
+	await Effect.gen(function* () {
+		const play = yield* HtmlPlay.make(Stage, { id: "missing" })
+		yield* play.expect(Locator.text("There's no such session")).toExist()
+		yield* play
+			.expect(HtmlLocator.role("link", { name: "Go to Code" }))
+			.toHaveAttribute("href", "/code")
+		yield* play.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 })
