@@ -229,7 +229,7 @@ it("rejects unsafe export settings and keeps them out of the rendered HTML", () 
 		[{ ...setting, as: "svg" }],
 		[{ ...setting, suffix: "/folder" }],
 		[{ ...setting, suffix: "a".repeat(41) }],
-		[{ ...setting, size: { _tag: "Width", px: 16001 } }],
+		[{ ...setting, size: { _tag: "Width", px: 16_001 } }],
 		Array.from({ length: 13 }, () => setting),
 	]) {
 		assert.isUndefined(save(bad).layers.get("card")?.exportSettings)

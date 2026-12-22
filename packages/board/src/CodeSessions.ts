@@ -1743,8 +1743,9 @@ export const makeCodeSessions = (
 		/** Only the original prompts from the person's most recent active sessions. The
 		 * owner/archived/created_at index bounds the candidate page before opening any prompts. */
 		findPrompts: (text: string, actor: Actor): typeof PromptMatches.Type => {
-			if (actor.kind !== "person")
+			if (actor.kind !== "person") {
 				throw refusal("NotYours", "Only a person can search their own prompts.")
+			}
 			const hits = rows(
 				sql,
 				PromptHit,

@@ -359,9 +359,12 @@ export const WaitingMessages = Html.component({
 							.value(edit.text)
 							.on("input", ({ value }) => WaitingMessage.Typed({ text: value }))
 							.on("keydown", ({ key, meta, ctrl, composing }) => {
-								if (composing || edit.saving) return undefined
-								if (key === "Enter" && (meta || ctrl) && !blocked)
+								if (composing || edit.saving) {
+									return undefined
+								}
+								if (key === "Enter" && (meta || ctrl) && !blocked) {
 									return WaitingMessage.ClickedSave()
+								}
 								return key === "Escape" ? WaitingMessage.ClickedCancel() : undefined
 							}),
 						h.p
@@ -401,7 +404,9 @@ export const WaitingMessages = Html.component({
 						),
 				note !== undefined && h.p.key("note").attrs(sx(waitingLook.said)).children(note),
 				...waiting.map((one, at) => {
-					if (one.id === edit?.id) return editor
+					if (one.id === edit?.id) {
+						return editor
+					}
 					const unsure = isUnsure(one)
 					// one its person has to act on holds up those behind it
 					const behind =

@@ -420,7 +420,7 @@ describe("the bridge over agent sessions", () => {
 				yield* until(
 					() => seen.said.some((each) => each.type === "session.status_idle"),
 					"the first turn",
-					45000,
+					45_000,
 				)
 				const image = { kind: "png", data: "AQID" } as const
 				for (const [ask, text] of ["", "caption"].entries()) {
@@ -436,7 +436,7 @@ describe("the bridge over agent sessions", () => {
 						() =>
 							seen.said.filter((each) => each.type === "session.status_idle").length === ask + 2,
 						"the pictures reached it",
-						30000,
+						30_000,
 					)
 				}
 				const prompts = readFileSync(log, "utf8")
@@ -478,7 +478,7 @@ describe("the bridge over agent sessions", () => {
 				yield* until(
 					() => failed.said.some((each) => each.type === "session.status_idle"),
 					"another runner",
-					45000,
+					45_000,
 				)
 				yield* next.send({
 					_tag: "say",
@@ -498,7 +498,7 @@ describe("the bridge over agent sessions", () => {
 				assert.notInclude(JSON.stringify(failed.said), "never")
 			}),
 		)
-	}, 120000)
+	}, 120_000)
 	it("words that arrive while the agent is still starting wait for it, and are not lost", async () => {
 		await run(
 			Effect.gen(function* () {

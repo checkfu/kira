@@ -12,7 +12,7 @@ export default async (page: Page) => {
 	await page.keyboard.press("ArrowRight")
 	await page.waitForFunction((title) => {
 		const current = document.querySelector('[aria-modal="true"] iframe')
-		return current instanceof HTMLIFrameElement && current.title !== title
+		return current !== null && current.getAttribute("title") !== title
 	}, first)
 	for (const key of ["Tab", "Shift+Tab"]) {
 		await frame.focus()

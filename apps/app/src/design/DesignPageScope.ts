@@ -1591,10 +1591,11 @@ export const scopeOf = ($: PageUpdate) => {
 		for (const { layer, settings } of drawn) {
 			const offered = formatsFor(layer.kind, $.model.formats ?? [])
 			const unsupported = settings.find(({ as }) => !offered.includes(as))
-			if (unsupported)
+			if (unsupported) {
 				return said(
 					`${layer.name} can't be exported as ${FORMAT_NAMES[unsupported.as]} here. Choose another format to download.`,
 				)
+			}
 		}
 		const [first] = drawn
 		return first === undefined

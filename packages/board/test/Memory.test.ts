@@ -566,8 +566,9 @@ it("searches current paths and full text past the latest hundred, with bounded l
 	const phrase = "決定 %_🚲"
 	const body = "# Meeting\n" + "🍏".repeat(200) + phrase + "x".repeat(500)
 	board.botNotes.remember("old.md", body, call().actor)
-	for (let i = 0; i < 100; i += 1)
+	for (let i = 0; i < 100; i += 1) {
 		board.botNotes.remember(`later-${i}.md`, "# Meeting\nOther", call(false, AT + 1).actor)
+	}
 	assert.isFalse(whoami(call()).notes?.latest.some((n) => n.path === "old.md"))
 	const search = (query: string) => board.botNotes.search(CLAUDE, ADA, query)
 	const result = search(phrase)
@@ -591,11 +592,12 @@ it("searches current paths and full text past the latest hundred, with bounded l
 		{ query: "  " },
 		{ query: phrase, path: "old.md" },
 		{},
-	])
+	]) {
 		assert.notStrictEqual(
 			doorTag(() => act({ command: "Recall", input, key: "bad" }, call())),
 			"answered",
 		)
+	}
 	assert.strictEqual(
 		doorTag(() =>
 			act({ command: "Recall", input: { query: phrase }, key: "t" }, callOf(CLAUDE, BEN)()),

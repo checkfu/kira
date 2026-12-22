@@ -846,8 +846,9 @@ export const CodeSessionPage = Html.component({
 					card.archived ||
 					model.naming === null ||
 					!fileQuery(model.naming)
-				)
+				) {
 					return undefined
+				}
 				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
 				const online = Option.getOrElse(AsyncResult.value(queries.machines), () => []).some(
 					(each) => each.id === card.machine && each.online,

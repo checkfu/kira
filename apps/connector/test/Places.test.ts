@@ -832,8 +832,9 @@ it.effect(
 				"login-gone.ts",
 				".env.login",
 				...Array.from({ length: 100 }, (_, i) => "other" + i),
-			])
+			]) {
 				writeFileSync(join(repo, "app", name), "")
+			}
 			sh(repo, "add", ".")
 			sh(repo, "commit", "-qm", "files")
 			const places = makePlaces(here)
@@ -870,7 +871,7 @@ it.effect(
 			writeFileSync(join(cwd, ".env"), "SECRET")
 			symlinkSync(join(cwd, "plain"), join(cwd, "link"))
 			mkdirSync(join(cwd, "folder"))
-			const reads: string[] = []
+			const reads: Array<string> = []
 			const places = makePlaces({
 				...here,
 				git: (dir, args, env) =>

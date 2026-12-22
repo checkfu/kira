@@ -112,7 +112,9 @@ export const MeasurePicture = AppCommand.make(
 					Effect.sync(() => ("uri" in file ? file.uri : URL.createObjectURL(file))),
 					(uri) =>
 						Effect.sync(() => {
-							if (uri.startsWith("blob:")) URL.revokeObjectURL(uri)
+							if (uri.startsWith("blob:")) {
+								URL.revokeObjectURL(uri)
+							}
 						}),
 				)
 				const size = "uri" in file ? "placed" : yield* measure(uri)
@@ -120,7 +122,9 @@ export const MeasurePicture = AppCommand.make(
 					queue,
 					BoardMessage.ReadPicture({ upload, name: file.name, type: file.type, uri, size }),
 				)
-				if (size === null) yield* Queue.end(queue)
+				if (size === null) {
+					yield* Queue.end(queue)
+				}
 			}),
 		),
 )

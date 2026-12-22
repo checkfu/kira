@@ -86,7 +86,9 @@ export const localNames = (
 		| undefined,
 ) => {
 	const first = changedNamed(changed, query)
-	if (query === null || read === undefined) return first
+	if (query === null || read === undefined) {
+		return first
+	}
 	const paths = valueOr(read, [], (answer) =>
 		answer.id === id && answer.machine === machine && answer.query === query ? answer.paths : [],
 	)

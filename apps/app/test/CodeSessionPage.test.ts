@@ -3695,7 +3695,9 @@ describe("pictures with a message to its running agent", () => {
 			const second = shot()
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Page, {})
-				if (first.length > 0) yield* page.change(attach, { files: first })
+				if (first.length > 0) {
+					yield* page.change(attach, { files: first })
+				}
 				yield* page.type(field, "First")
 				yield* page.keydown(field, "Enter")
 				yield* page.change(attach, { files: [second] })

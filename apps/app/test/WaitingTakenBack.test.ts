@@ -60,7 +60,9 @@ const server = (waiting: ReadonlyArray<WaitingOne>, changed: boolean) => {
 			}
 			asked.push(`${request.method} ${path}`)
 			if (request.method === "PATCH" && request.body._tag === "Uint8Array") {
-				if (changed) return answer(Response.json({ error: "Already sending." }, { status: 409 }))
+				if (changed) {
+					return answer(Response.json({ error: "Already sending." }, { status: 409 }))
+				}
 				const body = JSON.parse(new TextDecoder().decode(request.body.body))
 				assert.deepStrictEqual(body, { was: one().text, text: "corrected" })
 				left = left.map((each) => ({ ...each, text: "corrected" }))
@@ -202,7 +204,7 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(asked, kind === "bot" ? [] : [`PATCH ${path}`])
 	})
-	if (kind === "code")
+	if (kind === "code") {
 		it("keeps the correction after a conflict without sending another message", async () => {
 			const { asked, layer } = opened(one(), true)
 			await Effect.gen(function* () {
@@ -214,6 +216,7 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			assert.deepStrictEqual(asked, [`PATCH ${path}`])
 		})
+	}
 	it("taken back, leaves the list, and its words are in the box before what was written", async () => {
 		const { asked, layer } = opened(one())
 		await Effect.gen(function* () {

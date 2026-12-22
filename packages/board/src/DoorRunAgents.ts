@@ -98,8 +98,9 @@ export const makeAgentsActs = (core: DoorCore) => {
 				if (given.query !== undefined && given.path === undefined) {
 					return { done: JSON.stringify(board.botNotes.searchForBot(given.query, call.actor)) }
 				}
-				if (given.path === undefined || given.query !== undefined)
+				if (given.path === undefined || given.query !== undefined) {
 					throw refusal("BadInput", "Give one note path or one search query.")
+				}
 				const note = board.botNotes.recall(given.path, call.actor)
 				if (note === undefined) {
 					throw refusal("NotFound", "You have no note at that path: whoami lists them.")

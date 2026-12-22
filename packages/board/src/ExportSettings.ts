@@ -28,7 +28,9 @@ const saved = Schema.Array(ExportSetting).check(
 const read = Schema.decodeUnknownOption(Schema.fromJsonString(saved), { onExcessProperty: "error" })
 
 export const savedExports = (value: string | null | undefined) => {
-	if (!value || value.length > 8192) return undefined
+	if (!value || value.length > 8192) {
+		return undefined
+	}
 	const settings = Option.getOrUndefined(read(value))
 	return settings?.every(
 		({ size, suffix }) =>

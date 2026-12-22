@@ -69,18 +69,21 @@ describe("what waits for a session's agent", () => {
 
 	it("edits in place only while its owner's exact message is still waiting", () => {
 		const q = board().codeWaiting
-		for (const id of ["a", "b"]) q.add({ id, session: "code_1", text: id }, ada(3))
+		for (const id of ["a", "b"]) {
+			q.add({ id, session: "code_1", text: id }, ada(3))
+		}
 		const edit = (id: string, was: string, text: string, actor = ada(4)) =>
 			q.edit({ session: "code_1", id, was, text, read: [] }, actor)
 		assert.strictEqual(
 			refusedAs(() => edit("a", "a", "no", ben(4))),
 			"NotFound",
 		)
-		for (const invalid of [" ", "x".repeat(16001)])
+		for (const invalid of [" ", "x".repeat(16_001)]) {
 			assert.strictEqual(
 				refusedAs(() => edit("a", "a", invalid)),
 				"BadInput",
 			)
+		}
 		edit("a", "a", "first")
 		assert.strictEqual(
 			refusedAs(() => edit("a", "a", "stale")),
