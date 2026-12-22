@@ -19,6 +19,7 @@ import { dirname, join } from "node:path"
 import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
 import { wantsSignIn } from "./Acp.ts"
 import { make as makeFeed } from "./AcpFeed.ts"
+import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
 
 // An agent session that is not in a terminal: the agent speaks the protocol
@@ -191,6 +192,21 @@ export const uploadFeed = (
 /** How often what the agent said is gathered into kira's feed. */
 const BEAT = "150 millis"
 
+// Complete a possible long token, URL login or quoted value locally. Only the common
+// prefix is safe to preview until another chunk resolves the unfinished span.
+const previewOf = (text: string): string => {
+	const visible = withoutSecrets(text)
+	const completed = withoutSecrets(`${text}xxxxxxxxxxxx@"'`)
+	if (completed.startsWith(visible)) {
+		return visible
+	}
+	let end = 0
+	while (end < visible.length && visible[end] === completed[end]) {
+		end += 1
+	}
+	return visible.slice(0, end)
+}
+
 /** The person's words that wait, and what kira read of what they name. */
 interface Said {
 	readonly attempt?: Attempt | undefined
@@ -237,7 +253,7 @@ export const runAcpSession = (
 		const gathered = yield* Ref.make<ReadonlyArray<Update>>([])
 		/** the reply being written now, for the live page */
 		const writing = yield* Ref.make("")
-		const previewed = yield* Ref.make("")
+		const previewed = yield* Ref.make({ raw: "", visible: "" })
 		/** the one place that counts: events are placed and said in the same order */
 		const counting = yield* Semaphore.make(1)
 
@@ -353,11 +369,16 @@ export const runAcpSession = (
 		const said = (make?: () => ReadonlyArray<CodeEvent>) => ordered(publish(make))
 		/** the reply being written is said to the live page when it changed since last said */
 		const showWriting = Effect.gen(function* () {
-			const text = yield* Ref.get(writing)
-			if (text === (yield* Ref.get(previewed))) {
+			const raw = yield* Ref.get(writing)
+			const previous = yield* Ref.get(previewed)
+			if (raw === previous.raw) {
 				return
 			}
-			yield* Ref.set(previewed, text)
+			const text = previewOf(raw)
+			yield* Ref.set(previewed, { raw, visible: text })
+			if (text === previous.visible) {
+				return
+			}
 			yield* text === "" ? options.previewClear() : options.preview(text)
 		})
 		const clearWriting = Effect.gen(function* () {

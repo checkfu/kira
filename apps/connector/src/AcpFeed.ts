@@ -325,14 +325,14 @@ export const make = (
 			const spoken = flush()
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: ask.title,
+				title: said(ask.title),
 				kind: ask.toolCallId !== null ? (tools.get(ask.toolCallId)?.kind ?? "execute") : "execute",
 			}
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
-				text: said(ask.title),
-				tool: ask.title,
+				text: meta.title,
+				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,
 				kind: meta.kind,

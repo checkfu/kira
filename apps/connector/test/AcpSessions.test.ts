@@ -43,6 +43,7 @@ const world = (
 	command = `FAKE_ACP_MODE=${mode} FAKE_ACP_DELAY=${delay} bun ${FAKE}`,
 ) => {
 	const events: Array<CodeEvent> = []
+	const previews: Array<string | null> = []
 	const told: Array<SessionState> = []
 	const written: Array<SessionKept> = []
 	const logged: Array<string> = []
@@ -60,8 +61,14 @@ const world = (
 				Effect.sync(() => {
 					events.push(...batch)
 				}),
-			preview: () => Effect.void,
-			previewClear: () => Effect.void,
+			preview: (text) =>
+				Effect.sync(() => {
+					previews.push(text)
+				}),
+			previewClear: () =>
+				Effect.sync(() => {
+					previews.push(null)
+				}),
 			told: (state) =>
 				Effect.sync(() => {
 					told.push(state)
@@ -78,7 +85,7 @@ const world = (
 		}
 		return options
 	})
-	return { events, told, written, logged, make }
+	return { events, previews, told, written, logged, make }
 }
 
 /** Waits, on the real clock, until the thing is so. */
@@ -183,6 +190,40 @@ describe("what a run keeps of a session", () => {
 })
 
 describe("a session's runner", () => {
+	it("masks each preview across chunks and clears the completed reply", async () => {
+		const seen = world("preview")
+		const expected = [
+			"Working.",
+			" token=[hidden] next ",
+			"[hidden] next password=",
+			"[hidden] next Bearer ",
+			"[hidden] next https://",
+			"[hidden]@host/path done",
+		]
+		await run(
+			Effect.gen(function* () {
+				const files = yield* FileSystem.FileSystem
+				const cwd = yield* files.makeTempDirectoryScoped()
+				const runner = yield* runAcpSession({ ...(yield* seen.make), cwd })
+				yield* runner.say("go")
+				for (let i = 0; i < expected.length; i += 1) {
+					yield* until(() => seen.previews.length > i, `preview ${i}`)
+					yield* files.writeFileString(join(cwd, `seen-${i}`), "")
+				}
+				yield* until(() => seen.previews.includes(null), "preview cleared")
+				yield* runner.end
+			}),
+		)
+		assert.deepStrictEqual(seen.previews, [
+			...expected.map((_, index) => expected.slice(0, index + 1).join("")),
+			null,
+		])
+		assert.deepStrictEqual(
+			seen.events.filter((event) => event.type === "agent.message").map((event) => event.text),
+			[expected.join("")],
+		)
+	}, 60_000)
+
 	it("says what the person says at once, and the turns go in order", async () => {
 		const seen = world("slow", null, 600)
 		const took = await run(
