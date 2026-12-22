@@ -16,7 +16,7 @@ import { definitionOf } from "./AutomationFormWrite.ts"
 export const STARTER = (bot: string): Definition => ({
 	trigger: { kind: "manual" },
 	start: "ask_a_bot",
-	steps: { ask_a_bot: { kind: "agent", prompt: "Say what this automation does.", next: null } },
+	steps: { ask_a_bot: { kind: "agent", prompt: "", next: null } },
 	bot,
 	budget: 100,
 })

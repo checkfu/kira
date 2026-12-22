@@ -148,6 +148,7 @@ interface PillFieldOptions<M> {
 	readonly said: Said
 	/** more than one line; a line has no way to start another */
 	readonly long: boolean
+	readonly placeholder?: string | undefined
 	readonly described?: string | undefined
 	/** the text as it is now, with where the caret goes when a key or a chip moved it */
 	readonly set: (value: string, caret?: number) => M
@@ -175,6 +176,7 @@ export const PillField = <M>(h: Html.H<M>, options: PillFieldOptions<M>): View.C
 						.attrs({
 							...(run === 0 ? { id: options.id } : {}),
 							rows: "1",
+							placeholder: count === 1 ? options.placeholder : undefined,
 							spellcheck: options.long ? "true" : "false",
 							"aria-label": count === 1 ? options.label : `${options.label}, part ${run + 1}`,
 							"aria-describedby": options.described,

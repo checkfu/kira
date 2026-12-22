@@ -1179,6 +1179,7 @@ const pillText = <M>(
 		readonly label: string
 		readonly value: string
 		readonly long: boolean
+		readonly placeholder?: string | undefined
 		readonly described?: string | undefined
 		readonly set: (value: string, caret?: number) => M
 	},
@@ -1237,6 +1238,10 @@ const stepText = <M>(
 					id,
 					label,
 					value: text,
+					placeholder:
+						field === "prompt" && step.kind === "agent"
+							? "Say what this automation does."
+							: undefined,
 					long: shape === "prose",
 					described,
 					set,

@@ -71,7 +71,13 @@ describe("a saved view as a queue", () => {
 		]
 		assert.strictEqual(triggers.length, 3)
 		for (const [at, trigger] of triggers.entries()) {
-			const definition = { ...STARTER(BOT), trigger }
+			const definition = {
+				...STARTER(BOT),
+				trigger,
+				steps: {
+					ask_a_bot: { kind: "agent" as const, prompt: "Summarize the issue.", next: null },
+				},
+			}
 			assert.isTrue("form" in formOf(definition))
 			board.automations.create({ id: `a${at}`, title: "One" }, person(BEA, 3), `c${at}`)
 			const saved = board.automations.saveDraft(`a${at}`, 0, definition, person(BEA, 4), `d${at}`)
