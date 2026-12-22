@@ -980,8 +980,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							: {
 									x: Math.round(rect.left - stage.left),
 									y: Math.round(rect.top - stage.top),
-									width: Math.round(rect.width),
-									height: Math.round(rect.height),
+									width: rect.width,
+									height: rect.height,
 								}
 					const lie = element === null || element === undefined ? null : lieOf(node, element)
 					const said = JSON.stringify([box, lie])
