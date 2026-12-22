@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url"
 import { Effect, FileSystem, Schema, Schedule } from "effect"
 import { ChildProcess } from "effect/process"
 import { chromium } from "playwright-core"
@@ -28,7 +29,7 @@ const tried = <A>(doing: string, work: () => Promise<A>) =>
 
 /** The browser this version drives, fetched the first time and left alone after. */
 export const browser = Effect.gen(function* () {
-	const cli = new URL("../node_modules/playwright-core/cli.js", import.meta.url).pathname
+	const cli = fileURLToPath(new URL("../node_modules/playwright-core/cli.js", import.meta.url))
 	const install = yield* ChildProcess.make("node", [cli, "install", "--only-shell", "chromium"], {
 		stdout: "inherit",
 		stderr: "inherit",
