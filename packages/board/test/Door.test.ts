@@ -919,6 +919,29 @@ describe("the door", () => {
 		)
 	})
 
+	it("counts an exact issue key once before slicing search pages", () => {
+		const { act, search, call } = door()
+		for (const title of ["Alpha", "See KIR-1", "KIR-1 reference", "Beta"]) {
+			act({ command: "IssueFile", input: { title } }, call)
+		}
+		for (const limit of [1, 2, 3]) {
+			const expected = ["KIR-1", "KIR-3", "KIR-2"]
+			let page = search({ text: "KIR-1", limit }, call)
+			for (let at = 0; at < expected.length; at += limit) {
+				assert.deepStrictEqual(
+					page.issues.map((issue) => issue.key),
+					expected.slice(at, at + limit),
+				)
+				const more = at + limit < expected.length
+				assert.strictEqual(page.more, more)
+				assert.strictEqual(page.cursor !== null, more)
+				if (page.cursor !== null) {
+					page = search({ text: "KIR-1", limit, after: page.cursor }, call)
+				}
+			}
+		}
+	})
+
 	it("searches issues and projects, and reads an issue in full with its activity", () => {
 		const { board, call, act, search, get, whoami, describe } = door()
 		board.projects.create({ id: "p1", title: "Login rework" }, person(ADA, 1), "k0")
