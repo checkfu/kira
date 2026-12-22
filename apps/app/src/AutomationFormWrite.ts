@@ -323,7 +323,12 @@ const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | U
 			const automation = (step.automation ?? "").trim()
 			return automation === ""
 				? { step: step.id, why: "Pick the automation it runs." }
-				: { kind: "sub", automation, next }
+				: {
+						kind: "sub",
+						automation,
+						...(step.requireResult === "1" ? { requireResult: true as const } : {}),
+						next,
+					}
 		}
 	}
 }

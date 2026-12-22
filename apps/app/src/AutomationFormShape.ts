@@ -103,6 +103,7 @@ export const FormStep = Schema.Struct({
 	max: Schema.optional(Schema.String),
 	/** sub: the automation it runs, by id */
 	automation: Schema.optional(Schema.String),
+	requireResult: Schema.optional(Schema.String),
 	/** transform (Format): what it makes, text or JSON, with `{{path | formatter}}` in it */
 	template: Schema.optional(Schema.String),
 	/** agent: the bot that does it, when not the automation's own; empty or none is its own */

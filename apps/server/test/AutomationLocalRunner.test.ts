@@ -767,3 +767,107 @@ describe("a chat step of a bot's automation", () => {
 		}),
 	)
 })
+describe("a local child result", () => {
+	for (const [scenario, result] of [
+		["live", "billing"],
+		["dry", ""],
+		["absent", undefined],
+		["stopped", "billing"],
+		["legacy", "billing"],
+	] as const) {
+		it.effect(`passes the actual End value through a restarted runner: ${scenario}`, () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(1000)
+				const { board, runner } = setUp(
+					{
+						...big,
+						start: "check",
+						steps: {
+							...big.steps,
+							small: { kind: "end", ...(result === undefined ? {} : { result }) },
+							done: { kind: "end", result: "other" },
+						},
+					},
+					true,
+				)
+				const api = board.automations
+				api.create({ id: "parent", title: "Parent" }, person(ADA, 6), "p")
+				const reference = "{{nodes.classify.output.result}}"
+				const saved = api.saveDraft(
+					"parent",
+					0,
+					{
+						...big,
+						trigger: { kind: "manual" },
+						start: "classify",
+						steps: {
+							classify: {
+								kind: "sub",
+								automation: "a1",
+								...(scenario === "legacy" ? {} : { requireResult: true as const }),
+								next: "test",
+							},
+							test: {
+								kind: "if",
+								rules: [
+									{
+										when: "matches",
+										test: {
+											all: [
+												{
+													value: "queue:" + reference,
+													op: "is",
+													to: "queue:" + (result ?? "billing"),
+												},
+											],
+										},
+										next: "matched",
+									},
+								],
+								otherwise: "other",
+							},
+							matched: { kind: "end", result: reference },
+							other: { kind: "end", result: "wrong" },
+						},
+					},
+					person(ADA, 7),
+					"draft",
+				)
+				assert.deepStrictEqual(saved.problems, [])
+				api.turnOn("parent", 1, saved.digest, {}, person(ADA, 8), "enable")
+				const started = api.runNow("parent", person(ADA, 9), "try", { dry: scenario === "dry" })
+				const id = started.outcome === "admitted" ? started.run : ""
+				yield* runner.pass
+				assert.strictEqual(api.run(id)?.state, "waiting")
+				if (scenario === "stopped") {
+					api.stop(api.runs("a1")[0]?.id ?? "", person(ADA, 1001), "stop-child")
+				}
+				const restarted = makeLocalRunner(board)
+				yield* restarted.pass
+				yield* restarted.pass
+				yield* restarted.pass
+				const children = api.runs("a1")
+				assert.lengthOf(children, 1)
+				const visits = api.outputs.list(id)
+				if (scenario === "legacy") {
+					assert.deepStrictEqual(JSON.parse(visits[0]?.output ?? "null"), { run: children[0]?.id })
+				} else if (scenario === "stopped") {
+					assert.strictEqual(api.run(id)?.endedHow, "failed")
+				} else if (result === undefined) {
+					assert.strictEqual(api.run(id)?.endedHow, "failed")
+					assert.include(api.run(id)?.why ?? "", "result")
+				} else {
+					assert.deepStrictEqual(
+						visits.map((row) => row.step),
+						["classify", "test", "matched"],
+					)
+					assert.deepStrictEqual(JSON.parse(visits[0]?.output ?? "null"), {
+						run: children[0]?.id,
+						result,
+					})
+					assert.strictEqual(visits.at(-1)?.output, JSON.stringify({ result }))
+				}
+			}),
+		)
+	}
+})

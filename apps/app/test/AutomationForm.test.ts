@@ -10,6 +10,7 @@ import {
 	nameWords,
 	oftenOf,
 	savedOf,
+	stepFieldsBefore,
 	startedFields,
 	unnamed,
 	usersOf,
@@ -812,4 +813,30 @@ describe("an app action step, from the picker to a saved draft and back", () => 
 			limit: 25,
 		})
 	})
+})
+
+it("offers the child End result before testing and keeps legacy calls unchanged", () => {
+	for (const required of [true, false]) {
+		const definition: Definition = {
+			trigger: { kind: "manual" },
+			start: "classify",
+			steps: {
+				classify: {
+					kind: "sub",
+					automation: "child",
+					...(required ? { requireResult: true as const } : {}),
+					next: "end",
+				},
+				end: { kind: "end", result: "done" },
+			},
+			bot: BOT,
+			budget: 100,
+		}
+		const form = formFrom(definition)
+		assert.deepStrictEqual(definitionFrom(form), definition)
+		assert.equal(
+			stepFieldsBefore(form, 1).some((field) => field.text === "{{nodes.classify.output.result}}"),
+			required,
+		)
+	}
 })

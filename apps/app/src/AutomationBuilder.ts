@@ -1728,6 +1728,12 @@ const stepFields = <M>(
 						picked: (id) => set("automation", id),
 					}),
 				),
+				Checkbox(h, {
+					key: `result-${step.id}`,
+					checked: step.requireResult === "1",
+					label: "Require an End result from the local automation",
+					onToggle: (checked) => set("requireResult", checked ? "1" : ""),
+				}),
 				problem !== null && h.p.attrs(sx(styles.note)).children(problem),
 			]
 		}

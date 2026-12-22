@@ -111,7 +111,9 @@ export const stepFieldsBefore = (
 			: outputFields(
 					step.id,
 					`Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`,
-					form.outputs?.[step.id],
+					step.kind === "sub" && step.requireResult === "1"
+						? '{"run":"","result":""}'
+						: form.outputs?.[step.id],
 				),
 	)
 }
@@ -134,6 +136,7 @@ const STEP_FIELDS = [
 	"items",
 	"max",
 	"automation",
+	"requireResult",
 	"bot",
 	"runsIn",
 	"template",
