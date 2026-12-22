@@ -13,8 +13,8 @@ const BEA = "bea@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
 
 /** A door on a new board with two people, one issue and Ada's agent. */
-const door = () => {
-	const board = makeBoard(memory())
+const door = (sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEA, person(ADA, 1))
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -300,6 +300,71 @@ describe("a connected agent and tables", () => {
 		)
 	})
 
+	it("keeps insertion order for a pasted batch, including filtered pages and archived boundaries", () => {
+		const made = door()
+		const table = leads(made)
+		const names = Array.from({ length: 12 }, (_, index) => `Row ${index}`)
+		const rows = made.act("RowAdd", { table, rows: names.map((Name) => ({ Name })) }).rows
+		assert.deepStrictEqual(namesOf(made.read(table)), names)
+		for (const options of [
+			{ limit: 1 },
+			{ limit: 3, filter: [{ column: "Name", op: "isNotEmpty" as const }] },
+		]) {
+			let after: string | undefined
+			const seen: Array<unknown> = []
+			do {
+				const page = made.read(table, { ...options, after })
+				assert.strictEqual(page.total, names.length)
+				seen.push(...namesOf(page))
+				after = page.cursor ?? undefined
+			} while (after !== undefined)
+			assert.deepStrictEqual(seen, names)
+		}
+		const after = made.read(table, { limit: 3 }).cursor ?? assert.fail("missing cursor")
+		made.act("RowArchive", { row: rows?.[2] })
+		const page = made.read(table, { limit: 3, after })
+		assert.strictEqual(page.total, 11)
+		assert.deepStrictEqual(namesOf(page), names.slice(3, 6))
+		assert.strictEqual(
+			refusedBy(() => made.read(table, { after, filter: [{ column: "Name", op: "isNotEmpty" }] }))
+				.tag,
+			"BadInput",
+		)
+		const other =
+			made.act("TableCreate", { title: "Other", columns: COLUMNS }).table?.id ??
+			assert.fail("missing table")
+		assert.strictEqual(refusedBy(() => made.read(other, { after })).tag, "BadInput")
+		assert.strictEqual(
+			refusedBy(() => made.read(table, { after: '{"at":1,"id":"old","by":[],"cells":[]}' })).tag,
+			"BadInput",
+		)
+	})
+	it("materializes only one extra row to detect another unfiltered page", () => {
+		const sql = memory()
+		let fetched = 0
+		const made = door({
+			...sql,
+			all: (query, ...binds) => {
+				const rows = sql.all(query, ...binds)
+				fetched += rows.filter(
+					(row) => typeof row === "object" && row !== null && "cells" in row,
+				).length
+				return rows
+			},
+		})
+		const table = leads(made)
+		made.act("RowAdd", {
+			table,
+			rows: Array.from({ length: 100 }, (_, at) => ({ Name: String(at) })),
+		})
+		fetched = 0
+		const first = made.read(table, { limit: 1 })
+		assert.strictEqual(first.total, 100)
+		assert.strictEqual(fetched, 2)
+		fetched = 0
+		assert.strictEqual(made.read(table, { limit: 1, after: first.cursor ?? "" }).total, 100)
+		assert.strictEqual(fetched, 2)
+	})
 	it("pages rows alike in what they are sorted by, skipping none and repeating none", () => {
 		const made = door()
 		const table = leads(made)

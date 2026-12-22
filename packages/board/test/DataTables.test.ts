@@ -560,6 +560,8 @@ describe("a table's rows", () => {
 		assert.isNull(second.next)
 		assert.strictEqual(tables.get("t1")?.rows, 5)
 		refused("BadInput", () => tables.rows("t1", { take: 3, after: "nonsense" }))
+		refused("BadInput", () => tables.rows("t1", { take: 3, after: "31:r9" }))
+		refused("BadInput", () => tables.rows("t1", { take: 3, after: "99:r1" }))
 		// a row written after a field changed carries the schema it was written to
 		tables.addField("t1", { id: "f_more", name: "More", kind: "text" }, person(ADA, 40), "k-more")
 		tables.setCells("r2", { f_more: null }, { f_more: "yes" }, person(ADA, 41), "k-w")
