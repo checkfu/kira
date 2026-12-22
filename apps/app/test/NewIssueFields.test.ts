@@ -1,3 +1,4 @@
+import { nothingChosen } from "../src/FilterBar.ts"
 import { person, TITLE_MOST } from "@kira/board/Values"
 import { UiRpc } from "effect/ui"
 import { FileIssue } from "../src/Kira.ts"
@@ -42,6 +43,7 @@ const AnyPage = Html.component({
 /** The issue list, whose header's New issue opens its own dialog. */
 const AllIssues = Html.component({
 	name: "AllIssues",
+	props: Schema.Struct({ negative: Schema.optional(Schema.Boolean) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -59,7 +61,16 @@ const AllIssues = Html.component({
 							view: () =>
 								IssuesPage(h, {
 									key: "page",
-									props: { project: null, list: "all", layout: "list" },
+									props: {
+										project: h.props.negative === undefined ? null : "p1",
+										list: "all",
+										layout: "list",
+										chosen: {
+											...nothingChosen,
+											milestone: h.props.negative === undefined ? [] : ["m1"],
+											not: h.props.negative === true ? ["milestone"] : [],
+										},
+									},
 								}),
 						}),
 				}),
@@ -76,6 +87,65 @@ const headerNew = Locator.make("the header's New issue", (root) =>
 	),
 )
 
+const planning = () =>
+	world((board) => {
+		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "p1")
+		board.projects.create({ id: "p2", title: "Other" }, person(BEA, 1), "p2")
+		board.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, person(BEA, 1), "m1")
+	})
+const fileTitle = (page: Effect.Success<ReturnType<typeof opened>>, title: string) =>
+	Effect.gen(function* () {
+		yield* page.type(HtmlLocator.label("Issue title"), title)
+		yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+	})
+it("files into the filtered milestone until removed or the project changes", async () => {
+	const { board, layer } = planning()
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(AllIssues, { negative: false })
+		yield* page.click(headerNew)
+		yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
+		yield* fileTitle(page, "First")
+		yield* fileTitle(page, "Second")
+		yield* page.click(
+			Locator.inside(
+				HtmlLocator.role("dialog"),
+				HtmlLocator.role("button", { name: /Milestone.*Alpha/iu }),
+			),
+		)
+		yield* page.click(HtmlLocator.role("menuitem", { name: /No milestone/iu }))
+		yield* fileTitle(page, "Without")
+		yield* page.click(
+			Locator.inside(
+				HtmlLocator.role("dialog"),
+				HtmlLocator.role("button", { name: /Milestone/iu }),
+			),
+		)
+		yield* page.click(HtmlLocator.role("menuitem", { name: /Alpha/iu }))
+		yield* page.click(
+			Locator.inside(
+				HtmlLocator.role("dialog"),
+				HtmlLocator.role("button", { name: /Project.*Launch/iu }),
+			),
+		)
+		yield* page.click(HtmlLocator.role("menuitem", { name: /Other/iu }))
+		yield* fileTitle(page, "Elsewhere")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.deepStrictEqual(
+		[1, 2, 3, 4].map((n) => board.issues.byNumber(n)?.milestone),
+		["m1", "m1", null, null],
+	)
+	assert.strictEqual(board.issues.byNumber(4)?.project, "p2")
+})
+it("never assigns the excluded milestone", async () => {
+	const { board, layer } = planning()
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(AllIssues, { negative: true })
+		yield* page.click(headerNew)
+		yield* fileTitle(page, "Not in Alpha")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.isNull(board.issues.byNumber(1)?.milestone)
+})
+
 const seeded = () =>
 	world((board) => {
 		board.issues.file({ id: "issue_p", title: "Launch plan" }, person(BEA, 1), "k0")
@@ -90,7 +160,7 @@ const stages = [
 
 const opened = (list: boolean) =>
 	Effect.gen(function* () {
-		const page = yield* HtmlPlay.make(list ? AllIssues : AnyPage, {})
+		const page = yield* list ? HtmlPlay.make(AllIssues, {}) : HtmlPlay.make(AnyPage, {})
 		yield* list ? page.click(headerNew) : page.press("c")
 		yield* TestHost.settle
 		return page

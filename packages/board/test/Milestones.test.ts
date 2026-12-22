@@ -36,6 +36,20 @@ const milestonesOf = (made: ReturnType<typeof board>) =>
 	made.milestones.of("p1").map((each) => each.name)
 
 describe("a project's milestones", () => {
+	it("files in a live milestone atomically, even on retry", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		const draft = { id: "new", title: "Ship", milestone: "m1", project: "p1" }
+		assert.strictEqual(
+			refusedAs(() => made.issues.file({ ...draft, project: "p2" }, ada(5), "bad")),
+			"NotFound",
+		)
+		assert.isUndefined(made.issues.get("new"))
+		assert.strictEqual(made.issues.file(draft, ada(6), "new").milestone, "m1")
+		assert.strictEqual(made.issues.file(draft, ada(6), "new").milestone, "m1")
+		assert.strictEqual(made.milestones.of("p1")[0]?.issues, 1)
+	})
+
 	it("are made last, each with its day, and kept in order", () => {
 		const made = board()
 		made.milestones.create(

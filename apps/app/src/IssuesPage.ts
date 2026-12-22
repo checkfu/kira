@@ -25,6 +25,7 @@ import {
 	anyChosen,
 	Chosen,
 	FilterBar,
+	isNot,
 	FilterChips,
 	FilterField,
 	FilterMenu,
@@ -816,7 +817,18 @@ const IssuesPageShown = Html.component({
 		const opens = (fresh: Writing, status?: StatusType) => {
 			const opened = $.evolve({
 				draft: (d) => {
-					const next = openDraft(d, fresh)
+					const { chosen } = $.model
+					const [milestone] = chosen.milestone
+					const next = openDraft(
+						d,
+						inProject !== null &&
+							chosen.milestone.length === 1 &&
+							milestone !== undefined &&
+							milestone !== "none" &&
+							!isNot(chosen, "milestone")
+							? { ...fresh, milestone }
+							: fresh,
+					)
 					return status !== undefined && next._tag === "Writing" ? { ...next, status } : next
 				},
 			})

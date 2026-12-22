@@ -1304,9 +1304,13 @@ export const makeBoard = (
 							// not attachable: the picture stays as it was, and so does the issue
 						}
 					}
+					const placed =
+						issue.milestone === undefined
+							? filed
+							: editIssue(filed.id, "milestone", null, issue.milestone, actor, `${key}:milestone`)
 					const { delegate = null } = issue
 					return delegate === null
-						? filed
+						? placed
 						: editIssue(filed.id, "delegate", null, delegate, actor, `${key}:delegate`)
 				}),
 			edit: editIssue,

@@ -20,6 +20,7 @@ import {
 	People,
 	peopleOf,
 	prefixShown,
+	MilestonesOf,
 	Projects,
 } from "./Kira.ts"
 import {
@@ -187,7 +188,13 @@ export const NewIssueKey = Html.component({
 			query: HostedBots,
 			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
 		},
-		// the workspace's templates, read while the dialog is open
+		milestones: {
+			query: MilestonesOf,
+			args: ({ model }) =>
+				draftShown(model.draft) && model.draft.project !== null
+					? { project: model.draft.project }
+					: undefined,
+		},
 		templates: {
 			query: IssueTemplatesOf,
 			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),

@@ -30,7 +30,7 @@ import type { NamingReads } from "./Naming.ts"
 import { prefixShown, valueOr } from "./kira/Selectors.ts"
 import type { IssuePages, Loaded } from "./kira/Selectors.ts"
 import { issueKey, Priority, Status, Email, ProjectId } from "./Issue.ts"
-import type { BotChoice, Label } from "./Kira.ts"
+import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import {
 	CreateLabel,
 	ArchiveIssueTemplate,
@@ -79,6 +79,7 @@ const Form = {
 	/** the bot it is given to as it is filed; none in a draft from before */
 	delegate: Schema.NullOr(BotId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	project: Schema.NullOr(ProjectId),
+	milestone: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the labels it is filed with, by id */
 	labels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** the day it is due, if any; none in a draft from before */
@@ -308,6 +309,7 @@ export const writing = (
 	assignee: null,
 	delegate: null,
 	project,
+	milestone: null,
 	labels: [],
 	due: null,
 	estimate: null,
@@ -369,6 +371,7 @@ export const afterFiled = (draft: Draft): Draft =>
 	draft._tag === "Saving" && draft.then === "more"
 		? {
 				...writing(draft.status, draft.project, "more"),
+				milestone: draft.milestone,
 				priority: draft.priority,
 				assignee: draft.assignee,
 				delegate: draft.delegate,
@@ -416,6 +419,7 @@ export const newIssueOf = (draft: Writing) => ({
 	priority: draft.priority,
 	assignee: draft.assignee,
 	project: draft.project,
+	...(draft.milestone === null ? {} : { milestone: draft.milestone }),
 	...(draft.delegate === null ? {} : { delegate: draft.delegate }),
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
 	...(draft.due === null ? {} : { due: draft.due }),
@@ -445,6 +449,7 @@ interface NewIssueReads extends NamingReads {
 	readonly candidates: IssuePages
 	/** the workspace's templates, read while the dialog is open */
 	readonly templates: Loaded<ReadonlyArray<IssueTemplate>>
+	readonly milestones: Loaded<ReadonlyArray<MilestoneListed>>
 }
 
 /**
@@ -508,6 +513,11 @@ export const fileable = (draft: Draft): Writing | undefined =>
 		? draft
 		: undefined
 
+const projectChoice = (draft: Writing, project = draft.project, milestone = draft.milestone) => ({
+	project,
+	milestone: project === draft.project ? milestone : null,
+})
+
 /** What a pick in the dialog's pickers leaves: the draft, and a new label to make for it first. */
 export type Picked =
 	| { readonly _tag: "Drafted"; readonly draft: Writing }
@@ -544,7 +554,7 @@ export const pick = (
 			priority: change?.priority ?? draft.priority,
 			assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
 			delegate: change?.delegate === undefined ? draft.delegate : change.delegate,
-			project: change?.project === undefined ? draft.project : change.project,
+			...projectChoice(draft, change?.project, change?.milestone),
 			estimate: change?.estimate === undefined ? draft.estimate : change.estimate,
 			parent:
 				change?.parent === undefined
@@ -572,11 +582,14 @@ const usingTemplate = (draft: Writing, template: IssueTemplate, live: TemplateLi
 	status: template.status ?? draft.status,
 	priority: template.priority ?? draft.priority,
 	assignee: template.assignee === undefined ? draft.assignee : template.assignee,
-	project:
+	...projectChoice(
+		draft,
 		template.project === undefined ||
-		(template.project !== null && !live.projects.some((project) => project.id === template.project))
+			(template.project !== null &&
+				!live.projects.some((project) => project.id === template.project))
 			? draft.project
 			: template.project,
+	),
 	labels:
 		template.labels === undefined
 			? draft.labels
@@ -954,6 +967,12 @@ export const NewIssueDialog = <M>(
 						assignee: form.assignee,
 						delegation: { delegate: form.delegate, bots },
 						project: form.project,
+						milestones: {
+							milestone: form.milestone,
+							of: valueOr(reads.milestones, [], (all) =>
+								all.filter((item) => item.project === form.project),
+							),
+						},
 						estimate: form.estimate,
 						due: { day: form.due, standing: "none", picked: messages.pickedDue },
 						related: {
