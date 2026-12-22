@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { MessageText, editWaiting, originalText } from "./WaitingChange.ts"
 import { CodePrompt, CodeTitle, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as Clock from "effect/Clock"
@@ -125,7 +126,7 @@ const SAVED_FILES = "/v1/sessions/{session_id}/workspace/files"
 
 // pictures only once its agent is running: a session's first words go with its start, as text
 const MessageRequest = Schema.Struct({
-	text: Schema.String.check(Schema.isMaxLength(16_000)),
+	text: MessageText,
 	pictures: Schema.optional(MessagePictures),
 	/** files given to the session first (a picture sent is kept as one too), named beside the words */
 	attached: Schema.optional(SentFiles),
@@ -558,24 +559,35 @@ export const makeCodeRoutes = (
 			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
 			const stop = board.spendLimits.stopOf(id)
 			const held = stop === null ? undefined : HELD_AT_LIMIT[stop]
-			return waiting.map(({ id: waited, text, at, state, sendingAt }) => ({
+			return waiting.map(({ id: waited, text, at, state, sendingAt, sentWith }) => ({
 				id: waited,
 				text,
 				at,
 				state,
 				sendingAt,
+				...(sentWith?.files === undefined ? {} : { files: sentWith.files }),
 				...(held === undefined ? {} : { note: held }),
 			}))
 		})
+	const waitingEdit = (id: string, waited: string): Answer =>
+		Effect.gen(function* () {
+			const session = yield* sessionOf(id)
+			const actor = yield* caller
+			yield* editWaiting(board, actor, id, waited, session.owner)
+			yield* told
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	/** Its owner takes one back. Once it has gone, it is not there to take. */
 	const waitingRemove = (id: string, waited: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* caller
+			const was = yield* originalText
 			yield* askBoard(() => {
 				if (board.codeWaiting.get(waited, actor).session !== id) {
 					throw refusal("NotFound", "It isn't waiting any more: the agent has it.")
 				}
-				board.codeWaiting.remove(waited, actor)
+				board.codeWaiting.remove(waited, actor, was)
 			})
 			return HttpServerResponse.empty({ status: 204 })
 		})
@@ -985,6 +997,7 @@ export const makeCodeRoutes = (
 		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
 		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
 		HttpRouter.add("POST", `${SESSION}/end`, ofSession(end)),
+		HttpRouter.add("PATCH", `${SESSION}/waiting/:waited`, ofWaiting(waitingEdit)),
 		HttpRouter.add("DELETE", `${SESSION}/waiting/:waited`, ofWaiting(waitingRemove)),
 		HttpRouter.add("POST", `${SESSION}/waiting/:waited/send`, ofWaiting(waitingSend)),
 		HttpRouter.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),

@@ -21,7 +21,7 @@ import type { Actor } from "./Values.ts"
 /** WAITING_MOST: the most messages a session holds waiting. */
 export const WAITING_MOST = 8
 /** WAITING_TEXT_MOST: the longest a waiting message may be: as long as one sent at once. */
-const WAITING_TEXT_MOST = 16_000
+export const WAITING_TEXT_MOST = 16_000
 /**
  * UNSURE_AFTER: how long a message claimed with no word of its end is on its way, in ms; then it is
  * not known. Longer than a machine is given to answer (SAY_WAIT in apps/server/src/Machine.ts).
@@ -90,6 +90,18 @@ export const SOON = 60_000
 
 /** The go-ahead a plan's approval leaves for its agent's next turn: one for each plan proposed. */
 const GO_AHEAD = "go_ahead_"
+export const editableWaiting = (message: Pick<WaitingMessage, "id" | "state">) =>
+	message.state === "Waiting" && !message.id.startsWith(GO_AHEAD)
+
+const checkedText = (text: string) => {
+	if (text.trim() === "" || text.length > WAITING_TEXT_MOST) {
+		throw refusal("BadInput", `A message is one to ${WAITING_TEXT_MOST} characters long.`)
+	}
+}
+
+type Destination = Pick<CodeSession, "owner" | "archived"> &
+	Partial<Pick<CodeSession, "life" | "limitStop">>
+
 const goAheadOf = (session: string, ask: string): string => `${GO_AHEAD}${session}_${ask}`
 
 /** The name the host knows one message by: sent under it again, it is taken once. */
@@ -98,10 +110,10 @@ export const waitingName = (id: string): string => `kira-waiting-${id}`
 export const makeCodeWaiting = (
 	sql: Sql,
 	/** a session, or a bot's chat: whose it is, and whether it is put away */
-	sessionOf: (id: string) => Pick<CodeSession, "owner" | "archived"> | undefined,
+	sessionOf: (id: string) => Destination | undefined,
 ) => {
 	/** The caller's own session: only its owner writes to it, reads or takes back what waits. */
-	const ownedBy = (id: string, actor: Actor): Pick<CodeSession, "owner" | "archived"> => {
+	const ownedBy = (id: string, actor: Actor): Destination => {
 		const session = sessionOf(id)
 		if (session === undefined || session.owner !== personFor(actor)) {
 			throw refusal("NotFound")
@@ -136,6 +148,54 @@ export const makeCodeWaiting = (
 			return found
 		},
 
+		edit: (
+			edit: {
+				readonly session: string
+				readonly id: string
+				readonly was: string
+				readonly text: string
+				readonly read: typeof AttachedItems.Type
+			},
+			actor: Actor,
+		): void =>
+			sql.atomically(() => {
+				const session = ownedBy(edit.session, actor)
+				const found = one(edit.id)
+				if (
+					session.life === undefined ||
+					found === undefined ||
+					found.session !== edit.session ||
+					found.by !== personFor(actor)
+				) {
+					throw refusal("NotFound", "The message is no longer waiting.")
+				}
+				if (
+					session.archived ||
+					session.limitStop !== null ||
+					session.life._tag === "Ended" ||
+					session.life._tag === "Closed" ||
+					!editableWaiting(found) ||
+					found.text !== edit.was
+				) {
+					throw refusal(
+						"Changed",
+						"The message changed or is already on its way. Check the queue before sending anything else.",
+					)
+				}
+				checkedText(edit.text)
+				const files = found.sentWith?.files
+				const sent =
+					files === undefined && edit.read.length === 0
+						? null
+						: keptJson(withAttached(files === undefined ? {} : { files }, edit.read))
+				sql.run(
+					"UPDATE code_waiting SET text = ?, sent_with = ? WHERE id = ?",
+					edit.text,
+					sent,
+					edit.id,
+				)
+			}),
+
 		/** Puts a message to wait behind those already there. */
 		add: (message: NewWaiting, actor: Actor): WaitingMessage =>
 			sql.atomically(() => {
@@ -143,9 +203,7 @@ export const makeCodeWaiting = (
 				if (session.archived) {
 					throw refusal("Archived")
 				}
-				if (message.text.trim() === "" || message.text.length > WAITING_TEXT_MOST) {
-					throw refusal("BadInput", `A message is one to ${WAITING_TEXT_MOST} characters long.`)
-				}
+				checkedText(message.text)
 				if (one(message.id) !== undefined) {
 					throw refusal("IdTaken")
 				}
@@ -355,13 +413,16 @@ export const makeCodeWaiting = (
 			),
 
 		/** Its owner takes one back. Not one that is on its way now: that would say what is not so. */
-		remove: (id: string, actor: Actor): void =>
+		remove: (id: string, actor: Actor, was?: string): void =>
 			sql.atomically(() => {
 				const found = one(id)
 				if (found === undefined) {
 					throw refusal("NotFound", "It isn't waiting any more: the agent has it.")
 				}
 				ownedBy(found.session, actor)
+				if (was !== undefined && found.text !== was) {
+					throw refusal("Changed", "The message changed. Read the new text before taking it back.")
+				}
 				if (found.sendingAt !== null && actor.at - found.sendingAt < UNSURE_AFTER) {
 					throw refusal("Changed", "It is on its way to the agent now.")
 				}

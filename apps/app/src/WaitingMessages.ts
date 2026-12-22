@@ -1,9 +1,9 @@
 import * as stylex from "@stylexjs/stylex"
-import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
+import { editableWaiting, UNSURE_AFTER, WAITING_TEXT_MOST } from "@kira/board/CodeWaiting"
 import { withPaths } from "@kira/board/SentWith"
 import { Effect, Layer, Schema } from "effect"
-import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, Component, Query, UiHttpApi, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { CodeApi } from "@kira/wire/CodeApi"
@@ -17,6 +17,7 @@ import { CodeSessions, TeamCodeSessions } from "./Kira.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -69,7 +70,32 @@ export class CodeWaitingList extends Query.Service<CodeWaitingList>()("kira/Code
 
 /** Its owner takes one back. Once the agent has it, it says so. */
 export class TakeBackWaiting extends AppCommand.Service<TakeBackWaiting>()("kira/TakeBackWaiting", {
-	args: { id: Schema.String, waiting: Schema.String, kind: Schema.optional(WaitingKind) },
+	args: {
+		id: Schema.String,
+		waiting: Schema.String,
+		was: Schema.optional(Schema.String),
+		kind: Schema.optional(WaitingKind),
+	},
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: () => [CodeWaitingList],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(Effect.service(HttpClient.HttpClient), (http) => ({ id, waiting, kind, was }) => {
+			const request = HttpClientRequest.delete(`${waitingPath(kind)}/${id}/waiting/${waiting}`)
+			return call(
+				http,
+				kind === "bot" || was === undefined
+					? request
+					: request.pipe(HttpClientRequest.bodyJsonUnsafe({ was })),
+				Schema.Unknown,
+			).pipe(Effect.asVoid)
+		}),
+	)
+}
+
+class EditWaiting extends AppCommand.Service<EditWaiting>()("kira/EditWaiting", {
+	args: { id: Schema.String, waiting: Schema.String, was: Schema.String, text: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,
 	invalidates: () => [CodeWaitingList],
@@ -78,10 +104,12 @@ export class TakeBackWaiting extends AppCommand.Service<TakeBackWaiting>()("kira
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, waiting, kind }) =>
+				({ id, waiting, was, text }) =>
 					call(
 						http,
-						HttpClientRequest.delete(`${waitingPath(kind)}/${id}/waiting/${waiting}`),
+						HttpClientRequest.patch(`${waitingPath("code")}/${id}/waiting/${waiting}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ was, text }),
+						),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
 		),
@@ -113,6 +141,7 @@ export class SendWaitingNow extends AppCommand.Service<SendWaitingNow>()("kira/S
 export const WaitingLayers = Layer.mergeAll(
 	CodeWaitingList.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
 	TakeBackWaiting.layer,
+	EditWaiting.layer,
 	SendWaitingNow.layer,
 )
 
@@ -159,7 +188,12 @@ export type Given = typeof Given.Type
 export const WaitingEvents = UiSchema.TaggedEnum({ TookBack: { given: Given } })
 
 const WaitingMessage = UiSchema.TaggedEnum({
-	ClickedTakeBack: { given: Given },
+	ClickedTakeBack: { given: Given, was: Schema.String },
+	ClickedEdit: { given: Given },
+	Typed: { text: Schema.String },
+	ClickedSave: {},
+	ClickedCancel: {},
+	Edited: { error: Schema.NullOr(Schema.String) },
 	/** deleted, one that may have been sent: its words are not given back, to be sent twice */
 	ClickedDelete: { waiting: Schema.String },
 	/** it was taken back before the agent had it: its words go to the box */
@@ -173,6 +207,14 @@ export const waitingName = (text: string) => {
 	const line = text.trim().replaceAll(/\s+/gu, " ")
 	return line.length > 40 ? `${line.slice(0, 39)}…` : line
 }
+
+const Box = Html.ref("WaitingMessages.edit", "textarea")
+const Draft = Schema.Struct({
+	id: Schema.String,
+	was: Schema.String,
+	text: Schema.String,
+	saving: Schema.Boolean,
+})
 
 export const WaitingMessages = Html.component({
 	name: "WaitingMessages",
@@ -189,6 +231,7 @@ export const WaitingMessages = Html.component({
 		kind: Schema.optionalKey(WaitingKind),
 	}),
 	model: Schema.Struct({
+		edit: Schema.NullOr(Draft),
 		/** why the last thing asked did not happen, until the next */
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -206,18 +249,48 @@ export const WaitingMessages = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ error: null, edit: null }),
 	update: ($, message) => {
-		const takeBack = (waiting: string) =>
+		const { edit } = $.model
+		const takeBack = (waiting: string, was?: string) =>
 			TakeBackWaiting.make({
 				id: $.props.id,
 				waiting,
+				was,
 				...($.props.kind === undefined ? {} : { kind: $.props.kind }),
 			})
 		return WaitingMessage.match(message, {
-			ClickedTakeBack: ({ given }) =>
+			ClickedEdit: ({ given }) =>
+				$.evolve({ edit: { ...given, was: given.text, saving: false }, error: null }).run(
+					HtmlCommand.focus(Box, () => Component.noop),
+				),
+			Typed: ({ text }) =>
+				edit === null || edit.saving ? $.model : $.evolve({ edit: { ...edit, text } }),
+			ClickedCancel: () => (edit?.saving ? $.model : $.evolve({ edit: null, error: null })),
+			ClickedSave: () =>
+				edit === null || edit.saving
+					? $.model
+					: $.evolve({ edit: { ...edit, saving: true }, error: null }).run(
+							EditWaiting.make({
+								id: $.props.id,
+								waiting: edit.id,
+								was: edit.was,
+								text: edit.text,
+							}).pipe(
+								Command.match({
+									onSuccess: () => WaitingMessage.Edited({ error: null }),
+									onFailure: (error: string) => WaitingMessage.Edited({ error }),
+								}),
+							),
+						),
+			Edited: ({ error }) =>
+				$.evolve({
+					error,
+					edit: edit === null || error === null ? null : { ...edit, saving: false },
+				}),
+			ClickedTakeBack: ({ given, was }) =>
 				$.evolve({ error: null }).run(
-					takeBack(given.id).pipe(
+					takeBack(given.id, was).pipe(
 						Command.match({
 							onSuccess: () => WaitingMessage.TookBack({ given }),
 							onFailure: (error: string) => WaitingMessage.Settled({ error }),
@@ -252,7 +325,8 @@ export const WaitingMessages = Html.component({
 	},
 	view: (h, model) => {
 		const waiting = AsyncResult.isSuccess(h.queries.list) ? h.queries.list.value : []
-		if (waiting.length === 0 && model.error === null) {
+		const { edit } = model
+		if (waiting.length === 0 && model.error === null && edit === null) {
 			return h.div.attrs({ hidden: "" })
 		}
 		const now = nowOf(h)
@@ -261,6 +335,52 @@ export const WaitingMessages = Html.component({
 		/** claimed and not heard of: it may have been sent, and only its person says to send it again */
 		const isUnsure = ({ state, sendingAt }: WaitingOne) =>
 			state === "Sending" && sendingAt !== null && now !== null && now - sendingAt >= UNSURE_AFTER
+		const canEdit = (one: WaitingOne) =>
+			h.props.kind !== "bot" && !h.props.ended && one.note === undefined && editableWaiting(one)
+		const current = waiting.find((one) => one.id === edit?.id)
+		const changed = current === undefined || !canEdit(current) || current.text !== edit?.was
+		const blocked =
+			changed || edit === null || edit.saving || edit.text.trim() === "" || edit.text === edit.was
+		const editor =
+			edit !== null &&
+			h.div
+				.key(`editing:${edit.id}`)
+				.attrs(sx(waitingLook.one))
+				.children(
+					h.div.attrs(sx(waitingLook.body)).children(
+						Textarea(h)
+							.ref(Box)
+							.disabled(edit.saving)
+							.attrs({
+								"aria-label": "Edit queued message",
+								rows: "3",
+								maxlength: String(WAITING_TEXT_MOST),
+							})
+							.value(edit.text)
+							.on("input", ({ value }) => WaitingMessage.Typed({ text: value }))
+							.on("keydown", ({ key, meta, ctrl, composing }) => {
+								if (composing || edit.saving) return undefined
+								if (key === "Enter" && (meta || ctrl) && !blocked)
+									return WaitingMessage.ClickedSave()
+								return key === "Escape" ? WaitingMessage.ClickedCancel() : undefined
+							}),
+						h.p
+							.attrs({ role: "status", ...sx(waitingLook.said) })
+							.children(
+								changed && !edit.saving
+									? "This message changed or is no longer available to edit. You can copy your correction."
+									: "The original may be sent while you edit.",
+							),
+					),
+					Button(h, { size: "sm", tone: "accent" })
+						.disabled(blocked)
+						.on("click", WaitingMessage.ClickedSave())
+						.children("Save"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.disabled(edit.saving)
+						.on("click", WaitingMessage.ClickedCancel())
+						.children("Cancel"),
+				)
 		return h.section
 			.attrs({ "aria-label": "Waiting for the agent", ...sx(waitingLook.list) })
 			.children(
@@ -281,6 +401,7 @@ export const WaitingMessages = Html.component({
 						),
 				note !== undefined && h.p.key("note").attrs(sx(waitingLook.said)).children(note),
 				...waiting.map((one, at) => {
+					if (one.id === edit?.id) return editor
 					const unsure = isUnsure(one)
 					// one its person has to act on holds up those behind it
 					const behind =
@@ -329,6 +450,16 @@ export const WaitingMessages = Html.component({
 										},
 									})
 								: [
+										edit === null &&
+											canEdit(one) &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.key(`edit:${one.id}`)
+												.attr("aria-label", `Edit: ${waitingName(one.text)}`)
+												.on(
+													"click",
+													WaitingMessage.ClickedEdit({ given: { id: one.id, text: one.text } }),
+												)
+												.children("Edit"),
 										unsure &&
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.key(`again:${one.id}`)
@@ -353,6 +484,7 @@ export const WaitingMessages = Html.component({
 													unsure
 														? WaitingMessage.ClickedDelete({ waiting: one.id })
 														: WaitingMessage.ClickedTakeBack({
+																was: one.text,
 																// the box holds words alone: its files go back as where the agent has them
 																given: {
 																	id: one.id,
@@ -367,6 +499,7 @@ export const WaitingMessages = Html.component({
 									],
 						)
 				}),
+				current === undefined && editor,
 				model.error !== null &&
 					h.p
 						.key("error")

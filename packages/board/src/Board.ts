@@ -1461,9 +1461,9 @@ export const makeBoard = (
 					codeWaiting.delivered(id)
 					botLeftPast()
 				}),
-			remove: (id: string, actor: Actor): void =>
+			remove: (id: string, actor: Actor, was?: string): void =>
 				sql.atomically(() => {
-					codeWaiting.remove(id, actor)
+					codeWaiting.remove(id, actor, was)
 					botLeftPast()
 				}),
 			release: (id: string, actor: Actor): ReturnType<typeof codeWaiting.release> =>

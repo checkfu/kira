@@ -857,6 +857,33 @@ describe("Code's routes", () => {
 			made.board.issues.file({ id: "i1", title: "Login breaks" }, person(ADA, 4), "i1")
 			return made
 		}
+		it.effect(
+			"sends the edited queue entry with its original files and only the new references",
+			() =>
+				Effect.gen(function* () {
+					const { board, call, ask, attachedNames, filesNamed, sent } = named()
+					board.issues.file({ id: "i2", title: "Next" }, person(ADA, 5), "i2")
+					board.code.stood(SESSION, "working", 6)
+					const base = `/api/code/sessions/${SESSION}`
+					const was = "Fix KIR-1"
+					const { body } = yield* call(ADA, "POST", base + "/messages", {
+						text: was,
+						mode: "queue",
+						attached: [{ name: "shot.png", size: 9, path: "/mnt/session/uploads/a/shot.png" }],
+					})
+					const path = `${base}/waiting/${body.queued}`
+					const edit = { was, text: "Fix KIR-2" }
+					assert.strictEqual(yield* ask(BEN, "PATCH", path, edit), 404)
+					assert.strictEqual(yield* ask(ADA, "PATCH", path, { was, text: "Fix KIR-77" }), 409)
+					assert.strictEqual(yield* ask(ADA, "PATCH", path, edit), 204)
+					assert.strictEqual(yield* ask(ADA, "PATCH", path, edit), 409)
+					assert.strictEqual(yield* ask(ADA, "DELETE", path, { was }), 409)
+					assert.strictEqual(yield* ask(ADA, "POST", path + "/send"), 204)
+					assert.deepStrictEqual(sent, ["cf_1: Fix KIR-2"])
+					assert.deepStrictEqual(attachedNames, [["KIR-2"]])
+					assert.deepStrictEqual(filesNamed, [["shot.png"]])
+				}),
+		)
 		it.effect("brings what it names with it, and says so in the feed", () =>
 			Effect.gen(function* () {
 				const { ask, attachedNames, sent } = named()
