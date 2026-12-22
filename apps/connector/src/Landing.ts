@@ -1,5 +1,7 @@
 import { reviewBranch } from "./ReviewBranch.ts"
 import type {
+	CommitOutcome,
+	LocalCommit,
 	MergeOutcome,
 	MergeWords,
 	NotLanded,
@@ -145,6 +147,17 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 		})
 	return {
 		review,
+		commit: (session: string, request: LocalCommit): Effect.Effect<CommitOutcome> =>
+			Effect.gen(function* () {
+				const at = yield* places.landing(session, true)
+				if (!at?.commit) {
+					return {
+						_tag: "Rejected",
+						reason: "A stopped session with a worktree is required.",
+					} as const
+				}
+				return yield* at.commit(request, review(session))
+			}),
 		/**
 		 * Pushes a session's branch and opens its pull request; one that is open already is answered
 		 * as it is. `fixes` is the key of the issue it works on, for the description to name.

@@ -1,4 +1,4 @@
-import { BranchReview, ReviewKey } from "@kira/wire/Machine"
+import { BranchReview, ReviewKey, Committed, LocalCommit } from "@kira/wire/Machine"
 import { failureSaid } from "./CloneFailure.ts"
 import { Query, UiHttpApi, UiRpc } from "effect/ui"
 import {
@@ -282,6 +282,27 @@ export class LookAtPull extends AppCommand.Service<LookAtPull>()("kira/LookAtPul
 
 /** What a machine's push came to: where the pull request is, and the changed files left uncommitted. */
 export const Pushed = Schema.Struct({ url: Schema.NullOr(Schema.String), left: Schema.Int })
+
+export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitFiles", {
+	args: { id: Schema.String, request: LocalCommit },
+	success: Committed,
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, request }) =>
+					call(
+						http,
+						HttpClientRequest.post("/api/code/sessions/" + id + "/commit").pipe(
+							HttpClientRequest.bodyJsonUnsafe(request),
+						),
+						Committed,
+					),
+		),
+	)
+}
 
 export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranch", {
 	args: { id: Schema.String },
@@ -800,6 +821,7 @@ export const CodeCommands = Layer.mergeAll(
 	LookAtPull.layer,
 	MergePull.layer,
 	ReadBranch.layer,
+	CommitFiles.layer,
 	PushWork.layer,
 	PushToPull.layer,
 	EndCode.layer,

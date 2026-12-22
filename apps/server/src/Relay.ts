@@ -9,6 +9,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
+	COMMITS,
 	RUNS,
 	MAX_KEYS,
 	packView,
@@ -20,6 +21,8 @@ import { isSilent } from "./MachinePing.ts"
 import type {
 	FromMachine,
 	ReviewOutcome,
+	CommitOutcome,
+	LocalCommit,
 	MergeOutcome,
 	MergeWords,
 	PullPushOutcome,
@@ -432,6 +435,26 @@ export const makeRelay = (lines: Lines, first: number) => {
 						answer({ _tag: "Answered", outcome: reply.outcome })
 					}
 				},
+			)
+		},
+		askCommit: (
+			session: string,
+			request: LocalCommit,
+			answer: (answer: LandAnswer<CommitOutcome>) => void,
+		) => {
+			const not = cannot(({ can }) => can.includes(COMMITS))
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "commit", ask, session, request }),
+				(reply) =>
+					answer(
+						reply?._tag === "committed"
+							? { _tag: "Answered", outcome: reply.outcome }
+							: { _tag: "Unanswered" },
+					),
 			)
 		},
 		askReview: (session: string, answer: (answer: LandAnswer<ReviewOutcome>) => void) => {

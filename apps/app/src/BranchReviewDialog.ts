@@ -2,8 +2,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { BranchReview, ReviewKey } from "@kira/wire/Machine"
-import { ReadBranch } from "./CodeRun.ts"
+import { BranchReview, ReviewKey, canCommitFile } from "@kira/wire/Machine"
+import { FormField, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { CommitFiles, ReadBranch } from "./CodeRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -11,6 +12,9 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const Message = UiSchema.TaggedEnum({
 	Open: {},
+	Toggle: { path: Schema.String },
+	Typed: { text: Schema.String },
+	Committed: { head: Schema.String },
 	Read: { review: BranchReview },
 	Failed: { error: Schema.String },
 	Close: {},
@@ -24,17 +28,30 @@ const styles = stylex.create({
 	patch: { overflowX: "auto", padding: space.sm },
 	note: { color: color.muted },
 })
-const closed = { open: false, review: null, error: null }
+const closed = {
+	open: false,
+	review: null,
+	error: null,
+	saving: false,
+	selected: [],
+	text: "",
+	head: null,
+}
 export const BranchReviewDialog = Html.component({
 	name: "BranchReviewDialog",
 	props: Schema.Struct({
 		session: Schema.String,
 		label: Schema.String,
 		publish: Schema.Boolean,
+		commit: Schema.optionalKey(Schema.Boolean),
 		disabled: Schema.Boolean,
 	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
+		saving: Schema.Boolean,
+		selected: Schema.Array(Schema.String),
+		text: Schema.String,
+		head: Schema.NullOr(Schema.String),
 		review: Schema.NullOr(BranchReview),
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -55,14 +72,49 @@ export const BranchReviewDialog = Html.component({
 					),
 				),
 			Read: ({ review }) => $.evolve({ review }),
-			Failed: ({ error }) => $.evolve({ error }),
-			Close: () => closed,
-			Confirm: () =>
-				$.props.publish && $.model.review !== null
+			Failed: ({ error }) => $.evolve({ error, saving: false }),
+			Committed: ({ head }) => $.evolve({ ...closed, head, open: true }),
+			Toggle: ({ path }) =>
+				$.evolve({
+					selected: $.model.selected.includes(path)
+						? $.model.selected.filter((name) => name !== path)
+						: [...$.model.selected, path],
+				}),
+			Typed: ({ text }) => $.evolve({ text }),
+			Close: () => ($.model.saving ? $.model : closed),
+			Confirm: () => {
+				const { selected, review, saving, text } = $.model
+				if (saving) {
+					return $.model
+				}
+				if ($.props.commit && review && selected.length > 0 && text.trim() && text.length <= 500) {
+					return $.evolve({ saving: true, error: null }).run(
+						CommitFiles.make({
+							id: $.props.session,
+							request: { paths: selected, snapshot: review.snapshot, message: text },
+						}).pipe(
+							Command.match({
+								onSuccess: ({ head }) => Message.Committed({ head }),
+								onFailure: (error) => Message.Failed({ error }),
+							}),
+						),
+					)
+				}
+				return $.props.publish && $.model.review !== null
 					? $.evolve(closed).emit(Events.Publish({ snapshot: $.model.review.snapshot }))
-					: closed,
+					: closed
+			},
 		}),
-	view: (h, { open, review, error }) => {
+	view: (h, { open, review, error, saving, selected, text, head }) => {
+		const committing = selected.length > 0 && h.props.commit
+		const choices =
+			review && h.props.commit
+				? [
+						...new Set(
+							review.files.filter((file) => file.side !== "Committed").map((file) => file.path),
+						),
+					]
+				: []
 		const { publish, label, disabled } = h.props
 		const incomplete =
 			review === null || review.more > 0 || review.remote === null || review.commits.length === 0
@@ -74,28 +126,78 @@ export const BranchReviewDialog = Html.component({
 			ConfirmDialog(h, {
 				key: "review",
 				open,
-				title: "Review branch changes",
-				description:
-					error ??
-					(review === null
-						? "Reading your machine’s worktree…"
-						: review.branch +
-							" · HEAD " +
-							review.head.slice(0, 10) +
-							" · base " +
-							review.base.slice(0, 10)),
-				confirmLabel: publish ? "Push reviewed commits" : "Done",
-				confirmDisabled: publish && incomplete,
+				title: head ? "Committed locally" : "Review branch changes",
+				description: head
+					? "Created " + head.slice(0, 10) + " on this machine. Nothing was pushed."
+					: (error ??
+						(review === null
+							? "Reading your machine’s worktree…"
+							: review.branch +
+								" · HEAD " +
+								review.head.slice(0, 10) +
+								" · base " +
+								review.base.slice(0, 10))),
+				confirmLabel: saving
+					? "Committing…"
+					: committing
+						? "Commit selected files locally"
+						: publish
+							? "Push reviewed commits"
+							: "Done",
+				confirmDisabled:
+					saving ||
+					Boolean(committing && (!text.trim() || text.length > 500)) ||
+					(publish && incomplete),
 				onCancel: Message.Close(),
 				onConfirm: Message.Confirm(),
-				body: review === null ? [] : [DialogBody(h, reviewDetails(h, review))],
+				body:
+					review === null
+						? []
+						: [
+								DialogBody(
+									h,
+									h.div.attrs(sx(styles.body)).children(
+										reviewDetails(h, review),
+										choices.length > 0 &&
+											h.section.attrs(sx(styles.section)).children(
+												h.h3.children("Commit whole files"),
+												h.p.children(
+													"Partially staged files, renames and unavailable patches must be handled on your machine.",
+												),
+												choices.map((path) =>
+													Button(h, {
+														size: "sm",
+														emphasis: selected.includes(path) ? "solid" : "ghost",
+													})
+														.key(path)
+														.attrs({ "aria-pressed": selected.includes(path) ? "true" : "false" })
+														.disabled(saving || review.more > 0 || !canCommitFile(review, path))
+														.on("click", Message.Toggle({ path }))
+														.children(path),
+												),
+												committing && [
+													FormField(h, { id: "commit-message", label: "Commit message" }, (attrs) =>
+														Textarea(h)
+															.attrs({ ...attrs, rows: "2", maxlength: "500" })
+															.value(text)
+															.disabled(saving)
+															.on("input", ({ value }) => Message.Typed({ text: value })),
+													),
+													h.p.children(
+														"Git will run this repository’s hooks on your computer. Only the selected files will be committed. Nothing will be pushed.",
+													),
+												],
+											),
+									),
+								),
+							],
 			}),
 		)
 	},
 })
 
 const reviewDetails = <M>(h: Html.H<M>, review: BranchReview) =>
-	h.div.attrs(sx(styles.body)).children(
+	h.div.children(
 		h.p
 			.attrs(sx(styles.note))
 			.children(

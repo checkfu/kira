@@ -886,6 +886,7 @@ export const CodeChangesPage = Html.component({
 					props: {
 						session: h.props.id,
 						label: "Review branch changes",
+						commit: over,
 						publish: false,
 						disabled: false,
 					},
