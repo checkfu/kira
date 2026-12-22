@@ -1,3 +1,5 @@
+import { readVersion } from "@kira/board/CanvasStore"
+import { lookedAt } from "@kira/board/Looks"
 import type { FontSource } from "@kira/board/FontFile"
 import { shadersShot } from "../design/Shades.ts"
 import { Effect } from "effect"
@@ -111,7 +113,11 @@ const carriedBy = (http: HttpClient.HttpClient, html: string, fonts: ReadonlyArr
 					})),
 				),
 		)
-		return { files: read.flat(), faces: [...own.flat(), ...held.flat()] }
+		return {
+			complete: [...read, ...held, ...own].every((group) => group.length > 0),
+			files: read.flat(),
+			faces: [...own.flat(), ...held.flat()],
+		}
 	})
 }
 
@@ -128,7 +134,7 @@ export const groundFor = (
 	alone?: string,
 ) =>
 	Effect.gen(function* () {
-		const { files, faces } = yield* carriedBy(http, asked.html, asked.fonts)
+		const { files, faces, complete } = yield* carriedBy(http, asked.html, asked.fonts)
 		// the words are measured in the fonts they are drawn in
 		yield* Effect.forEach(
 			fontsIn(asked.html, asked.fonts),
@@ -143,7 +149,7 @@ export const groundFor = (
 			{ concurrency: "unbounded", discard: true },
 		)
 		// a shader is drawn as the still picture of it that is on this page now
-		return { ground: groundOf(shadersShot(asked.html), new Map(files), alone), faces }
+		return { complete, ground: groundOf(shadersShot(asked.html), new Map(files), alone), faces }
 	})
 
 /** A layer as an SVG that holds it alone, cut from the frame it is in, and the size that is. */
@@ -278,3 +284,52 @@ export const copied = (
 			}),
 		)
 	})
+
+export const comparisonImages = (
+	http: HttpClient.HttpClient,
+	asked: { readonly before: string; readonly after: string; readonly id: string },
+) => {
+	const draw = (text: string) =>
+		Effect.gen(function* () {
+			const canvas = readVersion(text)
+			const layer = canvas.layers.get(asked.id)
+			if (
+				!layer ||
+				layer.hidden ||
+				layer.deleted ||
+				layer.parent !== null ||
+				layer.kind !== "frame" ||
+				canvas.pages.get(layer.page ?? "")?.deleted
+			)
+				return null
+			const look = lookedAt(canvas, asked.id)
+			const { ground, faces, complete } = yield* groundFor(http, look)
+			const box = yield* Effect.tryPromise({
+				try: () => measured(ground, asked.id),
+				catch: () => "undrawn" as const,
+			})
+			if (!complete || box === undefined || box.width < 1 || box.height < 1)
+				return yield* Effect.fail("undrawn" as const)
+			return { box, svg: lookPicture(ground, box, faces) }
+		})
+	return Effect.gen(function* () {
+		const a = yield* draw(asked.before)
+		const b = yield* draw(asked.after)
+		const scale = Math.min(
+			1,
+			400 / Math.max(a?.box.width ?? 1, b?.box.width ?? 1),
+			460 / Math.max(a?.box.height ?? 1, b?.box.height ?? 1),
+		)
+		const image = (side: typeof a) =>
+			side === null
+				? Effect.succeed(null)
+				: Effect.gen(function* () {
+						const { blob } = yield* Effect.tryPromise({
+							try: () => asPicture(side.svg, side.box, scale, MIME.png),
+							catch: () => "undrawn" as const,
+						})
+						return asDataUrl(MIME.png, yield* bytesOf(blob))
+					})
+		return { before: yield* image(a), after: yield* image(b) }
+	})
+}

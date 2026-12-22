@@ -769,6 +769,7 @@ export const handlers = (
 				: acting((actor) => board.designs.edit(id, since, ops, actor)),
 		DesignPaste: ({ id, home, html, key }) =>
 			acting((actor) => board.designs.paste(id, home, html, actor, key)),
+		DesignCompare: ({ id, target }) => acting(() => board.designs.compare(id, target)),
 		DesignVersions: ({ id }) => acting(() => board.designs.history(id)),
 		DesignAgentEdits: ({ id }) => acting((actor) => board.designs.agentEdits(id, personFor(actor))),
 		DesignAgentEditsSeen: ({ id, at }) =>

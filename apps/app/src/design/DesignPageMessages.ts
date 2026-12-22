@@ -376,6 +376,9 @@ export const pageMessages = {
 	ToggledEachSide: { label: Schema.String },
 	PickedBorderSide: { side: Schema.Literals(BORDER_SIDES) },
 	/** the side's list of versions opened or closed */
+	ComparedVersion: {
+		pair: Schema.optional(Schema.Struct({ mark: Schema.Int, shown: Schema.Int })),
+	},
 	ToggledVersions: { open: Schema.Boolean },
 	TypedFind: { text: Schema.String },
 	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */

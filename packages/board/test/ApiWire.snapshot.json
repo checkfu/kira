@@ -731,6 +731,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"DesignCompare": {
+		"payload": "9ef9e268b1c46d39",
+		"success": "e7a1910c53054630",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"DesignEdit": {
 		"payload": "8c37d29fc152f159",
 		"success": "f297fc64593616b1",

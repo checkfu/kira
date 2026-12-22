@@ -591,18 +591,20 @@ export const versionOf = (sql: Sql, file: string, mark: number): Canvas | undefi
 		file,
 		mark,
 	)
-	return kept === undefined
-		? undefined
-		: {
-				pages: new Map(kept.canvas.pages.map((page) => [page.id, page])),
-				layers: new Map(
-					kept.canvas.layers.map((layer): [string, Layer] => [layer.id, keptLayer(layer)]),
-				),
-				tokens: new Map(kept.canvas.tokens.map((token) => [token.name, token])),
-				fonts: new Map(kept.canvas.fonts.map((font) => [font.family, font])),
-				textStyles: new Map(kept.canvas.textStyles.map((style) => [style.name, style])),
-				seen: new Set(),
-			}
+	return kept === undefined ? undefined : unpack(kept.canvas)
+}
+
+export const readVersion = (text: string) => unpack(Schema.decodeUnknownSync(Version)(text))
+
+const unpack = (canvas: typeof Version.Type): Canvas => {
+	return {
+		pages: new Map(canvas.pages.map((page) => [page.id, page])),
+		layers: new Map(canvas.layers.map((layer): [string, Layer] => [layer.id, keptLayer(layer)])),
+		tokens: new Map(canvas.tokens.map((token) => [token.name, token])),
+		fonts: new Map(canvas.fonts.map((font) => [font.family, font])),
+		textStyles: new Map(canvas.textStyles.map((style) => [style.name, style])),
+		seen: new Set(),
+	}
 }
 
 /** Whether the version under a mark is kept. */

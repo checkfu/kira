@@ -13,7 +13,7 @@ import { Effect, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { ahead } from "../design/Ahead.ts"
-import { CopyLayerPng, ExportLayers } from "./DesignExport.ts"
+import { DrawComparison, CopyLayerPng, ExportLayers } from "./DesignExport.ts"
 import { ListComputerFonts } from "./ComputerFonts.ts"
 import { BringFonts, GoogleFonts } from "./DesignFonts.ts"
 import { BringPictures } from "./DesignPictures.ts"
@@ -69,7 +69,13 @@ export class Canvas extends Query.Service<Canvas>()("kira/Canvas", {
 	)
 }
 
-/** The versions of a canvas that can be shown again, newest first. */
+export class CompareCanvas extends UiRpc.CommandService<CompareCanvas>()("kira/CompareCanvas", {
+	group: Api,
+	client: KiraClient,
+	tag: "DesignCompare",
+	invalidates: () => [],
+}) {}
+
 export class CanvasVersions extends UiRpc.QueryService<CanvasVersions>()("kira/CanvasVersions", {
 	group: Api,
 	client: KiraClient,
@@ -292,7 +298,7 @@ export const DesignsData = together(
 	held(AddLayer),
 	held(AddPage),
 	held(RestoreCanvas),
-	held(SeeAgentEdits),
+	together(held(SeeAgentEdits), held(CompareCanvas), held(DrawComparison)),
 	held(PasteCanvas),
 	held(BringPictures),
 	held(BringFonts),

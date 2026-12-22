@@ -20,6 +20,8 @@ import {
 import {
 	AgentEdit,
 	CANVAS_OPS,
+	ComparisonTarget,
+	SavedPair,
 	CanvasEdited,
 	CanvasHome,
 	CanvasOp,
@@ -255,6 +257,12 @@ export class DesignAgentEdits extends Rpc.make("DesignAgentEdits", {
 export class DesignAgentEditsSeen extends Rpc.make("DesignAgentEditsSeen", {
 	payload: { id: Id, at: Schema.Int },
 	success: Schema.Void,
+	error: Refused,
+}) {}
+
+export class DesignCompare extends Rpc.make("DesignCompare", {
+	payload: { id: Id, target: ComparisonTarget },
+	success: SavedPair,
 	error: Refused,
 }) {}
 
@@ -577,6 +585,7 @@ export const PageCalls = RpcGroup.make(
 	HunkReject,
 	DesignEdit,
 	DesignPaste,
+	DesignCompare,
 	DesignVersions,
 	DesignAgentEdits,
 	DesignAgentEditsSeen,

@@ -494,6 +494,17 @@ export const CanvasPasted = Schema.Struct({
 })
 export type CanvasPasted = typeof CanvasPasted.Type
 
+export const ComparisonTarget = Schema.Union([
+	Schema.TaggedStruct("Version", { mark: Schema.Int, shown: Schema.Int }),
+	Schema.TaggedStruct("Agent", { seq: Schema.Int }),
+])
+export const SavedPair = Schema.Struct({
+	before: Schema.String,
+	after: Schema.String,
+	from: Schema.Int,
+	to: Schema.Int,
+})
+
 /** A version of a canvas that can be shown again. */
 export const CanvasVersion = Schema.Struct({
 	mark: Schema.Int,
@@ -963,6 +974,36 @@ export const makeDesigns = (
 			}
 			const words = held.content.replaceAll(/\s+/gu, " ").trim()
 			return held.name !== "" ? held.name : held.kind === "text" && words !== "" ? words : held.kind
+		},
+
+		compare: (id: string, target: typeof ComparisonTarget.Type) => {
+			const file = docs.get(id)
+			if (file?.kind !== "design") throw refusal("NotFound")
+			const marks = () => {
+				if (target._tag === "Version") {
+					if (file.canvas !== target.shown)
+						throw refusal(
+							"BadInput",
+							"The design changed. Reopen Versions to compare the latest save.",
+						)
+					return { from: target.mark, to: file.canvas }
+				}
+				const [line] = rows(
+					sql,
+					Schema.Struct({ was: Schema.String, now: Schema.String }),
+					"SELECT was, now FROM changes WHERE type='doc' AND record=? AND field='canvas' AND kind='agent' AND seq=?",
+					id,
+					target.seq,
+				)
+				if (line === undefined) throw refusal("NotFound", "This edit is unavailable.")
+				return { from: Number(line.was), to: Number(line.now) }
+			}
+			const { from, to } = marks()
+			const before = versionOf(sql, id, from)
+			const after = versionOf(sql, id, to)
+			if (!before || !after)
+				throw refusal("NotFound", "A version needed for comparison is no longer available.")
+			return { from, to, before: versionText(before), after: versionText(after) }
 		},
 
 		/** A design's canvas as it is now, to read. */

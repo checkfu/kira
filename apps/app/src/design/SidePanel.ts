@@ -295,6 +295,7 @@ interface SidePanelTo<M> {
 	readonly folded: (frame: string) => M
 	/** a layer was picked, here or on the canvas: its row is to be seen */
 	readonly shown: (layer: string) => M
+	readonly compare?: (mark: number, shown: number) => M
 	readonly versionPicked: (mark: number) => M
 	/** the versions' list opened or closed (its button, Escape, a click outside) */
 	readonly versionsToggled: (open: boolean) => M
@@ -362,6 +363,7 @@ export const SidePanel = <M, R = never>(
 		readonly to: SidePanelTo<M>
 	},
 ) => {
+	const shown = options.versions.find((version) => version.shown)
 	const { locked, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
 	const also = options.also
 	/** a row's name, numbered among the layers it is listed with */
@@ -621,6 +623,12 @@ export const SidePanel = <M, R = never>(
 														h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
 														h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
 													),
+												!version.shown &&
+													shown !== undefined &&
+													to.compare !== undefined &&
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.on("click", to.compare(version.mark, shown.mark))
+														.children("Compare"),
 												version.shown
 													? h.span.attrs(sx(side.rowEnd)).children("Shown")
 													: !locked &&
