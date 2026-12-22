@@ -1,4 +1,4 @@
-import { holdsSecret } from "@kira/board/MachineWords"
+import { holdsSecret, trackedName } from "@kira/board/MachineWords"
 import type { FilesFound, FolderRead, WorkFile } from "@kira/board/MachineWords"
 import { valueOr } from "./kira/Selectors.ts"
 import type { Loaded } from "./kira/Selectors.ts"
@@ -7,7 +7,7 @@ import type { NameOffered } from "./ui/uicontext/components/MentionMenu.ts"
 
 // What "@" offers in a session's message: its files, by path. What its agent changed comes first,
 // from anywhere in its work. On the agents' host the saved files follow: a folder at a time, as the
-// path is typed, and the files whose text holds the words. A machine says only what changed there.
+// path is typed, and the files whose text holds the words. A machine offers matching tracked paths in its worktree.
 // A file whose name says it holds a secret is never offered, as the Files panel never lists one.
 
 /** The most of each kind offered: enough to pick from, few enough to read. */
@@ -70,6 +70,32 @@ const changedNamed = (
 				)
 				.slice(0, OFFERED)
 				.map((file) => fileOffered("Changed here", file.path, root))
+
+export const localNames = (
+	changed: ReadonlyArray<Pick<WorkFile, "path" | "kind">>,
+	query: string | null,
+	id: string,
+	machine: string,
+	read:
+		| Loaded<{
+				readonly id: string
+				readonly machine: string
+				readonly query: string
+				readonly paths: ReadonlyArray<string>
+		  }>
+		| undefined,
+) => {
+	const first = changedNamed(changed, query)
+	if (query === null || read === undefined) return first
+	const paths = valueOr(read, [], (answer) =>
+		answer.id === id && answer.machine === machine && answer.query === query ? answer.paths : [],
+	)
+	const seen = new Set(changed.map(({ path }) => path))
+	const names = [...new Set(paths)]
+		.filter((path) => !seen.has(path) && trackedName(path, query))
+		.slice(0, OFFERED)
+	return [...first, ...names.map((path) => fileOffered("Files", path, undefined))]
+}
 
 /** Everything "@" offers in a session on the agents' host. */
 export const filesNamed = (

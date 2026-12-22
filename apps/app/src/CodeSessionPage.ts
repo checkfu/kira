@@ -65,6 +65,7 @@ import {
 	END_WORDS,
 	endingWords,
 	endAgentWords,
+	SessionNames,
 	HostWork,
 	CodeAsks,
 	LookAtPull,
@@ -135,7 +136,8 @@ import {
 } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
 import { FilesButton, FilesPanel, FolderOf, FoundIn } from "./CodeFiles.ts"
-import { filesNamed, folderNamed, wordsNamed } from "./CodeNames.ts"
+import { fileQuery } from "@kira/board/MachineWords"
+import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
@@ -828,6 +830,31 @@ export const CodeSessionPage = Html.component({
 			args: ({ queries }) => {
 				const card = sessionOf(queries.detail)
 				return card?.machine === null ? promptsOf(card.project) : undefined
+			},
+		},
+		tracked: {
+			query: SessionNames,
+			restore: false,
+			args: ({ props, model, queries }) => {
+				const card = sessionOf(queries.detail)
+				if (
+					!card ||
+					card.id !== props.id ||
+					card.machine === null ||
+					card.harness !== "acp" ||
+					card.place?._tag !== "Worktree" ||
+					card.archived ||
+					model.naming === null ||
+					!fileQuery(model.naming)
+				)
+					return undefined
+				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
+				const online = Option.getOrElse(AsyncResult.value(queries.machines), () => []).some(
+					(each) => each.id === card.machine && each.online,
+				)
+				return card.owner === me?.email && online
+					? { id: props.id, machine: card.machine, query: model.naming }
+					: undefined
 			},
 		},
 		// the saved files "@" names: the folder typed so far, and those that hold the words
@@ -2349,15 +2376,24 @@ export const CodeSessionPage = Html.component({
 								commands: promptsNamed(h.queries.prompts),
 								names: {
 									query: model.naming,
-									items: filesNamed(
-										{
-											changed: work._tag === "files" ? work.work.files : [],
-											folder: h.queries.folder,
-											found: h.queries.found,
-										},
-										rootIn(h.queries.detail, projectsHere) ?? "/workspace",
-										model.naming,
-									),
+									items:
+										card.machine !== null
+											? localNames(
+													work._tag === "files" ? work.work.files : [],
+													model.naming,
+													h.props.id,
+													card.machine,
+													machineUp && card.owner === me?.email ? h.queries.tracked : undefined,
+												)
+											: filesNamed(
+													{
+														changed: work._tag === "files" ? work.work.files : [],
+														folder: h.queries.folder,
+														found: h.queries.found,
+													},
+													rootIn(h.queries.detail, projectsHere) ?? "/workspace",
+													model.naming,
+												),
 								},
 								outcome: model.sending,
 							},

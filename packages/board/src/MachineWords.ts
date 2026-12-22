@@ -269,6 +269,27 @@ export const holdsSecret = (path: string): boolean =>
 		path,
 	)
 
+export const TRACKED_MOST = 12
+export const fileQuery = (query: string) =>
+	query.trim().length >= 2 && query.length <= 96 && !/[\p{Cc}\\]/u.test(query)
+export const trackedName = (path: string, query: string) =>
+	path.length <= 1024 &&
+	!/[\p{Cc}\\\uFFFD]/u.test(path) &&
+	path.toLowerCase().includes(query.toLowerCase()) &&
+	path
+		.split("/")
+		.every(
+			(part) =>
+				part !== "" &&
+				part !== "." &&
+				part !== ".." &&
+				part.toLowerCase() !== ".git" &&
+				!holdsSecret(part),
+		)
+export const TrackedNames = Schema.Array(Schema.String.check(Schema.isMaxLength(1024))).check(
+	Schema.isMaxLength(TRACKED_MOST),
+)
+
 /** The most of one file's two texts, before and after together, that a machine sends: in characters. */
 export const PATCH_MOST = 200 * 1024
 

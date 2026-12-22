@@ -3,7 +3,7 @@ import type { AttachedItem } from "@kira/board/Attached"
 import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
-import { FilePatch } from "@kira/board/MachineWords"
+import { TrackedNames, fileQuery, FilePatch } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { RefName } from "@kira/board/SessionBase"
 import { TurnTold, TurnWant } from "@kira/board/SessionTurns"
@@ -172,6 +172,8 @@ export const canCommitFile = (review: BranchReview, path: string) => {
 		!file.patch.includes("120000 ")
 	)
 }
+export { fileQuery, trackedName, TRACKED_MOST } from "@kira/board/MachineWords"
+export const NAMES = "tracked_names_v1"
 export const COMMITS = "commits_v1"
 export const LocalCommit = Schema.Struct({
 	snapshot: ReviewKey,
@@ -201,6 +203,11 @@ export const ToMachine = Schema.Union([
 	Schema.TaggedStruct("close", { view: View }),
 	/** The board has something new for this machine: read its sessions again. */
 	Schema.TaggedStruct("poke", {}),
+	Schema.TaggedStruct("names", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		query: Schema.String.check(Schema.makeFilter(fileQuery)),
+	}),
 	/**
 	 * A session's person asks to read one file its work changed. A machine built before this
 	 * reads no such word and answers nothing: kira waits a little, then says to update it.
@@ -471,6 +478,7 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("sized", { view: View, cols: Cells, rows: Cells }),
 	/** The view is over: the terminal ended, or the machine would not show it. */
 	Schema.TaggedStruct("closed", { view: View, reason: Reason }),
+	Schema.TaggedStruct("named", { ask: Ask, paths: TrackedNames }),
 	/** The file a `patch` asked for, as the machine read it just now. */
 	Schema.TaggedStruct("patched", { ask: Ask, patch: FilePatch }),
 	/** What a `stop` came to. */

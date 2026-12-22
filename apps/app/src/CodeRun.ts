@@ -32,7 +32,7 @@ import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
-import { FilePatch } from "@kira/board/MachineWords"
+import { TrackedNames, FilePatch } from "@kira/board/MachineWords"
 import { CodeApi, HostThing } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
@@ -751,6 +751,34 @@ export class HostWork extends UiHttpApi.QueryService<HostWork>()("kira/HostWork"
 	staleTime: "1 minute",
 }) {}
 
+const Named = Schema.Struct({
+	id: Schema.String,
+	machine: Schema.String,
+	query: Schema.String,
+	paths: TrackedNames,
+})
+export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNames", {
+	args: { id: Schema.String, machine: Schema.String, query: Schema.String },
+	success: Named,
+	error: Schema.String,
+	staleTime: 0,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, query }) =>
+					call(
+						http,
+						HttpClientRequest.get(`/api/code/sessions/${id}/names`).pipe(
+							HttpClientRequest.setUrlParam("query", query),
+						),
+						Named,
+					),
+		),
+	)
+}
+
 /** One file's change, from the agents' host or from the session's own machine. */
 const readPatch = (
 	http: HttpClient.HttpClient,
@@ -831,6 +859,7 @@ export const CodeCommands = Layer.mergeAll(
 	AnswerCodePlan.layer,
 	ReadPatch.layer,
 	HostWork.layer.pipe(Layer.provide(CodeClient.layer)),
+	SessionNames.layer,
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)),

@@ -50,6 +50,7 @@ const OTHER = `machine_${"b".repeat(32)}`
  * has can never be left out of a fake and pass here, while the real one has none.
  */
 const NOT_CONNECTED: MachineHand = {
+	names: () => Effect.succeed([]),
 	stop: () => Effect.succeed({ _tag: "Offline" }),
 	say: () => Effect.succeed({ _tag: "Offline" }),
 	forget: () => Effect.succeed({ _tag: "Offline" }),
@@ -965,7 +966,7 @@ describe("a connector built before the calls were declared", () => {
 describe("one changed file, read from its machine for its person", () => {
 	const BASE = "a".repeat(40)
 	/** A session on Ada's machine with a worktree and three changed files; the machine answers as `answer` says. */
-	const worked = (answer: () => PatchAsked) => {
+	const worked = (answer: () => PatchAsked, hand = NOT_CONNECTED) => {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.people.invite(BEN, person(ADA, 1))
@@ -979,6 +980,7 @@ describe("one changed file, read from its machine for its person", () => {
 					asked.push([machine, session, path])
 					return answer()
 				}),
+			hand,
 		)
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
 		board.code.start(
@@ -1003,14 +1005,14 @@ describe("one changed file, read from its machine for its person", () => {
 			},
 			person(ADA, 8),
 		)
-		const read = (id: string, path: string | null, as: string, method = "GET") => {
-			const route = `/api/code/sessions/${id}/patch`
+		const read = (id: string, path: string | null, as: string, method = "GET", names = false) => {
+			const route = `/api/code/sessions/${id}/${names ? "names" : "patch"}`
 			return Option.getOrThrow(gate.patch(route, method)).pipe(
 				Effect.provideService(
 					HttpServerRequest.HttpServerRequest,
 					HttpServerRequest.fromWeb(
 						new Request(
-							`http://kira${route}${path === null ? "" : `?path=${encodeURIComponent(path)}`}`,
+							`http://kira${route}${path === null ? "" : `?${names ? "query" : "path"}=${encodeURIComponent(path)}`}`,
 							{ headers: { [ACTOR_HEADER]: as } },
 						),
 					),
@@ -1027,6 +1029,35 @@ describe("one changed file, read from its machine for its person", () => {
 		}
 		return { board, gate, asked, read }
 	}
+	it.effect(
+		"asks only the worktree owner’s machine for matching tracked names and grants no additional patch access",
+		() =>
+			Effect.gen(function* () {
+				const asked: string[] = []
+				const { read } = worked(() => SHOWN, {
+					...NOT_CONNECTED,
+					names: (machine, session, query) =>
+						Effect.sync(() => {
+							asked.push([machine, session, query].join("/"))
+							return ["src/login.ts", "../login", "login.key", "private.ts"]
+						}),
+				})
+				const names = (query: string, as = ADA) => read("s1", query, as, "GET", true)
+				assert.strictEqual((yield* names("login", BEN)).status, 403)
+				yield* names("a".repeat(97))
+				assert.deepStrictEqual(asked, [])
+				const result = yield* names("login")
+				assert.deepStrictEqual(result.body, {
+					machine: MINI,
+					id: "s1",
+					query: "login",
+					paths: ["src/login.ts"],
+				})
+				assert.strictEqual(result.cache, "private, no-store")
+				assert.deepStrictEqual(asked, [MINI + "/s1/login"])
+				assert.strictEqual((yield* read("s1", "src/login.ts", ADA)).status, 404)
+			}),
+	)
 	const SHOWN: PatchAsked = {
 		_tag: "Answered",
 		patch: { _tag: "Shown", before: "one\n", after: "two\n" },

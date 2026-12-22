@@ -1,4 +1,5 @@
 import {
+	NAMES,
 	ACP_SESSIONS,
 	ARRANGES,
 	CHECKS_PROGRAM,
@@ -266,6 +267,25 @@ describe("the relay between a machine and its pages", () => {
 	})
 })
 
+it("only asks for tracked names on a capable machine and scopes replies to their request", () => {
+	const results: Array<ReadonlyArray<string>> = []
+	const collect = (names: ReadonlyArray<string>) => {
+		results.push(names)
+	}
+	const old = setUp()
+	old.relay.askNames("s", "login", collect)
+	assert.deepStrictEqual(old.words(), [])
+	const { relay, words } = setUp({ online: true, can: [NAMES] })
+	relay.askNames("s1", "login", collect)
+	relay.askNames("s2", "login", collect)
+	assert.deepStrictEqual(words(), [
+		{ _tag: "names", ask: 1, session: "s1", query: "login" },
+		{ _tag: "names", ask: 2, session: "s2", query: "login" },
+	])
+	relay.machineSaid(JSON.stringify({ _tag: "named", ask: 2, paths: ["b/login"] }))
+	relay.machineSaid(JSON.stringify({ _tag: "named", ask: 1, paths: ["a/login"] }))
+	assert.deepStrictEqual(results, [[], ["b/login"], ["a/login"]])
+})
 describe("a changed file asked of a machine", () => {
 	const SHOWN = { _tag: "Shown", before: "one\n", after: "two\n" } as const
 

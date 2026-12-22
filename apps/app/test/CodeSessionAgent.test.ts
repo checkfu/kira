@@ -4,7 +4,9 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { SessionNames } from "../src/CodeRun.ts"
+import { SendCode } from "../src/CodeSend.ts"
+import { assert, describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -144,6 +146,59 @@ const END_WORDS =
 	"Its agent stops on Studio. If it changed anything, its own copy of the folder and its branch are kept there. This can't be undone."
 
 describe("A session an agent runs on a machine, on the session page", () => {
+	it("names an unchanged tracked file only from the active worktree and sends the relative path", async () => {
+		const { layer } = onStudio(
+			BEA,
+			(board) => {
+				board.code.housed(
+					"code_one",
+					{ _tag: "Worktree", path: "/session", branch: "kira/code_one", base: "a".repeat(40) },
+					person(BEA, 2),
+				)
+				placed("idle")(board)
+			},
+			true,
+		)
+		const posted: Array<string | null> = []
+		const names = SessionNames.toLayer(
+			Effect.succeed(({ id, machine, query }) =>
+				Effect.succeed({
+					id: query === "other" ? "else" : id,
+					machine,
+					query,
+					paths: ["src/login.ts", "src/login.ts", "src/login.key", "other.ts"],
+				}),
+			),
+		)
+		const sends = SendCode.toLayer(
+			Effect.succeed(({ text }) =>
+				Effect.sync(() => {
+					posted.push(text)
+					return null
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const option = (name: RegExp) => HtmlLocator.role("option", { name })
+			yield* page.type(box, "Fix @other")
+			yield* page.expect(option(/other\.ts/u)).toBeAbsent()
+			yield* page.type(box, "Fix @login")
+			yield* page.expect(option(/src\/login\.ts/u)).toHaveCount(1)
+			yield* page.expect(option(/login\.key/u)).toBeAbsent()
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(box).toHaveValue("Fix src/login.ts ")
+			yield* page.keydown(box, "Enter")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, names, sends, serving(ONE_TURN)]),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(
+			posted.map((text) => text?.trim()),
+			["Fix src/login.ts"],
+		)
+	})
 	it("draws what its agent said as the conversation, from its feed", async () => {
 		const { layer } = onStudio(BEA, placed("idle"), true)
 		await Effect.gen(function* () {

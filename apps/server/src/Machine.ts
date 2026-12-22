@@ -284,6 +284,10 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
 				/** The board has something new for the machine. */
 				poke: () => heard(() => relay.poke()),
+				names: (session: string, query: string) =>
+					asking<ReadonlyArray<string>>((resume) =>
+						Effect.sync(relay.askNames(session, query, (paths) => resume(Effect.succeed(paths)))),
+					).pipe(Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.succeed([]) })),
 				/**
 				 * One changed file of a session, asked of the machine now. Nothing of the answer
 				 * is kept: it is handed to the server that asked, which decided who may.

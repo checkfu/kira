@@ -20,6 +20,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
+	NAMES,
 	COMMITS,
 	TAKES_FILES,
 	readToMachine,
@@ -999,6 +1000,7 @@ export const makeBridge = (
 					can: [
 						ACP_SESSIONS,
 						ATTACHES,
+						...(places === undefined ? [] : [NAMES]),
 						...(options.arranging === undefined ? [] : [ARRANGES]),
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS, COMMITS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
@@ -1191,6 +1193,13 @@ export const makeBridge = (
 								),
 							)
 						}
+						case "names":
+							return Effect.forkScoped(
+								Effect.flatMap(
+									places?.names(words.session, words.query) ?? Effect.succeed([]),
+									(paths) => say({ _tag: "named", ask: words.ask, paths }),
+								),
+							)
 						case "patch": {
 							// read apart from the line, so a slow git never holds up words
 							return Effect.forkScoped(

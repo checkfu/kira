@@ -9,6 +9,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
+	NAMES,
 	COMMITS,
 	RUNS,
 	MAX_KEYS,
@@ -361,6 +362,16 @@ export const makeRelay = (lines: Lines, first: number) => {
 			if (machine !== undefined) {
 				toMachine(machine, { _tag: "poke" })
 			}
+		},
+		askNames: (session: string, query: string, answer: (paths: ReadonlyArray<string>) => void) => {
+			if (!lines.machine()?.can.includes(NAMES)) {
+				answer([])
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "names", ask, session, query }),
+				(reply) => answer(reply?._tag === "named" ? reply.paths : []),
+			)
 		},
 		/** Asks the machine for one changed file of a session (see `put`). */
 		askPatch: (session: string, path: string, answer: (answer: PatchAnswer) => void) =>
