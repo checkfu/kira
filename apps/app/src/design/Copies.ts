@@ -66,6 +66,7 @@ export const copiesOf = (
 			["textStyle", layer.textStyle ?? ""],
 			["link", layer.link ?? ""],
 			["guides", layer.guides ?? ""],
+			["exportSettings", layer.exportSettings ?? ""],
 			["hidden", layer.hidden ? "1" : ""],
 		] as const) {
 			if (value !== "") {

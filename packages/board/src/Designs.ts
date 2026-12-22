@@ -124,6 +124,7 @@ const CHANGES = {
 			"textStyle",
 			"link",
 			"guides",
+			"exportSettings",
 			"deleted",
 			"hidden",
 			"locked",
@@ -327,6 +328,7 @@ export const LayerTold = Schema.Struct({
 	link: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	// and before layout guides: left out, none
 	guides: Schema.optional(Schema.NullOr(Schema.String)),
+	exportSettings: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
 /** One change of a drawn layer, as the engine holds it: its maps made. */
@@ -557,6 +559,7 @@ const FIELDS = [
 	"textStyle",
 	"link",
 	"guides",
+	"exportSettings",
 ] as const
 
 /** What can happen to a layer between two versions, in a designer's words, in the order said. */

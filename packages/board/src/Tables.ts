@@ -3140,4 +3140,7 @@ CREATE TABLE bot_reply_pins (
 	`
 ALTER TABLE design_tokens ADD COLUMN dark TEXT;
 `,
+	`
+ALTER TABLE design_layers ADD COLUMN export_settings TEXT;
+`,
 ]

@@ -181,6 +181,7 @@ export const pageMessages = {
 	/** save the selected layer as a picture file */
 	ClickedExport: { as: Schema.Literals(["png", "html"]), scale: Schema.Literals([1, 2]) },
 	/** how a layer is saved changed, in the Export section */
+	ClickedSaveExports: {},
 	ChangedExports: { layer: Schema.String, settings: Schema.Array(ExportSetting) },
 	/** save every layer picked, each way the Export section lists */
 	ClickedExportAll: {},

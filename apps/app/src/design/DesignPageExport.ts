@@ -1,7 +1,8 @@
 import { withKept, leftBehind } from "./Pictures.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { ReadAs, cameWithout } from "./ReadLayers.ts"
-import { ExportSize, FIRST_EXPORT, asRead, baseName } from "./ExportSettings.ts"
+import { savedExports, WIDEST } from "@kira/board/ExportSettings"
+import { ExportSize, asRead, baseName } from "./ExportSettings.ts"
 import { readFile, alsoOf, linkTarget } from "./DesignPageRead.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { aloneHtml, engineCanvas, pickedHtml } from "./Layers.ts"
@@ -50,16 +51,36 @@ export const exportUpdates = {
 	}),
 	ClickedExport: DesignPageSpec.update("ClickedExport", ($, { as, scale }) => {
 		const { saveAs } = scopeOf($)
-		return saveAs([{ as, size: ExportSize.Times({ by: scale }), suffix: "" }])
+		return saveAs([{ as, size: ExportSize.cases.Times.make({ by: scale }), suffix: "" }])
 	}),
 	ChangedExports: DesignPageSpec.update("ChangedExports", ($, { layer, settings }) => {
 		return $.evolve({ exports: { ...$.model.exports, [layer]: settings } })
 	}),
+	ClickedSaveExports: DesignPageSpec.update("ClickedSaveExports", ($) => {
+		const { selected, edit, said } = scopeOf($)
+		if (!selected || readFile($.queries)?.archived === true || $.model.editing !== undefined)
+			return $.model
+		const { [selected.id]: draft, ...exports } = $.model.exports ?? {}
+		if (!draft) return $.model
+		const value = draft.length === 0 ? "" : JSON.stringify(draft)
+		if (value && !savedExports(value))
+			return said(
+				`Use sizes up to ${WIDEST} pixels and filename endings without special characters.`,
+			)
+		return edit([
+			{
+				_tag: "SetLayer",
+				slot: "exportSettings",
+				layer: selected.id,
+				value,
+				strict: true,
+				before: selected.exportSettings ?? "",
+			},
+		]).evolve({ exports })
+	}),
 	ClickedExportAll: DesignPageSpec.update("ClickedExportAll", ($) => {
 		const { selected, saveAs } = scopeOf($)
-		return selected === undefined
-			? $.model
-			: saveAs($.model.exports?.[selected.id] ?? [FIRST_EXPORT])
+		return selected === undefined ? $.model : saveAs()
 	}),
 	ClickedCombinedPdf: DesignPageSpec.update("ClickedCombinedPdf", ($) => {
 		const { drawnNow, framesHtml, save } = scopeOf($)

@@ -249,7 +249,7 @@ describe("a design file's page", () => {
 	})
 
 	it("saves the layer picked from the File menu too, and says to pick one when none is", async () => {
-		const { layer } = seeded()
+		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			const file = HtmlLocator.role("button", { name: "File" })
@@ -276,7 +276,7 @@ describe("a design file's page", () => {
 	})
 
 	it("saves a PNG at the layer's drawn size or at twice it, as picked", async () => {
-		const { layer } = seeded()
+		const { layer, board } = seeded()
 		const asked: Array<{ as: string; scale: number | undefined }> = []
 		const saving = ExportLayers.toLayer(
 			Effect.succeed(({ files }) =>
@@ -309,7 +309,7 @@ describe("a design file's page", () => {
 	// KIR-252: on a page of one frame, saving needs no pick: the page's frame is what is saved, at
 	// the size the stage read it drawn
 	it("saves the page's only frame as a picture with nothing picked", async () => {
-		const { layer } = seeded()
+		const { layer, board } = seeded()
 		const asked: Array<{ name: string; width: number; height: number }> = []
 		const saving = ExportLayers.toLayer(
 			Effect.succeed(({ name, files }) =>
@@ -341,7 +341,7 @@ describe("a design file's page", () => {
 	})
 
 	it("saves the layer picked each way its Export section lists, and its settings are its own", async () => {
-		const { layer } = seeded()
+		const { layer, board } = seeded()
 		const asked: Array<ExportFile> = []
 		const saving = ExportLayers.toLayer(
 			Effect.succeed(({ files }) =>
@@ -382,6 +382,18 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("combobox", { name: "Format 2" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.expect(HtmlLocator.role("combobox", { name: "Format 2" })).toExist()
+			const settings = () => read(board).find((layer) => layer.id === "card")?.exportSettings
+			assert.isNull(settings())
+			yield* page.click(HtmlLocator.role("button", { name: "Save settings" }))
+			assert.include(settings() ?? "", "-small")
+			const other = yield* HtmlPlay.make(File, {})
+			yield* other.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* other
+				.expect(HtmlLocator.role("textbox", { name: "Width in pixels 2" }))
+				.toHaveAttribute("value", "160")
+			yield* other
+				.expect(HtmlLocator.role("textbox", { name: "Ending of the file's name 2" }))
+				.toHaveAttribute("value", "-small")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
 		assert.deepStrictEqual(
 			asked.map(({ name, as, scale }) => ({ name, as, scale })),

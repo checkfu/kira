@@ -113,7 +113,14 @@ import type { FontsFrom } from "../kira/DesignFonts.ts"
 import { BringFonts } from "../kira/DesignFonts.ts"
 import { framesOf } from "@kira/board/Looks"
 import type { ExportFile } from "../kira/DesignExport.ts"
-import { baseName, namedApart, formatsFor, scaleOf } from "./ExportSettings.ts"
+import {
+	baseName,
+	namedApart,
+	formatsFor,
+	scaleOf,
+	settingsFor,
+	FORMAT_NAMES,
+} from "./ExportSettings.ts"
 import type { Size } from "@kira/board/Alone"
 import type { ExportSetting } from "./ExportSettings.ts"
 import type { LinkTo } from "./LinkTo.ts"
@@ -1576,15 +1583,25 @@ export const scopeOf = ($: PageUpdate) => {
 		return width > 0 && height > 0 ? { width, height } : box
 	}
 	// each layer picked, each way asked: an SVG only of a drawing, which is its own markup
-	const saveAs = (settings: ReadonlyArray<ExportSetting>) => {
-		const drawn = drawnNow()
+	const saveAs = (quick?: ReadonlyArray<ExportSetting>) => {
+		const drawn = drawnNow().map((each) => ({
+			...each,
+			settings: quick ?? settingsFor(each.layer, $.model.exports),
+		}))
+		for (const { layer, settings } of drawn) {
+			const offered = formatsFor(layer.kind, $.model.formats ?? [])
+			const unsupported = settings.find(({ as }) => !offered.includes(as))
+			if (unsupported)
+				return said(
+					`${layer.name} can't be exported as ${FORMAT_NAMES[unsupported.as]} here. Choose another format to download.`,
+				)
+		}
 		const [first] = drawn
 		return first === undefined
 			? $.model
 			: save(
 					first.layer.name,
-					drawn.flatMap(({ layer, width, height }) => {
-						const formats = formatsFor(layer.kind, $.model.formats ?? [])
+					drawn.flatMap(({ layer, width, height, settings }) => {
 						return settings.flatMap((setting): ReadonlyArray<ExportFile> => {
 							const html =
 								setting.as === "svg"
@@ -1596,7 +1613,7 @@ export const scopeOf = ($: PageUpdate) => {
 												laidOut(layer.id, { width, height }),
 											)
 										: framesHtml(layer.id)
-							return html === undefined || !formats.includes(setting.as)
+							return html === undefined
 								? []
 								: [
 										{

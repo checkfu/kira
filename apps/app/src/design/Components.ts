@@ -207,6 +207,13 @@ export const instanced = (
 		{ _tag: "SetLayer", layer: fresh, slot: "master", value: beside.master ?? beside.id },
 	]
 	if (copied) {
+		if (beside.exportSettings)
+			changes.push({
+				_tag: "SetLayer",
+				layer: fresh,
+				slot: "exportSettings",
+				value: beside.exportSettings,
+			})
 		changes.push(...overridesForCopy(beside, fresh))
 	}
 	return changes
