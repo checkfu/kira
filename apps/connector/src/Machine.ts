@@ -1,9 +1,8 @@
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
-import type { PlatformError } from "effect/PlatformError"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import * as Stream from "effect/Stream"
+import { gitErrors, printed } from "./ProgramOutput.ts"
 import { SAID_TOO_MUCH } from "./Differing.ts"
 import type { Git } from "./Places.ts"
 
@@ -18,18 +17,8 @@ export interface Machine {
 	readonly spawner: ChildProcessSpawner["Service"]
 }
 
-/** The most a program is read to say, in characters: past it the answer is SAID_TOO_MUCH. */
-const SAID_MOST = 4 * 1024 * 1024
-
-/** The most of git's error output that is kept: the end of it, where it says why. */
-const ERR_MOST = 2000
-
 /** How long git is given. */
 const GIT_TIME = "30 seconds"
-
-/** What a program printed, as text. */
-const printed = (stream: Stream.Stream<Uint8Array, PlatformError>) =>
-	Stream.mkString(Stream.decodeText(stream))
 
 /** git on this machine, as the person: never asking at a prompt, and given half a minute. */
 export const makeGit =
@@ -46,12 +35,10 @@ export const makeGit =
 				)
 				// stderr is read too, so a git that fills it does not wait on us
 				const [out, err, code] = yield* Effect.all(
-					[printed(child.stdout), printed(child.stderr), child.exitCode],
+					[printed(child.stdout), gitErrors(child.stderr), child.exitCode],
 					{ concurrency: "unbounded" },
 				)
-				return out.length > SAID_MOST
-					? { code: SAID_TOO_MUCH, out: "" }
-					: { code: Number(code), out, err: err.slice(-ERR_MOST) }
+				return out === null ? { code: SAID_TOO_MUCH, out: "" } : { code: Number(code), out, err }
 			}),
 		).pipe(
 			Effect.timeoutOrElse({

@@ -7,10 +7,9 @@ import type {
 } from "@kira/wire/Machine"
 import { isRefName } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
-import type { PlatformError } from "effect/PlatformError"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import * as Stream from "effect/Stream"
+import { printed } from "./ProgramOutput.ts"
 import type { Places } from "./Places.ts"
 
 /**
@@ -41,13 +40,6 @@ export type Run = (
 /** A push may run the repository's own hooks first: it is given longer than it should need. */
 const TIME = 100_000
 
-/** The most a program may print and be heard: past it the run is taken as failed. */
-const PRINTED_MOST = 4 * 1024 * 1024
-
-/** What a program printed, as text. */
-const heard = (stream: Stream.Stream<Uint8Array, PlatformError>) =>
-	Stream.mkString(Stream.decodeText(stream))
-
 /** Runs as the person, never asking at a prompt. */
 export const runHere = (
 	program: "git" | "gh",
@@ -67,10 +59,10 @@ export const runHere = (
 					}),
 				)
 				const [out, err, code] = yield* Effect.all(
-					[heard(child.stdout), heard(child.stderr), child.exitCode],
+					[printed(child.stdout), printed(child.stderr), child.exitCode],
 					{ concurrency: "unbounded" },
 				)
-				return out.length > PRINTED_MOST || err.length > PRINTED_MOST
+				return out === null || err === null
 					? { code: -1, out: "", err: "" }
 					: { code: Number(code), out, err }
 			}),
