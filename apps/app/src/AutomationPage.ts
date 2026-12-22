@@ -2329,7 +2329,7 @@ export const AutomationPage = Html.component({
 												h.label.children(
 													"Example for " + nameWords(step),
 													Textarea(h)
-														.attrs({ placeholder: '{"issue":{"key":"KIR-12"}}', rows: 2 })
+														.attrs({ placeholder: '{"issue":{"key":"KIR-12"}}', rows: "2" })
 														.value(
 															model.examples?.version === latest.number
 																? (model.examples.values[step] ?? "")
