@@ -235,6 +235,7 @@ export type NewIssue = typeof NewIssue.Type
 /** An issue as a person files it: a new one, and the bot it is given to at once, if any. */
 export const IssueToFile = Schema.Struct({
 	...NewIssue.fields,
+	milestone: Schema.optional(Id),
 	delegate: Schema.optional(Schema.NullOr(BotId)),
 })
 export type IssueToFile = typeof IssueToFile.Type
