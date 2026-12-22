@@ -1498,6 +1498,18 @@ export const Inspector = <M, R>(
 								to.dressed(OVERFLOW.map((prop) => [prop, on ? "hidden" : ""] as const)),
 						}),
 					),
+				layer.kind === "frame" &&
+					options.parent === undefined &&
+					h.div.attrs(sx(styles.wide)).children(
+						Switch(h, {
+							key: `${layer.id}:dark`,
+							checked: layer.styles["color-scheme"] === "dark",
+							disabled: locked,
+							size: "sm",
+							label: "Dark colors",
+							onToggle: (on) => to.styled(["color-scheme"], on ? "dark" : ""),
+						}),
+					),
 				// a text cut after so many lines is cut by its overflow: its Max lines says so; a frame
 				// is cut or not by the switch above, and a third way it was given elsewhere is shown
 				holds(layer, OVERFLOW) &&

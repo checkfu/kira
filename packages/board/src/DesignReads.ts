@@ -185,6 +185,7 @@ export const DesignAnswer = Schema.Union([
 			Schema.Struct({
 				name: Schema.String,
 				value: Schema.String,
+				dark: Schema.optional(Schema.String),
 				description: Schema.optional(Schema.String),
 			}),
 		),
@@ -353,9 +354,10 @@ const overview = (canvas: Canvas): DesignAnswer => {
 					]
 				: []
 		}),
-		tokens: tokensOf(canvas).map(({ name, value, description }) => ({
+		tokens: tokensOf(canvas).map(({ name, value, dark, description }) => ({
 			name,
 			value,
+			...(dark !== undefined && { dark }),
 			...(description !== undefined && { description }),
 		})),
 		textStyles: textStylesOf(canvas).map(({ name }) => name),

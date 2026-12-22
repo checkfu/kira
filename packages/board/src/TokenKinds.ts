@@ -34,7 +34,17 @@ export type TokenKind = (typeof TOKEN_KINDS)[number]["kind"]
 export interface Tokened {
 	readonly name: string
 	readonly value: string
+	readonly dark?: string | undefined
 }
+
+// Rebind aliases alongside their targets. CSS resolves each variable where it is defined.
+export const tokensInMode = (
+	tokens: ReadonlyArray<Tokened>,
+	mode: string | undefined,
+): ReadonlyArray<Tokened> =>
+	mode === "dark"
+		? tokens.map((token) => (token.dark === undefined ? token : { ...token, value: token.dark }))
+		: tokens
 
 // `font-weight-bold` starts as a font's does too: the longest start says it
 const BY_LENGTH = TOKEN_KINDS.toSorted((one, other) => other.prefix.length - one.prefix.length)

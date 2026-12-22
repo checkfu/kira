@@ -83,3 +83,22 @@ describe("a token deleted or named at the door", () => {
 		)
 	})
 })
+
+it("updates a dark color alone, preserves it on default edits and clears it separately", () => {
+	const { act, board, call } = door()
+	let keys = 0
+	const run = (command: Parameters<typeof act>[0]["command"], input: unknown) =>
+		act({ command, input, key: `k${++keys}` }, call)
+	const design = run("DesignCreate", { title: "Modes" }).doc?.id ?? ""
+	const token = "color-brand"
+	const read = () => board.designs.canvas(design).tokens.get(token)
+	run("DesignSetToken", { design, token, value: "#123456" })
+	run("DesignSetToken", { design, token, dark: "#abcdef" })
+	assert.strictEqual(read()?.value, "#123456")
+	run("DesignSetToken", { design, token, value: "#333333" })
+	assert.strictEqual(read()?.dark, "#abcdef")
+	run("DesignSetToken", { design, token, dark: null })
+	assert.isUndefined(read()?.dark)
+	assert.strictEqual(read()?.value, "#333333")
+	assert.isFalse(read()?.deleted)
+})

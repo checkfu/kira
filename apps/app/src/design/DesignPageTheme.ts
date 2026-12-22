@@ -20,13 +20,13 @@ export const themeUpdates = {
 	PickedMint: DesignPageSpec.update("PickedMint", ($, { mint }) => {
 		return $.evolve({ mint })
 	}),
-	SetToken: DesignPageSpec.update("SetToken", ($, { name, value }) => {
+	SetToken: DesignPageSpec.update("SetToken", ($, { name, value, dark }) => {
 		const { canvas, edit, atOnce } = scopeOf($)
 		return canvas === undefined || readFile($.queries)?.archived === true
 			? $.model
 			: value === null
 				? atOnce(tokenDeleted(canvas, name))
-				: edit([{ _tag: "SetToken", token: name, value }])
+				: edit([{ _tag: "SetToken", token: name, value, ...(dark !== undefined && { dark }) }])
 	}),
 	AddedToken: DesignPageSpec.update("AddedToken", ($, { kind }) => {
 		const { taken, naming } = scopeOf($)

@@ -331,3 +331,48 @@ describe("what a tag looks like with no style sheet", () => {
 		assert.strictEqual(looks("<h4>Four</h4>").get("font-weight"), "700")
 	})
 })
+
+it("defines aliases in the enclosing frame's mode when moving a nested frame", () => {
+	const canvas = built([
+		{ _tag: "AddPage", id: "p", page: "p", place: "a", name: "Modes" },
+		{ _tag: "SetToken", id: "t", token: "color-base", value: "#fff", dark: "#333" },
+		{ _tag: "SetToken", id: "alias", token: "color-title", value: "var(--color-base)" },
+		{
+			_tag: "AddLayer",
+			id: "light",
+			layer: "light",
+			kind: "frame",
+			home: { page: "p" },
+			place: "a",
+		},
+		{
+			_tag: "AddLayer",
+			id: "dark",
+			layer: "dark",
+			kind: "frame",
+			home: { page: "p" },
+			place: "b",
+			styles: { "color-scheme": "dark" },
+		},
+		{
+			_tag: "AddLayer",
+			id: "child",
+			layer: "child",
+			kind: "frame",
+			home: { parent: "dark" },
+			place: "a",
+			styles: { "color-scheme": "light", color: "var(--color-title)" },
+		},
+	])
+	const html = (file: Canvas) => layerHtml(file, file.layers.get("child")!, { tokens: true })
+	assert.include(html(canvas), "--color-base: #333")
+	assert.include(html(canvas), "--color-title: var(--color-base)")
+	const moved = apply(canvas, {
+		_tag: "MoveLayer",
+		id: "move",
+		layer: "child",
+		home: { parent: "light" },
+		place: "a",
+	})
+	assert.include(html(moved.canvas), "--color-base: #fff")
+})

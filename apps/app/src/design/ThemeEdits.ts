@@ -33,6 +33,7 @@ export const tokenCopied = (
 					_tag: "SetToken",
 					token: nextToken(taken, name.replace(/-\d+$/u, "")),
 					value: token.value,
+					...(token.dark !== undefined && { dark: token.dark }),
 					description: token.description ?? "",
 				},
 			]
@@ -44,9 +45,11 @@ export const themePasted = (
 	theme: ReadonlyArray<Themed>,
 ): ReadonlyArray<Change> => {
 	const had = new Map(tokens.map((token) => [token.name, token]))
-	return theme.flatMap(({ name, value, description }): ReadonlyArray<Change> => {
+	return theme.flatMap(({ name, value, dark, description }): ReadonlyArray<Change> => {
 		const was = had.get(name)
-		return was?.value === value && (description ?? was.description) === was.description
+		return was?.value === value &&
+			(dark ?? was.dark) === was.dark &&
+			(description ?? was.description) === was.description
 			? []
 			: [
 					{
@@ -54,6 +57,7 @@ export const themePasted = (
 						token: name,
 						value,
 						// a theme that says nothing of a token leaves what is said of it here
+						...(dark !== undefined && { dark }),
 						...(description !== undefined && { description }),
 					},
 				]

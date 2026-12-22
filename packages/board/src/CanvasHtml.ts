@@ -1,3 +1,4 @@
+import { tokensInMode } from "./TokenKinds.ts"
 import { Option, Schema } from "effect"
 import { alone } from "./Alone.ts"
 import type { Size } from "./Alone.ts"
@@ -217,8 +218,22 @@ const write = (
 }
 
 /** The file's tokens as the custom properties that define them. */
-const definitions = (canvas: Canvas): ReadonlyMap<string, string> =>
-	new Map(tokensOf(canvas).map((token) => [`--${token.name}`, token.value]))
+const definitions = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => {
+	let root = layer
+	while (root.parent !== null) {
+		const parent = canvas.layers.get(root.parent)
+		if (parent === undefined) {
+			break
+		}
+		root = parent
+	}
+	return new Map(
+		tokensInMode(tokensOf(canvas), root.styles.get("color-scheme")).map((token) => [
+			`--${token.name}`,
+			token.value,
+		]),
+	)
+}
 
 /**
  * One layer and what is in it, as HTML. With `tokens`, the file's tokens are defined on it, so
@@ -247,7 +262,7 @@ const written = (drawn: Canvas, layer: Layer, options: Writing = {}): string => 
 		0,
 		lines,
 		options,
-		options.tokens === true ? definitions(drawn) : undefined,
+		options.tokens === true ? definitions(drawn, layer) : undefined,
 	)
 	return lines.join("\n")
 }

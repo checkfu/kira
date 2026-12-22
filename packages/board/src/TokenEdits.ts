@@ -13,12 +13,15 @@ const restated = (
 	design: Design,
 	token: string,
 	now: (css: string) => string,
+	inDark = now,
 ): ReadonlyArray<Change> => [
 	...design.tokens.flatMap((each): ReadonlyArray<Change> => {
 		const value = now(each.value)
-		return each.deleted || each.name === token || value === each.value
+		const dark = inDark(each.dark ?? each.value)
+		const changed = each.dark === undefined ? dark !== value : dark !== each.dark
+		return each.deleted || each.name === token || (value === each.value && !changed)
 			? []
-			: [{ _tag: "SetToken", token: each.name, value }]
+			: [{ _tag: "SetToken", token: each.name, value, ...(changed && { dark }) }]
 	}),
 	// a text style first: it writes its texts' type itself, and they go on using it
 	...design.textStyles.flatMap(({ name, deleted, ...style }): ReadonlyArray<Change> => {
@@ -80,6 +83,7 @@ export const tokenRenamed = (design: Design, from: string, to: string): Readonly
 					_tag: "SetToken",
 					token: to,
 					value: token.value,
+					...(token.dark !== undefined && { dark: token.dark }),
 					description: token.description ?? "",
 				},
 				...restated(design, from, (css) => renamedIn(css, from, to)),
@@ -93,7 +97,12 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 	return token === undefined
 		? []
 		: [
-				...restated(design, name, (css) => spelledOut(css, name, token.value)),
+				...restated(
+					design,
+					name,
+					(css) => spelledOut(css, name, token.value),
+					(css) => spelledOut(css, name, token.dark ?? token.value),
+				),
 				{ _tag: "SetToken", token: name, value: null },
 			]
 }

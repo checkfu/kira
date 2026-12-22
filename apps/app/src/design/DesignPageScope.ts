@@ -71,7 +71,7 @@ import {
 } from "../Kira.ts"
 import { typedIn, divided, DrawText, marked, wordsTypedIn } from "./TextParts.ts"
 import { notAColour, NOT_A_COLOUR } from "@kira/board/ColourText"
-import { refusedToken, refusedValue } from "@kira/board/StyleValues"
+import { refusedDark, refusedToken, refusedValue } from "@kira/board/StyleValues"
 import { cleared } from "./Steps.ts"
 import type { TextMark } from "./TextMarks.ts"
 import { pathIn, reshaped } from "./PathEdit.ts"
@@ -532,28 +532,41 @@ export const scopeOf = ($: PageUpdate) => {
 		// the browser drew nothing of them. What the property can't take is not sent either: the
 		// field shows what it had again
 		// a token is read among the tokens as this edit leaves them: one renamed names the new one
-		const set = new Map(
-			changes.flatMap((change) =>
-				change._tag === "SetToken" ? [[change.token, change.value] as const] : [],
-			),
-		)
-		const tokensAfter = [
-			...tokensOf(canvas).filter((token) => !set.has(token.name)),
-			...[...set].flatMap(([name, value]) => (value === null ? [] : [{ name, value }])),
-		]
-		const refused = changes
-			.flatMap((change) =>
-				change._tag === "SetStyle" && change.value !== null
-					? (refusedValue(change.prop, change.value) ?? [])
-					: change._tag === "SetToken" && change.value !== null
-						? (refusedToken(change.token, change.value, tokensAfter) ?? [])
-						: change._tag === "SetTextStyle" && change.value !== null
-							? TEXT_STYLE_PARTS.flatMap(
-									(part) => refusedValue(TEXT_STYLE_PROPS[part], change.value?.[part] ?? "") ?? [],
-								)
-							: [],
-			)
-			.at(0)
+		const palette = new Map(tokensOf(canvas).map((token) => [token.name, token]))
+		for (const change of changes) {
+			if (change._tag !== "SetToken") {
+				continue
+			}
+			if (change.value === null) {
+				palette.delete(change.token)
+			} else {
+				const dark =
+					change.dark === undefined ? palette.get(change.token)?.dark : (change.dark ?? undefined)
+				palette.set(change.token, {
+					name: change.token,
+					value: change.value,
+					deleted: false,
+					...(dark !== undefined && { dark }),
+				})
+			}
+		}
+		const tokensAfter = [...palette.values()]
+		const refused =
+			changes
+				.flatMap((change) =>
+					change._tag === "SetStyle" && change.value !== null
+						? (refusedValue(change.prop, change.value) ?? [])
+						: change._tag === "SetToken" && change.value !== null
+							? (refusedToken(change.token, change.value, tokensAfter) ?? [])
+							: change._tag === "SetTextStyle" && change.value !== null
+								? TEXT_STYLE_PARTS.flatMap(
+										(part) =>
+											refusedValue(TEXT_STYLE_PROPS[part], change.value?.[part] ?? "") ?? [],
+									)
+								: [],
+				)
+				.at(0) ??
+			(changes.some((change) => change._tag === "SetToken") ? refusedDark(tokensAfter) : undefined)
 		if (refused !== undefined) {
 			return $.evolve({ error: refused, refusals: ($.model.refusals ?? 0) + 1 })
 		}

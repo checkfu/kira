@@ -1,3 +1,4 @@
+import { tokensInMode } from "@kira/board/TokenKinds"
 import { fontsOf, layersIn, pagesOf, tokensOf } from "@kira/board/Canvas"
 import type { Canvas, Layer } from "@kira/board/Canvas"
 import { layerHtml } from "@kira/board/CanvasHtml"
@@ -22,20 +23,32 @@ const tops = (canvas: Canvas) =>
 			.map((layer) => [layer.id, layer]),
 	)
 const values = (canvas: Canvas) =>
-	new Map(tokensOf(canvas).map((token) => [token.name, token.value]))
+	new Map(tokensOf(canvas).map((token) => [token.name, JSON.stringify([token.value, token.dark])]))
 
 // Compare the expanded instance and only the definitions its styles transitively reference.
-const appearance = (canvas: Canvas, layer: Layer, values: ReadonlyMap<string, string>) => {
+const appearance = (canvas: Canvas, layer: Layer) => {
+	const values = new Map(
+		tokensInMode(tokensOf(canvas), layer.styles.get("color-scheme")).map((token) => [
+			token.name,
+			token.value,
+		]),
+	)
 	const html = layerHtml(canvas, layer, { pictures: true })
 	const used = new Map<string, string | undefined>()
 	const collect = (text: string) => {
 		for (const match of text.matchAll(/var\(\s*--([\w-]+)/gu)) {
 			const name = match[1]
-			if (name !== undefined && !used.has(name)) used.set(name, values.get(name))
+			if (name !== undefined && !used.has(name)) {
+				used.set(name, values.get(name))
+			}
 		}
 	}
 	collect(html)
-	for (const value of used.values()) if (value !== undefined) collect(value)
+	for (const value of used.values()) {
+		if (value !== undefined) {
+			collect(value)
+		}
+	}
 	return JSON.stringify([
 		html,
 		[...used],
@@ -52,12 +65,9 @@ export const frameChanges = (before: Canvas, after: Canvas): typeof ChangeList.T
 	for (const id of new Set([...from.keys(), ...to.keys()])) {
 		const a = from.get(id)
 		const b = to.get(id)
-		if (
-			a !== undefined &&
-			b !== undefined &&
-			appearance(before, a, old) === appearance(after, b, now)
-		)
+		if (a !== undefined && b !== undefined && appearance(before, a) === appearance(after, b)) {
 			continue
+		}
 		frames.push({
 			id,
 			name: (b ?? a)?.name || "Untitled frame",

@@ -26,7 +26,7 @@ import { inOrder, Run, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import { shaderIn } from "./Shader.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
 import { notAColour } from "./ColourText.ts"
-import { refusedValue } from "./StyleValues.ts"
+import { refusedDark, refusedValue } from "./StyleValues.ts"
 import { guidesKept } from "./LayerGuides.ts"
 import type { FontFaces } from "./FontFile.ts"
 
@@ -193,6 +193,7 @@ export interface Layer {
 export interface Token {
 	readonly name: string
 	readonly value: string
+	readonly dark?: string | undefined
 	/** what it is for, in words; left out when nothing is said */
 	readonly description?: string | undefined
 	readonly deleted: boolean
@@ -415,6 +416,8 @@ export type Op =
 			readonly token: string
 			/** null deletes the token */
 			readonly value: string | null
+			readonly dark?: string | null | undefined
+			readonly beforeDark?: string | null | undefined
 			/** what it is for; "" says nothing, and left out, what was said stays */
 			readonly description?: string | undefined
 	  } & Strict<string | null>)
@@ -511,6 +514,7 @@ const OVERFLOW = ["visible", "hidden", "clip", "auto", "scroll"]
 
 /** A property whose value is one of a few words: anything else could move a layer off its canvas. */
 export const CANVAS_WORDS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+	["color-scheme", ["light", "dark"]],
 	["position", POSITION],
 	["display", DISPLAY],
 	["visibility", VISIBILITY],
@@ -1861,7 +1865,12 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			}
 			const held = canvas.tokens.get(op.token)
 			const was = held === undefined || held.deleted ? null : held.value
-			if (op.strict === true && was !== (op.before ?? null)) {
+			if (
+				op.strict === true &&
+				(was !== (op.before ?? null) ||
+					(op.beforeDark !== undefined &&
+						op.beforeDark !== (was === null ? null : (held?.dark ?? null))))
+			) {
 				return refuse("Changed")
 			}
 			if (op.value === null) {
@@ -1872,12 +1881,28 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (!checkTokenValue(op.value)) {
 				return refuse("BadStyle")
 			}
+			const dark =
+				op.dark === undefined ? (was === null ? undefined : held?.dark) : (op.dark ?? undefined)
+			if (dark !== undefined && !checkTokenValue(dark)) {
+				return refuse("BadStyle")
+			}
+			const tokens = tokensOf(canvas)
+			if (
+				(dark !== undefined || tokens.some((token) => token.dark !== undefined)) &&
+				refusedDark([
+					...tokens.filter((token) => token.name !== op.token),
+					{ name: op.token, value: op.value, dark },
+				]) !== undefined
+			) {
+				return refuse("BadStyle")
+			}
 			const description = op.description ?? (was === null ? "" : (held?.description ?? ""))
 			return applied(
 				withToken(canvas, op.id, {
 					name: op.token,
 					value: op.value,
 					...(description !== "" && { description }),
+					...(dark !== undefined && { dark }),
 					deleted: false,
 				}),
 			)

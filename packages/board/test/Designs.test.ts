@@ -2068,3 +2068,55 @@ it("refuses an edit that would draw more layers than any draw makes, and keeps n
 		["applied"],
 	)
 })
+
+it("keeps a dark color through partial writes, undo and reload, and restores a default-only version", () => {
+	const made = board()
+	const set = { _tag: "SetToken", token: "color-brand", value: "#123456" } as const
+	let at = 20
+	const edit = (...ops: Array<Op>) => made.designs.edit("f", 0, ops, ada(at++)).outcomes
+	const read = () => made.designs.canvas("f").tokens.get("color-brand")
+	assert.deepStrictEqual(edit(frame, { ...set, id: "base" }), ["applied", "applied"])
+	const first = made.designs.history("f")[0]
+	assert.deepStrictEqual(
+		edit(
+			{ ...set, id: "dark", dark: "#abcdef" },
+			{ _tag: "SetStyle", id: "mode", layer: "card", prop: "color-scheme", value: "dark" },
+		),
+		["applied", "applied"],
+	)
+	assert.deepStrictEqual(edit({ ...set, id: "words", description: "Accent" }), ["applied"])
+	assert.strictEqual(read()?.dark, "#abcdef")
+	const copy = makeBoard(memory())
+	copy.restore(made.backup())
+	assert.strictEqual(copy.designs.canvas("f").tokens.get("color-brand")?.dark, "#abcdef")
+	edit({ ...set, id: "clear", dark: null })
+	assert.isUndefined(read()?.dark)
+	made.undo(
+		made
+			.history("doc", "f")
+			.filter((line) => line.field === "canvas")
+			.at(-1)?.seq ?? 0,
+		ada(30),
+		"undo-dark",
+	)
+	assert.strictEqual(read()?.dark, "#abcdef")
+	made.designs.restore("f", first?.mark ?? 0, ada(40), "back-dark")
+	assert.isUndefined(read()?.dark)
+	assert.strictEqual(read()?.value, set.value)
+	assert.isFalse(made.designs.canvas("f").layers.get("card")?.styles.has("color-scheme"))
+})
+
+it("rejects non-color overrides and cycles through a default alias", () => {
+	const made = board()
+	const edit = (...ops: Array<Op>) => made.designs.edit("f", 0, ops, ada(20)).outcomes
+	const token = { _tag: "SetToken", token: "color-a", value: "#123456" } as const
+	assert.deepStrictEqual(
+		edit(
+			{ ...token, id: "r", token: "radius-sm", value: "2px", dark: "#222222" },
+			{ ...token, id: "a", dark: "10px" },
+			{ ...token, id: "b", token: "color-b", value: "var(--color-a)" },
+			{ ...token, id: "cycle", dark: "var(--color-b)" },
+		),
+		["BadStyle", "BadStyle", "applied", "BadStyle"],
+	)
+})

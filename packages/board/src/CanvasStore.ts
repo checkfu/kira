@@ -172,6 +172,7 @@ const givenOfText = (text: string | null): ReadonlyMap<string, string> => {
 const TokenRow = Schema.Struct({
 	name: Schema.String,
 	value: Schema.String,
+	dark: Schema.NullOr(Schema.String),
 	description: Schema.NullOr(Schema.String),
 	deleted: Flag,
 	seq: Schema.Int,
@@ -228,10 +229,14 @@ export const tokensOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		TokenRow,
-		"SELECT token AS name, value, description, deleted, seq FROM design_tokens WHERE file = ? AND seq > ?",
+		"SELECT token AS name, value, dark, description, deleted, seq FROM design_tokens WHERE file = ? AND seq > ?",
 		file,
 		after,
-	).map(({ description, ...token }) => ({ ...token, ...(description !== null && { description }) }))
+	).map(({ description, dark, ...token }) => ({
+		...token,
+		...(dark !== null && { dark }),
+		...(description !== null && { description }),
+	}))
 
 export const fontsOf = (sql: Sql, file: string, after: number) =>
 	rows(
@@ -323,12 +328,13 @@ const writePage = (sql: Sql, file: string, page: Page, seq: number) =>
 
 const writeToken = (sql: Sql, file: string, token: Token, seq: number) =>
 	sql.run(
-		`INSERT INTO design_tokens (file, token, value, description, deleted, seq) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (file, token) DO UPDATE SET value = excluded.value, description = excluded.description, deleted = excluded.deleted,
+		`INSERT INTO design_tokens (file, token, value, dark, description, deleted, seq) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (file, token) DO UPDATE SET value = excluded.value, dark=excluded.dark, description = excluded.description, deleted = excluded.deleted,
 			seq = excluded.seq`,
 		file,
 		token.name,
 		token.value,
+		token.dark ?? null,
 		token.description ?? null,
 		token.deleted ? 1 : 0,
 		seq,
@@ -499,6 +505,7 @@ const Version = Schema.fromJsonString(
 			Schema.Struct({
 				name: Schema.String,
 				value: Schema.String,
+				dark: Schema.optional(Schema.String),
 				description: Schema.optional(Schema.String),
 				deleted: Schema.Boolean,
 			}),
@@ -805,6 +812,7 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 		if (
 			held === undefined ||
 			held.value !== token.value ||
+			held.dark !== token.dark ||
 			held.description !== token.description ||
 			held.deleted !== token.deleted
 		) {
