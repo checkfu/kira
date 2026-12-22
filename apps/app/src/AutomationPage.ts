@@ -202,6 +202,7 @@ import {
 // ahead or each one waits for a yes. A draft an untrusted bot saved says so before anything.
 
 const styles = stylex.create({
+	callerLink: { display: "block" },
 	/** a card's name that opens a new draft at its step: a title until pointed at */
 	openStep: {
 		appearance: "none",
@@ -404,6 +405,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	HeldUntil: { until: Schema.Int },
 	Freed: { until: Schema.Int },
 	ClickedTurnOff: {},
+	ConfirmedOff: {},
+	CanceledOff: {},
 	/** the state's picker, beside the page as an issue's status is */
 	OpenedState: {},
 	ClosedState: {},
@@ -742,6 +745,7 @@ export const AutomationPage = Html.component({
 		),
 		/** whether archiving it is being asked about before it is done */
 		archiving: Schema.Boolean,
+		confirmOff: Schema.optional(Schema.Boolean),
 		/** the state's picker, while it is open, and what is typed in it */
 		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literals(["state"]), query: Schema.String })),
 		/** whether Run now takes a press, held a moment after it was turned on */
@@ -1055,12 +1059,20 @@ export const AutomationPage = Html.component({
 					),
 				)
 			}
-			const turnOff = () => {
+			const turnOff = (confirmed = false) => {
+				if (!confirmed && detail?.callers && detail.callers.count > 0) {
+					return $.evolve({ confirmOff: true, picker: null })
+				}
 				const to =
 					detail === undefined ? null : archivingTo($.model.turning, detail.automation.id, false)
 				return detail === undefined || to === null
 					? $.evolve({ picker: null })
-					: $.evolve({ asked: withoutFailure($.model.asked), picker: null, turning: to }).run(
+					: $.evolve({
+							asked: withoutFailure($.model.asked),
+							picker: null,
+							turning: to,
+							confirmOff: false,
+						}).run(
 							TurnOffAutomation.make({ id: detail.automation.id }).pipe(
 								finished((error) => AutomationPageMessage.TurnedOff({ error })),
 								// with the page read off, so it never shows on again in between
@@ -1137,6 +1149,8 @@ export const AutomationPage = Html.component({
 						? $.evolve({ press: OPEN })
 						: $.model,
 				ClickedTurnOff: () => turnOff(),
+				ConfirmedOff: () => turnOff(true),
+				CanceledOff: () => $.evolve({ confirmOff: false }),
 				OpenedState: () => $.evolve({ picker: { key: "state", query: "" } }),
 				ClosedState: () => $.evolve({ picker: null }),
 				TypedState: ({ query }) =>
@@ -1767,6 +1781,18 @@ export const AutomationPage = Html.component({
 			const turnedOn = onVersion(automation)
 			const pause = Option.getOrUndefined(AsyncResult.value(h.queries.paused))
 			const archived = archivedNow(automation)
+			const callers = detail.callers
+			const impact =
+				callers === undefined
+					? "Couldn’t check which automations use this one."
+					: callers.count === 0
+						? ""
+						: `Calls from ${callers.parents
+								.slice(0, 3)
+								.map((parent) => parent.title)
+								.join(
+									", ",
+								)}${callers.count > 3 ? " and more" : ""} will fail. The calling automations will stay on.`
 			// the page's part, from the address's tab
 			const tab = h.props.tab ?? "build"
 			const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
@@ -2821,6 +2847,33 @@ export const AutomationPage = Html.component({
 									.on("change", ({ value }) => AutomationPageMessage.ChangedTitle({ title: value }))
 									.on("keydown", titleKey, { preventDefault: true })
 							: h.h1.attrs(sx(record.field, record.title)).children(automation.title),
+						callers === undefined
+							? h.p.attrs(sx(styles.note)).children(impact)
+							: callers.count > 0 &&
+								h.section.attrs(sx(styles.section)).children(
+									h.h2
+										.attrs(sx(quietList.heading))
+										.children(
+											`Used by ${plural(callers.count, "live automation", "live automations")}`,
+										),
+									callers.parents.map((parent) =>
+										h.p
+											.key(parent.id)
+											.attrs(sx(styles.note))
+											.children(
+												parent.steps.map((step) =>
+													h.a
+														.key(step)
+														.attrs({
+															...sx(styles.callerLink),
+															href: automationVersionHref(parent.id, parent.version, step),
+														})
+														.children(`${parent.title} · ${step}`),
+												),
+											),
+									),
+									callers.count > callers.parents.length && h.p.children("Showing the first 20."),
+								),
 						// whom it acts as, whoever runs it, said once, quietly
 						!mine &&
 							detail.runsAs !== null &&
@@ -2899,10 +2952,19 @@ export const AutomationPage = Html.component({
 							onConfirm: AutomationPageMessage.ConfirmedTakeOver(),
 						}),
 						ConfirmDialog(h, {
+							key: "confirm-off",
+							open: model.confirmOff === true,
+							title: `Turn off ${automation.title}?`,
+							description: impact,
+							confirmLabel: "Turn off",
+							onCancel: AutomationPageMessage.CanceledOff(),
+							onConfirm: AutomationPageMessage.ConfirmedOff(),
+						}),
+						ConfirmDialog(h, {
 							key: "archive-automation",
 							open: model.archiving,
 							title: `Archive ${automation.title}?`,
-							description: ARCHIVE_MEANS,
+							description: impact === "" ? ARCHIVE_MEANS : ARCHIVE_MEANS + " " + impact,
 							confirmLabel: "Archive",
 							onCancel: AutomationPageMessage.CanceledArchive(),
 							onConfirm: AutomationPageMessage.ConfirmedArchive(),

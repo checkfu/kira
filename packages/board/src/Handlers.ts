@@ -1033,9 +1033,15 @@ export const handlers = (
 			acting((actor) => {
 				const automation = found(board.automations.get(id))
 				const latest = board.automations.version(id, automation.latest)
-				const versions = board.automations.versions(id).slice(0, 20)
+				const all = board.automations.versions(id)
+				const versions = all.filter(
+					(version, index) => index < 20 || version.number === automation.live,
+				)
+				// A failed impact read must never prevent a member from stopping an automation.
+				const callers = Option.liftThrowable(board.automations.callers)(id)
 				return {
 					automation,
+					...(Option.isSome(callers) ? { callers: callers.value } : {}),
 					versions,
 					outward: latest === undefined ? [] : outwardOf(latest.definition),
 					policies: board.automations.policies(id),

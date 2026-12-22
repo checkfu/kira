@@ -284,6 +284,52 @@ const NEEDS = "needs the agent service"
  */
 const MOUNT_AND_CLICK = 30_000
 
+it(
+	"shows live callers before stopping a child and leaves its callers on",
+	async () => {
+		const { board, layer } = world((b) => {
+			made(b, morning, true)
+			b.automations.create({ id: "parent", title: "Weekly digest" }, person(BEA, 6), "parent")
+			const version = b.automations.saveDraft(
+				"parent",
+				0,
+				{
+					...morning,
+					start: "summary",
+					steps: { summary: { kind: "sub", automation: "a1", next: null } },
+				},
+				person(BEA, 7),
+				"draft",
+			)
+			b.automations.turnOn("parent", 1, version.digest, {}, person(BEA, 8), "live")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const click = (name: string) => page.click(HtmlLocator.role("button", { name }))
+			yield* page.expect(Locator.text("Used by 1 live automation")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Weekly digest · summary" }))
+				.toHaveAttribute("href", "/automation/parent/version/1?step=summary")
+			yield* click("Turn off")
+			yield* page
+				.expect(Locator.text("Calls from Weekly digest will fail", { exact: false }))
+				.toExist()
+			yield* click("Cancel")
+			assert.isTrue(board.automations.get("a1")?.on)
+			yield* click("Turn off")
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("dialog", { name: "Turn off Morning summary?" }),
+					HtmlLocator.role("button", { name: "Turn off" }),
+				),
+			)
+			assert.isFalse(board.automations.get("a1")?.on)
+			assert.isTrue(board.automations.get("parent")?.on)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	},
+	MOUNT_AND_CLICK,
+)
+
 describe("automations on a workspace with no agents' host", () => {
 	it(
 		"says nothing on the list while none that is on needs the agent service",

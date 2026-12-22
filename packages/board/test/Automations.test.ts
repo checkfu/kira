@@ -2110,6 +2110,48 @@ const parentAndChild = (childOn: boolean) => {
 }
 
 describe("another automation run as a step", () => {
+	it("shows only live callers, even beyond the list limit and under newer drafts", () => {
+		const made = parentAndChild(true)
+		const automations = made.automations
+		for (let i = 0; i < 501; i++) {
+			automations.create({ id: "extra_" + i, title: "Other " + i }, ada(i + 30), "extra_" + i)
+		}
+		const callers = () => automations.callers("a2")
+		const parent = { id: "a1", title: automations.get("a1")?.title, version: 1, steps: ["child"] }
+		assert.deepStrictEqual(callers(), { count: 1, parents: [parent] })
+		const draft = automations.saveDraft("a1", 1, morning, ada(600), "v2")
+		assert.deepStrictEqual(callers(), { count: 1, parents: [parent] })
+		automations.turnOn("a1", 2, draft.digest, {}, ada(601), "publish")
+		assert.strictEqual(callers().count, 0)
+		const step = { kind: "sub" as const, automation: "a2", next: null }
+		const again = automations.saveDraft(
+			"a1",
+			2,
+			{ ...morning, start: "first", steps: { first: { ...step, next: "second" }, second: step } },
+			ada(602),
+			"v3",
+		)
+		assert.strictEqual(callers().count, 0)
+		automations.turnOn("a1", 3, again.digest, {}, ada(603), "republish")
+		assert.deepStrictEqual(callers(), {
+			count: 1,
+			parents: [{ ...parent, version: 3, steps: ["first", "second"] }],
+		})
+		const other = automations.saveDraft(
+			"extra_0",
+			0,
+			{ ...morning, start: "child", steps: { child: step } },
+			ada(604),
+			"other",
+		)
+		automations.turnOn("extra_0", 1, other.digest, {}, ada(605), "other-on")
+		assert.strictEqual(callers().count, 2)
+		automations.edit("extra_0", "archived", false, true, ada(606), "archive")
+		assert.strictEqual(callers().count, 1)
+		automations.turnOff("a1", ada(607), "stop")
+		assert.strictEqual(callers().count, 0)
+	})
+
 	it("is admitted once for each visit, one deeper in the chain, for the same person", () => {
 		const made = parentAndChild(true)
 		const first = made.automations.child("a1.1", "child", 1, 21)

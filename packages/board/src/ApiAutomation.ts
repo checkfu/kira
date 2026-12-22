@@ -67,6 +67,19 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 	payload: { id: Id },
 	success: Schema.Struct({
 		automation: Automation,
+		callers: Schema.optional(
+			Schema.Struct({
+				count: Schema.Int,
+				parents: Schema.Array(
+					Schema.Struct({
+						id: Schema.String,
+						title: Schema.String,
+						version: Schema.Int,
+						steps: Schema.Array(Schema.String),
+					}),
+				),
+			}),
+		),
 		versions: Schema.Array(AutomationVersion),
 		outward: Schema.Array(OutwardStep),
 		policies: Policies,

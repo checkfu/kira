@@ -3,9 +3,9 @@ import { AutomationsOf } from "./kira/Automations.ts"
 import type { AutomationVersion } from "@kira/board/Automations"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, IDLE, isBusy } from "./Asked.ts"
 import { columnsFor, docsNamed, namesFrom, nameIn } from "./AutomationNames.ts"
@@ -123,6 +123,10 @@ const styles = stylex.create({
 	},
 })
 
+const ShowCall = Mount.make("Automation.ShowCall", {}, (node: HTMLElement) =>
+	Effect.sync(() => node.scrollIntoView({ block: "center" })).pipe(Effect.as(Component.noop)),
+)
+
 const AutomationVersionPageMessage = UiSchema.TaggedEnum({
 	/** which version to compare with; "" for none */
 	PickedOther: { value: Schema.String },
@@ -201,6 +205,7 @@ export const AutomationVersionPage = Html.component({
 		number: Schema.String,
 		/** the version it is compared with, as the address says it */
 		other: Schema.NullOr(Schema.String),
+		step: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({ asked: Asked }),
 	message: AutomationVersionPageMessage,
@@ -440,6 +445,8 @@ export const AutomationVersionPage = Html.component({
 						h.h2.attrs({ id: "version-does", ...sx(quietList.heading) }).children("What it does"),
 						VersionFlow(h, {
 							version,
+							end: ({ name }) =>
+								name === props.step && h.mark.onMount(ShowCall()).children("Calls this automation"),
 							starts: startsWords(definition.trigger),
 							titled: (id) =>
 								AsyncResult.getOrElse(h.queries.automations, () => []).find(
