@@ -295,6 +295,59 @@ describe("what is said of a session's changes", () => {
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 
+	it("requires save or cancel before sending a comment being edited", async () => {
+		const { board, layers, sent } = page(MARKED, () => Effect.succeed(THREE), BEA)
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const batch = button("Send 1 comment to the agent")
+		const change = HtmlLocator.role("textbox", { name: "Change your comment" })
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(lineButton(4))
+			yield* play.type(box, "Link to the checklist")
+			yield* play.click(button("Comment"))
+			yield* play.click(button("1 comment on line 4"))
+			yield* play.click(button("Edit"))
+			yield* play.type(change, "Use docs/checklist.md")
+			yield* play.expect(batch).toBeDisabled()
+			yield* play.expect(Locator.text("Save or cancel your edit before sending.")).toExist()
+			assert.lengthOf(sent, 0)
+			yield* play.click(button("Cancel"))
+			yield* play.expect(batch).toBeDisabled(false)
+			yield* play.click(button("Edit"))
+			yield* play.type(change, "Use docs/checklist.md")
+			yield* play.click(button("Save"))
+			yield* play.click(batch)
+			const [saved] = board.codeComments.of("code_one", person(BEA, 9)).comments
+			assert.include(saved?.text ?? "", "Use docs/checklist.md")
+			assert.isDefined(saved)
+			assert.deepStrictEqual(sent, [[saved.id]])
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	}, 30000)
+	it("keeps a draft when sending an unrelated review comment fails", async () => {
+		const { sql, layers, sent } = page(MARKED, () => Effect.succeed(THREE), BEA, {
+			on: "machine",
+			answers: false,
+		})
+		sql.run(`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, review, created_at, updated_at)
+ VALUES ('comment_old','code_one','src/login.ts','after',2,2,'2',0,'A finding','reviewer','code_review_r',6,6)`)
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const change = HtmlLocator.role("textbox", { name: "Change your comment" })
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(lineButton(4))
+			yield* play.type(box, "Link")
+			yield* play.click(button("Comment"))
+			yield* play.click(button("1 comment on line 4"))
+			yield* play.click(button("Edit"))
+			yield* play.type(change, "Link Revised")
+			yield* play.click(button("1 comment on line 2"))
+			yield* play.click(button("Send to the agent"))
+			assert.deepStrictEqual(sent, [["comment_old"]])
+			yield* play.expect(Locator.text("Its machine did not answer.")).toExist()
+			yield* play.click(button("Save or cancel your edit before sending."))
+			yield* play.expect(change).toHaveValue("Link Revised")
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	}, 30000)
 	it("keeps a comment on a line and one dragged over lines, and its owner sends both at once", async () => {
 		const { board, layers, sent } = page(MARKED, () => Effect.succeed(THREE), BEA)
 		const kept = () => board.codeComments.of("code_one", person(BEA, 9)).comments
