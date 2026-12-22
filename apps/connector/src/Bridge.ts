@@ -81,6 +81,7 @@ const STAYS_FOR = 10 * 60 * 1000
 const READ_EVERY = "20 seconds"
 
 export interface KiraError {
+	readonly local?: boolean
 	readonly _tag: "KiraError"
 	readonly message: string
 	/** The HTTP status kira answered with, when it answered. */
@@ -210,7 +211,9 @@ const keptFolderWords = (repo: string, fault: FolderFault): string => {
 	}
 }
 
-const unanswered = (error: KiraError): boolean => error.status === undefined || error.status >= 500
+const unanswered = (error: KiraError): boolean =>
+	error.local !== true &&
+	(error.status === undefined || error.status >= 500 || error.status === 429)
 
 /**
  * What stayed of a deleted session on this machine, in words for its own log: what it is, and
@@ -460,6 +463,7 @@ export const makeBridge = (
 									cwd,
 									prompt: session.prompt ?? null,
 									attached: session.attached,
+									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
 									),
@@ -476,9 +480,7 @@ export const makeBridge = (
 											: undefined,
 									said: (events) =>
 										(kira.said?.(session.id, events) ?? Effect.void).pipe(
-											// what kira did not take is asked for again until it does: the feed never loses a place
 											Effect.retry({ while: unanswered, schedule: ASK_AGAIN }),
-											Effect.ignore({ log: true }),
 										),
 									preview: (text) =>
 										(kira.preview?.(session.id, session.id, text) ?? Effect.void).pipe(

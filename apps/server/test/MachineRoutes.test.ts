@@ -559,12 +559,32 @@ describe("a connector built before the calls were declared", () => {
 					person(ADA, 6),
 					"k2",
 				)
+				const payload = {
+					session: "s1",
+					events: [
+						{
+							seq: 1,
+							id: "s1-1",
+							type: "user.message",
+							at: "2026-01-01T00:00:00.000Z",
+							text: "hi",
+							tool: null,
+							toolId: null,
+							kind: null,
+							isError: false,
+							tokens: 0,
+						},
+					],
+				}
+				for (let i = 0; i < 2; i++) {
+					assert.strictEqual((yield* send("POST", "/machine/said", payload)).status, 200)
+				}
 				const told = startsOf((yield* send("GET", "/machine/sessions")).text).sessions
 				assert.deepStrictEqual(
-					told.map((session) => [session.id, session.tools]),
+					told.map((session) => [session.id, session.tools, session.lastSeq]),
 					[
-						["s1", true],
-						["s2", undefined],
+						["s1", true, 1],
+						["s2", undefined, 0],
 					],
 				)
 				const keyOf = (answer: { readonly text: string }) =>

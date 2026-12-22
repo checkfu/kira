@@ -1,5 +1,6 @@
 import type { AttachedItem } from "@kira/wire/Machine"
-import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
+import type { SessionState } from "@kira/wire/MachineApi"
+import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
@@ -113,10 +114,13 @@ interface AcpRunnerOptions {
 	readonly attached?: ReadonlyArray<AttachedItem> | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
+	readonly lastSeq?: number | undefined
 	/** kira's tools, asked for once the agent says it takes them; left out for a session not given them */
 	readonly tools?: Effect.Effect<KiraTools | null> | undefined
 	/** says feed events to kira, in batches */
-	readonly said: (events: ReadonlyArray<CodeEvent>) => Effect.Effect<void>
+	readonly said: (
+		events: ReadonlyArray<CodeEvent>,
+	) => Effect.Effect<void, { readonly message: string }>
 	/** says a reply being written, before it is done: not stored, for the live page only */
 	readonly preview: (text: string) => Effect.Effect<void>
 	readonly previewClear: () => Effect.Effect<void>
@@ -128,6 +132,49 @@ interface AcpRunnerOptions {
 	readonly log: (line: string) => Effect.Effect<void>
 	readonly run: AcpFactory
 }
+
+const encodeEvent = Schema.encodeEffect(Schema.fromJsonString(CodeEvent))
+const utf8 = new TextEncoder()
+
+/** Keep only the acknowledged prefix. The wire uses compact JSON with a comma between events. */
+export const uploadFeed = (
+	session: string,
+	events: ReadonlyArray<CodeEvent>,
+	send: AcpRunnerOptions["said"],
+	acknowledge: (seq: number) => Effect.Effect<void>,
+) =>
+	Effect.gen(function* () {
+		const envelope = utf8.encode(JSON.stringify({ session, events: [] })).byteLength
+		let chunk: Array<CodeEvent> = []
+		let bytes = envelope
+		const flush = () =>
+			Effect.gen(function* () {
+				const last = chunk.at(-1)
+				if (last !== undefined) {
+					yield* send(chunk)
+					yield* acknowledge(last.seq)
+					chunk = []
+					bytes = envelope
+				}
+			})
+		for (const event of events) {
+			const json = yield* encodeEvent(event).pipe(
+				Effect.mapError(() => ({ message: `Could not encode feed event ${event.seq}.` })),
+			)
+			const size = utf8.encode(json).byteLength
+			if (chunk.length === MACHINE_EVENTS_MOST || bytes + size + 1 > MACHINE_BODY_MOST) {
+				yield* flush()
+			}
+			if (envelope + size > MACHINE_BODY_MOST) {
+				return yield* Effect.fail({
+					message: `Feed event ${event.seq} exceeds the machine request size limit.`,
+				})
+			}
+			bytes += size + (chunk.length === 0 ? 0 : 1)
+			chunk.push(event)
+		}
+		yield* flush()
+	})
 
 /** How often what the agent said is gathered into kira's feed. */
 const BEAT = "150 millis"
@@ -168,8 +215,8 @@ export const runAcpSession = (
 		const now = () => new Date(clock.currentTimeMillisUnsafe()).toISOString()
 		// the feed continues where the last run of this session stopped: a restart never
 		// restarts the count, or the server would drop everything said after it
-		const seed = options.kept?.lastSeq ?? null
-		const feed = makeFeed({ seq: (seed ?? 0) + 1, id: options.session }, now)
+		const seed = options.lastSeq ?? options.kept?.lastSeq ?? 0
+		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
 
 		const phase = yield* Ref.make<Phase>({ _tag: "Idle" })
 		/** what the agent said since the last beat: said in order, and never dropped */
@@ -189,12 +236,20 @@ export const runAcpSession = (
 				from._tag === "Ended" ? [false, from] : [true, { _tag: "Ended", failure }],
 			)
 
+		const startupFailure = (words: string) =>
+			uploadFeed(options.session, feed.died(words), options.said, (lastSeq) =>
+				options.keptWrite({
+					sessionId: options.kept?.sessionId ?? null,
+					loadSession: options.kept?.loadSession ?? false,
+					lastSeq,
+				}),
+			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
 		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
 			const words =
 				options.refusal ??
 				`The agent '${options.agentName ?? "chosen"}' isn't set up on this machine. Add it on the machine's page, then start a new session.`
-			yield* options.said(feed.died(words))
+			yield* startupFailure(words)
 			yield* options.told("ended")
 			yield* log(words)
 			const none: AcpRunner = {
@@ -213,18 +268,12 @@ export const runAcpSession = (
 			env: { KIRA_SESSION: options.session },
 		})
 
-		/** where the agent's session went, kept as the feed counts */
-		const keptNow = (sessionId: string, loadSession: boolean) =>
-			options
-				.keptWrite({ sessionId, loadSession, lastSeq: feed.nextSeq() - 1 })
-				.pipe(Effect.ignore({ log: true }))
-
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
 		const failed = (error: AcpError) =>
 			Effect.gen(function* () {
 				const words = wordsOf(error, agent)
 				yield* markEnded()
-				yield* options.said(feed.died(words)).pipe(Effect.ignore({ log: true }))
+				yield* startupFailure(words)
 				yield* options.told("ended")
 				yield* log(`${error._tag}: ${error.message}`)
 				return yield* error
@@ -255,18 +304,27 @@ export const runAcpSession = (
 			loaded && keptId !== null
 				? keptId
 				: yield* connection.newSession(options.cwd, tools).pipe(Effect.catch(failed))
-		yield* keptNow(sessionId, about.loadSession)
-		// a session it had and could not load: the conversation says so, never a quiet new start
-		if (kept !== null && !loaded) {
-			yield* options.said(feed.startedOver()).pipe(Effect.ignore({ log: true }))
-		}
-
-		/** sends events to kira; how far the count has gone is kept as it goes */
+		const checkpoint = (seq: number) =>
+			options.keptWrite({ sessionId, loadSession: about.loadSession, lastSeq: seq })
+		yield* checkpoint(seed)
+		let refused = false
 		const sendEvents = (events: ReadonlyArray<CodeEvent>) =>
-			events.length === 0
+			refused || events.length === 0
 				? Effect.void
-				: options.said(events).pipe(Effect.andThen(keptNow(sessionId, about.loadSession)))
-
+				: uploadFeed(options.session, events, options.said, checkpoint).pipe(
+						Effect.catch((error) =>
+							Effect.gen(function* () {
+								refused = true
+								yield* log(`Could not deliver the session feed. ${error.message}`)
+								if (yield* markEnded(error.message)) {
+									yield* connection.kill
+								}
+							}),
+						),
+					)
+		if (kept !== null && kept.sessionId !== null && !loaded) {
+			yield* sendEvents(feed.startedOver())
+		}
 		/**
 		 * Says what the agent gathered, then what `make` adds, in one batch and in the order counted.
 		 * The count and the saying are one step: two sayings never cross.
@@ -307,6 +365,9 @@ export const runAcpSession = (
 					return
 				}
 				yield* said(() => [feed.userSaid(text, attached), feed.running()])
+				if (refused) {
+					return
+				}
 				yield* move(() => ({ _tag: "Turning" }))
 				yield* options.told("working")
 				const how = yield* connection.prompt(sessionId, text, attached).pipe(Effect.result)
@@ -320,6 +381,9 @@ export const runAcpSession = (
 				// everything the agent said in the turn is said before the end, never after
 				yield* said(() => feed.ended(how.success, 0))
 				yield* clearWriting
+				if (refused) {
+					return
+				}
 				yield* move(() => ({ _tag: "Idle" }))
 				yield* options.told("idle")
 			})
@@ -330,7 +394,10 @@ export const runAcpSession = (
 		const updating = yield* Effect.forkScoped(
 			Stream.runForEach(connection.updates, (update) =>
 				Effect.gen(function* () {
-					yield* Ref.update(gathered, (all) => [...all, update])
+					const batch = yield* Ref.updateAndGet(gathered, (all) => [...all, update])
+					if (batch.length >= 128) {
+						yield* said()
+					}
 					if (update._tag === "message") {
 						yield* Ref.update(writing, (text) => `${text}${update.text}`)
 					} else if (update._tag === "tool_call" || update._tag === "plan") {
@@ -352,7 +419,9 @@ export const runAcpSession = (
 				Effect.gen(function* () {
 					yield* move(() => ({ _tag: "Asking", ask }))
 					yield* said(() => feed.ask(ask))
-					yield* options.told("waiting")
+					if (!refused) {
+						yield* options.told("waiting")
+					}
 				}),
 			),
 		)
@@ -408,7 +477,11 @@ export const runAcpSession = (
 			)
 
 		// the words the session was started with are its first turn
-		if (options.prompt !== null && options.prompt.trim() !== "" && kept === null) {
+		if (
+			options.prompt !== null &&
+			options.prompt.trim() !== "" &&
+			(kept === null || kept.sessionId === null)
+		) {
 			yield* Queue.offer(waiting, { text: options.prompt, attached: options.attached ?? [] })
 		}
 

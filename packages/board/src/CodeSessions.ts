@@ -317,7 +317,18 @@ export const makeCodeSessions = (
 			}),
 		)
 
+	const lastSeq = (id: string) => {
+		const [row] = rows(
+			sql,
+			Schema.Struct({ seq: Schema.Finite }),
+			"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
+			id,
+		)
+		return row?.seq ?? 0
+	}
+
 	return {
+		lastSeq,
 		/** The session a bot asked in this message's thread for its person already holds, if any. */
 		seated,
 		/**
@@ -1300,13 +1311,7 @@ export const makeCodeSessions = (
 				throw refusal("NotFound")
 			}
 			sql.atomically(() => {
-				const [row] = rows(
-					sql,
-					Schema.Struct({ seq: Schema.Finite }),
-					"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
-					id,
-				)
-				let seq = row?.seq ?? 0
+				let seq = lastSeq(id)
 				for (const event of events) {
 					const said = Schema.is(CodeEvent)(event) ? event : null
 					if (said === null || said.seq <= seq) {

@@ -45,12 +45,15 @@ const failed = (error: unknown): KiraError => {
 		return { ...kiraError(`kira answered ${status}: ${error.error.slice(0, 200)}`), status }
 	}
 	if (HttpClientError.isHttpClientError(error)) {
+		if (error.reason._tag === "EncodeError") {
+			return { ...kiraError("Could not encode the machine request."), local: true }
+		}
 		const status = error.response?.status
 		return status === undefined
 			? kiraError("kira could not be reached")
 			: { ...kiraError(`kira answered ${status}`), status }
 	}
-	return kiraError("kira's answer was not understood")
+	return { ...kiraError("kira's answer was not understood"), local: true }
 }
 
 const isRefused = Schema.is(Schema.Union(MachineRefused))
