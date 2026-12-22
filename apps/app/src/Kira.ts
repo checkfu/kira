@@ -12,7 +12,7 @@ import { WhiteboardLibraryData } from "./kira/WhiteboardLibrary.ts"
 import { WhiteboardsData } from "./kira/Whiteboards.ts"
 import { CodeData } from "./kira/Code.ts"
 import { CodeNotesData } from "./kira/CodeNotes.ts"
-import { MessagesData } from "./kira/Messages.ts"
+import { MessagesData, ReadingChannels } from "./kira/Messages.ts"
 import { NoticesData } from "./kira/Notices.ts"
 import { UndoData } from "./kira/Undo.ts"
 import { ImportsData } from "./kira/Imports.ts"
@@ -162,6 +162,7 @@ export {
 	ProjectThreads,
 	Thread,
 	RereadThread,
+	ReadingChannels,
 	ChannelPages,
 	ChannelThreadOf,
 	PostMessage,
@@ -495,7 +496,12 @@ export class RefreshAll extends AppCommand.Service<RefreshAll>()("kira/RefreshAl
 	args: {},
 	success: Schema.Void,
 }) {
-	static readonly layer = this.toLayer(Effect.succeed(() => everything.refresh))
+	static readonly layer = this.toLayer(
+		Effect.map(
+			ReadingChannels.refresh,
+			(channels) => () => Effect.andThen(everything.refresh, channels),
+		),
+	).pipe(Layer.provideMerge(ReadingChannels.layer))
 }
 
 /** Every screen's reads and commands, for whichever client reaches the board: the app's, or a test's. */

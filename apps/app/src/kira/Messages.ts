@@ -13,7 +13,7 @@ import {
 } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { Effect, Option, Queue, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
@@ -112,6 +112,28 @@ const saidIn = (homeType: HomeType, home: string) =>
 		? [Thread.entry({ homeType, home }), ChannelPages, ChannelThreadOf]
 		: [Thread.entry({ homeType, home })]
 
+const rereadChannel = Effect.all([ChannelPages.invalidate(), ChannelThreadOf.invalidate()], {
+	discard: true,
+})
+
+/** A pulse during a page load joins the thread's queued reread. Idle and cached channels invalidate normally. */
+export class ReadingChannels extends Context.Service<ReadingChannels, Set<() => void>>()(
+	"kira/ReadingChannels",
+) {
+	static readonly layer = Layer.sync(ReadingChannels, () => new Set<() => void>())
+	static readonly refresh = Effect.map(ReadingChannels, (readers) =>
+		Effect.suspend(() => {
+			if (readers.size === 0) {
+				return rereadChannel
+			}
+			for (const notify of readers) {
+				notify()
+			}
+			return Effect.void
+		}),
+	)
+}
+
 /**
  * Reads one home's thread again now: what the workspace's nudge asks of the pages on that home,
  * so a message someone else saved shows without waiting for the pulse's paced reading of all.
@@ -121,9 +143,7 @@ export class RereadThread extends AppCommand.Service<RereadThread>()("kira/Rerea
 }) {
 	static readonly layer = this.toLayer(
 		Effect.succeed((args) =>
-			args.homeType === "channel"
-				? Effect.all([ChannelPages.invalidate(), ChannelThreadOf.invalidate()], { discard: true })
-				: Thread.invalidate(args),
+			args.homeType === "channel" ? rereadChannel : Thread.invalidate(args),
 		),
 	)
 }
@@ -509,8 +529,9 @@ export const MessagesData = together(
 	refreshed(ThreadsMine),
 	refreshed(ProjectThreads),
 	refreshed(Thread),
-	refreshed(ChannelPages),
-	refreshed(ChannelThreadOf),
+	// ReadingChannels handles these together.
+	held(ChannelPages),
+	held(ChannelThreadOf),
 	refreshed(GetMessage),
 	refreshed(FilesOf),
 	refreshed(ChannelFilesOf),

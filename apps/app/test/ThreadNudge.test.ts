@@ -84,6 +84,38 @@ describe("a thread someone else writes in", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	it("finishes the first channel read and catches up from the opening pulse alone", async () => {
+		const { board, layer } = made()
+		let reads = 0
+		const slow = ChannelPages.toLayer(
+			Effect.map(
+				ChannelPages,
+				(read) => (args, cursor) =>
+					Effect.flatMap(read(args, cursor), (page) => {
+						reads += 1
+						return Effect.delay(Effect.succeed(page), "2 seconds")
+					}),
+			),
+		).pipe(Layer.provide(layer))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+			assert.strictEqual(reads, 1)
+			board.messages.post(
+				{ id: "m2", homeType: "channel", home: "c1", body: "After the read" },
+				person(ADA, 3),
+				"m2",
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			yield* page.expect(Locator.text("After the read")).toBeAbsent()
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("After the read")).toExist()
+			assert.strictEqual(reads, 2)
+		}).pipe(Effect.scoped, Effect.provide([layer, slow, TestClock.layer()]), Effect.runPromise)
+	})
+
 	// SEEN: opened while 80 messages came in, a channel stayed blank for over eight seconds. Each
 	// nudge began its first read again, and a read slower than they came never ended
 	it("shows its messages while nudges come faster than it can be read, then the last one's", async () => {

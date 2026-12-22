@@ -23,7 +23,7 @@ import { SHOWINGS, Showing, threadsShown } from "./thread/Finding.ts"
 import { EditBox, messageView, namedIn, writerOf } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Queue, Schema, Stream } from "effect"
+import { Context, Effect, Option, Queue, Schema, Stream } from "effect"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
@@ -51,6 +51,7 @@ import {
 	PostMessage,
 	keyPrefixes,
 	RereadThread,
+	ReadingChannels,
 	Thread,
 	ChannelPages,
 	ChannelThreadOf,
@@ -792,6 +793,21 @@ const ThreadPanelShown = Html.component({
 							Stream.unwrap(
 								Effect.map(Effect.service(Presence), (presence) => presence.on(home)),
 							).pipe(Stream.drain),
+						),
+					$.props.homeType === "channel" &&
+						reading &&
+						Subscription.direct<null, ThreadMessage, ReadingChannels>(
+							"channel-reading",
+							home,
+							null,
+							(context, controls) => {
+								const readers = Context.get(context, ReadingChannels)
+								const nudge = () => controls.emit(ThreadMessage.Nudged())
+								readers.add(nudge)
+								return () => {
+									readers.delete(nudge)
+								}
+							},
 						),
 					// read the thread again at once, not at the pulse's paced reading of everything
 					Subscription.make("thread-nudged", home, () =>
