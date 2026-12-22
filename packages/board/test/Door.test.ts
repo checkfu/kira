@@ -4330,6 +4330,33 @@ describe("the door", () => {
 		)
 	})
 
+	it("refuses conflicting activity scopes before looking up the subjects", () => {
+		const { call, act, activity } = door()
+		act({ command: "IssueFile", input: { title: "One" } }, call)
+		act({ command: "ProjectCreate", input: { name: "Launch" } }, call)
+		for (const scope of [
+			{ issue: "KIR-1", mine: true },
+			{ project: "Launch", mine: true },
+			{ issue: "KIR-1", project: "missing" },
+		]) {
+			const error = refusedBy(() => activity(scope, call))
+			assert.strictEqual(error?.tag, "BadInput")
+			assert.include(error?.message ?? "", "one scope")
+		}
+		assert.deepStrictEqual(
+			activity({ issue: "KIR-1", mine: false }, call),
+			activity({ issue: "KIR-1" }, call),
+		)
+		const mine = activity({ mine: true, take: 1, after: 0 }, call)
+		assert.isTrue(mine.more)
+		const next = activity({ mine: true, take: 1, after: mine.position }, call)
+		assert.isFalse(next.more)
+		assert.strictEqual(
+			next.lines[0]?.change,
+			activity({ project: "Launch" }, call).lines[0]?.change,
+		)
+	})
+
 	it("activity answers what changed after a position: everywhere, on one issue, or in the caller's session", () => {
 		const { act, activity, call } = door()
 		act({ command: "IssueFile", input: { title: "One" } }, call)
