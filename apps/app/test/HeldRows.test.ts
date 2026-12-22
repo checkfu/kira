@@ -74,6 +74,22 @@ describe("a table's rows read again", () => {
 		assert.strictEqual(again[2], held[2])
 	})
 
+	it("matches a cold read across page boundaries when new rows share a timestamp", () => {
+		const { board, read } = reading()
+		read(3)
+		for (let n = 1; n <= 12; n++) {
+			const id = `added${n}`
+			board.tables.addRow({ id, table: "t1", cells: { name: id } }, bea(25), id)
+		}
+		const cold = () => board.tables.rows("t1", { take: 100 }).rows.map((row) => row.id)
+		assert.deepStrictEqual(ids(read(3)), cold().slice(0, 9))
+		assert.deepStrictEqual(ids(read(7)), cold())
+		board.tables.editRow("added2", "archived", false, true, bea(100), "gone")
+		assert.deepStrictEqual(ids(read(7)), cold())
+		board.tables.editRow("added2", "archived", true, false, bea(110), "back")
+		assert.deepStrictEqual(ids(read(7)), cold())
+	})
+
 	it("takes out rows archived, puts back rows restored and adds new ones, each in its place", () => {
 		const { board, read } = reading()
 		read(3)
