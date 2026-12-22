@@ -68,7 +68,7 @@ export class ReadBotAsks extends AppCommand.Service<ReadBotAsks>()("bots/ReadBot
  * session, and the chat rests. Refused while the service still holds a call on the run.
  */
 export class DropBotAsk extends AppCommand.Service<DropBotAsk>()("bots/DropBotAsk", {
-	args: { id: Schema.String },
+	args: { id: Schema.String, run: Schema.optional(Schema.String) },
 	success: Schema.Void,
 	error: Schema.String,
 }) {
@@ -76,11 +76,11 @@ export class DropBotAsk extends AppCommand.Service<DropBotAsk>()("bots/DropBotAs
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id }) =>
+				({ id, run }) =>
 					call(
 						http,
 						HttpClientRequest.post(`/api/bots/chats/${id}/asks-dropped`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({}),
+							HttpClientRequest.bodyJsonUnsafe({ run }),
 						),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
@@ -132,11 +132,16 @@ const CHOICES = [
 	{ id: "deny", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
 
+const RetryAsks = AppCommand.make("RetryBotAsks", { args: { id: Schema.String } }, (args) =>
+	BotAsksOf.invalidate(args),
+)
 const BotAsksMessage = UiSchema.TaggedEnum({
 	Typed: { ask: Schema.String, why: Schema.String },
 	Picked: { ask: Schema.String, allow: Schema.Boolean },
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
-	ClickedDrop: {},
+	ClickedRetry: {},
+	Retried: {},
+	ClickedDrop: { run: Schema.optional(Schema.String) },
 	Dropped: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -220,11 +225,16 @@ export const BotAsks = Html.component({
 					outcome: failed ? refused(ask, text) : accepted(ask),
 					answered: failed ? $.model.answered : [...$.model.answered, ask],
 				}),
-			ClickedDrop: () =>
+			ClickedRetry: () =>
+				$.set($.model).run(
+					RetryAsks.make({ id: $.props.id }).pipe(Command.as(BotAsksMessage.Retried())),
+				),
+			Retried: () => $.model,
+			ClickedDrop: ({ run }) =>
 				$.model.dropping
 					? $.model
 					: $.evolve({ dropping: true, dropFailed: null }).run(
-							DropBotAsk.make({ id: $.props.id }).pipe(
+							DropBotAsk.make({ id: $.props.id, run }).pipe(
 								Command.match({
 									onSuccess: () => BotAsksMessage.Dropped({ error: null }),
 									onFailure: (said: string) => BotAsksMessage.Dropped({ error: said }),
@@ -247,14 +257,27 @@ export const BotAsks = Html.component({
 			model.outcome?._tag === "Refused" && !asks.some((ask) => ask.id === model.outcome?.request)
 				? model.outcome.reason
 				: null
-		// the board says the chat waits and the agent service holds nothing it can show (it forgot the
-		// session, or its read failed): said, with a way to let the chat rest. Not while an answer is
-		// on its way, nor before the first read
-		const unseen =
-			h.props.waiting &&
-			(model.outcome === null || h.props.settled.includes(model.outcome.request)) &&
-			(read === undefined ? AsyncResult.isFailure(h.queries.asks) : read.asks.length === 0)
-		if (unseen) {
+		const waiting =
+			h.props.waiting && (model.outcome === null || h.props.settled.includes(model.outcome.request))
+		if (
+			waiting &&
+			AsyncResult.isFailure(h.queries.asks) &&
+			(read === undefined || read.asks.length === 0)
+		) {
+			return h.section
+				.attrs(sx(styles.list))
+				.children(
+					h.p
+						.attrs({ role: "status", ...sx(styles.late) })
+						.children(
+							"Couldn’t check the question with the agent service. The chat is still waiting.",
+						),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", BotAsksMessage.ClickedRetry())
+						.children("Retry"),
+				)
+		}
+		if (waiting && read?.asks.length === 0) {
 			return h.section
 				.attrs({ "aria-label": "A question that can't be shown", ...sx(styles.list) })
 				.children(
@@ -266,7 +289,7 @@ export const BotAsks = Html.component({
 					model.dropFailed !== null && InlineNotice(h, { tone: "danger", text: model.dropFailed }),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ disabled: model.dropping ? "" : undefined })
-						.on("click", BotAsksMessage.ClickedDrop())
+						.on("click", BotAsksMessage.ClickedDrop({ run: read.run }))
 						.children(model.dropping ? "Dropping…" : "Drop the question"),
 				)
 		}

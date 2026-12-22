@@ -145,15 +145,33 @@ describe("a held call of a connected app", () => {
 })
 
 describe("a question the agent service can no longer show", () => {
-	it("is said, with a way to drop it, when the board says the chat waits and the host cannot say on what", async () => {
+	it("keeps a failed read pending and retries the original question", async () => {
+		let available = false
+		const layer = Layer.provideMerge(
+			BotAsksOf.toLayer(
+				Effect.succeed(() =>
+					available
+						? Effect.succeed({ asks: [{ id: "ask_1", tool: "bash", input: "{}" }] })
+						: Effect.fail(new CodeHostFailed({ error: "Try later" })),
+				),
+			),
+			world().layer,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Drop the question" })).toBeAbsent()
+			available = true
+			yield* page.click(HtmlLocator.role("button", { name: "Retry" }))
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Waiting for your approval" }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+	it("offers to drop a wait when the host confirms there are no questions", async () => {
 		const dropped: Array<string> = []
 		const layer = Layer.provideMerge(
 			Layer.mergeAll(
-				BotAsksOf.toLayer(
-					Effect.succeed(() =>
-						Effect.fail(new CodeHostFailed({ error: "The agent service has no such session." })),
-					),
-				),
+				BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
 				DropBotAsk.toLayer(Effect.succeed(({ id }) => Effect.sync(() => void dropped.push(id)))),
 			),
 			world().layer,
