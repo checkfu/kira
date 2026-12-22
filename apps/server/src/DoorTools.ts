@@ -268,7 +268,7 @@ const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
-		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with library: true, the items of the whiteboard library. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread.",
+		"With mentions: true, get returns up to 20 unread messages that name you, oldest first, and marks them read. Retrying can mark the next batch read. Other lookups leave mentions unread. Read one issue by key, one project or channel by name, one doc by id, or the whiteboard library with library: true. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
@@ -381,9 +381,9 @@ const Get = Tool.make("get", {
 	failure: DoorRefused,
 	failureMode: "return",
 })
-	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Readonly, false)
 	.annotate(Tool.Strict, true)
-	.annotate(Tool.Idempotent, true)
+	.annotate(Tool.Idempotent, false)
 	.annotate(Tool.OpenWorld, false)
 
 /** The first sentence of what a command does, at most 120 characters. */

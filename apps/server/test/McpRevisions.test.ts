@@ -188,8 +188,20 @@ describe("the door's older revisions", () => {
 			const listed = JSON.parse(
 				(yield* post({ jsonrpc: "2.0", id: 2, method: "tools/list" }, OLD)).body,
 			)
-			const tools: ReadonlyArray<{ name: string; outputSchema?: { type?: string } }> =
-				listed.result.tools
+			const tools: ReadonlyArray<{
+				name: string
+				description: string
+				annotations: { readOnlyHint: boolean; idempotentHint: boolean }
+				outputSchema?: { type?: string }
+			}> = listed.result.tools
+			const get = tools.find((tool) => tool.name === "get")
+			assert.strictEqual(get?.annotations.readOnlyHint, false)
+			assert.strictEqual(get?.annotations.idempotentHint, false)
+			assert.include(get?.description ?? "", "mentions: true")
+			assert.include(get?.description ?? "", "marks them read")
+			const search = tools.find((tool) => tool.name === "search")
+			assert.strictEqual(search?.annotations.readOnlyHint, true)
+			assert.strictEqual(search?.annotations.idempotentHint, true)
 			// an output schema has an object root, or there is none
 			assert.deepStrictEqual(
 				tools.flatMap((tool) =>
