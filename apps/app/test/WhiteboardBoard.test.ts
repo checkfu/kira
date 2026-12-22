@@ -339,7 +339,7 @@ describe("a whiteboard's canvas", () => {
 			}
 			// the middle says to pick a tool once: no second hint under the toolbar saying the same
 			yield* bare.expect(Locator.text("Pick a tool and start drawing")).toBeAbsent()
-			yield* bare.expect(HtmlLocator.role("button", { name: "Open a file" })).toExist()
+			yield* bare.expect(HtmlLocator.role("button", { name: "Add shapes from file…" })).toExist()
 			// gone with a tool in hand, and back without one
 			yield* bare.press("2")
 			yield* bare.expect(hint).toBeAbsent()

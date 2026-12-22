@@ -5,7 +5,12 @@ import { assert, describe, it } from "vitest"
 // The whiteboard's canvas, worked as a person works it: a press, a drag, a key. The canvas says
 // what it wants done (a change, a selection, a tool) and the board's state answers, as on the
 // page. What is sent to the board after that has its own tests (WhiteboardSync, the contract).
-import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
+import {
+	answerCanvas,
+	canvasState,
+	pasteCanvas,
+	undoCanvas,
+} from "../src/ui/uicontext/components/canvas/Editor.ts"
 import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import { connectorEnds, indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
@@ -796,6 +801,51 @@ const asked = (shape: Shape) => {
 }
 
 describe("a whiteboard's canvas, pasted into from another board", () => {
+	it("adds a file or library item beside occupied space, in view and in one undo", () => {
+		const existing = [
+			{ ...box, x: 100, y: 200, w: 800, h: 400 },
+			{ ...box, id: "second", x: 920, y: 300 },
+		]
+		const shapes = [box, { ...box, id: "b", x: 300 }]
+		const result = reduce(
+			{
+				label: "Board",
+				shapes: existing,
+				selection: [],
+				tool: "select",
+				sketch: true,
+				idPrefix: "t",
+			},
+			board().model(),
+			{ _tag: "AskedPaste", what: { _tag: "Layers", shapes, outside: true } },
+		)
+		const event = result.events.find((e) => e._tag === "RequestedPaste")
+		if (event?.shapes === undefined) {
+			throw new Error("No paste")
+		}
+		const { canvas } = pasteCanvas(
+			canvasState(existing),
+			{ shapes: event.shapes, pastes: 0 },
+			"t",
+			event.at,
+		)
+		const fresh = canvas.shapes.filter((s) => canvas.selection.includes(s.id))
+		const first = fresh[0]
+		if (!first) {
+			throw new Error("No selection")
+		}
+		assert.isAbove(first.x, 1040)
+		assert.deepStrictEqual(
+			fresh.map((s) => s.x - first.x),
+			[0, 200],
+		)
+		const { camera, size } = result.model
+		for (const s of fresh) {
+			assert.isAtLeast(s.x, camera.x)
+			assert.isAtMost(s.x + s.w, camera.x + size.w / camera.zoom)
+		}
+		assert.deepStrictEqual(undoCanvas(canvas).shapes, existing)
+	})
 	it("brings what was copied out of view into the middle of the view, and leaves the rest where it was", () => {
 		// copied where the other board was looking, far from here
 		assert.deepStrictEqual(asked({ ...box, id: "x", x: 5000, y: 4000 }), [
