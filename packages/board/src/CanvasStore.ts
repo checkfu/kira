@@ -636,6 +636,7 @@ export const versionText = (canvas: Canvas): string =>
 		pages: [...canvas.pages.values()],
 		layers: [...canvas.layers.values()].map((layer) => ({
 			...layer,
+			exportSettings: layer.exportSettings ?? null,
 			runs: layer.runs,
 			styles: Object.fromEntries(layer.styles),
 			given: Object.fromEntries(layer.given),
