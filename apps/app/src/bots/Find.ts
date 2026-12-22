@@ -35,12 +35,12 @@ const lines = (blocks: ReadonlyArray<Markdown.Block>): string =>
 					return lines(block.blocks)
 				case "List":
 					return block.items.map((item) => lines(item.blocks)).join("\n")
-				case "ThematicBreak":
-					return ""
-				case "Table":
-					return [block.headerRow, ...block.bodyRows]
-						.flatMap((row) => row.cells.map((cell) => words(cell.content)))
-						.join("\n")
+				default:
+					return block._tag === "ThematicBreak"
+						? ""
+						: [block.headerRow, ...block.bodyRows]
+								.flatMap((row) => row.cells.map((cell) => words(cell.content)))
+								.join("\n")
 			}
 		})
 		.join("\n")
@@ -71,7 +71,10 @@ export const findIn = (
 		if (feed.preview !== null) {
 			answers.add(feed.preview.id)
 		}
-		const pattern = new RegExp(finding.query.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "giu")
+		const pattern = new RegExp(
+			finding.query.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`),
+			"giu",
+		)
 		for (const turn of turns) {
 			let occurrence = 0
 			const search = (text: string) => {
