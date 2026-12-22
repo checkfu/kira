@@ -1051,11 +1051,44 @@ describe("one-time action examples", () => {
 					visits.map((row) => row.step),
 					["file", "check", branch],
 				)
-				const output = JSON.parse(visits[0]?.output ?? "null")
-				assert.deepStrictEqual(output.would_do, { command: "IssueFile", input: { title: "Test" } })
-				assert.deepStrictEqual(output.example, result)
+				assert.deepStrictEqual(JSON.parse(visits[0]?.output ?? "null"), {
+					dry: true,
+					would_do: { command: "IssueFile", input: { title: "Test" } },
+					...(result === undefined ? {} : { example: result }),
+				})
 				assert.isUndefined(board.issues.byNumber(1))
 			}
+		}),
+	)
+	it.effect("resumes a partial try with only the selected example used", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
+			const { board, run, steps } = setUp({
+				...flow,
+				steps: {
+					...flow.steps,
+					yes: { kind: "act", command: "IssueFile", input: { title: "Later" }, next: null },
+				},
+			})
+			const api = board.automations
+			const started = api.runNow("a1", person(ADA, 10), "partial", {
+				version: 1,
+				dry: true,
+				step: "file",
+				examples: [example, { ...example, step: "yes" }],
+			})
+			const id = started.outcome === "admitted" ? started.run : ""
+			assert.isTrue(api.startedHere(id, 11))
+			yield* makeLocalRunner(board).pass
+			assert.deepStrictEqual(steps(id), [["file", false]])
+			assert.deepStrictEqual(run(id)?.result, [
+				{
+					step: "file",
+					would: { command: "IssueFile", input: { title: "Test" }, exampleUsed: true },
+				},
+				{ step: "yes", would: { exampleSkipped: true } },
+			])
+			assert.isUndefined(board.issues.byNumber(1))
 		}),
 	)
 	it("refuses live, unversioned, duplicate, unknown, oversized and unsupported examples before admission", () => {
