@@ -26,9 +26,11 @@ import {
 	prefixShown,
 	Projects,
 	projectsOf,
+	refusedAs,
 	UndoChange,
 	UndoGroupRun,
 } from "../Kira.ts"
+import { NoSuchPage } from "../NoSuchPage.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPickers.ts"
 import {
@@ -469,6 +471,15 @@ export const Changes = Html.component({
 	},
 	view: (h, model) => {
 		const shows = h.props.shows
+		if (shows._tag === "Run" && refusedAs(h.queries.automation, "NotFound")) {
+			return NoSuchPage(h, { key: "missing-automation", props: { what: "automation" } })
+		}
+		if (shows._tag !== "Changes" && refusedAs(h.queries.group, "NotFound")) {
+			return NoSuchPage(h, {
+				key: "missing-group",
+				props: { what: shows._tag === "Import" ? "import" : "run" },
+			})
+		}
 		const now = nowOf(h)
 		const people = peopleOf(h.queries.people)
 		const actors = actorsOf(h.queries.people, h.queries.bots)

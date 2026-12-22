@@ -24,6 +24,12 @@ const styles = stylex.create({
 
 /** Where the way back goes: the app the missing thing lived in, the issues where that isn't known. */
 const WAY_BACK = {
+	session: { label: "Go to Code", href: codeHref() },
+	run: { label: "Go to Automations", href: automationsHref() },
+	import: {
+		label: "Go to Import",
+		href: AppRoute.SettingsSection.href({ params: { section: "import" } }),
+	},
 	project: { label: "Go to Projects", href: AppRoute.Projects.href() },
 	doc: { label: "Go to Docs", href: docsHref() },
 	table: { label: "Go to Docs", href: docsHref() },

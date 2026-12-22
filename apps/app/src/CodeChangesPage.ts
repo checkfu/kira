@@ -55,9 +55,11 @@ import {
 	GetMe,
 	People,
 	readFailed,
+	refusedAs,
 	SetCodeViewed,
 } from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { codeHref, codeSessionHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -501,6 +503,9 @@ export const CodeChangesPage = Html.component({
 		return [Head.title(title === "" ? "Changes" : `Changes: ${title}`)]
 	},
 	view: keptDrawn((h, model) => {
+		if (refusedAs(h.queries.detail, "NotFound")) {
+			return NoSuchPage(h, { key: "missing-session", props: { what: "session" } })
+		}
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const session = detail?.session
