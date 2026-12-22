@@ -178,7 +178,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables and the automations whose names match, the table rows that say them, and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables and the automations whose names match, the table rows that say them, and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. For issues, pass cursor as after. Channels come in pages of up to 50. Pass channelCursor as channelAfter with the same text for the next page of channels alone.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -202,6 +202,12 @@ const Search = Tool.make("search", {
 			Schema.Boolean.annotate({ description: "Include archived issues. Default false." }),
 		),
 		limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+		channelAfter: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"Pass channelCursor with the same text to continue channels alone. Omit after and issue filters.",
+			}),
+		),
 		after: Schema.optional(
 			Schema.String.annotate({
 				description: "The cursor an earlier answer gave, for its next page",
@@ -210,15 +216,18 @@ const Search = Tool.make("search", {
 	}),
 	success: Schema.Struct({
 		issues: Schema.Array(IssueSummary),
-		more: Schema.Boolean,
+		more: Schema.Boolean.annotate({ description: "Whether more issues match" }),
 		cursor: Schema.NullOr(Schema.String).annotate({
-			description: "Pass as after for the next page; null on the last",
+			description: "Pass as after for the next issue page. Null on the last.",
 		}),
 		projects: Schema.Array(ProjectSummary),
+		channelCursor: Schema.NullOr(Schema.String).annotate({
+			description: "Pass as channelAfter for the next channel page. Null on the last.",
+		}),
 		channels: Schema.Array(ChannelHit)
 			.annotate({
 				description:
-					"The channels you may read whose names hold the words, or every one with no words, on a first page that asks only for words",
+					"Up to 50 visible channels whose names match. Omit text to browse all channels.",
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		messages: Schema.Array(MessageHit).annotate({

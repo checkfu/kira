@@ -3750,6 +3750,49 @@ describe("the door", () => {
 			)
 		})
 
+		it("pages channel results separately from issues, including a full final page", () => {
+			const { board, call, search, act } = door()
+			const create = (index: number) => {
+				const title = "qa" + String(index).padStart(2, "0")
+				board.channels.create({ id: "c" + String(index), title }, person(ADA, index), title)
+				return title
+			}
+			const names = Array.from({ length: 50 }, (_, i) => create(i + 1))
+			const complete = search({ text: "qa" }, call)
+			assert.deepStrictEqual(
+				complete.channels.map((channel) => channel.name),
+				names,
+			)
+			assert.isNull(complete.channelCursor)
+			create(51)
+			const first = search({ text: "qa" }, call)
+			assert.deepStrictEqual(
+				first.channels.map((channel) => channel.name),
+				names,
+			)
+			assert.deepStrictEqual([first.issues, first.more, first.cursor], [[], false, null])
+			assert.isString(first.channelCursor)
+			const channelAfter = first.channelCursor ?? ""
+			act({ command: "IssueFile", input: { title: "qa item" } }, call)
+			const last = search({ text: "qa", channelAfter }, call)
+			assert.deepStrictEqual(
+				last.channels.map((channel) => channel.name),
+				["qa51"],
+			)
+			assert.deepStrictEqual(
+				[last.issues, last.more, last.cursor, last.channelCursor],
+				[[], false, null, null],
+			)
+			assert.strictEqual(
+				tagOf(() => search({ channelAfter: "missing" }, call)),
+				"BadInput",
+			)
+			assert.strictEqual(
+				tagOf(() => search({ after: "[1]", channelAfter }, call)),
+				"BadInput",
+			)
+		})
+
 		it("search lists the channels whose names match, and every one with no words", () => {
 			const { call, search } = setup()
 			const names = (given: Parameters<typeof search>[0]) =>
