@@ -2,7 +2,7 @@ import { momentOf } from "../src/OnceMoment.ts"
 import { AutomationGlance } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
-import type { Refused } from "@kira/board/Refused"
+import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Clock, Deferred, Effect, Layer, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -10,7 +10,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { ONLY_GET_AGAIN } from "../src/AutomationBuilder.ts"
 import { AutomationPage, stillTrue } from "../src/AutomationPage.ts"
 import {
@@ -3724,6 +3724,33 @@ describe("a copy of an automation", () => {
 		},
 	}
 
+	it.each(["missing", "empty"] as const)(
+		"offers a deliberate blank start when the source is %s",
+		async (what) => {
+			const { layer, board } = world((made) => {
+				if (what === "empty") {
+					made.automations.create({ id: "a1", title: "New" }, person(BEA, 3), "a1")
+				}
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheCopy, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+				yield* page
+					.expect(
+						Locator.text(
+							what === "missing"
+								? "This automation could not be found"
+								: "This automation has no draft to copy",
+						),
+					)
+					.toExist()
+				yield* page.expect(HtmlLocator.role("link", { name: "Start a blank draft" })).toExist()
+				yield* page.expect(HtmlLocator.role("link", { name: "Back to Automations" })).toExist()
+				yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.lengthOf(board.automations.list(), what === "empty" ? 1 : 0)
+		},
+	)
 	it("is offered on its page, on or off", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -3755,8 +3782,14 @@ describe("a copy of an automation", () => {
 				"d2",
 			)
 		})
+		const read = vi.spyOn(board.automations, "get").mockImplementation(() => {
+			throw new Refused({ tag: "Unavailable", message: "Offline" })
+		})
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCopy, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			read.mockRestore()
+			yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Copy of Morning summary")
 			// it begins from the one copied: no starting drafts to pick over it
 			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toBeAbsent()
