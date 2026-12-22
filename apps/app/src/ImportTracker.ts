@@ -53,8 +53,8 @@ const ImportTrackerMessage = UiSchema.TaggedEnum({
 	TypedKey: { key: Schema.Redacted(Schema.String) },
 	ClickedStart: {},
 	Started: { error: Schema.NullOr(Schema.String) },
-	PickedPerson: { id: Schema.String, email: Schema.String },
-	ToggledPrivate: { id: Schema.String, on: Schema.Boolean },
+	PickedPerson: { job: Schema.String, id: Schema.String, email: Schema.String },
+	ToggledPrivate: { job: Schema.String, id: Schema.String, on: Schema.Boolean },
 	ClickedConfirm: { id: Schema.String },
 	ClickedStop: { id: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String) },
@@ -131,6 +131,28 @@ const startable = (model: {
 		? reposIn(model.repos).length > 0
 		: Redacted.value(model.key).trim() !== ""
 
+const Review = Schema.Struct({
+	job: Schema.String,
+	picks: Schema.Record(Schema.String, Schema.String),
+	ticked: Schema.Array(Schema.String),
+})
+const reviewFor = (job: string, review: typeof Review.Type | null): typeof Review.Type =>
+	review?.job === job ? review : { job, picks: {}, ticked: [] }
+const activeMembers = (people: Parameters<typeof peopleOf>[0]) =>
+	peopleOf(people).filter((each) => each.state === "active")
+const choiceOf = (
+	review: typeof Review.Type,
+	each: Import["offered"]["people"][number],
+	members: ReturnType<typeof activeMembers>,
+) => {
+	const picked = review.picks[each.id]
+	return picked === undefined
+		? defaultOf(each.email, members)
+		: members.some((member) => member.email === picked)
+			? picked
+			: CONTACT
+}
+
 /** The Import section's part for another tracker, or GitHub's issues. */
 export const ImportTracker = Html.component({
 	name: "ImportTracker",
@@ -142,9 +164,7 @@ export const ImportTracker = Html.component({
 		key: Schema.Redacted(Schema.String),
 		/** what was last asked about an import: on its way, or why it did not happen */
 		asked: Asked,
-		/** the person's picks over the defaults: who each person there is here */
-		picks: Schema.Record(Schema.String, Schema.String),
-		ticked: Schema.Array(Schema.String),
+		review: Schema.NullOr(Review),
 	}),
 	message: ImportTrackerMessage,
 	// a key being typed is never written to the browser's history: the form starts again empty
@@ -159,10 +179,10 @@ export const ImportTracker = Html.component({
 		repos: "",
 		key: NO_KEY,
 		asked: IDLE,
-		picks: {},
-		ticked: [],
+		review: null,
 	}),
 	update: ($, message) => {
+		const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.find(isOpenImport)
 		const settled = Command.match({
 			onSuccess: () => ImportTrackerMessage.Settled({ error: null }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
@@ -202,31 +222,37 @@ export const ImportTracker = Html.component({
 			// the key leaves the page as soon as the workspace answers, whatever it says
 			Started: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, key: NO_KEY, repos: "", picks: {}, ticked: [] })
+					? $.evolve({ asked: IDLE, key: NO_KEY, repos: "", review: null })
 					: $.evolve({ asked: ended(error), key: NO_KEY }),
-			PickedPerson: ({ id, email }) => $.evolve({ picks: { ...$.model.picks, [id]: email } }),
-			ToggledPrivate: ({ id, on }) =>
-				$.evolve({
-					ticked: on
-						? [...$.model.ticked.filter((each) => each !== id), id]
-						: $.model.ticked.filter((each) => each !== id),
-				}),
-			ClickedConfirm: ({ id }) => {
-				const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.find(
-					(each) => each.id === id,
-				)
-				if (open === undefined || isBusy($.model.asked)) {
+			PickedPerson: ({ job, id, email }) => {
+				if (open?.id !== job) {
 					return $.model
 				}
-				const members = peopleOf($.queries.people).filter((each) => each.state !== "removed")
+				const review = reviewFor(job, $.model.review)
+				return $.evolve({ review: { ...review, picks: { ...review.picks, [id]: email } } })
+			},
+			ToggledPrivate: ({ job, id, on }) => {
+				if (open?.id !== job) {
+					return $.model
+				}
+				const review = reviewFor(job, $.model.review)
+				const rest = review.ticked.filter((each) => each !== id)
+				return $.evolve({ review: { ...review, ticked: on ? [...rest, id] : rest } })
+			},
+			ClickedConfirm: ({ id }) => {
+				if (open?.id !== id || open.state !== "uploaded" || isBusy($.model.asked)) {
+					return $.model
+				}
+				const members = activeMembers($.queries.people)
+				const review = reviewFor(id, $.model.review)
 				const people = Object.fromEntries(
 					open.offered.people.map((each) => {
-						const picked = $.model.picks[each.id] ?? defaultOf(each.email, members)
+						const picked = choiceOf(review, each, members)
 						return [each.id, picked === CONTACT ? null : picked]
 					}),
 				)
 				return $.evolve({ asked: BUSY }).run(
-					ConfirmImport.make({ id, people, ticked: $.model.ticked }).pipe(settled),
+					ConfirmImport.make({ id, people, ticked: review.ticked }).pipe(settled),
 				)
 			},
 			ClickedStop: ({ id }) => $.evolve({ asked: BUSY }).run(StopImport.make({ id }).pipe(settled)),
@@ -237,7 +263,7 @@ export const ImportTracker = Html.component({
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
-		const members = peopleOf(h.queries.people).filter((each) => each.state === "active")
+		const members = activeMembers(h.queries.people)
 		const open = imports?.find(isOpenImport)
 		const past = (imports ?? []).filter((each) => !isOpenImport(each))
 		const stop = (id: string) =>
@@ -363,6 +389,7 @@ export const ImportTracker = Html.component({
 						),
 				]
 			}
+			const review = reviewFor(open.id, model.review)
 			if (open.offered.people.length === 0 && open.offered.private.length === 0) {
 				return [
 					waiting,
@@ -382,17 +409,17 @@ export const ImportTracker = Html.component({
 					),
 				h.ul.attrs(sx(styles.people)).children(
 					open.offered.people.flatMap((each) => {
-						const picked = model.picks[each.id] ?? defaultOf(each.email, members)
+						const picked = choiceOf(review, each, members)
 						return [
 							h.span
 								.key(`${each.id}:name`)
 								.attrs(sx(styles.name))
 								.children(each.email === null ? each.name : `${each.name} (${each.email})`),
 							Select(h)
-								.key(`${each.id}:pick`)
+								.key(`${open.id}:${each.id}:pick`)
 								.attrs({ "aria-label": `${each.name} here` })
 								.on("change", ({ value }) =>
-									ImportTrackerMessage.PickedPerson({ id: each.id, email: value }),
+									ImportTrackerMessage.PickedPerson({ job: open.id, id: each.id, email: value }),
 								)
 								.children(
 									h.option
@@ -422,12 +449,13 @@ export const ImportTracker = Html.component({
 							Switch(h, {
 								key: `private:${each.id}`,
 								size: "sm",
-								checked: model.ticked.includes(each.id),
+								checked: review.ticked.includes(each.id),
 								label:
 									each.seenBy === null || each.seenBy.length === 0
 										? each.name
 										: `${each.name}, seen by ${each.seenBy.join(", ")}`,
-								onToggle: (on) => ImportTrackerMessage.ToggledPrivate({ id: each.id, on }),
+								onToggle: (on) =>
+									ImportTrackerMessage.ToggledPrivate({ job: open.id, id: each.id, on }),
 							}),
 						),
 					),

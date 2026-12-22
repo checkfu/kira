@@ -271,3 +271,67 @@ describe("an import on its way", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, imports, TestClock.layer()]), Effect.runPromise)
 	})
 })
+
+describe("reviewing an import", () => {
+	const poll = TestClock.adjust("3 seconds").pipe(Effect.andThen(TestHost.settle))
+	const submit = HtmlLocator.role("button", { name: "Import" })
+	for (const [next, choose] of [
+		["D1", false],
+		["D2", false],
+		["D3", true],
+	] as const) {
+		it(`keeps edits on a poll but starts fresh for another job offering ${next}`, async () => {
+			const { board, layer } = world()
+			const offer = (id: string, item: string, at: number) => {
+				board.imports.start(id, "chat", person(BEA, at))
+				board.imports.offer(id, {
+					people: [{ id: "U1", email: null, name: "Alex" }],
+					private: [{ id: item, name: item, seenBy: null }],
+				})
+			}
+			offer("first", "D1", 5)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheImport, {})
+				const item = (name: string) => HtmlLocator.role("switch", { name })
+				yield* page.click(item("D1"))
+				yield* page.change(HtmlLocator.label("Alex here"), BEA)
+				yield* poll
+				yield* page.expect(item("D1")).toHaveAttribute("aria-checked", "true")
+				offer("second", next, 6)
+				yield* poll
+				yield* page.expect(item(next)).toHaveAttribute("aria-checked", "false")
+				if (choose) {
+					yield* page.click(item(next))
+					yield* page.change(HtmlLocator.label("Alex here"), BEA)
+				}
+				yield* page.click(submit)
+				yield* TestHost.settle
+				const job = board.imports.get("second")
+				assert.strictEqual(job?.state, "running")
+				assert.deepStrictEqual(job?.ticked, choose ? [next] : [])
+				assert.deepStrictEqual(job?.people, { U1: choose ? BEA : null })
+			}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+		})
+	}
+	it("only matches active members and honors an explicit contact choice", async () => {
+		const { board, layer } = world()
+		const invited = "waiting@example.com"
+		board.people.invite(invited, person(BEA, Date.now()))
+		board.imports.start("first", "tracker", person(BEA, 5))
+		board.imports.offer("first", {
+			people: [
+				{ id: "U1", email: invited, name: "Waiting" },
+				{ id: "U2", email: BEA, name: "Bea" },
+				{ id: "U3", email: BEA, name: "Another" },
+			],
+			private: [],
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.change(HtmlLocator.label("Another here"), "")
+			yield* page.click(submit)
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.imports.get("first")?.people, { U1: null, U2: BEA, U3: null })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
