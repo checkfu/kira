@@ -45,9 +45,6 @@ export const keptFolders = Effect.gen(function* () {
 	return yield* Schema.decodeEffect(Schema.fromJsonString(Folders))(stored)
 }).pipe(Effect.mapError(notKept))
 
-/** The folders kept. None kept, or a file that cannot be read as them, is none. */
-const readFolders = Effect.orElseSucceed(keptFolders, (): Folders => ({}))
-
 /** Writes them whole beside the file first, so one cut off on the way leaves the file as it was. */
 const writeFolders = (folders: Folders) =>
 	Effect.gen(function* () {
@@ -75,4 +72,4 @@ export const dropFolder = (project: string) =>
 
 /** The folder kept for a project, if one is. Read each time, so a folder kept while this runs is used. */
 export const folderOf = (project: string) =>
-	Effect.map(readFolders, (folders): string | undefined => folders[project]?.path)
+	Effect.map(keptFolders, (folders: Folders): string | undefined => folders[project]?.path)
