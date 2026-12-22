@@ -179,7 +179,9 @@ export const makeHostedBots = (
 	}
 	const chatWith = (id: string, actor: Actor) => {
 		const found = readableChat(id, actor)
-		if (found === undefined) throw refusal("NotFound")
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
 		return found
 	}
 
