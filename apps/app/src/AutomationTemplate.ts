@@ -142,7 +142,7 @@ type Review =
 const review = (value: unknown): Review => {
 	const decoded = decode(value)
 	if (Option.isNone(decoded)) {
-		return { error: "Choose a Kira v1 manual template with only conditions, Format and End steps." }
+		return { error: "Choose a kira v1 manual template with only conditions, Format and End steps." }
 	}
 	const template = decoded.value
 	const why = check(template)
