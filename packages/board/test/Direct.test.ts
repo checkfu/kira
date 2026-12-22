@@ -277,6 +277,7 @@ const ROWS = {
 	BotNotes: {
 		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
 	},
+	BotNoteSearch: { none: "A bot's private notes never belong to a direct conversation." },
 	BotNoteGet: {
 		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
 	},

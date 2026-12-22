@@ -452,6 +452,13 @@ export class BotNotes extends UiRpc.QueryService<BotNotes>()("kira/BotNotes", {
 	staleTime: "15 seconds",
 }) {}
 
+export class BotNoteSearch extends UiRpc.QueryService<BotNoteSearch>()("kira/BotNoteSearch", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotNoteSearch",
+	staleTime: "15 seconds",
+}) {}
+
 /** One note, whole. */
 export class BotNoteGet extends UiRpc.QueryService<BotNoteGet>()("kira/BotNoteGet", {
 	group: Api,
@@ -486,7 +493,7 @@ export class AnswerNoteProposal extends UiRpc.CommandService<AnswerNoteProposal>
 		group: Api,
 		client: KiraClient,
 		tag: "BotNoteProposalAnswer",
-		invalidates: () => [BotNoteProposals, BotNotes],
+		invalidates: () => [BotNoteProposals, BotNoteGet, BotNotes, BotNoteSearch],
 	},
 ) {}
 
@@ -530,7 +537,7 @@ export class SaveBotNote extends UiRpc.CommandService<SaveBotNote>()("kira/SaveB
 	group: Api,
 	client: KiraClient,
 	tag: "BotNoteSave",
-	invalidates: () => [BotNotes, BotNoteGet, BotNoteHistory],
+	invalidates: () => [BotNotes, BotNoteSearch, BotNoteGet, BotNoteHistory],
 }) {}
 
 /** Drops a note: its text stays in its history, to undo. */
@@ -538,7 +545,7 @@ export class DropBotNote extends UiRpc.CommandService<DropBotNote>()("kira/DropB
 	group: Api,
 	client: KiraClient,
 	tag: "BotNoteDrop",
-	invalidates: () => [BotNotes, BotNoteGet, BotNoteHistory],
+	invalidates: () => [BotNotes, BotNoteSearch, BotNoteGet, BotNoteHistory],
 }) {}
 
 /** Undoes the newest change of a note. */
@@ -546,7 +553,7 @@ export class UndoBotNote extends UiRpc.CommandService<UndoBotNote>()("kira/UndoB
 	group: Api,
 	client: KiraClient,
 	tag: "BotNoteUndo",
-	invalidates: () => [BotNotes, BotNoteGet, BotNoteHistory],
+	invalidates: () => [BotNotes, BotNoteSearch, BotNoteGet, BotNoteHistory],
 }) {}
 
 /** Where the work on an issue given to a bot stands, for the line under its delegate. */
@@ -559,6 +566,7 @@ export class IssueDelegationOf extends UiRpc.QueryService<IssueDelegationOf>()(
 export const HostedBotsData = together(
 	refreshed(IssueDelegationOf),
 	refreshed(BotNotes),
+	refreshed(BotNoteSearch),
 	refreshed(BotNoteProposals),
 	held(AnswerNoteProposal),
 	together(

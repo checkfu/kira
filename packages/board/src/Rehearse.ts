@@ -257,6 +257,11 @@ const readsOf = (
 			(bot) => `bots ${bot.id}`,
 			(bot) => api.BotNotes({ bot: bot.id }, who),
 		),
+		BotNoteSearch: each(
+			held.botOwners.filter((bot) => bot.owner === me),
+			(bot) => `bots ${bot.id}`,
+			(bot) => api.BotNoteSearch({ bot: bot.id, query: "memory" }, who),
+		),
 		BotNoteGet: each(
 			held.notes.filter((note) => note.person === me),
 			(note) => `bot_notes ${note.bot} ${note.path}`,

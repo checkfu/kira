@@ -380,6 +380,14 @@ describe("a bot that changes hands", () => {
 		act({ command: "Remember", input: { path: "ada.md", text: SECRET }, key: "r1" }, call())
 		// no screen moves a bot between people; were it done, the notes follow the person, not the bot
 		sql.run("UPDATE bots SET owner = ? WHERE id = ?", BEN, CLAUDE)
+		assert.strictEqual(
+			tagOf(() => board.botNotes.search(CLAUDE, ADA, "dentist")),
+			"NotFound",
+		)
+		assert.deepStrictEqual(board.botNotes.search(CLAUDE, BEN, "dentist"), {
+			hits: [],
+			truncated: false,
+		})
 		const forBen = callOf(CLAUDE, BEN)()
 		assert.deepStrictEqual(whoami(forBen).notes, { all: 0, latest: [] })
 		assert.strictEqual(whoami(forBen).memory?.text, "")
@@ -551,4 +559,62 @@ describe("a connected agent that keeps its memory in the doc it always had", () 
 			"NotAllowedHere",
 		)
 	})
+})
+
+it("searches current paths and full text past the latest hundred, with bounded literal excerpts", () => {
+	const { board, act, whoami, call, callOf } = setUp()
+	const phrase = "決定 %_🚲"
+	const body = "# Meeting\n" + "🍏".repeat(200) + phrase + "x".repeat(500)
+	board.botNotes.remember("old.md", body, call().actor)
+	for (let i = 0; i < 100; i += 1)
+		board.botNotes.remember(`later-${i}.md`, "# Meeting\nOther", call(false, AT + 1).actor)
+	assert.isFalse(whoami(call()).notes?.latest.some((n) => n.path === "old.md"))
+	const search = (query: string) => board.botNotes.search(CLAUDE, ADA, query)
+	const result = search(phrase)
+	assert.deepStrictEqual(
+		result.hits.map((x) => x.path),
+		["old.md"],
+	)
+	assert.ok(result.hits[0])
+	assert.include(result.hits[0].excerpt, phrase)
+	assert.isAtMost(new TextEncoder().encode(result.hits[0].excerpt).byteLength, 512)
+	assert.strictEqual(
+		act({ command: "Recall", input: { query: phrase }, key: "f" }, call()).done,
+		JSON.stringify(result),
+	)
+	assert.strictEqual(
+		act({ command: "Recall", input: { path: "old.md" }, key: "r" }, call()).done,
+		body,
+	)
+	for (const input of [
+		{ query: "x".repeat(81) },
+		{ query: "  " },
+		{ query: phrase, path: "old.md" },
+		{},
+	])
+		assert.notStrictEqual(
+			doorTag(() => act({ command: "Recall", input, key: "bad" }, call())),
+			"answered",
+		)
+	assert.strictEqual(
+		doorTag(() =>
+			act({ command: "Recall", input: { query: phrase }, key: "t" }, callOf(CLAUDE, BEN)()),
+		),
+		"NotYours",
+	)
+	assert.deepStrictEqual(board.botNotes.search(CODEX, ADA, phrase), { hits: [], truncated: false })
+	board.botNotes.remember("Meeting.md", "Plan", call().actor)
+	const many = search("meeting")
+	assert.isTrue(many.truncated)
+	assert.strictEqual(many.hits.length, 10)
+	assert.deepStrictEqual(
+		many.hits.slice(0, 3).map((x) => x.path),
+		["Meeting.md", "later-0.md", "later-1.md"],
+	)
+	board.botNotes.forget("old.md", call(false, AT + 2).actor)
+	assert.deepStrictEqual(search(phrase), { hits: [], truncated: false })
+	const last = board.botNotes.history(CLAUDE, "old.md", person(ADA, AT + 3))[0]
+	assert.ok(last)
+	board.botNotes.undo(CLAUDE, last.seq, person(ADA, AT + 4))
+	assert.deepStrictEqual(search(phrase), result)
 })

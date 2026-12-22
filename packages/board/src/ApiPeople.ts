@@ -2,7 +2,7 @@ import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
-import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
+import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
@@ -470,6 +470,12 @@ export class BotNotes extends Rpc.make("BotNotes", {
 	error: Refused,
 }) {}
 
+export class BotNoteSearch extends Rpc.make("BotNoteSearch", {
+	payload: { bot: BotId, query: NoteQuery },
+	success: NoteMatches,
+	error: Refused,
+}) {}
+
 /** One note, whole: its bot's person reads it, nobody else. */
 export class BotNoteGet extends Rpc.make("BotNoteGet", {
 	payload: { bot: BotId, path: Schema.String },
@@ -766,6 +772,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotMute,
 	BotChatRetry,
 	BotNotes,
+	BotNoteSearch,
 	BotNoteGet,
 	BotNoteSave,
 	BotNoteDrop,

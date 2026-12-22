@@ -434,6 +434,7 @@ export {
 	BotCheckIn,
 	BotSuggestions,
 	SetBotCheckIn,
+	BotNoteSearch,
 	BotNoteGet,
 	BotNoteHistory,
 	SaveBotNote,

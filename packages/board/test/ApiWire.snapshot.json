@@ -335,6 +335,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotNoteSearch": {
+		"payload": "405bde4675216b1c",
+		"success": "4da9a92ff24a308b",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotNoteUndo": {
 		"payload": "8d92b3bb00cd9a61",
 		"success": "3eacb7e067800267",
