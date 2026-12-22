@@ -264,6 +264,12 @@ const hadNever = (
 	)
 }
 
+// The prefix read follows workspace changes even while identity stays cached.
+const pagePrefix = (queries: {
+	readonly prefixes: Parameters<typeof hadNever>[1]
+	readonly me: Parameters<typeof prefixShown>[0]
+}) => Option.getOrUndefined(AsyncResult.value(queries.prefixes))?.prefix ?? prefixShown(queries.me)
+
 /** The page's own container: where focus goes when Escape lets go of a field or a control. */
 const PageRoot = Html.ref("IssuePage.root", "div")
 
@@ -706,7 +712,7 @@ export const IssuePage = Html.component({
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					return shown === undefined
 						? $.model
-						: $.run(CopyText.make(copying(copy, prefixShown($.queries.me), shown)))
+						: $.run(CopyText.make(copying(copy, pagePrefix($.queries), shown)))
 				},
 				ClickedArchive: ({ archived }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
@@ -743,7 +749,7 @@ export const IssuePage = Html.component({
 				CopiedIssue: ({ id, number, title }) =>
 					$.send(
 						ToastProvider,
-						copiedToast(id, issueKey(prefixShown($.queries.me), { number }), title),
+						copiedToast(id, issueKey(pagePrefix($.queries), { number }), title),
 					),
 				FailedCopy: ({ reason }) =>
 					$.send(ToastProvider, failedToast("copy-issue", "Couldn't make a copy", reason)),
@@ -752,7 +758,7 @@ export const IssuePage = Html.component({
 					reason === null
 						? $.send(
 								ToastProvider,
-								archivedToast([{ id, number }], issueKey(prefixShown($.queries.me), { number })),
+								archivedToast([{ id, number }], issueKey(pagePrefix($.queries), { number })),
 							)
 						: $.evolve({ error: reason }),
 				UndoneArchive: ({ issues }) =>
@@ -789,9 +795,7 @@ export const IssuePage = Html.component({
 				// in place of this one in the history: back, and Escape, still go to the list
 				StepKept: ({ to }) =>
 					$.run(
-						Router.replace(AppRoute, issueRoute(prefixShown($.queries.me), to)).pipe(
-							Command.asNoop,
-						),
+						Router.replace(AppRoute, issueRoute(pagePrefix($.queries), to)).pipe(Command.asNoop),
 					),
 			})
 		},
@@ -800,12 +804,12 @@ export const IssuePage = Html.component({
 				Option.getOrUndefined(issueOf(queries.detail))?.title ??
 					(props.number === null
 						? "Issue"
-						: issueKey(prefixShown(queries.me), { number: props.number })),
+						: issueKey(pagePrefix(queries), { number: props.number })),
 			),
 		],
 		view: keptDrawn((h, model) => {
 			const issue = issueOf(h.queries.detail)
-			const prefix = prefixShown(h.queries.me)
+			const prefix = pagePrefix(h.queries)
 			if (
 				(Option.isNone(issue) &&
 					(h.props.number === null || refusedAs(h.queries.detail, "NotFound"))) ||
