@@ -35,10 +35,18 @@ const board = () => {
 }
 
 /** A table of tasks: a name, a size, a status with its groups, and an owner. */
-const tasks = () => {
+const tasks = (nested = false) => {
 	const made = board()
 	const { tables } = made
-	tables.create({ id: "t1", title: "Launch tasks" }, person(ADA, 10), "k-t1")
+	if (nested) {
+		made.docs.create({ id: "top", title: "Top" }, person(ADA, 8), "k-top")
+		made.docs.create({ id: "plan", title: "Plan", home: "doc:top" }, person(ADA, 9), "k-plan")
+	}
+	tables.create(
+		{ id: "t1", title: "Launch tasks", ...(nested ? { doc: "plan" } : {}) },
+		person(ADA, 10),
+		"k-t1",
+	)
 	tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(ADA, 11), "k-f1")
 	tables.addField("t1", { id: "f_size", name: "Size", kind: "number" }, person(ADA, 12), "k-f2")
 	tables.addField(
@@ -764,6 +772,50 @@ describe("a table in a doc", () => {
 		assert.strictEqual(tables.rows("t1", { take: 10 }).rows.length, 2)
 	})
 })
+
+for (const home of ["t1", "plan", "top"] as const) {
+	it(`freezes assigned rows and their conversations with ${home}, leaving direct archives alone`, () => {
+		const { tables, docs, messages } = tasks(true)
+		const who = person(ADA, 31)
+		tables.addRow(
+			{ id: "r2", table: "t1", cells: { f_name: "Older draft", f_state: "On it" } },
+			who,
+			"k-r2",
+		)
+		tables.editRow("r2", "assignee", null, ADA, who, "k-a2")
+		tables.editRow("r2", "archived", false, true, who, "k-hide")
+		tables.editRow("r1", "assignee", null, ADA, who, "k-a1")
+		tables.setCells("r1", { f_state: null }, { f_state: "On it" }, who, "k-open")
+		const first = { id: "m1", homeType: "row", home: "r1", body: "Ready for review" } as const
+		messages.post(first, who, "k-m")
+		const away = (to: boolean) =>
+			home === "t1"
+				? tables.edit(home, "archived", !to, to, who, `t-${to}`)
+				: docs.edit(home, "archived", !to, to, who, `d-${to}`)
+		assert.deepStrictEqual(
+			tables.openFor(ADA).map((r) => r.id),
+			["r1"],
+		)
+		away(true)
+		assert.deepStrictEqual(tables.openFor(ADA), [])
+		assert.isTrue(tables.found("Write", 5)[0]?.archived)
+		assert.isTrue(tables.cardsOf(["r1"])[0]?.archived)
+		assert.isTrue(messages.find("review", 5, ADA)[0]?.homeArchived)
+		refused("Archived", () => messages.post({ ...first, id: "m2", body: "Late" }, who, "k-late"))
+		refused("Archived", () => messages.edit("m1", "body", first.body, "Edited", who, "k-edit"))
+		assert.strictEqual(messages.thread("row", "r1")[0]?.body, first.body)
+		assert.isFalse(tables.row("r1")?.archived)
+		away(false)
+		assert.deepStrictEqual(
+			tables.openFor(ADA).map((r) => r.id),
+			["r1"],
+		)
+		assert.isFalse(tables.found("Write", 5)[0]?.archived)
+		assert.isTrue(tables.row("r2")?.archived)
+		messages.edit("m1", "body", first.body, "Edited", who, "k-after")
+		assert.strictEqual(messages.get("m1")?.body, "Edited")
+	})
+}
 
 describe("a row's thread", () => {
 	it("is posted in like an issue's, frozen while the row is archived, and goes when the row is purged", () => {

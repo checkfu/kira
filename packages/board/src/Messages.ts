@@ -1,3 +1,4 @@
+import { ROW_ARCHIVED } from "./DataTables.ts"
 import { FIRST_PAGE } from "./CanvasStore.ts"
 import { Effect, Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
@@ -211,15 +212,15 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
 					messages.source, messages.placeholder, messages.in_channel AS inChannel,
-					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title) AS homeTitle, issues.number AS homeNumber,
-					COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, 0) AS homeArchived
+					COALESCE(issues.title, projects.title, channels.title, docs.title, t.title) AS homeTitle, issues.number AS homeNumber,
+					COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, ${ROW_ARCHIVED}, 0) AS homeArchived
 				FROM messages
 				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
 				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
 				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
 				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
-				LEFT JOIN data_rows ON messages.home_type = 'row' AND data_rows.id = messages.home
-				LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
+				LEFT JOIN data_rows AS r ON messages.home_type = 'row' AND r.id = messages.home
+				LEFT JOIN data_tables AS t ON t.id = r.table_id
 				WHERE messages.archived = 0 AND messages.placeholder = 0`
 /** What a message needs for its home to stand: where it is talked about, not where it is searched. */
 const HOME_STANDS = "AND homeArchived = 0"
@@ -313,6 +314,13 @@ const writtenBy = (record: Row, actor: Actor, field: string) => {
 
 const IdRow = Schema.Struct({ id: Schema.String })
 
+const archivedRow = (sql: Sql, id: string) =>
+	any(
+		sql,
+		`SELECT 1 FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id WHERE r.id = ? AND ${ROW_ARCHIVED}`,
+		id,
+	)
+
 export const messageType = (sql: Sql): RecordType => ({
 	name: "message",
 	table: "messages",
@@ -332,7 +340,11 @@ export const messageType = (sql: Sql): RecordType => ({
 			)
 		}
 		const table = tableOf(message["home_type"] ?? null)
-		if (any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(message["home"]))) {
+		if (
+			table === "data_rows"
+				? archivedRow(sql, String(message["home"]))
+				: any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(message["home"]))
+		) {
 			throw refusal(
 				"Archived",
 				"What this thread is on is archived. Restore it to change the thread.",
@@ -421,6 +433,12 @@ export const makeMessages = (sql: Sql, records: Records) => {
 						)
 					) {
 						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
+					}
+					if (message.homeType === "row" && archivedRow(sql, message.home)) {
+						throw refusal(
+							"Archived",
+							"This row is in an archived table. Restore the table or its document before posting.",
+						)
 					}
 					// a direct conversation is its members' alone: a bot is never one, and to anyone
 					// else it is not there
