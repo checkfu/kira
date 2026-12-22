@@ -1,3 +1,4 @@
+import { digestOf } from "./TextDigest.ts"
 import { Schema } from "effect"
 import type { Board } from "./Board.ts"
 import { CELL_TEXT, CHECKED, choicesCell, choicesIn, Link, linkedCell } from "./DataTables.ts"
@@ -47,7 +48,8 @@ const Place = Schema.fromJsonString(
 	Schema.Struct({
 		id: Schema.String,
 		at: Schema.Int,
-		by: Schema.Array(Schema.Tuple([Schema.String, Schema.Literals(["asc", "desc"])])),
+		version: Schema.Literal(1),
+		query: Schema.String,
 		cells: Schema.Array(Schema.Union([Schema.String, Schema.Finite, Link, Schema.Null])),
 	}),
 )
@@ -390,9 +392,9 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 	}
 
 	/** Every live row of a table, in the order they were added. */
-	const allRows = (table: DataTable): ReadonlyArray<DataRow> => {
+	const allRows = (table: DataTable, start: string | null = null): ReadonlyArray<DataRow> => {
 		const all: Array<DataRow> = []
-		let after: string | null = null
+		let after: string | null = start
 		do {
 			const page: ReturnType<typeof board.tables.rows> = board.tables.rows(table.id, {
 				take: 500,
@@ -414,42 +416,62 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			direction: direction ?? "asc",
 		}))
 		const take = wanted.limit ?? ROWS_READ
-		const by = sort.map(({ field, direction }) => [field, direction] as const)
+		const query = digestOf(JSON.stringify([table.id, filters, sort]))
 		const placed = wanted.after === undefined ? undefined : readPlace(wanted.after)
 		if (
 			placed !== undefined &&
-			(placed._tag === "None" || JSON.stringify(placed.value.by) !== JSON.stringify(by))
+			(placed._tag === "None" ||
+				placed.value.query !== query ||
+				placed.value.cells.length !== sort.length)
 		) {
 			throw refusal(
 				"BadInput",
-				"after takes the cursor of the page before, with the same filter and sort. Leave it out for the first page.",
+				"Use the cursor from this table with the same filter and sort. Leave it out to restart at the first page.",
 			)
 		}
-		const people = new Map(board.people.list().map((person) => [person.email, person.name]))
-		const order = rowOrder(table.fields, sort, {
-			person: (email) => people.get(email) ?? email,
-			prefix: board.settings.prefix(),
-		})
-		const passes = passesFilters(table.fields, filters)
-		const matching = allRows(table)
-			.filter((row) => passes(row.cells))
-			.toSorted(order)
-		const from = ((): RowAsked | undefined => {
-			if (placed?._tag !== "Some") {
-				return undefined
+		const from = placed?.value
+		const { shown, total, more } = (() => {
+			if (sort.length === 0) {
+				const after = from === undefined ? null : `${from.at}:${from.id}`
+				if (filters.length === 0) {
+					const page = board.tables.rows(table.id, { take, ...(after === null ? {} : { after }) })
+					return { shown: page.rows, total: page.total ?? table.rows, more: page.next !== null }
+				}
+				const passes = passesFilters(table.fields, filters)
+				const matching = allRows(table).filter((row) => passes(row.cells))
+				const boundary =
+					from === undefined
+						? -1
+						: matching.findIndex((row) => row.id === from.id && row.createdAt === from.at)
+				// A row can be archived or stop matching between pages. SQLite still knows its position.
+				const left =
+					after !== null && boundary === -1
+						? allRows(table, after).filter((row) => passes(row.cells))
+						: matching.slice(boundary + 1)
+				return { shown: left.slice(0, take), total: matching.length, more: left.length > take }
 			}
-			const cells = Object.fromEntries(
-				by.map(([field], at) => [field, placed.value.cells[at] ?? null]),
-			)
-			return {
-				id: placed.value.id,
-				createdAt: placed.value.at,
-				cells,
-				links: board.tables.linksIn([cells]),
-			}
+			const people = new Map(board.people.list().map((person) => [person.email, person.name]))
+			const order = rowOrder(table.fields, sort, {
+				person: (email) => people.get(email) ?? email,
+				prefix: board.settings.prefix(),
+			})
+			const passes = passesFilters(table.fields, filters)
+			const matching = allRows(table)
+				.filter((row) => passes(row.cells))
+				.toSorted(order)
+			const boundary = ((): RowAsked | undefined => {
+				if (from === undefined) {
+					return undefined
+				}
+				const cells = Object.fromEntries(
+					sort.map(({ field }, at) => [field, from.cells[at] ?? null]),
+				)
+				return { id: from.id, createdAt: from.at, cells, links: board.tables.linksIn([cells]) }
+			})()
+			const left =
+				boundary === undefined ? matching : matching.filter((row) => order(boundary, row) < 0)
+			return { shown: left.slice(0, take), total: matching.length, more: left.length > take }
 		})()
-		const left = from === undefined ? matching : matching.filter((row) => order(from, row) < 0)
-		const shown = left.slice(0, take)
 		const last = shown.at(-1)
 		const outside = board.outsideAmong(
 			"row",
@@ -460,14 +482,15 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			...summary,
 			columns: summary.columns.map((column) => ({ ...column, filters: FILTER_OPS[column.kind] })),
 			rows: shown.map((row) => shownRow(columns, row, outside, call)),
-			total: matching.length,
+			total,
 			cursor:
-				left.length > shown.length && last !== undefined
+				more && last !== undefined
 					? placeText({
 							id: last.id,
 							at: last.createdAt,
-							by,
-							cells: by.map(([field]) => last.cells[field] ?? null),
+							version: 1,
+							query,
+							cells: sort.map(({ field }) => last.cells[field] ?? null),
 						})
 					: null,
 		}

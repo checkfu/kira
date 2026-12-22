@@ -1531,7 +1531,17 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					: [Number(page.after.split(":")[0]), page.after.slice(page.after.indexOf(":") + 1)]
 			if (
 				page.after !== undefined &&
-				(!Number.isSafeInteger(at) || after === undefined || after === "")
+				(at === undefined ||
+					!Number.isSafeInteger(at) ||
+					after === undefined ||
+					after === "" ||
+					!any(
+						sql,
+						"SELECT 1 FROM data_rows WHERE table_id = ? AND id = ? AND created_at = ?",
+						tableId,
+						after,
+						at,
+					))
 			) {
 				throw refusal("BadInput", "That isn't a place in this table.")
 			}
