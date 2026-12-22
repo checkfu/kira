@@ -814,10 +814,10 @@ describe("a design file's page", () => {
 		assert.strictEqual(title()?.link, null)
 	})
 
-	it("follows the innermost linked layer under a click, and shows a pointer over linked layers", () => {
+	it("follows the innermost linked layer under a click, and shows a pointer over links and choices", () => {
 		assert.strictEqual(linkAt([linking(null), linking("inner"), linking("outer")]), "inner")
 		assert.strictEqual(linkAt([linking(null), linking("")]), undefined)
-		assert.include(presented("<div></div>"), "[data-link]{cursor:pointer}")
+		assert.include(presented("<div></div>"), "[data-link],[data-try]{cursor:pointer}")
 	})
 
 	// SEEN in the walk at 390: a frame wider than the phone was squeezed, and its layers with it
