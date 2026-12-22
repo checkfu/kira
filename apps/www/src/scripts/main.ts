@@ -400,7 +400,7 @@ const DEPLOY_COMMANDS: ReadonlyArray<{
 		cmd: "bun run deploy",
 		steps: [
 			{ name: "Cloudflare Access", meta: "sign-in configured", time: "1.9s", ms: 340 },
-			{ name: "Checkfu v0.0.7", meta: "agents_live_you ready", time: "4.2s", ms: 460 },
+			{ name: "Checkfu", meta: "agents_live_you ready", time: "4.2s", ms: 460 },
 			{ name: "Workspace DO", meta: "SQLite database + R2 bucket", time: "1.4s", ms: 340 },
 			{ name: "App & Door", meta: "Workers deployed", time: "2.1s", ms: 360 },
 		],
