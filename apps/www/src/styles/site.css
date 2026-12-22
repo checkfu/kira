@@ -768,6 +768,12 @@ body {
 	color: var(--ink);
 }
 
+#copy-status:not(:empty) {
+	padding: 0 14px 12px;
+	color: var(--ink);
+	font-size: 14px;
+}
+
 .copy-btn {
 	border: 1px solid var(--line);
 	background: #fff;
