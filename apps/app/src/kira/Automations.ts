@@ -575,17 +575,17 @@ export class AutomationRunOf extends UiRpc.QueryService<AutomationRunOf>()("kira
 /** A run's steps as Checkfu ran them, read through kira: a person's read alone. */
 export class AutomationRunStepsOf extends UiRpc.QueryService<AutomationRunStepsOf>()(
 	"kira/AutomationRunSteps",
-	{ group: Api, client: KiraClient, tag: "AutomationRunTrace", staleTime: "10 seconds" },
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "AutomationRunTrace",
+		staleTime: "10 seconds",
+		// A separate key for the final trace reads it even if the last poll is fresh.
+		args: { run: Schema.String, going: Schema.Boolean },
+		request: ({ run }) => ({ payload: { run } }),
+		refetchInterval: (_, { going }) => (going ? "4 seconds" : undefined),
+	},
 ) {}
-
-/** Reads a run's steps from the host again: open steps of a run going follow it this way. */
-export class RefreshRunSteps extends AppCommand.Service<RefreshRunSteps>()("kira/RefreshRunSteps", {
-	args: { run: Schema.String },
-}) {
-	static readonly layer = this.toLayer(
-		Effect.succeed(({ run }) => AutomationRunStepsOf.invalidate({ run })),
-	)
-}
 
 /**
  * A webhook's whole address: on the public door where the app knows where that is, since an
@@ -680,7 +680,6 @@ const RunsData = together(
 	held(ReadRunOutputs),
 	refreshed(AutomationRunOf),
 	refreshed(AutomationRunStepsOf),
-	held(RefreshRunSteps),
 )
 
 /** Everything automations need, read and changed. */
