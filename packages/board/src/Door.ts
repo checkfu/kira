@@ -149,7 +149,66 @@ export const makeDoor = (board: Board, hosted = false) => {
 		findDoc,
 	} = finders
 	const tables = makeDoorTables(board, finders)
-	const { run } = makeDoorRun(board, finders, tables)
+	const { run: execute } = makeDoorRun(board, finders, tables)
+	// A successful write can leave no line of history. Its receipt keeps only an id.
+	const targetOf = (
+		command: Command,
+		input: unknown,
+	): { readonly id: string; readonly where: WhereItIs } | undefined => {
+		switch (command) {
+			case "IssueArchive":
+			case "IssueRestore": {
+				const issue = findIssue(decode(Acts[command].input, input).issue)
+				return { id: issue.id, where: { issue: issue.number } }
+			}
+			case "DocArchive":
+			case "DocRestore": {
+				const doc = findDoc(decode(Acts[command].input, input).doc)
+				return { id: doc.id, where: { doc: doc.id } }
+			}
+			case "ProjectArchive":
+			case "ProjectRestore": {
+				const project = findProject(decode(Acts[command].input, input).project)
+				return { id: project.id, where: { project: project.id } }
+			}
+			case "TableArchive":
+			case "TableRestore": {
+				const id = decode(Acts[command].input, input).table.trim()
+				return { id, where: { table: id } }
+			}
+			case "RowArchive":
+			case "RowRestore":
+			case "RowSet": {
+				const id =
+					command === "RowSet"
+						? decode(Acts.RowSet.input, input).row
+						: decode(Acts[command].input, input).row
+				const { row } = tables.findRow(id)
+				return { id: row.id, where: { table: row.table, rows: [row.id] } }
+			}
+			default:
+				return undefined
+		}
+	}
+	const run = (command: Command, input: unknown, call: DoorCall, key: string): Done => {
+		const person = personFor(call.actor)
+		const saved = board.records.noChange(key)
+		if (saved !== undefined && (saved.person !== person || saved.command !== command)) {
+			throw refusal("IdTaken")
+		}
+		const target = targetOf(command, input)
+		if (saved !== undefined) {
+			if (target === undefined || target.id !== saved.target) {
+				throw refusal("IdTaken")
+			}
+			return again(target.where)
+		}
+		const work = () => execute(command, input, call, key)
+		return target === undefined
+			? work()
+			: board.records.noteUnchanged(key, person, command, target.id, work)
+	}
+
 	const {
 		templateHitOf,
 		summaryOf,
@@ -1124,7 +1183,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 								(bot) => board.bots.get(bot)?.mayWrite,
 							)
 							hold(given.command, given.input, call, key)
-							return run(given.command, given.input, call, key)
+							return given.key === undefined
+								? execute(given.command, given.input, call, key)
+								: run(given.command, given.input, call, key)
 						})
 					: ran.type === "code_session"
 						? {

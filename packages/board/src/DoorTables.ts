@@ -501,6 +501,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 	type Given<C extends keyof typeof Acts> = (typeof Acts)[C]["input"]["Type"]
 	return {
 		read,
+		findRow,
 		found,
 		summaryOf: (id: string, call: DoorCall) => summaryOf(findTable(id), call),
 
@@ -600,7 +601,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		},
 		archive: (id: string, archive: boolean, call: DoorCall, key: string): Done => {
 			const { row, table } = findRow(id)
-			board.tables.editRow(row.id, "archived", !archive, archive, call.actor, key)
+			board.tables.editRow(row.id, "archived", row.archived, archive, call.actor, key)
 			return {
 				done: `${archive ? "Archived" : "Restored"} ${calledRow(table, row)} in ${table.title}`,
 				table: table.id,
