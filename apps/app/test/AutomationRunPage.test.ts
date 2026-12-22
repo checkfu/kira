@@ -340,9 +340,15 @@ describe("a run's own page", () => {
 
 describe("private case review prototype", () => {
 	const read = (reader: string, allowed: boolean, title: unknown, example: unknown) => {
-		if (reader !== BEA || !allowed) throw new Error("Case unavailable")
-		if (title !== "Synthetic") throw new Error("Review the synthetic title")
-		if (example !== "KIR-12" && example !== null) throw new Error("Replace the file example")
+		if (reader !== BEA || !allowed) {
+			throw new Error("Case unavailable")
+		}
+		if (title !== "Synthetic") {
+			throw new Error("Review the synthetic title")
+		}
+		if (example !== "KIR-12" && example !== null) {
+			throw new Error("Replace the file example")
+		}
 		return {
 			input: { title },
 			examples: [{ step: "file", result: example === null ? {} : { issue: { key: example } } }],
@@ -356,8 +362,12 @@ describe("private case review prototype", () => {
 		revision: number,
 		condition: boolean,
 	) => {
-		if (!condition) return "Condition check is missing"
-		if (draft !== result.draft || revision !== result.revision) return "Run this case again"
+		if (!condition) {
+			return "Condition check is missing"
+		}
+		if (draft !== result.draft || revision !== result.revision) {
+			return "Run this case again"
+		}
 		return (
 			name +
 			" · Draft " +
