@@ -81,7 +81,9 @@ describe("the clocks' alarm", () => {
 					Effect.provideService(marker, event),
 					Effect.withSpan(event),
 				)
-				yield* Effect.promise(() => Promise.all(deferred))
+				for (const pending of deferred.splice(0)) {
+					yield* Effect.promise(() => pending)
+				}
 			}
 			assert.deepStrictEqual(
 				seen,

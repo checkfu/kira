@@ -1,3 +1,4 @@
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -64,6 +65,10 @@ export const readWaiting = async (kv: WaitingStore, id: string): Promise<Waiting
 	return stored === null ? null : Option.getOrNull(decodeWaiting(stored))
 }
 
+class WaitingReadFailed extends Data.TaggedError("WaitingReadFailed")<{
+	readonly cause: unknown
+}> {}
+
 /** How long to wait before each further look: a second and a half in all. */
 const LOOK_AGAIN = [250, 500, 750]
 
@@ -78,7 +83,10 @@ export const readWaitingWhen = (
 	ready: (waiting: Waiting) => boolean,
 ) =>
 	Effect.gen(function* () {
-		const read = Effect.tryPromise(() => readWaiting(kv, id))
+		const read = Effect.tryPromise({
+			try: () => readWaiting(kv, id),
+			catch: (cause) => new WaitingReadFailed({ cause }),
+		})
 		let waiting = yield* read
 		for (const wait of WAITING_ID.test(id) ? LOOK_AGAIN : []) {
 			if (waiting !== null && ready(waiting)) {
