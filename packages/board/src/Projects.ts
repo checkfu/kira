@@ -329,6 +329,25 @@ export const projectType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound", "Nobody here has one of those emails.")
 		}
 	},
+	checkChange: (record, field, to) => {
+		if (typeof to !== "number") {
+			return
+		}
+		const start = record["start"]
+		const target = record["target"]
+		if (field === "start" && typeof target === "number" && to > target) {
+			throw refusal(
+				"CannotUndo",
+				"This would move the start past the target. Undo the target date change first.",
+			)
+		}
+		if (field === "target" && typeof start === "number" && to < start) {
+			throw refusal(
+				"CannotUndo",
+				"This would move the target before the start. Undo the start date change first.",
+			)
+		}
+	},
 	// which secrets its sessions get is its lead's to say, or, with no lead, whoever made it
 	mayChange: (record, actor, field) => {
 		// what wakes a session by itself spends its owner's money, and how work is merged is the team's

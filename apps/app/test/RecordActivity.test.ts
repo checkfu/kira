@@ -94,6 +94,18 @@ describe("a record's activity", () => {
 				.expect(Locator.text("moved the start date to Dec 11 to match the target date"))
 				.toExist()
 			yield* page.expect(Locator.text("changed the start date from Dec 15 to Dec 11")).toBeAbsent()
+			const undoStart = HtmlLocator.role("button", {
+				name: /^Undo: moved the start date to Dec 11/,
+			})
+			yield* page.click(undoStart)
+			yield* page
+				.expect(
+					Locator.text(
+						"This would move the start past the target. Undo the target date change first.",
+					),
+				)
+				.toExist()
+			yield* page.expect(undoStart).toExist()
 			// and the mirror: a start picked after the target takes the target along
 			yield* page.type(typedDay("start"), "2026-12-20")
 			yield* page.keydown(typedDay("start"), "Enter")
