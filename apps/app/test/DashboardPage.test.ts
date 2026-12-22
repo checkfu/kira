@@ -1,11 +1,12 @@
 import { AppRoute } from "../src/routes.ts"
 import { Router, UiSchema } from "effect/ui"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { AskQuestion } from "../src/Kira.ts"
 import { DashboardPage } from "../src/DashboardPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -203,6 +204,7 @@ describe("dashboards", () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "a", title: "One" }, person(BEA, 2), "k1")
 			board.issues.file({ id: "b", title: "Two" }, person(BEA, 3), "k2")
+			board.issues.file({ id: "c", title: "Three", status: "done" }, person(BEA, 4), "k3")
 			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 4), "d1")
 		})
 		await Effect.gen(function* () {
@@ -211,7 +213,10 @@ describe("dashboards", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
 			// the first example: issues by status, asked before it is saved
 			yield* page.expect(HtmlLocator.label("Preview")).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "Number" }))
+			yield* page.expect(Locator.inside(HtmlLocator.label("Preview"), Locator.text("3"))).toExist()
 			yield* page.click(HtmlLocator.role("radio", { name: "Table" }))
+			yield* page.expect(HtmlLocator.role("cell", { name: "Done" })).toExist()
 			yield* page.expect(HtmlLocator.role("cell", { name: "Backlog" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
 			assert.deepStrictEqual(
@@ -242,4 +247,28 @@ describe("a dashboard address", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+})
+
+it("keeps the current preview when a slower initial answer arrives", async () => {
+	const { layer } = world((board) => {
+		board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
+	})
+	const held = Deferred.makeUnsafe<void>()
+	const answers = AskQuestion.toLayer(
+		Effect.succeed(({ question }) =>
+			question.shape === "number"
+				? Effect.succeed([{ label: null, series: null, value: 3 }])
+				: Effect.as(Deferred.await(held), [{ label: "backlog", series: null, value: 1 }]),
+		),
+	)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheDashboard, {})
+		yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
+		yield* page.expect(Locator.text("Asking…")).toExist()
+		yield* page.click(HtmlLocator.role("radio", { name: "Number" }))
+		const total = Locator.inside(HtmlLocator.label("Preview"), Locator.text("3"))
+		yield* page.expect(total).toExist()
+		yield* Deferred.succeed(held, undefined)
+		yield* page.expect(total).toExist()
+	}).pipe(Effect.scoped, Effect.provide([layer, answers]), Effect.runPromise)
 })

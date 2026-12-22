@@ -387,15 +387,9 @@ export const DashboardPage = Html.component({
 			PickedShape: ({ value }) =>
 				editing === null
 					? $.model
-					: $.evolve({
-							editing: {
-								...editing,
-								question: {
-									...editing.question,
-									shape:
-										value === "line" || value === "number" || value === "table" ? value : "bar",
-								},
-							},
+					: asking(editing, {
+							...editing.question,
+							shape: value === "line" || value === "number" || value === "table" ? value : "bar",
 						}),
 			Asked: ({ answers, reason }) =>
 				editing === null ? $.model : $.evolve({ editing: { ...editing, answers, error: reason } }),

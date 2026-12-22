@@ -70,6 +70,7 @@ export class AskQuestion extends UiRpc.CommandService<AskQuestion>()("kira/AskQu
 	group: Api,
 	client: KiraClient,
 	tag: "QuestionAsk",
+	mode: "switch",
 }) {}
 
 /** What a question answers now, read as a screen shows it: how many records a queue matches. */
