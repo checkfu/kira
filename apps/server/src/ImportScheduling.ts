@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import * as Alchemy from "alchemy"
-import type { RuntimeContext } from "alchemy/RuntimeContext"
+import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -124,7 +124,7 @@ export const makeImportScheduling = (
 				Effect.andThen(tell),
 			),
 		)
-		const runtime = yield* Effect.context<RuntimeContext>()
+		const runtime = yield* workspaceRuntime
 		/** Something an import's job waits on happened: its next step, now. */
 		const nudge = (id: string) =>
 			Effect.flatMap(Clock.currentTimeMillis, (at) =>

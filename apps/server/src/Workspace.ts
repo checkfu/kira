@@ -40,7 +40,7 @@ import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import * as Alchemy from "alchemy"
-import type { RuntimeContext } from "alchemy/RuntimeContext"
+import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
@@ -152,7 +152,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// a row the board had to leave out of an answer goes to the log, said by its id
 				const say = Effect.runForkWith(yield* Effect.context<never>())
 				// what reads a file's bytes for the door runs where the bucket is
-				const runtime = yield* Effect.context<RuntimeContext>()
+				const runtime = yield* workspaceRuntime
 				/**
 				 * Work that goes on behind an answer, in the caller's own context: the object stays alive
 				 * until it settles and its spans and logs go with the call's. It is given only the runtime
