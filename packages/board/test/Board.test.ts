@@ -1630,6 +1630,48 @@ describe("lists", () => {
 })
 
 describe("undo your last change", () => {
+	for (const field of ["start", "target"] as const) {
+		it(`rejects undoing the date moved along with a new ${field} until it is safe`, () => {
+			const sql = memory()
+			const made = makeBoard(sql)
+			made.people.join(ADA, "Ada", ada(1))
+			const { projects } = made
+			const leap = 20_280_229
+			const moved = field === "start" ? 20_290_301 : 20_270_228
+			projects.create({ id: "p", title: "Dates", start: leap, target: leap }, ada(2), "create")
+			projects.edit("p", field, leap, moved, ada(3), "move")
+			const picked = made.lastLine()
+			const companion = picked - 1
+			refused("CannotUndo", () => made.undo(companion, ada(4), "unsafe"))
+			assert.strictEqual(made.lastLine(), picked)
+			const reopened = makeBoard(sql)
+			const dates = () => [reopened.projects.get("p")?.start, reopened.projects.get("p")?.target]
+			assert.deepStrictEqual(dates(), [moved, moved])
+			reopened.undo(picked, ada(5), "first")
+			reopened.undo(companion, ada(6), "second")
+			assert.deepStrictEqual(dates(), [leap, leap])
+			reopened.projects.edit("p", field, leap, moved, ada(7), "move-again")
+			const other = reopened.lastLine() - 1
+			reopened.projects.edit("p", field, moved, null, ada(8), "clear")
+			reopened.undo(other, ada(9), "after-clear")
+			assert.deepStrictEqual(dates(), field === "start" ? [null, leap] : [leap, null])
+		})
+	}
+	it("previews and undoes both project dates in safe order", () => {
+		const made = board()
+		made.projects.create(
+			{ id: "p", title: "Dates", start: 20_280_229, target: null },
+			ada(2),
+			"create",
+		)
+		made.projects.edit("p", "target", null, 20_270_228, ada(3), "move")
+		const group = { by: ADA, from: 3, until: 4 }
+		const preview = made.undoGroups.plan(group, ada(5))
+		assert.strictEqual(preview.undone, 2)
+		assert.deepStrictEqual(made.undoGroups.run(group, ada(6), "undo").lines, preview.lines)
+		assert.strictEqual(made.projects.get("p")?.target, null)
+		assert.strictEqual(made.projects.get("p")?.start, 20_280_229)
+	})
 	it("puts a project's dates back one at a time without ever ending it before it starts", () => {
 		const { projects, undoLast } = board()
 		projects.create({ id: "p", title: "Dates" }, ada(1), "p0")
