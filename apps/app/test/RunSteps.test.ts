@@ -1,12 +1,15 @@
 import type { Definition } from "@kira/board/Automations"
 import { ranStep } from "@kira/board/AutomationTrace"
+import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationRunPage } from "../src/AutomationRunPage.ts"
+import { AutomationRunStepsOf } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import {
 	COULD_NOT_REACH,
@@ -229,6 +232,73 @@ describe("a run's steps on its page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	for (const end of [undefined, "done"] as const) {
+		it(`lets a slow trace finish while the run is ${end ?? "going"}`, async () => {
+			const { layer } = withRun([], end)
+			let started = 0
+			let completed = 0
+			let interrupted = 0
+			const trace = AutomationRunStepsOf.toLayer(
+				Effect.succeed(() =>
+					Effect.gen(function* () {
+						started++
+						yield* Effect.sleep("6 seconds")
+						completed++
+						return { steps: [ranStep({ step: "read", output: "ok" })], started: null }
+					}).pipe(
+						Effect.onInterrupt(() =>
+							Effect.sync(() => {
+								interrupted++
+							}),
+						),
+					),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheRun, {})
+				yield* TestClock.adjust("20 seconds")
+				yield* TestHost.settle
+				assert.strictEqual(interrupted, 0)
+				assert.isAtLeast(completed, 1)
+				assert.strictEqual(started, end === undefined ? 3 : 1)
+				yield* page.expect(HtmlLocator.role("list", { name: "Steps run" })).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.mergeAll(layer, trace, TestClock.layer())),
+				Effect.runPromise,
+			)
+		})
+	}
+
+	it("pauses retries while hidden and recovers when visible", async () => {
+		const { layer } = withRun([])
+		let starts = 0
+		const trace = AutomationRunStepsOf.toLayer(
+			Effect.succeed(() =>
+				Effect.gen(function* () {
+					if (++starts === 1) {
+						return yield* Effect.fail(refusal("Unavailable"))
+					}
+					return { steps: [ranStep({ step: "read", output: "ok" })], started: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* TestHost.setVisible(false)
+			yield* TestClock.adjust("8 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(starts, 1)
+			yield* TestHost.setVisible(true)
+			yield* TestHost.settle
+			assert.strictEqual(starts, 2)
+			yield* page.expect(HtmlLocator.role("list", { name: "Steps run" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(layer, trace, TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
 	it("says a step of a run still going is not done yet", async () => {
 		const { layer } = withRun([ranStep({ step: "read", output: "ok" })])
 		await Effect.gen(function* () {

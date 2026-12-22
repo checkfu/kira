@@ -1,13 +1,12 @@
 import type { Definition, TraceStep } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
 import { AT_ITEM } from "@kira/board/AutomationBotLoop"
-import { Cause, Option, Schema, Stream } from "effect"
+import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
 import { stepTitle } from "./AutomationSteps.ts"
-import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./Kira.ts"
+import { AutomationRunStepsOf, readFailed } from "./Kira.ts"
 import { formatElapsed } from "./ui/uicontext/components/domain/Time.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -80,9 +79,6 @@ export const depthsOf = (steps: ReadonlyArray<TraceStep>): ReadonlyArray<number>
 		return held.size
 	})
 }
-
-/** How often open steps of a run going read the host again. */
-const FOLLOW_EVERY = "4 seconds"
 
 /** A value a step gave back, as text: a cut one is already text. */
 const shownText = (value: TraceStep["output"]) =>
@@ -384,8 +380,6 @@ export const stepRows = (
 		}
 	})
 
-const RunStepsMessage = UiSchema.TaggedEnum({ Ticked: { run: Schema.String } })
-
 export const RunSteps = Html.component({
 	name: "RunSteps",
 	props: Schema.Struct({
@@ -400,29 +394,17 @@ export const RunSteps = Html.component({
 		inKira: Schema.Boolean,
 	}),
 	model: Schema.Struct({}),
-	message: RunStepsMessage,
+	message: Schema.Never,
 	queries: {
-		trace: { query: AutomationRunStepsOf, args: ({ props }) => ({ run: props.run }) },
+		trace: {
+			query: AutomationRunStepsOf,
+			args: ({ props }) => ({ run: props.run, going: props.going }),
+		},
 	},
 	reads: { locale: localeSource },
 }).make({
 	init: () => ({}),
-	// a run that ended is read once more when the workspace says it moved, and then left alone
-	subscriptions: ($) =>
-		$.props.going
-			? [
-					Subscription.make("follow-steps", $.props.run, (run) =>
-						Stream.tick(FOLLOW_EVERY).pipe(
-							Stream.drop(1),
-							Stream.map(() => RunStepsMessage.Ticked({ run })),
-						),
-					),
-				]
-			: [],
-	update: ($, message) =>
-		RunStepsMessage.match(message, {
-			Ticked: ({ run }) => $.set($.model).run(RefreshRunSteps.make({ run })),
-		}),
+	update: ($) => $.model,
 	view: (h) => {
 		const trace = h.queries.trace
 		const read = Option.getOrUndefined(AsyncResult.value(trace))
