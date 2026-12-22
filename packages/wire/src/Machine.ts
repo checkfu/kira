@@ -164,8 +164,9 @@ export const canCommitFile = (review: BranchReview, path: string) => {
 	const [file] = versions
 	return (
 		versions.length === 1 &&
-		file?.from === undefined &&
-		file?.patch != null &&
+		file !== undefined &&
+		file.from === undefined &&
+		file.patch !== null &&
 		file.patch.length > 0 &&
 		!file.patch.includes("160000 ") &&
 		!file.patch.includes("120000 ")

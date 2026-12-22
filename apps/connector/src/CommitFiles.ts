@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto"
-import {
-	canCommitFile,
-	type CommitOutcome,
-	type LocalCommit,
-	type ReviewOutcome,
-} from "@kira/wire/Machine"
+import { canCommitFile } from "@kira/wire/Machine"
+import type { CommitOutcome, LocalCommit, ReviewOutcome } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import type { Machine } from "./Machine.ts"
 import { paths } from "./Paths.ts"

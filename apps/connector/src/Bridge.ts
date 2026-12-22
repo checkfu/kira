@@ -241,6 +241,8 @@ export const makeBridge = (
 		const files = yield* FileSystem.FileSystem
 		const one = yield* Semaphore.make(1)
 		const publishing = yield* Semaphore.make(1)
+		const publish = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+			Effect.forkScoped(publishing.withPermits(1)(work))
 
 		/**
 		 * The agent sessions running here, the fiber of each by its session's id. One that ends, however
@@ -1024,8 +1026,6 @@ export const makeBridge = (
 					if (words === undefined) {
 						return Effect.void
 					}
-					const publish = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-						Effect.forkScoped(publishing.withPermits(1)(work))
 					switch (words._tag) {
 						case "poke": {
 							return Queue.offer(pokes, undefined).pipe(Effect.asVoid)
