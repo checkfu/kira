@@ -1,3 +1,6 @@
+import { inWords } from "../src/AutomationSteps.ts"
+import { saidBy } from "../src/AutomationPillField.ts"
+import { stepsBefore } from "../src/AutomationForm.ts"
 import { assert, describe, it } from "vitest"
 import { definitionOf, edited, formOf, STARTER, stepFieldsBefore } from "../src/AutomationForm.ts"
 import { insertedAt, outputFields, sampleFields } from "../src/AutomationSample.ts"
@@ -64,4 +67,39 @@ describe("a sample of what a webhook delivers", () => {
 		// what a test gave is a sample for picking only: the definition is the same
 		assert.deepStrictEqual(definitionOf(tested), definitionOf(added))
 	})
+})
+
+it("offers issue fields and labels existing whole-result messages as JSON", () => {
+	const text = "{{nodes.file.output}}"
+	const definition = {
+		trigger: { kind: "manual" },
+		start: "file",
+		bot: "bot_1",
+		budget: 0,
+		steps: {
+			file: { kind: "act", command: "IssueFile", input: { title: "Ready" }, next: "post" },
+			post: {
+				kind: "act",
+				command: "MessagePost",
+				input: { channel: "launch", body: text },
+				next: null,
+			},
+		},
+	} as const
+	const draft = formOf(definition)
+	if (!("form" in draft)) throw new Error("Expected an editable action")
+	const choices = stepsBefore(draft.form, 1)
+	assert.deepStrictEqual(
+		choices.map((choice) => choice.text),
+		[
+			"{{nodes.file.output.issue.key}}",
+			"{{nodes.file.output.issue.title}}",
+			"{{nodes.file.output.issue.url}}",
+			text,
+		],
+	)
+	assert.include(saidBy(draft.form)(text) ?? "", "Whole result (JSON)")
+	assert.include(inWords(definition, text), "Whole result (JSON)")
+	assert.include(inWords(definition, "{{nodes.file.output.issue.url}}"), "Issue link")
+	assert.include(JSON.stringify(definitionOf(draft.form)), text)
 })

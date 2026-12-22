@@ -95,3 +95,10 @@ export const outputFields = (
 							})).slice(0, FIELDS_MOST)
 						: [],
 			})
+
+export const issueOutputs = new Map([
+	["output.issue.key", "Issue key"],
+	["output.issue.title", "Issue title"],
+	["output.issue.url", "Issue link"],
+	["output", "Whole result (JSON)"],
+])

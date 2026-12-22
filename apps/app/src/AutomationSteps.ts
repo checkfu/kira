@@ -11,6 +11,7 @@ import { isRecord } from "@kira/board/JsonValues"
 import { RECORD_VIEWS } from "@kira/board/Questions"
 import { comparisonsOf } from "@kira/board/RuleTests"
 import { nameWords, unnamed } from "./AutomationForm.ts"
+import { issueOutputs } from "./AutomationSample.ts"
 import { waitWords } from "./AutomationWait.ts"
 import { listed } from "./ScheduleWords.ts"
 import { plural } from "./Plural.ts"
@@ -130,6 +131,7 @@ export const FILLED_WHEN_IT_RUNS = "a value filled in when it runs"
 export interface NamedStep {
 	readonly called: string
 	readonly writes: boolean
+	readonly filesIssue?: boolean
 }
 
 /**
@@ -145,6 +147,10 @@ export const pathWords = (
 	const [root, id, ...rest] = path.split(".")
 	if (root === "nodes" && id !== undefined) {
 		const step = stepNamed(id)
+		if (step?.filesIssue) {
+			const label = issueOutputs.get(rest.join("."))
+			if (label !== undefined) return label + " from " + step.called
+		}
 		return step === undefined
 			? FILLED_WHEN_IT_RUNS
 			: `what ${step.called}, ${step.writes ? "wrote" : "gave"}`
@@ -192,7 +198,11 @@ const filledWords = (definition: Definition, path: string): string =>
 			const step = definition.steps[id]
 			return step === undefined
 				? undefined
-				: { called: stepCalled(definition, id), writes: step.kind === "agent" }
+				: {
+						called: stepCalled(definition, id),
+						writes: step.kind === "agent",
+						filesIssue: step.kind === "act" && step.command === "IssueFile",
+					}
 		},
 		recordStarting(definition.trigger),
 	)
