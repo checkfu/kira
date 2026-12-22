@@ -1,3 +1,4 @@
+import { BranchReview, ReviewKey } from "@kira/wire/Machine"
 import { failureSaid } from "./CloneFailure.ts"
 import { Query, UiHttpApi, UiRpc } from "effect/ui"
 import {
@@ -282,9 +283,24 @@ export class LookAtPull extends AppCommand.Service<LookAtPull>()("kira/LookAtPul
 /** What a machine's push came to: where the pull request is, and the changed files left uncommitted. */
 export const Pushed = Schema.Struct({ url: Schema.NullOr(Schema.String), left: Schema.Int })
 
+export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranch", {
+	args: { id: Schema.String },
+	success: BranchReview,
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(http, HttpClientRequest.get("/api/code/sessions/" + id + "/review"), BranchReview),
+		),
+	)
+}
+
 /** Have a session's machine push its branch and open its pull request. */
 export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
-	args: { id: Schema.String },
+	args: { id: Schema.String, snapshot: ReviewKey },
 	success: Pushed,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -293,22 +309,28 @@ export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id }) =>
-					http.execute(HttpClientRequest.post(`/api/code/sessions/${id}/push`)).pipe(
-						Effect.mapError(
-							() => "Couldn't reach the server. Look on GitHub before you press again.",
+				({ id, snapshot }) =>
+					http
+						.execute(
+							HttpClientRequest.post(`/api/code/sessions/${id}/push`).pipe(
+								HttpClientRequest.setUrlParam("review", snapshot),
+							),
+						)
+						.pipe(
+							Effect.mapError(
+								() => "Couldn't reach the server. Look on GitHub before you press again.",
+							),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.mapError(
+											HttpClientResponse.schemaBodyJson(Pushed)(response),
+											() => "The server's answer could not be read. Look on GitHub.",
+										)
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
 						),
-						Effect.flatMap((response) =>
-							response.status < 300
-								? Effect.mapError(
-										HttpClientResponse.schemaBodyJson(Pushed)(response),
-										() => "The server's answer could not be read. Look on GitHub.",
-									)
-								: Effect.flatMap(problemOf(response), (said) =>
-										Effect.fail(said ?? `The server answered ${response.status}.`),
-									),
-						),
-					),
 		),
 	)
 }
@@ -321,7 +343,7 @@ const PushedToPull = Schema.Struct({ left: Schema.Int })
  * The server and the machine both check it is that pull request, in its own repository, never a fork's.
  */
 export class PushToPull extends AppCommand.Service<PushToPull>()("kira/PushToPull", {
-	args: { id: Schema.String },
+	args: { id: Schema.String, snapshot: ReviewKey },
 	success: PushedToPull,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -330,22 +352,28 @@ export class PushToPull extends AppCommand.Service<PushToPull>()("kira/PushToPul
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id }) =>
-					http.execute(HttpClientRequest.post(`/api/code/sessions/${id}/push-to-pull`)).pipe(
-						Effect.mapError(
-							() => "Couldn't reach the server. Look on GitHub before you press again.",
+				({ id, snapshot }) =>
+					http
+						.execute(
+							HttpClientRequest.post(`/api/code/sessions/${id}/push-to-pull`).pipe(
+								HttpClientRequest.setUrlParam("review", snapshot),
+							),
+						)
+						.pipe(
+							Effect.mapError(
+								() => "Couldn't reach the server. Look on GitHub before you press again.",
+							),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.mapError(
+											HttpClientResponse.schemaBodyJson(PushedToPull)(response),
+											() => "The server's answer could not be read. Look on GitHub.",
+										)
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
 						),
-						Effect.flatMap((response) =>
-							response.status < 300
-								? Effect.mapError(
-										HttpClientResponse.schemaBodyJson(PushedToPull)(response),
-										() => "The server's answer could not be read. Look on GitHub.",
-									)
-								: Effect.flatMap(problemOf(response), (said) =>
-										Effect.fail(said ?? `The server answered ${response.status}.`),
-									),
-						),
-					),
 		),
 	)
 }
@@ -771,6 +799,7 @@ export const CodeCommands = Layer.mergeAll(
 	SendComments.layer,
 	LookAtPull.layer,
 	MergePull.layer,
+	ReadBranch.layer,
 	PushWork.layer,
 	PushToPull.layer,
 	EndCode.layer,

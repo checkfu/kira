@@ -72,6 +72,7 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 			takesFiles: () => Effect.succeed(false),
 			arrange: () => Effect.succeed(OFFLINE),
 			poke: () => Effect.void,
+			review: () => Effect.succeed(OFFLINE),
 			push: () => Effect.succeed(OFFLINE),
 			pushTo: () => Effect.succeed(OFFLINE),
 			merge: () => Effect.succeed(OFFLINE),

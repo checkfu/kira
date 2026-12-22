@@ -1,3 +1,4 @@
+import { BranchReviewDialog } from "./BranchReviewDialog.ts"
 import * as stylex from "@stylexjs/stylex"
 import type { CodeComment, CodeNotes } from "@kira/board/CodeComments"
 import type { CodeSession } from "@kira/board/CodeSessions"
@@ -874,6 +875,21 @@ export const CodeChangesPage = Html.component({
 						over,
 					},
 					onEmit: { Picked: ({ turn: to }) => Message.PickedTurn({ turn: to }) },
+				}),
+			turn === null &&
+				mine &&
+				!hosted &&
+				session?.place?._tag === "Worktree" &&
+				!session.archived &&
+				BranchReviewDialog(h, {
+					key: "review",
+					props: {
+						session: h.props.id,
+						label: "Review branch changes",
+						publish: false,
+						disabled: false,
+					},
+					onEmit: () => undefined,
 				}),
 			turn === null && commentsBar,
 			turnFailed &&

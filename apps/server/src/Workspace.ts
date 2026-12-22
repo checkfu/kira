@@ -224,15 +224,20 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.say(session, said)
 								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
 						// as with words: one that failed on the way may have been done
-						push: (machine, session, fixes) =>
+						review: (machine, session) =>
 							machines
 								.getByName(machine)
-								.push(session, fixes)
+								.review(session)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						pushTo: (machine, session, number, branch) =>
+						push: (machine, session, fixes, snapshot) =>
 							machines
 								.getByName(machine)
-								.pushTo(session, number, branch)
+								.push(session, fixes, snapshot)
+								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+						pushTo: (machine, session, number, branch, snapshot) =>
+							machines
+								.getByName(machine)
+								.pushTo(session, number, branch, snapshot)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						turns: (machine, session, want) =>
 							machines

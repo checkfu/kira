@@ -8,6 +8,7 @@ import {
 	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
+	REVIEWS,
 	RUNS,
 	MAX_KEYS,
 	packView,
@@ -18,6 +19,7 @@ import {
 import { isSilent } from "./MachinePing.ts"
 import type {
 	FromMachine,
+	ReviewOutcome,
 	MergeOutcome,
 	MergeWords,
 	PullPushOutcome,
@@ -432,19 +434,43 @@ export const makeRelay = (lines: Lines, first: number) => {
 				},
 			)
 		},
-		/** Has the machine push a session's branch and open its pull request (see `put`). */
-		askPush: (
-			session: string,
-			fixes: string | null,
-			answer: (answer: LandAnswer<PushOutcome>) => void,
-		) => {
-			const not = cannot(lands)
+		askReview: (session: string, answer: (answer: LandAnswer<ReviewOutcome>) => void) => {
+			const not = cannot(({ can }) => can.includes(REVIEWS))
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
 			}
 			return put(
-				(ask) => ({ _tag: "push", ask, session, fixes }),
+				(ask) => ({ _tag: "review", session, ask }),
+				(reply) =>
+					answer(
+						reply?._tag === "reviewed"
+							? { _tag: "Answered", outcome: reply.outcome }
+							: { _tag: "Unanswered" },
+					),
+			)
+		},
+		askPush: (
+			session: string,
+			fixes: string | null,
+			answer: (answer: LandAnswer<PushOutcome>) => void,
+			snapshot?: string,
+		) => {
+			const not = cannot(
+				(line) => lands(line) && (snapshot === undefined || line.can.includes(REVIEWS)),
+			)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({
+					_tag: "push",
+					ask,
+					session,
+					fixes,
+					...(snapshot === undefined ? {} : { snapshot }),
+				}),
 				(reply) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
@@ -463,12 +489,13 @@ export const makeRelay = (lines: Lines, first: number) => {
 			number: number,
 			branch: string,
 			answer: (answer: LandAnswer<PullPushOutcome>) => void,
+			snapshot?: string,
 		) => {
 			const machine = lines.machine()
 			const not =
 				machine === undefined
 					? ({ _tag: "Offline" } as const)
-					: landsPull(machine)
+					: landsPull(machine) && (snapshot === undefined || machine.can.includes(REVIEWS))
 						? undefined
 						: ({ _tag: "Outdated" } as const)
 			if (not !== undefined) {
@@ -476,7 +503,14 @@ export const makeRelay = (lines: Lines, first: number) => {
 				return () => {}
 			}
 			return put(
-				(ask) => ({ _tag: "pushTo", ask, session, number, branch }),
+				(ask) => ({
+					_tag: "pushTo",
+					ask,
+					session,
+					number,
+					branch,
+					...(snapshot === undefined ? {} : { snapshot }),
+				}),
 				(reply) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })

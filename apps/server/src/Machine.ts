@@ -9,7 +9,13 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { answerPings, lastPing } from "./MachinePing.ts"
 import { makeRelay } from "./Relay.ts"
-import type { MergeOutcome, MergeWords, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
+import type {
+	ReviewOutcome,
+	MergeOutcome,
+	MergeWords,
+	PullPushOutcome,
+	PushOutcome,
+} from "@kira/wire/Machine"
 import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
@@ -306,10 +312,25 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(said.mode === undefined ? STOP_WAIT : SAY_WAIT),
 						Effect.map(Option.getOrElse((): SayAsked => ({ _tag: "Unanswered" }))),
 					),
-				/** Pushes a session's branch and opens its pull request, as its owner pressed for. */
-				push: (session: string, fixes: string | null): Effect.Effect<LandAnswer<PushOutcome>> =>
+				review: (session: string): Effect.Effect<LandAnswer<ReviewOutcome>> =>
+					asking<LandAnswer<ReviewOutcome>>((resume) =>
+						Effect.sync(relay.askReview(session, (answer) => resume(Effect.succeed(answer)))),
+					).pipe(
+						Effect.timeoutOption(LAND_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<ReviewOutcome> => ({ _tag: "Unanswered" }))),
+					),
+				push: (
+					session: string,
+					fixes: string | null,
+					snapshot?: string,
+				): Effect.Effect<LandAnswer<PushOutcome>> =>
 					asking<LandAnswer<PushOutcome>>((resume) => {
-						const giveUp = relay.askPush(session, fixes, (answer) => resume(Effect.succeed(answer)))
+						const giveUp = relay.askPush(
+							session,
+							fixes,
+							(answer) => resume(Effect.succeed(answer)),
+							snapshot,
+						)
 						return Effect.sync(giveUp)
 					}).pipe(
 						Effect.timeoutOption(LAND_WAIT),
@@ -320,10 +341,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					session: string,
 					number: number,
 					branch: string,
+					snapshot?: string,
 				): Effect.Effect<LandAnswer<PullPushOutcome>> =>
 					asking<LandAnswer<PullPushOutcome>>((resume) => {
-						const giveUp = relay.askPushTo(session, number, branch, (answer) =>
-							resume(Effect.succeed(answer)),
+						const giveUp = relay.askPushTo(
+							session,
+							number,
+							branch,
+							(answer) => resume(Effect.succeed(answer)),
+							snapshot,
 						)
 						return Effect.sync(giveUp)
 					}).pipe(

@@ -1,3 +1,4 @@
+import { reviewBranch } from "./ReviewBranch.ts"
 import type {
 	MergeOutcome,
 	MergeWords,
@@ -127,14 +128,30 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 				: refused(status.code === NOT_THERE ? "no_gh" : "signed_out", ""),
 		)
 
+	const review = (session: string) => reviewBranch(places, run, session)
+	const reviewedHead = (session: string, branch: string, snapshot: string | undefined) =>
+		Effect.gen(function* () {
+			if (snapshot === undefined) {
+				return "refs/heads/" + branch
+			}
+			const seen = yield* review(session)
+			return seen._tag === "Reviewed" &&
+				seen.branch === branch &&
+				seen.snapshot === snapshot &&
+				seen.remote !== null &&
+				seen.more === 0
+				? seen.head
+				: undefined
+		})
 	return {
+		review,
 		/**
 		 * Pushes a session's branch and opens its pull request; one that is open already is answered
 		 * as it is. `fixes` is the key of the issue it works on, for the description to name.
 		 */
-		push: (session: string, fixes: string | null): Effect.Effect<PushOutcome> =>
+		push: (session: string, fixes: string | null, snapshot?: string): Effect.Effect<PushOutcome> =>
 			Effect.gen(function* () {
-				const at = yield* places.landing(session)
+				const at = yield* places.landing(session, snapshot !== undefined)
 				if (at === undefined) {
 					return refused("no_worktree")
 				}
@@ -174,12 +191,16 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 				if (not !== undefined) {
 					return not
 				}
+				const source = yield* reviewedHead(session, at.branch, snapshot)
+				if (source === undefined) {
+					return refused("push_failed", "Changes or the remote target need a fresh review.")
+				}
 				const pushed = yield* git(
 					"push",
 					"--no-follow-tags",
 					"-u",
 					"origin",
-					`refs/heads/${branch}:refs/heads/${branch}`,
+					`${source}:refs/heads/${branch}`,
 				)
 				if (pushed.code !== 0) {
 					return refused("push_failed", saidBy(pushed))
@@ -232,9 +253,14 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 		 * git takes for a branch, never the default branch, never with force (a branch that moved on
 		 * is left as it is), and only what the session committed.
 		 */
-		pushTo: (session: string, number: number, branch: string): Effect.Effect<PullPushOutcome> =>
+		pushTo: (
+			session: string,
+			number: number,
+			branch: string,
+			snapshot?: string,
+		): Effect.Effect<PullPushOutcome> =>
 			Effect.gen(function* () {
-				const at = yield* places.landing(session)
+				const at = yield* places.landing(session, snapshot !== undefined)
 				if (at === undefined) {
 					return refused("no_worktree")
 				}
@@ -271,11 +297,15 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 					return refused("nothing_committed")
 				}
 				// no `+` and no --force: git itself refuses what is not a step forward of that branch
+				const source = yield* reviewedHead(session, at.branch, snapshot)
+				if (source === undefined) {
+					return refused("push_failed", "Changes or the remote target need a fresh review.")
+				}
 				const pushed = yield* git(
 					"push",
 					"--no-follow-tags",
 					"origin",
-					`refs/heads/${at.branch}:refs/heads/${branch}`,
+					`${source}:refs/heads/${branch}`,
 				)
 				if (pushed.code !== 0) {
 					return refused("push_failed", saidBy(pushed))

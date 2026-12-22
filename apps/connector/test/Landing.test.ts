@@ -101,6 +101,71 @@ const scratch = (
 	})
 
 describe("pushing a session's branch and opening its pull request", () => {
+	it.effect(
+		"reviews committed files separately from their pending reversals without updating Git",
+		() =>
+			Effect.gen(function* () {
+				const { landing, cwd, remote, there } = yield* scratch()
+				writeFileSync(join(cwd, "a.txt"), "committed\n")
+				sh(cwd, "commit", "-am", "outgoing")
+				writeFileSync(join(cwd, "a.txt"), "one\n")
+				expect(sh(cwd, "diff", "main")).toBe("")
+				writeFileSync(join(cwd, "new.txt"), "pending\n")
+				writeFileSync(join(cwd, ".env"), "SECRET=yes")
+				const before = sh(cwd, "write-tree")
+				const answer = yield* landing.review("code_a")
+				if (answer._tag !== "Reviewed") {
+					throw new Error(JSON.stringify(answer))
+				}
+				expect(answer.files.map(({ side, path }) => [side, path])).toEqual([
+					["Committed", "a.txt"],
+					["Unstaged", "a.txt"],
+					["Untracked", ".env"],
+					["Untracked", "new.txt"],
+				])
+				expect(answer.files[0]?.patch).toContain("+committed")
+				expect(answer.files[1]?.patch).toContain("-committed")
+				expect(JSON.stringify(answer)).not.toContain("SECRET=yes")
+				expect(answer.remote).toBe(sh(remote, "rev-parse", "main"))
+				expect(sh(cwd, "write-tree")).toBe(before)
+				sh(cwd, "add", "a.txt")
+				expect(yield* landing.push("code_a", null, answer.snapshot)).toMatchObject({
+					_tag: "Refused",
+				})
+				expect(there()).toBe("main")
+				const next = yield* landing.review("code_a")
+				if (next._tag !== "Reviewed") {
+					throw new Error(JSON.stringify(next))
+				}
+				expect(next.files[1]?.side).toBe("Staged")
+				expect(yield* landing.push("code_a", null, next.snapshot)).toMatchObject({ _tag: "Opened" })
+			}),
+		60_000,
+	)
+
+	it.effect(
+		"compares against the pull branch and refuses its old review after it moves",
+		() =>
+			Effect.gen(function* () {
+				const { landing, cwd, repo, remote, commit } = yield* scratch({}, { fork: false })
+				commit("change.txt", "next")
+				writeFileSync(join(cwd, "asset"), new Uint8Array([0, 1, 2]))
+				const first = yield* landing.review("code_a")
+				if (first._tag !== "Reviewed") {
+					throw new Error(JSON.stringify(first))
+				}
+				expect(first.target).toBe("fix/login")
+				expect(first.files[1]?.omitted).toBe("Binary file")
+				sh(remote, "update-ref", "refs/heads/fix/login", sh(repo, "rev-parse", "main"))
+				expect(yield* landing.pushTo("code_a", 7, "fix/login", first.snapshot)).toMatchObject({
+					_tag: "Refused",
+				})
+				sh(repo, "worktree", "move", cwd, cwd + "-moved")
+				expect(yield* landing.review("code_a")).toMatchObject({ why: "no_worktree" })
+			}),
+		60_000,
+	)
+
 	it.effect("pushes its own branch alone, and opens one that names its issue", () =>
 		Effect.gen(function* () {
 			const { asked, commit, cwd, landing, remote, there } = yield* scratch()
@@ -358,6 +423,7 @@ describe("the bridge, asked to land a session's work", () => {
 			const asked: Array<string> = []
 			const { bridge } = yield* setUpWith({
 				landing: {
+					review: () => Effect.die("not requested"),
 					push: (session, fixes) =>
 						Effect.sync(() => {
 							asked.push(`push ${session} ${fixes}`)
@@ -376,11 +442,18 @@ describe("the bridge, asked to land a session's work", () => {
 				},
 			})
 			expect(
-				yield* saying(bridge, { _tag: "push", ask: 3, session: "s1", fixes: "KIR-12" }),
+				yield* saying(bridge, {
+					_tag: "push",
+					ask: 3,
+					session: "s1",
+					fixes: "KIR-12",
+					snapshot: "a".repeat(64),
+				}),
 			).toEqual({ _tag: "pushed", ask: 3, outcome: { _tag: "Opened", url: URL, left: 0 } })
 			expect(
 				yield* saying(bridge, {
 					_tag: "pushTo",
+					snapshot: "a".repeat(64),
 					ask: 5,
 					session: "s1",
 					number: 7,

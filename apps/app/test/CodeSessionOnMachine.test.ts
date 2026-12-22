@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { FilePatch } from "@kira/board/MachineWords"
-import { endingWords, PushToPull, PushWork, ReadPatch } from "../src/CodeRun.ts"
+import { endingWords, ReadBranch, PushToPull, PushWork, ReadPatch } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import {
 	openedOf,
@@ -133,6 +133,24 @@ const standing = (state: "working" | "waiting" | "idle") => (board: Board) => {
 	board.code.placed("code_one", "t1", person(BEA, 3), "p1")
 	board.code.told("code_one", state, person(BEA, 4), 4)
 }
+
+const reviewed = ReadBranch.toLayer(
+	Effect.succeed(() =>
+		Effect.succeed({
+			_tag: "Reviewed" as const,
+			branch: "kira/code_one",
+			snapshot: "a".repeat(64),
+			head: "a".repeat(40),
+			base: "b".repeat(40),
+			target: "main",
+			remote: "b".repeat(40),
+			commits: ["Fix login"],
+			more: 0,
+			files: [],
+		}),
+	),
+)
+const confirmPush = HtmlLocator.role("button", { name: "Push reviewed commits" })
 
 describe("A session on a machine, on the session page", () => {
 	it("has the page's own header: its title, how it stands in the page's words, its tool and where it runs", async () => {
@@ -479,7 +497,7 @@ describe("A session on a machine, on the session page", () => {
 		assert.strictEqual(workFileWords({ path: "b", kind: "renamed", lines: null }), "b, renamed")
 	})
 
-	it("once its terminal is over, has its machine push its work and open the pull request, at one press", async () => {
+	it("once its terminal is over, has its machine push its work and open the pull request, after review", async () => {
 		const over = (owner: string) =>
 			onStudio(owner, (board) => {
 				const who = person(owner, 3)
@@ -521,14 +539,20 @@ describe("A session on a machine, on the session page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.click(open)
+			yield* page.click(confirmPush)
 			yield* page.expect(Locator.text("gh isn't signed in on that machine")).toExist()
 			yield* page.click(open)
+			yield* page.click(confirmPush)
 			yield* page
 				.expect(Locator.text("1 changed file was not committed, so only its machine has it."))
 				.toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Open it on GitHub" })).toExist()
 			yield* page.expect(open).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide([over(BEA).layer, machinePushes]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([over(BEA).layer, machinePushes, reviewed]),
+			Effect.runPromise,
+		)
 		assert.deepStrictEqual(pushed, ["code_one", "code_one"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
@@ -622,15 +646,17 @@ describe("A session on a machine, on the session page", () => {
 					.expect(HtmlLocator.role("note", { name: "What pushing to the pull request does" }))
 					.toHaveText(/git push origin kira\/code_one:fix\/login/u)
 				yield* page.click(toPull)
+				yield* page.click(confirmPush)
 				yield* page.expect(Locator.text("git didn't push to that pull request's branch.")).toExist()
 				yield* page.click(toPull)
+				yield* page.click(confirmPush)
 				yield* page
 					.expect(Locator.text("1 changed file was not committed, so only its machine has it."))
 					.toExist()
 				yield* page.expect(toPull).toBeAbsent()
 			}).pipe(
 				Effect.scoped,
-				Effect.provide([fromPull(false).layer, machinePushes]),
+				Effect.provide([fromPull(false).layer, machinePushes, reviewed]),
 				Effect.runPromise,
 			)
 			assert.deepStrictEqual(pushed, ["code_one", "code_one"])

@@ -55,6 +55,7 @@ const NOT_CONNECTED: MachineHand = {
 	forget: () => Effect.succeed({ _tag: "Offline" }),
 	online: () => Effect.succeed(false),
 	outdated: () => Effect.succeed(false),
+	review: () => Effect.succeed({ _tag: "Offline" }),
 	push: () => Effect.succeed({ _tag: "Offline" }),
 	pushTo: () => Effect.succeed({ _tag: "Offline" }),
 	merge: () => Effect.succeed({ _tag: "Offline" }),
@@ -2171,6 +2172,18 @@ describe("landing a session's work from its machine", () => {
 		}
 	}
 	const AN_APP = { [AGENT_HEADER]: "agent_1" }
+
+	it.effect("allows only the owner to request a fresh branch review, including after End", () =>
+		Effect.gen(function* () {
+			const { ask, board } = setUpLanding()
+			assert.strictEqual((yield* ask("GET", "review", BEN)).status, 403)
+			assert.strictEqual((yield* ask("GET", "review", ADA, undefined, AN_APP)).status, 403)
+			board.code.told(ID, "ended", person(ADA, 6), 6)
+			const response = yield* ask("GET", "review", ADA)
+			assert.strictEqual(response.status, 409)
+			assert.include(response.said, "not connected")
+		}),
+	)
 
 	it.effect("pushes at its owner's press alone, naming its issue, over or not", () =>
 		Effect.gen(function* () {

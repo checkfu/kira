@@ -17,6 +17,7 @@ import { SetupAnswer } from "@kira/board/SetupWords"
 import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
 import type {
+	ReviewOutcome,
 	MergeOutcome,
 	MergeWords,
 	NotLanded,
@@ -24,6 +25,7 @@ import type {
 	PushOutcome,
 } from "@kira/wire/Machine"
 import {
+	ReviewKey,
 	ACP_SESSIONS,
 	MACHINE_CAN_HEADER,
 	MACHINE_HEADER,
@@ -249,11 +251,12 @@ export interface MachineHand {
 	readonly forget: (machine: string, session: string) => Effect.Effect<ForgetAnswer>
 	/** Whether its line is up and its connector fetches the files given to a session before it began. */
 	readonly takesFiles: (machine: string) => Effect.Effect<boolean>
-	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
+	readonly review: (machine: string, session: string) => Effect.Effect<LandAnswer<ReviewOutcome>>
 	readonly push: (
 		machine: string,
 		session: string,
 		fixes: string | null,
+		snapshot?: string,
 	) => Effect.Effect<LandAnswer<PushOutcome>>
 	/** Pushes a session's work onto the branch of the pull request it started from, which is its own repository's. */
 	readonly pushTo: (
@@ -261,6 +264,7 @@ export interface MachineHand {
 		session: string,
 		number: number,
 		branch: string,
+		snapshot?: string,
 	) => Effect.Effect<LandAnswer<PullPushOutcome>>
 	/** Merges a session's pull request, at that commit alone. */
 	readonly merge: (
@@ -296,7 +300,7 @@ const SETUP_UNREAD =
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
 const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64}))?$/u
 const CARRY_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/carry$/u
-const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(push|push-to-pull|merge)$/u
+const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(review|push|push-to-pull|merge)$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
@@ -564,6 +568,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		runs: () => Effect.succeed(false),
 		carries: () => Effect.succeed(false),
 		takesFiles: () => Effect.succeed(false),
+		review: () => Effect.succeed({ _tag: "Offline" }),
 		push: () => Effect.succeed({ _tag: "Offline" }),
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
@@ -1480,7 +1485,24 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				: { id, machine, project: session.project, issue: session.issue }
 		})
 
-	/** Its owner has its machine push its branch and open its pull request: one press, one push. */
+	const review = (id: string) =>
+		Effect.gen(function* () {
+			const { machine } = yield* landing(id)
+			yield* personsPress("Only the owner can review this branch.")
+			const result = yield* hand.review(machine, id)
+			if (result._tag === "Unanswered") {
+				return yield* not("The machine did not finish reading its worktree. Try again.")
+			}
+			const shown = yield* landed(result, (why, said) => said || notLanded(why, said))
+			return HttpServerResponse.jsonUnsafe(shown)
+		})
+	const snapshot = Effect.gen(function* () {
+		const key = new URL((yield* HttpServerRequest).url, "http://kira").searchParams.get("review")
+		if (key === null) {
+			return undefined
+		}
+		return Schema.is(ReviewKey)(key) ? key : yield* not("Review the changes again before pushing.")
+	})
 	const push = (id: string) =>
 		Effect.gen(function* () {
 			yield* personsPress("Only a person pushes from kira.")
@@ -1493,6 +1515,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					machine,
 					id,
 					number === undefined ? null : `${board.settings.prefix()}-${number}`,
+					yield* snapshot,
 				),
 				landed,
 			)
@@ -1521,7 +1544,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				)
 			}
 			const { left } = yield* Effect.flatMap(
-				hand.pushTo(machine, id, base.number, base.branch),
+				hand.pushTo(machine, id, base.number, base.branch, yield* snapshot),
 				(asked) => landed(asked, pushToWords),
 			)
 			return HttpServerResponse.jsonUnsafe({ left })
@@ -1668,15 +1691,19 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Option.fromUndefinedOr(
 						!isOnMachine(landOf)
 							? undefined
-							: method === "POST"
-								? land === "push"
-									? push(landOf)
-									: land === "push-to-pull"
-										? pushToPull(landOf)
-										: merge(landOf)
-								: method === "GET" && land === "merge"
-									? mergeLook(landOf)
-									: undefined,
+							: land === "review"
+								? method === "GET"
+									? review(landOf)
+									: undefined
+								: method === "POST"
+									? land === "push"
+										? push(landOf)
+										: land === "push-to-pull"
+											? pushToPull(landOf)
+											: merge(landOf)
+									: method === "GET" && land === "merge"
+										? mergeLook(landOf)
+										: undefined,
 					),
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
