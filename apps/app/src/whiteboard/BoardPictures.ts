@@ -1,7 +1,8 @@
-import { Effect, Schema } from "effect"
+import { Effect, Queue, Schema, Stream } from "effect"
 import { Command } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { AttachFiles, failureText } from "../Kira.ts"
+import { HeldFile } from "../kira/Messages.ts"
 import { SHEET } from "../ui/uicontext/components/canvas/Color.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
@@ -47,56 +48,81 @@ export const waiting = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> =>
 	shapes.map((shape) => (isData(shape) ? { ...shape, uploading: true } : shape))
 
 /** Keeps a picture with the whiteboard and answers where it is kept. */
-export const storePicture = (
-	id: string,
-	file: { readonly name: string; readonly type: string; readonly uri: string },
-) =>
+export const storePicture = (id: string, file: HeldFile, upload: number | null = null) =>
 	AttachFiles.make({ homeType: "doc", home: id, files: [file] }).pipe(
 		Command.match({
 			onSuccess: (stored) =>
-				BoardMessage.Stored({ preview: file.uri, file: stored[0]?.id ?? null, reason: null }),
+				BoardMessage.Stored({
+					upload,
+					preview: file.uri,
+					file: stored[0]?.id ?? null,
+					reason: null,
+				}),
 			onFailure: (failure) =>
-				BoardMessage.Stored({ preview: file.uri, file: null, reason: failureText(failure) }),
+				BoardMessage.Stored({
+					upload,
+					preview: file.uri,
+					file: null,
+					reason: failureText(failure),
+				}),
 		}),
 	)
 
-/** Opens a picture to learn its own size. */
+const measure = (uri: string) =>
+	Effect.callback<{ readonly w: number; readonly h: number } | null>((resume) => {
+		const image = new Image()
+		const clear = () => {
+			image.removeEventListener("load", loaded)
+			image.removeEventListener("error", failed)
+		}
+		const loaded = () => {
+			clear()
+			resume(Effect.succeed({ w: image.naturalWidth || 320, h: image.naturalHeight || 240 }))
+		}
+		const failed = () => {
+			clear()
+			resume(Effect.succeed(null))
+		}
+		try {
+			image.addEventListener("load", loaded)
+			image.addEventListener("error", failed)
+			image.src = uri
+		} catch {
+			failed()
+		}
+		return Effect.sync(clear)
+	})
+
+/** The stream owns the preview until Stored interrupts this upload or the board closes.
+ * A dropped picture is already measured and placed by the canvas. */
 export const MeasurePicture = AppCommand.make(
 	"whiteboard/MeasurePicture",
-	{ args: { file: Schema.instanceOf(globalThis.File) } },
-	({ file }) =>
-		Effect.callback<typeof BoardMessage.Type>((resume) => {
-			const held = { name: file.name, type: file.type, uri: URL.createObjectURL(file) }
-			const image = new Image()
-			image.addEventListener("load", () =>
-				resume(
-					Effect.succeed(
-						BoardMessage.ReadPicture({
-							...held,
-							size: { w: image.naturalWidth || 320, h: image.naturalHeight || 240 },
+	{
+		args: {
+			upload: Schema.Int,
+			file: Schema.Union([Schema.instanceOf(globalThis.File), HeldFile]),
+		},
+		stream: true,
+		group: ["upload"],
+	},
+	({ file, upload }) =>
+		Stream.callback<typeof BoardMessage.Type>((queue) =>
+			Effect.gen(function* () {
+				const uri = yield* Effect.acquireRelease(
+					Effect.sync(() => ("uri" in file ? file.uri : URL.createObjectURL(file))),
+					(uri) =>
+						Effect.sync(() => {
+							if (uri.startsWith("blob:")) URL.revokeObjectURL(uri)
 						}),
-					),
-				),
-			)
-			image.addEventListener("error", () => {
-				URL.revokeObjectURL(held.uri)
-				resume(Effect.succeed(BoardMessage.ReadPicture({ ...held, size: null })))
-			})
-			image.src = held.uri
-		}),
-)
-
-/** Lets the browser forget a picture it held for the canvas, once nothing draws it from there. */
-export const LetPictureGo = AppCommand.make(
-	"whiteboard/LetPictureGo",
-	{ args: { preview: Schema.String } },
-	({ preview }) =>
-		Effect.sync(() => {
-			// a picture that came as data has nothing to forget
-			if (preview.startsWith("blob:")) {
-				URL.revokeObjectURL(preview)
-			}
-		}),
+				)
+				const size = "uri" in file ? "placed" : yield* measure(uri)
+				yield* Queue.offer(
+					queue,
+					BoardMessage.ReadPicture({ upload, name: file.name, type: file.type, uri, size }),
+				)
+				if (size === null) yield* Queue.end(queue)
+			}),
+		),
 )
 
 /** The longest side of a picture, in pixels: past it a browser draws none at all. */

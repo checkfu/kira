@@ -143,10 +143,17 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** where the canvas draws it from until it is kept, and its own size, or that it could not be opened */
 	ReadPicture: {
 		...HeldFile.fields,
-		size: Schema.NullOr(Schema.Struct({ w: Schema.Finite, h: Schema.Finite })),
+		upload: Schema.Int,
+		size: Schema.NullOr(
+			Schema.Union([
+				Schema.Literal("placed"),
+				Schema.Struct({ w: Schema.Finite, h: Schema.Finite }),
+			]),
+		),
 	},
 	/** a picture was kept with the whiteboard, or could not be */
 	Stored: {
+		upload: Schema.NullOr(Schema.Int),
 		preview: Schema.String,
 		file: Schema.NullOr(Schema.String),
 		reason: Schema.NullOr(Schema.String),

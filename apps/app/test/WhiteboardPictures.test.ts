@@ -1,9 +1,9 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { afterEach, assert, describe, it, vi } from "vitest"
 import { fileSrc } from "../src/doc/Pictures.ts"
 import { AttachFiles } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -326,4 +326,72 @@ describe("a picture on a whiteboard", () => {
 			}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 		}
 	})
+})
+
+describe("a picked picture", () => {
+	afterEach(() => {
+		vi.restoreAllMocks()
+		vi.unstubAllGlobals()
+	})
+	for (const until of [
+		"measuring",
+		"setup error",
+		"decode error",
+		"uploading",
+		"stored",
+	] as const) {
+		it(`releases one preview on exit while ${until}`, async () => {
+			const { layer } = seeded()
+			const held = Deferred.makeUnsafe<void>()
+			const sent = vi.fn(() =>
+				Effect.as(Deferred.await(held), [{ id: KEPT, name: "a.png", type: "image/png" }]),
+			)
+			const delayed = AttachFiles.toLayer(Effect.succeed(sent))
+			const release = vi.spyOn(URL, "revokeObjectURL")
+			vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:chosen")
+			const image = new EventTarget()
+			const added = vi.spyOn(image, "addEventListener")
+			const removed = vi.spyOn(image, "removeEventListener")
+			let source = ""
+			vi.stubGlobal(
+				"Image",
+				class {
+					addEventListener = image.addEventListener.bind(image)
+					removeEventListener = image.removeEventListener.bind(image)
+					set src(value: string) {
+						source = value
+						if (until === "setup error") throw new Error("cannot set src")
+					}
+				},
+			)
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.change(HtmlLocator.label("Add a picture"), {
+					files: [new globalThis.File(["test"], "a.png", { type: "image/png" })],
+				})
+				assert.strictEqual(source, "blob:chosen")
+				if (until === "measuring" || until === "setup error") return
+				image.dispatchEvent(new Event(until === "decode error" ? "error" : "load"))
+				yield* TestHost.settle
+				if (until === "decode error") return
+				assert.strictEqual(sent.mock.calls.length, 1)
+				assert.strictEqual(release.mock.calls.length, 0)
+				if (until === "stored") {
+					yield* Deferred.succeed(held, undefined)
+					yield* TestHost.settle
+					assert.strictEqual(release.mock.calls.length, 1)
+				}
+			}).pipe(Effect.scoped, Effect.provide([layer, delayed]), Effect.runPromise)
+			assert.strictEqual(added.mock.calls.length, 2)
+			assert.strictEqual(removed.mock.calls.length, 2)
+			image.dispatchEvent(new Event("load"))
+			image.dispatchEvent(new Event("error"))
+			await Effect.runPromise(Deferred.succeed(held, undefined))
+			assert.deepStrictEqual(release.mock.calls, [["blob:chosen"]])
+			assert.strictEqual(
+				sent.mock.calls.length,
+				until === "stored" || until === "uploading" ? 1 : 0,
+			)
+		})
+	}
 })

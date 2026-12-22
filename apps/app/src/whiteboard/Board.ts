@@ -81,7 +81,6 @@ import {
 	CopySvg,
 	dataIn,
 	fileName,
-	LetPictureGo,
 	MeasurePicture,
 	drawingOf,
 	PLAIN,
@@ -357,6 +356,7 @@ export const Board = Html.component({
 		background: SheetName,
 		/** the picture the image tool is about to place, at its own size */
 		picture: Picture,
+		upload: Schema.Int,
 		/** the look copied with Mod+Alt+C, as the panel's picks that give it: Mod+Alt+V puts it on */
 		look: Schema.optional(Schema.Array(LookPick)),
 		/** how many times a pick changed what is picked: the canvas brings each pick clear of the look once */
@@ -403,6 +403,7 @@ export const Board = Html.component({
 		mark: props.mark,
 		background: named(props.background),
 		picture: Picture.None(),
+		upload: 0,
 		menu: contextMenuClosed,
 		picks: 0,
 		made: false,
@@ -682,11 +683,10 @@ export const Board = Html.component({
 					case "RequestedUpload":
 						return still
 							? m
-							: $.set(m).run(
-									storePicture($.props.id, {
-										name: event.name,
-										type: event.type,
-										uri: event.preview,
+							: $.evolve({ upload: m.upload + 1 }).run(
+									MeasurePicture.make({
+										upload: m.upload,
+										file: { name: event.name, type: event.type, uri: event.preview },
 									}),
 								)
 					// a copy leaves the board too: it pastes in another one, and as a picture elsewhere
@@ -769,18 +769,22 @@ export const Board = Html.component({
 			Opened: () => m,
 			PickedPicture: ({ file }) =>
 				file.type.startsWith("image/")
-					? $.set(m).run(MeasurePicture.make({ file }))
+					? $.evolve({ upload: m.upload + 1 }).run(MeasurePicture.make({ upload: m.upload, file }))
 					: $.set(m).emit(BoardEvents.Refused({ reason: "Only a picture can be put here." })),
-			ReadPicture: ({ name, type, uri, size }) =>
+			ReadPicture: ({ name, type, uri, size, upload }) =>
 				size === null
 					? $.set(m).emit(
 							BoardEvents.Refused({ reason: "That file isn't a picture this browser can open." }),
 						)
-					: $.evolve({
-							picture: chosen(uri, size),
-							canvas: { ...m.canvas, tool: "image" },
-						}).run(storePicture($.props.id, { name, type, uri })),
-			Stored: ({ preview, file, reason }) => {
+					: (size === "placed"
+							? $.set(m)
+							: $.evolve({
+									picture: chosen(uri, size),
+									canvas: { ...m.canvas, tool: "image" },
+								})
+						).run(storePicture($.props.id, { name, type, uri }, upload)),
+			Stored: ({ preview, file, reason, upload }) => {
+				const release = upload === null ? [] : [Command.interrupt(MeasurePicture, { upload })]
 				if (file === null) {
 					// it never reached the board: it goes from here, and from the steps of undo
 					return $.evolve({
@@ -790,7 +794,7 @@ export const Board = Html.component({
 							tool: waitsOn(m.picture, preview) ? "select" : m.canvas.tool,
 						},
 					})
-						.run(LetPictureGo.make({ preview }).pipe(Command.asNoop))
+						.run(...release)
 						.emit(BoardEvents.Refused({ reason: reason ?? "The picture couldn't be kept." }))
 				}
 				const src = fileSrc(file)
@@ -802,7 +806,7 @@ export const Board = Html.component({
 						...m.clipboard,
 						shapes: storedShapes(m.clipboard.shapes, new Map([[preview, src]])),
 					},
-				}).run(LetPictureGo.make({ preview }).pipe(Command.asNoop))
+				}).run(...release)
 			},
 			ToggledToolLock: () => $.evolve({ toolLocked: !m.toolLocked }),
 			// a phone that stays a phone keeps its look as it was
