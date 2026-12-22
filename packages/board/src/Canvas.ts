@@ -1542,8 +1542,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					if (
 						settings === undefined ||
 						(layer.kind !== "vector" && settings.some(({ as }) => as === "svg"))
-					)
+					) {
 						return refuse("BadValue")
+					}
 				}
 				return applied(withLayer(canvas, op.id, { ...layer, exportSettings: op.value || null }))
 			}

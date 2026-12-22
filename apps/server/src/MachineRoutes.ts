@@ -346,7 +346,9 @@ const waitingChange = (
 	if (isSend) {
 		return method === "POST" ? { _tag: "Send", message } : undefined
 	}
-	if (method === "PATCH") return { _tag: "Edit", message }
+	if (method === "PATCH") {
+		return { _tag: "Edit", message }
+	}
 	return method === "DELETE" ? { _tag: "TakeBack", message } : undefined
 }
 /** A picture's kind as the end of its file's name on the machine. */
@@ -1863,10 +1865,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		/** Answers the route for one changed file, or None when the path is not it. */
 		patch: (path: string, method: string) => {
 			const [, session] = NAMES_ROUTE.exec(path) ?? []
-			if (session !== undefined && method === "GET")
+			if (session !== undefined && method === "GET") {
 				return Option.some(
 					answering({ method: "GET", path }, names(session), "kira couldn't list those files."),
 				)
+			}
 			const [, id] = PATCH_ROUTE.exec(path) ?? []
 			return Option.map(
 				Option.fromUndefinedOr(id === undefined || method !== "GET" ? undefined : patch(id)),

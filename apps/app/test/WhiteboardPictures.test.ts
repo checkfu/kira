@@ -360,7 +360,9 @@ describe("a picked picture", () => {
 					removeEventListener = image.removeEventListener.bind(image)
 					set src(value: string) {
 						source = value
-						if (until === "setup error") throw new Error("cannot set src")
+						if (until === "setup error") {
+							throw new Error("cannot set src")
+						}
 					}
 				},
 			)
@@ -370,10 +372,14 @@ describe("a picked picture", () => {
 					files: [new globalThis.File(["test"], "a.png", { type: "image/png" })],
 				})
 				assert.strictEqual(source, "blob:chosen")
-				if (until === "measuring" || until === "setup error") return
+				if (until === "measuring" || until === "setup error") {
+					return
+				}
 				image.dispatchEvent(new Event(until === "decode error" ? "error" : "load"))
 				yield* TestHost.settle
-				if (until === "decode error") return
+				if (until === "decode error") {
+					return
+				}
 				assert.strictEqual(sent.mock.calls.length, 1)
 				assert.strictEqual(release.mock.calls.length, 0)
 				if (until === "stored") {

@@ -249,7 +249,7 @@ describe("a design file's page", () => {
 	})
 
 	it("saves the layer picked from the File menu too, and says to pick one when none is", async () => {
-		const { layer, board } = seeded()
+		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			const file = HtmlLocator.role("button", { name: "File" })
@@ -276,7 +276,7 @@ describe("a design file's page", () => {
 	})
 
 	it("saves a PNG at the layer's drawn size or at twice it, as picked", async () => {
-		const { layer, board } = seeded()
+		const { layer } = seeded()
 		const asked: Array<{ as: string; scale: number | undefined }> = []
 		const saving = ExportLayers.toLayer(
 			Effect.succeed(({ files }) =>
@@ -309,7 +309,7 @@ describe("a design file's page", () => {
 	// KIR-252: on a page of one frame, saving needs no pick: the page's frame is what is saved, at
 	// the size the stage read it drawn
 	it("saves the page's only frame as a picture with nothing picked", async () => {
-		const { layer, board } = seeded()
+		const { layer } = seeded()
 		const asked: Array<{ name: string; width: number; height: number }> = []
 		const saving = ExportLayers.toLayer(
 			Effect.succeed(({ name, files }) =>

@@ -2,7 +2,9 @@ import type { Page } from "playwright-core"
 
 // bun run look design-components --do tools/DesignLinks.ts
 export default async (page: Page) => {
-	if (await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)) return
+	if (await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)) {
+		return
+	}
 	const button = (name: string) => page.getByRole("button", { name, exact: true })
 	await button("Open the list").last().click()
 	await page.getByLabel("Link to", { exact: true }).selectOption({ label: "Danger" })

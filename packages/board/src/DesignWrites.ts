@@ -476,7 +476,9 @@ export const copyOps = (
 		})
 		const set = (slot: Extract<Op, { _tag: "SetLayer" }>["slot"], value: string) =>
 			ops.push({ _tag: "SetLayer", id: `${slot}:${id}`, layer: id, slot, value })
-		if (layer.exportSettings) set("exportSettings", layer.exportSettings)
+		if (layer.exportSettings) {
+			set("exportSettings", layer.exportSettings)
+		}
 		const used = layer.textStyle === null ? undefined : canvas.textStyles.get(layer.textStyle)
 		if (used !== undefined && !used.deleted) {
 			set("textStyle", used.name)
@@ -689,7 +691,9 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 				set(layer, slot, "1")
 			}
 		}
-		if (layer.exportSettings) set(layer, "exportSettings", layer.exportSettings)
+		if (layer.exportSettings) {
+			set(layer, "exportSettings", layer.exportSettings)
+		}
 		if (layer.guides !== null) {
 			set(layer, "guides", layer.guides)
 		}

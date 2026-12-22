@@ -58,15 +58,19 @@ export const exportUpdates = {
 	}),
 	ClickedSaveExports: DesignPageSpec.update("ClickedSaveExports", ($) => {
 		const { selected, edit, said } = scopeOf($)
-		if (!selected || readFile($.queries)?.archived === true || $.model.editing !== undefined)
+		if (!selected || readFile($.queries)?.archived === true || $.model.editing !== undefined) {
 			return $.model
+		}
 		const { [selected.id]: draft, ...exports } = $.model.exports ?? {}
-		if (!draft) return $.model
+		if (!draft) {
+			return $.model
+		}
 		const value = draft.length === 0 ? "" : JSON.stringify(draft)
-		if (value && !savedExports(value))
+		if (value && !savedExports(value)) {
 			return said(
 				`Use sizes up to ${WIDEST} pixels and filename endings without special characters.`,
 			)
+		}
 		return edit([
 			{
 				_tag: "SetLayer",

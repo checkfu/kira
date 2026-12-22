@@ -243,7 +243,9 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			})
 		}
 		for (const slot of ["guides", "exportSettings"] as const) {
-			if ((before[slot] ?? "") === (after[slot] ?? "")) continue
+			if ((before[slot] ?? "") === (after[slot] ?? "")) {
+				continue
+			}
 			sets.push({
 				id: id("layer"),
 				_tag: "SetLayer",

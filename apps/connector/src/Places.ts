@@ -1111,15 +1111,16 @@ export const makePlaces = (machine: Machine) => {
 					record.state === "cleared" ||
 					record.state === "saved" ||
 					!(yield* isThere(record.path))
-				)
+				) {
 					return []
+				}
 				// If its worktree disappeared, git may have found a containing repository.
 				const prefix = yield* run(record.path, ["rev-parse", "--show-prefix"])
 				if (prefix.code !== 0 || prefix.out.trim() !== "") {
 					return []
 				}
 				// Restrict git's output before it reaches the connector. A user's wildcard is a literal.
-				const pattern = query.replaceAll(/[?*[]/gu, "\\$&")
+				const pattern = query.replaceAll(/[?*[]/gu, String.raw`\$&`)
 				const listed = yield* run(record.path, [
 					"ls-files",
 					"--cached",
@@ -1151,8 +1152,9 @@ export const makePlaces = (machine: Machine) => {
 						if (
 							Option.isNone(entry) ||
 							entry.value.type !== (index === parts.length - 1 ? "File" : "Directory")
-						)
+						) {
 							continue outer
+						}
 					}
 					bytes += new TextEncoder().encode(path).length
 					if (bytes > 8192) {

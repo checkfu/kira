@@ -1009,7 +1009,7 @@ describe("one changed file, read from its machine for its person", () => {
 		"asks only the worktree owner’s machine for matching tracked names and grants no additional patch access",
 		() =>
 			Effect.gen(function* () {
-				const asked: string[] = []
+				const asked: Array<string> = []
 				const { read } = worked(() => SHOWN, {
 					...NOT_CONNECTED,
 					names: (machine, session, query) =>

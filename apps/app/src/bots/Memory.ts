@@ -1,4 +1,5 @@
-import { NOTE_QUERY_MOST, type NoteChange } from "@kira/board/BotNotes"
+import { NOTE_QUERY_MOST } from "@kira/board/BotNotes"
+import type { NoteChange } from "@kira/board/BotNotes"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
@@ -208,8 +209,14 @@ export const Memory = Html.component({
 			ClickedHistory: () => $.evolve({ history: !$.model.history }),
 			ClickedSave: () => {
 				const { draft, asked } = $.model
-				if (draft === null || isBusy(asked) || draft.path.trim() === "" || draft.text.trim() === "")
+				if (
+					draft === null ||
+					isBusy(asked) ||
+					draft.path.trim() === "" ||
+					draft.text.trim() === ""
+				) {
 					return $.model
+				}
 				return $.evolve({ asked: BUSY }).run(
 					SaveBotNote.make(
 						$.model.open === "" ? { ...draft, path: draft.path.trim() } : draft,
@@ -217,8 +224,9 @@ export const Memory = Html.component({
 				)
 			},
 			Saved: ({ draft, reason }) => {
-				if ($.model.draft === null || !sameDraft($.model.draft, draft))
+				if ($.model.draft === null || !sameDraft($.model.draft, draft)) {
 					return $.evolve({ asked: IDLE })
+				}
 				return reason === null
 					? $.evolve({ asked: IDLE, open: null, draft: null })
 					: $.evolve({ asked: ended(reason) })
