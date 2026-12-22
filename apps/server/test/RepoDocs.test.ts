@@ -1,5 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { AGENTS_SERVICE } from "../src/AgentsPin.ts"
 
@@ -21,8 +31,26 @@ const OPTIONAL_SETTINGS = [
 const inRepo = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
 const read = (path: string) => readFileSync(inRepo(path), "utf8")
 
+const membersIn = (root: string) =>
+	readdirSync(root, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, "package.json")))
+		.map((entry) => entry.name)
+
+it("scans workspace packages and skips files and leftover dependency folders", () => {
+	const root = mkdtempSync(join(tmpdir(), "kira-repo-docs-"))
+	try {
+		mkdirSync(join(root, "member"))
+		writeFileSync(join(root, "member", "package.json"), "{}")
+		mkdirSync(join(root, "retired", "node_modules"), { recursive: true })
+		writeFileSync(join(root, "notes.txt"), "")
+		assert.deepStrictEqual(membersIn(root), ["member"])
+	} finally {
+		rmSync(root, { recursive: true })
+	}
+})
+
 const sourceFiles = ["apps", "packages"].flatMap((group) =>
-	readdirSync(inRepo(group)).flatMap((member) =>
+	membersIn(inRepo(group)).flatMap((member) =>
 		readdirSync(inRepo(`${group}/${member}/src`), { recursive: true, encoding: "utf8" })
 			.filter((file) => file.endsWith(".ts"))
 			.map((file) => `${group}/${member}/src/${file}`),
@@ -41,6 +69,7 @@ describe("the README", () => {
 	})
 
 	it("explain each optional setting, and each is one the code reads", () => {
+		assert.isNotEmpty(sourceFiles, "No workspace TypeScript sources found")
 		const code = ["alchemy.run.ts", ...sourceFiles.filter((file) => !file.includes("/test/"))].map(
 			read,
 		)
