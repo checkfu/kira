@@ -156,6 +156,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 		input: unknown,
 	): { readonly id: string; readonly where: WhereItIs } | undefined => {
 		switch (command) {
+			case "TaskChange":
+				return { id: decode(Acts.TaskChange.input, input).task, where: {} }
 			case "IssueArchive":
 			case "IssueRestore": {
 				const issue = findIssue(decode(Acts[command].input, input).issue)
@@ -217,7 +219,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (design !== undefined) {
 				board.designs.revision(design.design, call.actor)
 			}
-			return again(target.where)
+			return command === "TaskChange"
+				? { done: "This task change ran before, so nothing changed." }
+				: again(target.where)
 		}
 		if (command === "DesignChange" && board.ran(key) !== undefined) {
 			throw refusal("IdTaken")
