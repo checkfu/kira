@@ -170,6 +170,7 @@ export const REACH = {
 		],
 	},
 	DesignPaste: { act: ["DesignDraw"] },
+	DesignCompare: "read",
 	DesignVersions: "read",
 	DesignAgentEdits: "read",
 	DesignAgentEditsSeen: { person: "DesignAgentEditsSeen" },

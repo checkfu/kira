@@ -72,6 +72,7 @@ export const DesignPageSpec = Html.component({
 			Schema.Struct({ layer: Schema.String, side: Schema.Literals(BORDER_SIDES) }),
 		),
 		/** whether the side's list of versions is open */
+		comparing: Schema.optional(Schema.Struct({ mark: Schema.Int, shown: Schema.Int })),
 		versionsOpen: Schema.optional(Schema.Boolean),
 		/** the variant being edited of a picked component: the choice prop and the option, by id;
 		 * left out, the base is edited */

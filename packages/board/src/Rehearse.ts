@@ -380,6 +380,11 @@ const readsOf = (
 			(id) => `docs ${id}`,
 			(doc) => api.DocSuggestions({ doc }, who),
 		),
+		DesignCompare: each(
+			held.designs,
+			(id) => `docs ${id}`,
+			(id) => api.DesignCompare({ id, target: { _tag: "Version", mark: 0, shown: 0 } }, who),
+		),
 		DesignVersions: each(
 			held.designs,
 			(id) => `docs ${id}`,

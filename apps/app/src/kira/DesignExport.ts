@@ -104,3 +104,23 @@ export class CopyLayerPng extends AppCommand.Service<CopyLayerPng>()("kira/CopyL
 		),
 	)
 }
+
+export const PairImages = Schema.Struct({
+	before: Schema.NullOr(Schema.String),
+	after: Schema.NullOr(Schema.String),
+})
+export class DrawComparison extends AppCommand.Service<DrawComparison>()("kira/DrawComparison", {
+	args: { before: Schema.String, after: Schema.String, id: Schema.String },
+	success: Schema.NullOr(PairImages),
+	error: Schema.Never,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			HttpClient.HttpClient,
+			(http) => (asked) =>
+				Effect.flatMap(made, ({ comparisonImages }) => comparisonImages(http, asked)).pipe(
+					Effect.orElseSucceed(() => null),
+				),
+		),
+	)
+}

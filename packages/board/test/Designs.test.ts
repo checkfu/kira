@@ -701,7 +701,21 @@ describe("a design file", () => {
 				[ADA, 20, false],
 			],
 		)
+		const compare = () =>
+			made.designs.compare("f", {
+				_tag: "Version",
+				mark: first?.mark ?? 0,
+				shown: latest?.mark ?? 0,
+			})
+		const frozen = compare()
+		assert.notInclude(frozen.before, '"id":"title"')
+		assert.include(frozen.after, '"id":"title"')
+		assert.throws(() =>
+			made.designs.compare("f", { _tag: "Agent", seq: made.history("doc", "f").at(-1)?.seq ?? 0 }),
+		)
 		made.designs.restore("f", first?.mark ?? 0, ada(30), "back")
+		assert.throws(compare)
+		assert.include(frozen.after, '"id":"title"')
 		assert.deepStrictEqual(shown(), ["card"])
 		assert.deepStrictEqual(
 			made.designs.history("f").map((version) => [version.mark, version.shown]),
@@ -1124,6 +1138,10 @@ describe("a design file", () => {
 			made.designs.change("f", [style("o4", "width", "10px")], ada(35), "k-mine2")
 			made.designs.change("f", [style("o3", "color", "blue")], claude(40), "k-bot2")
 			const edits = made.designs.agentEdits("f", ADA)
+			const previous = made.designs.compare("f", { _tag: "Agent", seq: edits[1]?.seq ?? 0 })
+			assert.notInclude(previous.before, '"id":"title"')
+			assert.include(previous.after, '"id":"title"')
+			assert.notInclude(previous.after, '"blue"')
 			assert.deepStrictEqual(
 				edits.map(({ bot, for: forPerson, at, what, undone }) => ({
 					bot,

@@ -20,6 +20,9 @@ export const pagesUpdates = {
 		const { showPage } = scopeOf($)
 		return showPage(page)
 	}),
+	ComparedVersion: DesignPageSpec.update("ComparedVersion", ($, { pair }) =>
+		$.evolve({ versionsOpen: false, comparing: pair }),
+	),
 	ToggledVersions: DesignPageSpec.update("ToggledVersions", ($, { open }) => {
 		return $.evolve({ versionsOpen: open })
 	}),

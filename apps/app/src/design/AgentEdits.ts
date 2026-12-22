@@ -1,3 +1,4 @@
+import { Compare } from "./Compare.ts"
 import type { Undone } from "@kira/board/Api"
 import type { AgentEdit } from "@kira/board/Designs"
 import { Command, UiSchema } from "effect/ui"
@@ -18,6 +19,7 @@ import { shortWhen, side } from "./SideRows.ts"
 // over, the person marks them seen and they leave the list; an edit made after stays.
 
 const AgentEditsMessage = UiSchema.TaggedEnum({
+	Compare: { seq: Schema.optional(Schema.Int) },
 	ClickedUndo: { seq: Schema.Int },
 	ClickedSeen: { at: Schema.Int },
 	Settled: { error: Schema.NullOr(Schema.String), left: Schema.NullOr(Schema.Int) },
@@ -79,7 +81,11 @@ export const AgentEdits = Html.component({
 		/** the canvas can't be changed here: nothing is offered to undo */
 		locked: Schema.Boolean,
 	}),
-	model: Schema.Struct({ ask: Ask, left: Schema.NullOr(Schema.Int) }),
+	model: Schema.Struct({
+		comparing: Schema.optional(Schema.Int),
+		ask: Ask,
+		left: Schema.NullOr(Schema.Int),
+	}),
 	message: AgentEditsMessage,
 	queries: {
 		edits: { query: CanvasAgentEdits, args: ({ props }) => ({ id: props.id }) },
@@ -91,6 +97,7 @@ export const AgentEdits = Html.component({
 	update: ($, message) =>
 		AgentEditsMessage.match(message, {
 			// one ask at a time: a press while one is out is dropped
+			Compare: ({ seq }) => $.evolve({ comparing: seq }),
 			ClickedUndo: ({ seq }) => {
 				const ask = begun($.model.ask)
 				return ask === null
@@ -138,6 +145,12 @@ export const AgentEdits = Html.component({
 				words === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "warning", text: words }))(leftAloneWords(model.left)),
+			model.comparing !== undefined &&
+				Compare(h, {
+					key: "compare",
+					props: { id: h.props.id, target: { _tag: "Agent", seq: model.comparing } },
+					onEmit: () => AgentEditsMessage.Compare({}),
+				}),
 			h.ul.attrs(sx(side.list)).children(
 				edits.map((edit) =>
 					h.li
@@ -156,6 +169,9 @@ export const AgentEdits = Html.component({
 										.attrs(sx(side.name, side.rowBy))
 										.children(`${who(edit)} · ${shortWhen(edit.at)}`),
 								),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", AgentEditsMessage.Compare({ seq: edit.seq }))
+								.children("Compare"),
 							edit.undone
 								? h.span.attrs(sx(side.rowEnd)).children("Undone")
 								: h.props.locked

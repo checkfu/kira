@@ -1,3 +1,4 @@
+import { Compare } from "./Compare.ts"
 import { keptDrawn, placeKept } from "../Drawn.ts"
 import { mixedAcross } from "./MixedAcross.ts"
 import { shownAs, typedIn } from "./TextParts.ts"
@@ -1116,6 +1117,12 @@ const DesignPageMade = DesignPageSpec.make({
 							fitted: model.fitted,
 						}),
 					),
+			model.comparing !== undefined &&
+				Compare(h, {
+					key: "compare",
+					props: { id: h.props.id, target: { _tag: "Version", ...model.comparing } },
+					onEmit: () => DesignPageMessage.ComparedVersion({}),
+				}),
 			model.nudging === true &&
 				NudgeSettings(h, {
 					far: model.farNudge ?? FAR_NUDGE,
@@ -1286,6 +1293,7 @@ const DesignPageMade = DesignPageSpec.make({
 					dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
 					folded: (frame) => DesignPageMessage.ToggledFold({ frame }),
 					shown: (layer) => DesignPageMessage.ShownPicked({ layer }),
+					compare: (mark, shown) => DesignPageMessage.ComparedVersion({ pair: { mark, shown } }),
 					versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
 					versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
 					found: (text) => DesignPageMessage.TypedFind({ text }),
