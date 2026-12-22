@@ -1,3 +1,5 @@
+import * as FileSystem from "effect/FileSystem"
+import { systemError } from "effect/PlatformError"
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { ArrangeChange } from "@kira/wire/MachineApi"
@@ -15,7 +17,7 @@ import { makeGit } from "../src/Machine.ts"
 import type { Git } from "../src/Places.ts"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { commandPath } from "../src/Command.ts"
-import { foldersPath } from "../src/Folders.ts"
+import { foldersPath, folderOf } from "../src/Folders.ts"
 import { modelsPath } from "../src/Models.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
 
@@ -112,6 +114,40 @@ describe("A machine's setup", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 
+	it.effect("distinguishes absent folders from unreadable mappings and rereads repairs", () =>
+		Effect.gen(function* () {
+			const { arranging, root, work } = yield* setUp()
+			assert.isUndefined(yield* arranging.folderOf("p1"))
+			mkdirSync(join(root, "config"))
+			for (const broken of ["{", '{"p1":{"path":7}}']) {
+				writeFileSync(foldersPath(), broken)
+				const error = yield* Effect.flip(arranging.folderOf("p1"))
+				assert.include(error.message, foldersPath())
+				assert.strictEqual(readFileSync(foldersPath(), "utf8"), broken)
+			}
+			writeFileSync(foldersPath(), JSON.stringify({ p1: { title: "web", path: work } }))
+			const denied = FileSystem.makeNoop({
+				exists: () => Effect.succeed(true),
+				readFileString: () =>
+					Effect.fail(
+						systemError({
+							_tag: "PermissionDenied",
+							module: "FileSystem",
+							method: "readFileString",
+						}),
+					),
+			})
+			assert.include(
+				(yield* folderOf("p1").pipe(
+					Effect.provideService(FileSystem.FileSystem, denied),
+					Effect.flip,
+				)).message,
+				foldersPath(),
+			)
+			assert.isUndefined(yield* arranging.folderOf("other"))
+			assert.strictEqual(yield* arranging.folderOf("p1"), work)
+		}).pipe(Effect.provide(NodeServices.layer)),
+	)
 	it.effect("never writes over a file it can't read, nor takes an option for a model", () =>
 		Effect.gen(function* () {
 			const { arranging, root, work } = yield* setUp()

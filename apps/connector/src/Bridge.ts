@@ -838,13 +838,28 @@ export const makeBridge = (
 					if (session.state === "ended" || running.has(session.id)) {
 						continue
 					}
-					// a project with a folder of its own starts there
-					const kept =
-						session.project === null ||
-						session.project === undefined ||
-						options.arranging === undefined
-							? undefined
-							: yield* options.arranging.folderOf(session.project.id)
+					let kept: string | undefined
+					if (
+						session.project !== null &&
+						session.project !== undefined &&
+						options.arranging !== undefined
+					) {
+						const lookup = yield* Effect.result(options.arranging.folderOf(session.project.id))
+						if (lookup._tag === "Failure") {
+							yield* log(
+								lookup.failure.message +
+									". Check file permissions and repair the JSON, then start a new session.",
+							)
+							yield* acpSessions.start(
+								session,
+								options.cwd,
+								agents,
+								"This machine could not read its project folder settings. Check the connector log for repair instructions.",
+							)
+							continue
+						}
+						kept = lookup.success
+					}
 					// a workspace made from a repository never starts in the folder this program was
 					// launched from: that is a folder of someone's, and not its code. SEEN (KIR-836):
 					// the agent had an empty repository and asked what to do. With no folder kept for

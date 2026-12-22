@@ -1,3 +1,4 @@
+import { FoldersError } from "../src/Folders.ts"
 import type { CodeEvent, MachineAgent, SessionState, SetupState } from "@kira/wire/MachineApi"
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
@@ -17,6 +18,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
@@ -580,6 +582,37 @@ const inProject = (repo: string | null) => ({
 })
 
 describe("where a session of a workspace starts", () => {
+	it("ends only the affected session when folder lookup fails and keeps paths local", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({
+					arranging: {
+						...keepingFolders({}),
+						folderOf: () => Effect.fail(new FoldersError({ message: "/private/folders.json" })),
+					},
+				})
+				seen.change("s1", { project: inProject(null) })
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+					"the session ended",
+				)
+				assert.deepStrictEqual(seen.housed, [])
+				assert.deepStrictEqual(readdirSync(seen.root), [])
+				assert.include(seen.logged.join("\n"), "/private/folders.json")
+				const said = words(seen.said).join("\n")
+				assert.notInclude(said, "/private")
+				assert.include(said, "folder settings")
+				seen.change("s1", { id: "s2", project: null, state: null, terminal: null })
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.placed.some(([id]) => id === "s2"),
+					"the unrelated session was placed",
+				)
+			}),
+		)
+	}, 30_000)
+
 	// SEEN (KIR-836): a workspace made from a repository address ran its Local session in the
 	// folder the connector was launched from, an empty repository, and the agent had no code
 	it("never in the connector's launch folder for a workspace with a repository: it says there is no folder for it and does not start", async () => {
