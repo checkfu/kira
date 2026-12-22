@@ -43,6 +43,18 @@ const Sidebar = Html.component({
 })
 
 describe("Code's sidebar", () => {
+	it("names a failed start in the sidebar and its accessible link", async () => {
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.code.host({ id: "s1", title: "Retry fork", prompt: "Go" }, bea, "k1")
+			board.code.fail("s1", "refused", bea, "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.expect(HtmlLocator.role("link", { name: /Retry fork.*Didn't start/u })).toExist()
+			yield* page.expect(Locator.text("Checks failed")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}, 30000)
 	it("says how many terminals close before it archives a session open on a machine", async () => {
 		const machine = `machine_${"a".repeat(32)}`
 		const { board, layer } = world((board) => {

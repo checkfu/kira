@@ -53,7 +53,7 @@ export const statusWords: Record<WorkspaceStatus, string> = {
 	running: "Working",
 	waiting: "Needs you",
 	checks: "Checks running",
-	failed: "Checks failed",
+	failed: "Failed",
 	conflicts: "Conflicts",
 	ready: "Ready to merge",
 	merged: "Merged",
