@@ -96,6 +96,7 @@ import {
 	makeAutomations,
 } from "./Automations.ts"
 import { makeDeliveries } from "./Deliveries.ts"
+import { scheduleEnded } from "./AutomationSchedule.ts"
 import type { Automations, Happened } from "./Automations.ts"
 import { makeWebhookSamples } from "./WebhookSamples.ts"
 import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
@@ -759,8 +760,12 @@ export const makeBoard = (
 			}
 			return records.undo(seq, actor, key)
 		})
-	/** What the door's TaskAdd makes: an automation on at once, the bot's chat step saying it. */
+	type ScheduleOrigin =
+		| { readonly kind: "suggestion" }
+		| { readonly kind: "move"; readonly id: string }
+		| { readonly kind: "copy"; readonly source: "task" | "automation"; readonly id: string }
 	const botSchedule = (
+		origin: ScheduleOrigin,
 		{
 			bot,
 			person,
@@ -768,6 +773,7 @@ export const makeBoard = (
 			cron,
 			timezone,
 			once,
+			through,
 			catchUp,
 		}: {
 			readonly bot: string
@@ -777,14 +783,23 @@ export const makeBoard = (
 			readonly timezone: string
 			/** set for one moment: it runs then, once */
 			readonly once?: number | undefined
+			readonly through?: string | undefined
 			readonly catchUp?: boolean | undefined
 		},
 		actor: Actor,
 	): string => {
-		// one automation for what the bot would do: pressed Add again after an Undo, the same
-		// one comes back, as the same task did
-		const id = `auto_${shortOf(`${bot}:${words}`)}`
+		// Only a suggestion restores the same automation after Undo.
+		const identity =
+			origin.kind === "suggestion"
+				? `${bot}:${words}`
+				: origin.kind === "move"
+					? `move:${origin.id}`
+					: `copy:${bot}:${origin.source}:${origin.id}`
+		const id = `auto_${shortOf(identity)}`
 		const made = automations.get(id)
+		if (made !== undefined && origin.kind !== "suggestion") {
+			throw refusal("IdTaken")
+		}
 		if (made === undefined) {
 			automations.create(
 				{ id, title: titleOf(words), description: "", madeByBot: bot },
@@ -810,6 +825,7 @@ export const makeBoard = (
 					cron,
 					timezone,
 					...(once === undefined ? {} : { once }),
+					...(through === undefined ? {} : { through }),
 					...(catchUp === undefined ? {} : { catchUp }),
 				},
 				start: "chat",
@@ -823,30 +839,35 @@ export const makeBoard = (
 		automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
 		return id
 	}
-	/**
-	 * What a copy of a bot a teammate offers starts with, besides the bot: its tasks and its
-	 * watches. Left out, and said: a task set for a single time, which has passed, and a watch that
-	 * starts on a webhook, whose address is its owner's. `left` names each.
-	 */
-	const templateParts = (template: string, by: string, at: number) => {
-		// what the bot set from its chat is an automation; a task from before then is still a task
+	const templateParts = (template: string, by: string, at: number, zone?: string) => {
 		const schedules = automations.ofBot(template, at).flatMap((each) =>
 			each.on && each.trigger?.kind === "schedule" && each.prompt !== ""
 				? [
 						{
+							source: "automation" as const,
+							id: each.id,
 							prompt: each.prompt,
 							cron: each.trigger.cron,
 							timezone: each.trigger.timezone,
 							once: (each.trigger.once ?? null) !== null,
+							catchUp: each.trigger.catchUp,
+							through: each.trigger.through,
+							ended:
+								each.ended === true ||
+								(zone !== undefined && scheduleEnded(each.trigger.through, zone, at)),
 						},
 					]
 				: [],
 		)
+		const legacy = tasks
+			.of(template, by)
+			.map((each) => ({ ...each, source: "task" as const, through: undefined, ended: false }))
 		const theirs = {
-			tasks: [...tasks.of(template, by), ...schedules],
+			tasks: [...legacy, ...schedules],
 			watches: watches.of(template, by),
 		}
 		const left = [
+			...(schedules.some((each) => each.ended) ? ["A schedule whose final day has ended"] : []),
 			...(theirs.tasks.some((each) => each.once)
 				? ["A task set for one time, which has passed"]
 				: []),
@@ -856,7 +877,7 @@ export const makeBoard = (
 			"Its memory, its chats, and its connections with their keys: connect them again",
 		]
 		return {
-			tasks: theirs.tasks.filter((each) => !each.once),
+			tasks: theirs.tasks.filter((each) => !each.once && !each.ended),
 			watches: theirs.watches.filter((each) => each.kind !== "hook"),
 			left,
 		}
@@ -864,7 +885,7 @@ export const makeBoard = (
 	const botSuggestions = makeBotSuggestions(sql, {
 		hosted,
 		tasks,
-		makeAutomation: botSchedule,
+		makeAutomation: (asked, actor) => botSchedule({ kind: "suggestion" }, asked, actor),
 		// undoing an add puts the automation away, as the door's TaskRemove does
 		takeAutomationBack: (id, actor) => {
 			const made = automations.get(id)
@@ -1936,6 +1957,7 @@ export const makeBoard = (
 					const passed = task.once && (task.nextAt === null || task.nextAt <= at)
 					if (hosted.get(task.bot) !== undefined && !passed) {
 						const id = botSchedule(
+							{ kind: "move", id: task.id },
 							{
 								bot: task.bot,
 								person: task.person,
@@ -1978,15 +2000,18 @@ export const makeBoard = (
 					actor,
 					door,
 				)
-				const copied = templateParts(template.id, template.by, actor.at)
+				const copied = templateParts(template.id, template.by, actor.at, zone)
 				// each comes over as an automation of the copy's, on for the person who copied it
 				copied.tasks.forEach((each) => {
 					botSchedule(
+						{ kind: "copy", source: each.source, id: each.id },
 						{
 							bot: id,
 							person: personFor(actor),
 							words: each.prompt,
 							cron: each.cron,
+							catchUp: each.catchUp,
+							through: each.through,
 							timezone: zone,
 						},
 						actor,

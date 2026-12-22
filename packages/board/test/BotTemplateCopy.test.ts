@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
+import { makeDoor } from "../src/Door.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
@@ -18,6 +19,89 @@ const MAX = `agent_${"a".repeat(32)}`
 const HEADERS = (who: string) => ({ headers: { [ACTOR_HEADER]: who } })
 
 describe("a template's copy", () => {
+	const at = Date.UTC(2026, 11, 14, 8)
+	const tomorrow = at + 86_400_000
+	const through = "2026-12-14"
+	const copy = `agent_${"c".repeat(32)}`
+	const eve = "eve@example.com"
+	const other = `agent_${"d".repeat(32)}`
+	const offered = (times: ReadonlyArray<string>) => {
+		const b = makeBoard(memory())
+		b.people.join(ADA, "Ada", person(ADA, 1))
+		b.people.invite(BOB, person(ADA, 1))
+		b.people.join(BOB, "Bob", person(BOB, 1))
+		b.people.invite(eve, person(ADA, 1))
+		b.people.join(eve, "Eve", person(eve, 1))
+		b.hosted.make(
+			{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+			person(ADA, 2),
+			"https://door.example",
+		)
+		const door = makeDoor(b)
+		let n = 0
+		for (const cron of times) {
+			door.act(
+				{
+					command: "TaskAdd",
+					input: { prompt: "Check launch", cron, timezone: "UTC", through, catchUp: true },
+				},
+				{
+					actor: actorOf(ADA, MAX, "mcp", at),
+					link: (path) => path,
+					newId: (type) => `${type}_01test${(n += 1)}`,
+				},
+			)
+		}
+		b.hosted.edit(MAX, { offered: true }, person(ADA, at + 1))
+		return b
+	}
+	it("keeps equal prompts and equal schedules distinct for each copy", () => {
+		const times = ["0 9 * * *", "0 17 * * *", "0 17 * * *"]
+		const b = offered(times)
+		assert.lengthOf(b.templateParts(MAX, ADA, at + 2).tasks, 3)
+		const ids = new Set<string>()
+		for (const [id, recipient] of [
+			[copy, BOB],
+			[other, eve],
+		] as const) {
+			b.copyBot(MAX, id, "Europe/Paris", person(recipient, at + 2), "https://door.example")
+			const all = b.automations.ofBot(id, at + 2)
+			assert.lengthOf(all, 3)
+			for (const each of all) {
+				ids.add(each.id)
+				assert.isTrue(each.on)
+				assert.strictEqual(each.prompt, "Check launch")
+			}
+			assert.sameDeepMembers(
+				all.map((each) => each.trigger),
+				times.map((cron) => ({
+					kind: "schedule" as const,
+					cron,
+					timezone: "Europe/Paris",
+					through,
+					catchUp: true,
+					once: null,
+				})),
+			)
+		}
+		assert.strictEqual(ids.size, 6)
+		assert.isNull(b.automations.nextScheduled(tomorrow))
+		assert.deepStrictEqual(b.automations.tendSchedules(tomorrow), [])
+	})
+	it("omits ended schedules in either time zone, even after preview", () => {
+		const b = offered(["0 9 * * *"])
+		assert.lengthOf(b.templateParts(MAX, ADA, at + 2).tasks, 1)
+		for (const [id, zone, now] of [
+			[copy, "Pacific/Kiritimati", at + 3 * 3_600_000],
+			[other, "Pacific/Honolulu", tomorrow],
+		] as const) {
+			const result = b.copyBot(MAX, id, zone, person(BOB, now), "https://door.example")
+			assert.deepStrictEqual(b.automations.ofBot(id, now), [])
+			assert.isTrue(result.left.some((line) => line.includes("ended")))
+		}
+		assert.deepStrictEqual(b.templateParts(MAX, ADA, tomorrow).tasks, [])
+	})
+
 	// KIR-771: what a bot set from its chat is an automation now: a copy carries it, as one too
 	it("carries the schedules the bot set as automations, and makes them automations of the copy", () => {
 		const b = makeBoard(memory())
