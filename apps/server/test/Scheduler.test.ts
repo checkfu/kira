@@ -246,10 +246,15 @@ describe("the scheduler", () => {
 				yield* TestClock.setTime(NOW)
 				const ran: Array<string> = []
 				const store = memoryAlarm()
+				let attempts = 0
 				const broken: Clock = {
 					name: "broken",
 					nextDue: () => Effect.succeed(NOW),
-					tend: () => Effect.die("no"),
+					tend: () =>
+						Effect.sync(() => {
+							attempts += 1
+							throw new Error("no")
+						}),
 				}
 				const follow = everyClock("follow", NOW, 15_000, ran)
 				const scheduler = makeScheduler(store.alarm, [broken, follow.clock])
@@ -257,6 +262,15 @@ describe("the scheduler", () => {
 				assert.deepStrictEqual(ran, [`follow@${NOW}`])
 				// the one that ran is not dragged out to the broken one's retry
 				assert.strictEqual(store.at(), NOW + 15_000)
+				yield* scheduler.wake
+				assert.strictEqual(store.at(), NOW + 15_000)
+				for (const seconds of [15, 30, 45, 60]) {
+					yield* TestClock.setTime(NOW + seconds * 1000)
+					yield* scheduler.ring
+					assert.strictEqual(attempts, seconds === 60 ? 2 : 1)
+				}
+				assert.strictEqual(ran.length, 5)
+				yield* TestClock.setTime(NOW)
 				// and alone, it comes round every fifteen seconds, ring after ring
 				const alone: Array<string> = []
 				const single = memoryAlarm()
@@ -268,6 +282,39 @@ describe("the scheduler", () => {
 				yield* one.ring
 				assert.strictEqual(single.at(), NOW + 30_000)
 				assert.deepStrictEqual(alone, [`follow@${NOW}`, `follow@${NOW + 15_000}`])
+			}),
+	)
+
+	it.effect(
+		"a failed clock waits across wakes and a successful retry can leave more work due",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const store = memoryAlarm()
+				let attempts = 0
+				const scheduler = makeScheduler(store.alarm, [
+					{
+						name: "queue",
+						nextDue: () => Effect.succeed(0),
+						tend: () =>
+							Effect.sync(() => {
+								attempts += 1
+								if (attempts === 1) {
+									throw new Error("no")
+								}
+							}),
+					},
+				])
+				yield* scheduler.ring
+				yield* scheduler.wake
+				assert.strictEqual(store.at(), NOW + RETRY_AFTER)
+				yield* TestClock.adjust(RETRY_AFTER - 1)
+				yield* scheduler.ring
+				assert.strictEqual(attempts, 1)
+				yield* TestClock.adjust(1)
+				yield* scheduler.ring
+				assert.strictEqual(attempts, 2)
+				assert.strictEqual(store.at(), NOW + RETRY_AFTER + DUE_AFTER)
 			}),
 	)
 

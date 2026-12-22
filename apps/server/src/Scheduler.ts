@@ -23,7 +23,7 @@ export interface Alarm {
 	readonly clear: Effect.Effect<void>
 }
 
-/** RETRY_AFTER: how soon the alarm rings again for a clock still due after it ran: one that failed. */
+/** RETRY_AFTER: how soon the alarm rings again for a clock whose attempt failed. */
 export const RETRY_AFTER = 60_000
 
 /**
@@ -66,42 +66,19 @@ const readDue = (name: string, read: Effect.Effect<number | null>, now: number) 
 	)
 
 export const makeScheduler = (alarm: Alarm, clocks: ReadonlyArray<Clock>): Scheduler => {
-	/** When a clock is next due. */
+	const retryAt = new WeakMap<Clock, number>()
 	const dueOf = (clock: Clock, now: number) =>
-		readDue(`the ${clock.name} clock`, clock.nextDue(now), now)
+		Effect.map(readDue(`the ${clock.name} clock`, clock.nextDue(now), now), (due) => {
+			if (due === null) {
+				retryAt.delete(clock)
+				return null
+			}
+			return Math.max(due, retryAt.get(clock) ?? due)
+		})
 	const earliest = (now: number) =>
 		Effect.map(
 			Effect.forEach(clocks, (clock) => dueOf(clock, now)),
-			(dues) =>
-				dues.reduce<number | null>(
-					(soonest, due) =>
-						due === null ? soonest : soonest === null ? due : Math.min(soonest, due),
-					null,
-				),
-		)
-	/**
-	 * When the alarm should come back for the clocks, after a ring that began and ended at these
-	 * moments: each clock when it is next due. One already due when the ring began, and due still,
-	 * failed (or left its row where it was): RETRY_AFTER from the end, since the work itself can
-	 * take longer than that. One due later comes no sooner than DUE_AFTER from the end, also when
-	 * its moment passed while the others worked: it has not failed, it has not had its turn.
-	 */
-	const nextAfterRing = (began: number, ended: number) =>
-		Effect.map(
-			Effect.forEach(clocks, (clock) => dueOf(clock, ended)),
-			(dues) =>
-				dues.reduce<number | null>(
-					(soonest, due) =>
-						sooner(
-							soonest,
-							due === null
-								? null
-								: due <= began
-									? ended + RETRY_AFTER
-									: Math.max(due, ended + DUE_AFTER),
-						),
-					null,
-				),
+			(dues) => dues.reduce(sooner, null),
 		)
 	const wake = Effect.gen(function* () {
 		const now = yield* EffectClock.currentTimeMillis
@@ -131,29 +108,36 @@ export const makeScheduler = (alarm: Alarm, clocks: ReadonlyArray<Clock>): Sched
 		seed: Effect.flatMap(alarm.get, (set) => (set === null ? wake : Effect.void)),
 		ring: Effect.gen(function* () {
 			const now = yield* EffectClock.currentTimeMillis
+			const failed: Array<Clock> = []
 			for (const clock of clocks) {
 				const due = yield* dueOf(clock, now)
 				if (due !== null && due <= now) {
 					// one clock failing leaves the others to run, and is tried again when next due
 					// its own span in the ring's trace, and its name on everything it logs
-					yield* clock
+					const succeeded = yield* clock
 						.tend(now)
 						.pipe(
 							Effect.withSpan(`clock.${clock.name}`),
-							recovering(`scheduler: the ${clock.name} clock failed`, undefined),
+							Effect.as(true),
+							recovering(`scheduler: the ${clock.name} clock failed`, false),
 							Effect.annotateLogs({ clock: clock.name }),
 						)
+					if (succeeded) {
+						retryAt.delete(clock)
+					} else {
+						failed.push(clock)
+					}
 				}
 			}
-			// a clock still due is one that failed: it waits RETRY_AFTER, and it alone; a clock due
-			// later comes back when it is due, but DUE_AFTER later at the soonest. A step a second
-			// late costs nothing; a loop costs. All of it counts from when the work ended: a slow host can hold a clock for minutes, and a
-			// moment counted from the start would be past already.
+			// A slow call can take longer than the retry interval. Count from the end of the ring.
 			const ended = yield* EffectClock.currentTimeMillis
-			const next = yield* nextAfterRing(now, ended)
+			for (const clock of failed) {
+				retryAt.set(clock, ended + RETRY_AFTER)
+			}
+			const next = yield* earliest(ended)
 			// not recovered from: with no alarm set and nobody asking, every clock would stop. The ring
 			// fails instead, and the runtime rings again by itself
-			yield* (next === null ? alarm.clear : alarm.set(next)).pipe(
+			yield* (next === null ? alarm.clear : alarm.set(Math.max(next, ended + DUE_AFTER))).pipe(
 				Effect.tapCause((cause) =>
 					Effect.logError(
 						"scheduler: the alarm could not be set after a ring, which rings again",
