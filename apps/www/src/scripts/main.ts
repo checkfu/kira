@@ -1,5 +1,10 @@
+import { APP_MCP_STEPS } from "./demo-steps"
+import type { McpCall, McpStep, ToolId } from "./demo-steps"
 import type { KiraController } from "./kira-runtime"
 import { loadScreens, mountKiraWindow } from "./kira-runtime"
+
+const argumentsOf = (call: McpCall) =>
+	typeof call.args === "string" ? call.args : JSON.stringify(call.args)
 
 const isTouch = window.matchMedia("(pointer: coarse)").matches
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -15,16 +20,6 @@ const escapeHtml = (value: string): string =>
 
 const isElement = (value: unknown): value is Element =>
 	typeof value === "object" && value !== null && "closest" in value
-
-type ToolId =
-	| "issues"
-	| "docs"
-	| "designs"
-	| "whiteboards"
-	| "chat"
-	| "code"
-	| "automations"
-	| "bots"
 
 interface EnterTarget {
 	readonly container: HTMLElement
@@ -56,291 +51,6 @@ document.addEventListener("keydown", (event) => {
 		nearest.run()
 	}
 })
-
-/* ---------- Per-App Claude MCP Scripts ---------- */
-interface McpCall {
-	readonly fn: string
-	readonly args: string
-	readonly lines: ReadonlyArray<readonly ["ok" | "r", string]>
-}
-
-interface McpStep {
-	readonly label: string
-	readonly call: McpCall
-	readonly then?: McpCall
-	readonly go: string
-	readonly after: boolean
-}
-
-const ATLAS_CHAT = `/bots/chats/chat_${"1".repeat(32)}`
-
-const APP_MCP_STEPS: ReadonlyMap<ToolId, ReadonlyArray<McpStep>> = new Map([
-	[
-		"issues",
-		[
-			{
-				label: "File issue",
-				call: {
-					fn: "act",
-					args: 'IssueFile { title: "Fix mobile tab overflow on iOS Safari", project: "Website" }',
-					lines: [["ok", "✓ Filed KIR-12 · In Progress · assigned to Theo"]],
-				},
-				go: "/issues",
-				after: true,
-			},
-			{
-				label: "Inspect KIR-12",
-				call: {
-					fn: "read",
-					args: '{ issue: "KIR-12" }',
-					lines: [["r", "KIR-12  Fix mobile tab overflow on iOS Safari"]],
-				},
-				go: "/issue/KIR-12",
-				after: true,
-			},
-			{
-				label: "Board view",
-				call: {
-					fn: "read",
-					args: '{ issues: "board" }',
-					lines: [["ok", "✓ 11 issues · In Progress (4), In Review (2), Todo (3)"]],
-				},
-				go: "/issues?view=board",
-				after: false,
-			},
-		],
-	],
-	[
-		"docs",
-		[
-			{
-				label: "Suggest edit",
-				call: {
-					fn: "act",
-					args: 'DocSuggest { doc: "Changelog 1.0", summary: "Add verified launch checks" }',
-					lines: [["ok", "✓ Proposed inline edit on Changelog 1.0 · Accept or reject"]],
-				},
-				go: "/doc/doc_notes",
-				after: true,
-			},
-			{
-				label: "Read guide",
-				call: {
-					fn: "read",
-					args: '{ doc: "Self-hosting guide" }',
-					lines: [["ok", "✓ Self-hosting guide · git clone → bun install → bun run deploy"]],
-				},
-				go: "/doc/doc_runbook",
-				after: false,
-			},
-			{
-				label: "MCP spec",
-				call: {
-					fn: "read",
-					args: '{ doc: "MCP tool reference" }',
-					lines: [["ok", "✓ <door URL>/mcp · scoped per agent · one-click undo"]],
-				},
-				go: "/doc/doc_mcp",
-				after: false,
-			},
-		],
-	],
-	[
-		"designs",
-		[
-			{
-				label: "Redesign hero",
-				call: {
-					fn: "act",
-					args: 'DesignDraw { design: "Landing hero", html: "<section>Own your context…</section>" }',
-					lines: [["ok", "✓ Drew updated hero on Landing hero"]],
-				},
-				then: {
-					fn: "act",
-					args: 'DesignChange { layer: "title", size: "48px" }',
-					lines: [["ok", "✓ Updated title + CTA layers"]],
-				},
-				go: "/design/doc_design",
-				after: true,
-			},
-			{
-				label: "Undo edit",
-				call: {
-					fn: "act",
-					args: 'HistoryUndo { design: "Landing hero", steps: 1 }',
-					lines: [["ok", "✓ Reverted Landing hero to previous version"]],
-				},
-				go: "/design/doc_design",
-				after: false,
-			},
-		],
-	],
-	[
-		"whiteboards",
-		[
-			{
-				label: "Add check",
-				call: {
-					fn: "act",
-					args: 'BoardDraw { board: "Launch flow", sticky: "CI green ✓" }',
-					lines: [["ok", "✓ Added CI green ✓ + arrow to Launch flow"]],
-				},
-				go: "/whiteboard/wb_launch",
-				after: true,
-			},
-			{
-				label: "MCP diagram",
-				call: {
-					fn: "read",
-					args: '{ board: "MCP architecture" }',
-					lines: [["ok", "✓ MCP architecture · Agent → Door Worker → SQLite DO"]],
-				},
-				go: "/whiteboard/wb_mcp",
-				after: false,
-			},
-			{
-				label: "Launch flow",
-				call: {
-					fn: "read",
-					args: '{ board: "Launch flow" }',
-					lines: [["ok", "✓ Launch flow · Freeze 1.0 → Green CI? → Ship 1.0"]],
-				},
-				go: "/whiteboard/wb_launch",
-				after: false,
-			},
-		],
-	],
-	[
-		"chat",
-		[
-			{
-				label: "Post update",
-				call: {
-					fn: "act",
-					args: 'MessagePost { channel: "#launch", body: "Hero + Changelog + KIR-12 ready" }',
-					lines: [["ok", "✓ Posted in #launch as Claude (for Ana)"]],
-				},
-				go: "/chat/c_launch",
-				after: true,
-			},
-			{
-				label: "Read #support",
-				call: {
-					fn: "read",
-					args: '{ channel: "#support", limit: 10 }',
-					lines: [["r", "Theo: Safari redirect fix verified · kira/s_fix ready"]],
-				},
-				go: "/chat/c_support",
-				after: false,
-			},
-			{
-				label: "Back to #launch",
-				call: {
-					fn: "read",
-					args: '{ channel: "#launch", limit: 10 }',
-					lines: [["ok", "✓ #launch · 6 messages · 9 of 11 complete"]],
-				},
-				go: "/chat/c_launch",
-				after: false,
-			},
-		],
-	],
-	[
-		"code",
-		[
-			{
-				label: "Inspect diff",
-				call: {
-					fn: "read",
-					args: '{ session: "s_fix", trace: true }',
-					lines: [["ok", "✓ kira/s_fix · apps/app/worker.ts +3 -1 · 4 tests passing"]],
-				},
-				go: "/code/s_fix",
-				after: true,
-			},
-			{
-				label: "Rate limit",
-				call: {
-					fn: "read",
-					args: '{ session: "s_rate" }',
-					lines: [["ok", "✓ kira/s_rate · 60 req/min limit · 6 tests passing"]],
-				},
-				go: "/code/s_rate",
-				after: false,
-			},
-			{
-				label: "CSV export",
-				call: {
-					fn: "read",
-					args: '{ session: "s_csv" }',
-					lines: [["ok", "✓ kira/s_csv · RFC 4180 export · 5 tests passing"]],
-				},
-				go: "/code/s_csv",
-				after: false,
-			},
-		],
-	],
-	[
-		"automations",
-		[
-			{
-				label: "Run triage",
-				call: {
-					fn: "act",
-					args: 'AutomationRun { name: "Triage new bug reports" }',
-					lines: [["ok", "✓ #4 · Done · $0.01 of $1.00 spend cap"]],
-				},
-				go: "/automations/runs",
-				after: true,
-			},
-			{
-				label: "Inspect rules",
-				call: {
-					fn: "list",
-					args: '{ automations: "all" }',
-					lines: [["ok", "✓ 4 active automations · $1.00 spend cap each"]],
-				},
-				go: "/automations",
-				after: false,
-			},
-		],
-	],
-	[
-		"bots",
-		[
-			{
-				label: "Ask Atlas",
-				call: {
-					fn: "act",
-					args: 'BotAsk { bot: "Atlas", q: "blockers for 1.0?" }',
-					lines: [["ok", "✓ Atlas checked 3 blockers: KIR-11, KIR-2, KIR-3"]],
-				},
-				go: ATLAS_CHAT,
-				after: false,
-			},
-			{
-				label: "Audit log",
-				call: {
-					fn: "read",
-					args: '{ bots: "activity" }',
-					lines: [["ok", "✓ Every agent write logged · one-click undo"]],
-				},
-				go: "/bots",
-				after: false,
-			},
-			{
-				label: "Your bots",
-				call: {
-					fn: "list",
-					args: '{ bots: "yours" }',
-					lines: [["ok", "✓ Atlas, Standup, Triage, Docs Writer · Ready"]],
-				},
-				go: "/bots/yours",
-				after: false,
-			},
-		],
-	],
-])
 
 const routeToToolId = (route: string): ToolId => {
 	if (route.startsWith("/doc")) {
@@ -543,7 +253,7 @@ const initMcpTerminal = (): void => {
 		const steps = getSteps()
 		const previewStep = steps[stepIndex] ?? steps[0]
 		if (previewStep) {
-			cmd.textContent = `${previewStep.call.fn} ${previewStep.call.args}`
+			cmd.textContent = `${previewStep.call.fn} ${argumentsOf(previewStep.call)}`
 			btnLabel.textContent = `${previewStep.label}${enterGlyph}`
 		}
 		if (titleEl) {
@@ -566,22 +276,23 @@ const initMcpTerminal = (): void => {
 	}
 
 	const typeCall = async (call: McpCall, token: number): Promise<boolean> => {
+		const args = argumentsOf(call)
 		const row = appendLine(
 			"call",
 			`<span class="pr-inline">›</span> <b>${escapeHtml(call.fn)}</b> `,
 		)
-		for (let pos = 0; pos <= call.args.length; pos += 4) {
+		for (let pos = 0; pos <= args.length; pos += 4) {
 			if (token !== runToken) {
 				return false
 			}
-			row.innerHTML = `<span class="pr-inline">›</span> <b>${escapeHtml(call.fn)}</b> ${escapeHtml(call.args.slice(0, pos))}`
+			row.innerHTML = `<span class="pr-inline">›</span> <b>${escapeHtml(call.fn)}</b> ${escapeHtml(args.slice(0, pos))}`
 			log.scrollTop = log.scrollHeight
 			await sleep(8)
 		}
 		if (token !== runToken) {
 			return false
 		}
-		row.innerHTML = `<span class="pr-inline">›</span> <b>${escapeHtml(call.fn)}</b> ${escapeHtml(call.args)}`
+		row.innerHTML = `<span class="pr-inline">›</span> <b>${escapeHtml(call.fn)}</b> ${escapeHtml(args)}`
 		await sleep(200)
 		if (token !== runToken) {
 			return false
@@ -638,7 +349,7 @@ const initMcpTerminal = (): void => {
 
 		stepIndex += 1
 		if (stepIndex === steps.length) {
-			appendLine("note", "# Recorded as Claude (for Ana) · undoable.")
+			appendLine("note", "# Demo complete.")
 		}
 
 		busy = false
