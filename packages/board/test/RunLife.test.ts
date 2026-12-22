@@ -175,6 +175,7 @@ const NOT_MOVES = {
 	mailedTo: "a read: which automation an address is of",
 	nextWaiting: "a read: when an unanswered approval is next looked at",
 	onRecord: "a read: what can run on a record, and what watches it",
+	callers: "a read of the live versions that call an automation",
 	childOf: "a read: the run a step of another one started",
 	yesDue: "a read: when an approval it waits for is next looked at",
 	claimed: "lines of history are said to be its own: where it stands is not changed",
