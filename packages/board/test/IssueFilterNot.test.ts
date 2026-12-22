@@ -86,6 +86,25 @@ describe("the issue filter, turned round and by date", () => {
 		])
 	})
 
+	it("pages both sides of a negated interval inside the calendar window", () => {
+		const filter = {
+			dueWithin: { from: 20_261_210, to: 20_261_220 },
+			due: { from: 20_261_211, to: 20_261_219, not: true },
+		}
+		const first = board.issues.list(filter, { order: "due", take: 1 })
+		assert.deepStrictEqual(
+			first.entries.map((issue) => issue.id),
+			["a"],
+		)
+		assert.isNotNull(first.cursor)
+		const second = board.issues.list(filter, { order: "due", take: 1, after: first.cursor ?? "" })
+		assert.deepStrictEqual(
+			second.entries.map((issue) => issue.id),
+			["b"],
+		)
+		assert.isNull(second.cursor)
+	})
+
 	it("keeps what falls inside a span of due days, or has none, and what falls outside it", () => {
 		assert.deepStrictEqual(titles(board, { due: { from: 20_261_208, to: 20_261_212 } }), ["a"])
 		assert.deepStrictEqual(titles(board, { due: { none: true } }), ["c"])
