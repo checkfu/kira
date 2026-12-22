@@ -675,13 +675,16 @@ export const makeBoard = (
 	// Group previews and stale confirmations roll back their changes, including in-memory refresh hints.
 	const undoGroups = makeUndoGroups(
 		{
-			...sql,
+			all: (query, ...binds) => sql.all(query, ...binds),
+			run: (query, ...binds) => sql.run(query, ...binds),
 			atomically: (work) => {
 				const pending = nudged
 				nudged = new Set()
 				try {
 					const result = sql.atomically(work)
-					for (const home of nudged) pending.add(home)
+					for (const home of nudged) {
+						pending.add(home)
+					}
 					return result
 				} finally {
 					nudged = pending

@@ -429,10 +429,13 @@ export const makeUndoGroups = (sql: Sql, records: Records, putsBack: PutsBack) =
 				const revision = "reviewed" in action ? action.reviewed.revision : null
 				const target = JSON.stringify([normalized(group), revision])
 				if (prior !== undefined) {
-					if (prior.target !== target) throw refusal("IdTaken")
+					if (prior.target !== target) {
+						throw refusal("IdTaken")
+					}
 					const reader = readerOf(sql, actor)
-					if (!prior.result.lines.every((line) => mayReadChange(sql, line.seq, reader)))
+					if (!prior.result.lines.every((line) => mayReadChange(sql, line.seq, reader))) {
 						throw refusal("NotFound")
+					}
 					return prior.result
 				}
 				if (

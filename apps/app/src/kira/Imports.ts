@@ -210,7 +210,7 @@ export class UndoRowsImport extends AppCommand.Service<UndoRowsImport>()("kira/U
 										const imports = yield* client.ImportList()
 										const found = imports.find((each) => each.id === id && each.target === table)
 										if (found === undefined || isOpenImport(found)) {
-											return yield* Effect.fail(error)
+											return yield* error
 										}
 										return found
 									}),
