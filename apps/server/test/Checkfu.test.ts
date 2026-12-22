@@ -2391,7 +2391,47 @@ describe("a host that does not answer", () => {
 					slow(() => Effect.succeed(Response.json({ data, next_page: null }))),
 				)
 				const turn = yield* checkfu.latest("sesn_1")
+				assert.strictEqual(turn.said, "Answer")
+				assert.strictEqual(turn.current, reply === 8 ? "Answer" : null)
 				assert.strictEqual(turn.replySeq, reply === 8 ? 9 : undefined)
+			}
+		}),
+	)
+
+	it.effect("takes the last message in a stopped turn even if the start is off the page", () =>
+		Effect.gen(function* () {
+			const stop = {
+				id: "stop",
+				seq: 60,
+				type: "session.status_idle",
+				stop_reason: { type: "end_turn" },
+			}
+			const start = { id: "start", seq: 5, type: "session.status_running" }
+			const message = (seq: number) => ({
+				id: String(seq),
+				seq,
+				type: "agent.message",
+				content: String(seq),
+			})
+			for (const [data, current, link] of [
+				[[stop, start], null, undefined],
+				[[stop, message(50), message(40), start], "50", 60],
+				[[stop, ...Array.from({ length: 49 }, (_, i) => message(59 - i))], "59", undefined],
+				[[stop, { ...stop, id: "previous", seq: 30 }, message(20)], null, undefined],
+				[
+					[{ ...stop, stop_reason: { type: "requires_action" } }, message(50), start],
+					"50",
+					undefined,
+				],
+			] as const) {
+				const checkfu = yield* client(
+					slow(() =>
+						Effect.succeed(Response.json({ data, next_page: data.length === 50 ? "more" : null })),
+					),
+				)
+				const turn = yield* checkfu.latest("sesn_1")
+				assert.strictEqual(turn.current, current)
+				assert.strictEqual(turn.replySeq, link)
 			}
 		}),
 	)
