@@ -151,6 +151,7 @@ const TRIGGER_FIELDS = [
 	"inputs",
 	"cron",
 	"timezone",
+	"through",
 	"catchUp",
 	"once",
 	"on",
@@ -462,6 +463,8 @@ const setTrigger = (
 			const moment = momentOf(value, trigger.timezone)
 			return { ...trigger, once: moment === undefined ? null : moment }
 		}
+		case "through":
+			return { ...trigger, through: value }
 		case "catchUp":
 			// a switch: "1" for on, anything else for off
 			return { ...trigger, catchUp: value === "1" }

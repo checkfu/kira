@@ -826,6 +826,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 									made.trigger === null
 										? null
 										: triggerAsJson(Schema.encodeSync(Trigger)(made.trigger)),
+								...(made.ended ? { ended: true } : {}),
 								next: made.next,
 							})),
 							// and what it starts on when someone says something

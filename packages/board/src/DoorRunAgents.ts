@@ -135,6 +135,9 @@ export const makeAgentsActs = (core: DoorCore) => {
 				}
 				const moment = given.once === undefined ? null : onceAt(given.once)
 				if (moment !== null) {
+					if (given.through !== undefined) {
+						throw refusal("BadInput", "A one-time reminder cannot have a final day.")
+					}
 					if (moment <= call.actor.at || moment > call.actor.at + ONCE_WITHIN) {
 						throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
 					}
@@ -170,6 +173,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 								cron,
 								timezone: given.timezone,
 								...(moment === null ? {} : { once: moment }),
+								...(given.through === undefined ? {} : { through: given.through }),
 								...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
 							},
 							start: "chat",
@@ -185,7 +189,9 @@ export const makeAgentsActs = (core: DoorCore) => {
 					)
 					board.automations.turnOnMadeByBot(id, person, call.actor, `${key}:on`)
 				})
-				const when = moment === null ? `on ${given.cron} in ${given.timezone}` : `at ${given.once}`
+				const until = given.through === undefined ? "" : ` through ${given.through}`
+				const when =
+					moment === null ? `on ${given.cron} in ${given.timezone}${until}` : `at ${given.once}`
 				return {
 					done: `Made the automation ${title} (${id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and they hear your answer in their inbox.`,
 				}
@@ -203,6 +209,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					given.prompt !== undefined ||
 					given.cron !== undefined ||
 					given.timezone !== undefined ||
+					given.through !== undefined ||
 					given.catchUp !== undefined
 				if (!editing && given.paused === undefined) {
 					throw refusal("BadInput", "Say what to change: the words, the schedule, or paused.")
@@ -230,18 +237,28 @@ export const makeAgentsActs = (core: DoorCore) => {
 					const timezone = given.timezone ?? trigger.timezone
 					if (typeof trigger.once !== "number") {
 						nextOf(cron, timezone, call.actor.at)
+					} else if (given.through !== undefined) {
+						throw refusal("BadInput", "A one-time reminder cannot have a final day.")
 					} else if (given.cron !== undefined || given.timezone !== undefined) {
 						throw refusal("BadInput", "Set a new reminder to change its one-time schedule.")
 					} else if (on && trigger.once <= call.actor.at) {
 						throw refusal("BadInput", "This reminder's time has passed.")
 					}
 					if (editing) {
+						const { through: previous, ...base } = trigger
+						const through = given.through === undefined ? previous : given.through
 						board.automations.saveDraft(
 							made.id,
 							made.latest,
 							{
 								...definition,
-								trigger: { ...trigger, cron, timezone, catchUp: given.catchUp ?? trigger.catchUp },
+								trigger: {
+									...base,
+									cron,
+									timezone,
+									...(typeof through === "string" ? { through } : {}),
+									catchUp: given.catchUp ?? trigger.catchUp,
+								},
 								steps: Object.fromEntries(
 									Object.entries(definition.steps).map(([name, step]) => [
 										name,

@@ -11,14 +11,13 @@ import { LabelColor, LabelName } from "./Labels.ts"
 import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
-import { givenOnOneLine, Priority, TitleGiven } from "./Values.ts"
+import { DayText, givenOnOneLine, Priority, TitleGiven } from "./Values.ts"
 import { CLICK_SIZES, DRAW_SHAPES, DoorShape, DoorShapeEdit, Place } from "./WhiteboardDoor.ts"
 import { SHAPES, SHAPE_BYTES } from "./Whiteboards.ts"
 import { Schema } from "effect"
 import {
 	Assignee,
 	ChannelName,
-	DayText,
 	DelegateName,
 	DocId,
 	Key,
@@ -943,6 +942,10 @@ export const Acts = {
 				description: 'When, such as "0 9 * * 1-5" for weekdays at nine',
 			}),
 			timezone: Schema.String.annotate({ description: 'The time zone, such as "Europe/London"' }),
+			through: Schema.optional(DayText).annotate({
+				description:
+					"Last day to run, inclusive, in the schedule's time zone (YYYY-MM-DD). Recurring schedules only.",
+			}),
 			once: Schema.optional(
 				Schema.String.annotate({
 					description:
@@ -964,6 +967,9 @@ export const Acts = {
 			cron: Schema.optional(Schema.String),
 			timezone: Schema.optional(Schema.String),
 			paused: Schema.optional(Schema.Boolean),
+			through: Schema.optional(Schema.NullOr(DayText)).annotate({
+				description: "Last local day to run (YYYY-MM-DD), or null to remove the limit.",
+			}),
 			catchUp: Schema.optional(Schema.Boolean),
 		}),
 	},

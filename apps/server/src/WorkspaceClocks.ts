@@ -1,5 +1,5 @@
 import type { Board as TheBoard } from "@kira/board/Board"
-import { Effect, Option } from "effect"
+import { Clock, Effect, Option } from "effect"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import type { AutomationRunner } from "./AutomationRunner.ts"
 import { makeBotBudgetClock } from "./BotBudgetClock.ts"
@@ -82,7 +82,8 @@ const clocksOf = ({
 	/** Automations on a schedule: each slot as it comes, the latest one only after a sleep. */
 	const schedulesClock: Timed = {
 		name: "schedules",
-		nextDue: () => Effect.sync(() => board.automations.nextScheduled()),
+		nextDue: () =>
+			Effect.map(Clock.currentTimeMillis, (now) => board.automations.nextScheduled(now)),
 		tend: (now) =>
 			Effect.andThen(
 				Effect.sync(() => board.automations.tendSchedules(now)),

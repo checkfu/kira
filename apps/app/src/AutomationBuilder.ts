@@ -89,6 +89,7 @@ import { cronWords, listed } from "./ScheduleWords.ts"
 import { cronFault, cronFaultWords } from "@kira/board/Cron"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { scheduleEnded } from "@kira/board/AutomationSchedule"
 import { localOf } from "./OnceMoment.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -898,8 +899,24 @@ const triggerPart = <M>(
 			h.p
 				.attrs(sx(styles.note))
 				.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
-		// or one moment: it runs then, once, and turns itself off
 		trigger.kind === "schedule" &&
+			trigger.once === null &&
+			h.label.attrs(sx(kit.label)).children(
+				"Last day (inclusive)",
+				Input(h)
+					.attrs({ type: "date", "aria-label": "Last day", min: "1970-01-01", max: "2999-12-31" })
+					.value(trigger.through)
+					.on("change", ({ value }) => set("through", value)),
+			),
+		trigger.kind === "schedule" &&
+			trigger.through !== "" &&
+			h.p
+				.attrs(sx(styles.note))
+				.children(
+					`${scheduleEnded(trigger.through, trigger.timezone, new Date().getTime()) ? "Ended on" : "Runs through"} ${trigger.through} in ${trigger.timezone}.`,
+				),
+		trigger.kind === "schedule" &&
+			trigger.through === "" &&
 			h.label.attrs(sx(kit.label)).children(
 				"Or once, at",
 				Input(h)

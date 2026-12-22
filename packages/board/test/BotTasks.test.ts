@@ -882,6 +882,80 @@ describe("a bot setting its own tasks at the door", () => {
 		}
 	})
 
+	for (const [timezone, through, instant, following] of [
+		["Asia/Tokyo", "2026-12-15", "2026-12-14T15:05Z", "2026-12-15T15:00Z"],
+		["America/Los_Angeles", "2027-03-14", "2027-03-14T08:05Z", "2027-03-15T07:00Z"],
+		["America/Los_Angeles", "2027-11-07", "2027-11-07T07:05Z", "2027-11-08T08:00Z"],
+	] as const) {
+		it(`runs through the final local day ${through} in ${timezone}`, () => {
+			const sql = memory()
+			const b = board(sql)
+			const door = makeDoor(b)
+			let ids = 0
+			const slot = Date.parse(instant)
+			const end = Date.parse(following)
+			const call: DoorCall = {
+				actor: actorOf(ADA, MAX, "mcp", slot - HOUR),
+				link: (path) => path,
+				newId: (type) => `${type}_01through${(ids += 1)}`,
+			}
+			const input = { prompt: "Check launch", cron: "5 0 * * *", timezone, through, catchUp: true }
+			door.act({ command: "TaskAdd", input }, call)
+			assert.strictEqual(b.automations.nextScheduled(), slot)
+			assert.strictEqual(b.automations.glances(slot - HOUR)[0]?.nextRunAt, slot)
+			assert.lengthOf(b.automations.tendSchedules(slot), 1)
+			assert.isNull(b.automations.nextScheduled())
+			assert.isNull(door.whoami(call).automations?.[0]?.next)
+			door.act({ command: "TaskAdd", input }, call)
+			const reopened = makeBoard(sql)
+			assert.isNull(reopened.automations.nextScheduled(end))
+			assert.deepStrictEqual(reopened.automations.tendSchedules(end), [])
+			assert.isNull(reopened.automations.nextScheduled(end + HOUR))
+		})
+	}
+
+	it("keeps the final day across edits and pauses until explicitly cleared", () => {
+		const b = board()
+		const door = makeDoor(b)
+		let ids = 0
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01through${(ids += 1)}`,
+		}
+		const input = {
+			prompt: "Check launch",
+			cron: "0 9 * * 2",
+			timezone: "UTC",
+			through: "2026-12-14",
+		}
+		refused("BadInput", () =>
+			door.act({ command: "TaskAdd", input: { ...input, through: "2027-02-29" } }, call),
+		)
+		refused("BadInput", () =>
+			door.act({ command: "TaskAdd", input: { ...input, once: "2026-12-14T12:00Z" } }, call),
+		)
+		door.act({ command: "TaskAdd", input }, call)
+		const task = b.automations.list()[0]?.id ?? ""
+		assert.isNull(b.automations.nextScheduled())
+		door.act({ command: "TaskChange", input: { task, prompt: "Update", paused: true } }, call)
+		const later = { ...call, actor: actorOf(ADA, MAX, "mcp", MONDAY_8 + DAY) }
+		door.act({ command: "TaskChange", input: { task, paused: false } }, later)
+		assert.isNull(b.automations.nextScheduled())
+		const expired = door.whoami(later).automations?.[0]
+		assert.isTrue(expired?.ended)
+		assert.deepStrictEqual(expired?.trigger, {
+			kind: "schedule",
+			cron: input.cron,
+			timezone: input.timezone,
+			through: input.through,
+			once: null,
+			catchUp: false,
+		})
+		door.act({ command: "TaskChange", input: { task, through: null } }, later)
+		assert.strictEqual(b.automations.nextScheduled(), MONDAY_8 + DAY + HOUR)
+	})
+
 	it("keeps a once's own moment, not the cron sent beside it", () => {
 		const b = board()
 		const door = makeDoor(b)

@@ -51,6 +51,16 @@ export const isCalendarDay = (text: string) => {
 	return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
 }
 
+export const DayText = Schema.String.check(
+	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+	Schema.makeFilter((text) => isCalendarDay(text) || "Expected a day the calendar has"),
+	Schema.makeFilter(
+		(text) =>
+			(text >= "1970-01-01" && text <= "2999-12-31") ||
+			"Expected a day from 1970-01-01 to 2999-12-31",
+	),
+).annotate({ description: "A day from 1970-01-01 to 2999-12-31" })
+
 /** A calendar day as a number: 20261211. */
 export const Day = Schema.Int.check(Schema.isBetween({ minimum: 19_700_101, maximum: 29_991_231 }))
 export type Day = typeof Day.Type

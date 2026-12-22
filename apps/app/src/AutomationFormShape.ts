@@ -173,6 +173,7 @@ export const FormTrigger = Schema.Struct({
 	/** schedule: the one moment it runs at, as ms from the epoch; null for a schedule that repeats */
 	once: Schema.NullOr(Schema.Finite).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** schedule: a missed slot runs once late, however late it is */
+	through: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	catchUp: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	on: EventOn,
 	/** the project it's in, by id; empty is any */

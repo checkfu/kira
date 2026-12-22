@@ -421,9 +421,9 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		},
 
 		/** When the next schedule slot of any automation that is on falls; null with none. */
-		nextScheduled: (): number | null =>
+		nextScheduled: (now?: number): number | null =>
 			scheduled().reduce<number | null>((soonest, each) => {
-				const due = slotsOf(each.schedule)(each.lastSlot)
+				const due = slotsOf(each.schedule, now)(each.lastSlot)
 				return due === undefined ? soonest : soonest === null ? due : Math.min(soonest, due)
 			}, null),
 
@@ -437,7 +437,7 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		tendSchedules: (now: number): ReadonlyArray<Admitted> =>
 			scheduled().flatMap((each) => {
 				const { schedule } = each
-				const nextAfter = slotsOf(schedule)
+				const nextAfter = slotsOf(schedule, now)
 				const soon = nextAfter(each.lastSlot, now - LATEST_FROM)
 				const first = soon !== undefined && soon <= now ? soon : nextAfter(each.lastSlot)
 				if (first === undefined || first > now) {

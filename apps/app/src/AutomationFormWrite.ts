@@ -109,6 +109,7 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 				timezone: trigger.timezone.trim(),
 				// a definition says no more than it means: a repeating line writes no once, no catch-up
 				...(trigger.once === null ? {} : { once: trigger.once }),
+				...(trigger.through === "" ? {} : { through: trigger.through }),
 				...(trigger.catchUp ? { catchUp: true } : {}),
 			}
 		case "event": {
