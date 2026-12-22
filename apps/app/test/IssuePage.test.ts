@@ -147,6 +147,30 @@ describe("the issue page, opened by a key", () => {
 		)
 	})
 
+	it("follows remote prefix changes while open under a former key", () => {
+		scene(
+			detail,
+			(s) => {
+				s.loaded("prefixes", { prefix: "ENG", next: 10, former: ["ACME", "KIR"] })
+					.childEmit(RecordMore, "more:issue_1", RecordMoreEvents.Picked({ value: "key" }))
+					.expectExact(CopyText.make({ text: "ENG-9", title: "Copied ENG-9" }))
+					.resolve(CopyText, CopySettled.make({ title: "Copied ENG-9", copied: true }))
+					.sent(
+						ToastProvider,
+						showToast({ id: "copy:Copied ENG-9", title: "Copied ENG-9", variant: "success" }),
+					)
+					.expect(HtmlLocator.label("Title"))
+					.toHaveValue("Ship it")
+					.loaded("prefixes", { prefix: "OPS", next: 10, former: ["ACME", "KIR", "ENG"] })
+					.childEmit(RecordMore, "more:issue_1", RecordMoreEvents.Picked({ value: "copy" }))
+					.expectExact(CopyIssue.make({ from: "issue_1" }).pipe(asked))
+					.resolve(CopyIssue, { ...issue, id: "issue_2", number: 10 })
+					.sent(ToastProvider, copiedToast("issue_2", "OPS-10", issue.title))
+			},
+			{ number: 9, prefix: "KIR" },
+		)
+	})
+
 	it("is the not-found page under a prefix the workspace never had", () => {
 		Effect.runSync(
 			Effect.scoped(
