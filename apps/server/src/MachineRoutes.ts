@@ -62,6 +62,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
+import { editWaiting, originalText } from "./WaitingChange.ts"
 import { attachedAsk } from "./AttachedAsk.ts"
 import { sendComments } from "./CommentSending.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
@@ -125,6 +126,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   GET /api/code/sessions/:id/waiting      { waiting }: what waits for its agent, the oldest first
  *   POST /api/code/sessions/:id/waiting/:message/send   sends one kept for its owner to send →
  *                                           { outcome }: "sent", or "queued" until its agent rests
+ *   PATCH /api/code/sessions/:id/waiting/:message  edits an unsent instruction
  *   DELETE /api/code/sessions/:id/waiting/:message  takes it back
  *   POST /api/code/sessions/:id/comments    { ids, settle? } says those comments on its changes to its
  *                                           agent, once it rests: none is held for it
@@ -332,7 +334,7 @@ const SayRequest = Schema.Struct({
 /** What is asked of the messages that wait: to read them, or to send one or take it back. */
 type WaitingChange =
 	| { readonly _tag: "List" }
-	| { readonly _tag: "Send" | "TakeBack"; readonly message: string }
+	| { readonly _tag: "Send" | "TakeBack" | "Edit"; readonly message: string }
 const waitingChange = (
 	method: string,
 	message: string | undefined,
@@ -344,6 +346,7 @@ const waitingChange = (
 	if (isSend) {
 		return method === "POST" ? { _tag: "Send", message } : undefined
 	}
+	if (method === "PATCH") return { _tag: "Edit", message }
 	return method === "DELETE" ? { _tag: "TakeBack", message } : undefined
 }
 /** A picture's kind as the end of its file's name on the machine. */
@@ -1493,12 +1496,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				})
 			}
 			if (change._tag === "TakeBack") {
-				yield* askBoard(() => board.codeWaiting.remove(found.id, actor))
+				const was = yield* originalText
+				yield* askBoard(() => board.codeWaiting.remove(found.id, actor, was))
 				board.beat()
 				return HttpServerResponse.empty({ status: 204 })
 			}
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
+			}
+			if (change._tag === "Edit") {
+				yield* editWaiting(board, actor, id, found.id, email)
+				board.beat()
+				return HttpServerResponse.empty({ status: 204 })
 			}
 			const asked = yield* waiting.send(machine, found, "pressed")
 			if (asked._tag === "OnItsWay") {

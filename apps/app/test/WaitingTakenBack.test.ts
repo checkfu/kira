@@ -44,7 +44,7 @@ const one = (more: Partial<WaitingOne> = {}): WaitingOne => ({
 const unsure = one({ state: "Sending", sendingAt: -(UNSURE_AFTER + 1) })
 
 /** kira's server, for what waits: what was asked of it, and the list as it then is. */
-const server = (waiting: ReadonlyArray<WaitingOne>) => {
+const server = (waiting: ReadonlyArray<WaitingOne>, changed: boolean) => {
 	const asked: Array<string> = []
 	let left = waiting
 	const client = HttpClient.make((request) =>
@@ -59,6 +59,13 @@ const server = (waiting: ReadonlyArray<WaitingOne>) => {
 				)
 			}
 			asked.push(`${request.method} ${path}`)
+			if (request.method === "PATCH" && request.body._tag === "Uint8Array") {
+				if (changed) return answer(Response.json({ error: "Already sending." }, { status: 409 }))
+				const body = JSON.parse(new TextDecoder().decode(request.body.body))
+				assert.deepStrictEqual(body, { was: one().text, text: "corrected" })
+				left = left.map((each) => ({ ...each, text: "corrected" }))
+				return answer(new Response(null, { status: 204 }))
+			}
 			left = left.filter((each) => !path.includes(`/waiting/${each.id}`))
 			return answer(new Response(null, { status: 204 }))
 		}),
@@ -150,8 +157,8 @@ const button = (name: string) => HtmlLocator.role("button", { name: `${name}: th
 
 describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => {
 	const field = HtmlLocator.role(kind === "bot" ? "textbox" : "combobox", { name: box })
-	const opened = (waiting: WaitingOne) => {
-		const { asked, layer } = server([waiting])
+	const opened = (waiting: WaitingOne, changed = false) => {
+		const { asked, layer } = server([waiting], changed)
 		const board = world(more, ["sonnet"])
 		return {
 			asked,
@@ -173,6 +180,40 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 		}
 	}
 
+	const editor = HtmlLocator.role("textbox", { name: "Edit queued message" })
+	it("keeps the original on cancel and saves in place for Code alone", async () => {
+		const { asked, layer } = opened(one())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(kind), {})
+			if (kind === "bot") {
+				yield* page.expect(button("Edit")).toBeAbsent()
+				return
+			}
+			yield* page.click(button("Edit"))
+			yield* page.expect(editor).toHaveValue(one().text)
+			yield* page.type(editor, "discard")
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.click(button("Edit"))
+			yield* page.expect(editor).toHaveValue(one().text)
+			yield* page.type(editor, "corrected")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(editor).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Edit: corrected" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(asked, kind === "bot" ? [] : [`PATCH ${path}`])
+	})
+	if (kind === "code")
+		it("keeps the correction after a conflict without sending another message", async () => {
+			const { asked, layer } = opened(one(), true)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage(kind), {})
+				yield* page.click(button("Edit"))
+				yield* page.type(editor, "corrected")
+				yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+				yield* page.expect(editor).toHaveValue("corrected")
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(asked, [`PATCH ${path}`])
+		})
 	it("taken back, leaves the list, and its words are in the box before what was written", async () => {
 		const { asked, layer } = opened(one())
 		await Effect.gen(function* () {
@@ -190,6 +231,7 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 		const { asked, layer } = opened(unsure)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(kind), {})
+			yield* page.expect(button("Edit")).toBeAbsent()
 			yield* page.click(button("Delete"))
 			yield* page.expect(button("Delete")).toBeAbsent()
 			yield* page.expect(field).toHaveValue("")

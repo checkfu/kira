@@ -67,6 +67,61 @@ describe("what waits for a session's agent", () => {
 		)
 	})
 
+	it("edits in place only while its owner's exact message is still waiting", () => {
+		const q = board().codeWaiting
+		for (const id of ["a", "b"]) q.add({ id, session: "code_1", text: id }, ada(3))
+		const edit = (id: string, was: string, text: string, actor = ada(4)) =>
+			q.edit({ session: "code_1", id, was, text, read: [] }, actor)
+		assert.strictEqual(
+			refusedAs(() => edit("a", "a", "no", ben(4))),
+			"NotFound",
+		)
+		for (const invalid of [" ", "x".repeat(16001)])
+			assert.strictEqual(
+				refusedAs(() => edit("a", "a", invalid)),
+				"BadInput",
+			)
+		edit("a", "a", "first")
+		assert.strictEqual(
+			refusedAs(() => edit("a", "a", "stale")),
+			"Changed",
+		)
+		assert.strictEqual(
+			refusedAs(() => q.remove("a", ada(4), "a")),
+			"Changed",
+		)
+		assert.deepStrictEqual(
+			q.list("code_1", ada(5)).map(({ id, text, at }) => [id, text, at]),
+			[
+				["a", "first", 3],
+				["b", "b", 3],
+			],
+		)
+		assert.strictEqual(q.next("code_1")?.id, "a")
+		assert.strictEqual(q.claim("a", 6, "byItself")?.text, "first")
+		assert.strictEqual(
+			refusedAs(() => edit("a", "first", "late", ada(6 + UNSURE_AFTER))),
+			"Changed",
+		)
+		assert.isUndefined(q.claim("a", 7, "byItself"))
+		q.delivered("a")
+		assert.strictEqual(q.next("code_1")?.id, "b")
+		q.remove("b", ada(9))
+		assert.strictEqual(
+			refusedAs(() => edit("b", "b", "late")),
+			"NotFound",
+		)
+		q.add({ id: "held", session: "code_1", text: "held", held: "offline" }, ada(10))
+		assert.strictEqual(
+			refusedAs(() => edit("held", "held", "late")),
+			"Changed",
+		)
+		q.goAhead("code_1", "ask", "plan", ada(11))
+		assert.strictEqual(
+			refusedAs(() => edit(q.next("code_1")?.id ?? "", "plan", "late")),
+			"Changed",
+		)
+	})
 	it("holds no more than eight, and no empty or enormous message", () => {
 		const made = board()
 		for (let n = 1; n <= WAITING_MOST; n++) {

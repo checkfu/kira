@@ -1287,13 +1287,22 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			Effect.scoped,
 		)
 		/** One of the routes of what waits, and what it left behind its answer, done. */
-		const waits = (method: string, as: string, message?: string) => {
+		const waits = (
+			method: string,
+			as: string,
+			message?: string,
+			body?: { was: string; text?: string },
+		) => {
 			const path = `/api/code/sessions/s1/waiting${message === undefined ? "" : `/${message}`}`
 			return Option.getOrThrow(gate.act(path, method)).pipe(
 				Effect.provideService(
 					HttpServerRequest.HttpServerRequest,
 					HttpServerRequest.fromWeb(
-						new Request(`http://kira${path}`, { method, headers: { [ACTOR_HEADER]: as } }),
+						new Request(`http://kira${path}`, {
+							method,
+							headers: { [ACTOR_HEADER]: as },
+							body: JSON.stringify(body),
+						}),
 					),
 				),
 				Effect.provide(SecureRandom.layerWebCrypto),
@@ -1469,6 +1478,11 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				assert.strictEqual(names[0], names[1])
 				assert.deepStrictEqual(texts(), ["second"])
 				const [second] = board.codeWaiting.list("s1", person(ADA, 9))
+				const correction = { was: "second", text: "corrected" }
+				assert.strictEqual((yield* waits("PATCH", BEN, second?.id, correction)).status, 403)
+				assert.strictEqual((yield* waits("PATCH", ADA, second?.id, correction)).status, 204)
+				assert.strictEqual((yield* waits("DELETE", ADA, second?.id, { was: "second" })).status, 409)
+				assert.deepStrictEqual(texts(), ["corrected"])
 				assert.strictEqual((yield* waits("DELETE", BEN, second?.id)).status, 403)
 				assert.strictEqual((yield* waits("DELETE", ADA, second?.id)).status, 204)
 				assert.strictEqual((yield* waits("DELETE", ADA, second?.id)).status, 404)
