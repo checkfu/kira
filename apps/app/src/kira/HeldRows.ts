@@ -1,5 +1,5 @@
 import type { RowPage } from "@kira/board/Api"
-import type { DataRow, RowsMoved } from "@kira/board/DataTables"
+import type { RowsMoved } from "@kira/board/DataTables"
 import { Effect, Option, Ref } from "effect"
 
 // The pages of a table's rows as this page last read them. A list read again loads every page it
@@ -23,49 +23,28 @@ export interface Held {
 /** How many tables' rows are kept: the one shown, and the few a person goes back and forth between. */
 const TABLES_KEPT = 4
 
-/** Whether a row comes before another in a table's order: when it was made, then its id. */
-const before = (row: Pick<DataRow, "createdAt" | "id">, other: Pick<DataRow, "createdAt" | "id">) =>
-	row.createdAt < other.createdAt || (row.createdAt === other.createdAt && row.id < other.id)
-
-/** Whether a row's place is on a page: not after its last, which its `next` names. */
-const reaches = (page: Page, row: DataRow): boolean => {
-	if (page.next === null) {
-		return true
-	}
-	const at = page.next.indexOf(":")
-	return !before({ createdAt: Number(page.next.slice(0, at)), id: page.next.slice(at + 1) }, row)
-}
-
-/** The pages with what moved put in: rows changed where they stand, gone ones out, new ones in place. */
-export const mended = (held: Held, moved: Extract<RowsMoved, { readonly _tag: "Moved" }>): Held => {
+/** Only rows already located in a held page can be patched. The board breaks timestamp ties by insertion order. */
+export const mended = (
+	held: Held,
+	moved: Extract<RowsMoved, { readonly _tag: "Moved" }>,
+): Held | undefined => {
 	const gone = new Set(moved.gone)
 	const changed = new Map(moved.rows.map((row) => [row.id, row]))
 	const known = new Set(held.pages.flatMap((kept) => kept.page.rows.map((row) => row.id)))
-	// a row after the last page held isn't read yet: it comes with its own page
-	const pageOfNew = new Map(
-		moved.rows.flatMap((row) =>
-			known.has(row.id)
-				? []
-				: [[row.id, held.pages.findIndex((kept) => reaches(kept.page, row))] as const],
-		),
-	)
+	if (moved.rows.some((row) => !known.has(row.id))) {
+		return undefined
+	}
 	return {
 		mark: moved.mark,
 		pages: held.pages.map((kept, at) => {
-			const added = moved.rows.filter((row) => pageOfNew.get(row.id) === at)
 			const total = at === 0 && moved.total !== null ? moved.total : kept.page.total
-			const touched =
-				added.length > 0 || kept.page.rows.some((row) => changed.has(row.id) || gone.has(row.id))
+			const touched = kept.page.rows.some((row) => changed.has(row.id) || gone.has(row.id))
 			if (!touched && total === kept.page.total) {
 				return kept
 			}
-			const stay = kept.page.rows
+			const rows = kept.page.rows
 				.filter((row) => !gone.has(row.id))
 				.map((row) => changed.get(row.id) ?? row)
-			const rows =
-				added.length === 0
-					? stay
-					: [...stay, ...added].toSorted((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0))
 			return { after: kept.after, page: { ...kept.page, rows, total } }
 		}),
 	}
