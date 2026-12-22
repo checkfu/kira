@@ -8,7 +8,8 @@ import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
-import type { Scope } from "effect/Scope"
+import * as Scope from "effect/Scope"
+import * as Exit from "effect/Exit"
 import * as Stream from "effect/Stream"
 import type { AttachedItem } from "@kira/wire/Machine"
 import { attachedBlock } from "@kira/wire/Machine"
@@ -398,7 +399,7 @@ export interface AcpFactory {
 		readonly command: string
 		readonly cwd: string
 		readonly env?: Readonly<Record<string, string>> | undefined
-	}) => Effect.Effect<AcpConnection, AcpError, Scope>
+	}) => Effect.Effect<AcpConnection, AcpError, Scope.Scope>
 }
 
 /** Everything one connection keeps while the agent runs: changed only through its Ref. */
@@ -433,8 +434,9 @@ export const makeAcp = Effect.gen(function* () {
 		readonly command: string
 		readonly cwd: string
 		readonly env?: Readonly<Record<string, string>> | undefined
-	}): Effect.Effect<AcpConnection, AcpError, Scope> =>
+	}): Effect.Effect<AcpConnection, AcpError, Scope.Scope> =>
 		Effect.gen(function* () {
+			const processScope = yield* Scope.fork(yield* Effect.scope)
 			const child = yield* spawner
 				.spawn(
 					ChildProcess.make("/bin/sh", ["-c", options.command], {
@@ -448,6 +450,7 @@ export const makeAcp = Effect.gen(function* () {
 					}),
 				)
 				.pipe(
+					Scope.provide(processScope),
 					Effect.mapError(
 						() =>
 							new AcpGone({
@@ -473,14 +476,17 @@ export const makeAcp = Effect.gen(function* () {
 			const asks = yield* Queue.bounded<PermissionAsk, Cause.Done>(ASKS_MOST)
 			const ended = yield* Deferred.make<"closed" | "died">()
 
+			const broken = yield* Deferred.make<void>()
+			const pipeFailed = Effect.asVoid(Deferred.succeed(broken, undefined))
 			// one protocol message a line: a frame without its newline is not a frame
-			yield* Effect.forkScoped(
+			yield* Effect.forkIn(
 				Stream.fromQueue(outbox).pipe(
 					Stream.map((line) => `${line}\n`),
 					Stream.encodeText,
 					Stream.run(child.stdin),
-					Effect.ignore,
+					Effect.catch(() => pipeFailed),
 				),
+				processScope,
 			)
 
 			const note = (line: string, fromStdout: boolean) =>
@@ -524,7 +530,7 @@ export const makeAcp = Effect.gen(function* () {
 			): Effect.Effect<A, AcpError> => {
 				const spoken = Effect.gen(function* () {
 					const wait = yield* Deferred.make<unknown, AcpError>()
-					const placed = yield* Ref.modify(conn, (state): readonly [Placement, Conn] => {
+					const register = Ref.modify(conn, (state): readonly [Placement, Conn] => {
 						if (state.gone !== null) {
 							return [{ _tag: "Gone", gone: state.gone }, state]
 						}
@@ -535,14 +541,16 @@ export const makeAcp = Effect.gen(function* () {
 							{ ...state, nextId: state.nextId + 1, pending },
 						]
 					})
-					// a call to an agent that is gone is lost at once, not hung
-					if (placed._tag === "Gone") {
-						return yield* placed.gone
-					}
-					yield* send({ jsonrpc: "2.0", id: placed.id, method, params })
-					const result = yield* Deferred.await(wait).pipe(
-						// a call given up on (a timeout, an interrupt) no longer waits for its answer
-						Effect.ensuring(takePending(placed.id)),
+					const result = yield* Effect.acquireUseRelease(
+						register,
+						(placed) =>
+							placed._tag === "Gone"
+								? Effect.fail(placed.gone)
+								: send({ jsonrpc: "2.0", id: placed.id, method, params }).pipe(
+										Effect.andThen(Deferred.await(wait)),
+									),
+						(placed) =>
+							placed._tag === "Gone" ? Effect.void : Effect.asVoid(takePending(placed.id)),
 					)
 					const tail = yield* Ref.get(conn).pipe(Effect.map((state) => state.tail))
 					return yield* Schema.decodeUnknownEffect(answer)(result).pipe(
@@ -665,53 +673,69 @@ export const makeAcp = Effect.gen(function* () {
 				})
 
 			// one line at a time, as the stream cuts them: a cut at a read joins its rest
-			const reading = yield* Effect.forkScoped(
+			const reading = yield* Effect.forkIn(
 				child.stdout.pipe(
 					Stream.decodeText(),
 					Stream.splitLines,
 					Stream.runForEach(onLine),
-					Effect.ignore,
+					Effect.catch(() => pipeFailed),
 				),
+				processScope,
 			)
-			const readingErrors = yield* Effect.forkScoped(
+			const readingErrors = yield* Effect.forkIn(
 				child.stderr.pipe(
 					Stream.decodeText(),
 					Stream.runForEach((chunk) => note(chunk, false)),
 					Effect.ignore,
 				),
+				processScope,
+			)
+			const exited = Effect.gen(function* () {
+				const code = yield* child.exitCode.pipe(
+					Effect.map(Number),
+					Effect.orElseSucceed(() => null),
+				)
+				yield* Fiber.await(reading)
+				yield* Fiber.await(readingErrors)
+				return code
+			})
+			// A broken pipe can precede the final reply and exit code (including command not found). Give both a bounded chance to arrive.
+			const failed = Deferred.await(broken).pipe(
+				Effect.andThen(Queue.shutdown(outbox)),
+				Effect.andThen(Effect.sleep("250 millis")),
+				Effect.as(null),
 			)
 			yield* Effect.forkScoped(
-				Effect.gen(function* () {
-					const code = yield* child.exitCode.pipe(
-						Effect.map(Number),
-						Effect.orElseSucceed(() => null),
-					)
-					// what it wrote before it went is read before what waited on it is settled
-					yield* Fiber.await(reading)
-					yield* Fiber.await(readingErrors)
-					const gone = yield* Ref.modify(conn, (state) => {
-						const how = new AcpGone({
-							// an exit of 127 is the shell saying the tool is not there, and the probe reads that word
-							message:
-								code === 0 ? "The agent closed." : `The agent stopped (exit ${code ?? "?"}).`,
-							tail: state.tail,
-							exit: code,
-						})
-						return [
-							{ how, waiting: [...state.pending.values()] },
-							{ ...state, pending: new Map(), openAsks: new Map(), gone: how },
-						] as const
-					})
-					// the agent is gone: what it left waiting is lost, not hung
-					for (const wait of gone.waiting) {
-						yield* Deferred.fail(wait, gone.how)
-					}
-					// nothing more is said, and what reads from these ends with what they hold
-					yield* Queue.end(updates)
-					yield* Queue.end(asks)
-					yield* Queue.end(outbox)
-					yield* Deferred.succeed(ended, code === 0 ? ("closed" as const) : ("died" as const))
-				}),
+				Effect.raceFirst(exited, failed).pipe(
+					Effect.onExit((exit) =>
+						Effect.gen(function* () {
+							const code = Exit.isSuccess(exit) ? exit.value : null
+							const gone = yield* Ref.modify(conn, (state) => {
+								const how = new AcpGone({
+									// an exit of 127 is the shell saying the tool is not there, and the probe reads that word
+									message:
+										code === 0 ? "The agent closed." : `The agent stopped (exit ${code ?? "?"}).`,
+									tail: state.tail,
+									exit: code,
+								})
+								return [
+									{ how, waiting: [...state.pending.values()] },
+									{ ...state, pending: new Map(), openAsks: new Map(), gone: how },
+								] as const
+							})
+							// the agent is gone: what it left waiting is lost, not hung
+							for (const wait of gone.waiting) {
+								yield* Deferred.fail(wait, gone.how)
+							}
+							// nothing more is said, and what reads from these ends with what they hold
+							yield* Queue.end(updates)
+							yield* Queue.end(asks)
+							yield* Queue.shutdown(outbox)
+							yield* Scope.close(processScope, Exit.void)
+							yield* Deferred.succeed(ended, code === 0 ? ("closed" as const) : ("died" as const))
+						}),
+					),
+				),
 			)
 
 			/** answers an ask as taken back, in the protocol's own words */
