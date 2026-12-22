@@ -90,15 +90,7 @@ lane_lint_rest() {
 
 # a branch on its way to a merge: the files it changes, whose lines are its own to mend
 lane_lint_changed() {
-	lane "bun run format:check" "bun tools/exports.ts" "$(
-		cat <<'EOF'
-gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
-	--jq '.files[] | select(.status != "removed") | .filename' | grep -E '\.tsx?$' > changed || true
-if [ -s changed ]; then
-	GOMEMLIMIT=6GiB GOGC=40 GOMAXPROCS=1 xargs bun x effect-tsgo oxlint --type-aware --deny-warnings --threads=1 < changed
-fi
-EOF
-	)"
+	lane "bun run format:check" "bun tools/exports.ts" "bash tools/changed-lint.test.sh" "bash tools/changed-lint.sh"
 }
 
 # The official MCP conformance suite against the door on a local address (KIR-128): every server
