@@ -300,16 +300,18 @@ export const comparisonImages = (
 				layer.parent !== null ||
 				layer.kind !== "frame" ||
 				canvas.pages.get(layer.page ?? "")?.deleted
-			)
+			) {
 				return null
+			}
 			const look = lookedAt(canvas, asked.id)
 			const { ground, faces, complete } = yield* groundFor(http, look)
 			const box = yield* Effect.tryPromise({
 				try: () => measured(ground, asked.id),
 				catch: () => "undrawn" as const,
 			})
-			if (!complete || box === undefined || box.width < 1 || box.height < 1)
+			if (!complete || box === undefined || box.width < 1 || box.height < 1) {
 				return yield* Effect.fail("undrawn" as const)
+			}
 			return { box, svg: lookPicture(ground, box, faces) }
 		})
 	return Effect.gen(function* () {
