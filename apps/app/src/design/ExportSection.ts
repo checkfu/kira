@@ -176,8 +176,8 @@ export const ExportSection = <M>(
 			}),
 		...rows,
 		options.canSave &&
-			Button(h, { size: "sm", emphasis: "ghost" })
-				.attrs({ ...sx(styles.wide), title: "Keep these settings with this layer for everyone" })
+			Button(h, { size: "sm", emphasis: "ghost", style: styles.wide })
+				.attrs({ title: "Keep these settings with this layer for everyone" })
 				.disabled(!options.changed)
 				.on("click", to.kept())
 				.children(settings.length === 0 ? "Reset to default" : "Save settings"),
