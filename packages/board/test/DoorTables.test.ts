@@ -365,6 +365,61 @@ describe("a connected agent and tables", () => {
 		assert.strictEqual(made.read(table, { limit: 1, after: first.cursor ?? "" }).total, 100)
 		assert.strictEqual(fetched, 2)
 	})
+	it("keeps a linked project's original place when it is renamed between sorted pages", () => {
+		const made = door()
+		const table =
+			made.act("TableCreate", {
+				title: "Launches",
+				columns: [
+					{ name: "Name", kind: "text" },
+					{ name: "Project", kind: "link" },
+				],
+			}).table?.id ?? assert.fail("missing table")
+		const rows = ["Alpha", "Bravo", "Charlie"].map((Name, at) => {
+			const id = `p${at}`
+			made.board.projects.create({ id, title: Name }, person(ADA, 10 + at), id)
+			return { Name, Project: { type: "project", id } }
+		})
+		made.act("RowAdd", { table, rows: [...rows, { Name: "Empty" }] })
+		const sort = [{ column: "Project" }, { column: "Name" }]
+		const first = made.read(table, { limit: 1, sort })
+		assert.deepStrictEqual(namesOf(first), ["Alpha"])
+		made.board.projects.edit("p0", "title", "Alpha", "Zulu", person(ADA, 20), "rename")
+		const next = made.read(table, { sort, after: first.cursor ?? "" })
+		assert.strictEqual(next.total, 4)
+		assert.deepStrictEqual(namesOf(next), ["Bravo", "Charlie", "Alpha", "Empty"])
+	})
+	it("preserves the original person name when descending and keeps empty cells last", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", {
+			table,
+			rows: [{ Name: "First", Owner: "Bea" }, { Name: "Second", Owner: "Ada" }, { Name: "Empty" }],
+		})
+		const sort = [{ column: "Owner", direction: "desc" as const }]
+		const first = made.read(table, { limit: 1, sort })
+		assert.deepStrictEqual(namesOf(first), ["First"])
+		made.board.people.rename(BEA, "Aaron", person(BEA, 30))
+		const next = made.read(table, { sort, after: first.cursor ?? "" })
+		assert.deepStrictEqual(namesOf(next), ["Second", "First", "Empty"])
+	})
+	it("rejects invalid sort positions and can continue after an archived boundary", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: TEN })
+		const sort = [{ column: "Amount" }]
+		const first = made.read(table, { limit: 1, sort })
+		const after = first.cursor ?? assert.fail("missing cursor")
+		for (const values of [[], [0, 1], ["not a number"]]) {
+			const bad = JSON.stringify({ ...JSON.parse(after), values })
+			assert.strictEqual(refusedBy(() => made.read(table, { sort, after: bad })).tag, "BadInput")
+		}
+		made.act("RowArchive", { row: first.rows[0]?.id })
+		assert.deepStrictEqual(namesOf(made.read(table, { sort, limit: 2, after })), [
+			"Deal 5",
+			"Deal 1",
+		])
+	})
 	it("pages rows alike in what they are sorted by, skipping none and repeating none", () => {
 		const made = door()
 		const table = leads(made)

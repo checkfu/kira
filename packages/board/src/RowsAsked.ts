@@ -134,18 +134,24 @@ export const passesFilters = (
 	return (cells) => asked.every(({ field, filter }) => answers(field, cells[field.id], filter))
 }
 
+export interface RowPosition {
+	readonly id: string
+	readonly createdAt: number
+	readonly values: ReadonlyArray<number | string | null>
+}
+
 /**
  * Which of two rows comes first: by each sort in turn, choices in their column's order, people and
  * links by what they are called, words as a person orders them, and empty last whichever way. Rows
  * alike in all of it stay in the order they were added, so no two rows ever tie and the order is the
  * same each time it is asked.
  */
-export const rowOrder = (
+export const rowOrdering = (
 	fields: ReadonlyArray<TableField>,
 	sort: ReadonlyArray<SortBy>,
 	called: Called,
 	locale?: string,
-): ((a: RowAsked, b: RowAsked) => number) => {
+) => {
 	const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" })
 	const sorts = sort.flatMap(({ field: id, direction }) => {
 		const field = fields.find((each) => each.id === id && !each.retired)
@@ -191,14 +197,40 @@ export const rowOrder = (
 		}
 	}
 	// each row is read once, not again for every comparison
-	const read = new WeakMap<RowAsked, ReadonlyArray<number | string | null>>()
-	const standings = (row: RowAsked) => {
-		const known = read.get(row) ?? sorts.map((each) => standing(each, row))
+	const read = new WeakMap<RowAsked, RowPosition>()
+	const position = (row: RowAsked): RowPosition => {
+		const known = read.get(row) ?? {
+			id: row.id,
+			createdAt: row.createdAt,
+			values: sorts.map((each) => standing(each, row)),
+		}
 		read.set(row, known)
 		return known
 	}
-	return (a, b) => {
-		const [first, second] = [standings(a), standings(b)]
+	const valid = (values: RowPosition["values"]) =>
+		values.length === sorts.length &&
+		sorts.every(({ field }, at) => {
+			const value = values[at]
+			if (field.kind === "checkbox") {
+				return value === 0 || value === 1
+			}
+			if (value === null) {
+				return true
+			}
+			switch (field.kind) {
+				case "choice":
+				case "status":
+				case "multi":
+					return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+				case "number":
+					return typeof value === "number"
+				default:
+					return typeof value === "string"
+			}
+		})
+	const compare = (a: RowPosition, b: RowPosition) => {
+		const first = a.values
+		const second = b.values
 		for (const [at, { sign }] of sorts.entries()) {
 			const [x, y] = [first[at] ?? null, second[at] ?? null]
 			if (x === null || y === null) {
@@ -217,4 +249,12 @@ export const rowOrder = (
 		}
 		return a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 	}
+	return {
+		position,
+		valid,
+		compare: (a: RowAsked, b: RowAsked) => compare(position(a), position(b)),
+		after: (from: RowPosition, row: RowAsked) => compare(from, position(row)) < 0,
+	}
 }
+
+export const rowOrder = (...args: Parameters<typeof rowOrdering>) => rowOrdering(...args).compare
