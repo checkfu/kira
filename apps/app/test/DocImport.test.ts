@@ -32,6 +32,17 @@ describe("a markdown file as a doc", () => {
 	})
 
 	it("keeps a heading's own marks out of the title, and a title within the limit", () => {
+		for (const [heading, title] of [
+			["Learning C#", "Learning C#"],
+			["F#  ", "F#"],
+			["Learning C# ###", "Learning C#"],
+			["Spaced ###", "Spaced"],
+		] as const) {
+			assert.deepStrictEqual(markdownDoc("a.md", "# " + heading + "\n\nBody"), {
+				title,
+				text: "Body",
+			})
+		}
 		assert.strictEqual(markdownDoc("a.md", "#   Spaced  title  #\n").title, "Spaced title")
 		assert.strictEqual(markdownDoc("a.md", `# ${"x".repeat(400)}\n`).title.length, 256)
 	})

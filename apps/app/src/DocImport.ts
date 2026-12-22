@@ -57,7 +57,7 @@ export const markdownDoc = (file: string, markdown: string): MarkdownDoc => {
 	}
 	const lines = text.split("\n")
 	const first = lines.findIndex((line) => line.trim() !== "")
-	const heading = first < 0 ? null : /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/u.exec(lines[first] ?? "")
+	const heading = first < 0 ? null : /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/u.exec(lines[first] ?? "")
 	const title = heading?.[1] === undefined ? undefined : titleLine(heading[1])
 	return title === undefined || title === ""
 		? { title: nameOf(file), text }
