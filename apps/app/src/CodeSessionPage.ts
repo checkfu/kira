@@ -1,3 +1,4 @@
+import { HeldFiles, filesFor, missingPicture, withoutSent } from "./MessageFiles.ts"
 import { BranchReviewDialog } from "./BranchReviewDialog.ts"
 import { baseWords, trustOf } from "@kira/board/SessionBase"
 import { PicturesNotKept, SentFilesView, sentFileHref } from "./SentFiles.ts"
@@ -540,12 +541,11 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** the pictures picked in the composer changed: `ids` is the list now, `added` the new ones */
 	Attached: {
 		ids: Schema.Array(Schema.String),
-		added: Schema.Array(
-			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
-		),
+		added: HeldFiles,
 	},
 	/** a message from the composer was taken, or was not and why */
 	MessageSent: {
+		released: Schema.Array(Schema.String),
 		request: Schema.String,
 		error: Schema.NullOr(Schema.String),
 		/** what the server said of it, taken: "it could only wait its turn" */
@@ -763,9 +763,7 @@ export const CodeSessionPage = Html.component({
 		/** whether the field that sets what it may spend is open */
 		limiting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
-		held: Schema.Array(
-			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
-		),
+		held: HeldFiles,
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
 	}),
 	message: CodeSessionMessage,
@@ -915,9 +913,13 @@ export const CodeSessionPage = Html.component({
 			TookBack: ({ given }) => $.evolve({ given }),
 			ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
 			SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
-			SentMessage: ({ text, files, request, how }) =>
+			SentMessage: ({ text, files, request, how }) => {
+				const pictures = filesFor($.model.held, files)
+				if (pictures === null) {
+					return $.evolve({ sending: refused(request, missingPicture) })
+				}
 				// a new value for each send: the transcript scrolls to the newest when it changes
-				$.evolve({
+				return $.evolve({
 					error: null,
 					note: null,
 					sending: pending(request),
@@ -928,21 +930,24 @@ export const CodeSessionPage = Html.component({
 					SendCode.make({
 						id: $.props.id,
 						text,
-						files: files.flatMap((id) => $.model.held.find((held) => held.id === id)?.file ?? []),
+						files: pictures,
 						...(how === undefined ? {} : { how }),
 					}).pipe(
 						Command.match({
-							onSuccess: (note) => CodeSessionMessage.MessageSent({ request, error: null, note }),
-							onFailure: (error: string) => CodeSessionMessage.MessageSent({ request, error }),
+							onSuccess: (note) =>
+								CodeSessionMessage.MessageSent({ request, error: null, note, released: files }),
+							onFailure: (error: string) =>
+								CodeSessionMessage.MessageSent({ request, error, released: [] }),
 						}),
 					),
-				),
+				)
+			},
 			// taken: the composer lets its words and pictures go. Not taken: it puts them back, with why
-			MessageSent: ({ request, error, note }) =>
+			MessageSent: ({ request, error, note, released }) =>
 				$.evolve({
 					note: error === null ? (note ?? null) : null,
 					sending: error === null ? accepted(request) : refused(request, error),
-					held: error === null ? [] : $.model.held,
+					held: withoutSent($.model.held, released),
 					// stopped at its limit, it waits: it is in the list at once, not when that is next read
 					...(error === null && (sessionOf($.queries.detail)?.limitStop ?? null) !== null
 						? { latest: String(Number($.model.latest || "0") + 1) }
@@ -2367,7 +2372,10 @@ export const CodeSessionPage = Html.component({
 										})
 									: event._tag === "Attached"
 										? CodeSessionMessage.Attached({
-												ids: (event.files ?? []).map((file) => file.id),
+												ids: [
+													...(event.files ?? []).map((file) => file.id),
+													...(event.retained ?? []),
+												],
 												added: event.added ?? [],
 											})
 										: event._tag === "RequestedStop"

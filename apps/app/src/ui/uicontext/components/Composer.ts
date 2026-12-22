@@ -172,6 +172,8 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 	 * `added` hands over the new `File`s, to upload or keep until `Sent` names them.
 	 */
 	Attached: {
+		/** Files that are still needed by pending, queued or refused messages outside the draft. */
+		retained: Schema.optional(Schema.Array(Schema.String)),
 		names: Schema.Array(Schema.String),
 		files: Schema.optional(Schema.Array(ComposerFile)),
 		added: Schema.optional(
@@ -1304,6 +1306,13 @@ const extensionOf = (name: string) => {
 	return dot <= 0 ? "FILE" : name.slice(dot + 1, dot + 5).toUpperCase()
 }
 
+const retained = (send: Send | undefined) => {
+	const messages =
+		send?._tag === "Sending" ? [send, ...send.queued] : send?._tag === "Offered" ? [send] : []
+	const ids = messages.flatMap((message) => message.files.map((file) => file.id))
+	return ids.length === 0 ? {} : { retained: ids }
+}
+
 /** New files join the list with ids of their own; the app gets their `File`s once, in `Attached`. */
 const addFiles = (
 	$: { readonly model: ComposerModel },
@@ -1322,6 +1331,7 @@ const addFiles = (
 	return {
 		fields: { files: all, fileSequence: start + added.length, dropping: false },
 		event: ComposerEvents.Attached({
+			...retained($.model.submission?.send),
 			names: all.map((f) => f.name),
 			files: all,
 			added: added.map(({ id, file }) => ({ id, file })),
@@ -1749,7 +1759,14 @@ const ComposerShown = Html.component({
 			}
 			const files = $.model.files.filter((_, i) => i !== index)
 			return $.evolve({ files })
-				.emit(ComposerEvents.Attached({ names: files.map((f) => f.name), files, added: [] }))
+				.emit(
+					ComposerEvents.Attached({
+						...retained($.model.submission?.send),
+						names: files.map((f) => f.name),
+						files,
+						added: [],
+					}),
+				)
 				.run(HtmlCommand.focus(Draft, silent))
 		},
 		PressedMentionKey: ($, { key }) => {

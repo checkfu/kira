@@ -97,6 +97,8 @@ describe("a message to a bot that could not be sent", () => {
 		board.hosted.attach(CHAT, "cf_chat", 6)
 		const chat = board.hosted.ownChat(CHAT, person(BEA, 7))
 		const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" })
+		const next = new File(["image"], "next.png", { type: "image/png" })
+		const picture = [{ id: "f2", name: next.name, type: next.type, size: next.size, preview: null }]
 		const composer = CHAT
 		const shown = [
 			{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null },
@@ -139,6 +141,17 @@ describe("a message to a bot that could not be sent", () => {
 						.expectExact(
 							SendToBot.make({ id: CHAT, text: "Sum this up", files: [file] }).pipe(sent),
 						)
+						.keepPending(SendToBot)
+						.childEmit(Composer, composer, {
+							_tag: "Attached",
+							names: [next.name],
+							files: picture,
+							retained: ["f1"],
+							added: [{ id: "f2", file: next }],
+						})
+						.resolve(SendToBot, undefined)
+						.childEmit(Composer, composer, { ...sends("picture"), text: "", files: picture })
+						.expectExact(SendToBot.make({ id: CHAT, text: "", files: [next] }).pipe(sent))
 						.resolve(SendToBot, undefined)
 						// taken: the next message has no file of the last one's
 						.childEmit(Composer, composer, { ...sends("r3"), text: "And this", files: [] })
