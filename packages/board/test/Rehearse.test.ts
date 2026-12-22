@@ -122,6 +122,36 @@ describe("a deploy rehearsed against a backup", () => {
 		}),
 	)
 
+	it.effect(
+		"compares a saved canvas with the version shown and reports an unreadable comparison",
+		() =>
+			Effect.gen(function* () {
+				const { sql, made } = workspace()
+				for (const [at, value] of [
+					[81, "#eee"],
+					[82, "#333"],
+				] as const) {
+					made.designs.edit(
+						"f",
+						0,
+						[{ _tag: "SetToken", id: "set" + at, token: "color-brand", value }],
+						ada(at),
+					)
+				}
+				assert.deepStrictEqual((yield* rehearse(memory(), made.backup(), 100)).findings, [])
+				const previous = made.designs.history("f").find((version) => !version.shown)
+				assert.isDefined(previous)
+				sql.run(
+					"UPDATE design_versions SET canvas = '{}' WHERE file = 'f' AND mark = ?",
+					previous.mark,
+				)
+				const { findings } = yield* rehearse(memory(), made.backup(), 100)
+				assert.isTrue(
+					findings.some((finding) => finding.read === "DesignCompare" && finding.of === "docs f"),
+				)
+			}),
+	)
+
 	it.effect("names the read, the table and the id of a row this code cannot read", () =>
 		Effect.gen(function* () {
 			const { sql, made } = workspace()
