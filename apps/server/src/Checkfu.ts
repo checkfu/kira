@@ -1215,6 +1215,23 @@ const shortlyNamed = (request: HttpClientRequest.HttpClientRequest) => {
 			)
 }
 
+const answer = <R>(
+	request: HttpClientRequest.HttpClientRequest,
+	transport: HttpClient.HttpClient.With<HttpClientError, R>,
+) =>
+	transport.execute(request).pipe(
+		// every call to the host is a span of its own, named by its route (ids made :id)
+		Effect.withSpan(`Checkfu ${request.method} ${routeOf(request.url)}`, {
+			attributes: { "http.url": request.url },
+		}),
+		Effect.mapError((error) =>
+			error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
+				? notInTime
+				: new CheckfuError({ status: 502, message: error.message }),
+		),
+		Effect.filterOrElse((response) => response.status < 300, failed),
+	)
+
 export const makeCheckfu = (
 	settings: HostSettings,
 	client: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
@@ -1247,23 +1264,6 @@ export const makeCheckfu = (
 		/** Only what is safe to send twice is: a read, and a change the host knows again by its key. */
 		const clientFor = (request: HttpClientRequest.HttpClientRequest) =>
 			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : host
-
-		const answer = <R>(
-			request: HttpClientRequest.HttpClientRequest,
-			transport: HttpClient.HttpClient.With<HttpClientError, R>,
-		) =>
-			transport.execute(request).pipe(
-				// every call to the host is a span of its own, named by its route (ids made :id)
-				Effect.withSpan(`Checkfu ${request.method} ${routeOf(request.url)}`, {
-					attributes: { "http.url": request.url },
-				}),
-				Effect.mapError((error) =>
-					error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
-						? notInTime
-						: new CheckfuError({ status: 502, message: error.message }),
-				),
-				Effect.filterOrElse((response) => response.status < 300, failed),
-			)
 
 		const openStream = (request: HttpClientRequest.HttpClientRequest) =>
 			answer(request, clientFor(request)).pipe(withinDeadline)

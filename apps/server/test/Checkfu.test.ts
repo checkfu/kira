@@ -1844,7 +1844,7 @@ describe("a host that does not answer", () => {
 				Stream.runDrain(checkfu.follow("sesn_1", 0)),
 			]
 			const asking = yield* Effect.forkChild(
-				Effect.all(calls.map(Effect.flip), { concurrency: "unbounded" }),
+				Effect.forEach(calls, Effect.flip, { concurrency: "unbounded" }),
 			)
 			yield* TestClock.adjust("46 seconds")
 			assert.isDefined(asking.pollUnsafe())
