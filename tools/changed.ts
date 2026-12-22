@@ -10,9 +10,11 @@
 import { execFileSync, spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 const MOST_RELATED = 60_000
-const lines = (text: string) => text.split("\n").filter((line) => line !== "")
-const git = (...words: ReadonlyArray<string>) =>
-	lines(execFileSync("git", words, { encoding: "utf8" }))
+const git = (...words: ReadonlyArray<string>) => execFileSync("git", words, { encoding: "utf8" })
+const paths = (command: string, ...words: ReadonlyArray<string>) =>
+	git(command, "-z", ...words)
+		.split("\0")
+		.filter((file) => file !== "")
 
 /** The parts as tools/parts.ts names them, and where each lives. */
 const PARTS = new Map([
@@ -28,14 +30,14 @@ const partOf = (file: string) =>
 	[...PARTS].find(([, dir]) => file.startsWith(`${dir}/`))?.[0] ?? ROOT
 
 // what main lacks, and what is not committed yet
-const base = git("merge-base", "origin/main", "HEAD")[0] ?? "HEAD"
+const base = git("merge-base", "origin/main", "HEAD").trimEnd()
 const changed = [
 	...new Set([
-		...git("diff", "--name-only", "--diff-filter=d", base),
-		...git("ls-files", "--others", "--exclude-standard"),
+		...paths("diff", "--name-only", "--diff-filter=d", base),
+		...paths("ls-files", "--others", "--exclude-standard"),
 	]),
 ]
-const removed = git("diff", "--name-only", "--diff-filter=D", base)
+const removed = paths("diff", "--name-only", "--diff-filter=D", base)
 const code = (files: ReadonlyArray<string>) => files.filter((file) => /\.tsx?$/u.test(file))
 
 if (changed.length + removed.length === 0) {
@@ -45,8 +47,9 @@ if (changed.length + removed.length === 0) {
 
 /** Every import that leaves its own part: the file, and the part it reaches. */
 const IMPORT = String.raw`from "(@kira/[a-z]+|(\.\./)+(apps|packages)/[a-z]+)`
-const crossings = git("grep", "-oE", IMPORT, "--", "*.ts").flatMap((line) => {
-	const [file = "", found = ""] = line.split(/:(.*)/su)
+// git grep -z separates the path from the match with NUL. Only the match ends in a newline.
+const matches = git("grep", "-zoE", IMPORT, "--", "*.ts").matchAll(/([^\0]+)\0(.+)\n/gu)
+const crossings = Array.from(matches).flatMap(([, file = "", found = ""]) => {
 	const from = partOf(file)
 	const to = /[a-z]+$/u.exec(found)?.[0] ?? ""
 	return to === from || !PARTS.has(to) ? [] : [{ from, to, ships: file.includes("/src/") }]

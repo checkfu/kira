@@ -90,7 +90,7 @@ lane_lint_rest() {
 
 # a branch on its way to a merge: the files it changes, whose lines are its own to mend
 lane_lint_changed() {
-	lane "bun run format:check" "bun tools/exports.ts" "bash tools/changed-lint.test.sh" "bash tools/changed-lint.sh"
+	lane "bun run format:check" "bun tools/exports.ts" "bash tools/changed.test.sh" "bash tools/changed-lint.test.sh" "bash tools/changed-lint.sh"
 }
 
 # The official MCP conformance suite against the door on a local address (KIR-128): every server
