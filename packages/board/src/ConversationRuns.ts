@@ -33,6 +33,9 @@ export const RUNS_IN_NEW: RunsIn = "conversation"
 export const RunState = Schema.Literals(["due", "sent", "answered", "stopped", "skipped", "failed"])
 export type RunState = typeof RunState.Type
 
+export const RunSource = Schema.Literals(["task", "watch", "automation"])
+export type RunSource = typeof RunSource.Type
+
 /**
  * What a run is, as every reader matches it: `due`, one that came at its time (a task's, a watch's
  * or an automation chat step's); `tried`, a task tried by hand, no scheduled run; `missed`, a time
@@ -59,12 +62,7 @@ const RUN_MARK = "Kira run: "
  * A run's message as the bot reads it, and the feed shows it: the mark and its title first.
  * `words` is what the task or watch says, and for a watch what was said, as a watch's chat has it.
  */
-export const runMessage = (
-	what: "task" | "watch" | "automation",
-	title: string,
-	at: string,
-	words: string,
-) =>
+export const runMessage = (what: RunSource, title: string, at: string, words: string) =>
 	`${RUN_MARK}${what === "task" ? "Task" : what === "watch" ? "Watch" : "Automation"}: ${title.replaceAll(/\s+/gu, " ").slice(0, 80)}, ${at}\n\n${words}`
 
 /** What goes with a run's message: the line its card shows, which is how it is known for kira's. */
@@ -98,12 +96,12 @@ export const runCardOf = (
 }
 
 /** The name a run is sent under: a task and its minute, or a watch and the message it matched. */
-export const runIdOf = (what: "task" | "watch" | "automation", id: string, at: number | string) =>
+export const runIdOf = (what: RunSource, id: string, at: number | string) =>
 	`kira-run-${what}-${id}-${typeof at === "number" ? Math.floor(at / 60_000).toString(36) : at}`
 
 const Row = Schema.Struct({
 	id: Schema.String,
-	source: Schema.Literals(["task", "watch", "automation"]),
+	source: RunSource,
 	sourceId: Schema.String,
 	bot: Schema.String,
 	person: Schema.String,
@@ -138,7 +136,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		queue: (
 			run: {
 				readonly id: string
-				readonly source: "task" | "watch" | "automation"
+				readonly source: RunSource
 				readonly sourceId: string
 				readonly bot: string
 				readonly person: string
@@ -210,7 +208,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		skipped: (
 			run: {
 				readonly id: string
-				readonly source: "task" | "watch" | "automation"
+				readonly source: RunSource
 				readonly sourceId: string
 				readonly bot: string
 				readonly person: string
@@ -378,11 +376,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		},
 
 		/** A source's latest runs in the conversation, newest first. */
-		of: (
-			source: "task" | "watch" | "automation",
-			sourceId: string,
-			take: number,
-		): ReadonlyArray<ConversationRun> =>
+		of: (source: RunSource, sourceId: string, take: number): ReadonlyArray<ConversationRun> =>
 			rows(
 				sql,
 				Row,

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { approvalLifeOf, ApprovalState } from "./Approvals.ts"
 import { BotId } from "./Bots.ts"
 import { TaskRunState, wokenState } from "./BotTasks.ts"
-import { RunState } from "./ConversationRuns.ts"
+import { RunSource, RunState } from "./ConversationRuns.ts"
 import { emailOf } from "./People.ts"
 import type { Records } from "./Records.ts"
 import { refusal, RefusalTag } from "./Refused.ts"
@@ -22,8 +22,8 @@ import type { Actor } from "./Values.ts"
 export const DidKind = Schema.Literals(["runs", "changes", "refused", "asked"])
 export type DidKind = typeof DidKind.Type
 
-/** What started a run: a task's time, a watch's match, a message that named it, an issue given to it, work another bot handed it. */
-export const RunCause = Schema.Literals(["task", "watch", "mention", "issue", "handoff"])
+/** What started a run: a task, a watch, an automation, a message that named it, an issue given to it, work another bot handed it. */
+export const RunCause = Schema.Literals([...RunSource.literals, "mention", "issue", "handoff"])
 export type RunCause = typeof RunCause.Type
 
 /** Where a run can be read: the bot's chat, or the coding session an issue started. */
@@ -100,7 +100,7 @@ const Woken = Schema.Struct({
 const InConversation = Schema.Struct({
 	id: Schema.String,
 	at: Schema.Int,
-	source: Schema.Literals(["task", "watch"]),
+	source: RunSource,
 	title: Schema.String,
 	state: RunState,
 	why: Schema.NullOr(Schema.String),
@@ -179,7 +179,7 @@ export const makeBotTimeline = (
 			place: { _tag: "Chat", id: chat.id },
 		}))
 
-	/** Its tasks' and watches' runs in its person's conversation, and the times that were missed. */
+	/** Runs in its person's conversation, and the times that were missed. */
 	const inConversation = ({ bot, owner, from, until, take }: Span) =>
 		rows(
 			sql,
