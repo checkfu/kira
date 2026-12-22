@@ -95,6 +95,7 @@ export const spanOf = (day: IsoDate) => {
 const CAUSES = {
 	task: "Task",
 	watch: "Watch",
+	automation: "Automation",
 	mention: "Mention",
 	issue: "Issue given to it",
 	handoff: "Work another bot handed it",
@@ -141,7 +142,7 @@ const noneWords = (name: string, kind: DidKind | null, day: IsoDate | null) => {
 		case null:
 			return `${name} hasn't done anything ${when}.`
 		case "runs":
-			return `No task, watch, mention or issue has started ${name} ${when}.`
+			return `No task, watch, automation, mention, issue or handoff has started ${name} ${when}.`
 		case "changes":
 			return `${name} hasn't changed anything ${when}.`
 		case "refused":

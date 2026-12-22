@@ -1,4 +1,5 @@
-import { actorOf } from "@kira/board/Bots"
+import { rehearse } from "@kira/board/Rehearse"
+import { actorOf, BotId } from "@kira/board/Bots"
 import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
 import type { Definition } from "@kira/board/Automations"
 import { makeBoard } from "@kira/board/Board"
@@ -650,6 +651,54 @@ describe("a retry of a run kira ran itself", () => {
 })
 
 describe("a chat step of a bot's automation", () => {
+	for (const runsIn of ["chat", "local"] as const) {
+		it.effect(
+			`shows one automation visit in the owner's Activity and backup when running in ${runsIn}`,
+			() =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(SLOT)
+					const board = makeBoard(memory())
+					const who = person(ADA, SLOT)
+					board.people.join(ADA, "Ada", person(ADA, 1))
+					board.hosted.make(
+						{ id: BOT, name: "Max", emoji: "🦊", instructions: "" },
+						person(ADA, 2),
+						DOOR,
+					)
+					board.hosted.made(BOT, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+					board.automations.create({ id: "a1", title: "Daily" }, person(ADA, 4), "a1")
+					const saved = board.automations.saveDraft(
+						"a1",
+						0,
+						{
+							...big,
+							trigger: { kind: "manual" },
+							start: "ask",
+							steps: { ask: { kind: "chat", prompt: "Anything due?", runsIn, next: null } },
+						},
+						person(ADA, 5),
+						"draft",
+					)
+					assert.deepStrictEqual(saved.problems, [])
+					board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 6), "on")
+					const asked = { bot: BotId.make(BOT), take: 10 }
+					const read = () => board.timeline.of({ ...asked, kind: "runs" }, who).did
+					assert.isEmpty(read())
+					board.automations.runNow("a1", who, "run")
+					const runner = makeLocalRunner(board)
+					yield* runner.pass
+					yield* runner.pass
+					const runs = read()
+					assert.deepStrictEqual(
+						runs.map((row) => (row._tag === "Ran" ? [row.cause, row.state] : row._tag)),
+						[["automation", "waiting"]],
+					)
+					assert.includeDeepMembers(board.timeline.of(asked, who).did, runs)
+					assert.throws(() => board.timeline.of(asked, person("ben@example.com", SLOT)))
+					assert.deepStrictEqual((yield* rehearse(memory(), board.backup(), SLOT)).findings, [])
+				}),
+		)
+	}
 	it.effect("queues its word at the slot, and the answer becomes the run's output", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
