@@ -117,6 +117,19 @@ describe("a shortcut looked for", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("finds the project lead key without issue or selection commands", () => {
+		const projects = keysFor("Projects")
+		assert.deepStrictEqual(
+			keysFound(projects, "lead").flatMap((part) => part.entries),
+			[{ keys: ["l"], does: "Set project lead" }],
+		)
+		for (const key of ["x", "shift+j", "shift+k", "a"]) {
+			assert.isFalse(
+				projects.some((part) => part.entries.some((entry) => entry.keys.includes(key))),
+			)
+		}
+	})
+
 	it("lists a key once on a design, where ⌘. is for its own panels", () => {
 		const keys = keysFor("design")
 			.filter(({ heading }) => heading !== "In Search")

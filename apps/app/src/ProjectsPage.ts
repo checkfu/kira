@@ -1,3 +1,4 @@
+import { PROJECT_FIELDS, PROJECT_FILTER } from "./ProjectKeys.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
@@ -289,7 +290,7 @@ export const ProjectsPage = Html.component({
 	// F opens the filter, as on the issues
 	subscriptions: () => [
 		onNarrow((narrow) => ProjectsPageMessage.ChangedWidth({ narrow })),
-		pageKeys([{ key: "f", message: ProjectsPageMessage.OpenedFilter() }]),
+		pageKeys([{ key: PROJECT_FILTER, message: ProjectsPageMessage.OpenedFilter() }]),
 	],
 	update: ($, message) => {
 		const draft = (change: (d: ProjectWriting) => ProjectWriting) =>
@@ -519,11 +520,7 @@ export const ProjectsPage = Html.component({
 							...(anyProjectChosen(model.chosen) ? { filter: projectFilterOf(model.chosen) } : {}),
 						},
 						columns: projectColumns(records).filter((column) => !model.hidden.includes(column.key)),
-						shortcuts: [
-							{ key: "s", field: "status" },
-							{ key: "p", field: "priority" },
-							{ key: "l", field: "lead" },
-						],
+						shortcuts: PROJECT_FIELDS,
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,

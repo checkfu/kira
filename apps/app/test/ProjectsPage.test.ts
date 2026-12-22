@@ -59,6 +59,19 @@ const made = (board: ReturnType<typeof world>["board"]) =>
 		.entries.map((one) => [one.title, board.projects.get(one.id)?.description])
 
 describe("the projects list", () => {
+	it("opens Set lead with L on a focused project", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			yield* page.press("j")
+			yield* page.press("l")
+			yield* page.expect(HtmlLocator.label("Set lead…")).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("names its columns and counts each project's issues", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

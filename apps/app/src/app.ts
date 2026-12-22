@@ -191,7 +191,6 @@ const ISSUE_PAGES: ReadonlySet<string> = new Set([
 	"IssueByKey",
 	"OldIssue",
 	"OldIssueByKey",
-	"Projects",
 	"Project",
 	"OldProjectUpdates",
 	"ProjectIssues",
