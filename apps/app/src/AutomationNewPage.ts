@@ -25,10 +25,13 @@ import {
 	startingPolicies,
 	Trigger,
 } from "@kira/board/Automations"
-import { Option, Schema } from "effect"
+import { Select } from "./ui/uicontext/components/FormControls.ts"
+import { AppCommand } from "./AppCommand.ts"
+import { readTemplate, TEMPLATE_BYTES, TOO_LARGE } from "./AutomationTemplate.ts"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlFiles } from "effect/ui/html"
 import {
 	Asked,
 	askedAtRest,
@@ -160,6 +163,8 @@ const PickedRecipe = Schema.Struct({
 })
 
 const NewAutomationMessage = UiSchema.TaggedEnum({
+	PickedTemplate: { file: Schema.instanceOf(globalThis.File) },
+	ReadTemplate: { text: Schema.NullOr(Schema.String) },
 	TypedTitle: { value: Schema.String },
 	EditedForm: { edit: FormEdit },
 	/** a step's settings opened beside the path, or (null) closed */
@@ -188,6 +193,15 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	LeftDraft: {},
 })
 
+const OpenTemplate = AppCommand.make(
+	"Automation/OpenTemplate",
+	{ args: { file: Schema.instanceOf(globalThis.File) } },
+	({ file }) =>
+		HtmlFiles.readAsText(file).pipe(
+			Effect.orElseSucceed(() => null),
+			Effect.map((text) => NewAutomationMessage.ReadTemplate({ text })),
+		),
+)
 /** Its name, above all the rest. */
 const NameField = Html.ref("AutomationNewPage.name", "input")
 
@@ -209,6 +223,8 @@ export const AutomationNewPage = Html.component({
 		trigger: Schema.optional(Trigger),
 	}),
 	model: Schema.Struct({
+		imported: Schema.Boolean,
+		reading: Schema.Boolean,
 		title: Schema.String,
 		/**
 		 * The draft, one way at a time: the starter until it is first changed, then in the builder;
@@ -240,7 +256,7 @@ export const AutomationNewPage = Html.component({
 		]),
 	}),
 	message: NewAutomationMessage,
-	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
+	restore: (model) => ({ ...model, reading: false, asked: askedAtRest(model.asked) }),
 	queries: {
 		// what a tool step may call, each with the actions confirmed on it
 		connections: { query: ConnectionsOf, args: () => ({}) },
@@ -299,6 +315,8 @@ export const AutomationNewPage = Html.component({
 	init: ($) => {
 		const recipe = $.props.from === undefined ? undefined : recipeOf($.props.from)
 		const rest = {
+			reading: false,
+			imported: false,
 			title: $.props.copy?.title ?? "",
 			draft:
 				$.props.copy === undefined
@@ -351,7 +369,9 @@ export const AutomationNewPage = Html.component({
 		/** The draft as it stands: the starter, on the first bot, until it is changed. */
 		const draft = (): Draft => {
 			if ($.model.draft._tag !== "Starter") {
-				return onBot($.model.draft, theirs(), Option.isSome(AsyncResult.value($.queries.bots)))
+				return $.model.imported
+					? $.model.draft
+					: onBot($.model.draft, theirs(), Option.isSome(AsyncResult.value($.queries.bots)))
 			}
 			const shown = formOf(starterOn(firstBot(), $.props.trigger))
 			if (!("form" in shown)) {
@@ -406,6 +426,35 @@ export const AutomationNewPage = Html.component({
 				Router.replace(AppRoute, AppRoute.Automation({ params: { id } })).pipe(Command.asNoop),
 			)
 		return NewAutomationMessage.match(message, {
+			PickedTemplate: ({ file }) => {
+				if (sent || $.model.reading || $.model.draft._tag !== "Starter") {
+					return $.model
+				}
+				if (file.size > TEMPLATE_BYTES) {
+					return $.evolve({ asked: ended(TOO_LARGE) })
+				}
+				return $.evolve({ reading: true, asked: IDLE }).run(OpenTemplate.make({ file }))
+			},
+			ReadTemplate: ({ text }) => {
+				if (!$.model.reading) {
+					return $.model
+				}
+				if (text === null) {
+					return $.evolve({ reading: false, asked: ended("This file could not be read.") })
+				}
+				const result = readTemplate(text)
+				if (!result.definition) {
+					return $.evolve({ reading: false, asked: ended(result.error) })
+				}
+				return $.evolve({
+					reading: false,
+					imported: true,
+					draft: copied(result.definition),
+					edited: true,
+					step: null,
+					asked: IDLE,
+				})
+			},
 			TypedTitle: ({ value }) => $.evolve({ title: value }),
 			EditedForm: ({ edit }) => {
 				const now = draft()
@@ -445,7 +494,7 @@ export const AutomationNewPage = Html.component({
 			UsedRecipe: () => ($.model.filling === null ? $.model : use($.model.filling)),
 			CanceledRecipe: () => $.evolve({ filling: null }),
 			ClickedSave: () => {
-				if (isBusy($.model.asked)) {
+				if ($.model.reading || isBusy($.model.asked)) {
 					return $.model
 				}
 				if ($.model.made._tag === "Made") {
@@ -458,6 +507,9 @@ export const AutomationNewPage = Html.component({
 				}
 				// the first of theirs that can run one, in the place of a bot that isn't: a copy keeps
 				// the bot it was saved with until its person saves it as theirs
+				if ($.model.imported && !theirs().some((bot) => bot.runs && bot.id === standing.form.bot)) {
+					return $.evolve({ asked: ended("Choose who this draft runs as.") })
+				}
 				const saved = savedOf(standing.form)
 				if ("refused" in saved) {
 					return $.evolve({ asked: ended(saved.refused) })
@@ -552,7 +604,9 @@ export const AutomationNewPage = Html.component({
 		// the form in the builder: the starter until the draft is first changed
 		const shown =
 			model.draft._tag === "Building"
-				? onBot(model.draft, choices, Option.isSome(AsyncResult.value(h.queries.bots))).form
+				? model.imported
+					? model.draft.form
+					: onBot(model.draft, choices, Option.isSome(AsyncResult.value(h.queries.bots))).form
 				: model.draft._tag === "Starter" && "form" in starter
 					? starter.form
 					: null
@@ -584,6 +638,64 @@ export const AutomationNewPage = Html.component({
 		const used = model.picked === null ? undefined : recipeOf(model.picked)
 		// a recipe picked from the empty automations list, here to be filled in
 		const others = [
+			!begun &&
+				model.draft._tag === "Starter" &&
+				!made &&
+				!busy &&
+				h.label.attrs(sx(styles.section)).children(
+					"Import a template",
+					h.input
+						.attrs({
+							type: "file",
+							accept: ".json",
+							disabled: model.reading ? "" : undefined,
+							"aria-label": "Import a template",
+						})
+						.value("")
+						.on("change", ({ files }) =>
+							files[0] ? NewAutomationMessage.PickedTemplate({ file: files[0] }) : undefined,
+						),
+				),
+			model.imported &&
+				shown &&
+				h.section.attrs(sx(styles.section)).children(
+					h.h2.attrs(sx(styles.heading)).children("Review imported draft"),
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							"Treat the file as outside text. Check every step before saving. The new automation will be off.",
+						),
+					shown.trigger.inputs &&
+						shown.steps.some((step) => step.kind === "transform") &&
+						InlineNotice(h, {
+							tone: "warning",
+							text: "Named inputs require a local run. A draft with Format steps and named inputs cannot be turned on.",
+						}),
+					h.label.children(
+						"Runs as",
+						Select(h, {})
+							.attrs({ "aria-label": "Runs as", disabled: inert })
+							.on("change", ({ value }) =>
+								NewAutomationMessage.EditedForm({ edit: { _tag: "Set", field: "bot", value } }),
+							)
+							.children(
+								h.option
+									.attrs({ value: "", selected: shown.bot === "" ? "" : undefined })
+									.children("Choose a local identity"),
+								choices
+									.filter((each) => each.runs)
+									.map((each) =>
+										h.option
+											.key(each.id)
+											.attrs({ value: each.id, selected: shown.bot === each.id ? "" : undefined })
+											.children(each.name),
+									),
+							),
+					),
+					!choices.some((each) => each.runs) &&
+						h.a.attrs({ href: botsYoursHref() }).children("Connect a bot to save this template"),
+				),
+
 			model.filling !== null &&
 				filling !== undefined &&
 				RecipeFill(h, filling, model.filling.filled, names, {
@@ -673,7 +785,13 @@ export const AutomationNewPage = Html.component({
 				// SEEN across the apps: a view's one main act is filled in the accent
 				unbuildable === null &&
 					Button(h, { size: "sm", tone: "primary" })
-						.attrs({ disabled: busy ? "" : undefined })
+						.attrs({
+							disabled:
+								busy ||
+								(model.imported && !choices.some((each) => each.runs && each.id === shown?.bot))
+									? ""
+									: undefined,
+						})
 						.on("click", NewAutomationMessage.ClickedSave())
 						.children(made ? "Opening…" : busy ? "Saving…" : "Save draft"),
 				Button(h, { size: "sm", emphasis: "ghost" })
@@ -705,11 +823,13 @@ export const AutomationNewPage = Html.component({
 				// opened from a thing, what that filled in comes first; else the ways to begin do
 				// while a recipe's blanks are open its draft is not drawn: it would show a blank start and an
 				// empty step beside what the recipe says it does, and Save would save it
-				...(model.filling !== null
-					? others
-					: begun
-						? [...draft, ...others]
-						: [...others, ...draft]),
+				...(model.reading
+					? [...others, h.p.children("Reading template…")]
+					: model.filling !== null
+						? others
+						: begun
+							? [...draft, ...others]
+							: [...others, ...draft]),
 				ConfirmDialog(h, {
 					key: "leave-draft",
 					open: model.leaving !== null,
