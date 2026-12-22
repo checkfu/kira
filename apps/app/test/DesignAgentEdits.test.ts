@@ -28,7 +28,9 @@ it("compares expanded frames with aliases, additions and removals", () => {
 	const { board } = seeded()
 	const first = board.designs.canvas("f")
 	const card = first.layers.get("card")
-	if (!card) throw new Error("Missing card")
+	if (!card) {
+		throw new Error("Missing card")
+	}
 	const home = { ...card, component: true, styles: new Map([["color", "var(--accent)"]]) }
 	const checkout = { ...card, id: "checkout", master: home.id, styles: new Map<string, string>() }
 	const settings = { ...card, id: "settings" }
@@ -44,9 +46,9 @@ it("compares expanded frames with aliases, additions and removals", () => {
 				checkout,
 				settings,
 				{ ...settings, id: extra },
-				...[...first.layers.values()]
-					.filter((layer) => layer.parent === home.id)
-					.map((layer) => ({ ...layer, content: label })),
+				...[...first.layers.values()].flatMap((layer) =>
+					layer.parent === home.id ? [{ ...layer, content: label }] : [],
+				),
 			].map((each) => [each.id, each] as const),
 		),
 	})
