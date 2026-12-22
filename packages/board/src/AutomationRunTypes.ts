@@ -1,3 +1,4 @@
+import type { ActionExamples } from "./AutomationOutputs.ts"
 import { STEP_HELD } from "./Approvals.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { EventOn, Happening } from "./AutomationEvents.ts"
@@ -679,6 +680,7 @@ export interface Work {
 	 */
 	readonly local: ReadonlyArray<{
 		readonly run: AutomationRun
+		readonly examples: ActionExamples | null
 		readonly definition: Definition
 		/** what a webhook delivered, as JSON */
 		readonly input: string | null
