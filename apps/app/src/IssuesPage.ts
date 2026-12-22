@@ -1285,10 +1285,9 @@ const IssuesPageShown = Html.component({
 						removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
 					},
 				}),
-				// narrow, a saved view's menu is its icon alone, here; the other lists have no Views menu
+				// Project lists have tabs where the wide workspace list puts the saved view menu.
 				h.props.list !== "triage" &&
-					model.narrow &&
-					inProject === null &&
+					(model.narrow || inProject !== null) &&
 					h.props.view !== undefined &&
 					savedViews(),
 				// Display: the layout first, then grouping (a board's columns are its groups), the

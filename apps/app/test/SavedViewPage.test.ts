@@ -1,9 +1,10 @@
+import { NARROW_QUERY } from "../src/Narrow.ts"
 import { person } from "@kira/board/Values"
 import type { NewView } from "@kira/board/Views"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { SavedViewPage } from "../src/SavedViewPage.ts"
@@ -203,6 +204,32 @@ describe("a saved view's page", () => {
 			assert.strictEqual(board.views.of(BEA)[0]?.display?.emptyGroups, true)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it.each([true, false])(
+		"lets the owner share a project view and make it private again (narrow %s)",
+		async (narrow) => {
+			const { board, layer } = world((board) => {
+				board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "pk1")
+				board.views.save({ ...TODO, home: "p1" }, person(BEA, 6))
+			})
+			await Effect.gen(function* () {
+				yield* TestMediaQueries.set(NARROW_QUERY, narrow)
+				const page = yield* HtmlPlay.make(TheView, {})
+				const menu = HtmlLocator.role("button", { name: "Still to do" })
+				yield* page.click(menu)
+				yield* page.expect(HtmlLocator.role("menuitem", { name: "Rename…" })).toExist()
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Share with the workspace" }))
+				assert.isTrue(board.views.of(BEA)[0]?.shared)
+				yield* page.click(menu)
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Stop sharing" }))
+				assert.isFalse(board.views.of(BEA)[0]?.shared)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.mergeAll(layer, TestMediaQueries.layer)),
+				Effect.runPromise,
+			)
+		},
+	)
 
 	it("its owner shares it, and saves the list's changes back into it", async () => {
 		const { board, layer } = world((board) => {
