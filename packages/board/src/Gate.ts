@@ -240,6 +240,7 @@ export const REACH = {
 	// a bot's notes: read and changed by its person on a screen (the board refuses anyone else); the bot
 	// itself keeps them at the door, with Remember and Forget
 	BotNotes: "read",
+	BotNoteSearch: "read",
 	BotNoteGet: "read",
 	BotNoteHistory: "read",
 	BotNoteSave: { act: ["Remember", "Propose"] },

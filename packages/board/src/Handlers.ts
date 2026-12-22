@@ -536,6 +536,8 @@ export const handlers = (
 					board.botNotes.history(bot, MEMORY_NOTE, actor).length === 0
 				return { notes, unmoved }
 			}),
+		BotNoteSearch: ({ bot, query }) =>
+			acting((actor) => board.botNotes.search(bot, personFor(actor), query)),
 		BotNoteGet: ({ bot, path }) =>
 			acting((actor) => board.botNotes.get(bot, personFor(actor), path) ?? null),
 		BotNoteHistory: ({ bot, path }) => acting((actor) => board.botNotes.history(bot, path, actor)),

@@ -96,3 +96,23 @@ it("keeps newer typing when an earlier save completes", async () => {
 		yield* page.expect(field).toHaveValue("More typing")
 	}).pipe(Effect.scoped, Effect.provide([layer, delayed]), Effect.runPromise)
 })
+
+it("opens a body match and refreshes the search after save and undo", async () => {
+	const { board, layer } = seeded()
+	const text = "# Meeting\nFocus on waterfall"
+	board.botNotes.remember("minutes.md", text, actor)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheMemory, {})
+		yield* page.type(HtmlLocator.label("Search notes"), "waterfall")
+		yield* page.click(button("Search"))
+		yield* page.expect(button("Read and edit a.md")).toBeAbsent()
+		yield* page.click(button("Read and edit minutes.md"))
+		yield* page.expect(field).toHaveValue(text)
+		yield* page.type(field, "A new decision")
+		yield* page.click(button("Save note"))
+		yield* page.expect(Locator.text("No notes match “waterfall”.")).toExist()
+		yield* page.click(button("Changes"))
+		yield* page.click(button("Undo the change to minutes.md"))
+		yield* page.expect(button("Read and edit minutes.md")).toExist()
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+})

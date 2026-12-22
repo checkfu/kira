@@ -1,4 +1,4 @@
-import type { NoteChange, NoteLine } from "@kira/board/BotNotes"
+import { NOTE_QUERY_MOST, type NoteChange } from "@kira/board/BotNotes"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
@@ -16,6 +16,7 @@ import {
 } from "../Asked.ts"
 import {
 	AnswerNoteProposal,
+	BotNoteSearch,
 	BotNoteGet,
 	BotNoteProposals,
 	BotNoteHistory,
@@ -56,6 +57,9 @@ const Draft = Schema.Struct({
 const sameDraft = Schema.toEquivalence(Draft)
 
 const MemoryMessage = UiSchema.TaggedEnum({
+	TypedSearch: { value: Schema.String },
+	Searched: {},
+	ClearedSearch: {},
 	ClickedNote: { path: Schema.String },
 	ClickedAdd: {},
 	TypedPath: { value: Schema.String },
@@ -142,13 +146,23 @@ export const Memory = Html.component({
 		/** the note open: its path, or "" while a new one is being made, or none */
 		open: Schema.NullOr(Schema.String),
 		draft: Schema.NullOr(Draft),
+		words: Schema.String,
+		query: Schema.String,
 		history: Schema.Boolean,
 		asked: Asked,
 	}),
 	message: MemoryMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
-		notes: { query: BotNotes, args: ({ props }) => ({ bot: props.bot }) },
+		notes: {
+			query: BotNotes,
+			args: ({ props, model }) => (model.query === "" ? { bot: props.bot } : undefined),
+		},
+		matches: {
+			query: BotNoteSearch,
+			args: ({ props, model }) =>
+				model.query === "" ? undefined : { bot: props.bot, query: model.query },
+		},
 		note: {
 			query: BotNoteGet,
 			args: ({ props, model }) => (model.open ? { bot: props.bot, path: model.open } : undefined),
@@ -160,10 +174,14 @@ export const Memory = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ open: null, draft: null, history: false, asked: IDLE }),
+	init: () => ({ open: null, draft: null, words: "", query: "", history: false, asked: IDLE }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => MemoryMessage.Settled({ reason }))
 		return MemoryMessage.match(message, {
+			TypedSearch: ({ value }) =>
+				$.evolve({ words: value, query: value.trim() === "" ? "" : $.model.query }),
+			Searched: () => $.evolve({ query: $.model.words.trim() }),
+			ClearedSearch: () => $.evolve({ words: "", query: "" }),
 			ClickedNote: ({ path }) => $.evolve({ open: path, asked: withoutFailure($.model.asked) }),
 			ClickedAdd: () =>
 				$.evolve({
@@ -226,7 +244,9 @@ export const Memory = Html.component({
 	},
 	view: (h, model) => {
 		const listed = Option.getOrNull(AsyncResult.value(h.queries.notes))
-		const notes: ReadonlyArray<NoteLine> = listed?.notes ?? []
+		const searching = model.query !== ""
+		const result = Option.getOrNull(AsyncResult.value(h.queries.matches))
+		const notes = searching ? (result?.hits ?? []) : (listed?.notes ?? [])
 		const changes: ReadonlyArray<NoteChange> = Option.getOrElse(
 			AsyncResult.value(h.queries.changes),
 			() => [],
@@ -234,7 +254,7 @@ export const Memory = Html.component({
 		const read = Option.getOrNull(AsyncResult.value(h.queries.note))
 		const proposals = Option.getOrElse(AsyncResult.value(h.queries.proposals), () => [])
 		const failed = failureOf(model.asked)
-		const unread = notRead(h, h.queries.notes)
+		const unread = notRead(h, searching ? h.queries.matches : h.queries.notes)
 		const text = model.draft?.text ?? read?.text ?? ""
 		const making = model.open === ""
 		const latest =
@@ -283,13 +303,50 @@ export const Memory = Html.component({
 							),
 					),
 				),
+			h.form
+				.attrs(sx(styles.buttons, styles.said))
+				.on("submit", MemoryMessage.Searched())
+				.children(
+					FormField(h, { id: `find-note-${h.props.bot}`, label: "Search notes" }, (attrs) =>
+						Input(h, { size: "sm" })
+							.attrs({
+								...attrs,
+								type: "search",
+								placeholder: "Path or text",
+								maxLength: String(NOTE_QUERY_MOST),
+							})
+							.value(model.words)
+							.on("input", ({ value }) => MemoryMessage.TypedSearch({ value })),
+					),
+					Button(h, { size: "sm" })
+						.attrs({ type: "submit" })
+						.disabled(model.words.trim() === "")
+						.children("Search"),
+					searching &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ type: "button" })
+							.on("click", MemoryMessage.ClearedSearch())
+							.children("Clear"),
+				),
+			searching &&
+				result !== null &&
+				notes.length > 0 &&
+				h.p
+					.attrs(sx(part.hint))
+					.children(
+						result.truncated
+							? `First ${notes.length} matches for “${model.query}”. Refine your search to see fewer results.`
+							: `Matches for “${model.query}”`,
+					),
 			unread !== null
 				? unread
 				: notes.length === 0
 					? h.p
 							.attrs(sx(part.hint))
 							.children(
-								`Nothing yet. ${h.props.name} saves notes as it learns what matters to you.`,
+								searching
+									? `No notes match “${model.query}”.`
+									: `Nothing yet. ${h.props.name} saves notes as it learns what matters to you.`,
 							)
 					: h.ul.attrs(sx(styles.list)).children(
 							notes.map((note) =>
@@ -301,7 +358,9 @@ export const Memory = Html.component({
 											.attrs(sx(styles.words))
 											.children(
 												h.span.attrs(sx(styles.path)).children(note.path),
-												h.span.attrs(sx(part.hint)).children(note.first),
+												h.span
+													.attrs(sx(part.hint))
+													.children("excerpt" in note ? note.excerpt : note.first),
 											),
 										h.div.attrs(sx(styles.buttons)).children(
 											Button(h, { size: "sm", emphasis: "ghost" })

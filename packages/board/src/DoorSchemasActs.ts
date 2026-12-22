@@ -1,6 +1,6 @@
 import { Definition } from "./Automations.ts"
 import { EDITS_LIMIT } from "./Body.ts"
-import { NOTES_MOST, NOTE_TEXT_MOST, NotePath } from "./BotNotes.ts"
+import { NOTES_MOST, NOTE_TEXT_MOST, NotePath, NoteQuery } from "./BotNotes.ts"
 import { CodeHarness, CodeModel, CodePrompt, CodeTitle, HOSTED_HARNESS } from "./CodeSessions.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { Choice, FieldKind } from "./DataTables.ts"
@@ -1088,9 +1088,14 @@ export const Acts = {
 		}),
 	},
 	Recall: {
-		does: "Read one of your notes whole (its path is in whoami's notes).",
+		does: "Give a path to read one note whole, or a literal query to find up to ten paths and excerpts across all your current private notes. Supply exactly one.",
 		input: Schema.Struct({
-			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
+			path: Schema.optional(Schema.String).annotate({
+				description: "The note's path from whoami or a previous search",
+			}),
+			query: Schema.optional(NoteQuery).annotate({
+				description: "Words in the path or text, up to 80 characters",
+			}),
 		}),
 	},
 	Propose: {

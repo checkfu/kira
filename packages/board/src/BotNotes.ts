@@ -39,6 +39,18 @@ export const NotePath = Schema.String.check(
 	),
 )
 
+export const NOTE_QUERY_MOST = 80
+export const NoteQuery = Schema.String.check(
+	Schema.isMaxLength(NOTE_QUERY_MOST),
+	Schema.isPattern(/\S/u),
+)
+const NoteMatch = Schema.Struct({ path: Schema.String, excerpt: Schema.String })
+const HITS = 10
+export const NoteMatches = Schema.Struct({
+	hits: Schema.Array(NoteMatch),
+	truncated: Schema.Boolean,
+})
+
 /** What a list of notes shows: the path, its first line and size, and when it was last saved. */
 export const NoteLine = Schema.Struct({
 	path: Schema.String,
@@ -273,7 +285,38 @@ export const makeBotNotes = (
 		return { bot: actor.by, person: emailOf(owner) }
 	}
 
+	// Materialize only offsets in the owner's first thousand paths. Read excerpts for the best
+	// matches, at most 128 Unicode code points (512 UTF-8 bytes) each.
+	const search = ({ bot, person }: BotFor, query: string): typeof NoteMatches.Type => {
+		const matches = rows(
+			sql,
+			NoteMatch,
+			`WITH offsets AS MATERIALIZED (
+				SELECT path, updated_at, instr(lower(path), lower(?)) AS in_path,
+					instr(lower(text), lower(?)) AS in_text
+				FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path LIMIT ?
+			), best AS (
+				SELECT * FROM offsets WHERE in_path > 0 OR in_text > 0
+				ORDER BY in_path > 0 DESC, updated_at DESC, path LIMIT ?
+			)
+			SELECT best.path, substr(note.text, max(1, in_text - 24), 128) AS excerpt
+			FROM best JOIN bot_notes AS note ON note.bot = ? AND note.person = ? AND note.path = best.path
+			ORDER BY in_path > 0 DESC, best.updated_at DESC, best.path`,
+			query,
+			query,
+			bot,
+			person,
+			NOTES_MOST,
+			HITS + 1,
+			bot,
+			person,
+		)
+		return { hits: matches.slice(0, HITS), truncated: matches.length > HITS }
+	}
 	return {
+		search: (bot: string, person: string, query: string) =>
+			search({ bot, person: ownerOnly(bot, person) }, query),
+		searchForBot: (query: string, actor: Actor) => search(botFor(actor), query),
 		/** A bot's notes for its owner, oldest path first: for the bot itself, or the owner. */
 		list: (bot: string, person: string): ReadonlyArray<NoteLine> => {
 			const owner = ownerOnly(bot, person)
