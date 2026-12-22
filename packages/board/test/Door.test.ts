@@ -3622,7 +3622,7 @@ describe("the door", () => {
 			assert.deepStrictEqual(names({ text: "old", archived: true }), [])
 			// a question about issues, or a later page, is not about channels
 			assert.deepStrictEqual(names({ status: "open" }), [])
-			assert.deepStrictEqual(names({ after: "x" }), [])
+			assert.deepStrictEqual(names({ after: "[1]" }), [])
 		})
 	})
 
