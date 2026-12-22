@@ -15,10 +15,10 @@ import {
 // KIR-1586. The pinned service has no still operation. A pixel is a palette index,
 // so the fixture can inspect exactly what leaves the scene without a browser or a codec.
 const Rect = Schema.Struct({
-	left: Schema.Number,
-	top: Schema.Number,
-	width: Schema.Number,
-	height: Schema.Number,
+	left: Schema.Finite,
+	top: Schema.Finite,
+	width: Schema.Finite,
+	height: Schema.Finite,
 })
 type Rect = typeof Rect.Type
 const crop = (pixels: ReadonlyArray<string>, box: Rect, selection: Rect) => {
@@ -74,7 +74,7 @@ const Scene = Html.component({
 	props: Schema.Struct({
 		owner: Schema.Boolean,
 		service: Schema.Literals(["ready", "expired", "unavailable"]),
-		limit: Schema.Number,
+		limit: Schema.Int,
 	}),
 	model: Schema.Struct({
 		frozen: Schema.NullOr(Schema.Array(Schema.String)),
@@ -83,7 +83,7 @@ const Scene = Html.component({
 		error: Schema.NullOr(Schema.String),
 		outcome: Schema.NullOr(Outcome),
 		mounted: Schema.NullOr(Picture),
-		uploads: Schema.Number,
+		uploads: Schema.Int,
 		sent: Schema.NullOr(Schema.Struct({ note: Schema.String, picture: Picture })),
 	}),
 	message: Actions,
