@@ -38,6 +38,7 @@ const page = (now: ReadonlyArray<string>, model: string) => {
 	const { chat, bots } = made(now, model)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		s
+			.loaded("pins", [])
 			.loaded("chat", chat)
 			.loaded("costs", [])
 			.loaded("bots", bots)
