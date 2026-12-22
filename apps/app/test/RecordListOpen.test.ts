@@ -77,7 +77,7 @@ describe("a record list, opening a row", () => {
 it("offers one visible Tab stop after scrolling beyond the initial rows", async () => {
 	const scroll = {
 		_tag: "MovedViewport",
-		start: 4_000,
+		start: 4000,
 		height: 400,
 		length: 10_000,
 		anchor: { index: 100, key: null, offset: 0 },
