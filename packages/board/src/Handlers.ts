@@ -475,7 +475,10 @@ export const handlers = (
 		HostedBotsRetired: (_) => acting((actor) => board.hosted.retired(personFor(actor))),
 		HostedBotRestore: ({ id }) => acting((actor) => board.restoreBot(id, actor)),
 		HostedBotDelete: ({ id }) => acting((actor) => board.deleteBot(id, actor)),
-		HostedBotRetry: ({ id }) => acting((actor) => board.hosted.retry(id, actor)),
+		HostedBotRetry: ({ id }, { headers }) =>
+			acting((actor) =>
+				board.hosted.retry(id, actor, Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER))),
+			),
 		BotChatsMine: (_) => acting((actor) => board.hosted.chatsOf(personFor(actor))),
 		BotChats: ({ bot }) => acting((actor) => board.hosted.chats(bot, personFor(actor))),
 		BotChatGet: ({ id }) => acting((actor) => board.hosted.readChat(id, actor)),

@@ -358,6 +358,14 @@ describe("tending bots that live in kira", () => {
 			yield* land
 			assert.strictEqual(board.hosted.get(MAX)?.state, "failed")
 			assert.deepStrictEqual(keys, [])
+			const failure = board.hosted.get(MAX)?.failure ?? ""
+			assert.include(failure, "KIRA_DOOR_URL")
+			assert.include(failure, "Try again")
+			board.hosted.retry(MAX, person(ADA, 9), DOOR)
+			yield* tend
+			yield* land
+			assert.strictEqual(board.hosted.get(MAX)?.state, "ready")
+			assert.strictEqual(board.hosted.doorOf(MAX), DOOR)
 		}),
 	)
 })

@@ -628,10 +628,15 @@ export const makeHostedBots = (
 			}),
 
 		/** Its person asks for it to be made again, after a failure. */
-		retry: (id: string, actor: Actor) => {
+		retry: (id: string, actor: Actor, door: string | null = null) => {
 			personOnly("ChangeBot", actor)
 			own(id, actor)
-			sql.run("UPDATE hosted_bots SET failure = NULL, updated_at = ? WHERE bot = ?", actor.at, id)
+			sql.run(
+				"UPDATE hosted_bots SET failure = NULL, door = COALESCE(door, ?), updated_at = ? WHERE bot = ?",
+				door,
+				actor.at,
+				id,
+			)
 		},
 
 		/**

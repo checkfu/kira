@@ -1,3 +1,4 @@
+import { DOOR_SETUP } from "./DoorSetup.ts"
 import type { Board as TheBoard } from "@kira/board/Board"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { appliedOf } from "@kira/board/HostedBots"
@@ -44,8 +45,7 @@ const failureOf = (error: { readonly _tag: string; readonly message?: string }) 
 			: "The agent service couldn't be reached."
 
 /** What a bot, or a teammate's key to one, says when kira can't tell where its door is. */
-const NO_DOOR =
-	"kira doesn't know its own web address here, so the bot would have no way to reach it. Make the bot from the deployed app."
+const NO_DOOR = `${DOOR_SETUP} Once the local door is reachable, select Try again on the existing bot.`
 
 /** The call a host that gives its agents skills answers. */
 const SKILL_ROUTE = "/v1/artifacts/{artifact_id}/skill"
