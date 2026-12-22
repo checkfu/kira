@@ -387,6 +387,8 @@ describe("a session's runner", () => {
 						runner.pick(ids[which] ?? "", which === 0 ? "allow_once" : "reject_once")
 					assert.strictEqual(yield* runner.say("Allow once"), false)
 					yield* runner.pick("stale", null)
+					yield* runner.pick(ids[first] ?? "", "unavailable")
+					assert.isFalse(seen.events.some((event) => event.type === "user.tool_confirmation"))
 					yield* answer(first)
 					yield* answer(first)
 					assert.strictEqual(seen.told.at(-1), "waiting")

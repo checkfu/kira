@@ -521,7 +521,11 @@ export const runAcpSession = (
 		)
 
 		type Pick = { readonly key: string; readonly option: string | null }
-		type Claim = Pick & { readonly ask: PermissionAsk; readonly last: boolean }
+		type Claim = Pick & {
+			readonly ask: PermissionAsk
+			readonly last: boolean
+			readonly kind: string | undefined
+		}
 		const answer = (choice: Pick | { readonly label: string }) =>
 			ordered(
 				Effect.gen(function* () {
@@ -552,18 +556,24 @@ export const runAcpSession = (
 							if (ask === undefined) {
 								return [undefined, from]
 							}
+							const found = ask.options.find((each) => each.id === pick.option)
+							if (pick.option !== null && found === undefined) {
+								return [undefined, from]
+							}
 							const asks = new Map(from.asks)
 							asks.delete(pick.key)
 							const last = asks.size === 0
-							return [{ ...pick, ask, last }, last ? { _tag: "Turning" } : { _tag: "Asking", asks }]
+							return [
+								{ ...pick, ask, last, kind: found?.kind },
+								last ? { _tag: "Turning" } : { _tag: "Asking", asks },
+							]
 						},
 					)
 					if (claimed === undefined || claimed === false) {
 						return claimed
 					}
-					const { ask, key, option, last } = claimed
-					const found = ask.options.find((each) => each.id === option)
-					yield* publish(() => feed.answered(key, option, found?.kind))
+					const { ask, key, option, last, kind } = claimed
+					yield* publish(() => feed.answered(key, option, kind))
 					yield* connection.answerPermission(ask.id, option)
 					if (last && !refused) {
 						yield* options.told("working")
