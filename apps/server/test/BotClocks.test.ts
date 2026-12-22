@@ -521,7 +521,7 @@ describe("the clocks of bots that live in kira", () => {
 
 	it.effect("retries failed approval reads and denies only the remaining question", () =>
 		Effect.gen(function* () {
-			const { board, tasks, heard, held, answered, failures } = setUp(() =>
+			const { board, tasks, heard, held, answered, failures, stopped } = setUp(() =>
 				Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
 			)
 			held.push({ id: "a", tool: "bash", input: "{}" }, { id: "b", tool: "write", input: "{}" })
@@ -531,6 +531,7 @@ describe("the clocks of bots that live in kira", () => {
 			const deadline = NINE + 1000 + ASK_WAIT
 			failures.add("asks")
 			yield* heard.tend(deadline)
+			assert.deepStrictEqual([answered, stopped], [[], []])
 			assert.isNotNull(yield* heard.nextDue(deadline))
 			assert.deepStrictEqual(toldOf(board), [])
 			failures.clear()

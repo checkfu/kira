@@ -816,11 +816,13 @@ describe("a chat's messages", () => {
 describe("a held question the agent service can no longer show", () => {
 	it.effect("keeps waiting through a failed lookup and answers the held call after recovery", () =>
 		Effect.gen(function* () {
-			const { board, answer, lookup, read, held } = setUp()
+			const { board, answer, lookup, read, held, confirmed, stopped } = setUp()
 			const path = `/api/bots/chats/${CHAT}/asks`
+			const call = `${path}/${held[0]?.id}`
 			board.hosted.stood(CHAT, "waiting", 6)
 			for (const failure of [
 				new CheckfuError({ status: 503, message: "Try later" }),
+				new CheckfuError({ status: 502, message: "Incomplete event pages" }),
 				new CheckfuError({ status: 404, message: "Missing gateway" }),
 				new CheckfuError({
 					status: 404,
@@ -833,12 +835,14 @@ describe("a held question the agent service can no longer show", () => {
 				assert.strictEqual((yield* answer(ADA, path + "-dropped", {})).status, 502)
 				assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
 			}
+			assert.deepStrictEqual([confirmed, stopped], [[], []])
 			lookup.clear()
+			assert.strictEqual((yield* answer(ADA, path + "-dropped", {})).status, 409)
 			assert.strictEqual((yield* read(ADA, path)).status, 200)
-			assert.strictEqual(
-				(yield* answer(ADA, `${path}/${held[0]?.id}`, { allow: false })).status,
-				204,
-			)
+			assert.strictEqual((yield* answer(ADA, call, { allow: false })).status, 204)
+			assert.strictEqual((yield* answer(ADA, call, { allow: false })).status, 409)
+			assert.lengthOf(confirmed, 1)
+			assert.deepStrictEqual((yield* read(ADA, path)).body, { asks: [], run: "sesn_1" })
 		}),
 	)
 	it.effect("does not drop a wait that changed while checking the host", () =>

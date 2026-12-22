@@ -2541,62 +2541,75 @@ export const makeCheckfu = (
 		 * by the id the answer names, with the tool and what it was called with. None when it is not
 		 * waiting, and none that an answer was already sent for.
 		 */
-		const asks = (session: string) =>
-			Effect.map(
-				json(
-					Page(StoredEvent),
-					HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
-						HttpClientRequest.setUrlParam("order", "desc"),
-						HttpClientRequest.setUrlParam("limit", "100"),
-						HttpClientRequest.appendUrlParam("types[]", "session.status_running"),
-						HttpClientRequest.appendUrlParam("types[]", "session.status_idle"),
-						HttpClientRequest.appendUrlParam("types[]", "session.status_terminated"),
-						HttpClientRequest.appendUrlParam("types[]", "agent.tool_use"),
-						HttpClientRequest.appendUrlParam("types[]", "agent.mcp_tool_use"),
-						HttpClientRequest.appendUrlParam("types[]", "agent.custom_tool_use"),
-						HttpClientRequest.appendUrlParam("types[]", "user.tool_confirmation"),
-						HttpClientRequest.appendUrlParam("types[]", "user.custom_tool_result"),
-					),
-				),
-				({ data }): ReadonlyArray<HostAsk> => {
-					const status = data.find((event) => event.type.startsWith("session.status_"))
-					if (
-						status?.type !== "session.status_idle" ||
-						status.stop_reason?.type !== "requires_action"
-					) {
-						return []
-					}
-					const answered = new Set(
-						data.flatMap((event) =>
-							event.type === "user.tool_confirmation" && event.tool_use_id !== undefined
-								? [event.tool_use_id]
-								: event.type === "user.custom_tool_result" && event.custom_tool_use_id !== undefined
-									? [event.custom_tool_use_id]
-									: [],
-						),
-					)
-					return (status.stop_reason.event_ids ?? []).flatMap((id) => {
-						const call = data.find((event) => event.id === id)
-						// a custom tool of kira's own that is not a question (the plan) is answered at once, not asked
-						return call === undefined ||
-							answered.has(id) ||
-							(call.type === "agent.custom_tool_use" &&
-								call.name !== ASK_TOOL &&
-								call.name !== PROPOSE_PLAN_TOOL)
-							? []
-							: [
-									{
-										id,
-										tool: call.name ?? "a tool",
-										input: askInput(call.input),
-										...(call.mcp_server_name === null || call.mcp_server_name === undefined
+		const asks = (session: string): Effect.Effect<ReadonlyArray<HostAsk>, CheckfuError> =>
+			Effect.gen(function* () {
+				let requested: ReadonlySet<string> | undefined
+				// A null entry is accounted for: an answer can precede the status in descending order.
+				const calls = new Map<string, HostAsk | null>()
+				const complete = () =>
+					requested !== undefined && Array.from(requested).every((id) => calls.has(id))
+				const { more } = yield* pagesOf(`/v1/sessions/${session}/events`, StoredEvent, {
+					params: { order: "desc" },
+					repeated: [
+						["types[]", "session.status_running"],
+						["types[]", "session.status_idle"],
+						["types[]", "session.status_terminated"],
+						["types[]", "agent.tool_use"],
+						["types[]", "agent.mcp_tool_use"],
+						["types[]", "agent.custom_tool_use"],
+						["types[]", "user.tool_confirmation"],
+						["types[]", "user.custom_tool_result"],
+					],
+					onPage: (events, pages) => {
+						if (requested === undefined) {
+							const status = events.find((event) => event.type.startsWith("session.status_"))
+							if (status !== undefined) {
+								requested = new Set(restsOnAYes(status) ? status.stop_reason?.event_ids : [])
+							}
+						}
+						for (const event of events) {
+							if (event.type === "user.tool_confirmation" && event.tool_use_id !== undefined) {
+								calls.set(event.tool_use_id, null)
+							} else if (
+								event.type === "user.custom_tool_result" &&
+								event.custom_tool_use_id !== undefined
+							) {
+								calls.set(event.custom_tool_use_id, null)
+							} else if (requested?.has(event.id) && !calls.has(event.id)) {
+								if (
+									event.type === "agent.custom_tool_use" &&
+									event.name !== ASK_TOOL &&
+									event.name !== PROPOSE_PLAN_TOOL
+								) {
+									calls.set(event.id, null)
+								} else if (
+									event.type === "agent.tool_use" ||
+									event.type === "agent.mcp_tool_use" ||
+									event.type === "agent.custom_tool_use"
+								) {
+									calls.set(event.id, {
+										id: event.id,
+										tool: event.name ?? "a tool",
+										input: askInput(event.input),
+										...(event.mcp_server_name === null || event.mcp_server_name === undefined
 											? {}
-											: { server: call.mcp_server_name }),
-									},
-								]
+											: { server: event.mcp_server_name }),
+									})
+								}
+							}
+						}
+						return pages < PAGES_MOST && !complete()
+					},
+				})
+				if (!complete() && (more || requested !== undefined)) {
+					return yield* new CheckfuError({
+						status: 502,
+						message:
+							"The agent service did not return all the events needed to read pending questions.",
 					})
-				},
-			)
+				}
+				return Array.from(requested ?? []).flatMap((id) => calls.get(id) ?? [])
+			})
 
 		/**
 		 * The tool a session's agent last called, by name: what a turn that stopped to ask for a
