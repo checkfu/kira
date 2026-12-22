@@ -729,6 +729,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 		) => {
 			const take = Math.min(Math.max(given.take ?? 50, 1), 100)
 			if (given.issue !== undefined || given.project !== undefined) {
+				if (given.mine === true || (given.issue !== undefined && given.project !== undefined)) {
+					throw refusal(
+						"BadInput",
+						"Choose one scope for activity. Send issue, project, or mine set to true. Omit all three for workspace activity.",
+					)
+				}
 				const [type, id, on] =
 					given.issue === undefined
 						? ["project" as const, findProject(given.project ?? "").id, given.project ?? ""]
