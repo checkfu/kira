@@ -1,3 +1,4 @@
+import { refusal } from "@kira/board/Refused"
 import { Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -16,12 +17,36 @@ afterEach(() => {
 
 const grid = HtmlLocator.role("grid")
 
-const byWords = (one: string, other: string) => one.localeCompare(other)
-
 const names = (board: Board) =>
 	board.tables.rows("t1", { take: 20 }).rows.map((row) => row.cells["f_name"])
 
 describe("a paste into a table's cells", () => {
+	it("retries the same rows after the workspace commits but its answer is lost", async () => {
+		const board = seeded()
+		let left = 1
+		const lost = Effect.suspend(() =>
+			left-- > 0 ? Effect.fail(refusal("Unavailable")) : Effect.void,
+		)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "First\nSecond\nThird", files: [] })
+			yield* TestHost.settle
+			const retry = HtmlLocator.role("button", { name: "Retry paste" })
+			yield* page.expect(retry).toExist()
+			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
+			const before = board.lastLine()
+			yield* page.click(retry)
+			yield* TestHost.settle
+			yield* page.expect(retry).toBeAbsent()
+			assert.strictEqual(board.lastLine(), before)
+			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer("/table/t1", { board, lostPaste: lost })),
+			Effect.runPromise,
+		)
+	})
 	it("makes new rows for the lines past the last row", async () => {
 		const board = seeded()
 		await Effect.gen(function* () {
@@ -30,14 +55,7 @@ describe("a paste into a table's cells", () => {
 			yield* page.fire(grid, "paste", { text: "First\nSecond\nThird", files: [] })
 			yield* TestHost.settle
 			yield* TestHost.settle
-			// rows made in the same millisecond (a board in memory has no time between them) tie on when,
-			// and then go by id: the two new ones are compared as a set
-			assert.strictEqual(names(board)[0], "First")
-			assert.deepStrictEqual(names(board).map(String).toSorted(byWords), [
-				"First",
-				"Second",
-				"Third",
-			])
+			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
 	})
 

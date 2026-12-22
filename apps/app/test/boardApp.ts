@@ -98,13 +98,14 @@ export const clientOver = (
 	 * before the board takes them: failing with a refusal, the mark is refused.
 	 */
 	marks: Held | null = null,
+	lostPaste: Held | null = null,
 ) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
 			served(
 				Effect.sync(() => {
 					const answers = handlers(board, PLAIN_HEADERS)
-					return held === null && lost === null && marks === null
+					return held === null && lost === null && marks === null && lostPaste === null
 						? answers
 						: {
 								...answers,
@@ -116,6 +117,8 @@ export const clientOver = (
 									ChannelUnseen: (...args: Parameters<typeof answers.ChannelUnseen>) =>
 										Effect.andThen(marks, answers.ChannelUnseen(...args)),
 								}),
+								RowsPaste: (...args: Parameters<typeof answers.RowsPaste>) =>
+									Effect.tap(answers.RowsPaste(...args), () => lostPaste ?? Effect.void),
 								MessagePost: (...args: Parameters<typeof answers.MessagePost>) =>
 									Effect.tap(
 										held === null
@@ -280,6 +283,7 @@ export const appLayer = (
 		held = null,
 		lost = null,
 		marks = null,
+		lostPaste = null,
 		lostStarts = null,
 		heard = [],
 		history,
@@ -290,6 +294,7 @@ export const appLayer = (
 		readonly lost?: Held | null
 		/** the reader's marks wait for this, or fail: see `clientOver` */
 		readonly marks?: Held | null
+		readonly lostPaste?: Held | null
 		/** the answer to the next so many imports started is lost: see `serverOver` */
 		readonly lostStarts?: { left: number } | null
 		/** where the words sent to the agents' host are put */
@@ -298,7 +303,7 @@ export const appLayer = (
 		readonly history?: ReturnType<typeof Router.memoryHistory>
 	} = {},
 ) =>
-	servicesOver(clientOver(board, held, lost, marks)).pipe(
+	servicesOver(clientOver(board, held, lost, marks, lostPaste)).pipe(
 		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard, lostStarts))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),

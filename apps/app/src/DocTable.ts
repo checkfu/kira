@@ -1,3 +1,4 @@
+import { GridAttempt, GridReply } from "./kira/Tables.ts"
 import { passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import type { TableView } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
@@ -159,7 +160,9 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	AskedRows: {
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
 	},
-	MadeRows: { reason: Schema.NullOr(Schema.String), ids: Schema.Array(Schema.String) },
+	MadeRows: GridReply.fields,
+	RetryRows: {},
+	DiscardRows: {},
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** the grid's Undo took back a row it added (`archived`), or Redo brought it back */
 	AskedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
@@ -264,6 +267,8 @@ export const DocTable = Html.component({
 		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
 		focusEdit: Schema.Boolean,
 		/** the rows a paste made, for the grid's Undo: each set of them is an ask more */
+		retryRows: Schema.NullOr(GridAttempt),
+		addingRows: Schema.Boolean,
 		madeRows: Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
 		name: Naming,
 		column: ColumnFormState,
@@ -306,6 +311,8 @@ export const DocTable = Html.component({
 		focus: null,
 		focusAsks: 0,
 		focusEdit: false,
+		retryRows: null,
+		addingRows: false,
 		madeRows: { asks: 0, items: [] },
 		name: AS_READ,
 		column: SHUT,
@@ -341,6 +348,12 @@ export const DocTable = Html.component({
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
 				DocTableMessage.ColumnDone({ reason: failureText(failure) }),
 		})
+		const appendRows = (attempt: typeof GridAttempt.Type) =>
+			$.evolve({ addingRows: true, error: null }).run(
+				AddRows.make({ table: $.props.table, ...attempt }).pipe(
+					Command.map((reply) => DocTableMessage.MadeRows(reply)),
+				),
+			)
 		return DocTableMessage.match(message, {
 			AskedMore: () => $.set($.model).loadMore("rows"),
 			AskedMoreShown: () => {
@@ -428,26 +441,26 @@ export const DocTable = Html.component({
 				)
 			},
 			AskedRows: ({ rows }) => {
+				if ($.model.addingRows || $.model.retryRows !== null) {
+					return $.model
+				}
 				const prefix = prefixShown($.queries.me)
-				const made = rows.flatMap((entries) => {
-					const cells = rowCellsOf({ table, entries, prefix })
-					return cells === undefined ? [] : [cells]
-				})
-				return made.length === 0
-					? $.evolve({ error: rows.length === 0 ? null : ROWS_TOO_LONG })
-					: $.evolve({ error: made.length < rows.length ? ROWS_TOO_LONG : null }).run(
-							AddRows.make({ table: $.props.table, rows: made }).pipe(
-								Command.match({
-									onSuccess: (ids) => DocTableMessage.MadeRows({ reason: null, ids }),
-									onFailure: (failure) =>
-										DocTableMessage.MadeRows({ reason: failureText(failure), ids: [] }),
-								}),
-							),
-						)
+				const made = rows.map((entries) => rowCellsOf({ table, entries, prefix }))
+				if (made.length === 0) {
+					return $.model
+				}
+				return made.every((cells) => cells !== undefined)
+					? appendRows({ rows: made })
+					: $.evolve({ error: ROWS_TOO_LONG })
 			},
-			MadeRows: ({ reason, ids }) =>
+			RetryRows: () =>
+				$.model.retryRows === null || $.model.addingRows ? $.model : appendRows($.model.retryRows),
+			DiscardRows: () => ($.model.addingRows ? $.model : $.evolve({ retryRows: null })),
+			MadeRows: ({ reason, ids, again }) =>
 				$.evolve({
 					error: reason,
+					addingRows: false,
+					retryRows: again,
 					madeRows: (made) => (ids.length === 0 ? made : { asks: made.asks + 1, items: ids }),
 				}),
 			// Undo took back a row added here, or Redo brought it back; the rows are read again after it
@@ -758,6 +771,20 @@ export const DocTable = Html.component({
 		return block.children(
 			head(shown[0]?.id ?? null),
 			// while the column form is open a refusal is said in the form, which covers this line
+			model.retryRows !== null &&
+				!model.addingRows &&
+				InlineNotice(h, {
+					tone: "danger",
+					text: "The workspace didn’t confirm the new rows. Retrying won’t add them twice.",
+					action: h.span.children(
+						Button(h, { size: "sm" })
+							.on("click", DocTableMessage.RetryRows())
+							.children("Retry paste"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", DocTableMessage.DiscardRows())
+							.children("Dismiss"),
+					),
+				}),
 			model.error !== null &&
 				form._tag === "Shut" &&
 				InlineNotice(h, { tone: "danger", text: model.error }),

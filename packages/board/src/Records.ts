@@ -193,6 +193,10 @@ const keyOf = (type: RecordType): string => type.key ?? "id"
 const AtRow = Schema.Struct({ at: Schema.NullOr(Schema.Int) })
 const SeqRow = Schema.Struct({ seq: Schema.Int })
 const FieldRow = Schema.Struct({ field: Schema.String })
+const rowKeys = "(key = ? OR (key >= ? AND key < ?)) AND type = 'row'"
+const rowRange = (key: string) =>
+	[key, `${key}${ADDED_WITH}`, `${key}${ADDED_WITH.slice(0, -1)};`] as const
+const CreatedRow = Schema.Struct({ record: Schema.String, now: Schema.NullOr(JsonText) })
 const RecordRow = Schema.Struct({ record: Schema.String })
 const KeyRow = Schema.Struct({ key: Schema.String })
 const SeqUndoneRow = Schema.Struct({ seq: Schema.Int, undone: Schema.Int })
@@ -1170,11 +1174,16 @@ export const makeRecords = (
 			rows(
 				sql,
 				RecordRow,
-				"SELECT record FROM changes WHERE (key = ? OR (key >= ? AND key < ?)) AND type = 'row' ORDER BY seq",
-				key,
-				`${key}${ADDED_WITH}`,
-				`${key}${ADDED_WITH.slice(0, -1)};`,
+				`SELECT record FROM changes WHERE ${rowKeys} ORDER BY seq`,
+				...rowRange(key),
 			).map((each) => each.record),
+		createdRowsUnder: (key: string) =>
+			rows(
+				sql,
+				CreatedRow,
+				`SELECT record,now FROM changes WHERE ${rowKeys} AND field='created' ORDER BY seq`,
+				...rowRange(key),
+			),
 
 		/** The line a command wrote under its key, if one. */
 		lineUnder: (key: string): Change | undefined =>

@@ -8,6 +8,7 @@ import {
 	FieldId,
 	NewField,
 	NewRow,
+	GridPaste,
 	NewTable,
 	ROW_CARDS_A_READ,
 	RowCard,
@@ -481,6 +482,12 @@ export class RowGet extends Rpc.make("RowGet", {
 	error: Refused,
 }) {}
 
+/** Appends one paste as a single undoable change group. */
+export class RowsPaste extends Rpc.make("RowsPaste", {
+	payload: { paste: GridPaste },
+	success: Schema.Array(Id),
+	error: Refused,
+}) {}
 /** Adds a row to a table. */
 export class RowAdd extends Rpc.make("RowAdd", {
 	payload: { row: NewRow, key: Key },
@@ -600,6 +607,7 @@ export const PageCalls = RpcGroup.make(
 	RowsMovedSince,
 	RowGet,
 	RowAdd,
+	RowsPaste,
 	RowCells,
 	RowEdit,
 	Attachments,

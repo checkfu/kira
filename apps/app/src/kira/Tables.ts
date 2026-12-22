@@ -1,5 +1,5 @@
 import { Api, RowPage } from "@kira/board/Api"
-import { Cells, FieldChange, NewField } from "@kira/board/DataTables"
+import { GridPaste, PASTE_LIMIT, Cells, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
 import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
@@ -307,22 +307,43 @@ export class AddRow extends AppCommand.Service<AddRow>()("kira/AddRow", {
 	)
 }
 
-/** Makes rows, one after another in the order given, each with its cells: a paste past the last row. */
+export const GridAttempt = Schema.Struct({ rows: Schema.Array(Cells), once: Schema.optional(Id) })
+export const GridReply = Schema.Struct({
+	ids: Schema.Array(Id),
+	reason: Schema.NullOr(Schema.String),
+	again: Schema.NullOr(GridAttempt),
+})
+
+/** One paste has one key. Its row ids stay the same until the board answers. */
 export class AddRows extends AppCommand.Service<AddRows>()("kira/AddRows", {
-	args: { table: Id, rows: Schema.Array(Cells) },
-	success: Schema.Array(Id),
-	error: Failure,
-	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table })],
+	args: { table: Id, ...GridAttempt.fields },
+	success: GridReply,
+	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table }), RowsOpenOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client, keyed, newId) =>
-				({ table, rows }) =>
-					Effect.forEach(rows, (cells) =>
-						Effect.tap(newId("row"), (id) =>
-							UiRpc.wrap(keyed((key) => client.RowAdd({ row: { id, table, cells }, key }))),
-						),
-					),
+			(client, _keyed, newId) =>
+				({ table, rows, once }) =>
+					Effect.gen(function* () {
+						const key = once ?? (yield* newId("paste"))
+						const paste = {
+							table,
+							key,
+							rows: rows.map((cells, at) => ({ id: `row_${key}_${at}`, cells })),
+						}
+						if (!Schema.is(GridPaste)(paste)) {
+							return { ids: [], reason: PASTE_LIMIT, again: null }
+						}
+						return yield* UiRpc.wrap(client.RowsPaste({ paste })).pipe(
+							Effect.match({
+								onSuccess: (ids) => ({ ids, reason: null, again: null }),
+								onFailure: (failure) =>
+									failure._tag === "Refused" && failure.tag !== "Unavailable"
+										? { ids: [], reason: failure.message, again: null }
+										: { ids: [], reason: null, again: { rows, once: key } },
+							}),
+						)
+					}),
 		),
 	)
 }

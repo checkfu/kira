@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { FIELDS_A_TABLE } from "../src/DataTables.ts"
+import { Schema } from "effect"
+import { FIELDS_A_TABLE, GRID_PASTE_BYTES, GridPaste, ROWS_A_BATCH } from "../src/DataTables.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -63,6 +64,90 @@ const tasks = () => {
 	)
 	return made
 }
+
+it("commits one ordered grid paste and returns its original ids after a lost reply", () => {
+	const made = tasks()
+	const rows = [
+		{ id: "a", cells: { f_name: "A" } },
+		{ id: "b", cells: { f_name: "B" } },
+	]
+	const paste = { table: "t1", key: "paste", rows }
+	const before = made.lastLine()
+	refused("BadInput", () =>
+		made.tables.pasteRows(
+			{
+				...paste,
+				rows: [...rows.slice(0, 1), { id: "x", cells: { f_size: "bad" } }, ...rows.slice(1)],
+			},
+			person(ADA, 30),
+		),
+	)
+	assert.strictEqual(made.lastLine(), before)
+	assert.deepStrictEqual(made.tables.pasteRows(paste, person(ADA, 31)), ["a", "b"])
+	made.tables.setCells("a", { f_name: "A" }, { f_name: "Later" }, person(ADA, 32), "later")
+	const reopened = makeBoard(made.sql)
+	const after = reopened.lastLine()
+	assert.deepStrictEqual(reopened.tables.pasteRows(paste, person(ADA, 33)), ["a", "b"])
+	refused("IdTaken", () => reopened.tables.pasteRows({ ...paste, table: "t2" }, person(ADA, 34)))
+	for (const changed of [
+		rows.map((row) => ({ ...row, id: row.id + "3" })),
+		rows.toReversed(),
+		rows.slice(0, 1),
+		[...rows.slice(0, 1), { id: "b", cells: { f_name: "Changed" } }],
+	]) {
+		refused("IdTaken", () =>
+			reopened.tables.pasteRows({ ...paste, rows: changed }, person(ADA, 34)),
+		)
+	}
+	assert.strictEqual(reopened.lastLine(), after)
+	assert.strictEqual(reopened.tables.row("a")?.cells["f_name"], "Later")
+	assert.deepStrictEqual(
+		reopened.tables.pasteRows(
+			{ ...paste, key: "new", rows: rows.map((row) => ({ ...row, id: row.id + "2" })) },
+			person(ADA, 35),
+		),
+		["a2", "b2"],
+	)
+})
+it("checks the row and UTF-8 budgets before writing any of the paste", () => {
+	const { tables } = tasks()
+	const paste = {
+		table: "t1",
+		key: "many",
+		rows: Array.from({ length: ROWS_A_BATCH }, (_, i) => ({
+			id: String(i),
+			cells: { f_name: "A" },
+		})),
+	}
+	assert.isTrue(Schema.is(GridPaste)(paste))
+	const spare = GRID_PASTE_BYTES - JSON.stringify({ paste }).length
+	const width = Math.floor(spare / paste.rows.length)
+	const exact = {
+		...paste,
+		rows: paste.rows.map((row, at) => ({
+			...row,
+			cells: { f_name: "A".repeat(1 + width + (at < spare % paste.rows.length ? 1 : 0)) },
+		})),
+	}
+	assert.isTrue(Schema.is(GridPaste)(exact))
+	assert.isFalse(Schema.is(GridPaste)({ ...exact, key: "many!" }))
+	refused("BadInput", () =>
+		tables.pasteRows(
+			{ ...paste, rows: [...paste.rows, ...paste.rows.slice(0, 1)] },
+			person(ADA, 30),
+		),
+	)
+	refused("BadInput", () =>
+		tables.pasteRows(
+			{
+				...paste,
+				rows: paste.rows.map((row) => ({ ...row, cells: { f_name: "😎".repeat(300) } })),
+			},
+			person(ADA, 30),
+		),
+	)
+	assert.strictEqual(tables.get("t1")?.rows, 1)
+})
 
 describe("undo inside a table, and on a row's page", () => {
 	const inTable = { type: "table", id: "t1" } as const
