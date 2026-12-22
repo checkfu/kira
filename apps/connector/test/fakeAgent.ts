@@ -3,7 +3,7 @@
 // it does is chosen by FAKE_ACP_MODE, never by arguments.
 
 import * as Schema from "effect/Schema"
-import { appendFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, writeFileSync } from "node:fs"
 
 const mode = process.env.FAKE_ACP_MODE ?? "ok"
 // how long a "slow" turn takes, in milliseconds
@@ -179,6 +179,35 @@ const onMessage = (message: Wire) => {
 					content: { type: "text", text: " done" },
 				})
 				endTurn(id)
+				return
+			}
+			if (mode === "preview") {
+				const chunks = [
+					"Working.",
+					" token=WholeMarker next ghp_Split",
+					'MarkerLong next password="QuoteMarker',
+					' End" next Bearer abc',
+					"defghij next https://UserMarker",
+					"@host/path done",
+				]
+				let index = 0
+				const advance = () => {
+					const text = chunks[index]
+					if (text === undefined) {
+						endTurn(id)
+						return
+					}
+					say(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } })
+					// A heartbeat has to see the incomplete value before the next chunk can complete it.
+					const timer = setInterval(() => {
+						if (existsSync(`seen-${index}`)) {
+							clearInterval(timer)
+							index += 1
+							advance()
+						}
+					}, 20)
+				}
+				advance()
 				return
 			}
 			if (mode === "slow") {

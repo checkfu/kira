@@ -250,6 +250,24 @@ describe("the ACP feed mapping", () => {
 		expect(feed.mode()).toBe("code")
 	})
 
+	it("masks both fields of a permission card without changing its identifiers", () => {
+		const feed = make(at)
+		const events = feed.ask({
+			id: 9002,
+			sessionId: "s",
+			toolCallId: "call_8",
+			title: "Read token=CardMarker",
+			options: [{ id: "allow_once", name: "Allow once" }],
+		})
+		const card = events[0]
+		expect(card?.text).toBe("Read token=[hidden]")
+		expect(card?.tool).toBe(card?.text)
+		expect(JSON.stringify(events)).not.toContain("CardMarker")
+		expect(card?.ask?.id).toBe("9002")
+		expect(card?.ask?.choices[0]?.id).toBe("allow_once")
+		expect(feed.answered(9002, "allow_once", "allow_once")[0]?.toolId).toBe("call_8")
+	})
+
 	it("the ask lands on the call it belongs to, and the answer says its gate", () => {
 		const feed = make(at)
 		// the call is said first, as the agent said it
