@@ -1,10 +1,11 @@
 import { refusal } from "@kira/board/Refused"
-import { Effect } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { appLayer, main, opened, seeded, standInBrowser } from "./boardApp.ts"
 import type { Held } from "./boardApp.ts"
+import { BEA } from "./world.ts"
 
 // Words sent and not yet confirmed by the board are kept in the tab, with each message's name,
 // until it confirms them: a reload or a channel switch brings them back, and they are sent again,
@@ -146,6 +147,80 @@ describe("words sent and not yet confirmed", () => {
 		assert.deepStrictEqual(bodies(board), ["quokka"])
 		await reloads(board)
 		assert.deepStrictEqual(bodies(board), ["quokka", "pangolin"])
+	})
+
+	const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ text: Schema.String })))
+	const key = `composer-draft:${BEA}:channel:c1:sending`
+	it("resumes a legacy pending array and ignores malformed entries and other threads", async () => {
+		const board = seeded()
+		const old = encode({ text: '[{"words":"wombat","files":[],"mode":null,"id":"old-message"}]' })
+		kept.set(key, encode({ text: '{"_tag":"Pending"}' }))
+		kept.set(`composer-draft:${BEA}:channel:c1:reply:r1:sending`, old)
+		await reloads(board)
+		assert.deepStrictEqual(bodies(board), [])
+		kept.set(key, old)
+		await reloads(board)
+		assert.deepStrictEqual(bodies(board), ["wombat"])
+	})
+	it("replaces a review offer by sending a new message", async () => {
+		const board = seeded()
+		kept.set(key, encode({ text: '{"_tag":"Offered","words":"declined","why":"Not taken"}' }))
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* settled
+			yield* page.expect(HtmlLocator.role("button", { name: "Put it back" })).toExist()
+			yield* page.focus(box)
+			yield* page.type(box, "replacement")
+			yield* page.keydown(box, "Enter")
+			yield* settled
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/chat/c1", { board })), Effect.runPromise)
+		assert.isFalse(kept.has(key))
+		assert.deepStrictEqual(bodies(board), ["replacement"])
+	})
+
+	it("offers refused and queued words beside the new draft after reload, exactly once", async () => {
+		const board = seeded()
+		const held = Deferred.makeUnsafe<void, ReturnType<typeof refusal>>()
+		const back = HtmlLocator.role("button", { name: "Put it back" })
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.focus(box)
+			yield* page.type(box, "quokka")
+			yield* page.keydown(box, "Enter")
+			yield* page.type(box, "pangolin")
+			yield* page.keydown(box, "Enter")
+			yield* page.type(box, "otter")
+			yield* Deferred.fail(held, refusal("Unavailable", "Not taken just now."))
+			yield* settled
+			yield* page.expect(back).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer("/chat/c1", { board, held: Deferred.await(held) })),
+			Effect.runPromise,
+		)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* settled
+			yield* page.expect(box).toHaveValue("otter")
+			yield* page.expect(back).toExist()
+			assert.deepStrictEqual(bodies(board), [])
+			const offer = [...kept.entries()].find(([key]) => key.endsWith(":sending"))
+			assert.isDefined(offer)
+			yield* page.click(back)
+
+			yield* TestHost.settle
+			yield* page.expect(box).toHaveValue("quokka\n\npangolin\notter")
+			assert.isFalse(kept.has(offer[0]))
+			// Simulate interruption between saving the merged words and deleting the offer.
+			kept.set(offer[0], offer[1])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/chat/c1", { board })), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* settled
+			yield* page.expect(box).toHaveValue("quokka\n\npangolin\notter")
+			yield* page.expect(back).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/chat/c1", { board })), Effect.runPromise)
+		assert.deepStrictEqual(bodies(board), [])
 	})
 
 	it("are not sent again after the board refused them: they are back in the box instead", async () => {
