@@ -143,10 +143,13 @@ export const landingWords = (landing: Landing): string | null => {
 export const compareHref = (repo: string, branch: string): string =>
 	`${repo}/compare/${branch}?expand=1`
 
+const shellWord = (value: string): string =>
+	/^[a-zA-Z0-9_./-]+$/u.test(value) ? value : `'${value.replaceAll("'", String.raw`'\''`)}'`
+
 /** The two commands that push a machine's branch and open its pull request, run on that machine. */
 export const machineCommands = (path: string, branch: string): readonly [string, string] => [
-	`git -C '${path}' push -u origin ${branch}`,
-	`(cd '${path}' && gh pr create --fill --head ${branch})`,
+	`git -C ${shellWord(path)} push -u origin ${shellWord(branch)}`,
+	`(cd ${shellWord(path)} && gh pr create --fill --head ${shellWord(branch)})`,
 ]
 
 /**

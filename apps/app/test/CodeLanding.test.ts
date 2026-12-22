@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, realpathSync, rmdirSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { PullRequest } from "@kira/board/PullRequests"
 import { assert, describe, it } from "vitest"
 import {
@@ -310,8 +314,44 @@ describe("How a session's work lands", () => {
 			"https://github.com/acme/web/compare/kira/code_one?expand=1",
 		)
 		assert.deepStrictEqual(machineCommands("/w/web-code_one", "kira/code_one"), [
-			"git -C '/w/web-code_one' push -u origin kira/code_one",
-			"(cd '/w/web-code_one' && gh pr create --fill --head kira/code_one)",
+			"git -C /w/web-code_one push -u origin kira/code_one",
+			"(cd /w/web-code_one && gh pr create --fill --head kira/code_one)",
 		])
 	})
+})
+
+it("passes the exact machine path and branch to each copied command", () => {
+	const path = mkdtempSync(join(realpathSync(tmpdir()), "Zoë's work "))
+	const branch = "kira/it's-$HOME"
+	try {
+		const script = [
+			String.raw`git() { printf "%s\n" git "$PWD" "$@"; }`,
+			String.raw`gh() { printf "%s\n" gh "$PWD" "$@"; }`,
+			...machineCommands(path, branch),
+		].join("\n")
+		const output = execFileSync("/bin/sh", ["-ec", script], {
+			cwd: "/",
+			env: { PATH: "" },
+			encoding: "utf8",
+		})
+		assert.deepStrictEqual(output.trimEnd().split("\n"), [
+			"git",
+			"/",
+			"-C",
+			path,
+			"push",
+			"-u",
+			"origin",
+			branch,
+			"gh",
+			path,
+			"pr",
+			"create",
+			"--fill",
+			"--head",
+			branch,
+		])
+	} finally {
+		rmdirSync(path)
+	}
 })
