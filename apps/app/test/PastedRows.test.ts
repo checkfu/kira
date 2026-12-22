@@ -45,6 +45,12 @@ describe("pasted rows", () => {
 		])
 	})
 
+	it("rejects two columns for one field before either value can be lost", () => {
+		const pasted = pastedRows("Name\tOther\tSize\tSize\nA\tX\t20\t40", FIELDS)
+		assert.deepStrictEqual(pasted.rows, [])
+		assert.include(pasted.conflict ?? "", "Columns 3 and 4 both match Size")
+	})
+
 	it("follow a first line that names the fields, in any order, leaving out names it doesn't know", () => {
 		const pasted = pastedRows("size\tName\tColour\n1,200\tWrite\tred\n\n\tShip\tblue\n", FIELDS)
 		assert.deepStrictEqual(

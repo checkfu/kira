@@ -625,6 +625,23 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("blocks repeated spreadsheet columns and names both positions", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
+			yield* page.type(HtmlLocator.label("Rows"), "Size\tName\t size \n2\tDraw\t4")
+			yield* page
+				.expect(
+					Locator.text("Columns 1 and 3 both match Size. Keep just one column for this field."),
+				)
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Bring them in" }))
+				.toHaveAttribute("disabled", "")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("pastes rows from a spreadsheet, saying how many and into which fields", async () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {

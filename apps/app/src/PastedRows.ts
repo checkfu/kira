@@ -12,6 +12,7 @@ import type { Cells, CellValue, TableField } from "@kira/board/DataTables"
 
 /** What a paste holds: its rows, and the fields its columns fill, in order. */
 export interface Pasted {
+	readonly conflict?: string
 	readonly rows: ReadonlyArray<Cells>
 	readonly columns: ReadonlyArray<TableField>
 	/** column names the table has no field for: left out */
@@ -90,6 +91,23 @@ export const pastedRows = (
 	const named = first.map((name) => byName.get(name.trim().toLowerCase()))
 	const headed = named.some((field) => field !== undefined)
 	const columns: ReadonlyArray<TableField | undefined> = headed ? named : live
+	const seen = new Map<string, number>()
+	for (const [index, field] of named.entries()) {
+		if (field === undefined) {
+			continue
+		}
+		const earlier = seen.get(field.id)
+		if (earlier !== undefined) {
+			return {
+				rows: [],
+				columns: [],
+				unknown: [],
+				unread: [],
+				conflict: `Columns ${earlier} and ${index + 1} both match ${field.name}. Keep just one column for this field.`,
+			}
+		}
+		seen.set(field.id, index + 1)
+	}
 	const body = headed ? lines.slice(1) : lines
 	const unread: Array<Unread> = []
 	const rows = body.map((line, row) =>
