@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url"
 import { makeBoard } from "@kira/board/Board"
 import { STARTING_BACKUP_FILE_KEY } from "@kira/server/StartingBackup"
 import { Console, Data, Deferred, Effect, FileSystem, Ref, Stream } from "effect"
@@ -14,7 +15,7 @@ import { memory } from "../packages/board/test/sqlite.ts"
 /** A look that could not be taken, and why. */
 export class LookFailed extends Data.TaggedError("LookFailed")<{ readonly message: string }> {}
 
-const ROOT = new URL("..", import.meta.url).pathname
+const ROOT = fileURLToPath(new URL("..", import.meta.url))
 
 /** Whether the stage's own output goes to this run's, as it is said. */
 const LOOK_DEBUG = process.env["LOOK_DEBUG"] === "1"

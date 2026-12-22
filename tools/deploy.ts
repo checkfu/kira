@@ -6,6 +6,7 @@
 // `--version <tag|main>` a named one. What it decides is in DeployPlan.ts, tested;
 // this file only runs programs and reads one file, and is not unit tested.
 
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -29,7 +30,7 @@ import {
 } from "./DeployPlan.ts"
 import type { Command, Connection, Step } from "./DeployPlan.ts"
 
-const ROOT = new URL("..", import.meta.url).pathname
+const ROOT = fileURLToPath(new URL("..", import.meta.url))
 const TAIL = 15
 
 const say = (line: string) => process.stderr.write(`${line}\n`)
@@ -50,6 +51,9 @@ async function latestRelease(): Promise<{ readonly ref: string }> {
 	return Result.isSuccess(read) ? { ref: read.success } : stop(read.failure)
 }
 
+const reportSpawnError = (command: Command, error: Error) =>
+	say(`Cannot run ${command.program} in ${command.cwd ?? ROOT}: ${error.message}`)
+
 /** Runs a command with the terminal as its own; the code it ended with. */
 const runHere = (command: Command): Promise<number> =>
 	new Promise((done) => {
@@ -58,7 +62,10 @@ const runHere = (command: Command): Promise<number> =>
 			env: command.env,
 			stdio: "inherit",
 		})
-		child.on("error", () => done(127))
+		child.on("error", (error) => {
+			reportSpawnError(command, error)
+			done(127)
+		})
 		child.on("close", (code) => done(code ?? 1))
 	})
 
@@ -82,7 +89,10 @@ const runShowing = (command: Command): Promise<{ code: number; tail: ReadonlyArr
 		}
 		child.stdout.on("data", forward(process.stdout))
 		child.stderr.on("data", forward(process.stderr))
-		child.on("error", () => done({ code: 127, tail: lines.slice(-TAIL) }))
+		child.on("error", (error) => {
+			reportSpawnError(command, error)
+			done({ code: 127, tail: lines.slice(-TAIL) })
+		})
 		child.on("close", (code) => done({ code: code ?? 1, tail: lines.slice(-TAIL) }))
 	})
 
