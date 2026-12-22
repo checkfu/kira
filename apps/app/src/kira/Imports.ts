@@ -218,7 +218,7 @@ export class UndoRowsImport extends AppCommand.Service<UndoRowsImport>()("kira/U
 							),
 						)
 						const run = yield* UiRpc.wrap(
-							keyed((key) => client.GroupUndo({ group: { import: id }, key })),
+							keyed((key) => client.GroupUndo({ action: { rows: id }, key })),
 						)
 						return { undone: run.undone, left: run.left }
 					}),

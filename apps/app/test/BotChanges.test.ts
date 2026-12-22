@@ -1,3 +1,4 @@
+import { refusal } from "@kira/board/Refused"
 import { makeBoard } from "@kira/board/Board"
 import type { UndoGroup } from "@kira/board/Sessions"
 import { person } from "@kira/board/Values"
@@ -30,7 +31,7 @@ const told = () => {
 	board.issues.file({ id: "i2", title: "Logout fails" }, person(BEA, 3), "k2")
 	const lines = board.undoGroups.changes(GROUP, person(BEA, 4))
 	const plan = board.undoGroups.plan(GROUP, person(BEA, 4))
-	const run = board.undoGroups.run(GROUP, person(BEA, 5), "undo-1")
+	const run = board.undoGroups.run(plan, person(BEA, 5), "undo-1")
 	return { lines, plan, run }
 }
 
@@ -111,12 +112,58 @@ describe("Undo all on a list of changes", () => {
 		})
 	})
 
+	it("requires another review after a stale confirmation", () => {
+		scene(({ s, plan }) => {
+			const title = "The preview is out of date. Review the changes again before undoing."
+			s.click(undoAll)
+				.resolve(PlanGroupUndo, plan)
+				.click(within("Put back 2"))
+				.expectExact(UndoGroupRun.make({ action: { reviewed: plan.reviewed } }).pipe(asked))
+				.fail(UndoGroupRun, refusal("Changed"))
+				.sent(ToastProvider, showToast({ id: `bots:${title}`, title, variant: "danger" }))
+				.expect(preview)
+				.toBeAbsent()
+				.expect(Locator.text("Will be put back"))
+				.toBeAbsent()
+				.click(undoAll)
+				.expectExact(PlanGroupUndo.make({ group: GROUP }).pipe(asked))
+				.resolve(PlanGroupUndo, plan)
+				.expect(within("Put back 2"))
+				.toExist()
+		})
+	})
+	it("ignores the first reply after cancelling and opening another preview", () => {
+		scene(({ s, plan }) => {
+			s.click(undoAll)
+				.keepPending(PlanGroupUndo)
+				.click(within("Cancel"))
+				.click(undoAll)
+				.keepPending(PlanGroupUndo)
+				.resolve(PlanGroupUndo, plan)
+				.expect(preview)
+				.toHaveText(/Working out/u)
+				.resolve(PlanGroupUndo, plan)
+				.expect(within("Put back 2"))
+				.toExist()
+		})
+	})
+	it("drops a late preview when the changes page switches groups", () => {
+		scene(({ s, plan }) => {
+			s.click(undoAll)
+				.keepPending(PlanGroupUndo)
+				.props(() => ({ shows: { _tag: "Changes", by: BEA, from: 10 } }))
+				.loaded("group", [])
+				.resolve(PlanGroupUndo, plan)
+				.expect(preview)
+				.toBeAbsent()
+		})
+	})
 	it("runs once confirmed, marks how each line ended, and can undo that undo once", () => {
 		scene(({ s, plan, run }) => {
 			s.click(undoAll)
 				.resolve(PlanGroupUndo, plan)
 				.click(within("Put back 2"))
-				.expectExact(UndoGroupRun.make({ group: GROUP }).pipe(asked))
+				.expectExact(UndoGroupRun.make({ action: { reviewed: plan.reviewed } }).pipe(asked))
 				// the preview is closed while it runs, and nothing is marked yet
 				.expect(preview)
 				.toBeAbsent()
@@ -129,7 +176,7 @@ describe("Undo all on a list of changes", () => {
 				.expect(Locator.text("Put back"))
 				.toHaveCount(2)
 				.click(button("Undo that undo"))
-				.expectExact(UndoGroupRun.make({ group: { undo: "undo-1" } }).pipe(asked))
+				.expectExact(UndoGroupRun.make({ action: { undo: "undo-1" } }).pipe(asked))
 				.resolve(UndoGroupRun, { run, key: "undo-2" })
 				.sent(ToastProvider, showToast({ id: `bots:${UNDID}`, title: UNDID, variant: "success" }))
 				// that undo is spent: no marks, and no second go at it from here
@@ -188,7 +235,8 @@ describe("Undo all on a list of changes", () => {
 describe("what a run of an automation changed", () => {
 	// KIR-229: an import's page is Settings' Import's, and its confirm asks about the import
 	it("puts an import's page under Settings and asks to undo the import", () => {
-		const { lines, plan } = told()
+		const { lines, plan: base } = told()
+		const plan = { ...base, reviewed: { group: { import: "imp1" }, revision: "import-review" } }
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Changes, { shows: { _tag: "Import", id: "imp1" } }), (s) =>
@@ -207,7 +255,11 @@ describe("what a run of an automation changed", () => {
 						.expectExact(PlanGroupUndo.make({ group: { import: "imp1" } }).pipe(asked))
 						.resolve(PlanGroupUndo, plan)
 						.expect(HtmlLocator.role("dialog", { name: "Undo this import?" }))
-						.toExist(),
+						.toExist()
+						.click(button("Put back 2"))
+						.expectExact(UndoGroupRun.make({ action: { reviewed: plan.reviewed } }).pipe(asked))
+						.resolve(UndoGroupRun, { run: plan.run, key: "undo-1" })
+						.sent(ToastProvider, ranToast),
 				),
 			),
 		)
@@ -241,6 +293,7 @@ describe("what a run of an automation changed", () => {
 			"k1",
 		)
 		const lines = board.undoGroups.changes({ run }, person(BEA, 8))
+		const plan = board.undoGroups.plan({ run }, person(BEA, 9))
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(
@@ -261,9 +314,20 @@ describe("what a run of an automation changed", () => {
 							.toHaveAttribute("href", "/automation/a1/run/1")
 							.click(undoAll)
 							.expectExact(PlanGroupUndo.make({ group: { run } }).pipe(asked))
-							.resolve(PlanGroupUndo, board.undoGroups.plan({ run }, person(BEA, 9)))
+							.resolve(PlanGroupUndo, plan)
 							.expect(preview)
-							.toHaveText(/will be put back, newest first\./u),
+							.toHaveText(/will be put back, newest first\./u)
+							.click(within("Put back 1"))
+							.expectExact(UndoGroupRun.make({ action: { reviewed: plan.reviewed } }).pipe(asked))
+							.resolve(UndoGroupRun, { run: plan.run, key: "run-undo" })
+							.sent(
+								ToastProvider,
+								showToast({
+									id: "bots:group:run-undo",
+									title: "Put back 1 change.",
+									variant: "success",
+								}),
+							),
 				),
 			),
 		)

@@ -325,7 +325,7 @@ const ROWS = {
 	DocDiscard: { none: "docs" },
 	TableDiscard: { none: "tables" },
 	ContactPurge: { none: "contacts" },
-	GroupUndo: { ask: (api, as) => api.GroupUndo({ group: { from: 0, until: 100 }, key: "g1" }, as) },
+	GroupUndo: { ask: (api, as) => api.GroupUndo({ action: { undo: "prior" }, key: "g1" }, as) },
 	GroupUndoPlan: { ask: (api, as) => api.GroupUndoPlan({ group: { from: 0, until: 100 } }, as) },
 	GroupChanges: {
 		ask: (api, as) => api.GroupChanges({ group: { from: 0, until: 100 } }, as),

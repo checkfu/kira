@@ -57,7 +57,7 @@ describe("an undo of many changes, with a whiteboard step among them", () => {
 	it("puts them back through a person's undo of the agent's changes", () => {
 		const { board, there } = removed()
 		const ran = board.undoGroups.run(
-			{ by: CLAUDE, from: AT - 1, until: AT + 1 },
+			board.undoGroups.plan({ by: CLAUDE, from: AT - 1, until: AT + 1 }, person(ADA, AT + 9)),
 			person(ADA, AT + 10),
 			"group",
 		)

@@ -53,7 +53,7 @@ import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from 
 import { PullRequest, SessionPull } from "./PullRequests.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
-import { SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
+import { GroupAction, GroupPreview, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
 import { Value } from "./Sql.ts"
 import { StarType, StarredList } from "./Stars.ts"
 import { Change, Id, Title } from "./Values.ts"
@@ -386,7 +386,7 @@ export class CodeEdit extends Rpc.make("CodeEdit", {
  * group undo put back. People only.
  */
 export class GroupUndo extends Rpc.make("GroupUndo", {
-	payload: { group: UndoGroup, key: Key },
+	payload: { action: GroupAction, key: Key },
 	success: UndoRun,
 	error: Refused,
 }) {}
@@ -421,7 +421,7 @@ export class GroupChanges extends Rpc.make("GroupChanges", {
 /** What a group undo would do, line by line, without doing it. People only. */
 export class GroupUndoPlan extends Rpc.make("GroupUndoPlan", {
 	payload: { group: UndoGroup },
-	success: UndoRun,
+	success: GroupPreview,
 	error: Refused,
 }) {}
 

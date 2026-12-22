@@ -642,7 +642,11 @@ describe("an import of a docs export", () => {
 				assert.isUndefined(board.imports.heldBlob("f1"))
 				assert.include(board.files.sweep(CONFIRM_WITHIN), "blob-f1")
 				// taken back whole, then brought in again from the same export: its pages stand again
-				board.undoGroups.run({ import: "i1" }, person(ADA, 300), "k-undo")
+				board.undoGroups.run(
+					board.undoGroups.plan({ import: "i1" }, person(ADA, 300)),
+					person(ADA, 300),
+					"k-undo",
+				)
 				assert.isTrue(board.docs.get(`workspace:${"a".repeat(32)}`)?.archived)
 				upload("f3", ADA)
 				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody("i4", "f3")), 200)
@@ -1106,7 +1110,7 @@ describe("rows for a table, from the person's own upload", () => {
 				} else {
 					board.imports.stop("i1", person(ADA, 102))
 					if (during === "Undo paste") {
-						board.undoGroups.run({ import: "i1" }, person(ADA, 103), "k-undo")
+						board.undoGroups.run({ rows: "i1" }, person(ADA, 103), "k-undo")
 					}
 				}
 				const before = board.lastLine()
@@ -1202,7 +1206,11 @@ describe("rows for a table, from the person's own upload", () => {
 				assert.strictEqual(board.tables.get("t1")?.rows, 2500)
 				assert.strictEqual(board.tables.row("i1-r1001")?.cells["f_name"], "Lead 1001")
 				// one batch undoes as one group
-				board.undoGroups.run({ import: "i1", batch: 1 }, person(ADA, 200), "k-undo")
+				board.undoGroups.run(
+					board.undoGroups.plan({ import: "i1", batch: 1 }, person(ADA, 200)),
+					person(ADA, 200),
+					"k-undo",
+				)
 				assert.strictEqual(board.tables.get("t1")?.rows, 1500)
 			}),
 	)

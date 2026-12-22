@@ -1,5 +1,5 @@
 import { an } from "@kira/board/Automations"
-import { UndoRun } from "@kira/board/Sessions"
+import { GroupPreview, UndoRun } from "@kira/board/Sessions"
 import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
 import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -48,7 +48,6 @@ import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { changes, loading, part, sinceText } from "./parts.ts"
-import { plural } from "../Plural.ts"
 
 // A list of changes that can be put back: everything one person or bot changed since a moment,
 // everything an import brought in, or everything one run of an automation changed. Every change is
@@ -75,10 +74,11 @@ const ChangesMessage = UiSchema.TaggedEnum({
 	ClickedUndo: { seq: Schema.Int },
 	ClickedUndoAll: {},
 	/** what Undo all would do, line by line: shown until it runs or the preview closes */
-	Planned: { plan: UndoRun },
-	Ran: { run: UndoRun },
+	Planned: { request: Schema.Int, plan: GroupPreview },
+	GroupFailed: { request: Schema.Int, title: Schema.String },
+	Navigated: {},
 	/** a group undo ran: its key lets it be undone in turn */
-	RanGroup: { run: UndoRun, key: Schema.String },
+	RanGroup: { request: Schema.Int, run: UndoRun, key: Schema.String },
 	ClickedUndoThatUndo: {},
 	CanceledUndoAll: {},
 	ConfirmedUndoAll: {},
@@ -256,7 +256,7 @@ type Ending = UndoRun["lines"][number]
 const UndoAll = Schema.Union([
 	Schema.TaggedStruct("Closed", {}),
 	Schema.TaggedStruct("Planning", {}),
-	Schema.TaggedStruct("Planned", { plan: UndoRun }),
+	Schema.TaggedStruct("Planned", { plan: GroupPreview }),
 	Schema.TaggedStruct("Ran", {
 		run: UndoRun,
 		/** the key of a group undo just run, while it can still be undone from here */
@@ -274,7 +274,7 @@ const endingsOf = (undo: UndoAll): UndoRun["lines"] => {
 		case "Planning":
 			return []
 		case "Planned":
-			return undo.plan.lines
+			return undo.plan.run.lines
 		case "Ran":
 			return undo.run.lines
 	}
@@ -295,9 +295,9 @@ const previewOf = (undo: UndoAll) => {
 		case "Planned":
 			return {
 				open: true,
-				says: planSentence(undo.plan),
-				confirm: `Put back ${undo.plan.undone}`,
-				can: undo.plan.undone > 0,
+				says: planSentence(undo.plan.run),
+				confirm: `Put back ${undo.plan.run.undone}`,
+				can: undo.plan.run.undone > 0,
 			}
 	}
 }
@@ -346,6 +346,7 @@ export const Changes = Html.component({
 	props: Schema.Struct({ shows: ChangesShows }),
 	model: Schema.Struct({
 		undo: UndoAll,
+		request: Schema.Int,
 	}),
 	message: ChangesMessage,
 	queries: {
@@ -365,7 +366,11 @@ export const Changes = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ undo: CLOSED }),
+	init: () => ({ undo: CLOSED, request: 0 }),
+	onPropsChange: (props, previous) =>
+		JSON.stringify(props.shows) === JSON.stringify(previous.shows)
+			? undefined
+			: ChangesMessage.Navigated(),
 	head: ({ props }) => {
 		const shows = props.shows
 		if (shows._tag === "Changes") {
@@ -379,9 +384,7 @@ export const Changes = Html.component({
 	update: ($, message) => {
 		const undo = $.model.undo
 		const previewing = undo._tag === "Planning" || undo._tag === "Planned"
-		/** a run's answer: how each line ended, unless a new preview is open, which stays */
-		const ran = (run: UndoRun, undone: string | null) =>
-			$.evolve({ undo: previewing ? undo : { _tag: "Ran", run, undone } })
+		const active = $.model.request
 		return ChangesMessage.match(message, {
 			ClickedUndo: ({ seq }) =>
 				$.run(
@@ -393,33 +396,35 @@ export const Changes = Html.component({
 						}),
 					),
 				),
+			Navigated: () => $.evolve({ request: active + 1, undo: CLOSED }),
 			ClickedUndoAll: () => {
-				const planned = Command.match({
-					onSuccess: (plan: UndoRun) => ChangesMessage.Planned({ plan }),
-					onFailure: (failure: Parameters<typeof failureText>[0]) =>
-						ChangesMessage.Settled({ title: failureText(failure), failed: true }),
-				})
-				return $.evolve({ undo: { _tag: "Planning" } }).run(
-					PlanGroupUndo.make({ group: groupOf($.props.shows) }).pipe(planned),
+				const request = active + 1
+				return $.evolve({ request, undo: { _tag: "Planning" } }).run(
+					PlanGroupUndo.make({ group: groupOf($.props.shows) }).pipe(
+						Command.match({
+							onSuccess: (plan) => ChangesMessage.Planned({ request, plan }),
+							onFailure: (failure) =>
+								ChangesMessage.GroupFailed({ request, title: failureText(failure) }),
+						}),
+					),
 				)
 			},
-			// a plan that comes back after the preview closed is dropped with it
-			Planned: ({ plan }) =>
-				undo._tag === "Planning" ? $.evolve({ undo: { _tag: "Planned", plan } }) : $.model,
-			Ran: ({ run }) =>
-				ran(run, null).send(
-					ToastProvider,
-					showToast({
-						id: `bots:ran:${run.undone}:${run.left}`,
-						title:
-							run.left === 0
-								? `Put back ${plural(run.undone, "change")}.`
-								: `Put back ${run.undone}; ${run.left} left as ${run.left === 1 ? "it is" : "they are"}.`,
-						variant: "success",
-					}),
-				),
-			RanGroup: ({ run, key }) =>
-				ran(run, run.undone > 0 ? key : null).send(
+			Planned: ({ plan, request }) =>
+				request === active && undo._tag === "Planning"
+					? $.evolve({ undo: { _tag: "Planned", plan } })
+					: $.model,
+			GroupFailed: ({ request, title }) =>
+				request !== active
+					? $.model
+					: $.evolve({ undo: CLOSED }).send(
+							ToastProvider,
+							showToast({ id: `bots:${title}`, title, variant: "danger" }),
+						),
+			RanGroup: ({ run, key, request }) =>
+				$.evolve({
+					undo:
+						request === active ? { _tag: "Ran", run, undone: run.undone > 0 ? key : null } : undo,
+				}).send(
 					ToastProvider,
 					showToast({
 						id: `bots:group:${key}`,
@@ -434,7 +439,7 @@ export const Changes = Html.component({
 				undo._tag !== "Ran" || undo.undone === null
 					? $.model
 					: $.evolve({ undo: CLOSED }).run(
-							UndoGroupRun.make({ group: { undo: undo.undone } }).pipe(
+							UndoGroupRun.make({ action: { undo: undo.undone } }).pipe(
 								Command.match({
 									onSuccess: ({ run }) =>
 										ChangesMessage.Settled({
@@ -446,18 +451,25 @@ export const Changes = Html.component({
 								}),
 							),
 						),
-			CanceledUndoAll: () => (previewing ? $.evolve({ undo: CLOSED }) : $.model),
+			CanceledUndoAll: () =>
+				previewing ? $.evolve({ request: active + 1, undo: CLOSED }) : $.model,
 			ConfirmedUndoAll: () => {
 				// only a preview with its plan can be confirmed: its button is off until then
 				if (undo._tag !== "Planned") {
 					return $.model
 				}
 				return $.evolve({ undo: CLOSED }).run(
-					UndoGroupRun.make({ group: groupOf($.props.shows) }).pipe(
+					UndoGroupRun.make({ action: { reviewed: undo.plan.reviewed } }).pipe(
 						Command.match({
-							onSuccess: ({ run, key }) => ChangesMessage.RanGroup({ run, key }),
+							onSuccess: ({ run, key }) => ChangesMessage.RanGroup({ request: active, run, key }),
 							onFailure: (failure) =>
-								ChangesMessage.Settled({ title: failureText(failure), failed: true }),
+								ChangesMessage.GroupFailed({
+									request: active,
+									title:
+										failure._tag === "Refused" && failure.tag === "Changed"
+											? "The preview is out of date. Review the changes again before undoing."
+											: failureText(failure),
+								}),
 						}),
 					),
 				)

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Logger, Schema } from "effect"
 import { RpcTest } from "effect/rpc"
+import { actorOf } from "../src/Bots.ts"
 import { Api } from "../src/Api.ts"
 import type { Definition } from "../src/AutomationDefinition.ts"
 import { Backup } from "../src/Backup.ts"
@@ -69,6 +70,105 @@ const vouchedClientOf = (board: Board, vouching: Vouching) =>
 const asPerson = (email: string) => ({ headers: { [ACTOR_HEADER]: email } })
 const ACCOUNT: Vouching = { _tag: "These", emails: ["Ada@Example.com", "cy@example.com"] }
 
+describe("confirming a group undo", () => {
+	it.effect("rejects a stale bot preview and undoes just the reviewed reversals", () =>
+		Effect.gen(function* () {
+			const made = joined()
+			const api = yield* clientOf(made)
+			const group = { by: AGENT, from: 0, until: Number.MAX_SAFE_INTEGER }
+			const file = (id: string) =>
+				made.issues.file({ id, title: id }, actorOf("ada@example.com", AGENT, "mcp", 3), id)
+			file("a")
+			const first = yield* api.GroupUndoPlan({ group }, ADA)
+			file("b")
+			const request = { action: { reviewed: first.reviewed }, key: "u" }
+			assert.strictEqual(yield* refusedTag(api.GroupUndo(request, CLAUDE)), "PeopleOnly")
+			assert.strictEqual(yield* refusedTag(api.GroupUndo(request, ADA)), "Changed")
+			assert.deepStrictEqual(
+				[made.lastLine(), made.issues.get("a")?.archived, made.issues.get("b")?.archived],
+				[2, false, false],
+			)
+			const plan = yield* api.GroupUndoPlan({ group }, ADA)
+			assert.deepStrictEqual(
+				yield* api.GroupUndo({ action: { reviewed: plan.reviewed }, key: "u" }, ADA),
+				plan.run,
+			)
+			assert.deepStrictEqual(
+				[made.lastLine(), made.issues.get("a")?.archived, made.issues.get("b")?.archived],
+				[4, true, true],
+			)
+			file("c")
+			const back = { action: { undo: "u" }, key: "back" }
+			const result = yield* api.GroupUndo(back, ADA)
+			assert.strictEqual(result.undone, 2)
+			assert.deepStrictEqual(yield* api.GroupUndo(back, ADA), result)
+			assert.deepStrictEqual(
+				[made.lastLine(), ...["a", "b", "c"].map((id) => made.issues.get(id)?.archived)],
+				[7, false, false, false],
+			)
+		}),
+	)
+	it.effect("never shares a private review or its receipt with another member", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const ada = person("ada@example.com", 4)
+			for (const who of ["bob@example.com", "cy@example.com"]) {
+				board.people.invite(who, ada)
+				board.people.join(who, "Member", person(who, 4))
+			}
+			board.channels.start({ id: "d1", with: ["bob@example.com"] }, ada, "d1")
+			board.messages.post(
+				{ id: "m", home: "d1", homeType: "channel", body: "Private content" },
+				person("ada@example.com", 10),
+				"m",
+			)
+			const group = { from: 10, until: 11 }
+			const plan = yield* api.GroupUndoPlan({ group }, ADA)
+			const cy = asPerson("cy@example.com")
+			const hidden = yield* api.GroupUndoPlan({ group }, cy)
+			assert.strictEqual(plan.run.undone, 1)
+			assert.isEmpty(hidden.run.lines)
+			const ask = { action: { reviewed: plan.reviewed }, key: "same" }
+			assert.deepStrictEqual(yield* api.GroupUndo(ask, ADA), plan.run)
+			assert.strictEqual(yield* refusedTag(api.GroupUndo(ask, cy)), "Changed")
+			assert.deepStrictEqual(
+				yield* api.GroupUndo({ action: { reviewed: hidden.reviewed }, key: "same" }, cy),
+				hidden.run,
+			)
+			assert.isEmpty((yield* api.GroupUndo({ action: { undo: "same" }, key: "back" }, cy)).lines)
+		}),
+	)
+	it.effect("replays the reviewed result across reopen without archiving later issues", () =>
+		Effect.gen(function* () {
+			const sql = memory()
+			const board = makeBoard(sql)
+			const email = "ada@example.com"
+			board.people.join(email, "Ada", person(email, 1))
+			board.bots.connect(AGENT, "Claude", person(email, 2), { trusted: true })
+			const api = yield* clientOf(board)
+			const group = { by: AGENT, from: 0, until: Number.MAX_SAFE_INTEGER }
+			board.issues.file({ id: "a", title: "A" }, actorOf(email, AGENT, "mcp", 3), "a")
+			const plan = yield* api.GroupUndoPlan({ group }, ADA)
+			const request = { action: { reviewed: plan.reviewed }, key: "u1" }
+			assert.deepStrictEqual([board.lastLine(), board.issues.get("a")?.archived], [1, false])
+			const result = yield* api.GroupUndo(request, ADA)
+			assert.deepStrictEqual(result, plan.run)
+			assert.deepStrictEqual([board.lastLine(), board.issues.get("a")?.archived], [2, true])
+			board.issues.file({ id: "c", title: "C" }, actorOf(email, AGENT, "mcp", 4), "c")
+			const again = makeBoard(sql)
+			const state = () => [
+				again.lastLine(),
+				again.issues.get("a")?.archived,
+				again.issues.get("c")?.archived,
+			]
+			assert.deepStrictEqual(state(), [3, true, false])
+			const retry = yield* clientOf(again)
+			assert.deepStrictEqual(yield* retry.GroupUndo(request, ADA), result)
+			assert.deepStrictEqual(state(), [3, true, false])
+		}),
+	)
+})
 describe("whom a deployment vouches for", () => {
 	it.effect("starts an unclaimed workspace only for someone it vouches for", () =>
 		Effect.gen(function* () {
@@ -976,7 +1076,7 @@ describe("the server's answers", () => {
 						CLAUDE,
 					),
 				),
-				UndoGroup: refusedTag(api.GroupUndo({ group: { from: 0, until: 1 }, key: "gu" }, CLAUDE)),
+				UndoGroup: refusedTag(api.GroupUndo({ action: { undo: "prior" }, key: "gu" }, CLAUDE)),
 				UndoSession: refusedTag(
 					api.SessionUndo({ bot: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
 				),
