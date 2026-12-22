@@ -8,6 +8,7 @@ import { NO_HOST } from "@kira/board/CodeSessions"
 import { MODEL_PROVIDERS, labelOf } from "@kira/board/ModelProviders"
 import { ModelProviderDefinition, NOT_KEPT_HERE } from "@kira/wire/ModelKeysApi"
 import type { ModelProviderShown } from "@kira/wire/ModelKeysApi"
+import { AppCommand } from "../AppCommand.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "../ModelKeys.ts"
 import { setBy, valueFrom } from "../ProjectSecretsForm.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -66,7 +67,11 @@ const removalWords = (row: ModelProviderShown): string =>
 /** Whether an id may be a provider of the workspace's own: the service's own rule for one. */
 const isOwnId = (id: string): boolean => /^[a-z][a-z0-9-]{0,63}$/u.test(id)
 
+const RetryModels = AppCommand.make("RetryModels", { args: {} }, () => ModelKeysOf.invalidate())
+
 const ModelsMessage = UiSchema.TaggedEnum({
+	ClickedRetry: {},
+	Retried: {},
 	ChangedOpen: { open: Schema.NullOr(Schema.String), variant: Schema.NullOr(Schema.String) },
 	TypedKey: { value: Schema.Redacted(Schema.String) },
 	PickedVariant: { variant: Schema.String },
@@ -196,6 +201,9 @@ export const Models = Html.component({
 	}),
 	update: ($, message) =>
 		ModelsMessage.match(message, {
+			ClickedRetry: () =>
+				$.set($.model).run(RetryModels.make({}).pipe(Command.as(ModelsMessage.Retried()))),
+			Retried: () => $.model,
 			ChangedOpen: ({ open, variant }) =>
 				$.evolve({
 					open,
@@ -277,17 +285,31 @@ export const Models = Html.component({
 			},
 		}),
 	view: (h, model) => {
-		// while it is read, every listed provider shows as one without a key
-		const listed = AsyncResult.getOrElse(h.queries.keys, () => ({
-			service: { connected: false, canKeepKeys: false },
-			providers: MODEL_PROVIDERS.map((provider): ModelProviderShown => ({
-				id: provider.id,
-				label: provider.label,
-				state: "none",
-				models: 0,
-				others: [],
-			})),
-		}))
+		const heading = header(
+			h,
+			"AI models",
+			"Keys are kept by the agent service, never by kira. kira only sees a key while it is saving it.",
+		)
+		const listed = AsyncResult.getOrElse(h.queries.keys, () => undefined)
+		if (listed === undefined) {
+			return h.div
+				.attrs(sx(part.section))
+				.children(
+					...heading,
+					AsyncResult.isFailure(h.queries.keys) && !AsyncResult.isWaiting(h.queries.keys)
+						? h.div
+								.attrs(sx(styles.ends))
+								.children(
+									h.p
+										.attrs({ role: "alert", ...sx(part.empty) })
+										.children("Couldn't load AI models."),
+									Button(h, { size: "sm" })
+										.on("click", ModelsMessage.ClickedRetry())
+										.children("Try again"),
+								)
+						: h.p.attrs({ role: "status", ...sx(part.empty) }).children("Loading AI models…"),
+				)
+		}
 		const { service } = listed
 		const rowOf = (id: string) => listed.providers.find((each) => each.id === id)
 		const removalProvider = model.removing?.split(":")[0]
@@ -553,11 +575,7 @@ export const Models = Html.component({
 				)
 		}
 		return h.div.attrs(sx(part.section)).children(
-			...header(
-				h,
-				"AI models",
-				"Keys are kept by the agent service, never by kira. kira only sees a key while it is saving it.",
-			),
+			...heading,
 			service.connected ? null : h.p.attrs({ role: "status", ...sx(part.empty) }).children(NO_HOST),
 			service.connected && !service.canKeepKeys
 				? h.p.attrs({ role: "alert", ...sx(part.empty) }).children(NOT_KEPT_HERE)
