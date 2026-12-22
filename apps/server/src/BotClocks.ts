@@ -349,17 +349,18 @@ const botClocksOf = (
 											}
 											// a turn that stopped before the bot was woken is not its answer; without the
 											// host's time, idle before it said anything may be its run not begun yet
+											const answer = turn.current === undefined ? turn.said : turn.current
 											const early =
 												turn.at === undefined
 													? turn.turn === "ready" &&
-														turn.said === null &&
+														answer === null &&
 														now - chat.startedAt < ASK_EVERY * 4
 													: turn.at <= chat.startedAt
 											if (turn.turn !== "working" && !early) {
 												const stop = limitStopOf(turn.stopped)
 												board.tasks.told(
 													chat.chat,
-													stop === null ? heardOf(turn.said) : { _tag: "Limited", stop },
+													stop === null ? heardOf(answer) : { _tag: "Limited", stop },
 													now,
 													turn.replySeq,
 												)

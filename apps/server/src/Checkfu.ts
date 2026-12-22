@@ -1028,6 +1028,8 @@ const restsOnAYes = (status: typeof StoredEvent.Type | undefined): boolean =>
 	status?.type === "session.status_idle" && status.stop_reason?.type === "requires_action"
 
 export interface HostTurn {
+	/** The completed turn alone. A null answer is silent even when the session has older words. */
+	readonly current?: string | null
 	readonly turn: "working" | "ready" | "ended"
 	readonly said: string | null
 	/** a ready turn that waits on its person: a question, or a yes */
@@ -2180,6 +2182,14 @@ export const makeCheckfu = (
 					// the newest first: how the run stands now, and how it stood before that
 					const [status, before] = data.filter((event) => event.type !== "agent.message")
 					const said = data.find((event) => event.type === "agent.message")
+					// A long turn can push its start off the page. A visible earlier stop still bounds it.
+					const answer = data.find(
+						(event) =>
+							status !== undefined &&
+							event.type === "agent.message" &&
+							event.seq < status.seq &&
+							(before === undefined || event.seq > before.seq),
+					)
 					return {
 						turn:
 							status?.type === "session.status_terminated"
@@ -2188,12 +2198,14 @@ export const makeCheckfu = (
 									? "ready"
 									: "working",
 						said: said === undefined ? null : textOf(said.content),
+						...(status?.type === "session.status_idle" ||
+						status?.type === "session.status_terminated"
+							? { current: answer === undefined ? null : textOf(answer.content) }
+							: {}),
 						...(status?.type === "session.status_idle" &&
 						status.stop_reason?.type === "end_turn" &&
 						before?.type === "session.status_running" &&
-						said !== undefined &&
-						before.seq < said.seq &&
-						said.seq < status.seq
+						answer !== undefined
 							? { replySeq: status.seq }
 							: {}),
 						asks: restsOnAYes(status),

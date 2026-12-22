@@ -48,6 +48,8 @@ const toldOf = (board: ReturnType<typeof makeBoard>) => {
 type Turn = {
 	readonly turn: "working" | "ready" | "ended"
 	readonly said: string | null
+	readonly current?: string | null
+	readonly replySeq?: number
 	readonly at?: number
 	/** the turn stopped to ask for a yes: see HostTurn */
 	readonly asks?: boolean
@@ -1051,6 +1053,31 @@ describe("a task or a watch that runs in its person's conversation", () => {
 		return made
 	}
 
+	for (const current of [null, "Fresh answer"]) {
+		it.effect(`records only the completed turn in a task result: ${current ?? "silent"}`, () =>
+			Effect.gen(function* () {
+				const { board, tasks, heard } = conversation(() =>
+					Effect.succeed({
+						turn: "ready",
+						said: current ?? "Old answer",
+						current,
+						at: NINE + 1000,
+						...(current === null ? {} : { replySeq: 9 }),
+					}),
+				)
+				yield* tasks.tend(NINE)
+
+				yield* heard.tend(NINE + ASK_WAIT + ASK_EVERY)
+				assert.deepStrictEqual(toldOf(board), [current ?? "It finished without saying anything."])
+				assert.deepStrictEqual(
+					databases
+						.get(board)
+						?.all("SELECT answer, reply_seq FROM bot_conversation_runs WHERE source_id = ?", TASK),
+					[{ answer: current, reply_seq: current === null ? null : 9 }],
+				)
+			}),
+		)
+	}
 	it.effect(
 		"sends the run to the conversation under its own name, once, and the answer is told to its person",
 		() =>
