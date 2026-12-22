@@ -86,7 +86,13 @@ describe("Automate on a record", () => {
 	it("begins from a trigger the builder shows and the board takes", () => {
 		const { board } = ready()
 		for (const [of, trigger] of TRIGGERS) {
-			const definition = { ...STARTER(BOT), trigger }
+			const definition = {
+				...STARTER(BOT),
+				trigger,
+				steps: {
+					ask_a_bot: { kind: "agent" as const, prompt: "Summarize the issue.", next: null },
+				},
+			}
 			assert.isTrue("form" in formOf(definition), of)
 			const id = `auto_${of.replaceAll(" ", "_")}`
 			board.automations.create({ id, title: of }, person(BEA, 3), `c:${id}`)

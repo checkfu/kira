@@ -819,6 +819,11 @@ describe("a new automation", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Summarize the report."),
+			)
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
 			yield* pickStep(page, "Flow", "Bot")
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
@@ -879,6 +884,35 @@ describe("a new automation", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
 			assert.strictEqual(board.automations.version("a1", 2)?.definition.budget, 50)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("saves an untouched bot step as an unfinished draft without sending its hint", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* inStep(
+				page,
+				"Ask a bot",
+				Effect.gen(function* () {
+					const prompt = HtmlLocator.label("What its bot is asked")
+					yield* page.expect(prompt).toHaveValue("")
+					yield* page
+						.expect(prompt)
+						.toHaveAttribute("placeholder", "Say what this automation does.")
+				}),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const saved = board.automations.version(made?.id ?? "", 1)
+		const step = saved?.definition.steps["ask_a_bot"]
+		assert.isTrue(step?.kind === "agent" && step.prompt === "")
+		assert.deepStrictEqual(
+			saved?.problems.map((problem) => problem.step),
+			["ask_a_bot"],
+		)
 	})
 
 	it("saves a first draft that runs as a bot made here, typed into at once", async () => {
@@ -1199,6 +1233,7 @@ describe("a new automation", () => {
 				page,
 				"Ask a bot",
 				Effect.gen(function* () {
+					yield* page.type(HtmlLocator.label("What its bot is asked"), "Write to")
 					yield* page.click(HtmlLocator.role("button", { name: "+ What started it" }))
 					yield* page
 						.expect(HtmlLocator.role("menuitem", { name: "Its customer › email" }))
@@ -1207,13 +1242,13 @@ describe("a new automation", () => {
 					// the field keeps the same text; it is drawn as a chip while it is edited
 					yield* page
 						.expect(HtmlLocator.role("textbox", { name: "What its bot is asked, part 1" }))
-						.toHaveValue("Say what this automation does. ")
+						.toHaveValue("Write to ")
 					yield* page.expect(Locator.text("customer › email")).toExist()
 					yield* page.click(HtmlLocator.role("button", { name: "Take out customer › email" }))
 					yield* page.expect(Locator.text("customer › email")).toBeAbsent()
 					yield* page
 						.expect(HtmlLocator.role("textbox", { name: "What its bot is asked" }))
-						.toHaveValue("Say what this automation does. ")
+						.toHaveValue("Write to ")
 				}),
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
