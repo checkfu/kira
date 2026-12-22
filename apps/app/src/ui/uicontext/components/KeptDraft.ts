@@ -7,7 +7,12 @@ import { Command } from "effect/ui"
 // Commands, so a test can answer them; `keptDraftLayer` is where they are kept in a browser.
 
 /** What a kept draft is stored as: its words, read back through this schema or not at all. */
-const KeptWords = /* @__PURE__ */ Schema.Struct({ text: Schema.String })
+export const KeptWords = /* @__PURE__ */ Schema.Struct({
+	text: Schema.String,
+	refusal: Schema.optionalKey(
+		Schema.Struct({ from: Schema.NullOr(Schema.String), reason: Schema.String }),
+	),
+})
 const decodeKept = /* @__PURE__ */ Schema.decodeUnknownOption(Schema.fromJsonString(KeptWords))
 const encodeKept = /* @__PURE__ */ Schema.encodeSync(Schema.fromJsonString(KeptWords))
 // the name the composer's drafts were first kept under: drafts kept before still come back
@@ -16,22 +21,33 @@ const storedAt = (key: string) => `composer-draft:${key}`
 /** How long the words rest before they are kept: one write when the typing pauses, not one a letter. */
 const KEEP_AFTER = "300 millis"
 
+const read = ({ key }: { readonly key: string }) =>
+	Effect.sync(() => {
+		try {
+			const stored = sessionStorage.getItem(storedAt(key))
+			return stored === null ? null : Option.getOrNull(decodeKept(stored))
+		} catch {
+			return null
+		}
+	})
+
+export class ReadKeptWords extends Command.Service<ReadKeptWords>()(
+	"uicontext/KeptDraft/ReadKeptWords",
+	{
+		args: { key: Schema.String },
+		success: Schema.NullOr(KeptWords),
+	},
+) {
+	static readonly layer = this.toLayer(read)
+}
+
 /** The words kept under `key`; "" for none. */
 export class ReadDraft extends Command.Service<ReadDraft>()("uicontext/KeptDraft/Read", {
 	args: { key: Schema.String },
 	success: Schema.String,
 }) {
-	static readonly layer = this.toLayer(({ key }) =>
-		Effect.sync(() => {
-			try {
-				const stored = sessionStorage.getItem(storedAt(key))
-				return stored === null
-					? ""
-					: Option.match(decodeKept(stored), { onNone: () => "", onSome: (kept) => kept.text })
-			} catch {
-				return ""
-			}
-		}),
+	static readonly layer = this.toLayer((args) =>
+		Effect.map(read(args), (draft) => draft?.text ?? ""),
 	)
 }
 
@@ -39,7 +55,7 @@ export class ReadDraft extends Command.Service<ReadDraft>()("uicontext/KeptDraft
 export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft/Keep", {
 	args: {
 		key: Schema.String,
-		text: Schema.String,
+		...KeptWords.fields,
 		/** kept at once, not once the words rest: for words that must outlive a page closed this instant */
 		now: Schema.optional(Schema.Boolean),
 	},
@@ -47,23 +63,30 @@ export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft
 	mode: "switch",
 	group: ["key"],
 }) {
-	static readonly layer = this.toLayer(({ key, text, now }) => {
+	static readonly layer = this.toLayer(({ key, text, now, refusal }) => {
 		const write = Effect.sync(() => {
 			try {
-				if (text.trim() === "") {
+				if (refusal === undefined && text.trim() === "") {
 					sessionStorage.removeItem(storedAt(key))
 				} else {
-					sessionStorage.setItem(storedAt(key), encodeKept({ text }))
+					sessionStorage.setItem(
+						storedAt(key),
+						encodeKept(refusal === undefined ? { text } : { text, refusal }),
+					)
 				}
 			} catch {
 				// nothing to keep it in
 			}
 		})
-		return text.trim() === "" || now === true
+		return refusal !== undefined || text.trim() === "" || now === true
 			? write
 			: Effect.andThen(Effect.sleep(KEEP_AFTER), write)
 	})
 }
 
-/** Both, kept in the tab's session storage. */
-export const keptDraftLayer = /* @__PURE__ */ Layer.mergeAll(ReadDraft.layer, KeepDraft.layer)
+/** Drafts kept in the tab's session storage. */
+export const keptDraftLayer = /* @__PURE__ */ Layer.mergeAll(
+	ReadDraft.layer,
+	ReadKeptWords.layer,
+	KeepDraft.layer,
+)
