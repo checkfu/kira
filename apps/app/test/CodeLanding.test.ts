@@ -314,8 +314,8 @@ describe("How a session's work lands", () => {
 			"https://github.com/acme/web/compare/kira/code_one?expand=1",
 		)
 		assert.deepStrictEqual(machineCommands("/w/web-code_one", "kira/code_one"), [
-			"git -C /w/web-code_one push -u origin kira/code_one",
-			"(cd /w/web-code_one && gh pr create --fill --head kira/code_one)",
+			"git -C '/w/web-code_one' push -u origin kira/code_one",
+			"(cd '/w/web-code_one' && gh pr create --fill --head kira/code_one)",
 		])
 	})
 })
