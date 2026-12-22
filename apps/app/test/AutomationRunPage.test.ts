@@ -337,3 +337,66 @@ describe("a run's own page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("private case review prototype", () => {
+	const read = (reader: string, allowed: boolean, title: unknown, example: unknown) => {
+		if (reader !== BEA || !allowed) throw new Error("Case unavailable")
+		if (title !== "Synthetic") throw new Error("Review the synthetic title")
+		if (example !== "KIR-12" && example !== null) throw new Error("Replace the file example")
+		return {
+			input: { title },
+			examples: [{ step: "file", result: example === null ? {} : { issue: { key: example } } }],
+		}
+	}
+	const report = (
+		name: string,
+		expected: string,
+		result: { readonly draft: number; readonly revision: number; readonly branch: string },
+		draft: number,
+		revision: number,
+		condition: boolean,
+	) => {
+		if (!condition) return "Condition check is missing"
+		if (draft !== result.draft || revision !== result.revision) return "Run this case again"
+		return (
+			name +
+			" · Draft " +
+			draft +
+			" · check visit 1 · Expected " +
+			expected +
+			", got " +
+			result.branch +
+			(expected === result.branch ? " · Passed" : " · Mismatch")
+		)
+	}
+	it("keeps the first decision visible and invalidates both kinds of stale result", () => {
+		const filed = { draft: 1, revision: 1, branch: "rule 1" }
+		const missing = { ...filed, branch: "default" }
+		assert.strictEqual(
+			report("Filed", "rule 1", filed, 1, 1, true),
+			"Filed · Draft 1 · check visit 1 · Expected rule 1, got rule 1 · Passed",
+		)
+		assert.include(
+			report("Missing", "default", missing, 1, 1, true),
+			"default, got default · Passed",
+		)
+		assert.include(
+			report("Filed", "rule 1", { ...missing, draft: 2 }, 2, 1, true),
+			"rule 1, got default · Mismatch",
+		)
+		assert.strictEqual(report("Filed", "rule 1", filed, 2, 1, true), "Run this case again")
+		assert.strictEqual(report("Filed", "rule 1", filed, 1, 2, true), "Run this case again")
+		assert.strictEqual(report("Filed", "rule 1", filed, 1, 1, false), "Condition check is missing")
+	})
+	it("reconstructs only the reviewed fields and refuses another reader or lost access", () => {
+		const raw = { ...delivered, title: "Synthetic", key: "KIR-12" }
+		const kept = read(BEA, true, raw.title, raw.key)
+		assert.notInclude(JSON.stringify(kept), raw.token)
+		assert.deepStrictEqual(read(BEA, true, raw.title, null).examples, [
+			{ step: "file", result: {} },
+		])
+		assert.throws(() => read(BEN, true, raw.title, null), "Case unavailable")
+		assert.throws(() => read(BEA, false, raw.title, null), "Case unavailable")
+		assert.throws(() => read(BEA, true, raw.title, raw), "Replace the file example")
+	})
+})

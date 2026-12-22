@@ -1,3 +1,4 @@
+import { turnOf } from "@kira/board/AutomationLocal"
 import { rehearse } from "@kira/board/Rehearse"
 import { actorOf, BotId } from "@kira/board/Bots"
 import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
@@ -1089,6 +1090,87 @@ describe("one-time action examples", () => {
 				{ step: "yes", would: { exampleSkipped: true } },
 			])
 			assert.isUndefined(board.issues.byNumber(1))
+		}),
+	)
+	it.effect("compares two private cases even when successful branches converge", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
+			const draft = (key: string): Definition => ({
+				...flow,
+				steps: {
+					file: { kind: "act", command: "IssueFile", input: { title: "Synthetic" }, next: "check" },
+					check: {
+						kind: "if",
+						rules: [key, "KIR-13"].map((to) => ({
+							when: to,
+							test: { all: [{ op: "is" as const, value: "{{nodes.file.output.issue.key}}", to }] },
+							next: "done",
+						})),
+						otherwise: "done",
+					},
+					done: { kind: "end" },
+				},
+			})
+			const cases = [
+				{ name: "Filed", result: example.result, expected: "rule 1" },
+				{ name: "Missing", result: {}, expected: "default" },
+			] as const
+			for (const [revision, key] of [
+				[1, "KIR-12"],
+				[2, "KIR-99"],
+			] as const) {
+				const definition = draft(key)
+				const check = definition.steps["check"]
+				if (check?.kind !== "if") {
+					throw new Error("The expected condition is missing.")
+				}
+				// Label edges in a private copy for the pure decision. The real runner sees the unchanged draft.
+				const probe: Definition = {
+					...definition,
+					steps: {
+						...definition.steps,
+						check: {
+							...check,
+							otherwise: "default",
+							rules: check.rules.map((rule, index) => ({ ...rule, next: "rule " + (index + 1) })),
+						},
+					},
+				}
+				const { board, runner, run } = setUp(draft("KIR-12"))
+				const api = board.automations
+				if (revision === 2) {
+					api.saveDraft("a1", 1, definition, person(ADA, 6), "edit")
+				}
+				for (const test of cases) {
+					const start = api.runNow("a1", person(ADA, 7), test.name, {
+						version: revision,
+						dry: true,
+						examples: [{ step: "file", result: test.result }],
+					})
+					const id = start.outcome === "admitted" ? start.run : ""
+					yield* runner.pass
+					assert.strictEqual(run(id)?.version, revision)
+					assert.strictEqual(run(id)?.state, "ended")
+					const trace = api.outputs.list(id)
+					assert.deepStrictEqual(
+						trace.map(({ step, visit }) => [step, visit]),
+						[
+							["file", 1],
+							["check", 1],
+							["done", 1],
+						],
+					)
+					const actual = turnOf(probe, "check", {
+						trigger: null,
+						outputs: new Map([["file", test.result]]),
+					})
+					assert.strictEqual(
+						actual._tag === "Go" && actual.to === test.expected,
+						revision === 1 || test.name === "Missing",
+					)
+					assert.isUndefined(board.issues.byNumber(1))
+				}
+			}
 		}),
 	)
 	it("refuses live, unversioned, duplicate, unknown, oversized and unsupported examples before admission", () => {
