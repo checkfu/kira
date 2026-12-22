@@ -808,6 +808,7 @@ export const handlers = (
 				}),
 				(machine) => purged(id, machine),
 			),
+		CodePromptSearch: ({ text }) => acting((actor) => board.code.findPrompts(text, actor)),
 		CodeList: ({ filter, after, take }) =>
 			acting((actor) => {
 				const page = board.code.list(

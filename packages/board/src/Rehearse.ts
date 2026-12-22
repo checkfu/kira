@@ -467,6 +467,7 @@ const readsOf = (
 			(project) => api.ProjectChannels({ project }, who),
 		),
 		ThreadsMine: [one("", api.ThreadsMine(undefined, who))],
+		CodePromptSearch: [one("original prompt", api.CodePromptSearch({ text: "login" }, who))],
 		CodeList: [
 			one(
 				"every session the reader may list",

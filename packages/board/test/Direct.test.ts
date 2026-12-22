@@ -132,6 +132,7 @@ const ROWS = {
 	// the reply in it links the doc "plan": where that doc is mentioned holds it for Bob alone
 	DocMentionedIn: { ask: (api, as) => api.DocMentionedIn({ id: "plan" }, as), bobSees: true },
 	DocSuggestions: { none: "a doc's suggestions" },
+	CodePromptSearch: { none: "Original coding prompts are private to their author." },
 	CodeList: { none: "sessions: none starts from a direct conversation (CodeStart)" },
 	CodeGet: {
 		ask: (api, as) => api.CodeGet({ id: "nosuch" }, as),

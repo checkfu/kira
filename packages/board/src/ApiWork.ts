@@ -13,6 +13,8 @@ import {
 	CodeSession,
 	CodeSessionField,
 	CodeSessionFilter,
+	PromptWords,
+	PromptMatches,
 	CodeSessionListed,
 	CodeTerminal as CodeTerminalReach,
 	NewCodeSession,
@@ -225,6 +227,12 @@ export class ProjectPurge extends Rpc.make("ProjectPurge", {
 /** A session is gone for good: archived first, its person's to purge. The code host is untouched. */
 export class CodePurge extends Rpc.make("CodePurge", {
 	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
+export class CodePromptSearch extends Rpc.make("CodePromptSearch", {
+	payload: { text: PromptWords },
+	success: PromptMatches,
 	error: Refused,
 }) {}
 
@@ -745,6 +753,7 @@ export const WorkCalls = RpcGroup.make(
 	CodeCommentAdd,
 	CodeCommentEdit,
 	CodeViewed,
+	CodePromptSearch,
 	CodeList,
 	CodePurge,
 	CodeGet,
