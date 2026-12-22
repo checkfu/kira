@@ -202,7 +202,7 @@ const restoredSending = (props: {
 	props.draftKey === undefined || props.keepsSending !== true
 		? []
 		: [
-				ReadDraft.make({ key: sendingAt(props.draftKey) }).pipe(
+				ReadDraft.make({ key: sendingAt(props.draftKey), consumedBy: props.draftKey }).pipe(
 					Command.map((text) => ComposerMessage.RestoredSending({ text })),
 				),
 			]
@@ -708,15 +708,24 @@ const IDLE: Send = { _tag: "Idle" }
 const sendingAt = (key: string) => `${key}:sending`
 
 /** The messages on their way, as kept: each with its own name, without files (those are not kept). */
+const Items = /* @__PURE__ */ Schema.Array(Schema.Struct({ ...Queued.fields, id: Schema.String }))
 const KeptSending = /* @__PURE__ */ Schema.fromJsonString(
-	Schema.Array(Schema.Struct({ ...Queued.fields, id: Schema.String })),
+	Schema.Union([
+		Schema.TaggedStruct("Pending", { items: Items }),
+		Schema.TaggedStruct("Offered", { words: Schema.String, why: Schema.String }),
+		Items, // older tabs kept a bare array
+	]),
 )
 const decodeSending = /* @__PURE__ */ Schema.decodeUnknownOption(KeptSending)
 const encodeSending = /* @__PURE__ */ Schema.encodeSync(KeptSending)
 
-/** The messages read back from the kept text; none for words that are not such a list. */
-const sendingFrom = (text: string): ReadonlyArray<Queued> =>
-	Option.match(decodeSending(text), { onNone: () => [], onSome: (items) => items })
+const recovered = (
+	props: { readonly draftKey?: string | undefined; readonly keepsSending?: boolean | undefined },
+	text: string,
+) =>
+	props.draftKey === undefined || props.keepsSending !== true
+		? kept(props, text)
+		: [KeepDraft.make({ key: props.draftKey, text, consumes: sendingAt(props.draftKey) })]
 
 /**
  * Keeps the messages on their way (the one sent and those queued behind it) until the app confirms
@@ -746,7 +755,12 @@ const sendingKept = (
 	return [
 		KeepDraft.make({
 			key: sendingAt(props.draftKey),
-			text: items.length === 0 ? "" : encodeSending(items),
+			text:
+				send._tag === "Offered" && send.words !== ""
+					? encodeSending({ _tag: "Offered", words: send.words, why: send.why })
+					: items.length === 0
+						? ""
+						: encodeSending({ _tag: "Pending", items }),
 			// a message sent is kept before the page can close on it, not once the typing rests
 			now: true,
 		}),
@@ -1555,8 +1569,16 @@ const ComposerShown = Html.component({
 		// and only where nothing is on its way here already
 		RestoredSending: ($, { text }) => {
 			const { submission } = $.model
-			const [first, ...rest] = sendingFrom(text)
-			if (submission === undefined || submission.send._tag !== "Idle" || first === undefined) {
+			const stored = Option.getOrNull(decodeSending(text))
+			if (submission === undefined || submission.send._tag !== "Idle" || stored === null) {
+				return $.model
+			}
+			const entry = "_tag" in stored ? stored : { _tag: "Pending" as const, items: stored }
+			if (entry._tag === "Offered") {
+				return $.evolve({ submission: { ...submission, send: { ...entry, files: [] } } })
+			}
+			const [first, ...rest] = entry.items
+			if (first === undefined) {
 				return $.model
 			}
 			const go = goes($.props, $.model.online, submission, first, rest)
@@ -1870,7 +1892,7 @@ const ComposerShown = Html.component({
 				submission: { ...submission, send: IDLE },
 			})
 				.emit(ComposerEvents.Drafted({ text: draft }))
-				.run(...kept($.props, draft))
+				.run(...recovered($.props, draft))
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: offered.words.length }))
 			return offered.files.length === 0
@@ -1915,13 +1937,16 @@ const ComposerShown = Html.component({
 						}
 					: undefined
 			if (hasContent($.model)) {
-				return $.evolve({
-					submission: {
-						...submission,
-						again,
-						send: { _tag: "Offered", words: back.words, files: back.files, why },
-					},
-				}).run(...sendingKept($.props, IDLE))
+				const offer: Send = { _tag: "Offered", words: back.words, files: back.files, why }
+				const withoutFiles = joined(
+					[sent, ...sent.queued].filter((message) => message.files.length === 0),
+				)
+				return $.evolve({ submission: { ...submission, again, send: offer } }).run(
+					...sendingKept($.props, { ...offer, ...withoutFiles }),
+					...($.props.keepsSending === true && $.props.draftKey !== undefined
+						? [KeepDraft.make({ key: $.props.draftKey, text: $.model.draft, now: true })]
+						: []),
+				)
 			}
 			const put = $.evolve({
 				draft: back.words,
@@ -1930,7 +1955,7 @@ const ComposerShown = Html.component({
 				submission: { ...submission, again, send: { _tag: "PutBack", why } },
 			})
 				.emit(ComposerEvents.Drafted({ text: back.words }))
-				.run(...kept($.props, back.words), ...sendingKept($.props, IDLE))
+				.run(...recovered($.props, back.words))
 			return back.files.length === 0
 				? put
 				: put.emit(

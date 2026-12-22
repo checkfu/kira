@@ -9,6 +9,8 @@ import { Command } from "effect/ui"
 /** What a kept draft is stored as: its words, read back through this schema or not at all. */
 export const KeptWords = /* @__PURE__ */ Schema.Struct({
 	text: Schema.String,
+	/** Another entry folded into these words, if cleanup was interrupted. */
+	consumes: Schema.optionalKey(Schema.String),
 	refusal: Schema.optionalKey(
 		Schema.Struct({ from: Schema.NullOr(Schema.String), reason: Schema.String }),
 	),
@@ -43,11 +45,24 @@ export class ReadKeptWords extends Command.Service<ReadKeptWords>()(
 
 /** The words kept under `key`; "" for none. */
 export class ReadDraft extends Command.Service<ReadDraft>()("uicontext/KeptDraft/Read", {
-	args: { key: Schema.String },
+	args: { key: Schema.String, consumedBy: Schema.optionalKey(Schema.String) },
 	success: Schema.String,
 }) {
-	static readonly layer = this.toLayer((args) =>
-		Effect.map(read(args), (draft) => draft?.text ?? ""),
+	static readonly layer = this.toLayer(({ key, consumedBy }) =>
+		Effect.gen(function* () {
+			if (consumedBy !== undefined && (yield* read({ key: consumedBy }))?.consumes === key) {
+				yield* Effect.sync(() => {
+					try {
+						sessionStorage.removeItem(storedAt(key))
+					} catch {
+						// The combined draft already includes this entry.
+					}
+				})
+
+				return ""
+			}
+			return (yield* read({ key }))?.text ?? ""
+		}),
 	)
 }
 
@@ -63,22 +78,23 @@ export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft
 	mode: "switch",
 	group: ["key"],
 }) {
-	static readonly layer = this.toLayer(({ key, text, now, refusal }) => {
+	static readonly layer = this.toLayer(({ key, now, ...draft }) => {
+		const { text, refusal, consumes } = draft
 		const write = Effect.sync(() => {
 			try {
 				if (refusal === undefined && text.trim() === "") {
 					sessionStorage.removeItem(storedAt(key))
 				} else {
-					sessionStorage.setItem(
-						storedAt(key),
-						encodeKept(refusal === undefined ? { text } : { text, refusal }),
-					)
+					sessionStorage.setItem(storedAt(key), encodeKept(draft))
+				}
+				if (consumes !== undefined) {
+					sessionStorage.removeItem(storedAt(consumes))
 				}
 			} catch {
 				// nothing to keep it in
 			}
 		})
-		return refusal !== undefined || text.trim() === "" || now === true
+		return consumes !== undefined || refusal !== undefined || text.trim() === "" || now === true
 			? write
 			: Effect.andThen(Effect.sleep(KEEP_AFTER), write)
 	})
