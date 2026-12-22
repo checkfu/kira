@@ -1,7 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { Refused } from "@kira/board/Refused"
 import type { Value } from "@kira/board/Sql"
-import { Context, Duration, Effect, Layer, Schema } from "effect"
+import { Cause, Context, Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClientResponse } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
@@ -73,6 +73,8 @@ const waitBefore = (tries: number) => Duration.millis(Math.min(4000, 250 * 1.6 *
  */
 const TRIES = 80
 
+const requestKey = (client: number, id: string | number) => `${client}:${typeof id}:${id}`
+
 /**
  * The transport, asking again while the server is still on the version before. For a while
  * after a deploy, a page already on the new version meets a Durable Object still running its
@@ -91,53 +93,123 @@ export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
 			const inner = yield* Layer.build(http).pipe(Effect.map(Context.get(RpcClient.Protocol)))
 			// said once for each call that has to be asked again, and once more when it has its answer
 			const waiting = yield* Effect.service(Waiting)
-			const sent = new Map<
-				string | number,
-				{ readonly client: number; readonly request: RpcMessage.RequestEncoded; tries: number }
-			>()
+			const scope = yield* Effect.scope
+			type Pending = {
+				readonly client: number
+				readonly request: RpcMessage.RequestEncoded
+				tries: number
+				retry: Fiber.Fiber<void> | undefined
+			}
+			const sent = new Map<string, Pending>()
+			const close = (held: Pending) =>
+				Effect.gen(function* () {
+					const id = requestKey(held.client, held.request.id)
+					if (sent.get(id) !== held) {
+						return
+					}
+					sent.delete(id)
+					if (held.tries > 0) {
+						waiting.ended()
+					}
+					if (held.retry !== undefined) {
+						yield* Fiber.interrupt(held.retry)
+					}
+				})
+			const clear = (client: number, ids?: ReadonlyArray<string | number>) =>
+				Effect.suspend(() =>
+					Effect.forEach(
+						[...sent.values()].filter(
+							(held) =>
+								held.client === client && (ids === undefined || ids.includes(held.request.id)),
+						),
+						close,
+						{ discard: true },
+					),
+				)
+			yield* Effect.addFinalizer(() => Effect.forEach([...sent.values()], close, { discard: true }))
+			const retry = (
+				held: Pending,
+				message: RpcMessage.ResponseExitEncoded,
+				take: (reply: RpcMessage.FromServerEncoded) => Effect.Effect<void>,
+			) =>
+				Effect.gen(function* () {
+					const { client, request } = held
+					const id = requestKey(client, request.id)
+					yield* Effect.sleep(waitBefore(held.tries))
+					if (sent.get(id) !== held) {
+						return
+					}
+					// The transport may deliver the next reply inside send.
+					held.retry = undefined
+					const result = yield* Effect.exit(Effect.suspend(() => inner.send(client, request)))
+					if (Exit.isSuccess(result) || sent.get(id) !== held) {
+						return
+					}
+					yield* close(held)
+					if (Cause.hasInterruptsOnly(result.cause)) {
+						return
+					}
+					const error = Cause.findErrorOption(result.cause)
+					return yield* take(
+						Option.isSome(error)
+							? { _tag: "ClientProtocolError", requestIds: [request.id], error: error.value }
+							: { ...message, exit: refusedInstead(message.exit) },
+					)
+				})
 			return RpcClient.Protocol.of({
 				...inner,
-				send: (client, request, transferables) => {
-					if (request._tag === "Request") {
-						sent.set(request.id, { client, request, tries: 0 })
-					} else if (request._tag === "Interrupt") {
-						if ((sent.get(request.requestId)?.tries ?? 0) > 0) {
-							waiting.ended()
-						}
-						sent.delete(request.requestId)
-					}
-					return inner.send(client, request, transferables)
-				},
-				run: (client, take) =>
-					inner.run(client, (message) => {
-						if (message._tag !== "Exit") {
-							return take(message)
-						}
-						const held = sent.get(message.requestId)
-						if (held !== undefined && held.tries < TRIES && unknownCall(message.exit)) {
-							held.tries += 1
-							if (held.tries === 1) {
-								waiting.began()
+				send: (client, request, transferables) =>
+					Effect.gen(function* () {
+						if (request._tag === "Interrupt") {
+							const held = sent.get(requestKey(client, request.requestId))
+							if (held !== undefined) {
+								yield* close(held)
 							}
-							// asked again later, without holding up the answers to other calls
-							return Effect.sleep(waitBefore(held.tries)).pipe(
-								Effect.andThen(inner.send(held.client, held.request)),
-								Effect.catchCause(() => take(message)),
-								Effect.forkDetach,
-								Effect.asVoid,
-							)
 						}
-						if ((held?.tries ?? 0) > 0) {
-							waiting.ended()
+						if (request._tag !== "Request" || request.isNotification === true) {
+							return yield* inner.send(client, request, transferables)
 						}
-						sent.delete(message.requestId)
-						const exit = refusedInstead(message.exit)
-						return exit === message.exit
-							? take(message)
-							: Effect.logError("The server failed a call", message.exit).pipe(
-									Effect.andThen(take({ ...message, exit })),
-								)
+						const held: Pending = { client, request, tries: 0, retry: undefined }
+						sent.set(requestKey(client, request.id), held)
+						return yield* Effect.suspend(() => inner.send(client, request, transferables)).pipe(
+							Effect.onError(() => close(held)),
+						)
 					}),
+				run: (client, take) =>
+					inner
+						.run(client, (message) =>
+							Effect.gen(function* () {
+								if (message._tag === "Defect" || message._tag === "ClientProtocolError") {
+									yield* clear(client, message._tag === "Defect" ? undefined : message.requestIds)
+								}
+								if (message._tag !== "Exit") {
+									return yield* take(message)
+								}
+								const id = requestKey(client, message.requestId)
+								const held = sent.get(id)
+								if (held === undefined) {
+									return
+								}
+								if (held.tries < TRIES && unknownCall(message.exit)) {
+									if (held.retry !== undefined) {
+										return
+									}
+									held.tries++
+									if (held.tries === 1) {
+										waiting.began()
+									}
+									held.retry = yield* Effect.forkIn(retry(held, message, take), scope)
+									return
+								}
+								yield* close(held)
+								const exit = refusedInstead(message.exit)
+								if (exit !== message.exit) {
+									yield* Effect.logError("The server failed a call", message.exit)
+								}
+								return yield* take({ ...message, exit })
+							}),
+						)
+						.pipe(Effect.ensuring(clear(client))),
 			})
 		}),
 	)

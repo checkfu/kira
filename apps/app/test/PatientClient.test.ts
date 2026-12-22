@@ -1,7 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { Cause, Effect, Exit, Fiber, Layer } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
-import { RpcClient, RpcSerialization } from "effect/rpc"
+import { RpcClient, RpcClientError, RpcSerialization } from "effect/rpc"
 import type { RpcMessage } from "effect/rpc"
 import { TestClock } from "effect/testing"
 import { assert, describe, it } from "vitest"
@@ -91,6 +91,132 @@ const refusalIn = (exit: Exit.Exit<unknown, unknown>) => {
 			: undefined
 	return error?._tag === "Some" && isRefused(error.value) ? error.value.message : undefined
 }
+
+describe("pending retries", () => {
+	const failed = new RpcClientError.RpcClientError({
+		reason: new RpcClientError.RpcClientDefect({ message: "offline", cause: "offline" }),
+	})
+	const transport = () => {
+		const sent: Array<[number, string | number]> = []
+		const replies: Array<RpcMessage.FromServerEncoded> = []
+		const listeners = new Map<
+			number,
+			(message: RpcMessage.FromServerEncoded) => Effect.Effect<void>
+		>()
+		const layer = patient(
+			Layer.succeed(
+				RpcClient.Protocol,
+				RpcClient.Protocol.of({
+					supportsAck: false,
+					supportsTransferables: false,
+					codecFor: RpcSerialization.json.codecFor,
+					run: (client, take) =>
+						Effect.andThen(
+							Effect.sync(() => listeners.set(client, take)),
+							Effect.never,
+						),
+					send: (client, message) => {
+						if (message._tag !== "Request") {
+							return Effect.void
+						}
+						sent.push([client, message.id])
+						return message.id === "fails" && sent.length > 1 ? Effect.fail(failed) : Effect.void
+					},
+				}),
+			),
+		)
+		const listen = (client: number) =>
+			Effect.gen(function* () {
+				const protocol = yield* Effect.service(RpcClient.Protocol)
+				return yield* Effect.forkChild(
+					protocol.run(client, (message) =>
+						Effect.sync(() => {
+							replies.push(message)
+						}),
+					),
+					{ startImmediately: true },
+				)
+			})
+		const answer = (client: number, message: RpcMessage.FromServerEncoded) =>
+			Effect.suspend(() => listeners.get(client)?.(message) ?? Effect.die("not listening"))
+		const ask = (client: number, id: string) =>
+			Effect.gen(function* () {
+				const protocol = yield* Effect.service(RpcClient.Protocol)
+				yield* protocol.send(client, {
+					_tag: "Request",
+					id,
+					tag: "People",
+					payload: {},
+					headers: [],
+				})
+				yield* answer(client, {
+					_tag: "Exit",
+					requestId: id,
+					exit: died("Unknown request tag: People"),
+				})
+			})
+		return { sent, replies, layer, listen, ask, answer }
+	}
+	it("does not construct or send a retry after interruption", async () => {
+		const { sent, layer, listen, ask } = transport()
+		await Effect.gen(function* () {
+			const protocol = yield* Effect.service(RpcClient.Protocol)
+			yield* listen(1)
+			yield* ask(1, "one")
+			yield* protocol.send(1, { _tag: "Interrupt", requestId: "one" })
+			yield* TestClock.adjust("1 second")
+			assert.strictEqual((yield* Effect.service(Waiting)).count(), 0)
+			assert.deepStrictEqual(sent, [[1, "one"]])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+	it("balances waiting and reports one protocol error when retrying fails", async () => {
+		const { sent, layer, listen, ask, replies } = transport()
+		await Effect.gen(function* () {
+			yield* listen(1)
+			yield* ask(1, "fails")
+			yield* TestClock.adjust("2 seconds")
+			assert.strictEqual((yield* Effect.service(Waiting)).count(), 0)
+			assert.deepStrictEqual(sent, [
+				[1, "fails"],
+				[1, "fails"],
+			])
+			assert.deepStrictEqual(replies, [
+				{ _tag: "ClientProtocolError", requestIds: ["fails"], error: failed },
+			])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+	it("keeps other clients and their remaining calls alive", async () => {
+		const { sent, layer, listen, ask, answer } = transport()
+		await Effect.gen(function* () {
+			const waiting = yield* Effect.service(Waiting)
+			yield* listen(1)
+			const second = yield* listen(2)
+			yield* ask(1, "same")
+			yield* ask(2, "same")
+			yield* ask(1, "other")
+			yield* ask(1, "answered")
+			yield* answer(1, {
+				_tag: "ClientProtocolError",
+				requestIds: ["unknown", "same"],
+				error: failed,
+			})
+			yield* answer(1, { _tag: "Exit", requestId: "answered", exit: NONE })
+			assert.strictEqual(waiting.count(), 2)
+			yield* answer(1, { _tag: "Defect", defect: "closed" })
+			assert.strictEqual(waiting.count(), 1)
+			yield* TestClock.adjust("1 second")
+			assert.deepStrictEqual(sent, [
+				[1, "same"],
+				[2, "same"],
+				[1, "other"],
+				[1, "answered"],
+				[2, "same"],
+			])
+			yield* Fiber.interrupt(second)
+			assert.strictEqual(waiting.count(), 0)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+})
 
 describe("a call the server on the version before does not have", () => {
 	it("is told apart from any other death", () => {
