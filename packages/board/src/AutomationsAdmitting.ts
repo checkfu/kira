@@ -1,7 +1,6 @@
 import { nextWaited, waitedBetween } from "./ApprovalsWaiting.ts"
 import { DATES_EVERY, DATES_FROM, comeBetween, dateKey, nextCome } from "./AutomationDates.ts"
 import { Definition, conditionsOf, holdsAll } from "./AutomationDefinition.ts"
-import type { Trigger } from "./AutomationDefinition.ts"
 import { EVENT_RECORDS, heardOn, isOn } from "./AutomationEvents.ts"
 import { couldHold, watchesInside } from "./AutomationHere.ts"
 import type { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
@@ -13,8 +12,8 @@ import {
 	QUEUE_EVERY,
 } from "./AutomationRunTypes.ts"
 import type { Admitted, Delivery, Happened } from "./AutomationRunTypes.ts"
-import { MISSED_AFTER, onceCronOf } from "./BotTasks.ts"
-import { nextSlot, parseCron } from "./Cron.ts"
+import { MISSED_AFTER } from "./BotTasks.ts"
+import { slotsOf } from "./AutomationSchedule.ts"
 import type { Line } from "./Notices.ts"
 import { RECORD_VIEWS, compileIds } from "./Questions.ts"
 import { any, rows } from "./Sql.ts"
@@ -49,13 +48,6 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		records,
 		whose,
 	} = core
-	/** The live version's schedule trigger, once it is read back: what its once and catch-up say. */
-	const scheduleOf = (id: string): Extract<Trigger, { readonly kind: "schedule" }> | undefined => {
-		const live = existing(id).live
-		const trigger = live === null ? undefined : version(id, live)?.definition.trigger
-		return trigger !== undefined && trigger.kind === "schedule" ? trigger : undefined
-	}
-
 	return {
 		admit,
 
@@ -431,14 +423,7 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		/** When the next schedule slot of any automation that is on falls; null with none. */
 		nextScheduled: (): number | null =>
 			scheduled().reduce<number | null>((soonest, each) => {
-				const schedule = scheduleOf(each.id)
-				// a once automation's slots are its one moment's, whatever line was given beside it
-				const moment = schedule?.once ?? null
-				const cron = moment === null ? each.cron : parseCron(onceCronOf(moment, each.timezone))
-				if (cron === undefined) {
-					return soonest
-				}
-				const due = nextSlot(cron, each.timezone, each.lastSlot)
+				const due = slotsOf(each.schedule)(each.lastSlot)
 				return due === undefined ? soonest : soonest === null ? due : Math.min(soonest, due)
 			}, null),
 
@@ -451,28 +436,17 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		 */
 		tendSchedules: (now: number): ReadonlyArray<Admitted> =>
 			scheduled().flatMap((each) => {
-				const schedule = scheduleOf(each.id)
-				if (schedule === undefined) {
-					return []
-				}
-				const moment = schedule.once ?? null
-				const cron = moment === null ? each.cron : parseCron(onceCronOf(moment, schedule.timezone))
-				if (cron === undefined) {
-					return []
-				}
-				// looked for no further back than two days, unless the line has no slot in there at all:
-				// a once whose moment is older, or one that rarely comes round, is looked for from the
-				// last slot taken
-				const soon = nextSlot(cron, each.timezone, Math.max(each.lastSlot, now - LATEST_FROM))
-				const first =
-					soon !== undefined && soon <= now ? soon : nextSlot(cron, each.timezone, each.lastSlot)
+				const { schedule } = each
+				const nextAfter = slotsOf(schedule)
+				const soon = nextAfter(each.lastSlot, now - LATEST_FROM)
+				const first = soon !== undefined && soon <= now ? soon : nextAfter(each.lastSlot)
 				if (first === undefined || first > now) {
 					return []
 				}
 				let slot = first
-				for (let next = nextSlot(cron, each.timezone, slot); next !== undefined && next <= now;) {
+				for (let next = nextAfter(slot); next !== undefined && next <= now;) {
 					slot = next
-					next = nextSlot(cron, each.timezone, slot)
+					next = nextAfter(slot)
 				}
 				if (schedule.once === null && schedule.catchUp !== true && now - slot > MISSED_AFTER) {
 					sql.atomically(() => {

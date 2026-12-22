@@ -13,7 +13,7 @@ import { makeStepOutputs } from "./AutomationOutputs.ts"
 import { queueMostOf } from "./AutomationPace.ts"
 import { EndedHow, HOOK_OVERLAP } from "./AutomationRunTypes.ts"
 import type { Backlog } from "./AutomationRunTypes.ts"
-import { nextSlot, parseCron } from "./Cron.ts"
+import { slotsOf } from "./AutomationSchedule.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
@@ -146,11 +146,10 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				archived ? 1 : 0,
 			).map((row) => {
 				const trigger = row.definition?.trigger
-				const cron = trigger?.kind === "schedule" ? parseCron(trigger.cron) : undefined
 				const nextRunAt = !row.on
 					? null
-					: trigger?.kind === "schedule" && cron !== undefined
-						? (nextSlot(cron, trigger.timezone, Math.max(row.lastSlot ?? 0, at)) ?? null)
+					: trigger?.kind === "schedule"
+						? (slotsOf(trigger)(row.lastSlot ?? 0, at) ?? null)
 						: trigger?.kind === "queue"
 							? (row.queueDue ?? (row.queueAsked === null ? at : null))
 							: trigger?.kind === "date"
@@ -586,7 +585,6 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				bot,
 			).map((row) => {
 				const trigger = row.definition?.trigger
-				const cron = trigger?.kind === "schedule" ? parseCron(trigger.cron) : undefined
 				const on =
 					versionOn(
 						standingOf({
@@ -598,9 +596,9 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 						row.live,
 					) !== null
 				const nextRunAt =
-					!on || trigger?.kind !== "schedule" || cron === undefined
+					!on || trigger?.kind !== "schedule"
 						? null
-						: (nextSlot(cron, trigger.timezone, Math.max(row.lastSlot ?? 0, at)) ?? null)
+						: (slotsOf(trigger)(row.lastSlot ?? 0, at) ?? null)
 				return {
 					id: row.id,
 					title: row.title,

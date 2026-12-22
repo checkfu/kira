@@ -142,11 +142,11 @@ export const makeAgentsActs = (core: DoorCore) => {
 						throw refusal("BadInput", `"${given.timezone}" isn't a time zone.`)
 					}
 				}
-				// one set for a time reads as its moment's schedule line, so it runs once: the cron it
-				// sent beside it is not kept, or a once with */5 would remind every five minutes for ever
+				// For a reminder the cron line is only for display.
 				const cron = moment === null ? given.cron.trim() : onceCronOf(moment, given.timezone)
-				// refused when it isn't a schedule, never comes round, or comes sooner than five minutes
-				nextOf(cron, given.timezone, call.actor.at)
+				if (moment === null) {
+					nextOf(cron, given.timezone, call.actor.at)
+				}
 				if (board.automations.countOfBot(call.actor.by) >= TASKS_MOST) {
 					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} automations.`)
 				}
