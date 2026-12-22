@@ -50,28 +50,24 @@ const parseScreenMap = (raw: unknown): ScreenMap => {
 	return map
 }
 
-let cachedScreens: Promise<ScreenMap> | null = null
-
-export const loadScreens = (): Promise<ScreenMap> => {
-	if (cachedScreens !== null) {
-		return cachedScreens
+export const loadScreens = async (): Promise<ScreenMap> => {
+	const response = await fetch("/demo/screens.bin?v=8")
+	if (!response.ok) {
+		throw new Error(`Failed to load demo screens (${response.status})`)
 	}
-	cachedScreens = (async () => {
-		const response = await fetch("/demo/screens.bin?v=8")
-		if (!response.ok) {
-			throw new Error(`Failed to load demo screens (${response.status})`)
-		}
-		const buffer = await response.arrayBuffer()
-		const bytes = new Uint8Array(buffer)
-		const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b
-		const text = isGzip
-			? await new Response(
-					new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
-				).text()
-			: new TextDecoder().decode(bytes)
-		return parseScreenMap(JSON.parse(text))
-	})()
-	return cachedScreens
+	const buffer = await response.arrayBuffer()
+	const bytes = new Uint8Array(buffer)
+	const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b
+	const text = isGzip
+		? await new Response(
+				new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
+			).text()
+		: new TextDecoder().decode(bytes)
+	const screens = parseScreenMap(JSON.parse(text))
+	if (!screens.has("wide:/issues")) {
+		throw new Error("Missing demo screens")
+	}
+	return screens
 }
 
 const normalizeRoute = (raw: string): string => {
@@ -125,6 +121,7 @@ const sanitizeRenderedScreen = (container: HTMLElement): void => {
 export const mountKiraWindow = (
 	win: HTMLElement,
 	screens: ScreenMap,
+	start: string,
 	onRouteChange?: (route: string) => void,
 ): KiraController | null => {
 	const narrowOk = !win.hasAttribute("data-wide")
@@ -141,7 +138,7 @@ export const mountKiraWindow = (
 		return null
 	}
 
-	let currentRoute = pickRoute(screens, win.dataset.start ?? "/issues", false) ?? "/issues"
+	let currentRoute = pickRoute(screens, start, false) ?? "/issues"
 	let currentSize: "wide" | "narrow" = "wide"
 	let afterState = false
 	const historyStack: Array<string> = []

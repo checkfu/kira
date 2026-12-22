@@ -34,7 +34,12 @@ const tools = [
 		</div>
 
 		<div class="suite-stage reveal reveal-delay-1" id="suite-stage">
-			<div class="kwin" id="kira-kwin" data-start="/issues" data-theme="light"></div>
+			<div class="kwin" id="kira-kwin" data-theme="light">
+				<div class="preview-state">
+					<p role="status">Loading preview…</p>
+					<button type="button" class="btn btn-primary" hidden>Try again</button>
+				</div>
+			</div>
 
 			<div class="term mcp-term" id="mcp-terminal">
 				<div class="tbar tbar-drag" id="mcp-drag" title="Drag to move · double-click to reset">
