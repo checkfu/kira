@@ -19,6 +19,8 @@ const ImportSource = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,40}$/u))
 /** Rows for one of the workspace's tables, from the person's own upload. */
 export const TABLE_ROWS = "table-rows"
 
+export const IMPORT_KEY_GONE = "kira no longer holds this import's key. Start it again."
+
 export const ImportState = Schema.Literals(["uploaded", "running", "done", "failed", "stopped"])
 export type ImportState = typeof ImportState.Type
 

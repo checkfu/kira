@@ -2,6 +2,7 @@ import { Backup } from "@kira/board/Backup"
 import type { Board } from "@kira/board/Board"
 import { asking, REFUSAL_STATUS } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
@@ -55,7 +56,8 @@ export const makeSeedRoute = <E, R>(
 		if (backup === undefined) {
 			return HttpServerResponse.text("That is not a backup", { status: 400 })
 		}
-		const refused = yield* refusalOf(() => board.restore(backup))
+		const at = yield* Clock.currentTimeMillis
+		const refused = yield* refusalOf(() => board.seed(backup, at))
 		if (refused !== undefined) {
 			return refusedAs(refused)
 		}

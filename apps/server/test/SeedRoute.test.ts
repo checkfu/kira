@@ -1,23 +1,12 @@
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
-import { DatabaseSync } from "node:sqlite"
+import { TestClock } from "effect/testing"
 import { SEED_KEY, makeSeedRoute } from "../src/SeedRoute.ts"
 
 const ADA = "ada@example.com"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A bucket holding what it is given, by key. */
 const bucketOf = (held: Map<string, string>) => ({
@@ -43,6 +32,60 @@ const backupText = () => {
 }
 
 describe("seeding an empty workspace from its bucket", () => {
+	it.effect(
+		"fails only interrupted imports before waking and leaves the upload to the usual sweep",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
+				const donor = makeBoard(memory())
+				const who = person(ADA, 1)
+				donor.people.join(ADA, "Ada", who)
+				donor.files.begin(
+					{ id: "f1", name: "one.png", kind: "image/png", size: 100, digest: "a".repeat(64) },
+					"held",
+					who,
+				)
+				donor.imports.start("fresh", "tracker", who, "f1")
+				for (const id of ["partial", "complete"]) {
+					donor.imports.start(id, "tracker", who)
+					donor.imports.confirm(id, {}, [], who)
+					donor.imports.progress(id, 4, 7)
+				}
+				donor.imports.finish("complete", { counts: { issues: 4 } }, 10)
+				const board = makeBoard(memory())
+				const held = new Map([[SEED_KEY, JSON.stringify(donor.backup())]])
+				const states: Array<string> = []
+				const seed = makeSeedRoute(
+					board,
+					bucketOf(held),
+					Effect.sync(() => {
+						states.push(
+							board.imports.existing("fresh").state,
+							board.imports.existing("partial").state,
+						)
+					}),
+				)
+				assert.strictEqual((yield* seed).status, 200)
+				assert.deepStrictEqual(states, ["failed", "failed"])
+				for (const id of ["fresh", "partial"]) {
+					assert.deepStrictEqual(board.imports.existing(id), {
+						...donor.imports.existing(id),
+						state: "failed",
+						why: "kira no longer holds this import's key. Start it again.",
+						endedAt: 100,
+					})
+				}
+				assert.deepStrictEqual(
+					board.imports.existing("complete"),
+					donor.imports.existing("complete"),
+				)
+				assert.deepStrictEqual(board.files.sweep(100), [])
+				assert.deepStrictEqual(board.files.sweep(3_600_001), ["held"])
+				assert.strictEqual((yield* seed).status, 409)
+				assert.strictEqual(states.length, 2)
+			}),
+	)
+
 	it.effect("takes the backup left there, once, and deletes it", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())

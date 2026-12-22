@@ -1,3 +1,4 @@
+import { IMPORT_KEY_GONE } from "@kira/board/Imports"
 import type { Board } from "@kira/board/Board"
 import { makeTrackerImport, PAGED } from "@kira/board/TrackerImport"
 import type { Paged, TrackerPerson, TrackerTeam } from "@kira/board/TrackerImport"
@@ -84,7 +85,6 @@ export const TRYING_AGAIN = "kira will try again shortly."
 const GAVE_UP = "The source stopped answering, three times in a row. What came in stays."
 const UNCONFIRMED = "Nobody confirmed it within a day."
 const KEY_REFUSED = "The source refused that key."
-const KEY_GONE = "kira no longer holds this import's key. Start it again."
 const BROKE = "One record couldn't be brought in. What came in stays."
 
 /** How long an import waits for the person's say before it ends and its key is let go. */
@@ -167,7 +167,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 			const key = yield* keyOf(id)
 			if (key === undefined) {
 				// a restored backup, or storage lost: the import can't go on without its key
-				return yield* end(id, KEY_GONE, at)
+				return yield* end(id, IMPORT_KEY_GONE, at)
 			}
 			const source = Option.getOrUndefined(sourceFor(running.source, key))
 			if (source === undefined) {

@@ -80,7 +80,7 @@ import { contactType, makeContacts } from "./Contacts.ts"
 import { fileType, makeFiles } from "./Files.ts"
 import { makeGoBack } from "./GoBack.ts"
 import { makeRefusals } from "./Refusals.ts"
-import { makeImports } from "./Imports.ts"
+import { IMPORT_KEY_GONE, makeImports } from "./Imports.ts"
 import { makeSessions, makeUndoGroups, undoLines } from "./Sessions.ts"
 import type { PutsBack } from "./Sessions.ts"
 import { makeEmoji } from "./Emoji.ts"
@@ -1787,6 +1787,18 @@ export const makeBoard = (
 
 		/** The whole workspace; for a person, what they may read of it. */
 		backup: (reader?: string) => backup(sql, reader),
+		/** A seed carries import progress, but the job and source key live outside the backup. */
+		seed: (from: Backup, at: number) =>
+			sql.atomically(() => {
+				restore(sql, from)
+				for (const { id } of rows(
+					sql,
+					IdRow,
+					"SELECT id FROM imports WHERE state IN ('uploaded', 'running')",
+				)) {
+					imports.finish(id, { why: IMPORT_KEY_GONE }, at)
+				}
+			}),
 		restore: (from: Backup) => restore(sql, from),
 		/** Refuses when the workspace holds anything, as `restore` would: asked before a backup is read. */
 		mustBeEmpty: () => mustBeEmpty(sql),
