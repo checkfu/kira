@@ -199,82 +199,73 @@ export const makeAgentsActs = (core: DoorCore) => {
 				if (made.madeByBot !== call.actor.by) {
 					throw refusal("NotYours", "Only one you made from your chat can you change.")
 				}
-				const wasOn = made.on
-				if (given.paused === true && wasOn) {
-					board.automations.turnOff(given.task, call.actor, key)
-					return { done: `Paused the automation ${made.title} (${made.id})` }
+				const editing =
+					given.prompt !== undefined ||
+					given.cron !== undefined ||
+					given.timezone !== undefined ||
+					given.catchUp !== undefined
+				if (!editing && given.paused === undefined) {
+					throw refusal("BadInput", "Say what to change: the words, the schedule, or paused.")
 				}
-				if (
-					given.prompt === undefined &&
-					given.cron === undefined &&
-					given.timezone === undefined &&
-					given.catchUp === undefined
-				) {
-					if (given.paused === false) {
-						const trigger = board.automations.version(given.task, made.latest)?.definition.trigger
-						if (trigger?.kind === "schedule" && typeof trigger.once !== "number") {
-							nextOf(trigger.cron, trigger.timezone, call.actor.at)
-						}
-						board.automations.turnOnMadeByBot(
-							given.task,
+				const on = given.paused === undefined ? made.on : !given.paused
+				// A pause alone is safe even when the latest draft belongs to a person.
+				if (editing || on) {
+					const latest = board.automations.version(made.id, made.latest)
+					if (latest === undefined) {
+						throw refusal("NotFound")
+					}
+					const { definition } = latest
+					const trigger = definition.trigger
+					if (
+						latest.by !== call.actor.by ||
+						trigger.kind !== "schedule" ||
+						Object.values(definition.steps).some((step) => step.kind !== "chat")
+					) {
+						throw refusal(
+							"NotAllowedHere",
+							"Only the bot's own scheduled chat draft can be edited or resumed here.",
+						)
+					}
+					const cron = given.cron ?? trigger.cron
+					const timezone = given.timezone ?? trigger.timezone
+					if (typeof trigger.once !== "number") {
+						nextOf(cron, timezone, call.actor.at)
+					} else if (given.cron !== undefined || given.timezone !== undefined) {
+						throw refusal("BadInput", "Set a new reminder to change its one-time schedule.")
+					} else if (on && trigger.once <= call.actor.at) {
+						throw refusal("BadInput", "This reminder's time has passed.")
+					}
+					if (editing) {
+						board.automations.saveDraft(
+							made.id,
+							made.latest,
+							{
+								...definition,
+								trigger: { ...trigger, cron, timezone, catchUp: given.catchUp ?? trigger.catchUp },
+								steps: Object.fromEntries(
+									Object.entries(definition.steps).map(([name, step]) => [
+										name,
+										step.kind === "chat" && given.prompt !== undefined
+											? { ...step, prompt: given.prompt }
+											: step,
+									]),
+								),
+							},
+							call.actor,
+							`${key}:draft`,
+						)
+					}
+				}
+				const result = on
+					? board.automations.turnOnMadeByBot(
+							made.id,
 							emailOf(personFor(call.actor)),
 							call.actor,
 							`${key}:on`,
 						)
-						return { done: `Resumed the automation ${made.title} (${made.id})` }
-					}
-					throw refusal("BadInput", "Say what to change: the words, the schedule, or paused.")
-				}
-				const live = board.automations.version(given.task, made.live ?? made.latest)
-				if (live === undefined) {
-					throw refusal("NotFound")
-				}
-				const definition = live.definition
-				const trigger = definition.trigger
-				if (trigger.kind !== "schedule") {
-					throw refusal("BadInput", "Only one on a schedule can you change.")
-				}
-				const cron = given.cron ?? trigger.cron
-				const timezone = given.timezone ?? trigger.timezone
-				if (typeof trigger.once !== "number") {
-					nextOf(cron, timezone, call.actor.at)
-				}
-				board.automations.saveDraft(
-					given.task,
-					made.latest,
-					{
-						...definition,
-						trigger: {
-							kind: "schedule",
-							cron,
-							timezone,
-							...(typeof trigger.once !== "number" ? {} : { once: trigger.once }),
-							...(given.catchUp === undefined
-								? { catchUp: trigger.catchUp }
-								: { catchUp: given.catchUp }),
-						},
-						steps: Object.fromEntries(
-							Object.entries(definition.steps).map(([name, step]) => [
-								name,
-								step.kind === "chat" && given.prompt !== undefined
-									? { ...step, prompt: given.prompt }
-									: step,
-							]),
-						),
-					},
-					call.actor,
-					`${key}:draft`,
-				)
-				if (wasOn) {
-					board.automations.turnOnMadeByBot(
-						given.task,
-						emailOf(personFor(call.actor)),
-						call.actor,
-						`${key}:on`,
-					)
-				}
+					: board.automations.turnOff(made.id, call.actor, `${key}:off`)
 				return {
-					done: `Changed the automation ${made.title} (${given.task})${wasOn ? `, on again from version ${made.latest + 1}` : " (it is off)"}`,
+					done: `Changed the automation ${result.title} (${result.id}), version ${result.latest}, ${result.on ? "on" : "off"}.`,
 				}
 			}
 			case "TaskRemove": {

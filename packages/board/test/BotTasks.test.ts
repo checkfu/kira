@@ -964,6 +964,47 @@ describe("a bot setting its own tasks at the door", () => {
 		assert.strictEqual(b.automations.countOfBot(MAX), 0)
 	})
 
+	it("saves prompt and schedule edits together with pause and resume", () => {
+		const b = board()
+		const door = makeDoor(b)
+		let ids = 0
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01dooredit${(ids += 1)}`,
+		}
+		door.act(
+			{ command: "TaskAdd", input: { prompt: "Original", cron: "0 9 * * *", timezone: "UTC" } },
+			call,
+		)
+		const task = b.automations.list()[0]?.id ?? ""
+		const change = (key: string, fields: Record<string, string | boolean>) =>
+			door.act({ command: "TaskChange", key, input: { task, ...fields } }, call)
+		const expectTask = (version: number, prompt: string, next: number | null) => {
+			assert.strictEqual(b.automations.get(task)?.latest, version)
+			assert.strictEqual(b.automations.get(task)?.on, next !== null)
+			assert.strictEqual(b.automations.nextScheduled(), next)
+			assert.strictEqual(door.whoami(call).automations?.[0]?.prompt, prompt)
+		}
+		change("pause", { prompt: "First", paused: true })
+		expectTask(2, "First", null)
+		change("later", { cron: "0 11 * * *" })
+		expectTask(3, "First", null)
+		refused("BadInput", () => change("invalid", { cron: "invalid" }))
+		b.bots.set(MAX, "paused", true, person(ADA, MONDAY_8))
+		refused("NotAllowedHere", () => change("resume", { prompt: "Second", paused: false }))
+		expectTask(3, "First", null)
+		b.bots.set(MAX, "paused", false, person(ADA, MONDAY_8))
+		assert.include(change("resume", { prompt: "Second", paused: false }).done, "version 4")
+		expectTask(4, "Second", MONDAY_8 + 3 * HOUR)
+		change("pause", { prompt: "First", paused: true })
+		expectTask(4, "Second", MONDAY_8 + 3 * HOUR)
+		const live = b.automations.get(task)?.live
+		assert.strictEqual(live, 4)
+		const chat = b.automations.version(task, 4)?.definition.steps["chat"]
+		assert.strictEqual(chat?.kind === "chat" ? chat.prompt : null, "Second")
+	})
+
 	it("turns on only a version it wrote itself: one a person wrote waits for them", () => {
 		const b = board()
 		const door = makeDoor(b)
@@ -991,6 +1032,13 @@ describe("a bot setting its own tasks at the door", () => {
 		refused("NotAllowedHere", () =>
 			door.act({ command: "TaskChange", input: { task: id, paused: false } }, call),
 		)
+		refused("NotAllowedHere", () =>
+			door.act(
+				{ command: "TaskChange", input: { task: id, prompt: "Override", paused: false } },
+				call,
+			),
+		)
+		assert.strictEqual(b.automations.get(id)?.latest, 2)
 		// it stays off: a person turns their own words on
 		assert.isFalse(b.automations.get(id)?.on)
 	})

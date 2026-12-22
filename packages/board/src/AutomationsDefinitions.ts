@@ -579,7 +579,11 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					json_extract(v.definition, '$.bot') AS runsAs, v.definition,
 					a.last_slot AS lastSlot
 				FROM automations AS a
-				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
+				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number =
+					CASE WHEN a.turned_on = 0 AND EXISTS (
+						SELECT 1 FROM automation_versions d WHERE d.automation = a.id
+							AND d.number = a.latest AND d.by = a.made_by_bot
+					) THEN a.latest ELSE COALESCE(a.live, a.latest) END
 				WHERE a.made_by_bot = ? AND a.archived = 0
 				ORDER BY a.created_at DESC, a.id LIMIT 100`,
 				bot,
