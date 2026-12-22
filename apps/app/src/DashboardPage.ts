@@ -566,22 +566,18 @@ export const DashboardPage = Html.component({
 								FormField(h, { id: "chart-view", label: "Counts" }, (attrs) =>
 									Select(h, { size: "sm" })
 										.attrs(attrs)
+										.value(question.view)
 										.on("change", ({ value }) => DashboardMessage.PickedView({ value }))
 										.children(
 											VIEWS.map((each) =>
-												h.option
-													.key(each.view)
-													.attrs({
-														value: each.view,
-														selected: each.view === question.view ? "" : undefined,
-													})
-													.children(each.label),
+												h.option.key(each.view).attrs({ value: each.view }).children(each.label),
 											),
 										),
 								),
 								FormField(h, { id: "chart-measure", label: "Measure" }, (attrs) =>
 									Select(h, { size: "sm" })
 										.attrs(attrs)
+										.value(measureValue(question))
 										.on("change", ({ value }) => DashboardMessage.PickedMeasure({ value }))
 										.children(
 											[
@@ -597,19 +593,14 @@ export const DashboardPage = Html.component({
 													},
 												]),
 											].map((each) =>
-												h.option
-													.key(each.value)
-													.attrs({
-														value: each.value,
-														selected: each.value === measureValue(question) ? "" : undefined,
-													})
-													.children(each.label),
+												h.option.key(each.value).attrs({ value: each.value }).children(each.label),
 											),
 										),
 								),
 								FormField(h, { id: "chart-group", label: "Split by" }, (attrs) =>
 									Select(h, { size: "sm" })
 										.attrs(attrs)
+										.value(question.group ?? "")
 										.on("change", ({ value }) => DashboardMessage.PickedGroup({ value }))
 										.children(
 											[
@@ -619,29 +610,18 @@ export const DashboardPage = Html.component({
 													label: columnWords(column),
 												})),
 											].map((each) =>
-												h.option
-													.key(each.value)
-													.attrs({
-														value: each.value,
-														selected: each.value === (question.group ?? "") ? "" : undefined,
-													})
-													.children(each.label),
+												h.option.key(each.value).attrs({ value: each.value }).children(each.label),
 											),
 										),
 								),
 								FormField(h, { id: "chart-since", label: "Reaching back" }, (attrs) =>
 									Select(h, { size: "sm" })
 										.attrs(attrs)
+										.value(sinceOf(question))
 										.on("change", ({ value }) => DashboardMessage.PickedSince({ value }))
 										.children(
 											SINCE.map((each) =>
-												h.option
-													.key(each.value)
-													.attrs({
-														value: each.value,
-														selected: each.value === sinceOf(question) ? "" : undefined,
-													})
-													.children(each.label),
+												h.option.key(each.value).attrs({ value: each.value }).children(each.label),
 											),
 										),
 								),
