@@ -1241,19 +1241,23 @@ export const makeDoor = (board: Board, hosted = false) => {
 					return { done: result.done, project: projectById(result.project, call) }
 				}
 				if (result.doc !== undefined) {
-					const made = new Set(result.made ?? [])
-					return {
+					const doc = {
 						done: result.done,
 						doc: docSummaryOf(findDoc(result.doc), call),
 						...(result.preview === undefined ? {} : { preview: result.preview }),
 						...(result.drawn === undefined ? {} : { drawn: result.drawn }),
 						...(result.copies === undefined ? {} : { copies: result.copies }),
-						...(result.made === undefined
-							? {}
-							: {
-									blocks: blocksOfDoc(result.doc, call.link).filter((block) => made.has(block.id)),
-								}),
 					}
+					if (result.made === undefined) {
+						return doc
+					}
+					if (result.made.length === 0) {
+						return { ...doc, blocks: [] }
+					}
+					const blocks = new Map(
+						blocksOfDoc(result.doc, call.link).map((block) => [block.id, block]),
+					)
+					return { ...doc, blocks: result.made.flatMap((id) => blocks.get(id) ?? []) }
 				}
 				return {
 					done: result.done,
