@@ -30,7 +30,7 @@ import {
 // A design file's page on a real board, in parts of its own so the parts run side by side
 // (designFile.ts has what they share).
 describe("a design file's page", () => {
-	it("says so, and gives the keys back, when a text is put down before the design is read", async () => {
+	it("keeps drawing unavailable while opening and accepts a text once the canvas loads", async () => {
 		const { state, wait, letGo } = holding()
 		const { board, layer } = seeded(wait)
 		state.on = true
@@ -41,16 +41,17 @@ describe("a design file's page", () => {
 				box: { x: 40, y: 40, width: 0, height: 0 },
 				over: null,
 			} as const
+			yield* page.expect(Locator.text("Loading design…")).toExist()
+			yield* page.expect(toolInBar("Add text")).toBeAbsent()
 			yield* page.press("t")
-			yield* page.mounted(Track, drew)
-			yield* page.expect(Locator.attr("data-refused", "1")).toExist()
-			yield* page.expect(Locator.text("This design is still opening.", { exact: false })).toExist()
-			// the tool is still in hand: the same click works once it is read
+			yield* page.expect(HtmlLocator.role("application", { name: "Canvas" })).toBeAbsent()
+			assert.deepStrictEqual(others(board), [])
 			yield* letGo
 			yield* TestHost.settle
+			yield* page.expect(toolInBar("Add text")).toHaveAttribute("aria-pressed", "true")
 			yield* page.mounted(Track, drew)
 			yield* TestHost.settle
-			yield* page.expect(Locator.attr("data-refused", "1")).toExist()
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.include(
 			others(board).map((each) => each.kind),
