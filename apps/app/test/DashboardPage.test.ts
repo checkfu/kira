@@ -200,6 +200,31 @@ describe("dashboards", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("returns to the preset counts in both the preview and reopened chart", async () => {
+		const { board, layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
+			const view = HtmlLocator.label("Counts")
+			const group = HtmlLocator.label("Split by")
+			yield* page.change(view, "lake_sessions")
+			yield* page.change(view, "lake_error_counts")
+			yield* page.change(HtmlLocator.label("Start from"), "1")
+			yield* page.expect(HtmlLocator.label("Preview")).toExist()
+			yield* page.expect(view).toHaveValue("lake_sessions")
+			yield* page.expect(group).toHaveValue("harness")
+			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
+			assert.strictEqual(board.dashboards.get("dash_1")?.charts[0]?.question.view, "lake_sessions")
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Change Coding sessions a day, by agent" }),
+			)
+			yield* page.expect(view).toHaveValue("lake_sessions")
+			yield* page.expect(group).toHaveValue("harness")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a chart from an example, shows its answer first, and takes it away again", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "a", title: "One" }, person(BEA, 2), "k1")
