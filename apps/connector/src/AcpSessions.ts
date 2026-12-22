@@ -62,11 +62,17 @@ export const writeKept = (
 	session: string,
 	kept: SessionKept,
 ): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
-	Effect.flatMap(FileSystem.FileSystem, (files) =>
+	Effect.scoped(
 		Effect.gen(function* () {
+			const files = yield* FileSystem.FileSystem
 			const file = keptFile(session)
-			yield* files.makeDirectory(dirname(file), { recursive: true })
-			yield* files.writeFileString(file, `${JSON.stringify(kept)}\n`)
+			const directory = dirname(file)
+			yield* files.makeDirectory(directory, { recursive: true, mode: 0o700 })
+			const pending = join(yield* files.makeTempDirectoryScoped({ directory }), "checkpoint")
+			yield* files
+				.writeFileString(pending, `${JSON.stringify(kept)}\n`, { mode: 0o600 })
+				.pipe(Effect.uninterruptible)
+			yield* files.rename(pending, file)
 		}),
 	)
 

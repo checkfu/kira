@@ -5,17 +5,25 @@ import { make } from "../src/AcpFeed.ts"
 import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
 import { NodeServices } from "@effect/platform-node"
 import * as Clock from "effect/Clock"
-import { Effect, Layer } from "effect"
-import type * as FileSystem from "effect/FileSystem"
+import { Deferred, Effect, Fiber, Layer } from "effect"
+import { systemError } from "effect/PlatformError"
+import * as FileSystem from "effect/FileSystem"
 import type { Scope } from "effect/Scope"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import {
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	statSync,
+	realpathSync,
+	writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
 import { makeAcp } from "../src/Acp.ts"
-import { readKept, runAcpSession, writeKept, uploadFeed } from "../src/AcpSessions.ts"
+import { forgetKept, readKept, runAcpSession, writeKept, uploadFeed } from "../src/AcpSessions.ts"
 import type { SessionKept } from "../src/AcpSessions.ts"
 
 // The runner of one agent session, on a real fake agent over real pipes: how a
@@ -90,6 +98,62 @@ const run = <A, E>(
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(NodeServices.layer)))
 
 describe("what a run keeps of a session", () => {
+	it("keeps complete private checkpoints through failed writes, cancellation and replacement", () =>
+		run(
+			Effect.gen(function* () {
+				const files = yield* FileSystem.FileSystem
+				const root = yield* files.makeTempDirectoryScoped()
+				vi.stubEnv("KIRA_CONFIG_DIR", root)
+				const old = { sessionId: "old", loadSession: true, lastSeq: 1 }
+				const next = { ...old, lastSeq: 2 }
+				const dir = join(root, "sessions")
+				yield* writeKept("id", old)
+				const save = (overrides: Partial<FileSystem.FileSystem>) =>
+					writeKept("id", next).pipe(
+						Effect.provideService(FileSystem.FileSystem, { ...files, ...overrides }),
+					)
+				const refused = () =>
+					Effect.fail(
+						systemError({
+							_tag: "PermissionDenied",
+							module: "FileSystem",
+							method: "writeFileString",
+						}),
+					)
+				for (const failure of [{ writeFileString: refused }, { rename: refused }]) {
+					yield* Effect.flip(save(failure))
+					assert.deepStrictEqual(yield* readKept("id"), old)
+					assert.deepStrictEqual(readdirSync(dir), ["id.json"])
+				}
+				for (const cancel of [true, false]) {
+					const paused = yield* Deferred.make<void>()
+					const resume = yield* Deferred.make<void>()
+					const writer = yield* Effect.forkScoped(
+						save({
+							rename: (from, to) =>
+								Effect.gen(function* () {
+									yield* Deferred.succeed(paused, undefined)
+									yield* Deferred.await(resume)
+									yield* files.rename(from, to)
+								}),
+						}),
+					)
+					yield* Deferred.await(paused)
+					assert.deepStrictEqual(yield* readKept("id"), old)
+					if (cancel) {
+						yield* Fiber.interrupt(writer)
+					} else {
+						yield* Deferred.succeed(resume, undefined)
+						yield* Fiber.join(writer)
+					}
+					assert.deepStrictEqual(yield* readKept("id"), cancel ? old : next)
+					assert.deepStrictEqual(readdirSync(dir), ["id.json"])
+				}
+				assert.strictEqual(statSync(join(dir, "id.json")).mode & 0o777, 0o600)
+				yield* forgetKept("id")
+				assert.isNull(yield* readKept("id"))
+			}),
+		))
 	it("is read whole, and a file that cannot be read is none, never a fault", () =>
 		run(
 			Effect.gen(function* () {

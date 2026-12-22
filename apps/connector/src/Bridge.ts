@@ -1025,6 +1025,7 @@ export const makeBridge = (
 										Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.void }),
 										Effect.ignore({ log: true }),
 									)
+									yield* FiberMap.remove(running, words.session)
 									const left = yield* options.places?.forget(words.session) ?? Effect.succeed([])
 									yield* forgetKept(words.session).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
