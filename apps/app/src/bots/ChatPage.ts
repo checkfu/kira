@@ -1,3 +1,4 @@
+import { HeldFiles, filesFor, missingPicture, withoutSent } from "../MessageFiles.ts"
 import { Finding, findIn } from "./Find.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { browserUsed, handoffOf, hostLacks } from "@kira/board/CodeFeed"
@@ -284,9 +285,7 @@ const ChatMessage = UiSchema.TaggedEnum({
 	},
 	Attached: {
 		ids: Schema.Array(Schema.String),
-		added: Schema.Array(
-			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
-		),
+		added: HeldFiles,
 	},
 	RequestedStop: {},
 	/** Ask again pressed: the words that began the last turn go as a new message */
@@ -301,7 +300,11 @@ const ChatMessage = UiSchema.TaggedEnum({
 	TookBack: { given: Given },
 	Sent: { error: Schema.NullOr(Schema.String) },
 	/** a message's send ended, by the composer's name for it: it went, or not, with why */
-	SentTo: { request: Schema.String, error: Schema.NullOr(Schema.String) },
+	SentTo: {
+		released: Schema.Array(Schema.String),
+		request: Schema.String,
+		error: Schema.NullOr(Schema.String),
+	},
 	ClickedRetry: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** a bot is asked to join this conversation: the chat grows into a group of theirs */
@@ -430,9 +433,7 @@ export const BotChatPage = Html.component({
 		/** how many times Edit has been pressed: each puts words in the box under a name of its own */
 		edits: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
-		held: Schema.Array(
-			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
-		),
+		held: HeldFiles,
 		/** its live view is shown above the conversation: asked for afresh each time it is shown */
 		watching: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/**
@@ -577,10 +578,10 @@ export const BotChatPage = Html.component({
 						)
 			},
 			SentMessage: ({ text, files, request, interrupts, how }) => {
-				const pictures = files.flatMap(
-					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
-				)
-				// the files stay held, and the words in the box, until the send is answered
+				const pictures = filesFor($.model.held, files)
+				if (pictures === null) {
+					return $.evolve({ send: sendEnded(request, missingPicture) })
+				}
 				return text.trim() === "" && pictures.length === 0
 					? $.evolve({ send: sendEnded(request, null) })
 					: $.evolve({
@@ -597,17 +598,18 @@ export const BotChatPage = Html.component({
 								...(how === undefined || interrupts ? {} : { how }),
 							}).pipe(
 								Command.match({
-									onSuccess: () => ChatMessage.SentTo({ request, error: null }),
-									onFailure: (error: string) => ChatMessage.SentTo({ request, error }),
+									onSuccess: () => ChatMessage.SentTo({ request, error: null, released: files }),
+									onFailure: (error: string) =>
+										ChatMessage.SentTo({ request, error, released: [] }),
 								}),
 							),
 						)
 			},
 			// it went: its files are let go of. It did not: the composer keeps it, and says why
-			SentTo: ({ request, error }) =>
+			SentTo: ({ request, error, released }) =>
 				$.evolve({
 					send: sendEnded(request, error),
-					held: error === null ? [] : $.model.held,
+					held: withoutSent($.model.held, released),
 					sentAfter: error === null ? $.model.sentAfter : null,
 				}),
 			Attached: ({ ids, added }) =>
@@ -1255,7 +1257,10 @@ export const BotChatPage = Html.component({
 									})
 								: event._tag === "Attached"
 									? ChatMessage.Attached({
-											ids: (event.files ?? []).map((file) => file.id),
+											ids: [
+												...(event.files ?? []).map((file) => file.id),
+												...(event.retained ?? []),
+											],
 											added: event.added ?? [],
 										})
 									: event._tag === "RequestedStop"

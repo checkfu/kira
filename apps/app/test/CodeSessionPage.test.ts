@@ -3,7 +3,7 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import { COMMANDS_LATER } from "../src/TurnNotes.ts"
 import { promptsText } from "@kira/board/SavedPrompts"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { TestClock } from "effect/testing"
 import { makeBoard } from "@kira/board/Board"
@@ -3677,6 +3677,76 @@ describe("pictures with a message to its running agent", () => {
 		new File([Uint8Array.from(atob(DOT), (char) => char.charCodeAt(0))], "shot.png", {
 			type: "image/png",
 		})
+
+	it("sends the next picture after a delayed send with or without its own picture", async () => {
+		for (const first of [[], [shot()]]) {
+			const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+			const { client } = rested()
+			const field = HtmlLocator.role("combobox", { name: "Message the agent" })
+			const attach = HtmlLocator.label("Attach files")
+			const posted: Array<ReadonlyArray<File>> = []
+			const gate = Deferred.makeUnsafe<null>()
+			const sends = SendCode.toLayer(
+				Effect.succeed(({ files = [] }) => {
+					posted.push(files)
+					return Deferred.await(gate)
+				}),
+			)
+			const second = shot()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				if (first.length > 0) yield* page.change(attach, { files: first })
+				yield* page.type(field, "First")
+				yield* page.keydown(field, "Enter")
+				yield* page.change(attach, { files: [second] })
+				yield* Deferred.succeed(gate, null)
+				yield* TestHost.settle
+				yield* page.keydown(field, "Enter")
+				yield* TestHost.settle
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
+				Effect.runPromise,
+			)
+			assert.lengthOf(posted, 2)
+			assert.strictEqual(posted[0]?.[0], first[0])
+			assert.strictEqual(posted[1]?.[0], second)
+		}
+	})
+
+	it("puts a refused picture back without resurrecting a removed next picture", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client } = rested()
+		const field = HtmlLocator.role("combobox", { name: "Message the agent" })
+		const attach = HtmlLocator.label("Attach files")
+		const posted: Array<ReadonlyArray<File>> = []
+		const gate = Deferred.makeUnsafe<null, string>()
+		const sends = SendCode.toLayer(
+			Effect.succeed(({ files = [] }) => {
+				posted.push(files)
+				return posted.length === 1 ? Deferred.await(gate) : Effect.succeed(null)
+			}),
+		)
+		const first = shot()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.change(attach, { files: [first] })
+			yield* page.keydown(field, "Enter")
+			yield* page.change(attach, { files: [shot()] })
+			yield* page.click(HtmlLocator.role("button", { name: "Remove shot.png" }))
+			yield* Deferred.fail(gate, "Try again")
+			yield* TestHost.settle
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
+			Effect.runPromise,
+		)
+		assert.lengthOf(posted, 2)
+		assert.lengthOf(posted[1] ?? [], 1)
+		assert.strictEqual(posted[1]?.[0], first)
+	})
 
 	it("go with the words, or alone, and are let go of once the message is taken", async () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
