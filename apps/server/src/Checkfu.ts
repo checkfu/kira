@@ -1221,9 +1221,11 @@ export const makeCheckfu = (
 	Effect.gen(function* () {
 		const base = settings.url.trim().replace(/\/+$/u, "")
 		const key = settings.key
-		// Every request has HOST_ANSWERS_WITHIN to begin its answer (its headers). A stream of
-		// events begins at once and then runs as long as it likes: only its beginning is timed.
-		// The limit is for a request and all its tries together.
+		// Retries and error bodies share one deadline. A successful event stream outlives it.
+		const withinDeadline = Effect.timeoutOrElse({
+			duration: HOST_ANSWERS_WITHIN,
+			orElse: () => Effect.fail(notInTime),
+		})
 		const host = (yield* HttpClient.HttpClient).pipe(
 			HttpClient.mapRequest((request) =>
 				request.pipe(HttpClientRequest.prependUrl(base), HttpClientRequest.bearerToken(key)),
@@ -1238,16 +1240,14 @@ export const makeCheckfu = (
 						Schedule.while(HttpClient.retryAfterAtMost(WAITS_AT_MOST)),
 					),
 				}),
-				HttpClient.timeout(HOST_ANSWERS_WITHIN),
 			)
 		const reads = again(READ_AGAIN)
 		const keyed = again(SEND_AGAIN)
-		const once = host.pipe(HttpClient.timeout(HOST_ANSWERS_WITHIN))
 		/** Only what is safe to send twice is: a read, and a change the host knows again by its key. */
 		const clientFor = (request: HttpClientRequest.HttpClientRequest) =>
-			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : once
+			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : host
 
-		const send = (request: HttpClientRequest.HttpClientRequest) =>
+		const answer = (request: HttpClientRequest.HttpClientRequest) =>
 			clientFor(request)
 				.execute(request)
 				.pipe(
@@ -1263,22 +1263,21 @@ export const makeCheckfu = (
 					Effect.filterOrElse((response) => response.status < 300, failed),
 				)
 
+		const send = (request: HttpClientRequest.HttpClientRequest) =>
+			answer(request).pipe(withinDeadline)
+
 		const json = <S extends Schema.Top & { readonly DecodingServices: never }>(
 			schema: S,
 			request: HttpClientRequest.HttpClientRequest,
 		) =>
-			send(request).pipe(
+			answer(request).pipe(
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
 				Effect.mapError((error) =>
 					error._tag === "CheckfuError"
 						? error
 						: new CheckfuError({ status: 502, message: `Unexpected answer: ${error.message}` }),
 				),
-				// an answer that begins and then never finishes is timed too, as one whole
-				Effect.timeoutOrElse({
-					duration: HOST_ANSWERS_WITHIN,
-					orElse: () => Effect.fail(notInTime),
-				}),
+				withinDeadline,
 			)
 
 		const random = yield* SecureRandom.SecureRandom
