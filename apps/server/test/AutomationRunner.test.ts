@@ -547,45 +547,60 @@ describe("running automations on Checkfu", () => {
 	)
 
 	// An action step is a request to kira's door, at the address the bot's own door has.
-	it.effect("sends an automation with an action step, its request at its bot's own door", () =>
-		Effect.gen(function* () {
-			yield* TestClock.setTime(100)
-			const { board, host, sent } = setUp()
-			const runner = runnerOf(board, host, "the-act-key")
-			const MAX = `agent_${"d".repeat(32)}`
-			board.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(ADA, 20),
-				"https://door",
-			)
-			board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
-			board.automations.create({ id: "a3", title: "Starts Morning" }, person(ADA, 22), "a3")
-			const acting: Definition = {
-				...morning,
-				bot: MAX,
-				// a step that needs the agent service, or kira would run the flow itself
-				start: "say",
-				steps: {
-					say: { kind: "agent", prompt: "Say hi.", next: "go" },
-					go: { kind: "act", command: "AutomationRun", input: { automation: "a1" }, next: null },
-				},
-			}
-			const saved = board.automations.saveDraft("a3", 0, acting, person(ADA, 23), "d3")
-			assert.deepStrictEqual(saved.problems, [])
-			board.automations.turnOn(
-				"a3",
-				1,
-				saved.digest,
-				startingPolicies(acting),
-				person(ADA, 24),
-				"on3",
-			)
-			yield* runner.pass
-			assert.strictEqual(sent.get("a3")?.nodes["go"]?.["url"], actAddressOf("https://door", "a3"))
-			assert.isTrue(board.automations.list().some((each) => each.id === "a3" && each.on))
-		}),
-	)
-
+	for (const door of [null, "https://door"]) {
+		it.effect(
+			door === null
+				? "explains how to connect a local door for an action step"
+				: "sends an action step to its bot's own door",
+			() =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(100)
+					const { board, host, sent } = setUp()
+					const runner = runnerOf(board, host, "the-act-key")
+					const MAX = `agent_${"d".repeat(32)}`
+					board.hosted.make(
+						{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+						person(ADA, 20),
+						door,
+					)
+					board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
+					board.automations.create({ id: "a3", title: "Starts Morning" }, person(ADA, 22), "a3")
+					const acting: Definition = {
+						...morning,
+						bot: MAX,
+						// a step that needs the agent service, or kira would run the flow itself
+						start: "say",
+						steps: {
+							say: { kind: "agent", prompt: "Say hi.", next: "go" },
+							go: {
+								kind: "act",
+								command: "AutomationRun",
+								input: { automation: "a1" },
+								next: null,
+							},
+						},
+					}
+					const saved = board.automations.saveDraft("a3", 0, acting, person(ADA, 23), "d3")
+					assert.deepStrictEqual(saved.problems, [])
+					board.automations.turnOn(
+						"a3",
+						1,
+						saved.digest,
+						startingPolicies(acting),
+						person(ADA, 24),
+						"on3",
+					)
+					yield* runner.pass
+					if (door === null) {
+						assert.isFalse(sent.has("a3"))
+						assert.include(board.automations.offWhy("a3") ?? "", "KIRA_DOOR_URL")
+						return
+					}
+					assert.strictEqual(sent.get("a3")?.nodes["go"]?.["url"], actAddressOf(door, "a3"))
+					assert.isTrue(board.automations.list().some((each) => each.id === "a3" && each.on))
+				}),
+		)
+	}
 	// SEEN on a real deployment: "Set TYPESAFE_API_KEY on the deployment to use decide nodes", which
 	// only the person who runs the host can do. A decision is asked of a bot's model instead.
 	it.effect("has a decision answered by its bot's model, by an agent with no tools", () =>

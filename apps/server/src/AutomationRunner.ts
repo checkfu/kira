@@ -1,3 +1,4 @@
+import { DOOR_SETUP } from "./DoorSetup.ts"
 import { atItem, MORE } from "@kira/board/AutomationBotLoop"
 import { FILTERED_NODE, hiddenOutput, keyedAs } from "@kira/board/AutomationGraph"
 import { stepOfNode } from "@kira/board/AutomationGraphRules"
@@ -169,9 +170,7 @@ const problemsWords = (
 ) =>
 	`It can't run: ${problems.map((each) => (each.step === null || each.step === "" ? each.why : `${each.step}: ${each.why}`)).join("; ")}`
 
-/** Why an automation with an action step cannot be sent: the step reaches kira by its bot's door. */
-const NO_ACT_DOOR =
-	"A kira action step reaches kira through its bot's own address, and this one has none here. Make the bot from the deployed app."
+const NO_ACT_DOOR = `${DOOR_SETUP} Once the door is reachable, turn the automation on again.`
 
 /** What a person is told when the agent service takes no more automations: waiting does not help. */
 export const FULL =
@@ -418,7 +417,15 @@ const runnerOf = (
 				if (actKey === undefined || door === null) {
 					board.automations.unsendable(
 						each.id,
-						[{ step: null, why: NO_ACT_DOOR }],
+						[
+							{
+								step: null,
+								why:
+									door === null
+										? NO_ACT_DOOR
+										: "This workspace is not configured to authorize action steps. Ask whoever runs it to enable them.",
+							},
+						],
 						yield* Clock.currentTimeMillis,
 					)
 					continue
