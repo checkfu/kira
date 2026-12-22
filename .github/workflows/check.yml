@@ -67,14 +67,6 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      # The connector's tests run against herdr-core itself: without it they fail here. The version
-      # is fixed, so a new release of it never turns main red by itself.
-      - if: endsWith(matrix.part, 'server, door, connector')
-        run: |
-          curl -fsSL https://releases.herdr.dev/core/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-        env:
-          HC_VERSION: 0.1.23
       # The download is 50 to 75 seconds of the job. The cache is keyed by the release and the
       # checksum, so a new one is fetched when either changes; the checksum is checked after the
       # cache as well as after the download.
