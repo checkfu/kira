@@ -24,7 +24,7 @@ import { BotApi } from "@kira/wire/BotApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
-import { passedOn } from "./Checkfu.ts"
+import { hostSaid, passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { sentFile } from "./SentFiles.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
@@ -97,6 +97,8 @@ const MessageRequest = Schema.Struct({
 	/** the files sent ahead of it, which it goes with */
 	attached: Schema.optional(SentFiles),
 })
+const DropRequest = Schema.Struct({ run: Schema.optional(Schema.String) })
+
 const AnswerRequest = Schema.Struct({
 	allow: Schema.Boolean,
 	/** for a no: what the bot is told, in its person's words */
@@ -331,10 +333,21 @@ export const makeBotRoutes = (
 	 * What the host holds the chat's run for a yes on, for its person only: a call it will not make
 	 * until someone answers, such as the bot's request for them to take its browser over.
 	 */
+	const heldOn = (run: string) =>
+		Effect.catchIf(
+			checkfu.asks(run),
+			(error) => {
+				const said = hostSaid(error)
+				return said._tag === "Forgot" && said.id === run
+			},
+			() => Effect.succeed([]),
+		)
+
 	const asksRead = (id: string) =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(chatOf(id), runOf)
-			return { asks: yield* checkfu.asks(run) }
+			const asks = yield* heldOn(run)
+			return asks.length === 0 ? { asks, run } : { asks }
 		})
 
 	/**
@@ -371,8 +384,21 @@ export const makeBotRoutes = (
 	 */
 	const dropAsks = (id: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(chatOf(id), runOf)
-			const held = yield* Effect.orElseSucceed(checkfu.asks(run), () => [])
+			const chat = yield* chatOf(id)
+			const run = yield* runOf(chat)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(DropRequest)),
+				() => new Answered({ status: 400, message: "Expected a chat run." }),
+			)
+			const moved = new Answered({
+				status: 409,
+				message: "This chat has moved on. Check its current question.",
+			})
+			if (chat.standing !== "waiting" || (body.run !== undefined && body.run !== run)) {
+				return yield* moved
+			}
+			const held = yield* heldOn(run)
 			if (held.length > 0) {
 				return yield* new Answered({
 					status: 409,
@@ -380,6 +406,14 @@ export const makeBotRoutes = (
 				})
 			}
 			const at = yield* Clock.currentTimeMillis
+			const current = yield* chatOf(id)
+			if (
+				current.run !== run ||
+				current.standing !== "waiting" ||
+				current.updatedAt !== chat.updatedAt
+			) {
+				return yield* moved
+			}
 			yield* askBoard(() => {
 				board.hosted.stood(id, "idle", at)
 			})

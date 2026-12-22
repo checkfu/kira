@@ -84,6 +84,8 @@ const setUp = () => {
 	const cantStop = new Set<string>()
 	/** the runs the host has forgotten: it answers nothing of them */
 	const forgotten = new Set<string>()
+	const lookup = new Map<string, CheckfuError>()
+	const duringLookup: Array<() => void> = []
 	const checkfu: Checkfu = {
 		workspaceFolder: (run, path) =>
 			Effect.sync(() => {
@@ -162,10 +164,22 @@ const setUp = () => {
 		liveView: (run) =>
 			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
 		// the host holds the run for one yes: the bot's request to have its browser taken over
-		asks: (run) =>
-			forgotten.has(run)
-				? Effect.fail(new CheckfuError({ status: 404, message: "No such session" }))
-				: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
+		asks: (run) => {
+			duringLookup.shift()?.()
+			const failure = lookup.get(run)
+			if (failure !== undefined) {
+				return Effect.fail(failure)
+			}
+			return forgotten.has(run)
+				? Effect.fail(
+						new CheckfuError({
+							status: 404,
+							message: `Session ${run} not found.`,
+							note: { type: "not_found_error" },
+						}),
+					)
+				: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" })))
+		},
 		confirm: (run, ask, allow, why) =>
 			Effect.sync(() => {
 				confirmed.push({ run, ask, allow, why })
@@ -250,6 +264,8 @@ const setUp = () => {
 		stopped,
 		cantStop,
 		forgotten,
+		lookup,
+		duringLookup,
 		feed,
 		costs,
 	}
@@ -798,9 +814,49 @@ describe("a chat's messages", () => {
 })
 
 describe("a held question the agent service can no longer show", () => {
+	it.effect("keeps waiting through a failed lookup and answers the held call after recovery", () =>
+		Effect.gen(function* () {
+			const { board, answer, lookup, read, held } = setUp()
+			const path = `/api/bots/chats/${CHAT}/asks`
+			board.hosted.stood(CHAT, "waiting", 6)
+			for (const failure of [
+				new CheckfuError({ status: 503, message: "Try later" }),
+				new CheckfuError({ status: 404, message: "Missing gateway" }),
+				new CheckfuError({
+					status: 404,
+					message: "Session sesn_2 not found.",
+					note: { type: "not_found_error" },
+				}),
+			]) {
+				lookup.set("sesn_1", failure)
+				assert.isAtLeast((yield* read(ADA, path)).status, 500)
+				assert.strictEqual((yield* answer(ADA, path + "-dropped", {})).status, 502)
+				assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
+			}
+			lookup.clear()
+			assert.strictEqual((yield* read(ADA, path)).status, 200)
+			assert.strictEqual(
+				(yield* answer(ADA, `${path}/${held[0]?.id}`, { allow: false })).status,
+				204,
+			)
+		}),
+	)
+	it.effect("does not drop a wait that changed while checking the host", () =>
+		Effect.gen(function* () {
+			const { board, answer, held, duringLookup } = setUp()
+			held.length = 0
+			board.hosted.stood(CHAT, "waiting", 6)
+			duringLookup.push(() => board.hosted.stood(CHAT, "working", 7))
+			assert.strictEqual(
+				(yield* answer(ADA, `/api/bots/chats/${CHAT}/asks-dropped`, {})).status,
+				409,
+			)
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
+		}),
+	)
 	it.effect("is dropped by its person alone, once the host holds nothing on the run", () =>
 		Effect.gen(function* () {
-			const { board, answer, forgotten, held } = setUp()
+			const { board, answer, forgotten, held, read } = setUp()
 			const drop = `/api/bots/chats/${CHAT}/asks-dropped`
 			board.hosted.stood(CHAT, "waiting", 6)
 			// the host still holds a call on it: that is answered, not dropped
@@ -809,6 +865,11 @@ describe("a held question the agent service can no longer show", () => {
 			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
 			// the host forgot the session: nobody else's to drop, and its person's clears the wait
 			forgotten.add("sesn_1")
+			assert.deepStrictEqual((yield* read(ADA, `/api/bots/chats/${CHAT}/asks`)).body, {
+				asks: [],
+				run: "sesn_1",
+			})
+			assert.strictEqual((yield* answer(ADA, drop, { run: "older" })).status, 409)
 			assert.strictEqual((yield* answer(BEN, drop, {})).status, 404)
 			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
 			assert.strictEqual((yield* answer(ADA, drop, {})).status, 204)

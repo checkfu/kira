@@ -46,7 +46,10 @@ export const HeldCall = Schema.Struct({
 export type HeldCall = typeof HeldCall.Type
 
 /** What the host holds a chat's run on, for its person. */
-export const HeldCalls = Schema.Struct({ asks: listOf(HeldCall) })
+export const HeldCalls = Schema.Struct({
+	asks: listOf(HeldCall),
+	run: Schema.optional(Schema.String),
+})
 
 const BotChatGroup = HttpApiGroup.make("chat").add(
 	/** What waits for a chat's bot: its person's to read, oldest first. */
