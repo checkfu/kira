@@ -2801,6 +2801,126 @@ describe("the plan tool of a coding session's agent", () => {
 		}),
 	)
 
+	describe("questions across descending event pages", () => {
+		const idle = {
+			id: "idle",
+			seq: 9,
+			type: "session.status_idle",
+			stop_reason: { type: "requires_action", event_ids: ["a", "b"] },
+		}
+		const a = { id: "a", seq: 6, type: "agent.custom_tool_use", name: "ask", input: "Where?" }
+		const b = {
+			id: "b",
+			seq: 7,
+			type: "agent.mcp_tool_use",
+			name: "read",
+			mcp_server_name: "docs",
+			input: { file: "x" },
+		}
+		const page = (data: ReadonlyArray<unknown>, next_page: string | null = null) =>
+			Response.json({ data, next_page })
+		const queries = (reply: (cursor: string | null) => Response) => {
+			const asked: Array<URLSearchParams> = []
+			const layer = slow((_, request) =>
+				Effect.sync(() => {
+					const params = new URLSearchParams(UrlParams.toString(request.urlParams))
+					asked.push(params)
+					return reply(params.get("page"))
+				}),
+			)
+			return { asked, layer }
+		}
+
+		it.effect(
+			"keeps the cursor and all filters, returns host order and stops at the last requested call",
+			() =>
+				Effect.gen(function* () {
+					const { asked, layer } = queries((cursor) =>
+						cursor === null ? page([idle, b], "a+/=?") : page([a], "older"),
+					)
+					const host = yield* client(layer)
+					assert.deepStrictEqual(yield* host.asks("sesn_1"), [
+						{ id: "a", tool: "ask", input: "Where?" },
+						{ id: "b", tool: "read", server: "docs", input: '{\n  "file": "x"\n}' },
+					])
+					assert.deepStrictEqual(
+						asked.map((params) => params.get("page")),
+						[null, "a+/=?"],
+					)
+					for (const params of asked) {
+						assert.strictEqual(params.get("order"), "desc")
+						assert.strictEqual(params.get("limit"), "100")
+						assert.deepStrictEqual(params.getAll("types[]"), [
+							"session.status_running",
+							"session.status_idle",
+							"session.status_terminated",
+							"agent.tool_use",
+							"agent.mcp_tool_use",
+							"agent.custom_tool_use",
+							"user.tool_confirmation",
+							"user.custom_tool_result",
+						])
+					}
+				}),
+		)
+
+		it.effect("finds the newest status below confirmations and starts each read afresh", () =>
+			Effect.gen(function* () {
+				const { asked, layer } = queries((cursor) =>
+					cursor === null
+						? page(
+								[{ id: "answer", seq: 10, type: "user.tool_confirmation", tool_use_id: "b" }],
+								"status",
+							)
+						: page([idle, a], "older"),
+				)
+				const host = yield* client(layer)
+				const read = host.asks("sesn_1")
+				assert.deepStrictEqual(yield* read, [{ id: "a", tool: "ask", input: "Where?" }])
+				assert.deepStrictEqual(yield* read, [{ id: "a", tool: "ask", input: "Where?" }])
+				assert.deepStrictEqual(
+					asked.map((params) => params.get("page")),
+					[null, "status", null, "status"],
+				)
+			}),
+		)
+
+		it.effect("stops after a superseding status or a single page with all answers", () =>
+			Effect.gen(function* () {
+				for (const data of [
+					[{ id: "run", seq: 11, type: "session.status_running" }, idle, b, a],
+					[{ id: "done", seq: 11, type: "session.status_idle" }, idle, b, a],
+					[{ id: "r", seq: 10, type: "user.custom_tool_result", custom_tool_use_id: "a" }, idle, b],
+				]) {
+					const { asked, layer } = queries(() => page(data, "older"))
+					const host = yield* client(layer)
+					assert.deepStrictEqual(
+						(yield* host.asks("sesn_1")).map((item) => item.id),
+						data[0]?.id === "r" ? ["b"] : [],
+					)
+					assert.lengthOf(asked, 1)
+				}
+			}),
+		)
+
+		it.effect("never exposes a partial list when the next page fails, runs out or repeats", () =>
+			Effect.gen(function* () {
+				for (const mode of ["failure", "missing", "repeated"]) {
+					const { asked, layer } = queries((cursor) =>
+						cursor === null
+							? page([idle, b], "next")
+							: mode === "failure"
+								? new Response("Bad cursor", { status: 400 })
+								: page([], mode === "missing" ? null : "next"),
+					)
+					const host = yield* client(layer)
+					const error = yield* Effect.flip(host.asks("sesn_1"))
+					assert.strictEqual(error.status, mode === "failure" ? 400 : 502)
+					assert.lengthOf(asked, mode === "repeated" ? PAGES_MOST : 2)
+				}
+			}),
+		)
+	})
 	// CODE-23: the agent's question waits for its person; the plan is answered at once and never asked
 	it.effect(
 		"lists the agent's question as waiting until a result answers it, and not the plan",
