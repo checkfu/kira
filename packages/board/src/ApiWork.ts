@@ -391,7 +391,7 @@ export class GroupUndo extends Rpc.make("GroupUndo", {
 	error: Refused,
 }) {}
 
-/** Every import, the latest first: its state, progress and what it offered. People only. */
+/** Newest imports first. Only open imports include offers, matches and selections. People only. */
 export class ImportList extends Rpc.make("ImportList", {
 	success: Schema.Array(Import),
 	error: Refused,

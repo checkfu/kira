@@ -93,7 +93,13 @@ const Row = Schema.Struct({
 	counts: Schema.fromJsonString(ImportCounts),
 })
 const COLUMNS =
-	"id, source, by, state, done, total, offered, people, ticked, counts, why, target, started_at AS startedAt, ended_at AS endedAt"
+	"id, source, by, state, done, total, counts, why, target, started_at AS startedAt, ended_at AS endedAt"
+const REVIEW = "offered, people, ticked"
+const OPEN = "state IN ('uploaded', 'running')"
+const LIST_REVIEW = `
+ CASE WHEN ${OPEN} THEN offered ELSE '{"people":[],"private":[]}' END AS offered,
+ CASE WHEN ${OPEN} THEN people ELSE '{}' END AS people,
+ CASE WHEN ${OPEN} THEN ticked ELSE '[]' END AS ticked`
 
 /** The first and the first-after keys of an import's changes: a range the unique key index reads. */
 export const importKeys = (id: string) => [`import:${id}:`, `import:${id};`] as const
@@ -114,7 +120,7 @@ const NEXT: ReadonlyMap<ImportState, ReadonlyArray<ImportState>> = new Map([
 
 export const makeImports = (sql: Sql) => {
 	const get = (id: string): Import | undefined =>
-		rows(sql, Row, `SELECT ${COLUMNS} FROM imports WHERE id = ?`, id)[0]
+		rows(sql, Row, `SELECT ${COLUMNS}, ${REVIEW} FROM imports WHERE id = ?`, id)[0]
 	const existing = (id: string): Import => {
 		const found = get(id)
 		if (found === undefined) {
@@ -172,9 +178,9 @@ export const makeImports = (sql: Sql) => {
 				WHERE files.id = ? AND files.home IS NULL AND imports.state IN ('uploaded', 'running')`,
 				file,
 			)[0]?.blob,
-		/** Every import, the latest first. */
+		/** Polls include review data only for open jobs. Per-ID reads keep the full history. */
 		list: (): ReadonlyArray<Import> =>
-			rows(sql, Row, `SELECT ${COLUMNS} FROM imports ORDER BY started_at DESC, id`),
+			rows(sql, Row, `SELECT ${COLUMNS}, ${LIST_REVIEW} FROM imports ORDER BY started_at DESC, id`),
 
 		/**
 		 * A person starts an import. Starting the same one again changes nothing. One read from a

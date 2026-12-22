@@ -224,7 +224,7 @@ const importIn = (state: Import["state"]): Import => ({
 	offered: { people: [], private: [] },
 	people: {},
 	ticked: [],
-	counts: {},
+	counts: state === "done" ? { issues: 3 } : {},
 	why: null,
 	target: null,
 	startedAt: 1,
@@ -250,7 +250,7 @@ describe("an import on its way", () => {
 		)
 		const threeSeconds = TestClock.adjust("3 seconds").pipe(Effect.andThen(TestHost.settle))
 		await Effect.gen(function* () {
-			yield* HtmlPlay.make(TheImport, {})
+			const page = yield* HtmlPlay.make(TheImport, {})
 			yield* TestHost.settle
 			assert.strictEqual(reads, 1)
 			yield* threeSeconds
@@ -264,6 +264,8 @@ describe("an import on its way", () => {
 			yield* TestHost.setVisible(true)
 			yield* TestHost.settle
 			assert.strictEqual(reads, 3)
+			yield* page.expect(Locator.text("Brought in 3 issues")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "What it brought in" })).toExist()
 			// ended: nothing more to read
 			yield* threeSeconds
 			yield* threeSeconds

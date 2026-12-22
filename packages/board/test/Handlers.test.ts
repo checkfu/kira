@@ -70,6 +70,74 @@ const vouchedClientOf = (board: Board, vouching: Vouching) =>
 const asPerson = (email: string) => ({ headers: { [ACTOR_HEADER]: email } })
 const ACCOUNT: Vouching = { _tag: "These", emails: ["Ada@Example.com", "cy@example.com"] }
 
+it.effect("keeps open import reviews but never polls past rosters", () =>
+	Effect.gen(function* () {
+		const payloads: string[] = []
+		for (const size of [1, 100]) {
+			const b = joined()
+			const api = yield* clientOf(b)
+			const ada = (at: number) => person("ada@example.com", at)
+			const ended = ["done", "failed", "stopped"]
+			const ids = [...ended, "running", "uploaded"]
+			for (const [n, id] of ids.entries()) {
+				b.imports.start(id, "tracker", ada(10 + n))
+				const people = Array.from({ length: ended.includes(id) ? size : 2 }, (_, i) => ({
+					id: `p${i}`,
+					name: `${id} person ${i}`,
+					email: null,
+				}))
+				b.imports.offer(id, {
+					people,
+					private: [{ id: "private", name: "Some team", seenBy: null }],
+				})
+				if (id === "uploaded") {
+					continue
+				}
+				b.imports.confirm(
+					id,
+					Object.fromEntries(people.map((each) => [each.id, "ada@example.com"])),
+					["private"],
+					ada(20),
+				)
+				b.imports.progress(id, 2, 5)
+				if (id === "done") {
+					b.imports.finish(id, { counts: { issues: 2 } }, 30)
+				}
+				if (id === "failed") {
+					b.imports.finish(id, { why: "Lost source" }, 30)
+				}
+				if (id === "stopped") {
+					b.imports.stop(id, ada(30))
+				}
+			}
+			const poll = yield* api.ImportList(undefined, ADA)
+			assert.deepStrictEqual(yield* api.ImportList(undefined, ADA), poll)
+			assert.deepStrictEqual(
+				poll.map((job) => job.id),
+				ids.toReversed(),
+			)
+			for (const job of poll) {
+				const full = b.imports.existing(job.id)
+				if (!ended.includes(job.id)) {
+					assert.deepStrictEqual(job, full)
+					continue
+				}
+				assert.lengthOf(full.offered.people, size)
+				assert.lengthOf(Object.keys(full.people), size)
+				assert.deepStrictEqual(full.ticked, ["private"])
+				assert.deepStrictEqual(job, {
+					...full,
+					offered: { people: [], private: [] },
+					people: {},
+					ticked: [],
+				})
+			}
+			payloads.push(JSON.stringify(poll))
+		}
+		assert.strictEqual(payloads[0], payloads[1])
+	}),
+)
+
 describe("confirming a group undo", () => {
 	it.effect("rejects a stale bot preview and undoes just the reviewed reversals", () =>
 		Effect.gen(function* () {
