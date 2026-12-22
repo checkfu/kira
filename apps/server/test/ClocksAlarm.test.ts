@@ -4,6 +4,7 @@ import { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
+import { workspaceRuntime } from "../src/WorkspaceRuntime.ts"
 import { makeClocksAlarm } from "../src/ClocksAlarm.ts"
 
 // The clocks' alarm is the time of one job of the library's scheduled callbacks. The library counts a
@@ -52,6 +53,43 @@ const runtime = Context.make(RuntimeContext, {
 })
 
 describe("the clocks' alarm", () => {
+	it.effect("keeps each event's services and span for callbacks and deferred work", () =>
+		Effect.gen(function* () {
+			const marker = Context.Reference("request-marker", { defaultValue: () => "missing" })
+			const captured = yield* workspaceRuntime.pipe(
+				Effect.provideContext(runtime),
+				Effect.provideService(marker, "initialization"),
+				Effect.withSpan("initialization"),
+			)
+			const seen: Array<ReadonlyArray<string>> = []
+			const observe = Effect.gen(function* () {
+				const span = yield* Effect.orDie(Effect.currentSpan)
+				seen.push([(yield* RuntimeContext).id, yield* marker, span.name])
+			})
+			const alarm = yield* makeClocksAlarm(
+				{ ...heldJob().callback, cancel: () => observe },
+				captured,
+			)
+			const deferred: Array<Promise<void>> = []
+			const waitUntil = Effect.contextWith((context: Context.Context<RuntimeContext>) =>
+				Effect.sync(() => {
+					deferred.push(Effect.runPromiseWith(context)(observe))
+				}),
+			)
+			for (const event of ["first", "second"]) {
+				yield* Effect.andThen(alarm.clear, waitUntil.pipe(Effect.provideContext(captured))).pipe(
+					Effect.provideService(marker, event),
+					Effect.withSpan(event),
+				)
+				yield* Effect.promise(() => Promise.all(deferred))
+			}
+			assert.deepStrictEqual(
+				seen,
+				["first", "first", "second", "second"].map((event) => ["test", event, event]),
+			)
+		}),
+	)
+
 	it.effect("is the time of the ring job, none while none is held", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW)
