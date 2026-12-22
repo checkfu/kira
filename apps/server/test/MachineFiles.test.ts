@@ -1,3 +1,4 @@
+import { NOT_CONNECTED } from "./offlineMachine.ts"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import type { Sql } from "@kira/board/Sql"
@@ -40,8 +41,6 @@ const memory = (): Sql => {
 	}
 }
 
-const offline = () => Effect.succeed({ _tag: "Offline" } as const)
-
 const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -72,22 +71,9 @@ const setUp = () => {
 		},
 		undefined,
 		{
-			stop: offline,
-			say: offline,
-			forget: () => Effect.succeed({ _tag: "Offline" }),
+			...NOT_CONNECTED,
 			online: () => Effect.sync(() => line.up),
-			outdated: () => Effect.succeed(false),
-			runs: () => Effect.succeed(false),
-			carries: () => Effect.succeed(false),
 			takesFiles: () => Effect.sync(() => line.up && line.takes),
-			commit: offline,
-			review: offline,
-			push: offline,
-			pushTo: offline,
-			merge: offline,
-			turns: offline,
-			arrange: offline,
-			poke: () => Effect.void,
 		},
 		undefined,
 		undefined,

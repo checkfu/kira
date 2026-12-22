@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import type { MachineHand } from "../src/MachineRoutes.ts"
 
 /**

@@ -1,3 +1,4 @@
+import { NOT_CONNECTED } from "./offlineMachine.ts"
 import { assert, describe, it } from "@effect/vitest"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
@@ -27,7 +28,6 @@ const WORK = {
 	files: [{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 2 } }],
 	more: 0,
 } as const
-const OFFLINE = { _tag: "Offline" } as const
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -62,21 +62,8 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 		},
 		undefined,
 		{
-			stop: () => Effect.succeed(OFFLINE),
-			say: () => Effect.succeed(OFFLINE),
-			forget: () => Effect.succeed({ _tag: "Offline" }),
+			...NOT_CONNECTED,
 			online: () => Effect.succeed(true),
-			outdated: () => Effect.succeed(false),
-			runs: () => Effect.succeed(false),
-			carries: () => Effect.succeed(false),
-			takesFiles: () => Effect.succeed(false),
-			arrange: () => Effect.succeed(OFFLINE),
-			poke: () => Effect.void,
-			commit: () => Effect.succeed(OFFLINE),
-			review: () => Effect.succeed(OFFLINE),
-			push: () => Effect.succeed(OFFLINE),
-			pushTo: () => Effect.succeed(OFFLINE),
-			merge: () => Effect.succeed(OFFLINE),
 			turns: (_machine, _session, want) =>
 				Effect.sync(() => {
 					asked.push(want)
