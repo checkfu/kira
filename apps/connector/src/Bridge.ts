@@ -20,12 +20,13 @@ import {
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
+	FOLLOW_UP_PICTURES,
 	NAMES,
 	COMMITS,
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
-import type { AttachedItem, FromMachine, LeftBehind } from "@kira/wire/Machine"
+import type { FromMachine, LeftBehind, ToMachine } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Deferred from "effect/Deferred"
@@ -49,6 +50,7 @@ import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
 import type { Landing } from "./Landing.ts"
+import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
@@ -525,8 +527,14 @@ export const makeBridge = (
 						),
 					)
 				}).pipe(Effect.asVoid),
-			say: (session: string, text: string, attached?: ReadonlyArray<AttachedItem>) =>
-				toRunner(session, (runner) => runner.say(text, attached)),
+			say: (words: Extract<ToMachine, { _tag: "say" }>) =>
+				Effect.gen(function* () {
+					const ready = yield* runnerOf(words.session)
+					if (Option.isNone(ready)) {
+						return yield* Effect.fail("ended")
+					}
+					return yield* deliverToAgent(ready.value, words, pictures)
+				}),
 			pick: (session: string, ask: string, option: string | null) =>
 				toRunner(session, (runner) => runner.pick(ask, option)),
 			stop: (session: string) => toRunner(session, (runner) => runner.stop),
@@ -1001,6 +1009,7 @@ export const makeBridge = (
 						ACP_SESSIONS,
 						ATTACHES,
 						...(places === undefined ? [] : [NAMES]),
+						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined ? [] : [ARRANGES]),
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS, COMMITS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
@@ -1074,7 +1083,7 @@ export const makeBridge = (
 								return yield* Effect.forkScoped(
 									(words.pick !== undefined
 										? acpSessions.pick(words.session, words.pick.ask, words.pick.option)
-										: acpSessions.say(words.session, words.text, words.attached)
+										: acpSessions.say(words)
 									).pipe(
 										Effect.matchEffect({
 											// the agent never started: the words did not reach it

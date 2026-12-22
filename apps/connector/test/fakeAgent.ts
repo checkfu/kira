@@ -121,6 +121,10 @@ const onMessage = (message: Wire) => {
 			return
 		}
 		case "session/prompt": {
+			const record = process.env.FAKE_ACP_PROMPTS
+			if (record !== undefined) {
+				appendFileSync(record, JSON.stringify(message.params?.prompt) + "\n")
+			}
 			const sessionId = message.params?.sessionId ?? "fake_session_1"
 			if (mode === "refuse") {
 				say(sessionId, {

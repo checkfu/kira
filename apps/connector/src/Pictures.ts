@@ -1,4 +1,5 @@
-import type { SaidPicture } from "@kira/wire/Machine"
+import type { AcpRunner } from "./AcpSessions.ts"
+import type { SaidPicture, ToMachine } from "@kira/wire/Machine"
 import type { MachineFile } from "@kira/wire/MachineApi"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -124,4 +125,25 @@ export const makePictures = (root: string) =>
 				),
 		}
 		return pictures
+	})
+
+/** Hand the caption and all its local files to the runner as one queued prompt. */
+export const deliverToAgent = (
+	runner: Pick<AcpRunner, "say">,
+	{
+		session,
+		text,
+		attached,
+		pictures = [],
+	}: Pick<Extract<ToMachine, { _tag: "say" }>, "session" | "text" | "attached" | "pictures">,
+	storage: Pictures | undefined,
+) =>
+	Effect.gen(function* () {
+		const paths =
+			pictures.length === 0
+				? []
+				: yield* storage?.keep(session, pictures) ?? Effect.fail("no pictures folder")
+		if (paths.length !== pictures.length || !(yield* runner.say(text, attached, paths))) {
+			return yield* Effect.fail("not sent")
+		}
 	})

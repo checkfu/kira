@@ -92,7 +92,11 @@ type Phase =
 export interface AcpRunner {
 	readonly session: string
 	/** The person said something: it waits its turn, or answers an ask by its name. Returns at once. */
-	readonly say: (text: string, attached?: ReadonlyArray<AttachedItem>) => Effect.Effect<void>
+	readonly say: (
+		text: string,
+		attached?: ReadonlyArray<AttachedItem>,
+		paths?: ReadonlyArray<string>,
+	) => Effect.Effect<boolean>
 	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
 	/** Stop the turn under way: the agent stays for the next words. */
@@ -187,6 +191,7 @@ const BEAT = "150 millis"
 
 /** The person's words that wait, and what kira read of what they name. */
 interface Said {
+	readonly paths?: ReadonlyArray<string>
 	readonly text: string
 	readonly attached: ReadonlyArray<AttachedItem>
 }
@@ -260,7 +265,7 @@ export const runAcpSession = (
 			yield* log(words)
 			const none: AcpRunner = {
 				session: options.session,
-				say: () => Effect.void,
+				say: () => Effect.succeed(false),
 				pick: () => Effect.void,
 				stop: Effect.void,
 				end: Effect.void,
@@ -365,18 +370,35 @@ export const runAcpSession = (
 		const waiting = yield* Queue.bounded<Said, Cause.Done>(WAITING_MOST)
 
 		/** the turn: asked for, read while it goes, said when it ends */
-		const turn = ({ text, attached }: Said) =>
+		const turn = ({ text, attached, paths = [] }: Said) =>
 			Effect.gen(function* () {
 				if ((yield* Ref.get(phase))._tag === "Ended") {
 					return
 				}
-				yield* said(() => [feed.userSaid(text, attached), feed.running()])
+				yield* said(() => [
+					feed.userSaid(
+						paths.length === 0
+							? text
+							: [text, paths.length === 1 ? "[1 picture]" : `[${paths.length} pictures]`]
+									.filter(Boolean)
+									.join("\n"),
+						attached,
+					),
+					feed.running(),
+				])
 				if (refused) {
 					return
 				}
 				yield* move(() => ({ _tag: "Turning" }))
 				yield* options.told("working")
-				const how = yield* connection.prompt(sessionId, text, attached).pipe(Effect.result)
+				// Only the local agent receives the private file paths.
+				const prompt =
+					paths.length === 0
+						? text
+						: [text, "Attached pictures:", ...paths.map((path) => "- " + path)]
+								.filter(Boolean)
+								.join("\n")
+				const how = yield* connection.prompt(sessionId, prompt, attached).pipe(Effect.result)
 				if (how._tag === "Failure") {
 					// what the agent says it could not do is the person's to read, not a hidden state
 					if ((yield* markEnded(wordsOf(how.failure, agent))) && how.failure._tag !== "AcpGone") {
@@ -493,25 +515,24 @@ export const runAcpSession = (
 
 		const runner: AcpRunner = {
 			session: options.session,
-			say: (text, attached = []) =>
+			say: (text, attached = [], paths = []) =>
 				Effect.gen(function* () {
 					// a yes said while it waits on one: matched by the ask's own ways, answered on
 					// the call it belongs to
-					const way = yield* claimAsk((ask) =>
-						ask.options.some((each) => each.name === text.trim()),
+					const way = yield* claimAsk(
+						(ask) => paths.length === 0 && ask.options.some((each) => each.name === text.trim()),
 					)
 					if (Option.isSome(way)) {
 						const found = way.value.options.find((each) => each.name === text.trim())
 						if (found !== undefined) {
 							yield* answer(way.value, found.id, found.kind)
 						}
-						return
+						return true
 					}
 					if ((yield* Ref.get(phase))._tag === "Ended") {
-						return
+						return false
 					}
-					// queued in order: one consumer sends them as each turn ends
-					yield* Queue.offer(waiting, { text, attached })
+					return yield* Queue.offer(waiting, { text, attached, paths })
 				}),
 			pick: (askId, option) =>
 				Effect.gen(function* () {

@@ -1363,6 +1363,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			)
 			// an answer to an ask goes straight on the line: nothing is queued, nothing kept
 			if (pick !== undefined) {
+				if (pictures.length > 0) {
+					return yield* new Answered({
+						status: 400,
+						message: "Send pictures separately from permission replies.",
+					})
+				}
 				const asked = yield* hand.say(machine, id, {
 					text: "",
 					mode: "rest",
@@ -1441,7 +1447,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return yield* wait
 			}
 			const why =
-				asked._tag === "Outdated" && read.length > 0 ? UPDATE_TO_ATTACH : sayRefused(asked)
+				pictures.length > 0 && asked._tag === "Outdated"
+					? "Update the connector on this machine to send pictures. Nothing was sent."
+					: pictures.length > 0 && asked._tag === "Answered" && asked.outcome === "failed"
+						? "The agent could not take those pictures. Check that the connector can write to its pictures folder, then retry."
+						: asked._tag === "Outdated" && read.length > 0
+							? UPDATE_TO_ATTACH
+							: sayRefused(asked)
 			return why === null
 				? HttpServerResponse.jsonUnsafe({
 						outcome: asked._tag === "Answered" ? asked.outcome : "sent",

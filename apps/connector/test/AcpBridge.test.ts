@@ -29,6 +29,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
 import type { Arranging } from "../src/Arranging.ts"
+import { makePictures } from "../src/Pictures.ts"
 import { makeBridge } from "../src/Bridge.ts"
 import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
@@ -403,6 +404,101 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("keeps follow-up picture bytes in order only for the runner and never sends a caption after a write failure", async () => {
+		await run(
+			Effect.gen(function* () {
+				const root = scratch()
+				const log = join(root, "prompts")
+				const pictures = yield* makePictures(join(root, "files"))
+				const seen = yield* setUpWith({
+					pictures,
+					arranging: agentsOf(() => [
+						{ ...FAKE_AGENT, command: `FAKE_ACP_PROMPTS=${log} bun ${FAKE}` },
+					]),
+				})
+				const line = yield* overLine(seen.bridge)
+				yield* until(
+					() => seen.said.some((each) => each.type === "session.status_idle"),
+					"the first turn",
+					45000,
+				)
+				const image = { kind: "png", data: "AQID" } as const
+				for (const [ask, text] of ["", "caption"].entries()) {
+					yield* line.send({
+						_tag: "say",
+						ask,
+						session: "s1",
+						mode: "rest",
+						text,
+						pictures: ask === 0 ? [image] : [image, { kind: "jpg", data: "BAUG" }],
+					})
+					yield* until(
+						() =>
+							seen.said.filter((each) => each.type === "session.status_idle").length === ask + 2,
+						"the pictures reached it",
+						30000,
+					)
+				}
+				const prompts = readFileSync(log, "utf8")
+					.trim()
+					.split("\n")
+					.map((row) =>
+						Schema.decodeUnknownSync(
+							Schema.fromJsonString(Schema.Array(Schema.Struct({ text: Schema.String }))),
+						)(row)
+							.map((block) => block.text)
+							.join(""),
+					)
+				assert.strictEqual(prompts.length, 3)
+				assert.strictEqual(prompts[0], "hello")
+				assert.isTrue(prompts[1]?.startsWith("Attached pictures:\n") === true)
+				assert.isTrue(prompts[2]?.startsWith("caption\nAttached pictures:\n") === true)
+				const paths = prompts.flatMap((text) =>
+					text
+						.split("\n")
+						.filter((each) => each.startsWith("- "))
+						.map((each) => each.slice(2)),
+				)
+				assert.strictEqual(new Set(paths).size, 3)
+				assert.isTrue(paths.every((path) => path.startsWith(join(root, "files", "s1") + "/")))
+				assert.deepStrictEqual(
+					paths.map((path) => [...readFileSync(path)]),
+					[
+						[1, 2, 3],
+						[1, 2, 3],
+						[4, 5, 6],
+					],
+				)
+				assert.notInclude(JSON.stringify(seen.said), root)
+				const failed = yield* setUpWith({
+					pictures: yield* makePictures(log),
+					arranging: agentsOf(() => [FAKE_AGENT]),
+				})
+				const next = yield* overLine(failed.bridge)
+				yield* until(
+					() => failed.said.some((each) => each.type === "session.status_idle"),
+					"another runner",
+					45000,
+				)
+				yield* next.send({
+					_tag: "say",
+					ask: 3,
+					session: "s1",
+					mode: "rest",
+					text: "never",
+					pictures: [image],
+				})
+				yield* until(
+					() =>
+						next.said.some(
+							(each) => each._tag === "said" && each.ask === 3 && each.outcome === "failed",
+						),
+					"the write failed",
+				)
+				assert.notInclude(JSON.stringify(failed.said), "never")
+			}),
+		)
+	}, 120000)
 	it("words that arrive while the agent is still starting wait for it, and are not lost", async () => {
 		await run(
 			Effect.gen(function* () {

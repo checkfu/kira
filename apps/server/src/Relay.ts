@@ -9,6 +9,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
+	FOLLOW_UP_PICTURES,
 	NAMES,
 	COMMITS,
 	RUNS,
@@ -432,6 +433,7 @@ export const makeRelay = (lines: Lines, first: number) => {
 			if (
 				machine === undefined ||
 				!checksProgram(machine) ||
+				((said.pictures?.length ?? 0) > 0 && !machine.can.includes(FOLLOW_UP_PICTURES)) ||
 				((said.attached?.length ?? 0) > 0 && !attaches(machine))
 			) {
 				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })

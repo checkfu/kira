@@ -958,6 +958,7 @@ export const CodeSessionPage = Html.component({
 						id: $.props.id,
 						text,
 						files: pictures,
+						...(isOnMachine($.queries.detail) && pictures.length > 0 ? { local: true } : {}),
 						...(how === undefined ? {} : { how }),
 					}).pipe(
 						Command.match({
