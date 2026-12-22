@@ -12,6 +12,7 @@ import {
 	namedChatId,
 	nextOf,
 	onceCronOf,
+	shortOf,
 	taskChatId,
 	TASK_FAILS_IN_A_ROW,
 	TASKS_MOST,
@@ -1221,6 +1222,67 @@ const byWords = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>) =>
 	String(a[0]).localeCompare(String(b[0]))
 
 describe("an old task", () => {
+	const second = `task_${"2".repeat(32)}`
+	const restored = () => {
+		const b = board()
+		b.tasks.add({ ...MORNINGS, catchUp: true }, person(ADA, MONDAY_8))
+		b.tasks.add(
+			{ ...MORNINGS, id: second, cron: "0 17 * * *", timezone: "Europe/Paris" },
+			person(ADA, MONDAY_8),
+		)
+		b.tasks.edit(second, { paused: true }, person(ADA, MONDAY_8 + 1))
+		const sql = memory()
+		const copy = makeBoard(sql)
+		copy.restore(b.backup())
+		return { copy, sql }
+	}
+	it("keeps independent times and pause states for the same prompt after restore", () => {
+		const { copy, sql } = restored()
+		const at = MONDAY_8 + 2
+		copy.tasks.add({ ...MORNINGS, id: `task_${"3".repeat(32)}`, once: at + HOUR }, person(ADA, at))
+		assert.strictEqual(copy.movedTasks(at), 3)
+		const all = copy.automations.ofBot(MAX, at)
+		assert.lengthOf(all, 3)
+		for (const [source, cron, timezone, on, catchUp] of [
+			[TASK, MORNINGS.cron, "UTC", true, true],
+			[second, "0 17 * * *", "Europe/Paris", false, false],
+		] as const) {
+			const made = all.find((each) => each.id === `auto_${shortOf(`move:${source}`)}`)
+			assert.strictEqual(made?.on, on)
+			assert.deepStrictEqual(made?.trigger, {
+				kind: "schedule",
+				cron,
+				timezone,
+				catchUp,
+				once: null,
+			})
+		}
+		assert.isTrue(
+			all.some((each) => each.trigger?.kind === "schedule" && each.trigger.once === at + HOUR),
+		)
+		const again = makeBoard(sql)
+		assert.strictEqual(again.movedTasks(at), 0)
+		assert.deepStrictEqual(again.tasks.of(MAX, ADA), [])
+		assert.deepStrictEqual(again.automations.ofBot(MAX, at), all)
+		for (const each of all) {
+			assert.strictEqual(again.automations.get(each.id)?.latest, 1)
+		}
+	})
+	it("rolls back both transfers when the second destination is already taken", () => {
+		const { copy } = restored()
+		const id = `auto_${shortOf(`move:${second}`)}`
+		copy.automations.create(
+			{ id, title: "Other", description: "" },
+			person(ADA, MONDAY_8),
+			"existing",
+		)
+		const before = copy.automations.get(id)
+		refused("IdTaken", () => copy.movedTasks(MONDAY_8 + 2))
+		assert.deepStrictEqual(copy.automations.get(id), before)
+		assert.deepStrictEqual(copy.automations.ofBot(MAX, MONDAY_8 + 2), [])
+		assert.lengthOf(copy.tasks.of(MAX, ADA), 2)
+	})
+
 	it("is moved into its bot's automations as it stood, all but a check-in and a passed one-time one", () => {
 		const b = board()
 		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
