@@ -1,5 +1,5 @@
 import { alone } from "./Alone.ts"
-import { layersIn, tokensOf } from "./Canvas.ts"
+import { layersIn, tokensFor } from "./Canvas.ts"
 import { drawnOf } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
@@ -787,7 +787,7 @@ export const classesOf = (
 
 /** The tokens a layer and what is in it are drawn with, and those their values name. */
 const tokensIn = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => {
-	const all = new Map(tokensOf(canvas).map((token) => [token.name, token.value]))
+	const all = new Map(tokensFor(canvas, layer).map((token) => [token.name, token.value]))
 	const used = new Map<string, string>()
 	const read = (value: string): void => {
 		for (const [, name = ""] of value.matchAll(/var\(\s*--([\w-]+)/gu)) {
