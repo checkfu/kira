@@ -91,6 +91,16 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, failed]), Effect.runPromise)
 	})
 
+	it("shows local examples without inviting anyone to copy placeholders", async () => {
+		const { layer } = world()
+		const local = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: (3|To start)/u })).toBeAbsent()
+			yield* page.expect(Locator.text("bun run dev prints", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, local]), Effect.runPromise)
+	})
+
 	it("connects a machine in three commands: get the clone, prepare, then connect", async () => {
 		const { layer } = world()
 		const known = GetDoor.toLayer(
@@ -107,7 +117,8 @@ describe("The Machines screen", () => {
 			yield* page
 				.expect(Locator.text("bun connector connect https://kira-door.example.workers.dev"))
 				.toExist()
-			// each copy button says what it copies: two steps here, and the folder line
+			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: 3/u })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: To start/u })).toBeAbsent()
 			yield* page
 				.expect(
 					HtmlLocator.role("button", {
@@ -125,7 +136,7 @@ describe("The Machines screen", () => {
 		const { layer } = world((board) => {
 			board.people.invite(ADA, person(BEA, 1))
 			board.people.join(ADA, "Ada", person(ADA, 1))
-			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p1", title: "Bea's $Launch" }, person(BEA, 2), "k1")
 			board.projects.create({ id: "p2", title: "Billing" }, person(BEA, 3), "k2")
 			board.code.host(
 				{ id: "code_1", title: "Plan", prompt: "Plan it", project: "p2" },
@@ -147,7 +158,11 @@ describe("The Machines screen", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text('folder "Launch" <its folder>', { exact: false })).toExist()
+			yield* page
+				.expect(
+					Locator.text(String.raw`folder 'Bea'\''s $Launch' '/path/to/project'`, { exact: false }),
+				)
+				.toExist()
 			yield* page.expect(Locator.text("Ada's test", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
 	})
@@ -162,7 +177,7 @@ describe("The Machines screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
-				.expect(Locator.text(`folder "<a project's name>" <its folder>`, { exact: false }))
+				.expect(Locator.text("folder 'Project name' '/path/to/project'", { exact: false }))
 				.toExist()
 			yield* page.expect(Locator.text("Someone's test", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)

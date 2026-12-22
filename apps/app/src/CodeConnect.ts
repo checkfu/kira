@@ -4,6 +4,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { shellWord } from "./ShellWord.ts"
 import { GetMe, Machines } from "./Kira.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
@@ -148,25 +149,18 @@ export const ConnectMachine = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
-		// The command carries the door's own address, so it runs as pasted; where the app cannot
-		// tell it (local dev), it is the door address `bun run dev` prints.
-		const connect =
-			door === undefined
-				? null
-				: `${CONNECTOR} connect ${door.url ?? "<the door address bun run dev prints>"}`
-		const folder =
-			h.props.folderFor === undefined
-				? null
-				: `${CONNECTOR} folder "${h.props.folderFor ?? "<a project's name>"}" <its folder>`
+		const folder = h.props.folderFor
 		const standing = standingOf(h.queries.machines, h.queries.me)
-		const step = (key: string, says: string, command: string) => [
+		const step = (key: string | null, says: string, command: string) => [
 			h.p.attrs(sx(styles.note)).children(says),
-			h.div
-				.attrs(sx(styles.command))
-				.children(
-					h.span.attrs(sx(styles.grow)).children(command),
-					CopyButton(h, { key, props: { value: command, label: `Copy: ${says}`, iconOnly: true } }),
-				),
+			h.div.attrs(sx(styles.command)).children(
+				h.span.attrs(sx(styles.grow)).children(command),
+				key !== null &&
+					CopyButton(h, {
+						key,
+						props: { value: command, label: `Copy: ${says}`, iconOnly: true },
+					}),
+			),
 		]
 		return h.section.attrs({ "aria-label": "Connect a machine", ...sx(styles.card) }).children(
 			h.h2.attrs(sx(styles.name)).children("Connect a machine"),
@@ -179,7 +173,7 @@ export const ConnectMachine = Html.component({
 			),
 			// The command is shown once the door's address is known, so what is copied is what runs.
 			// Until then the step is still said: without it the steps read as one, and it does not connect.
-			...(connect === null
+			...(door === undefined
 				? [
 						h.p.attrs(sx(styles.note)).children(CONNECT_STEP),
 						h.p
@@ -190,13 +184,19 @@ export const ConnectMachine = Html.component({
 									: "Reading this workspace's address for that command…",
 							),
 					]
-				: step("copy-connect", CONNECT_STEP, connect)),
-			...(folder === null
+				: door.url === null
+					? step(
+							null,
+							`${CONNECT_STEP} Replace the example URL with the door address bun run dev prints.`,
+							`${CONNECTOR} connect http://localhost:8787`,
+						)
+					: step("copy-connect", CONNECT_STEP, `${CONNECTOR} connect ${shellWord(door.url)}`)),
+			...(folder === undefined
 				? []
 				: step(
-						"copy-folder",
-						"To start one project's sessions in a folder of its own on that computer, run this once.",
-						folder,
+						null,
+						"To start sessions in a project folder, replace the example path and project name with your own.",
+						`${CONNECTOR} folder ${shellWord(folder ?? "Project name")} '/path/to/project'`,
 					)),
 			h.p
 				.attrs({

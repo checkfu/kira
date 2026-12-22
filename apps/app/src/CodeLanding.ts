@@ -1,3 +1,4 @@
+import { shellWord } from "./ShellWord.ts"
 import { branchOf } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
@@ -142,9 +143,6 @@ export const landingWords = (landing: Landing): string | null => {
 /** Where the code host lets a person open a pull request for a branch themselves. */
 export const compareHref = (repo: string, branch: string): string =>
 	`${repo}/compare/${branch}?expand=1`
-
-const shellWord = (value: string): string =>
-	/^[a-zA-Z0-9_./-]+$/u.test(value) ? value : `'${value.replaceAll("'", String.raw`'\''`)}'`
 
 /** The two commands that push a machine's branch and open its pull request, run on that machine. */
 export const machineCommands = (path: string, branch: string): readonly [string, string] => [
