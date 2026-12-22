@@ -1150,7 +1150,6 @@ const DesignPageMade = DesignPageSpec.make({
 					faces: fontFaces(engineCanvas(canvas)),
 					page: { background: page?.background, tokens: tokensOf(canvas) },
 					to: {
-						stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
 						closed: () => DesignPageMessage.ClosedPresent(),
 						pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
 						followed: (frame) => DesignPageMessage.FollowedLink({ frame }),

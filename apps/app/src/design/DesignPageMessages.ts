@@ -236,7 +236,6 @@ export const pageMessages = {
 	/** copy a page with what is on it, straight after it */
 	DuplicatedPage: { page: Schema.String },
 	ClickedPresent: {},
-	SteppedPresent: { by: Schema.Int },
 	ClosedPresent: {},
 	PressedPresentKey: { key: Schema.String },
 	FollowedLink: { frame: Schema.String },
