@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import { apply, empty } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
 import { infoOf, READ_LAYERS, readDesign, unknownStyles } from "../src/DesignReads.ts"
+import { readVersion, versionText } from "../src/CanvasStore.ts"
 import { framesOf } from "../src/Looks.ts"
 import { isRefused } from "../src/Refused.ts"
 
@@ -234,7 +235,12 @@ it("rejects unsafe export settings and keeps them out of the rendered HTML", () 
 	]) {
 		assert.isUndefined(save(bad).layers.get("card")?.exportSettings)
 	}
+	assert.isNull(readVersion(versionText(CANVAS)).layers.get("card")?.exportSettings)
 	const saved = save([setting])
+	assert.strictEqual(
+		readVersion(versionText(saved)).layers.get("card")?.exportSettings,
+		JSON.stringify([setting]),
+	)
 	assert.isDefined(saved.layers.get("card")?.exportSettings)
 	assert.notInclude(framesOf(saved, ["screen"]).html, "-release")
 })
