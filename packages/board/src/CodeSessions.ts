@@ -149,6 +149,14 @@ const LeftRow = Schema.Struct({
 	said: KeptLeft,
 })
 
+export const PromptWords = Schema.String.check(
+	Schema.isTrimmed(),
+	Schema.isMinLength(2),
+	Schema.isMaxLength(80),
+)
+const PromptHit = Schema.Struct({ id: Schema.String, title: Schema.String, excerpt: Schema.String })
+export const PromptMatches = Schema.Struct({ text: Schema.String, hits: Schema.Array(PromptHit) })
+
 export const makeCodeSessions = (
 	sql: Sql,
 	records: Records,
@@ -1731,6 +1739,33 @@ export const makeCodeSessions = (
 				"SELECT agent FROM code_sessions WHERE id = ?",
 				id,
 			)[0]?.agent ?? null,
+
+		/** Only the original prompts from the person's most recent active sessions. The
+		 * owner/archived/created_at index bounds the candidate page before opening any prompts. */
+		findPrompts: (text: string, actor: Actor): typeof PromptMatches.Type => {
+			if (actor.kind !== "person")
+				throw refusal("NotYours", "Only a person can search their own prompts.")
+			const hits = rows(
+				sql,
+				PromptHit,
+				`WITH recent AS MATERIALIZED (
+				SELECT id, created_at FROM code_sessions
+				WHERE owner = ? AND archived = 0 AND bot IS NULL AND prompt IS NOT NULL
+					AND (project IS NULL OR EXISTS (SELECT 1 FROM projects WHERE id = code_sessions.project AND archived = 0))
+				ORDER BY created_at DESC, id LIMIT 500
+			), matches AS (
+				SELECT s.id, r.created_at, instr(lower(s.prompt), lower(?)) AS position
+				FROM recent AS r JOIN code_sessions AS s ON s.id = r.id
+				WHERE position > 0 ORDER BY r.created_at DESC, r.id LIMIT 6
+			)
+			SELECT m.id, s.title, substr(s.prompt, max(1, m.position - 24), 128) AS excerpt
+			FROM matches AS m JOIN code_sessions AS s ON s.id = m.id
+			ORDER BY m.created_at DESC, m.id`,
+				actor.by,
+				text,
+			)
+			return { text, hits }
+		},
 
 		/** A page of sessions, newest first: one person's, or everyone's when `owner` is null. */
 		list: (

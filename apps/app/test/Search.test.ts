@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -7,6 +7,8 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { Refused } from "@kira/board/Refused"
+import { CodePromptSearch } from "../src/Kira.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { Search } from "../src/Search.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -912,4 +914,72 @@ describe("search", () => {
 			[["l_bug"], [], true],
 		)
 	})
+})
+
+it("ranks session names before original prompts and shows each session once", async () => {
+	const { layer } = world((board) => {
+		board.code.host(
+			{ id: "s1", title: "Waterfall", prompt: "Review waterfall" },
+			person(BEA, 3),
+			"c1",
+		)
+		board.code.host(
+			{ id: "s2", title: "Review login", prompt: "Review login\nFocus on waterfall" },
+			person(BEA, 4),
+			"c2",
+		)
+	})
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(ThePalette, {})
+		yield* page.press("k", { meta: true })
+		const field = HtmlLocator.role("combobox", { name: "Search" })
+		yield* page.type(field, "waterfall")
+		yield* TestClock.adjust("200 millis")
+		yield* TestHost.settle
+		const options = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
+		assert.strictEqual(options.length, 2)
+		assert.match(options[0] ?? "", /^Waterfall/u)
+		assert.match(options[1] ?? "", /Review login.*Original prompt.*Focus on waterfall/su)
+		yield* page
+			.expect(HtmlLocator.role("option", { name: /Review login/u }))
+			.toHaveAttribute("href", "/code/s2")
+		yield* page.type(field, "unrelated")
+		yield* TestClock.adjust("200 millis")
+		yield* TestHost.settle
+		yield* page.expect(HtmlLocator.role("option", { name: /Review login/u })).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+})
+
+it("keeps session titles searchable on prompt failure and drops late prompt hits", async () => {
+	const { layer } = world((board) => {
+		board.code.host({ id: "s1", title: "Waterfall", prompt: "Review login" }, person(BEA, 3), "c1")
+	})
+	const held = Deferred.makeUnsafe<void>()
+	const slow = CodePromptSearch.toLayer(
+		Effect.succeed(({ text }) =>
+			text === "waterfall"
+				? Effect.fail(new Refused({ tag: "Unavailable", message: "Offline" }))
+				: Effect.as(Deferred.await(held), {
+						text,
+						hits: [{ id: "s2", title: "Delayed", excerpt: "outdated" }],
+					}),
+		),
+	)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(ThePalette, {})
+		yield* page.press("k", { meta: true })
+		const field = HtmlLocator.role("combobox", { name: "Search" })
+		yield* page.type(field, "outdated")
+		yield* TestClock.adjust("200 millis")
+		yield* TestHost.settle
+		yield* page.type(field, "waterfall")
+		yield* TestClock.adjust("200 millis")
+		yield* TestHost.settle
+		yield* Deferred.succeed(held, undefined)
+		yield* TestHost.settle
+		yield* page
+			.expect(HtmlLocator.role("option", { name: /Waterfall/u }))
+			.toHaveAttribute("href", "/code/s1")
+		yield* page.expect(HtmlLocator.role("option", { name: /Delayed/u })).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide([layer, slow, TestClock.layer()]), Effect.runPromise)
 })

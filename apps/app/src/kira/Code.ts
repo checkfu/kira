@@ -25,6 +25,15 @@ export class CodeGet extends UiRpc.QueryService<CodeGet>()("kira/CodeGet", {
 	staleTime: "30 seconds",
 }) {}
 
+export class CodePromptSearch extends UiRpc.QueryService<CodePromptSearch>()(
+	"kira/CodePromptSearch",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "CodePromptSearch",
+		staleTime: "15 seconds",
+	},
+) {}
 /** A page of sessions, by the board's filter: an issue's, everyone's who started one there. */
 export class CodeListed extends UiRpc.QueryService<CodeListed>()("kira/CodeListed", {
 	group: Api,
@@ -123,7 +132,13 @@ export class EditCode extends AppCommand.Service<EditCode>()("kira/EditCode", {
 			list.map((session) => (session.id === id ? { ...session, [field]: to } : session)),
 		),
 	],
-	invalidates: ({ id }) => [CodeSessions, TeamCodeSessions, CodeListed, CodeGet.entry({ id })],
+	invalidates: ({ id }) => [
+		CodeSessions,
+		TeamCodeSessions,
+		CodePromptSearch,
+		CodeListed,
+		CodeGet.entry({ id }),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -139,7 +154,7 @@ export class CodePurge extends AppCommand.Service<CodePurge>()("kira/CodePurge",
 	args: { id: Id },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [CodeSessions, TeamCodeSessions, CodeListed],
+	invalidates: () => [CodeSessions, TeamCodeSessions, CodePromptSearch, CodeListed],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -158,6 +173,7 @@ export const CodeData = together(
 	refreshed(CodeSessions),
 	refreshed(TeamCodeSessions),
 	refreshed(CodeListed),
+	held(CodePromptSearch),
 	refreshed(SessionPulls),
 	refreshed(CodeProjects),
 	// the rest: commands

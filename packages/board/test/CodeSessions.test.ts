@@ -1259,3 +1259,41 @@ describe("how far a session's plan is", () => {
 		assert.isUndefined(code.get("missing"))
 	})
 })
+
+it("searches only the signed-in person's active original prompts, with bounded excerpts", () => {
+	const made = board()
+	const { code, projects } = made
+	const phrase = "決定 waterfall %_"
+	code.start(
+		{ ...NEW, prompt: "Review login\n" + "🎉".repeat(95) + phrase + "!".repeat(300) },
+		ada(),
+		"k1",
+	)
+	code.edit("s1", "title", "Fix login", "Renamed", ada(11), "k2")
+	code.host({ id: "s2", title: "Cloud", prompt: "Find the waterfall" }, ada(12), "k3")
+	code.host({ id: "s3", title: "Other", prompt: phrase }, bob, "k4")
+	const bot = `agent_${"d".repeat(32)}`
+	made.hosted.make({ id: bot, name: "Max", emoji: "🦊", instructions: "" }, ada(5), null)
+	made.hosted.made(bot, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 6)
+	made.hosted.startChat({ id: `chat_${"1".repeat(32)}`, bot, text: phrase, main: true }, ada(7))
+	const hits = code.findPrompts("waterfall", ada()).hits
+	assert.deepStrictEqual(
+		hits.map((h) => h.id),
+		["s2", "s1"],
+	)
+	const local = code.findPrompts(phrase, ada()).hits[0]
+	assert.ok(local)
+	assert.strictEqual(local.title, "Renamed")
+	assert.include(local.excerpt, phrase)
+	assert.isAtMost(new TextEncoder().encode(local.excerpt).byteLength, 512)
+	assert.deepStrictEqual(
+		code.findPrompts(phrase, bob).hits.map((h) => h.id),
+		["s3"],
+	)
+	refused("NotYours", () => code.findPrompts(phrase, claude))
+	projects.create({ id: "p", title: "Web" }, ada(13), "k5")
+	code.edit("s1", "project", null, "p", ada(14), "k6")
+	projects.edit("p", "archived", false, true, ada(15), "k7")
+	code.edit("s2", "archived", false, true, ada(16), "k8")
+	assert.deepStrictEqual(code.findPrompts("waterfall", ada()).hits, [])
+})

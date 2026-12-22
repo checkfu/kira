@@ -145,6 +145,7 @@ export {
 	CodeGet,
 	Machines,
 	CodeSessions,
+	CodePromptSearch,
 	TeamCodeSessions,
 	CodeListed,
 	CodePurge,

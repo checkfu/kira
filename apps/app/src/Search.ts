@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Found } from "@kira/board/Api"
-import { branchOf } from "@kira/board/CodeSessions"
+import { branchOf, PromptWords, type PromptMatches } from "@kira/board/CodeSessions"
 import { markedParts } from "@kira/board/DocLine"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { SessionPull } from "@kira/board/PullRequests"
@@ -51,6 +51,7 @@ import {
 	DashboardsOf,
 	TablesOf,
 	ViewsOf,
+	CodePromptSearch,
 	TeamCodeSessions,
 	UNTITLED,
 	ALL_LABELS,
@@ -140,6 +141,7 @@ const ON_THE_MENU = "search:command"
 
 /** How many of each kind the palette shows. */
 const EACH = 6
+const promptWords = Schema.is(PromptWords)
 
 /** What the field asks for before anything is typed: it finds every kind, so it says so. */
 const ASKS = "Search everything…"
@@ -248,6 +250,15 @@ const groupsOf = (
 	// the issue a key names comes first, as the board puts it
 	const number = numberIn(query)
 	const named = number === undefined || !namesAnIssueAmong(query, had) ? undefined : number
+	const namedSessions = sessionsAsked(
+		byNames.sessions,
+		query,
+		found.issues.find((issue) => issue.number === named)?.id,
+	)
+	const fromPrompts =
+		byNames.prompts?.text === query.trim()
+			? byNames.prompts.hits.filter((prompt) => !namedSessions.some((hit) => hit.id === prompt.id))
+			: []
 	const groups: ReadonlyArray<Group> = [
 		{
 			name: "Issues",
@@ -389,24 +400,33 @@ const groupsOf = (
 		},
 		{
 			name: "Coding sessions",
-			hits: sessionsAsked(
-				byNames.sessions,
-				query,
-				found.issues.find((issue) => issue.number === named)?.id,
-			).map((session) => ({
-				id: session.id,
-				href: codeSessionHref(session.id),
-				key: "",
-				lead: { icon: "branch" },
-				title: session.title === "" ? "Session" : session.title,
-				// the same titles come again: how it stands tells them apart, and its pull request
-				context:
-					session.pull === null
-						? SHOWN[standingOf(session)].word
-						: `#${session.pull}, ${SHOWN[standingOf(session)].word.toLowerCase()}`,
-				archived: session.archived,
-				rank: searchRank(session, query),
-			})),
+			hits: [
+				...namedSessions.map((session): Hit => ({
+					id: session.id,
+					href: codeSessionHref(session.id),
+					key: "",
+					lead: { icon: "branch" },
+					title: session.title === "" ? "Session" : session.title,
+					// the same titles come again: how it stands tells them apart, and its pull request
+					context:
+						session.pull === null
+							? SHOWN[standingOf(session)].word
+							: `#${session.pull}, ${SHOWN[standingOf(session)].word.toLowerCase()}`,
+					archived: session.archived,
+					rank: searchRank(session, query),
+				})),
+				...fromPrompts.map((hit): Hit => ({
+					id: hit.id,
+					href: codeSessionHref(hit.id),
+					title: hit.title || "Session",
+					lead: { icon: "branch" },
+					archived: false,
+					key: "",
+					line: [{ text: `Original prompt · ${hit.excerpt}`, marked: false }],
+					context: undefined,
+					rank: SAID,
+				})),
+			].slice(0, EACH),
 		},
 		{
 			name: "Views",
@@ -554,6 +574,7 @@ interface Named {
 	}>
 	readonly channels: ReadonlyArray<ChannelListed>
 	readonly sessions: ReadonlyArray<SessionNamed>
+	readonly prompts?: typeof PromptMatches.Type | undefined
 	/** the reader's saved issue views, and the shared ones */
 	readonly views: ReadonlyArray<{ readonly id: string; readonly name: string }>
 	readonly dashboards: ReadonlyArray<{
@@ -734,6 +755,7 @@ const namedOf = (queries: {
 	readonly tables: Read<Named["tables"]>
 	readonly channels: Read<Named["channels"]>
 	readonly sessions: Read<ReadonlyArray<CodeSessionListed>>
+	readonly prompts: Read<typeof PromptMatches.Type>
 	readonly views: Read<Named["views"]>
 	readonly dashboards: Read<Named["dashboards"]>
 	readonly archivedDashboards: Read<Named["dashboards"]>
@@ -751,6 +773,7 @@ const namedOf = (queries: {
 	return {
 		tables: listed(queries.tables),
 		channels: listed(queries.channels),
+		prompts: Option.getOrUndefined(AsyncResult.value(queries.prompts)),
 		sessions: listed(queries.sessions).map((session) => ({
 			...session,
 			pull: open.find((each) => each.session === session.id)?.number ?? null,
@@ -973,6 +996,14 @@ const SearchShown = Html.component({
 			args: ({ model }) => (model.open ? { archived: true, inDocs: true } : undefined),
 		},
 		// coding sessions and bots, found by name here: the board's search reads neither
+		prompts: {
+			query: CodePromptSearch,
+			args: ({ model }) => {
+				const text = model.query.trim()
+				return model.open && model.step === "commands" && promptWords(text) ? { text } : undefined
+			},
+			debounce: "150 millis",
+		},
 		sessions: { query: TeamCodeSessions, args: ({ model }) => (model.open ? {} : undefined) },
 		// saved views and dashboards, found by name here: the board's search reads neither
 		views: { query: ViewsOf, args: ({ model }) => (model.open ? {} : undefined) },
@@ -1536,9 +1567,12 @@ const SearchShown = Html.component({
 								: h.p
 										.attrs(sx(styles.note))
 										.children(
-											readFailed(h.queries.found)
+											readFailed(h.queries.found) ||
+												(promptWords(model.query.trim()) && readFailed(h.queries.prompts))
 												? NotLoaded(h, { key: "not-loaded", props: { what: "the results" } })
-												: AsyncResult.isInitial(h.queries.found)
+												: AsyncResult.isInitial(h.queries.found) ||
+													  (promptWords(model.query.trim()) &&
+															AsyncResult.isInitial(h.queries.prompts))
 													? "Searching…"
 													: "Nothing matches.",
 										)

@@ -581,6 +581,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"CodePromptSearch": {
+		"payload": "fef7d8ede61007a3",
+		"success": "aeaa502b16c4fb7f",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"CodePurge": {
 		"payload": "4a6ce5f90e2975b9",
 		"success": "3eacb7e067800267",
