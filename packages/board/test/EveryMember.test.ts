@@ -805,8 +805,8 @@ const RESTRICTED = {
 		why: "joining and renaming are as yourself; the person-only list itself",
 	},
 	"packages/board/src/Projects.ts": {
-		count: 3,
-		why: "what wakes a session by itself, how work is merged, and where sessions run and what secrets they get are set by a person; once a project gives its sessions anything, its lead (or its maker, with no lead) decides that",
+		count: 4,
+		why: "Only a person imports reviewed scripts from their machine. What wakes a session by itself, how work is merged, and where sessions run and what secrets they get are set by a person. Once a project gives its sessions anything, its lead (or its maker, with no lead) decides that",
 	},
 	"packages/board/src/SecretAsks.ts": {
 		count: 1,

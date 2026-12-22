@@ -32,6 +32,14 @@ describe("a project's Code flag", () => {
 				ada(at),
 				"test" + at,
 			)
+		assert.throws(() =>
+			board.projects.importScripts(
+				"p1",
+				{ source, before },
+				{ by: "agent_demo", kind: "agent", for: ADA, at: 3, door: "mcp" },
+				"denied",
+			),
+		)
 		board.projects.importScripts("p1", { source, before }, ada(3), "first")
 		assert.include(board.projects.get("p1"), source.scripts)
 		assert.throws(() => change(4, "echo ready", null, { setup_script: "echo new" }))
