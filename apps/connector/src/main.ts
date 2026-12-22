@@ -27,7 +27,7 @@ import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { makePlaces } from "./Places.ts"
-import { keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
+import { doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
 
 const { resolve } = paths
@@ -60,11 +60,21 @@ const { resolve } = paths
  * over the protocol (Acp.ts), for as long as this program holds the line.
  */
 
-const NOT_CONNECTED =
-	"This machine is not connected yet. Run: bun connector connect <kira's door address>"
+const CONNECT_HELP = "Copy the connect command from Machines in kira and run it here."
 
-const SIGNED_OUT =
-	"This machine was disconnected from kira, or its sign-in ended. To connect it again, run: connect <kira's door address>"
+const signedOut = (address: string) => {
+	const door = doorOf(address)
+	const help =
+		door === undefined
+			? CONNECT_HELP
+			: `To reconnect, run bun connector connect '${door.replaceAll("'", String.raw`'\''`)}'`
+	return `This machine was disconnected from kira, or its sign-in ended. ${help}`
+}
+
+const withRecovery = (address: string) =>
+	Effect.mapError((error: { readonly status?: number; readonly message: string }) =>
+		error.status === 401 ? new SignedOut({ message: signedOut(address) }) : error,
+	)
 
 const now = Clock.currentTimeMillis
 
@@ -81,7 +91,10 @@ const saying = Effect.mapError(
 /** The sign-in kept from before. */
 const signedIn = Effect.flatMap(
 	readKept,
-	Option.match({ onNone: () => notDone(NOT_CONNECTED), onSome: Effect.succeed }),
+	Option.match({
+		onNone: () => notDone(`This machine is not connected yet. ${CONNECT_HELP}`),
+		onSome: Effect.succeed,
+	}),
 )
 
 /** Holds the line to kira, dialing again whenever it goes. */
@@ -100,7 +113,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				// kira answers 401 once this machine was disconnected there
 				const asked = yield* Effect.result(kira.sessions)
 				const refused = Result.isFailure(asked)
-					? refusedFirst(asked.failure, SIGNED_OUT)
+					? refusedFirst(asked.failure, signedOut(signed.door))
 					: undefined
 				if (refused !== undefined) {
 					return yield* Effect.fail(refused)
@@ -127,7 +140,9 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				return { ended: Effect.raceFirst(ended, kira.refused) }
 			}).pipe(
 				Effect.mapError((error) =>
-					"ended" in error && error.ended ? new SignedOut({ message: SIGNED_OUT }) : error,
+					"ended" in error && error.ended
+						? new SignedOut({ message: signedOut(signed.door) })
+						: error,
 				),
 			)
 		return yield* holding({
@@ -161,7 +176,9 @@ const cli = runCli<CliError.UserError, Needs>({
 			if (Option.isNone(info) || info.value.type !== "Directory") {
 				return yield* notDone(`${folder} is not a folder on this machine. Nothing was kept.`)
 			}
-			const found = yield* kiraOf(yield* signedInAs(kept, now)).projects(name)
+			const found = yield* kiraOf(yield* signedInAs(kept, now))
+				.projects(name)
+				.pipe(withRecovery(kept.door))
 			const [project, ...others] = found
 			if (project === undefined) {
 				return yield* notDone(
@@ -186,7 +203,7 @@ const cli = runCli<CliError.UserError, Needs>({
 		}
 		const kira = kiraOf(yield* signedInAs(kept, now))
 		return yield* allowing({
-			sessions: yield* kira.sessions,
+			sessions: yield* kira.sessions.pipe(withRecovery(kept.door)),
 			is: isAgreed,
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
