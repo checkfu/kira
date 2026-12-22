@@ -97,7 +97,7 @@ const styles = stylex.create({
 export const ConnectionNotice = <M>(
 	h: Html.H<M>,
 	status: ConnectionStatus,
-	words = "You're offline. Changes will be sent when you reconnect.",
+	words = "You're offline.",
 ) =>
 	h.div
 		.attrs({

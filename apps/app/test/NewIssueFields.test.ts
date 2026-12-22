@@ -1,5 +1,7 @@
 import { person, TITLE_MOST } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { UiRpc } from "effect/ui"
+import { FileIssue } from "../src/Kira.ts"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -95,6 +97,26 @@ const opened = (list: boolean) =>
 	})
 
 describe.each(stages)("the New issue form, opened by $name", ({ list }) => {
+	it("keeps a disconnected draft and asks for another explicit attempt", async () => {
+		const { layer } = seeded()
+		const offline = FileIssue.toLayer(
+			Effect.succeed(() => Effect.fail(new UiRpc.UiRpcError({ kind: "TransportError" }))),
+		)
+		await Effect.gen(function* () {
+			const page = yield* opened(list)
+			yield* page.type(HtmlLocator.label("Issue title"), "Offline draft")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* page.expect(HtmlLocator.label("Issue title")).toHaveValue("Offline draft")
+			yield* page
+				.expect(
+					Locator.text("Your draft is still here. When you're online, press Create issue again.", {
+						exact: false,
+					}),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(offline, layer)), Effect.runPromise)
+	})
+
 	it("files with a due date, an estimate and a parent, as picked", async () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
