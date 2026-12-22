@@ -185,6 +185,9 @@ describe("how a session reads", () => {
 		assert.strictEqual(sidebarRowOf(session, "turn_done").status, "rested")
 		assert.strictEqual(sidebarRowOf(session, "has_question").status, "waiting")
 		assert.strictEqual(sidebarRowOf(session, "hit_error").status, "failed")
+		assert.strictEqual(sidebarRowOf(session, "not_started").activity, "Didn't start")
+		assert.strictEqual(sidebarRowOf(session, "timed_out").activity, "Timed out")
+		assert.strictEqual(sidebarRowOf(session, "checks_failed").activity, "Checks failed")
 		assert.strictEqual(sidebarRowOf(session, "working").status, "running")
 	})
 

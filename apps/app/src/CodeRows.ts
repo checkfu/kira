@@ -182,7 +182,7 @@ export const sidebarRowOf = (
 	href: codeSessionHref(session.id),
 	// the table's own mark, the one the session's page and every list use: a turn that simply ended
 	// is a calm mark with its one phrase, not the amber one that says it needs the reader
-	status: SHOWN[standing].status,
+	...shownAs(standing),
 	...(theirs === false && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
 })
 
