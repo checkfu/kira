@@ -386,3 +386,31 @@ it("sends ordered chunks through the machine client and checkpoints only the acc
 		assert.isAtMost(size, 4_000_000)
 	}
 })
+
+it("keeps only the acknowledged prefix when a later chunk is refused", async () => {
+	for (const count of [499, 500, 501]) {
+		const feed = make({ seq: 1, id: "s" })
+		const sizes: Array<number> = []
+		const saved: Array<number> = []
+		const sent = await Effect.runPromise(
+			Effect.result(
+				uploadFeed(
+					"s",
+					Array.from({ length: count }, () => feed.running()),
+					(chunk) =>
+						Effect.suspend(() => {
+							sizes.push(chunk.length)
+							return sizes.length === 2 ? Effect.fail({ message: "refused" }) : Effect.void
+						}),
+					(seq) =>
+						Effect.sync(() => {
+							saved.push(seq)
+						}),
+				),
+			),
+		)
+		assert.deepStrictEqual(sizes, count === 501 ? [500, 1] : [count])
+		assert.deepStrictEqual(saved, [Math.min(count, 500)])
+		assert.strictEqual(sent._tag, count === 501 ? "Failure" : "Success")
+	}
+})
