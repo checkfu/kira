@@ -7,6 +7,7 @@ import { engineLayer } from "@kira/board/Designs"
 import { drawnLayers, ownerOf, pathOf, wordsOf, withWords } from "@kira/board/Instances"
 import type { Rich } from "@kira/board/Runs"
 import { DUPLICATE_OFFSET } from "./Copies.ts"
+import { pixels } from "./Resize.ts"
 import { nudged } from "./DesignPageRead.ts"
 import type { Layer } from "./StageTypes.ts"
 
@@ -137,10 +138,26 @@ export const wordedAt = (
 /** The gap between a component and the instance made beside it. */
 const INSTANCE_GAP = 24
 
-/** How far right of a layer an instance stands clear of it: its width and the gap; a little off when it has no width in pixels. */
-const clear = (layer: Layer) => {
-	const width = /^(\d+(?:\.\d+)?)px$/u.exec(layer.styles.width ?? "")?.[1]
-	return width === undefined ? DUPLICATE_OFFSET : { x: Number(width) + INSTANCE_GAP, y: 0 }
+const clear = (layer: Layer, layers: ReadonlyArray<Layer>) => {
+	const width = pixels(layer.styles.width)
+	if (width === undefined) return DUPLICATE_OFFSET
+	const right = { x: width + INSTANCE_GAP, y: 0 }
+	const parent =
+		layer.parent === null ? undefined : layers.find((each) => each.id === layer.parent)?.styles
+	if (!parent || !["hidden", "clip"].includes(parent["overflow-x"] ?? parent.overflow ?? ""))
+		return right
+	const left = pixels(layer.styles.left)
+	const top = pixels(layer.styles.top)
+	const height = pixels(layer.styles.height)
+	const wide = pixels(parent.width)
+	const tall = pixels(parent.height)
+	if (left === undefined || wide === undefined || left + right.x + width <= wide) return right
+	if (top !== undefined && height !== undefined && tall !== undefined && left + width <= wide) {
+		const down = height + INSTANCE_GAP
+		if (top + down + height <= tall) return { x: 0, y: down }
+		if (top >= down) return { x: 0, y: -down }
+	}
+	return left >= right.x ? { x: -right.x, y: 0 } : right
 }
 
 /**
@@ -160,9 +177,9 @@ export const instanced = (
 		.find((layer) => layer.place > beside.place)
 	const copied = beside.master !== null
 	// not over what it is made from, where it would lie out of sight: a copy of an instance a little
-	// off, as a duplicate is, and one of a component clear of it, to its right
+	// off, as a duplicate is, and one of a component clear of it
 	const moved = Object.fromEntries(
-		nudged([beside], copied ? DUPLICATE_OFFSET : clear(beside)).flatMap((change) =>
+		nudged([beside], copied ? DUPLICATE_OFFSET : clear(beside, layers)).flatMap((change) =>
 			change.value === null ? [] : [[change.prop, change.value]],
 		),
 	)

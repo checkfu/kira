@@ -350,3 +350,18 @@ describe("what Layers calls a nameless layer", () => {
 		)
 	})
 })
+
+it("puts an instance below a CTA when the right edge of its phone would clip it", () => {
+	const phone = layer("phone", null, {
+		styles: { width: "390px", height: "844px", overflow: "hidden" },
+	})
+	const cta = layer("cta", "phone", {
+		component: true,
+		styles: { position: "absolute", left: "43px", top: "644px", width: "302px", height: "65px" },
+	})
+	const [add] = instanced([phone, cta], cta, "fresh")
+	assert.deepStrictEqual(add?._tag === "AddLayer" ? [add.home, add.styles] : undefined, [
+		{ parent: "phone" },
+		{ top: "733px" },
+	])
+})
