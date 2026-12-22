@@ -852,10 +852,40 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly archived?: boolean | undefined
 				readonly limit?: number | undefined
 				readonly after?: string | undefined
+				readonly channelAfter?: string | undefined
 			},
 			call: DoorCall,
 		) => {
 			const words = (given.text ?? "").trim()
+			const includeChannels =
+				given.after === undefined &&
+				given.status === undefined &&
+				given.project === undefined &&
+				given.assignee === undefined &&
+				given.delegate === undefined
+			const { channelAfter } = given
+			if (channelAfter !== undefined && !includeChannels) {
+				throw refusal(
+					"BadInput",
+					"Pass channelAfter with the same search text, without after or issue filters.",
+				)
+			}
+			const onlyWords = includeChannels && channelAfter === undefined
+			const query = words.toLowerCase()
+			const matches = includeChannels
+				? channelsFor(call).filter((channel) => channel.title.toLowerCase().includes(query))
+				: []
+			const start =
+				channelAfter === undefined
+					? 0
+					: matches.findIndex((channel) => channel.id === channelAfter) + 1
+			if (channelAfter !== undefined && start === 0) {
+				throw refusal(
+					"BadInput",
+					"That channel cursor is no longer in the results. Search again without channelAfter.",
+				)
+			}
+			const channels = matches.slice(start, start + CHANNELS_FOUND)
 			const filter = {
 				...(given.status === undefined
 					? {}
@@ -871,22 +901,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: { delegate: given.delegate === "none" ? null : botNamed(given.delegate, call) }),
 				...(given.archived === true ? { archived: true } : {}),
 			}
-			const { entries, cursor } = board.issues.list(
-				{ ...filter, ...(words === "" ? {} : { text: words }) },
-				{
-					namedFirst: true,
-					take: given.limit ?? 50,
-					...(given.after === undefined ? {} : { after: given.after }),
-				},
-			)
-			// Projects come with a first page that asks only for words: a filter by
-			// status, project or assignee is a question about issues.
-			const onlyWords =
-				given.after === undefined &&
-				given.status === undefined &&
-				given.project === undefined &&
-				given.assignee === undefined &&
-				given.delegate === undefined
+			const { entries, cursor } =
+				channelAfter !== undefined
+					? { entries: [], cursor: null }
+					: board.issues.list(
+							{ ...filter, ...(words === "" ? {} : { text: words }) },
+							{
+								namedFirst: true,
+								take: given.limit ?? 50,
+								...(given.after === undefined ? {} : { after: given.after }),
+							},
+						)
 			const messages = onlyWords ? messagesWith(words, board.readerOf(call.actor)) : []
 			const docs =
 				onlyWords && words !== ""
@@ -912,23 +937,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 							)
 							.entries.map((project) => projectSummaryOf(project, call))
 					: [],
-				// with the projects, and as they are: the channels the caller can name whose names
-				// hold the words, or every one with no words
-				channels: onlyWords
-					? channelsFor(call)
-							.flatMap((channel) =>
-								channel.title.toLowerCase().includes(words.toLowerCase())
-									? [
-											{
-												name: channel.title,
-												topic: channel.description,
-												url: call.link(`/chat/${channel.id}`),
-											},
-										]
-									: [],
-							)
-							.slice(0, CHANNELS_FOUND)
-					: [],
+				channels: channels.map((channel) => ({
+					name: channel.title,
+					topic: channel.description,
+					url: call.link(`/chat/${channel.id}`),
+				})),
+				channelCursor:
+					matches.length > start + channels.length ? (channels.at(-1)?.id ?? null) : null,
 				messages,
 				docs: docs.map((doc) => ({
 					id: doc.id,
