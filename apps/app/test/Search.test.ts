@@ -76,6 +76,35 @@ const BesideNewIssue = Html.component({
 const option = (title: string) => HtmlLocator.role("option", { name: new RegExp(title) })
 
 describe("search", () => {
+	it("distinguishes bots with the same name before opening one", async () => {
+		const { layer } = world((board) => {
+			for (const [letter, name] of [
+				["a", "Max"],
+				["b", "Max"],
+				["c", "Maxwell"],
+			] as const) {
+				board.hosted.make(
+					{ id: "agent_" + letter.repeat(32), name, emoji: "🦊", instructions: "" },
+					person(BEA, 3),
+					null,
+				)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "Max")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			for (const letter of ["a", "b"]) {
+				yield* page
+					.expect(option("Max.*" + letter.repeat(6)))
+					.toHaveAttribute("href", "/bots/yours/agent_" + letter.repeat(32))
+			}
+			yield* page.expect(option("^Maxwell$")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("finds a doc and a design file of one title, and says which is the design", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "d", title: "Launch plan" }, person(BEA, 2), "k1")

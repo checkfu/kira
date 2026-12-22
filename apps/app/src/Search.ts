@@ -448,7 +448,7 @@ const groupsOf = (
 				key: "",
 				lead: { icon: "bot" },
 				title: bot.title,
-				context: undefined,
+				context: botContext(bot, byNames.bots),
 				archived: false,
 				rank: searchRank(bot, query),
 			})),
@@ -567,6 +567,22 @@ interface Named {
 		readonly name: string
 		readonly chat: string | null
 	}>
+}
+
+type NamedBot = Named["bots"][number]
+
+const botContext = (bot: NamedBot, bots: Named["bots"]) => {
+	const others = bots.filter((other) => other.id !== bot.id && other.name === bot.name)
+	if (others.length === 0) {
+		return undefined
+	}
+	const destination = bot.chat === null ? "Bot overview" : "Your chat"
+	if (others.every((other) => (other.chat === null) !== (bot.chat === null))) {
+		return destination
+	}
+	const suffix = bot.id.slice(-6)
+	const label = others.some((other) => other.id.endsWith(suffix)) ? bot.id : suffix
+	return `${destination} · ${label}`
 }
 
 const NOTHING_NAMED: Named = {
