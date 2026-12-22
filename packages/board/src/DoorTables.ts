@@ -17,9 +17,8 @@ import type {
 	TableSummary,
 } from "./DoorSchemas.ts"
 import { isRefused, refusal } from "./Refused.ts"
-import { passesFilters, rowOrder } from "./RowsAsked.ts"
+import { passesFilters, rowOrdering } from "./RowsAsked.ts"
 import { isCalendarDay, onOneLineText } from "./Values.ts"
-import type { RowAsked } from "./RowsAsked.ts"
 import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
 import type { ViewFilter } from "./TableFilters.ts"
 import type { SortBy } from "./TableViews.ts"
@@ -48,9 +47,9 @@ const Place = Schema.fromJsonString(
 	Schema.Struct({
 		id: Schema.String,
 		at: Schema.Int,
-		version: Schema.Literal(1),
+		version: Schema.Literal(2),
 		query: Schema.String,
-		cells: Schema.Array(Schema.Union([Schema.String, Schema.Finite, Link, Schema.Null])),
+		values: Schema.Array(Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
 	}),
 )
 const readPlace = Schema.decodeUnknownOption(Place)
@@ -422,7 +421,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			placed !== undefined &&
 			(placed._tag === "None" ||
 				placed.value.query !== query ||
-				placed.value.cells.length !== sort.length)
+				placed.value.values.length !== sort.length)
 		) {
 			throw refusal(
 				"BadInput",
@@ -430,12 +429,17 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			)
 		}
 		const from = placed?.value
-		const { shown, total, more } = (() => {
+		const { shown, total, more, values } = (() => {
 			if (sort.length === 0) {
 				const after = from === undefined ? null : `${from.at}:${from.id}`
 				if (filters.length === 0) {
 					const page = board.tables.rows(table.id, { take, ...(after === null ? {} : { after }) })
-					return { shown: page.rows, total: page.total ?? table.rows, more: page.next !== null }
+					return {
+						shown: page.rows,
+						total: page.total ?? table.rows,
+						values: [],
+						more: page.next !== null,
+					}
 				}
 				const passes = passesFilters(table.fields, filters)
 				const matching = allRows(table).filter((row) => passes(row.cells))
@@ -448,29 +452,41 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 					after !== null && boundary === -1
 						? allRows(table, after).filter((row) => passes(row.cells))
 						: matching.slice(boundary + 1)
-				return { shown: left.slice(0, take), total: matching.length, more: left.length > take }
+				return {
+					shown: left.slice(0, take),
+					total: matching.length,
+					values: [],
+					more: left.length > take,
+				}
 			}
 			const people = new Map(board.people.list().map((person) => [person.email, person.name]))
-			const order = rowOrder(table.fields, sort, {
+			const order = rowOrdering(table.fields, sort, {
 				person: (email) => people.get(email) ?? email,
 				prefix: board.settings.prefix(),
 			})
+			if (from !== undefined && !order.valid(from.values)) {
+				throw refusal(
+					"BadInput",
+					"The cursor no longer matches this sort. Leave it out to restart at the first page.",
+				)
+			}
 			const passes = passesFilters(table.fields, filters)
 			const matching = allRows(table)
 				.filter((row) => passes(row.cells))
-				.toSorted(order)
-			const boundary = ((): RowAsked | undefined => {
-				if (from === undefined) {
-					return undefined
-				}
-				const cells = Object.fromEntries(
-					sort.map(({ field }, at) => [field, from.cells[at] ?? null]),
-				)
-				return { id: from.id, createdAt: from.at, cells, links: board.tables.linksIn([cells]) }
-			})()
+				.toSorted(order.compare)
+			const boundary =
+				from === undefined ? undefined : { id: from.id, createdAt: from.at, values: from.values }
 			const left =
-				boundary === undefined ? matching : matching.filter((row) => order(boundary, row) < 0)
-			return { shown: left.slice(0, take), total: matching.length, more: left.length > take }
+				boundary === undefined ? matching : matching.filter((row) => order.after(boundary, row))
+			const shown = left.slice(0, take)
+			const last = shown.at(-1)
+			// Links use the title shown with the cell. DoorFinders.personNamed lists the same directory.
+			return {
+				shown,
+				total: matching.length,
+				more: left.length > take,
+				values: last === undefined ? [] : order.position(last).values,
+			}
 		})()
 		const last = shown.at(-1)
 		const outside = board.outsideAmong(
@@ -488,9 +504,9 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 					? placeText({
 							id: last.id,
 							at: last.createdAt,
-							version: 1,
+							version: 2,
 							query,
-							cells: sort.map(({ field }) => last.cells[field] ?? null),
+							values,
 						})
 					: null,
 		}
