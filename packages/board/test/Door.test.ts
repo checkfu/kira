@@ -1752,6 +1752,60 @@ describe("the door", () => {
 		assert.strictEqual(get({ doc: id }, call).doc?.blocks?.[2]?.markdown, "Left.")
 	})
 
+	it.each([["First."], ["Zulu.", "Alpha."]])(
+		"docs: returns inserted blocks beginning with %s in request order",
+		(...bottom) => {
+			const { act, get, board, call: bots } = door()
+			const call: DoorCall = { ...bots, actor: person(ADA, bots.actor.at, "mcp") }
+			const created = act(
+				{ command: "DocCreate", input: { title: "Order", markdown: "Middle." } },
+				call,
+			)
+			assert.notProperty(created, "blocks")
+			const doc = created.doc?.id ?? ""
+			const read = () => get({ doc }, call).doc?.blocks ?? []
+			const after = read()[0]?.id
+			const insert = () =>
+				act(
+					{
+						command: "DocEditBlocks",
+						input: {
+							doc,
+							edits: [
+								{ insert: bottom.join("\n\n"), after },
+								{ insert: "Second.", after: null },
+							],
+						},
+						key: "add",
+					},
+					call,
+				)
+			const added = insert()
+			assert.deepStrictEqual(
+				added.blocks?.map((block) => block.markdown),
+				[...bottom, "Second."],
+			)
+			assert.deepStrictEqual(
+				read().map((block) => block.markdown),
+				["Second.", "Middle.", ...bottom],
+			)
+			const line = board.lastLine()
+			assert.notProperty(insert(), "blocks")
+			assert.strictEqual(board.lastLine(), line)
+			const changed = act(
+				{
+					command: "DocEditBlocks",
+					input: { doc, edits: [{ replace: added.blocks?.[0]?.id, markdown: "Changed." }] },
+				},
+				call,
+			)
+			assert.deepStrictEqual(changed.blocks, [])
+			assert.deepStrictEqual(
+				read().map((block) => block.markdown),
+				["Second.", "Middle.", "Changed.", ...bottom.slice(1)],
+			)
+		},
+	)
 	it("docs: a writer edits a doc block by block, beside a person typing in another block", () => {
 		const { act, get, board, call: bots } = door()
 		// a person through the door: once a person types in it, a bot only suggests in a doc
