@@ -1,3 +1,4 @@
+import { Trial } from "./PresentChoices.ts"
 import { Run } from "@kira/board/Runs"
 import type { Part, Rich } from "@kira/board/Runs"
 import { Schema } from "effect"
@@ -114,7 +115,7 @@ export const Mode = UiSchema.TaggedEnum({
 	 * The frame of the page shown being presented, by its place among them, and the frames links
 	 * went to, the one shown last: Escape goes back one.
 	 */
-	Presenting: { at: Schema.Int, trail: Schema.Array(Schema.String) },
+	Presenting: { trial: Schema.optional(Trial), at: Schema.Int, trail: Schema.Array(Schema.String) },
 })
 export type Mode = typeof Mode.Type
 

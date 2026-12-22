@@ -176,7 +176,7 @@ export const exportUpdates = {
 			? $.model
 			: $.evolve({
 					mode: Mode.Presenting({
-						at: $.model.mode.at,
+						...$.model.mode,
 						trail: [...$.model.mode.trail, frame],
 					}),
 				})

@@ -1,6 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import { scheme } from "../ui/uicontext/components/themes.stylex.ts"
-import { Effect, Queue, Stream } from "effect"
+import type { PresentationChoices, Trial } from "./PresentChoices.ts"
+import { Select } from "../ui/uicontext/components/FormControls.ts"
+import { Effect, Queue, Stream, Schema } from "effect"
 import { Mount } from "effect/ui"
 import { Dialog } from "effect/ui/kit"
 import type { Html } from "effect/ui/html"
@@ -34,6 +36,7 @@ const styles = stylex.create({
 		borderBottom: "1px solid rgb(255 255 255 / 0.08)",
 	},
 	name: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
+	picker: { maxWidth: "38vw", minWidth: 0 },
 	frame: { flex: 1, width: "100%", borderWidth: 0 },
 })
 
@@ -68,7 +71,7 @@ export const presented = (html: string, faces = "", page: PresentedPage = {}) =>
 		(own === ""
 			? `@media (prefers-color-scheme:dark){body{background:${colorValues.app.dark}}}`
 			: "") +
-		`${DRAWN_RULES}[data-link]{cursor:pointer}${faces}` +
+		`${DRAWN_RULES}[data-link],[data-try]{cursor:pointer}[data-try]{outline:2px solid #818cf8;outline-offset:3px}${faces}` +
 		`</style></head><body>${html}</body></html>`
 	)
 }
@@ -104,6 +107,7 @@ const PRESSED_FRAME = "Click"
 
 /** What a person did inside the frame shown: pressed a linked layer, or a key. */
 export type Inside =
+	| { readonly _tag: "Toggle" }
 	| { readonly _tag: "Followed"; readonly frame: string }
 	| { readonly _tag: "Pressed"; readonly key: string }
 
@@ -125,70 +129,98 @@ export const linkAt = (
  * goes where it links, and a key pressed there is heard as if pressed on the presentation, so
  * Escape still works once the frame has been clicked. Heard again each time the frame loads.
  */
-const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFrameElement) =>
-	Stream.callback<Inside>((queue) => {
-		const onKey = (event: KeyboardEvent) => {
-			Queue.offerUnsafe(queue, { _tag: "Pressed", key: event.key })
-		}
-		return Effect.acquireRelease(
-			Effect.sync(() => {
-				let inside: Document | null = null
-				const onClick = (event: MouseEvent) => {
-					const frame = linkAt(inside?.elementsFromPoint(event.clientX, event.clientY) ?? [])
-					if (frame !== undefined) {
-						event.preventDefault()
-						Queue.offerUnsafe(queue, { _tag: "Followed", frame })
-					} else {
-						Queue.offerUnsafe(queue, { _tag: "Pressed", key: PRESSED_FRAME })
+const ListenInside = Mount.makeStream(
+	"Present.ListenInside",
+	{ args: { instance: Schema.String, label: Schema.String } },
+	(node: HTMLIFrameElement, { instance, label }) =>
+		Stream.callback<Inside>((queue) => {
+			let control: Element | undefined
+			const onKey = (event: KeyboardEvent) => {
+				if (control && event.target === control && (event.key === " " || event.key === "Enter")) {
+					event.preventDefault()
+					if (!event.repeat) {
+						Queue.offerUnsafe(queue, { _tag: "Toggle" })
 					}
+					return
 				}
-				/** The frame at the scale `presentScale` gives it for the room the window leaves, kept as the window is resized. */
-				const fit = () => {
-					const shown = inside?.body.firstElementChild
-					if (inside === null || shown === null || shown === undefined) {
-						return
+				Queue.offerUnsafe(queue, { _tag: "Pressed", key: event.key })
+			}
+			return Effect.acquireRelease(
+				Effect.sync(() => {
+					let inside: Document | null = null
+					const onClick = (event: MouseEvent) => {
+						const under = inside?.elementsFromPoint(event.clientX, event.clientY) ?? []
+						const frame = linkAt(under)
+						if (frame !== undefined) {
+							event.preventDefault()
+							Queue.offerUnsafe(queue, { _tag: "Followed", frame })
+						} else if (control && control.contains(under[0] ?? null)) {
+							event.preventDefault()
+							Queue.offerUnsafe(queue, { _tag: "Toggle" })
+						} else {
+							Queue.offerUnsafe(queue, { _tag: "Pressed", key: PRESSED_FRAME })
+						}
 					}
-					// the scale is a rule of the frame's page, so it is measured from the frame as drawn
-					const rule = inside.getElementById(SCALE_RULE) ?? inside.createElement("style")
-					rule.id = SCALE_RULE
-					rule.textContent = ""
-					inside.head.append(rule)
-					const size = shown.getBoundingClientRect()
-					const scale = presentScale(
-						{ w: size.width, h: size.height },
-						{ w: node.clientWidth - PAGE_SIDES, h: node.clientHeight - PAGE_ENDS },
-					)
-					rule.textContent = scale === 1 ? "" : `body>*{zoom:${scale}}`
-				}
-				const listen = () => {
-					inside?.removeEventListener("click", onClick)
-					inside?.removeEventListener("keydown", onKey)
-					inside = node.contentDocument
-					// the app's own fonts, which the frame's page knows nothing of
-					if (inside !== null) {
-						const rules = inside.createElement("style")
-						rules.textContent = faceRules(facesHere())
-						inside.head.append(rules)
+					/** The frame at the scale `presentScale` gives it for the room the window leaves, kept as the window is resized. */
+					const fit = () => {
+						const shown = inside?.body.firstElementChild
+						if (inside === null || shown === null || shown === undefined) {
+							return
+						}
+						// the scale is a rule of the frame's page, so it is measured from the frame as drawn
+						const rule = inside.getElementById(SCALE_RULE) ?? inside.createElement("style")
+						rule.id = SCALE_RULE
+						rule.textContent = ""
+						inside.head.append(rule)
+						const size = shown.getBoundingClientRect()
+						const scale = presentScale(
+							{ w: size.width, h: size.height },
+							{ w: node.clientWidth - PAGE_SIDES, h: node.clientHeight - PAGE_ENDS },
+						)
+						rule.textContent = scale === 1 ? "" : `body>*{zoom:${scale}}`
 					}
-					inside?.addEventListener("click", onClick)
-					inside?.addEventListener("keydown", onKey)
-					fit()
-					// the frame a press or a link stepped to is a new one: the keys go on to it
-					node.focus({ preventScroll: true })
-				}
-				node.addEventListener("load", listen)
-				window.addEventListener("resize", fit)
-				listen()
-				return () => {
-					node.removeEventListener("load", listen)
-					window.removeEventListener("resize", fit)
-					inside?.removeEventListener("click", onClick)
-					inside?.removeEventListener("keydown", onKey)
-				}
-			}),
-			(stop) => Effect.sync(stop),
-		).pipe(Effect.andThen(Effect.never))
-	}),
+					const listen = () => {
+						inside?.removeEventListener("click", onClick)
+						inside?.removeEventListener("keydown", onKey)
+						inside = node.contentDocument
+						// the app's own fonts, which the frame's page knows nothing of
+						if (inside !== null) {
+							const rules = inside.createElement("style")
+							rules.textContent = faceRules(facesHere())
+							inside.head.append(rules)
+						}
+						inside?.addEventListener("click", onClick)
+						inside?.addEventListener("keydown", onKey)
+						fit()
+						// the frame a press or a link stepped to is a new one: the keys go on to it
+						control =
+							instance === ""
+								? undefined
+								: Array.from(inside?.querySelectorAll<HTMLElement>("[data-layer]") ?? []).find(
+										(element) => element.getAttribute("data-layer") === instance,
+									)
+						if (control) {
+							control.setAttribute("role", "button")
+							control.setAttribute("tabindex", "0")
+							control.setAttribute("aria-label", label)
+							control.setAttribute("data-try", "")
+						}
+						node.focus({ preventScroll: true })
+						inside?.querySelector<HTMLElement>("[data-try]")?.focus({ preventScroll: true })
+					}
+					node.addEventListener("load", listen)
+					window.addEventListener("resize", fit)
+					listen()
+					return () => {
+						node.removeEventListener("load", listen)
+						window.removeEventListener("resize", fit)
+						inside?.removeEventListener("click", onClick)
+						inside?.removeEventListener("keydown", onKey)
+					}
+				}),
+				(stop) => Effect.sync(stop),
+			).pipe(Effect.andThen(Effect.never))
+		}),
 )
 
 /** The frame shown after stepping by `by` from `at`, among the `count` there are: on from the last is the first, and back from the first stays. */
@@ -213,11 +245,14 @@ export const presentKey = (at: number, key: string, count: number): number | nul
 	return by === 0 ? undefined : stepped(at, by, count)
 }
 
+const ClearTrial = Mount.make("Present.ClearTrial", {}, () => Effect.void)
 /** The presentation: a bar naming the frame and where it is among them, over the frame drawn. */
 export const Present = <M>(
 	h: Html.H<M>,
 	options: {
 		/** the design's title, which names the dialog */
+		readonly choices: PresentationChoices
+		readonly expired: boolean
 		readonly title: string
 		readonly frame: { readonly id: string; readonly label: string }
 		/** the frame's place among the page's top frames, from 0; null for one a link went to */
@@ -230,14 +265,19 @@ export const Present = <M>(
 		/** the page it is on: its own color behind the frame, as the stage draws it */
 		readonly page?: PresentedPage
 		readonly to: {
+			readonly tried: (trial?: Trial) => M
 			readonly closed: () => M
 			readonly pressed: (key: string) => M
 			/** a linked layer was pressed: the frame it goes to */
 			readonly followed: (frame: string) => M
 		}
 	},
-) =>
-	Dialog(h, {
+) => {
+	const { active, selected, choices, option } = options.choices
+	const toggle = () =>
+		options.to.tried(active && { ...active, value: active.other, other: active.value })
+	const label = choices[selected]?.label ?? ""
+	return Dialog(h, {
 		key: "present",
 		props: { open: true },
 		onEmit: {
@@ -253,13 +293,39 @@ export const Present = <M>(
 						"aria-label": `Presenting ${options.title}`,
 						...sx(styles.present),
 					})
-					.on("keydown", ({ key }) => options.to.pressed(key))
+					.on("keydown", ({ key, editable }) =>
+						(editable && key !== "Escape") || key === " " ? undefined : options.to.pressed(key),
+					)
 					.children(
 						// SEEN in a light theme: the bar's buttons took the light theme's dark words onto its
 						// dark ground and could not be read. The bar is dark whatever the theme; the frame below
 						// keeps the app's scheme, which picks the ground a page with no color is drawn on
 						h.div.attrs(sx(scheme.dark, styles.bar)).children(
 							h.span.attrs(sx(styles.name)).children(options.frame.label),
+							options.expired &&
+								h.span
+									.attrs({ hidden: "" })
+									.onMount(ClearTrial().pipe(Mount.map(() => options.to.tried()))),
+							choices.length > 0 &&
+								Select(h, { style: styles.picker })
+									.attrs({ "aria-label": "Try choices" })
+									.on("change", ({ value }) => options.to.tried(choices[Number(value)]?.trial))
+									.children(
+										h.option
+											.attrs({ value: "-1", selected: active ? undefined : "" })
+											.children(active ? "Reset preview" : "Try choices"),
+										choices.map((item, i) =>
+											h.option
+												.key(String(i))
+												.attrs({ value: String(i), selected: selected === i ? "" : undefined })
+												.children(`${i + 1}. ${item.label}`),
+										),
+									),
+							active &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-label": `Toggle ${label} · ${option}` })
+									.on("click", toggle())
+									.children(option ?? active.value),
 							options.at === null
 								? Button(h, { size: "sm", emphasis: "ghost" })
 										.on("click", options.to.pressed("Escape"))
@@ -284,7 +350,7 @@ export const Present = <M>(
 								.children("Done"),
 						),
 						h.iframe
-							.key(options.frame.id)
+							.key(JSON.stringify([options.frame.id, active, label, option]))
 							.attrs({
 								title: options.frame.label,
 								sandbox: "allow-same-origin",
@@ -292,14 +358,20 @@ export const Present = <M>(
 								...sx(styles.frame),
 							})
 							.onMount(
-								ListenInside().pipe(
+								ListenInside({
+									instance: active?.instance ?? "",
+									label: `${label} · ${option ?? ""}`,
+								}).pipe(
 									Mount.map((inside: Inside) =>
-										inside._tag === "Followed"
-											? options.to.followed(inside.frame)
-											: options.to.pressed(inside.key),
+										inside._tag === "Toggle"
+											? toggle()
+											: inside._tag === "Followed"
+												? options.to.followed(inside.frame)
+												: options.to.pressed(inside.key),
 									),
 								),
 							),
 					),
 			) ?? h.span.attrs({ hidden: "" }),
 	})
+}

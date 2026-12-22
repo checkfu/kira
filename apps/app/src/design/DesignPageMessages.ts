@@ -1,3 +1,4 @@
+import { Trial } from "./PresentChoices.ts"
 import { SIZINGS } from "./Layers.ts"
 import { Run } from "@kira/board/Runs"
 import { CONSTRAINTS } from "./Constraints.ts"
@@ -238,6 +239,7 @@ export const pageMessages = {
 	DuplicatedPage: { page: Schema.String },
 	ClickedPresent: {},
 	ClosedPresent: {},
+	TriedChoice: { trial: Schema.optional(Trial) },
 	PressedPresentKey: { key: Schema.String },
 	FollowedLink: { frame: Schema.String },
 	Linked: { frame: Schema.String },
