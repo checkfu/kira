@@ -1890,7 +1890,7 @@ describe("the door", () => {
 			},
 			call,
 		)
-		const later = { ...call, actor: { ...call.actor, at: call.actor.at + 3600000 } }
+		const later = { ...call, actor: { ...call.actor, at: call.actor.at + 3_600_000 } }
 		const layers = () =>
 			[...board.designs.canvas(design).layers.values()].filter((layer) => !layer.deleted)
 		const changes = ["One", "Two"].map((text) => ({
