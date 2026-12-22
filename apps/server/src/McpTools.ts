@@ -1,6 +1,9 @@
 import * as Effect from "effect/Effect"
-import type * as HttpClient from "effect/http/HttpClient"
-import type * as HttpClientError from "effect/http/HttpClientError"
+import * as Sse from "effect/encoding/Sse"
+import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Sink from "effect/Sink"
+import * as Stream from "effect/Stream"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -15,7 +18,10 @@ import { publicHttps } from "./ConnectionSignInRoutes.ts"
 
 /** What one call of the asking came to: the server's words, that it asks for a key, or none. */
 type Said =
-	| { readonly text: string; readonly session: string | undefined }
+	| {
+			readonly result: NonNullable<typeof Result.Type.result>
+			readonly session: string | undefined
+	  }
 	| "key"
 	| { readonly refused: number }
 	| undefined
@@ -25,6 +31,9 @@ const PAGES_MOST = 5
 const NAMES_MOST = 500
 
 const Result = Schema.Struct({
+	jsonrpc: Schema.Literal("2.0"),
+	id: Schema.Int,
+	error: Schema.optional(Schema.Json),
 	result: Schema.optional(
 		Schema.Struct({
 			tools: Schema.optional(
@@ -45,19 +54,37 @@ const Result = Schema.Struct({
 })
 const decodeResult = Schema.decodeOption(Schema.fromJsonString(Result))
 
-/** A reply's JSON, whether the server sent it plain or as an event stream. */
-const jsonOf = (text: string): string | undefined => {
-	const trimmed = text.trim()
-	if (trimmed.startsWith("{")) {
-		return trimmed
-	}
-	const data = trimmed
-		.split("\n")
-		.filter((line) => line.startsWith("data:"))
-		.map((line) => line.slice(5).trim())
-		.find((line) => line.startsWith("{") && line.includes('"result"'))
-	return data
-}
+/** Some hosts serve events as text/plain. Read the first nonblank chunk to choose the decoder. */
+const reply = (response: HttpClientResponse.HttpClientResponse, id: number) =>
+	Effect.gen(function* () {
+		let remaining = ANSWER_MOST
+		const [first, rest] = yield* response.stream.pipe(
+			Stream.mapEffect((chunk) => {
+				remaining -= chunk.byteLength
+				return remaining < 0 ? Effect.fail("Answer too large") : Effect.succeed(chunk)
+			}),
+			Stream.decodeText,
+			Stream.dropWhile((text) => text.trim() === ""),
+			Stream.peel(Sink.head<string>()),
+		)
+		if (Option.isNone(first)) {
+			return undefined
+		}
+		const text = Stream.concat(Stream.succeed(first.value), rest)
+		const messages = first.value.trimStart().startsWith("{")
+			? Stream.fromEffect(Stream.mkString(text))
+			: text.pipe(
+					Stream.pipeThroughChannel(Sse.decode({ maxEventSize: ANSWER_MOST })),
+					Stream.map((event) => event.data),
+				)
+		const match = yield* messages.pipe(
+			Stream.map((data) => decodeResult(data)),
+			Stream.filter((read) => Option.isSome(read) && read.value.id === id),
+			Stream.runHead,
+		)
+		const message = Option.getOrUndefined(Option.flatten(match))
+		return message?.error === undefined ? message?.result : undefined
+	})
 
 /** A server that answered and said no: the status it answered with. */
 export interface Refused {
@@ -100,28 +127,39 @@ export const listTools = (
 	if (publicHttps(server) === undefined) {
 		return Effect.undefined
 	}
-	const post = (body: unknown, session: string | undefined) => {
+	const post = (
+		body: {
+			readonly id?: number
+			readonly method: string
+			readonly jsonrpc: string
+			readonly params?: unknown
+		},
+		session: string | undefined,
+	) => {
 		const hello = HttpClientRequest.post(server).pipe(
 			HttpClientRequest.setHeader("accept", "application/json, text/event-stream"),
 			HttpClientRequest.bodyJsonUnsafe(body),
 		)
-		return web
+		return HttpClient.withScope(web)
 			.execute(
 				session === undefined
 					? hello
 					: HttpClientRequest.setHeader(hello, "mcp-session-id", session),
 			)
 			.pipe(
-				Effect.flatMap((response): Effect.Effect<Said, HttpClientError.HttpClientError> => {
+				Effect.flatMap((response) => {
 					if (response.status >= 200 && response.status < 300) {
-						return Effect.map(response.text, (text): Said => ({
-							text: text.length > ANSWER_MOST ? "" : text,
-							session: response.headers["mcp-session-id"],
-						}))
+						return body.id === undefined
+							? Effect.undefined
+							: Effect.map(reply(response, body.id), (result): Said =>
+									result === undefined
+										? undefined
+										: { result, session: response.headers["mcp-session-id"] },
+								)
 					}
 					// the server asks for a key, which is not the same as one that could not be reached, nor
 					// as one that answered and said no
-					return Effect.succeed(
+					return Effect.succeed<Said>(
 						response.status === 401 || response.status === 403
 							? "key"
 							: response.status >= 400
@@ -130,6 +168,7 @@ export const listTools = (
 					)
 				}),
 				Effect.timeout("10 seconds"),
+				Effect.scoped,
 				Effect.orElseSucceed((): Said => undefined),
 			)
 	}
@@ -153,7 +192,7 @@ export const listTools = (
 		if (hello !== undefined && "refused" in hello) {
 			return hello
 		}
-		if (hello === undefined || jsonOf(hello.text) === undefined) {
+		if (hello === undefined) {
 			return undefined
 		}
 		const session = hello.session
@@ -176,13 +215,11 @@ export const listTools = (
 			if (listed !== undefined && "refused" in listed) {
 				return listed
 			}
-			const json = listed === undefined ? undefined : jsonOf(listed.text)
-			const read = json === undefined ? Option.none() : decodeResult(json)
-			if (Option.isNone(read) || read.value.result?.tools === undefined) {
+			if (listed?.result.tools === undefined) {
 				return undefined
 			}
 			names.push(
-				...read.value.result.tools
+				...listed.result.tools
 					.filter((tool) => NAME.test(tool.name))
 					.map((tool) => ({
 						name: tool.name,
@@ -191,7 +228,7 @@ export const listTools = (
 						inputSchema: tool.inputSchema ?? {},
 					})),
 			)
-			cursor = read.value.result.nextCursor
+			cursor = listed.result.nextCursor
 			if (cursor === undefined || names.length >= NAMES_MOST) {
 				break
 			}
