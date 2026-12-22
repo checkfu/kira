@@ -93,6 +93,29 @@ describe("a step that does something in kira, as a form", () => {
 		)
 		assert.deepStrictEqual(names.slice(0, 2), ["Issues", "Projects"])
 		assert.deepStrictEqual(names.slice(-2), ["Flow", "Outside kira"])
+		const choices = (group: string, last: boolean) =>
+			stepEntries(last).flatMap((entry) =>
+				entry._tag === "Submenu" && entry.value === group
+					? entry.entries.flatMap((item) => (item._tag === "Item" ? [item.label] : []))
+					: [],
+			)
+		const flow = [
+			"Bot",
+			"Message a bot",
+			"Wait",
+			"If",
+			"Decide",
+			"Approval",
+			"Loop",
+			"Run another automation",
+			"Format",
+			"Filter",
+			"At once",
+		]
+		assert.deepStrictEqual(choices("flow", false), flow)
+		assert.deepStrictEqual(choices("flow", true), [...flow, "End"])
+		assert.deepStrictEqual(choices("outside", true), ["App action", "Web request", "Code"])
+		assert.isUndefined(stepPicked("act"))
 		assert.deepStrictEqual(stepPicked("act:IssueFile"), { kind: "act", command: "IssueFile" })
 		assert.deepStrictEqual(stepPicked("wait"), { kind: "wait" })
 		assert.isUndefined(stepPicked("act:Undo"))

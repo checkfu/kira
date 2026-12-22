@@ -1,3 +1,5 @@
+import { STEP_UI } from "./AutomationFormShape.ts"
+import type { FormKind } from "./AutomationFormShape.ts"
 import * as stylex from "@stylexjs/stylex"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -135,25 +137,6 @@ export const flow = stylex.create({
 	short: { height: 12 },
 })
 
-/** What a kind of step is drawn as. */
-const STEP_ICONS = new Map<string, FrameIconName>([
-	["agent", "bot"],
-	["chat", "chat"],
-	["tool", "plug"],
-	["web", "globe"],
-	["code", "terminal"],
-	["if", "branch"],
-	["decide", "branch"],
-	["transform", "sliders"],
-	["filter", "branch"],
-	["loop", "flow"],
-	["wait", "clock"],
-	["approve", "check"],
-	["sub", "flow"],
-	["parallel", "grid4"],
-	["end", "flag"],
-])
-
 /** What a kind of start is drawn as. */
 const TRIGGER_ICONS = new Map<string, FrameIconName>([
 	["manual", "person"],
@@ -165,8 +148,7 @@ const TRIGGER_ICONS = new Map<string, FrameIconName>([
 	["queue", "inbox"],
 ])
 
-/** A step's icon by its kind; a kind this does not know is drawn as a step of the flow. */
-export const stepIcon = (kind: string): FrameIconName => STEP_ICONS.get(kind) ?? "flow"
+export const stepIcon = (kind: FormKind): FrameIconName => STEP_UI[kind].icon
 
 /** A tile in its family's colour: soft behind, the colour itself on the icon and edge. */
 const tinted = (hue: string) => ({
@@ -184,31 +166,9 @@ const tints = stylex.create({
 	approve: tinted(color.success),
 })
 
-/**
- * Each kind's family, by its colour: a bot's step is the bots' violet, what reaches outside kira blue, code indigo, what decides
- * the way amber, a wait orange, an approval green. SEEN by the owner: every tile was the same grey,
- * so a run of steps read as one
- */
-const STEP_TINTS = new Map<string, keyof typeof tints>([
-	["agent", "bot"],
-	["tool", "reach"],
-	["web", "reach"],
-	["code", "code"],
-	["if", "logic"],
-	["decide", "logic"],
-	["loop", "logic"],
-	["parallel", "logic"],
-	["sub", "logic"],
-	["transform", "logic"],
-	["filter", "logic"],
-	["wait", "wait"],
-	["approve", "approve"],
-])
-
-/** A step kind's tile colour, or none for a kind drawn plain. */
-export const stepTint = (kind: string): StyleXStyles | null => {
-	const family = STEP_TINTS.get(kind)
-	return family === undefined ? null : tints[family]
+export const stepTint = (kind: FormKind): StyleXStyles | null => {
+	const tint = STEP_UI[kind].tint
+	return tint === null ? null : tints[tint]
 }
 
 /** A start's icon by its kind. */
