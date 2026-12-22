@@ -13,6 +13,15 @@ export const makeDeliveries = (sql: Sql) => ({
 	taken: (source: string, id: string): boolean =>
 		any(sql, "SELECT 1 FROM deliveries_seen WHERE source = ? AND id = ?", source, id),
 
+	/** Watch receipts expire even while there are no new deliveries to prune them. */
+	expireWatch: (source: string, id: string, before: number) =>
+		sql.run(
+			"DELETE FROM deliveries_seen WHERE source = ? AND id = ? AND at < ?",
+			source,
+			id,
+			before,
+		),
+
 	/** It was taken: a replay of it is answered as before. */
 	keep: (source: string, id: string, at: number) =>
 		sql.atomically(() => {

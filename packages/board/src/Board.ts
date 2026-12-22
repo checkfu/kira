@@ -349,8 +349,10 @@ export const makeBoard = (
 		taskHappened,
 		botBudgets.stopped,
 	)
+	const deliveries = makeDeliveries(sql)
 	const watches = makeBotWatches(
 		sql,
+		deliveries,
 		hosted,
 		conversationRuns,
 		// event watches match with the automations' own matching
@@ -559,7 +561,6 @@ export const makeBoard = (
 	const dashboards = makeDashboards(sql, records)
 	const skills = makeSkills(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
-	const deliveries = makeDeliveries(sql)
 	const hostHook = makeHostHook(sql)
 	// what webhooks have delivered while nobody watched, and the signing secrets their checks read
 	const webhookSamples = makeWebhookSamples(sql)
