@@ -266,6 +266,19 @@ body {
 		border-color 0.25s ease;
 }
 
+.preview-state {
+	display: grid;
+	justify-items: start;
+	align-content: start;
+	gap: 12px;
+	padding: 32px;
+	min-height: 320px;
+}
+
+.preview-state button[hidden] {
+	display: none;
+}
+
 .kwin.mcp-flash {
 	border-color: var(--blue);
 	box-shadow:

@@ -600,13 +600,40 @@ const initCopyButton = (): void => {
 	})
 }
 
+const initPreview = (win: HTMLElement): void => {
+	const status = win.querySelector(".preview-state p")
+	const retry = win.querySelector<HTMLButtonElement>(".preview-state button")
+	if (!status || !retry) {
+		return
+	}
+	const load = async (): Promise<void> => {
+		retry.hidden = true
+		status.textContent = "Loading preview…"
+		try {
+			const screens = await loadScreens()
+			const selected = suiteItems.find((item) => item.getAttribute("aria-selected") === "true")
+			kiraCtrl = mountKiraWindow(
+				win,
+				screens,
+				selected?.dataset.suiteRoute ?? "/issues",
+				syncSuiteRail,
+			)
+		} catch {
+			status.textContent = "Couldn't load the preview."
+			retry.hidden = false
+		}
+	}
+	retry.addEventListener("click", () => {
+		void load()
+	})
+	void load()
+}
+
 /* ---------- Boot ---------- */
 initSuiteRail()
 initMcpTerminal()
 initDeployTerminal()
 initCopyButton()
-
-const screens = await loadScreens()
 if (kiraWin) {
-	kiraCtrl = mountKiraWindow(kiraWin, screens, syncSuiteRail)
+	initPreview(kiraWin)
 }
