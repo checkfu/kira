@@ -5,7 +5,15 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input, InputGroup, Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { copyOf, copyRows } from "./CopyAs.ts"
-import { another, ExportSize, FORMAT_NAMES, isSized, SCALES, scaleOf } from "./ExportSettings.ts"
+import {
+	another,
+	ExportSize,
+	FORMAT_NAMES,
+	isSized,
+	pixelsOf,
+	SCALES,
+	scaleOf,
+} from "./ExportSettings.ts"
 import type { ExportSetting, Format } from "./ExportSettings.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
@@ -149,10 +157,10 @@ export const ExportSection = <M>(
 			)
 	})
 	const [first] = settings
-	const size =
+	const pixels =
 		first === undefined || drawn === null || settings.length > 1 || !isSized(first.as)
 			? null
-			: scaleOf(first.size, drawn)
+			: pixelsOf(drawn, scaleOf(first.size, drawn))
 	const files = options.picked * settings.length
 	const section = Section(
 		h,
@@ -174,9 +182,9 @@ export const ExportSection = <M>(
 					title:
 						drawn === null
 							? "It can be saved once it is drawn"
-							: size === null
+							: pixels === null
 								? undefined
-								: `${Math.round(drawn.width * size)} by ${Math.round(drawn.height * size)} pixels`,
+								: `${pixels.width} by ${pixels.height} pixels`,
 				})
 				.disabled(drawn === null || settings.length === 0)
 				.on("click", to.saved())

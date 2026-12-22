@@ -1,5 +1,6 @@
 import { LOOK_SIDE } from "@kira/board/Looks"
 import type { LayerDrawn, LookRegion } from "@kira/board/Looks"
+import { pixelsOf } from "./ExportSettings.ts"
 import { DRAWN_RULES, DRAWN_WORDS, facesOf, filled } from "./Export.ts"
 import type { HeldFont } from "./Export.ts"
 
@@ -60,12 +61,12 @@ export const cutOf = (layer: Rect, region: LookRegion | null): Rect | undefined 
  */
 export const onPixels = (layer: Rect, scale: number): Rect => {
 	const whole = (value: number) => Math.round(value * scale) / scale
-	const side = (value: number) => Math.max(1 / scale, whole(value))
+	const pixels = pixelsOf(layer, scale)
 	return {
 		x: whole(layer.x),
 		y: whole(layer.y),
-		width: side(layer.width),
-		height: side(layer.height),
+		width: pixels.width / scale,
+		height: pixels.height / scale,
 	}
 }
 
