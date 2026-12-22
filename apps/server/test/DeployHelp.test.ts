@@ -9,10 +9,12 @@ it("runs deploy help from a checkout with URL-sensitive characters and reports m
 	try {
 		const source = new URL("../../../", import.meta.url)
 		mkdirSync(join(root, "tools"))
-		for (const name of ["apps", "node_modules"])
+		for (const name of ["apps", "node_modules"]) {
 			symlinkSync(new URL(name, source), join(root, name), "dir")
-		for (const name of ["deploy.ts", "DeployPlan.ts"])
+		}
+		for (const name of ["deploy.ts", "DeployPlan.ts"]) {
 			copyFileSync(new URL("tools/" + name, source), join(root, "tools", name))
+		}
 		const bin = join(root, "bin")
 		mkdirSync(bin)
 		const bun = spawnSync("which", ["bun"], { encoding: "utf8" }).stdout.trim()
@@ -45,4 +47,4 @@ exec "${process.execPath}" "$@"
 	} finally {
 		rmSync(root, { recursive: true, force: true })
 	}
-}, 60000)
+}, 60_000)
