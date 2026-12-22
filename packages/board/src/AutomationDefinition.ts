@@ -70,7 +70,7 @@ const reserved = new Set([
 	"prototype",
 	"secrets",
 ])
-export const InputName = Schema.String.check(
+const InputName = Schema.String.check(
 	Schema.isPattern(/^[a-z][a-z0-9_]{0,39}$/u),
 	Schema.makeFilter((name) => !reserved.has(name)),
 )
