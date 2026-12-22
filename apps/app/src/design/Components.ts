@@ -140,22 +140,31 @@ const INSTANCE_GAP = 24
 
 const clear = (layer: Layer, layers: ReadonlyArray<Layer>) => {
 	const width = pixels(layer.styles.width)
-	if (width === undefined) return DUPLICATE_OFFSET
+	if (width === undefined) {
+		return DUPLICATE_OFFSET
+	}
 	const right = { x: width + INSTANCE_GAP, y: 0 }
 	const parent =
 		layer.parent === null ? undefined : layers.find((each) => each.id === layer.parent)?.styles
-	if (!parent || !["hidden", "clip"].includes(parent["overflow-x"] ?? parent.overflow ?? ""))
+	if (!parent || !["hidden", "clip"].includes(parent["overflow-x"] ?? parent.overflow ?? "")) {
 		return right
+	}
 	const left = pixels(layer.styles.left)
 	const top = pixels(layer.styles.top)
 	const height = pixels(layer.styles.height)
 	const wide = pixels(parent.width)
 	const tall = pixels(parent.height)
-	if (left === undefined || wide === undefined || left + right.x + width <= wide) return right
+	if (left === undefined || wide === undefined || left + right.x + width <= wide) {
+		return right
+	}
 	if (top !== undefined && height !== undefined && tall !== undefined && left + width <= wide) {
 		const down = height + INSTANCE_GAP
-		if (top + down + height <= tall) return { x: 0, y: down }
-		if (top >= down) return { x: 0, y: -down }
+		if (top + down + height <= tall) {
+			return { x: 0, y: down }
+		}
+		if (top >= down) {
+			return { x: 0, y: -down }
+		}
 	}
 	return left >= right.x ? { x: -right.x, y: 0 } : right
 }
