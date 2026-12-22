@@ -1,8 +1,11 @@
+import { HtmlCommand } from "effect/ui/html"
+import { findIn } from "../src/bots/Find.ts"
+import { turnsOf } from "../src/CodeRun.ts"
 import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
-import { HtmlScene } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
@@ -115,8 +118,47 @@ describe("a conversation of many turns", () => {
 					const scroller = viewportOf(s.view)
 					assert.isDefined(scroller)
 					assert.deepStrictEqual(scroller, { openAt, unread: false, unfinished: false })
+					if (reply === undefined) {
+						const button = (name: string) => HtmlLocator.role("button", { name })
+						const field = HtmlLocator.role("textbox", { name: "Find in conversation" })
+						s.click(button("Find in conversation"))
+							.resolve(HtmlCommand.Focus, { found: true })
+							.type(field, "answer 16")
+						s.expect(Locator.text("1 of 1 in loaded messages")).toExist()
+						assert.strictEqual(viewportOf(s.view)?.openAt, "reply-e46")
+						s.type(field, "Question ")
+						s.click(button("Previous")).resolve(HtmlCommand.ScrollIntoView, { found: true })
+						assert.strictEqual(viewportOf(s.view)?.openAt, "reply-e94")
+						s.click(button("Next")).resolve(HtmlCommand.ScrollIntoView, { found: true })
+						assert.strictEqual(viewportOf(s.view)?.openAt, "reply-e1")
+						s.click(button("Close find")).resolve(HtmlCommand.Focus, { found: true })
+						assert.isNull(viewportOf(s.view)?.openAt)
+					}
 				}),
 			),
 		)
 	})
+})
+
+it("finds literal repeats across visible formatting and a stream without searching hidden words", () => {
+	const events = [
+		event(1, "user.message", 1, "hello"),
+		event(2, "agent.message", 2, "[look **here**.](https://private.invalid) Look here."),
+		event(3, "agent.thinking", 3, "private"),
+		event(4, "user.tool_result", 4, "private"),
+		event(5, "session.status_idle", 5, "end_turn"),
+		event(6, "user.message", 6, "next"),
+	]
+	const preview = { id: "stream", text: "Look here." }
+	const turns = turnsOf(events, preview, undefined, "a bot's chat")
+	const find = (query: string) =>
+		findIn(turns, { events, preview, lost: false }, { query, turn: "e1", occurrence: 1 })
+	assert.isEmpty(find("private").hits)
+	assert.isEmpty(find("look here?").hits)
+	const result = find("LOOK HERE.")
+	assert.deepStrictEqual(
+		result.hits.map((hit) => hit.turn),
+		["e1", "e1", "e6"],
+	)
+	assert.strictEqual(result.index, 1)
 })

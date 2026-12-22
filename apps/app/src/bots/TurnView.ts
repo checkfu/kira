@@ -1,3 +1,4 @@
+import type { Hit } from "./Find.ts"
 import type { Made } from "@kira/board/ChatMade"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { Cost } from "@kira/board/Costs"
@@ -245,6 +246,7 @@ export const turnView = <M>(
 	 */
 	limitWords?: string,
 	limitHref?: string | null,
+	hit?: Hit,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -269,6 +271,14 @@ export const turnView = <M>(
 			...sx(turnLook.turn),
 		})
 		.children(
+			hit !== undefined &&
+				h.p
+					.attrs(sx(turnLook.suggested))
+					.children(
+						hit.text.slice(Math.max(0, hit.start - 40), hit.start),
+						h.mark.children(hit.match),
+						hit.text.slice(hit.start + hit.match.length, hit.start + hit.match.length + 40),
+					),
 			opening !== undefined
 				? openingView(h, opening)
 				: opened._tag === "kira"
