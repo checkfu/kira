@@ -61,7 +61,7 @@ describe("a paste brought in from the dialog", () => {
 				assert.strictEqual(undo.mock.calls.length, 1)
 				assert.strictEqual(board.tables.get("t1")?.rows, 1)
 			}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
-		}, 30000)
+		}, 30_000)
 	}
 	it("is taken back by Undo on its notice, as one step", async () => {
 		const board = seeded()

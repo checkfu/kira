@@ -105,6 +105,11 @@ const JobState = Schema.Struct({
 })
 type JobState = typeof JobState.Type
 
+interface Delivery {
+	readonly next: Next
+	readonly save?: JobState
+}
+
 const FIRST: JobState = { phase: "offer", after: null, failures: 0, done: 0, counts: {} }
 
 /** The storage key that holds an import's source key. */
@@ -191,7 +196,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 			// Empty pages and retries change only the cursor. A crash may leave it behind
 			// the board, so compare to what this delivery read, never to the board's count.
 			const latest = yield* stateOf(id)
-			const result = board.imports.commit(running, (): { next: Next; save?: JobState } => {
+			const result = board.imports.commit(running, (): Delivery => {
 				if (!Equal.equals(kept, latest)) {
 					return { next: { _tag: "Superseded" } }
 				}
