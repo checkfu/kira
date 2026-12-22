@@ -1418,7 +1418,9 @@ export const makeBoard = (
 						field === "archived" &&
 						to === true &&
 						(edited.life._tag === "Terminal" ||
-							(edited.life._tag === "Starting" && codeSetup.wanted(id).state?._tag === "Running"))
+							(edited.machine !== null &&
+								edited.life._tag === "Starting" &&
+								codeSetup.wanted(id).state?._tag === "Running"))
 					) {
 						code.askEnd(id, actor.at)
 					}
