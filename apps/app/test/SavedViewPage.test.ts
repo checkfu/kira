@@ -1,7 +1,7 @@
 import { NARROW_QUERY } from "../src/Narrow.ts"
 import { person } from "@kira/board/Values"
 import type { NewView } from "@kira/board/Views"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
@@ -223,11 +223,7 @@ describe("a saved view's page", () => {
 				yield* page.click(menu)
 				yield* page.click(HtmlLocator.role("menuitem", { name: "Stop sharing" }))
 				assert.isFalse(board.views.of(BEA)[0]?.shared)
-			}).pipe(
-				Effect.scoped,
-				Effect.provide(Layer.mergeAll(layer, TestMediaQueries.layer)),
-				Effect.runPromise,
-			)
+			}).pipe(Effect.scoped, Effect.provide([layer, TestMediaQueries.layer]), Effect.runPromise)
 		},
 	)
 
