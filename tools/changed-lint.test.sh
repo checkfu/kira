@@ -4,7 +4,7 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 mkdir "$root/tools" "$root/bin"
 cp tools/ci.sh "$root/tools"
-touch "$root/tools/changed-lint.test.sh"
+touch "$root/tools/changed-lint.test.sh" "$root/tools/changed.test.sh"
 cp tools/changed-lint.sh "$root/tools"
 cd "$root"
 export PATH="$root/bin:$PATH" PR_BASE_SHA=missing
