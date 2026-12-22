@@ -66,8 +66,7 @@ export const LiveIssues = Html.component({
 	subscriptions: () => [
 		Subscription.make("pulse", "workspace", () =>
 			Stream.unwrap(Effect.service(Pulses)).pipe(
-				// The first is where the pulse stands now, not a change.
-				Stream.drop(1),
+				// The first pulse can already include changes made after the initial reads.
 				paced,
 				Stream.map(() => LiveIssuesMessage.Pulsed()),
 			),
