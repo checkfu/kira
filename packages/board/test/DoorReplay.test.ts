@@ -34,7 +34,7 @@ const world = () => {
 	}
 	const act = (command: Command, input: unknown, key: string) =>
 		answering(() => door.act({ command, input, key }, call))
-	return { sql, board, act }
+	return { sql, board, act, door, call }
 }
 type World = ReturnType<typeof world>
 
@@ -81,6 +81,38 @@ const CASES: ReadonlyArray<Case> = [
 ]
 
 describe("a command sent again under its key", () => {
+	for (const command of ["IssueArchive", "IssueRestore"] as const) {
+		it(`keeps an accepted ${command} after reopening, with no history or cached answer`, () => {
+			const { sql, board, door, call } = world()
+			const input = { issue: "KIR-1" }
+			const another = command === "IssueArchive" ? "IssueRestore" : "IssueArchive"
+			if (command === "IssueArchive") {
+				door.act({ command, input, key: "first" }, call)
+			}
+			const same = { command, input, key: "already" }
+			const before = board.lastLine()
+			door.act(same, call)
+			assert.strictEqual(board.lastLine(), before)
+			door.act({ command: another, input, key: "later" }, call)
+			const after = board.lastLine()
+			const reopened = makeDoor(makeBoard(sql), true)
+			const [retried] = reopened.actMany({ commands: [same] }, call)
+			assert.include(
+				retried !== undefined && "done" in retried ? retried.done : "",
+				"nothing new ran",
+			)
+			assert.strictEqual(board.lastLine(), after)
+			assert.strictEqual(board.issues.get("i1")?.archived, command === "IssueRestore")
+			assert.throws(() => reopened.act({ ...same, command: another }, call))
+			assert.throws(() => reopened.act({ ...same, input: { issue: "KIR-2" } }, call))
+			assert.throws(() =>
+				reopened.act(same, { ...call, actor: { ...call.actor, for: "bea@example.com" } }),
+			)
+			reopened.act({ ...same, key: "new" }, call)
+			assert.isAbove(board.lastLine(), after)
+		})
+	}
+
 	for (const each of CASES) {
 		it(`${each.name}: answers without a refusal and writes nothing more, whatever became of its state`, () => {
 			const made = world()

@@ -3109,4 +3109,12 @@ ALTER TABLE machines ADD COLUMN bot TEXT REFERENCES bots (id);
 ALTER TABLE bot_conversation_runs ADD COLUMN automation_visit TEXT;
 ALTER TABLE bot_conversation_runs ADD COLUMN reply_seq INTEGER;
 `,
+	`
+CREATE TABLE door_unchanged (
+	key TEXT PRIMARY KEY,
+	person TEXT NOT NULL,
+	command TEXT NOT NULL,
+	target TEXT NOT NULL
+);
+`,
 ]

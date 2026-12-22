@@ -326,7 +326,7 @@ describe("a backup", () => {
 				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_conversation_runs:
-				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer",
+				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",
 			bot_chat_channels:
 				"id, bot, person, type, space, path, application, team, created_at, revoked_at",
 			project_chat_channels:

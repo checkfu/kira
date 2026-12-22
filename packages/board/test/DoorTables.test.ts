@@ -84,6 +84,26 @@ const tagOf = (work: () => void) => {
 const namesOf = (table: ReturnType<Made["read"]>) => table.rows.map((row) => row.cells["Name"])
 
 describe("a connected agent and tables", () => {
+	it("replays a same-value row edit with the row id and leaves the next edit alone", () => {
+		const made = door()
+		const table = leads(made)
+		const row =
+			made.act("RowAdd", { table, rows: [{ Name: "Original" }] }).rows?.[0] ??
+			assert.fail("missing row")
+		const same = { row, set: { Name: "Original" } }
+		assert.throws(() => made.act("RowSet", { row, set: { Missing: "refused" } }, "same"))
+		made.act("RowSet", same, "same")
+		made.act("RowSet", { row, set: { Name: "Later" } })
+		const after = made.board.lastLine()
+		assert.deepStrictEqual(made.act("RowSet", same, "same").rows, [row])
+		assert.strictEqual(made.board.lastLine(), after)
+		made.act("RowArchive", { row })
+		made.act("RowArchive", { row }, "away")
+		made.act("RowRestore", { row })
+		assert.deepStrictEqual(made.act("RowArchive", { row }, "away").rows, [row])
+		assert.strictEqual(made.read(table).total, 1)
+	})
+
 	it("makes a table with five columns, adds ten rows, finds some, changes a cell and undoes it", () => {
 		const made = door()
 		const answered = made.act("TableCreate", { title: "Leads", columns: COLUMNS })
