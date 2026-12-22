@@ -547,6 +547,74 @@ describe("a description", () => {
 			Effect.succeed(() => Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))),
 		)
 
+		for (const kind of ["pagehide", "beforeunload"] as const) {
+			it(`does not retry a draft over newer words on ${kind}`, async () => {
+				const store = new Map<string, string>()
+				const original = made("Original")
+				await withStorage(
+					store,
+					Effect.gen(function* () {
+						const page = yield* opened
+						yield* page.click(read)
+						yield* page.type(field, "Mine")
+						yield* TestClock.adjust("2 seconds")
+						yield* TestHost.settle
+						yield* page.expect(Locator.text("Retry")).toExist()
+						yield* TestClock.adjust("1 second")
+						yield* TestHost.settle
+					}).pipe(Effect.scoped, Effect.provide(Layer.merge(services(original.layer), refusing))),
+				).pipe(Effect.runPromise)
+				const { board, layer } = made("First change")
+				await withStorage(
+					store,
+					withClosingPage((_closing, fire) =>
+						Effect.gen(function* () {
+							const page = yield* opened
+							yield* page.expect(field).toHaveValue("Mine")
+							fire(kind)
+							yield* TestHost.settle
+							assert.strictEqual(board.issues.get("i1")?.description, "First change")
+							page.root.send(StageMessage.OtherWrote())
+							yield* TestHost.settle
+							yield* page.focus(field)
+							yield* page.type(field, "Revised")
+							yield* page.blur(field)
+							yield* TestClock.adjust("3 seconds")
+							yield* TestHost.settle
+							fire(kind)
+							yield* TestHost.settle
+							assert.deepStrictEqual(writesOf(board), [THEIRS])
+							yield* page.click(Locator.text("Save mine"))
+							yield* TestHost.settle
+							assert.strictEqual(board.issues.get("i1")?.description, "Revised")
+							assert.strictEqual(store.size, 0)
+						}).pipe(Effect.scoped, Effect.provide(services(layer))),
+					),
+				).pipe(Effect.runPromise)
+			})
+		}
+
+		for (const text of ["Mine", THEIRS]) {
+			it(`clears a legacy draft containing ${text} after resolution`, async () => {
+				const store = new Map([
+					[`composer-draft:${BEA}:description:issue:i1`, Schema.encodeSync(KeptJson)({ text })],
+				])
+				const { board, layer } = made(THEIRS)
+				await withStorage(
+					store,
+					Effect.gen(function* () {
+						const page = yield* opened
+						if (text !== THEIRS) {
+							yield* page.expect(field).toHaveValue(text)
+							yield* page.click(Locator.text("Show theirs"))
+						}
+						yield* TestHost.settle
+						assert.strictEqual(store.size, 0)
+						assert.deepStrictEqual(writesOf(board), [])
+					}).pipe(Effect.scoped, Effect.provide(services(layer))),
+				).pipe(Effect.runPromise)
+			})
+		}
 		it("are kept in the tab, and come back in the field, unsaved, after a reload", async () => {
 			const kept = new Map<string, string>()
 			const { board, layer } = made("Old words")
@@ -559,9 +627,6 @@ describe("a description", () => {
 					yield* TestClock.adjust("2 seconds")
 					yield* TestHost.settle
 					yield* page.expect(Locator.text("Retry")).toExist()
-					// a moment for the keeping, as for any draft
-					yield* TestClock.adjust("1 second")
-					yield* TestHost.settle
 					assert.deepStrictEqual(
 						[...kept.values()].map((value) => Schema.decodeSync(KeptJson)(value).text),
 						["Words the board refused"],

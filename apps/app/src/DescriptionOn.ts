@@ -31,7 +31,12 @@ import {
 } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
-import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/KeptDraft.ts"
+import {
+	KeepDraft,
+	keptDraftLayer,
+	KeptWords,
+	ReadKeptWords,
+} from "./ui/uicontext/components/KeptDraft.ts"
 import { record } from "./RecordPage.ts"
 import {
 	leavePrompt,
@@ -131,7 +136,7 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	/** the person is known: the words kept for this record, if any, are read */
 	KeyKnown: {},
 	/** words kept in this tab from before a reload, that the board never took */
-	Recalled: { text: Schema.String },
+	Recalled: { draft: Schema.NullOr(KeptWords) },
 	ClickedRetry: {},
 	/** "Saved" has been said long enough */
 	SavedFaded: {},
@@ -174,7 +179,7 @@ const namingNow = (model: { readonly field: Field; readonly menu: NameMenu }, sh
  *   writes are not answered. `typed` is what was typed since, which goes as `Dirty` does, over the
  *   write before it, without waiting for that one to be answered.
  * - `Saved`: the last of it was kept; "Saved" is said for a moment.
- * - `Failed`: the board did not keep it: the words stay, with why, until Retry or more typing.
+ * - `Failed`: the board did not keep it: the words stay, with why, until retry or resolution.
  */
 const Save = Schema.Union([
 	Schema.TaggedStruct("Clean", {}),
@@ -193,7 +198,7 @@ const Save = Schema.Union([
 	Schema.TaggedStruct("Saved", {}),
 	Schema.TaggedStruct("Failed", {
 		typed: Schema.String,
-		from: Schema.String,
+		from: Schema.NullOr(Schema.String),
 		reason: Schema.String,
 		/** the write may be tried again as it is: it goes by itself, a little later */
 		again: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -273,7 +278,7 @@ const NEVER_KEPT = "These words were not saved before this page was closed."
 
 /** The words kept in this tab under `key`, as a message. */
 const recall = (key: string) =>
-	ReadDraft.make({ key }).pipe(Command.map((text) => DescriptionMessage.Recalled({ text })))
+	ReadKeptWords.make({ key }).pipe(Command.map((draft) => DescriptionMessage.Recalled({ draft })))
 
 /** How long a write that may be tried again waits, and how many times it is tried by itself. */
 const RETRY_AFTER = 2000
@@ -438,15 +443,23 @@ const DescriptionShown = Html.component({
 						Router.Retry.make({ attempt: leaving }).pipe(Command.asNoop),
 					)
 		/** Keeps these words in this tab for a reload, or lets them go (none): nothing before the person is known. */
-		const keeping = (text: string) =>
-			$.props.draftKey === undefined ? [] : [KeepDraft.make({ key: $.props.draftKey, text })]
+		const keeping = (text: string, refusal?: (typeof KeptWords.Type)["refusal"]) =>
+			$.props.draftKey === undefined
+				? []
+				: [
+						KeepDraft.make({
+							key: $.props.draftKey,
+							text,
+							...(refusal === undefined ? {} : { refusal }),
+						}),
+					]
 		/**
 		 * Sends what the reader holds, typed or refused; `leaving` is a move that waits on it. One
 		 * write at a time: words typed while one is on its way go after it. Nothing held, or the
 		 * words already kept, and nothing goes.
 		 */
 		const sendHeld = (
-			held: { readonly typed: string; readonly from: string },
+			held: { readonly typed: string; readonly from: string | null },
 			leaving: typeof $.model.leaving,
 			// what the write is made over: the words kept now, or, for words typed over a write just
 			// answered, what that write made them: another's words in between are then refused, not
@@ -455,12 +468,14 @@ const DescriptionShown = Html.component({
 		) => {
 			const change = descriptionChange(was, held.typed)
 			return change === undefined
-				? goOn(leaving).evolve({ save: CLEAN })
+				? goOn(leaving)
+						.evolve({ save: CLEAN })
+						.run(...keeping(""))
 				: $.evolve({
 						save: {
 							_tag: "Saving",
 							sent: change,
-							from: held.from,
+							from: held.from ?? was,
 							typed: null,
 							waiting: 1,
 							owed: null,
@@ -526,15 +541,21 @@ const DescriptionShown = Html.component({
 			if (save._tag === "Saving") {
 				return $.evolve({ field, save: { ...save, typed } })
 			}
-			const from = save._tag === "Dirty" || save._tag === "Failed" ? save.from : $.props.text
-			const next = $.evolve({
+			if (typed === $.props.text) {
+				return $.evolve({ field, save: CLEAN }).run(...keeping(""))
+			}
+			if (save._tag === "Failed") {
+				const { from, reason } = save
+				const next: Save =
+					from === null || !save.again || metOthers(save, $.props.text, $.model.mine)
+						? { ...save, typed, again: false }
+						: { _tag: "Dirty", typed, from }
+				return $.evolve({ field, save: next }).run(...keeping(typed, { from, reason }))
+			}
+			return $.evolve({
 				field,
-				save: typed === $.props.text ? CLEAN : { _tag: "Dirty", typed, from },
+				save: { _tag: "Dirty", typed, from: save._tag === "Dirty" ? save.from : $.props.text },
 			})
-			// words that were refused are kept in this tab as they change, until they are kept by the board
-			return save._tag === "Failed"
-				? next.run(...keeping(typed === $.props.text ? "" : typed))
-				: next
 		}
 		/** Typing paused, the field was left, or the page hidden: words typed go, unless they met another's. */
 		const flush = () =>
@@ -628,6 +649,7 @@ const DescriptionShown = Html.component({
 			},
 			// words that met another's hold the move until the reader chooses
 			Leaving: ({ attempt }) =>
+				($.model.save._tag === "Failed" && !$.model.save.again) ||
 				metOthers($.model.save, $.props.text, $.model.mine)
 					? $.evolve({ leaving: attempt })
 					: send(attempt),
@@ -640,18 +662,22 @@ const DescriptionShown = Html.component({
 			KeyKnown: () =>
 				$.props.draftKey === undefined ? $.evolve({}) : $.evolve({}).run(recall($.props.draftKey)),
 			// only into a field nothing was typed in, and only words that differ from the description kept
-			Recalled: ({ text }) =>
-				$.model.save._tag !== "Clean" || text === "" || text === $.props.text
-					? $.evolve({})
+			Recalled: ({ draft }) => {
+				if ($.model.save._tag !== "Clean" || draft === null) {
+					return $.evolve({})
+				}
+				return draft.text === $.props.text
+					? $.evolve({}).run(...keeping(""))
 					: $.evolve({
 							save: {
 								_tag: "Failed",
-								typed: text,
-								from: $.props.text,
-								reason: NEVER_KEPT,
+								typed: draft.text,
+								from: draft.refusal?.from ?? null,
+								reason: draft.refusal?.reason ?? NEVER_KEPT,
 								again: false,
 							},
-						}),
+						})
+			},
 			Settled: ({ reason, again }) => {
 				const save = $.model.save
 				if (save._tag !== "Saving") {
@@ -660,8 +686,12 @@ const DescriptionShown = Html.component({
 				// a refusal is held until the writes sent with it are all answered: they may be refused too,
 				// or kept, and what is said, or tried again, is said once, over what the board holds then
 				const owed = reason === null ? save.owed : { reason, again }
+				const keep =
+					owed === null
+						? []
+						: keeping(save.typed ?? save.sent, { from: save.from, reason: owed.reason })
 				if (save.waiting > 1) {
-					return $.evolve({ save: { ...save, waiting: save.waiting - 1, owed } })
+					return $.evolve({ save: { ...save, waiting: save.waiting - 1, owed } }).run(...keep)
 				}
 				// not kept: the words stay, with why, and the move waits no more. A write that may be tried
 				// again is, a little later, over what the board holds by then
@@ -675,7 +705,7 @@ const DescriptionShown = Html.component({
 							again: owed.again,
 						},
 						leaving: null,
-					}).run(...keeping(save.typed ?? save.sent))
+					}).run(...keep)
 				}
 				// kept, with more typed meanwhile: that goes now, over what was just kept
 				if (save.typed !== null && save.typed !== save.sent) {
@@ -695,7 +725,7 @@ const DescriptionShown = Html.component({
 				if (save._tag === "Saving") {
 					return pipeline($.model.leaving, true)
 				}
-				return (save._tag === "Dirty" || save._tag === "Failed") &&
+				return (save._tag === "Dirty" || (save._tag === "Failed" && save.again)) &&
 					!metOthers(save, $.props.text, $.model.mine)
 					? sendHeld(save, $.model.leaving)
 					: $.evolve({})
