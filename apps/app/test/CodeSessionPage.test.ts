@@ -3216,6 +3216,29 @@ describe("what a session may spend", () => {
 		)
 		return { said, layer }
 	}
+	it("keeps the previous limit until a valid amount is saved", async () => {
+		const { board, layer } = stopped(null)
+		const { layer: sends } = sending()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(button("Cost $4.90 of $5.00"))
+			for (const text of ["1,50", "$", ","]) {
+				yield* page.type(amount, text)
+				yield* page.click(button("Save"))
+				yield* page.expect(amount).toHaveValue(text)
+				yield* page.expect(Locator.text("Use a period for cents", { exact: false })).toExist()
+				assert.strictEqual(board.code.get("code_one")?.spend_limit, FIVE)
+			}
+			yield* page.type(amount, "1.50")
+			yield* page.click(button("Save"))
+			assert.strictEqual(board.code.get("code_one")?.spend_limit, 1_500_000)
+			yield* page.click(button("Cost $4.90 of $1.50"))
+			yield* page.type(amount, "1,234.56")
+			yield* page.click(button("Save"))
+			assert.strictEqual(board.code.get("code_one")?.spend_limit, 1_234_560_000)
+		}).pipe(Effect.scoped, Effect.provide([layer, sends]), Effect.runPromise)
+	})
+
 	it("is beside its cost, and its person sets and removes it there", async () => {
 		const { board, layer } = stopped(null)
 		const { said, layer: sends } = sending()

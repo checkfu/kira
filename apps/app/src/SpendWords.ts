@@ -24,18 +24,19 @@ type LimitRead =
 
 /** Reads a limit as typed: "5", "$2.50"; nothing is no limit. A part of a cent is dropped. */
 export const limitFrom = (typed: string): LimitRead => {
-	const text = typed.trim().replace(/^\$/u, "").replaceAll(",", "").trim()
-	if (text === "") {
+	const input = typed.trim()
+	if (input === "") {
 		return { _tag: "None" }
 	}
-	const micros = /^\d{0,9}(\.\d*)?$/u.test(text)
-		? Math.floor(Number(text) * 100 + 1e-6) * 10_000
+	const amount = input.replace(/^\$/u, "").trim()
+	const micros = /^(?:(?:\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?:\.\d*)?|\.\d+)$/u.test(amount)
+		? Math.floor(Number(amount.replaceAll(",", "")) * 100 + 1e-6) * 10_000
 		: Number.NaN
 	return micros >= SPEND_LIMIT_LEAST && micros <= SPEND_LIMIT_MOST
 		? { _tag: "Limit", micros }
 		: {
 				_tag: "Refused",
-				why: `A spending limit is an amount in dollars, from ${limitWords(SPEND_LIMIT_LEAST)} to ${limitWords(SPEND_LIMIT_MOST)}.`,
+				why: `A spending limit is an amount in dollars, from ${limitWords(SPEND_LIMIT_LEAST)} to ${limitWords(SPEND_LIMIT_MOST)}. Use a period for cents, as in 1.50 or 1,234.56.`,
 			}
 }
 
