@@ -3,7 +3,7 @@ import { Definition, Policies } from "./AutomationDefinition.ts"
 import { actionOfStep } from "./AutomationTools.ts"
 import { changedInput, inputWords } from "./AutomationFill.ts"
 import { graphOf } from "./AutomationGraph.ts"
-import { localSafe } from "./AutomationLocal.ts"
+import { localSafe, returnsLocally } from "./AutomationLocal.ts"
 import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
 import { ROOM } from "./AutomationPace.ts"
 import {
@@ -430,6 +430,12 @@ export const automationsRuns = (core: AutomationsCore) => {
 			const other = read(sub.automation)
 			if (other === undefined || !other.on) {
 				return { outcome: "dropped", why: `${other?.title ?? sub.automation} is off.` }
+			}
+			if (
+				sub.requireResult &&
+				!returnsLocally(version(sub.automation, other.live ?? 0)?.definition)
+			) {
+				return { outcome: "dropped", why: "The child no longer has a local End result." }
 			}
 			const kept = rows(
 				sql,

@@ -18,7 +18,7 @@ import {
 import type { EventCondition, EventRow, Trigger, Policies } from "./AutomationDefinition.ts"
 import { toolNameOf } from "./AutomationTools.ts"
 import { EVENT_FACTS, EVENT_RECORDS, EventOn, heardOn, isOn } from "./AutomationEvents.ts"
-import { localSafe, needsHostAt, needsHostWords } from "./AutomationLocal.ts"
+import { returnsLocally, needsHostAt, needsHostWords } from "./AutomationLocal.ts"
 import { arriving, queueMostOf } from "./AutomationPace.ts"
 import {
 	CHAIN_MOST,
@@ -825,18 +825,7 @@ export const makeAutomationsCore = (
 			secretOf: secretsFor(person),
 			botCannot,
 			botOwner: whose.ownerOf,
-			returnsLocally: (other) => {
-				const live = read(other)?.live
-				const child =
-					live === undefined || live === null ? undefined : version(other, live)?.definition
-				return (
-					child !== undefined &&
-					localSafe(child) &&
-					Object.values(child.steps).some(
-						(step) => step.kind === "end" && step.result !== undefined,
-					)
-				)
-			},
+			returnsLocally: (other) => returnsLocally(version(other, read(other)?.live ?? 0)?.definition),
 			automationStands: (other) =>
 				any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
 			turnedOnOnce,

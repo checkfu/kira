@@ -54,6 +54,11 @@ export const needsHostWords = (needs: {
 export const localSafe = (definition: Definition): boolean =>
 	Object.values(definition.steps).every((step) => LOCAL_STEPS.has(step.kind))
 
+export const returnsLocally = (definition: Definition | undefined): boolean =>
+	definition !== undefined &&
+	localSafe(definition) &&
+	Object.values(definition.steps).some((step) => step.kind === "end" && step.result !== undefined)
+
 /** What a step reads: the trigger's body, and what each step before it gave back. */
 export interface Scope {
 	readonly trigger: Json | null
