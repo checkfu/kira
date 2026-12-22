@@ -82,7 +82,7 @@ export const looked = (
 		act = () => Promise.resolve(),
 		ready,
 		diagnostics,
-		timeout = 30_000,
+		timeout = 120_000,
 		part,
 	}: {
 		readonly ready?: string | undefined
