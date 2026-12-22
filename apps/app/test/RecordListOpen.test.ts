@@ -1,5 +1,5 @@
-import { Effect, Layer, Schema } from "effect"
-import { Router, UiSchema } from "effect/ui"
+import { Effect, Layer, Schema, Stream } from "effect"
+import { Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -35,6 +35,11 @@ const Stage = Html.component({
 							records: [
 								{ id: "linked", title: "Has a page", href: projectHref("p1"), values: {} },
 								{ id: "bare", title: "Has no page", values: {} },
+								...Array.from({ length: 248 }, (_, i) => ({
+									id: String(i + 2),
+									title: `Record ${i + 2}`,
+									values: {},
+								})),
 							],
 						},
 						onEmit: (event) =>
@@ -67,4 +72,32 @@ describe("a record list, opening a row", () => {
 			yield* page.expect(Locator.text("asked: bare")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+})
+
+it("offers one visible Tab stop after scrolling beyond the initial rows", async () => {
+	const scroll = {
+		_tag: "MovedViewport",
+		start: 4_000,
+		height: 400,
+		length: 10_000,
+		anchor: { index: 100, key: null, offset: 0 },
+		atStart: false,
+		atEnd: false,
+		overflowing: true,
+		scrolled: null,
+	} as const
+	const track = Mount.makeStream("TrackVirtualList", {}, () => Stream.make(scroll))
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(Stage, {})
+		yield* page.mounted(track, scroll)
+		yield* page.expect(Locator.text("Has a page")).toBeAbsent()
+		const target = Locator.attr("tabindex", "0")
+		yield* page.expect(target).toHaveCount(1)
+		yield* page.expect(target).toHaveText("Record 100")
+		yield* page.focus(target)
+		yield* page.keydown(target, "Enter")
+		yield* page.expect(Locator.text("asked: 100")).toExist()
+		yield* page.keydown(target, "ArrowDown")
+		yield* page.expect(target).toHaveText("Record 101")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 })

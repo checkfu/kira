@@ -165,6 +165,9 @@ export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	nonce: Schema.String,
 	seq: Schema.Finite,
 	focus: Schema.NullOr(Focus),
+	visible: Schema.NullOr(Schema.Struct({ first: Schema.Int, last: Schema.Int })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
 	editing: Schema.NullOr(Focus),
@@ -225,7 +228,7 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ToggledGroup: { group: Schema.String },
 	/** the app gave other folded groups and parents than the list holds: those are the list's now */
 	FoldedByApp: { folded: Schema.Array(Schema.String) },
-	NearedEnd: {},
+	Scrolled: { first: Schema.Int, last: Schema.Int, atEnd: Schema.Boolean },
 	/** the newest of `fresh` is on the list now: the view goes to it, in its group */
 	FreshLanded: { item: Schema.String },
 	/** the app gave other records, or has no more to give */
@@ -314,15 +317,19 @@ const actionFor = (
 
 const effectiveFocus = (
 	layout: Layout,
-	focus: RecordListModel["focus"],
+	{ focus, focusOn, visible }: RecordListModel,
 ): RecordListModel["focus"] => {
 	const index = focus === null ? undefined : layout.at.get(focus.item)
-	if (focus !== null && index !== undefined) {
+	if (
+		focus !== null &&
+		index !== undefined &&
+		(focusOn === "list" || visible === null || (index >= visible.first && index <= visible.last))
+	) {
 		const key =
 			layout.entries[index]?._tag === "Row" && layout.cells.includes(focus.key) ? focus.key : TITLE
 		return key === focus.key ? focus : { item: focus.item, key }
 	}
-	const first = layout.entries[0]
+	const first = layout.entries[visible?.first ?? 0] ?? layout.entries[0]
 	return first === undefined
 		? null
 		: { item: first._tag === "Group" ? groupKey(first.group.value) : first.item.id, key: TITLE }
@@ -1577,6 +1584,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		draft: "",
 		query: "",
 		scroll: null,
+		visible: null,
 		dragging: null,
 		peek: null,
 		pointed: null,
@@ -1600,6 +1608,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		toasted: [],
 		collapsed: $.props.folded ?? [],
 		scroll: null,
+		visible: null,
 		dragging: null,
 		placed: [],
 		peek: null,
@@ -1735,7 +1744,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				}
 			}
 			// an edit can sort the focused row out of view: the view follows it, so focus can go back
-			const at = refocus && asks.length > 0 ? effectiveFocus(layout, model.focus) : null
+			const at = refocus && asks.length > 0 ? effectiveFocus(layout, model) : null
 			const index = at === null ? undefined : layout.at.get(at.item)
 			const follow =
 				index === undefined
@@ -1756,7 +1765,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		/** where focus goes when the editor closes: the cell focused when it opened (a shortcut leaves it put) */
 		const focusBack = () => {
-			const at = effectiveFocus(layout, model.focus)
+			const at = effectiveFocus(layout, model)
 			return focusCell(at?.item ?? "", at?.key ?? TITLE)
 		}
 
@@ -1790,7 +1799,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					// by its key or by a click, the search has focus in this same turn: the letters typed next find
 					// a choice, and none of them runs as a key of the list
 					return $.evolve({
-						focus: shortcut ? effectiveFocus(layout, model.focus) : { item: itemId, key },
+						focus: shortcut ? effectiveFocus(layout, model) : { item: itemId, key },
 						editing: { item: itemId, key },
 						targets,
 						query: "",
@@ -2096,7 +2105,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				}
 				// the reader comes into the list at its current row, or the first row after a heading
 				// (a heading alone when no group is open); x also selects it, as there
-				const focus = effectiveFocus(layout, model.focus)
+				const focus = effectiveFocus(layout, model)
 				const current = focus === null ? undefined : layout.at.get(focus.item)
 				if (focus === null || current === undefined) {
 					return $.model
@@ -2111,7 +2120,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					.run(focusCell(at.item, at.key))
 			},
 			PressedKey: ({ key, shift, alt, mod }) => {
-				const focus = effectiveFocus(layout, model.focus)
+				const focus = effectiveFocus(layout, model)
 				// focus left on a heading, or on none, by a menu that closed onto it: the keys still
 				// act on the row under the mouse, as they do before any focus
 				const onHeading =
@@ -2256,7 +2265,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			// the bar's field buttons do what the field's key does on a selected row
 			ClickedSelectionField: ({ field }) => {
 				const rows = visibleSelection(model, layout)
-				const focused = effectiveFocus(layout, model.focus)?.item
+				const focused = effectiveFocus(layout, model)?.item
 				const row = focused !== undefined && rows.includes(focused) ? focused : rows[0]
 				return row === undefined ? $.model : edit(row, field, rows, true)
 			},
@@ -2277,7 +2286,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				)
 			},
 			FoldedByApp: ({ folded: kept }) => $.evolve({ collapsed: kept }),
-			NearedEnd: () => (props.more === true ? $.emit(RecordListEvents.RequestedMore()) : $.model),
+			Scrolled: ({ first, last, atEnd }) => {
+				const more = props.more === true && (atEnd || last >= layout.keys.length - MORE_WITHIN)
+				if (model.visible?.first === first && model.visible.last === last) {
+					return more ? $.emit(RecordListEvents.RequestedMore()) : $.model
+				}
+				const step = $.evolve({ visible: { first, last } })
+				return more ? step.emit(RecordListEvents.RequestedMore()) : step
+			},
 			RecordsCame: () => (model.selecting === "everything" ? selectEverything() : $.model),
 			// a row in a folded group, or filtered out, has no place to go to: the view stays
 			FreshLanded: ({ item }) => {
@@ -2493,7 +2509,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const refused = refusals(model.pending, props.outcomes).filter(
 			(r) => !model.dismissed.includes(r.request),
 		)
-		const focusItem = effectiveFocus(layout, model.focus)
+		const focusItem = effectiveFocus(layout, model)
 		const shortcuts = usableShortcuts(props.shortcuts, props.fields)
 		const handled = new Set([
 			...HANDLED,
@@ -3391,10 +3407,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							props: virtualProps,
 							// the app holds more records: ask for them before the reader reaches the last row
 							onEmit: only({
-								Scrolled: ({ last, atEnd }) =>
-									props.more === true && (atEnd || last >= layout.keys.length - MORE_WITHIN)
-										? RecordListMessage.NearedEnd()
-										: undefined,
+								Scrolled: ({ first, last, atEnd }) =>
+									RecordListMessage.Scrolled({ first, last, atEnd }),
 							}),
 							view: (virtualList) =>
 								virtualList
