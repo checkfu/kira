@@ -86,7 +86,9 @@ export const stepsBefore = (
 	const going = stillGoing(form, within)
 	const numbers = stepNumbers(form)
 	return stepsRunBefore(form, within, at).flatMap((step) => {
-		if (going.has(step.id)) return []
+		if (going.has(step.id)) {
+			return []
+		}
 		const words = `Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`
 		return step.kind === "act" && step.command === "IssueFile"
 			? [...issueOutputs].map(([field, label]) => ({
