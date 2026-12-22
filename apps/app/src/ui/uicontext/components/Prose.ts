@@ -253,7 +253,7 @@ const CODE_OR_REFUSED_LINK =
  * stays as the words it is, and the rest still reads as Markdown. A link to a refused scheme is
  * its words alone.
  */
-const parse = (text: string): Markdown.Document => {
+export const proseDocument = (text: string): Markdown.Document => {
 	const known = parsed.get(text)
 	if (known !== undefined) {
 		return known
@@ -279,7 +279,7 @@ const parse = (text: string): Markdown.Document => {
  */
 export const Prose = <M, R = never>(h: Html.H<M>, text: string, options: ProseOptions<M, R> = {}) =>
 	h.div.attrs(sx(styles.prose, styles.flow, options.style)).children(
-		...Markdown.viewBlocks<M, R>(h, parse(text), {
+		...Markdown.viewBlocks<M, R>(h, proseDocument(text), {
 			views: { ...proseViews<M, R>(), ...options.views },
 		}),
 	)

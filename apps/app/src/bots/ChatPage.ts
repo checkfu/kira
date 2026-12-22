@@ -1,3 +1,5 @@
+import { Finding, findIn } from "./Find.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { browserUsed, handoffOf, hostLacks } from "@kira/board/CodeFeed"
 import type { CodeEvent, HostLacks } from "@kira/board/CodeFeed"
 import { keptDrawn } from "../Drawn.ts"
@@ -84,7 +86,7 @@ const styles = stylex.create({
 		display: "grid",
 		// header, what is said under it, the browser when shown, the transcript, the composer: each in
 		// its own row, so the transcript has the room whichever of them are there
-		gridTemplateRows: "auto auto auto minmax(0, 1fr) auto",
+		gridTemplateRows: "auto auto auto auto minmax(0, 1fr) auto",
 		gridTemplateColumns: "minmax(0, 1fr)",
 		height: "100%",
 		minHeight: 0,
@@ -99,7 +101,7 @@ const styles = stylex.create({
 	// beside the conversation and its composer; on a phone, over both
 	panel: {
 		gridColumn: { default: "2", [NARROW_SHELL]: "1" },
-		gridRow: "4 / span 2",
+		gridRow: "5 / span 2",
 		zIndex: 1,
 		display: "flex",
 		flexDirection: "column",
@@ -128,6 +130,16 @@ const styles = stylex.create({
 		paddingBlock: space.xs,
 	},
 	// the buttons for what can be read beside it, and its menu, at the row's end
+	find: {
+		gridColumn: "1 / -1",
+		gridRow: "3",
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexWrap: "wrap",
+		padding: space.sm,
+	},
+	findInput: { flex: "1 1 150px", minWidth: 0 },
 	tools: {
 		display: "flex",
 		alignItems: "center",
@@ -138,7 +150,7 @@ const styles = stylex.create({
 	// the browser and the bot's request to take it over, as one row over the conversation
 	browser: {
 		gridColumn: "1 / -1",
-		gridRow: "3",
+		gridRow: "4",
 		display: "flex",
 		flexDirection: "column",
 		gap: space.md,
@@ -186,14 +198,14 @@ const styles = stylex.create({
 	},
 	viewport: {
 		gridColumn: "1",
-		gridRow: "4",
+		gridRow: "5",
 		minHeight: 0,
 		display: "flex",
 		flexDirection: "column",
 	},
 	dock: {
 		gridColumn: "1",
-		gridRow: "5",
+		gridRow: "6",
 		maxInlineSize: 760,
 		marginInline: "auto",
 		inlineSize: "100%",
@@ -251,7 +263,13 @@ const LIMIT_STOPS: ReadonlySet<string> = new Set(["budget_reached", "budget_unav
 export const pausedWords = (name: string, mine: boolean) =>
 	`${name} is paused. ${mine ? "Resume it on its page." : "Only its person can resume it."}`
 
+const FindInput = Html.ref("BotChat.find", "input")
+const FindButton = Html.ref("BotChat.openFind", "button")
 const ChatMessage = UiSchema.TaggedEnum({
+	OpenedFind: {},
+	ClosedFind: {},
+	ChangedFind: { query: Schema.String },
+	MovedFind: { by: Schema.Int },
 	SentMessage: {
 		text: Schema.String,
 		files: Schema.Array(Schema.String),
@@ -392,6 +410,7 @@ export const BotChatPage = Html.component({
 		/** the message being sent from the composer, which keeps it until this says it went */
 		send: Send,
 		latest: Schema.String,
+		finding: Schema.NullOr(Finding).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/**
 		 * How many of its person's messages the feed had told of when this page last sent one, until
 		 * that send failed: the board has the bot at work at once, and the feed tells of the message
@@ -499,6 +518,7 @@ export const BotChatPage = Html.component({
 		adding: false,
 		send: NOT_SENT,
 		latest: "",
+		finding: null,
 		sentAfter: null,
 		given: null,
 		edits: 0,
@@ -514,6 +534,33 @@ export const BotChatPage = Html.component({
 	update: ($, message) => {
 		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 		return ChatMessage.match(message, {
+			OpenedFind: () =>
+				$.evolve({ finding: { query: "", turn: null, occurrence: 0 } }).run(
+					HtmlCommand.focus(FindInput, () => Component.noop),
+				),
+			ClosedFind: () =>
+				$.evolve({ finding: null }).run(HtmlCommand.focus(FindButton, () => Component.noop)),
+			ChangedFind: ({ query }) => $.evolve({ finding: { query, turn: null, occurrence: 0 } }),
+			MovedFind: ({ by }) => {
+				const finding = $.model.finding
+				if (finding === null) {
+					return $.model
+				}
+				const feed = heardIn($.queries.feed)
+				const { hits, index } = findIn(
+					turnsOf(feed.events, feed.preview, undefined, "a bot's chat"),
+					feed,
+					finding,
+				)
+				const hit = hits[(index + by + hits.length) % hits.length]
+				return hit === undefined
+					? $.model
+					: $.evolve({ finding: { ...finding, turn: hit.turn, occurrence: hit.occurrence } }).run(
+							HtmlCommand.scrollIntoView(TurnAt.at(hit.turn), () => Component.noop, {
+								block: "start",
+							}),
+						)
+			},
 			SentMessage: ({ text, files, request, interrupts, how }) => {
 				const pictures = files.flatMap(
 					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
@@ -765,16 +812,20 @@ export const BotChatPage = Html.component({
 			events,
 			Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
 		)
+		const found =
+			model.finding === null ? undefined : findIn(turns, { events, preview, lost }, model.finding)
 		const target =
-			!lost && h.props.reply !== undefined
-				? turns.find(
-						(turn) =>
-							turn.state === "done" &&
-							turn.endSeq !== null &&
-							String(turn.endSeq) === h.props.reply &&
-							turn.items.some((item) => item._tag === "Text"),
-					)
-				: undefined
+			model.finding !== null
+				? found?.current?.turn
+				: !lost && h.props.reply !== undefined
+					? turns.find(
+							(turn) =>
+								turn.state === "done" &&
+								turn.endSeq !== null &&
+								String(turn.endSeq) === h.props.reply &&
+								turn.items.some((item) => item._tag === "Text"),
+						)?.id
+					: undefined
 		// once the bot has opened its browser, its person can watch it, and take over
 		const browsed = browserUsed(events)
 		// who has it: the bot, or its person asked to take over, or taken over
@@ -888,6 +939,17 @@ export const BotChatPage = Html.component({
 								: state,
 					),
 				h.div.attrs(sx(styles.tools)).children(
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.ref(FindButton)
+						.attrs({
+							"aria-label": "Find in conversation",
+							"aria-expanded": model.finding !== null ? "true" : "false",
+						})
+						.on(
+							"click",
+							model.finding === null ? ChatMessage.OpenedFind() : ChatMessage.ClosedFind(),
+						)
+						.children("Find"),
 					chat.main === true && ownConversation && !model.narrow && addBot,
 					browserShown &&
 						!model.narrow &&
@@ -962,6 +1024,42 @@ export const BotChatPage = Html.component({
 							.on("click", ChatMessage.ClickedArchive())
 							.children("Start afresh"),
 					),
+			model.finding !== null &&
+				found !== undefined &&
+				h.div.attrs({ role: "search", ...sx(styles.find) }).children(
+					Input(h, { style: styles.findInput })
+						.ref(FindInput)
+						.attrs({ "aria-label": "Find in conversation", placeholder: "Find in loaded messages" })
+						.value(model.finding.query)
+						.on("input", ({ value }) => ChatMessage.ChangedFind({ query: value }))
+						.on("keydown", ({ key, shift, composing }) =>
+							composing
+								? Component.noop
+								: key === "Escape"
+									? ChatMessage.ClosedFind()
+									: key === "Enter"
+										? ChatMessage.MovedFind({ by: shift ? -1 : 1 })
+										: Component.noop,
+						),
+					h.span
+						.attrs({ role: "status", ...sx(styles.note) })
+						.children(
+							(found.hits.length === 0
+								? "0"
+								: String(found.index + 1) + " of " + found.hits.length) +
+								" in loaded messages" +
+								(lost ? " · Feed interrupted" : ""),
+						),
+					...([-1, 1] as const).map((by) =>
+						Button(h, { size: "sm" })
+							.attrs({ disabled: found.current === undefined ? "" : undefined })
+							.on("click", ChatMessage.MovedFind({ by }))
+							.children(by === 1 ? "Next" : "Previous"),
+					),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", ChatMessage.ClosedFind())
+						.children("Close find"),
+				),
 			ended === undefined &&
 				(model.watching || hand._tag !== "Agent") &&
 				h.div.attrs(sx(styles.browser)).children(
@@ -985,7 +1083,7 @@ export const BotChatPage = Html.component({
 					key: h.props.id,
 					props: {
 						label: `Chat with ${name}`,
-						...(target === undefined ? {} : { openAt: "reply-" + target.id }),
+						...(target === undefined ? {} : { openAt: "reply-" + target }),
 						...(model.latest === "" ? {} : { latest: model.latest }),
 					},
 					slots: {
@@ -1035,6 +1133,7 @@ export const BotChatPage = Html.component({
 									sending,
 									limitSays,
 									limitTo,
+									found?.current?.turn === shown.id ? found.current : undefined,
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
