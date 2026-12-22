@@ -437,6 +437,23 @@ export type FieldChange = typeof FieldChange.Type
 
 export const NewRow = Schema.Struct({ id: Id, table: Id, cells: Cells })
 export type NewRow = typeof NewRow.Type
+export const GRID_PASTE_BYTES = 1_048_576
+export const PASTE_LIMIT = "Paste up to 1,000 new rows and 1 MiB at once. For more, use Paste rows."
+export const GridPaste = Schema.Struct({
+	table: Id,
+	key: Id,
+	rows: Schema.Array(Schema.Struct({ id: Id, cells: Cells })).check(
+		Schema.isMinLength(1),
+		Schema.isMaxLength(ROWS_A_BATCH),
+	),
+}).check(
+	Schema.makeFilter(
+		(paste) =>
+			new TextEncoder().encode(JSON.stringify({ paste })).length <= GRID_PASTE_BYTES || PASTE_LIMIT,
+	),
+)
+export type GridPaste = typeof GridPaste.Type
+const CreatedRow = Schema.Struct({ table: Id, cells: Cells })
 
 export const TableField_ = Schema.Literals(["title", "project", "archived"])
 export const RowField = Schema.Literals(["assignee", "archived"])
@@ -1307,6 +1324,34 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				}),
 			),
 
+		pasteRows: (paste: GridPaste, actor: Actor): ReadonlyArray<string> =>
+			sql.atomically(() => {
+				if (!Schema.is(GridPaste)(paste)) {
+					throw refusal("BadInput", PASTE_LIMIT)
+				}
+				const key = JSON.stringify(["grid", actor.by, actor.for, paste.key])
+				const prior = records.createdRowsUnder(key)
+				if (prior.length !== 0) {
+					if (
+						prior.length !== paste.rows.length ||
+						prior.some(({ record, now }, at) => {
+							const asked = paste.rows[at]
+							return (
+								asked === undefined ||
+								asked.id !== record ||
+								!Schema.is(CreatedRow)(now) ||
+								now.table !== paste.table ||
+								cellsText(keptCells(sql, asked.cells)) !== cellsText(now.cells)
+							)
+						})
+					) {
+						throw refusal("IdTaken", "This paste was already accepted with different rows.")
+					}
+					return prior.map((row) => row.record)
+				}
+				made.addRows(paste.table, paste.rows, actor, key)
+				return paste.rows.map((row) => row.id)
+			}),
 		/**
 		 * Adds rows together: all of them, or none when one is refused, which is said by its place.
 		 * Their lines share the command's key, so one undo takes all of them back (`addedWith`).

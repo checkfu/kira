@@ -1291,6 +1291,7 @@ export const handlers = (
 				const links = board.tables.linksIn([row.cells, ...before])
 				return { row: { ...row, links }, table, history }
 			}),
+		RowsPaste: ({ paste }) => acting((actor) => board.tables.pasteRows(paste, actor)),
 		RowAdd: ({ row, key }) => acting((actor) => board.tables.addRow(row, actor, key)),
 		RowCells: ({ id, was, now, key }) =>
 			acting((actor) => board.tables.setCells(id, was, now, actor, key)),

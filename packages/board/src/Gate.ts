@@ -398,6 +398,7 @@ export const REACH = {
 		notYet: "a door act to arrange a table comes with the table screen (KIR-194)",
 	},
 	RowAdd: { act: ["RowAdd"] },
+	RowsPaste: { act: ["RowAdd"] },
 	RowCells: { act: ["RowSet"] },
 	RowEdit: { act: ["RowArchive", "RowRestore"] },
 	ViewDelete: { person: "View" },

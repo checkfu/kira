@@ -1,3 +1,4 @@
+import { GridAttempt, GridReply } from "./kira/Tables.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
@@ -455,7 +456,9 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	AskedRows: {
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
 	},
-	MadeRows: { reason: Schema.NullOr(Schema.String), ids: Schema.Array(Schema.String) },
+	MadeRows: GridReply.fields,
+	RetryRows: {},
+	DiscardRows: {},
 	/**
 	 * Enter in the table's name: a name has one line, and Enter never makes a row. The first row's
 	 * first cell is next; with no rows the field is left, which keeps the name.
@@ -739,6 +742,8 @@ export const TablePage = Html.component({
 		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
 		focusEdit: Schema.Boolean,
 		/** the rows a paste made, for the grid's Undo: each set of them is an ask more */
+		retryRows: Schema.NullOr(GridAttempt),
+		addingRows: Schema.Boolean,
 		madeRows: Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
 		/** the field form. It and the paste dialog are each over the page: one is open at a time */
 		form: FieldForm,
@@ -808,6 +813,8 @@ export const TablePage = Html.component({
 		focus: null,
 		focusAsks: 0,
 		focusEdit: false,
+		retryRows: null,
+		addingRows: false,
 		madeRows: { asks: 0, items: [] },
 		form: SHUT,
 		error: null,
@@ -941,6 +948,12 @@ export const TablePage = Html.component({
 				view === undefined ? [] : columnChanges(view, title, { ...arranged(view, title), ...next }),
 			)
 		}
+		const appendRows = (attempt: typeof GridAttempt.Type) =>
+			$.evolve({ addingRows: true, error: null }).run(
+				AddRows.make({ table: $.props.id, ...attempt }).pipe(
+					Command.map((reply) => TablePageMessage.MadeRows(reply)),
+				),
+			)
 		return TablePageMessage.match(message, {
 			AskedLinks: ({ query }) => $.evolve({ linking: query }),
 			Edited: ({ request, item, key, value, before }) => {
@@ -1016,26 +1029,26 @@ export const TablePage = Html.component({
 				)
 			},
 			AskedRows: ({ rows }) => {
+				if ($.model.addingRows || $.model.retryRows !== null) {
+					return $.model
+				}
 				const prefix = prefixShown($.queries.me)
-				const made = rows.flatMap((entries) => {
-					const cells = rowCellsOf({ table, entries, prefix })
-					return cells === undefined ? [] : [cells]
-				})
-				return made.length === 0
-					? $.evolve({ error: rows.length === 0 ? null : ROWS_TOO_LONG })
-					: $.evolve({ error: made.length < rows.length ? ROWS_TOO_LONG : null }).run(
-							AddRows.make({ table: $.props.id, rows: made }).pipe(
-								Command.match({
-									onSuccess: (ids) => TablePageMessage.MadeRows({ reason: null, ids }),
-									onFailure: (failure) =>
-										TablePageMessage.MadeRows({ reason: failureText(failure), ids: [] }),
-								}),
-							),
-						)
+				const made = rows.map((entries) => rowCellsOf({ table, entries, prefix }))
+				if (made.length === 0) {
+					return $.model
+				}
+				return made.every((cells) => cells !== undefined)
+					? appendRows({ rows: made })
+					: $.evolve({ error: ROWS_TOO_LONG })
 			},
-			MadeRows: ({ reason, ids }) =>
+			RetryRows: () =>
+				$.model.retryRows === null || $.model.addingRows ? $.model : appendRows($.model.retryRows),
+			DiscardRows: () => ($.model.addingRows ? $.model : $.evolve({ retryRows: null })),
+			MadeRows: ({ reason, ids, again }) =>
 				$.evolve({
 					error: reason,
+					addingRows: false,
+					retryRows: again,
 					madeRows: (made) => (ids.length === 0 ? made : { asks: made.asks + 1, items: ids }),
 				}),
 			// a row made while filtered stays shown, whatever it holds, until what narrows the rows does
@@ -1745,6 +1758,20 @@ export const TablePage = Html.component({
 						{ preventDefault: true },
 					),
 				// while the field form is open a refusal is said in the form, which covers this line
+				model.retryRows !== null &&
+					!model.addingRows &&
+					InlineNotice(h, {
+						tone: "danger",
+						text: "The workspace didn’t confirm the new rows. Retrying won’t add them twice.",
+						action: h.span.children(
+							Button(h, { size: "sm" })
+								.on("click", TablePageMessage.RetryRows())
+								.children("Retry paste"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", TablePageMessage.DiscardRows())
+								.children("Dismiss"),
+						),
+					}),
 				model.error !== null &&
 					form._tag === "Shut" &&
 					coloring === null &&
