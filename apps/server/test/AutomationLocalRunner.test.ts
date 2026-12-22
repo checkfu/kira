@@ -693,7 +693,7 @@ describe("a chat step of a bot's automation", () => {
 						runs.map((row) => (row._tag === "Ran" ? [row.cause, row.state] : row._tag)),
 						[["automation", "waiting"]],
 					)
-					assert.includeDeepMembers(board.timeline.of(asked, who).did, runs)
+					assert.includeDeepMembers([...board.timeline.of(asked, who).did], [...runs])
 					assert.throws(() => board.timeline.of(asked, person("ben@example.com", SLOT)))
 					assert.deepStrictEqual((yield* rehearse(memory(), board.backup(), SLOT)).findings, [])
 				}),
