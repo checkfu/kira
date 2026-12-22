@@ -340,6 +340,12 @@ const changeOps = (
 	return ops
 }
 
+/** Copy the instance's own settings after the new layer is linked to its master. */
+export const copiedOverrides = (source: Layer, id: string): ReadonlyArray<Change> => [
+	...[...source.given].flatMap(([prop, value]) => givenSet(id, prop, value, "")),
+	...[...source.parts].flatMap(([path, change]) => changeOps(id, path, change, "")),
+]
+
 /**
  * The edit that makes an instance a plain frame that looks exactly as it did: what its component
  * draws is kept as layers of its own, with the instance's changes drawn in. An instance inside it

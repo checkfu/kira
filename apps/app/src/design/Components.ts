@@ -6,7 +6,7 @@ import { detached as sharedDetached, reworded } from "@kira/board/InstanceEdits"
 import { engineLayer } from "@kira/board/Designs"
 import { drawnLayers, ownerOf, pathOf, wordsOf, withWords } from "@kira/board/Instances"
 import type { Rich } from "@kira/board/Runs"
-import { DUPLICATE_OFFSET } from "./Copies.ts"
+import { DUPLICATE_OFFSET, overridesForCopy } from "./Copies.ts"
 import { pixels } from "./Resize.ts"
 import { nudged } from "./DesignPageRead.ts"
 import type { Layer } from "./StageTypes.ts"
@@ -206,47 +206,8 @@ export const instanced = (
 		},
 		{ _tag: "SetLayer", layer: fresh, slot: "master", value: beside.master ?? beside.id },
 	]
-	// a copy of an instance holds what it changed of its component's layers, each its own op
 	if (copied) {
-		for (const [path, change] of Object.entries(beside.parts ?? {})) {
-			for (const [prop, value] of Object.entries(change.styles ?? {})) {
-				changes.push({
-					_tag: "SetPartStyle",
-					layer: fresh,
-					part: path,
-					prop,
-					value,
-				})
-			}
-			if (change.content !== undefined) {
-				changes.push({
-					_tag: "SetPartLayer",
-					layer: fresh,
-					part: path,
-					slot: "content",
-					value: change.content,
-					...(change.runs !== undefined && { runs: change.runs }),
-				})
-			}
-			if (change.hidden !== undefined) {
-				changes.push({
-					_tag: "SetPartLayer",
-					layer: fresh,
-					part: path,
-					slot: "hidden",
-					value: change.hidden ? "1" : "",
-				})
-			}
-			if (change.master !== undefined) {
-				changes.push({
-					_tag: "SetPartLayer",
-					layer: fresh,
-					part: path,
-					slot: "master",
-					value: change.master,
-				})
-			}
-		}
+		changes.push(...overridesForCopy(beside, fresh))
 	}
 	return changes
 }
