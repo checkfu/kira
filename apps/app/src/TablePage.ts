@@ -395,6 +395,7 @@ const Paste = Schema.Union([
 		 */
 		again: Schema.optional(Schema.Struct({ once: Schema.String, text: Schema.String })),
 	}),
+	Schema.TaggedStruct("Undoing", { id: Schema.String }),
 	Schema.TaggedStruct("Sent", { note: Schema.String, undo: Schema.optional(Schema.String) }),
 ])
 type Paste = typeof Paste.Type
@@ -408,6 +409,9 @@ export const MAY_BE_PASTED = "The paste may have been added. Look at the rows be
  */
 export const pasteAtRest = (paste: Paste): Paste => {
 	switch (paste._tag) {
+		case "Undoing": {
+			return { _tag: "Sent", undo: paste.id, note: "Check whether the paste was taken back." }
+		}
 		case "Sending": {
 			return { _tag: "Sent", note: MAY_BE_PASTED }
 		}
@@ -431,6 +435,7 @@ const pasteText = (paste: Paste): string | null => {
 			return paste.text
 		}
 		case "Shut":
+		case "Undoing":
 		case "Sent": {
 			return null
 		}
@@ -553,7 +558,12 @@ const TablePageMessage = UiSchema.TaggedEnum({
 		attempt: Schema.optional(Schema.String),
 	},
 	ClickedUndoPaste: { import: Schema.String },
-	UndidPaste: { undone: Schema.Int, left: Schema.Int, reason: Schema.NullOr(Schema.String) },
+	UndidPaste: {
+		id: Schema.String,
+		undone: Schema.Int,
+		left: Schema.Int,
+		reason: Schema.NullOr(Schema.String),
+	},
 })
 
 const NARROW_PAGE = "@container page (max-width: 759px)"
@@ -1387,13 +1397,14 @@ export const TablePage = Html.component({
 			// the paste taken back: the rows it made that nobody has changed since, as one step
 			ClickedUndoPaste: ({ import: started }) =>
 				$.model.paste._tag === "Sent" && $.model.paste.undo === started
-					? $.evolve({ paste: { _tag: "Sent", note: "Taking the paste back…" } }).run(
+					? $.evolve({ paste: { _tag: "Undoing", id: started } }).run(
 							UndoRowsImport.make({ table: $.props.id, id: started }).pipe(
 								Command.match({
 									onSuccess: ({ undone, left }) =>
-										TablePageMessage.UndidPaste({ undone, left, reason: null }),
+										TablePageMessage.UndidPaste({ id: started, undone, left, reason: null }),
 									onFailure: (failure) =>
 										TablePageMessage.UndidPaste({
+											id: started,
 											undone: 0,
 											left: 0,
 											reason: failureText(failure),
@@ -1402,15 +1413,17 @@ export const TablePage = Html.component({
 							),
 						)
 					: $.model,
-			UndidPaste: ({ undone, left, reason }) =>
-				reason !== null
-					? $.evolve({ paste: SHUT, error: reason })
-					: $.evolve({
-							paste: {
-								_tag: "Sent",
-								note: `Took back ${undone.toLocaleString("en")} ${undone === 1 ? "row" : "rows"}.${left === 0 ? "" : ` ${left.toLocaleString("en")} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`}`,
-							},
-						}),
+			UndidPaste: ({ id, undone, left, reason }) =>
+				$.model.paste._tag !== "Undoing" || $.model.paste.id !== id
+					? $.model
+					: reason !== null
+						? $.evolve({ paste: { _tag: "Sent", undo: id, note: reason } })
+						: $.evolve({
+								paste: {
+									_tag: "Sent",
+									note: `Took back ${undone.toLocaleString("en")} ${undone === 1 ? "row" : "rows"}.${left === 0 ? "" : ` ${left.toLocaleString("en")} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`}`,
+								},
+							}),
 			TypedTitle: ({ title }) =>
 				table === undefined
 					? $.model
@@ -1937,6 +1950,8 @@ export const TablePage = Html.component({
 								slots: { actions: paste },
 							}),
 						),
+				model.paste._tag === "Undoing" &&
+					InlineNotice(h, { tone: "info", text: "Taking the paste back…" }),
 				model.paste._tag === "Sent" &&
 					InlineNotice(h, {
 						tone: "info",

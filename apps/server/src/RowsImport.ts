@@ -104,57 +104,70 @@ export const makeRowsImport = (board: Board, store: JobStore, held: HeldUpload) 
 		step: (id: string, at: number): Effect.Effect<Next> =>
 			Effect.gen(function* () {
 				const running = board.imports.get(id)
+				if (running?.state === "uploaded") {
+					return { _tag: "Superseded" } as const
+				}
 				if (running === undefined || running.state !== "running" || running.target === null) {
 					return { _tag: "Idle" } as const
 				}
-				const end = (why: string) => {
-					board.imports.finish(id, { why }, at)
-					return { _tag: "Idle" } as const
-				}
-				const read = yield* rowsOf(id)
-				if ("why" in read) {
-					// A read that failed is tried again after a wait, as a source that stopped answering
-					// is: the third in a row ends the import. Its rows so far stay, and it goes on from them.
-					const failures = "again" in read ? failuresOf(yield* store.get(jobName(id))) + 1 : 0
-					const wait = BACK_OFF[failures - 1]
-					if (wait === undefined) {
-						return end(read.why)
-					}
-					yield* store.put(jobName(id), { failures })
-					yield* Effect.logWarning("imports: the upload could not be read", {
-						import: id,
-						failures,
-					})
-					return { _tag: "After", ms: wait } as const
-				}
-				if (failuresOf(yield* store.get(jobName(id))) > 0) {
-					yield* store.delete(jobName(id))
-				}
-				const total = read.list.length
-				const batch = Math.floor(running.done / ROWS_A_BATCH)
-				const from = batch * ROWS_A_BATCH
-				const slice = read.list.slice(from, from + ROWS_A_BATCH)
 				const target = running.target
-				// each row is checked again: the table's fields may have changed since the start
-				const stopped = yield* tried(
-					() => {
-						const cells = board.tables.checkRows(target, slice)
-						board.tables.addBatch(id, target, batch, cells, person(running.by, at))
-						return {}
-					},
+				const before = failuresOf(yield* store.get(jobName(id)))
+				const read = yield* rowsOf(id)
+				const failures = failuresOf(yield* store.get(jobName(id)))
+				const result = yield* tried(
+					() =>
+						board.imports.commit(running, (): Next => {
+							if (before !== failures) {
+								return { _tag: "Superseded" }
+							}
+							if ("why" in read) {
+								const wait = "again" in read ? BACK_OFF[failures] : undefined
+								if (wait !== undefined) {
+									return { _tag: "After", ms: wait }
+								}
+								board.imports.finish(id, { why: read.why }, at)
+								return { _tag: "Idle" }
+							}
+							const total = read.list.length
+							const batch = Math.floor(running.done / ROWS_A_BATCH)
+							const from = batch * ROWS_A_BATCH
+							const slice = read.list.slice(from, from + ROWS_A_BATCH)
+							const cells = board.tables.checkRows(target, slice)
+							board.tables.addBatch(id, target, batch, cells, person(running.by, at))
+							const done = from + slice.length
+							board.imports.progress(id, done, total)
+							if (done >= total) {
+								board.imports.finish(id, { counts: { rows: total } }, at)
+								return { _tag: "Idle" }
+							}
+							return { _tag: "Now" }
+						}),
 					`imports: a batch of ${id} could not be written`,
 					UNWRITTEN,
 				)
-				if ("why" in stopped) {
-					return end(`${stopped.why} The rows before it stay.`)
+				if ("why" in result) {
+					const ended = board.imports.commit(running, () =>
+						board.imports.finish(id, { why: `${result.why} The rows before it stay.` }, at),
+					)
+					return ended._tag === "Superseded" ? ended : ({ _tag: "Idle" } as const)
 				}
-				const done = Math.min(from + slice.length, total)
-				board.imports.progress(id, done, total)
-				if (done >= total) {
-					board.imports.finish(id, { counts: { rows: total } }, at)
+				if (result._tag === "Terminal") {
 					return { _tag: "Idle" } as const
 				}
-				return { _tag: "Now" } as const
+				if (result._tag === "Superseded") {
+					return result
+				}
+				const next = result.value
+				if (next._tag === "After") {
+					yield* store.put(jobName(id), { failures: failures + 1 })
+					yield* Effect.logWarning("imports: the upload could not be read", {
+						import: id,
+						failures: failures + 1,
+					})
+				} else if (next._tag !== "Superseded" && failures > 0) {
+					yield* store.delete(jobName(id))
+				}
+				return next
 			}),
 	}
 }

@@ -1,3 +1,4 @@
+import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
@@ -17,6 +18,51 @@ afterEach(() => {
 })
 
 describe("a paste brought in from the dialog", () => {
+	for (const during of ["active", "lost", "done"]) {
+		it(`requires terminal confirmation before undo when Stop fails (${during})`, async () => {
+			const board = seeded()
+			const undo = vi.spyOn(board.undoGroups, "run")
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
+				yield* page.type(HtmlLocator.label("Rows"), "Draw\nShip")
+				yield* page.click(HtmlLocator.role("button", { name: "Bring them in" }))
+				yield* page.expect(Locator.text("Bringing in 2 rows", { exact: false })).toExist()
+				const id = board.imports.list()[0]?.id ?? ""
+				board.imports.confirm(id, {}, [], person(BEA, 18))
+				board.tables.addBatch(
+					id,
+					"t1",
+					0,
+					[{ f_name: "Draw" }, { f_name: "Ship" }],
+					person(BEA, 20),
+				)
+				board.imports.progress(id, 2, 2)
+				if (during === "done") {
+					board.imports.finish(id, { counts: { rows: 2 } }, 21)
+				} else {
+					const stop = board.imports.stop
+					vi.spyOn(board.imports, "stop").mockImplementationOnce((key, actor) => {
+						if (during === "lost") {
+							stop(key, actor)
+						}
+						throw refusal("Unavailable", "Stop failed. Try again.")
+					})
+				}
+				const button = HtmlLocator.role("button", { name: "Undo paste" })
+				yield* page.click(button)
+				if (during === "active") {
+					yield* page.expect(Locator.text("Stop failed. Try again.", { exact: false })).toExist()
+					assert.strictEqual(undo.mock.calls.length, 0)
+					assert.strictEqual(board.tables.get("t1")?.rows, 3)
+					yield* page.click(button)
+				}
+				yield* page.expect(Locator.text("Took back 2 rows.", { exact: false })).toExist()
+				assert.strictEqual(undo.mock.calls.length, 1)
+				assert.strictEqual(board.tables.get("t1")?.rows, 1)
+			}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+		}, 30000)
+	}
 	it("is taken back by Undo on its notice, as one step", async () => {
 		const board = seeded()
 		await Effect.gen(function* () {

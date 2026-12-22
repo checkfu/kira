@@ -12,9 +12,12 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { DatabaseSync } from "node:sqlite"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import * as Deferred from "effect/Deferred"
+import * as Fiber from "effect/Fiber"
 import {
 	CONFIRM_WITHIN,
+	jobName,
 	keyName,
 	makeImportJob,
 	SourceError,
@@ -33,17 +36,15 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const KEY = "fake-tracker-key-7Q2"
 
-const memory = () => {
-	const database = new DatabaseSync(":memory:")
-	const sql: Sql = {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
+const barrier = Effect.gen(function* () {
+	const entered = yield* Deferred.make<void>()
+	const release = yield* Deferred.make<void>()
+	return {
+		wait: Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(release)),
+		entered: Deferred.await(entered),
+		release: Deferred.succeed(release, undefined),
 	}
-	return sql
-}
+})
 
 const Table = Schema.Struct({ name: Schema.String })
 
@@ -164,7 +165,10 @@ const scripted = () => {
 	return { script, source }
 }
 
-const setUp = (more: Record<string, (key: string) => TrackerSource | undefined> = {}) => {
+const setUp = (
+	more: Record<string, (key: string) => TrackerSource | undefined> = {},
+	pause = Effect.void,
+) => {
 	const sql = memory()
 	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -191,7 +195,7 @@ const setUp = (more: Record<string, (key: string) => TrackerSource | undefined> 
 	const uploads = new Map<string, Uint8Array>()
 	const rowsJob = makeRowsImport(board, store, {
 		blobOf: (file) => board.imports.heldBlob(file),
-		read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+		read: (blob) => Effect.as(pause, uploads.get(blob) ?? null),
 	})
 	const route = makeImportRoutes(
 		board,
@@ -433,6 +437,76 @@ describe("an import's job", () => {
 			}),
 	)
 
+	it.effect("a late project page preserves a newer retry and a lagging cursor can replay", () =>
+		Effect.gen(function* () {
+			const gate = yield* barrier
+			const { board, store, start, job, script, sql } = setUp()
+			const { source } = scripted()
+			const delayed = makeImportJob(board, store, () =>
+				Option.some({
+					...source,
+					page: (kind, after) => Effect.andThen(gate.wait, source.page(kind, after)),
+				}),
+			)
+			yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+			yield* job.step("i1", 10)
+			board.imports.confirm("i1", { u1: ADA }, [], person(ADA, 20))
+			const first = yield* store.get(jobName("i1"))
+			const fiber = yield* Effect.forkChild(delayed.step("i1", 30))
+			yield* gate.entered
+			script.failing = 2
+			assert.deepStrictEqual(yield* job.step("i1", 40), { _tag: "After", ms: 30000 })
+			yield* gate.release
+			assert.deepStrictEqual(yield* Fiber.join(fiber), { _tag: "Superseded" })
+			assert.deepStrictEqual(sql.all("SELECT id FROM projects"), [])
+			assert.deepStrictEqual(yield* job.step("i1", 50), { _tag: "After", ms: 120000 })
+			assert.strictEqual((yield* job.step("i1", 60))._tag, "Now")
+			const before = board.lastLine()
+			yield* store.put(jobName("i1"), first)
+			assert.strictEqual((yield* job.step("i1", 70))._tag, "Now")
+			assert.strictEqual(board.lastLine(), before)
+			assert.strictEqual(sql.all("SELECT id FROM projects").length, 1)
+			assert.strictEqual(board.imports.existing("i1").done, 1)
+		}),
+	)
+	for (const during of ["offer", "page", "failure"]) {
+		it.effect(`ignores a late tracker ${during} after Stop`, () =>
+			Effect.gen(function* () {
+				const gate = yield* barrier
+				const { board, store, kept, start, sql } = setUp()
+				const { source } = scripted()
+				const job = makeImportJob(board, store, () =>
+					Option.some({
+						...source,
+						people: during === "offer" ? Effect.andThen(gate.wait, source.people) : source.people,
+						page: (kind, after) =>
+							Effect.andThen(
+								gate.wait,
+								during === "failure"
+									? Effect.fail(new SourceError({ why: "offline" }))
+									: source.page(kind, after),
+							),
+					}),
+				)
+				yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+				if (during !== "offer") {
+					yield* job.step("i1", 10)
+					board.imports.confirm("i1", { u1: ADA }, [], person(ADA, 20))
+				}
+				const fiber = yield* Effect.forkChild(job.step("i1", 30))
+				yield* gate.entered
+				const stopped = board.imports.stop("i1", person(ADA, 40))
+				const before = board.lastLine()
+				yield* gate.release
+				assert.deepStrictEqual(yield* Fiber.join(fiber), { _tag: "Idle" })
+				assert.strictEqual(kept.size, 0)
+				const reopened = makeBoard(sql)
+				assert.strictEqual(reopened.lastLine(), before)
+				assert.deepStrictEqual(reopened.imports.get("i1"), stopped)
+				assert.deepStrictEqual(sql.all("SELECT id FROM projects"), [])
+			}),
+		)
+	}
 	it.effect("a stopped import's key is erased at its next step", () =>
 		Effect.gen(function* () {
 			const { board, kept, start, run } = setUp()
@@ -855,8 +929,8 @@ describe("a GitHub import with a token", () => {
 })
 
 /** Table t1, and an upload of rows as JSON, held by the file's id. */
-const withRows = (list: ReadonlyArray<unknown>) => {
-	const made = setUp()
+const withRows = (list: ReadonlyArray<unknown>, pause = Effect.void) => {
+	const made = setUp({}, pause)
 	const { board, uploads } = made
 	board.tables.create({ id: "t1", title: "Leads" }, person(ADA, 1), "k-t1")
 	board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(ADA, 2), "k-f1")
@@ -886,6 +960,105 @@ const many = (count: number) =>
 	Array.from({ length: count }, (_, at) => ({ f_name: `Lead ${at + 1}`, f_size: at }))
 
 describe("rows for a table, from the person's own upload", () => {
+	it.effect("stopping during initial validation never starts the job", () =>
+		Effect.gen(function* () {
+			const gate = yield* barrier
+			const { board, start, kept, nudged, rowsJob } = withRows(many(1), gate.wait)
+			const fiber = yield* Effect.forkChild(start({ [ACTOR_HEADER]: ADA }, body))
+			yield* gate.entered
+			assert.deepStrictEqual(yield* rowsJob.step("i1", 10), { _tag: "Superseded" })
+			const stopped = board.imports.stop("i1", person(ADA, 40))
+			yield* gate.release
+			assert.strictEqual(yield* Fiber.join(fiber), 409)
+			assert.deepStrictEqual(board.imports.get("i1"), stopped)
+			assert.strictEqual(kept.size, 0)
+			assert.deepStrictEqual(nudged, [])
+		}),
+	)
+	for (const during of ["first batch", "failure", "second batch", "Undo paste", "UndoLast"]) {
+		it.effect(`never writes after Stop during ${during}`, () =>
+			Effect.gen(function* () {
+				const gate = yield* barrier
+				const { board, start, sql, store, uploads, rowsJob } = withRows(many(1001))
+				yield* start({ [ACTOR_HEADER]: ADA }, body)
+				if (during !== "first batch" && during !== "failure") {
+					yield* rowsJob.step("i1", 100)
+				}
+				const delayed = makeRowsImport(board, store, {
+					blobOf: board.imports.heldBlob,
+					read: (blob) =>
+						Effect.andThen(
+							gate.wait,
+							during === "failure"
+								? Effect.fail(new UploadUnread({}))
+								: Effect.succeed(uploads.get(blob) ?? null),
+						),
+				})
+				const fiber = yield* Effect.forkChild(delayed.step("i1", 101))
+				yield* gate.entered
+				if (during === "UndoLast") {
+					board.undoLast(person(ADA, 102), 0, "k-undo")
+				} else {
+					board.imports.stop("i1", person(ADA, 102))
+					if (during === "Undo paste") {
+						board.undoGroups.run({ import: "i1" }, person(ADA, 103), "k-undo")
+					}
+				}
+				const before = board.lastLine()
+				const stopped = board.imports.existing("i1")
+				assert.strictEqual(stopped.state, "stopped")
+				yield* gate.release
+				assert.deepStrictEqual(yield* Fiber.join(fiber), { _tag: "Idle" })
+				const reopened = makeBoard(sql)
+				assert.strictEqual(reopened.lastLine(), before)
+				assert.deepStrictEqual(reopened.imports.get("i1"), stopped)
+				assert.strictEqual(reopened.tables.get("t1")?.rows, during === "second batch" ? 1000 : 0)
+			}),
+		)
+	}
+	it.effect("a superseded read cannot clear the next batch's retry or schedule another wake", () =>
+		Effect.gen(function* () {
+			const gate = yield* barrier
+			const { board, start, store, uploads, rowsJob } = withRows(many(1001))
+			yield* start({ [ACTOR_HEADER]: ADA }, body)
+			const delayed = makeRowsImport(board, store, {
+				blobOf: board.imports.heldBlob,
+				read: (blob) => Effect.as(gate.wait, uploads.get(blob) ?? null),
+			})
+			const down = makeRowsImport(board, store, {
+				blobOf: board.imports.heldBlob,
+				read: () => Effect.fail(new UploadUnread({})),
+			})
+			const fiber = yield* Effect.forkChild(delayed.step("i1", 100))
+			yield* gate.entered
+			assert.strictEqual((yield* rowsJob.step("i1", 101))._tag, "Now")
+			assert.deepStrictEqual(yield* down.step("i1", 102), { _tag: "After", ms: 30000 })
+			const before = board.lastLine()
+			yield* gate.release
+			assert.deepStrictEqual(yield* Fiber.join(fiber), { _tag: "Superseded" })
+			assert.strictEqual(board.lastLine(), before)
+			assert.deepStrictEqual(yield* down.step("i1", 103), { _tag: "After", ms: 120000 })
+			assert.strictEqual((yield* rowsJob.step("i1", 104))._tag, "Idle")
+			assert.strictEqual(board.tables.get("t1")?.rows, 1001)
+		}),
+	)
+	it.effect("rolls back rows and history when progress fails", () =>
+		Effect.gen(function* () {
+			const { board, start, sql, rowsJob } = withRows(many(1001))
+			yield* start({ [ACTOR_HEADER]: ADA }, body)
+			yield* rowsJob.step("i1", 100)
+			const before = board.lastLine()
+			sql.run(
+				"CREATE TRIGGER refuse_progress BEFORE UPDATE OF done ON imports BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+			)
+			assert.deepStrictEqual(yield* rowsJob.step("i1", 101), { _tag: "Idle" })
+			const reopened = makeBoard(sql)
+			assert.strictEqual(reopened.lastLine(), before)
+			assert.strictEqual(reopened.imports.get("i1")?.state, "failed")
+			assert.strictEqual(reopened.imports.get("i1")?.done, 1000)
+			assert.strictEqual(reopened.tables.get("t1")?.rows, 1000)
+		}),
+	)
 	it.effect(
 		"checks every row at the start, then writes a batch a wake, going on after a restart",
 		() =>

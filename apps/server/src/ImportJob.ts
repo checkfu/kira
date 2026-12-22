@@ -1,4 +1,5 @@
 import { IMPORT_KEY_GONE } from "@kira/board/Imports"
+import type { Import } from "@kira/board/Imports"
 import type { Board } from "@kira/board/Board"
 import { makeTrackerImport, PAGED } from "@kira/board/TrackerImport"
 import type { Paged, TrackerPerson, TrackerTeam } from "@kira/board/TrackerImport"
@@ -6,6 +7,7 @@ import { person } from "@kira/board/Values"
 import * as Cause from "effect/Cause"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
+import * as Equal from "effect/Equal"
 import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
 import * as Schema from "effect/Schema"
@@ -70,6 +72,8 @@ export interface JobStore {
 export type Next =
 	| { readonly _tag: "Idle" }
 	| { readonly _tag: "Now" }
+	/** Another delivery owns the next wake and the stored cursor. */
+	| { readonly _tag: "Superseded" }
 	| { readonly _tag: "After"; readonly ms: number }
 
 const IDLE: Next = { _tag: "Idle" }
@@ -136,24 +140,156 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 		Effect.map(store.get(keyName(id)), (found) => (typeof found === "string" ? found : undefined))
 
 	/** Fails an import that is still open, and lets its key go. */
-	const end = (id: string, why: string, at: number) =>
+	const end = (running: Import, why: string, at: number) =>
 		Effect.gen(function* () {
-			const running = board.imports.get(id)
-			if (running !== undefined && (running.state === "uploaded" || running.state === "running")) {
-				board.imports.finish(id, { why }, at)
+			const result = board.imports.commit(running, () =>
+				board.imports.finish(running.id, { why }, at),
+			)
+			if (result._tag === "Superseded") {
+				return result
 			}
-			yield* forget(id)
+			yield* forget(running.id)
 			return IDLE
 		})
 
-	/** The source answered after not answering: what the import said of its wait is taken back. */
-	const answered = (id: string, failures: number) => {
-		if (failures > 0) {
-			board.imports.waiting(id, null)
-		}
-	}
-
 	/** One bounded piece of work for one import. It never fails: a failure is counted. */
+	const deliver = (running: Import, at: number): Effect.Effect<Next> =>
+		Effect.gen(function* () {
+			const id = running.id
+			if (running.state === "uploaded" && at - running.startedAt >= CONFIRM_WITHIN) {
+				return yield* end(running, UNCONFIRMED, at)
+			}
+			const key = yield* keyOf(id)
+			if (key === undefined) {
+				return yield* end(running, IMPORT_KEY_GONE, at)
+			}
+			const source = Option.getOrUndefined(sourceFor(running.source, key))
+			if (source === undefined) {
+				return yield* end(running, "This workspace can't read from that source.", at)
+			}
+			const kept = yield* stateOf(id)
+			const state =
+				kept.phase === "updates"
+					? { ...kept, phase: "documents" as const, after: null }
+					: { ...kept, phase: kept.phase }
+			if (running.state === "uploaded" && state.phase !== "offer") {
+				return IDLE
+			}
+			const read = yield* Effect.exit(
+				Effect.gen(function* () {
+					if (running.state === "uploaded") {
+						const people = yield* source.people
+						const teams = yield* source.teams
+						return { _tag: "Offer", people, teams } as const
+					}
+					const phase =
+						state.phase === "offer" || state.phase === "waiting" ? PAGED[0] : state.phase
+					const page = yield* source.page(phase, state.after)
+					return { _tag: "Page", phase, page } as const
+				}),
+			)
+			// Empty pages and retries change only the cursor. A crash may leave it behind
+			// the board, so compare to what this delivery read, never to the board's count.
+			const latest = yield* stateOf(id)
+			const result = board.imports.commit(running, (): { next: Next; save?: JobState } => {
+				if (!Equal.equals(kept, latest)) {
+					return { next: { _tag: "Superseded" } }
+				}
+				if (read._tag === "Failure") {
+					const failure = Option.getOrUndefined(Cause.findErrorOption(read.cause))
+					if (failure === undefined) {
+						throw Cause.squash(read.cause)
+					}
+					const wait = BACK_OFF[state.failures]
+					if (failure.refused === true || failure.unusable === true || wait === undefined) {
+						board.imports.finish(
+							id,
+							{
+								why:
+									failure.refused === true
+										? KEY_REFUSED
+										: failure.unusable === true
+											? failure.why
+											: GAVE_UP,
+							},
+							at,
+						)
+						return { next: IDLE }
+					}
+					board.imports.waiting(id, `${failure.why} ${TRYING_AGAIN}`)
+					return {
+						next: { _tag: "After", ms: wait },
+						save: { ...state, failures: state.failures + 1 },
+					}
+				}
+				if (state.failures > 0) {
+					board.imports.waiting(id, null)
+				}
+				const tracker = makeTrackerImport(board, id)
+				if (read.value._tag === "Offer") {
+					const { people, teams } = read.value
+					tracker.offer(people, teams)
+					if (people.length === 0 && !teams.some((team) => team.private)) {
+						board.imports.confirm(id, {}, [], person(running.by, at))
+						return { next: NOW, save: { ...state, phase: PAGED[0], failures: 0 } }
+					}
+					return { next: IDLE, save: { ...state, phase: "waiting", failures: 0 } }
+				}
+				const { phase, page } = read.value
+				const wrote = tracker.page(phase, page.items)
+				const counts = { ...state.counts, [phase]: (state.counts[phase] ?? 0) + wrote.added }
+				const done = state.done + page.items.length
+				const following = PAGED[PAGED.indexOf(phase) + 1]
+				board.imports.progress(id, done, done)
+				if (page.next === null && following === undefined) {
+					board.imports.finish(id, { counts }, at)
+					return { next: IDLE }
+				}
+				return {
+					next: NOW,
+					save: {
+						phase: page.next === null ? (following ?? phase) : phase,
+						after: page.next,
+						failures: 0,
+						done,
+						counts,
+					},
+				}
+			})
+			if (result._tag === "Superseded") {
+				return result
+			}
+			if (result._tag === "Terminal") {
+				yield* forget(id)
+				return IDLE
+			}
+			const { next, save } = result.value
+			if (save !== undefined) {
+				yield* store.put(jobName(id), save)
+			} else if (next._tag === "Idle") {
+				yield* forget(id)
+			}
+			if (read._tag === "Failure" && next._tag === "After") {
+				yield* Effect.logWarning("import source failed", {
+					import: id,
+					why: Option.getOrUndefined(Cause.findErrorOption(read.cause))?.why,
+					failures: state.failures + 1,
+				})
+			}
+			return next
+		}).pipe(
+			Effect.catchCause((cause) =>
+				Effect.gen(function* () {
+					yield* Effect.logError("import step broke", {
+						import: running.id,
+						kind: Cause.hasDies(cause) ? "defect" : "interrupt",
+						name: nameOf(Cause.squash(cause)),
+					})
+					return yield* end(running, BROKE, at)
+				}),
+			),
+		)
+
 	const step = (id: string, at: number): Effect.Effect<Next> =>
 		Effect.gen(function* () {
 			const running = board.imports.get(id)
@@ -161,108 +297,8 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 				yield* forget(id)
 				return IDLE
 			}
-			if (running.state === "uploaded" && at - running.startedAt >= CONFIRM_WITHIN) {
-				return yield* end(id, UNCONFIRMED, at)
-			}
-			const key = yield* keyOf(id)
-			if (key === undefined) {
-				// a restored backup, or storage lost: the import can't go on without its key
-				return yield* end(id, IMPORT_KEY_GONE, at)
-			}
-			const source = Option.getOrUndefined(sourceFor(running.source, key))
-			if (source === undefined) {
-				return yield* end(id, "This workspace can't read from that source.", at)
-			}
-			const kept = yield* stateOf(id)
-			// its place among the updates is no place among the documents
-			const state =
-				kept.phase === "updates"
-					? { ...kept, phase: "documents" as const, after: null }
-					: { ...kept, phase: kept.phase }
-			const tracker = makeTrackerImport(board, id)
-			if (running.state === "uploaded") {
-				if (state.phase !== "offer") {
-					return IDLE
-				}
-				const people = yield* source.people
-				const teams = yield* source.teams
-				answered(id, state.failures)
-				tracker.offer(people, teams)
-				// nobody to match and nothing private to tick in: starting it was the person's say
-				if (people.length === 0 && !teams.some((team) => team.private)) {
-					board.imports.confirm(id, {}, [], person(running.by, at))
-					yield* store.put(jobName(id), { ...state, phase: PAGED[0], failures: 0 })
-					return NOW
-				}
-				yield* store.put(jobName(id), { ...state, phase: "waiting", failures: 0 })
-				return IDLE
-			}
-			// What a page added is the board's own count, so a page read again adds nothing to it.
-			// `done` counts what was read: a page cut off after its write and before its state is
-			// saved is read again and counted twice, so the screen can be a page ahead.
-			const phase = state.phase === "offer" || state.phase === "waiting" ? PAGED[0] : state.phase
-			const page = yield* source.page(phase, state.after)
-			answered(id, state.failures)
-			const wrote = tracker.page(phase, page.items)
-			const counts = { ...state.counts, [phase]: (state.counts[phase] ?? 0) + wrote.added }
-			const done = state.done + page.items.length
-			const following = PAGED[PAGED.indexOf(phase) + 1]
-			if (page.next === null && following === undefined) {
-				board.imports.progress(id, done, done)
-				board.imports.finish(id, { counts }, at)
-				yield* forget(id)
-				return IDLE
-			}
-			board.imports.progress(id, done, done)
-			yield* store.put(jobName(id), {
-				phase: page.next === null ? (following ?? phase) : phase,
-				after: page.next,
-				failures: 0,
-				done,
-				counts,
-			})
-			return NOW
-		}).pipe(
-			Effect.catchCause((cause) =>
-				Effect.gen(function* () {
-					const failure = Option.getOrUndefined(Cause.findErrorOption(cause))
-					if (failure === undefined) {
-						// our own fault, not the source's: say which kind, never the key or a record's text
-						yield* Effect.logError("import step broke", {
-							import: id,
-							kind: Cause.hasDies(cause) ? "defect" : "interrupt",
-							name: nameOf(Cause.squash(cause)),
-						})
-						return yield* end(id, BROKE, at)
-					}
-					if (failure.refused === true) {
-						return yield* end(id, KEY_REFUSED, at)
-					}
-					if (failure.unusable === true) {
-						return yield* end(id, failure.why, at)
-					}
-					const state = yield* stateOf(id)
-					const failures = state.failures + 1
-					// the source's failure in its own fixed words (never the key or a record's text):
-					// without this line a source that keeps failing leaves no trace until it gives up
-					yield* Effect.logWarning("import source failed", {
-						import: id,
-						why: failure.why,
-						failures,
-					})
-					const wait = BACK_OFF[failures - 1]
-					if (wait !== undefined) {
-						// said on the import while it waits: the page shows it, so a source that is
-						// not answering does not look like work going on
-						board.imports.waiting(id, `${failure.why} ${TRYING_AGAIN}`)
-						yield* store.put(jobName(id), { ...state, failures })
-						return { _tag: "After", ms: wait } satisfies Next
-					}
-					return yield* end(id, GAVE_UP, at)
-				}),
-			),
-			Effect.withSpan("ImportJob.step", { attributes: { "kira.import": id } }),
-		)
+			return yield* deliver(running, at)
+		}).pipe(Effect.withSpan("ImportJob.step", { attributes: { "kira.import": id } }))
 
 	return {
 		step,
@@ -270,7 +306,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 		expire: (id: string, at: number) => {
 			const waiting = board.imports.get(id)
 			return waiting?.state === "uploaded" && at - waiting.startedAt >= CONFIRM_WITHIN
-				? Effect.asVoid(end(id, UNCONFIRMED, at))
+				? Effect.asVoid(end(waiting, UNCONFIRMED, at))
 				: Effect.void
 		},
 		/** Takes the key and starts the job. Refused when this import already holds a key. */
