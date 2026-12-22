@@ -361,6 +361,7 @@ describe("an automation's webhook", () => {
 					404,
 				)
 				board.watches.makeAddress(WATCH, yield* digestOf(OLD), person(ADA, 8))
+				yield* TestClock.setTime(100_000)
 				const body = JSON.stringify({ alert: "disk full" })
 				assert.strictEqual(
 					(yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${NEW}`, body)).status,
@@ -379,6 +380,12 @@ describe("an automation's webhook", () => {
 				yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, "{}", { "idempotency-key": "x1" })
 				// two deliveries: the repeated body is one, and the repeated key is one
 				assert.strictEqual(sql.all("SELECT id FROM bot_watch_hits").length, 2)
+				assert.strictEqual(board.watches.wake(100_001).length, 1)
+				const retry = yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, "{}", {
+					"idempotency-key": "x1",
+				})
+				assert.strictEqual(retry.status, 202)
+				assert.strictEqual(sql.all("SELECT id FROM bot_watch_hits").length, 0)
 				// a new address ends the old at once
 				board.watches.makeAddress(WATCH, yield* digestOf(NEW), person(ADA, 9))
 				assert.strictEqual(

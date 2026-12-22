@@ -1,3 +1,6 @@
+import { BODY_SAME_WITHIN } from "./AutomationRunTypes.ts"
+import { DELIVERY_KEPT } from "./Deliveries.ts"
+import type { Deliveries } from "./Deliveries.ts"
 import { Schema } from "effect"
 import { EVENT_CATALOG, EVENT_RECORDS } from "./AutomationEvents.ts"
 import type { Happened, Trigger } from "./Automations.ts"
@@ -246,6 +249,7 @@ const wordsOf = (
 
 export const makeBotWatches = (
 	sql: Sql,
+	deliveries: Deliveries,
 	hosted: Pick<HostedBots, "get">,
 	conversationRuns: ConversationRuns,
 	/**
@@ -663,14 +667,22 @@ export const makeBotWatches = (
 		 * kept as words from outside. The same delivery twice, named by its sender's key or by its
 		 * digest, is one hit.
 		 */
-		delivered: (id: string, key: string, body: string, at: number): boolean => {
-			const found = watch(id)
-			if (found === undefined || found.kind !== "hook" || found.paused === 1) {
-				return false
-			}
-			hit(id, `hook:${key}`, body, true, at)
-			return true
-		},
+		delivered: (id: string, key: string, body: string, at: number): boolean =>
+			sql.atomically(() => {
+				const found = watch(id)
+				if (found === undefined || found.kind !== "hook" || found.paused === 1) {
+					return false
+				}
+				const source = `watch:${id}`
+				const within = key.startsWith("body:") ? BODY_SAME_WITHIN : DELIVERY_KEPT
+				deliveries.expireWatch(source, key, at - within)
+				if (!deliveries.taken(source, key)) {
+					// A previous delivery can still be pending when its receipt expires.
+					hit(id, `hook:${at}:${key}`, body, true, at)
+					deliveries.keep(source, key, at)
+				}
+				return true
+			}),
 
 		/** When a watch next has a chat to start, or null while none does. */
 		due: (now: number): number | null => {
