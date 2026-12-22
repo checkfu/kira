@@ -326,7 +326,7 @@ const completed = (held: Session) =>
 				typeof event["stop_reason"] === "object" &&
 				event["stop_reason"] !== null &&
 				"type" in event["stop_reason"] &&
-				event["stop_reason"].type === "end_turn",
+				event["stop_reason"]["type"] === "end_turn",
 		)
 		.map((event, index, ends) => ({
 			type: "session_run",
@@ -1175,20 +1175,21 @@ const CATALOG: ReadonlyArray<{ readonly [key: string]: Json }> = [
 
 const agentOf = (id: string): Json => {
 	const held = agents.get(id)
-	return held === undefined
-		? {
-				id,
-				type: "agent",
-				version: 1,
-				name: "",
-				harness: "pi",
-				model: { id: "standin/model-1" },
-				system: "",
-				description: "",
-				mcp_servers: [],
-				tools: [],
-			}
-		: agentJson(held)
+	if (held !== undefined && process.env["STANDIN_RELEASE"] !== "newest") {
+		return agentJson(held)
+	}
+	return {
+		id,
+		type: "agent",
+		version: held?.version ?? 1,
+		name: held?.name ?? "",
+		harness: "pi",
+		model: held?.model ?? { id: "standin/model-1" },
+		system: held?.system ?? "",
+		description: "",
+		mcp_servers: held?.mcp_servers ?? [],
+		tools: held?.tools ?? [],
+	}
 }
 
 /** One request the stand-in answers: what of the body it reads, and what it notes of its reply. */
