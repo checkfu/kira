@@ -36,7 +36,7 @@ export const AutomationCopyPage = Html.component({
 		const found = AsyncResult.isSuccess(detail) ? detail.value : undefined
 		const latest = found?.versions.find((version) => version.number === found.automation.latest)
 		if (found === undefined || latest === undefined) {
-			const retry = found === undefined && !refusedAs(detail, "NotFound")
+			const retry = AsyncResult.isFailure(detail) && !refusedAs(detail, "NotFound")
 			return EmptyState(h, {
 				placement: "page",
 				title: retry
