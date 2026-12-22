@@ -80,8 +80,14 @@ export const looked = (
 	size: Size,
 	{
 		act = () => Promise.resolve(),
+		ready,
+		diagnostics,
+		timeout = 120_000,
 		part,
 	}: {
+		readonly ready?: string | undefined
+		readonly diagnostics?: string
+		readonly timeout?: number
 		readonly act?: ((page: Page) => Promise<void>) | undefined
 		/** the one part to take a picture of, by its selector: the whole page when left out */
 		readonly part?: string | undefined
@@ -109,17 +115,38 @@ export const looked = (
 		page.on("pageerror", (error) =>
 			said.push({ size, kind: "pageerror", text: error.stack ?? error.message }),
 		)
-		yield* tried(`${address} did not load`, async () => {
-			await page.goto(address, { timeout: 120_000 })
-			// index.html's placeholder goes as the app starts
-			await page.waitForFunction(
-				() =>
-					document.querySelector("#app > *") !== null && !document.querySelector("#app > .boot"),
-				undefined,
-				{ timeout: 120_000 },
-			)
-			await page.evaluate(() => document.fonts.ready.then(() => undefined))
-		})
+		yield* tried(
+			`${diagnostics ?? address} (${size}) did not load ${ready ?? address}`,
+			async () => {
+				await page.goto(address, { timeout: 120_000 })
+				// index.html's placeholder goes as the app starts
+				await page.waitForFunction(
+					() =>
+						document.querySelector("#app > *") !== null && !document.querySelector("#app > .boot"),
+					undefined,
+					{ timeout: 120_000 },
+				)
+				if (ready !== undefined) {
+					await page
+						.locator(ready)
+						.filter({ visible: true })
+						.first()
+						.waitFor({ state: "visible", timeout })
+				}
+				await page.evaluate(() => document.fonts.ready.then(() => undefined))
+			},
+		).pipe(
+			Effect.tapError((error) =>
+				Effect.gen(function* () {
+					if (diagnostics === undefined) {
+						return
+					}
+					const report = { address, size, viewport: SIZES[size], ready, error: error.message, said }
+					yield* written(diagnostics, `${size}-failed.json`, JSON.stringify(report, null, "\t"))
+					yield* written(diagnostics, `${size}-failed.png`, yield* shot(page, undefined))
+				}),
+			),
+		)
 		// the whole page first: while it loads, the part wanted may yet be drawn anew
 		yield* atRest(page, undefined)
 		yield* tried("The script did not finish", () => act(page))

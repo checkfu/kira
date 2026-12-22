@@ -15,4 +15,6 @@ export interface Scene {
 	readonly seed: (board: Board) => void
 	/** the page that shows it */
 	readonly path: string
+	/** A visible selector that requires the seeded data on this route. */
+	readonly ready?: string
 }

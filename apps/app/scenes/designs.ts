@@ -10,6 +10,7 @@ const drawing = (name: string, html: string): Scene => {
 	const id = `look_design_${name}`
 	return {
 		path: `/design/${id}`,
+		ready: "[data-plane] [data-layer]",
 		seed: (board: Board) => {
 			board.docs.create({ id, kind: "design", title: "Home screen" }, bea(1), id)
 			const read = fromHtml(html)
@@ -145,6 +146,7 @@ export const components: Scene = (() => {
 	): Op => ({ id: `${id}-${slot}-${layer}`, _tag: "SetLayer", layer, slot, value })
 	return {
 		path: `/design/${id}`,
+		ready: "[data-plane] [data-layer]",
 		seed: (board: Board) => {
 			board.docs.create({ id, kind: "design", title: "Components" }, bea(1), id)
 			board.designs.change(
