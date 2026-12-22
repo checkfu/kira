@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { vi } from "vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { makeLanding, NOT_THERE, runHere, saidBy } from "../src/Landing.ts"
@@ -99,6 +99,75 @@ const scratch = (
 		const there = () => sh(remote, "for-each-ref", "--format=%(refname:short)", "refs/heads")
 		return { asked, commit, cwd, landing, places, remote, repo, there }
 	})
+
+describe("local commits", () => {
+	it.effect(
+		"commits only selected paths with hooks, preserves unrelated staging and recovers a lost reply",
+		() =>
+			Effect.gen(function* () {
+				const { cwd, repo, places, landing, there, commit } = yield* scratch()
+				sh(repo, "config", "user.name", "fixture")
+				sh(repo, "config", "user.email", "fixture@example.com")
+				commit("delete", "before")
+				sh(cwd, "rm", "delete")
+				writeFileSync(join(cwd, "a.txt"), "mine")
+				writeFileSync(join(cwd, "other"), "staged")
+				sh(cwd, "add", "other")
+				writeFileSync(join(cwd, "other"), "working")
+				writeFileSync(join(cwd, "new"), "new")
+				yield* places.settle("code_a")
+				const review = yield* landing.review("code_a")
+				if (review._tag !== "Reviewed") {
+					throw new Error("no review")
+				}
+				const request = {
+					snapshot: review.snapshot,
+					paths: ["a.txt", "delete", "new"],
+					message: "only selected",
+				}
+				const before = sh(cwd, "rev-parse", "HEAD")
+				expect(yield* landing.commit("code_a", { ...request, paths: ["other"] })).toMatchObject({
+					_tag: "Rejected",
+				})
+				const hook = join(repo, ".git", "hooks", "pre-commit")
+				writeFileSync(hook, "#!/bin/sh\necho denied >&2; exit 1\n", { mode: 0o755 })
+				expect(yield* landing.commit("code_a", request)).toMatchObject({
+					_tag: "Rejected",
+					reason: expect.stringContaining("denied"),
+				})
+				expect(sh(cwd, "rev-parse", "HEAD")).toBe(before)
+				writeFileSync(hook, "#!/bin/sh\ngit add other\n")
+				expect(yield* landing.commit("code_a", request)).toMatchObject({ _tag: "Rejected" })
+				writeFileSync(hook, "#!/bin/sh\necho edited > a.txt\n")
+				expect(yield* landing.commit("code_a", request)).toMatchObject({ _tag: "Rejected" })
+				expect(sh(cwd, "rev-parse", "HEAD")).toBe(before)
+				writeFileSync(join(cwd, "a.txt"), "mine")
+				writeFileSync(hook, "#!/bin/sh\nexit 0\n")
+				const blocked = { ...request, message: "blocked ref" }
+				const lock = join(repo, ".git", sh(cwd, "symbolic-ref", "HEAD") + ".lock")
+				writeFileSync(lock, "", { flag: "wx" })
+				expect(yield* landing.commit("code_a", blocked)).toMatchObject({
+					_tag: "Rejected",
+					reason: expect.stringContaining("Check the local branch"),
+				})
+				unlinkSync(lock)
+				expect(yield* landing.commit("code_a", blocked)).toMatchObject({
+					_tag: "Rejected",
+					reason: expect.stringContaining("Check the local branch"),
+				})
+				expect(sh(cwd, "rev-parse", "HEAD")).toBe(before)
+				const answer = yield* landing.commit("code_a", request)
+				expect(answer).toEqual({ _tag: "Committed", head: sh(cwd, "rev-parse", "HEAD") })
+				expect(yield* landing.commit("code_a", request)).toEqual(answer)
+				expect(sh(cwd, "rev-parse", "HEAD^")).toBe(before)
+				expect(sh(cwd, "diff", "--name-only", "HEAD^", "HEAD")).toBe("a.txt\ndelete\nnew")
+				expect(sh(cwd, "show", ":other")).toBe("staged")
+				expect(sh(cwd, "status", "--porcelain")).toBe("AM other")
+				expect(there()).toBe("main")
+			}),
+		90_000,
+	)
+})
 
 describe("pushing a session's branch and opening its pull request", () => {
 	it.effect(
@@ -423,6 +492,7 @@ describe("the bridge, asked to land a session's work", () => {
 			const asked: Array<string> = []
 			const { bridge } = yield* setUpWith({
 				landing: {
+					commit: () => Effect.die("not requested"),
 					review: () => Effect.die("not requested"),
 					push: (session, fixes) =>
 						Effect.sync(() => {

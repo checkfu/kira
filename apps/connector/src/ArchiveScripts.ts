@@ -101,6 +101,7 @@ export const makeArchiveScripts = (
 		const context = yield* Effect.context<ChildProcessSpawner | FileSystem.FileSystem | Path.Path>()
 		const going = new Map<string, Fiber.Fiber<ScriptEnd>>()
 		return {
+			has: (id: string) => going.has(id),
 			allows,
 			/** Starts one. It is asked about with `came` until it is over. */
 			start: (session: string, run: ScriptRun) =>

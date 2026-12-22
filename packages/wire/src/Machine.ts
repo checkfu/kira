@@ -157,6 +157,36 @@ export const BranchReview = Schema.TaggedStruct("Reviewed", {
 	).check(Schema.isMaxLength(100)),
 })
 export type BranchReview = typeof BranchReview.Type
+export const canCommitFile = (review: BranchReview, path: string) => {
+	const versions = review.files.filter(
+		(file) => file.side !== "Committed" && (file.path === path || file.from === path),
+	)
+	const [file] = versions
+	return (
+		versions.length === 1 &&
+		file?.from === undefined &&
+		file?.patch != null &&
+		file.patch.length > 0 &&
+		!file.patch.includes("160000 ") &&
+		!file.patch.includes("120000 ")
+	)
+}
+export const COMMITS = "commits_v1"
+export const LocalCommit = Schema.Struct({
+	snapshot: ReviewKey,
+	message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+	paths: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))).check(
+		Schema.isMinLength(1),
+		Schema.isMaxLength(100),
+	),
+})
+export type LocalCommit = typeof LocalCommit.Type
+export const Committed = Schema.TaggedStruct("Committed", { head: Schema.String })
+export const CommitOutcome = Schema.Union([
+	Committed,
+	Schema.TaggedStruct("Rejected", { reason: Schema.String.check(Schema.isMaxLength(2000)) }),
+])
+export type CommitOutcome = typeof CommitOutcome.Type
 export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
 	Schema.TaggedStruct("open", {
@@ -238,6 +268,7 @@ export const ToMachine = Schema.Union([
 	 * A session's owner pressed to have its branch pushed and its pull request opened. This and
 	 * `merge` are sent only to a machine that has said it `lands`.
 	 */
+	Schema.TaggedStruct("commit", { ask: Ask, session: Schema.String, request: LocalCommit }),
 	Schema.TaggedStruct("review", { ask: Ask, session: Schema.String }),
 	Schema.TaggedStruct("push", {
 		snapshot: Schema.optionalKey(ReviewKey),
@@ -445,6 +476,7 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("stopped", { ask: Ask, outcome: StopOutcome }),
 	/** What a `say` came to. */
 	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),
+	Schema.TaggedStruct("committed", { ask: Ask, outcome: CommitOutcome }),
 	Schema.TaggedStruct("reviewed", { ask: Ask, outcome: ReviewOutcome }),
 	Schema.TaggedStruct("pushed", { ask: Ask, outcome: PushOutcome }),
 	/** What a `pushTo` came to. */

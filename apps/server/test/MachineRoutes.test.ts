@@ -55,6 +55,7 @@ const NOT_CONNECTED: MachineHand = {
 	forget: () => Effect.succeed({ _tag: "Offline" }),
 	online: () => Effect.succeed(false),
 	outdated: () => Effect.succeed(false),
+	commit: () => Effect.succeed({ _tag: "Offline" }),
 	review: () => Effect.succeed({ _tag: "Offline" }),
 	push: () => Effect.succeed({ _tag: "Offline" }),
 	pushTo: () => Effect.succeed({ _tag: "Offline" }),
@@ -2062,6 +2063,11 @@ describe("landing a session's work from its machine", () => {
 			{
 				...NOT_CONNECTED,
 				online: () => Effect.succeed(true),
+				commit: (_machine, session) =>
+					Effect.sync(() => {
+						asked.push("commit " + session)
+						return { _tag: "Answered", outcome: { _tag: "Committed", head: HEAD } } as const
+					}),
 				push: (machine, session, fixes) =>
 					Effect.sync(() => {
 						asked.push(`push ${machine} ${session} ${fixes}`)
@@ -2113,7 +2119,13 @@ describe("landing a session's work from its machine", () => {
 			method: string,
 			action: string,
 			as: string,
-			body?: { readonly pull: string; readonly head: string },
+			body?:
+				| { readonly pull: string; readonly head: string }
+				| {
+						readonly message: string
+						readonly snapshot: string
+						readonly paths: ReadonlyArray<string>
+				  },
 			headers: Record<string, string> = {},
 		) => {
 			const path = `/api/code/sessions/${ID}/${action}`
@@ -2172,6 +2184,26 @@ describe("landing a session's work from its machine", () => {
 		}
 	}
 	const AN_APP = { [AGENT_HEADER]: "agent_1" }
+
+	it.effect("commits only for the owner after End in a session worktree", () =>
+		Effect.gen(function* () {
+			const { ask, board, asked } = setUpLanding()
+			const request = { message: "selected", paths: ["a"], snapshot: "a".repeat(64) }
+			assert.strictEqual((yield* ask("POST", "commit", BEN, request)).status, 403)
+			assert.strictEqual((yield* ask("POST", "commit", ADA, request, AN_APP)).status, 403)
+			assert.strictEqual((yield* ask("POST", "commit", ADA, request)).status, 409)
+			board.code.told(ID, "ended", person(ADA, 6), 6)
+			assert.strictEqual((yield* ask("POST", "commit", ADA, request)).status, 409)
+			assert.deepStrictEqual(asked, [])
+			board.code.housed(
+				ID,
+				{ _tag: "Worktree", path: "/work", branch: "kira/" + ID, base: "a".repeat(40) },
+				person(ADA, 7),
+			)
+			assert.strictEqual((yield* ask("POST", "commit", ADA, request)).status, 200)
+			assert.deepStrictEqual(asked, ["commit " + ID])
+		}),
+	)
 
 	it.effect("allows only the owner to request a fresh branch review, including after End", () =>
 		Effect.gen(function* () {

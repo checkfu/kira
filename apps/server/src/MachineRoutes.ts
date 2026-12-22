@@ -18,6 +18,7 @@ import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
 import type {
 	ReviewOutcome,
+	CommitOutcome,
 	MergeOutcome,
 	MergeWords,
 	NotLanded,
@@ -26,6 +27,7 @@ import type {
 } from "@kira/wire/Machine"
 import {
 	ReviewKey,
+	LocalCommit,
 	ACP_SESSIONS,
 	MACHINE_CAN_HEADER,
 	MACHINE_HEADER,
@@ -251,6 +253,11 @@ export interface MachineHand {
 	readonly forget: (machine: string, session: string) => Effect.Effect<ForgetAnswer>
 	/** Whether its line is up and its connector fetches the files given to a session before it began. */
 	readonly takesFiles: (machine: string) => Effect.Effect<boolean>
+	readonly commit: (
+		machine: string,
+		session: string,
+		request: LocalCommit,
+	) => Effect.Effect<LandAnswer<CommitOutcome>>
 	readonly review: (machine: string, session: string) => Effect.Effect<LandAnswer<ReviewOutcome>>
 	readonly push: (
 		machine: string,
@@ -300,7 +307,8 @@ const SETUP_UNREAD =
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
 const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64}))?$/u
 const CARRY_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/carry$/u
-const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(review|push|push-to-pull|merge)$/u
+const LAND_ROUTE =
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
@@ -568,6 +576,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		runs: () => Effect.succeed(false),
 		carries: () => Effect.succeed(false),
 		takesFiles: () => Effect.succeed(false),
+		commit: () => Effect.succeed({ _tag: "Offline" }),
 		review: () => Effect.succeed({ _tag: "Offline" }),
 		push: () => Effect.succeed({ _tag: "Offline" }),
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
@@ -1485,6 +1494,43 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				: { id, machine, project: session.project, issue: session.issue }
 		})
 
+	const commit = (id: string) =>
+		Effect.gen(function* () {
+			yield* personsPress("Only a person can commit local files.")
+			const { request, actor } = yield* asking
+			const wanted = yield* request.json.pipe(
+				Effect.flatMap(Schema.decodeUnknownEffect(LocalCommit)),
+				Effect.mapError(
+					() => new Answered({ status: 400, message: "Select whole files and enter a message." }),
+				),
+			)
+			const { machine, over } = yield* askBoard(() => board.code.steered(id, actor()))
+			const session = board.code.get(id)
+			const run = board.codeScriptRuns.wanted(id)
+			if (
+				!over ||
+				session?.life._tag !== "Closed" ||
+				session.place?._tag !== "Worktree" ||
+				(run !== null && run.state._tag !== "Over")
+			) {
+				return yield* not("Stop the session and its scripts before committing files.")
+			}
+			const result = yield* hand.commit(machine, id, wanted)
+			switch (result._tag) {
+				case "Offline":
+					return yield* not("Connect the machine to commit its files.")
+				case "Outdated":
+					return yield* not("Update the connector to commit local files.")
+				case "Unanswered":
+					return yield* not(
+						"Check the local branch before retrying. The commit may have completed.",
+					)
+				case "Answered":
+					return result.outcome._tag === "Committed"
+						? HttpServerResponse.jsonUnsafe(result.outcome)
+						: yield* not(result.outcome.reason)
+			}
+		})
 	const review = (id: string) =>
 		Effect.gen(function* () {
 			const { machine } = yield* landing(id)
@@ -1494,7 +1540,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return yield* not("The machine did not finish reading its worktree. Try again.")
 			}
 			const shown = yield* landed(result, (why, said) => said || notLanded(why, said))
-			return HttpServerResponse.jsonUnsafe(shown)
+			return HttpServerResponse.jsonUnsafe(shown, {
+				headers: { "cache-control": "private, no-store" },
+			})
 		})
 	const snapshot = Effect.gen(function* () {
 		const key = new URL((yield* HttpServerRequest).url, "http://kira").searchParams.get("review")
@@ -1691,19 +1739,23 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Option.fromUndefinedOr(
 						!isOnMachine(landOf)
 							? undefined
-							: land === "review"
-								? method === "GET"
-									? review(landOf)
+							: land === "commit"
+								? method === "POST"
+									? commit(landOf)
 									: undefined
-								: method === "POST"
-									? land === "push"
-										? push(landOf)
-										: land === "push-to-pull"
-											? pushToPull(landOf)
-											: merge(landOf)
-									: method === "GET" && land === "merge"
-										? mergeLook(landOf)
-										: undefined,
+								: land === "review"
+									? method === "GET"
+										? review(landOf)
+										: undefined
+									: method === "POST"
+										? land === "push"
+											? push(landOf)
+											: land === "push-to-pull"
+												? pushToPull(landOf)
+												: merge(landOf)
+										: method === "GET" && land === "merge"
+											? mergeLook(landOf)
+											: undefined,
 					),
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)

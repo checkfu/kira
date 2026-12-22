@@ -115,6 +115,7 @@ export const makeSetupScripts = (
 				}
 			})
 		return {
+			has: (id: string) => going.has(id),
 			stop,
 			stopBut: (live) =>
 				Effect.forEach(
@@ -144,6 +145,7 @@ export const makeSetupScripts = (
 	})
 
 export interface SetupScripts {
+	readonly has: (id: string) => boolean
 	readonly stop: (session: string) => Effect.Effect<void>
 	readonly stopBut: (live: ReadonlySet<string>) => Effect.Effect<void>
 	/** Starts one. It is asked about with `came` until it is over. */

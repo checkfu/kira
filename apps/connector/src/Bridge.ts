@@ -20,6 +20,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
+	COMMITS,
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
@@ -239,6 +240,7 @@ export const makeBridge = (
 		const log = options.log ?? (() => Effect.void)
 		const files = yield* FileSystem.FileSystem
 		const one = yield* Semaphore.make(1)
+		const publishing = yield* Semaphore.make(1)
 
 		/**
 		 * The agent sessions running here, the fiber of each by its session's id. One that ends, however
@@ -996,7 +998,7 @@ export const makeBridge = (
 						ACP_SESSIONS,
 						ATTACHES,
 						...(options.arranging === undefined ? [] : [ARRANGES]),
-						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS]),
+						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS, COMMITS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 					],
 				})
@@ -1022,6 +1024,8 @@ export const makeBridge = (
 					if (words === undefined) {
 						return Effect.void
 					}
+					const publish = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+						Effect.forkScoped(publishing.withPermits(1)(work))
 					switch (words._tag) {
 						case "poke": {
 							return Queue.offer(pokes, undefined).pipe(Effect.asVoid)
@@ -1109,6 +1113,30 @@ export const makeBridge = (
 								),
 							)
 						}
+						case "commit": {
+							return publish(
+								one.withPermits(1)(
+									Effect.gen(function* () {
+										const id = words.session
+										const sessions = yield* kira.sessions.pipe(Effect.orElseSucceed(() => []))
+										const ready =
+											sessions.some((s) => s.id === id && s.state === "ended") &&
+											!(yield* acpSessions.has(id)) &&
+											!setups.has(id) &&
+											!options.scripts?.has(id) &&
+											!runningOf(id)
+										const outcome =
+											ready && options.landing !== undefined
+												? yield* options.landing.commit(id, words.request)
+												: {
+														_tag: "Rejected" as const,
+														reason: "Wait until the session and its scripts have stopped.",
+													}
+										yield* say({ _tag: "committed", ask: words.ask, outcome })
+									}),
+								),
+							)
+						}
 						case "push":
 						case "pushTo": {
 							if (words.snapshot === undefined) {
@@ -1123,7 +1151,7 @@ export const makeBridge = (
 								})
 							}
 							if (words._tag === "push") {
-								return Effect.forkScoped(
+								return publish(
 									Effect.flatMap(
 										options.landing?.push(words.session, words.fixes, words.snapshot) ??
 											Effect.succeed(NO_WORKTREES),
@@ -1131,7 +1159,7 @@ export const makeBridge = (
 									),
 								)
 							}
-							return Effect.forkScoped(
+							return publish(
 								Effect.flatMap(
 									options.landing?.pushTo(
 										words.session,
@@ -1144,7 +1172,7 @@ export const makeBridge = (
 							)
 						}
 						case "merge": {
-							return Effect.forkScoped(
+							return publish(
 								Effect.flatMap(
 									options.landing?.merge(words.session, words.pull) ?? Effect.succeed(NO_WORKTREES),
 									(outcome) => say({ _tag: "merged", ask: words.ask, outcome }),

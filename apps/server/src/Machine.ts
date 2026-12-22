@@ -11,6 +11,8 @@ import { answerPings, lastPing } from "./MachinePing.ts"
 import { makeRelay } from "./Relay.ts"
 import type {
 	ReviewOutcome,
+	CommitOutcome,
+	LocalCommit,
 	MergeOutcome,
 	MergeWords,
 	PullPushOutcome,
@@ -311,6 +313,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(said.mode === undefined ? STOP_WAIT : SAY_WAIT),
 						Effect.map(Option.getOrElse((): SayAsked => ({ _tag: "Unanswered" }))),
+					),
+				commit: (session: string, request: LocalCommit): Effect.Effect<LandAnswer<CommitOutcome>> =>
+					asking<LandAnswer<CommitOutcome>>((resume) =>
+						Effect.sync(
+							relay.askCommit(session, request, (answer) => resume(Effect.succeed(answer))),
+						),
+					).pipe(
+						Effect.timeoutOption(LAND_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<CommitOutcome> => ({ _tag: "Unanswered" }))),
 					),
 				review: (session: string): Effect.Effect<LandAnswer<ReviewOutcome>> =>
 					asking<LandAnswer<ReviewOutcome>>((resume) =>

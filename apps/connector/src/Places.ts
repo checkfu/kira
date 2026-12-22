@@ -1,3 +1,4 @@
+import { commitFiles } from "./CommitFiles.ts"
 import type { LeftBehind } from "@kira/wire/Machine"
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
 import type {
@@ -1029,7 +1030,18 @@ export const makePlaces = (machine: Machine) => {
 							const found = yield* machine.files.lstat(file)
 							return found.type === "File" && (yield* machine.files.realPath(file)) === file
 						}).pipe(Effect.orElseSucceed(() => false))
-					return { path, branch: record.branch, base: record.base, pull: record.pull, regular }
+					const commit =
+						record.state === "kept" && record.script === undefined
+							? commitFiles(machine, { path, branch: record.branch, common, dir, session })
+							: undefined
+					return {
+						path,
+						branch: record.branch,
+						base: record.base,
+						pull: record.pull,
+						regular,
+						commit,
+					}
 				}
 				const path = (yield* isThere(record.path)) ? record.path : record.top
 				return { path, branch: record.branch, base: record.base, pull: record.pull }

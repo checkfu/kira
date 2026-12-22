@@ -10,7 +10,7 @@ import { assert, describe, it } from "vitest"
 import { byViewed, markersOf, stillThere } from "../src/CodeComments.ts"
 import type { CodeComment } from "@kira/board/CodeComments"
 import { CodeChangesPage, fileByKey, fileShown, pathParts } from "../src/CodeChangesPage.ts"
-import { HostWork, SendComments, SessionPatch } from "../src/CodeRun.ts"
+import { CommitFiles, ReadBranch, HostWork, SendComments, SessionPatch } from "../src/CodeRun.ts"
 import { layoutNamed } from "../src/CodeDiffLayout.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -142,6 +142,57 @@ const fileRow = (name: string | RegExp) =>
 	HtmlLocator.role("button", { name }).pipe(Locator.inside(files))
 
 describe("a session's changes on a page of their own", () => {
+	it("lets the owner commit whole files only after reviewing changes and the hook warning", async () => {
+		const { layers, board } = page(WORK, shownText, BEA, { on: "machine" })
+		board.code.told("code_one", "ended", person(BEA, Date.now()), Date.now())
+		const requests: Array<unknown> = []
+		const snapshot = "b".repeat(64)
+		const read = ReadBranch.toLayer(
+			Effect.succeed(() =>
+				Effect.succeed({
+					_tag: "Reviewed" as const,
+					branch: "kira/one",
+					head: "a".repeat(40),
+					base: "b".repeat(40),
+					target: null,
+					remote: null,
+					snapshot,
+					commits: [],
+					more: 0,
+					files: [
+						{
+							side: "Unstaged" as const,
+							path: "src/login.ts",
+							kind: "changed",
+							patch: "+ new",
+							omitted: null,
+						},
+					],
+				}),
+			),
+		)
+		const commit = CommitFiles.toLayer(
+			Effect.succeed(({ request }) =>
+				Effect.sync(() => {
+					requests.push(request)
+					return { _tag: "Committed", head: "c".repeat(40) } as const
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			const button = (name: string) => HtmlLocator.role("button", { name })
+			yield* play.click(button("Review branch changes"))
+			yield* play.click(button("src/login.ts"))
+			yield* play.type(HtmlLocator.role("textbox", { name: "Commit message" }), "Fix login")
+			yield* play.expect(Locator.text("Git will run this repository’s hooks")).toExist()
+			assert.lengthOf(requests, 0)
+			yield* play.click(button("Commit selected files locally"))
+			yield* play.expect(Locator.text("Committed locally")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layers, read, commit]), Effect.runPromise)
+		assert.deepStrictEqual(requests, [{ snapshot, paths: ["src/login.ts"], message: "Fix login" }])
+	}, 30_000)
+
 	it("shows the first file at once, and the one picked from the list, to any member", async () => {
 		const { asked, layers } = page(WORK, shownText)
 		await Effect.gen(function* () {
