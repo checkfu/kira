@@ -263,11 +263,7 @@ export const RECORD_VIEWS = { lake_issues: "issue", lake_sessions: "code_session
 export const RecordView = Schema.Literals(["lake_issues", "lake_sessions"])
 export type RecordView = typeof RecordView.Type
 
-/**
- * The records a queue's filters match, as one SELECT of their ids: the same checked columns and
- * bound values as a question, and at most MOST_ROWS of them, oldest first so a long queue drains in
- * order.
- */
+/** All queue candidates. Each caller bounds the result after applying its eligibility rules. */
 export const compileIds = (
 	view: RecordView,
 	filters: ReadonlyArray<Filter>,
@@ -276,9 +272,7 @@ export const compileIds = (
 	const binds: Array<Bind> = []
 	const where = whereOf(view, filters, now, binds)
 	return {
-		query: [`SELECT id FROM ${view}`, whereAll(where), `ORDER BY created_at, id LIMIT ${MOST_ROWS}`]
-			.filter((part) => part !== "")
-			.join(" "),
+		query: `SELECT id, created_at FROM ${view} ${whereAll(where)}`,
 		binds,
 	}
 }

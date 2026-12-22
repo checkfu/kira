@@ -2177,6 +2177,7 @@ describe("a queue", () => {
 		assert.deepStrictEqual(made.automations.tendQueues(30_000), [])
 		made.automations.tendQueues(61_000)
 		made.automations.tendQueues(200_000)
+		assert.strictEqual(made.automations.nextQueue(), null)
 		assert.deepStrictEqual(
 			made.automations.runs("a1").map((run) => run.triggerKey),
 			["queue:t3", "queue:t1"],
@@ -2248,34 +2249,45 @@ describe("a queue", () => {
 		assert.strictEqual(made.automations.tendQueues(due ?? 0).length, 1)
 	})
 
-	it("turned on for only new ones, leaves what matched already, and says how many did", () => {
-		const made = board()
-		made.issues.file({ id: "t1", title: "Card declined", priority: "urgent" }, ada(5), "t1")
-		const saved = made.automations.saveDraft(
-			"a1",
-			0,
-			{
-				...morning,
-				trigger: {
-					kind: "queue",
-					view: "lake_issues",
-					filters: [{ column: "priority", op: "eq", value: "urgent" }],
-					on: ["issue"],
+	it.each([1, 999, 1000, 1001])(
+		"leaves all %i existing matches when activated only for new records",
+		(count) => {
+			const db = memory()
+			const made = board(db)
+			db.run(
+				`WITH RECURSIVE backlog(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM backlog WHERE n < ?)
+				INSERT INTO issues (id, number, title, status, priority, created_at, updated_at)
+				SELECT 'old_' || n, 10000+n, 'Outage', 'todo', 'urgent', 5, 5 FROM backlog`,
+				count,
+			)
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					trigger: {
+						kind: "queue",
+						view: "lake_issues",
+						filters: [{ column: "priority", op: "eq", value: "urgent" }],
+						on: ["issue"],
+					},
 				},
-			},
-			ada(11),
-			"d1",
-		)
-		assert.strictEqual(made.automations.queueMatching("a1", 1, 11), 1)
-		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on", "only_new")
-		assert.strictEqual(made.automations.queueMatching("a1", 1, 13), 0)
-		made.issues.file({ id: "t2", title: "Outage", priority: "urgent" }, ada(70_000), "t2")
-		made.automations.tendQueues(200_000)
-		assert.deepStrictEqual(
-			made.automations.runs("a1").map((run) => run.triggerKey),
-			["queue:t2"],
-		)
-	})
+				ada(11),
+				"d1",
+			)
+			assert.strictEqual(made.automations.queueMatching("a1", 1, 11), count)
+			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on", "only_new")
+			assert.strictEqual(made.automations.queueMatching("a1", 1, 13), 0)
+			made.issues.file({ id: "t2", title: "Outage", priority: "urgent" }, ada(70_000), "t2")
+			made.automations.tendQueues(200_000)
+			assert.strictEqual(made.automations.nextQueue(), null)
+			assert.strictEqual(made.automations.queueMatching("a1", 1, 200_000), 0)
+			assert.deepStrictEqual(
+				made.automations.runs("a1").map((run) => run.triggerKey),
+				["queue:t2"],
+			)
+		},
+	)
 
 	it("stops at the waiting cap without dropping a match, and leaves a backlog past it unless asked", () => {
 		const made = board()
@@ -2294,6 +2306,12 @@ describe("a queue", () => {
 			made.automations.triggers("a1").filter((each) => each.outcome === "dropped").length,
 			0,
 		)
+		for (const run of made.automations.runs("a1")) {
+			made.automations.ended(run.id, "done", 0, 2000)
+		}
+		assert.lengthOf(made.automations.tendQueues(61_000), 5)
+		assert.strictEqual(made.automations.nextQueue(), null)
+		assert.strictEqual(made.automations.queueMatching("a1", 1, 61_000), 0)
 		// unsaid, a backlog past the cap is left for only new ones
 		const left = board()
 		for (let each = 0; each < WAITING_MOST + 5; each += 1) {
