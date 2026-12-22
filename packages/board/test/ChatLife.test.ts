@@ -97,6 +97,8 @@ const NOT_MOVES = {
 	atWork: "a read",
 	onHost: "a read",
 	ownChat: "a read of the caller's chat",
+	replyPins: "a read of the person's saved replies",
+	pinReply: "changes the person's saved references without moving the chat or bot",
 	unstarted: "a read: the chats that wait for a run",
 	holdFile: "keeps a file for a chat that hasn't begun: no chat is there to move",
 	sharedWith: "a read: the bots teammates share",
