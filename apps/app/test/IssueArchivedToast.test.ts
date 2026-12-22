@@ -1,9 +1,10 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
+import { EditIssues } from "../src/Kira.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -56,26 +57,66 @@ const press = <E, R>(
 ) => Effect.andThen(page.press(key), TestHost.settle)
 
 describe("archiving from the issue list", () => {
+	const archiveAndUndo = Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheList, {})
+		yield* page.expect(Locator.text("Fix the login")).toExist()
+		yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
+		yield* press(page, "j")
+		yield* press(page, "x")
+		yield* press(page, "j")
+		yield* press(page, "x")
+		yield* page.click(HtmlLocator.role("button", { name: "Actions" }))
+		yield* TestHost.settle
+		yield* page.click(Locator.text("Archive 2 issues"))
+		yield* TestHost.settle
+		yield* page.expect(Locator.text("Fix the login")).toBeAbsent()
+		yield* page.expect(Locator.text("Archived 2 issues")).toExist()
+		yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+		yield* TestHost.settle
+		return page
+	})
 	it("says so with Undo, and Undo brings the issues back", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheList, {})
-			yield* page.expect(Locator.text("Fix the login")).toExist()
-			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
-			yield* press(page, "j")
-			yield* press(page, "x")
-			yield* press(page, "j")
-			yield* press(page, "x")
-			yield* page.click(HtmlLocator.role("button", { name: "Actions" }))
-			yield* TestHost.settle
-			yield* page.click(Locator.text("Archive 2 issues"))
-			yield* TestHost.settle
-			yield* page.expect(Locator.text("Fix the login")).toBeAbsent()
-			yield* page.expect(Locator.text("Archived 2 issues")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			yield* TestHost.settle
+			const page = yield* archiveAndUndo
 			yield* page.expect(Locator.text("Fix the login")).toExist()
 			yield* page.expect(Locator.text("Mend the logout")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it.each(["issue_a", "issue_b"])(
+		"counts both replies when undoing the archive fails for %s",
+		async (failed) => {
+			const { board, layer } = seeded()
+			const mixed = EditIssues.toLayer(
+				Effect.succeed(({ edits }) =>
+					Effect.sync(() =>
+						edits.map(({ id, field, was, to }) => {
+							if (to === false && id === failed) {
+								return { id, reason: "Not now." }
+							}
+							board.issues.edit(
+								id,
+								field,
+								was,
+								to,
+								person(BEA, to === true ? 4 : 5),
+								`edit-${id}-${to === true ? "archive" : "undo"}`,
+							)
+							return { id, reason: null }
+						}),
+					),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* archiveAndUndo
+				yield* page
+					.expect(HtmlLocator.role("alert"))
+					.toHaveText("1 of 2 issues were not changed. Not now.")
+				for (const id of ["issue_a", "issue_b"]) {
+					assert.strictEqual(board.issues.get(id)?.archived, id === failed)
+				}
+			}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, mixed)), Effect.runPromise)
+		},
+	)
 })

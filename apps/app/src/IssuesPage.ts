@@ -738,6 +738,7 @@ const IssuesPageShown = Html.component({
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
 			loaded().filter((issue) => items.includes(issue.id))
+		const bulkRequest = (id: string) => `bulk:${id}:${$.model.outcomes.length}`
 		const focusPalette = HtmlCommand.focus(PaletteField, () => Component.noop)
 		const palette = (part: Partial<PaletteStateType>) =>
 			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
@@ -751,7 +752,7 @@ const IssuesPageShown = Html.component({
 				// named by the row and by how many edits this page has made: the list of outcomes only grows
 				selectedIssues(items).map((shown) => ({
 					shown,
-					request: `bulk:${shown.id}:${$.model.outcomes.length}`,
+					request: bulkRequest(shown.id),
 				})),
 				prefixShown($.queries.me),
 			)
@@ -1174,24 +1175,17 @@ const IssuesPageShown = Html.component({
 						)
 			},
 			UndoneArchive: ({ issues }) => {
-				const requests = issues.map(
-					(issue, at) => `bulk:${issue.id}:${$.model.outcomes.length + at}`,
-				)
+				const edits = issues.map(({ id, number }) => ({
+					request: bulkRequest(id),
+					id,
+					number,
+					field: "archived" as const,
+					was: true,
+					to: false,
+				}))
 				return $.evolve({
-					outcomes: (o) => [...o, ...requests.map(pending)],
-				}).run(
-					...together(
-						issues.map((issue, at) => ({
-							request: requests[at] ?? "",
-							id: issue.id,
-							number: issue.number,
-							field: "archived" as const,
-							was: true,
-							to: false,
-						})),
-						false,
-					).map(({ run }) => run),
-				)
+					outcomes: (o) => [...o, ...edits.map(({ request }) => pending(request))],
+				}).run(...together(edits, false).map(({ run }) => run))
 			},
 		})
 	},
