@@ -149,7 +149,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 		findDoc,
 	} = finders
 	const tables = makeDoorTables(board, finders)
-	const { run: execute } = makeDoorRun(board, finders, tables)
+	const { run: runs } = makeDoorRun(board, finders, tables)
+	/** Runs a command whole: one refused at a later step leaves nothing of its earlier ones, nor its key spent. */
+	const execute: typeof runs = (command, input, call, key) =>
+		board.atomically(() => runs(command, input, call, key))
 	// A successful write can leave no line of history. Keep the target, never its contents.
 	const targetOf = (
 		command: Command,
