@@ -119,7 +119,16 @@ const ProjectsPageMessage = UiSchema.TaggedEnum({
 	FailedCreateProject: { reason: Schema.String },
 	/** the window turned as narrow as the frame's phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
-	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
+	RequestedEdits: {
+		edits: Schema.Array(
+			Schema.Struct({
+				request: Schema.String,
+				item: Schema.String,
+				key: Schema.String,
+				value: Value,
+			}),
+		),
+	},
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	OpenedFilter: {},
 	/** a chip's value was pressed: the menu opens on that field */
@@ -372,22 +381,22 @@ export const ProjectsPage = Html.component({
 					draft: (d) =>
 						d._tag === "Saving" ? { ...d, _tag: "Writing", picker: null, error: reason } : d,
 				}),
-			RequestedEdit: ({ request, item, key, value }) => {
-				const change = projectChangeOf(key, value)
-				if (change === undefined) {
-					return $.evolve({
-						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
-					})
+			RequestedEdits: ({ edits }) => {
+				const outcomes: Array<Outcome> = []
+				const runs: Array<ReturnType<typeof editProject>> = []
+				for (const { request, item, key, value } of edits) {
+					const change = projectChangeOf(key, value)
+					const shown = projectsOf($.queries.projects).find((project) => project.id === item)
+					if (change === undefined) {
+						outcomes.push(refused(request, "That value can't be set here."))
+					} else if (shown === undefined) {
+						outcomes.push(refused(request, REFUSALS.NotFound))
+					} else {
+						outcomes.push(pending(request))
+						runs.push(editProject(request, shown, change))
+					}
 				}
-				const shown = projectsOf($.queries.projects).find((project) => project.id === item)
-				if (shown === undefined) {
-					return $.evolve({
-						outcomes: (o) => [...o, refused(request, REFUSALS.NotFound)],
-					})
-				}
-				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
-					editProject(request, shown, change),
-				)
+				return $.evolve({ outcomes: (o) => [...o, ...outcomes] }).run(...runs)
 			},
 			EditSettled: ({ request, reason }) =>
 				$.evolve({
@@ -549,7 +558,7 @@ export const ProjectsPage = Html.component({
 							: null,
 					},
 					onEmit: only({
-						RequestedEdit: (edit) => ProjectsPageMessage.RequestedEdit(edit),
+						RequestedEdits: ({ edits }) => ProjectsPageMessage.RequestedEdits({ edits }),
 						RequestedCreate: ({ group }) =>
 							ProjectsPageMessage.ComposedInGroup({ group: group ?? "" }),
 					}),

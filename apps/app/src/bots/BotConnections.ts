@@ -73,8 +73,9 @@ const styles = stylex.create({
 	ownMark: { fontSize: font.sm, color: color.muted, whiteSpace: "nowrap" },
 	actions: { display: "flex", gap: 8, marginBlockStart: space.sm },
 	spread: { marginInlineStart: "auto" },
-	rowWrap: { display: "flex", flexDirection: "column", paddingBlock: 2 },
-	headsUp: { margin: 0, marginInlineStart: 36, fontSize: font.sm, color: color.muted },
+	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	// in line with the words of the row above it, past its logo
+	underRow: { marginInlineStart: 36 },
 })
 
 export const BotConnections = Html.component({
@@ -143,73 +144,62 @@ export const BotConnections = Html.component({
 		const workspace = connections?.filter((each) => each.owner === WORKSPACE) ?? []
 		const taken = workspace.filter((each) => each.attached.includes(h.props.bot))
 		const rest = workspace.filter((each) => !each.attached.includes(h.props.bot))
+		const line = (connection: BotConnection, mark?: string) =>
+			h.div.attrs(sx(styles.row)).children(
+				logo(h, connection.id, connection.server, hostOf(connection.server)),
+				h.span.attrs(sx(styles.server)).children(connection.server),
+				h.span.attrs(sx(styles.ownMark)).children(accountWords(connection.ownAccount)),
+				mark !== undefined && h.span.attrs(sx(styles.ownMark)).children(mark),
+				h.span.attrs(sx(styles.spread)).children(
+					// the workspace's are the ones to take and let go: one already this bot's
+					// own is only named here
+					connection.owner === WORKSPACE
+						? Switch(h, {
+								ariaLabel: `Take ${connection.server}`,
+								checked: taken.some((each) => each.id === connection.id),
+								onToggle: (on) => BotConnectionsMessage.ToggledTake({ id: connection.id, on }),
+							})
+						: h.span.attrs({ hidden: "" }),
+				),
+			)
+		/** Its line, with the plain word under it when the bot acts as someone else. */
 		const row = (connection: BotConnection, mark?: string) =>
 			h.li
 				.key(connection.id)
-				.attrs(sx(styles.row))
 				.children(
-					logo(h, connection.id, connection.server, hostOf(connection.server)),
-					h.span
-						.attrs(sx(styles.server))
-						.children(
-							connection.server,
-							h.span.attrs(sx(styles.ownMark)).children(accountWords(connection.ownAccount)),
-						),
-					mark !== undefined && h.span.attrs(sx(styles.ownMark)).children(mark),
-					h.span.attrs(sx(styles.spread)).children(
-						// the workspace's are the ones to take and let go: one already this bot's
-						// own is only named here
-						connection.owner === WORKSPACE
-							? Switch(h, {
-									ariaLabel: `Take ${connection.server}`,
-									checked: taken.some((each) => each.id === connection.id),
-									onToggle: (on) => BotConnectionsMessage.ToggledTake({ id: connection.id, on }),
-								})
-							: h.span.attrs({ hidden: "" }),
-					),
+					line(connection, mark),
+					taken.includes(connection) &&
+						connection.ownAccount !== null &&
+						connection.ownAccount !== me?.email &&
+						h.p
+							.attrs(sx(styles.note, styles.underRow))
+							.children(
+								`This bot will act as ${personName(connection.ownAccount)} in ${
+									hostOf(connection.server) ?? connection.server
+								}.`,
+							),
 				)
-		/** A taken row, with the plain word under it when the bot acts as someone else. */
-		const rowOf = (connection: BotConnection, asSomeone: boolean) =>
-			asSomeone
-				? h.li
-						.key(connection.id)
-						.attrs(sx(styles.rowWrap))
-						.children(
-							row(connection),
-							h.p
-								.attrs(sx(styles.headsUp))
-								.children(
-									`This bot will act as ${personName(connection.ownAccount ?? "")} in ${
-										hostOf(connection.server) ?? connection.server
-									}.`,
-								),
-						)
-				: row(connection)
 		return h.div.attrs({}).children(
 			connections === undefined
-				? h.p.attrs(sx(styles.headsUp)).children("Reading its apps…")
+				? h.p.attrs(sx(styles.note)).children("Reading its apps…")
 				: h.div
 						.attrs({})
 						.children(
 							own.length === 0 && taken.length === 0
 								? h.p
-										.attrs(sx(styles.headsUp))
+										.attrs(sx(styles.note))
 										.children("No app is taken yet. Connect one, or take one the workspace has.")
 								: h.ul
 										.attrs({ "aria-label": "Its apps", ...sx(styles.rows) })
 										.children([
 											...own.map((each) => row(each, "this bot's own")),
-											...taken.map((each) =>
-												rowOf(each, each.ownAccount !== null && each.ownAccount !== me?.email),
-											),
+											...taken.map((each) => row(each)),
 										]),
 							rest.length > 0 &&
 								h.div
 									.attrs({})
 									.children(
-										h.p
-											.attrs(sx(styles.headsUp))
-											.children("The workspace also has, not taken yet:"),
+										h.p.attrs(sx(styles.note)).children("The workspace also has, not taken yet:"),
 										h.ul
 											.attrs({ "aria-label": "The workspace's other apps", ...sx(styles.rows) })
 											.children(rest.map((each) => row(each))),

@@ -161,8 +161,12 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 })
 export type RecordListProps = typeof RecordListProps.Type
 
+const { RequestedEdit, ...shared } = RecordViewEvents
+
 export const RecordListEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
-	...RecordViewEvents,
+	...shared,
+	/** all that one act changed, on one row or on every picked one, so the app can save it as one change */
+	RequestedEdits: { edits: Schema.NonEmptyArray(Schema.Struct(RequestedEdit)) },
 	/** a choice named in a field's picker that the field doesn't have yet (its `create`) */
 	RequestedNewChoice: NewChoice,
 	/**

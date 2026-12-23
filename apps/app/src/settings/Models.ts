@@ -157,7 +157,12 @@ const styles = stylex.create({
 	field: { display: "flex", flexDirection: "column", gap: space.xs },
 	others: { display: "flex", flexDirection: "column", gap: space.xs },
 	ends: { display: "flex", alignItems: "center", gap: space.xs, flexShrink: 0 },
-	adding: { display: "inline-flex", alignItems: "center", gap: space.xs },
+	adding: {
+		marginBlockStart: space.md,
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+	},
 })
 
 export const Models = Html.component({
@@ -324,6 +329,10 @@ export const Models = Html.component({
 			const provider = MODEL_PROVIDERS.find((each) => each.id === id)
 			const locked = isSaving(model.save)
 			const why = whyOf(model.save)
+			const formId = `key-${id}-form`
+			const form = h.form
+				.attrs({ id: formId, ...sx(styles.form) })
+				.on("submit", ModelsMessage.ClickedSave(), { preventDefault: true })
 			return Sheet(h, {
 				key: `key-${id}`,
 				open: model.open === id,
@@ -335,7 +344,7 @@ export const Models = Html.component({
 				onOpenChange: (open) =>
 					ModelsMessage.ChangedOpen({ open: open ? id : null, variant: null }),
 				children: [
-					h.div.attrs(sx(styles.form)).children(
+					form.children(
 						provider === undefined
 							? null
 							: h.p.attrs(sx(styles.note)).children(
@@ -376,6 +385,7 @@ export const Models = Html.component({
 							Input(h, { size: "sm" })
 								.attrs({
 									type: "password",
+									autofocus: "",
 									autocomplete: "off",
 									spellcheck: "false",
 									"aria-label": `${row.label} key`,
@@ -391,13 +401,15 @@ export const Models = Html.component({
 					),
 				],
 				footer: [
-					Button(h, { size: "sm" })
-						.attrs({ "aria-disabled": locked ? "true" : "false" })
-						.on("click", ModelsMessage.ClickedSave())
+					Button(h, { size: "sm", type: "submit" })
+						.attrs({ form: formId, "aria-disabled": locked ? "true" : "false" })
 						.children(isSaving(model.save) ? "Saving…" : row.state === "key" ? "Replace" : "Save"),
 				],
 			})
 		}
+		const customForm = h.form
+			.attrs({ id: "key-custom-form", ...sx(styles.form) })
+			.on("submit", ModelsMessage.ClickedSave(), { preventDefault: true })
 		const customSheet = Sheet(h, {
 			key: "key-custom",
 			open: model.open === "custom",
@@ -409,12 +421,13 @@ export const Models = Html.component({
 			onOpenChange: (open) =>
 				ModelsMessage.ChangedOpen({ open: open ? "custom" : null, variant: null }),
 			children: [
-				h.div.attrs(sx(styles.form)).children(
+				customForm.children(
 					field(
 						"Id",
 						Input(h, { size: "sm" })
 							.attrs({
 								"aria-label": "Provider id",
+								autofocus: "",
 								placeholder: "my-provider",
 								autocomplete: "off",
 								spellcheck: "false",
@@ -515,9 +528,11 @@ export const Models = Html.component({
 				),
 			],
 			footer: [
-				Button(h, { size: "sm" })
-					.attrs({ "aria-disabled": isSaving(model.save) ? "true" : "false" })
-					.on("click", ModelsMessage.ClickedSave())
+				Button(h, { size: "sm", type: "submit" })
+					.attrs({
+						form: "key-custom-form",
+						"aria-disabled": isSaving(model.save) ? "true" : "false",
+					})
 					.children(isSaving(model.save) ? "Saving…" : "Save"),
 			],
 		})
