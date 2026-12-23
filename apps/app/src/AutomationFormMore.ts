@@ -3,7 +3,7 @@ import type { EventOn } from "@kira/board/AutomationEvents"
 import { EVENT_BESIDES } from "@kira/board/AutomationEvents"
 import { Definition as DefinitionSchema, EVENT_FIELDS } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
-import { startedWords } from "@kira/board/FieldWords"
+import { fieldAsked, startedWords } from "@kira/board/FieldWords"
 import { RECORD_VIEWS, columnsIn } from "@kira/board/Questions"
 import type { ColumnWords } from "@kira/board/RowEvents"
 import { Schema } from "effect"
@@ -34,6 +34,24 @@ export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
 				step.headers.some((row) => refTo(id).test(row.value))),
 	)
 
+/** Something a run holds that a step can take: how it is written, and its name in words. */
+export interface Fill {
+	readonly text: string
+	readonly words: string
+	/** the only values it can have, each by its name: a comparison picks one */
+	readonly choices?: Readonly<Record<string, string>>
+}
+
+/** A field of the record a run is given. */
+const fieldFill = (on: EventOn | undefined, field: string): Fill => {
+	const holds = on === undefined ? undefined : fieldAsked(on, field).words.holds
+	return {
+		text: `{{trigger.body.${field}}}`,
+		words: `Its ${startedWords(on, field)}`,
+		...(holds?._tag === "Choice" ? { choices: holds.words } : {}),
+	}
+}
+
 /** What a step can take from the record its run is given, field by field. */
 const recordFields = (on: EventOn) =>
 	[
@@ -43,10 +61,7 @@ const recordFields = (on: EventOn) =>
 			(field) => field !== "id" && !(on === "row" && (field === "table_id" || field === "cells")),
 		),
 		"link",
-	].map((field) => ({
-		text: `{{trigger.body.${field}}}`,
-		words: `Its ${startedWords(on, field)}`,
-	}))
+	].map((field) => fieldFill(on, field))
 
 /** The type of record a draft's run is given, when it is given one: whose fields its steps take. */
 export const recordOf = (trigger: FormTrigger): EventOn | undefined => {
@@ -77,7 +92,7 @@ export const startedFields = (
 	trigger: FormTrigger,
 	/** the columns of the table a row's start is in */
 	columns: ReadonlyArray<ColumnWords> = [],
-): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
+): ReadonlyArray<Fill> => {
 	switch (trigger.kind) {
 		case "event":
 		case "date":
@@ -102,10 +117,7 @@ export const startedFields = (
 						]
 					: columnsIn(trigger.queue.view).map(([column]) => column)),
 				"link",
-			].map((field) => ({
-				text: `{{trigger.body.${field}}}`,
-				words: `Its ${startedWords(recordOf(trigger), field)}`,
-			}))
+			].map((field) => fieldFill(recordOf(trigger), field))
 		case "webhook":
 			return [{ text: WHAT_STARTED_IT, words: "What the webhook was sent" }]
 		case "email":

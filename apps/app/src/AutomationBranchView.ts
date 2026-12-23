@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import type { Form, FormBranch, FormEdit, FormStep, Within } from "./AutomationForm.ts"
+import type { Fill, Form, FormBranch, FormEdit, FormStep, Within } from "./AutomationForm.ts"
 import { nameWords } from "./AutomationForm.ts"
 import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
 import { afterPath, branchesHeld, endsAt } from "./AutomationFormPaths.ts"
@@ -138,7 +138,7 @@ const addWords = (step: FormStep, held: ReadonlyArray<FormBranch>): string | nul
 
 interface BranchColumnsOptions<M> {
 	/** what a comparison's value can be filled in from: what started the run, or a step before */
-	readonly fills: ReadonlyArray<{ readonly text: string; readonly words: string }>
+	readonly fills: ReadonlyArray<Fill>
 	readonly form: Form
 	readonly step: FormStep
 	readonly edit: (edit: FormEdit) => M
@@ -244,6 +244,7 @@ export const BranchColumns = <M>(
 												)
 												.children("Say it in words instead"),
 										]),
+							options_.list({ owner: step.id, branch: at }),
 							step.kind !== "loop" &&
 								step.kind !== "filter" &&
 								step.kind !== "parallel" &&
@@ -283,7 +284,6 @@ export const BranchColumns = <M>(
 														.children(ends),
 												]),
 										)),
-							options_.list({ owner: step.id, branch: at }),
 						),
 				),
 			),

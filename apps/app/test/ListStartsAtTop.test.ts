@@ -110,10 +110,11 @@ describe("a list asked for something else", () => {
 })
 
 describe("a list come back to", () => {
+	const Kept = Schema.Struct({ scroll: Schema.Unknown })
 	const left = (visible: unknown) => {
 		const { restore } = RecordList.definition
 		assert.isFunction(restore)
-		return restore({ seq: 4, visible }, {})
+		return Schema.decodeUnknownSync(Kept)(restore({ seq: 4, visible }, {}))
 	}
 
 	it("goes to the rows that were in view, as far into the first", () => {

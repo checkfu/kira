@@ -1,9 +1,11 @@
 import * as stylex from "@stylexjs/stylex"
 import { OPERATOR_WORDS } from "@kira/board/Conditions"
 import { comparisonsOf, RULE_OP_LIST } from "@kira/board/RuleTests"
-import type { RuleTest } from "@kira/board/RuleTests"
+import type { RuleComparison, RuleTest } from "@kira/board/RuleTests"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import { choicesOf, picker } from "./AutomationConditions.ts"
+import type { Fill } from "./AutomationFormMore.ts"
 import type { Said } from "./AutomationPills.ts"
 import { editedRule } from "./RuleTestForm.ts"
 import type { RuleEdit } from "./RuleTestForm.ts"
@@ -41,7 +43,7 @@ interface RuleTestOptions<M> {
 	/** the step it is on, by its name in words */
 	readonly of: string
 	/** what can fill a value in: what started the run, or what a step before gave */
-	readonly fills: ReadonlyArray<{ readonly text: string; readonly words: string }>
+	readonly fills: ReadonlyArray<Fill>
 	/** a value picked from the run, in words; nothing for any other, which is shown as typed */
 	readonly said: Said
 	/** a change, as the test it makes */
@@ -71,6 +73,24 @@ export const RuleTestFields = <M>(h: Html.H<M>, options: RuleTestOptions<M>): Vi
 						.attrs({ "aria-label": `Take out ${picked}`, title: `Take out ${picked}` })
 						.on("click", edit({ _tag: "Valued", at, value: "" }))
 						.children(h.span.attrs({ "aria-hidden": "true" }).children("×")),
+				)
+	}
+	/** What it compares with: picked where the field has only so many values, or typed. */
+	const againstOf = (comparison: RuleComparison, at: number): View.Content<M> => {
+		const label = `What comparison ${at + 1} compares with`
+		const to = String(comparison.to ?? "")
+		const words = options.fills.find((each) => each.text === comparison.value)?.choices
+		const from =
+			words !== undefined && (comparison.op === "is" || comparison.op === "isNot")
+				? choicesOf({ _tag: "Choice", words }, {}, [to])
+				: undefined
+		return from === undefined
+			? Input(h, { size: "sm", style: styles.to })
+					.attrs({ "aria-label": label, spellcheck: "false" })
+					.value(to)
+					.on("input", ({ value }) => edit({ _tag: "Against", at, to: value }))
+			: picker(h, label, [["", from.empty], ...from.choices], to, (value) =>
+					edit({ _tag: "Against", at, to: value }),
 				)
 	}
 	return h.div
@@ -115,14 +135,7 @@ export const RuleTestFields = <M>(h: Html.H<M>, options: RuleTestOptions<M>): Vi
 											.children(OPERATOR_WORDS[op]),
 									),
 								),
-							comparison.op !== "isNotEmpty" &&
-								Input(h, { size: "sm", style: styles.to })
-									.attrs({
-										"aria-label": `What comparison ${at + 1} compares with`,
-										spellcheck: "false",
-									})
-									.value(String(comparison.to ?? ""))
-									.on("input", ({ value }) => edit({ _tag: "Against", at, to: value })),
+							comparison.op !== "isNotEmpty" && againstOf(comparison, at),
 							Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 								.attrs({
 									"aria-label": `Remove comparison ${at + 1}`,

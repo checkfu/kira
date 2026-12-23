@@ -1576,7 +1576,7 @@ const PeekGlyph = <M>(h: Html.H<M>) =>
 
 const entryKey = (e: Entry) => (e._tag === "Group" ? groupKey(e.group.value) : e.item.id)
 
-type Asking = Pick<typeof RecordListProps.Type, "asked" | "view">
+type Asking = Pick<RecordListProps, "asked" | "view">
 
 /** Whether the list is asked for something else than before; `asked` not known yet is no answer. */
 const askedAnew = (now: Asking, before: Asking) =>
