@@ -190,6 +190,12 @@ describe("a condition as its field has it", () => {
 	it("starts again when its field changes, and keeps each value as the board does", () => {
 		const start = newCondition("issue")
 		assert.deepStrictEqual(start, { field: "labels", op: "has", value: "" })
+		// SEEN: a rule on a title started as "is", so "urgent" missed every title that held more words
+		assert.deepStrictEqual(conditionWith("issue", start, "field", "title"), {
+			field: "title",
+			op: "contains",
+			value: "",
+		})
 		const assignee = conditionWith("issue", start, "field", "assignee")
 		assert.deepStrictEqual(assignee, { field: "assignee", op: "is", value: null })
 		const due = conditionWith("issue", assignee, "field", "due")
