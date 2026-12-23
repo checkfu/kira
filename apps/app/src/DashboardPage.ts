@@ -54,6 +54,7 @@ import { color, corner, density, font } from "./ui/uicontext/components/tokens.s
 // line of history. Nothing a person types here is SQL: the board checks every name it is sent.
 
 const styles = stylex.create({
+	figure: { padding: 0, borderWidth: 0 },
 	grid: {
 		display: "grid",
 		gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))",
@@ -471,7 +472,12 @@ export const DashboardPage = Html.component({
 			answers: ReadonlyArray<Answer>,
 		) => {
 			if (question.shape === "number") {
-				return Stat(h, { label: title, value: numberOf(answers) })
+				// the chart's own card frames it and says its title
+				return Stat(h, {
+					label: measureWords(question),
+					value: numberOf(answers),
+					style: styles.figure,
+				})
 			}
 			if (question.shape === "table") {
 				return h.table
