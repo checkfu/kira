@@ -27,7 +27,9 @@ import { makeOpened } from "./Opened.ts"
 import { Schema } from "effect"
 import { botsIn, makeBotMentions } from "./BotMentions.ts"
 import { actorOf, cannotRun, connectionName, makeBots } from "./Bots.ts"
+import { EventOn } from "./AutomationEvents.ts"
 import type { Happening } from "./AutomationEvents.ts"
+import { startedWords } from "./FieldWords.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
@@ -220,6 +222,8 @@ const SeqRow = Schema.Struct({ seq: Schema.Int })
 const BodyRow = Schema.Struct({ body: Schema.String })
 const ValueRow = Schema.Struct({ value: Schema.String })
 const IdRepoRow = Schema.Struct({ id: Schema.String, repo: Schema.String })
+
+const isEventOn = Schema.is(EventOn)
 
 export const makeBoard = (
 	sql: Sql,
@@ -1197,7 +1201,7 @@ export const makeBoard = (
 	const prefix = (): string => prefixes.current()
 	const setPrefix = (to: string) => prefixes.start(to, 0)
 
-	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
+	/** A change in words, as an undo and its refusal name it: "your due date change on KIR-12". */
 	const yourChange = (line: Change) => {
 		const what =
 			line.type === "hosted_bot" && line.field === "retired_at"
@@ -1210,7 +1214,7 @@ export const makeBoard = (
 						? line.now === true
 							? "archive of"
 							: "restore of"
-						: `${line.field} change on`
+						: `${startedWords(isEventOn(line.type) ? line.type : undefined, line.field)} change on`
 		const issue = line.type === "issue" ? issues.get(line.record) : undefined
 		const project = line.type === "project" ? projects.get(line.record) : undefined
 		const record =
