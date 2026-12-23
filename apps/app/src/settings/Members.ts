@@ -222,7 +222,7 @@ const MembersShown = Html.component({
 			invited.length === 0 ? null : h.h3.attrs(sx(part.heading)).children("Invited"),
 			invited.length === 0
 				? null
-				: h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
+				: h.div.attrs(sx(part.card, part.afterHeading)).children(
 						invited.map((person) =>
 							personRow(
 								person,
@@ -248,7 +248,7 @@ const MembersShown = Html.component({
 			h.h3
 				.attrs(sx(part.heading))
 				.children(members.length === 1 ? "1 person" : `${members.length} people`),
-			h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
+			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				nothingRead(h.queries.directory)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "the people" } })
 					: members.length === 0

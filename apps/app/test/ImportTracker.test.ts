@@ -204,11 +204,15 @@ describe("a past import", () => {
 			board.imports.start("import1", "chat", person(BEA, 5))
 			board.imports.confirm("import1", {}, [], person(BEA, 6))
 			board.imports.progress("import1", 4, 4)
-			board.imports.finish("import1", { counts: { channels: 1, messages: 3, documents: 0 } }, 7)
+			board.imports.finish(
+				"import1",
+				{ counts: { rows: 1, channels: 1, messages: 3, documents: 0 } },
+				7,
+			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheImport, {})
-			yield* page.expect(Locator.text("Brought in 1 channel, 3 messages")).toExist()
+			yield* page.expect(Locator.text("Brought in 1 row, 1 channel, 3 messages")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -13,7 +13,7 @@ const NARROW = "@media (max-width: 639px)"
 export const part = stylex.create({
 	// a section's own box draws as if it were not there: its parts lay out in the dialog's column
 	section: { display: "contents" },
-	sections: { display: "flex", flexDirection: "column", gap: 24 },
+	sections: { display: "flex", flexDirection: "column", gap: 24, marginBlockStart: 24 },
 	inviteForm: { display: "flex", gap: 8, alignItems: "center", marginBlock: "16px" },
 	// a dim line under a form's field, said where it matters: the form's own space above it is kept
 	formHint: {
@@ -52,7 +52,7 @@ export const part = stylex.create({
 		borderColor: color.line,
 		borderRadius: corner.card,
 	},
-	cardAfterHeading: { marginBlockStart: 0 },
+	afterHeading: { marginBlockStart: 0 },
 	row: {
 		display: "flex",
 		alignItems: "center",

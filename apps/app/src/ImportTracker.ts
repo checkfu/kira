@@ -90,7 +90,7 @@ const styles = stylex.create({
 })
 
 /** One of each kind an import counts, as its count says it: "1 channel". */
-const ONE: Record<Paged, string> = {
+const ONE: Record<Paged | "rows", string> = {
 	projects: "project",
 	issues: "issue",
 	comments: "comment",
@@ -98,14 +98,15 @@ const ONE: Record<Paged, string> = {
 	documents: "document",
 	channels: "channel",
 	messages: "message",
+	rows: "row",
 }
 
-const isPaged = (kind: string): kind is Paged => kind in ONE
+const isCounted = (kind: string): kind is keyof typeof ONE => kind in ONE
 
 /** What came in, said: "12 issues, 1 project". */
 const countsText = (counts: Import["counts"]) => {
 	const said = Object.entries(counts).flatMap(([kind, count]) =>
-		count <= 0 ? [] : [isPaged(kind) ? plural(count, ONE[kind], kind) : `${count} ${kind}`],
+		count <= 0 ? [] : [isCounted(kind) ? plural(count, ONE[kind], kind) : `${count} ${kind}`],
 	)
 	return said.length === 0 ? "nothing" : said.join(", ")
 }
