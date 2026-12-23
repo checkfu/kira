@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AskQuestion } from "../src/Kira.ts"
+import { blankQuestion } from "../src/dashboard/Charts.ts"
 import { DashboardPage } from "../src/DashboardPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -182,6 +183,25 @@ describe("dashboards", () => {
 			yield* page.expect(Locator.text("Urgent bugs")).toExist()
 			yield* page.expect(Locator.attr("href", "/view/view_1")).toExist()
 			yield* page.expect(Locator.text("No saved views yet")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: an archived one still offered Change and Remove, and each press was refused
+	it("offers no change to an archived one", async () => {
+		const { layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
+			const charts = [{ title: "Total", question: { ...blankQuestion(), shape: "number" } }]
+			board.dashboards.edit("dash_1", "charts", "[]", JSON.stringify(charts), person(BEA, 3), "c1")
+			board.dashboards.edit("dash_1", "archived", false, true, person(BEA, 4), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.expect(HtmlLocator.role("article", { name: "Total" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Change Total" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Remove Total" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Title")).toHaveAttribute("readonly", "")
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Change Total" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

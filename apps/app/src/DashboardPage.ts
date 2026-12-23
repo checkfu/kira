@@ -511,6 +511,8 @@ export const DashboardPage = Html.component({
 				},
 			})
 		}
+		// an archived one is only read: the board refuses a change to it
+		const archived = got?.dashboard.archived === true
 		const card = (chart: ChartAnswered, index: number) =>
 			h.article
 				.key(String(index))
@@ -518,14 +520,16 @@ export const DashboardPage = Html.component({
 				.children(
 					h.div.attrs(sx(styles.cardHead)).children(
 						h.h2.attrs({ title: chart.title, ...sx(styles.cardTitle) }).children(chart.title),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-label": `Change ${chart.title}` })
-							.on("click", DashboardMessage.ClickedChart({ index }))
-							.children("Change"),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-label": `Remove ${chart.title}` })
-							.on("click", DashboardMessage.ClickedRemove({ index }))
-							.children("Remove"),
+						!archived &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-label": `Change ${chart.title}` })
+								.on("click", DashboardMessage.ClickedChart({ index }))
+								.children("Change"),
+						!archived &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-label": `Remove ${chart.title}` })
+								.on("click", DashboardMessage.ClickedRemove({ index }))
+								.children("Remove"),
 					),
 					chart.failed !== null
 						? h.p.attrs(sx(styles.failed)).children(chart.failed)
@@ -687,14 +691,14 @@ export const DashboardPage = Html.component({
 				heading: false,
 				// with no charts yet, the empty state holds the one Add chart
 				actions: got !== undefined && [
-					!got.dashboard.archived &&
+					!archived &&
 						got.charts.length > 0 &&
 						Button(h, { size: "sm" })
 							.on("click", DashboardMessage.ClickedAdd())
 							.children("Add chart"),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", DashboardMessage.ToggledArchived())
-						.children(got.dashboard.archived ? "Restore" : "Archive"),
+						.children(archived ? "Restore" : "Archive"),
 				],
 			},
 			h.div.attrs(sx(styles.frame)).children(
@@ -704,12 +708,17 @@ export const DashboardPage = Html.component({
 						? null
 						: h.div.attrs(sx(styles.head)).children(
 								h.textarea
-									.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+									.attrs({
+										"aria-label": "Title",
+										rows: "1",
+										...(archived ? { readonly: "" } : {}),
+										...sx(record.field, record.title),
+									})
 									.value(model.title ?? got.dashboard.title)
 									.on("input", ({ value }) => DashboardMessage.TypedTitle({ title: value }))
 									.on("change", ({ value }) => DashboardMessage.ChangedTitle({ title: value })),
 								model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-								got.dashboard.archived &&
+								archived &&
 									InlineNotice(h, {
 										text: "This dashboard is archived: it is left out of the list. Restore brings it back.",
 									}),
@@ -720,9 +729,11 @@ export const DashboardPage = Html.component({
 											art: "statuses",
 											density: "comfortable",
 											placement: "page",
-											actions: Button(h, { size: "sm" })
-												.on("click", DashboardMessage.ClickedAdd())
-												.children("Add chart"),
+											actions:
+												!archived &&
+												Button(h, { size: "sm" })
+													.on("click", DashboardMessage.ClickedAdd())
+													.children("Add chart"),
 										})
 									: h.div.attrs(sx(styles.grid)).children(got.charts.map(card)),
 							),
