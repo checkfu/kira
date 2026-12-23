@@ -4,6 +4,7 @@ import { WebhookSample } from "@kira/board/WebhookSamples"
 import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
+import { HookAddress } from "./HookAddress.ts"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import { Schema } from "effect"
 import {
@@ -415,9 +416,9 @@ const withSecret = (check: WebhookVerification, name: string): WebhookVerificati
 const ListenPart = <M>(h: Html.H<M>, state: Listen, onListen: M, onRemove: M): View.Content<M> => {
 	switch (state._tag) {
 		case "Idle":
-			return Button(h, { size: "sm", emphasis: "ghost" })
-				.on("click", onListen)
-				.children("Listen for a test request")
+			return h.div.children(
+				Button(h, { size: "sm" }).on("click", onListen).children("Listen for a test request"),
+			)
 		case "Listening":
 			return h.p
 				.attrs(sx(styles.note))
@@ -455,9 +456,7 @@ const WebhookCard = <M>(
 				? h.p.attrs(sx(styles.note)).children(ADDRESS_AT_SAVE)
 				: card.address !== null
 					? h.div.children(
-							Input(h)
-								.attrs({ "aria-label": "Its webhook address", readonly: "" })
-								.value(card.address),
+							HookAddress(h, "Its webhook address", card.address),
 							h.p.attrs(sx(styles.note)).children("Anything sent to it starts a run."),
 						)
 					: h.p.attrs(sx(styles.note)).children(card.made ? ADDRESS_MADE : ADDRESS_AT_SAVE)),
@@ -2266,6 +2265,7 @@ const stepCard = <M>(
 		saidBy(options_.form),
 	)
 	const number = numberOf(options_.form, step)
+	const kind = step.kind === "act" ? actionOf(step) : STEP_UI[step.kind].label
 	return h.li
 		.key(`step-${step.id}`)
 		.attrs({
@@ -2277,7 +2277,7 @@ const stepCard = <M>(
 			FlowHead(h, {
 				icon: appIconOf(step) ?? stepIcon(step.kind),
 				tint: stepTint(step.kind),
-				kind: [`Step ${number}`, step.kind === "act" ? actionOf(step) : STEP_UI[step.kind].label],
+				kind: [`Step ${number}`, kind],
 				title: h.button
 					.ref(StepCard.at(step.id))
 					.attrs({
@@ -2310,7 +2310,8 @@ const stepCard = <M>(
 					)
 					.children(name),
 			}),
-			said !== "" && h.p.attrs(sx(styles.summary)).children(said),
+			// an action with nothing written yet says only its own name, which is above
+			said !== "" && said !== kind && h.p.attrs(sx(styles.summary)).children(said),
 			options_.problem?.step === step.id &&
 				InlineNotice(h, { tone: "danger", text: options_.problem.why }),
 		)

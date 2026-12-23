@@ -162,13 +162,20 @@ const styles = stylex.create({
 const percentOf = (milestone: Pick<MilestoneListed, "issues" | "done">) =>
 	milestone.issues === 0 ? 0 : Math.round((milestone.done / milestone.issues) * 100)
 
+/** A name that was not taken is back in its field, unless another is typed there by now. */
+const backInField = (model: { readonly draft: string; readonly sending: string | null }) => ({
+	draft: model.draft === "" ? (model.sending ?? "") : model.draft,
+	sending: null,
+})
+
 export const ProjectMilestones = Html.component({
 	name: "ProjectMilestones",
 	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
 	model: Schema.Struct({
 		/** the new milestone's name, until it is kept */
 		draft: Schema.String,
-		sending: Schema.Boolean,
+		/** the name of the new one on its way */
+		sending: Schema.NullOr(Schema.String),
 		/** names typed over milestones', by id, until they are sent */
 		names: Schema.Record(Schema.String, Schema.String),
 		error: Schema.NullOr(Schema.String),
@@ -177,12 +184,12 @@ export const ProjectMilestones = Html.component({
 	}),
 	message: MilestonesMessage,
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
-	restore: (model) => ({ ...model, sending: false }),
+	restore: (model) => ({ ...model, ...backInField(model) }),
 	queries: {
 		milestones: { query: MilestonesOf, args: ({ props }) => ({ project: props.project }) },
 	},
 }).make({
-	init: () => ({ draft: "", sending: false, names: {}, error: null, said: "" }),
+	init: () => ({ draft: "", sending: null, names: {}, error: null, said: "" }),
 	subscriptions: () => [
 		onToastAction(UNDO_DELETE, ([id]) =>
 			id === undefined || id === "" ? undefined : MilestonesMessage.UndoneDelete({ id }),
@@ -195,16 +202,16 @@ export const ProjectMilestones = Html.component({
 		)
 		const saved = settledAs((reason) => MilestonesMessage.Saved({ reason }))
 		return MilestonesMessage.match(message, {
-			TypedNew: ({ name }) => ($.model.sending ? $.model : $.evolve({ draft: name })),
+			TypedNew: ({ name }) => $.evolve({ draft: name }),
 			SubmittedNew: () => {
 				const name = $.model.draft.trim()
-				if ($.model.sending) {
+				if ($.model.sending !== null) {
 					return $.model
 				}
 				if (!isName(name)) {
 					return $.evolve({ error: "A milestone's name is 1 to 80 characters." })
 				}
-				return $.evolve({ sending: true, error: null }).run(
+				return $.evolve({ draft: "", sending: name, error: null }).run(
 					CreateMilestone.make({ project: $.props.project, name }).pipe(
 						settledAs((reason) => MilestonesMessage.SettledNew({ reason })),
 					),
@@ -212,8 +219,8 @@ export const ProjectMilestones = Html.component({
 			},
 			SettledNew: ({ reason }) =>
 				reason === null
-					? $.evolve({ draft: "", sending: false, error: null })
-					: $.evolve({ sending: false, error: reason }),
+					? $.evolve({ sending: null, error: null })
+					: $.evolve({ ...backInField($.model), error: reason }),
 			TypedName: ({ id, name }) => $.evolve({ names: (names) => ({ ...names, [id]: name }) }),
 			LeftName: ({ id }) => {
 				const milestone = milestones.find((each) => each.id === id)
@@ -402,7 +409,7 @@ export const ProjectMilestones = Html.component({
 									.value(model.draft)
 									.on("input", ({ value }) => MilestonesMessage.TypedNew({ name: value })),
 								Button(h, { size: "sm", tone: "accent", type: "submit" })
-									.disabled(model.sending || model.draft.trim() === "")
+									.disabled(model.sending !== null || model.draft.trim() === "")
 									.children("Add"),
 							),
 				h.p.attrs({ role: "status", ...sx(visuallyHidden) }).children(model.said),

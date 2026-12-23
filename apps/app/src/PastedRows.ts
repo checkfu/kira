@@ -1,7 +1,7 @@
 import { FIRST_PREFIX, isCalendarDay } from "@kira/board/Values"
 import { linkRead } from "./TableLinks.ts"
 import { readTsv } from "./ui/uicontext/components/Tsv.ts"
-import { CHECKED, choicesCell, linkedCell } from "@kira/board/DataTables"
+import { CHECKED, choicesCell, linkedCell, ROWS_A_BATCH } from "@kira/board/DataTables"
 import type { Cells, CellValue, TableField } from "@kira/board/DataTables"
 
 // Rows pasted from a spreadsheet: lines of cells split by tabs, a quoted cell holding its own tabs,
@@ -169,6 +169,14 @@ export const unreadPreview = (cells: ReadonlyArray<Unread>) => {
 	const shown = cells.slice(0, 5).map(({ field, row }) => `${field} in row ${row}`)
 	const more = cells.length - shown.length
 	return `Couldn't read ${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}. These cells will be left empty.`
+}
+
+/** What a paste that was taken says. */
+export const pastedNote = (count: number): string => {
+	const rows = `${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}`
+	return count > ROWS_A_BATCH
+		? `Bringing in ${rows}: they show here a thousand at a time.`
+		: `Pasted ${rows}.`
 }
 
 /** One line for the cells a paste left empty: how many, in which rows, and what they were not. */

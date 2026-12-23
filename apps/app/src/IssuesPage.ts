@@ -1425,7 +1425,15 @@ const IssuesPageShown = Html.component({
 				h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
 					h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
 					h.props.list === "triage" &&
-						TriageRules(h, { key: "triage-rules", props: {}, fallback: arrivingInside(h) }),
+						TriageRules(h, {
+							key: "triage-rules",
+							props: {},
+							// its button's own place in the bar, so nothing moves as it comes
+							fallback: (result) =>
+								AsyncResult.isInitial(result)
+									? Button(h, { size: "sm", emphasis: "ghost" }).disabled(true).children("Rules")
+									: arrivingInside(h)(result),
+						}),
 					h.props.list !== "triage" &&
 						h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 							// one Tab stop: the arrow keys move between the views and pick one

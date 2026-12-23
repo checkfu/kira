@@ -1,6 +1,6 @@
 import type { TableField } from "@kira/board/DataTables"
 import { assert, describe, it } from "vitest"
-import { leftOutNote, pastedRows } from "../src/PastedRows.ts"
+import { leftOutNote, pastedNote, pastedRows } from "../src/PastedRows.ts"
 
 // Rows pasted from a spreadsheet, read as cells of the table's fields.
 
@@ -126,6 +126,18 @@ describe("pasted rows", () => {
 			{ row: 2, field: "Day", kind: "date" },
 			{ row: 3, field: "State", kind: "status" },
 		])
+	})
+})
+
+// SEEN: three rows, all there, still said they were on their way "a thousand at a time"
+describe("what a paste that was taken says", () => {
+	it("says it is done, unless the rows come in parts", () => {
+		assert.strictEqual(pastedNote(1), "Pasted 1 row.")
+		assert.strictEqual(pastedNote(1000), "Pasted 1,000 rows.")
+		assert.strictEqual(
+			pastedNote(1001),
+			"Bringing in 1,001 rows: they show here a thousand at a time.",
+		)
 	})
 })
 

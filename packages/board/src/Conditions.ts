@@ -72,7 +72,8 @@ type ColumnType = "text" | "number" | "flag" | "list"
 
 /** The operators that make sense of each kind of column, in the order a person is offered them. */
 export const OPERATORS_FOR = {
-	text: ["is", "isNot", "contains", "notContains", "startsWith", "isEmpty", "isNotEmpty", "in"],
+	// first what a person means of a title or a message: few are ever exactly the words asked for
+	text: ["contains", "notContains", "startsWith", "is", "isNot", "isEmpty", "isNotEmpty", "in"],
 	number: ["is", "isNot", "gt", "gte", "lt", "lte", "isEmpty", "isNotEmpty", "in"],
 	flag: ["is", "isNot"],
 	list: ["has", "hasNot", "isEmpty", "isNotEmpty"],

@@ -1,4 +1,5 @@
 import { canUseExamples } from "@kira/board/AutomationOutputs"
+import { HookAddress } from "./HookAddress.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
@@ -143,7 +144,7 @@ import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
-import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
@@ -2457,9 +2458,7 @@ export const AutomationPage = Html.component({
 									model.address === null
 										? h.p.attrs(sx(styles.note)).children(addressed.says)
 										: h.div.children(
-												Input(h)
-													.attrs({ "aria-label": addressed.label, readonly: "" })
-													.value(model.address),
+												HookAddress(h, addressed.label, model.address),
 												h.p
 													.attrs(sx(styles.note))
 													.children(

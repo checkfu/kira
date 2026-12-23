@@ -28,7 +28,7 @@ describe("rows pasted from the dialog, whose answer was lost", () => {
 			assert.strictEqual(board.imports.list().length, 1)
 			yield* page.click(bring)
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("Bringing in 2 rows", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Pasted 2 rows", { exact: false })).toExist()
 			assert.strictEqual(board.imports.list().length, 1)
 		}).pipe(
 			Effect.scoped,

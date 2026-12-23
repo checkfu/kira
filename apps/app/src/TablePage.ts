@@ -79,7 +79,7 @@ import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { CopyLink } from "./CopyLink.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
-import { leftOutNote, pastedRows, unreadPreview } from "./PastedRows.ts"
+import { leftOutNote, pastedNote, pastedRows, unreadPreview } from "./PastedRows.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -650,6 +650,7 @@ const styles = stylex.create({
 	foot: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.sm },
 	retired: { color: color.muted, fontSize: font.sm },
 	form: { display: "flex", flexDirection: "column", gap: space.md },
+	said: { margin: 0, color: color.muted, fontSize: font.base },
 })
 
 /**
@@ -1376,7 +1377,7 @@ export const TablePage = Html.component({
 						$.evolve({
 							paste: {
 								_tag: "Sent",
-								note: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.${left === "" ? "" : ` ${left}`}`,
+								note: `${pastedNote(count)}${left === "" ? "" : ` ${left}`}`,
 								...(started === null ? {} : { undo: started }),
 							},
 						})
@@ -1991,7 +1992,7 @@ export const TablePage = Html.component({
 					h,
 					h.div.attrs(sx(styles.form)).children(
 						h.p
-							.attrs(sx(record.muted))
+							.attrs(sx(styles.said))
 							.children(
 								"Copy rows from a spreadsheet and paste them here. A first line with the fields' names says which column is which; without one, the columns go in the fields' order.",
 							),
@@ -2005,7 +2006,7 @@ export const TablePage = Html.component({
 						pasted !== null &&
 							pasted.conflict === undefined &&
 							h.p
-								.attrs(sx(record.muted))
+								.attrs(sx(styles.said))
 								.children(
 									`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no columns"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
 								),

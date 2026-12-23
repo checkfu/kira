@@ -2,6 +2,7 @@ import { EVENT_APPS, eventsIn } from "@kira/board/AutomationEvents"
 import type { BotWatch } from "@kira/board/BotWatches"
 import { FILTERS_MOST } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
+import { HookAddress } from "../HookAddress.ts"
 import { isApp } from "../AutomationEventPick.ts"
 import {
 	Asked,
@@ -490,9 +491,7 @@ export const Watches = Html.component({
 											h.div
 												.attrs(sx(styles.words))
 												.children(
-													Input(h, { size: "sm" })
-														.attrs({ "aria-label": "Its webhook address", readonly: "" })
-														.value(model.address.text),
+													HookAddress(h, "Its webhook address", model.address.text),
 													h.span
 														.attrs(sx(part.hint))
 														.children(
