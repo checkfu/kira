@@ -502,7 +502,7 @@ describe("a whiteboard", () => {
 		// hers stands to put back, and Bob's add and move are left alone
 		assert.match(
 			refusedAs(() => made.undoLast(ada(30), 0, "ada-undo")),
-			/^CannotUndo: Can't undo your canvas/u,
+			/^CannotUndo: Can't undo your drawing/u,
 		)
 		assert.deepStrictEqual(ids(made), ["a", "b"])
 		assert.strictEqual(made.whiteboards.read("w").shapes[0]?.["x"], 7)
