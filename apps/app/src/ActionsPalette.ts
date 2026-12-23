@@ -454,7 +454,7 @@ type KeyPress = {
 }
 
 /**
- * Whether a press is a hint's: the digit alone. Held with Ctrl, Cmd or Alt it is the
+ * Whether a press is a hint letter's: the letter alone. Held with Ctrl, Cmd or Alt it is the
  * browser's or the system's (print, save, select all), and chooses nothing here.
  */
 const isHintPress = (press: KeyPress): boolean =>
@@ -490,9 +490,8 @@ export const ActionsPalette = <M>(
 			const entry = shown[highlight]
 			return entry === undefined ? undefined : messages.chose(entry.id)
 		}
-		// the commands are found by typing their names, so a letter there is typed: only a step's digits choose
-		if (state.step !== "commands" && state.query === "" && isHintPress(press)) {
-			const entry = entries.find((e) => e.key !== undefined && e.key === key)
+		if (state.query === "" && isHintPress(press)) {
+			const entry = entries.find((e) => e.key !== undefined && e.key === key.toLowerCase())
 			return entry === undefined ? undefined : messages.chose(entry.id)
 		}
 		return undefined
