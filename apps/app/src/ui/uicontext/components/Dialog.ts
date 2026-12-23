@@ -278,7 +278,7 @@ export interface DialogOptions<
  * from their own key handlers, and an Escape typed in a menu's filter reaches the page uncancelled
  * after the menu has already closed, so the dialog would take it too. This cancels it on the way up,
  * before the dialog hears it. A popover that joined the dismissal stack (an auto popover) is left to
- * the stack.
+ * the stack, as is a dialog or a sheet opened over this one: it closes itself.
  */
 const keepPopupEscape = (node: HTMLElement) =>
 	Stream.callback<never>(() =>
@@ -288,9 +288,8 @@ const keepPopupEscape = (node: HTMLElement) =>
 					if (event.key !== "Escape" || event.isComposing || !isElement(event.target)) {
 						return
 					}
-					const dialog = node.querySelector("[data-dialog-portal]")
 					const popup = event.target.closest('[popover="manual"]')
-					if (dialog !== null && popup !== null && popup !== dialog && dialog.contains(popup)) {
+					if (popup !== null && node.contains(popup) && !popup.matches("[data-dialog-portal]")) {
 						event.preventDefault()
 					}
 				}
