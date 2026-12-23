@@ -15,7 +15,7 @@ import { modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
-import { ModelKeysOf } from "./ModelKeys.ts"
+import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
 import { AppRoute, codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
@@ -919,12 +919,7 @@ export const StartSession = Html.component({
 			const models = modelsOf(h.queries.models)
 			// the service is there and takes keys from kira: a session with nothing to run on is a
 			// key to be added, not a service to be set up
-			const keysConnected =
-				AsyncResult.isSuccess(h.queries.keys) &&
-				AsyncResult.getOrElse(h.queries.keys, () => ({
-					service: { connected: false, canKeepKeys: false },
-					providers: [],
-				})).service.connected
+			const keysConnected = hasAgentService(h.queries.keys) === true
 			const after = h.props.after ?? null
 			const onHost = after !== null || hosted(model.where, models)
 			const machine = onHost ? null : machineOf(mine, model.where)

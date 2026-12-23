@@ -43,6 +43,7 @@ import {
 	StopAutomationRun,
 } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { PropertyFact } from "./PropertyPickers.ts"
@@ -256,6 +257,9 @@ export const AutomationRunPage = Html.component({
 				: [{ label: detail.automation.title, href: automationHref(props.id) }]),
 			{ label: `Run ${props.number}` },
 		]
+		if (refusedAs(h.queries.detail, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-automation", props: { what: "automation" } })
+		}
 		if (detail === undefined || read === undefined) {
 			const unread = AsyncResult.isFailure(h.queries.detail)
 				? h.queries.detail

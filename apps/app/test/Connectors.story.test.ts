@@ -27,7 +27,11 @@ describe("what stands open on the Connectors page", () => {
 		() =>
 			Effect.gen(function* () {
 				const s = yield* Story.make(Connections, {})
-				s.keepPending("me").keepPending("bots").keepPending("people").keepPending("connections")
+				s.keepPending("me")
+					.keepPending("keys")
+					.keepPending("bots")
+					.keepPending("people")
+					.keepPending("connections")
 				s.send(ConnectionsMessage.PickedAppWall({ id: APP }))
 				assert.deepStrictEqual(s.model.open, { _tag: "App", id: APP })
 				s.send(ConnectionsMessage.ClickedCustomWall())
@@ -51,7 +55,11 @@ describe("what stands open on the Connectors page", () => {
 	story("a disconnect shuts the drawer, and says so when the server says it is done", () =>
 		Effect.gen(function* () {
 			const s = yield* Story.make(Connections, {})
-			s.keepPending("me").keepPending("bots").keepPending("people").keepPending("connections")
+			s.keepPending("me")
+				.keepPending("keys")
+				.keepPending("bots")
+				.keepPending("people")
+				.keepPending("connections")
 			s.send(ConnectionsMessage.ClickedCard({ id: C1 }))
 			s.send(
 				ConnectionsMessage.ClickedDisconnect({

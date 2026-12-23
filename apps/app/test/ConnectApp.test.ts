@@ -1,3 +1,4 @@
+import { NO_HOST } from "@kira/board/CodeSessions"
 import type { CatalogDetail, CatalogList } from "@kira/board/Catalog"
 import { person } from "@kira/board/Values"
 import { ToastProvider } from "effect/ui/kit"
@@ -9,6 +10,7 @@ import { assert, describe, it } from "vitest"
 import { CatalogEntryOf, CatalogOf, SIGN_IN_WORDS } from "../src/bots/ConnectApp.ts"
 import { BeginSignIn } from "../src/bots/ConnectionSignIn.ts"
 import { Connections } from "../src/bots/Connections.ts"
+import { ModelKeysOf } from "../src/ModelKeys.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -237,6 +239,33 @@ describe("the wall of apps on the connectors page", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(serving(layer, { _tag: "Unavailable" })),
+			Effect.runPromise,
+		)
+	})
+
+	it("says there is no agent service, and offers nothing to connect, where none is set up", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(HtmlLocator.role("status")).toHaveText(NO_HOST)
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
+				.toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				Layer.merge(
+					serving(layer, { _tag: "Unavailable" }),
+					ModelKeysOf.toLayer(
+						Effect.succeed(() =>
+							Effect.succeed({
+								service: { connected: false, canKeepKeys: false },
+								providers: [],
+							}),
+						),
+					),
+				),
+			),
 			Effect.runPromise,
 		)
 	})

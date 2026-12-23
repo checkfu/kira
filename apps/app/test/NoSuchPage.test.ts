@@ -45,6 +45,9 @@ describe("an address nothing answers", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(NoSuchPage, { what: "view" })
 			yield* page.expect(Locator.text("There's no such view")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Go to Views" }))
+				.toHaveAttribute("href", "/dashboards")
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 })

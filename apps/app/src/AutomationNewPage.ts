@@ -78,13 +78,13 @@ import { capitalized } from "./ScheduleWords.ts"
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { BotFace } from "./bots/Face.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { leavePrompt } from "./SaveAfterPause.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
+import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
 import { record } from "./RecordPage.ts"
 import { color, density, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -104,6 +104,13 @@ const styles = stylex.create({
 		gap: space.lg,
 	},
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
+	// the file input is in the label and not drawn: the label shows where the keyboard is
+	picks: {
+		alignSelf: "start",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-within": `2px solid ${color.focusRing}` },
+		outlineOffset: -1,
+	},
 	/** a part's name, as a form's field label reads */
 	heading: { margin: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
@@ -642,19 +649,20 @@ export const AutomationNewPage = Html.component({
 				model.draft._tag === "Starter" &&
 				!made &&
 				!busy &&
-				h.label.attrs(sx(styles.section)).children(
-					"Import a template",
+				h.label.attrs(sx(...buttonStyle({ size: "sm" }), styles.picks)).children(
 					h.input
 						.attrs({
 							type: "file",
 							accept: ".json",
 							disabled: model.reading ? "" : undefined,
 							"aria-label": "Import a template",
+							...sx(visuallyHidden),
 						})
 						.value("")
 						.on("change", ({ files }) =>
 							files[0] ? NewAutomationMessage.PickedTemplate({ file: files[0] }) : undefined,
 						),
+					h.span.attrs({ "aria-hidden": "true" }).children("Import a template"),
 				),
 			model.imported &&
 				shown &&

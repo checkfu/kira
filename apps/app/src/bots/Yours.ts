@@ -11,7 +11,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
-import { ModelKeysOf } from "../ModelKeys.ts"
+import { hasAgentService, ModelKeysOf } from "../ModelKeys.ts"
 import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import {
 	discardedUndo,
@@ -302,12 +302,7 @@ const YoursShown = Html.component({
 		// the host's models, read and none: no host, or one that takes keys and has none to run on
 		// (one that cannot be reached fails the read instead)
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
-		const keysConnected =
-			AsyncResult.isSuccess(h.queries.keys) &&
-			AsyncResult.getOrElse(h.queries.keys, () => ({
-				service: { connected: false, canKeepKeys: false },
-				providers: [],
-			})).service.connected
+		const keysConnected = hasAgentService(h.queries.keys) === true
 		// a host is set up and did not answer: not a workspace with none, and nothing can be made on it
 		const unreachable = AsyncResult.isFailure(h.queries.models)
 		const canMake = !hostless && !unreachable
