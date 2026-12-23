@@ -159,6 +159,20 @@ describe("settings: AI models", () => {
 		assert.deepStrictEqual(sent, [`set anthropic ${KEY}`])
 	})
 
+	// SEEN in a browser: the sheet opened with focus on its close button, so a pasted key went nowhere,
+	// and Enter in its one field did nothing
+	it("opens at the key's field, in a form that saves it", async () => {
+		const sent: Array<string> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(addAnthropic)
+			yield* page.expect(sheetKey()).toHaveAttribute("autofocus", "")
+			yield* page.type(sheetKey(), KEY)
+			yield* page.submit(sheetKey())
+		}).pipe(Effect.scoped, Effect.provide(serving(listed, sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [`set anthropic ${KEY}`])
+	})
+
 	it("replaces a key it has, and asks before one saved elsewhere goes", async () => {
 		const sent: Array<string> = []
 		await Effect.gen(function* () {

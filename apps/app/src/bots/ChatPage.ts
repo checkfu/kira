@@ -920,6 +920,10 @@ export const BotChatPage = Html.component({
 					return ChatMessage.Followed({ href: hostedBotHref(chat.bot) })
 			}
 		}
+		// keyed: the notes above them come and go, and without a key these were made again when one
+		// did, with the words being typed lost
+		const viewport = h.div.key("viewport").attrs(sx(styles.viewport))
+		const dock = h.div.key("dock").attrs(sx(styles.dock))
 		return h.div.attrs(sx(styles.chat, model.beside !== "none" && styles.withPanel)).children(
 			// this is where the person is: Bots opens here next time
 			ConversationOpened(h, { key: `opened:${chat.id}`, props: { id: chat.id } }),
@@ -1109,7 +1113,7 @@ export const BotChatPage = Html.component({
 							props: { kind: "bot", id: h.props.id, title: `The browser ${name} drives` },
 						}),
 				),
-			h.div.attrs(sx(styles.viewport)).children(
+			viewport.children(
 				ConversationViewport(h, {
 					key: h.props.id,
 					props: {
@@ -1173,7 +1177,7 @@ export const BotChatPage = Html.component({
 					},
 				}),
 			),
-			h.div.attrs(sx(styles.dock)).children(
+			dock.children(
 				...chatCards(h, {
 					events,
 					chat: chat.id,

@@ -249,6 +249,9 @@ export const ProjectRepoAccess = Html.component({
 		const repo = h.props.repo
 		const locked = h.props.archived || isSaving(model.save)
 		const why = whyOf(model.save)
+		const form = h.form
+			.attrs({ id: "repo-access-form", ...sx(styles.form) })
+			.on("submit", RepoMessage.ClickedSave(), { preventDefault: true })
 		return h.div.children(
 			h.button
 				.attrs({
@@ -282,7 +285,7 @@ export const ProjectRepoAccess = Html.component({
 					description: accessWords(shown, repo),
 					onOpenChange: (open) => RepoMessage.ChangedOpen({ open }),
 					children: [
-						h.div.attrs(sx(styles.form)).children(
+						form.children(
 							h.p
 								.attrs(sx(styles.note))
 								.children(
@@ -303,6 +306,7 @@ export const ProjectRepoAccess = Html.component({
 								Input(h, { size: "sm" })
 									.attrs({
 										type: "password",
+										autofocus: "",
 										autocomplete: "off",
 										spellcheck: "false",
 										...(locked ? { disabled: "" } : {}),
@@ -322,9 +326,8 @@ export const ProjectRepoAccess = Html.component({
 								.attrs({ "aria-disabled": locked ? "true" : "false" })
 								.on("click", RepoMessage.ClickedRemove())
 								.children("Take it away"),
-						Button(h, { size: "sm" })
-							.attrs({ "aria-disabled": locked ? "true" : "false" })
-							.on("click", RepoMessage.ClickedSave())
+						Button(h, { size: "sm", type: "submit" })
+							.attrs({ form: "repo-access-form", "aria-disabled": locked ? "true" : "false" })
 							.children(
 								isSaving(model.save) ? "Saving…" : shown?._tag === "Set" ? "Replace it" : "Save",
 							),
@@ -412,6 +415,9 @@ export const ProjectSecrets = Html.component({
 		const locked = h.props.archived || isSaving(model.save)
 		const why = whyOf(model.save)
 		const count = listed?.length ?? 0
+		const form = h.form
+			.attrs({ id: "secrets-form", ...sx(styles.form) })
+			.on("submit", SecretsMessage.ClickedSave(), { preventDefault: true })
 		return h.div.children(
 			h.button
 				.attrs({
@@ -441,7 +447,7 @@ export const ProjectSecrets = Html.component({
 				description: SECRETS_NOTE,
 				onOpenChange: (open) => SecretsMessage.ChangedOpen({ open }),
 				children: [
-					h.div.attrs(sx(styles.form)).children(
+					form.children(
 						listed !== undefined &&
 							listed.length > 0 &&
 							h.ul.attrs({ "aria-label": "Its secrets", ...sx(styles.list) }).children(
@@ -471,6 +477,7 @@ export const ProjectSecrets = Html.component({
 							Input(h, { size: "sm", style: styles.mono })
 								.attrs({
 									placeholder: "NPM_TOKEN",
+									autofocus: "",
 									autocomplete: "off",
 									spellcheck: "false",
 									...(locked ? { disabled: "" } : {}),
@@ -511,9 +518,8 @@ export const ProjectSecrets = Html.component({
 					),
 				],
 				footer: [
-					Button(h, { size: "sm" })
-						.attrs({ "aria-disabled": locked ? "true" : "false" })
-						.on("click", SecretsMessage.ClickedSave())
+					Button(h, { size: "sm", type: "submit" })
+						.attrs({ form: "secrets-form", "aria-disabled": locked ? "true" : "false" })
 						.children(isSaving(model.save) ? "Saving…" : "Save secret"),
 				],
 			}),

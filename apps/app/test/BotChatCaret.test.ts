@@ -1,11 +1,12 @@
 import { BotClient } from "../src/BotClient.ts"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema, Stream } from "effect"
+import { Deferred, Effect, Layer, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it, vi } from "vitest"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "../src/bots/Chat.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
@@ -15,6 +16,7 @@ import { NowProvider } from "../src/Now.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { hearing } from "./Hearing.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN in a browser: a first message sent from a bot's page moves to the new chat's page, which
@@ -48,14 +50,16 @@ const ThePage = Html.component({
 		}),
 })
 
+type Heard = ReturnType<ReturnType<typeof hearing>>
+
 /** Bea's new chat with Max, with its run on the host when `running`; its feed says nothing yet. */
-const layerOf = (running: boolean) =>
+const layerOf = (running: boolean, feed: Stream.Stream<Heard> = Stream.never) =>
 	Layer.mergeAll(
 		SendToBot.layer,
 		BrowserLink.layer,
 		AnswerBotAsk.layer,
 		BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
-		ChatFeedOf.toLayer(() => Stream.never),
+		ChatFeedOf.toLayer(() => feed),
 	).pipe(
 		Layer.provide(SecureRandom.layerWebCrypto),
 		Layer.provideMerge(
@@ -66,7 +70,10 @@ const layerOf = (running: boolean) =>
 					null,
 				)
 				board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-				board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+				board.hosted.startChat(
+					{ id: CHAT, bot: MAX, text: "What is stuck?", main: true },
+					person(BEA, 5),
+				)
 				if (running) {
 					board.hosted.attach(CHAT, "run_1", 6)
 				}
@@ -122,5 +129,47 @@ describe("a bot's chat page, as it opens", () => {
 			Effect.runPromise,
 		)
 		vi.unstubAllGlobals()
+	})
+
+	// SEEN in a browser: the note over a new chat goes as its first turn comes, and the box under it
+	// was made again then, without the words being typed in it
+	it("keeps the words being typed as the first turn comes", async () => {
+		const first = Deferred.makeUnsafe<Heard>()
+		const hears = hearing()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, {})
+			const note = Locator.text("This is your conversation with it.", { exact: false })
+			yield* page.expect(note).toExist()
+			yield* page.type(box, "and what is d")
+			yield* Deferred.succeed(
+				first,
+				hears({
+					_tag: "Event",
+					event: {
+						seq: 1,
+						id: "e1",
+						type: "user.message",
+						at: "2026-01-01T00:00:01.000Z",
+						text: "What is stuck?",
+						tool: null,
+						toolId: null,
+						kind: null,
+						isError: false,
+						tokens: 0,
+						change: null,
+					},
+				}),
+			)
+			yield* page.expect(note).toBeAbsent()
+			yield* page.expect(box).toHaveValue("and what is d")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layerOf(true, Stream.fromEffect(Deferred.await(first))),
+				door,
+				FetchHttpClient.layer,
+			]),
+			Effect.runPromise,
+		)
 	})
 })
