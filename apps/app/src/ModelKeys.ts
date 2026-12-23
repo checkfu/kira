@@ -1,4 +1,5 @@
 import { Effect, Redacted, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { UiHttpApi } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { ModelKeysApi, ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
@@ -19,6 +20,11 @@ export class ModelKeysOf extends UiHttpApi.QueryService<ModelKeysOf>()("kira/Mod
 	// a key is saved and its row is read right after; the answer is cheap
 	staleTime: "10 seconds",
 }) {}
+
+/** Whether this workspace has an agent service, as the read of its keys says; undefined until it has. */
+export const hasAgentService = (
+	keys: AsyncResult.AsyncResult<{ readonly service: { readonly connected: boolean } }, unknown>,
+): boolean | undefined => (AsyncResult.isSuccess(keys) ? keys.value.service.connected : undefined)
 
 /** Saves a key for a provider, or replaces the one this workspace saved. */
 export class SetModelKey extends AppCommand.Service<SetModelKey>()("kira/SetModelKey", {

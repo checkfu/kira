@@ -36,6 +36,7 @@ const WAY_BACK = {
 	// a table's rows are listed with the docs, where their tables are
 	row: { label: "Go to Docs", href: docsHref() },
 	dashboard: { label: "Go to Dashboards", href: dashboardsHref("dashboards") },
+	view: { label: "Go to Views", href: dashboardsHref() },
 	design: { label: "Go to Designs", href: designsHref() },
 	whiteboard: { label: "Go to Whiteboards", href: whiteboardsHref() },
 	bot: { label: "Go to Bots", href: botsYoursHref() },

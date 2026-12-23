@@ -410,3 +410,11 @@ describe("private case review prototype", () => {
 		assert.throws(() => read(BEA, true, raw.title, raw), "Replace the file example")
 	})
 })
+
+it("says the automation is gone, with a way back, where a run's address names none", async () => {
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheRun, {})
+		yield* page.expect(Locator.text("There's no such automation")).toExist()
+		yield* page.expect(HtmlLocator.role("link", { name: "Go to Automations" })).toExist()
+	}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+})

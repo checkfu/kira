@@ -1,5 +1,6 @@
 import { WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
+import { NO_HOST } from "@kira/board/CodeSessions"
 import { Command, Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
@@ -28,6 +29,7 @@ import {
 	StartConnection,
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
+import { hasAgentService, ModelKeysOf } from "../ModelKeys.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -84,6 +86,7 @@ export const Connections = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
+		keys: { query: ModelKeysOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ open: null, leftOut: {}, filter: {}, named: {}, asked: IDLE }),
@@ -330,14 +333,19 @@ export const Connections = Html.component({
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),
 				// the wall: every app the service lists, and first the tile for a server by its
-				// address, which stands however the list stands
-				AppWall(h, {
-					key: "connectors-wall",
-					onEmit: only({
-						PickedApp: ({ id }) => ConnectionsMessage.PickedAppWall({ id }),
-						ClickedCustom: () => ConnectionsMessage.ClickedCustomWall(),
-					}),
-				}),
+				// address, which stands however the list stands. With no agent service nothing connects
+				hasAgentService(h.queries.keys) === false
+					? h.p
+							.key("no-host")
+							.attrs({ role: "status", ...sx(styles.note) })
+							.children(NO_HOST)
+					: AppWall(h, {
+							key: "connectors-wall",
+							onEmit: only({
+								PickedApp: ({ id }) => ConnectionsMessage.PickedAppWall({ id }),
+								ClickedCustom: () => ConnectionsMessage.ClickedCustomWall(),
+							}),
+						}),
 			),
 			Sheet(h, {
 				key: "connect-custom",

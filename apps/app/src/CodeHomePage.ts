@@ -10,7 +10,7 @@ import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
 import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
-import { ModelKeysOf } from "./ModelKeys.ts"
+import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { StartAfter, startDrawn, StartFrom, StartSession } from "./CodeStart.ts"
 import {
 	CodeGet,
@@ -215,8 +215,7 @@ export const CodeHome = Html.component({
 							CodeFirstRun(h, {
 								host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
 								needsKey:
-									AsyncResult.isSuccess(h.queries.keys) &&
-									h.queries.keys.value.service.connected &&
+									hasAgentService(h.queries.keys) === true &&
 									AsyncResult.isSuccess(h.queries.models) &&
 									h.queries.models.value.length === 0,
 								machine: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).some(
