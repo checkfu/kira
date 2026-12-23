@@ -361,8 +361,8 @@ export const Board = Html.component({
 		look: Schema.optional(Schema.Array(LookPick)),
 		/** how many times a pick changed what is picked: the canvas brings each pick clear of the look once */
 		picks: Schema.Int,
-		/** whether the selection is of what was just made (drawn, pasted, copied), not a pick of shapes already there */
-		made: Schema.Boolean,
+		/** the shapes just made (drawn, pasted, copied), until the pick is of others: not brought clear of the look */
+		fresh: Schema.Array(Schema.String),
 		/** how many times each color key was pressed, for the look's panel to open its colors */
 		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
 		/** the line last asked to be opened, and how many times one was: the canvas acts on each once */
@@ -406,7 +406,7 @@ export const Board = Html.component({
 		upload: 0,
 		menu: contextMenuClosed,
 		picks: 0,
-		made: false,
+		fresh: [],
 		asked: { stroke: 0, background: 0 },
 		editLine: null,
 		crop: null,
@@ -485,14 +485,21 @@ export const Board = Html.component({
 			const moved =
 				canvas.selection.length !== m.canvas.selection.length ||
 				canvas.selection.some((id, at) => id !== m.canvas.selection[at])
-			// a selection holding a shape that was not there is of what the person just made: drawn,
-			// pasted or copied; it is where it was put and not brought clear of the look
-			const made = canvas.selection.some((id) => !m.canvas.shapes.some((each) => each.id === id))
+			const there = new Set(m.canvas.shapes.map((shape) => shape.id))
+			const added = canvas.shapes.flatMap((shape) => (there.has(shape.id) ? [] : [shape.id]))
+			// a drawn shape is made in one step and picked in the next
+			const fresh =
+				added.length > 0
+					? added
+					: moved
+						? m.fresh.filter((id) => canvas.selection.includes(id))
+						: m.fresh
 
 			const kept = $.evolve({
 				...more,
 				canvas,
-				...(moved && { picks: m.picks + 1, made }),
+				fresh,
+				...(moved && { picks: m.picks + 1 }),
 			})
 			const next = moved ? kept.emit(BoardEvents.Selected({ ids: [...canvas.selection] })) : kept
 			return changes.length === 0
@@ -654,9 +661,7 @@ export const Board = Html.component({
 					case "RequestedSnap":
 						return chose({ objects: event.on })
 					case "RequestedSelect":
-						return $.evolve({ canvas: { ...m.canvas, selection: [...event.ids] } }).emit(
-							BoardEvents.Selected({ ids: [...event.ids] }),
-						)
+						return stepped({ ...m.canvas, selection: [...event.ids] })
 					case "RequestedOpenPin":
 						return $.set(m).emit(BoardEvents.OpenedPin({ id: event.id }))
 					case "RequestedTool":
@@ -1060,7 +1065,9 @@ export const Board = Html.component({
 											// what is picked is brought clear of the look beside the board
 											show: clearOfLook(
 												lookBeside,
-												locked || m.made ? [] : m.canvas.selection,
+												locked || m.canvas.selection.some((id) => m.fresh.includes(id))
+													? []
+													: m.canvas.selection,
 												m.picks,
 											),
 											...(m.finding.open && {

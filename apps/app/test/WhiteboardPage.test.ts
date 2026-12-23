@@ -564,6 +564,49 @@ describe("a shape made beside the look", () => {
 			assert.deepStrictEqual(view(), scrolled)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+	// SEEN: a box drawn from under the look threw the view half a screen to the side at the release
+	it("is where it was drawn too, and is brought clear once it is picked again", async () => {
+		const { layer, here, sent } = seeded()
+		const mods = { shift: false, alt: false, mod: false }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* here("w", [BEA, "ada@example.com"])
+			yield* TestHost.settle
+			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 800, h: 600 })
+			// far from the text, so only what is drawn here is at the press
+			yield* page.mounted(Track, { _tag: "ScrolledWheel", x: 0, y: 0, dx: 0, dy: 900, zoom: false })
+			yield* TestHost.settle
+			const view = () =>
+				Option.getOrUndefined(Schema.decodeUnknownOption(Told)(sent.at(-1)?.at))?.view ?? []
+			const press = (x: number, y: number) =>
+				page.mounted(Track, {
+					_tag: "PressedPointer",
+					by: "mouse",
+					x,
+					y,
+					button: 0,
+					clicks: 1,
+					...mods,
+				})
+			const release = (x: number, y: number) =>
+				page.mounted(Track, { _tag: "ReleasedPointer", x, y, ...mods })
+			const start = view()
+			yield* page.click(HtmlLocator.role("button", { name: /^Rectangle/u }))
+			yield* press(100, 200)
+			yield* page.mounted(Track, { _tag: "MovedPointer", by: "mouse", x: 300, y: 300, ...mods })
+			yield* release(300, 300)
+			yield* TestHost.settle
+			assert.deepStrictEqual(view(), start)
+			// let go of, then picked by its edge
+			yield* press(600, 500)
+			yield* release(600, 500)
+			yield* press(300, 250)
+			yield* release(300, 250)
+			yield* TestHost.settle
+			assert.notDeepEqual(view(), start)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("a press on a shape beside the look", () => {
