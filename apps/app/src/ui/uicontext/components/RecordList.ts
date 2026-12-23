@@ -144,7 +144,7 @@ export { RecordListColumn, RecordListEvents, RecordListProps } from "./RecordLis
 // back to the row.
 //
 // The app owns the records, the view (filter, sort, grouping, hidden fields) and every write. An
-// edit is a request: the chip shows the asked-for value at once, `RequestedEdit` carries a request
+// edit is a request: the chip shows the asked-for value at once, `RequestedEdits` carries a request
 // id, and the app answers through `outcomes`. A refusal puts the old value back, marks the row, and
 // posts a Toast through the nearest ToastProvider, when there is one.
 
@@ -1756,10 +1756,12 @@ export const RecordList = /* @__PURE__ */ Html.component({
 								id: seq,
 							},
 						}
-			let step = $.evolve({ ...closed, seq, pending: [...pending, ...asks], ...follow })
-			for (const ask of asks) {
-				step = step.emit(RecordListEvents.RequestedEdit(ask))
-			}
+			const asked = $.evolve({ ...closed, seq, pending: [...pending, ...asks], ...follow })
+			const [first, ...rest] = asks
+			const step =
+				first === undefined
+					? asked
+					: asked.emit(RecordListEvents.RequestedEdits({ edits: [first, ...rest] }))
 			return refocus ? step.run(focusBack()) : step
 		}
 
@@ -1959,7 +1961,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				{ item: itemId, before, group: into ?? "" },
 			].slice(-20)
 			const step = asks.reduce(
-				(st, ask) => st.emit(RecordListEvents.RequestedEdit(ask)),
+				(st, ask) => st.emit(RecordListEvents.RequestedEdits({ edits: [ask] })),
 				$.evolve({ dragging: null, seq, pending: [...pending, ...asks], placed }).emit(
 					RecordListEvents.RequestedReorder({ item: itemId, before }),
 				),

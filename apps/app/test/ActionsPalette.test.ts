@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ActionsPalette, labelsAfter, openPalette, paletteEntries } from "../src/ActionsPalette.ts"
 import type { PaletteEntry } from "../src/ActionsPalette.ts"
@@ -73,7 +73,7 @@ const THREE = ["First", "Second", "Third"].map((label): PaletteEntry => ({
 	id: label.toLowerCase(),
 	label,
 	glyph: undefined,
-	key: undefined,
+	key: label[0]?.toLowerCase(),
 	does: { copy: "link" },
 }))
 
@@ -121,7 +121,7 @@ describe("the palette's field", () => {
 			const page = yield* HtmlPlay.make(Three, {})
 			const at = (name: string) =>
 				page
-					.expect(HtmlLocator.role("option", { name: new RegExp(`${name}$`, "u") }))
+					.expect(HtmlLocator.role("option", { name: new RegExp(`^.?${name}`, "u") }))
 					.toHaveAttribute("aria-selected", "true")
 			yield* page.expect(field).toHaveAttribute("aria-expanded", "true")
 			yield* page.expect(field).toHaveAttribute("aria-autocomplete", "list")
@@ -136,6 +136,17 @@ describe("the palette's field", () => {
 			yield* at("First")
 			yield* page.type(field, "nothing like it")
 			yield* page.expect(field).toHaveAttribute("aria-expanded", "false")
+		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+	})
+
+	// SEEN in a browser: "archive" typed into it lost its first letter to Assign's hint, and the
+	// field was left with "rchive" and no matches
+	it("types the first letter of a command, whatever command has that letter as its key", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Three, {})
+			yield* page.keydown(HtmlLocator.role("combobox"), "t")
+			yield* page.expectIgnored()
+			yield* page.expect(Locator.attr("data-chose", "")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 	})
 })

@@ -69,3 +69,32 @@ describe("archiving many issues from the actions", () => {
 		assert.strictEqual(archived.filter((issue) => issue?.archived === true).length, MANY)
 	})
 })
+
+// SEEN in a browser: P on three picked issues sent an edit for each, so Cmd+Z took back one of them
+// at a time; the same pick from Actions was one ask, taken back in one press
+describe("setting a value on many picked issues with its key", () => {
+	it("is one change, which one undo takes back", async () => {
+		const { layer, board } = world((made) => {
+			for (let n = 1; n <= 3; n++) {
+				made.issues.file({ id: `issue_${n}`, title: `Issue ${n}` }, person(BEA, n + 1), `k${n}`)
+			}
+		})
+		const priorities = () => [1, 2, 3].map((n) => board.issues.get(`issue_${n}`)?.priority)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Issue 3")).toExist()
+			yield* page.press("j", { code: "KeyJ" })
+			yield* page.press("a", { code: "KeyA", meta: true })
+			yield* page.expect(Locator.text("3 selected")).toExist()
+			yield* page.press("p", { code: "KeyP" })
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Urgent/u }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.deepStrictEqual(priorities(), ["urgent", "urgent", "urgent"])
+		assert.strictEqual(
+			board.undoLast(person(BEA, Date.now()), 0, "undo").what,
+			"your changes to 3 issues",
+		)
+		assert.deepStrictEqual(priorities(), ["none", "none", "none"])
+	})
+})

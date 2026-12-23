@@ -157,7 +157,12 @@ const styles = stylex.create({
 	field: { display: "flex", flexDirection: "column", gap: space.xs },
 	others: { display: "flex", flexDirection: "column", gap: space.xs },
 	ends: { display: "flex", alignItems: "center", gap: space.xs, flexShrink: 0 },
-	adding: { display: "inline-flex", alignItems: "center", gap: space.xs },
+	adding: {
+		marginBlockStart: space.md,
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+	},
 })
 
 export const Models = Html.component({

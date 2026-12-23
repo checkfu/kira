@@ -95,6 +95,8 @@ import {
 	namingIn,
 } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
+import { fieldOf } from "./kira/Edits.ts"
+import type { ManyEdit } from "./kira/Edits.ts"
 import type { PaletteEntry, PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import {
 	ActionsPalette,
@@ -131,7 +133,6 @@ import { ProjectTabs, projectUnavailable } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import {
 	countsOf,
-	editIssue,
 	setIssueLabels,
 	SetStar,
 	settledAs,
@@ -238,7 +239,16 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	/** a copy of an issue was made, or why it was not */
 	CopiedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
 	FailedCopy: { reason: Schema.String },
-	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
+	RequestedEdits: {
+		edits: Schema.Array(
+			Schema.Struct({
+				request: Schema.String,
+				item: Schema.String,
+				key: Schema.String,
+				value: Value,
+			}),
+		),
+	},
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
 	/** a row's menu opened, for that issue or for every selected one */
 	OpenedRowMenu: { items: Schema.Array(Schema.String) },
@@ -1133,24 +1143,33 @@ const IssuesPageShown = Html.component({
 				answer._tag === "Kept"
 					? carriedOut({ label: answer.id }, items)
 					: $.send(ToastProvider, failedToast("new-label", answer.reason)),
-			RequestedEdit: ({ request, item, key, value }) => {
-				const change = changeOf(key, value)
-				const labels = key === "labels" ? labelIds(value) : undefined
-				if (change === undefined && labels === undefined) {
-					return $.evolve({
-						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
-					})
+			RequestedEdits: ({ edits }) => {
+				const outcomes: Array<Outcome> = []
+				const relabels: Array<ReturnType<typeof setIssueLabels>> = []
+				const changes: Array<ManyEdit> = []
+				for (const { request, item, key, value } of edits) {
+					const change = changeOf(key, value)
+					const labels = key === "labels" ? labelIds(value) : undefined
+					const shown = loaded().find((issue) => issue.id === item)
+					if (change === undefined && labels === undefined) {
+						outcomes.push(refused(request, "That value can't be set here."))
+					} else if (shown === undefined) {
+						outcomes.push(refused(request, REFUSALS.NotFound))
+					} else {
+						outcomes.push(pending(request))
+						if (labels !== undefined) {
+							relabels.push(setIssueLabels(request, shown, labels))
+						} else {
+							const { field, to } = fieldOf(change ?? {})
+							const { id, number } = shown
+							changes.push({ request, id, number, field, was: shown[field], to })
+						}
+					}
 				}
-				const shown = loaded().find((issue) => issue.id === item)
-				if (shown === undefined) {
-					return $.evolve({
-						outcomes: (o) => [...o, refused(request, REFUSALS.NotFound)],
-					})
-				}
-				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
-					labels !== undefined
-						? setIssueLabels(request, shown, labels)
-						: editIssue(request, shown, change ?? {}),
+				// one act, one change: a single undo takes it back from every issue
+				return $.evolve({ outcomes: (o) => [...o, ...outcomes] }).run(
+					...relabels,
+					...together(changes, false).map(({ run }) => run),
 				)
 			},
 			RequestedMore: () =>
@@ -1568,7 +1587,7 @@ const IssuesPageShown = Html.component({
 								onEmit: only({
 									RequestedNewChoice: ({ label, items }) =>
 										IssuesPageMessage.MakeRowLabel({ label, items }),
-									RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
+									RequestedEdits: ({ edits }) => IssuesPageMessage.RequestedEdits({ edits }),
 									RequestedReorder: (drop) => IssuesPageMessage.RequestedReorder(drop),
 									RequestedAction: ({ action, items }) =>
 										IssuesPageMessage.RequestedAction({ action, items }),
