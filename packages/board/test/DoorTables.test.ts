@@ -578,3 +578,33 @@ describe("an emptied text cell", () => {
 		assert.deepStrictEqual(Object.values(cell() ?? {}), ["Row three"])
 	})
 })
+
+describe("a command refused part way", () => {
+	it("leaves nothing of a table one of whose columns is refused, and makes it when sent again corrected", () => {
+		const { act, board } = door()
+		const sent = (key: string | undefined, choices?: ReadonlyArray<string>) =>
+			act(
+				"TableCreate",
+				{
+					title: "Leads",
+					columns: [
+						{ name: "Name", kind: "text" },
+						{ name: "Stage", kind: "choice", ...(choices === undefined ? {} : { choices }) },
+					],
+				},
+				key,
+			)
+		const before = board.records.lastLine()
+		for (const key of [undefined, "leads"]) {
+			assert.strictEqual(refusedBy(() => sent(key)).tag, "BadInput")
+			assert.deepStrictEqual(board.tables.list(), [])
+			assert.strictEqual(board.records.lastLine(), before)
+		}
+		const { done, table } = sent("leads", ["Won"])
+		assert.strictEqual(done, "Made the table Leads")
+		assert.deepStrictEqual(
+			table?.columns.map((column) => column.name),
+			["Name", "Stage"],
+		)
+	})
+})

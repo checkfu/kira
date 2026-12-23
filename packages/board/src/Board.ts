@@ -672,28 +672,21 @@ export const makeBoard = (
 		undo: (seq, actor, key) => putBack(seq, actor, key),
 	}
 	const sessions = makeSessions(sql, records, putsBack)
-	// Group previews and stale confirmations roll back their changes, including in-memory refresh hints.
-	const undoGroups = makeUndoGroups(
-		{
-			all: (query, ...binds) => sql.all(query, ...binds),
-			run: (query, ...binds) => sql.run(query, ...binds),
-			atomically: (work) => {
-				const pending = nudged
-				nudged = new Set()
-				try {
-					const result = sql.atomically(work)
-					for (const home of nudged) {
-						pending.add(home)
-					}
-					return result
-				} finally {
-					nudged = pending
-				}
-			},
-		},
-		records,
-		putsBack,
-	)
+	/** Everything `work` does, or none of it, the refresh hints it left in memory included. */
+	const atomically = <A>(work: () => A): A => {
+		const pending = nudged
+		nudged = new Set()
+		try {
+			const result = sql.atomically(work)
+			for (const home of nudged) {
+				pending.add(home)
+			}
+			return result
+		} finally {
+			nudged = pending
+		}
+	}
+	const undoGroups = makeUndoGroups({ all: sql.all, run: sql.run, atomically }, records, putsBack)
 	const timeline = makeBotTimeline(sql, records, (bot) => bots.get(bot)?.owner)
 	/**
 	 * Whether the reader may read a thread's home and what is said there, a message's, or a
@@ -1700,6 +1693,7 @@ export const makeBoard = (
 		approvals,
 		notices,
 		sessions,
+		atomically,
 		undoGroups,
 
 		people,
