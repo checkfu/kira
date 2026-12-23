@@ -711,7 +711,7 @@ describe("a table's page", () => {
 			yield* page.type(HtmlLocator.label("Rows"), written)
 			yield* page.click(bring)
 			// not begun: nothing says it was, the rows are still written, and they can be sent again
-			yield* page.expect(Locator.text("Bringing in")).toBeAbsent()
+			yield* page.expect(Locator.text("Pasted", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("2 rows into Name, Size.")).toExist()
 			yield* page
 				.expect(

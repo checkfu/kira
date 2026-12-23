@@ -241,7 +241,6 @@ export const record = stylex.create({
 		fieldSizing: "content",
 	},
 	title: { fontSize: font.xxl, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
-	muted: { color: color.muted, padding: 48 },
 	archived: { margin: 0, fontSize: font.base, color: color.muted },
 })
 

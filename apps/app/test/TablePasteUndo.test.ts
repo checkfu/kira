@@ -27,7 +27,7 @@ describe("a paste brought in from the dialog", () => {
 				yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
 				yield* page.type(HtmlLocator.label("Rows"), "Draw\nShip")
 				yield* page.click(HtmlLocator.role("button", { name: "Bring them in" }))
-				yield* page.expect(Locator.text("Bringing in 2 rows", { exact: false })).toExist()
+				yield* page.expect(Locator.text("Pasted 2 rows", { exact: false })).toExist()
 				const id = board.imports.list()[0]?.id ?? ""
 				board.imports.confirm(id, {}, [], person(BEA, 18))
 				board.tables.addBatch(
@@ -70,7 +70,7 @@ describe("a paste brought in from the dialog", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
 			yield* page.type(HtmlLocator.label("Rows"), "Draw\nShip")
 			yield* page.click(HtmlLocator.role("button", { name: "Bring them in" }))
-			yield* page.expect(Locator.text("Bringing in 2 rows", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Pasted 2 rows", { exact: false })).toExist()
 			// the import job's part: its rows go in, under the ids it gives them
 			const started = board.imports.list()[0]
 			assert.isDefined(started)
@@ -100,7 +100,7 @@ describe("a paste brought in from the dialog", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Bring them in" }))
 			// the job is made once the page says it is bringing the rows in: read before, on a loaded runner,
 			// there is none yet, and the Undo that follows is looked for on a notice that was never drawn
-			yield* page.expect(Locator.text("Bringing in 2 rows", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Pasted 2 rows", { exact: false })).toExist()
 			const started = board.imports.list()[0]?.id ?? ""
 			assert.notStrictEqual(started, "")
 			board.tables.addBatch(
