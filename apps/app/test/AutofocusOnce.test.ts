@@ -30,6 +30,8 @@ const HONOURED = new Map<string, string>([
 	],
 	["bots/Look.ts", "a bot's name and face are changed in the same dialog as it is made in"],
 	["doc/RowActions.ts", "renaming a doc from its row is a dialog the browser opens"],
+	["ProjectSecrets.ts", "a project's secrets and its token are sheets the browser opens"],
+	["settings/Models.ts", "a provider's key is written in a sheet the browser opens"],
 	["RenameFile.ts", "renaming a file from its row is a dialog the browser opens"],
 	["table/ViewTabs.ts", "naming a view is a dialog the browser opens"],
 	["ui/uicontext/components/DataGrid.ts", "a column's menu is a popover the browser opens"],

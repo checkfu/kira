@@ -11,6 +11,9 @@ export const dayOf = (at: Date): Day =>
 const plusDays = (at: Date, days: number): Date =>
 	new Date(at.getFullYear(), at.getMonth(), at.getDate() + days)
 
+/** The weekday a week starts on, for a calendar that asks: Monday. */
+export const WEEK_STARTS_ON = 1
+
 /** The Monday of the week a day falls in. */
 const mondayOf = (at: Date): Date => plusDays(at, -((at.getDay() + 6) % 7))
 
