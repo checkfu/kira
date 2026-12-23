@@ -1503,6 +1503,9 @@ const IssuesPageShown = Html.component({
 									rowHeight: LIST_ROW,
 									label: "Issues",
 									records: issues.map(toItem(prefixShown(h.queries.me), today(), nowOf(h))),
+									...(boardFilter === undefined
+										? {}
+										: { asked: JSON.stringify([boardFilter, model.ordering]) }),
 									more: moreIssuesComing(h.queries.issues),
 									// the counts are by status: they head a group only when the groups are statuses
 									...(countsOf(h.queries.counts) === undefined ||

@@ -165,9 +165,10 @@ export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	nonce: Schema.String,
 	seq: Schema.Finite,
 	focus: Schema.NullOr(Focus),
-	visible: Schema.NullOr(Schema.Struct({ first: Schema.Int, last: Schema.Int })).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(null)),
-	),
+	/** the rows in view, and how far the view's top is into the first */
+	visible: Schema.NullOr(
+		Schema.Struct({ first: Schema.Int, last: Schema.Int, into: Schema.Finite }),
+	).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
 	editing: Schema.NullOr(Focus),
@@ -228,11 +229,18 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ToggledGroup: { group: Schema.String },
 	/** the app gave other folded groups and parents than the list holds: those are the list's now */
 	FoldedByApp: { folded: Schema.Array(Schema.String) },
-	Scrolled: { first: Schema.Int, last: Schema.Int, atEnd: Schema.Boolean },
+	Scrolled: {
+		first: Schema.Int,
+		last: Schema.Int,
+		into: Schema.Finite,
+		atEnd: Schema.Boolean,
+	},
 	/** the newest of `fresh` is on the list now: the view goes to it, in its group */
 	FreshLanded: { item: Schema.String },
 	/** the app gave other records, or has no more to give */
 	RecordsCame: {},
+	/** the list is asked for something else: another filter, grouping or order */
+	AskedAnew: {},
 	ActivatedRow: { item: Schema.String },
 	/** a press on a title that is a link: the link is followed by itself */
 	FollowedTitle: { item: Schema.String },
@@ -748,7 +756,9 @@ const styles = stylex.create({
 		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 	},
 	grid: { minWidth: "100%" },
-	rows: { margin: 0, padding: 0 },
+	// the inset of rows and group headers alike: with one of them inset by itself their left edges
+	// differ, and the virtual list takes two left edges for two rows side by side
+	rows: { margin: 0, paddingBlock: 0, paddingInline: { default: space.md, [NARROW]: space.xs } },
 	row: {
 		// the title's link stretches over the row, so a click anywhere opens the record
 		position: "relative",
@@ -768,8 +778,7 @@ const styles = stylex.create({
 		backgroundClip: "padding-box",
 		boxSizing: "border-box",
 		// no lines between rows: a row's hover, focus and selection are a rounded band, inset from the
-		// list's edges, and its content stays where it was
-		marginInline: { default: space.md, [NARROW]: space.xs },
+		// list's edges by the list itself
 		borderRadius: corner.control,
 		paddingInlineStart: { default: 29, [NARROW]: space.xs },
 		paddingInlineEnd: space.xs,
@@ -829,8 +838,6 @@ const styles = stylex.create({
 		// a step under the rows' height (40 in the app), so a band reads as one of them
 		height: 36,
 		boxSizing: "border-box",
-		// a group's header is a filled band, inset like the rows under it
-		marginInline: { default: space.md, [NARROW]: space.xs },
 		borderRadius: corner.control,
 		paddingInlineStart: { default: 9, [NARROW]: space.md },
 		paddingInlineEnd: { default: space.sm, [NARROW]: space.md },
@@ -958,6 +965,7 @@ const styles = stylex.create({
 	},
 	// the row of column names: quiet, shorter than a row, and not there on a phone, where a row is two lines
 	heads: {
+		marginInline: { default: space.md, [NARROW]: space.xs },
 		display: { default: "flex", [NARROW]: "none" },
 		minHeight: 28,
 		flexShrink: 0,
@@ -1568,6 +1576,13 @@ const PeekGlyph = <M>(h: Html.H<M>) =>
 
 const entryKey = (e: Entry) => (e._tag === "Group" ? groupKey(e.group.value) : e.item.id)
 
+type Asking = Pick<typeof RecordListProps.Type, "asked" | "view">
+
+/** Whether the list is asked for something else than before; `asked` not known yet is no answer. */
+const askedAnew = (now: Asking, before: Asking) =>
+	(now.asked !== undefined && before.asked !== undefined && now.asked !== before.asked) ||
+	JSON.stringify(now.view) !== JSON.stringify(before.view)
+
 export const RecordList = /* @__PURE__ */ Html.component({
 	name: "RecordList",
 	props: RecordListProps,
@@ -1583,7 +1598,19 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		targets: [],
 		draft: "",
 		query: "",
-		scroll: null,
+		// Back from a record is to the rows it was opened from
+		scroll:
+			model.visible === null
+				? null
+				: {
+						target: {
+							_tag: "Index" as const,
+							index: model.visible.first,
+							offset: model.visible.into,
+						},
+						id: model.seq,
+					},
+		seq: model.seq + 1,
 		visible: null,
 		dragging: null,
 		peek: null,
@@ -1629,9 +1656,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			? RecordListMessage.FreshLanded({ item: newest })
 			: props.folded !== undefined && props.folded !== previous.folded
 				? RecordListMessage.FoldedByApp({ folded: props.folded })
-				: props.records !== previous.records || props.more !== previous.more
-					? RecordListMessage.RecordsCame()
-					: undefined
+				: askedAnew(props, previous)
+					? RecordListMessage.AskedAnew()
+					: props.records !== previous.records || props.more !== previous.more
+						? RecordListMessage.RecordsCame()
+						: undefined
 	},
 	subscriptions: ($) => [
 		ListAgent($),
@@ -2288,15 +2317,23 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				)
 			},
 			FoldedByApp: ({ folded: kept }) => $.evolve({ collapsed: kept }),
-			Scrolled: ({ first, last, atEnd }) => {
+			Scrolled: ({ first, last, into, atEnd }) => {
 				const more = props.more === true && (atEnd || last >= layout.keys.length - MORE_WITHIN)
-				if (model.visible?.first === first && model.visible.last === last) {
+				const seen = model.visible
+				if (seen?.first === first && seen.last === last && seen.into === into) {
 					return more ? $.emit(RecordListEvents.RequestedMore()) : $.model
 				}
-				const step = $.evolve({ visible: { first, last } })
+				const step = $.evolve({ visible: { first, last, into } })
 				return more ? step.emit(RecordListEvents.RequestedMore()) : step
 			},
 			RecordsCame: () => (model.selecting === "everything" ? selectEverything() : $.model),
+			// rows that come by themselves leave the view where it is; these were asked for, and what is
+			// now first is seen
+			AskedAnew: () =>
+				(model.selecting === "everything" ? selectEverything() : $.evolve({})).evolve({
+					scroll: { target: { _tag: "Offset", offset: 0 }, id: model.seq },
+					seq: model.seq + 1,
+				}),
 			// a row in a folded group, or filtered out, has no place to go to: the view stays
 			FreshLanded: ({ item }) => {
 				const index = layout.at.get(item)
@@ -3409,8 +3446,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							props: virtualProps,
 							// the app holds more records: ask for them before the reader reaches the last row
 							onEmit: only({
-								Scrolled: ({ first, last, atEnd }) =>
-									RecordListMessage.Scrolled({ first, last, atEnd }),
+								Scrolled: ({ first, last, firstOffset, atEnd }) =>
+									RecordListMessage.Scrolled({ first, last, into: firstOffset, atEnd }),
 							}),
 							view: (virtualList) =>
 								virtualList
