@@ -1026,6 +1026,20 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says a time zone isn't one as it is typed, never that it runs by its clock", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* startsWith(page, "On a schedule")
+			yield* page.type(HtmlLocator.label("Time zone"), "Mars/Phobos")
+			yield* page.expect(Locator.text("That isn't a time zone.", { exact: false })).toExist()
+			yield* page.type(HtmlLocator.label("Time zone"), "Europe/Berlin")
+			yield* page.expect(Locator.text("by the clock in Europe/Berlin.", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("saves a recurring schedule through its last local day", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

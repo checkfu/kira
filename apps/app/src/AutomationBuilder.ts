@@ -87,7 +87,7 @@ import { WaitedPart } from "./AutomationWaited.ts"
 import { QueuePart } from "./AutomationQueuePart.ts"
 import type { QueueNeeds } from "./AutomationQueuePart.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
-import { cronFault, cronFaultWords } from "@kira/board/Cron"
+import { cronFault, cronFaultWords, isZone } from "@kira/board/Cron"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { scheduleEnded } from "@kira/board/AutomationSchedule"
@@ -897,7 +897,11 @@ const triggerPart = <M>(
 			fault === null &&
 			h.p
 				.attrs(sx(styles.note))
-				.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
+				.children(
+					isZone(trigger.timezone)
+						? `Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`
+						: "That isn't a time zone. Pick one from the list.",
+				),
 		trigger.kind === "schedule" &&
 			trigger.once === null &&
 			h.label.attrs(sx(kit.label)).children(

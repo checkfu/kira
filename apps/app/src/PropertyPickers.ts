@@ -7,6 +7,7 @@ import {
 	choicePickerStyle,
 	digitPick,
 } from "./ui/uicontext/components/ChoicePicker.ts"
+import { WEEK_STARTS_ON } from "./FilterWhen.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { ChoicePickerItem } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import { alsoItems, newChoiceItem } from "./ui/uicontext/components/ChoicePicker.core.ts"
@@ -269,7 +270,14 @@ export const dayPicker = <M>(
 	const id = h.id(`${key}-day`)
 	return DatePicker(h, {
 		key,
-		props: { label, id, look: "trigger", value: dayToIso(day), today: todayIso() },
+		props: {
+			label,
+			id,
+			look: "trigger",
+			value: dayToIso(day),
+			today: todayIso(),
+			firstDayOfWeek: WEEK_STARTS_ON,
+		},
 		onEmit: { Picked: ({ value }) => options.picked(dayFromIso(value)) },
 		slots: {
 			trigger: h.button

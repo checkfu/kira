@@ -2312,18 +2312,6 @@ export const AutomationPage = Html.component({
 											`${plural(latest.problems.length, "step needs", "steps need")} fixing.`
 										}`,
 									}),
-								// what is wrong with a step is said on the step, below; what is wrong with
-								// its settings is fixed in Settings
-								latest.problems.some((problem) => problem.step === null) &&
-									h.p
-										.attrs(sx(styles.note))
-										.children(
-											"Its settings are wrong: ",
-											h.a
-												.attrs({ href: automationTabHref(automation.id, "settings") })
-												.children("fix them in Settings"),
-											".",
-										),
 								// one saved while there still were: its problems were found then, and none was
 								latest.problems.length === 0 &&
 									nothingStarts !== undefined &&

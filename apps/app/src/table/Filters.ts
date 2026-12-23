@@ -12,6 +12,7 @@ import { Effect, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { WEEK_STARTS_ON } from "../FilterWhen.ts"
 import { dayLabel, todayIso } from "../Dates.ts"
 import { chipInput, chipNote, chipValue, FilterButton, FilterChipRow } from "../FilterParts.ts"
 import type { FilterButtonMessages } from "../FilterParts.ts"
@@ -409,7 +410,14 @@ export const filterPills = <M>(
 		const id = h.id(`filter-day-${filter.id}`)
 		return DatePicker(h, {
 			key: `day:${filter.id}`,
-			props: { label: field.name, id, look: "trigger", value, today: todayIso() },
+			props: {
+				label: field.name,
+				id,
+				look: "trigger",
+				value,
+				today: todayIso(),
+				firstDayOfWeek: WEEK_STARTS_ON,
+			},
 			onEmit: { Picked: ({ value: next }) => options.valued({ ...filter, value: next }) },
 			slots: {
 				trigger: h.button

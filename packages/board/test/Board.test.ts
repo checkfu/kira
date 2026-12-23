@@ -1740,6 +1740,18 @@ describe("undo your last change", () => {
 		}
 	})
 
+	it("names what it put back as the person reads it, never by its column", () => {
+		const { issues, projects, undoLast } = board()
+		issues.file({ id: "a", title: "First" }, ada(10), "k1")
+		issues.file({ id: "b", title: "Second" }, ada(11), "k2")
+		projects.create({ id: "p", title: "Launch" }, ada(12), "k3")
+		projects.edit("p", "target", null, 20_261_231, ada(13), "k4")
+		// SEEN: "Put back your original change on KIR-2" after a duplicate was unmarked
+		issues.edit("b", "original", null, "a", ada(14), "k5")
+		assert.strictEqual(undoLast(ada(20), 0, "u1").what, "your original issue change on KIR-2")
+		assert.strictEqual(undoLast(ada(21), 0, "u2").what, "your target date change on Launch")
+	})
+
 	it("never reaches imported or restored changes", () => {
 		const { issues, undoLast } = board()
 		issues.import(
