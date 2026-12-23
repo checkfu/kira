@@ -1,10 +1,13 @@
+import type { Milestone } from "@kira/board/Milestones"
+import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect } from "effect"
+import { Deferred, Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { changeOf, milestoneField } from "../src/fields.ts"
 import { pickedChange } from "../src/IssuePickers.ts"
+import { CreateMilestone } from "../src/Kira.ts"
 import { withOutside } from "./outside.ts"
 import { TheMilestones } from "./TheMilestones.ts"
 import { BEA, world } from "./world.ts"
@@ -57,6 +60,47 @@ describe("a project's milestones", () => {
 			// its issues read as in none
 			assert.isNull(board.issues.get("a")?.milestone)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN: the next name, typed while the last was on its way, showed in the field but was not kept:
+	// Add stayed off and Enter did nothing
+	it("take the next name while the last one is on its way", async () => {
+		const { board, layer } = seeded()
+		const answers = [
+			Deferred.makeUnsafe<Milestone, Refused>(),
+			Deferred.makeUnsafe<Milestone, Refused>(),
+		] as const
+		const asked: Array<string> = []
+		const makes = CreateMilestone.toLayer(
+			Effect.succeed(({ name }) =>
+				Effect.suspend(() => Deferred.await(answers[asked.push(name) === 1 ? 0 : 1])),
+			),
+		)
+		const name = HtmlLocator.label("New milestone's name")
+		const add = HtmlLocator.role("button", { name: "Add" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
+			yield* page.type(name, "Beta")
+			yield* page.click(add)
+			yield* page.expect(name).toHaveValue("")
+			yield* page.type(name, "Gamma")
+			const made = board.milestones.get("m1")
+			assert.isDefined(made)
+			yield* Deferred.succeed(answers[0], made)
+			yield* TestHost.settle
+			yield* page.expect(name).toHaveValue("Gamma")
+			yield* page.click(add)
+			assert.deepStrictEqual(asked, ["Beta", "Gamma"])
+			// a refused one is back in the field, to mend
+			yield* Deferred.fail(answers[1], new Refused({ tag: "Unavailable", message: "Not now." }))
+			yield* TestHost.settle
+			yield* page.expect(name).toHaveValue("Gamma")
+			yield* page.expect(Locator.text("Not now.")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(withOutside(Layer.mergeAll(layer, makes))),
+			Effect.runPromise,
+		)
 	})
 
 	// SEEN (KIR-1168): Delete took a milestone off its issues with no notice; only ⌘Z on the page undid it
