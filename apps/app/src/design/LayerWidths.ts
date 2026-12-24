@@ -68,19 +68,12 @@ const entriesAt = (
 	const topOf = topsOf(layers)
 	const widths = new Map(
 		layers.flatMap((layer) =>
-			layer.parent === null
-				? [[layer.id, frameWidth(layer.styles["width"], tokens)] as const]
-				: [],
+			layer.parent === null ? [[layer.id, frameWidth(layer.styles["width"], tokens)] as const] : [],
 		),
 	)
 	return layers.map((layer) => {
 		const top = topOf(layer.id)
-		const shown = stylesAt(
-			Object.entries(layer.styles),
-			widths.get(top),
-			tokens,
-			top === layer.id,
-		)
+		const shown = stylesAt(Object.entries(layer.styles), widths.get(top), tokens, top === layer.id)
 		return shown === undefined
 			? layer
 			: { ...layer, styles: as(layer.styles, Object.fromEntries(shown)) }
@@ -157,9 +150,7 @@ export const keyedAt = (
 			([each, pixels]) =>
 				pixels <= width && layer.styles[inKey({ state, width: each }, prop)] !== undefined,
 		)
-		return now === undefined
-			? change
-			: { ...change, prop: inKey({ state, width: now[0] }, prop) }
+		return now === undefined ? change : { ...change, prop: inKey({ state, width: now[0] }, prop) }
 	})
 }
 
