@@ -115,7 +115,7 @@ const askedFilter = (
 	me: string | undefined,
 ): IssueFilter | undefined => {
 	const base = {
-		...filterOf(asked.chosen),
+		...filterOf(asked.chosen, new Date()),
 		...(asked.project === null ? {} : { project: asked.project }),
 	}
 	return asked.list === "mine" ? (me === undefined ? undefined : { ...base, assignee: me }) : base

@@ -172,6 +172,30 @@ const calledRow = (table: DataTable, row: DataRow): string => {
 			: value
 }
 
+/** What its page calls a view nobody has named. */
+const viewName = (view: TableView): string => (view.name === "" ? "All rows" : view.name)
+
+/** The choices a column would have, one it has already keeping its colour and its group. */
+const choicesAfter = (field: TableField, choices: NonNullable<ColumnAsked["choices"]>) =>
+	choicesFor({ name: field.name, kind: field.kind, choices }).map((choice, at) => {
+		const kept = field.choices.find((each) => each.name === choice.name)
+		return typeof choices[at] === "string" && kept !== undefined ? kept : choice
+	})
+
+/** Runs one command's changes as one: their lines share its key, so one undo puts all back. */
+const together = (
+	key: string,
+	changes: ReadonlyArray<(key: string) => void>,
+	nothing: string,
+): void => {
+	if (changes.length === 0) {
+		throw refusal("BadInput", nothing)
+	}
+	changes.forEach((change, at) => change(at === 0 ? key : `${key}${ADDED_WITH}${at}`))
+}
+
+const cells = (count: number) => `${count} ${count === 1 ? "cell" : "cells"}`
+
 export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 	const { findDoc, findIssue, findProject, keyOf, personNamed } = finders
 
@@ -333,8 +357,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		...(outside.has(row.id) ? { outside: true as const } : {}),
 	})
 
-	/** What its page calls a view nobody has named. */
-	const viewName = (view: TableView): string => (view.name === "" ? "All rows" : view.name)
 	/** A view with its columns by name, as an agent would send it. */
 	const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableViewShown => {
 		const nameOf = (id: string) => columns.find((field) => field.id === id)?.name
@@ -630,24 +652,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				: { group: given.group === null ? null : findColumn(table, given.group).id }),
 		}
 	}
-	/** The choices a column would have, one it has already keeping its colour and its group. */
-	const choicesAfter = (field: TableField, choices: NonNullable<ColumnAsked["choices"]>) =>
-		choicesFor({ name: field.name, kind: field.kind, choices }).map((choice, at) => {
-			const kept = field.choices.find((each) => each.name === choice.name)
-			return typeof choices[at] === "string" && kept !== undefined ? kept : choice
-		})
-	/** Runs one command's changes as one: their lines share its key, so one undo puts all back. */
-	const together = (
-		key: string,
-		changes: ReadonlyArray<(key: string) => unknown>,
-		nothing: string,
-	): void => {
-		if (changes.length === 0) {
-			throw refusal("BadInput", nothing)
-		}
-		changes.forEach((change, at) => change(at === 0 ? key : `${key}${ADDED_WITH}${at}`))
-	}
-	const cells = (count: number) => `${count} ${count === 1 ? "cell" : "cells"}`
 	return {
 		read,
 		findRow,

@@ -37,7 +37,7 @@ export const queueOfView = (
 	},
 	me: string | undefined,
 ): ViewQueue => {
-	const asked = filterOf(list.chosen)
+	const asked = filterOf(list.chosen, new Date())
 	const beyond = BEYOND.flatMap(([field, name]) => (asked[field] === undefined ? [] : [name]))
 	if (beyond.length > 0) {
 		return { _tag: "Not", why: `not with its ${beyond.join(" and ")} filter` }

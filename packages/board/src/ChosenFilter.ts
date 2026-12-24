@@ -111,7 +111,7 @@ const one = (values: ReadonlyArray<string>) => (values[0] === NONE ? null : valu
  * and words. A field turned round ("is not") goes in `without`, or flips its span. `now` is the
  * clock the ready-made date spans are worked from.
  */
-export const filterOf = (chosen: ViewChosen, now: Date = new Date()) => {
+export const filterOf = (chosen: ViewChosen, now: Date) => {
 	const statuses = decodeStatuses(chosen.status)
 	const priorities = decodePriorities(chosen.priority)
 	const not = (field: FilterField) => chosen.not.includes(field) && canBeNot(field)

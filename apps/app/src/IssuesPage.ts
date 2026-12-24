@@ -457,7 +457,7 @@ const listFilter = (
 ): IssueFilter | undefined => {
 	// what the reader chose narrows the list; what the list itself is (a project, mine, triage) holds
 	const base = {
-		...filterOf(chosen),
+		...filterOf(chosen, new Date()),
 		...within(props.project),
 		...(subIssues || chosen.parent.length > 0 ? {} : { parent: null }),
 	}
@@ -1479,7 +1479,7 @@ const IssuesPageShown = Html.component({
 								hidden: model.hidden,
 								statuses: BOARD_COLUMNS.filter(
 									(status) =>
-										(statusesOf(model.tab)?.includes(status) ?? true) &&
+										(statusesOn(model.tab, undefined)?.includes(status) ?? true) &&
 										(boardFilter.statuses?.includes(status) ?? true),
 								),
 							},
