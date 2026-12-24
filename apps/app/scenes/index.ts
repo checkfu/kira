@@ -12,6 +12,7 @@ export const DESIGNS = {
 	"design-placed": designs.placed,
 	"design-looks": designs.looks,
 	"design-grid": designs.grid,
+	"design-widths": designs.widths,
 	"design-vector": designs.vector,
 	"design-components": designs.components,
 } as const

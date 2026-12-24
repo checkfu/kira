@@ -1,12 +1,13 @@
 import { alone, within } from "./Alone.ts"
 import { motionRules } from "./CanvasHtml.ts"
 import { motionsIn } from "./Motion.ts"
-import { layersIn, ownMode, tokensFor } from "./Canvas.ts"
+import { layersIn, ownMode, tokensFor, tokensOf } from "./Canvas.ts"
 import { bareOf, controlIn } from "./Control.ts"
 import { drawnOf } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import { buttonsIn, changedIn, plain, STATES } from "./States.ts"
+import { asPage, tokenOfWidth, widthsOf } from "./Widths.ts"
 import {
 	LEADINGS,
 	NAMED,
@@ -701,6 +702,7 @@ const stateClasses = (
 	layer: Layer,
 	button: Layer | undefined,
 	named: ReadonlySet<string>,
+	widths: Widths,
 ): ReadonlyArray<string> => {
 	const as = button === undefined ? "own" : button.id === layer.id ? "button" : "within"
 	return [
@@ -712,7 +714,49 @@ const stateClasses = (
 				(each) => `${VARIANTS[state][as]}${each}`,
 			),
 		),
+		...widthClasses(styles, as, named, widths),
 	]
+}
+
+type Widths = ReturnType<typeof widthsOf>
+
+/** What Tailwind calls a width: its breakpoint, or one in brackets, in rem as its own are: it can't order two units. */
+const widthVariant = (width: string, pixels: number): string =>
+	/^[0-9]+$/u.test(width) ? `min-[${pixels / 16}rem]:` : `${width}:`
+
+/**
+ * The classes of what changes from each width up. Tailwind has a wider look win over a narrower one
+ * whatever its state, so a state's look is said again where a weaker state changes the same from there.
+ */
+const widthClasses = (
+	styles: ReadonlyMap<string, string>,
+	as: "own" | "button" | "within",
+	named: ReadonlySet<string>,
+	widths: Widths,
+): ReadonlyArray<string> => {
+	const so = new Map(STATES.map((state) => [state, changedIn(styles, state)]))
+	return widths.flatMap(([width, pixels]) => {
+		const variant = widthVariant(width, pixels)
+		const weaker = new Set<string>()
+		return [
+			...classesOf(changedIn(styles, undefined, width), named).classes.map(
+				(each) => `${variant}${each}`,
+			),
+			...STATES.flatMap((state) => {
+				const changed = changedIn(styles, state, width)
+				const now = new Map([...(so.get(state) ?? []), ...changed])
+				so.set(state, now)
+				const said = new Map([...now].filter(([prop]) => changed.has(prop) || weaker.has(prop)))
+				// a placeholder is a part of its own, over nothing else
+				if (state !== "placeholder") {
+					said.forEach((_, prop) => weaker.add(prop))
+				}
+				return classesOf(said, named).classes.map(
+					(each) => `${variant}${VARIANTS[state][as]}${each}`,
+				)
+			}),
+		]
+	})
 }
 
 /**
@@ -720,7 +764,7 @@ const stateClasses = (
  * project that has it. Its stored pictures are read from `origin`, as the React writer's are.
  */
 export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string => {
-	const whole = drawnOf(canvas, layer.id)
+	const whole = asPage(drawnOf(canvas, layer.id), layer)
 	// Tailwind's own reset has a size take in its padding
 	const { canvas: drawn, layer: root } = alone(whole, whole.layers.get(layer.id) ?? layer, {
 		boxes: false,
@@ -734,6 +778,16 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 		),
 	)
 	const named = new Set(theme.keys())
+	const all = tokensOf(drawn)
+	const widths = widthsOf(
+		within(drawn, root).map(({ styles }) => styles),
+		all,
+	)
+	for (const [width, pixels] of widths) {
+		if (all.some(({ name }) => name === tokenOfWidth(width))) {
+			theme.set(tokenOfWidth(width), `${pixels / 16}rem`)
+		}
+	}
 	const defined = new Map(
 		[...tokens].flatMap(([name, value]) =>
 			named.has(name) ? [] : [[`--${name}`, value] as const],
@@ -763,7 +817,7 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 				classes: [
 					...controlClasses(each),
 					...base.classes,
-					...stateClasses(styles, each, button, named),
+					...stateClasses(styles, each, button, named, widths),
 				],
 			}
 			const classes =

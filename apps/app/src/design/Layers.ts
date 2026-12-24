@@ -109,14 +109,14 @@ const layerHtml = (canvas: EngineCanvas, id: string): string => {
 	return layer === undefined ? "" : writeLayer(canvas, layer)
 }
 
-/** A layer as HTML to be read outside the design, where it looks the same; at `size`, for a file. */
+/** A layer as HTML to be read outside the design, where it looks the same: at `size`, for a file, or as a page. */
 export const aloneHtml = (
 	canvas: EngineCanvas,
 	id: string,
-	size?: { readonly width: number; readonly height: number },
+	shown?: Parameters<typeof writeAlone>[2],
 ): string => {
 	const layer = canvas.layers.get(id)
-	return layer === undefined ? "" : writeAlone(canvas, layer, size)
+	return layer === undefined ? "" : writeAlone(canvas, layer, shown)
 }
 
 /** A layer and the frames it is in, from its top frame down to it. */

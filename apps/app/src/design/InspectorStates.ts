@@ -125,7 +125,7 @@ export const States = <M>(
 								"aria-label": `Reset ${prop} to default`,
 								title: "Reset to default",
 							})
-							.on("click", to.styled([inKey(state, prop)], ""))
+							.on("click", to.styled([inKey({ state }, prop)], ""))
 							.children("✕"),
 				),
 		),

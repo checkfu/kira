@@ -52,7 +52,7 @@ Add a test that fails without your change. The database's migrations run by posi
 
 `bun run paths` runs on a pull request that touches the app or its server. A new screen adds its path to `tools/paths.ts`. An accessibility problem that is not in `tools/paths-accessibility.json` fails it, and that list may only get shorter. Run it with no other stage of the same checkout up: two of them share the app's built dependencies.
 
-`bun run goldens` draws five scenes of the design canvas and compares each with the picture kept in `apps/app/scenes/goldens`. It runs on main when what draws a design changes, not on a pull request. Where they differ, `.look/goldens/diff` shows it.
+`bun run goldens` draws the scenes of the design canvas and compares each with the picture kept in `apps/app/scenes/goldens`. It runs on main when what draws a design changes, not on a pull request. Where they differ, `.look/goldens/diff` shows it.
 
 The kept pictures are the ones GitHub's runner draws, since letters are drawn differently on each system. So take new ones there: `gh workflow run goldens --ref <branch> -f update=true` draws them again and pushes them to your branch. Look at each before you ask for a review.
 

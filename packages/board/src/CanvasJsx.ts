@@ -2,7 +2,8 @@ import { parse } from "@babel/parser"
 import { Predicate, Result } from "effect"
 import { readStyles } from "./CanvasHtml.ts"
 import type { OptionChange, PropDef } from "./Canvas.ts"
-import type { State } from "./States.ts"
+import { inKey, readKey } from "./States.ts"
+import type { State, When } from "./States.ts"
 import { readClasses } from "./TailwindRead.ts"
 
 /**
@@ -105,7 +106,7 @@ interface Scope {
 	readonly names: Map<string, Taken>
 	readonly uses: Map<string, Use>
 	/** the rules of its style elements, by class */
-	readonly sheet: Map<string, Array<{ readonly state: string; readonly css: string }>>
+	readonly sheet: Map<string, Array<When & { readonly css: string }>>
 	slot: boolean
 	readonly holds: Set<string>
 }
@@ -369,7 +370,24 @@ const readSheet = (css: string, sheet: Scope["sheet"]): SheetRead => {
 			moves.push(each)
 			return ""
 		})
-	for (const [, selectors = "", said = ""] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
+	// the rules of any width, and then those from one up
+	const wide = [
+		...rules.matchAll(
+			/@media\s*\(\s*(?:width\s*>=|min-width\s*:)\s*([\d.]+)(px|rem|em)\s*\)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/gu,
+		),
+	]
+	const all = [
+		{ width: undefined, css: wide.reduce((rest, [whole]) => rest.replace(whole, ""), rules) },
+		...wide.map(([, count = "", unit = "", inside = ""]) => ({
+			width: String(Math.round(Number(count) * (unit === "px" ? 1 : 16))),
+			css: inside,
+		})),
+	].flatMap(({ width, css: some }) =>
+		[...some.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(
+			([, selectors = "", said = ""]) => ({ width, selectors, said }) as const,
+		),
+	)
+	for (const { width, selectors, said } of all) {
 		for (const selector of selectors.split(",")) {
 			const plain = selector
 				.replaceAll(/:not\([^()]*\)/gu, "")
@@ -377,15 +395,15 @@ const readSheet = (css: string, sheet: Scope["sheet"]): SheetRead => {
 				.trim()
 			const found = /^(?:\.[\w-]+:([\w-]+)\s+)?\.([\w-]+)(?:::?([\w-]+))?$/u.exec(plain)
 			const when = found?.[1] ?? found?.[3]
-			const state = when === undefined ? "" : RULE_STATES.get(when)
+			const state = when === undefined ? undefined : RULE_STATES.get(when)
 			const name = found?.[2]
-			if (name === undefined || state === undefined) {
+			if (name === undefined || (when !== undefined && state === undefined)) {
 				left.push(`the rule ${selector.trim()}`)
 				continue
 			}
 			const held = sheet.get(name) ?? []
 			sheet.set(name, held)
-			held.push({ state, css: said.trim() })
+			held.push({ state, width, css: said.trim() })
 		}
 	}
 	return { moves: moves.join("\n"), left }
@@ -865,16 +883,14 @@ export const readJsx = (source: string, { tokens, origin }: Given): CodeRead | C
 			} else if (layer !== undefined) {
 				each.attrs.set("data-name", layer)
 			}
-			for (const { state, css } of rules) {
+			for (const { css, ...when } of rules) {
 				if (/^all:\s*unset/u.test(css)) {
 					each.attrs.set("data-kind", "frame")
-				} else if (!(state === "" && field && layer !== undefined) && css !== DIM) {
+				} else if (!(inKey(when, "") === "" && field && layer !== undefined) && css !== DIM) {
 					each.css.push(
 						...css
 							.split(/;(?![^(]*\))/u)
-							.flatMap((one) =>
-								one.trim() === "" ? [] : [`${state === "" ? "" : `${state}:`}${one.trim()}`],
-							),
+							.flatMap((one) => (one.trim() === "" ? [] : [inKey(when, one.trim())])),
 					)
 				}
 			}
@@ -1644,6 +1660,14 @@ export const readJsx = (source: string, { tokens, origin }: Given): CodeRead | C
 		tops.push(...read(root, scopeOf()))
 	}
 	for (const root of tops) {
+		if (
+			!needed.has(root.attrs.get("data-component") ?? "") &&
+			widens(root) &&
+			!root.css.some((said) => FIXED.test(said))
+		) {
+			// as wide as its window: on the canvas, one it is seen wide in
+			root.css.push(`width: ${WINDOW}px`)
+		}
 		if (!root.attrs.has("data-instance-of") && unsized(root)) {
 			// a page's own size, where the canvas's is another
 			root.css.unshift("font-size: 16px")
@@ -1671,6 +1695,13 @@ export const readJsx = (source: string, { tokens, origin }: Given): CodeRead | C
 
 const isExpression = (node: { readonly type: string }): node is Expression =>
 	!NOT_VALUES.test(node.type)
+/** Whether it, or something in it, changes from a width up. */
+const widens = (each: Box | string): boolean =>
+	typeof each !== "string" &&
+	(each.css.some((said) => readKey(said).width !== undefined) || each.inside.some(widens))
+/** A width that is one whatever holds it. */
+const FIXED = /^\s*width:\s*[\d.]+(?:px|rem)/u
+const WINDOW = 1280
 const NOT_VALUES =
 	/^(?:SpreadElement|ArgumentPlaceholder|JSXEmptyExpression|JSXNamespacedName|PrivateName|RestElement|\w+Pattern|TS\w+(?:Type|Keyword|Reference))$/u
 

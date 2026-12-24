@@ -92,7 +92,7 @@ describe("a layer out of its design", () => {
 	})
 
 	it("is the size it was drawn at in a file, where what holds it decided that", () => {
-		const html = aloneHtml(CANVAS, layer("card"), { width: 200, height: 39.001 })
+		const html = aloneHtml(CANVAS, layer("card"), { size: { width: 200, height: 39.001 } })
 		assert.include(html, "position: relative; width: 200px;")
 		assert.include(html, "min-height: 39.01px")
 	})
