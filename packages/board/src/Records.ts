@@ -128,6 +128,19 @@ const ChangeRow = Schema.Struct({
 const MadeInRun = Schema.Struct({ record: Schema.String, run: Schema.fromJsonString(ViaRun) })
 /** A line, and whether it still stands. */
 const StandingRow = Schema.Struct({ ...ChangeRow.fields, standing: Schema.Int })
+/**
+ * Whether nothing has put a line of history back, as SQL over the line's table alias. An undo that was
+ * itself undone (a redo) puts nothing back, and so on up: a line is undone again only after it stands
+ * again, so the newest undo of each line decides, and the line stands when their chain is even.
+ */
+export const stands = (line: string): string =>
+	`(NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = ${line}.seq) OR (
+		WITH RECURSIVE undos(seq, n) AS (
+			SELECT (SELECT MAX(u.seq) FROM changes AS u WHERE u.undoes = ${line}.seq), 1
+			UNION ALL SELECT (SELECT MAX(u.seq) FROM changes AS u WHERE u.undoes = undos.seq), n + 1
+			FROM undos WHERE undos.seq IS NOT NULL
+		) SELECT MAX(n) % 2 = 0 FROM undos WHERE seq IS NOT NULL))`
+
 const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE WHEN outside = 1 OR (field = 'created' AND json_array_length(now, '$.${COPIED_OUTSIDE}') > 0) THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along, (SELECT json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) FROM automation_runs AS made JOIN automations ON automations.id = made.automation WHERE made.id = via_run) AS run FROM changes`
 const DoorReceipt = Schema.Struct({
 	person: Schema.String,
@@ -590,11 +603,7 @@ export const makeRecords = (
 				if (
 					isRefused(error) &&
 					error.tag === "Changed" &&
-					any(
-						sql,
-						"SELECT 1 FROM changes AS u WHERE u.undoes = ? AND NOT EXISTS (SELECT 1 FROM changes AS w WHERE w.undoes = u.seq) LIMIT 1",
-						seq,
-					)
+					any(sql, `SELECT 1 FROM changes AS c WHERE c.seq = ? AND NOT ${stands("c")}`, seq)
 				) {
 					throw refusal("Changed", "That has been undone already.")
 				}
@@ -615,7 +624,7 @@ export const makeRecords = (
 			sql,
 			SeqUndoneRow,
 			// a key range, so the unique key index reads it
-			`SELECT seq, EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
+			`SELECT seq, NOT ${stands("c")} AS undone
 			FROM changes AS c WHERE (key = ?1 OR (key >= ?2 AND key < ?3)) AND type = ?4 ORDER BY seq DESC`,
 			first,
 			`${first}${ADDED_WITH}`,
@@ -875,7 +884,7 @@ export const makeRecords = (
 				       SELECT 1 FROM messages AS m WHERE m.id = c.record AND m.home_type = ? AND m.home = ?
 				     )
 				   ))
-				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				   AND ${stands("c")}
 				   AND NOT (
 				     c.type = 'file' AND c.field = 'created' AND instr(c.key, ?) > 0
 				     AND EXISTS (
@@ -991,14 +1000,10 @@ export const makeRecords = (
 			reader: string,
 			take: number,
 		): ReadonlyArray<Change & { readonly standing: boolean }> =>
-			// an undo is a line of the record it put back, so it is looked for there, by the index
 			rows(
 				sql,
 				StandingRow,
-				`SELECT undoes IS NULL AND field != 'purged' AND NOT EXISTS (
-						SELECT 1 FROM changes AS u
-						WHERE u.type = changes.type AND u.record = changes.record AND u.undoes = changes.seq
-					) AS standing, ${CHANGE}
+				`SELECT undoes IS NULL AND field != 'purged' AND ${stands("changes")} AS standing, ${CHANGE}
 				 WHERE by = ? AND at >= ? AND at < ? AND ${readable.change()}
 				 ORDER BY at DESC, seq DESC LIMIT ?`,
 				by,
@@ -1019,7 +1024,7 @@ export const makeRecords = (
 				ChangeRow,
 				`SELECT ${CHANGE} AS c
 				 WHERE by = ? AND at >= ? AND at < ? AND undoes IS NULL AND field != 'purged'
-				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				   AND ${stands("c")}
 				 ORDER BY seq DESC`,
 				by,
 				from,
@@ -1036,7 +1041,7 @@ export const makeRecords = (
 				ChangeRow,
 				`SELECT ${CHANGE} AS c
 				 WHERE by = ? AND at >= ? AND at < ? AND undoes IS NULL AND field != 'purged' AND via_run IS NULL
-				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				   AND ${stands("c")}
 				 ORDER BY seq DESC`,
 				by,
 				from,
@@ -1069,7 +1074,7 @@ export const makeRecords = (
 						ChangeRow,
 						`SELECT ${CHANGE} AS c
 						 WHERE via_run = ? AND undoes IS NULL AND field != 'purged'
-						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						   AND ${stands("c")}
 						 ORDER BY seq DESC`,
 						group.run,
 					)
@@ -1080,7 +1085,7 @@ export const makeRecords = (
 							// a key range, so the unique key index reads it
 							`SELECT ${CHANGE} AS c
 						 WHERE key >= ?1 AND key < ?2 AND undoes IS NULL AND field != 'purged'
-						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						   AND ${stands("c")}
 						 ORDER BY seq DESC`,
 							...(group.batch === undefined
 								? importKeys(group.import)
@@ -1092,7 +1097,7 @@ export const makeRecords = (
 								ChangeRow,
 								`SELECT ${CHANGE} AS c
 						 WHERE key >= ?1 || ':' AND key < ?1 || ';' AND undoes IS NOT NULL
-						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						   AND ${stands("c")}
 						 ORDER BY seq DESC`,
 								group.undo,
 							)
@@ -1102,7 +1107,7 @@ export const makeRecords = (
 								`SELECT ${CHANGE} AS c
 						 WHERE at >= ?1 AND at < ?2 AND (?3 IS NULL OR by = ?3) AND (?4 IS NULL OR door = ?4)
 						   AND undoes IS NULL AND field != 'purged'
-						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						   AND ${stands("c")}
 						 ORDER BY seq DESC`,
 								group.from,
 								group.until,

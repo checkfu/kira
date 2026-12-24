@@ -132,7 +132,7 @@ import { makeWhiteboards } from "./Whiteboards.ts"
 import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import type { DocListed } from "./Docs.ts"
-import { ADDED_WITH, makeRecords, postedWith } from "./Records.ts"
+import { ADDED_WITH, makeRecords, postedWith, stands } from "./Records.ts"
 import type { Inside } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
@@ -332,7 +332,7 @@ export const makeBoard = (
 			sql,
 			SeqRow,
 			`SELECT c.seq FROM changes c WHERE c.key >= ?1 AND c.key < ?1 || char(1114111)
-				AND NOT EXISTS (SELECT 1 FROM changes u WHERE u.undoes = c.seq)
+				AND ${stands("c")}
 				AND ((c.type = 'issue' AND EXISTS (SELECT 1 FROM issues i WHERE i.id = c.record AND i.delegate IS NULL AND i.archived = 0))
 					OR (?2 = 1 AND c.type = 'channel' AND EXISTS (SELECT 1 FROM channels h WHERE h.id = c.record AND h.listener IS NULL AND h.archived = 0)))
 			ORDER BY c.seq`,

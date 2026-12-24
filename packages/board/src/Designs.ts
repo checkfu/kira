@@ -43,6 +43,7 @@ import { copyOps, placeAfter } from "./DesignWrites.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
 import { lookedAt } from "./Looks.ts"
+import { stands } from "./Records.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { Run, sameRuns } from "./Runs.ts"
@@ -1546,7 +1547,7 @@ export const makeDesigns = (
 					undone: Schema.Int,
 				}),
 				`SELECT c.seq, c.by AS bot, c.on_behalf AS "for", c.at, c.was, c.now,
-					EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
+					NOT ${stands("c")} AS undone
 				FROM changes AS c
 				WHERE c.type = 'doc' AND c.record = ?1 AND c.field = 'canvas' AND c.kind = 'agent'
 					AND c.at > COALESCE((SELECT at FROM read_marks

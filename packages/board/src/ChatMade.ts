@@ -8,6 +8,7 @@ import { CodeLife } from "./CodeSessions.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { Status } from "./Issues.ts"
 import { rows } from "./Sql.ts"
+import { stands } from "./Records.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -173,7 +174,7 @@ export const makeChatMade =
 			sql,
 			Line,
 			`SELECT c.seq AS seq, c.type AS type, c.record AS record, c.field = 'created' AS created,
-				EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
+				NOT ${stands("c")} AS undone
 			FROM json_each(?) AS asked JOIN changes AS c
 				ON c.seq BETWEEN json_extract(asked.value, '$.from')
 					AND MIN(json_extract(asked.value, '$.to'), json_extract(asked.value, '$.from') + ?)

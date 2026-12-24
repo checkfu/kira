@@ -49,7 +49,7 @@ describe("whether a change was undone", () => {
 		assert.strictEqual(plans().length, before + 1)
 		for (const plan of plans()) {
 			assert.include(plan, "changes_undoes")
-			assert.notInclude(plan, "SCAN u")
+			assert.notMatch(plan, /SCAN u\b/u)
 		}
 		// a group's undo is found by its key, not by reading every line
 		assert.notMatch(plans().at(-1) ?? "", /SCAN c/u)

@@ -4,6 +4,7 @@ import { TABLE_ROWS } from "./Imports.ts"
 import { BotId } from "./Bots.ts"
 import { personOnly } from "./People.ts"
 import { mayReadChange, readerOf } from "./Channels.ts"
+import { stands } from "./Records.ts"
 import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, rows, tryOut } from "./Sql.ts"
@@ -492,7 +493,7 @@ export const makeSessions = (sql: Sql, records: Records, putsBack: PutsBack) => 
 				SessionRow,
 				`SELECT c.by AS bot, (SELECT client FROM bots WHERE bots.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
 				SUM(c.undoes IS NULL AND c.field != 'purged'
-					AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)) AS standing,
+					AND ${stands("c")}) AS standing,
 				MIN(c.at) AS first, MAX(c.at) AS last,
 				COALESCE((SELECT r.through FROM session_reviews AS r
 					WHERE r.bot = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed,

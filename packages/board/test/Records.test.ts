@@ -304,3 +304,65 @@ describe("Records.undo on a field with no parts", () => {
 		assert.strictEqual(made.issues.get("t")?.title, "Fix it")
 	})
 })
+
+describe("an undo after a redo", () => {
+	/** A board whose issue Ada renamed twice on her screen: "Fix", "One", "Two". */
+	const renamed = () => {
+		const made = board()
+		made.issues.edit("t", "title", "Fix", "One", person(ADA, 3), "e1")
+		made.issues.edit("t", "title", "One", "Two", person(ADA, 4), "e2")
+		return made
+	}
+	const title = (made: ReturnType<typeof board>) => made.issues.get("t")?.title
+	const newest = (made: ReturnType<typeof board>) => made.history("issue", "t").at(-1)?.seq ?? 0
+
+	it("takes the change that was redone, not an older one, however often it goes back and forth", () => {
+		const made = renamed()
+		for (let round = 0; round < 3; round++) {
+			made.undoLast(person(ADA, 10 + round), 0, `u${round}`)
+			assert.strictEqual(title(made), "One", `round ${round}`)
+			// the redo is the undo of the line the undo wrote
+			made.undo(newest(made), person(ADA, 10 + round), `r${round}`)
+			assert.strictEqual(title(made), "Two", `round ${round}`)
+		}
+		made.undoLast(person(ADA, 20), 0, "u-a")
+		made.undoLast(person(ADA, 21), 0, "u-b")
+		assert.strictEqual(title(made), "Fix")
+	})
+
+	it("walks past a change whose redo was itself taken back", () => {
+		const made = renamed()
+		made.undoLast(person(ADA, 10), 0, "u")
+		made.undo(newest(made), person(ADA, 11), "r")
+		// from the activity: the redo's own line is undone, so the change is undone again
+		made.undo(newest(made), person(ADA, 12), "ur")
+		assert.strictEqual(title(made), "One")
+		made.undoLast(person(ADA, 13), 0, "next")
+		assert.strictEqual(title(made), "Fix")
+	})
+
+	it("is offered and done for a bot's session as for its person, by every way of asking", () => {
+		const made = board()
+		const bot = `agent_${"c".repeat(32)}`
+		made.issues.edit("t", "title", "Fix", "Theirs", claude(3, { by: bot }), "e1")
+		const day = "1970-01-01"
+		const line = newest(made)
+		const standing = () => ({
+			listed: made.sessions.list(10)[0]?.standing,
+			shown: made.sessions.changes(bot, day, person(ADA, 50)).map((each) => each.standing),
+			planned: made.undoGroups.plan({ by: bot, from: 0, until: 1000 }, person(ADA, 50)).run.undone,
+		})
+		const stood = { listed: 1, shown: [true], planned: 1 }
+		const gone = { listed: 0, shown: [false], planned: 0 }
+		assert.deepStrictEqual(standing(), stood)
+		for (let round = 0; round < 3; round++) {
+			made.undo(line, person(ADA, 10 + round), `u${round}`)
+			assert.deepStrictEqual(standing(), gone, `undone, round ${round}`)
+			made.undo(newest(made), person(ADA, 10 + round), `r${round}`)
+			assert.deepStrictEqual(standing(), stood, `redone, round ${round}`)
+		}
+		const { undone } = made.sessions.undo(bot, day, person(ADA, 20), "all")
+		assert.strictEqual(undone, 1)
+		assert.strictEqual(title(made), "Fix")
+	})
+})
