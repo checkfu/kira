@@ -275,8 +275,33 @@ const SERVER: ReadonlyArray<{
 	},
 ]
 
+/**
+ * Waits until the page is at rest: nothing fades or slides, and what it holds has been the same for
+ * half a second. SEEN: checked half way through a sheet's fade, its words had too little contrast.
+ */
+const settled = (page: Page) =>
+	page.waitForFunction(
+		() => {
+			const moving = document
+				.getAnimations()
+				.some(
+					(each) =>
+						each.playState === "running" &&
+						each.effect?.getComputedTiming().iterations !== Infinity,
+				)
+			const now = moving ? "" : document.body.innerHTML
+			const before = document.documentElement.dataset["pathsHeld"]
+			const held = `${now.length}:${[...now].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) | 0, 0)}`
+			document.documentElement.dataset["pathsHeld"] = held
+			return !moving && held === before
+		},
+		undefined,
+		{ polling: 500, timeout: 15_000 },
+	)
+
 /** Counts of the elements that break each rule on the page as it is now. */
 const breaks = async (page: Page): Promise<Record<string, number>> => {
+	await settled(page)
 	await page.evaluate(axe.source)
 	const found = await page.evaluate(async () => {
 		// here `axe` is the page's own, put there by the line above
