@@ -1,27 +1,13 @@
 import { makeBoard } from "@kira/board/Board"
-import { memory } from "../../../packages/board/test/sqlite.ts"
+import { memory, memoryStorage } from "../../../packages/board/test/sqlite.ts"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
-import { SEED_KEY, makeSeedRoute } from "../src/SeedRoute.ts"
+import { SEED_KEY, SEED_LINES_KEY, makeSeedRoute } from "../src/SeedRoute.ts"
+import { seedBucket } from "./Backups.ts"
 
 const ADA = "ada@example.com"
-
-/** A bucket holding what it is given, by key. */
-const bucketOf = (held: Map<string, string>) => ({
-	get: (key: string) =>
-		Effect.sync(() => {
-			const text = held.get(key)
-			return text === undefined ? null : { text: () => Effect.succeed(text) }
-		}),
-	delete: (keys: Array<string>) =>
-		Effect.sync(() => {
-			for (const key of keys) {
-				held.delete(key)
-			}
-		}),
-})
 
 /** A backup of a board with one member and one issue. */
 const backupText = () => {
@@ -57,7 +43,7 @@ describe("seeding an empty workspace from its bucket", () => {
 				const states: Array<string> = []
 				const seed = makeSeedRoute(
 					board,
-					bucketOf(held),
+					seedBucket(held),
 					Effect.sync(() => {
 						states.push(
 							board.imports.existing("fresh").state,
@@ -90,13 +76,51 @@ describe("seeding an empty workspace from its bucket", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			const held = new Map([[SEED_KEY, backupText()]])
-			const seed = makeSeedRoute(board, bucketOf(held), Effect.void)
+			const seed = makeSeedRoute(board, seedBucket(held), Effect.void)
 
 			assert.strictEqual((yield* seed).status, 200)
 			assert.strictEqual(board.issues.list({}, { take: 10 }).entries[0]?.title, "Carried over")
 			assert.isFalse(held.has(SEED_KEY))
 			// it holds something now, and is not seeded again
 			assert.strictEqual((yield* seed).status, 409)
+		}),
+	)
+
+	it.effect("takes one left in lines, and none of one that was cut short", () =>
+		Effect.gen(function* () {
+			const from = makeBoard(memory())
+			from.people.join(ADA, "Ada", person(ADA, 1))
+			from.issues.file(
+				{ id: "issue_1", title: "Café ✓".repeat(30), description: "Café ✓".repeat(400) },
+				person(ADA, 2),
+				"k1",
+			)
+			const text = from.backupLines().next() ?? ""
+			const { sql, transaction } = memoryStorage()
+			const board = makeBoard(sql)
+			const nothing = board.backup()
+			let woken = 0
+			const seedWith = (left: string) => {
+				const held = new Map([[SEED_LINES_KEY, left]])
+				const wake = Effect.sync(() => void (woken += 1))
+				return Effect.map(makeSeedRoute(board, seedBucket(held, transaction), wake), (answer) => ({
+					status: answer.status,
+					kept: held.has(SEED_LINES_KEY),
+				}))
+			}
+			const lines = text.split("\n")
+			for (const broken of [
+				lines.slice(0, -2).join("\n"),
+				lines.toSpliced(2, 1).join("\n"),
+				"{}",
+			]) {
+				assert.deepStrictEqual(yield* seedWith(broken), { status: 400, kept: true })
+				assert.deepStrictEqual(board.backup(), nothing)
+			}
+			assert.strictEqual(woken, 0)
+			assert.deepStrictEqual(yield* seedWith(text), { status: 200, kept: false })
+			assert.deepStrictEqual(board.backup(), from.backup())
+			assert.strictEqual(woken, 1)
 		}),
 	)
 
@@ -108,7 +132,7 @@ describe("seeding an empty workspace from its bucket", () => {
 			const seed = makeSeedRoute(
 				board,
 				{
-					...bucketOf(held),
+					...seedBucket(held),
 					delete: () => Effect.fail("the bucket would not delete"),
 				},
 				Effect.sync(() => {
@@ -131,7 +155,7 @@ describe("seeding an empty workspace from its bucket", () => {
 			const board = makeBoard(memory())
 			board.people.join(ADA, "Ada", person(ADA, 1))
 			board.issues.file({ id: "issue_9", title: "Already here" }, person(ADA, 2), "k9")
-			const bucket = bucketOf(new Map([[SEED_KEY, backupText()]]))
+			const bucket = seedBucket(new Map([[SEED_KEY, backupText()]]))
 			let read = 0
 			const seed = makeSeedRoute(
 				board,
@@ -158,12 +182,12 @@ describe("seeding an empty workspace from its bucket", () => {
 			const board = makeBoard(memory())
 			const junk = makeSeedRoute(
 				board,
-				bucketOf(new Map([[SEED_KEY, "{not a backup"]])),
+				seedBucket(new Map([[SEED_KEY, "{not a backup"]])),
 				Effect.void,
 			)
 			assert.strictEqual((yield* junk).status, 400)
 			assert.strictEqual(
-				(yield* makeSeedRoute(board, bucketOf(new Map()), Effect.void)).status,
+				(yield* makeSeedRoute(board, seedBucket(new Map()), Effect.void)).status,
 				404,
 			)
 			assert.deepStrictEqual(board.people.list(), [])

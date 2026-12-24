@@ -37,6 +37,8 @@ import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
+import { togetherIn } from "./Together.ts"
+import { writeLarge } from "./LargeObject.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { backupClock } from "./BackupClock.ts"
@@ -108,7 +110,7 @@ export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
 export const LIVE_PATH = "/api/live"
 export { CONNECT_PATH } from "./ConnectRoute.ts"
-export { SEED_KEY, SEED_PATH } from "./SeedRoute.ts"
+export { SEED_KEY, SEED_LINES_KEY, SEED_PATH } from "./SeedRoute.ts"
 /** A request's path. The RPC client asks for its address with a slash on the end. */
 export const pathOf = (url: string) =>
 	new URL(url, "http://localhost").pathname.replace(/(?<=.)\/$/u, "")
@@ -595,7 +597,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const keepBackup = makeBackupKeeping(
 					board,
 					{
-						put: (key, text) => Effect.map(bucket.put(key, text), (kept) => kept?.size ?? 0),
+						write: (key, next) =>
+							writeLarge(
+								{
+									put: (at, bytes) => bucket.put(at, bytes),
+									createMultipartUpload: (at) => bucket.createMultipartUpload(at),
+								},
+								key,
+								next,
+							),
 						list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
 						delete: (keys) => Effect.asVoid(bucket.delete([...keys])),
 					},
@@ -735,6 +745,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					{
 						get: (key) => bucket.get(key),
 						delete: (keys) => Effect.asVoid(bucket.delete(keys)),
+						together: togetherIn(storage),
 					},
 					scheduler.wake,
 				)

@@ -1,11 +1,9 @@
-import { Backup } from "@kira/board/Backup"
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
-import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import {
 	DAILY_FOR,
@@ -17,21 +15,24 @@ import {
 } from "../src/DumpRoute.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { readBackupRecord } from "../src/BackupRecord.ts"
-import { recordStore } from "./Backups.ts"
+import { recordStore, writing } from "./Backups.ts"
 
 const ADA = "ada@example.com"
 /** Where a backup left at this moment is kept in the bucket. */
-const dumpKey = (at: number) => `dump/backup-${at}.json`
+const dumpKey = (at: number) => `dump/backup-${at}.ndjson`
+/** The same, of one left before they were lines. */
+const olderKey = (at: number) => `dump/backup-${at}.json`
 const HOUR = 3_600_000
 const DAY = 86_400_000
 
 /** A bucket in memory, as the route needs one. */
 const bucketOf = (held: Map<string, string>) => ({
-	put: (key: string, text: string): Effect.Effect<number, string> =>
+	write: writing((key, text): Effect.Effect<number, string> =>
 		Effect.sync(() => {
 			held.set(key, text)
 			return text.length
 		}),
+	),
 	list: (prefix: string): Effect.Effect<ReadonlyArray<string>, string> =>
 		Effect.sync(() => [...held.keys()].filter((key) => key.startsWith(prefix))),
 	delete: (keys: ReadonlyArray<string>): Effect.Effect<void, string> =>
@@ -58,7 +59,7 @@ describe("the backups a workspace keeps", () => {
 				const start = 4 * DAY
 				// one from each of three days before, an upload that is no backup, and a key under
 				// the prefix that is none
-				const before = [start - 2.5 * DAY, start - 1.5 * DAY, start - 0.5 * DAY].map(dumpKey)
+				const before = [start - 2.5 * DAY, start - 1.5 * DAY, start - 0.5 * DAY].map(olderKey)
 				const held = new Map<string, string>([
 					["files/picture.png", "bytes"],
 					["dump/backup-notes.txt", "kept by hand"],
@@ -78,7 +79,7 @@ describe("the backups a workspace keeps", () => {
 				}
 				// the one just kept is there: a deploy reads the newest
 				assert.isTrue(held.has(dumpKey(last)))
-				const backups = [...held.keys()].filter((key) => key.endsWith(".json"))
+				const backups = [...held.keys()].filter((key) => key.endsWith("json"))
 				assert.isAtMost(backups.length, DUMPS_NEWEST + HOURLY_FOR / HOUR + DAILY_FOR / DAY)
 				// and the asking did tidy: far fewer are held than were left
 				assert.isBelow(backups.length, 120)
@@ -194,7 +195,11 @@ describe("leaving a backup in the workspace's own bucket", () => {
 			assert.isTrue(key.startsWith("dump/backup-"))
 			// what was kept restores into an empty board
 			const fresh = makeBoard(memory())
-			fresh.restore(yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(text))
+			const into = fresh.seeding()
+			for (const line of text.split("\n").slice(0, -1)) {
+				into.take(line)
+			}
+			into.done(0)
 			assert.strictEqual(fresh.issues.list({}, { take: 5 }).entries[0]?.title, "Kept safe")
 
 			// asked again at once, it keeps nothing more; a minute on, it does
@@ -215,9 +220,9 @@ describe("leaving a backup in the workspace's own bucket", () => {
 			const dump = makeDumpRoute(makeBoard(memory()), {
 				...bucket,
 				list: (prefix) => Effect.andThen(Effect.yieldNow, bucket.list(prefix)),
-				put: (key, text) => {
+				write: (key, next) => {
 					puts += 1
-					return Effect.andThen(Effect.yieldNow, bucket.put(key, text))
+					return Effect.andThen(Effect.yieldNow, bucket.write(key, next))
 				},
 			})
 			const answers = yield* Effect.all(
@@ -240,8 +245,8 @@ describe("leaving a backup in the workspace's own bucket", () => {
 				const held = new Map<string, string>()
 				const dump = makeDumpRoute(makeBoard(memory()), {
 					...bucketOf(held),
-					put: (key, text) =>
-						full ? Effect.fail("the bucket is full") : bucketOf(held).put(key, text),
+					write: (key, next) =>
+						full ? Effect.fail("the bucket is full") : bucketOf(held).write(key, next),
 				})
 				const logged: Array<string> = []
 				const answer = yield* dump.pipe(
