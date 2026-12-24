@@ -157,26 +157,26 @@ describe("the picker of where a session starts", () => {
 			}),
 		))
 
-	it("says why a machine's branches are not all there, and still takes a typed one", () =>
-		Effect.runPromise(
-			Effect.forEach(
-				[
-					[Effect.succeed({ _tag: "NoFolder" }), /once the repository is on this machine/u],
-					[Effect.succeed({ ...LISTED, fresh: false }), /last heard of/u],
-					[Effect.fail("Update the connector"), /couldn't be read/u],
-				] as const,
-				([branches, words]) =>
-					Effect.promise(() =>
-						play("machine_a", branches, (page) =>
-							Effect.gen(function* () {
-								yield* page.click(button("Default branch"))
-								yield* page.expect(note).toHaveText(words)
-								yield* page.type(search, "elsewhere")
-								yield* page.click(row(/Start from/u))
-								yield* page.expect(told).toHaveText("elsewhere null")
-							}),
-						),
+	it("says why a machine's branches are not all there, and still takes a typed one", () => {
+		const answers: ReadonlyArray<readonly [Effect.Effect<StartBranches, string>, RegExp]> = [
+			[Effect.succeed({ _tag: "NoFolder" }), /once the repository is on this machine/u],
+			[Effect.succeed({ ...LISTED, fresh: false }), /last heard of/u],
+			[Effect.fail("Update the connector"), /couldn't be read/u],
+		]
+		return Effect.runPromise(
+			Effect.forEach(answers, ([branches, words]) =>
+				Effect.promise(() =>
+					play("machine_a", branches, (page) =>
+						Effect.gen(function* () {
+							yield* page.click(button("Default branch"))
+							yield* page.expect(note).toHaveText(words)
+							yield* page.type(search, "elsewhere")
+							yield* page.click(row(/Start from/u))
+							yield* page.expect(told).toHaveText("elsewhere null")
+						}),
 					),
+				),
 			),
-		))
+		)
+	})
 })
