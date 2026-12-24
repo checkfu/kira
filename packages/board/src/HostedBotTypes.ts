@@ -1,4 +1,5 @@
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
+import { BotMode } from "./Outward.ts"
 import type { Bot } from "./Bots.ts"
 import { SentFiles } from "./SentWith.ts"
 import type { KeptWith } from "./SentWith.ts"
@@ -83,6 +84,8 @@ export const HostedBotChanges = Schema.Struct({
 	limit: Schema.optional(Schema.NullOr(SpendLimit)),
 	/** How hard it thinks; null for the model's own. */
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
+	/** How much it does without asking. */
+	mode: Schema.optional(BotMode),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
@@ -136,6 +139,8 @@ export const HostedBot = Schema.Struct({
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** How hard it thinks; null for the model's own. */
 	effort: Schema.NullOr(CodeEffort).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** How much it does without asking, as its person chose. */
+	mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
@@ -472,8 +477,13 @@ export const ChatStart = Schema.Struct({
 	folder: Schema.NullOr(Schema.String),
 	files: Schema.Array(Schema.Struct({ file: Schema.String, path: Schema.String })),
 	recalled: Schema.Array(Recalled),
-	/** a teammate's conversation: the door its session holds alone */
-	teammate: Schema.NullOr(Schema.Struct({ door: Schema.String })),
+	/** a teammate's conversation: the door its session holds alone, and how its bot asks */
+	teammate: Schema.NullOr(
+		Schema.Struct({
+			door: Schema.String,
+			mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
+		}),
+	),
 })
 export type ChatStart = typeof ChatStart.Type
 
@@ -494,6 +504,7 @@ export interface UnstartedChat {
 	readonly agent: string
 	readonly vault: string
 	readonly model: string | null
+	readonly mode: BotMode
 	/** a teammate's chat on a bot that is not theirs: it holds none of its owner's connections */
 	readonly teammate: boolean
 	/** where the bot's door is, as the screens knew when it was made */

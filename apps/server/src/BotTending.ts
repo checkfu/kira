@@ -176,6 +176,7 @@ const tending = (
 		instructions: work.bot.instructions,
 		model: work.bot.model,
 		effort: work.bot.effort,
+		mode: work.bot.mode,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -215,6 +216,12 @@ const tending = (
 					Effect.flatMap((skills) =>
 						checkfu.updateBot(agent, { ...onHost(work), skills }).pipe(
 							Effect.timeout(ASK_FOR),
+							// its mode is also what its apps' tools ask before: no chat starts before they say so
+							Effect.andThen(
+								board.connections.listForBot(id).some((each) => each.state === "working")
+									? tellConnections(work)
+									: Effect.void,
+							),
 							Effect.andThen(
 								Effect.sync(() =>
 									board.hosted.heard(
@@ -427,7 +434,7 @@ const tending = (
 	 * and their policies. Asked about the host's keys only for a bot that has a
 	 * working connection. Answers whether the agent was told.
 	 */
-	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
+	const tellConnections = (work: HostedBotWork) =>
 		Effect.gen(function* () {
 			const id = work.bot.id
 			if (work.agent === null || work.vault === null || work.door === null) {
@@ -585,7 +592,7 @@ const tending = (
 					yield* after
 				}
 			}
-			const wanted = agentConnections(working, keyedIds)
+			const wanted = agentConnections(working, keyedIds, work.bot.mode)
 			const digest = digestOfConnections(wanted)
 			if ((pushed.get(id) ?? digestOfConnections([])) === digest) {
 				return false
@@ -600,7 +607,10 @@ const tending = (
 				wanted.flatMap((app) => app.tools.map((tool) => `mcp__${app.name}__${tool.name}`)),
 			)
 			return true
-		}).pipe(
+		})
+
+	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
+		tellConnections(work).pipe(
 			// a host that is down is asked again at the next change: its bot is not failed for it
 			Effect.catch((error) =>
 				Effect.as(
@@ -644,7 +654,7 @@ const tending = (
 		)
 
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
-	const startOf = ({ chat, files, first, agent, vault, teammate, door }: UnstartedChat) =>
+	const startOf = ({ chat, files, first, agent, vault, mode, teammate, door }: UnstartedChat) =>
 		Effect.gen(function* () {
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
 			const folder = board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat))
@@ -655,7 +665,7 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: teammate && door !== null ? { door } : null,
+				teammate: teammate && door !== null ? { door, mode } : null,
 			}
 			board.hosted.starting(chat.id, start)
 			return start
