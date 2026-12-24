@@ -117,7 +117,9 @@ export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
  */
 export const askAnAdmin = (me: MeResult, people: PeopleResult): string | null => {
 	// someone invited is not here to be asked yet
-	const everyone = peopleOf(people).filter(isMember)
+	const everyone = peopleOf(people).flatMap((each) =>
+		isMember(each) && each.role !== undefined ? [{ ...each, role: each.role }] : [],
+	)
 	const email = valueOr(me, null, (each) => each.email)
 	const role = everyone.find((person) => person.email === email)?.role
 	return role === undefined || hasRole(role, "admin") ? null : askWords("admin", everyone)
