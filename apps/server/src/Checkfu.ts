@@ -1,3 +1,4 @@
+import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST, SAID_TYPES } from "@kira/board/Said"
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
@@ -5,7 +6,7 @@ import { labelOf } from "@kira/board/ModelProviders"
 import type { ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
 import { digestOf } from "@kira/board/HookSecret"
 import { OLDER_HOST } from "@kira/board/MachineWords"
-import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
+import type { CodeAsks, CodeSession, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
@@ -97,6 +98,7 @@ import {
 	doorTools,
 	planApprovedBy,
 	readOnlyTools,
+	toolsFor,
 } from "./CheckfuTools.ts"
 import type { AgentMake, BotOnHost, SkillKept } from "./CheckfuTools.ts"
 // what moved out of this file stays reachable from it, so no caller changes
@@ -355,6 +357,9 @@ const AgentHeld = Schema.Struct({
 	tools: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
 	mcp_servers: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
 })
+
+/** Which agent a session runs. */
+const SessionAgent = Schema.Struct({ agent: Schema.Struct({ id: Schema.String }) })
 
 /** What the host says of a graph's tool nodes: how many it checked, and what is wrong at which. */
 const ToolReadiness = Schema.Struct({
@@ -2169,6 +2174,36 @@ export const makeCheckfu = (
 			}).pipe(Effect.withSpan("Checkfu.start", { attributes: { "kira.session": options.kiraId } }))
 
 		/**
+		 * Sets what a session's agent may do by itself, from its next turn. The host takes it only between
+		 * turns: a session resting on a held call is idle, and a running one answers 409.
+		 */
+		const allow = (
+			session: string,
+			may: Pick<CodeSession, "mode" | "asks">,
+			metadata?: Readonly<Record<string, string>>,
+		) =>
+			Effect.gen(function* () {
+				// only one that works has more than kira's own list, and its agent says what
+				const own =
+					may.mode === "works"
+						? yield* json(SessionAgent, HttpClientRequest.get(`/v1/sessions/${session}`)).pipe(
+								Effect.flatMap(({ agent }) =>
+									json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent.id}`)),
+								),
+								Effect.map(({ tools }) => tools ?? []),
+							)
+						: []
+				yield* send(
+					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							tools: toolsFor(may, own),
+							...(metadata === undefined ? {} : { metadata }),
+						}),
+					),
+				)
+			})
+
+		/**
 		 * Makes a session from another's on the host, as it stood when the turn that ended at `at` did:
 		 * its conversation and its saved files, and its environment, vaults, access and spending limit.
 		 * The host copies the tools as they are now and the first session's name, so both are set from
@@ -2183,6 +2218,7 @@ export const makeCheckfu = (
 			readonly at: number
 			readonly title: string
 			readonly mode: SessionMode
+			readonly asks: CodeAsks
 			/** What its agent is told of where it is now, as context and not as its person's words. */
 			readonly context: string
 			readonly text: string
@@ -2195,19 +2231,7 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({ at_seq: options.at, title: options.title }),
 					),
 				)
-				yield* send(
-					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							tools:
-								options.mode === "only_asks"
-									? askOnlyTools
-									: options.mode === "plans_first"
-										? readOnlyTools
-										: null,
-							metadata: { kira_session: options.kiraId },
-						}),
-					),
-				)
+				yield* allow(made.id, options, { kira_session: options.kiraId })
 				yield* say(made.id, options.text, {
 					before: [{ type: "system.message", content: [{ type: "text", text: options.context }] }],
 					once: `kira-fork-${options.attempt}`,
@@ -2695,6 +2719,37 @@ export const makeCheckfu = (
 				),
 				({ data }): string | null => data.find((event) => event.name !== undefined)?.name ?? null,
 			)
+
+		/**
+		 * What was said in a session, oldest first, from the message that opened the turn of place
+		 * `after`; with none, as much of its newest as is kept of one conversation (Said.ts).
+		 */
+		const wordsSaid = (
+			session: string,
+			after: number | null,
+		): Effect.Effect<ReadonlyArray<CodeEvent>, CheckfuError> =>
+			Effect.gen(function* () {
+				const events: Array<CodeEvent> = []
+				let size = 0
+				yield* pagesOf(`/v1/sessions/${session}/events`, StoredEvent, {
+					params: { order: "desc" },
+					repeated: SAID_TYPES.map((type) => ["types[]", type] as const),
+					onPage: (stored, pages) => {
+						const page = stored.map(codeEventOf)
+						events.push(...page)
+						size += page.reduce(
+							(sum, { text }) => sum + Math.min(text.length, SAID_MESSAGE_MOST),
+							0,
+						)
+						const reached =
+							after === null
+								? size >= SAID_IN_ONE_MOST
+								: page.some(({ type, seq }) => type === "user.message" && seq <= after)
+						return !reached && pages < PAGES_MOST
+					},
+				})
+				return events.toReversed()
+			})
 
 		/**
 		 * A session's tool calls and their results, oldest first, as kira's feed
@@ -4080,6 +4135,7 @@ export const makeCheckfu = (
 			turnCosts,
 			actAnswers,
 			calls,
+			wordsSaid,
 			message: (
 				session: string,
 				text: string,
@@ -4130,17 +4186,7 @@ export const makeCheckfu = (
 			/** Tells a session's agent something as context for its next turn: it starts none. Taken once by its name. */
 			tellContext: (session: string, text: string, once: string) =>
 				post(session, [{ type: "system.message", content: [{ type: "text", text }] }], once),
-			/**
-			 * Gives a session its agent's own tools again, in place of the reading tools alone it was
-			 * started with (null reverts the session's list). The host takes it only between turns:
-			 * a session resting on a held call is idle, and a running one answers 409.
-			 */
-			restoreTools: (session: string) =>
-				send(
-					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({ tools: null }),
-					),
-				).pipe(Effect.asVoid),
+			allow,
 			/**
 			 * Gives a session its agent's tools and servers as the agent holds them now. A session is pinned to
 			 * the agent version it began on, so a tool turned off, made stricter or newly connected reaches
@@ -4238,17 +4284,7 @@ export const makeCheckfu = (
 			dropBudget: (budget: string) =>
 				send(HttpClientRequest.post(`/v1/budgets/${budget}/archive`)).pipe(Effect.asVoid),
 			/**
-			 * Sets the reading tools alone again (`readOnlyTools`): a plan turned down after the session
-			 * was given its tools back, as an approval whose answer did not go leaves it.
-			 */
-			limitTools: (session: string) =>
-				send(
-					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({ tools: readOnlyTools }),
-					),
-				).pipe(Effect.asVoid),
-			/**
-			 * A yes to the agent's plan. Tools given back by `restoreTools` are the session's from its next
+			 * A yes to the agent's plan. Tools given back by `allow` are the session's from its next
 			 * turn, and the turn that proposed the plan goes on with the reading tools alone. So the plan's
 			 * call is answered with who approved it, and nothing else goes with it: the host reads a
 			 * message sent now in this same turn. The go-ahead waits for the turn's end (CodeWaiting.ts).

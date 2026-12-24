@@ -200,6 +200,7 @@ const ROWS = {
 	DesignAgentEdits: { none: "a design" },
 	DesignAgentEditsSeen: { none: "a design" },
 	DesignRestore: { none: "a design" },
+	DesignNameVersion: { none: "a design" },
 	WhiteboardGet: { none: "a whiteboard" },
 	WhiteboardChange: { none: "a whiteboard" },
 	WhiteboardItemAdd: { none: "shapes put aside to use again" },

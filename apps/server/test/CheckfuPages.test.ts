@@ -120,6 +120,36 @@ describe("a session's turns' costs, read newest first", () => {
 	)
 })
 
+describe("what was said in a session, read newest first", () => {
+	const said = (seq: number, type: string) => ({
+		...event(seq),
+		type,
+		content: [{ type: "text", text: `words ${seq}` }],
+	})
+	it.effect("stops at the message that opened the turn it had come to, and is told in order", () =>
+		Effect.gen(function* () {
+			const { checkfu, asked } = serving((_, page) =>
+				page === null
+					? { data: [said(9, "agent.message"), said(8, "user.message")], next_page: "p1" }
+					: page === "p1"
+						? { data: [said(6, "agent.message"), said(4, "user.message")], next_page: "p2" }
+						: { data: [said(1, "user.message")], next_page: null },
+			)
+			const words = yield* (yield* checkfu).wordsSaid("s1", 6)
+			assert.strictEqual(asked.length, 2)
+			assert.deepStrictEqual(
+				words.map(({ seq, text }) => [seq, text]),
+				[
+					[4, "words 4"],
+					[6, "words 6"],
+					[8, "words 8"],
+					[9, "words 9"],
+				],
+			)
+		}),
+	)
+})
+
 describe("a session's tool calls, read oldest first", () => {
 	it.effect("stop once CHANGE_EVENTS_READ events are read, and say there were more", () =>
 		Effect.gen(function* () {

@@ -40,6 +40,7 @@ const page = () => {
 	return Effect.map(
 		HtmlScene.make(Changes, { shows: { _tag: "Changes", by: BEA, from: 0 } }),
 		(s) => ({
+			lines,
 			plan,
 			run,
 			s: s
@@ -187,12 +188,35 @@ describe("Undo all on a list of changes", () => {
 		})
 	})
 
-	it("leaves a preview opened since as it is when a run's answer comes back under it", () => {
+	// SEEN: with 754 changes to put back the page looked untouched for seconds, and Undo all could be
+	// pressed again, which lost Undo that undo
+	it("says it is putting them back while it runs, and can't be asked again meanwhile", () => {
 		scene(({ s, plan, run }) => {
 			s.click(undoAll)
 				.resolve(PlanGroupUndo, plan)
 				.click(within("Put back 2"))
 				.keepPending(UndoGroupRun)
+				.expect(undoAll)
+				.toBeAbsent()
+				.expect(button("Putting back…"))
+				.toBeDisabled()
+				.resolve(UndoGroupRun, { run, key: "undo-1" })
+				.sent(ToastProvider, ranToast)
+				.expect(button("Putting back…"))
+				.toBeAbsent()
+				.expect(button("Undo that undo"))
+				.toExist()
+		})
+	})
+
+	it("leaves a preview opened on another list as it is when a run's answer comes back under it", () => {
+		scene(({ s, lines, plan, run }) => {
+			s.click(undoAll)
+				.resolve(PlanGroupUndo, plan)
+				.click(within("Put back 2"))
+				.keepPending(UndoGroupRun)
+				.props(() => ({ shows: { _tag: "Changes", by: BEA, from: 10 } }))
+				.loaded("group", lines)
 				.click(undoAll)
 				.keepPending(PlanGroupUndo)
 				.resolve(UndoGroupRun, { run, key: "undo-1" })

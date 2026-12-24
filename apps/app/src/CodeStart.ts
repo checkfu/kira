@@ -8,13 +8,14 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Arranged } from "@kira/board/MachineArranging"
-import { pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
+import { Leeway, pushesTo, secretsFrom, SENT_TO_HOST, startsWith } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
+import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
 import { AppRoute, codeMachinesHref } from "./routes.ts"
@@ -383,6 +384,9 @@ const pickers = <M>(
 		/** The machine to run on; null when it runs on the host. */
 		readonly machine: Mine | null
 		readonly pickedMachine: (machine: string) => M
+		/** How much it may do by itself, when it runs on the host. */
+		readonly leeway: Leeway
+		readonly pickedLeeway: (leeway: Leeway) => M
 		/** The models the host can run; none when no host is set up. */
 		readonly models: ReadonlyArray<string>
 		/** The model picked, when it runs on the host. */
@@ -445,6 +449,14 @@ const pickers = <M>(
 								? `Reading how ${options.machine.name} is set up…`
 								: `${options.machine.name} offers no agent: its connector needs an update.`,
 						),
+		// a machine's agent has ways of its own
+		options.machine === null &&
+			LeewayMenu(h, {
+				value: options.leeway,
+				offers: Leeway.literals,
+				later: false,
+				onPick: options.pickedLeeway,
+			}),
 	)
 
 /** What a project gives each session it starts: nothing before it is read, or with none picked. */
@@ -514,6 +526,9 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String, model: Schema.String },
 	PickedMachine: { machine: Schema.String },
+	PickedLeeway: { leeway: Leeway },
+	/** what this browser kept of the last choice, read as the form opens */
+	ReadLeeway: { leeway: Leeway },
 	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
 	/** the files picked in the composer, by its ids for them, and what they are */
 	Attached: {
@@ -636,7 +651,8 @@ export const StartSession = Html.component({
 		where: Where,
 		/** the host's model picked; null takes its first */
 		model: Schema.NullOr(Schema.String),
-		/** whether a session on the host stops to ask before commands and file changes */
+		/** how much a session on the host may do by itself */
+		leeway: Leeway.pipe(Schema.withDecodingDefaultKey(Effect.succeed("works" as const))),
 		outcome: Schema.NullOr(Outcome),
 		/** what is in the box: written after Send, it goes with the page to the new session */
 		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
@@ -678,19 +694,30 @@ export const StartSession = Html.component({
 	},
 })
 	.make({
-		init: ($) => ({
-			runs: STARTS_ON,
-			where: { _tag: "Unpicked" },
-			// one that carries a session on starts on that session's model
-			model: $.props.after?.model ?? null,
-			outcome: null,
-			typed: "",
-			held: [],
-			startFrom: "",
-			notGiven: [],
-			folder: CLONED,
-			tools: false,
-		}),
+		init: ($) =>
+			$.set({
+				leeway: "works",
+				runs: STARTS_ON,
+				where: { _tag: "Unpicked" },
+				// one that carries a session on starts on that session's model
+				model: $.props.after?.model ?? null,
+				outcome: null,
+				typed: "",
+				held: [],
+				startFrom: "",
+				notGiven: [],
+				folder: CLONED,
+				tools: false,
+			}).run(
+				// an answer taken into work is not to be answered again: that start stands at doing the work
+				...($.props.draft === undefined
+					? [
+							ReadLeeway.make({}).pipe(
+								Command.map((leeway) => StartSessionMessage.ReadLeeway({ leeway })),
+							),
+						]
+					: []),
+			),
 		update: ($, message) => {
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
 			const hostedStart = (
@@ -709,6 +736,7 @@ export const StartSession = Html.component({
 					project: $.props.project,
 					model,
 					askedIn: $.props.from?.id ?? null,
+					...startsWith($.model.leeway),
 				})
 			}
 			// the session on a person's own machine, on the tool picked there
@@ -781,6 +809,9 @@ export const StartSession = Html.component({
 					$.evolve({
 						where: machine === HOST ? { _tag: "Host" } : { _tag: "Machine", id: machine },
 					}),
+				PickedLeeway: ({ leeway }) =>
+					$.evolve({ leeway }).run(KeepLeeway.make({ leeway }).pipe(Command.asNoop)),
+				ReadLeeway: ({ leeway }) => $.evolve({ leeway }),
 				Sent: ({ text, request, files }) => {
 					// where it starts from is asked of a project that has a repository, and only then
 					const place = startsFrom($.props.project, $.queries.projects, $.model.startFrom)
@@ -1084,6 +1115,8 @@ export const StartSession = Html.component({
 							models,
 							model: modelOf(model.model, models) ?? null,
 							pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
+							leeway: model.leeway,
+							pickedLeeway: (leeway) => StartSessionMessage.PickedLeeway({ leeway }),
 							startFrom:
 								after === null &&
 								liveProjectsOf(h.queries.projects).some(

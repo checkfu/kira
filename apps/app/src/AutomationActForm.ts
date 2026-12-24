@@ -2,6 +2,7 @@ import { catalogAction } from "@kira/board/ActCatalog"
 import type { CatalogAppKey } from "@kira/board/ActCatalog"
 import { actOf } from "@kira/board/AutomationActs"
 import type { EventOn } from "@kira/board/AutomationEvents"
+import { LEEWAY_WORDS, Leeway } from "@kira/board/CodeSessionTypes"
 import { Acts } from "@kira/board/DoorSchemas"
 import { FIELDS } from "@kira/board/FieldWords"
 import { FieldKind } from "@kira/board/DataTables"
@@ -117,6 +118,9 @@ export const choiceWords = (
 	command: string,
 	choices: ReadonlyArray<string>,
 ): Readonly<Record<string, string>> | undefined => {
+	if (choices.every(isLeeway)) {
+		return LEEWAY_LABELS
+	}
 	const app = catalogAction(command)?.app
 	return app === undefined
 		? undefined
@@ -126,6 +130,12 @@ export const choiceWords = (
 					: [],
 			)[0]
 }
+
+const isLeeway = Schema.is(Leeway)
+/** How much a session may do by itself, as the session's own page says it. */
+const LEEWAY_LABELS = Object.fromEntries(
+	Leeway.literals.map((each) => [each, LEEWAY_WORDS[each].label]),
+)
 
 const readInput = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),

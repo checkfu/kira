@@ -106,7 +106,8 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 		{ micros, unpriced, at }: Omit<TurnCost, "turn">,
 	): void => {
 		sql.run(
-			"INSERT OR REPLACE INTO side_costs (session, purpose, micros, unpriced, at) VALUES (?, ?, ?, ?, ?)",
+			`INSERT INTO side_costs (session, purpose, micros, unpriced, at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (session, purpose) DO UPDATE SET micros = excluded.micros, unpriced = excluded.unpriced, at = excluded.at`,
 			session,
 			purpose,
 			micros,

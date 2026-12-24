@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { MessageText, editWaiting, originalText } from "./WaitingChange.ts"
-import { CodePrompt, CodeTitle, runIn } from "@kira/board/CodeSessions"
+import { CodePrompt, CodeTitle, LeewayWhileGoing, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
@@ -20,6 +20,7 @@ import { SecureRandom } from "effect/crypto"
 import { sendComments, turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
+import { LEEWAY_NOT_SET, moveLeeway } from "./CodeLeeway.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
 import { noteOf, SentFiles, withAttached } from "@kira/board/SentWith"
@@ -36,6 +37,7 @@ import { answeringFault, recovering } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
+import { skipQuestions } from "./SkippedQuestions.ts"
 import {
 	backWords,
 	CANT_UNDO,
@@ -47,7 +49,7 @@ import {
 } from "./FilesBack.ts"
 import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import { memberCalling } from "./Callers.ts"
-import { ASK_TOOL, PROPOSE_PLAN_TOOL, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
+import { ASK_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { HELD_AT_LIMIT, LIMIT_STOPPED } from "@kira/board/SpendLimits"
 import { filesBackIn } from "@kira/board/FilesBack"
@@ -69,6 +71,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
  *   GET  /api/code/sessions/:id/merge?pull=…   that pull request as the code host says it stands now → PullNow
  *   POST /api/code/sessions/:id/merge      { pull, head, anyway? }: its owner merges it at that commit, by its agent
+ *   POST /api/code/sessions/:id/leeway     { to }: its owner says how much it may do by itself, from its next turn
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
@@ -111,8 +114,7 @@ export type Checkfu = Pick<
 	| "answerQuestion"
 	| "approvePlan"
 	| "latest"
-	| "restoreTools"
-	| "limitTools"
+	| "allow"
 	| "turnCosts"
 	| "unanswered"
 	| "hasRoute"
@@ -487,21 +489,8 @@ export const makeCodeRoutes = (
 					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 				}
 			}
-			// a question of its agent's that waits is no ask for a yes: a message sent instead skips it
 			if (session.life._tag === "Waiting") {
-				const waiting = yield* checkfu
-					.asks(run)
-					.pipe(recovering("Code: what a session waits on could not be read", []))
-				// a plan is no approved by a message, and a message does not end planning: it skips the
-				// proposal, which stays read-only
-				if (
-					waiting.length > 0 &&
-					waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
-				) {
-					yield* Effect.forEach(waiting, (each) =>
-						checkfu.answerQuestion(run, each.id, QUESTION_SKIPPED),
-					)
-				}
+				yield* skipQuestions(checkfu, run)
 			}
 			const taken = yield* say(
 				id,
@@ -847,7 +836,7 @@ export const makeCodeRoutes = (
 				if (body.decision === "reject") {
 					// turned down: it plans again with the reading tools alone, whatever it was left with (an
 					// approval whose answer did not go leaves it with its tools and no approval), before it is told
-					yield* checkfu.limitTools(run).pipe(
+					yield* checkfu.allow(run, { mode: "plans_first", asks: session.asks }).pipe(
 						Effect.mapError(
 							() =>
 								new Answered({
@@ -869,7 +858,7 @@ export const makeCodeRoutes = (
 						return yield* new Answered({ status: 400, message: "Say what to change." })
 					}
 					if (session.mode === "plans_first") {
-						yield* checkfu.restoreTools(run).pipe(
+						yield* checkfu.allow(run, { mode: "works", asks: session.asks }).pipe(
 							Effect.mapError(
 								() =>
 									new Answered({
@@ -916,6 +905,38 @@ export const makeCodeRoutes = (
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => stand(board, id, "working", at, "owner"))
 			yield* told
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
+	/**
+	 * How much its agent may do by itself, from its next turn on. At rest the host has it at once; while
+	 * a turn runs, or rests on a yes, it is kept until that turn is over.
+	 */
+	const leeway = (id: string): Answer =>
+		Effect.gen(function* () {
+			const session = yield* sessionOf(id)
+			yield* runOf(session)
+			const { to } = yield* Effect.mapError(
+				Effect.flatMap(
+					(yield* HttpServerRequest).json,
+					Schema.decodeUnknownEffect(Schema.Struct({ to: LeewayWhileGoing })),
+				),
+				() => new Answered({ status: 400, message: "Say how much it may do by itself." }),
+			)
+			if (session.mode === "only_asks" || session.fromApp || session.life._tag === "Ended") {
+				return yield* new Answered({
+					status: 409,
+					message:
+						session.mode === "only_asks"
+							? "This session only answers. Start another to have work done."
+							: "How much this session may do can't be changed.",
+				})
+			}
+			const moved = yield* moveLeeway(board, checkfu, id, to)
+			yield* told
+			if (!moved) {
+				return yield* new Answered({ status: 502, message: LEEWAY_NOT_SET })
+			}
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
@@ -995,6 +1016,7 @@ export const makeCodeRoutes = (
 		HttpRouter.add("POST", `${SESSION}/comments`, ofSession(comments)),
 		HttpRouter.add("GET", `${SESSION}/merge`, ofSession(mergeLook)),
 		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
+		HttpRouter.add("POST", `${SESSION}/leeway`, ofSession(leeway)),
 		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
 		HttpRouter.add("POST", `${SESSION}/end`, ofSession(end)),
 		HttpRouter.add("PATCH", `${SESSION}/waiting/:waited`, ofWaiting(waitingEdit)),

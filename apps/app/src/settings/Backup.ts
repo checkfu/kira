@@ -1,6 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { BACKUP_WARNS, DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
+import { DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
 import type { WorkspaceSize } from "@kira/board/WorkspaceSize"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -25,13 +25,9 @@ export const sizeWords = (bytes: number): string =>
 			: ""
 	}`
 
-/** What a person reads of the backup kept every day: when the last was, how large, and that one may not fit. */
-const backupWords = ({ backup, bytes }: WorkspaceSize, now: number | null): string =>
-	`${backup === null ? "None yet" : `${ago(backup.at, now)}, ${bytesWords(backup.bytes)}`}${
-		bytes !== null && bytes >= BACKUP_WARNS
-			? ". A backup is made in memory, so one of a workspace this large may fail. Its owner is told in the inbox after a day without one."
-			: ""
-	}`
+/** What a person reads of the backup kept every day: when the last was, and how large. */
+const backupWords = ({ backup }: WorkspaceSize, now: number | null): string =>
+	backup === null ? "None yet" : `${ago(backup.at, now)}, ${bytesWords(backup.bytes)}`
 
 export const Backup = Html.component({
 	name: "SettingsBackup",
@@ -60,7 +56,7 @@ export const Backup = Html.component({
 				...header(
 					h,
 					"Backup",
-					"Your personal backup excludes direct conversations you’re not part of. Uploaded files stay in R2. Keep the JSON file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
+					"Your personal backup excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in your chats with bots is in it. Uploaded files stay in R2. Keep the JSON file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
 				),
 				h.div
 					.attrs(sx(part.card))

@@ -779,6 +779,8 @@ export const handlers = (
 			acting((actor) => board.designs.agentEditsSeen(id, at, actor)),
 		DesignRestore: ({ id, mark, key }) =>
 			acting((actor) => board.designs.restore(id, mark, actor, key)),
+		DesignNameVersion: ({ id, label, mark }) =>
+			acting((actor) => ({ mark: board.designs.nameVersion(id, { label, mark }, actor) })),
 		WhiteboardGet: ({ id, since }) => acting(() => board.whiteboards.read(id, since)),
 		WhiteboardChange: ({ id, changes, key }) =>
 			acting((actor) => board.whiteboards.change(id, changes, actor, key)),
