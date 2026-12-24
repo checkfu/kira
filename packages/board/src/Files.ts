@@ -56,6 +56,8 @@ const Kind = Schema.String.check(Schema.isPattern(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/
 const Digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))
 const FileName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255))
 
+const Ending = Schema.Struct({ ending: Schema.String })
+
 /** What a caller says about bytes it is about to upload. */
 export const NewFile = Schema.Struct({
 	id: Id,
@@ -159,6 +161,17 @@ export const makeFiles = (sql: Sql, records: Records) => {
 	}
 
 	return {
+		/** Which of these endings a file's id here has: an import gives a file one that says what it was. */
+		endingsOf: (endings: ReadonlyArray<string>): ReadonlySet<string> =>
+			new Set(
+				rows(
+					sql,
+					Ending,
+					"SELECT DISTINCT substr(id, -16) AS ending FROM files WHERE substr(id, -16) IN (SELECT value FROM json_each(?))",
+					JSON.stringify(endings),
+				).map(({ ending }) => ending),
+			),
+
 		get: (id: string): File | undefined => {
 			const row = read(id)
 			return row === undefined ? undefined : shown(row)
