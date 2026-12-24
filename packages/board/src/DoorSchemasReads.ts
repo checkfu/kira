@@ -686,6 +686,11 @@ export const RowHit = Schema.Struct({
 	title: Schema.String,
 	table: Schema.String.annotate({ description: "the table's id: get with table reads it" }),
 	tableTitle: Schema.String,
+	cell: Schema.optional(
+		Schema.Struct({ column: Schema.String, line: Schema.String }).annotate({
+			description: "the cell that holds the words, when the title does not",
+		}),
+	),
 	url: Schema.String,
 })
 

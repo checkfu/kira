@@ -1,11 +1,13 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
+import { lineHolding } from "./DocLine.ts"
 import { LabelColor } from "./Labels.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
 import { markOf, touchedSince } from "./RowsMoved.ts"
+import { holdsEachWord } from "./SearchOrder.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { personOnly } from "./People.ts"
@@ -381,7 +383,7 @@ export const RowCard = Schema.Struct({
 })
 export type RowCard = typeof RowCard.Type
 
-/** A row a search found by its name: its first text cell, and the table it is in. */
+/** A row a search found by its cells: its name, the table it is in, and the cell that matched. */
 export const RowFound = Schema.Struct({
 	id: Id,
 	table: Id,
@@ -390,6 +392,10 @@ export const RowFound = Schema.Struct({
 	tableTitle: Schema.String,
 	/** the row archived, or its table */
 	archived: Schema.Boolean,
+	/** the cell that holds the words, by its column, when the name does not hold them all */
+	cell: Schema.NullOr(Schema.Struct({ column: Schema.String, line: Schema.String })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 })
 export type RowFound = typeof RowFound.Type
 
@@ -402,6 +408,11 @@ const wordsOf = (asked: string): ReadonlyArray<string> =>
 		.trim()
 		.split(/\s+/u)
 		.filter((word) => word !== "")
+
+/** The kinds whose cells keep an id or a yes, not words a person reads there: a search skips them. */
+const UNREAD_KINDS: ReadonlyArray<FieldKind> = ["person", "link", "checkbox"]
+/** A field's kind as its table keeps it, a later kind by the name it is kept `as`. */
+const KIND_KEPT = "COALESCE(json_extract(field.value, '$.as'), json_extract(field.value, '$.kind'))"
 
 /** The most rows one read of cards answers. */
 export const ROW_CARDS_A_READ = 50
@@ -1448,9 +1459,10 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			),
 
 		/**
-		 * Rows whose name (their first text cell) holds every word, in any order, archived ones too,
-		 * at most `take` read: a search's. A row whose other cells hold some of them is not found by
-		 * its name.
+		 * Rows whose cells hold every word between them, in any order, archived ones too, at most
+		 * `take` read: a search's. Those whose name (their first text cell) holds them all are read
+		 * first, then the newest. Each other one says the cell that matched. A cell whose column is
+		 * retired is not looked in, nor one that keeps an id and not words (UNREAD_KINDS).
 		 */
 		found: (asked: string, take: number): ReadonlyArray<RowFound> => {
 			const words = wordsOf(asked)
@@ -1464,36 +1476,64 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					tableTitle: Schema.String,
 					fields: Schema.String,
 				}),
-				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, ${ROW_ARCHIVED} AS archived,
+				// each table's columns are read once: which is its name, and which a search looks in
+				`WITH asked AS (SELECT lower(value) AS word FROM json_each(?1)),
+				looked AS MATERIALIZED (
+					SELECT t.id, (
+						SELECT '$."' || json_extract(field.value, '$.id') || '"' FROM json_each(t.fields) AS field
+						WHERE NOT json_extract(field.value, '$.retired') AND ${KIND_KEPT} = 'text'
+						ORDER BY field.key LIMIT 1
+					) AS name, (
+						SELECT json_group_object(json_extract(field.value, '$.id'), 1) FROM json_each(t.fields) AS field
+						WHERE NOT json_extract(field.value, '$.retired')
+							AND ${KIND_KEPT} NOT IN (SELECT value FROM json_each(?2))
+					) AS cells FROM data_tables AS t
+				)
+				SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, ${ROW_ARCHIVED} AS archived,
 					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
 					t.title AS tableTitle, t.fields
-				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
+				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id JOIN looked ON looked.id = t.id
 				WHERE NOT EXISTS (
-					SELECT 1 FROM json_each(?) AS word WHERE NOT EXISTS (
+					SELECT 1 FROM asked WHERE NOT EXISTS (
 						SELECT 1 FROM json_each(r.cells) AS cell
-						WHERE instr(lower(cell.value), lower(word.value)) > 0
+						WHERE instr(lower(cell.value), asked.word) > 0
+							AND json_extract(looked.cells, '$."' || cell.key || '"') IS NOT NULL
 					)
 				)
-				ORDER BY r.updated_at DESC, r.id LIMIT ?`,
+				ORDER BY looked.name IS NOT NULL AND NOT EXISTS (
+					SELECT 1 FROM asked
+					WHERE instr(lower(COALESCE(json_extract(r.cells, looked.name), '')), asked.word) = 0
+				) DESC, r.updated_at DESC, r.id LIMIT ?3`,
 				JSON.stringify(words),
+				JSON.stringify(UNREAD_KINDS),
 				take,
-			).flatMap((each) => {
-				const fields = fieldsOf(each.fields)
+			).map((each) => {
+				const fields = fieldsOf(each.fields).filter((field) => !field.retired)
 				const row = shownRow(each, fields)
-				const text = fields.find((field) => field.kind === "text" && !field.retired)
-				const name = text === undefined ? undefined : row.cells[text.id]
-				return typeof name === "string" &&
-					words.every((word) => name.toLowerCase().includes(word.toLowerCase()))
-					? [
-							{
-								id: row.id,
-								table: row.table,
-								title: name,
-								tableTitle: each.tableTitle,
-								archived: row.archived,
-							},
-						]
-					: []
+				const text = fields.find((field) => field.kind === "text")
+				const name = text === undefined ? null : row.cells[text.id]
+				const title = typeof name === "string" ? name : ""
+				const missing = words
+					.filter((word) => !title.toLowerCase().includes(word.toLowerCase()))
+					.join(" ")
+				const held = fields.flatMap((field) => {
+					const value = row.cells[field.id]
+					const line =
+						field === text ||
+						UNREAD_KINDS.includes(field.kind) ||
+						(typeof value !== "string" && typeof value !== "number")
+							? undefined
+							: lineHolding(String(value), missing)
+					return line === undefined ? [] : [{ column: field.name, line }]
+				})
+				return {
+					id: row.id,
+					table: row.table,
+					title,
+					tableTitle: each.tableTitle,
+					archived: row.archived,
+					cell: held.find(({ line }) => holdsEachWord(line, missing)) ?? held[0] ?? null,
+				}
 			})
 		},
 

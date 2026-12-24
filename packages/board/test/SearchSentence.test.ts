@@ -32,7 +32,7 @@ const seeded = () => {
 		person(ADA, 7),
 		"k-r1",
 	)
-	// every word, but some only in another cell: not found by its name
+	// every word, but some only in another cell: after the one whose name holds them all
 	board.tables.addRow(
 		{
 			id: "r2",
@@ -55,7 +55,7 @@ describe("a search of a whole sentence", () => {
 		)
 		assert.deepStrictEqual(
 			found.rows.map((row) => row.id),
-			["r1"],
+			["r1", "r2"],
 		)
 		assert.deepStrictEqual(
 			board.issues.list({ text: SENTENCE }, { take: 10 }).entries.map((issue) => issue.id),
