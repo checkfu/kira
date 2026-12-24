@@ -37,10 +37,9 @@ import { BEA, world } from "./world.ts"
 
 describe("what history brings back", () => {
 	it("has no undo or redo of a design on its way", () => {
-		assert.deepStrictEqual(stepsAtRest({ busy: true, redo: [4], again: [7] }), {
+		assert.deepStrictEqual(stepsAtRest({ busy: true, redo: [4] }), {
 			busy: false,
 			redo: [4],
-			again: [7],
 		})
 		assert.deepStrictEqual(stepsAtRest(NO_STEPS), NO_STEPS)
 	})

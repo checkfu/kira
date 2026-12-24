@@ -19,9 +19,8 @@ import { resizedBy } from "./Resize.ts"
 import { allFolded, openedTo } from "./Folds.ts"
 import { others, within, beside, nextFrame } from "./Walk.ts"
 import { aheadAfter } from "./WordsAhead.ts"
-import { undoStep, redoStep, afterStep } from "./Steps.ts"
+import { afterStep, redoLine } from "./Steps.ts"
 import { NOT_DRAGGED, DesignPageSpec } from "./DesignPageSpec.ts"
-import type { UndoSettled } from "../Kira.ts"
 import { undoChange, undoLastIn, NOTHING_TO_REDO } from "../Kira.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { Option } from "effect"
@@ -476,31 +475,25 @@ export const cameraUpdates = {
 			held: (held) => aheadAfter({ words: held, ended: false }, key)?.words ?? held,
 		})
 	}),
-	PressedUndo: DesignPageSpec.update("PressedUndo", ($) => {
-		const step = undoStep($.model.steps)
-		if ($.model.steps.busy || step._tag === "None") {
-			return $.model
-		}
-		const from = step._tag === "Line" ? step.seq : null
-		const busy = $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED })
-		const heard = Command.map((settled: typeof UndoSettled.Type) =>
-			steppedBy("undo", from, settled),
-		)
-		// a redo is taken back by its line, as the board's latest change walks past it
-		return step._tag === "Line"
-			? busy.run(undoChange(step.seq).pipe(heard))
-			: busy.run(undoLastIn({ type: "doc", id: $.props.id }).pipe(heard))
-	}),
+	PressedUndo: DesignPageSpec.update("PressedUndo", ($) =>
+		$.model.steps.busy
+			? $.model
+			: $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED }).run(
+					undoLastIn({ type: "doc", id: $.props.id }).pipe(
+						Command.map((settled) => steppedBy("undo", null, settled)),
+					),
+				),
+	),
 	PressedRedo: DesignPageSpec.update("PressedRedo", ($) => {
-		const step = redoStep($.model.steps)
+		const line = redoLine($.model.steps)
 		if ($.model.steps.busy) {
 			return $.model
 		}
-		return step._tag === "Line"
-			? $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED }).run(
-					undoChange(step.seq).pipe(Command.map((settled) => steppedBy("redo", step.seq, settled))),
+		return line === undefined
+			? $.set($.model).send(ToastProvider, showToast(NOTHING_TO_REDO))
+			: $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED }).run(
+					undoChange(line).pipe(Command.map((settled) => steppedBy("redo", line, settled))),
 				)
-			: $.set($.model).send(ToastProvider, showToast(NOTHING_TO_REDO))
 	}),
 	Stepped: DesignPageSpec.update("Stepped", ($, stepped) => {
 		const { by, from, reason, line } = stepped
