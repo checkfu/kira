@@ -66,7 +66,7 @@ export const seeded = () => {
 		"k-m-pic",
 	)
 	board.cycles.create(
-		{ id: "cy1", name: "Cycle 1", start: 20270104, end: 20270117 },
+		{ id: "cy1", name: "Cycle 1", start: 20_270_104, end: 20_270_117 },
 		bea(16),
 		"k-cy1",
 	)

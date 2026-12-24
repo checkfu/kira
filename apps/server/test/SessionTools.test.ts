@@ -19,6 +19,7 @@ const MAX = `agent_${"a".repeat(32)}`
 const AGENT = "agent_host_1"
 const OWN = "sesn_own"
 const THEIRS = "sesn_theirs"
+const ASIDE = "sesn_aside"
 
 /** Ada's bot Max, made on the host, with a chat of Ada's and one of Ben's on host sessions. */
 const setUp = (
@@ -98,6 +99,23 @@ describe("a bot's conversations and a change to its agent", () => {
 			const { log, guarded } = setUp()
 			yield* guarded.message(THEIRS, "Hi")
 			assert.deepStrictEqual(log, [`message ${THEIRS}`])
+		}),
+	)
+
+	it.effect("never gives a side question the bot's tools: it only reads to its end", () =>
+		Effect.gen(function* () {
+			const { board, log, guarded, ended, bot } = setUp()
+			const now = Date.now()
+			board.hosted.startChat(
+				{ id: "chat_00000003", bot: MAX, text: "What is that?", asideOf: "chat_00000001" },
+				person(ADA, now),
+			)
+			board.hosted.attach("chat_00000003", ASIDE, now, 41)
+			yield* ended(ASIDE)
+			yield* guarded.message(ASIDE, "And that?")
+			yield* guarded.updateBot(AGENT, bot)
+			yield* ended(ASIDE)
+			assert.deepStrictEqual(log, [`message ${ASIDE}`, "update", `sync ${OWN}`])
 		}),
 	)
 

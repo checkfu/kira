@@ -436,6 +436,15 @@ const calls = (host: Checkfu) =>
 				kept,
 			),
 		),
+		askAside: [
+			host.askAside({
+				kiraId: "chat_aside",
+				attempt: "chat_aside",
+				from: "sesn_1",
+				title: "What is that flag?",
+				text: "What is that flag?",
+			}),
+		],
 		startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
 			[null, "auto_1"].map((checkfuId) =>

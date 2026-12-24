@@ -53,6 +53,9 @@ const failureOf = (error: {
 /** What a bot, or a teammate's key to one, says when kira can't tell where its door is. */
 const NO_DOOR = `${DOOR_SETUP} Once the local door is reachable, select Try again on the existing bot.`
 
+/** What a side question says where it can't be made from its conversation. */
+const NO_ASIDES = "The agent service can't answer a side question yet: it needs a newer release."
+
 /** The call a host that gives its agents skills answers. */
 const SKILL_ROUTE = "/v1/artifacts/{artifact_id}/skill"
 /** What a bot with skills says where the host gives its agents none. */
@@ -103,6 +106,8 @@ export const makeBotTending = (
 				| "putSkill"
 				| "lacksRoute"
 				| "startChat"
+				| "askAside"
+				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
 				| "archiveAgent"
@@ -132,6 +137,8 @@ const tending = (
 				| "putSkill"
 				| "lacksRoute"
 				| "startChat"
+				| "askAside"
+				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
 				| "archiveAgent"
@@ -565,24 +572,41 @@ const tending = (
 				board.hosted.failChat(waiting.chat.id, NO_DOOR, at)
 				return
 			}
-			const run = yield* checkfu
-				.startChat({
-					kiraId: waiting.chat.id,
-					// a chat's run is asked for once: the same attempt again is the same session
-					attempt: `kira-chat-${waiting.chat.id}`,
-					agent: waiting.agent,
-					vault: waiting.vault,
-					title: waiting.chat.title,
-					text: waiting.first,
-					...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
-					files: waiting.files,
-					...(waiting.teammate && waiting.door !== null
-						? { teammate: { door: waiting.door } }
-						: {}),
-				})
-				.pipe(Effect.timeout(ASK_FOR))
+			const { from } = waiting
+			if (waiting.chat.asideOf !== null && (from === null || !(yield* checkfu.forks))) {
+				const at = yield* Clock.currentTimeMillis
+				board.hosted.failChat(waiting.chat.id, NO_ASIDES, at)
+				return
+			}
+			const { run, after } = yield* (
+				from === null
+					? Effect.map(
+							checkfu.startChat({
+								kiraId: waiting.chat.id,
+								// a chat's run is asked for once: the same attempt again is the same session
+								attempt: `kira-chat-${waiting.chat.id}`,
+								agent: waiting.agent,
+								vault: waiting.vault,
+								title: waiting.chat.title,
+								text: waiting.first,
+								...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
+								files: waiting.files,
+								...(waiting.teammate && waiting.door !== null
+									? { teammate: { door: waiting.door } }
+									: {}),
+							}),
+							(made) => ({ run: made, after: 0 }),
+						)
+					: checkfu.askAside({
+							kiraId: waiting.chat.id,
+							attempt: `kira-chat-${waiting.chat.id}`,
+							from,
+							title: waiting.chat.title,
+							text: waiting.first,
+						})
+			).pipe(Effect.timeout(ASK_FOR))
 			const at = yield* Clock.currentTimeMillis
-			board.hosted.attach(waiting.chat.id, run, at)
+			board.hosted.attach(waiting.chat.id, run, at, after)
 		}).pipe(
 			// the host no longer knows its bot's agent or vault: the bot is made again, and the chat
 			// waits for it, unfailed. Forgotten again soon after, the bot fails and says so

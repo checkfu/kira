@@ -183,11 +183,7 @@ export const roleOnly = (sql: Sql, needs: Role, actor: Actor): void => {
 	)
 	throw refusal(
 		"NotYours",
-		needs === "viewer"
-			? undefined
-			: needs === "member"
-				? LOOKS_ONLY
-				: askWords(needs, everyone),
+		needs === "viewer" ? undefined : needs === "member" ? LOOKS_ONLY : askWords(needs, everyone),
 	)
 }
 
