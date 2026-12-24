@@ -49,7 +49,7 @@ import { AgentOptions, SessionShown, SessionWork } from "./MachineWords.ts"
 import { ContextUse } from "./CodeFeed.ts"
 import { MessageFound } from "./Messages.ts"
 import { PrefixShown } from "./Prefixes.ts"
-import { Cycle, CycleField, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
+import { Cycle, CycleField, CycleLater, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
@@ -623,7 +623,7 @@ export class Cycles extends Rpc.make("Cycles", {
  */
 export class CycleAdded extends Rpc.make("CycleAdded", {
 	payload: { id: Id, offset: Schema.Int },
-	success: Schema.Array(Schema.Struct({ issue: Id, at: Schema.Int })),
+	success: Schema.Array(CycleLater),
 	error: Refused,
 }) {}
 

@@ -94,6 +94,8 @@ export interface IssueChange {
 	readonly estimate?: Estimate | null
 	/** the milestone of its project it belongs to; null for none */
 	readonly milestone?: string | null
+	/** the cycle it is planned in; null for none */
+	readonly cycle?: string | null
 }
 
 /**

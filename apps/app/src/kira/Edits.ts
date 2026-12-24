@@ -158,6 +158,7 @@ const ISSUE_FIELDS = [
 	"due",
 	"estimate",
 	"milestone",
+	"cycle",
 ] as const
 
 const PROJECT_FIELDS = [

@@ -87,6 +87,7 @@ const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 			? []
 			: [go(section, label, shown.icon, shown.href)]
 	}),
+	go("cycles", "Cycles", "refresh", AppRoute.Cycles.href()),
 	go("settings", "Settings", "settings", AppRoute.Settings.href()),
 ]
 

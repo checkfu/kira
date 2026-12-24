@@ -6,6 +6,7 @@ import {
 	AppRoute,
 	automationsHref,
 	codeHref,
+	cyclesHref,
 	dashboardsHref,
 	designsHref,
 	docsHref,
@@ -31,6 +32,7 @@ const WAY_BACK = {
 		href: AppRoute.SettingsSection.href({ params: { section: "import" } }),
 	},
 	project: { label: "Go to Projects", href: AppRoute.Projects.href() },
+	cycle: { label: "Go to Cycles", href: cyclesHref() },
 	doc: { label: "Go to Docs", href: docsHref() },
 	table: { label: "Go to Docs", href: docsHref() },
 	// a table's rows are listed with the docs, where their tables are

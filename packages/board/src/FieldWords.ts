@@ -411,6 +411,7 @@ const SOME = {
 	doc: "a doc",
 	automation: "an automation",
 	place: "a place",
+	cycle: "a cycle",
 } as const satisfies Readonly<Record<NamedKind, string>>
 
 export const namedWords = (of: NamedKind, id: string, nameOf: NameOf): string =>

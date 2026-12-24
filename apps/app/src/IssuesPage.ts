@@ -162,6 +162,7 @@ import {
 	nextLabelColor,
 	ALL_LABELS,
 	LabelsOf,
+	CyclesOf,
 	MilestonesOf,
 	botsOf,
 } from "./Kira.ts"
@@ -175,7 +176,7 @@ import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
-import { archivedChoice, filterOf, keptBy, statusesOn } from "@kira/board/ChosenFilter"
+import { archivedChoice, filterOf, keptBy, NONE, statusesOn } from "@kira/board/ChosenFilter"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
@@ -685,6 +686,7 @@ const IssuesPageShown = Html.component({
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// every project's milestones: the groups of a list grouped by milestone
 		milestones: { query: MilestonesOf, args: () => ({}) },
+		cycles: { query: CyclesOf, args: () => ({}) },
 		stars: { query: StarsOf, args: () => ({}) },
 	},
 }).make({
@@ -826,17 +828,16 @@ const IssuesPageShown = Html.component({
 			const opened = $.evolve({
 				draft: (d) => {
 					const { chosen } = $.model
-					const [milestone] = chosen.milestone
-					const next = openDraft(
-						d,
-						inProject !== null &&
-							chosen.milestone.length === 1 &&
-							milestone !== undefined &&
-							milestone !== "none" &&
-							!isNot(chosen, "milestone")
-							? { ...fresh, milestone }
-							: fresh,
-					)
+					// the one milestone or cycle the list is narrowed to, where it is one and not "is not"
+					const only = (field: "milestone" | "cycle") => {
+						const [value] = chosen[field]
+						return value === undefined || value === NONE || isNot(chosen, field) ? null : value
+					}
+					const next = openDraft(d, {
+						...fresh,
+						milestone: inProject === null ? fresh.milestone : only("milestone"),
+						cycle: only("cycle"),
+					})
 					return status !== undefined && next._tag === "Writing" ? { ...next, status } : next
 				},
 			})
@@ -1295,6 +1296,7 @@ const IssuesPageShown = Html.component({
 			})
 		// "Only archived" is narrowed here: the board answers archived ones too, or none
 		const issues = keptBy(model.chosen.archived, loadedIssues(h.queries.issues))
+		const cycles = AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : []
 		// what the filter reads its fields and values from: the menu and the chips both
 		const filterData = {
 			chosen: model.chosen,
@@ -1303,6 +1305,7 @@ const IssuesPageShown = Html.component({
 			bots: botsOf(h.queries.bots, h.queries.hosted),
 			labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 			milestones: AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+			cycles,
 			parents: issues
 				.filter((issue) => issue.subIssues > 0)
 				.map((issue) => ({
@@ -1344,7 +1347,9 @@ const IssuesPageShown = Html.component({
 						props: {
 							layouts: LAYOUTS,
 							layout: h.props.layout,
-							groupings: GROUPINGS,
+							groupings: GROUPINGS.filter(
+								(each) => each.value !== "cycle" || cycles.length > 0 || model.grouping === "cycle",
+							),
 							orderings: ORDERINGS,
 							groupingStarts: "status",
 							orderingStarts: "priority",
@@ -1550,6 +1555,7 @@ const IssuesPageShown = Html.component({
 										AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 										issues,
 										AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+										cycles,
 									),
 									view:
 										h.props.list === "triage"
@@ -1657,6 +1663,7 @@ const IssuesPageShown = Html.component({
 							projects,
 							labelsOf(h.queries.labels),
 							botsOf(h.queries.bots, h.queries.hosted),
+							cycles,
 						),
 						{
 							closed: IssuesPageMessage.ClosedPalette(),

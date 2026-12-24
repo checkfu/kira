@@ -505,6 +505,7 @@ export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/D
 						people: client.People(),
 						bots: client.BotNames(),
 						milestones: client.Milestones({}),
+						cycles: client.Cycles(),
 						labels: client.Labels({ archived: true }),
 					},
 					{ concurrency: "unbounded" },
@@ -518,7 +519,7 @@ export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/D
 						...(after === undefined ? {} : { after }),
 					}),
 				)
-				const { me, people, bots, milestones, labels } = yield* names
+				const { me, people, bots, milestones, cycles, labels } = yield* names
 				yield* saveFile(
 					`${name}.csv`,
 					"text/csv",
@@ -527,6 +528,7 @@ export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/D
 						people: new Map(people.map((each) => [each.email, each.name])),
 						bots: new Map(bots.map((each) => [each.id, each.name])),
 						milestones: new Map(milestones.map((each) => [each.id, each.name])),
+						cycles: new Map(cycles.map((each) => [each.id, each.name])),
 						labels: new Map(labels.map((each) => [each.id, each.name])),
 					}),
 				)

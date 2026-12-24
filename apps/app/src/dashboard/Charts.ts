@@ -31,6 +31,7 @@ const COLUMN_WORDS = new Map<string, string>(
 		by: "By",
 		kind: "Person or bot",
 		milestone: "Milestone",
+		cycle: "Cycle",
 		estimate: "Estimate",
 		automation: "Automation",
 		state: "How it went",
@@ -161,7 +162,33 @@ export const EXAMPLES: ReadonlyArray<{ readonly title: string; readonly question
 			shape: "line",
 		},
 	},
+	{
+		title: "Points finished in each cycle",
+		question: {
+			...blankQuestion(),
+			group: "cycle",
+			measure: { sum: "estimate" },
+			filters: [
+				{ column: "cycle", op: "ne", value: null },
+				{ column: "status", op: "eq", value: "done" },
+			],
+			order: "label",
+			limit: 1000,
+		},
+	},
 ]
+
+/** Rows by where their labels stand in `order`; one it doesn't have goes after the rest. */
+export const inOrder = (
+	answers: ReadonlyArray<Answer>,
+	order: ReadonlyArray<string>,
+): ReadonlyArray<Answer> => {
+	const placeOf = ({ label }: Answer) => {
+		const at = label === null ? -1 : order.indexOf(label)
+		return at === -1 ? order.length : at
+	}
+	return answers.toSorted((a, b) => placeOf(a) - placeOf(b))
+}
 
 export interface Drawn {
 	/** the x positions in the order the rows gave them */

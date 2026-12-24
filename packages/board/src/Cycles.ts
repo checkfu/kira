@@ -63,8 +63,12 @@ export const CycleListed = Schema.Struct({
 })
 export type CycleListed = typeof CycleListed.Type
 
-/** An issue put in a cycle after its first day. */
-const CycleAdded = Schema.Struct({ issue: Id, at: Schema.Int })
+/** An issue put in a cycle after its first day, and its points. */
+export const CycleLater = Schema.Struct({
+	issue: Id,
+	at: Schema.Int,
+	estimate: Schema.NullOr(Schema.Int),
+})
 
 /** Where a cycle stands on a day, for its reader: one with an end nobody has closed asks to be. */
 export type CycleStands = "coming" | "going" | "over" | "closed"
@@ -232,11 +236,11 @@ export const makeCycles = (sql: Sql, records: Records) => {
 		 * Its issues that were put in it after its first day, the newest first, read from the history.
 		 * `offset` is the reader's minutes from UTC: the day ends when theirs does.
 		 */
-		added: (id: string, offset: number): ReadonlyArray<typeof CycleAdded.Type> =>
+		added: (id: string, offset: number): ReadonlyArray<typeof CycleLater.Type> =>
 			rows(
 				sql,
-				CycleAdded,
-				`SELECT issues.id AS issue, MAX(line.at) AS at FROM issues
+				CycleLater,
+				`SELECT issues.id AS issue, MAX(line.at) AS at, issues.estimate FROM issues
 				JOIN changes AS line ON line.type = 'issue' AND line.record = issues.id
 					AND line.field = 'cycle' AND line.now = ?
 				WHERE issues.cycle = ? AND issues.archived = 0

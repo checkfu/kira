@@ -98,6 +98,7 @@ const MAY_BE_EMPTY: ReadonlySet<string> = new Set([
 	"project",
 	"model",
 	"milestone",
+	"cycle",
 	"estimate",
 ])
 

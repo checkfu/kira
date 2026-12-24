@@ -359,6 +359,12 @@ const ROWS = {
 	IssueRename: { input: () => ({ issue: "KIR-1", title: "Renamed" }), expect: "answered" },
 	IssueSetEstimate: { input: () => ({ issue: "KIR-1", estimate: 3 }), expect: "answered" },
 	IssueMove: { input: () => ({ issue: "KIR-1" }), expect: "answered" },
+	IssueSetCycle: { input: () => ({ issue: "KIR-1", cycle: null }), expect: "answered" },
+	CycleCreate: {
+		input: () => ({ name: "Cycle 1", start: "2027-01-04", end: "2027-01-17" }),
+		expect: "answered",
+	},
+	CycleEdit: { input: () => ({ cycle: "Cycle 1", end: "2027-01-18" }), expect: "answered" },
 	IssueSetMilestone: { input: () => ({ issue: "KIR-1", milestone: null }), expect: "answered" },
 	IssueTemplateSave: { input: () => ({ name: "From Ben's chat" }), expect: "answered" },
 	IssueTemplateRemove: { input: () => ({ template: "Nothing" }), expect: "NotFound" },

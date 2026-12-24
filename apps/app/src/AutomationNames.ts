@@ -39,6 +39,12 @@ export const namesFrom = (read: {
 		readonly name: string
 		readonly archived: boolean
 	}>
+	/** the workspace's cycles that weren't deleted */
+	readonly cycles: ReadonlyArray<{
+		readonly id: string
+		readonly name: string
+		readonly closed: boolean
+	}>
 	readonly channels: ReadonlyArray<Titled & { readonly direct: boolean }>
 	readonly tables: ReadonlyArray<Titled & { readonly fields: ReadonlyArray<TableField> }>
 	/** docs, designs or whiteboards: those `docsNamed` asks for */
@@ -71,6 +77,7 @@ export const namesFrom = (read: {
 		actor: [...people, ...bots],
 		project: read.projects.map(titled),
 		label: read.labels.map(({ id, name, archived }) => ({ id, name, stands: !archived })),
+		cycle: read.cycles.map(({ id, name, closed }) => ({ id, name, stands: !closed })),
 		// what is said to one person is heard by no automation
 		channel: channels,
 		issue: issues,

@@ -30,6 +30,7 @@ import { AutomationSecretsData } from "./kira/AutomationSecrets.ts"
 import { ChatMadeData } from "./kira/ChatMade.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
 import { LabelsData } from "./kira/Labels.ts"
+import { CyclesData } from "./kira/Cycles.ts"
 import { MilestonesData } from "./kira/Milestones.ts"
 
 /**
@@ -483,6 +484,8 @@ export {
 	nextLabelColor,
 } from "./kira/Labels.ts"
 export type { Label } from "./kira/Labels.ts"
+export { AddedLater, CloseCycle, CreateCycle, CyclesOf, EditCycle } from "./kira/Cycles.ts"
+export type { CycleListed } from "./kira/Cycles.ts"
 export { CreateMilestone, EditMilestone, MilestonesOf } from "./kira/Milestones.ts"
 export type { MilestoneListed } from "./kira/Milestones.ts"
 
@@ -517,6 +520,7 @@ const everything = together(
 	ConnectionsData,
 	LabelsData,
 	MilestonesData,
+	CyclesData,
 )
 
 /**
