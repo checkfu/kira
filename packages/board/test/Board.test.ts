@@ -1866,7 +1866,7 @@ describe("a bot's session", () => {
 		)
 	})
 
-	it("reads many lines over all eight kinds of place in statements a Durable Object takes", () => {
+	it("reads many lines over nine kinds of place in statements a Durable Object takes", () => {
 		const made = board()
 		let at = 10
 		const next = () => ada((at += 1))
@@ -1903,16 +1903,12 @@ describe("a bot's session", () => {
 		const types = new Set(lines.map((line) => line.type))
 		assert.isAtLeast(lines.length, 50)
 		assert.isAtLeast(types.size, 8)
-		// every one of the eight kinds of place is read
+		// every kind of place among them is read, and no line is without one
 		assert.sameMembers(
 			[...new Set(lines.flatMap((line) => (line.home === null ? [] : [line.home.type])))],
-			["issue", "project", "channel", "doc", "row", "table", "automation", "code_session"],
+			["issue", "project", "channel", "doc", "row", "table", "automation", "code_session", "label"],
 		)
-		// every line has its place, or says truthfully why not: labels have none, and are not erased
-		assert.deepStrictEqual(
-			[...new Set(lines.flatMap((line) => (line.home === null ? [line.type] : [])))],
-			["label"],
-		)
+		assert.isFalse(lines.some((line) => line.home === null))
 		assert.isFalse(lines.some((line) => line.gone))
 	})
 

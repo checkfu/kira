@@ -45,6 +45,12 @@ export const Home = Schema.Struct({
 		"automation",
 		"code_session",
 		"cycle",
+		"dashboard",
+		"label",
+		"skill",
+		"shared_note",
+		"template",
+		"hosted_bot",
 	]),
 	id: Schema.String,
 	/** the issue's number, as in KIR-12; null for a project or a channel */
@@ -240,6 +246,12 @@ const PLACED: ReadonlyArray<{ readonly kind: string; readonly select: string }> 
 	{ kind: "milestone", select: "SELECT id, 'project' AS type, project AS home FROM milestones" },
 	{ kind: "attachment", select: "SELECT id, home_type AS type, home FROM attachments" },
 	{ kind: "file", select: "SELECT id, home_type AS type, home FROM files" },
+	{ kind: "pin", select: "SELECT id, 'channel' AS type, channel AS home FROM channel_pins" },
+	{ kind: "suggestion", select: "SELECT id, 'doc' AS type, doc AS home FROM suggestions" },
+	{
+		kind: "code_comment",
+		select: "SELECT id, 'code_session' AS type, session AS home FROM code_comments",
+	},
 	{
 		kind: "automation_run",
 		select: "SELECT id, 'automation' AS type, automation AS home FROM automation_runs",
@@ -300,6 +312,37 @@ const HOMES: ReadonlyArray<{ readonly type: string; readonly select: string }> =
 		select:
 			"SELECT 'cycle' AS type, id, NULL AS number, name AS title, 'cycle' AS kind FROM cycles WHERE id IN",
 	},
+	{
+		type: "dashboard",
+		select:
+			"SELECT 'dashboard' AS type, id, NULL AS number, title, 'dashboard' AS kind FROM dashboards WHERE id IN",
+	},
+	// these have no page of their own: a change on one is under its name alone
+	{
+		type: "label",
+		select:
+			"SELECT 'label' AS type, id, NULL AS number, name AS title, 'label' AS kind FROM labels WHERE id IN",
+	},
+	{
+		type: "skill",
+		select:
+			"SELECT 'skill' AS type, id, NULL AS number, name AS title, 'skill' AS kind FROM skills WHERE id IN",
+	},
+	{
+		type: "shared_note",
+		select:
+			"SELECT 'shared_note' AS type, id, NULL AS number, path AS title, 'shared_note' AS kind FROM shared_notes WHERE id IN",
+	},
+	{
+		type: "template",
+		select:
+			"SELECT 'template' AS type, id, NULL AS number, name AS title, 'template' AS kind FROM issue_templates WHERE id IN",
+	},
+	{
+		type: "hosted_bot",
+		select:
+			"SELECT 'hosted_bot' AS type, bot AS id, NULL AS number, name AS title, 'hosted_bot' AS kind FROM hosted_bots WHERE bot IN",
+	},
 ]
 
 /** The records that are their own place: a change on one is under it. */
@@ -313,6 +356,12 @@ const OWN_PLACE = new Set([
 	"automation",
 	"code_session",
 	"cycle",
+	"dashboard",
+	"label",
+	"skill",
+	"shared_note",
+	"template",
+	"hosted_bot",
 ])
 
 /** The ids of one type among `of`, each once. */
