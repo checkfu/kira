@@ -1,7 +1,6 @@
 import { CHECKED, choicesIn } from "./DataTables.ts"
 import type { DataRow, DataTable, TableField } from "./DataTables.ts"
-import { dayText } from "./DoorSchemasReads.ts"
-import { PRIORITY_WORDS, STATUS_WORDS } from "./FieldWords.ts"
+import { dayText, PRIORITY_WORDS, STATUS_WORDS } from "./FieldWords.ts"
 import type { IssueListed } from "./Issues.ts"
 import { linkSaid, passesFilters, rowOrder } from "./RowsAsked.ts"
 import type { Called } from "./RowsAsked.ts"

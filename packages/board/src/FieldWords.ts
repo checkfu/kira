@@ -567,3 +567,12 @@ export const changeWords = (
 	columns: ReadonlyArray<FieldWords> = [],
 ): string =>
 	`${inSentence(fieldAsked(on, field, columns).words)} ${MANY.has(field) ? "change" : "changes"}`
+
+/** 20270331 as 2027-03-31. */
+export const dayText = (day: number | null) => {
+	if (day === null) {
+		return null
+	}
+	const digits = String(day)
+	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
+}
