@@ -91,6 +91,68 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 			return added.code === 0 && tree.code === 0 ? line(tree) : undefined
 		})
 	const treeNow = ({ path }: Tree) => withIndex(files, (env) => treeIn(path, env))
+	/**
+	 * Whether something no checkpoint holds, as git ignores it, stands where a file of `target` would
+	 * go: git writes over it without a word. It may be the file itself, a file where the folder it is
+	 * in goes, or what is in a folder that it takes the place of. `env` has the index of `now`.
+	 */
+	const standsInTheWay = (
+		{ path: root }: Tree,
+		now: string,
+		target: string,
+		env: Readonly<Record<string, string>>,
+	) =>
+		Effect.gen(function* () {
+			const differing = yield* run(root, [
+				"diff-tree",
+				"-r",
+				"-z",
+				"--no-renames",
+				"--name-status",
+				"--diff-filter=AD",
+				now,
+				target,
+			])
+			if (differing.code !== 0) {
+				return undefined
+			}
+			const said = differing.out.split("\0")
+			const named = (how: string) =>
+				said.flatMap((path, at) => (at % 2 === 1 && said[at - 1] === how ? [path] : []))
+			const going = new Set(named("D"))
+			const coming = named("A")
+			const kindAt = (path: string) =>
+				files.lstat(join(root, path)).pipe(
+					Effect.map(({ type }) => type),
+					Effect.orElseSucceed(() => undefined),
+				)
+			const folders = new Set(
+				coming.flatMap((path) => {
+					const steps = path.split("/")
+					return steps.slice(1).map((_, at) => steps.slice(0, at + 1).join("/"))
+				}),
+			)
+			for (const folder of folders) {
+				const kind = yield* kindAt(folder)
+				if (kind !== undefined && kind !== "Directory" && !going.has(folder)) {
+					return true
+				}
+			}
+			for (const path of coming) {
+				const kind = yield* kindAt(path)
+				if (kind === undefined) {
+					continue
+				}
+				const others =
+					kind === "Directory"
+						? yield* run(root, ["ls-files", "--others", "-z", "--", `:(literal)${path}`], env)
+						: undefined
+				if (others === undefined || others.code !== 0 || others.out !== "") {
+					return true
+				}
+			}
+			return false
+		})
 
 	/** The checkpoints kept, the last first. */
 	const list = ({ top }: Tree, session: string) =>
@@ -199,27 +261,9 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 					if (now !== shown) {
 						return not("changed")
 					}
-					const coming = yield* run(at.path, [
-						"diff-tree",
-						"-r",
-						"-z",
-						"--no-renames",
-						"--name-only",
-						"--diff-filter=A",
-						now,
-						target,
-					])
-					if (coming.code !== 0) {
-						return not("failed")
-					}
-					// git would write over a file it ignores: one is there that no checkpoint holds
-					for (const path of coming.out.split("\0")) {
-						if (
-							path !== "" &&
-							Option.isSome(yield* Effect.option(files.lstat(join(at.path, path))))
-						) {
-							return not("in_the_way")
-						}
+					const inTheWay = yield* standsInTheWay(at, now, target, env)
+					if (inTheWay !== false) {
+						return not(inTheWay === undefined ? "failed" : "in_the_way")
 					}
 					const kept = yield* keepNext(at, session, now, PUT_BACK)
 					if (kept === undefined) {

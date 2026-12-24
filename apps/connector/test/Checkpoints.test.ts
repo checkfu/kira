@@ -238,6 +238,41 @@ describe("a checkpoint of a session's worktree", () => {
 			}),
 	)
 
+	it.effect("touches nothing when a file git ignores stands where a folder would come back", () =>
+		Effect.gen(function* () {
+			const { places, cwd, at } = yield* going
+			put(cwd, "built/one.txt", "in a folder\n")
+			sh(cwd, "add", "-f", "built/one.txt")
+			yield* places.turnBegins("code_a", 1)
+			sh(cwd, "rm", "-q", "-r", "-f", "built")
+			put(cwd, "built", "in no checkpoint\n")
+			const now = (yield* checkpoints.treeNow(at)) ?? ""
+			assert.deepStrictEqual(yield* checkpoints.putBack(at, "code_a", 1, now), {
+				_tag: "Not",
+				why: "in_the_way",
+			})
+			assert.strictEqual(held(cwd, "built"), "in no checkpoint\n")
+		}),
+	)
+
+	it.effect("brings a folder back where a file git holds took its place, and the file again", () =>
+		Effect.gen(function* () {
+			const { places, cwd, at } = yield* going
+			put(cwd, "notes/one.txt", "in a folder\n")
+			yield* places.turnBegins("code_a", 1)
+			sh(cwd, "clean", "-q", "-f", "-d", "notes")
+			put(cwd, "notes", "a file now\n")
+			const now = (yield* checkpoints.treeNow(at)) ?? ""
+			const done = yield* checkpoints.putBack(at, "code_a", 1, now)
+			assert.strictEqual(held(cwd, "notes/one.txt"), "in a folder\n")
+			assert.strictEqual(done._tag, "Done")
+			if (done._tag === "Done") {
+				yield* checkpoints.putBack(at, "code_a", done.kept, done.now)
+			}
+			assert.strictEqual(held(cwd, "notes"), "a file now\n")
+		}),
+	)
+
 	it.effect(
 		"touches nothing when the files changed since they were shown, or one is in the way",
 		() =>
