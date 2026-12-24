@@ -1,4 +1,4 @@
-import { BotId, ClientName, MAY_ACT_NOW } from "./Bots.ts"
+import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
 import type { HostedBot, HostedState } from "./HostedBotTypes.ts"
 import {
 	BotChat,
@@ -18,6 +18,7 @@ import { Flag, any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { BotMode } from "./Outward.ts"
 import { Schema } from "effect"
 
 export const BotRow = Schema.Struct({
@@ -42,6 +43,7 @@ export const BotRow = Schema.Struct({
 	draft: Schema.NullOr(Schema.String),
 	limit: Schema.NullOr(Schema.Int),
 	effort: Schema.NullOr(CodeEffort),
+	mode: BotMode,
 	remadeAt: Schema.NullOr(Schema.Int),
 	stay: BotStay,
 	endedAt: Schema.NullOr(Schema.Int),
@@ -56,7 +58,7 @@ export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS 
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills
+	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -149,6 +151,7 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	draft: row.draft,
 	remadeAt: lifeOfRow(row).again,
 	effort: row.effort,
+	mode: row.mode,
 	skills: skillIdsOf(row.skills),
 })
 
@@ -225,6 +228,7 @@ export const hostedBotType = (
 		retired_at: Schema.NullOr(Schema.Int),
 		spend_limit: Schema.NullOr(SpendLimit),
 		effort: Schema.NullOr(CodeEffort),
+		mode: BotMode,
 	},
 	mayChange: (record, actor, field) => {
 		const [owned] = rows(
@@ -244,8 +248,8 @@ export const hostedBotType = (
 		if (owned?.stay === "gone") {
 			throw refusal("NotFound", "The bot was deleted for good")
 		}
-		// what it may spend is not for the bot itself to raise
-		if (field === "spend_limit") {
+		// what it may spend, and what it asks before, are not for the bot itself to change
+		if (field === "spend_limit" || field === "mode") {
 			personOnly("ChangeBot", actor)
 		}
 		if (field === "retired_at") {
@@ -267,6 +271,9 @@ export const hostedBotType = (
 		if (field === "name") {
 			sql.run("UPDATE bots SET client = ? WHERE id = ?", String(to), bot)
 		}
+		if (field === "mode") {
+			sql.run("UPDATE bots SET trusted = ? WHERE id = ?", trustOf(to === "free"), bot)
+		}
 		// the agent itself is told all it is and does but its look; its limit is its budget's to hold (BotBudgets.ts)
 		if (field !== "emoji" && field !== "spend_limit") {
 			sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
@@ -277,7 +284,7 @@ export const hostedBotType = (
 /** Writes one change of what a bot is told, or may spend, as a line of history, which changes it. */
 export type HostedBotChanged = (
 	id: string,
-	field: "name" | "emoji" | "model" | "instructions" | "spend_limit" | "effort",
+	field: "name" | "emoji" | "model" | "instructions" | "spend_limit" | "effort" | "mode",
 	was: string | number | null,
 	to: string | number | null,
 	actor: Actor,

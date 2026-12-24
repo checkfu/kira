@@ -469,7 +469,7 @@ const calls = (host: Checkfu) =>
 		],
 		startChat: [
 			host.startChat(chatted),
-			host.startChat({ ...chatted, folder: "memstore_1", teammate: { door: DOOR } }),
+			host.startChat({ ...chatted, folder: "memstore_1", teammate: { door: DOOR, mode: "free" } }),
 		],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
 			[null, "auto_1"].map((checkfuId) =>
