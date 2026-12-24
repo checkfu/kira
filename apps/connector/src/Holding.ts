@@ -13,7 +13,7 @@ import type { LineEnded } from "./Line.ts"
 export class SignedOut extends Data.TaggedError("SignedOut")<{ readonly message: string }> {}
 
 /** This connector is older than kira takes: only updating it helps. */
-export class TooOld extends Data.TaggedError("TooOld")<{ readonly message: string }> {}
+class TooOld extends Data.TaggedError("TooOld")<{ readonly message: string }> {}
 
 /**
  * What a first call kira refused means for this try: a sign-in that is over (401), or a
