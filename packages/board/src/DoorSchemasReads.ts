@@ -58,15 +58,7 @@ export const Assignee = Schema.NullOr(Schema.String).annotate({
 		'"me", a person\'s email or name, "on triage" for whoever is on triage this week, or null for nobody',
 })
 
-/** 20270331 as 2027-03-31, and back. */
-export const dayText = (day: number | null) => {
-	if (day === null) {
-		return null
-	}
-	const digits = String(day)
-	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
-}
-
+/** 2027-03-31 as 20270331. */
 export const dayOf = (text: string | null) =>
 	text === null ? null : Number(text.replaceAll("-", ""))
 
