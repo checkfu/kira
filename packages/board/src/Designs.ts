@@ -26,6 +26,7 @@ import {
 	hasVersion,
 	HeadRow,
 	keepVersion,
+	writeCanvas,
 	VERSION_BYTES,
 	versionBytes,
 	versionText,
@@ -1006,6 +1007,7 @@ export const makeDesigns = (
 					keepVersion(sql, id, file.canvas, before)
 				}
 				keepVersion(sql, id, mark, canvas, text)
+				writeCanvas(sql, id, { now: before, next: canvas, seq: head.seq })
 				records.amend(
 					"doc",
 					id,
@@ -1018,6 +1020,9 @@ export const makeDesigns = (
 					// agent's many small calls in one sitting are one line. By who it is, not by the
 					// key: a person's paste carries one too, so that a retry draws nothing twice
 					key === undefined || actor.kind !== "agent" ? 0 : SITTING,
+					"last",
+					// the rows are written above, from the canvas in hand
+					true,
 				)
 				dropUnnamed(sql, id, mark)
 				dropOld(sql, id, VERSIONS)

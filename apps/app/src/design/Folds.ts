@@ -40,33 +40,15 @@ export const openedTo = (
 }
 
 /**
- * On the list: says each layer picked from then on, so what folds it away is opened, then scrolls
- * the list to its row when that is out of sight. The row may be drawn only once it is opened.
+ * On the list: says each layer picked from then on, so what folds it away is opened and the list
+ * goes to its row.
  */
 export const ShowPicked = Mount.makeStream(
 	"DesignTree.ShowPicked",
 	{ args: { layer: Schema.NullOr(Schema.String) } },
-	(node: HTMLElement, _args, changes) =>
+	(_node: HTMLElement, _args, changes) =>
 		changes.pipe(
-			Stream.flatMap(({ layer }) =>
-				layer === null
-					? Stream.empty
-					: Stream.concat(
-							Stream.make(layer),
-							Stream.drain(
-								Stream.fromEffect(
-									Effect.andThen(
-										Effect.sleep("50 millis"),
-										Effect.sync(() => {
-											node
-												.querySelector(`[data-row="${CSS.escape(layer)}"]`)
-												?.scrollIntoView({ block: "nearest" })
-										}),
-									),
-								),
-							),
-						),
-			),
+			Stream.flatMap(({ layer }) => (layer === null ? Stream.empty : Stream.make(layer))),
 		),
 )
 

@@ -22,6 +22,6 @@ describe("the scenes a page is looked at with", () => {
 
 	it("all go into one workspace together", () => {
 		const board = seeded(makeBoard(memory()), [...SCENES.values()])
-		assert.lengthOf(board.docs.list({ kind: "design" }), 7)
+		assert.lengthOf(board.docs.list({ kind: "design" }), 10)
 	})
 })

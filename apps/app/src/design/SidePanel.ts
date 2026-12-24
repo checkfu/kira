@@ -2,6 +2,7 @@ import type { CanvasVersion } from "@kira/board/Designs"
 import type { Pressed } from "./Keys.ts"
 import { Effect, Schema, Stream } from "effect"
 import { Component, Mount } from "effect/ui"
+import { VirtualList, VirtualListScrollTarget } from "effect/ui/kit"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -49,24 +50,36 @@ export const FocusRow = Mount.make(
 		).pipe(Effect.as(Component.noop)),
 )
 
+/** A row of the layers list: a layer, how deep it is in the frames listed, and the frame it is in. */
+interface Row {
+	readonly layer: Layer
+	readonly depth: number
+	readonly parent: Layer | null
+}
+
 /** The rows of the layers list, top to bottom as they show: the front layer first in each. */
-const shownOrder = (
+const shownRows = (
 	tops: ReadonlyArray<Layer>,
 	inside: (frame: string) => ReadonlyArray<Layer>,
 	folded: ReadonlySet<string>,
-): ReadonlyArray<string> => {
-	const walk = (layer: Layer): ReadonlyArray<string> => [
-		layer.id,
-		...(layer.kind === "frame" && !folded.has(layer.id)
-			? inside(layer.id).toReversed().flatMap(walk)
-			: []),
-	]
-	return tops.toReversed().flatMap(walk)
+): ReadonlyArray<Row> => {
+	const rows: Array<Row> = []
+	const walk = (layers: ReadonlyArray<Layer>, depth: number, parent: Layer | null) => {
+		for (const layer of layers.toReversed()) {
+			rows.push({ layer, depth, parent })
+			if (layer.kind === "frame" && !folded.has(layer.id)) {
+				walk(inside(layer.id), depth + 1, layer)
+			}
+		}
+	}
+	walk(tops, 0, null)
+	return rows
 }
 
 /**
- * The layers of the page whose names have `text` in them, as a list: the front layer first in each
- * frame, a frame before what is in it, folded frames searched too. Nothing for no words.
+ * The layers of the page with `text` in their names or, of a text, in its words, as a list: the
+ * front layer first in each frame, a frame before what is in it, folded frames searched too.
+ * Nothing for no words.
  */
 export const foundLayers = (
 	tops: ReadonlyArray<Layer>,
@@ -74,21 +87,16 @@ export const foundLayers = (
 	text: string,
 ): ReadonlyArray<Layer> => {
 	const words = text.trim().toLowerCase()
-	if (words === "") {
-		return []
-	}
-	const walk = (layer: Layer): ReadonlyArray<Layer> => [
-		layer,
-		...(layer.kind === "frame" ? inside(layer.id).toReversed().flatMap(walk) : []),
-	]
-	return tops
-		.toReversed()
-		.flatMap(walk)
-		.filter((layer) =>
-			labelOf(layer, layer.parent === null ? tops : inside(layer.parent))
-				.toLowerCase()
-				.includes(words),
-		)
+	return words === ""
+		? []
+		: shownRows(tops, inside, new Set()).flatMap(({ layer }) =>
+				labelOf(layer, layer.parent === null ? tops : inside(layer.parent))
+					.toLowerCase()
+					.includes(words) ||
+				(layer.kind === "text" && layer.content.toLowerCase().includes(words))
+					? [layer]
+					: [],
+			)
 }
 
 /** The icon of a kind of layer; a kind this page was not made to know is drawn as a plain box. */
@@ -259,7 +267,6 @@ export const panel = stylex.create({
 	// every row of the tree leaves that room, so names line up whether or not there is a chevron
 	treeRow: { paddingInlineStart: 20 },
 	flagOn: { opacity: 1, color: color.fg },
-	inner: { paddingInlineStart: 14 },
 	none: { margin: 0, paddingInline: 8, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 })
 
@@ -278,6 +285,11 @@ const AbsoluteMark = <M>(h: Html.H<M>) =>
 			"aria-hidden": "true",
 		})
 		.children(h.path.attrs({ d: "M4 4h16v16H4zM9 4v5H4" }))
+
+/** How tall a row is until it is measured, how far a row steps in from its frame's, and how many are drawn first. */
+const ROW_HEIGHT = 28
+const STEP_IN = 14
+const FIRST_ROWS = 60
 
 const MENU_ROW = "menu-row:"
 
@@ -365,6 +377,8 @@ export const SidePanel = <M, R = never, T = never>(
 		readonly labelledOnly: boolean
 		/** the words typed to find a layer by its name, "" for none */
 		readonly find: string
+		/** the layer whose row is to be in sight, and how many were before it */
+		readonly rowTo: { readonly layer: string; readonly count: number } | null
 		/** the row ↑ or ↓ last went to: it takes focus as it shows */
 		readonly stepped: string | null
 		/** who made a version, by name */
@@ -388,8 +402,18 @@ export const SidePanel = <M, R = never, T = never>(
 	/** a row's name, numbered among the layers it is listed with */
 	const label = (layer: Layer) =>
 		labelOf(layer, layer.parent === null ? tops : inside(layer.parent))
-	const order = shownOrder(tops, inside, options.folded)
-	const hits = foundLayers(tops, inside, options.find)
+	const finding = options.find.trim() !== ""
+	// a row of what was found stands alone: its frame's layers are not listed under it
+	const rows: ReadonlyArray<Row> =
+		options.tab !== "design"
+			? []
+			: finding
+				? foundLayers(tops, inside, options.find).map((layer) => ({
+						layer,
+						depth: 0,
+						parent: null,
+					}))
+				: shownRows(tops, inside, options.folded)
 	// ↑ and ↓ go along the rows as they show; the canvas's keys act on the layer picked
 	const rowKey = (layer: Layer, pressed: Pressed) => {
 		// a row gone to with Tab is not picked yet: Enter picks it, as on any button
@@ -407,8 +431,8 @@ export const SidePanel = <M, R = never, T = never>(
 		if (way === 0) {
 			return to.pressed(pressed)
 		}
-		const next = order[order.indexOf(layer.id) + way]
-		return next === undefined ? to.idle() : to.stepped(next, pressed.shift)
+		const next = rows[rows.findIndex((row) => row.layer.id === layer.id) + way]
+		return next === undefined ? to.idle() : to.stepped(next.layer.id, pressed.shift)
 	}
 	// a row's own switches: shown while it is pointed at, and always when they are on
 	const flagButton = (layer: Layer, slot: "hidden" | "locked") =>
@@ -443,14 +467,9 @@ export const SidePanel = <M, R = never, T = never>(
 			.on("click", to.folded(layer.id))
 			.children(FrameIcon(h, "chevronDown", 12))
 	}
-	const rows = (
-		layer: Layer,
-		depth: number,
-		parent: Layer | null = null,
-		// a row of what was found stands alone: its frame's layers are not listed under it
-		flat = false,
-	): ReadonlyArray<View.Content<M>> => [
-		h.li.key(layer.id).children(
+	/** What a row shows, in the element the list gives it. */
+	const drawnRow = ({ layer, parent }: Row, element: Html.Element<M>) =>
+		element.children(
 			options
 				.menuArea(h.div.attrs({ tabindex: "-1" }), menuRowId(layer.id))
 				.attrs(
@@ -533,22 +552,51 @@ export const SidePanel = <M, R = never, T = never>(
 											})
 											.children(String(talkedOf(layer))),
 								),
-					!flat && layer.kind === "frame" && inside(layer.id).length > 0 && foldButton(layer),
+					!finding && layer.kind === "frame" && inside(layer.id).length > 0 && foldButton(layer),
 					flagButton(layer, "locked"),
 					flagButton(layer, "hidden"),
 				),
-			!flat &&
-				layer.kind === "frame" &&
-				!options.folded.has(layer.id) &&
-				inside(layer.id).length > 0 &&
-				h.ul.attrs(sx(side.list, panel.inner)).children(
-					// the front layer first, as a stack is read
-					inside(layer.id)
-						.toReversed()
-						.flatMap((each) => rows(each, depth + 1, layer)),
-				),
-		),
-	]
+		)
+
+	// only the rows near what the side shows are drawn: a design may have thousands of layers
+	const list = VirtualList(h, {
+		props: {
+			keys: rows.map((row) => row.layer.id),
+			itemSize: ROW_HEIGHT,
+			initialCount: FIRST_ROWS,
+			overscan: 8,
+			scrollContainer: "nearest",
+			...(options.rowTo === null
+				? {}
+				: {
+						scrollTo: {
+							target: VirtualListScrollTarget.Key({ key: options.rowTo.layer }),
+							align: "nearest" as const,
+							id: options.rowTo.count,
+						},
+					}),
+		},
+		view: (virtual) =>
+			virtual.list(h.ul.attrs(sx(side.list))).children(
+				virtual.items.flatMap((index) => {
+					const row = rows[index]
+					return row === undefined
+						? []
+						: [
+								drawnRow(
+									row,
+									virtual.item({
+										element: h.li
+											.key(row.layer.id)
+											.attrs({ "aria-level": String(row.depth + 1) })
+											.style({ paddingInlineStart: `${row.depth * STEP_IN}px` }),
+										index,
+									}),
+								),
+							]
+				}),
+			),
+	})
 
 	const tabs = SegmentedControl(h, {
 		label: "Beside the canvas",
@@ -606,16 +654,9 @@ export const SidePanel = <M, R = never, T = never>(
 							.on("input", ({ value }) => to.found(value)),
 					tops.length === 0
 						? h.p.attrs(sx(panel.none)).children("No layers on this page.")
-						: options.find.trim() !== ""
-							? hits.length === 0
-								? h.p.attrs(sx(panel.none)).children("No layer has that in its name.")
-								: h.ul
-										.attrs(sx(side.list))
-										.children(hits.flatMap((layer) => rows(layer, 0, null, true)))
-							: h.ul
-									.attrs(sx(side.list))
-									.onMount(treeDrag(to.dropped))
-									.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
+						: rows.length === 0
+							? h.p.attrs(sx(panel.none)).children("No layer has that in its name or its words.")
+							: h.div.key("rows").onMount(treeDrag(to.dropped)).children(list),
 				),
 			// out of the layers' way: a button at the foot of the side, and the list over it when pressed
 			(versions.length > 1 || labelled.length > 0) &&
