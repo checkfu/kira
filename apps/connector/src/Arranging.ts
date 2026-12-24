@@ -1,4 +1,10 @@
-import { BRANCHES_MOST, OFFERED_MOST, Repo, WorktreeScripts } from "@kira/wire/MachineApi"
+import {
+	BRANCHES_MOST,
+	OFFERED_MOST,
+	Repo,
+	WorktreeScripts,
+	isRefName,
+} from "@kira/wire/MachineApi"
 import type {
 	ArrangeChange,
 	Arranged,
@@ -7,7 +13,6 @@ import type {
 	FolderFault,
 	StartBranches,
 } from "@kira/wire/MachineApi"
-import { isRefName } from "@kira/board/SessionBase"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
