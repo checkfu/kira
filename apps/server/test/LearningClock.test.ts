@@ -36,7 +36,12 @@ describe("what bots learn", () => {
 						seq: 1,
 						type: "user.message",
 						text: "Jo runs invoicing",
-						at: new Date(100).toISOString(),
+						at: "1970-01-01T00:00:00.100Z",
+						tool: null,
+						toolId: null,
+						kind: null,
+						isError: false,
+						tokens: 0,
 					},
 				])
 			}
@@ -78,7 +83,9 @@ describe("what bots learn", () => {
 		assert.deepStrictEqual(learnedIn("Nothing to keep."), [])
 		assert.deepStrictEqual(learnedIn('{"notes": "none"}'), [])
 		assert.lengthOf(
-			learnedIn(JSON.stringify({ notes: Array(9).fill({ path: "a.md", text: "x" }) })),
+			learnedIn(
+				JSON.stringify({ notes: Array.from({ length: 9 }, () => ({ path: "a.md", text: "x" })) }),
+			),
 			5,
 		)
 	})
