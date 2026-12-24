@@ -366,6 +366,20 @@ export class MuteBot extends UiRpc.CommandService<MuteBot>()("kira/MuteBot", {
 	invalidates: () => [BotsMuted],
 }) {}
 
+/** How the person hears each bot's answers read aloud, where they chose. */
+export class BotVoicesOf extends UiRpc.QueryService<BotVoicesOf>()("kira/BotVoicesOf", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotVoices",
+	staleTime: "1 minute",
+}) {}
+export class SetBotVoice extends UiRpc.CommandService<SetBotVoice>()("kira/SetBotVoice", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotVoiceSet",
+	invalidates: () => [BotVoicesOf],
+}) {}
+
 /** Where the person keeps their conversations in the Bots sidebar. */
 export class BotPlacesOf extends UiRpc.QueryService<BotPlacesOf>()("kira/BotPlacesOf", {
 	group: Api,
@@ -696,6 +710,8 @@ export const HostedBotsData = together(
 	held(CopyBot),
 	refreshed(BotsMuted, "BotsMuted"),
 	held(MuteBot),
+	refreshed(BotVoicesOf, "BotVoices"),
+	held(SetBotVoice),
 	refreshed(BotPlacesOf, "BotPlacesGet"),
 	held(SetBotPlaces),
 	held(MakeBotSection),

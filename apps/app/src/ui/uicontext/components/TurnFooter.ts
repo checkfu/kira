@@ -85,6 +85,8 @@ export interface TurnFooterOptions<M, Beside extends View.Input<M, unknown> = ne
 	readonly asked?: M
 	/** pressing Edit: the app puts what began this turn in its box, to change and send again. No such action when left out */
 	readonly edited?: M
+	/** reads the answer aloud: before the actions, and there from the start of the turn */
+	readonly listen?: Beside
 	/** what the app puts after the actions, in the same row: its reactions */
 	readonly beside?: Beside
 }
@@ -212,7 +214,7 @@ const timeOf = (iso: string, timeZone: string | undefined, locale: string | unde
 const thumb = <M>(
 	h: Html.H<M>,
 	kind: TurnRating,
-	o: Omit<TurnFooterOptions<M>, "beside">,
+	o: Omit<TurnFooterOptions<M>, "beside" | "listen">,
 	rated: (rating: TurnRating | "none") => M,
 ) => {
 	const on = o.rating === kind
@@ -243,9 +245,10 @@ const thumb = <M>(
 		)
 }
 
-const action = <M>(
+/** One thing to do with an answer, as the footer draws its own: for what an app puts in the row. */
+export const footerAction = <M>(
 	h: Html.H<M>,
-	icon: "quote" | "pin" | "branch" | "undo" | "refresh" | "pencil",
+	icon: "quote" | "pin" | "branch" | "undo" | "refresh" | "pencil" | "speaker" | "pause" | "square",
 	label: string,
 	message: M,
 	/** for one that stays pressed: whether it is */
@@ -361,6 +364,7 @@ export const TurnFooter = <M, const Beside extends View.Input<M, unknown> = neve
 						: [h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }).children("·"), fact],
 				),
 			),
+		o.listen,
 		state !== "running" &&
 			h.span.attrs(sx(styles.actions)).children(
 				o.copy !== undefined &&
@@ -375,11 +379,11 @@ export const TurnFooter = <M, const Beside extends View.Input<M, unknown> = neve
 							},
 						}),
 					),
-				o.asked !== undefined && action(h, "refresh", t(h, "turnFooter.again"), o.asked),
-				o.edited !== undefined && action(h, "pencil", t(h, "turnFooter.edit"), o.edited),
-				o.quoted !== undefined && action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
+				o.asked !== undefined && footerAction(h, "refresh", t(h, "turnFooter.again"), o.asked),
+				o.edited !== undefined && footerAction(h, "pencil", t(h, "turnFooter.edit"), o.edited),
+				o.quoted !== undefined && footerAction(h, "quote", t(h, "turnFooter.quote"), o.quoted),
 				o.pin !== undefined &&
-					action(
+					footerAction(
 						h,
 						"pin",
 						o.pin.on ? t(h, "turnFooter.unpin") : t(h, "turnFooter.pin"),
@@ -387,8 +391,8 @@ export const TurnFooter = <M, const Beside extends View.Input<M, unknown> = neve
 						o.pin.on,
 					),
 				o.branched !== undefined &&
-					action(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),
-				o.reverted !== undefined && action(h, "undo", t(h, "turnFooter.revert"), o.reverted),
+					footerAction(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),
+				o.reverted !== undefined && footerAction(h, "undo", t(h, "turnFooter.revert"), o.reverted),
 				o.rated !== undefined &&
 					h.span
 						.attrs({

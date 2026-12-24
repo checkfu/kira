@@ -302,6 +302,8 @@ const ROWS = {
 	BotPlacesSet: { none: "bots" },
 	BotsMuted: { none: "bots" },
 	BotMute: { none: "bots" },
+	BotVoices: { none: "bots" },
+	BotVoiceSet: { none: "bots" },
 	BotChatRetry: { none: "chats with bots" },
 	BotNotes: {
 		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",

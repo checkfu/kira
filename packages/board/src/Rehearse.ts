@@ -212,6 +212,7 @@ export const readsOf = (
 		BotChatsMine: [one("", api.BotChatsMine(undefined, who))],
 		BotPlacesGet: [one("", api.BotPlacesGet(undefined, who))],
 		BotsMuted: [one("", api.BotsMuted(undefined, who))],
+		BotVoices: [one("", api.BotVoices(undefined, who))],
 		BotChats: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
