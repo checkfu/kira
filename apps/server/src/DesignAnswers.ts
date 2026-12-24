@@ -4,6 +4,7 @@ import type { DesignAnswer, DesignAsked, LayerInfo } from "@kira/board/DesignRea
 import { framesOf } from "@kira/board/Looks"
 import { asking, refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
+import type { Actor } from "@kira/board/Values"
 import * as Effect from "effect/Effect"
 import type { Looks } from "./Looks.ts"
 
@@ -19,6 +20,7 @@ const measured = (
 	board: Pick<Board, "designs">,
 	looks: Pick<Looks, "measure">,
 	design: string,
+	by: Actor,
 	ids: ReadonlyArray<string>,
 	styles: ReadonlyArray<string>,
 ) =>
@@ -30,14 +32,9 @@ const measured = (
 		}
 		const drawn = layers.map((layer) => layer.id)
 		return yield* looks
-			.measure(design, {
-				_tag: "Layout",
-				...framesOf(canvas, drawn),
-				layers: drawn,
-				styles,
-			})
+			.measure(design, { _tag: "Layout", ...framesOf(canvas, drawn), layers: drawn, styles }, by)
 			.pipe(
-				Effect.map((boxes) => {
+				Effect.map(({ layers: boxes, drawnBy }) => {
 					const byId = new Map(boxes.map((box) => [box.id, box]))
 					return {
 						layers: layers.map((layer): LayerInfo => {
@@ -51,6 +48,7 @@ const measured = (
 									}
 						}),
 						missing,
+						drawnBy,
 					}
 				}),
 				Effect.catch((error) => Effect.succeed({ layers, missing, unmeasured: error.message })),
@@ -64,6 +62,7 @@ export const answerDesign = (
 	design: string,
 	asked: DesignAsked,
 	origin: string,
+	by: Actor,
 ): Effect.Effect<DesignAnswer, Refused> =>
 	Effect.gen(function* () {
 		switch (asked.what) {
@@ -79,7 +78,7 @@ export const answerDesign = (
 				}
 				return {
 					what: "info" as const,
-					...(yield* measured(board, looks, design, asked.layers, styles)),
+					...(yield* measured(board, looks, design, by, asked.layers, styles)),
 				}
 			}
 			case "selection": {
@@ -88,6 +87,7 @@ export const answerDesign = (
 					board,
 					looks,
 					design,
+					by,
 					picked.flatMap((each) => each.layers),
 					[],
 				).pipe(Effect.map((read) => ({ unmeasured: undefined, ...read })))

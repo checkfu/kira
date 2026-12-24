@@ -1,9 +1,9 @@
-import { PicturesHtml } from "@kira/board/CanvasHtml"
+import type { PicturesHtml } from "@kira/board/CanvasHtml"
 import { LOOK_SIDE } from "@kira/board/Looks"
 import type { LayerDrawn, LookRegion } from "@kira/board/Looks"
+import { facesOf, GROUND } from "@kira/board/LookDocument"
+import type { HeldFont } from "@kira/board/LookDocument"
 import { pixelsOf } from "./ExportSettings.ts"
-import { DRAWN_RULES, DRAWN_WORDS, facesOf, filled } from "./Export.ts"
-import type { HeldFont } from "./Export.ts"
 
 /**
  * A layer drawn away from the stage: for an agent to see (see @kira/board/Looks), or as a picture a
@@ -11,39 +11,6 @@ import type { HeldFont } from "./Export.ts"
  * size and place, and the type it doesn't set, come from what holds it. It is measured and drawn
  * from one markup, in a root of its own, so the cut falls where the picture is.
  */
-
-/** How wide the ground is that a frame is laid on: wider than any, so a frame is its own width. */
-const GROUND = 10_000
-
-/**
- * The rules that show one layer of a ground and nothing else, all of it laid out as it was: what
- * holds the layer is unseen, and neither fades nor cuts it. A box that cuts what it holds may be
- * narrower than that, which one that doesn't is not unless told.
- */
-const aloneRules = (layer: string): string => {
-	const it = `[data-layer=${JSON.stringify(layer)}]`
-	const holding = `[data-layer]:has(${it})`
-	return (
-		` [data-ground] { visibility: hidden; } ${it} { visibility: visible; }` +
-		` ${holding} { opacity: 1 !important; filter: none !important; clip-path: none !important; mix-blend-mode: normal !important; overflow: visible !important; }` +
-		` ${holding}[style*="overflow"]:not([style*="min-width"]) { min-width: 0; }` +
-		` ${holding}[style*="overflow"]:not([style*="min-height"]) { min-height: 0; }`
-	)
-}
-
-/**
- * A frame on its ground, with what a page of a design gives its layers when they say nothing; with
- * `alone`, only that layer of it is seen.
- */
-export const groundOf = (
-	html: PicturesHtml,
-	held: ReadonlyMap<string, string>,
-	alone?: string,
-): PicturesHtml =>
-	PicturesHtml.make(
-		`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }${alone === undefined ? "" : aloneRules(alone)}</style>` +
-			`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}">${filled(html, held)}</div>`,
-	)
 
 /** A rectangle on the ground. */
 export interface Rect {

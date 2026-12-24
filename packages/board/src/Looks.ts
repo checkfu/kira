@@ -9,9 +9,9 @@ import { refusal } from "./Refused.ts"
 /**
  * A look at a design or a whiteboard: an agent asks what only a browser knows, and a page that has
  * it open answers: a layer's picture, where layers are drawn and how large, what is selected, or
- * the whiteboard's picture.
- * The server has no browser, so it asks one that is there; the page is told only a look's id on
- * its live line, reads here what is asked, and sends back its answer. This is what they agree on.
+ * the whiteboard's picture. The page is told only a look's id on its live line, reads here what is
+ * asked, and sends back its answer. This is what they agree on. With no page to ask, a design's
+ * look is drawn from the same question by the server's own browser, where it has one.
  */
 
 /** Where a page reads what is asked (GET), sends its answer (PUT), or says it has none (DELETE). */
