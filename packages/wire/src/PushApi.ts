@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { PushDeviceShown } from "@kira/board/Push"
 import { CodeRefused, listOf } from "./CodeApi.ts"
@@ -27,6 +27,16 @@ export const isPushAddress = (text: string): boolean => {
 		PUSH_SERVICES.test(url.hostname)
 	)
 }
+
+/** A device's id, made from its address: the same browser turned on twice is one device. */
+export const pushDeviceId = (endpoint: string): Effect.Effect<string> =>
+	Effect.map(
+		Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint))),
+		(hash) =>
+			Array.from(new Uint8Array(hash).slice(0, 16), (byte) =>
+				byte.toString(16).padStart(2, "0"),
+			).join(""),
+	)
 
 /** So many bytes in base64url, as a browser gives a subscription's keys. */
 const bytesOf = (letters: number) =>

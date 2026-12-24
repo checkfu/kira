@@ -180,6 +180,16 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "Settings says how kira reaches a device while it is closed",
+		walk: async ({ page, open, checked }) => {
+			await open(
+				"/settings/notifications",
+				page.getByRole("switch", { name: "When kira is closed" }),
+			)
+			await checked("settings: notifications")
+		},
+	},
+	{
 		// SEEN (#3776): Escape did nothing in a confirmation opened over a dialog
 		name: "Escape closes a confirmation, and then the dialog under it",
 		walk: async ({ page, open, checked }) => {
