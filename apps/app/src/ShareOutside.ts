@@ -17,6 +17,7 @@ import {
 import { failed, part } from "./settings/parts.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { Select } from "./ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -35,6 +36,7 @@ const readEnds = Schema.decodeUnknownOption(Ends)
 const Message = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	PickedEnd: { value: Schema.String },
+	PickedVersion: { value: Schema.String },
 	PressedMake: {},
 	Made: { address: Schema.String },
 	PressedTurnOff: { id: Schema.String },
@@ -50,6 +52,9 @@ const styles = stylex.create({
 	card: { marginBlockStart: 0 },
 })
 
+/** A version of an item that is kept, which a link can show in place of what the item is now. */
+export const ShareVersion = Schema.Struct({ value: Schema.String, label: Schema.String })
+
 export const ShareOutside = Html.component({
 	name: "ShareOutside",
 	reads: { now: nowSource },
@@ -58,10 +63,14 @@ export const ShareOutside = Html.component({
 		open: Schema.Boolean,
 		/** what someone sharing this should know of what a guest sees, if anything */
 		warning: Schema.NullOr(Schema.String),
+		/** the versions of it that a link may stay at, by what they are labelled */
+		versions: Schema.Array(ShareVersion),
 	}),
 	events: ShareOutsideEvents,
 	model: Schema.Struct({
 		ends: Ends,
+		/** the version to show; empty for the item as it changes */
+		version: Schema.String,
 		/** the address just made: kira keeps none, so it is gone once this closes */
 		address: Schema.NullOr(Schema.String),
 		making: Schema.Boolean,
@@ -75,13 +84,19 @@ export const ShareOutside = Html.component({
 	// an address is never kept in the browser's history
 	restore: (model) => ({ ...model, address: null, making: false }),
 }).make({
-	init: () => ({ ends: "never" as const, address: null, making: false, error: null }),
+	init: () => ({
+		ends: "never" as const,
+		version: "",
+		address: null,
+		making: false,
+		error: null,
+	}),
 	update: ($, message) =>
 		Message.match(message, {
 			ChangedOpen: ({ open }) =>
 				open
 					? $.model
-					: $.set({ ends: "never", address: null, making: false, error: null }).emit(
+					: $.set({ ends: "never", version: "", address: null, making: false, error: null }).emit(
 							ShareOutsideEvents.Closed(),
 						),
 			PickedEnd: ({ value }) =>
@@ -89,11 +104,13 @@ export const ShareOutside = Html.component({
 					onNone: () => $.model,
 					onSome: (ends) => $.evolve({ ends }),
 				}),
+			PickedVersion: ({ value }) => $.evolve({ version: value }),
 			PressedMake: () =>
 				$.evolve({ making: true, error: null }).run(
 					MakePublicLink.make({
 						item: $.props.item,
 						days: ENDS.find(({ value }) => value === $.model.ends)?.days ?? null,
+						version: $.model.version === "" ? null : $.model.version,
 					}).pipe(
 						Command.match({
 							onSuccess: (address) => Message.Made({ address }),
@@ -115,7 +132,8 @@ export const ShareOutside = Html.component({
 			Failed: ({ reason }) => $.evolve({ error: reason, making: false }),
 		}),
 	view: (h, model) => {
-		const { item, open, warning } = h.props
+		const { item, open, warning, versions } = h.props
+		const labelled = new Map(versions.map(({ value, label }) => [value, label]))
 		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
 		const links =
 			listed?.links.filter((each) => each.item.kind === item.kind && each.item.id === item.id) ?? []
@@ -147,7 +165,12 @@ export const ShareOutside = Html.component({
 							h.div.attrs(sx(part.card, styles.card)).children(
 								links.map((link, at) =>
 									linkRow(h, link, {
-										label: links.length === 1 ? "Public link" : `Public link ${links.length - at}`,
+										label: [
+											links.length === 1 ? "Public link" : `Public link ${links.length - at}`,
+											...(link.version === null
+												? []
+												: [labelled.get(link.version) ?? "one version"]),
+										].join(", "),
 										people,
 										now: nowOf(h),
 										turnOff: Message.PressedTurnOff({ id: link.id }),
@@ -163,7 +186,29 @@ export const ShareOutside = Html.component({
 											.attrs(sx(styles.words))
 											.children("Copy it now: kira doesn’t keep it, so it can’t be shown again."),
 									)
-							: allowed &&
+							: allowed && [
+									versions.length > 0 &&
+										h.label.attrs(sx(styles.ends)).children(
+											h.span.children("Shows"),
+											Select(h)
+												.on("change", ({ value }) => Message.PickedVersion({ value }))
+												.children(
+													[{ value: "", label: `The ${kind} as it changes` }, ...versions].map(
+														(each) =>
+															h.option
+																.key(each.value)
+																.attrs({
+																	value: each.value,
+																	selected: each.value === model.version ? "" : undefined,
+																})
+																.children(
+																	each.value === ""
+																		? each.label
+																		: `Only the version “${each.label}”`,
+																),
+													),
+												),
+										),
 									h.div.attrs(sx(styles.ends)).children(
 										h.span.children("Stops working"),
 										SegmentedControl(h, {
@@ -174,6 +219,7 @@ export const ShareOutside = Html.component({
 											onChange: (value) => Message.PickedEnd({ value }),
 										}),
 									),
+								],
 						failed(h, model.error),
 					),
 				),

@@ -5,7 +5,10 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { PublicLinksOf } from "./PublicLinks.ts"
-import { ShareOutside } from "./ShareOutside.ts"
+import { ShareOutside, ShareVersion } from "./ShareOutside.ts"
+import { ago } from "./Dates.ts"
+import { nowOf, nowSource } from "./Now.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -31,6 +34,7 @@ const OUTSIDE = "outside"
 
 const ShareMenuMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
+	OpenedOutside: {},
 	ClosedOutside: {},
 })
 
@@ -40,12 +44,15 @@ const ShareMenuEvents = UiSchema.TaggedEnum({
 
 export const ShareMenu = Html.component({
 	name: "ShareMenu",
+	reads: { now: nowSource },
 	props: Schema.Struct({
 		rows: Schema.Array(ShareRow),
 		/** what is open here, when its kind has a view for people who aren't members */
 		outside: Schema.optional(LinkItem),
 		/** what someone sharing it so should know, such as that its charts show workspace data */
 		warning: Schema.optional(Schema.String),
+		/** the versions of it a link for people who aren't members may stay at */
+		versions: Schema.optional(Schema.Array(ShareVersion)),
 	}),
 	events: ShareMenuEvents,
 	model: Schema.Struct({ sharing: Schema.Boolean }),
@@ -59,12 +66,19 @@ export const ShareMenu = Html.component({
 				value === OUTSIDE
 					? $.set({ sharing: true })
 					: $.emit(ShareMenuEvents.PickedLink({ value })),
+			OpenedOutside: () => $.set({ sharing: true }),
 			ClosedOutside: () => $.set({ sharing: false }),
 		}),
 	view: (h, model) => {
-		const { rows, outside, warning } = h.props
-		const offers = Option.getOrUndefined(AsyncResult.value(h.queries.links))?.offers ?? []
-		const item = outside !== undefined && offers.includes(outside.kind) ? outside : undefined
+		const { rows, outside, warning, versions } = h.props
+		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
+		const item =
+			outside !== undefined && listed?.offers.includes(outside.kind) === true ? outside : undefined
+		const links =
+			listed?.on === true
+				? listed.links.filter((each) => each.item.kind === item?.kind && each.item.id === item.id)
+				: []
+		const opened = Math.max(0, ...links.map((each) => each.openedAt ?? 0))
 		const menu = Menu(h, {
 			key: "share",
 			props: {
@@ -92,10 +106,22 @@ export const ShareMenu = Html.component({
 		return item === undefined
 			? menu
 			: h.span.attrs(sx(styles.both)).children(
+					links.length > 0 &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({
+								title: `Anyone with the link can view this, ${opened === 0 ? "and nobody has opened it yet" : `last opened ${ago(opened, nowOf(h))}`}`,
+							})
+							.on("click", ShareMenuMessage.OpenedOutside())
+							.children("Public"),
 					menu,
 					ShareOutside(h, {
 						key: "outside",
-						props: { item, open: model.sharing, warning: warning ?? null },
+						props: {
+							item,
+							open: model.sharing,
+							warning: warning ?? null,
+							versions: versions ?? [],
+						},
 						onEmit: () => ShareMenuMessage.ClosedOutside(),
 					}),
 				)

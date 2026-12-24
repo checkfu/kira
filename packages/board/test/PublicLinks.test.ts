@@ -43,9 +43,9 @@ const setUp = (more: Partial<GuestKinds["design"]> = {}) => {
 							body: kept ?? `<img src="${address(`picture_${id}`)}">`,
 							style: "",
 							script: null,
-							files: [`picture_${id}`, "said", "paper"],
 						}
 			},
+			files: ({ id }) => (names.has(id) ? [`picture_${id}`, "said", "paper"] : []),
 			...more,
 		},
 	})
@@ -157,15 +157,23 @@ describe("a public link", () => {
 	})
 
 	it("is not made for what is not there, a kind nobody can share, or an end that has passed", () => {
-		const { board, links } = setUp()
+		const { sql, board, links } = setUp()
 		refusedWith("NotFound", () => {
 			links.make(link("link_a", { item: { kind: "design", id: "gone" } }), person(ADA, 10))
 		})
 		refusedWith("BadInput", () => {
 			links.make(link("link_a", { expiresAt: 10 }), person(ADA, 10))
 		})
-		// the board's own: it offers no kind until one says what its guests see
-		assert.deepStrictEqual(board.publicLinks.offers(), [])
+		// a kind that shows no version alone is shared only as it is now
+		refusedWith("NotFound", () => {
+			links.make(link("link_a", { version: "3" }), person(ADA, 10))
+		})
+		const none = makePublicLinks(sql, {})
+		assert.deepStrictEqual(none.offers(), [])
+		refusedWith("NotFound", () => {
+			none.make(link("link_a"), person(ADA, 10))
+		})
+		// the board's own, of a design that is not there
 		refusedWith("NotFound", () => {
 			board.publicLinks.make(link("link_a"), person(ADA, 10))
 		})
@@ -194,7 +202,8 @@ describe("a public link", () => {
 			const there = makePublicLinks(to, {
 				design: {
 					title: () => "First",
-					view: () => ({ title: "First", body: "", style: "", script: null, files: [] }),
+					view: () => ({ title: "First", body: "", style: "", script: null }),
+					files: () => [],
 				},
 			})
 			assert.isTrue(Option.isNone(there.view(digest("a"), 20, String)))
