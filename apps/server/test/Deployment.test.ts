@@ -65,6 +65,19 @@ describe("the workflows' actions", () => {
 	})
 })
 
+describe("the workflows' dependencies", () => {
+	it("are installed as the lockfile has them, by the bun the repository names", () => {
+		const loose = readdirSync(join(ROOT, ".github/workflows")).filter((name) => {
+			const text = read(`.github/workflows/${name}`)
+			return (
+				/bun install(?! --frozen-lockfile)/u.test(text) ||
+				(text.includes("oven-sh/setup-bun") && !text.includes("bun-version-file: package.json"))
+			)
+		})
+		assert.deepStrictEqual(loose, [])
+	})
+})
+
 describe("the stage a rehearsal's name stands for", () => {
 	const stageOf = (name: string) => {
 		const { status, stdout } = spawnSync("sh", [join(ROOT, ".github/rehearsal-stage.sh"), name], {

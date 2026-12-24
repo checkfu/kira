@@ -16,6 +16,7 @@ import {
 	sourceOf,
 	stageOf,
 } from "../../../tools/DeployPlan.ts"
+import { AGENTS_SERVICE } from "../src/AgentsPin.ts"
 import type { CloudflareLogin, Plan, Situation, Step } from "../../../tools/DeployPlan.ts"
 
 const RELEASE = "v9.9.9"
@@ -287,7 +288,7 @@ describe("the programs", () => {
 		assert.equal(command.program, "npx")
 		assert.deepEqual(command.args, [
 			"--yes",
-			"checkfu@latest",
+			`checkfu@${AGENTS_SERVICE.cli}`,
 			"deploy",
 			"--release",
 			RELEASE,
@@ -295,6 +296,8 @@ describe("the programs", () => {
 			"agents_s",
 			"--yes",
 		])
+		// it runs with the deployer's Cloudflare login, so it is one known program, never the newest
+		assert.match(command.args[1] ?? "", /^checkfu@\d+\.\d+\.\d+$/u)
 		assert.equal(command.env["CHECKFU_CONFIG_DIR"], "/c/s")
 		assert.equal(command.env["ALCHEMY_PROFILE"], "work")
 		assert.notProperty(command.env, "CHECKFU_URL")

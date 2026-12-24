@@ -2,8 +2,10 @@
  * The agents' service kira is tested against: the commit it is released from, which the service
  * says in `checkfu-release-revision` on /health, and the name that release goes by. The one line
  * to change when kira is moved to another release, after `tools/agents-canary.ts` passed on it.
+ * `cli` is the version of its installer, the `checkfu` package, that a deploy runs with the
+ * deployer's Cloudflare login: it moves with the release, once that installer has deployed it.
  */
-export const AGENTS_SERVICE = { revision: "e0ee2863dc", release: "v0.0.9" } as const
+export const AGENTS_SERVICE = { revision: "e0ee2863dc", release: "v0.0.9", cli: "0.0.7" } as const
 
 /** How a service's reported revision stands against the pin. */
 type PinCheck =
