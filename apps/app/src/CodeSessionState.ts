@@ -1,6 +1,7 @@
 import { asking, standingOf, wordsOf } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import type { FeedRead, Turn } from "./CodeRun.ts"
+import { whereRuns } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { PullNow } from "@kira/board/PullMerge"
 import { trustOf } from "@kira/board/SessionBase"
@@ -250,7 +251,7 @@ export const feedPlan = (
 	session: Pick<SessionRecord, "machine" | "harness" | "life" | "endedWhy"> | undefined,
 ): "none" | "gone" | FeedRead => {
 	// a session in a terminal on a machine has no feed: its line is its terminal
-	if (session === undefined || (session.machine !== null && session.harness !== "acp")) {
+	if (session === undefined || whereRuns(session) === "terminal") {
 		return "none"
 	}
 	switch (session.life._tag) {

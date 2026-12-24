@@ -2269,7 +2269,7 @@ describe("a queue", () => {
 				trigger: {
 					kind: "queue",
 					view: "lake_sessions",
-					filters: [{ column: "harness", op: "eq", value: "codex" }],
+					filters: [{ column: "harness", op: "eq", value: "acp" }],
 					on: ["code_session"],
 				},
 			},
@@ -2282,8 +2282,9 @@ describe("a queue", () => {
 		assert.isNull(made.automations.nextQueue())
 		const machine = `machine_${"a".repeat(32)}`
 		made.machines.connect({ id: machine, name: "Mini" }, ada(13))
+		made.machines.saidAcp(machine, true)
 		made.code.start(
-			{ id: "c1", title: "Fix", prompt: "Fix it", harness: "codex", machine },
+			{ id: "c1", title: "Fix", prompt: "Fix it", harness: "acp", machine },
 			ada(2000),
 			"c1",
 		)

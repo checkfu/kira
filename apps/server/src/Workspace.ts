@@ -374,6 +374,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.turns(session, want)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+						files: (machine, session, want) =>
+							machines
+								.getByName(machine)
+								.files(session, want)
+								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						merge: (machine, session, pull) =>
 							machines
 								.getByName(machine)

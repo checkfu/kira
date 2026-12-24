@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { FilesPanel } from "../src/CodeFiles.ts"
+import type { SavedKind } from "../src/SavedFiles.ts"
 import { parentOf } from "../src/CodeNames.ts"
 import { FileOf, FolderOf, FoundIn } from "../src/SavedFiles.ts"
 import { bytesWords } from "../src/SizeWords.ts"
@@ -20,19 +21,21 @@ import { StageMessage, world } from "./world.ts"
 
 const SESSION = "code_a"
 
-const Stage = Html.component({
-	name: "FilesStage",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => FilesPanel(h, { key: "panel", props: { kind: "code", session: SESSION } }),
-		}),
-})
+const stageOf = (kind: SavedKind) =>
+	Html.component({
+		name: "FilesStage",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () => FilesPanel(h, { key: "panel", props: { kind, session: SESSION } }),
+			}),
+	})
+const Stage = stageOf("code")
 
 const folder = (
 	entries: ReadonlyArray<{
@@ -100,6 +103,15 @@ const host = (
 }
 
 const entry = (name: string) => HtmlLocator.role("button", { name: new RegExp(`^${name}`, "u") })
+
+/** Every read fails, for this reason. */
+const failing = (why: string) =>
+	Layer.mergeAll(
+		world().layer,
+		FolderOf.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
+		FileOf.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
+		FoundIn.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
+	)
 
 describe("a hosted session's files", () => {
 	it("lists the top folder, opens a folder and goes back up, and says when nothing is saved", async () => {
@@ -213,13 +225,6 @@ describe("a hosted session's files", () => {
 		assert.deepStrictEqual(asked, ["folder /", "search token", "file /src/app.ts"])
 	})
 
-	const failing = (why: string) =>
-		Layer.mergeAll(
-			world().layer,
-			FolderOf.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
-			FileOf.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
-			FoundIn.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
-		)
 	const search = HtmlLocator.label("Search for text in the files")
 	const none = Locator.text("Nothing is saved yet: its agent has not run a command.")
 
@@ -258,5 +263,50 @@ describe("the words of the panel", () => {
 		assert.strictEqual(parentOf("/src/a.ts"), "/src")
 		assert.strictEqual(parentOf("/a.ts"), "/")
 		assert.strictEqual(parentOf("/"), "/")
+	})
+})
+
+describe("the files of a session on its person's machine", () => {
+	const OnMachine = stageOf("machine")
+
+	it("are read as they are there now, a file in colours, and the size its machine reads is said", async () => {
+		const { layer } = host(
+			{ "/": folder([{ name: "app.ts" }, { name: "big.json", size: 900_000 }]) },
+			{
+				"/app.ts": { _tag: "Text", path: "/app.ts", size: 13, text: "const one = 1" },
+				"/big.json": { _tag: "TooLarge", path: "/big.json", most: 204_800 },
+			},
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(OnMachine, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"As they are on your machine now. kira passes them to this page and keeps none of them. Files whose names look like secrets are not shown.",
+					),
+				)
+				.toExist()
+			yield* page.click(entry("app.ts"))
+			// drawn a word at a time: its first is a keyword, apart from the rest
+			yield* page.expect(Locator.text("const")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Back to the folder" }))
+			yield* page.click(entry("big.json"))
+			yield* page
+				.expect(
+					Locator.text(
+						"It is larger than 200 KB, so it is not shown here. Ask its agent for the part you need.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers no search while the machine can't be read, and says why", async () => {
+		const why = "Its machine is not connected right now."
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(OnMachine, {})
+			yield* page.expect(Locator.text(`Couldn't read this folder just now. ${why}`)).toExist()
+			yield* page.expect(HtmlLocator.label("Search for text in the files")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(failing(why)), Effect.runPromise)
 	})
 })

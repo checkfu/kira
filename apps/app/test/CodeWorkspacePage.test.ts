@@ -124,8 +124,9 @@ describe("a Code workspace's page", () => {
 					made.people.join(BEA, "Bea", person(BEA, 1))
 					made.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
 					made.machines.connect({ id: machine, name: "Studio" }, person(BEA, 2))
+					made.machines.saidAcp(machine, true)
 					made.code.start(
-						{ id: "s1", title: "Old", project: "p1", machine, harness: "codex" },
+						{ id: "s1", title: "Old", project: "p1", machine, harness: "acp" },
 						person(BEA, 3),
 						"k2",
 					)
@@ -228,6 +229,7 @@ describe("a Code workspace's page", () => {
 			(made) => {
 				made.people.join(BEA, "Bea", person(BEA, 1))
 				made.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				made.machines.saidAcp(STUDIO, true)
 				made.projects.create(
 					{ id: "p1", title: "Web", repo: "https://github.com/acme/web", code: true },
 					person(BEA, 3),
