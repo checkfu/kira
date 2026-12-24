@@ -20,6 +20,17 @@ export class BotLibraryOf extends UiHttpApi.QueryService<BotLibraryOf>()("kira/B
 	staleTime: "1 minute",
 }) {}
 
+/** The files a bot keeps for the person between their conversations, read again as `moved` does. */
+export class KeptFilesOf extends UiHttpApi.QueryService<KeptFilesOf>()("kira/KeptFilesOf", {
+	api: BotApi,
+	client: BotClient,
+	group: "all",
+	endpoint: "kept",
+	args: { bot: Schema.String, moved: Schema.Int },
+	request: ({ bot }) => ({ params: { bot } }),
+	staleTime: "1 minute",
+}) {}
+
 /** The same over every bot of the person's, or one of them: `bot` null is all. */
 export class BotsLibraryOf extends UiHttpApi.QueryService<BotsLibraryOf>()("kira/BotsLibraryOf", {
 	api: BotApi,

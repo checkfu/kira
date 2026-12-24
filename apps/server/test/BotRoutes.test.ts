@@ -95,6 +95,11 @@ const setUp = () => {
 			message: `Session ${run} not found.`,
 			note: { type: "not_found_error" },
 		})
+	/** what the host keeps in each folder of a bot's files */
+	const folders = new Map<
+		string,
+		ReadonlyArray<{ id: string; path: string; size: number; at: number; content: string }>
+	>()
 	const checkfu: Checkfu = {
 		workspaceFolder: (run, path) =>
 			Effect.sync(() => {
@@ -133,6 +138,28 @@ const setUp = () => {
 				return saves === undefined
 					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
 					: Effect.succeed(saves)
+			}),
+		keptFiles: (folder) =>
+			Effect.sync(() => (folders.get(folder) ?? []).map(({ content: _, ...file }) => file)),
+		keptFile: (folder, file) =>
+			Effect.suspend(() => {
+				const found = folders.get(folder)?.find((each) => each.id === file)
+				return found === undefined
+					? Effect.fail(
+							new CheckfuError({
+								status: 404,
+								message: `Memory ${file} not found.`,
+								note: { type: "not_found_error" },
+							}),
+						)
+					: Effect.succeed({ path: found.path, content: found.content })
+			}),
+		dropKept: (folder, file) =>
+			Effect.sync(() => {
+				folders.set(
+					folder,
+					(folders.get(folder) ?? []).filter((each) => each.id !== file),
+				)
 			}),
 		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
 		attach: (run, file, folder) =>
@@ -275,6 +302,7 @@ const setUp = () => {
 		held,
 		read,
 		savedAsked,
+		folders,
 		history,
 		stopped,
 		cantStop,
@@ -416,6 +444,57 @@ describe("what a chat's computer saved", () => {
 			assert.strictEqual((yield* read(BEN, saved(THEIRS))).status, 200)
 			assert.deepStrictEqual(savedAsked, ["sesn_2 folder /"])
 		}),
+	)
+})
+
+describe("the files a bot keeps", () => {
+	const KEPT = `/api/bots/${MAX}/kept`
+	it.effect(
+		"are read, downloaded and deleted by the person they are kept for, and no one else",
+		() =>
+			Effect.gen(function* () {
+				const { board, routes, read, folders } = setUp()
+				const calling = (who: string, method: string, path: string) =>
+					Effect.flatMap(
+						answeredBy(
+							routes,
+							new Request(`http://kira${path}`, { method, headers: { [ACTOR_HEADER]: who } }),
+						),
+						Option.match({
+							onNone: () => Effect.die("no such route"),
+							onSome: (response) => {
+								const web = HttpServerResponse.toWeb(response)
+								return Effect.promise(async () => ({
+									status: web.status,
+									named: web.headers.get("content-disposition"),
+									body: await web.text(),
+								}))
+							},
+						}),
+					)
+				assert.deepStrictEqual((yield* read(ADA, KEPT)).body, { made: false, files: [] })
+				board.hosted.folderMade(MAX, ADA, "memstore_ada", 5)
+				board.hosted.folderMade(MAX, BEN, "memstore_ben", 5)
+				folders.set("memstore_ada", [
+					{ id: "mem_1", path: "tools/sum.py", size: 8, at: 9, content: "print(1)" },
+				])
+				assert.deepStrictEqual((yield* read(ADA, KEPT)).body, {
+					made: true,
+					files: [{ id: "mem_1", path: "tools/sum.py", size: 8, at: 9 }],
+				})
+				assert.deepStrictEqual((yield* read(BEN, KEPT)).body, { made: true, files: [] })
+				const got = yield* calling(ADA, "GET", `${KEPT}/mem_1`)
+				assert.deepStrictEqual(got, {
+					status: 200,
+					named: "attachment; filename*=UTF-8''sum.py",
+					body: "print(1)",
+				})
+				assert.strictEqual((yield* calling(BEN, "GET", `${KEPT}/mem_1`)).status, 404)
+				yield* calling(BEN, "DELETE", `${KEPT}/mem_1`)
+				assert.strictEqual(folders.get("memstore_ada")?.length, 1)
+				assert.strictEqual((yield* calling(ADA, "DELETE", `${KEPT}/mem_1`)).status, 204)
+				assert.strictEqual(folders.get("memstore_ada")?.length, 0)
+			}),
 	)
 })
 

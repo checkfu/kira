@@ -3643,4 +3643,16 @@ CREATE INDEX code_sessions_asides ON code_sessions (updated_at) WHERE aside_of I
 	`
 ALTER TABLE projects ADD COLUMN tool_servers TEXT;
 `,
+	// where the agent service keeps the text files a bot works on for one person (BotTending.ts): one
+	// store each, in every conversation of theirs with it. One let go is the server's to drop there
+	`
+CREATE TABLE bot_folders (
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	store TEXT NOT NULL,
+	made_at INTEGER NOT NULL,
+	PRIMARY KEY (bot, person)
+) STRICT;
+CREATE TABLE host_folders_gone (store TEXT PRIMARY KEY) STRICT;
+`,
 ]

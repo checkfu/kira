@@ -66,6 +66,7 @@ import { color, density, font } from "../ui/uicontext/components/tokens.stylex.t
 import { botDoing } from "./Doing.ts"
 import { Duplicate } from "./Duplicate.ts"
 import { BotFace } from "./Face.ts"
+import { KeptFiles } from "./KeptFiles.ts"
 import { Look } from "./Look.ts"
 import { BotTabs } from "./Tabs.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
@@ -1108,6 +1109,15 @@ const BotHomeShown = Html.component({
 				!beginning && mayDo,
 				!beginning && mayUse,
 				!beginning && knows,
+				!beginning &&
+					KeptFiles(h, {
+						key: `kept:${bot.id}`,
+						props: {
+							bot: bot.id,
+							moved: Math.max(0, ...chats.map((each) => each.updatedAt)),
+							section: true,
+						},
+					}),
 				// none yet, once the read says so: nothing to list, and the page is shorter by its heading
 				(earlier.length > 0 || notRead(h, h.queries.chats) !== null) &&
 					h.section

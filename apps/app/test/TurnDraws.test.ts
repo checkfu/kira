@@ -12,7 +12,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, beforeEach, describe, it, vi } from "vitest"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "../src/bots/Chat.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
-import { BotLibraryOf, BotsLibraryOf } from "../src/bots/LibraryReads.ts"
+import { BotLibraryOf, BotsLibraryOf, KeptFilesOf } from "../src/bots/LibraryReads.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { CodeFilesReads } from "../src/SavedFiles.ts"
 import { CodeFeedOf } from "../src/CodeRun.ts"
@@ -144,7 +144,9 @@ describe.each([
 				BrowserLink.layer,
 				AnswerBotAsk.layer,
 				BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
-				Layer.merge(BotLibraryOf.layer, BotsLibraryOf.layer).pipe(Layer.provide(BotClient.layer)),
+				Layer.mergeAll(BotLibraryOf.layer, BotsLibraryOf.layer, KeptFilesOf.layer).pipe(
+					Layer.provide(BotClient.layer),
+				),
 				CodeFilesReads,
 				ChatFeedOf.toLayer(heard),
 				CodeFeedOf.toLayer(heard),

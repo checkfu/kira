@@ -70,7 +70,7 @@ export const RETIRE_MEANS =
 
 /** What deleting a bot does, asked before it is done: everything that is lost, and what is not. */
 export const DELETE_MEANS =
-	"This can't be undone: it can't be brought back. Its automations, its watches, what it remembers and its connections to apps are deleted. Every conversation with it stays to read, and what it changed in kira stays."
+	"This can't be undone: it can't be brought back. Its automations, its watches, what it remembers, the files it kept for each person who talks with it and its connections to apps are deleted. Every conversation with it stays to read, and what it changed in kira stays."
 
 /** What restoring gives back, and the one thing it does not. */
 const RESTORE_MEANS =

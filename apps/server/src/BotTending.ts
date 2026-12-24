@@ -110,6 +110,8 @@ export const makeBotTending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "makeFolder"
+				| "dropFolder"
 				| "archiveAgent"
 				| "credentials"
 		  >
@@ -141,6 +143,8 @@ const tending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "makeFolder"
+				| "dropFolder"
 				| "archiveAgent"
 				| "credentials"
 		  >
@@ -316,6 +320,24 @@ const tending = (
 			Effect.catch((error) =>
 				Effect.as(
 					Effect.logWarning("bots: a vault could not be dropped", { vault, why: failureOf(error) }),
+					false,
+				),
+			),
+		)
+
+	/** The kept files of a bot deleted for good: deleted on the host, then let go here. */
+	const dropFolder = (folder: string): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.dropFolder(folder)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Effect.sync(() => board.hosted.folderDropped(folder))),
+			Effect.as(true),
+			// the host down: the folder stays queued, as a vault does
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning("bots: a bot's folder could not be dropped", {
+						folder,
+						why: failureOf(error),
+					}),
 					false,
 				),
 			),
@@ -563,8 +585,32 @@ const tending = (
 			Effect.withSpan("BotTending.tendConnections", { attributes: { "kira.bot": work.bot.id } }),
 		)
 
-	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> =>
+	/**
+	 * Somewhere for a bot to keep files for its person, made as their first conversation starts. A
+	 * host with no such folders, or that will not make one, is no reason not to talk: it starts without.
+	 */
+	const newFolder = (chat: UnstartedChat["chat"]) =>
 		Effect.gen(function* () {
+			if (yield* checkfu.lacksRoute("POST", "/v1/memory_stores")) {
+				return null
+			}
+			const made = yield* checkfu.makeFolder(`kira-folder-${chat.id}`)
+			const at = yield* Clock.currentTimeMillis
+			return board.hosted.folderMade(chat.bot, chat.person, made, at)
+		}).pipe(
+			Effect.catchIf(
+				(error) => error.status >= 400 && error.status < 500,
+				(error) =>
+					Effect.as(
+						Effect.logWarning("bots: a bot's folder could not be made", { why: failureOf(error) }),
+						null,
+					),
+			),
+		)
+
+	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> => {
+		const folder = board.hosted.folderOf(waiting.chat.bot, waiting.chat.person)
+		return Effect.gen(function* () {
 			// a teammate's session holds the door alone: with no door known it is not started on the
 			// bot's agent, which may hold its owner's connections
 			if (waiting.teammate && waiting.door === null) {
@@ -581,20 +627,25 @@ const tending = (
 			const { run, after } = yield* (
 				from === null
 					? Effect.map(
-							checkfu.startChat({
-								kiraId: waiting.chat.id,
-								// a chat's run is asked for once: the same attempt again is the same session
-								attempt: `kira-chat-${waiting.chat.id}`,
-								agent: waiting.agent,
-								vault: waiting.vault,
-								title: waiting.chat.title,
-								text: waiting.first,
-								...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
-								files: waiting.files,
-								...(waiting.teammate && waiting.door !== null
-									? { teammate: { door: waiting.door } }
-									: {}),
-							}),
+							Effect.flatMap(
+								folder === null ? newFolder(waiting.chat) : Effect.succeed(folder),
+								(kept) =>
+									checkfu.startChat({
+										folder: kept,
+										kiraId: waiting.chat.id,
+										// a chat's run is asked for once: the same attempt again is the same session
+										attempt: `kira-chat-${waiting.chat.id}`,
+										agent: waiting.agent,
+										vault: waiting.vault,
+										title: waiting.chat.title,
+										text: waiting.first,
+										...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
+										files: waiting.files,
+										...(waiting.teammate && waiting.door !== null
+											? { teammate: { door: waiting.door } }
+											: {}),
+									}),
+							),
 							(made) => ({ run: made, after: 0 }),
 						)
 					: checkfu.askAside({
@@ -619,6 +670,12 @@ const tending = (
 						}),
 					),
 			),
+			// nor a folder it had: the conversation waits, and has a new one made. One made just now
+			// and not known is the host's fault, and said as that
+			Effect.catchIf(
+				(error) => folder !== null && forgets(error, [folder]),
+				() => Effect.sync(() => board.hosted.folderLost(folder ?? "")),
+			),
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>
 					Effect.sync(() => board.hosted.failChat(waiting.chat.id, failureOf(error), at)),
@@ -632,6 +689,7 @@ const tending = (
 				attributes: { "kira.conversation": waiting.chat.id },
 			}),
 		)
+	}
 
 	/** The workspace's vault at its own door: made once the workspace says where its door is. */
 	const tendWorkspaceVault = Effect.gen(function* () {
@@ -658,6 +716,9 @@ const tending = (
 			...board.hosted
 				.vaultsGone(BOTS_A_TEND)
 				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
+			...board.hosted
+				.foldersGone(BOTS_A_TEND)
+				.map((folder) => [`folder:${folder}`, dropFolder(folder)] as const),
 			...board.hosted
 				.agentsGone(BOTS_A_TEND)
 				.map((agent) => [`agent:${agent}`, archiveAgent(agent)] as const),

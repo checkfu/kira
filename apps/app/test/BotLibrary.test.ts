@@ -6,7 +6,8 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { LibraryOf, LibraryPanel } from "../src/bots/Library.ts"
-import { BotLibraryOf } from "../src/bots/LibraryReads.ts"
+import { DropKeptFile } from "../src/bots/KeptFiles.ts"
+import { BotLibraryOf, KeptFilesOf } from "../src/bots/LibraryReads.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
@@ -31,7 +32,7 @@ const Stage = Html.component({
 			view: () =>
 				LibraryPanel(h, {
 					key: "library",
-					props: { of: LibraryOf.Chat({ chat: HERE, turns: 1 }) },
+					props: { of: LibraryOf.Chat({ chat: HERE, bot: MAX, turns: 1 }) },
 				}),
 		}),
 })
@@ -99,6 +100,44 @@ describe("a bot's Library", () => {
 				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(asked, [0, 10])
+	})
+
+	it("lists the files the bot keeps, and deletes one its person says to", async () => {
+		const files = [
+			{ id: "mem_1", path: "tools/sum.py", size: 8, at: 9 },
+			{ id: "mem_2", path: "budget.csv", size: 2048, at: 9 },
+		]
+		const dropped: Array<string> = []
+		const layer = Layer.mergeAll(
+			answering(() => Effect.succeed(NONE)),
+			KeptFilesOf.toLayer(
+				Effect.succeed(({ bot }: { readonly bot: string }) =>
+					Effect.sync(() => ({
+						made: true,
+						files: bot === MAX ? files.filter(({ id }) => !dropped.includes(id)) : [],
+					})),
+				),
+			),
+			DropKeptFile.toLayer(
+				Effect.succeed(({ file }: { readonly file: string }) =>
+					Effect.sync(() => {
+						dropped.push(file)
+						return { error: null }
+					}),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const sum = HtmlLocator.role("link", { name: "Download tools/sum.py, 8 B" })
+			yield* page.expect(sum).toHaveAttribute("href", `/api/bots/${MAX}/kept/mem_1`)
+			yield* page.click(HtmlLocator.role("button", { name: "Delete tools/sum.py" }))
+			assert.deepStrictEqual(dropped, [])
+			yield* page.click(HtmlLocator.role("button", { name: "Delete" }))
+			yield* page.expect(sum).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("link", { name: "Download budget.csv, 2 KB" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(dropped, ["mem_1"])
 	})
 
 	it("says what could not be read or saved, and never that nothing was", async () => {
