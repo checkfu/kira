@@ -133,7 +133,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				"denied",
 			)
 			assert.deepStrictEqual(told, [
-				"I said no to IssueArchive: nothing ran. Go another way, or ask me what I'd rather.",
+				"I said no to your request (Archive an issue: KIR-1): nothing ran. Go another way, or ask me what I'd rather.",
 			])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -144,7 +144,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 		assert.isDefined(approval)
 		assert.strictEqual(
 			answerWords(approval ?? board.approvals.list(0, 1)[0]!, true, "Archived KIR-1."),
-			"I approved IssueArchive. Archived KIR-1. Carry on from there.",
+			"I approved your request (Archive an issue: KIR-1). Archived KIR-1. Carry on from there.",
 		)
 	})
 
@@ -183,7 +183,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.strictEqual(told.length, 1)
-			assert.match(told[0] ?? "", /^I approved IssueArchive\. /u)
+			assert.match(told[0] ?? "", /^I approved your request \(Archive an issue: KIR-1\)\. /u)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
