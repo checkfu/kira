@@ -483,6 +483,24 @@ describe("a group's page", () => {
 		assert.deepStrictEqual(done.said, [])
 	})
 
+	it("sends no side question to the bots, says where to ask one, and keeps it in the box", async () => {
+		const done = none()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			yield* page.type(box, "/aside is Friday free?")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+			yield* page
+				.expect(Locator.text("A side question is asked of one bot.", { exact: false }))
+				.toExist()
+			yield* page.expect(box).toHaveValue("/aside is Friday free?")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(serving((board) => planning(board), done)),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(done.said, [])
+	})
+
 	it("takes words while a bot answers, saying which, and stops it from there", async () => {
 		const done = none()
 		let chat = ""
