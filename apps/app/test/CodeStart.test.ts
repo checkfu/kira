@@ -761,7 +761,7 @@ describe("starting a session from a branch or a pull request", () => {
 			assert.isDefined(last)
 			ready(s)
 				.childEmit(Composer, "start", { _tag: "Named", query: "lo" })
-				.loaded("sessions", [last])
+				.loaded("sessions", [{ ...last, waitsForSlot: false }])
 				.loaded("folder", {
 					entries: [
 						{ kind: "file", name: "login.ts", path: "/workspace/web/login.ts", size: 3 },

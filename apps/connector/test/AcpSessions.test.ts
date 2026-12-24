@@ -872,6 +872,21 @@ describe("a session's runner", () => {
 			)
 		}, 60_000)
 	}
+	it("a message is known to have come once the agent is at work on it, long before it is done", async () => {
+		const seen = world("slow", null, 20_000)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* seen.make.pipe(Effect.flatMap(runAcpSession))
+				yield* until(() => seen.told.at(-1) === "idle", "ready")
+				const deliver = yield* makeDeliveries
+				const came = yield* deliver("s", "id", (attempt) =>
+					Effect.andThen(runner.say("a long one", [], [], attempt), attempt.answer),
+				).pipe(Effect.timeout("3 seconds"))
+				assert.strictEqual(came, "sent")
+				yield* runner.end
+			}),
+		)
+	}, 60_000)
 	it("an ask that comes while the session loads is still said", async () => {
 		const kept: SessionKept = { sessionId: "old_session", loadSession: true, lastSeq: null }
 		const seen = world("load-ask", kept)

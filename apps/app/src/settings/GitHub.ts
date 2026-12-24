@@ -176,18 +176,6 @@ export const GitHub = Html.component({
 								hint(standing(app, nameOf(peopleOf(h.queries.people), app.madeBy))),
 								null,
 							),
-							...app.repos.map((repo) =>
-								row(
-									h,
-									repo.name,
-									hint(
-										repo.used
-											? "A project is on it."
-											: "No project is on it, so its pull requests aren't kept. Give a project this repository.",
-									),
-									null,
-								),
-							),
 						),
 			app !== null &&
 				h.div
@@ -223,6 +211,25 @@ export const GitHub = Html.component({
 					),
 				),
 			failed(h, model.error),
+			// however many there are, what is done with the connection stays above them
+			app !== null &&
+				app.repos.length > 0 &&
+				h.div
+					.attrs(sx(part.card))
+					.children(
+						app.repos.map((repo) =>
+							row(
+								h,
+								repo.name,
+								hint(
+									repo.used
+										? "A project is on it."
+										: "No project is on it, so its pull requests aren't kept. Give a project this repository.",
+								),
+								null,
+							),
+						),
+					),
 			byHand &&
 				h.p
 					.attrs(sx(part.lede))

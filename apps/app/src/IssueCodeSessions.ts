@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
-import { standingOf, wordsOf } from "./CodeRows.ts"
+import { SHOWN, standingOf } from "./CodeRows.ts"
 import { START_SESSION } from "./Issue.ts"
 import { CodeListed, GetMe } from "./Kira.ts"
 import { quiet, quietList } from "./QuietRow.ts"
@@ -13,7 +13,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 // stands; and the way to start one. It asks on its own, so the issue does not wait for it.
 
 /** The most sessions an issue lists: the newest. */
-const SHOWN = 20
+const LISTED = 20
 
 export const IssueCodeSessions = Html.component({
 	name: "IssueCodeSessions",
@@ -29,7 +29,7 @@ export const IssueCodeSessions = Html.component({
 	queries: {
 		sessions: {
 			query: CodeListed,
-			args: ({ props }) => ({ filter: { everyone: true, issue: props.issue }, take: SHOWN }),
+			args: ({ props }) => ({ filter: { everyone: true, issue: props.issue }, take: LISTED }),
 		},
 		// one of the reader's own says what it needs of them
 		me: { query: GetMe, args: () => ({}) },
@@ -70,7 +70,7 @@ export const IssueCodeSessions = Html.component({
 										h.span.attrs(sx(quietList.title)).children(session.title || "Session"),
 										h.span
 											.attrs(sx(quietList.state))
-											.children(wordsOf(standingOf(session, session.owner !== me))),
+											.children(SHOWN[standingOf(session, session.owner !== me)].word),
 									),
 							),
 					),

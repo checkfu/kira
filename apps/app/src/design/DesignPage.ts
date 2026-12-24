@@ -13,6 +13,7 @@ import {
 	centredOn,
 	designTrail,
 	linkTarget,
+	stillThere,
 	linkTargets,
 	nudged,
 	readCanvas,
@@ -1616,7 +1617,7 @@ const DesignPageMade = DesignPageSpec.make({
 					played !== undefined &&
 						PlayBar(h, {
 							label: labelOf(played, tops),
-							back: (playing?.trail.length ?? 0) > 0,
+							back: stillThere(layers, playing?.trail ?? []).length > 0,
 							href: designPlayHref(h.props.id, played.id),
 							to: { back: DesignPageMessage.PlayBack(), ended: DesignPageMessage.PlayStopped() },
 						}),
@@ -1974,6 +1975,8 @@ const DesignPageMade = DesignPageSpec.make({
 									}),
 								motionUsed: (name) => DesignPageMessage.UsedMotion({ name }),
 								motionSet: (name, steps) => DesignPageMessage.SetMotion({ name, steps }),
+								motionStepMoved: (name, index, to) =>
+									DesignPageMessage.MovedMotionStep({ name, index, to }),
 								motionRenamed: (from, to) => DesignPageMessage.RenamedMotion({ from, to }),
 								motionPlayed: () => DesignPageMessage.PressedPlayMotion(),
 								textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),

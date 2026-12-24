@@ -40,6 +40,20 @@ describe("a motion in the inspector", () => {
 			yield* page.change(HtmlLocator.label("rotate at 100%"), "fast")
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText(/A rotation is an angle/u)
 			assert.strictEqual(steps("spin")?.[1]?.styles["rotate"], "180deg")
+			for (const [at, why] of [
+				["100", /There is a step at 100% already/u],
+				["soon", /as a percent/u],
+			] as const) {
+				yield* page.change(HtmlLocator.label("Step 1 at"), at)
+				yield* page.expect(HtmlLocator.role("alert")).toHaveText(why)
+				yield* page.expect(HtmlLocator.label("Step 1 at")).toHaveValue("0")
+			}
+			yield* page.change(HtmlLocator.label("Add a style at 0%"), "opacity")
+			yield* page.expect(HtmlLocator.role("alert")).toHaveText(/its name and its value/u)
+			assert.deepStrictEqual(steps("spin")?.[0], { at: 0, styles: { opacity: "0.5" } })
+			yield* page.change(HtmlLocator.label("Motion name"), "Half turn")
+			yield* page.expect(HtmlLocator.role("alert")).toHaveText(/small letters/u)
+			yield* page.expect(HtmlLocator.label("Motion name")).toHaveValue("spin")
 			yield* page.change(HtmlLocator.label("Motion name"), "half-turn")
 			assert.strictEqual(held()["animation-name"], "half-turn")
 			assert.isUndefined(steps("spin"))
@@ -75,11 +89,8 @@ describe("a motion in the inspector", () => {
 			stepAdded([{ at: 0, styles: {} }]).map(({ at }) => at),
 			[0, 100],
 		)
-		assert.strictEqual(stepMoved(ends, 0, 100), ends)
-		assert.deepStrictEqual(
-			stepMoved(ends, 0, 120).map(({ at }) => at),
-			[0, 100],
-		)
+		assert.strictEqual(stepMoved(ends, 0, "100"), "There is a step at 100% already.")
+		assert.deepStrictEqual(stepMoved(ends, 1, "120"), ends)
 	})
 
 	it("is renamed in every state and list that plays it", () => {

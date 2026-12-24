@@ -322,7 +322,7 @@ describe("a Code workspace's page", () => {
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "New session" }))
-			const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+			const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 			yield* page.type(prompt, "Fix the login bug")
 			yield* page.keydown(prompt, "Enter")
 			const router = yield* Router.Router
