@@ -1,0 +1,145 @@
+import { makeBoard } from "@kira/board/Board"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import { createHash } from "node:crypto"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { RESTORED_KEY } from "../src/FileCopies.ts"
+import { SEED_LINES_KEY } from "../src/SeedRoute.ts"
+import { newestBackup, restore } from "../tools/RestoreStep.ts"
+import type { RestoreWorld } from "../tools/RestoreStep.ts"
+
+const ADA = "ada@example.com"
+const digestOf = (text: string) => createHash("sha256").update(text).digest("hex")
+
+/** A workspace's backup, naming two files. */
+const backupLines = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.issues.file({ id: "i1", title: "One" }, person(ADA, 2), "k1")
+	for (const id of ["plan", "notes"]) {
+		board.files.begin(
+			{ id, name: `${id}.txt`, kind: "text/plain", size: 3, digest: digestOf(id) },
+			`files/${id}`,
+			person(ADA, 3),
+		)
+		board.files.attach(id, "issue", "i1", person(ADA, 3), `a-${id}`)
+	}
+	const lines: Array<string> = []
+	const reading = board.backupLines(4)
+	for (let line = reading.next(4); line !== undefined; line = reading.next(4)) {
+		lines.push(...line.split("\n").filter((each) => each !== ""))
+	}
+	return lines
+}
+
+/** A deployment that answers as it is told, and writes its report a while after it is restored. */
+const deployment = (given: {
+	readonly lines: ReadonlyArray<string>
+	readonly source?: Map<string, string>
+	readonly answers: ReadonlyArray<{ readonly status: number; readonly text: string }>
+	readonly report?: string
+}) => {
+	const files = new Map<string, string>()
+	const copies = new Map<string, string>()
+	const said: Array<string> = []
+	let asked = 0
+	let waited = 0
+	const { source } = given
+	const world: RestoreWorld = {
+		async *backup() {
+			yield* given.lines
+		},
+		leave: (key) => Promise.resolve(void files.set(key, "the backup")),
+		from:
+			source === undefined
+				? undefined
+				: (key) => {
+						const text = source.get(key)
+						return Promise.resolve(text === undefined ? undefined : new TextEncoder().encode(text))
+					},
+		copies: {
+			keys: (prefix) => Promise.resolve([...copies.keys()].filter((key) => key.startsWith(prefix))),
+			put: (key, bytes) => Promise.resolve(void copies.set(key, new TextDecoder().decode(bytes))),
+		},
+		ask: () => {
+			const answer = given.answers[asked] ?? { status: 0, text: "" }
+			asked += 1
+			return Promise.resolve(answer)
+		},
+		read: (key) => Promise.resolve(files.get(key)),
+		pause: () => {
+			waited += 1
+			if (waited === 3 && given.report !== undefined) {
+				files.set(RESTORED_KEY, given.report)
+			}
+			return Promise.resolve()
+		},
+		say: (line) => void said.push(line),
+	}
+	return { world, files, copies, said, asks: () => asked }
+}
+const RESTORED = { status: 200, text: "Restored" }
+const HOLDS = { status: 409, text: "This workspace already holds something." }
+
+describe("the deployer's restore step", () => {
+	it("copies the files, restores, and names the one that is missing", async () => {
+		const one = deployment({
+			lines: backupLines(),
+			// one is there, one is not the bytes it was
+			source: new Map([
+				["files/plan", "plan"],
+				["files/notes", "other"],
+			]),
+			answers: [RESTORED],
+			report: JSON.stringify({
+				at: 5,
+				kept: 1,
+				missing: [{ id: "notes", name: "notes.txt", blob: "files/notes" }],
+			}),
+		})
+		assert.isFalse(await restore(memory(), one.world))
+		assert.deepStrictEqual([...one.copies], [["files/plan", "plan"]])
+		assert.isTrue(one.files.has(SEED_LINES_KEY))
+		assert.include(one.said.join("\n"), "missing: notes.txt (files/notes)")
+	})
+
+	it("never reaches the deployment with a backup that was cut short", async () => {
+		const one = deployment({ lines: backupLines().slice(0, -1), answers: [RESTORED] })
+		assert.isFalse(await restore(memory(), one.world))
+		assert.include(one.said.at(-1), "The backup was cut short.")
+		assert.strictEqual(one.asks(), 0)
+		assert.strictEqual(one.files.size, 0)
+	})
+
+	it("run again, goes on after a failure, and tells what was missing once it was restored", async () => {
+		const report = JSON.stringify({ at: 5, kept: 2, missing: [] })
+		const one = deployment({
+			lines: backupLines(),
+			source: new Map([
+				["files/plan", "plan"],
+				["files/notes", "notes"],
+			]),
+			answers: [{ status: 502, text: "The backup couldn't be read" }, RESTORED, HOLDS],
+			report,
+		})
+		assert.isFalse(await restore(memory(), one.world))
+		assert.isTrue(await restore(memory(), one.world))
+		assert.isTrue(await restore(memory(), one.world))
+		assert.include(one.said.join("\n"), "Copied 0 files, and 2 were there already.")
+		assert.strictEqual(one.said.at(-1), "2 files are there, and 0 are missing.")
+	})
+
+	it("says that nothing was restored into a workspace that holds something of its own", async () => {
+		const one = deployment({ lines: backupLines(), answers: [HOLDS] })
+		assert.isFalse(await restore(memory(), one.world))
+		assert.include(one.said.at(-1), "Nothing in it was changed.")
+	})
+
+	it("picks the newest backup, whatever else is under its prefix", () => {
+		assert.strictEqual(
+			newestBackup(["dump/backup-9.ndjson", "dump/backup-10.ndjson", "dump/backup-notes.txt"]),
+			"dump/backup-10.ndjson",
+		)
+		assert.isUndefined(newestBackup(["dump/backup-notes.txt"]))
+	})
+})
