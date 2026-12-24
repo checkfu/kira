@@ -37,6 +37,8 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 	args: {
 		item: Schema.Struct({ kind: Schema.Literals(["design"]), id: Schema.String }),
 		days: Schema.NullOr(Schema.Int),
+		/** the one version it shows; null for the item as it is whenever it is opened */
+		version: Schema.NullOr(Schema.String),
 	},
 	success: Schema.String,
 	error: Schema.String,
@@ -46,12 +48,12 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ item, days }) =>
+				({ item, days, version }) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis
 						const given: LinkGiven = {
 							item,
-							version: null,
+							version,
 							expiresAt: days === null ? null : now + days * DAY,
 						}
 						const { address } = yield* call(
@@ -112,7 +114,7 @@ export class AllowPublicLinks extends AppCommand.Service<AllowPublicLinks>()(
 /** What each kind is called in a sentence. */
 export const KIND_WORDS: Readonly<Record<LinkItem["kind"], string>> = { design: "design" }
 
-/** Whose link it is, when it was last opened, and when it ends. */
+/** Whose link it is, whether it stays at one version, when it was last opened, and when it ends. */
 const linkWords = (
 	link: PublicLink,
 	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
@@ -120,6 +122,7 @@ const linkWords = (
 ): string =>
 	[
 		`Made by ${nameOf(people, link.madeBy)} ${ago(link.madeAt, now)}`,
+		...(link.version === null ? [] : ["shows one version"]),
 		link.openedAt === null ? "not opened yet" : `last opened ${ago(link.openedAt, now)}`,
 		...(link.expiresAt === null ? [] : [`ends ${new Date(link.expiresAt).toLocaleDateString()}`]),
 	].join(", ")

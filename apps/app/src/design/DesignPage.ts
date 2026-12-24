@@ -26,6 +26,7 @@ import {
 	earlierShown,
 	onAPhone,
 	withComing,
+	labelledVersions,
 } from "./DesignPageRead.ts"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { PanelsAway } from "./Panels.ts"
@@ -997,6 +998,7 @@ const DesignPageMade = DesignPageSpec.make({
 						props: {
 							rows: designLinks(selected !== undefined),
 							outside: { kind: "design", id: file.id },
+							versions: labelledVersions(versions),
 						},
 						onEmit: (event) => DesignPageMessage.ClickedShareLink({ value: event.value }),
 					}),

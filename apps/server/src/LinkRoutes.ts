@@ -2,7 +2,7 @@ import type { Board } from "@kira/board/Board"
 import { DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { GUEST_HEADER, GUEST_PATH, GUEST_ROUTE, LinksApi } from "@kira/wire/LinksApi"
-import type { GuestPage, LinkGiven } from "@kira/wire/LinksApi"
+import type { LinkGiven } from "@kira/wire/LinksApi"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -103,10 +103,7 @@ const asked = <A>(secret: string, read: (digest: string, now: number) => Option.
 export const makeGuestGate = ({ publicLinks }: Pick<Linked, "publicLinks">) => ({
 	page: (secret: string) =>
 		asked(secret, (digest, now) =>
-			Option.map(
-				publicLinks.view(digest, now, (file) => `${GUEST_PATH}${secret}/files/${file}`),
-				({ files: _files, ...page }): GuestPage => page,
-			),
+			publicLinks.view(digest, now, (file) => `${GUEST_PATH}${secret}/files/${file}`),
 		),
 	file: (secret: string, id: string) =>
 		asked(secret, (digest, now) => publicLinks.file(digest, id, now)),

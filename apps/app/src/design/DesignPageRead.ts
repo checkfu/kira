@@ -1,6 +1,6 @@
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { shifted } from "./Constraints.ts"
-import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
+import type { CanvasChange, CanvasEdited, CanvasVersion, TextStyleValue } from "@kira/board/Designs"
 import { LayerTold } from "@kira/board/Designs"
 import { fromHtml, readStyles } from "@kira/board/CanvasHtml"
 import { controlLook, controlText, FIRST_CONTROLS } from "@kira/board/Control"
@@ -807,3 +807,7 @@ export const readFile = (queries: {
 export const readCanvas = (queries: {
 	readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown>
 }) => Option.getOrUndefined(AsyncResult.value(queries.canvas))
+
+/** The versions of a design with a label, the newest first: those a public link may stay at. */
+export const labelledVersions = (versions: ReadonlyArray<CanvasVersion>) =>
+	versions.flatMap(({ mark, label }) => (label === null ? [] : [{ value: String(mark), label }]))
