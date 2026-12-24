@@ -44,7 +44,7 @@ describe("the ACP client", () => {
 				make.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "ok" } }).pipe(
 					Effect.flatMap((connection) =>
 						Effect.gen(function* () {
-							const sessionId = yield* connection.newSession(process.cwd())
+							const { sessionId } = yield* connection.newSession(process.cwd())
 							const why = yield* connection.prompt(sessionId, "fix it")
 							const seen = (yield* connection.updates).map((each) => each._tag)
 							assert.strictEqual(why, "end_turn")
@@ -64,7 +64,7 @@ describe("the ACP client", () => {
 				make.run({ command: `bun ${FAKE}`, cwd: process.cwd(), env: { FAKE_ACP_MODE: "ok" } }).pipe(
 					Effect.flatMap((connection) =>
 						Effect.gen(function* () {
-							const sessionId = yield* connection.newSession(process.cwd())
+							const { sessionId } = yield* connection.newSession(process.cwd())
 							yield* connection.prompt(sessionId, "fix it")
 							const one = (yield* connection.updates).find((each) => each._tag === "tool_call")
 							assert.isDefined(one)
@@ -93,7 +93,7 @@ describe("the ACP client", () => {
 					.pipe(
 						Effect.flatMap((connection) =>
 							Effect.gen(function* () {
-								const sessionId = yield* connection.newSession(process.cwd())
+								const { sessionId } = yield* connection.newSession(process.cwd())
 								yield* connection.prompt(sessionId, "fix KIR-1", [
 									{ name: "KIR-1", title: "Login breaks", text: "It fails." },
 								])
@@ -122,7 +122,7 @@ describe("the ACP client", () => {
 					.pipe(
 						Effect.flatMap((connection) =>
 							Effect.gen(function* () {
-								const sessionId = yield* connection.newSession(process.cwd())
+								const { sessionId } = yield* connection.newSession(process.cwd())
 								const asks: Array<PermissionAsk> = []
 								const reader = yield* Effect.forkScoped(
 									Stream.runForEach(Stream.take(connection.permissionAsks, 1), (each) =>
@@ -159,7 +159,7 @@ describe("the ACP client", () => {
 					.pipe(
 						Effect.flatMap((connection) =>
 							Effect.gen(function* () {
-								const sessionId = yield* connection.newSession(process.cwd())
+								const { sessionId } = yield* connection.newSession(process.cwd())
 								yield* Effect.forkScoped(connection.prompt(sessionId, "go"))
 								const ended = yield* connection.ended
 								return { ended, said: yield* connection.saidAnything }

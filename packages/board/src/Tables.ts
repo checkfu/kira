@@ -3299,4 +3299,8 @@ CREATE TABLE push_shown (
 	`
 ALTER TABLE hosted_bots ADD COLUMN effort TEXT;
 `,
+	// what a session's agent on a machine lets its person choose, as JSON; null until it has said
+	`
+ALTER TABLE code_sessions ADD COLUMN agent_options TEXT;
+`,
 ]

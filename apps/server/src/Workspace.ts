@@ -61,7 +61,7 @@ import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { uploadBytes } from "./UploadBytes.ts"
 import { Machine } from "./Machine.ts"
-import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
+import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
@@ -277,6 +277,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.stop(session)
 								.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
+						// it may have been set before the way back failed
+						mode: (machine, session, mode) =>
+							machines
+								.getByName(machine)
+								.mode(session, mode)
+								.pipe(Effect.orElseSucceed((): ModeAsked => ({ _tag: "Unanswered" }))),
 						// one that failed on the way may have reached the machine: never read as not handed over
 						say: (machine, session, said) =>
 							machines

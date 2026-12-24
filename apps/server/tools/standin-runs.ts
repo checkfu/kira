@@ -164,7 +164,7 @@ const eachOf = async (node: Node, known: Node) => {
 	const gave: Array<Json> = []
 	for (const [index, item] of items.entries()) {
 		const trigger = isNode(known["trigger"]) ? known["trigger"] : {}
-		const here: Node = { ...known, trigger: { ...trigger, item, index } }
+		const here = { ...known, trigger: { ...trigger, item, index } } satisfies Node
 		const one = inner["type"] === "code" ? await ran(inner, here) : await send(inner, here)
 		if (!one.ok) {
 			return one
@@ -207,12 +207,12 @@ export const play = async (
 			finish(run, "failed", `No step named ${at}.`)
 			return
 		}
-		const known: Node = {
+		const known = {
 			trigger: { body: run.input, index: 0 },
 			nodes: Object.fromEntries(
 				run.steps.map((step) => [step.node, { output: step.output ?? null }]),
 			),
-		}
+		} satisfies Node
 		const started = Date.now()
 		const type = String(node["type"])
 		if (type === "approve") {

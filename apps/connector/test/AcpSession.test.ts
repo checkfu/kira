@@ -23,7 +23,7 @@ describe("a session on a fake agent, end to end", () => {
 							const about = yield* connection.initialize
 							assert.strictEqual(about.name, "Fake")
 							const feed = makeFeed({ seq: 1, id: "code_x" })
-							const sessionId = yield* connection.newSession(process.cwd())
+							const { sessionId } = yield* connection.newSession(process.cwd())
 							const asked = [feed.userSaid("fix it"), feed.running()]
 							const why = yield* connection.prompt(sessionId, "fix it")
 							const said = (yield* connection.updates).flatMap((each) => feed.update(each))

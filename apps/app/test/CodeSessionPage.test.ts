@@ -26,7 +26,8 @@ import {
 	turnsOf,
 } from "../src/CodeRun.ts"
 import { SendCode } from "../src/CodeSend.ts"
-import { MoveLeeway } from "../src/SessionLeeway.ts"
+import { MoveLeeway, PickAgentMode } from "../src/SessionLeeway.ts"
+import type { AgentOptions } from "@kira/board/MachineWords"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
@@ -39,7 +40,7 @@ import { assert, describe, it } from "vitest"
 import { ABOUT_SESSION } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeEvent } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
-import { ASKS_CHIP, CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { ASKS_CHIP, CodeSessionPage, OLDER_CONNECTOR } from "../src/CodeSessionPage.ts"
 import { FEED_BROKEN, FEED_GONE, feedPlan, retryOf, stateWord } from "../src/CodeSessionState.ts"
 import { NowProvider } from "../src/Now.ts"
 import { CARRY_ON } from "../src/SessionLimit.ts"
@@ -371,6 +372,7 @@ describe("A hosted session's page", () => {
 			life: { _tag: "Terminal", terminal: "t7", standing: "idle" } as const,
 			endedWhy: null,
 			waitsForSlot: false,
+			agentOptions: null,
 		}
 		// an agent on a machine still says how its machine last said it stood
 		assert.notStrictEqual(
@@ -784,6 +786,85 @@ describe("A hosted session's page", () => {
 		}).pipe(Effect.scoped, over(null, ADA), Effect.runPromise)
 	})
 
+	it("offers the ways of the agent on its owner's machine by the agent's names, and says when its connector can't", async () => {
+		const MINI = `machine_${"a".repeat(32)}`
+		const asked = Deferred.makeUnsafe<string>()
+		const http = HttpClient.make((request) =>
+			request.url.endsWith("/mode") && request.body._tag === "Uint8Array"
+				? Deferred.succeed(asked, new TextDecoder().decode(request.body.body)).pipe(
+						Effect.as(HttpClientResponse.fromWeb(request, Response.json({}))),
+					)
+				: Effect.never,
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		const over = (options: AgentOptions | null, up = true, begun = true) =>
+			Effect.provide([
+				world(
+					(board) => {
+						board.machines.connect({ id: MINI, name: "Studio" }, person(BEA, 1))
+						board.machines.saidAcp(MINI, true)
+						board.code.start(
+							{ id: "code_one", title: "Fix it", machine: MINI, harness: "acp", agent: "helper" },
+							person(BEA, 2),
+							"s1",
+						)
+						if (begun) {
+							board.code.placed("code_one", "acp", person(BEA, 3), "s2")
+							board.code.told("code_one", "idle", person(BEA, 4), 4)
+						}
+						if (options !== null) {
+							board.code.offers("code_one", options, person(BEA, 5))
+						}
+					},
+					[],
+					undefined,
+					null,
+					up ? [MINI] : [],
+				).layer,
+				Layer.provideMerge(
+					Layer.fresh(PickAgentMode.layer),
+					serverOf(Layer.succeed(HttpClient.HttpClient, http)),
+				),
+			])
+		const options: AgentOptions = {
+			modes: {
+				current: "edit",
+				offered: [
+					{ id: "edit", name: "Accept edits" },
+					{ id: "plan", name: "Plan mode", description: "Reads and proposes" },
+				],
+			},
+		}
+		const older = Locator.text(OLDER_CONNECTOR("Studio"))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Accept edits" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: /Plan mode/u }))
+			assert.strictEqual(yield* Deferred.await(asked), '{"mode":"plan"}')
+			yield* page.expect(older).toBeAbsent()
+		}).pipe(Effect.scoped, over(options), Effect.runPromise)
+		// its machine away, how it works is still said, and nothing can be picked
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Accept edits" })).toBeDisabled()
+		}).pipe(Effect.scoped, over(options, false), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(older).toExist()
+		}).pipe(Effect.scoped, over(null), Effect.runPromise)
+		// one still starting has not had the time to say
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+			yield* page.expect(older).toBeAbsent()
+		}).pipe(Effect.scoped, over(null, true, false), Effect.runPromise)
+		// an agent with nothing to choose is no old connector
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+			yield* page.expect(older).toBeAbsent()
+		}).pipe(Effect.scoped, over({ modes: null }), Effect.runPromise)
+	})
+
 	// CODE-33: a question about the code says so in its header, and shows no landing; one that plans says Planning
 	it("says in its header that it only answers, or that it plans first, and only when it does", async () => {
 		const modeLayer = (extra: { readonly askOnly?: true; readonly planFirst?: true }) =>
@@ -956,6 +1037,7 @@ describe("A hosted session's page", () => {
 								work: null,
 								shown: null,
 								waitsForSlot: false,
+								agentOptions: null,
 								cost: { _tag: "NotKnown" },
 								outside,
 							})
@@ -1003,6 +1085,7 @@ describe("A hosted session's page", () => {
 							work: null,
 							shown: null,
 							waitsForSlot: false,
+							agentOptions: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
@@ -1079,6 +1162,7 @@ describe("A hosted session's page", () => {
 							work: null,
 							shown: null,
 							waitsForSlot: false,
+							agentOptions: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
@@ -1141,6 +1225,7 @@ describe("A hosted session's page", () => {
 								},
 							],
 							waitsForSlot: false,
+							agentOptions: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
@@ -2530,6 +2615,7 @@ const detailAt = (seed: (board: Board) => void) => {
 		work: null,
 		shown: null,
 		waitsForSlot: false,
+		agentOptions: null,
 		cost: { _tag: "NotKnown" as const },
 		outside: [],
 	}
@@ -2699,6 +2785,7 @@ describe("what its person is doing with a session", () => {
 				work: null,
 				shown: null,
 				waitsForSlot: false,
+				agentOptions: null,
 				cost: board.costs.of("code_one"),
 				outside: [],
 			}
@@ -2754,6 +2841,7 @@ describe("what its person is doing with a session", () => {
 					work: null,
 					shown: null,
 					waitsForSlot: false,
+					agentOptions: null,
 					cost: { _tag: "NotKnown" },
 					outside: [],
 				})
@@ -3163,6 +3251,7 @@ describe("a session the host cannot say more of", () => {
 					work: null,
 					shown: null,
 					waitsForSlot: false,
+					agentOptions: null,
 					cost: { _tag: "NotKnown" },
 					outside: [],
 				})
