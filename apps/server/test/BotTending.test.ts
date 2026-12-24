@@ -352,6 +352,25 @@ describe("tending bots that live in kira", () => {
 		}),
 	)
 
+	it.effect("starts a conversation with the notes its first words are about, told once", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = yield* setUp()
+			yield* tend
+			yield* land
+			board.botNotes.save(MAX, "acme.md", "Acme pays late.", "", person(ADA, 6))
+			board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Bill Acme" }, person(ADA, 7))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				started[0]?.notes?.map((note) =>
+					note._tag === "Recalled" ? note.notes.map(({ path, text }) => [path, text]) : note._tag,
+				),
+				[[["acme.md", "Acme pays late."]]],
+			)
+			assert.deepStrictEqual(board.botRecall.toTell("chat_00000002", "Acme?", 1), [])
+		}),
+	)
+
 	it.effect(
 		"says of a conversation already begun what its bot changed since, as the host kept it",
 		() =>

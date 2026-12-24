@@ -1,6 +1,7 @@
 import { CONNECTIONS_MOST } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import { assert, describe, it } from "@effect/vitest"
+import { saidIn } from "../src/CheckfuEvents.ts"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
@@ -220,7 +221,15 @@ describe("what the host is sent of a bot's connections", () => {
 				vault: "vlt_1",
 				title: "Hi",
 				text: "Hello",
+				notes: [{ _tag: "Recalled", notes: [{ path: "a.md", shared: false, text: "Likes tea." }] }],
 			})
+			// a note goes in front of the person's words, in the same message, as a block of its own
+			const { content } = JSON.parse(
+				sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}",
+			).initial_events[0]
+			assert.lengthOf(content, 2)
+			assert.include(content[0].text, "a.md:\n> Likes tea.")
+			assert.strictEqual(saidIn(content).text, "Hello")
 			assert.strictEqual(
 				JSON.parse(sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}").agent,
 				"agent_host_1",

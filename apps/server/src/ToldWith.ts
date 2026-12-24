@@ -36,6 +36,12 @@ export const Told = Schema.Union([
 	Schema.TaggedStruct("Reacted", {
 		marks: Schema.Array(Schema.Struct({ emoji: Schema.String, said: Schema.String })),
 	}),
+	/** notes of its own, and shared ones, that hold words of this message (BotRecall.ts): the best first */
+	Schema.TaggedStruct("Recalled", {
+		notes: Schema.Array(
+			Schema.Struct({ path: Schema.String, shared: Schema.Boolean, text: Schema.String }),
+		),
+	}),
 ])
 export type Told = typeof Told.Type
 
@@ -162,6 +168,25 @@ const reacted = ({ marks }: Extract<Told, { readonly _tag: "Reacted" }>, room: n
 	return lines.length === 0 ? "" : [head, ...lines].join("\n")
 }
 
+/** The notes found, each a quote under its path; those there is no room for are left out. */
+const recalled = (
+	{ notes }: Extract<Told, { readonly _tag: "Recalled" }>,
+	room: number,
+): string => {
+	const head =
+		"Notes kept before that hold words of this message, found by kira. They may have nothing to do with it: use what helps, and don't mention the rest. Recall reads one whole (scope shared for a shared one):"
+	let left = room - head.length
+	const parts = notes.flatMap(({ path, shared, text }) => {
+		const part = `${path}${shared ? " (shared)" : ""}:\n> ${text.trim().replaceAll("\n", "\n> ")}`
+		if (part.length + 2 > left) {
+			return []
+		}
+		left -= part.length + 2
+		return [part]
+	})
+	return parts.length === 0 ? "" : [head, ...parts].join("\n\n")
+}
+
 /** What a note says, in at most `room` characters; empty when it has nothing to say. */
 const wordsOf = (note: Told, room: number): string => {
 	switch (note._tag) {
@@ -188,6 +213,9 @@ const wordsOf = (note: Told, room: number): string => {
 		}
 		case "Reacted": {
 			return reacted(note, room)
+		}
+		case "Recalled": {
+			return recalled(note, room)
 		}
 	}
 }

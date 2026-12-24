@@ -191,7 +191,7 @@ const botClocksOf = (
 							)
 						: Effect.void
 				}
-				const along = chatNotes(board, where.chat)
+				const along = chatNotes(board, where.chat, run.text, now)
 				return checkfu
 					.message(where.host, run.text, [], run.id, undefined, { kira: runNote(run) }, along.notes)
 					.pipe(

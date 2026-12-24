@@ -1,0 +1,114 @@
+import { assert, describe, it } from "vitest"
+import { backup, restore } from "../src/Backup.ts"
+import { makeBoard } from "../src/Board.ts"
+import { RECALLED_MOST } from "../src/BotRecall.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// The notes a message to a bot is about, found by its words, for kira to tell with it.
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const HERS = "chat_00000001"
+const HIS = "chat_00000002"
+const DAY = 24 * 60 * 60_000
+
+const start = () => {
+	const sql = memory()
+	const board = makeBoard(sql)
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BOB, person(ADA, 1))
+	board.people.join(BOB, "Bob", person(BOB, 1))
+	board.hosted.make(
+		{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+		person(ADA, 2),
+		"https://d",
+	)
+	board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+	board.hosted.edit(MAX, { shared: true }, person(ADA, 4))
+	for (const [id, who, run] of [
+		[HERS, ADA, "run_1"],
+		[HIS, BOB, "run_2"],
+	] as const) {
+		board.hosted.startChat({ id, bot: MAX, text: "Hi" }, person(who, 5))
+		board.hosted.attach(id, run, 6)
+	}
+	const note = (path: string, text: string, base = "", at = 7) =>
+		board.botNotes.save(MAX, path, text, base, person(ADA, at))
+	const told = (text: string, chat = HERS, at = 100) =>
+		board.botRecall.toTell(chat, text, at).map(({ path }) => path)
+	return { sql, board, note, told }
+}
+
+describe("the notes a message is about", () => {
+	it("are found by its words, whole words with any ending, the best first", () => {
+		const { note, told } = start()
+		note("people/jo.md", "Jo runs invoicing at Acme. Prefers a call on Fridays.")
+		note("trips.md", "The lake house sleeps six.")
+		note("acme.md", "Acme renews its contract in March.")
+		assert.deepStrictEqual(told("When does the Acme contract renew?"), ["acme.md", "people/jo.md"])
+		assert.deepStrictEqual(told("Who sends invoices?"), ["people/jo.md"])
+		// common words, and a part of a word, find nothing
+		assert.deepStrictEqual(told("What should they do about this? Thanks!"), [])
+		assert.deepStrictEqual(told("is there an ice cream place"), [])
+		assert.deepStrictEqual(told('"quoted" OR (path:* NEAR^2) -- \' ;'), [])
+	})
+
+	it("are the bot's own for its person alone, and the shared ones for everyone", () => {
+		const { board, note, told } = start()
+		note("acme.md", "Acme pays late.")
+		for (const [id, path] of [
+			["n1", "clients/acme.md"],
+			["n2", "rules.md"],
+		] as const) {
+			board.sharedNotes.make({ id, path, text: "Acme is a client." }, person(ADA, 8), id)
+		}
+		assert.deepStrictEqual(told("Tell me of Acme"), ["acme.md", "clients/acme.md"])
+		assert.deepStrictEqual(told("Tell me of Acme", HIS), ["clients/acme.md"])
+		board.sharedNotes.archive("n1", true, person(ADA, 9), "away")
+		assert.deepStrictEqual(told("Tell me of Acme", HIS), [])
+		assert.deepStrictEqual(told("Tell me of Acme", "no such conversation"), [])
+	})
+
+	it("fit, and of a long one is the part that holds the words", () => {
+		const { board, note } = start()
+		const filler = "Nothing to see here. ".repeat(200)
+		for (let at = 0; at < 9; at += 1) {
+			note(`long/${at}.md`, `${filler}The walrus sleeps in room ${at}. ${filler}`)
+		}
+		const found = board.botRecall.toTell(HERS, "Where is the walrus?", 100)
+		assert.isAtLeast(found.length, 3)
+		assert.isTrue(found.every(({ text }) => text.includes("walrus")))
+		assert.isAtMost(
+			found.reduce((sum, { path, text }) => sum + path.length + text.length, 0),
+			RECALLED_MOST,
+		)
+	})
+
+	it("are told once in a conversation, until one changes, a day passes or it begins again", () => {
+		const { board, note, told } = start()
+		const { base } = note("acme.md", "Acme pays late.")
+		board.botRecall.told(HERS, board.botRecall.toTell(HERS, "Acme?", 100), 100)
+		assert.deepStrictEqual(told("Acme?"), [])
+		assert.deepStrictEqual(told("Acme?", HERS, 101 + DAY), ["acme.md"])
+		note("acme.md", "Acme pays on time now.", base, 200)
+		assert.deepStrictEqual(told("Acme?"), ["acme.md"])
+		assert.deepStrictEqual(told("late?"), [])
+	})
+
+	it("go with the note, and are found again in a restored workspace", () => {
+		const { sql, board, note, told } = start()
+		note("acme.md", "Acme pays late.")
+		note("jo.md", "Jo is at Acme.")
+		board.botNotes.drop(MAX, "jo.md", person(ADA, 9))
+		assert.deepStrictEqual(told("Jo at Acme?"), ["acme.md"])
+		const other = memory()
+		const again = makeBoard(other)
+		restore(other, backup(sql))
+		assert.deepStrictEqual(
+			again.botRecall.toTell(HERS, "Jo at Acme?", 100).map(({ path }) => path),
+			["acme.md"],
+		)
+	})
+})

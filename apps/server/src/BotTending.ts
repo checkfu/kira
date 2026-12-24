@@ -1,5 +1,6 @@
 import { DOOR_SETUP } from "./DoorSetup.ts"
 import type { Board as TheBoard } from "@kira/board/Board"
+import type { Recalled } from "@kira/board/BotRecall"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { appliedOf } from "@kira/board/HostedBots"
 import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/HostedBots"
@@ -616,7 +617,11 @@ const tending = (
 		board.hosted.keptOf(chat.bot, chat.person).find(({ file }) => forgets(error, [file]))?.file
 
 	/** Starts a conversation's own session, with what its bot keeps for its person. */
-	const freshSession = (waiting: UnstartedChat, folder: string | null) =>
+	const freshSession = (
+		waiting: UnstartedChat,
+		folder: string | null,
+		recalled: ReadonlyArray<Recalled>,
+	) =>
 		Effect.gen(function* () {
 			const { chat, files } = waiting
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
@@ -629,6 +634,7 @@ const tending = (
 				vault: waiting.vault,
 				title: chat.title,
 				text: waiting.first,
+				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
 				...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
 				files: [...files, ...keptToGive(kept, files.length)],
 				...(waiting.teammate && waiting.door !== null ? { teammate: { door: waiting.door } } : {}),
@@ -651,9 +657,14 @@ const tending = (
 				board.hosted.failChat(waiting.chat.id, NO_ASIDES, at)
 				return
 			}
+			// a side question goes on from a conversation that was told already
+			const recalled =
+				from === null
+					? board.botRecall.toTell(waiting.chat.id, waiting.first, yield* Clock.currentTimeMillis)
+					: []
 			const { run, after } = yield* (
 				from === null
-					? Effect.map(freshSession(waiting, folder), (made) => ({ run: made, after: 0 }))
+					? Effect.map(freshSession(waiting, folder, recalled), (made) => ({ run: made, after: 0 }))
 					: checkfu.askAside({
 							kiraId: waiting.chat.id,
 							attempt: `kira-chat-${waiting.chat.id}`,
@@ -664,6 +675,7 @@ const tending = (
 			).pipe(Effect.timeout(ASK_FOR))
 			const at = yield* Clock.currentTimeMillis
 			board.hosted.attach(waiting.chat.id, run, at, after)
+			board.botRecall.told(waiting.chat.id, recalled, at)
 		}).pipe(
 			// the host no longer knows its bot's agent or vault: the bot is made again, and the chat
 			// waits for it, unfailed. Forgotten again soon after, the bot fails and says so

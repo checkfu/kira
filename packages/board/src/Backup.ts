@@ -149,8 +149,10 @@ export const TABLES = [
 const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_words"].flatMap(
 	(index) => ["", "_config", "_content", "_data", "_docsize", "_idx"].map((part) => index + part),
 )
-/** The index of what was said in conversations: it reads the words in `said`, and keeps none itself. */
-const SAID_INDEX = ["", "_config", "_data", "_docsize", "_idx"].map((part) => `said_words${part}`)
+/** Indexes that read the words where they are kept, and keep none: what was said, and bots' notes. */
+const READING_INDEXES = ["said_words", "bot_note_words", "shared_note_words"].flatMap((index) =>
+	["", "_config", "_data", "_docsize", "_idx"].map((part) => index + part),
+)
 
 /** Tables kira no longer has: a backup from before still carries them, and they go in nowhere. */
 const RETIRED_TABLES: ReadonlySet<string> = new Set([
@@ -170,7 +172,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		table: "webhook_samples",
 		why: "deliveries of a webhook, kept a few only for a draft to take its fields from; they say nothing a backup should carry",
 	},
-	...[...WORD_INDEXES, ...SAID_INDEX].map((table) => ({
+	...[...WORD_INDEXES, ...READING_INDEXES].map((table) => ({
 		table,
 		why: "a search index: the database rebuilds it as the rows it reads go in",
 	})),
@@ -178,6 +180,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{
 		table: "conversation_opened",
 		why: "where each person last was: it starts again, and no history is kept of it",
+	},
+	{
+		table: "bot_recalled",
+		why: "which notes each conversation was told lately: a note is only told once more",
 	},
 	{ table: "sqlite_sequence", why: "the database's own counters" },
 	{
