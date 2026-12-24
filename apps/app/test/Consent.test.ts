@@ -42,7 +42,22 @@ const setUp = async () => {
 		)
 		return (await readWaiting(kv, ID))?.answer
 	}
-	return { ticked, allow }
+	/** Answers as `person`, with the headers given: what the page says, and what was kept. */
+	const answer = async (
+		headers: Record<string, string>,
+		{ person, said = "allow" }: { readonly person?: string; readonly said?: string } = {
+			person: "bea@example.com",
+		},
+	) => {
+		const body = new URLSearchParams({ "sign-in": ID, answer: said })
+		const response = await handleConsent(
+			new Request(`${APP}${CONSENT_PATH}`, { method: "POST", headers, body }),
+			kv,
+			person,
+		)
+		return { response, kept: (await readWaiting(kv, ID))?.answer }
+	}
+	return { kv, ticked, allow, answer }
 }
 
 describe("the page that lets an app use kira as a person", () => {
@@ -109,6 +124,78 @@ describe("the page that lets an app use kira as a person", () => {
 			mayWrite: true,
 			trusted: true,
 		})
+	})
+
+	it("takes no answer another page sent, or one that doesn't say where it is from", async () => {
+		const { answer } = await setUp()
+		const elsewhere: ReadonlyArray<Record<string, string>> = [
+			{},
+			{ Origin: "null" },
+			{ Origin: "https://evil.test" },
+			{ Origin: `${APP}.evil.test` },
+			{ Origin: "http://kira.test" },
+			{ Origin: APP, "Sec-Fetch-Site": "cross-site" },
+			// another worker under the same account's address is the same site, and not this page
+			{ Origin: APP, "Sec-Fetch-Site": "same-site" },
+		]
+		for (const headers of elsewhere) {
+			const { response, kept } = await answer(headers)
+			assert.strictEqual(response.status, 403, JSON.stringify(headers))
+			assert.isUndefined(kept, JSON.stringify(headers))
+		}
+	})
+
+	it("shows nothing to a person who is signed out, and takes no answer from them", async () => {
+		const { kv, answer } = await setUp()
+		const shown = await handleConsent(
+			new Request(`${APP}${CONSENT_PATH}?sign-in=${ID}`),
+			kv,
+			undefined,
+		)
+		assert.strictEqual(shown.status, 401)
+		assert.notInclude(await shown.text(), "Some app")
+		const { response, kept } = await answer({ Origin: APP }, {})
+		assert.strictEqual(response.status, 401)
+		assert.isUndefined(kept)
+	})
+
+	it("takes one answer: a second finds the sign-in expired and changes nothing", async () => {
+		const { kv, answer } = await setUp()
+		const first = await answer({ Origin: APP }, { person: "bea@example.com", said: "deny" })
+		assert.strictEqual(first.response.status, 303)
+		assert.strictEqual(first.kept?.approved, false)
+		const second = await answer({ Origin: APP })
+		assert.strictEqual(second.response.status, 400)
+		assert.include(await second.response.text(), "expired")
+		assert.deepStrictEqual(second.kept, first.kept)
+		const again = await handleConsent(
+			new Request(`${APP}${CONSENT_PATH}?sign-in=${ID}`),
+			kv,
+			"bea@example.com",
+		)
+		assert.strictEqual(again.status, 400)
+	})
+
+	it("shows the name and domain an app gave itself as text, never as the page's own markup", async () => {
+		const { kv } = await setUp()
+		for (const scope of [["kira"], ["machine"]]) {
+			const markup = `"><script>alert('1')</script>`
+			await writeWaiting(kv, ID, {
+				handle: "handle",
+				door: "https://door.test",
+				client: { name: markup, domain: markup, redirectHost: markup, loopback: false },
+				scope,
+			})
+			const shown = await handleConsent(
+				new Request(`${APP}${CONSENT_PATH}?sign-in=${ID}`),
+				kv,
+				`${markup}@example.com`,
+			)
+			const html = await shown.text()
+			assert.strictEqual(shown.status, 200)
+			assert.notInclude(html, "<script")
+			assert.include(html, "&#60;script&#62;")
+		}
 	})
 
 	it("keeps a person's no to either", async () => {

@@ -1,4 +1,10 @@
-import { SIGNED_OUT_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, AGENT_HEADER, BOT_KEY_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
+import {
+	MACHINE_HEADER,
+	MACHINE_NAME_HEADER,
+	MACHINE_PROTOCOL,
+	tokenProtocol,
+} from "@kira/wire/Machine"
 import * as Schema from "effect/Schema"
 import { assert, describe, it, vi } from "vitest"
 import door from "../src/Door.worker.ts"
@@ -8,7 +14,8 @@ import { CONNECT_PATH, ConnectRequest } from "@kira/board/Connect"
 // An app signs in through the door from start to end (it registers, its person allows it, it
 // trades the code for tokens) and calls kira. Once kira says the app was disconnected, its next
 // call is refused 401 and its refresh token no longer works; a call kira merely refuses (a paused
-// app) ends nothing.
+// app) ends nothing. Each call reaches kira stamped with who signed in, whatever it says of itself,
+// and an app's token and a machine's each open their own way in only.
 
 const DOOR = "https://kira-door-test.example.workers.dev"
 const APP = "https://kira-app-test.example.workers.dev"
@@ -90,6 +97,11 @@ const SERVED = () => new Response("the server answered")
 /** A door, with what kira answers each call set by the test. */
 const setUp = (resource = "mcp", store = new MemoryStore()) => {
 	let answer = SERVED
+	/** Every call kira was handed, but for the asks to connect an app. */
+	const heard: Array<Request> = []
+	/** Every ask to connect an app, and whether kira lets it. */
+	const connects: Array<Request> = []
+	const kira = { connects: true }
 	/** What kira answers each call from now on. */
 	const kiraAnswers = (next: () => Response) => {
 		answer = next
@@ -99,19 +111,23 @@ const setUp = (resource = "mcp", store = new MemoryStore()) => {
 		KIRA: {
 			// kira reads the door's connect request with the one shape both sides share: a door that
 			// names a field its own way is refused here, as the server would refuse it
-			fetch: async (request: Request) =>
-				new URL(request.url).pathname === CONNECT_PATH
-					? new Response(null, {
-							status: Schema.is(ConnectRequest)(await request.json()) ? 204 : 403,
-						})
-					: answer(),
+			fetch: async (request: Request) => {
+				if (new URL(request.url).pathname !== CONNECT_PATH) {
+					heard.push(request)
+					return answer()
+				}
+				connects.push(request)
+				const read = Schema.is(ConnectRequest)(await request.clone().json())
+				return new Response(null, { status: read && kira.connects ? 204 : 403 })
+			},
 		},
 		APP_URL: APP,
 	}
 	const ask = (path: string, init?: RequestInit) =>
 		door.fetch(new Request(`${DOOR}${path}`, init), env, contextOf())
-	/** An app signed in, all the way: its tokens. */
-	const signIn = async () => {
+	const SCOPE = resource === "machine" ? "machine offline_access" : "kira offline_access"
+	/** An app that asks to sign in: what the door answers its browser. */
+	const begin = async (scope = SCOPE) => {
 		const registered = await ask("/register", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
@@ -133,13 +149,16 @@ const setUp = (resource = "mcp", store = new MemoryStore()) => {
 			response_type: "code",
 			client_id: client,
 			redirect_uri: BACK,
-			scope: resource === "machine" ? "machine offline_access" : "kira offline_access",
+			scope,
 			state: "s1",
 			code_challenge: challenge,
 			code_challenge_method: "S256",
 			resource: `${DOOR}/${resource}`,
 		})
-		const sent = await ask(`/authorize?${authorize}`)
+		return { client, verifier, sent: await ask(`/authorize?${authorize}`) }
+	}
+	/** Its person's answer given, and what the door then sends the browser back to the app with. */
+	const answered = async (sent: Response, approved: boolean) => {
 		assert.strictEqual(sent.status, 302, await sent.clone().text())
 		const consent = new URL(sent.headers.get("Location") ?? "")
 		assert.strictEqual(consent.origin, APP)
@@ -148,11 +167,14 @@ const setUp = (resource = "mcp", store = new MemoryStore()) => {
 		const waiting = await readWaiting(env.OAUTH_KV, id)
 		assert.isNotNull(waiting)
 		if (waiting !== null) {
-			await writeWaiting(env.OAUTH_KV, id, { ...waiting, answer: { approved: true, person: ADA } })
+			await writeWaiting(env.OAUTH_KV, id, { ...waiting, answer: { approved, person: ADA } })
 		}
-		const back = await ask(`/authorize/answered?sign-in=${id}`, {
-			headers: { Cookie: cookiesOf(sent) },
-		})
+		return ask(`/authorize/answered?sign-in=${id}`, { headers: { Cookie: cookiesOf(sent) } })
+	}
+	/** An app signed in, all the way: its tokens. */
+	const signIn = async () => {
+		const { client, verifier, sent } = await begin()
+		const back = await answered(sent, true)
 		assert.strictEqual(back.status, 302, await back.clone().text())
 		const code = new URL(back.headers.get("Location") ?? "").searchParams.get("code") ?? ""
 		const traded = await ask("/oauth/token", {
@@ -187,7 +209,7 @@ const setUp = (resource = "mcp", store = new MemoryStore()) => {
 				client_id: client,
 			}),
 		})
-	return { kiraAnswers, signIn, call, refresh }
+	return { ask, heard, connects, kira, kiraAnswers, begin, answered, signIn, call, refresh }
 }
 
 describe("an app signed in through the door", () => {
@@ -295,5 +317,104 @@ describe("an app signed in through the door", () => {
 		const paused = await call(access)
 		assert.strictEqual(paused.status, 200)
 		assert.strictEqual((await refresh(client, renewal)).status, 200)
+	})
+})
+
+describe("who a signed-in call reaches kira as", () => {
+	/** What a caller may write of itself, none of which is believed. */
+	const CLAIMS = {
+		[ACTOR_HEADER]: "mallory@example.com",
+		[AGENT_HEADER]: `agent_${"f".repeat(32)}`,
+		[MACHINE_HEADER]: `machine_${"f".repeat(32)}`,
+		[MACHINE_NAME_HEADER]: "Theirs",
+		[BOT_KEY_HEADER]: `kbt_${"f".repeat(64)}`,
+	}
+
+	it("is the person who allowed the app, through the agent made for it", async () => {
+		const { ask, heard, connects, signIn } = setUp()
+		const { access_token: token } = await signIn()
+		const { bot } = Schema.decodeUnknownSync(ConnectRequest)(await connects[0]?.json())
+		assert.strictEqual(connects[0]?.headers.get(ACTOR_HEADER), ADA)
+		await ask("/mcp", { method: "POST", headers: { ...CLAIMS, Authorization: `Bearer ${token}` } })
+		assert.strictEqual(heard.length, 1)
+		assert.strictEqual(heard[0]?.headers.get(ACTOR_HEADER), ADA)
+		assert.strictEqual(heard[0]?.headers.get(AGENT_HEADER), bot)
+		for (const never of [MACHINE_HEADER, MACHINE_NAME_HEADER, BOT_KEY_HEADER]) {
+			assert.isFalse(heard[0]?.headers.has(never), never)
+		}
+	})
+
+	it("is the machine and its person on a line, and the token in the protocol goes no further", async () => {
+		const { ask, heard, connects, signIn } = setUp("machine")
+		const { access_token: token } = await signIn()
+		// a machine is no app: kira is asked to connect nothing
+		assert.strictEqual(connects.length, 0)
+		await ask("/machine/line", {
+			headers: {
+				...CLAIMS,
+				"sec-websocket-protocol": `${MACHINE_PROTOCOL}, ${tokenProtocol(token)}`,
+			},
+		})
+		assert.strictEqual(heard.length, 1)
+		assert.strictEqual(heard[0]?.headers.get(ACTOR_HEADER), ADA)
+		assert.match(heard[0]?.headers.get(MACHINE_HEADER) ?? "", /^machine_[0-9a-f]{32}$/u)
+		assert.notStrictEqual(heard[0]?.headers.get(MACHINE_HEADER), CLAIMS[MACHINE_HEADER])
+		assert.strictEqual(heard[0]?.headers.get(MACHINE_NAME_HEADER), "Test%20app")
+		assert.strictEqual(heard[0]?.headers.get("sec-websocket-protocol"), MACHINE_PROTOCOL)
+		for (const never of [AGENT_HEADER, BOT_KEY_HEADER]) {
+			assert.isFalse(heard[0]?.headers.has(never), never)
+		}
+	})
+
+	it("is nobody at the other way in: a machine's token opens no call, an app's opens no line", async () => {
+		for (const [resource, other] of [
+			["machine", "/mcp"],
+			["mcp", "/machine/line"],
+		] as const) {
+			const { ask, heard, signIn } = setUp(resource)
+			const { access_token: token } = await signIn()
+			const refused = await ask(other, {
+				method: "POST",
+				headers: { Authorization: `Bearer ${token}` },
+			})
+			assert.include([401, 403], refused.status, other)
+			assert.strictEqual(heard.length, 0, other)
+		}
+	})
+})
+
+describe("a sign-in that ends in no", () => {
+	it("goes back to the app as denied, with no code, and connects nothing", async () => {
+		const { connects, begin, answered } = setUp()
+		const back = await answered((await begin()).sent, false)
+		assert.strictEqual(back.status, 302)
+		const to = new URL(back.headers.get("Location") ?? "")
+		assert.strictEqual(to.origin + to.pathname, BACK)
+		assert.strictEqual(to.searchParams.get("error"), "access_denied")
+		assert.isFalse(to.searchParams.has("code"))
+		assert.strictEqual(connects.length, 0)
+	})
+
+	it("gives no code when kira would not connect the app", async () => {
+		const { kira, connects, begin, answered } = setUp()
+		kira.connects = false
+		const back = await answered((await begin()).sent, true)
+		assert.strictEqual(back.status, 403)
+		assert.isFalse(back.headers.has("Location"))
+		assert.strictEqual(connects.length, 1)
+	})
+
+	it("is refused at the start when it asks for an app's way in and a machine's at once", async () => {
+		for (const [resource, scope] of [
+			["mcp", "kira machine"],
+			["machine", "kira machine"],
+			["mcp", "machine"],
+			["machine", "kira"],
+		]) {
+			const { begin } = setUp(resource)
+			const { sent } = await begin(scope)
+			assert.strictEqual(sent.status, 400, `${resource} with ${scope}`)
+			assert.isFalse(sent.headers.has("Location"))
+		}
 	})
 })
