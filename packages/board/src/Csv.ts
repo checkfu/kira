@@ -81,7 +81,7 @@ export const tableCsv = (
 }
 
 /** What an issue is called where a sheet names it by id: people, bots, milestones and labels. */
-export interface IssueNames {
+interface IssueNames {
 	readonly prefix: string
 	readonly people: ReadonlyMap<string, string>
 	readonly bots: ReadonlyMap<string, string>
