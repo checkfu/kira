@@ -59,7 +59,7 @@ const sourceFiles = ["apps", "packages"].flatMap((group) =>
 
 describe("the README", () => {
 	it("name the release of the agents' service the code is pinned to", () => {
-		const said = /\[Checkfu\]\([^)]*\) `(\d+\.\d+\.\d+)\+`/u.exec(read("README.md"))?.[1]
+		const said = /\[Checkfu\]\([^)]*\) `(\d+\.\d+\.\d+)`/u.exec(read("README.md"))?.[1]
 		assert.strictEqual(said, AGENTS_SERVICE.release.replace(/^v/u, ""))
 	})
 

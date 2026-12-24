@@ -13,7 +13,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import process from "node:process"
 import { Result } from "effect"
-import { AGENTS_SERVICE } from "../apps/server/src/AgentsPin.ts"
+import { AGENTS_SERVICE, pinCheck, pinWords, revisionAt } from "../apps/server/src/AgentsPin.ts"
 import {
 	LATEST_RELEASE_URL,
 	cloudflareIn,
@@ -196,6 +196,20 @@ const agentsConnection = async (
 	const file = `${step.configDir}/config.json`
 	const read = readConnection(file, existsSync(file) ? readFileSync(file, "utf8") : undefined)
 	return Result.isSuccess(read) ? read.success : stop(read.failure)
+}
+
+// a service of one's own may be newer than the one kira is tested against: said, and deployed onto
+const own = planned.steps.some((step) => step._tag === "AgentService")
+	? undefined
+	: env["CHECKFU_URL"]
+if (own !== undefined && own.trim() !== "") {
+	const reported = await revisionAt(own.trim(), (url) =>
+		fetch(url, { signal: AbortSignal.timeout(10_000) }),
+	)
+	const unpinned = pinWords(pinCheck(reported))
+	if (unpinned !== undefined) {
+		say(`Warning: ${unpinned}`)
+	}
 }
 
 let connection: Connection | undefined

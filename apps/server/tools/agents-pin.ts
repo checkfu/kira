@@ -1,6 +1,6 @@
 // Whether the agents' service at an address is the release kira is tested against (AgentsPin.ts):
 // `bun apps/server/tools/agents-pin.ts [address]`, the address being CHECKFU_URL when left out. A
-// deploy runs it first. It says both revisions when they differ, and exits 1; 0 when they are one.
+// deploy onto a service of one's own says the same as a warning and goes on (tools/deploy.ts). This says both revisions when they differ, and exits 1; 0 when they are one.
 import process from "node:process"
 import { AGENTS_SERVICE, pinCheck, pinWords, revisionAt } from "../src/AgentsPin.ts"
 

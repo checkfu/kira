@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import { stripVTControlCharacters } from "node:util"
+import { AGENTS_SERVICE } from "../apps/server/src/AgentsPin.ts"
 
 // What `bun run deploy` decides, with nothing run: tools/deploy.ts is the thin part that runs it.
 // A new person's whole setup is `git clone`, `bun install`, `bun run deploy`; so before Alchemy's own
@@ -292,7 +293,7 @@ export const commandOf = (
 				program: "npx",
 				args: [
 					"--yes",
-					"checkfu@latest",
+					`checkfu@${AGENTS_SERVICE.cli}`,
 					"deploy",
 					"--release",
 					step.release,
