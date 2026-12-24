@@ -790,6 +790,11 @@ export const classesOf = (
 	return { classes: left.classes, styles: left.styles }
 }
 
+const time = (prefix: string) => (value: string) => {
+	const whole = /^([0-9]+)ms$/u.exec(value)?.[1] ?? (/^0s$/u.test(value) ? "0" : undefined)
+	return whole === undefined ? other(prefix, value) : `${prefix}-${whole}`
+}
+
 /**
  * How it goes from one look to another. Tailwind's transition brings a time and a curve of its own,
  * where CSS has none and `ease`: what is left out is said as CSS has it.
@@ -809,10 +814,6 @@ const moving = (left: Left): void => {
 	one(left, "transition-property", (value) =>
 		value === "all" || value === "none" ? `transition-${value}` : other("transition", value),
 	)
-	const time = (prefix: string) => (value: string) => {
-		const whole = /^([0-9]+)ms$/u.exec(value)?.[1] ?? (/^0s$/u.test(value) ? "0" : undefined)
-		return whole === undefined ? other(prefix, value) : `${prefix}-${whole}`
-	}
 	one(left, "transition-duration", time("duration"))
 	one(left, "transition-timing-function", (value) => {
 		const own = themed(left.theme, "ease", value)
