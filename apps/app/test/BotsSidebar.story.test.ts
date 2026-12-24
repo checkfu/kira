@@ -40,6 +40,7 @@ const bot = (id: string, name: string, owner: string = BEA, shared = false): Hos
 	purpose: "",
 	draft: null,
 	effort: null,
+	mode: "free",
 	skills: [],
 })
 

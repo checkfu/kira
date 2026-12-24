@@ -4,6 +4,7 @@ import { UPLOADS } from "@kira/board/SentWith"
 import { ASK_TOOL, PLAN_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
 import type { CodeAsks, CodeSession } from "@kira/board/CodeSessionTypes"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { BotMode } from "@kira/board/Outward"
 import { appToolsWords } from "./ToldWith.ts"
 
 /**
@@ -109,21 +110,30 @@ const doorToolset = {
 	default_config: { permission_policy: { type: "always_allow" } },
 } as const
 
+const ASKS = { type: "always_ask" } as const
+/** What runs a command on a bot's own computer. */
+const COMMANDS = ["bash", "process_start", "process_write", "codemode"] as const
+
 /**
  * What a bot that lives in kira may use: kira through its door, every call allowed (the door
- * decides what a bot may do), the web, to search it and read its pages, and a question to its person.
+ * decides what a bot may do), the web, to search it and read its pages, and a question to its person. A careful
+ * one asks before each command and each step in the browser; reading, and its own files, wait for nobody.
  */
-export const botTools = [
+export const botToolsFor = (mode: BotMode) => [
 	doorToolset,
 	// a browser it drives itself; its person watches, or takes over, through the chat's live view, and
 	// it may ask them to take it over (the host holds that call until they answer)
 	{
 		type: "browser_toolset",
-		configs: [{ name: "request_browser_handoff", enabled: true }],
+		configs: [
+			{ name: "request_browser_handoff", enabled: true },
+			...(mode === "careful" ? [{ name: "browser", permission_policy: ASKS }] : []),
+		],
 	},
 	{
 		type: "agent_toolset",
 		configs: [
+			...(mode === "careful" ? COMMANDS.map((name) => ({ name, permission_policy: ASKS })) : []),
 			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
 			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
 			// The host's own tool for messaging outside channels waits for a yes before each send. A
@@ -274,6 +284,8 @@ export interface BotOnHost {
 	readonly model: string | null
 	/** How hard it thinks; none for the model's own. */
 	readonly effort?: CodeEffort | null
+	/** How much it does without asking; as before modes were, where it is not said. */
+	readonly mode?: BotMode
 	/** Its person's name, as kira knows it. */
 	readonly person: string
 	/**

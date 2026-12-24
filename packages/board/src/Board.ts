@@ -1515,6 +1515,15 @@ export const makeBoard = (
 			"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE person = ?)",
 			gone,
 		)
+		// their own account, connected for everyone: only they could end it, and now they can't
+		for (const { id } of rows(
+			sql,
+			IdRow,
+			"SELECT id FROM connections WHERE own_account = ? AND owner = 'workspace' AND state != 'disconnected'",
+			gone,
+		)) {
+			connections.disconnect(id, person(gone, actor.at), `${key}:account:${id}`)
+		}
 		// a machine is a shell on their computer: none stays connected
 		for (const machine of machines.of(gone)) {
 			revokeMachine(machine.id, person(gone, actor.at))
@@ -2381,6 +2390,7 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
+					hosted.edit(id, { mode: mine.mode }, actor)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}
