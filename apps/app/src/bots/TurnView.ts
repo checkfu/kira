@@ -23,6 +23,7 @@ import { spoken } from "./CallWords.ts"
 import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { MadeCards } from "./Made.ts"
+import { BotReactions } from "./Reactions.ts"
 
 // A turn of a bot's chat as it is read: what it was asked, the bot's face, what it did (each run of
 // calls folded to a line) and what it said. A bot's own chat and a group's page draw the same one.
@@ -59,6 +60,13 @@ export const turnLook = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	thinking: {
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+		minWidth: 0,
+		whiteSpace: "pre-wrap",
+	},
 	suggested: { margin: 0, fontSize: font.sm, color: color.muted },
 	prompt: {
 		alignSelf: "flex-end",
@@ -78,6 +86,7 @@ export const turnLook = stylex.create({
 	},
 	// a group of calls, and under it the cards of what they made
 	calls: { display: "flex", flexDirection: "column", gap: space.xs, minWidth: 0 },
+	foot: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.md, minWidth: 0 },
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
 })
 
@@ -108,17 +117,19 @@ export type Opening =
 	| { readonly _tag: "Wrote"; readonly to: string; readonly words: string }
 	| { readonly _tag: "Suggested"; readonly to: string; readonly by: string }
 
-type TextItem = Extract<Turn["items"][number], { readonly _tag: "Text" }>
+type WordsItem = Extract<Turn["items"][number], { readonly _tag: "Text" | "Thinking" }>
 type ToolsItem = Extract<Turn["items"][number], { readonly _tag: "Tools" }>
 
 /** A turn with all it shows: who answers, what its groups of calls say, and what each made in kira. */
 type ShownPart =
-	| { readonly item: TextItem }
+	| { readonly item: WordsItem }
 	| {
 			readonly item: ToolsItem
 			readonly calls: ReadonlyArray<ToolCall>
 			readonly made: ReadonlyArray<Made>
 	  }
+
+const THOUGHT_UNKEPT = "It thought first. The agent service doesn't keep the words."
 
 interface ShownTurn {
 	readonly id: string
@@ -126,6 +137,8 @@ interface ShownTurn {
 	readonly cost: Cost | null
 	readonly answerer: Answerer | undefined
 	readonly opening: Opening | undefined
+	/** it thought, and its person, who reads that, is told the words are gone */
+	readonly unkept: boolean
 	readonly parts: ReadonlyArray<ShownPart>
 }
 
@@ -144,6 +157,8 @@ export const shownTurns = (
 		readonly madeOf: (calls: ReadonlyArray<{ readonly id: string }>) => ReadonlyArray<Made>
 		readonly answerer: Answerer | undefined
 		readonly openings?: ReadonlyMap<string, Opening> | undefined
+		/** its person reads what it thinks too */
+		readonly thinking?: boolean
 	},
 ): ReadonlyArray<ShownTurn> =>
 	keptTurns(
@@ -154,10 +169,11 @@ export const shownTurns = (
 			cost: costOfTurn(of.costs, turn, turns[index + 1]),
 			answerer: of.answerer,
 			opening: of.openings?.get(turn.id),
-			// a bot's chat has what it said and the calls it made: a coding session's thinking and
-			// approvals are drawn by its own page
+			unkept: of.thinking === true && turn.thought === true,
+			// a bot's chat has what it said and the calls it made, and what it thought where its person
+			// asked for that: a coding session's approvals are drawn by its own page
 			parts: turn.items.flatMap<ShownPart>((item) =>
-				item._tag === "Text"
+				item._tag === "Text" || (item._tag === "Thinking" && of.thinking === true)
 					? [{ item }]
 					: item._tag === "Tools"
 						? [
@@ -233,11 +249,13 @@ const limitFixView = <M>(h: Html.H<M>, { words, href }: LimitFix) =>
 /** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
 export const turnView = <M>(
 	h: Html.H<M>,
-	{ turn, cost, parts, answerer, opening }: ShownTurn,
+	{ turn, cost, parts, answerer, opening, unkept }: ShownTurn,
 	chat: string,
 	last: boolean,
 	/** the workspace's issue prefixes, now and before (`keyPrefixes`) */
 	prefixes: ReadonlyArray<string>,
+	/** the conversation goes on: false for one only read, whose bot is retired */
+	live: boolean,
 	moves?: TurnMoves<M>,
 	/** the words of the last turn are on their way again: no second press until they are heard */
 	sending = false,
@@ -302,12 +320,18 @@ export const turnView = <M>(
 					answerer,
 					turn.state !== "running" ? "idle" : turn.items.length === 0 ? "thinking" : "working",
 				),
+			unkept && h.p.attrs(sx(turnLook.thinking)).children(THOUGHT_UNKEPT),
 			parts.map((part) =>
 				!("calls" in part)
-					? h.div
-							.key(part.item.id)
-							.attrs(sx(turnLook.text))
-							.children(written(h, part.item.body, prefixes))
+					? part.item._tag === "Thinking"
+						? h.details
+								.key(part.item.id)
+								.attrs(sx(turnLook.thinking))
+								.children(h.summary.children("Thinking"), h.p.children(part.item.body))
+						: h.div
+								.key(part.item.id)
+								.attrs(sx(turnLook.text))
+								.children(written(h, part.item.body, prefixes))
 					: h.div
 							.key(part.item.id)
 							.attrs(sx(turnLook.calls))
@@ -329,35 +353,44 @@ export const turnView = <M>(
 			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
-				TurnFooter(h, {
-					key: `${chat}:${turn.id}`,
-					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
-					at: turn.endedAt ?? undefined,
-					// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
-					state: footerState(turn.state),
-					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
-					...(cost === null
-						? {}
-						: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
-					copy: answer?._tag === "Text" ? answer.body : undefined,
-					// any finished answer may be quoted in the next message
-					...(moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
-						? { quoted: moves.quote(answer.body) }
-						: {}),
-					...(moves?.pin !== undefined &&
-					pinned !== undefined &&
+				h.div.attrs(sx(turnLook.foot)).children(
+					TurnFooter(h, {
+						key: `${chat}:${turn.id}`,
+						elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
+						at: turn.endedAt ?? undefined,
+						// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
+						state: footerState(turn.state),
+						...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
+						...(cost === null
+							? {}
+							: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
+						copy: answer?._tag === "Text" ? answer.body : undefined,
+						// any finished answer may be quoted in the next message
+						...(moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
+							? { quoted: moves.quote(answer.body) }
+							: {}),
+						...(moves?.pin !== undefined &&
+						pinned !== undefined &&
+						turn.state === "done" &&
+						answer?._tag === "Text" &&
+						answer.body.trim() !== ""
+							? { pin: { on: pinned, pressed: moves.pin(turn.id, !pinned) } }
+							: {}),
+						// the last turn, begun by a person: its words go again as they were, or are changed first
+						...(moves !== undefined && again !== undefined
+							? {
+									...(turn.failure === undefined ? { asked: again } : {}),
+									edited: moves.edit(opened.words),
+								}
+							: {}),
+					}),
 					turn.state === "done" &&
-					answer?._tag === "Text" &&
-					answer.body.trim() !== ""
-						? { pin: { on: pinned, pressed: moves.pin(turn.id, !pinned) } }
-						: {}),
-					// the last turn, begun by a person: its words go again as they were, or are changed first
-					...(moves !== undefined && again !== undefined
-						? {
-								...(turn.failure === undefined ? { asked: again } : {}),
-								edited: moves.edit(opened.words),
-							}
-						: {}),
-				}),
+						answer?._tag === "Text" &&
+						answer.body.trim() !== "" &&
+						BotReactions(h, {
+							key: `marks:${chat}:${turn.id}`,
+							props: { chat, turn: turn.id, answer: answer.body, can: live },
+						}),
+				),
 		)
 }

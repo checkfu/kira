@@ -546,7 +546,13 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				? text
 				: h.span.attrs(runAttrs(own)).style(Object.fromEntries(own)).children(text),
 		)
-	const draw = (layer: Layer): View.Content<M, never> => {
+	/** A layer as it is drawn where it is: with its frame's tokens, and the color words have there. */
+	const draw = (
+		layer: Layer,
+		tokens: ReadonlyArray<Tokened>,
+		around?: string,
+	): View.Content<M, never> => {
+		const color = layer.styles["color"] ?? around
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
 			"data-kind": layer.kind,
@@ -581,7 +587,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 									})
 									.children(layer.name === "" ? "Slot" : layer.name),
 							]
-						: shown(options.inside(layer.id)).map(draw),
+						: shown(options.inside(layer.id)).map((each) => draw(each, tokens, color)),
 				)
 			case "text":
 				return layer.id === options.typing
@@ -650,7 +656,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								"data-layer": layer.id,
 								"data-kind": layer.kind,
 								"data-name": layer.name,
-								src: drawingSrc(layer.content),
+								src: drawingSrc(layer.content, tokens, color),
 								alt: layer.name,
 								draggable: "false",
 								...sx(styles.picture, layer.id === selected && styles.picked),
@@ -772,7 +778,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 										),
 									// its left and top are its board's: on the frame too they would move it twice
 									// once it is made the origin of what is placed in it
-									draw(unplaced(layer)),
+									draw(unplaced(layer), tokensInMode(options.tokens, layer.styles["color-scheme"])),
 								),
 						),
 					),

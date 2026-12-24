@@ -11,6 +11,12 @@ export const mixedAcross = (shown: Shown, others: ReadonlyArray<Layer>): Shown =
 		return shown
 	}
 	const mixed = new Set(shown.mixed)
+	// the two the inspector shows that are no styles: the frame it is in, and where a click goes
+	for (const slot of ["parent", "link"] as const) {
+		if (others.some((each) => (each[slot] ?? "") !== (shown.layer[slot] ?? ""))) {
+			mixed.add(slot)
+		}
+	}
 	const styles = { ...shown.layer.styles }
 	const props = new Set([
 		...Object.keys(styles),

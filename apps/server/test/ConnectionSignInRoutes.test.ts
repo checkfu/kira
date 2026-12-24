@@ -37,6 +37,10 @@ const AUTHORIZE = "https://auth.example.com/authorize"
 const TOKEN = "https://auth.example.com/token"
 
 interface Stand {
+	/** its server answers with a document that never ends */
+	endless?: boolean
+	/** how many bytes of it were read */
+	sent?: number
 	/** the app has no registration endpoint */
 	closed: boolean
 	/** its token endpoint refuses */
@@ -70,6 +74,19 @@ const setUp = (server = SERVER) =>
 				asked.push({ line: `${request.method} ${url.origin}${url.pathname}`, body })
 				const answer = (status: number, said: unknown) =>
 					HttpClientResponse.fromWeb(request, new Response(JSON.stringify(said), { status }))
+				if (stand.endless === true) {
+					return HttpClientResponse.fromWeb(
+						request,
+						new Response(
+							new ReadableStream({
+								pull: (sink) => {
+									stand.sent = (stand.sent ?? 0) + 16 * 1024
+									sink.enqueue(new Uint8Array(16 * 1024).fill(32))
+								},
+							}),
+						),
+					)
+				}
 				if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
 					return answer(200, { authorization_servers: ["https://auth.example.com"] })
 				}
@@ -342,6 +359,16 @@ describe("signing in to an app with an account", () => {
 			}),
 	)
 
+	it.effect("stops reading an app's answer that is larger than any it needs", () =>
+		Effect.gen(function* () {
+			const app = yield* setUp()
+			app.stand.endless = true
+			assert.strictEqual((yield* app.begin()).made.status, 409)
+			// four documents are asked for at most, each up to 64 KB and the piece that passed it
+			assert.isAtMost(app.stand.sent ?? 0, 4 * (64 + 3 * 16) * 1024)
+		}),
+	)
+
 	it.effect(
 		"is refused in words for an app that gives kira no way in, or one that is not on the internet",
 		() =>
@@ -361,10 +388,15 @@ describe("signing in to an app with an account", () => {
 					"https://10.0.0.5/x",
 					"https://[::1]/x",
 					"https://a:b@x.example.com",
+					// a bare address and a network's own names are never an app on the web
+					"https://203.0.113.7/mcp",
+					"https://tools.lan/mcp",
+					"https://tools/mcp",
 				]) {
 					assert.isUndefined(publicHttps(address))
 				}
 				assert.isDefined(publicHttps("https://mcp.example.com/mcp"))
+				assert.isDefined(publicHttps("https://mcp.example.com:8443/mcp"))
 			}),
 	)
 })

@@ -1,12 +1,14 @@
+import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Clock, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, Story } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { redoToast, UndoChange, UndoLastChange, undoToast } from "../src/Kira.ts"
 import { UndoKey, undoInside } from "../src/UndoKey.ts"
 import { AppRoute } from "../src/routes.ts"
-import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { showToast, Toaster, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, world } from "./world.ts"
@@ -99,6 +101,40 @@ describe("the workspace's undo key on a doc's page", () => {
 			yield* undo
 			assert.deepStrictEqual(title(), ["Ship it", "Launch notes"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: ⌘Z pressed twice quickly took back one change: the second press was dropped
+	it("takes presses in turn while one is on its way, and drops them once one is refused", () => {
+		const inside = { type: "doc", id: "d" } as const
+		const answered = (line: number) => ({ type: "doc", record: "d", line, left: 0 })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(Story.make(UndoKey, { inside }), (story) =>
+					story
+						.send({ _tag: "PressedUndo" })
+						.keepPending(UndoLastChange)
+						.send({ _tag: "PressedUndo" })
+						.send({ _tag: "PressedRedo" })
+						.expectExact(UndoLastChange)
+						.resolve(UndoLastChange, answered(7))
+						.sent(ToastProvider, showToast(undoToast(null, 0)))
+						.expectExact(UndoLastChange)
+						.resolve(UndoLastChange, answered(8))
+						.sent(ToastProvider, showToast(undoToast(null, 0)))
+						// the redo goes by the line the second undo wrote
+						.expectExact(UndoChange)
+						.resolve(UndoChange, answered(9))
+						.sent(ToastProvider, showToast(redoToast(null, 0)))
+						.expectNone()
+						.send({ _tag: "PressedUndo" })
+						.keepPending(UndoLastChange)
+						.send({ _tag: "PressedUndo" })
+						.fail(UndoLastChange, refusal("NotFound"))
+						.sent(ToastProvider, showToast(undoToast(refusal("NotFound").message, undefined)))
+						.expectNone(),
+				),
+			),
+		)
 	})
 
 	it("keeps to the doc, table or row the address names, and to nothing on a list", () => {

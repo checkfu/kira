@@ -245,8 +245,15 @@ export const changedNothing = (state: CallState) =>
 
 export const CodeFeedItem = Schema.Union([
 	Schema.TaggedStruct("Event", { event: CodeEvent }),
-	/** the reply so far, while the agent writes it; the Event with the same id replaces it */
-	Schema.TaggedStruct("Preview", { id: Schema.String, text: Schema.String }),
+	/**
+	 * The reply so far, while the agent writes it; the Event with the same id replaces it. Or, for a page
+	 * that asked for them, the thoughts so far: their Event may come without the words.
+	 */
+	Schema.TaggedStruct("Preview", {
+		id: Schema.String,
+		text: Schema.String,
+		thinking: Schema.optionalKey(Schema.Literal(true)),
+	}),
 ])
 export type CodeFeedItem = typeof CodeFeedItem.Type
 

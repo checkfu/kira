@@ -17,6 +17,9 @@ import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { Slider } from "../ui/uicontext/components/Slider.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { iconOf } from "@kira/board/Icons"
+import type { Icon } from "@kira/board/Icons"
+import { IconPicker } from "./IconPicker.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { leaveOnEscape } from "./LeaveField.ts"
 import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
@@ -38,6 +41,8 @@ import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
+import { States } from "./InspectorStates.ts"
+import type { State } from "@kira/board/States"
 import { styles } from "./InspectorStyles.ts"
 import { tokening } from "./InspectorTokens.ts"
 import {
@@ -215,10 +220,16 @@ const mixedOf = (layer: Layer, mixed: ReadonlySet<string>, props: ReadonlyArray<
 		? "Mixed"
 		: ""
 
+/** What a menu of choices shows while the layers picked differ: it can't be picked itself. */
+const mixedOption = <M>(h: Html.H<M>) =>
+	h.option.key("mixed").attrs({ value: "", selected: "", disabled: "" }).children("Mixed")
+
 interface InspectorTo<M> {
 	/** a color becomes a token, wherever it is used in what is picked */
 	readonly colorNamed: (color: string) => M
 	readonly named: (name: string) => M
+	/** the icon picked in place of the one there */
+	readonly iconSwapped: (icon: Icon) => M
 	readonly wrote: (content: string) => M
 	/** the words for a text as they are typed, before they are written */
 	readonly typed: (content: string) => M
@@ -251,6 +262,7 @@ interface InspectorTo<M> {
 	readonly borderSided: (side: BorderSide) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
+	readonly stateShown: (state: State | null) => M
 	/** the layer goes into this frame, at its end */
 	readonly moved: (frame: string) => M
 	/** the page shown takes this name */
@@ -413,6 +425,9 @@ export const Inspector = <M, R>(
 		readonly connect: View.Content<M, R>
 		/** how the selected layer is saved and copied: the last section */
 		readonly saves: View.Content<M, R> | false
+		/** the state the layer is shown in, and whether it is a button or in one */
+		readonly state?: State | undefined
+		readonly pressable?: boolean
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
@@ -741,45 +756,36 @@ export const Inspector = <M, R>(
 		const value = lookOf(layer.content)?.[attr] ?? ""
 		const key = `drawing:${attr}`
 		const open = options.picking === key && !locked
+		const drawn = { colors: options.colors, tokens: options.tokens, refusals: options.refusals }
+		const wrote = (typed: string) => to.wrote(withLook(layer.content, attr, typed))
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			h.span.children(label),
 			h.div.attrs(sx(styles.tinted)).children(
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": `Pick ${label.toLowerCase()}`,
-						"aria-expanded": open ? "true" : "false",
-						disabled: locked ? "" : undefined,
-						...sx(
-							styles.swatch,
-							styles.shade(value === "" || value === "none" ? "transparent" : value),
-						),
-					})
-					.on("click", to.picking(open ? null : key)),
-				Input(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:${attr}:${value}`)
-					.attrs({
-						"aria-label": label,
-						value,
-						placeholder: "none",
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value: typed }) => to.wrote(withLook(layer.content, attr, typed))),
+				...ColorCells(h, {
+					key: `${layer.id}:${key}`,
+					label,
+					value,
+					hint: "none",
+					orNone: true,
+					open,
+					locked,
+					palette: drawn,
+					toggled: to.picking(open ? null : key),
+					typed: wrote,
+				}),
 			),
 			open &&
 				PickerOn(h, {
 					key: `pick:${layer.id}:${key}`,
 					value,
 					otherwise: "#18181B",
-					// a drawing stands on its own, outside the design whose tokens these are
-					palette: { colors: options.colors, tokens: [], refusals: options.refusals },
-					tinted: (picked, live) =>
-						live ? undefined : to.wrote(withLook(layer.content, attr, picked)),
-					typed: (picked) => to.wrote(withLook(layer.content, attr, picked)),
+					palette: drawn,
+					tinted: (picked, live) => (live ? undefined : wrote(picked)),
+					typed: wrote,
 				}),
 		)
 	}
+	const icon = layer.kind === "vector" ? iconOf(layer.content) : undefined
 	// what a section's heading offers: "+" gives the layer its first value or one more, and "−" takes
 	// what is in it away. An archived design is only looked at.
 	const adds = (label: string, on: M) => !locked && IconButton(h, { label, icon: "plus", on })
@@ -1253,16 +1259,20 @@ export const Inspector = <M, R>(
 							h,
 							{ quiet: true, start: "Inside", style: styles.frame },
 							Select(h, { size: "sm", style: styles.control })
-								.key(`${layer.id}:inside:${layer.parent}`)
+								.key(`${layer.id}:inside:${layer.parent}:${options.mixed.has("parent")}`)
 								.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
 								.on("change", ({ value }) => to.moved(value))
 								.children(
+									options.mixed.has("parent") && mixedOption(h),
 									options.frames.map((frame) =>
 										h.option
 											.key(frame.id)
 											.attrs({
 												value: frame.id,
-												selected: frame.id === layer.parent ? "" : undefined,
+												selected:
+													frame.id === layer.parent && !options.mixed.has("parent")
+														? ""
+														: undefined,
 											})
 											.children(frame.name),
 									),
@@ -1275,10 +1285,11 @@ export const Inspector = <M, R>(
 						h,
 						{ quiet: true, start: "Link to", style: styles.frame },
 						Select(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:link:${layer.link ?? ""}`)
+							.key(`${layer.id}:link:${layer.link ?? ""}:${options.mixed.has("link")}`)
 							.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
 							.on("change", ({ value }) => to.linked(value))
 							.children(
+								options.mixed.has("link") && mixedOption(h),
 								[
 									{ id: "", name: "None" },
 									...options.targets.filter((frame) => frame.id !== layer.id),
@@ -1287,7 +1298,10 @@ export const Inspector = <M, R>(
 										.key(frame.id)
 										.attrs({
 											value: frame.id,
-											selected: frame.id === (layer.link ?? "") ? "" : undefined,
+											selected:
+												frame.id === (layer.link ?? "") && !options.mixed.has("link")
+													? ""
+													: undefined,
 										})
 										.children(frame.name),
 								),
@@ -1296,6 +1310,14 @@ export const Inspector = <M, R>(
 				),
 				layer.kind === "frame" && components(),
 			),
+			options.picked === 1 &&
+				States(h, {
+					layer,
+					state: options.state,
+					pressable: options.pressable === true,
+					locked,
+					to,
+				}),
 			group(
 				"Layout",
 				false,
@@ -1553,6 +1575,27 @@ export const Inspector = <M, R>(
 				group(
 					"Vector",
 					false,
+					icon !== undefined &&
+						h.div.attrs(sx(styles.field, styles.wide)).children(
+							h.span.children("Icon"),
+							h.div.attrs(sx(styles.tinted)).children(
+								h.span.attrs(sx(styles.control)).children(icon),
+								!locked &&
+									Button(h, { size: "sm", emphasis: "outline" })
+										.attrs({ "aria-expanded": options.picking === "icon" ? "true" : "false" })
+										.on("click", to.picking(options.picking === "icon" ? null : "icon"))
+										.children("Swap"),
+							),
+							options.picking === "icon" &&
+								!locked &&
+								IconPicker(h, {
+									key: `icon:${layer.id}`,
+									props: { current: icon, locked },
+									onEmit: {
+										PickedIcon: (event) => to.iconSwapped(event.icon),
+									},
+								}),
+						),
 					look("Stroke", "stroke"),
 					h.label.attrs(sx(styles.field)).children(
 						"Stroke width",

@@ -235,17 +235,24 @@ export const makeHostHookScreen = (
 	checkfu:
 		| Pick<
 				Checkfu,
-				"addWebhook" | "dropWebhook" | "hasRoute" | "lacks" | "setsMachines" | "setsBudgets"
+				| "addWebhook"
+				| "dropWebhook"
+				| "hasRoute"
+				| "lacks"
+				| "setsMachines"
+				| "setsBudgets"
+				| "setsEfforts"
 		  >
 		| undefined,
 ) => {
-	const release: Effect.Effect<Pick<HostHookShown, "lacks" | "machines" | "budgets">> =
+	const release: Effect.Effect<Pick<HostHookShown, "lacks" | "machines" | "budgets" | "efforts">> =
 		checkfu === undefined
-			? Effect.succeed({ lacks: [], machines: null, budgets: null })
+			? Effect.succeed({ lacks: [], machines: null, budgets: null, efforts: null })
 			: Effect.all({
 					lacks: checkfu.lacks,
 					machines: checkfu.setsMachines,
 					budgets: checkfu.setsBudgets,
+					efforts: checkfu.setsEfforts,
 				})
 	const shown = Effect.map(release, (known) =>
 		HttpServerResponse.jsonUnsafe({ ...board.hostHook.shown(), ...known } satisfies HostHookShown, {

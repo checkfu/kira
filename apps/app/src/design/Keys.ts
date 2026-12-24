@@ -88,6 +88,7 @@ export type DesignAction =
 	| "opacity"
 	| "showDesign"
 	| "showTheme"
+	| "showIcons"
 	| "textStyle"
 
 /** The modifiers exactly: those named held, the rest not. */
@@ -515,6 +516,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Show the theme beside the canvas: tokens, text styles and fonts",
 		action: "showTheme",
 		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "Digit2",
+	},
+	{
+		keys: "alt+3",
+		label: "Show the icons beside the canvas",
+		action: "showIcons",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "Digit3",
 	},
 	// the page's own, while the theme is what is shown: the canvas leaves it to the browser
 	{ keys: "mod+f", label: "Find in the theme, while it is shown" },
@@ -986,6 +993,7 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 	"togglePointers",
 	"showDesign",
 	"showTheme",
+	"showIcons",
 	"zoomIn",
 	"zoomOut",
 	"zoomReset",

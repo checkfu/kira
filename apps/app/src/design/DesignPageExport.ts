@@ -165,10 +165,21 @@ export const exportUpdates = {
 		return saved ? $.model : $.evolve({ error: "That could not be saved." })
 	}),
 	Linked: DesignPageSpec.update("Linked", ($, { frame }) => {
-		const { selected, edit } = scopeOf($)
-		return selected === undefined || frame === (selected.link ?? "")
+		const { pickedLayers, edit } = scopeOf($)
+		// a frame picked with others is not linked to itself
+		const linked = pickedLayers().filter(
+			(each) => !each.locked && each.id !== frame && (each.link ?? "") !== frame,
+		)
+		return linked.length === 0
 			? $.model
-			: edit([{ _tag: "SetLayer", layer: selected.id, slot: "link", value: frame }])
+			: edit(
+					linked.map(({ id }) => ({
+						_tag: "SetLayer" as const,
+						layer: id,
+						slot: "link" as const,
+						value: frame,
+					})),
+				)
 	}),
 	FollowedLink: DesignPageSpec.update("FollowedLink", ($, { frame }) => {
 		const { layers } = scopeOf($)

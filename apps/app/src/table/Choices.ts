@@ -59,8 +59,8 @@ export const choiceColorList = <M>(
 						key: `color:${option.value}`,
 						props: {
 							label: COLOR_NAMES[option.tone],
-							title: `Colour of ${option.label}`,
-							names: `Colour of ${option.label}`,
+							title: `Color of ${option.label}`,
+							names: `Color of ${option.label}`,
 							emphasis: "ghost",
 							size: "sm",
 							closeOnPick: true,
@@ -68,7 +68,7 @@ export const choiceColorList = <M>(
 								{
 									_tag: "Radio",
 									group: "color",
-									label: "Colour",
+									label: "Color",
 									value: option.tone,
 									options: LabelColor.literals.map((color) => ({
 										value: color,

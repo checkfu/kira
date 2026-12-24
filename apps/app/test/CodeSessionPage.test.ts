@@ -797,7 +797,7 @@ describe("A hosted session's page", () => {
 					)
 				: Effect.never,
 		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
-		const over = (options: AgentOptions | null, up = true) =>
+		const over = (options: AgentOptions | null, up = true, begun = true) =>
 			Effect.provide([
 				world(
 					(board) => {
@@ -808,8 +808,10 @@ describe("A hosted session's page", () => {
 							person(BEA, 2),
 							"s1",
 						)
-						board.code.placed("code_one", "acp", person(BEA, 3), "s2")
-						board.code.told("code_one", "idle", person(BEA, 4), 4)
+						if (begun) {
+							board.code.placed("code_one", "acp", person(BEA, 3), "s2")
+							board.code.told("code_one", "idle", person(BEA, 4), 4)
+						}
 						if (options !== null) {
 							board.code.offers("code_one", options, person(BEA, 5))
 							board.costs.fills("code_one", { used: 170_000, size: 200_000 })
@@ -881,6 +883,14 @@ describe("A hosted session's page", () => {
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
 				yield* page.expect(older).toBeAbsent()
 			}).pipe(Effect.scoped, over({ modes: null }), Effect.runPromise)
+		})
+
+		it("still starting has not had the time to say, so its connector is not called old", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+				yield* page.expect(older).toBeAbsent()
+			}).pipe(Effect.scoped, over(null, true, false), Effect.runPromise)
 		})
 	})
 

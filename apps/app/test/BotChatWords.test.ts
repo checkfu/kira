@@ -102,6 +102,7 @@ describe("a bot's steps in its chat", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -173,6 +174,7 @@ describe("a bot's steps in its chat", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -262,6 +264,7 @@ describe("a task's run in the conversation", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))

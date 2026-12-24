@@ -215,6 +215,7 @@ export const makeAutomationAct = (board: Board, actKey: string) => {
 				case "Held":
 					return json(200, { held: true, done: acted.words })
 				case "Refused":
+					board.automations.actRefused(run, step, acted.reason, at)
 					return json(422, { refused: acted.refused, reason: acted.reason })
 			}
 		})

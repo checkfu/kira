@@ -194,7 +194,7 @@ describe("what an agent's turn used", () => {
 describe("how an agent works", () => {
 	const modesOf = (options: AgentOptions | undefined) => options?.modes?.current ?? null
 	/** An agent that has ways of working, and where it writes each one it is asked for. */
-	const withModes = (mode: string, kept: SessionKept | null = null) => {
+	const withModes = (mode: string, kept: SessionKept | null = null, ways = "1") => {
 		const asked = join(realpathSync(mkdtempSync(join(tmpdir(), "kira-modes-"))), "asked")
 		writeFileSync(asked, "")
 		return {
@@ -202,7 +202,7 @@ describe("how an agent works", () => {
 				mode,
 				kept,
 				500,
-				`FAKE_ACP_MODES=1 FAKE_ACP_MODE_FILE=${asked} FAKE_ACP_MODE=${mode} bun ${FAKE}`,
+				`FAKE_ACP_MODES=${ways} FAKE_ACP_MODE_FILE=${asked} FAKE_ACP_MODE=${mode} bun ${FAKE}`,
 			),
 			asked: () => readFileSync(asked, "utf8").split("\n").filter(Boolean),
 		}
@@ -240,6 +240,32 @@ describe("how an agent works", () => {
 				const runner = yield* runAcpSession(yield* seen.make)
 				assert.deepStrictEqual(seen.asked(), ["plan"])
 				assert.strictEqual(modesOf(yield* runner.options), "plan")
+			}),
+		))
+
+	const PLANNING = { sessionId: "old", loadSession: true, lastSeq: 4, mode: "plan" }
+
+	it("is put back, and kept, though the agent says no ways of working as it loads the session", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = withModes("load", PLANNING, "new")
+				yield* runAcpSession(yield* seen.make)
+				assert.deepStrictEqual(seen.asked(), ["plan"])
+				assert.strictEqual(seen.written.at(-1)?.mode, "plan")
+			}),
+		))
+
+	it("ends the session when the agent can no longer work so, and forgets nothing", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = withModes("load", PLANNING, "edit")
+				yield* Effect.flip(runAcpSession(yield* seen.make))
+				assert.deepStrictEqual(seen.asked(), ["plan"])
+				// tried again, it is still one that plans
+				assert.deepStrictEqual(
+					seen.written.map((each) => each.mode),
+					["plan"],
+				)
 			}),
 		))
 

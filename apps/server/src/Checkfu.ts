@@ -348,6 +348,7 @@ const AgentVersion = Schema.Struct({ version: Schema.Int })
 const AgentModel = Schema.Struct({
 	id: Schema.String,
 	provider_credential_id: Schema.optional(Schema.NullOr(Schema.String)),
+	effort: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
 /** An agent as it stands on the host, with what an update of it has to keep. */
@@ -984,6 +985,9 @@ const onceMore = <A>(change: (again: boolean) => Effect.Effect<A, CheckfuError>)
 		),
 	)
 
+/** What a stream is in the middle of writing, by its event's id: words said, or words thought. */
+type Previews = Map<string, { readonly text: string; readonly thinking?: true }>
+
 /** What an update of a bot's agent says: what it is, or what it is connected to. */
 interface AgentChange {
 	readonly name?: string
@@ -1611,6 +1615,7 @@ export const makeCheckfu = (
 		/** What this host can do, which how kira asks it is chosen from. */
 		const hostCan = Effect.map(releaseOfHost, (known) => known?.can ?? CURRENT_HOST)
 		const setsMachines = Effect.map(releaseOfHost, (known) => known?.can.machines ?? null)
+		const setsEfforts = Effect.map(releaseOfHost, (known) => known?.can.botEffort ?? null)
 		const setsBudgets = Effect.map(releaseOfHost, (known) => known && takesBudgets(known))
 
 		// A session that asks runs on a second agent of its provider's, made only when one first
@@ -2985,15 +2990,18 @@ export const makeCheckfu = (
 
 		/**
 		 * A session's events after `after`, as kira's feed: stored events, then live ones with the reply
-		 * previewed as it's written. Checkfu ends each stream after a few minutes; the screen reconnects.
+		 * previewed as it's written, and what the agent thinks where `thoughts` asks. Checkfu ends each stream after a few minutes; the screen reconnects.
 		 */
-		const follow = (session: string, after: number) =>
+		const follow = (session: string, after: number, thoughts = false) =>
 			Stream.unwrap(
 				Effect.map(
 					openStream(
 						HttpClientRequest.get(`/v1/sessions/${session}/events/stream`).pipe(
 							HttpClientRequest.setUrlParam("after", String(after)),
 							HttpClientRequest.setUrlParam("event_deltas[]", "agent.message"),
+							thoughts
+								? HttpClientRequest.appendUrlParam("event_deltas[]", "agent.thinking")
+								: identity,
 							HttpClientRequest.setHeader("accept", "text/event-stream"),
 						),
 					),
@@ -3024,21 +3032,24 @@ export const makeCheckfu = (
 				),
 			).pipe(
 				Stream.mapAccum(
-					() => new Map<string, string>(),
-					(previews, { data }): readonly [Map<string, string>, ReadonlyArray<CodeFeedItem>] => {
+					(): Previews => new Map(),
+					(previews, { data }): readonly [Previews, ReadonlyArray<CodeFeedItem>] => {
 						if ("seq" in data) {
 							previews.delete(data.id)
 							return [previews, [{ _tag: "Event", event: codeEventOf(data) }]]
 						}
 						if (data.type === "event_start") {
 							if (data.event.type === "agent.message") {
-								previews.set(data.event.id, "")
+								previews.set(data.event.id, { text: "" })
+							} else if (data.event.type === "agent.thinking") {
+								previews.set(data.event.id, { text: "", thinking: true })
 							}
 							return [previews, []]
 						}
-						const text = (previews.get(data.event_id) ?? "") + (data.delta.content?.text ?? "")
-						previews.set(data.event_id, text)
-						return [previews, [{ _tag: "Preview", id: data.event_id, text }]]
+						const before = previews.get(data.event_id) ?? { text: "" }
+						const written = { ...before, text: before.text + (data.delta.content?.text ?? "") }
+						previews.set(data.event_id, written)
+						return [previews, [{ _tag: "Preview", id: data.event_id, ...written }]]
 					},
 				),
 			)
@@ -3180,6 +3191,7 @@ export const makeCheckfu = (
 					key,
 				})
 				const { tools, doorOnly } = yield* botToolsHere
+				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/agents").pipe(
@@ -3190,10 +3202,11 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({
 							name: bot.name.slice(0, 200),
 							harness: HOSTED_HARNESS,
-							model:
-								modelKey === null
-									? { id: model.id }
-									: { id: model.id, provider_credential_id: modelKey },
+							model: {
+								id: model.id,
+								...(modelKey === null ? {} : { provider_credential_id: modelKey }),
+								...(effort === null ? {} : { effort }),
+							},
 							system: botSystem(bot, doorOnly),
 							metadata: { kira: "bot", kira_bot: bot.kiraId },
 							mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
@@ -3663,6 +3676,7 @@ export const makeCheckfu = (
 					return
 				}
 				const model = yield* modelOf(bot.model)
+				const { botEffort } = yield* hostCan
 				yield* onceMore(() =>
 					Effect.gen(function* () {
 						const held = yield* heldNow
@@ -3673,7 +3687,11 @@ export const makeCheckfu = (
 						yield* change(held.version, {
 							name: bot.name.slice(0, 200),
 							// null, not left out: left out, the host keeps a key that is gone
-							model: { id: model.id, provider_credential_id: key },
+							model: {
+								id: model.id,
+								provider_credential_id: key,
+								...(botEffort ? { effort: bot.effort ?? null } : {}),
+							},
 							system: botSystem(bot, doorOnly, appsOfTools(held.tools)),
 							...(bot.skills === undefined
 								? {}
@@ -4562,6 +4580,7 @@ export const makeCheckfu = (
 			setsMachines,
 			/** Whether its release holds an agent to a budget; null when it could not be asked. */
 			setsBudgets,
+			setsEfforts,
 			/** What people here go without on this host's release, each in a sentence; none when it can't be read. */
 			lacks: Effect.map(releaseOfHost, (known) => (known === null ? [] : lacksOf(known))),
 			/**

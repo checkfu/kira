@@ -267,6 +267,8 @@ const ROWS = {
 	BotChatsMine: { none: "chats with bots" },
 	BotReplyPins: { none: "personal references to bot replies, separate from channels" },
 	BotReplyPin: { none: "a turn in a bot chat, separate from channel messages" },
+	BotReplyReactions: { none: "marks on a bot's answers, separate from channels" },
+	BotReplyReact: { none: "a mark on a bot's answer, separate from channel messages" },
 	BotChatGet: { none: "chats with bots" },
 	BotChatMade: { none: "chats with bots" },
 	BotChatCosts: { none: "chats with bots" },
@@ -274,6 +276,9 @@ const ROWS = {
 	BotChatStart: { none: "chats with bots" },
 	BotChatEdit: { none: "chats with bots" },
 	BotChatSeen: { none: "chats with bots" },
+	BotUnread: { none: "bots" },
+	BotPlacesGet: { none: "bots" },
+	BotPlacesSet: { none: "bots" },
 	BotsMuted: { none: "bots" },
 	BotMute: { none: "bots" },
 	BotChatRetry: { none: "chats with bots" },
@@ -340,7 +345,6 @@ const ROWS = {
 	GoBackPlan: { none: "goes back on an issue or a project" },
 	UndoLast: { none: "the caller's own last change" },
 	WorkspaceSizeGet: { none: "how large the database is" },
-	BackupTake: { ask: (api, as) => api.BackupTake(undefined, as), bobSees: true },
 	SessionUndoPlan: { none: "a bot's lines" },
 	SessionReview: { none: "a bot's day" },
 	PersonRename: { none: "the caller's own name" },
@@ -559,6 +563,15 @@ const OTHER_READS: ReadonlyArray<
 		"the history a person's own backup holds",
 		(board) =>
 			(board.backup(CY).tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
+	],
+	[
+		"what a person downloads as their own backup",
+		(board) => {
+			const lines = board.ownBackup(person(CY, 90))
+			return (lines.next(90) ?? "")
+				.split("\n")
+				.filter((line) => !line.startsWith('{"table":"people"'))
+		},
 	],
 	[
 		"everything a person's own backup holds",

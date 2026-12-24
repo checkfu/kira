@@ -1,3 +1,4 @@
+import type { InFront } from "@kira/board/Push"
 import { POINTS_A_SECOND, SAID_LIMIT } from "@kira/board/LiveLine"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -15,6 +16,8 @@ export const Seat = Schema.Struct({
 	here: Schema.NullOr(Schema.String),
 	/** A small number that tells this socket from the person's other tabs. */
 	tab: Schema.Finite,
+	/** the path its page has in front of its person; none while it is behind another, or hidden */
+	front: Schema.optionalKey(Schema.NullOr(Schema.String)),
 })
 export type Seat = typeof Seat.Type
 /** A seat as a socket kept it, if what it kept is one. */
@@ -50,10 +53,11 @@ export const freeTab = (taken: ReadonlyArray<number>): number => {
 	return tab
 }
 
-/** One thing at a time, and nothing beside it: where a page is now (an id, or nowhere), or where it points. */
+/** One thing at a time, and nothing beside it: where a page is now (an id, or nowhere), where it points, or what it has in front. */
 const Said = Schema.Union([
 	Schema.Struct({ here: Schema.NullOr(Schema.String.check(Schema.isPattern(ID))) }),
 	Schema.Struct({ at: Schema.Unknown }),
+	Schema.Struct({ front: Schema.NullOr(Schema.String.check(Schema.isMaxLength(300))) }),
 ])
 /** Compiled once: this reads every word every page says. */
 const decodeSaid = Schema.decodeUnknownOption(Schema.fromJsonString(Said), {
@@ -62,11 +66,16 @@ const decodeSaid = Schema.decodeUnknownOption(Schema.fromJsonString(Said), {
 
 /**
  * What a page said: where it is now (`{"here": id}` or `{"here": null}`), or where it points
- * (`{"at": value}`, the value its own business). Anything else is nothing.
+ * (`{"at": value}`, the value its own business), or the path its person has in front of them
+ * (`{"front": path}`, or null once it is behind another). Anything else is nothing.
  */
 export const saidOf = (
 	data: string | ArrayBuffer,
-): { readonly here: string | null } | { readonly at: string } | undefined => {
+):
+	| { readonly here: string | null }
+	| { readonly at: string }
+	| { readonly front: string | null }
+	| undefined => {
 	if (typeof data !== "string" || data.length > SAID_LIMIT) {
 		return undefined
 	}
@@ -142,6 +151,15 @@ export const makeRoom = (io: {
 		}
 	}
 	return {
+		/** What a person has in front of them now, on each of their pages. */
+		inFront: (person: string): ReadonlyArray<InFront> =>
+			io
+				.sitters()
+				.flatMap(({ seat }) =>
+					seat.person === person && typeof seat.front === "string"
+						? [{ path: seat.front, here: seat.here }]
+						: [],
+				),
 		/**
 		 * The board changed, or someone was let go: a removed person's pages are closed.
 		 * Otherwise: anyone seated on a record they may no longer read (removed from the
@@ -178,6 +196,10 @@ export const makeRoom = (io: {
 		said: (sitter: Sitter, data: string | ArrayBuffer): void => {
 			const said = saidOf(data)
 			if (said === undefined) {
+				return
+			}
+			if ("front" in said) {
+				sitter.sit({ ...sitter.seat, front: said.front })
 				return
 			}
 			if ("at" in said) {

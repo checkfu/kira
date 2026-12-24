@@ -61,6 +61,7 @@ import { part as settings, row } from "../settings/parts.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botDoing } from "./Doing.ts"
+import { Duplicate } from "./Duplicate.ts"
 import { BotFace } from "./Face.ts"
 import { Look } from "./Look.ts"
 import { BotTabs } from "./Tabs.ts"
@@ -68,6 +69,7 @@ import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
+import { BotEffort } from "./Effort.ts"
 import { Spend } from "./Spend.ts"
 import { BotConnections } from "./BotConnections.ts"
 import { ChatApp } from "./ChatApp.ts"
@@ -163,7 +165,7 @@ const BotMessage = UiSchema.TaggedEnum({
 const MoreAt = Html.ref("BotPage.more", "div")
 
 const styles = stylex.create({
-	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },
+	head: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginBlockEnd: 16 },
 	avatar: { flexShrink: 0 },
 	title: { margin: 0, fontSize: font.xl, fontWeight: 600, color: color.fg },
 	words: { display: "flex", flexDirection: "column", gap: 2, flexGrow: 1, minWidth: 0 },
@@ -421,6 +423,12 @@ const BotHomeShown = Html.component({
 							bot.owner,
 						),
 					},
+				}),
+			effort:
+				own !== undefined &&
+				Component.child(BotEffort, {
+					key: `effort:${own.id}`,
+					props: { bot: own.id, effort: own.effort },
 				}),
 			choices:
 				mine !== undefined &&
@@ -848,6 +856,7 @@ const BotHomeShown = Html.component({
 								.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
 						),
 					Look(h, { key: `look:${bot.id}`, props: { bot } }),
+					!teammate && Duplicate(h, { key: `duplicate:${bot.id}`, props: { bot: bot.id } }),
 					!teammate &&
 						Button(h, { size: "sm", emphasis: "outline" })
 							.on("click", BotMessage.ClickedRetire())
@@ -887,6 +896,7 @@ const BotHomeShown = Html.component({
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				// the model it runs on, where its person can see it and change it
 				modelRow,
+				!teammate && h.children.effort(),
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it

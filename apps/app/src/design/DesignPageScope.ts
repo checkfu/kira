@@ -764,6 +764,7 @@ export const scopeOf = ($: PageUpdate) => {
 			also: { with: picked.selected, layers: [...picked.also] },
 			mode: pointsClosed,
 			picking: null,
+			showing: null,
 			tint: null,
 			recolor: null,
 			resizing: null,

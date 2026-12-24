@@ -297,6 +297,7 @@ export const runAcpSession = (
 					sessionId: options.kept?.sessionId ?? null,
 					loadSession: options.kept?.loadSession ?? false,
 					lastSeq,
+					...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
 				}),
 			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
@@ -372,29 +373,26 @@ export const runAcpSession = (
 					: [true, { ...from, modes: { ...from.modes, current: mode } }],
 			)
 		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
-		// that was only planning would go on to change files
+		// that was only planning would go on to change files. An agent need not say its ways when it
+		// loads a session, so it is asked all the same, and one that refuses does not run
 		const before = kept?.mode
-		if (
-			before !== undefined &&
-			opened.options.modes !== null &&
-			opened.options.modes.current !== before &&
-			opened.options.modes.offered.some((each) => each.id === before)
-		) {
+		if (before !== undefined && opened.options.modes?.current !== before) {
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
 			yield* modeIs(before)
 		}
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
 		const checkpoint = (seq: number) =>
-			Effect.flatMap(Ref.get(offered), ({ modes }) =>
-				options.keptWrite({
+			Effect.flatMap(Ref.get(offered), ({ modes }) => {
+				const works = modes === null ? before : modes.current
+				return options.keptWrite({
 					sessionId,
 					loadSession: about.loadSession,
 					lastSeq: seq,
 					turning,
-					...(modes === null ? {} : { mode: modes.current }),
-				}),
-			)
+					...(works === undefined ? {} : { mode: works }),
+				})
+			})
 		yield* checkpoint(seed)
 		let refused = false
 		const sendEvents = (events: ReadonlyArray<CodeEvent>) => {

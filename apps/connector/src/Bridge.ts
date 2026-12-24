@@ -271,12 +271,12 @@ export const makeBridge = (
 		 * it ended, leaves the map; and when the bridge goes they all go, each taking its agent with it.
 		 */
 		const running = yield* FiberMap.make<string>()
+		/** by agent, what is used of the plan it runs on, as its sessions here last read it */
+		const plans = yield* Ref.make<Arrangement["plans"]>({})
 		/**
 		 * Each running session's runner once its agent has started, which is where the person's words, an
 		 * answer to an ask, a stop and an end go. A session whose agent never starts fails whoever waits.
 		 */
-		/** by agent, what is used of the plan it runs on, as its sessions here last read it */
-		const plans = yield* Ref.make<Arrangement["plans"]>({})
 		const runners = yield* Ref.make<ReadonlyMap<string, Deferred.Deferred<AcpRunner, AcpError>>>(
 			new Map(),
 		)

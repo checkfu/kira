@@ -42,6 +42,8 @@ export const HostHookShown = Schema.Struct({
 	machines: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** whether it holds a bot to a monthly limit; null when it could not be asked */
 	budgets: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** whether a bot can be set to think more or less; null when it could not be asked */
+	efforts: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type HostHookShown = typeof HostHookShown.Type
 
@@ -76,7 +78,7 @@ export const makeHostHook = (sql: Sql) => {
 		hearing: (): HookHearing => hearingOf(read()),
 
 		/** What a screen may read. */
-		shown: (): Omit<HostHookShown, "lacks" | "machines" | "budgets"> => {
+		shown: (): Omit<HostHookShown, "lacks" | "machines" | "budgets" | "efforts"> => {
 			const row = read()
 			return {
 				state: hearingOf(row),

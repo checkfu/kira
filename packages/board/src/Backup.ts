@@ -43,11 +43,14 @@ export const TABLES = [
 	"channels",
 	"channel_mutes",
 	"bot_mutes",
+	"bot_sections",
+	"bot_places",
 	"channel_members",
 	"messages",
 	"links",
 	"updates",
 	"bot_reply_pins",
+	"bot_reply_reactions",
 	"stars",
 	"views",
 	"issue_templates",
@@ -209,6 +212,15 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "the agent service's webhook and its signing secret: a secret is never in a backup, and a restored workspace registers its own",
 	},
 	{
+		table: "workspace_secrets",
+		why: "secrets sealed with this deployment's own key: a secret is never in a backup, and no other deployment could open them",
+	},
+	{
+		table: "push_devices",
+		why: "the address and keys each person's devices are reached by: whoever holds them could reach the device, and each turns its notices on again",
+	},
+	{ table: "push_shown", why: "what each device was told: gone with the devices" },
+	{
 		table: "webhook_verify_secrets",
 		why: "the signing secrets webhook addresses check deliveries by: a secret is never in a backup, and the person gives each again where it is used",
 	},
@@ -282,7 +294,7 @@ const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AN
  * history); what others said of the files on their own machines, and which files they looked at.
  * The whole workspace is the deployer's dump, and the database's.
  */
-const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
+export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	channels: `id NOT IN ${HIDDEN_CHANNELS}`,
 	channel_members: `channel NOT IN ${HIDDEN_CHANNELS}`,
 	channel_mutes: `channel NOT IN ${HIDDEN_CHANNELS}`,
@@ -294,6 +306,9 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_reply_pins: "person = ?1",
 	// what was said in a chat with a bot is its person's alone; in a coding session, everyone's
 	said: `session IN (SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`,
+	bot_reply_reactions: "person = ?1",
+	bot_sections: "person = ?1",
+	bot_places: "person = ?1",
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
@@ -336,8 +351,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 }
 
 /**
- * Everything the workspace holds; for a person, what they may read of it (see HELD_BACK). The
- * deployer's dump takes it with no person: all of it.
+ * Everything the workspace holds; for a person, what they may read of it (see HELD_BACK). It is held
+ * whole in memory: a workspace's own is read as lines (BackupLines.ts), which say the same.
  */
 export const backup = (sql: Sql, reader?: string): Backup =>
 	sql.atomically(() => ({

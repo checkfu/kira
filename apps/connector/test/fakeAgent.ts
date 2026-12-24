@@ -58,15 +58,21 @@ const readWire = Schema.decodeUnknownSync(Schema.fromJsonString(Wire))
 let promptId: number | null = null
 let askId: number | null = null
 
-/** Its ways of working, where it has any: it begins in the first, however it worked before. */
+/**
+ * Its ways of working, where it has any: it begins in the first, however it worked before. "new"
+ * says them of a new session only; "edit" can no longer plan.
+ */
+const ways = process.env.FAKE_ACP_MODES
 const modes =
-	process.env.FAKE_ACP_MODES === "1"
+	ways !== undefined
 		? {
 				modes: {
 					currentModeId: "edit",
 					availableModes: [
 						{ id: "edit", name: "Accept edits", description: null },
-						{ id: "plan", name: "Plan", description: "Reads and proposes" },
+						...(ways === "edit"
+							? []
+							: [{ id: "plan", name: "Plan", description: "Reads and proposes" }]),
 					],
 				},
 			}
@@ -219,7 +225,7 @@ const onMessage = (message: Wire) => {
 					},
 				})
 			}
-			answer(id, modes)
+			answer(id, ways === "new" ? {} : modes)
 			return
 		}
 		case "quota/status": {
@@ -231,7 +237,7 @@ const onMessage = (message: Wire) => {
 			if (modeFile !== undefined) {
 				appendFileSync(modeFile, `${to}\n`)
 			}
-			if (to !== "edit" && to !== "plan") {
+			if (to !== "edit" && (to !== "plan" || ways === "edit")) {
 				fail(id, -32_602, "No such mode")
 				return
 			}

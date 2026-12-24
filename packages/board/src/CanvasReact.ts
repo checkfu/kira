@@ -3,6 +3,7 @@ import { DRAWN_APART, layersIn, tokensFor } from "./Canvas.ts"
 import { drawnOf } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
+import { buttonsIn, plain, pressOf, STATES, changedIn, stateRules } from "./States.ts"
 import type { Canvas, Layer, OptionChange, PropDef } from "./Canvas.ts"
 
 /**
@@ -103,6 +104,7 @@ const write = (
 	bound: Bound = NOTHING_BOUND,
 	/** where the layer is in the component: its id below the root, ids joined by the path mark */
 	at = layer.id,
+	root = layer,
 ): void => {
 	const indent = "  ".repeat(depth)
 	// the props that reach this layer: a toggle shows or hides it, a choice's option changes it.
@@ -118,14 +120,26 @@ const write = (
 		...(toggle === undefined ? [] : [`!(props.${toggle.prop} ?? ${toggle.shown})`]),
 		...changes.flatMap(({ is, one }) => (one.hidden === true ? [is] : [])),
 	]
-	const hiddenBy = hiding.length === 0 ? "" : ` hidden={${hiding.join(" || ")}}`
-	const variants = changes.flatMap(({ is, one }) =>
-		Object.keys(one.styles ?? {}).length === 0
-			? []
-			: [`...(${is} ? ${styleText(one.styles ?? {})} : {})`],
+	const button = buttonsIn(canvas.layers, root)(layer) === layer
+	const tag = button ? "button" : "div"
+	const presses = changes.flatMap(({ is, one }) =>
+		one.styles?.["press"] === undefined ? [] : [{ is, off: one.styles["press"] === "disabled" }],
 	)
+	const disabled = presses.reduceRight(
+		(otherwise, { is, off }) => `${is} ? ${off} : ${otherwise}`,
+		String(pressOf(layer) === "disabled"),
+	)
+	const pressed = !button
+		? ""
+		: ` type="button"${disabled === "false" ? "" : disabled === "true" ? " disabled" : ` disabled={${disabled}}`}`
+	const hiddenBy = hiding.length === 0 ? "" : ` hidden={${hiding.join(" || ")}}`
+	const variants = changes.flatMap(({ is, one }) => {
+		const styles = plain(Object.entries(one.styles ?? {}))
+		return styles.size === 0 ? [] : [`...(${is} ? ${styleText(Object.fromEntries(styles))} : {})`]
+	})
 	const looked = look(away(withStill(layer), origin), layer)
 	const attrs =
+		pressed +
 		(layer.hidden ? " hidden" : "") +
 		hiddenBy +
 		(variants.length === 0
@@ -190,10 +204,10 @@ const write = (
 	}
 	const inside = layersIn(canvas, { parent: layer.id })
 	if (inside.length === 0) {
-		lines.push(`${indent}<div${attrs} />`)
+		lines.push(`${indent}<${tag}${attrs} />`)
 		return
 	}
-	lines.push(`${indent}<div${attrs}>`)
+	lines.push(`${indent}<${tag}${attrs}>`)
 	for (const each of inside) {
 		write(
 			canvas,
@@ -204,9 +218,10 @@ const write = (
 			look,
 			bound,
 			at === "" ? each.id : `${at}${DRAWN_APART}${each.id}`,
+			root,
 		)
 	}
-	lines.push(`${indent}</div>`)
+	lines.push(`${indent}</${tag}>`)
 }
 
 /** A layer of a canvas already drawn (its instances as their components), as a component. With
@@ -218,6 +233,8 @@ export const layerJsx = (
 	origin: string,
 	look: Look,
 	defs: ReadonlyArray<PropDef> = [],
+	/** rules that go with it, in a style element beside it */
+	rules = "",
 ): string => {
 	const lines: Array<string> = []
 	const bound: Bound = {
@@ -260,15 +277,41 @@ export const layerJsx = (
 					: `${name}?: string`
 		})
 		.join("; ")
-	write(canvas, layer, 2, lines, origin, look, bound, "")
+	write(canvas, layer, rules === "" ? 2 : 3, lines, origin, look, bound, "")
 	return [
 		`export function ${componentName(layer.name)}(${fields === "" ? "" : `props: { ${fields} }`}) {`,
 		"  return (",
-		...lines,
+		...(rules === ""
+			? lines
+			: [
+					"    <>",
+					// nothing in a style's value is a backtick or a dollar sign (checkStyle)
+					`      <style>{\`\n${rules}\n      \`}</style>`,
+					...lines,
+					"    </>",
+				]),
 		"  )",
 		"}",
 		"",
 	].join("\n")
+}
+
+/** A class for each layer the rules of its states name: its own name, and a number to tell it apart. */
+const classNames = (canvas: Canvas, root: Layer): ReadonlyMap<string, string> => {
+	const named = new Map<string, string>()
+	const button = buttonsIn(canvas.layers, root)
+	const visit = (layer: Layer): void => {
+		if (
+			button(layer) === layer ||
+			STATES.some((state) => changedIn(layer.styles, state).size > 0)
+		) {
+			const word = componentName(layer.name === "" ? layer.kind : layer.name)
+			named.set(layer.id, `${word}-${named.size + 1}`)
+		}
+		layersIn(canvas, { parent: layer.id }).forEach(visit)
+	}
+	visit(root)
+	return named
 }
 
 /**
@@ -284,11 +327,24 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 		boxes: true,
 	})
 	const defined = tokensFor(drawn, root).map((token) => [`--${token.name}`, token.value] as const)
+	const classes = classNames(drawn, root)
 	return layerJsx(
 		drawn,
 		root,
 		origin,
-		(styles, each) => styleOf(each.id === root.id ? new Map([...defined, ...styles]) : styles),
+		(styles, each) => {
+			const own = plain(styles)
+			const named = classes.get(each.id)
+			return (
+				(named === undefined ? "" : ` className="${named}"`) +
+				styleOf(each.id === root.id ? new Map([...defined, ...own]) : own)
+			)
+		},
 		root.props ?? [],
+		stateRules(
+			[...classes.keys()].flatMap((id) => drawn.layers.get(id) ?? []),
+			buttonsIn(drawn.layers, root),
+			(each) => `.${classes.get(each.id) ?? ""}`,
+		),
 	)
 }

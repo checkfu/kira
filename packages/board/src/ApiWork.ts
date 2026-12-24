@@ -1,5 +1,4 @@
 import { Asked } from "./Approvals.ts"
-import { Backup } from "./Backup.ts"
 import { DelegationState } from "./BotDelegations.ts"
 import { CarryShown } from "./CarryWords.ts"
 import {
@@ -268,9 +267,9 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		 * For everyone who can open it: the money is the workspace's. Null from a server that does not say yet.
 		 */
 		cost: Schema.NullOr(Cost).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** What its agent on a machine lets its person choose; null until its machine has said, and on the host. */
 		/** how much of its model's context the session fills; null until that is known */
 		context: Schema.NullOr(ContextUse).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** What its agent on a machine lets its person choose; null until its machine has said, and on the host. */
 		agentOptions: Schema.NullOr(AgentOptions).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
@@ -491,9 +490,6 @@ export class WorkspaceSizeGet extends Rpc.make("WorkspaceSizeGet", {
 	success: WorkspaceSize,
 	error: Refused,
 }) {}
-
-/** Everything the workspace holds, as one value to keep somewhere safe. Only a person may take it. */
-export class BackupTake extends Rpc.make("BackupTake", { success: Backup, error: Refused }) {}
 
 /** An automation a search found by its name. */
 const AutomationFound = Schema.Struct({
@@ -804,5 +800,4 @@ export const WorkCalls = RpcGroup.make(
 	ImportStop,
 	UndoLast,
 	WorkspaceSizeGet,
-	BackupTake,
 ).middleware(Gated)

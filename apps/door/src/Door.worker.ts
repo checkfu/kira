@@ -393,8 +393,8 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 			body: connectBody({
 				bot: agent,
 				client: waiting.client.name,
-				mayWrite: waiting.answer.mayWrite ?? true,
-				trusted: waiting.answer.trusted ?? false,
+				mayWrite: waiting.answer.mayWrite,
+				trusted: waiting.answer.trusted,
 			}),
 		}),
 	)

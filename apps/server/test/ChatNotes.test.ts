@@ -8,8 +8,8 @@ import { sendNext } from "../src/CodeWaitingSend.ts"
 import type { Told } from "../src/ToldWith.ts"
 import { TOLD, toldWith } from "../src/ToldWith.ts"
 
-// A bot's conversation keeps the agent it was made with, so what its person changed of its
-// instructions reaches it as a note of kira's with the next message, once.
+// What a bot's conversation has not heard yet (its changed instructions and tools, the emoji on its
+// answers) reaches it as a note of kira's with the next message, once.
 
 const ADA = "ada@example.com"
 const MAX = `agent_${"a".repeat(32)}`
@@ -31,7 +31,7 @@ const start = () => {
 	return board
 }
 
-describe("what a conversation is told of its bot's changed instructions", () => {
+describe("what a conversation is told with the next message", () => {
 	it("goes with the next message that waited for it, once, as kira's and not as the person's", () =>
 		Effect.gen(function* () {
 			const board = start()
@@ -112,4 +112,38 @@ describe("what a conversation is told of its bot's changed instructions", () => 
 		assert.include(gone, "no longer")
 		assert.notInclude(gone, "mcp__")
 	})
+
+	it("tells of the emoji its person put on its answers with the next message, once, and sends none for them", () =>
+		Effect.gen(function* () {
+			const board = start()
+			const mark = { chat: CHAT, turn: "t1", emoji: "👍", on: true, said: "It is on Tuesday" }
+			board.botReactions.set(mark, person(ADA, 20))
+			board.botReactions.set({ ...mark, emoji: "👀" }, person(ADA, 21))
+			const sent: Array<string | null> = []
+			const host = {
+				message: (
+					_run: string,
+					_text: string,
+					_pictures: ReadonlyArray<unknown> = [],
+					_once?: string,
+					_mode?: unknown,
+					_withIt?: unknown,
+					notes?: ReadonlyArray<Told>,
+				) =>
+					Effect.sync(() => {
+						sent.push(toldWith(notes ?? [], 8000))
+						return "asked" as const
+					}),
+			}
+			// nothing waits: a mark alone is no message
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 25), "none")
+			board.codeWaiting.add({ id: "w1", session: CHAT, text: "Good" }, person(ADA, 26))
+			board.codeWaiting.add({ id: "w2", session: CHAT, text: "And then?" }, person(ADA, 27))
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 30), "sent")
+			board.hosted.stood(CHAT, "idle", 31)
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 32), "sent")
+			assert.include(sent[0] ?? "", '👍 on the answer that begins "It is on Tuesday"')
+			assert.include(sent[0] ?? "", "👀 on the answer")
+			assert.strictEqual(sent[1], null)
+		}).pipe(Effect.runPromise))
 })

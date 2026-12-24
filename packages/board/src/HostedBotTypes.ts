@@ -3,7 +3,7 @@ import type { Bot } from "./Bots.ts"
 import { SentFiles } from "./SentWith.ts"
 import type { KeptWith } from "./SentWith.ts"
 import { SkillIds } from "./Skills.ts"
-import { SpendLimit } from "./SpendLimits.ts"
+import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
 import { Email } from "./Values.ts"
 import { Effect, Schema } from "effect"
 
@@ -30,6 +30,8 @@ export const NewHostedBot = Schema.Struct({
 	instructions: Instructions,
 	/** None: the first model the host lists. */
 	model: Schema.optional(Schema.NullOr(Model)),
+	/** None: the model's own. */
+	effort: Schema.optional(Schema.NullOr(CodeEffort)),
 	/** Whether it may change things in kira: left out, it may. Off, it only reads and posts messages. */
 	mayWrite: Schema.optional(Schema.Boolean),
 })
@@ -54,6 +56,8 @@ export const HostedBotChanges = Schema.Struct({
 	discard: Schema.optional(Schema.Boolean),
 	/** The most it may spend in a month, in millionths of a dollar; null for no limit. */
 	limit: Schema.optional(Schema.NullOr(SpendLimit)),
+	/** How hard it thinks; null for the model's own. */
+	effort: Schema.optional(Schema.NullOr(CodeEffort)),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
@@ -102,6 +106,8 @@ export const HostedBot = Schema.Struct({
 	draft: Schema.NullOr(Instructions).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** When its host was found not to know it any more, and kira made it there again; null if never. */
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** How hard it thinks; null for the model's own. */
+	effort: Schema.NullOr(CodeEffort).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
@@ -181,14 +187,16 @@ export type NewBotChat = typeof NewBotChat.Type
 export const CHATS_LISTED = 300
 
 /** What a chat's agent was made with that the host cannot change in a conversation under way. */
-const ChatChange = Schema.Literals(["skills", "model"])
+const ChatChange = Schema.Literals(["skills", "model", "effort"])
 
-type ChatChange = typeof ChatChange.Type
+export type ChatChange = typeof ChatChange.Type
 
 /** What a bot held on the host when it was told: each skill as the host keeps it, and its model. */
 const Applied = Schema.Struct({
 	skills: Schema.Array(Schema.String),
 	model: Schema.String,
+	/** how hard it thinks; absent for the model's own */
+	effort: Schema.optional(CodeEffort),
 	/** its instructions, as its agent held them, or as its conversation was last told them; absent before this was kept */
 	instructions: Schema.optional(Schema.String),
 	/** the full names of its connected apps' tools, sorted and joined by commas, as its agent held them or its conversation was last told them; absent until known */
@@ -202,8 +210,14 @@ export const appliedOf = (
 	skills: ReadonlyArray<string>,
 	model: string | null,
 	instructions: string,
+	effort: CodeEffort | null = null,
 ): string =>
-	Schema.encodeSync(AppliedText)({ skills: skills.toSorted(), model: model ?? "", instructions })
+	Schema.encodeSync(AppliedText)({
+		skills: skills.toSorted(),
+		model: model ?? "",
+		...(effort === null ? {} : { effort }),
+		instructions,
+	})
 
 export const readApplied = Schema.decodeUnknownOption(AppliedText)
 
@@ -223,6 +237,7 @@ export const changedSince = (
 	return [
 		...(made.value.skills.join("\n") === now.value.skills.join("\n") ? [] : ["skills" as const]),
 		...(made.value.model === now.value.model ? [] : ["model" as const]),
+		...(made.value.effort === now.value.effort ? [] : ["effort" as const]),
 	]
 }
 

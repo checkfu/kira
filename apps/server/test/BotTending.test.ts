@@ -34,7 +34,7 @@ const CredentialBody = Schema.Struct({
 })
 const AgentBody = Schema.Struct({
 	name: Schema.String,
-	model: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({ id: Schema.String, effort: Schema.optional(Schema.String) }),
 	system: Schema.String,
 	mcp_servers: Schema.Array(
 		Schema.Struct({ type: Schema.String, name: Schema.String, url: Schema.String }),
@@ -747,6 +747,7 @@ describe("a bot on the host", () => {
 					name: "Max",
 					instructions: "Be kind.",
 					model: null,
+					effort: "high" as const,
 					person: "Ada",
 				}
 				const made = yield* checkfu.makeBot(bot, `${DOOR}/`, "kbt_secret")
@@ -770,7 +771,7 @@ describe("a bot on the host", () => {
 				)
 				assert.deepStrictEqual(agent, {
 					name: "Max",
-					model: { id: "claude-cheap" },
+					model: { id: "claude-cheap", effort: "high" },
 					system: botSystem(bot),
 					mcp_servers: [{ type: "url", name: "kira", url }],
 					// kira asks its person before each change it should: the host lets each call through.

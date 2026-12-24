@@ -4,6 +4,9 @@
 //             KIRA_DOOR_URL to the stage's own address and it arrives); its answer is the step's output
 //   approve   the run waits ("waiting") until POST /v1/automation_runs/:id/approval says approved or declined
 //   end       the run ends with its result
+//   each      its request is sent, or its script run, for each item in turn; what each gave back is its output
+//   code      the script runs here, given `trigger` and `nodes`; an `if` takes its first case whose tests are equal
+//   agent     answers "You said: " and its prompt
 //   others    pass through with no output, to the node they name next (a step this does not play is said in the log)
 // A step's way on is `then.out`, or `then.error` when its request failed; a failure with none ends the run.
 import process from "node:process"
@@ -25,7 +28,7 @@ export type Step = {
 	readonly started_at: number
 	readonly finished_at: number
 	readonly output?: Json
-	readonly error?: { readonly message: string }
+	readonly error?: { readonly message: string; readonly type?: string }
 }
 export interface Run {
 	readonly id: string
@@ -128,6 +131,62 @@ const send = async (
 	}
 }
 
+/** What a script answers, given what the run knows. */
+const ran = async (
+	node: Node,
+	known: Node,
+): Promise<{ ok: boolean; output: Json; why: string }> => {
+	try {
+		const script = new Function(
+			"trigger",
+			"nodes",
+			`return (async () => {${String(node["script"])}\n})()`,
+		) as (trigger: Json, nodes: Json) => Promise<Json | undefined>
+		const output = await script(known["trigger"] ?? null, known["nodes"] ?? null)
+		return { ok: true, output: output ?? null, why: "" }
+	} catch (error) {
+		return { ok: false, output: null, why: error instanceof Error ? error.message : String(error) }
+	}
+}
+
+/** The one value a whole `{{path}}` names, not as text. */
+const valueOf = (text: string, known: Json): Json => lookup(known, text.replaceAll(/[{}\s]/gu, ""))
+
+/** A loop, one item after another: what each gave back in order, or the first failure alone. */
+const eachOf = async (node: Node, known: Node) => {
+	const items = valueOf(String(node["items"]), known)
+	const inner = node["do"]
+	const most = Number(node["max_items"] ?? 50)
+	if (!Array.isArray(items) || items.length > most || !isNode(inner)) {
+		const why = `The items must be a list of at most ${most}.`
+		return { ok: false, output: null, why, as: "workflow_each_items_invalid" }
+	}
+	const gave: Array<Json> = []
+	for (const [index, item] of items.entries()) {
+		const trigger = isNode(known["trigger"]) ? known["trigger"] : {}
+		const here = { ...known, trigger: { ...trigger, item, index } } satisfies Node
+		const one = inner["type"] === "code" ? await ran(inner, here) : await send(inner, here)
+		if (!one.ok) {
+			return one
+		}
+		gave.push(one.output)
+	}
+	return { ok: true, output: gave, why: "" }
+}
+
+/** Where an `if` goes: its first case whose tests all hold, of the one kind of test played. */
+const caseOf = (node: Node, known: Json): string | null => {
+	const cases = Array.isArray(node["cases"]) ? node["cases"] : []
+	const held = cases.find(({ when }) =>
+		when.all?.every(
+			(test: Node) =>
+				test["op"] === "equals" && valueOf(String(test["value"]), known) === test["to"],
+		),
+	)
+	const way = held === undefined ? node["else"] : held.then
+	return typeof way === "string" ? way : null
+}
+
 const finish = (run: Run, status: "succeeded" | "failed", why: string | null = null) => {
 	run.status = status
 	run.error = why
@@ -148,12 +207,12 @@ export const play = async (
 			finish(run, "failed", `No step named ${at}.`)
 			return
 		}
-		const known: Json = {
+		const known = {
 			trigger: { body: run.input, index: 0 },
 			nodes: Object.fromEntries(
 				run.steps.map((step) => [step.node, { output: step.output ?? null }]),
 			),
-		}
+		} satisfies Node
 		const started = Date.now()
 		const type = String(node["type"])
 		if (type === "approve") {
@@ -180,8 +239,26 @@ export const play = async (
 			finish(run, "succeeded")
 			return
 		}
-		if (type === "http") {
-			const sent = await send(node, known)
+		if (type === "if") {
+			const way = caseOf(node, known)
+			run.steps.push({
+				node: at,
+				type,
+				exit: "out",
+				started_at: started,
+				finished_at: Date.now(),
+				output: null,
+			})
+			at = way
+			continue
+		}
+		if (type === "http" || type === "each" || type === "code") {
+			const sent: { ok: boolean; output: Json; why: string; as?: string } =
+				type === "http"
+					? await send(node, known)
+					: type === "each"
+						? await eachOf(node, known)
+						: await ran(node, known)
 			const next = nextOf(node, !sent.ok)
 			run.steps.push({
 				node: at,
@@ -190,7 +267,11 @@ export const play = async (
 				started_at: started,
 				finished_at: Date.now(),
 				output: sent.output,
-				...(sent.ok ? {} : { error: { message: sent.why } }),
+				...(sent.ok
+					? {}
+					: {
+							error: { message: sent.why, ...(sent.as === undefined ? {} : { type: sent.as }) },
+						}),
 			})
 			if (!sent.ok) {
 				say(`RUN ${run.id} step ${at}: ${sent.why}`)
@@ -202,7 +283,20 @@ export const play = async (
 			at = next
 			continue
 		}
-		if (type !== "code" && type !== "transform") {
+		if (type === "agent") {
+			const then = node["then"]
+			run.steps.push({
+				node: at,
+				type,
+				exit: "done",
+				started_at: started,
+				finished_at: Date.now(),
+				output: { summary: `You said: ${filled(String(node["prompt"] ?? ""), known)}` },
+			})
+			at = isNode(then) && typeof then["done"] === "string" ? then["done"] : null
+			continue
+		}
+		if (type !== "transform") {
 			say(`UNPLAYED step ${at} of type ${type}: passed through with no output`)
 		}
 		run.steps.push({

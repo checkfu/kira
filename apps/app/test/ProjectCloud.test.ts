@@ -231,6 +231,7 @@ describe("a project's cloud environment, in its page", () => {
 					lacks: [],
 					machines: false,
 					budgets: null,
+					efforts: null,
 				}),
 			),
 		)

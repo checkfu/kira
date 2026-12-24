@@ -47,6 +47,7 @@ import {
 	MachineSignedOut,
 } from "@kira/wire/MachineApi"
 import type { MachineArchiving, TurnTold, TurnWant } from "@kira/wire/MachineApi"
+import { bytes } from "effect/ByteSize"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -55,7 +56,7 @@ import * as Headers from "effect/http/Headers"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
 import { causeResponse } from "effect/http/HttpServerError"
-import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import { HttpServerRequest, MaxBodySize } from "effect/http/HttpServerRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -2029,7 +2030,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				),
 			),
 			(handle) =>
-				// a body is bounded before anything reads it, here in the workspace's own object
+				// one that says it is too much is told so in words; any other is cut off where it is
 				Effect.flatMap(HttpServerRequest, (request) =>
 					Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
 					MACHINE_BODY_MOST
@@ -2039,7 +2040,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									{ status: 413 },
 								),
 							)
-						: handle,
+						: Effect.provideService(handle, MaxBodySize, bytes(MACHINE_BODY_MOST)),
 				).pipe(
 					// every way a call fails is an answer: what could not be read 400, no such call 404, a fault of ours 500
 					Effect.catchCause((cause) =>

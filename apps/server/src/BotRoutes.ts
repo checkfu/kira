@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { BotApi } from "@kira/wire/BotApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { sentBytes } from "./BodyCap.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { forgets, hostSaid, passedOn } from "./Checkfu.ts"
@@ -35,7 +36,7 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { savedFiles } from "./SavedFiles.ts"
-import { instructionsNote } from "./InstructionsNote.ts"
+import { chatNotes } from "./ChatNotes.ts"
 import { memberCalling } from "./Callers.ts"
 
 /** A picture sent to a bot at its monthly limit: only words wait. */
@@ -289,7 +290,7 @@ export const makeBotRoutes = (
 			if (chat.standing === "waiting") {
 				yield* skipQuestions(checkfu, run)
 			}
-			const instructions = instructionsNote(board, id)
+			const along = chatNotes(board, id)
 			const agent = board.hosted.onHost(chat.bot)?.agent
 			const taken = yield* checkfu
 				.message(
@@ -299,7 +300,7 @@ export const makeBotRoutes = (
 					undefined,
 					body.mode,
 					files.length === 0 ? undefined : { files },
-					instructions.notes,
+					along.notes,
 				)
 				.pipe(
 					Effect.catchIf(
@@ -310,7 +311,7 @@ export const makeBotRoutes = (
 				)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
-				instructions.told()
+				along.told()
 				board.hosted.touched(id, at)
 				board.tasks.goesOn(id, at)
 			})
@@ -492,27 +493,12 @@ export const makeBotRoutes = (
 			if (name === undefined) {
 				return yield* new Answered({ status: 400, message: "Send the file's name with it." })
 			}
-			const tooBig = new Answered({
-				status: 413,
-				message: `${name} is too big: a chat takes files up to 20 MB.`,
+			const bytes = yield* sentBytes(request, FILE_BYTES_MOST, {
+				tooBig: `${name} is too big: a chat takes files up to 20 MB.`,
+				unread: `${name} couldn't be read.`,
 			})
-			if (
-				Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
-				FILE_BYTES_MOST
-			) {
-				return yield* tooBig
-			}
-			const bytes = new Uint8Array(
-				yield* Effect.mapError(
-					request.arrayBuffer,
-					() => new Answered({ status: 400, message: `${name} couldn't be read.` }),
-				),
-			)
 			if (bytes.length === 0) {
 				return yield* new Answered({ status: 400, message: `${name} is empty.` })
-			}
-			if (bytes.length > FILE_BYTES_MOST) {
-				return yield* tooBig
 			}
 			const type = Option.getOrElse(Headers.get(request.headers, "content-type"), () => "")
 			const folder = (yield* Clock.currentTimeMillis).toString(36)
