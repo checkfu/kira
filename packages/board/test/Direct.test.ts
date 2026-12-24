@@ -345,7 +345,6 @@ const ROWS = {
 	GoBackPlan: { none: "goes back on an issue or a project" },
 	UndoLast: { none: "the caller's own last change" },
 	WorkspaceSizeGet: { none: "how large the database is" },
-	BackupTake: { ask: (api, as) => api.BackupTake(undefined, as), bobSees: true },
 	SessionUndoPlan: { none: "a bot's lines" },
 	SessionReview: { none: "a bot's day" },
 	PersonRename: { none: "the caller's own name" },
@@ -564,6 +563,15 @@ const OTHER_READS: ReadonlyArray<
 		"the history a person's own backup holds",
 		(board) =>
 			(board.backup(CY).tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
+	],
+	[
+		"what a person downloads as their own backup",
+		(board) => {
+			const lines = board.ownBackup(person(CY, 90))
+			return (lines.next(90) ?? "")
+				.split("\n")
+				.filter((line) => !line.startsWith('{"table":"people"'))
+		},
 	],
 	[
 		"everything a person's own backup holds",

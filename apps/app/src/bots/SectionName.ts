@@ -16,30 +16,32 @@ export const sectionName = <M>(
 		readonly onSaved: M
 		readonly onClosed: M
 	},
-) =>
-	Dialog(h, {
+) => {
+	const { typed } = given
+	return Dialog(h, {
 		key: "section-name",
 		size: "sm",
-		open: given.typed !== null,
+		open: typed !== null,
 		onOpenChange: (open) => (open ? undefined : given.onClosed),
 		title: given.title,
 		onSubmit: given.onSaved,
 		// drawn only while asked: every row of the sidebar has this dialog
 		children:
-			given.typed !== null &&
+			typed !== null &&
 			DialogBody(
 				h,
 				FormField(h, { id: "section-name", label: "Name" }, (attrs) =>
 					Input(h, { size: "sm" })
 						.attrs({ ...attrs, maxLength: String(SECTION_NAME_MOST), autofocus: "" })
-						.value(given.typed)
+						.value(typed)
 						.on("input", ({ value }) => given.onTyped(value)),
 				),
 			),
 		footer: [
 			Button(h, { size: "sm", emphasis: "ghost" }).on("click", given.onClosed).children("Cancel"),
 			Button(h, { size: "sm", tone: "primary", type: "submit" })
-				.disabled((given.typed ?? "").trim() === "")
+				.disabled((typed ?? "").trim() === "")
 				.children(given.save),
 		],
 	})
+}

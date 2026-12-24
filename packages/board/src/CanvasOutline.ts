@@ -1,4 +1,5 @@
 import { layersIn } from "./Canvas.ts"
+import { changedIn, pressOf, STATES } from "./States.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 
 /**
@@ -36,6 +37,12 @@ const lineOf = (layer: Layer): string => {
 	const marks = [
 		...(layer.component ? ["component"] : []),
 		...(layer.master === null ? [] : [`instance of #${layer.master}`]),
+		...(pressOf(layer) === undefined
+			? []
+			: [pressOf(layer) === "disabled" ? "disabled button" : "button"]),
+		...STATES.flatMap((state) =>
+			changedIn(layer.styles, state).size === 0 ? [] : [`changes on ${state}`],
+		),
 		...(layer.hidden ? ["hidden"] : []),
 		...(layer.locked ? ["locked"] : []),
 	]
