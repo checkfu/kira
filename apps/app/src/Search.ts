@@ -168,6 +168,17 @@ interface Hit {
 	readonly rank: number
 }
 
+/** Whether a hit shows the bare number typed, in its title or its line. */
+const showsNumber = (hit: Hit, typed: string): boolean => {
+	const digits = typed.trim()
+	return (
+		/^\d+$/u.test(digits) &&
+		[hit.title, (hit.line ?? []).map(({ text }) => text).join("")].some((said) =>
+			said.includes(digits),
+		)
+	)
+}
+
 /** A group of the palette, as high up as its best hit. */
 interface Group {
 	readonly name: string
@@ -1248,14 +1259,16 @@ const SearchShown = Html.component({
 					!namesAnIssueAmong($.model.query, hadOf(prefix, $.queries.prefixes))
 						? undefined
 						: issueKey(prefix, { number })
-				const hits = rows.flatMap((each) => ("hit" in each ? [each.hit] : []))
+				const lit = row !== undefined && "hit" in row ? row.hit : undefined
+				const named = rows.flatMap((each) =>
+					"hit" in each && each.hit.key === key ? [each.hit.href] : [],
+				)[0]
+				// a bare number is a word too: with no issue of that number found, the row that shows it
 				const href =
-					key === undefined
-						? row !== undefined && "hit" in row
-							? row.hit.href
-							: undefined
-						: (hits.find((hit) => hit.key === key)?.href ??
-							AppRoute.IssueByKey.href({ params: { key } }))
+					key === undefined ||
+					(named === undefined && lit !== undefined && showsNumber(lit, $.model.query))
+						? lit?.href
+						: (named ?? AppRoute.IssueByKey.href({ params: { key } }))
 				if (href === undefined) {
 					return $.model
 				}

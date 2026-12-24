@@ -479,6 +479,49 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN: with a table's row found and lit for "79630", Enter went to an issue that never was
+	it("opens the row it lights for a number no issue has, and an issue by its number all the same", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Fix the login" }, person(BEA, 2), "k1")
+			board.tables.create({ id: "t1", title: "Orders" }, person(BEA, 2), "k2")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k3",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Order 79631" } },
+				person(BEA, 4),
+				"k4",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const box = HtmlLocator.role("combobox", { name: "Search" })
+			const opened = (words: string) =>
+				Effect.gen(function* () {
+					yield* page.press("k", { meta: true })
+					yield* page.type(box, words)
+					yield* TestClock.adjust("200 millis")
+					yield* TestHost.settle
+					yield* page.submit(box)
+					return yield* Router.currentRoute(AppRoute)
+				})
+			assert.deepStrictEqual(yield* opened("79631"), AppRoute.Row({ params: { id: "r1" } }))
+			// both hold a 1: the issue it numbers comes first
+			assert.deepStrictEqual(
+				yield* opened("1"),
+				AppRoute.Issue({ params: { key: "KIR-1", slug: "fix-the-login" } }),
+			)
+			// a key says it means an issue
+			assert.deepStrictEqual(
+				yield* opened("KIR-79631"),
+				AppRoute.IssueByKey({ params: { key: "KIR-79631" } }),
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// The field keeps the focus; the arrows move one active row, which the field names and Enter opens.
 	it("Down, Down and Enter open the third result; the active row is the one selected", async () => {
 		const { layer } = world((board) => {
