@@ -1,12 +1,5 @@
-import {
-	ArrangeChange,
-	Arranged,
-	CommandLine,
-	ModelName,
-	ProbeResult,
-} from "@kira/board/MachineArranging"
-import type { ArrangedFolder, ArrangedTool } from "@kira/board/MachineArranging"
-import { NamedTool } from "@kira/board/MachineWords"
+import { ArrangeChange, Arranged, CommandLine, ProbeResult } from "@kira/board/MachineArranging"
+import type { ArrangedFolder } from "@kira/board/MachineArranging"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -14,7 +7,6 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { harnessLabel } from "./Code.ts"
 import { call } from "./CodeRun.ts"
 import { CodeProjects, liveProjectsOf, ProjectGet, Projects } from "./Kira.ts"
 import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
@@ -25,7 +17,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // How one of the reader's own machines is set up, on the Machines page: the folder each project's
-// sessions start in, and the model each tool starts on. Read from the machine as the page opens and
+// sessions start in, and the agents it runs. Read from the machine as the page opens and
 // changed there: the machine keeps both, and kira keeps neither. Nobody else is shown any of it.
 
 /** How a machine is set up, as it says now. */
@@ -128,12 +120,8 @@ const withWorkspaces = <P extends { readonly id: string }>(
 	...workspaces.filter((each) => !projects.some((known) => known.id === each.id)),
 ]
 
-const COMMAND_WORDS =
-	"A command line is one line, with no control characters, up to 500 characters."
-const COMMAND_HELP = "Run by sh in the session's folder. The first words are in $KIRA_PROMPT."
 const AGENT_COMMAND_WORDS = "One line with no control characters"
 const AGENT_COMMAND_MOST = 400
-const MODEL_WORDS = "A model's name has no spaces and doesn't start with a dash."
 
 /** The fields of the form that adds an agent: what each needs, said where it is wrong. */
 const AgentValidation = Validation.make({
@@ -156,8 +144,6 @@ const Editing = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
 	/** `project` is "" until one is picked */
 	Schema.TaggedStruct("Folder", { project: Schema.String, path: Schema.String }),
-	Schema.TaggedStruct("Model", { tool: NamedTool, model: Schema.String }),
-	Schema.TaggedStruct("Command", { command: Schema.String }),
 	/** an agent being added: its form, until it is saved */
 	Schema.TaggedStruct("Agent", { form: AgentValidation.State }),
 ])
@@ -189,12 +175,8 @@ const agentIdOf = (name: string, taken: ReadonlyArray<string>): string => {
 
 const SetupMessage = UiSchema.TaggedEnum({
 	ClickedFolder: { project: Schema.String, path: Schema.String },
-	ClickedModel: { tool: NamedTool, model: Schema.String },
-	ClickedCommand: { command: Schema.String },
 	PickedProject: { project: Schema.String },
 	TypedPath: { path: Schema.String },
-	TypedModel: { model: Schema.String },
-	TypedCommand: { command: Schema.String },
 	Canceled: {},
 	Submitted: {},
 	/** a change, and the one that puts it back */
@@ -229,20 +211,6 @@ const probeWords = (result: ProbeResult): string => {
 		}
 	}
 }
-
-const isNamedTool = Schema.is(NamedTool)
-const isModel = Schema.is(ModelName)
-const isCommand = Schema.is(CommandLine)
-
-const modelWords = ({ tool, installed, model, usual, command }: ArrangedTool): string =>
-	tool === "other"
-		? (command ?? "Not set")
-		: (model ??
-			(usual === null
-				? installed
-					? "The tool's own choice"
-					: "Not on this machine"
-				: `${usual}, as the connector was started`))
 
 export const MachineSetup = Html.component({
 	name: "MachineSetup",
@@ -294,11 +262,6 @@ export const MachineSetup = Html.component({
 					editing: { _tag: "Folder", project, path } as const,
 					came: NOTHING,
 				}),
-			ClickedModel: ({ tool, model }) =>
-				$.evolve({
-					editing: { _tag: "Model", tool, model } as const,
-					came: NOTHING,
-				}),
 			ClickedAddAgent: () =>
 				$.evolve({
 					editing: {
@@ -340,15 +303,6 @@ export const MachineSetup = Html.component({
 				editing._tag === "Folder" ? $.evolve({ editing: { ...editing, project } }) : $.model,
 			TypedPath: ({ path }) =>
 				editing._tag === "Folder" ? $.evolve({ editing: { ...editing, path } }) : $.model,
-			ClickedCommand: ({ command }) =>
-				$.evolve({
-					editing: { _tag: "Command", command } as const,
-					came: NOTHING,
-				}),
-			TypedModel: ({ model }) =>
-				editing._tag === "Model" ? $.evolve({ editing: { ...editing, model } }) : $.model,
-			TypedCommand: ({ command }) =>
-				editing._tag === "Command" ? $.evolve({ editing: { ...editing, command } }) : $.model,
 			Canceled: () => $.evolve({ editing: NOTHING, came: NOTHING }),
 			Submitted: () => {
 				if (editing._tag === "Nothing") {
@@ -374,23 +328,6 @@ export const MachineSetup = Html.component({
 							)
 						},
 					})
-				}
-				if (editing._tag === "Command") {
-					// an emptied field takes the command away
-					const command = editing.command.trim() === "" ? null : editing.command.trim()
-					const was = arrangement?.tools.find((each) => each.tool === "other")?.command ?? null
-					return command !== null && !isCommand(command)
-						? refused(COMMAND_WORDS)
-						: send({ _tag: "Command", command }, { _tag: "Command", command: was })
-				}
-				if (editing._tag === "Model") {
-					const { tool } = editing
-					// an emptied field leaves the model to the tool again
-					const model = editing.model.trim() === "" ? null : editing.model.trim()
-					const was = arrangement?.tools.find((each) => each.tool === tool)?.model ?? null
-					return model !== null && !isModel(model)
-						? refused(MODEL_WORDS)
-						: send({ _tag: "Model", tool, model }, { _tag: "Model", tool, model: was })
 				}
 				const { project } = editing
 				const path = editing.path.trim()
@@ -639,108 +576,6 @@ export const MachineSetup = Html.component({
 							),
 				),
 			h.div
-				.key("models")
-				.attrs(sx(styles.part))
-				.children(
-					h.h3.attrs(sx(styles.head)).children("Models"),
-					h.ul.attrs(sx(styles.list)).children(
-						// an agent is not a tool: the agents have their own section
-						arrangement.tools
-							.filter((each) => each.tool !== "acp")
-							.map((tool) => {
-								const name = harnessLabel(tool.tool)
-								const other = tool.tool === "other"
-								return h.li.key(tool.tool).children(
-									editing._tag === "Command" && other
-										? h.form
-												.attrs({ "aria-label": `Command line of ${name}`, ...sx(styles.form) })
-												.on("submit", () => SetupMessage.Submitted())
-												.children(
-													h.label.attrs(sx(styles.field)).children(
-														`Command line of ${name}`,
-														Input(h, { size: "sm" })
-															.attrs({
-																type: "text",
-																autocomplete: "off",
-																spellcheck: "false",
-																"aria-label": `Command line of ${name}`,
-																placeholder: 'aider --message "$KIRA_PROMPT"',
-															})
-															.value(editing.command)
-															.on("input", ({ value }) =>
-																SetupMessage.TypedCommand({ command: value }),
-															),
-														h.span.attrs(sx(styles.path)).children(COMMAND_HELP),
-													),
-													ends,
-												)
-										: editing._tag === "Model" && editing.tool === tool.tool
-											? h.form
-													.attrs({ "aria-label": `Model of ${name}`, ...sx(styles.form) })
-													.on("submit", () => SetupMessage.Submitted())
-													.children(
-														h.label.attrs(sx(styles.field)).children(
-															`Model of ${name}`,
-															Input(h, { size: "sm" })
-																.attrs({
-																	type: "text",
-																	autocomplete: "off",
-																	spellcheck: "false",
-																	"aria-label": `Model of ${name}`,
-																	placeholder: "Empty: the tool's own choice",
-																})
-																.value(editing.model)
-																.on("input", ({ value }) =>
-																	SetupMessage.TypedModel({ model: value }),
-																),
-														),
-														ends,
-													)
-											: h.div.attrs(sx(styles.row)).children(
-													h.span
-														.attrs(sx(styles.words))
-														.children(
-															name,
-															h.span.attrs(sx(styles.path)).children(modelWords(tool)),
-														),
-													other
-														? h.span.attrs(sx(styles.tools)).children(
-																press("Change", `Change the command line of ${name}`)
-																	.on(
-																		"click",
-																		SetupMessage.ClickedCommand({
-																			command: tool.command ?? "",
-																		}),
-																	)
-																	.children(tool.command === null ? "Set" : "Change"),
-																tool.command !== null &&
-																	press("Remove", `Remove the command line of ${name}`)
-																		.on(
-																			"click",
-																			SetupMessage.Changed({
-																				change: { _tag: "Command", command: null },
-																				back: { _tag: "Command", command: tool.command },
-																			}),
-																		)
-																		.children("Remove"),
-															)
-														: isNamedTool(tool.tool) &&
-																tool.installed &&
-																press("Change", `Change the model of ${name}`)
-																	.on(
-																		"click",
-																		SetupMessage.ClickedModel({
-																			tool: tool.tool,
-																			model: tool.model ?? "",
-																		}),
-																	)
-																	.children("Change"),
-												),
-								)
-							}),
-					),
-				),
-			h.div
 				.key("agents")
 				.attrs(sx(styles.part))
 				.children(
@@ -762,7 +597,7 @@ export const MachineSetup = Html.component({
 												h.span.attrs(sx(styles.path)).children(agent.command),
 												testedWords(agent.command) !== null &&
 													h.span
-														.attrs({ role: "status", ...sx(styles.path) })
+														.attrs({ role: "status", ...sx(styles.note) })
 														.children(testedWords(agent.command)),
 											),
 										h.span.attrs(sx(styles.tools)).children(

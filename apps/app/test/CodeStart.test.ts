@@ -31,44 +31,23 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 const BEA = "bea@example.com"
 const STUDIO = `machine_${"a".repeat(32)}`
 const LAPTOP = `machine_${"b".repeat(32)}`
-const tool = (id: "claude-code" | "codex", installed: boolean) => ({
-	tool: id,
-	installed,
-	model: null,
-	usual: null,
-	command: null,
-})
-/** The tool of its owner's own: there where they set its command line. */
-const other = (command: string | null) => ({
-	tool: "other" as const,
-	installed: command !== null,
-	model: null,
-	usual: null,
-	command,
-})
-
 const AGENTS = [
 	{ id: "omp", name: "omp", command: "omp acp" },
 	{ id: "helper", name: "Helper", command: "helper --acp" },
 ]
 
-/** What a machine says of how it is set up: which tools are installed on it. */
-const setUp = (
-	claude: boolean,
-	codex: boolean,
-	command: string | null = null,
-	agents: ReadonlyArray<{ id: string; name: string; command: string }> = [],
-) => ({
+/** What a machine says of how it is set up: the agents it runs. */
+const setUp = (agents: ReadonlyArray<{ id: string; name: string; command: string }>) => ({
 	_tag: "Stands" as const,
 	arrangement: {
 		start: "/Users/bea",
 		folders: [],
 		offered: [],
-		tools: [tool("claude-code", claude), tool("codex", codex), other(command)],
+		tools: [],
 		agents,
 	},
 })
-const SET_UP = setUp(true, true, null, AGENTS)
+const SET_UP = setUp(AGENTS)
 /** What a person sends to start: the words alone. */
 const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
 
@@ -163,7 +142,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.loaded("setup", setUp(true, true, null, AGENTS))
+				.loaded("setup", setUp(AGENTS))
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Tidy up",
@@ -228,7 +207,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.loaded("setup", setUp(true, true, null, []))
+				.loaded("setup", setUp([]))
 				.expect(Locator.text("Studio offers no agent: its connector needs an update."))
 				.toExist()
 				.childEmit(Composer, "start", sent)
@@ -883,12 +862,12 @@ describe("what a machine offers to start a session on", () => {
 	const read = (value: ReturnType<typeof setUp>) => offeredOn(AsyncResult.success(value))
 
 	it("offers its agents where it keeps any, and none where it keeps none or has not said", () => {
-		assert.deepStrictEqual(read(setUp(true, true, null, AGENTS)), {
+		assert.deepStrictEqual(read(setUp(AGENTS)), {
 			_tag: "Agents",
 			agents: AGENTS,
 		})
 		// the tools installed there are not somewhere a session starts: only an agent is
-		assert.deepStrictEqual(read(setUp(false, true)), { _tag: "None", why: "no_agents" })
+		assert.deepStrictEqual(read(setUp([])), { _tag: "None", why: "no_agents" })
 		assert.deepStrictEqual(offeredOn(AsyncResult.initial()), { _tag: "None", why: "reading" })
 		assert.deepStrictEqual(offeredOn(AsyncResult.fail("an earlier connector")), {
 			_tag: "None",
@@ -897,7 +876,7 @@ describe("what a machine offers to start a session on", () => {
 	})
 
 	it("starts on the agent picked where it is offered, and on the first where it is not", () => {
-		const offered = read(setUp(true, true, null, AGENTS))
+		const offered = read(setUp(AGENTS))
 		assert.deepStrictEqual(runsOf({ _tag: "Agent", id: "helper" }, offered), {
 			_tag: "Agent",
 			id: "helper",
@@ -909,7 +888,7 @@ describe("what a machine offers to start a session on", () => {
 	})
 
 	it("names its agents in the picker apart from the host", () => {
-		const offered = read(setUp(true, true, null, AGENTS))
+		const offered = read(setUp(AGENTS))
 		if (offered._tag !== "Agents") {
 			throw new Error("a machine that keeps agents offers them")
 		}

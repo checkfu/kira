@@ -2495,12 +2495,11 @@ describe("setting a machine up", () => {
 		}),
 	)
 
-	it.effect("asks the machine for no project that isn't here, no loose path and no option", () =>
+	it.effect("asks the machine for no project that isn't here and no loose path", () =>
 		Effect.gen(function* () {
 			const { ask, asked } = setUpArranging()
 			assert.strictEqual(yield* ask(ADA, { _tag: "Folder", project: "p9", path: "/work" }), 404)
 			assert.strictEqual(yield* ask(ADA, { _tag: "Folder", project: "p1", path: "../x" }), 400)
-			assert.strictEqual(yield* ask(ADA, { _tag: "Model", tool: "codex", model: "--yolo" }), 400)
 			assert.deepStrictEqual(asked, [])
 			// a folder kept for a project that went can still be taken away
 			assert.strictEqual(yield* ask(ADA, { _tag: "Folder", project: "p9", path: null }), 200)

@@ -8,6 +8,3 @@ import * as Path from "effect/Path"
 export const paths: Path.Path = Effect.runSync(
 	Effect.provide(Effect.service(Path.Path), Path.layer),
 )
-
-/** What separates the folders of `PATH`. */
-export const PATH_DELIMITER = ":"

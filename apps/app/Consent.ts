@@ -58,8 +58,8 @@ const machineConsent = (id: string, waiting: Waiting, person: string) =>
 		200,
 		`Connect ${waiting.client.name}?`,
 		`<h1>Connect ${escape(waiting.client.name)} to kira as you?</h1>
-<p>This computer will run your Code sessions in its own terminals, with the coding tools you are signed in to there. kira is given none of those sign-ins.</p>
-<p class="warn"><strong>Everyone in this workspace can watch</strong> the Code sessions on this machine as they happen, and read the end of what each terminal showed once it is over: kira keeps that text until the session is archived. Only you, <strong>${escape(person)}</strong>, can type in them.</p>
+<p>This computer will run your Code sessions, with the coding tools you are signed in to there. kira is given none of those sign-ins.</p>
+<p class="warn"><strong>Everyone in this workspace can watch</strong> the Code sessions on this machine as they happen, and read them afterwards. Only you, <strong>${escape(person)}</strong>, can message them.</p>
 <p>It cannot read or change issues, messages or files in kira. You can disconnect it in kira at any time.</p>
 <p>Access goes to <strong>${escape(waiting.client.redirectHost)}</strong>. Continue only if you just started this from that computer.</p>
 <form method="post" action="${CONSENT_PATH}">

@@ -1,12 +1,11 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
-import { MachineTool, NamedTool } from "./MachineWords.ts"
 import { SetupScript } from "./SetupWords.ts"
 import { Repo } from "./RepoAddress.ts"
 
 /**
- * How a machine is set up: the folder each project's sessions start in, and the model each coding
- * tool starts on. The machine keeps both in files of its own. Its owner reads and changes them from
+ * How a machine is set up: the folder each project's sessions start in, and the agents it runs.
+ * The machine keeps both in files of its own. Its owner reads and changes them from
  * kira, and kira passes the words on and keeps none of them.
  *
  * Schemas only, as MachineWords is, so the connector takes them without taking the board.
@@ -19,24 +18,12 @@ export const FolderPath = Schema.String.check(
 	Schema.isPattern(/^(?:\/|~$|~\/)[^\p{Cc}]*$/u),
 )
 
-/**
- * A model's name as its tool takes it. It goes to the tool as an argument, so it never begins with
- * "-": a name can't be one of the tool's options.
- */
-export const ModelName = Schema.String.check(
-	Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,99}$/u),
-)
-
-/**
- * The command line that starts a tool of its owner's own, run by the shell in the session's worktree:
- * one line, no control characters. The session's first words are in its environment as KIRA_PROMPT.
- */
+/** The command that starts an agent: one line, no control characters. */
 export const CommandLine = Schema.String.check(
 	Schema.isMinLength(1),
 	Schema.isMaxLength(500),
 	Schema.isPattern(/^[^\p{Cc}\s][^\p{Cc}]*$/u),
 )
-export type CommandLine = typeof CommandLine.Type
 
 /**
  * Why a folder can't be used: it is not there (or is no folder), it is in no git repository, it is
@@ -59,19 +46,6 @@ export const ArrangedFolder = Schema.Struct({
 	fault: Schema.NullOr(FolderFault),
 })
 export type ArrangedFolder = typeof ArrangedFolder.Type
-
-export const ArrangedTool = Schema.Struct({
-	tool: MachineTool,
-	/** its program is on the machine */
-	installed: Schema.Boolean,
-	/** the model its owner set; null for none */
-	model: Schema.NullOr(Schema.String),
-	/** the model the connector was started with, used while none is set; null leaves it to the tool */
-	usual: Schema.NullOr(Schema.String),
-	/** for "other": the command line its owner set; null for none, and for every other tool. Null from a connector from before it. */
-	command: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-})
-export type ArrangedTool = typeof ArrangedTool.Type
 
 /** What a probe of an agent's start command learned: the app words each case for its person. */
 export const ProbeResult = Schema.Union([
@@ -109,7 +83,8 @@ export const Arrangement = Schema.Struct({
 	folders: Schema.Array(ArrangedFolder),
 	/** repositories to pick from: the ones in use, and those right inside `start`. Paths, nothing in them */
 	offered: Schema.Array(Schema.String).check(Schema.isMaxLength(OFFERED_MOST)),
-	tools: Schema.Array(ArrangedTool),
+	/** nothing: a kira from before this was emptied can't read the setup without it */
+	tools: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** the agents this machine runs, each its own command (an agent session that is not a terminal) */
 	agents: Schema.Array(MachineAgent).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
@@ -133,7 +108,7 @@ export const ScriptReview = Schema.Struct({
 })
 export type ScriptReview = typeof ScriptReview.Type
 
-/** One change to it, its owner's. Null takes the folder, or the model, away. */
+/** One change to it, its owner's. Null takes the folder away. */
 export const ArrangeChange = Schema.Union([
 	Schema.TaggedStruct("Defaults", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
@@ -151,8 +126,6 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		repo: Repo,
 	}),
-	Schema.TaggedStruct("Model", { tool: NamedTool, model: Schema.NullOr(ModelName) }),
-	Schema.TaggedStruct("Command", { command: Schema.NullOr(CommandLine) }),
 	/** replace the agents list wholesale: add, remove and edit are all one write */
 	Schema.TaggedStruct("Agents", {
 		agents: Schema.Array(MachineAgent).check(Schema.isMaxLength(50)),

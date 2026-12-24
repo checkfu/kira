@@ -37,8 +37,8 @@ const { resolve } = paths
  * The kira connector: the small program a person runs on a computer to let
  * kira show and steer the coding sessions there.
  *
- *   bun connector connect <kira's door address> [--dir <folder>] [--name <name>] [models]
- *   bun connector run [--dir <folder>] [models]
+ *   bun connector connect <kira's door address> [--dir <folder>] [--name <name>]
+ *   bun connector run [--dir <folder>]
  *   bun connector folder "<project name>" <folder>
  *   bun connector setup
  *
@@ -53,8 +53,6 @@ const { resolve } = paths
  * whether it may. Nothing of it runs until it was allowed this way.
  * Where that folder is a git repository, each session works in a worktree and
  * on a branch of its own (see Places.ts); otherwise in the folder itself.
- * `--claude-model <model>` and `--codex-model <model>` start that tool on that
- * model here, a cheaper one say; left out, each tool picks its own.
  *
  * The coding agents run here, as the person, on the sign-ins already on
  * this machine. kira is never given one. Each runs as a process of its own
@@ -99,7 +97,7 @@ const signedIn = Effect.flatMap(
 )
 
 /** Holds the line to kira, dialing again whenever it goes. */
-const hold = (signed: Kept, { dir, models: usual }: Going) =>
+const hold = (signed: Kept, { dir }: Going) =>
 	Effect.gen(function* () {
 		const cwd = resolve(dir ?? ".")
 		const files = yield* Effect.context<FileSystem.FileSystem>()
@@ -120,7 +118,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				if (refused !== undefined) {
 					return yield* Effect.fail(refused)
 				}
-				const arranging = yield* makeArranging({ start: cwd, usual })
+				const arranging = yield* makeArranging({ start: cwd })
 				const places = makePlaces(yield* thisMachine)
 				const bridge = yield* makeBridge(kira, {
 					deliveries,

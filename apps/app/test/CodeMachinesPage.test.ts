@@ -316,11 +316,9 @@ describe("The Machines screen", () => {
 		)
 	})
 
-	/** A machine held in memory: it keeps folders and models as the connector does, and knows one that is gone. */
+	/** A machine held in memory: it keeps folders and agents as the connector does, and knows one that is gone. */
 	const arranged = () => {
 		const folders = new Map<string, string>()
-		const models = new Map<string, string>()
-		const command = { kept: null as string | null }
 		const agents = { kept: [] as ReadonlyArray<{ id: string; name: string; command: string }> }
 		const read = (): Arrangement => ({
 			start: "/work",
@@ -330,23 +328,7 @@ describe("The Machines screen", () => {
 				fault: null,
 			})),
 			offered: ["/work/web", "/work/api"],
-			tools: [
-				{
-					tool: "claude-code",
-					installed: true,
-					model: models.get("claude-code") ?? null,
-					usual: "small",
-					command: null,
-				},
-				{ tool: "codex", installed: false, model: null, usual: null, command: null },
-				{
-					tool: "other",
-					installed: command.kept !== null,
-					model: null,
-					usual: null,
-					command: command.kept,
-				},
-			],
+			tools: [],
 			agents: agents.kept,
 		})
 		const asks: Array<ArrangeChange> = []
@@ -378,20 +360,14 @@ describe("The Machines screen", () => {
 				keep(folders, asked.project, asked.path)
 			} else if (asked._tag === "Clone") {
 				keep(folders, asked.project, `/work/${asked.repo.split("/").pop() ?? asked.repo}`)
-			} else if (asked._tag === "Command") {
-				command.kept = asked.command
 			} else if (asked._tag === "Agents") {
 				agents.kept = asked.agents
-			} else if (asked._tag === "Model") {
-				keep(models, asked.tool, asked.model)
 			}
 			return { _tag: "Stands", arrangement: read() } as const
 		}
 		return {
 			asks,
 			folders,
-			models,
-			command,
 			agents,
 			layers: [
 				MachineSetupOf.toLayer(
@@ -495,72 +471,6 @@ describe("The Machines screen", () => {
 				repo: "https://github.com/acme/web",
 			})
 			assert.strictEqual(machine.folders.size, 0)
-		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
-	})
-
-	it("sets the command line of a tool of its owner's own, takes it away, and puts it back with Undo", async () => {
-		const machine = arranged()
-		const { layer } = twoUp()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("Other command")).toExist()
-			yield* page.expect(Locator.text("Not set")).toExist()
-			// nothing to remove until it is set
-			yield* page
-				.expect(HtmlLocator.role("button", { name: "Remove the command line of Other command" }))
-				.toBeAbsent()
-			const field = HtmlLocator.role("textbox", { name: "Command line of Other command" })
-			yield* page.click(
-				HtmlLocator.role("button", { name: "Change the command line of Other command" }),
-			)
-			yield* page.type(field, 'aider --message "$KIRA_PROMPT"')
-			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page.expect(Locator.text('aider --message "$KIRA_PROMPT"')).toExist()
-			assert.strictEqual(machine.command.kept, 'aider --message "$KIRA_PROMPT"')
-			// a line with a control character is refused, nothing is changed
-			yield* page.click(
-				HtmlLocator.role("button", { name: "Change the command line of Other command" }),
-			)
-			yield* page.type(field, "run\u0007it")
-			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page.expect(Locator.text("one line", { exact: false })).toExist()
-			assert.strictEqual(machine.command.kept, 'aider --message "$KIRA_PROMPT"')
-			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
-			yield* page.click(
-				HtmlLocator.role("button", { name: "Remove the command line of Other command" }),
-			)
-			yield* page.expect(Locator.text("Not set")).toExist()
-			assert.strictEqual(machine.command.kept, null)
-			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			assert.strictEqual(machine.command.kept, 'aider --message "$KIRA_PROMPT"')
-		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
-	})
-
-	it("sets a tool's model, leaves it to the tool again when emptied, and offers none for a tool that isn't there", async () => {
-		const machine = arranged()
-		const { layer } = twoUp()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("small, as the connector was started")).toExist()
-			yield* page.expect(Locator.text("Not on this machine")).toExist()
-			yield* page
-				.expect(HtmlLocator.role("button", { name: "Change the model of Codex" }))
-				.toBeAbsent()
-			const change = HtmlLocator.role("button", { name: "Change the model of Claude Code" })
-			const field = HtmlLocator.role("textbox", { name: "Model of Claude Code" })
-			yield* page.click(change)
-			yield* page.type(field, "--yolo")
-			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page.expect(Locator.text("doesn't start with a dash", { exact: false })).toExist()
-			assert.strictEqual(machine.models.size, 0)
-			yield* page.type(field, "large")
-			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page.expect(Locator.text("large")).toExist()
-			yield* page.click(change)
-			yield* page.type(field, "")
-			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page.expect(Locator.text("small, as the connector was started")).toExist()
-			assert.strictEqual(machine.models.size, 0)
 		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
 

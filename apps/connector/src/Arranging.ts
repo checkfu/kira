@@ -3,10 +3,8 @@ import type {
 	ArrangeChange,
 	Arranged,
 	ArrangedFolder,
-	ArrangedTool,
 	Arrangement,
 	FolderFault,
-	NamedTool,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
@@ -14,13 +12,11 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
-import { PATH_DELIMITER, paths } from "./Paths.ts"
+import { paths } from "./Paths.ts"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
 import { readAgents, writeAgents } from "./Agents.ts"
 import { makeAcp, probeWith } from "./Acp.ts"
 import type { FoldersError } from "./Folders.ts"
-import { keepCommand, keptCommand, readCommand } from "./Command.ts"
-import { keepModel, keptModels, readModels } from "./Models.ts"
 import { makeGit } from "./Machine.ts"
 import { repoOfAddress } from "./Origin.ts"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
@@ -39,7 +35,7 @@ const CLONE_NO_ACCESS =
 
 /**
  * This machine's setup, read and changed from kira by its owner: the folder each project's sessions
- * start in, and the model each tool starts on. The files here are the truth (Folders.ts, Models.ts);
+ * start in, and the agents it runs. The files here are the truth (Folders.ts, Agents.ts);
  * kira asks, and keeps nothing.
  *
  * What it tells of the disk is little. A folder its owner names is looked at for two things: that it
@@ -48,23 +44,13 @@ const CLONE_NO_ACCESS =
  * never said.
  */
 
-/** Each tool's program, looked for to say whether it is on this machine. */
-const PROGRAMS: ReadonlyArray<readonly [NamedTool, string]> = [
-	["claude-code", "claude"],
-	["codex", "codex"],
-]
-
 /** A folder as its owner wrote it, whole: "~" is their home. */
 const whole = (path: string) =>
 	resolve(path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path)
 
-export interface ArrangingOptions {
+interface ArrangingOptions {
 	/** the folder every other session starts in */
 	readonly start: string
-	/** the models this connector was started with */
-	readonly usual: Partial<Record<NamedTool, string>>
-	/** where programs are looked for; this program's own PATH when left out */
-	readonly path?: string
 	readonly run?: Git
 }
 
@@ -115,22 +101,8 @@ export const makeArranging = (options: ArrangingOptions) =>
 				)
 			})
 
-		const isInstalled = (program: string) =>
-			Effect.map(
-				Effect.forEach(
-					(options.path ?? process.env["PATH"] ?? "").split(PATH_DELIMITER),
-					(folder) =>
-						folder === ""
-							? Effect.succeed(false)
-							: Effect.orElseSucceed(files.exists(join(folder, program)), () => false),
-				),
-				(found) => found.includes(true),
-			)
-
 		const read: Effect.Effect<Arrangement, FoldersError> = Effect.gen(function* () {
 			const kept = yield* here(keptFolders)
-			const models = yield* here(keptModels)
-			const command = yield* here(keptCommand)
 			const folders = yield* Effect.forEach(
 				Object.entries(kept),
 				([id, { title, path }]) =>
@@ -144,28 +116,11 @@ export const makeArranging = (options: ArrangingOptions) =>
 			const used = folders.filter(({ fault }) => fault === null).map(({ path }) => path)
 			const start = (yield* faultOf(options.start)) === null ? [options.start] : []
 			const offered = new Set([...start, ...used, ...(yield* repositoriesIn(options.start))])
-			const tools = yield* Effect.forEach(PROGRAMS, ([tool, program]) =>
-				Effect.map(isInstalled(program), (installed): ArrangedTool => ({
-					tool,
-					installed,
-					model: models[tool] ?? null,
-					usual: options.usual[tool] ?? null,
-					command: null,
-				})),
-			)
-			// the tool of its owner's own: there where they have set its command line
-			const other: ArrangedTool = {
-				tool: "other",
-				installed: command !== null,
-				model: null,
-				usual: null,
-				command,
-			}
 			return {
 				start: options.start,
 				folders,
 				offered: [...offered].slice(0, OFFERED_MOST),
-				tools: [...tools, other],
+				tools: [],
 				agents: yield* readAgents.pipe(Effect.provideService(FileSystem.FileSystem, files)),
 			}
 		})
@@ -209,14 +164,6 @@ export const makeArranging = (options: ArrangingOptions) =>
 						return missing
 					}
 					return { _tag: "Defaults", source: { folder, revision, scripts } } as const
-				}
-				if (wanted._tag === "Model") {
-					yield* here(keepModel(wanted.tool, wanted.model))
-					return null
-				}
-				if (wanted._tag === "Command") {
-					yield* here(keepCommand(wanted.command))
-					return null
 				}
 				if (wanted._tag === "Agents") {
 					yield* writeAgents(wanted.agents)
@@ -302,11 +249,6 @@ export const makeArranging = (options: ArrangingOptions) =>
 				}),
 			/** The folder kept for a project. Read each time, so one set while this runs is used. */
 			folderOf: (project: string) => here(folderOf(project)),
-			/** The model a tool starts on: the one set, else the one this connector was started with. */
-			modelOf: (tool: NamedTool) =>
-				Effect.map(here(readModels), (models) => models[tool] ?? options.usual[tool]),
-			/** The command line its owner set for the tool of their own; none until they do. Read each time. */
-			commandOf: here(readCommand),
 			/** The agents this machine runs: presets the first time, then what its owner set. */
 			agentsOf: readAgents,
 		}

@@ -1,19 +1,15 @@
 import type * as Effect from "effect/Effect"
 import { Argument, Command, Flag } from "effect/cli"
 import * as Option from "effect/Option"
-import type { ArrangingOptions } from "./Arranging.ts"
 import { VERSION } from "./Version.ts"
 
 // What a person types after `bun connector`, and nothing of what each command does (main.ts): help,
 // the version, and a refusal of what is misspelled or missing come with it.
 
-type Models = ArrangingOptions["usual"]
-
-/** Where sessions start, and the models their tools start on until their owner sets another. */
+/** Where sessions start. */
 export interface Going {
 	/** null: the folder this was run from */
 	readonly dir: string | null
-	readonly models: Models
 }
 
 export interface Doing<E, R> {
@@ -33,25 +29,9 @@ const going = {
 		Flag.withDescription("The folder sessions start in. Left out, the folder this is run from."),
 		Flag.optional,
 	),
-	claude: Flag.String("claude-model").pipe(
-		Flag.withDescription("The model Claude Code starts on here, until you set one in kira."),
-		Flag.optional,
-	),
-	codex: Flag.String("codex-model").pipe(
-		Flag.withDescription("The model Codex starts on here, until you set one in kira."),
-		Flag.optional,
-	),
 }
-const goingOf = (typed: {
-	readonly dir: Option.Option<string>
-	readonly claude: Option.Option<string>
-	readonly codex: Option.Option<string>
-}): Going => ({
+const goingOf = (typed: { readonly dir: Option.Option<string> }): Going => ({
 	dir: Option.getOrNull(typed.dir),
-	models: {
-		...(Option.isNone(typed.claude) ? {} : { "claude-code": typed.claude.value }),
-		...(Option.isNone(typed.codex) ? {} : { codex: typed.codex.value }),
-	},
 })
 
 /** Runs the command these words name. `words` are what was typed after the program's name. */

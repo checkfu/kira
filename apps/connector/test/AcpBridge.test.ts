@@ -79,8 +79,6 @@ const agentsOf = (agents: () => ReadonlyArray<Agent>): Arranging => ({
 	arrange: () => Effect.die("not asked of a bridge"),
 	folderOf: () => Effect.die("not asked of a bridge"),
 	checkFolder: () => Effect.die("not asked of a bridge"),
-	modelOf: () => Effect.undefined,
-	commandOf: Effect.succeed(null),
 	agentsOf: Effect.sync(agents),
 })
 
