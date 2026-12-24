@@ -1,5 +1,4 @@
 import type { Day } from "@kira/board/Values"
-import type { Fact } from "./PropertyPickers.ts"
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 
 /**
@@ -49,19 +48,6 @@ export const slaLeft = (by: number, now: number): string => {
 				: `${Math.round(minutes / (60 * 24))}d`
 	return `${long} ${by > now ? "left" : "late"}`
 }
-
-/** The time an issue's SLA leaves it as one of its properties, red once it is late; none without one. */
-export const slaFact = (by: number | null, now: number): ReadonlyArray<Fact> =>
-	by === null
-		? []
-		: [
-				{
-					label: `Its SLA: by ${new Date(by).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}`,
-					words: `SLA: ${slaLeft(by, now)}, ${new Date(by).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
-					icon: "clock",
-					tone: by <= now ? "danger" : "plain",
-				},
-			]
 
 /**
  * How long ago a moment was, shortly: "just now", "5m ago", "3d ago". `now` is the shell's

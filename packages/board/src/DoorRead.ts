@@ -159,6 +159,9 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 	url: call.link(`/project/${project.id}`),
 })
 
+/** Who said it, as the bot reading it hears: its own words are "you". */
+const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
+
 /** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const runs = makeDoorRuns(board)
@@ -180,7 +183,6 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		actor.kind !== "agent" || actor.run !== undefined || board.hosted.get(actor.by) === undefined
 			? undefined
 			: { bot: actor.by, person: emailOf(personFor(actor)) }
-	const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
 	const conversationsFound = (
 		words: string,
 		take: number,
