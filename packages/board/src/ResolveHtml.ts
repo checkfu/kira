@@ -285,6 +285,31 @@ const sideOf = (style: CSSStyleDeclaration, prop: string): string => {
 	return side === "top" ? a : side === "right" ? b : side === "bottom" ? c : d
 }
 
+/** A size, a space or a place said by the way words run, as the side it is for these words. */
+const physical = (prop: string, look: CSSStyleDeclaration): string => {
+	if (look.writingMode !== "horizontal-tb") {
+		return prop
+	}
+	const [, most = "", size] = /^(min-|max-)?(inline|block)-size$/u.exec(prop) ?? []
+	if (size !== undefined) {
+		return `${most}${size === "inline" ? "width" : "height"}`
+	}
+	const [, what, axis, end] =
+		/^(margin|padding|inset)-(inline|block)-(start|end)$/u.exec(prop) ?? []
+	if (what === undefined) {
+		return prop
+	}
+	const side =
+		axis === "block"
+			? end === "start"
+				? "top"
+				: "bottom"
+			: (end === "start") === (look.direction === "ltr")
+				? "left"
+				: "right"
+	return what === "inset" ? side : `${what}-${side}`
+}
+
 /** Leaves out what draws nothing: a line with no width, how a thing moves that doesn't. */
 const tidied = (kept: Look, look: CSSStyleDeclaration) => {
 	for (const side of [...SIDES.map((each) => `border-${each}`), "outline"]) {
@@ -456,22 +481,27 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		readonly written: string
 	}
 	/** What each longhand is declared as on an element, of the rule that wins. */
-	const wonBy = (rules: ReadonlyArray<Said>): ReadonlyMap<string, Won> => {
+	const wonBy = (
+		rules: ReadonlyArray<Said>,
+		look: CSSStyleDeclaration,
+	): ReadonlyMap<string, Won> => {
 		const won = new Map<string, Won & { readonly important: boolean }>()
 		const sorted = rules.toSorted((one, other) => (heavier(one.weight, other.weight) ? 1 : -1))
 		for (const { style } of sorted) {
-			for (const prop of Array.from(style)) {
-				const important = style.getPropertyPriority(prop) === "important"
+			for (const name of Array.from(style)) {
+				const prop = physical(name, look)
+				const important = style.getPropertyPriority(name) === "important"
 				if (won.get(prop)?.important === true && !important) {
 					continue
 				}
-				const value = style.getPropertyValue(prop).trim() || sideOf(style, prop)
+				const value = style.getPropertyValue(name).trim() || sideOf(style, prop)
 				won.set(prop, { value, written: value === "" ? style.cssText : value, important })
 			}
 		}
 		return won
 	}
-	const declared = (element: Element) => wonBy([...(said.get(element) ?? []), ...inline(element)])
+	const declared = (element: Element) =>
+		wonBy([...(said.get(element) ?? []), ...inline(element)], view.getComputedStyle(element))
 
 	// ---- Tokens ---------------------------------------------------------------------------------
 
@@ -611,9 +641,12 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 							? says.value === "auto" && prop.startsWith("margin-")
 								? "auto"
 								: undefined
-							: says.value === ""
-								? (tokenFor(prop, says, come, look) ?? come)
-								: written(says.value, prop, look)
+							: // a design has no edge of a phone to keep clear of
+								/\benv\(/iu.test(says.value)
+								? come
+								: says.value === ""
+									? (tokenFor(prop, says, come, look) ?? come)
+									: written(says.value, prop, look)
 				if (value !== undefined) {
 					if (value !== START.get(prop)) {
 						kept.set(prop, value)
@@ -655,7 +688,10 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		const kept: Look = new Map()
 		const all = saidIn.get(element) ?? []
 		for (const state of new Set(all.map((each) => each.state))) {
-			for (const [prop, says] of wonBy(all.filter((each) => each.state === state))) {
+			for (const [prop, says] of wonBy(
+				all.filter((each) => each.state === state),
+				look,
+			)) {
 				if (!given.props.includes(prop) || prop === "position" || prop === "display") {
 					continue
 				}
@@ -871,6 +907,10 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		if (tag === "img") {
 			sizedBy(element, look)
 			const src = element.getAttribute("src") ?? ""
+			// a drawing has no size of its own once it is a layer: it is as wide as it stood
+			if (/^data:image\/svg/iu.test(src) && box.width > 0 && !look.has("width")) {
+				look.set("width", `${Math.round(box.width)}px`)
+			}
 			if (src === "") {
 				left.add("a picture that isn't beside the page")
 			}
@@ -1037,7 +1077,14 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 						["top", `${Math.round(given.at.y)}px`] as const,
 					]
 				: []),
-			...(given.whole ? [["width", `${view.innerWidth}px`] as const] : []),
+			// what the page's own width is held to is in its margins, and so in the room inside the frame
+			...(given.whole
+				? [
+						["width", `${view.innerWidth}px`] as const,
+						...(bodyLook.maxWidth === "none" ? [] : [["max-width", "none"] as const]),
+						...(/^(?:auto|0px)$/u.test(bodyLook.minWidth) ? [] : [["min-width", "0px"] as const]),
+					]
+				: []),
 			...SIDES.map(
 				(side) =>
 					[

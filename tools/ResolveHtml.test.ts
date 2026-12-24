@@ -196,6 +196,26 @@ await describe("style sheets worked in", () => {
 		])
 	})
 
+	void test("a page held to a width in the middle stands as it did", async () => {
+		const { off, canvas, tops } = await brought(
+			"middle",
+			`<!doctype html><style>html{background:#eee}body{font:16px Arial;max-width:26em;margin:auto;padding:15vh 2em 2em;text-align:center}</style><p>Words that take more than the one line they would have with all of the room there is.</p>`,
+		)
+		assert.ok(off < 0.004, `${(off * 100).toFixed(3)}% differs`)
+		assert.equal(canvas.layers.get(tops[0]?.id ?? "")?.styles.get("max-width"), "none")
+	})
+
+	void test("a band as wide as the window, out of a narrower middle, stands as it did", async () => {
+		const { canvas, off } = await brought(
+			"band",
+			`<!doctype html><style>body{margin:0;font:16px Arial}main{max-width:500px;margin-inline:auto;padding-inline:5vw}.band{position:relative;inset-inline:50%;margin-inline:-50vw;inline-size:100vw;background:#1e40af}.in{max-width:500px;margin-inline:auto;padding:20px 5vw;padding-left:max(45px,calc(15px + env(safe-area-inset-left)))}</style><main><p>Before it</p><div class="band"><div class="in"><p>In the band</p></div></div><p>After it</p></main>`,
+		)
+		const band = [...canvas.layers.values()].find((each) => each.name === "band")
+		assert.equal(band?.styles.get("left"), "50%")
+		assert.equal(band?.styles.get("width"), "900px")
+		assert.ok(off < 0.004, `${(off * 100).toFixed(3)}% differs`)
+	})
+
 	void test("a table's cells are side by side, as wide as they were", async () => {
 		const { off } = await brought(
 			"table",

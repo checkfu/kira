@@ -1,3 +1,4 @@
+import { fromHtml } from "@kira/board/CanvasHtml"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -8,6 +9,7 @@ import type { Play } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { actionOf, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
+import { PageRead, ReadWebPage } from "../src/design/StyledPage.ts"
 import {
 	heldPictures,
 	leftBehind,
@@ -106,6 +108,21 @@ const attaches = AttachFiles.toLayer(
 	),
 )
 
+/** Reads a page of the web as this computer would, or says what the server said of it. */
+const reads = ReadWebPage.toLayer(
+	Effect.succeed(({ url, width }) =>
+		url === "https://shop.example/spring"
+			? Effect.succeed(
+					PageRead.Resolved({
+						html: `<div data-name="shop.example" style="width:${width}px"><img src="https://shop.example/hero.png"></div>`,
+						left: ["a video"],
+						whole: true,
+					}),
+				)
+			: Effect.fail("That page couldn't be read: the site answered 404."),
+	),
+)
+
 const held = (count: number) =>
 	Array.from(
 		{ length: count },
@@ -131,7 +148,7 @@ const onPage = (
 		yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
 		yield* work(page)
 		yield* TestHost.settle
-	}).pipe(Effect.scoped, Effect.provide([layer, keeps, attaches]), Effect.runPromise)
+	}).pipe(Effect.scoped, Effect.provide([layer, keeps, attaches, reads]), Effect.runPromise)
 const start = () => HtmlPlay.make(File, {})
 
 describe("pictures put on a design", () => {
@@ -245,6 +262,31 @@ describe("pictures put on a design", () => {
 					),
 				)
 				assert.strictEqual(lines(seed.board), before + 1)
+			}),
+		)
+	})
+
+	it("brings in a page by its address, as wide as asked, and says why one couldn't be", async () => {
+		const seed = seeded()
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.click(HtmlLocator.role("button", { name: "File" }))
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Import from the web" }))
+				const address = HtmlLocator.label("Address")
+				yield* page.type(address, "shop.example/gone")
+				yield* page.submit(address)
+				yield* page
+					.expect(Locator.text("That page couldn't be read: the site answered 404."))
+					.toExist()
+				yield* page.type(address, "shop.example/spring")
+				yield* page.click(HtmlLocator.role("radio", { name: "Phone 390" }))
+				yield* page.submit(address)
+				yield* page.expect(address).toBeAbsent()
+				const [picture] = picturesOf(seed.board)
+				const frame = layersOf(seed.board).find((each) => each.id === picture?.parent)
+				assert.strictEqual(frame?.name, "shop.example")
+				assert.strictEqual(frame?.parent, null)
+				assert.strictEqual(frame?.styles["width"], "390px")
 			}),
 		)
 	})
@@ -410,7 +452,7 @@ describe("the layers pictures become", () => {
 			missedWords([missed, missed]),
 			"2 pictures couldn't be added. a.png couldn't be read.",
 		)
-		assert.isUndefined(leftBehind([stored(1, 1)]))
+		assert.isUndefined(leftBehind("", [stored(1, 1)]))
 	})
 })
 
@@ -439,6 +481,28 @@ describe("the pictures of a pasted page", () => {
 		assert.include(kept, "https://a.test/b.png")
 		assert.include(kept, `alt="a > b"`)
 		assert.include(kept, `>src="https://a.test/words.png"<`)
+	})
+
+	it("holds a drawing in the page itself, where the picture stood, and says which is not shown", () => {
+		const uri = "https://a.test/mark.svg"
+		const drawing = Brought.Drawing({
+			uri,
+			name: "mark.svg",
+			svg: '<?xml version="1.0"?><svg viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>',
+		})
+		const shown = withKept(
+			`<img data-kind="image" src="${uri}" data-name="Mark" style="width: 40px">`,
+			[drawing],
+		)
+		const read = fromHtml(shown)
+		const [layer] = typeof read === "string" ? [] : read.layers
+		assert.strictEqual(layer?.kind, "vector")
+		assert.strictEqual(layer?.name, "Mark")
+		assert.strictEqual(layer?.styles.get("width"), "40px")
+		assert.include(layer?.content, "M0 0h8v8z")
+		assert.isUndefined(leftBehind(shown, [drawing]))
+		const behind = `<div style="background-image: url(${uri})"></div>`
+		assert.include(leftBehind(withKept(behind, [drawing]), [drawing]), "1 picture")
 	})
 
 	it("names one by the end of its address", () => {

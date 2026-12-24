@@ -1,7 +1,10 @@
 import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { resolveGiven } from "@kira/board/ResolveGiven"
+import { WEB_PAGE_PATH, WEB_PICTURE_PATH, WebPage, wholeAddress } from "@kira/board/WebPage"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AppCommand } from "../AppCommand.ts"
+import { call } from "../CodeRun.ts"
 
 // A page with style sheets, pasted or opened from its file: this browser lays it out in a frame
 // nobody sees, and its rules are worked into its elements there (board/ResolveHtml.ts). The frame
@@ -52,7 +55,22 @@ const WINDOW = { width: 1280, height: 900 }
 const LAID_OUT_WITHIN = "10 seconds"
 const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
+const DRAWN_BY_SCRIPT =
+	"That page draws itself with scripts, which kira doesn't run. Save it from your browser and import the file instead."
 const COULD_NOT = "That page couldn't be read here. Try pasting part of it."
+
+/** The widths a page of the web can be laid out at. */
+export const WEB_WIDTHS = [
+	{ value: "1440", label: "Desktop" },
+	{ value: "768", label: "Tablet" },
+	{ value: "390", label: "Phone" },
+] as const
+/**
+ * The most elements of a page that are brought in: past them it is cut, from its end. A design is
+ * kept whole in one row of 1 MB (VERSION_BYTES), which holds about 2,000 layers of a page.
+ */
+const ELEMENTS_MOST = 1500
+const CUT = "what is further down than its first 1,500 layers"
 
 const lastPart = (address: string) =>
 	decodeURI(address.replace(/[?#].*$/u, ""))
@@ -65,19 +83,52 @@ const URL_CALL = /url\(\s*(["']?)(.*?)\1\s*\)/giu
 /** An address that is no picture's: what the resolver takes for one that is missing. */
 const NOWHERE = "about:blank"
 
+/** A picture's address where a page puts one off until it is scrolled to, or offers it in sizes. */
+const putOff = (image: Element): string | null => {
+	const sized = image.getAttribute("srcset") ?? image.getAttribute("data-srcset")
+	const [first = ""] = (sized ?? "").trim().split(/,?\s+/u)
+	return image.getAttribute("data-src") ?? (first === "" ? null : first)
+}
+
+/** A page of the web with each picture asked for where it stands, and nothing waiting to be seen. */
+const settled = (page: Document) => {
+	for (const image of page.querySelectorAll("img")) {
+		const src = image.getAttribute("src")?.trim() ?? ""
+		const later = src === "" || src.startsWith("data:") ? putOff(image) : null
+		if (later !== null) {
+			image.setAttribute("src", later)
+		}
+		image.removeAttribute("loading")
+	}
+}
+
+/** Takes the end of a page off, in the order it is read, until it has no more elements than that. */
+const cutTo = (page: Document, most: number): boolean => {
+	const all = page.body.querySelectorAll("*:not(svg *)")
+	for (let at = all.length - 1; at >= most; at -= 1) {
+		all[at]?.remove()
+	}
+	return all.length > most
+}
+
 /** The page with only what a layout needs: no script, nothing to fetch, its own files put in. */
 const cleaned = (
-	html: string,
+	page: Document,
 	sheets: ReadonlyMap<string, string>,
 	pictures: ReadonlyMap<string, string>,
+	/** where its own addresses are told from, for a page of the web */
+	base: string | undefined,
 ): string => {
-	const page = new DOMParser().parseFromString(html, "text/html")
+	const onTheWeb = (address: string | undefined) =>
+		address === undefined ? undefined : (pictures.get(address) ?? address)
 	const addressOf = (written: string): string | undefined =>
-		ELSEWHERE.test(written)
-			? written
-			: written.startsWith("//")
-				? `https:${written}`
-				: pictures.get(lastPart(written))
+		base !== undefined && !/^(?:data|about):/iu.test(written)
+			? onTheWeb(wholeAddress(written, base))
+			: ELSEWHERE.test(written)
+				? written
+				: written.startsWith("//")
+					? `https:${written}`
+					: pictures.get(lastPart(written))
 	const styled = (css: string) =>
 		css.replaceAll(URL_CALL, (_whole, _quote, written: string) =>
 			written.startsWith("#") ? "none" : `url("${addressOf(written) ?? NOWHERE}")`,
@@ -131,7 +182,7 @@ const cleaned = (
 }
 
 /** A frame that lays a page out where nobody sees it, there while it is being read. */
-const laidOut = (source: string) =>
+const laidOut = (source: string, width: number) =>
 	Effect.acquireRelease(
 		Effect.sync(() => {
 			const frame = document.createElement("iframe")
@@ -139,7 +190,7 @@ const laidOut = (source: string) =>
 			frame.setAttribute("sandbox", "allow-same-origin")
 			frame.setAttribute("aria-hidden", "true")
 			frame.tabIndex = -1
-			frame.style.cssText = `position:fixed;left:-20000px;top:0;border:0;width:${WINDOW.width}px;height:${WINDOW.height}px;color-scheme:light;pointer-events:none`
+			frame.style.cssText = `position:fixed;left:-20000px;top:0;border:0;width:${width}px;height:${WINDOW.height}px;color-scheme:light;pointer-events:none`
 			return frame
 		}),
 		(frame) => Effect.sync(() => frame.remove()),
@@ -153,7 +204,7 @@ const laidOut = (source: string) =>
 		),
 	)
 
-const asData = (file: File) =>
+const asData = (file: Blob) =>
 	Effect.callback<string, "unread">((resume) => {
 		const reader = new FileReader()
 		reader.addEventListener("load", () =>
@@ -167,6 +218,14 @@ const asData = (file: File) =>
 const wordsOf = (file: File) =>
 	Effect.tryPromise({ try: () => file.text(), catch: () => "unread" as const })
 
+/** What of a page of the web is brought in: its document as far as it goes, and if there was more. */
+const webDocument = (html: string) => {
+	const page = new DOMParser().parseFromString(html, "text/html")
+	const cut = cutTo(page, ELEMENTS_MOST)
+	settled(page)
+	return { page, cut }
+}
+
 const resolved = (
 	html: string,
 	{
@@ -175,12 +234,16 @@ const resolved = (
 		at,
 		sheets = new Map(),
 		pictures = new Map(),
+		base,
+		width = WINDOW.width,
 	}: {
 		readonly name: string
 		readonly whole: boolean
 		readonly at: PageSpot
 		readonly sheets?: ReadonlyMap<string, string>
 		readonly pictures?: ReadonlyMap<string, string>
+		readonly base?: string
+		readonly width?: number
 	},
 ) =>
 	Effect.gen(function* () {
@@ -188,12 +251,26 @@ const resolved = (
 			try: () => import("@kira/board/ResolveHtml"),
 			catch: () => "unloaded" as const,
 		})
-		const source = yield* Effect.try({
+		const { source, cut, empty } = yield* Effect.try({
 			// an address in it may not decode
-			try: () => cleaned(html, sheets, pictures),
+			try: () => {
+				const { page: held, cut: shorter } =
+					base === undefined
+						? { page: new DOMParser().parseFromString(html, "text/html"), cut: false }
+						: webDocument(html)
+				return {
+					cut: shorter,
+					// what a page's own scripts would draw is not in it
+					empty: held.body.textContent.trim() === "" && held.querySelector("img, svg") === null,
+					source: cleaned(held, sheets, pictures, base),
+				}
+			},
 			catch: () => "unread" as const,
 		})
-		const frame = yield* laidOut(source)
+		if (base !== undefined && empty) {
+			return PageRead.Unread({ reason: DRAWN_BY_SCRIPT })
+		}
+		const frame = yield* laidOut(source, width)
 		const page = frame.contentDocument
 		if (page === null) {
 			return yield* Effect.fail("unread" as const)
@@ -202,7 +279,11 @@ const resolved = (
 			try: () => resolveHtml(page, resolveGiven(page.title.trim() || name, whole, at)),
 			catch: () => "unread" as const,
 		})
-		return PageRead.Resolved({ html: read.html, left: [...read.left], whole })
+		return PageRead.Resolved({
+			html: read.html,
+			left: [...read.left, ...(cut ? [CUT] : [])],
+			whole,
+		})
 	}).pipe(
 		Effect.scoped,
 		Effect.timeout(LAID_OUT_WITHIN),
@@ -243,3 +324,95 @@ export const ResolveFiles = AppCommand.make(
 			})
 		}).pipe(Effect.orElseSucceed(() => PageRead.Unread({ reason: COULD_NOT }))),
 )
+
+/** The most pictures read before a page is laid out, the most bytes of them, and how long it waits. */
+const PICTURES_FIRST = 60
+const PICTURES_BYTES = 20 * 1024 * 1024
+const PICTURES_WITHIN = "25 seconds"
+
+/**
+ * A page's pictures as data, by their addresses: where one says no size, the page is laid out about
+ * the picture's own. One that can't be read, or not in time, keeps its address and has no size.
+ */
+const picturesFirst = Effect.fnUntraced(function* (
+	http: HttpClient.HttpClient,
+	html: string,
+	base: string,
+) {
+	const { page } = webDocument(html)
+	const addresses = new Set(
+		[...page.querySelectorAll("img")].flatMap((image) => {
+			const address = wholeAddress(image.getAttribute("src")?.trim() ?? "", base)
+			return address?.startsWith("https://") === true ? [address] : []
+		}),
+	)
+	const found = new Map<string, string>()
+	let room = PICTURES_BYTES
+	yield* Effect.forEach(
+		[...addresses].slice(0, PICTURES_FIRST),
+		(url) =>
+			http
+				.execute(
+					HttpClientRequest.post(WEB_PICTURE_PATH).pipe(HttpClientRequest.bodyJsonUnsafe({ url })),
+				)
+				.pipe(
+					Effect.flatMap(HttpClientResponse.filterStatusOk),
+					Effect.flatMap((answer) =>
+						Effect.map(
+							answer.arrayBuffer,
+							(bytes) => new Blob([bytes], { type: answer.headers["content-type"] ?? "" }),
+						),
+					),
+					Effect.flatMap((picture) => {
+						room -= picture.size
+						return room < 0
+							? Effect.void
+							: Effect.map(asData(picture), (data) => void found.set(url, data))
+					}),
+					Effect.ignore,
+				),
+		{ concurrency: 6, discard: true },
+	).pipe(Effect.timeoutOption(PICTURES_WITHIN))
+	return found
+})
+
+/** A page of the web, read by the server with its style sheets, as one frame of this width. */
+export class ReadWebPage extends AppCommand.Service<ReadWebPage>()("kira/ReadWebPage", {
+	args: { url: Schema.String, width: Schema.Int },
+	success: PageRead,
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ url, width }) =>
+					Effect.gen(function* () {
+						const { html, base, unread } = yield* call(
+							http,
+							HttpClientRequest.post(WEB_PAGE_PATH).pipe(HttpClientRequest.bodyJsonUnsafe({ url })),
+							WebPage,
+						)
+						const read = yield* resolved(html, {
+							name: new URL(base).hostname,
+							whole: true,
+							at: null,
+							base,
+							width,
+							pictures: yield* picturesFirst(http, html, base),
+						})
+						return read._tag === "Resolved" && unread > 0
+							? PageRead.Resolved({
+									...read,
+									left: [
+										...read.left,
+										unread === 1
+											? "a style sheet that couldn't be read"
+											: `${unread} style sheets that couldn't be read`,
+									],
+								})
+							: read
+					}),
+		),
+	)
+}
