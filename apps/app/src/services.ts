@@ -83,7 +83,7 @@ import { KeepDetailsOpen } from "./doc/DetailsOpen.ts"
 import { KeepWalk, ReadWalk } from "./issue/Walk.ts"
 import { KeepEnter, ReadEnter } from "./EnterKept.ts"
 import { KeepLeeway, MoveLeeway, PickAgentMode, ReadLeeway } from "./SessionLeeway.ts"
-import { MoveModel, PickAgentOption } from "./SessionModel.ts"
+import { CompactSession, MoveModel, PickAgentOption } from "./SessionModel.ts"
 import { KeepOnboarding, ReadOnboarding } from "./Onboarding.ts"
 import { Kept } from "./Kept.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
@@ -148,6 +148,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		MoveLeeway.layer,
 		PickAgentMode.layer,
 		MoveModel.layer,
+		CompactSession.layer,
 		PickAgentOption.layer,
 		FilesBackLive.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search

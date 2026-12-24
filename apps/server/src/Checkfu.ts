@@ -2295,6 +2295,18 @@ export const makeCheckfu = (
 			).pipe(Effect.asVoid)
 
 		/**
+		 * Has a session's older messages made shorter, by a request of its own to the session's model.
+		 * Answers whether there was anything old enough. The host does it only between turns.
+		 */
+		const compact = (session: string) =>
+			json(
+				Schema.Struct({ changed: Schema.Boolean }),
+				HttpClientRequest.post(`/v1/sessions/${session}/compact`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({}),
+				),
+			).pipe(Effect.map(({ changed }) => changed))
+
+		/**
 		 * The models a session on this one can go over to: its agent on the host was made with one
 		 * provider's key, so another provider's would be refused, or paid by somebody else.
 		 */
@@ -4340,6 +4352,7 @@ export const makeCheckfu = (
 				post(session, [{ type: "system.message", content: [{ type: "text", text }] }], once),
 			allow,
 			runOn,
+			compact,
 			modelsBeside,
 			/**
 			 * Gives a session its agent's tools and servers as the agent holds them now. A session is pinned to

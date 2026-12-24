@@ -18,6 +18,7 @@ import { keptAs } from "./Drafts.ts"
 import { AgentModeMenu, LeewayMenu, MoveLeeway, PickAgentMode } from "./SessionLeeway.ts"
 import {
 	AgentOptionsMenu,
+	CompactSession,
 	ModelMenu,
 	modelsOfTurns,
 	MoveModel,
@@ -568,6 +569,9 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	PickedModel: { model: Schema.String },
 	PickedOption: { option: Schema.String, value: Schema.String },
 	LeewayAnswered: { why: Schema.NullOr(Schema.String) },
+	/** the conversation is to be made shorter, and how that went: null once it is */
+	RequestedCompact: {},
+	Compacted: { why: Schema.NullOr(Schema.String) },
 	/** what Enter does, as this browser kept it, read as the page opens */
 	ReadEnter: { enter: WhileRunning },
 	/** the letters after an "@" being typed in the composer; null once none are */
@@ -790,6 +794,8 @@ export const CodeSessionPage = Html.component({
 		enter: WhileRunning.pipe(Schema.withDecodingDefaultKey(Effect.succeed("steer" as const))),
 		/** what the server said of the last message it took, besides taking it, until the next goes */
 		note: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** its conversation is being made shorter */
+		compacting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the file being named in the composer: the letters after its "@" */
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the words of the message last taken back, for the box to take in */
@@ -968,6 +974,7 @@ export const CodeSessionPage = Html.component({
 			narrow: false,
 			enter: "steer",
 			note: null,
+			compacting: false,
 			naming: null,
 			given: null,
 			limiting: false,
@@ -1019,6 +1026,16 @@ export const CodeSessionPage = Html.component({
 					),
 				),
 			LeewayAnswered: ({ why }) => $.evolve({ note: why }),
+			RequestedCompact: () =>
+				$.evolve({ note: null, compacting: true }).run(
+					CompactSession.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.Compacted({ why: null }),
+							onFailure: (why: string) => CodeSessionMessage.Compacted({ why }),
+						}),
+					),
+				),
+			Compacted: ({ why }) => $.evolve({ note: why, compacting: false }),
 			SwappedEnter: () => {
 				const enter = $.model.enter === "steer" ? "queue" : "steer"
 				return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
@@ -1572,6 +1589,18 @@ export const CodeSessionPage = Html.component({
 						})
 					: olderConnector &&
 						h.span.attrs(sx(styles.olderConnector)).children(OLDER_CONNECTOR(machineName))
+		const meter =
+			context !== null &&
+			ContextMeter(h, {
+				props: {
+					...context,
+					// an agent on a machine takes a command for it, where it has one
+					...(limitable && card.owner === me?.email && !card.fromApp
+						? { compact: model.compacting ? "compacting" : working ? "waits" : "ready" }
+						: {}),
+				},
+				onEmit: () => CodeSessionMessage.RequestedCompact(),
+			})
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		const agentOptions = detail?.agentOptions?.options ?? []
 		const runsWith =
@@ -2580,7 +2609,7 @@ export const CodeSessionPage = Html.component({
 								outcome: model.sending,
 							},
 							slots: {
-								tools: [worksAs, runsWith, context !== null && ContextMeter(h, { props: context })],
+								tools: [worksAs, runsWith, meter],
 							},
 							onEmit: (event) =>
 								event._tag === "Sent"
