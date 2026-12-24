@@ -1,11 +1,10 @@
-import { readFileSync } from "node:fs"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { messageAnchor } from "../src/routes.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -16,12 +15,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 // SEEN on the live app: a message's bar of actions floated up over the message above it once that
 // one had a row of reactions, so Retract and Start a session sat beside the wrong words. The bar
 // is its own message's, at that message's own top end; and Start a session, one slip from spending
-// model time, waits behind the bar's More.
-
-const source = readFileSync(new URL("../src/thread/MessageView.ts", import.meta.url), "utf8")
-/** The style `name` in the file's `stylex.create`, as written over lines of its own. */
-const style = (name: string) =>
-	new RegExp(`^\\t${name}: \\{\\n([\\s\\S]*?)^\\t\\},?$`, "mu").exec(source)?.[1] ?? ""
+// model time, waits behind the bar's More. Where the bar is drawn is measured by tools/PathLayouts.ts.
 
 const OPEN = "c1"
 
@@ -56,19 +50,6 @@ const barOf = (id: string) =>
 	Locator.inside(message(id), HtmlLocator.role("toolbar", { name: "Message actions" }))
 
 describe("a message's bar of actions", () => {
-	it("sits at its own message's top end, never above its box", () => {
-		const floating = style("floating")
-		assert.notEqual(floating, "")
-		assert.match(floating, /insetBlockStart: 0,/u)
-	})
-
-	it("takes no pointer while hidden, so an unseen bar never hovers its message", () => {
-		assert.match(
-			style("floating"),
-			/pointerEvents: \{\n\t\t\tdefault: "auto",\n\t\t\t\[FLOAT\]: \{ default: "auto", \[HOVERS\]: "none" \}/u,
-		)
-	})
-
 	it("is inside its own message, under one with reactions; Start a session is behind More", async () => {
 		const { layer } = world((board) => {
 			board.channels.create({ id: OPEN, title: "general" }, person(BEA, 2), "c1")

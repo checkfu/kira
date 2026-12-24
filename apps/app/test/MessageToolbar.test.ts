@@ -4,7 +4,6 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
-import { readFileSync } from "node:fs"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
@@ -136,14 +135,6 @@ describe("a message's actions", () => {
 				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// the bar's style: with a popup open in it, drawn and pressable whatever the pointer hovers
-		const source = readFileSync(new URL("../src/thread/MessageView.ts", import.meta.url), "utf8")
-		const floating = /^\tfloating: \{([\s\S]*?)^\t\},$/mu.exec(source)?.[1] ?? ""
-		assert.match(floating, /opacity: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[HOVERS\]: 1/u)
-		assert.match(
-			floating,
-			/pointerEvents: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[HOVERS\]: "auto"/u,
-		)
 	})
 
 	it("settle a comment on an issue, as on a doc: Resolve takes it out of the way, Show resolved brings it back", async () => {

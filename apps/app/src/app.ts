@@ -61,7 +61,7 @@ import { staying } from "./PageStays.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
 import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
+import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
@@ -840,7 +840,6 @@ export const app = createApp({
 					.key(to.id)
 					.attrs({
 						href: to.href,
-						"aria-label": to.label,
 						title: to.label,
 						"aria-current": to.id === section ? "page" : undefined,
 						...sx(
@@ -851,6 +850,8 @@ export const app = createApp({
 					})
 					.children(
 						to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
+						// its name as text, not a label of the link: a label would hide the inbox's count
+						h.span.attrs(sx(visuallyHidden)).children(to.label),
 						// the inbox's dot sits on its button's corner
 						to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
 						// and the chat's, while a channel or a conversation has something new

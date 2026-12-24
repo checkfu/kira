@@ -9,11 +9,15 @@ import axe from "axe-core"
 import { Console, Effect, Layer, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
-import type { Locator, Page } from "playwright-core"
+import type { Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
+import { basic } from "../apps/app/scenes/designs.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
 import { browser, SIZES } from "./Camera.ts"
+import { LAYOUTS, layouts } from "./PathLayouts.ts"
+import { gone, must, seen, settled } from "./PathWalk.ts"
+import type { Path } from "./PathWalk.ts"
 import { LookFailed, stagedWithDoor } from "./Stage.ts"
 
 // The main paths of the app, walked by a real keyboard and pointer on a local stage of its own: the
@@ -57,21 +61,6 @@ const extra: Scene = {
 	},
 }
 
-interface Walk {
-	readonly page: Page
-	readonly app: string
-	readonly door: string
-	/** opens an address of the app, and waits until `ready` is seen */
-	readonly open: (path: string, ready: Locator) => Promise<void>
-	/** counts what the accessibility checker finds on the page as it is, under this name */
-	readonly checked: (name: string) => Promise<void>
-}
-
-interface Path {
-	readonly name: string
-	readonly walk: (walk: Walk) => Promise<void>
-}
-
 /** The bot calls a tool at the door with a key, as an agent does: the answer's status and words. */
 const asBot = async (
 	door: string,
@@ -109,14 +98,6 @@ const sizeOf = (app: string) =>
 		),
 		Effect.runPromise,
 	)
-
-const seen = (what: Locator) => what.first().waitFor({ state: "visible", timeout: 15_000 })
-const gone = (what: Locator) => what.first().waitFor({ state: "hidden", timeout: 15_000 })
-const must = (holds: boolean, otherwise: string) => {
-	if (!holds) {
-		throw new Error(otherwise)
-	}
-}
 
 const PATHS: ReadonlyArray<Path> = [
 	{
@@ -226,6 +207,7 @@ const PATHS: ReadonlyArray<Path> = [
 			await gone(remove)
 		},
 	},
+	...LAYOUTS,
 ]
 
 /** What the built server answers those who come to it without the app: Workspace.ts and KiraServer.ts, run. */
@@ -274,33 +256,6 @@ const SERVER: ReadonlyArray<{
 		},
 	},
 ]
-
-/**
- * Waits until the page is at rest: nothing fades or slides, and what it holds has been the same for
- * half a second. SEEN: checked half way through a sheet's fade, its words had too little contrast.
- */
-const settled = async (page: Page) => {
-	let before: string | null = null
-	for (let tries = 0; tries < 30; tries += 1) {
-		const now = await page.evaluate(() =>
-			document.getAnimations().some(
-				(each) =>
-					// one that follows a scroll, not the clock, is always running
-					each.timeline === document.timeline &&
-					each.playState === "running" &&
-					each.effect?.getComputedTiming().iterations !== Infinity,
-			)
-				? null
-				: document.body.innerHTML,
-		)
-		if (now !== null && now === before) {
-			return
-		}
-		before = now
-		await setTimeout(500)
-	}
-	throw new Error("The page never came to rest in fifteen seconds")
-}
 
 /** Counts of the elements that break each rule on the page as it is now. */
 const breaks = async (page: Page): Promise<Record<string, number>> => {
@@ -357,9 +312,13 @@ const main = Effect.gen(function* () {
 	if (![...SERVER, ...PATHS].some(named)) {
 		return yield* new LookFailed({ message: `No path is called that.\n${USAGE}` })
 	}
-	const at = yield* stagedWithDoor("paths", [pages.issues, pages.chat, pages.table, extra], {
-		standin: true,
-	})
+	const at = yield* stagedWithDoor(
+		"paths",
+		[pages.issues, pages.chat, pages.table, basic, extra, layouts],
+		{
+			standin: true,
+		},
+	)
 	const open = yield* browser
 	const counts = new Map<string, Record<string, number>>()
 	const failed: Array<string> = []
@@ -394,11 +353,14 @@ const main = Effect.gen(function* () {
 	for (const path of PATHS.filter(named)) {
 		yield* tried(path.name, async () => {
 			const context = await open.newContext({
-				viewport: SIZES.wide,
+				viewport: SIZES[path.size ?? "wide"],
+				hasTouch: path.size === "phone",
+				isMobile: path.size === "phone",
 				reducedMotion: "reduce",
 				locale: "en-US",
 				timezoneId: "UTC",
 			})
+			context.setDefaultTimeout(10_000)
 			const page = await context.newPage()
 			const threw: Array<string> = []
 			page.on("pageerror", (error) => threw.push(error.stack ?? error.message))
@@ -409,6 +371,7 @@ const main = Effect.gen(function* () {
 					open: async (address, ready) => {
 						await page.goto(at.app + address, { timeout: 120_000 })
 						await ready.first().waitFor({ state: "visible", timeout: 60_000 })
+						await settled(page)
 					},
 					checked: async (name) => {
 						counts.set(name, await breaks(page))
@@ -417,7 +380,9 @@ const main = Effect.gen(function* () {
 				must(threw.length === 0, `The page threw:\n${threw.join("\n")}`)
 			} catch (error) {
 				mkdirSync(OUT, { recursive: true })
-				await page.screenshot({ path: `${OUT}/${PATHS.indexOf(path)}.png` })
+				const kept = `${OUT}/${PATHS.indexOf(path)}`
+				await page.screenshot({ path: `${kept}.png` })
+				writeFileSync(`${kept}.txt`, await page.locator("body").ariaSnapshot())
 				throw error
 			} finally {
 				await context.close()

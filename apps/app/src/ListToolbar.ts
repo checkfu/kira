@@ -56,7 +56,7 @@ export const listToolbar = stylex.create({
 	endNarrow: {
 		flexWrap: "nowrap",
 		flexShrink: 0,
-		gap: { default: 2, "@media (pointer: coarse)": 4 },
+		gap: { default: 2, "@media (pointer: coarse)": 8 },
 	},
 })
 
