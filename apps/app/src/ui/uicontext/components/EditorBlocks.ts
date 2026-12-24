@@ -2,6 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { touchArea } from "./touch.stylex.ts"
+import { FencedText } from "./CodeText.ts"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
@@ -1482,6 +1483,8 @@ export const BlocksView = <M>(
 		readonly databaseHeights?: Readonly<Record<string, number>>
 		/** given, a to-do's box ticks: the `nth` to-do of the blocks (from 0); else it is drawn only */
 		readonly ticks?: (nth: number, checked: boolean) => M
+		/** its code in colour. A copy that stands in for the live editor leaves it out: that one has none */
+		readonly coloured?: boolean
 	},
 ) => {
 	const numbers = numbering(options.blocks)
@@ -1765,7 +1768,15 @@ export const BlocksView = <M>(
 					h.span
 						.attrs({ "aria-hidden": "true", ...sx(blockStyles.codeLabel) })
 						.children(languageName(block.language ?? "")),
-					h.code.attrs(sx(...textStyle(block))).children(block.content.map((i) => i.text).join("")),
+					h.code
+						.attrs(sx(...textStyle(block)))
+						.children(
+							...FencedText(
+								h,
+								plainText(block.content),
+								options.coloured === true ? block.language : undefined,
+							),
+						),
 				)
 			case "bulleted":
 				return h.li.attrs(attrs).children(contentView(h, block))

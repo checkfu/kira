@@ -129,17 +129,11 @@ import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { ContextMeter } from "./ui/uicontext/components/ContextMeter.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
-import {
-	hostedWorkNote,
-	WorkChanges,
-	WorkLines,
-	workCount,
-	workNote,
-	workShown,
-	workTotal,
-} from "./CodeWork.ts"
+import { hostedWorkNote, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
-import { FilesButton, FilesPanel, FolderOf, FoundIn } from "./CodeFiles.ts"
+import { WorkChanges } from "./CodeWorkChanges.ts"
+import { FilesButton, FilesPanel } from "./CodeFiles.ts"
+import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { fileQuery } from "@kira/board/MachineWords"
 import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"

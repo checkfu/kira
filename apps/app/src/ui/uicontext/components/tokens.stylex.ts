@@ -72,6 +72,18 @@ export const choice = stylex.defineVars({
 	purple: "light-dark(#6d3fd6, #c4b5fd)",
 })
 
+// code in colour: each reads at 4.5 to 1 or better on every ground code stands on, down to the marks of
+// a diff's changed words (CodeColours.test.ts)
+export const syntax = stylex.defineVars({
+	comment: "light-dark(#53535c, #b9b9c2)",
+	string: "light-dark(#10592f, #6ee7a0)",
+	number: "light-dark(#823a08, #fdba74)",
+	keyword: "light-dark(#5b30bd, #cfc3fe)",
+	type: "light-dark(#1c44b0, #a3cdfe)",
+	function: "light-dark(#7a2248, #f0b4cb)",
+	property: "light-dark(#0c5468, #7fe3f2)",
+})
+
 export const space = stylex.defineVars({
 	px: "1px",
 	xxs: "2px",

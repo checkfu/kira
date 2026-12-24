@@ -4,8 +4,11 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { contract } from "./agent/Agent.ts"
 import { buttonStyle } from "./Button.ts"
+import { CodeText } from "./CodeText.ts"
 import { sx } from "./Sx.ts"
 import { formatCount, formatNumber } from "./domain/Format.ts"
+import { coloured, cut, Language, languageOfPath } from "./domain/Syntax.ts"
+import type { Token } from "./domain/Syntax.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 
 // K-DIFF: before and after, for text or code. Lines are compared with Myers' algorithm and the words
@@ -434,6 +437,7 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 		verticalAlign: "top",
+		tabSize: 2,
 	},
 	added: { backgroundColor: `color-mix(in srgb, ${color.success} 8%, transparent)` },
 	removed: { backgroundColor: `color-mix(in srgb, ${color.danger} 7%, transparent)` },
@@ -605,14 +609,29 @@ const addVisible = stylex.create({
 	},
 })
 
-const wordsView = <M>(h: Html.H<M>, changes: ReadonlyArray<Change<string>>) =>
-	changes.map((c) =>
-		c.op === "equal"
-			? c.value
-			: c.op === "insert"
-				? h.ins.attrs(sx(styles.addedWord)).children(c.value)
-				: h.del.attrs(sx(styles.removedWord)).children(c.value),
-	)
+/** A line's words, those that changed marked, each in its colours. */
+const wordsView = <M>(
+	h: Html.H<M>,
+	changes: ReadonlyArray<Change<string>>,
+	tokens: ReadonlyArray<Token> = [],
+) => {
+	const out = []
+	let at = 0
+	for (const { op, value } of changes) {
+		const words = CodeText(h, value, cut(tokens, at, at + value.length))
+		at += value.length
+		if (op === "equal") {
+			out.push(...words)
+		} else {
+			out.push(
+				op === "insert"
+					? h.ins.attrs(sx(styles.addedWord)).children(...words)
+					: h.del.attrs(sx(styles.removedWord)).children(...words),
+			)
+		}
+	}
+	return out
+}
 
 /** A word-level diff of prose, inline: removed words struck through, added ones highlighted. */
 export const InlineDiff = <M>(
@@ -636,9 +655,18 @@ const endsWithNewline = (text: string) => text.endsWith("\n")
 export const newlineDiffers = (before: string, after: string) =>
 	endsWithNewline(before) !== endsWithNewline(after)
 
-const lineText = <M>(h: Html.H<M>, line: DiffLine, noteEnd: boolean) => {
+const lineText = <M>(
+	h: Html.H<M>,
+	line: DiffLine,
+	noteEnd: boolean,
+	tokens: ReadonlyArray<Token> | undefined,
+) => {
 	const content =
-		line.words === undefined ? [line.text === "" ? " " : line.text] : wordsView(h, line.words)
+		line.words !== undefined
+			? wordsView(h, line.words, tokens)
+			: line.text === ""
+				? [" "]
+				: CodeText(h, line.text, cut(tokens ?? [], 0, line.text.length))
 	const annotation =
 		noteEnd && line.terminator === "" && h.small.children(" No newline at end of file")
 	if (line.op === "insert") {
@@ -742,6 +770,8 @@ export const DiffProps = Schema.Struct({
 	after: Schema.String,
 	/** the file, step or field this changes */
 	title: Schema.optional(Schema.String),
+	/** the grammar its code is coloured by: `languageOfPath(path)`; plain without one */
+	language: Schema.optional(Schema.NullOr(Language)),
 	/** code (monospace, line numbers) or text (prose, no numbers) */
 	kind: Schema.optional(Schema.Literals(["code", "text"])),
 	/** `unified` shows one column, `split` shows before and after side by side (one column when the box is narrow); `unified` by default */
@@ -1534,6 +1564,22 @@ export const Diff = Html.component({
 					.children(h.slots.thread),
 			)
 
+		// each side is coloured as the whole text it is, so a line inside a long comment is one
+		const { language } = h.props
+		const colours =
+			language === undefined || language === null
+				? null
+				: {
+						before: coloured(h.props.before, language).lines,
+						after: coloured(h.props.after, language).lines,
+					}
+		const coloursOf = (line: DiffLine) =>
+			line.after !== undefined
+				? colours?.after[line.after - 1]
+				: line.before !== undefined
+					? colours?.before[line.before - 1]
+					: undefined
+
 		const unifiedRow = (line: DiffLine, dim: boolean, key: string) => {
 			const ref = unifiedRef(line)
 			const here = inPicked("after", line.after) || inPicked("before", line.before)
@@ -1571,7 +1617,7 @@ export const Diff = Html.component({
 					h.td
 						.attrs(sx(styles.code))
 						.children(
-							lineText(h, line, noteEnd),
+							lineText(h, line, noteEnd, coloursOf(line)),
 							markers(ref),
 							line.op === "equal" &&
 								line.before !== line.after &&
@@ -1613,7 +1659,7 @@ export const Diff = Html.component({
 					),
 				h.td
 					.attrs(sx(styles.code, tint))
-					.children(line === null ? "" : lineText(h, line, noteEnd), markers(ref)),
+					.children(line === null ? "" : lineText(h, line, noteEnd, coloursOf(line)), markers(ref)),
 			]
 		}
 
@@ -2337,6 +2383,7 @@ export const ChangedFiles = Html.component({
 														: file.path,
 												before: file.before,
 												after: file.after,
+												language: languageOfPath(file.path),
 												layout,
 												context: p.context ?? 3,
 												collapsible: true,
