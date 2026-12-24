@@ -118,6 +118,13 @@ const admits = (standing: Standing, dry: boolean): boolean => {
 /** What an automation record is kept with, and every helper its parts share: built once, handed to each part. */
 const writeFrom = Schema.encodeSync(Schema.fromJsonString(RunFrom))
 
+type EventTrigger = Extract<Definition["trigger"], { readonly kind: "event" }>
+/** A trigger read as its record keeps its conditions, and why it would never start, if it wouldn't. */
+interface TypedTrigger {
+	readonly trigger: EventTrigger
+	readonly never: string | undefined
+}
+
 /** What a record is named by, to say what to give. */
 const recordWords = (on: EventOn): string =>
 	on === "issue" ? "the issue's key, such as KIR-12," : `the id of the ${EVENT_RECORDS[on].noun}`
@@ -1631,9 +1638,7 @@ export const makeAutomationsCore = (
 	 * number as a number, a value of a list as one the list has, a label by its id. With it, why it
 	 * would never start, if it wouldn't.
 	 */
-	const typedTrigger = (
-		trigger: Extract<Definition["trigger"], { readonly kind: "event" }>,
-	): { readonly trigger: typeof trigger; readonly never: string | undefined } => {
+	const typedTrigger = (trigger: EventTrigger): TypedTrigger => {
 		const table = tableAsked(trigger)
 		const read = {
 			...trigger,

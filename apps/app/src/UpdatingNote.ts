@@ -38,20 +38,20 @@ export const UpdatingNote = Html.component({
 	subscriptions: ($) => [
 		...WAITS.map((wait) =>
 			Subscription.make(`${wait}-count`, "app", () =>
-				Stream.callback<typeof UpdatingMessage.Type>((queue) =>
-					Effect.flatMap(Effect.service(COUNTS[wait]), (waiting) =>
+				Stream.callback<typeof UpdatingMessage.Type>((queue) => {
+					const tell = (count: number) =>
+						Queue.offerUnsafe(queue, UpdatingMessage.Counted({ wait, count }))
+					return Effect.flatMap(Effect.service(COUNTS[wait]), (waiting) =>
 						Effect.acquireRelease(
 							Effect.sync(() => {
-								const tell = (count: number) =>
-									Queue.offerUnsafe(queue, UpdatingMessage.Counted({ wait, count }))
 								// the count as it stands now, then each change
 								tell(waiting.count())
 								return waiting.listen(tell)
 							}),
 							(stop) => Effect.sync(stop),
 						),
-					),
-				),
+					)
+				}),
 			),
 		),
 		$.model.said.includes("unsent") && Subscription.make("unsent-leave", "", () => leavePrompt),

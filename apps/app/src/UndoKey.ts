@@ -64,7 +64,7 @@ export const UndoKey = Html.component({
 	// an undo on its way is not after Back, forward or a reload: the key starts ready
 	restore: false,
 }).make({
-	init: ({ inside }) => ({ steps: NO_STEPS, inside }),
+	init: ({ props }) => ({ steps: NO_STEPS, inside: props.inside }),
 	subscriptions: () => [
 		// in a text field the keys are the field's own. A row without shift takes the shifted key too:
 		// SEEN, ⌘⇧Z took back one more change. So redo's goes first

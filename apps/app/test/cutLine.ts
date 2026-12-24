@@ -1,3 +1,4 @@
+import type { Refused } from "@kira/board/Refused"
 import { Effect, Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClientError } from "effect/http"
@@ -19,7 +20,9 @@ export const overLine = <Tag extends "DesignEdit" | "RowCells">(line: Line, tag:
 		Layer.effect(
 			KiraClient,
 			Effect.map(KiraClient, (client) => {
-				const call = client[tag] as (asked: never) => Effect.Effect<unknown, unknown>
+				const call = client[tag] as (
+					asked: never,
+				) => Effect.Effect<unknown, Refused | RpcClientError.RpcClientError>
 				return KiraClient.of({
 					...client,
 					[tag]: (asked: never) =>
