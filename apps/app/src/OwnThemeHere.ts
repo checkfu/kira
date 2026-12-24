@@ -30,9 +30,9 @@ const KeepTheme = AppCommand.make(
 	{ args: { theme: Schema.String } },
 	({ theme }) =>
 		Effect.sync(() => {
-			// what index.html painted has done its work
-			delete document.documentElement.dataset["own"]
 			try {
+				// what index.html painted has done its work
+				delete document.documentElement.dataset["own"]
 				if (theme === "") {
 					localStorage.removeItem(KEY)
 				} else {

@@ -190,7 +190,7 @@ describe("Appearance, with colors of a person's own", () => {
 			yield* page.expect(Locator.text("Your colors")).toBeAbsent()
 			const kept = board.preferences.of(BEA).theme
 			assert.strictEqual(kept?.on, false)
-			assert.strictEqual(kept.background, "#101418")
+			assert.strictEqual(kept?.background, "#101418")
 			assert.deepStrictEqual(root.dataset, { scheme: "dark" })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
