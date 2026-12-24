@@ -124,7 +124,7 @@ describe("a conversation of many turns", () => {
 					if (turn === "missing") {
 						s.expect(Locator.text("This reply is unavailable.")).toExist()
 					}
-					s.expect(Locator.text("Unpin reply")).toExist()
+					s.expect(HtmlLocator.role("button", { name: "Unpin reply" })).toExist()
 					if (reply === undefined) {
 						const button = (name: string) => HtmlLocator.role("button", { name })
 						const field = HtmlLocator.role("textbox", { name: "Find in conversation" })

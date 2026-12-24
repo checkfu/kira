@@ -72,6 +72,8 @@ export interface TurnFooterOptions<M> {
 	readonly rated?: (rating: TurnRating | "none") => M
 	/** pressing Quote: the app adds the answer to its composer's quotes. No Quote when left out */
 	readonly quoted?: M
+	/** whether the person pinned the answer, and pressing Pin: pressed again it is let go. No Pin when left out */
+	readonly pin?: { readonly on: boolean; readonly pressed: M }
 	/** pressing Branch: the app starts a new chat from this turn. No Branch when left out */
 	readonly branched?: M
 	/** what Branch is called, where the app has its own word for it; "Branch from here" when left out */
@@ -231,13 +233,21 @@ const thumb = <M>(
 
 const action = <M>(
 	h: Html.H<M>,
-	icon: "quote" | "branch" | "undo" | "refresh" | "pencil",
+	icon: "quote" | "pin" | "branch" | "undo" | "refresh" | "pencil",
 	label: string,
 	message: M,
+	/** for one that stays pressed: whether it is */
+	on?: boolean,
 ) =>
 	h.button
 		.key(icon)
-		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.thumb) })
+		.attrs({
+			type: "button",
+			"aria-label": label,
+			title: label,
+			"aria-pressed": on === undefined ? undefined : on ? "true" : "false",
+			...sx(styles.thumb, on === true && styles.thumbOn),
+		})
 		.on("click", message)
 		.children(
 			h.svg
@@ -358,6 +368,15 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 		o.quoted !== undefined &&
 			state !== "running" &&
 			action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
+		o.pin !== undefined &&
+			state !== "running" &&
+			action(
+				h,
+				"pin",
+				o.pin.on ? t(h, "turnFooter.unpin") : t(h, "turnFooter.pin"),
+				o.pin.pressed,
+				o.pin.on,
+			),
 		o.branched !== undefined &&
 			state !== "running" &&
 			action(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),

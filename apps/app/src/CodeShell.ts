@@ -24,6 +24,8 @@ export const ShellEntry = Schema.Struct({
 	failed: Schema.Boolean,
 	/** it has not finished */
 	running: Schema.Boolean,
+	/** it has not started: its person has not said yes or no */
+	waiting: Schema.Boolean,
 	/** in milliseconds, when the host said */
 	duration: Schema.NullOr(Schema.Finite),
 	/** it never ran: its person said no, or it is held for their yes */
@@ -49,10 +51,8 @@ export const shellOf = (turns: ReadonlyArray<Turn>): ReadonlyArray<ShellEntry> =
 										id: call.id,
 										command: call.target,
 										failed: call.status === "failed",
-										running:
-											call.status === "running" ||
-											call.status === "queued" ||
-											call.status === "waiting",
+										running: call.status === "running" || call.status === "queued",
+										waiting: call.status === "waiting",
 										duration: call.duration ?? null,
 										notRun:
 											call.status === "refused" ||
@@ -92,12 +92,14 @@ const BOT_SHELL_NOTE =
 	"Every command the bot ran in this conversation, in order, with what each printed. This is a record: a person can't type commands here."
 
 /** Said in place of what a command printed, where nothing was received. */
-const noOutputWords = (entry: Pick<ShellEntry, "notRun" | "running">): string =>
-	entry.notRun
-		? "It did not run, so it printed nothing."
-		: entry.running
-			? "It has not finished. What it prints is shown here when it does."
-			: "What it printed was not received, so it can't be shown."
+const noOutputWords = (entry: Pick<ShellEntry, "notRun" | "running" | "waiting">): string =>
+	entry.waiting
+		? "It waits for a yes. What it prints is shown here once it runs."
+		: entry.notRun
+			? "It did not run, so it printed nothing."
+			: entry.running
+				? "It has not finished. What it prints is shown here when it does."
+				: "What it printed was not received, so it can't be shown."
 
 const styles = stylex.create({
 	panel: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
@@ -266,6 +268,8 @@ export const ShellPanel = Html.component({
 												entry.failed &&
 													h.span.attrs(sx(styles.meta, styles.failed)).children("failed"),
 												entry.running && h.span.attrs(sx(styles.meta)).children("running"),
+												entry.waiting &&
+													h.span.attrs(sx(styles.meta)).children("waits for approval"),
 												entry.notRun && h.span.attrs(sx(styles.meta)).children("did not run"),
 												entry.duration !== null &&
 													h.span.attrs(sx(styles.meta)).children(formatElapsed(entry.duration)),

@@ -298,6 +298,7 @@ export const StaleRuleRows = Html.component({
 					asking !== null && set !== null && staleIn(set, asking.rule, project)._tag === "After"
 						? "Save"
 						: "Turn on",
+				confirmTone: "accent",
 				onCancel: StaleMessage.Canceled(),
 				onConfirm: StaleMessage.Confirmed(),
 				...(asking === null

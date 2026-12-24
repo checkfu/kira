@@ -86,6 +86,23 @@ describe("the commands of a session, folded out of its turns", () => {
 		)
 	})
 
+	it("says a command that waits for a yes is waiting, not running", () => {
+		const [turn] = turnsOf(events, null)
+		assert.isDefined(turn)
+		const asked = turn.items.map((item) =>
+			item._tag === "Tools"
+				? { ...item, calls: item.calls.map((each) => ({ ...each, status: "waiting" as const })) }
+				: item,
+		)
+		assert.deepStrictEqual(
+			shellOf([{ ...turn, items: asked }]).map(({ running, waiting }) => ({ running, waiting })),
+			[
+				{ running: false, waiting: true },
+				{ running: false, waiting: true },
+			],
+		)
+	})
+
 	it("filters by text in the command or its output, to the failed ones, or both", () => {
 		assert.deepStrictEqual(
 			shellFiltered(entries, "INSTALL", false).map((e) => e.output),

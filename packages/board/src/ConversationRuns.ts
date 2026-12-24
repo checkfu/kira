@@ -58,12 +58,19 @@ export const WATCH_PATIENCE = 30 * 60_000
 /** The first line of a run's message: it is a card in the conversation, not words of its person. */
 const RUN_MARK = "Kira run: "
 
+/** A title on one line, with no stop of its own before the comma that follows it. */
+const titleLine = (title: string) =>
+	title
+		.replaceAll(/\s+/gu, " ")
+		.slice(0, 80)
+		.replace(/[\s.,;:]+$/u, "")
+
 /**
  * A run's message as the bot reads it, and the feed shows it: the mark and its title first.
  * `words` is what the task or watch says, and for a watch what was said, as a watch's chat has it.
  */
 export const runMessage = (what: RunSource, title: string, at: string, words: string) =>
-	`${RUN_MARK}${what === "task" ? "Task" : what === "watch" ? "Watch" : "Automation"}: ${title.replaceAll(/\s+/gu, " ").slice(0, 80)}, ${at}\n\n${words}`
+	`${RUN_MARK}${what === "task" ? "Task" : what === "watch" ? "Watch" : "Automation"}: ${titleLine(title)}, ${at}\n\n${words}`
 
 /** What goes with a run's message: the line its card shows, which is how it is known for kira's. */
 export const runNote = (run: Pick<ConversationRun, "source" | "title" | "text">): KnownNote => {
