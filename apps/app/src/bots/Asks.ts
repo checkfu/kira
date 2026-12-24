@@ -122,7 +122,8 @@ export const askWords = (
 }
 
 const styles = stylex.create({
-	list: { display: "flex", flexDirection: "column", gap: 8 },
+	// set off from the message box under it
+	list: { display: "flex", flexDirection: "column", gap: 8, marginBlockEnd: 8 },
 	ask: { display: "flex", flexDirection: "column", gap: 6 },
 	late: { margin: 0, color: color.muted, fontSize: font.sm },
 })

@@ -94,7 +94,37 @@ const seeded = () =>
 		made.docs.create({ id: WHOLE, title: "Plan", text: "Before.\n" }, person(BEA, 2), "k1")
 	})
 
+/** The file the editor was told to ask for, and on which line. */
+const picksOf = Schema.decodeUnknownSync(
+	Schema.Struct({
+		pickFiles: Schema.NullOr(
+			Schema.Struct({ block: Schema.String, accept: Schema.NullOr(Schema.String) }),
+		),
+	}),
+)
+
 describe('"/" in a doc', () => {
+	// SEEN: "/image" emptied its line and did nothing more, as a picture not picked yet is no words
+	it.each([
+		["image", "image/*"],
+		["file", null],
+	])(
+		"asks for the file at once for /%s, and leaves the line until one is picked",
+		async (name, accept) => {
+			const { layer } = seeded()
+			await Effect.gen(function* () {
+				const page = yield* begun()
+				yield* pick(page, name)
+				const { host } = yield* TestHost.TestHost
+				const [asked] = host
+					.mounts()
+					.filter((each) => each.mount.name === "Editor.Attach")
+					.map((each) => picksOf(each.mount.args).pickFiles)
+				assert.deepStrictEqual(asked, { block: "two", accept })
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		},
+	)
+
 	it("makes a table inside it, its link on the line, and lists it nowhere else", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

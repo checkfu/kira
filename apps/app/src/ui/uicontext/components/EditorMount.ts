@@ -219,8 +219,14 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 			cell: Schema.optional(Schema.Struct({ row: Schema.Finite, column: Schema.Finite })),
 		}),
 	),
-	/** opens the system's file picker for this line, once per nonce */
-	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Finite })),
+	/** opens the system's file picker for this line, once per nonce; `accept`: for these kinds alone */
+	pickFiles: Schema.NullOr(
+		Schema.Struct({
+			block: Schema.String,
+			accept: Schema.NullOr(Schema.String),
+			nonce: Schema.Finite,
+		}),
+	),
 	/** a range kept highlighted while focus is elsewhere */
 	held: Schema.NullOr(Range),
 	/** the toolbar holds the link form: it opens under the words linked, hiding none of the lines above */
@@ -2827,10 +2833,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	/** Opens the system's picker; what is picked goes on the line `at`, or at the end if it went meanwhile. */
-	const pickFor = (at: string) => {
+	const pickFor = (at: string, accept: string | null) => {
 		const input = el("input")
 		input.type = "file"
 		input.multiple = true
+		input.accept = accept ?? ""
 		input.hidden = true
 		// in the page, not only in memory: some browsers open no picker, or say nothing of it, otherwise
 		document.body.append(input)
@@ -6264,7 +6271,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		if (next.pickFiles !== null && next.pickFiles.nonce !== lastPick) {
 			lastPick = next.pickFiles.nonce
-			pickFor(next.pickFiles.block)
+			pickFor(next.pickFiles.block, next.pickFiles.accept)
 		}
 		paintUploads()
 		// chosen blocks that are gone are no longer chosen

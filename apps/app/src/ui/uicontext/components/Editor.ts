@@ -79,7 +79,7 @@ import {
 	blockElementId,
 } from "./Blocks.ts"
 import { blockStyles, BlocksView } from "./EditorBlocks.ts"
-import { AttachEditor, ImageFile, OwnEdit } from "./EditorMount.ts"
+import { AttachEditor, EditorArgs, ImageFile, OwnEdit } from "./EditorMount.ts"
 import type { EditorReport } from "./EditorMount.ts"
 import {
 	applyBlockType,
@@ -182,7 +182,7 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 		}),
 	),
 	/** the line files were asked for on from the `/` menu: the Mount opens the picker, once per nonce */
-	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Finite })),
+	pickFiles: EditorArgs.fields.pickFiles,
 	/** the last edit made here: see `OwnEdit` */
 	own: Schema.NullOr(OwnEdit),
 	nonce: Schema.Finite,
@@ -1559,14 +1559,18 @@ export const Editor = /* @__PURE__ */ Html.component({
 						}),
 					)
 				}
-				if (item.item.type === "embed") {
-					// a file: its card comes once one is picked, and nothing does when none is
+				if (item.item.type === "embed" || item.item.type === "image") {
+					// a file or a picture: it comes once one is picked, and nothing does when none is
 					const cleared = deleteRange(blocks, triggerRange(trigger))
 					return edits(
 						$.evolve({
 							trigger: null,
 							select: putBack({ anchor: cleared.caret, focus: cleared.caret }),
-							pickFiles: { block: trigger.block, nonce: $.model.nonce + 1 },
+							pickFiles: {
+								block: trigger.block,
+								accept: item.item.type === "image" ? "image/*" : null,
+								nonce: $.model.nonce + 1,
+							},
 							nonce: (n) => n + 1,
 							recent: remember(item),
 						}),
