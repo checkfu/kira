@@ -153,6 +153,8 @@ describe("the design's right-click menu", () => {
 		assert.strictEqual(pastedHtml({ plain: "x", rich: "<b>x</b>" }), "<b>x</b>")
 		assert.strictEqual(pastedHtml({ plain: "a < b", rich: "" }), "<p>a &lt; b</p>")
 		assert.strictEqual(pastedHtml({ plain: " ", rich: "" }), "")
+		const code = 'export const A = () => <p className="p-2">Hi</p>'
+		assert.strictEqual(pastedHtml({ plain: code, rich: "<pre>export</pre>" }), code)
 	})
 })
 

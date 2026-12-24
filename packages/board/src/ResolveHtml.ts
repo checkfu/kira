@@ -274,6 +274,75 @@ type Look = Map<string, string>
 
 const CALL = /var\(\s*(--[\w-]+)\s*(?:,((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/gu
 
+/** A side's own part of a shorthand written with custom properties, where it is one for four sides. */
+const sideOf = (style: CSSStyleDeclaration, prop: string): string => {
+	const [, whole = "", side = ""] =
+		/^(?:(padding|margin)-)?(top|right|bottom|left)$/u.exec(prop) ?? []
+	const [a = "", b = a, c = a, d = b] = splitAt(
+		side === "" ? "" : style.getPropertyValue(whole || "inset"),
+		/\s/u,
+	)
+	return side === "top" ? a : side === "right" ? b : side === "bottom" ? c : d
+}
+
+/** Leaves out what draws nothing: a line with no width, how a thing moves that doesn't. */
+const tidied = (kept: Look, look: CSSStyleDeclaration) => {
+	for (const side of [...SIDES.map((each) => `border-${each}`), "outline"]) {
+		const none =
+			look.getPropertyValue(`${side}-style`) === "none" ||
+			look.getPropertyValue(`${side}-width`) === "0px"
+		for (const part of ["width", "style", "color"]) {
+			if (none) {
+				kept.delete(`${side}-${part}`)
+			} else {
+				kept.set(
+					`${side}-${part}`,
+					kept.get(`${side}-${part}`) ?? look.getPropertyValue(`${side}-${part}`),
+				)
+			}
+		}
+	}
+	if (look.getPropertyValue("outline-style") === "none") {
+		kept.delete("outline-offset")
+	}
+	for (const moving of ["transition", "animation"]) {
+		if (still(look.getPropertyValue(`${moving}-duration`))) {
+			for (const prop of [...kept.keys()].filter((each) => each.startsWith(`${moving}-`))) {
+				kept.delete(prop)
+			}
+		}
+	}
+	if (look.getPropertyValue("text-decoration-line") === "none") {
+		for (const prop of [...kept.keys()].filter((each) => each.startsWith("text-decoration-"))) {
+			kept.delete(prop)
+		}
+	}
+	if (look.getPropertyValue("background-image") === "none") {
+		for (const part of ["size", "position", "repeat", "origin"]) {
+			kept.delete(`background-${part}`)
+		}
+	}
+	if (Number.parseFloat(look.getPropertyValue("-webkit-text-stroke-width")) === 0) {
+		kept.delete("-webkit-text-stroke-color")
+	}
+	if (look.getPropertyValue("caret-color") === look.color) {
+		kept.delete("caret-color")
+	}
+	if (!kept.has("transform") && !kept.has("rotate") && !kept.has("scale")) {
+		kept.delete("transform-origin")
+	}
+}
+
+/** An attribute that says a size, as a style would. */
+const sizedBy = (element: Element, look: Look) => {
+	for (const side of ["width", "height"]) {
+		const size = element.getAttribute(side) ?? ""
+		if (!look.has(side) && /^\d+(?:\.\d+)?(?:px|%)?$/u.test(size)) {
+			look.set(side, /\d$/u.test(size) ? `${size}px` : size)
+		}
+	}
+}
+
 export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 	const view = page.defaultView
 	if (view === null) {
@@ -385,16 +454,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		readonly value: string
 		/** what was written, for one said by a shorthand with a custom property in it */
 		readonly written: string
-	}
-	/** A side's own part of a shorthand written with custom properties, where it is one for four sides. */
-	const sideOf = (style: CSSStyleDeclaration, prop: string): string => {
-		const [, whole = "", side = ""] =
-			/^(?:(padding|margin)-)?(top|right|bottom|left)$/u.exec(prop) ?? []
-		const [a = "", b = a, c = a, d = b] = splitAt(
-			side === "" ? "" : style.getPropertyValue(whole || "inset"),
-			/\s/u,
-		)
-		return side === "top" ? a : side === "right" ? b : side === "bottom" ? c : d
 	}
 	/** What each longhand is declared as on an element, of the rule that wins. */
 	const wonBy = (rules: ReadonlyArray<Said>): ReadonlyMap<string, Won> => {
@@ -590,53 +649,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		tidied(kept, look)
 		return kept
 	}
-	/** Leaves out what draws nothing: a line with no width, how a thing moves that doesn't. */
-	const tidied = (kept: Look, look: CSSStyleDeclaration) => {
-		for (const side of [...SIDES.map((each) => `border-${each}`), "outline"]) {
-			const none =
-				look.getPropertyValue(`${side}-style`) === "none" ||
-				look.getPropertyValue(`${side}-width`) === "0px"
-			for (const part of ["width", "style", "color"]) {
-				if (none) {
-					kept.delete(`${side}-${part}`)
-				} else {
-					kept.set(
-						`${side}-${part}`,
-						kept.get(`${side}-${part}`) ?? look.getPropertyValue(`${side}-${part}`),
-					)
-				}
-			}
-		}
-		if (look.getPropertyValue("outline-style") === "none") {
-			kept.delete("outline-offset")
-		}
-		for (const moving of ["transition", "animation"]) {
-			if (still(look.getPropertyValue(`${moving}-duration`))) {
-				for (const prop of [...kept.keys()].filter((each) => each.startsWith(`${moving}-`))) {
-					kept.delete(prop)
-				}
-			}
-		}
-		if (look.getPropertyValue("text-decoration-line") === "none") {
-			for (const prop of [...kept.keys()].filter((each) => each.startsWith("text-decoration-"))) {
-				kept.delete(prop)
-			}
-		}
-		if (look.getPropertyValue("background-image") === "none") {
-			for (const part of ["size", "position", "repeat", "origin"]) {
-				kept.delete(`background-${part}`)
-			}
-		}
-		if (Number.parseFloat(look.getPropertyValue("-webkit-text-stroke-width")) === 0) {
-			kept.delete("-webkit-text-stroke-color")
-		}
-		if (look.getPropertyValue("caret-color") === look.color) {
-			kept.delete("caret-color")
-		}
-		if (!kept.has("transform") && !kept.has("rotate") && !kept.has("scale")) {
-			kept.delete("transform-origin")
-		}
-	}
 	/** An element's looks in its states, each a declaration named by its state. */
 	const statesOf = (element: Element): Look => {
 		const look = view.getComputedStyle(element)
@@ -792,15 +804,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 			use.replaceWith(group)
 		}
 		return drawing.innerHTML === "" ? "" : drawing.outerHTML
-	}
-	/** An attribute that says a size, as a style would. */
-	const sizedBy = (element: Element, look: Look) => {
-		for (const side of ["width", "height"]) {
-			const size = element.getAttribute(side) ?? ""
-			if (!look.has(side) && /^\d+(?:\.\d+)?(?:px|%)?$/u.test(size)) {
-				look.set(side, /\d$/u.test(size) ? `${size}px` : size)
-			}
-		}
 	}
 	const drawn = (element: Element, above: CSSStyleDeclaration | undefined, extra: Look): string => {
 		const tag = element.tagName.toLowerCase()

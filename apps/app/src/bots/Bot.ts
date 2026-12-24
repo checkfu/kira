@@ -298,7 +298,16 @@ const notStarted = (first: Send, error: string | null): Send =>
 		: first
 
 /** What a new bot is offered to begin with: each fills the box, for its person to change and send. */
-const STARTERS = ["Watch my issues", "Summarise my day at 9", "Review pull requests"]
+const STARTERS: ReadonlyArray<{ readonly label: string; readonly text: string }> = [
+	{
+		label: "Set yourself up",
+		text: "Set yourself up: ask me at most four short questions about what I want from you, one at a time. Then write your own instructions from my answers, and suggest a schedule if something should happen regularly.",
+	},
+	...["Watch my issues", "Summarise my day at 9", "Review pull requests"].map((text) => ({
+		label: text,
+		text,
+	})),
+]
 
 /** A chat's start, as the page hears of it. */
 const started = Command.match({
@@ -955,11 +964,11 @@ const BotHomeShown = Html.component({
 								h.div
 									.attrs({ role: "group", "aria-label": "Ways to begin", ...sx(styles.starters) })
 									.children(
-										STARTERS.map((text) =>
+										STARTERS.map(({ label, text }) =>
 											Button(h, { size: "sm", emphasis: "outline" })
-												.key(text)
+												.key(label)
 												.on("click", BotMessage.PickedStarter({ text }))
-												.children(text),
+												.children(label),
 										),
 									),
 							Composer(h, {

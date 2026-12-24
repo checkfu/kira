@@ -11,7 +11,7 @@ import { appLayer, opened, standInBrowser } from "./boardApp.ts"
 import { BEA } from "./world.ts"
 
 // Bots opens into a conversation: the newest of the person's chats and groups, else the first bot
-// they have, else Yours, which says how to make one: no bot is made for anyone. Read on the whole app, where the
+// they have, else a first bot made for them, else Yours, which says how to make one. Read on the whole app, where the
 // landing's address is replaced in the browser's history.
 
 const MAX = `agent_${"d".repeat(32)}`
@@ -213,7 +213,34 @@ describe("the Bots landing", () => {
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
 	})
 
-	it("with no bot at all goes to Yours, and makes none", async () => {
+	it("makes a first bot once for one who never had any, where it can run", async () => {
+		const board = beas()
+		const land = (then: (url: string) => void) => {
+			const history = Router.memoryHistory("/bots")
+			const app = appLayer("/bots", { board, history })
+			return Effect.gen(function* () {
+				yield* opened
+				yield* TestHost.settle
+				then(history.current().url)
+			}).pipe(Effect.scoped, Effect.provide(app), Effect.runPromise)
+		}
+		await land((url) => {
+			assert.strictEqual(url, `/bots/yours/${board.hosted.of(BEA)[0]?.id}`)
+		})
+		assert.deepStrictEqual(
+			board.hosted.of(BEA).map(({ name, purpose }) => [name, purpose]),
+			[["Helper", "Helps with whatever comes up"]],
+		)
+		// retired, it is not made again
+		const id = board.hosted.of(BEA)[0]?.id ?? ""
+		board.disconnectBot(id, person(BEA, 9))
+		await land((url) => {
+			assert.strictEqual(url, "/bots/yours")
+		})
+		assert.deepStrictEqual(board.hosted.of(BEA), [])
+	})
+
+	it("with no bot and nothing one could run on goes to Yours, and makes none", async () => {
 		const board = beas()
 		const history = Router.memoryHistory("/bots")
 		await Effect.gen(function* () {
@@ -221,6 +248,10 @@ describe("the Bots landing", () => {
 			assert.strictEqual(history.current().url, "/bots/yours")
 			yield* page.expect(Locator.text("You have no bots yet")).toExist()
 			assert.deepStrictEqual(board.hosted.of(BEA), [])
-		}).pipe(Effect.scoped, Effect.provide(appLayer("/bots", { board, history })), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer("/bots", { board, history, models: [] })),
+			Effect.runPromise,
+		)
 	})
 })

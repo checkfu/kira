@@ -141,11 +141,15 @@ export const BotTemplateWhole = Schema.Struct({
 		Schema.Struct({ prompt: Schema.String, cron: Schema.String, timezone: Schema.String }),
 	),
 	watches: Schema.Array(Schema.Struct({ prompt: Schema.String, phrase: Schema.String })),
+	/** kira's own, not a teammate's: its tasks and watches arrive off */
+	ready: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** what it is for, in a line; "" where nobody said */
+	purpose: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 })
 
 export type BotTemplateWhole = typeof BotTemplateWhole.Type
 
-/** The bots teammates offer as templates: each with what a copy of it starts with. */
+/** The bots kira has ready and those teammates offer as templates: each with what a copy of it starts with. */
 export class BotTemplates extends Rpc.make("BotTemplates", {
 	success: Schema.Array(BotTemplateWhole),
 	error: Refused,
@@ -320,7 +324,13 @@ export type HostedBotCopied = typeof HostedBotCopied.Type
  * all of it or none. Only a member, on a screen, where this workspace has a host.
  */
 export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
-	payload: { from: BotId, id: BotId, zone: Schema.String },
+	payload: {
+		from: BotId,
+		id: BotId,
+		zone: Schema.String,
+		/** only for one who never had a bot: a person who has one is answered with it */
+		first: Schema.optional(Schema.Boolean),
+	},
 	success: HostedBotCopied,
 	error: Refused,
 }) {}

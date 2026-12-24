@@ -521,6 +521,32 @@ export const makeHostedBots = (
 				// why the host failed it is about its person's setup, theirs to read: a teammate hears it failed
 				.map((bot) => ({ ...bot, failure: null })),
 
+		/**
+		 * The bot of a person who ever had one: the newest that is still theirs. One who retired every
+		 * bot they had is refused, so a first is never made for them again.
+		 */
+		firstOf: (person: string): HostedBot | undefined => {
+			if (
+				!any(
+					sql,
+					"SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE b.owner = ?",
+					emailOf(person),
+				)
+			) {
+				return undefined
+			}
+			const [newest] = rows(
+				sql,
+				BotRow,
+				`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot LIMIT 1`,
+				emailOf(person),
+			).map(shownBot)
+			if (newest === undefined) {
+				throw refusal("NotFound", "You have retired your bots: make one when you want one again.")
+			}
+			return newest
+		},
+
 		/** The bots teammates offer as templates, to anyone but their own person: newest first. */
 		templates: (person: string): ReadonlyArray<BotTemplate> =>
 			rows(
