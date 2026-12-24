@@ -53,6 +53,27 @@ export const AgentAsk = Schema.Struct({
 })
 export type AgentAsk = typeof AgentAsk.Type
 
+/** The kind of an error that says a turn did not go because its person's own plan has nothing left. */
+export const PLAN_LIMIT = "plan_limit"
+
+const Tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+/** What a turn's model requests read and wrote, in tokens: no token is in two of them. */
+export const TurnTokens = Schema.Struct({
+	/** read in full, what was put in the cache with it */
+	input: Tokens,
+	output: Tokens,
+	/** read from the cache */
+	cached: Tokens,
+	/** the model that did most of it; null where that is not said */
+	model: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
+})
+export type TurnTokens = typeof TurnTokens.Type
+
+/** How much of its model's context a session fills, in tokens; `size` is null where nobody says it. */
+export const ContextUse = Schema.Struct({ used: Tokens, size: Schema.NullOr(Tokens) })
+export type ContextUse = typeof ContextUse.Type
+
 /** One thing that happened in a session. */
 export const CodeEvent = Schema.Struct({
 	/** its place in the session, counting from 1; the feed resumes after the last one seen */
@@ -73,6 +94,10 @@ export const CodeEvent = Schema.Struct({
 	isError: Schema.Boolean,
 	/** for the end of a turn: the tokens it used, in and out */
 	tokens: Schema.Int,
+	/** for the end of a turn of an agent on a machine: the same tokens by kind, where it says them */
+	spent: Schema.optional(Schema.NullOr(TurnTokens)),
+	/** and how much of its context the session fills then */
+	context: Schema.optional(Schema.NullOr(ContextUse)),
 	/** for an edit or a write: what it did to its file */
 	change: Schema.optional(Schema.NullOr(CodeChange)),
 	/** for a call that asked, the answer it got, and a denied call's result: where the yes stands */

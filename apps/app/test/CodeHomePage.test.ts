@@ -189,6 +189,7 @@ describe("Code's home", () => {
 								offered: [],
 								tools: [],
 								agents: [{ id: "omp", name: "omp", command: "omp acp" }],
+								plans: {},
 							},
 						} as const),
 					),

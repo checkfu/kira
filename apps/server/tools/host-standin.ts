@@ -468,6 +468,7 @@ const route = async (
 					id,
 					provider: "standin",
 					display_name: id,
+					context_window: 100_000,
 				})),
 				...saved.map((provider) => ({
 					type: "model",
@@ -978,7 +979,37 @@ const route = async (
 				recorded_since: null,
 			})
 		}
-		if (sub === "usage/requests" || sub === "outputs/history") {
+		if (sub === "usage/requests") {
+			// one request a turn that is over, the newest first: each reads a little more than the last
+			const ended = held.events.filter((each) => each.type === "session.status_idle")
+			const [provider, ...model] = (agents.get(held.agent)?.model.id ?? "standin/model-1").split(
+				"/",
+			)
+			return ok(
+				page(
+					ended
+						.map((each, index) => ({
+							type: "model_request_usage",
+							id: `request_${index + 1}`,
+							session_id: held.id,
+							turn: index + 1,
+							provider,
+							model: model.join("/"),
+							status: "settled",
+							started_at: each["created_at"],
+							settled_at: each["created_at"],
+							usage: {
+								input_tokens: 400,
+								output_tokens: 600,
+								cache_read_input_tokens: 24_000 * (index + 1),
+							},
+							cost: { micro_usd: 12_000 },
+						}))
+						.toReversed(),
+				),
+			)
+		}
+		if (sub === "outputs/history") {
 			return ok(page([]))
 		}
 		if (sub === "outputs") {

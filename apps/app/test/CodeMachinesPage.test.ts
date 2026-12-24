@@ -328,6 +328,7 @@ describe("The Machines screen", () => {
 			offered: ["/work/web", "/work/api"],
 			tools: [],
 			agents: agents.kept,
+			plans: {},
 		})
 		const asks: Array<ArrangeChange> = []
 		const keep = (kept: Map<string, string>, key: string, value: string | null) =>

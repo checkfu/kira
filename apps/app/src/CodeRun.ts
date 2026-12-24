@@ -19,6 +19,7 @@ import {
 	callStates,
 	CodeEvent,
 	CodeFeedLine,
+	PLAN_LIMIT,
 	RUN_GONE,
 	pathIn,
 	PLAN_TOOL,
@@ -1726,7 +1727,10 @@ export const turnsOf = (
 				turn.items.push({
 					_tag: "Text",
 					id: event.id,
-					body: `**Something went wrong.** ${failureSaid(event.text)}`,
+					body:
+						event.kind === PLAN_LIMIT
+							? `**The agent's plan has nothing left for now.** ${event.text} Send your message again once it has.`
+							: `**Something went wrong.** ${failureSaid(event.text)}`,
 				})
 				break
 			case "agent.message":
