@@ -89,6 +89,7 @@ import type { Approval } from "./Approvals.ts"
 import { askTold } from "./ApprovalWords.ts"
 import { attachmentType, makeAttachments } from "./Attachments.ts"
 import { contactType, makeContacts } from "./Contacts.ts"
+import { makeBlobCopies } from "./BlobCopies.ts"
 import { fileType, makeFiles } from "./Files.ts"
 import { makeGoBack } from "./GoBack.ts"
 import { makeRefusals } from "./Refusals.ts"
@@ -515,6 +516,7 @@ export const makeBoard = (
 	const tables = makeDataTables(sql, records)
 	const docs = makeDocs(sql, records, notices, tables.copy)
 	const files = makeFiles(sql, records)
+	const copies = makeBlobCopies(sql)
 	// a design draws only the files attached to it
 	// what bots do to designs, for the pages that have them open: memory only, as `nudged` is
 	const atWork = makeAtWork((bot) => ({
@@ -1786,6 +1788,7 @@ export const makeBoard = (
 		machines: { ...machines, revoke: revokeMachine },
 		refusals,
 		files,
+		copies,
 		contacts,
 		bridge,
 		connections,
@@ -1940,7 +1943,7 @@ export const makeBoard = (
 		},
 
 		/** How much its database holds. */
-		size: () => ({ bytes: bytes(), backup: backedUp() }),
+		size: () => ({ bytes: bytes(), backup: backedUp(), files: copies.count() }),
 
 		/** The whole workspace; for a person, what they may read of it. */
 		backup: (reader?: string) => backup(sql, reader),

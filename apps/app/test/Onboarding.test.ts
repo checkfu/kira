@@ -44,6 +44,7 @@ const machine = (owner: string, name: string, online: boolean) => ({
 	connectedAt: 0,
 	lastSeenAt: null,
 	revokedAt: null,
+	connector: null,
 	online,
 })
 const IMPORT: Omit<Import, "state"> = {

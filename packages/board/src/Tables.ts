@@ -3460,6 +3460,26 @@ CREATE TABLE bot_watch_pages (
 `,
 	// the version of the connector a machine last called with (Machines.ts)
 	`ALTER TABLE machines ADD COLUMN connector TEXT;`,
+	// whether each file's bytes are in both buckets (BlobCopies.ts)
+	`
+CREATE TABLE blob_copies (
+	blob TEXT PRIMARY KEY,
+	state TEXT NOT NULL CHECK (state IN ('new', 'kept', 'missing', 'failed', 'gone')),
+	due INTEGER,
+	gone_at INTEGER
+) STRICT;
+CREATE INDEX blob_copies_due ON blob_copies (due) WHERE due IS NOT NULL;
+INSERT INTO blob_copies (blob, state, due) SELECT blob, 'new', 0 FROM files WHERE home IS NOT NULL;
+CREATE TRIGGER files_kept AFTER INSERT ON files WHEN new.home IS NOT NULL BEGIN
+	INSERT OR REPLACE INTO blob_copies (blob, state, due) VALUES (new.blob, 'new', 0);
+END;
+CREATE TRIGGER files_attached AFTER UPDATE OF home ON files WHEN old.home IS NULL AND new.home IS NOT NULL BEGIN
+	INSERT OR REPLACE INTO blob_copies (blob, state, due) VALUES (new.blob, 'new', new.updated_at + 60000);
+END;
+CREATE TRIGGER files_copy_gone AFTER DELETE ON files BEGIN
+	UPDATE blob_copies SET state = 'gone', due = NULL WHERE blob = old.blob;
+END;
+`,
 	// what every bot here reads, what is proposed for it, and what a person says of themselves to their
 	// own bots: the texts they had, the newest last
 	`

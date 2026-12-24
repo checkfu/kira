@@ -82,6 +82,7 @@ const refusedAs = (refusal: Refused) =>
 export const makeSeedRoute = <E, R>(
 	board: Board,
 	bucket: SeedBucket<E, R>,
+	/** has its clocks start, and its files looked for */
 	wake: Effect.Effect<void>,
 ) =>
 	Effect.gen(function* () {

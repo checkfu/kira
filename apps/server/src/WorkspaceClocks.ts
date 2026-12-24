@@ -40,6 +40,8 @@ interface WorkspaceClocksGiven {
 	readonly erase: (key: string) => Effect.Effect<boolean>
 	/** leaves a backup of the workspace every day */
 	readonly backups: Timed
+	/** keeps every file in both buckets */
+	readonly files: Timed
 	/** what a pass of notices to devices left unsent */
 	readonly pushes: Timed
 	/** what the workspace's app on GitHub does on time */
@@ -83,6 +85,7 @@ const clocksOf = ({
 	settle,
 	alarm,
 	backups,
+	files,
 	pushes,
 	gitHub,
 	thumbs,
@@ -213,6 +216,7 @@ const clocksOf = ({
 		runsClock,
 		localClock,
 		backups,
+		files,
 		pushes,
 		...gitHub,
 		thumbs,

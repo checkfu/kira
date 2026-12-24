@@ -11,7 +11,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { isHtml } from "./LieOf.ts"
 import { patched } from "./Patched.ts"
 import { elementsOf, linkAt } from "./Present.ts"
-import { Box } from "./StageTypes.ts"
+import type { Box } from "./StageTypes.ts"
 
 // Play: one frame of the canvas used where it stands, its states, links and controls live, while
 // everything round it waits. Its page lies over the frame drawn by the stage, on the same plane, so
@@ -82,14 +82,14 @@ export type Played =
 	| { readonly _tag: "Followed"; readonly frame: string }
 	| { readonly _tag: "Ended" }
 
+const mayScroll = (overflow: string) => overflow === "auto" || overflow === "scroll"
 /** Whether a wheel turned over these elements scrolls one of them. */
 const scrolls = (elements: ReadonlyArray<Element>) =>
 	elements.some((element) => {
 		const { overflowX, overflowY } = getComputedStyle(element)
-		const may = (overflow: string) => overflow === "auto" || overflow === "scroll"
 		return (
-			(may(overflowY) && element.scrollHeight > element.clientHeight) ||
-			(may(overflowX) && element.scrollWidth > element.clientWidth)
+			(mayScroll(overflowY) && element.scrollHeight > element.clientHeight) ||
+			(mayScroll(overflowX) && element.scrollWidth > element.clientWidth)
 		)
 	})
 

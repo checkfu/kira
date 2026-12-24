@@ -715,7 +715,10 @@ const WHY: ReadonlyMap<string, string> = new Map([
 	],
 	["BadStyle", "A style is not allowed there."],
 	["NotAColour", NOT_A_COLOUR],
-	["BadValue", "A name or a text is too long, or a shader's settings are not ones it takes."],
+	[
+		"BadValue",
+		"A name or a text is too long, or a shader's or a control's settings are not ones it takes.",
+	],
 	[
 		"BadImage",
 		"An image or a font shows a file attached to this design: /api/files/ and the file's id.",

@@ -183,6 +183,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{ table: "approvals", why: "a held command waiting for a yes: not history" },
 	{ table: "refusals", why: "the gate's log of refused commands: not history" },
 	{ table: "beats", why: "a count of readings that moved, for open pages: it starts again" },
+	{
+		table: "blob_copies",
+		why: "whether files are in both buckets: a restored workspace looks at each again",
+	},
 	{ table: "blobs_gone", why: "bytes the server has still to delete: a chore, not content" },
 	{
 		table: "hosted_vaults_gone",

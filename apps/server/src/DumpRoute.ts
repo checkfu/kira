@@ -117,10 +117,56 @@ interface DumpBucket<E, R> {
 	/** Every key that starts with `prefix`. */
 	readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, E, R>
 	readonly delete: (keys: ReadonlyArray<string>) => Effect.Effect<void, E, R>
+	/** The second bucket, which has every backup and every file as well. */
+	readonly second: {
+		readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, E, R>
+		readonly delete: (keys: ReadonlyArray<string>) => Effect.Effect<void, E, R>
+		/** Copies a backup of this many bytes there. */
+		readonly copy: (key: string, bytes: number) => Effect.Effect<void, E, R>
+	}
 }
 
 /** What came of trying to leave a backup. */
 type Kept = "Kept" | "TooSoon" | "Failed"
+
+/**
+ * Leaves the backup just kept in the second bucket too, and drops from there the backups that are too
+ * old and the files that no backup kept in either can name. A bucket with none of the backups it had
+ * is another in its place: every file is looked at again.
+ */
+const keepSecond = <E, R>(
+	board: Board,
+	second: DumpBucket<E, R>["second"],
+	backup: { readonly at: number; readonly bytes: number },
+	/** the backups in the first bucket before this one; undefined where it would not say */
+	first: ReadonlyArray<string> | undefined,
+	/** whether one was ever kept before */
+	before: boolean,
+) =>
+	Effect.gen(function* () {
+		const { at, bytes } = backup
+		const there = yield* second.list(DUMP_PREFIX)
+		if (before && (first?.length === 0 || there.length === 0)) {
+			board.copies.again(at)
+		}
+		yield* second.copy(dumpKey(at), bytes)
+		const all = [...there, dumpKey(at)]
+		const drop = dumpsToDrop(all, at)
+		if (drop.length > 0) {
+			yield* second.delete(drop)
+		}
+		if (first === undefined) {
+			return
+		}
+		const oldest = [...first, ...all]
+			.filter((key) => !drop.includes(key))
+			.reduce((least, key) => Math.min(least, leftAt(key) ?? least), at)
+		const unnamed = board.copies.unnamed(oldest, at)
+		if (unnamed.length > 0) {
+			yield* second.delete(unnamed)
+			board.copies.dropped(unnamed)
+		}
+	})
 
 /**
  * Leaves a backup of the workspace in its bucket, for whoever asks and for the nightly clock alike,
@@ -143,9 +189,10 @@ export const makeBackupKeeping = <E, R>(
 		}
 		// a workspace just woken remembers nothing, so the bucket says when the newest was left:
 		// waking it again and again keeps no more than one a minute
-		const keys = yield* bucket
+		const listed = yield* bucket
 			.list(DUMP_PREFIX)
-			.pipe(recovering("backup: the backups kept could not be listed", [], "Warn"))
+			.pipe(recovering("backup: the backups kept could not be listed", undefined, "Warn"))
+		const keys = listed ?? []
 		last = Math.max(last, newestLeftAt(keys))
 		if (at - last < APART) {
 			return "TooSoon"
@@ -163,12 +210,16 @@ export const makeBackupKeeping = <E, R>(
 				),
 			(lines) => Effect.sync(lines.close),
 		).pipe(Effect.tapCause(() => record.failed))
+		const before = record.now().last !== null
 		yield* record.kept({ at, bytes })
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
 		// was still kept: the next one tidies again
 		const drop = dumpsToDrop([...keys, dumpKey(at)], at)
 		yield* (drop.length === 0 ? Effect.void : bucket.delete(drop)).pipe(
 			recovering("backup: the old backups could not be tidied away", undefined, "Warn"),
+		)
+		yield* keepSecond(board, bucket.second, { at, bytes }, listed, before).pipe(
+			recovering("backup: kept, but not in the second bucket", undefined),
 		)
 		return "Kept" as const
 	}).pipe(

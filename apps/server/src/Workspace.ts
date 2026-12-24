@@ -41,6 +41,9 @@ import { togetherIn } from "./Together.ts"
 import { writeLarge } from "./LargeObject.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
+import { NothingDone } from "./Scheduler.ts"
+import { makeFileCopies, RESTORED_KEY } from "./FileCopies.ts"
+import type { CopyBucket } from "./FileCopies.ts"
 import { backupClock } from "./BackupClock.ts"
 import { readBackupRecord, readGoing } from "./BackupRecord.ts"
 import { BACKUP_PATH, backupRoute } from "./BackupRoute.ts"
@@ -120,11 +123,19 @@ import { recovering } from "./Recover.ts"
 /** Where files' bytes are kept. It has no public address: only the server and its workspace read it. */
 export const Files = Cloudflare.R2.Bucket("Files")
 
+/**
+ * Every file's bytes and every backup again, for when the first bucket is lost. Nothing is read from it
+ * but to put back what the first no longer has.
+ */
+export const Copies = Cloudflare.R2.Bucket("Copies")
+
 export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
 export const LIVE_PATH = "/api/live"
 export { CONNECT_PATH } from "./ConnectRoute.ts"
 export { SEED_KEY, SEED_LINES_KEY, SEED_PATH } from "./SeedRoute.ts"
+/** In the object's key-value store while a restore's files are looked at. */
+const RESTORING = "restoring"
 /** A request's path. The RPC client asks for its address with a slash on the end. */
 export const pathOf = (url: string) =>
 	new URL(url, "http://localhost").pathname.replace(/(?<=.)\/$/u, "")
@@ -152,6 +163,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Cloudflare.R2.ReadWriteBucket(Files).pipe(
 				Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
 			),
+			Cloudflare.R2.ReadWriteBucket(Copies).pipe(
+				Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
+			),
 			// where imports from the tracker read; unset, this workspace imports none
 			Effect.orDie(Config.option(Config.String("TRACKER_API_URL"))),
 			Machine,
@@ -174,7 +188,19 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					: Effect.succeedNone,
 			),
 		]),
-		([state, bucket, trackerUrl, machines, host, secret, vouch, starting, sealingKey, browser]) =>
+		([
+			state,
+			bucket,
+			second,
+			trackerUrl,
+			machines,
+			host,
+			secret,
+			vouch,
+			starting,
+			sealingKey,
+			browser,
+		]) =>
 			Effect.gen(function* () {
 				const hostChecked = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -678,9 +704,42 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							),
 						list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
 						delete: (keys) => Effect.asVoid(bucket.delete([...keys])),
+						second: {
+							list: (prefix) => keysUnder((options) => second.list(options), prefix),
+							delete: (keys) => Effect.asVoid(second.delete([...keys])),
+							copy: (key, contentLength) =>
+								Effect.flatMap(bucket.get(key), (left) =>
+									left === null
+										? Effect.void
+										: Effect.asVoid(second.put(key, left.body, { contentLength })),
+								),
+						},
 					},
 					backupRecord,
 				).pipe(Effect.provideContext(runtime))
+				const bucketOf = (kept: Cloudflare.R2.ReadWriteBucketClient) => ({
+					head: (key: string) => kept.head(key).pipe(Effect.provideContext(runtime)),
+					get: (key: string) => kept.get(key).pipe(Effect.provideContext(runtime)),
+					put: ((key, bytes, how) =>
+						kept
+							.put(key, bytes, how)
+							.pipe(
+								Effect.provideContext(runtime),
+							)) satisfies CopyBucket<Cloudflare.R2.R2Error>["put"],
+				})
+				const fileCopies = makeFileCopies(board, bucketOf(bucket), bucketOf(second), {
+					going: Effect.promise(async () => (await storage.get(RESTORING)) === true),
+					over: (report) =>
+						bucket.put(RESTORED_KEY, report).pipe(
+							Effect.andThen(Effect.promise(() => storage.delete(RESTORING))),
+							Effect.asVoid,
+							Effect.mapError(
+								() =>
+									new NothingDone({ why: "what came of a restore's files could not be written" }),
+							),
+							Effect.provideContext(runtime),
+						),
+				})
 				// everything that runs on time, on the one alarm
 				const thumbs = makeDesignThumbsClock(
 					board,
@@ -702,6 +761,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					pushes: pushes.clock,
 					gitHub: [gitHubApp.clock, lends.clock],
 					backups: backupClock(board, backupRecord, keepBackup, tell),
+					files: fileCopies.clock,
 					settle,
 					alarm: clocksAlarm,
 				}).pipe(
@@ -827,7 +887,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 						together: togetherIn(storage),
 					},
-					scheduler.wake,
+					Effect.andThen(
+						Effect.promise(() => storage.put(RESTORING, true)),
+						scheduler.wake,
+					),
 				)
 				const rewind = rewindingWith(
 					// its answer goes first: ending the object ends every request it holds

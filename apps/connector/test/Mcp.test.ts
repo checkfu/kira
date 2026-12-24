@@ -114,7 +114,8 @@ describe("kira's door for an agent that only starts local programs", () => {
 		)
 		assert.lengthOf(asked, 2)
 		const sent = asked.find(({ body }) => body.includes("tools/call"))
-		assert.strictEqual(sent?.path, "/mcp")
+		assert(sent !== undefined)
+		assert.strictEqual(sent.path, "/mcp")
 		assert.deepStrictEqual(JSON.parse(sent.body), call)
 		assert.deepInclude(sent.headers, {
 			authorization: "Bearer their-token",

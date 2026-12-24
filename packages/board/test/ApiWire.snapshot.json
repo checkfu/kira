@@ -1861,7 +1861,7 @@
 	},
 	"WorkspaceSizeGet": {
 		"payload": "3eacb7e067800267",
-		"success": "ef70a730e5b01ecd",
+		"success": "1caa4e230ddaf028",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	}

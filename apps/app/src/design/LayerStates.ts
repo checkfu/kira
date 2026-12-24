@@ -1,4 +1,5 @@
 import { buttonOf, changedIn, inKey, isPlain, shownIn } from "@kira/board/States"
+import { contentIn } from "@kira/board/Control"
 import type { State } from "@kira/board/States"
 import type { Layer } from "./StageTypes.ts"
 
@@ -46,6 +47,8 @@ export const drawnIn = (
 		from(layer) === shared
 			? {
 					...layer,
+					content:
+						layer.kind === "control" ? contentIn(layer.content, showing.state) : layer.content,
 					styles: Object.fromEntries(shownIn(Object.entries(layer.styles), showing.state)),
 				}
 			: layer,

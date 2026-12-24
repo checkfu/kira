@@ -59,8 +59,10 @@ export const DesignPlayPage = Html.component({
 					Stream.mergeAll(
 						[
 							Stream.drain(presence.on($.props.id)),
-							Stream.map(presence.nudges($.props.id), () => DesignPlayMessage.Nudged()),
-							Stream.map(presence.looks($.props.id), (look) =>
+							Stream.map(presence.nudges($.props.id), (): typeof DesignPlayMessage.Type =>
+								DesignPlayMessage.Nudged(),
+							),
+							Stream.map(presence.looks($.props.id), (look): typeof DesignPlayMessage.Type =>
 								DesignPlayMessage.AskedLook({ look }),
 							),
 						],
