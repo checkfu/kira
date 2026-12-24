@@ -532,6 +532,11 @@ const ROWS = {
 		}),
 		expect: "answered",
 	},
+	// allowed as drawing is; no page is laid out here, and the board says so
+	DesignCapture: {
+		input: (made) => ({ design: made.design, address: "https://example.com/" }),
+		expect: "NotAllowedHere",
+	},
 	DesignChange: {
 		input: (made) => ({ design: made.design, layer: made.layers[0], name: "Named" }),
 		expect: "answered",

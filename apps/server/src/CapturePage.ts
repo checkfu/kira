@@ -29,7 +29,7 @@ export interface LaidOut {
 }
 
 /** Why a page was not brought in, in words for the agent. */
-export class NotLaidOut extends Schema.TaggedError<NotLaidOut, { readonly brand: unique symbol }>()(
+class NotLaidOut extends Schema.TaggedError<NotLaidOut, { readonly brand: unique symbol }>()(
 	"NotLaidOut",
 	{ why: Schema.String },
 ) {}

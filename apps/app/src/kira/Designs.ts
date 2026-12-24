@@ -1,4 +1,5 @@
 import { Api } from "@kira/board/Api"
+import { PastedFrom } from "@kira/board/CopiedWords"
 import {
 	CanvasChange,
 	CanvasEdited,

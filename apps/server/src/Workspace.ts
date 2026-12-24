@@ -587,12 +587,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					? undefined
 					: makeLookBrowserHere(browser.value, board, bucket, runtime)
 				const looks = makeLooks(board, room.ask, still)
-				const web = makeWebPages()
+				const webReads = makeWebPages()
 				const lookCalls = yield* looks.calls
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
-				const webPages = yield* makeWebPageRoutes(board, web)
+				const webPages = yield* makeWebPageRoutes(board, webReads)
 				const skillImports = yield* makeSkillImportRoutes(board)
 				const thumbRoute = yield* makeDesignThumbRoute(board)
 				/** Tells every open page the pulse, if it moved since they were last told. */
@@ -896,7 +896,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.orElseSucceed(() => false),
 								Effect.provideContext(runtime),
 							),
-						still === undefined ? undefined : makeCapturePage(web, still),
+						still === undefined ? undefined : makeCapturePage(webReads, still),
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
