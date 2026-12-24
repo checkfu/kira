@@ -164,7 +164,7 @@ export const nextLabelColor = (labels: ReadonlyArray<Label>): LabelColor => {
 
 export const LabelsData = together(
 	// read again by a refresh
-	refreshed(LabelsOf),
+	refreshed(LabelsOf, "Labels"),
 	// the rest: commands
 	held(SetIssueLabels),
 	held(CreateLabel),

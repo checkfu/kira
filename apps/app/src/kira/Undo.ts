@@ -252,11 +252,11 @@ export class UndoLastChange extends AppCommand.Service<UndoLastChange>()("kira/U
 /** This file's services, history: undo, going back, bots' sessions. */
 export const UndoData = together(
 	// read again by a refresh
-	refreshed(GoBackPlanOf),
-	refreshed(SessionsOf),
-	refreshed(SessionChangesOf),
-	refreshed(BotTimelineOf),
-	refreshed(GroupChangesOf),
+	refreshed(GoBackPlanOf, "GoBackPlan"),
+	refreshed(SessionsOf, "Sessions"),
+	refreshed(SessionChangesOf, "SessionChanges"),
+	refreshed(BotTimelineOf, "BotTimeline"),
+	refreshed(GroupChangesOf, "GroupChanges"),
 	// the rest: commands
 	held(GoBackTo),
 	held(UndoChange),

@@ -455,15 +455,15 @@ export class EditProject extends AppCommand.Service<EditProject>()("kira/EditPro
 /** This file's services, issues and projects, and what hangs on them: stars, follows, links. */
 export const IssuesData = together(
 	// read again by a refresh
-	refreshed(IssueCounts),
-	refreshed(IssuePlace),
-	refreshed(IssueGet),
-	refreshed(ProjectGet),
-	refreshed(Issues),
-	refreshed(Projects),
-	refreshed(Everything),
-	refreshed(StarsOf),
-	refreshed(FollowingOf),
+	refreshed(IssueCounts, "IssueCounts"),
+	refreshed(IssuePlace, "IssuePlace"),
+	refreshed(IssueGet, "IssueGet"),
+	refreshed(ProjectGet, "ProjectGet"),
+	refreshed(Issues, "IssueList"),
+	refreshed(Projects, "ProjectList"),
+	refreshed(Everything, "Search"),
+	refreshed(StarsOf, "Stars"),
+	refreshed(FollowingOf, "Following"),
 	// the rest: commands
 	held(FileIssue),
 	held(CopyIssue),

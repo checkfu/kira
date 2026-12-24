@@ -497,18 +497,21 @@ const everything = together(
 
 /**
  * Reads everything again: the pages a screen holds, the counts, the projects,
- * the open records, threads and stars. Run when the pulse says
- * someone changed something, and on Try again after a read failed.
+ * the open records, threads and stars. Run on Try again after a read failed, and when the
+ * pulse says someone changed something: then without the calls it says stand as they were.
  */
 export class RefreshAll extends AppCommand.Service<RefreshAll>()("kira/RefreshAll", {
-	args: {},
+	args: { kept: Schema.optional(Schema.Array(Schema.String)) },
 	success: Schema.Void,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			ReadingChannels.refresh,
-			(channels) => () => Effect.andThen(everything.refresh, channels),
-		),
+		Effect.map(ReadingChannels.refresh, (channels) => ({ kept: names = [] }) => {
+			const kept = new Set(names)
+			return Effect.andThen(
+				everything.refresh(kept),
+				kept.has("ChannelPage") && kept.has("ChannelThread") ? Effect.void : channels,
+			)
+		}),
 	).pipe(Layer.provideMerge(ReadingChannels.layer))
 }
 

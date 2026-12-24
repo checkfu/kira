@@ -52,4 +52,4 @@ export class UndoMade extends AppCommand.Service<UndoMade>()("kira/UndoMade", {
 }
 
 /** What a chat's cards read and do. */
-export const ChatMadeData = together(refreshed(BotChatMadeOf), held(UndoMade))
+export const ChatMadeData = together(refreshed(BotChatMadeOf, "BotChatMade"), held(UndoMade))

@@ -1,10 +1,11 @@
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Clock, Effect, Ref, Schema, Stream } from "effect"
+import { Clock, Effect, Option, Ref, Schema, Stream } from "effect"
 import { RefreshAll } from "./Kira.ts"
 import { Pulses } from "./PulseLine.ts"
+import type { Pulse } from "./PulseLine.ts"
 
-const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {} })
+const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: { kept: Schema.Array(Schema.String) } })
 
 /** How long a burst (an import, a bot filing a batch) gets to finish before the lists read. */
 const SETTLE = 400
@@ -51,6 +52,49 @@ export const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
 	)
 
 /**
+ * How long a page goes on leaving alone what no change touched. An answer can also rest on the
+ * clock, or on what another service says, which no change tells: once a minute, while changes come,
+ * everything is read again.
+ */
+const ALL_AGAIN = 60_000
+
+/**
+ * What to leave alone at each reading: what every change since the last one left as it was. A
+ * reading with no change since the last is none at all.
+ */
+export const unread = <E, R>(pulses: Stream.Stream<Pulse, E, R>) =>
+	Stream.unwrap(
+		Effect.map(Ref.make({ owed: Option.none<ReadonlySet<string>>(), all: 0 }), (state) =>
+			pulses.pipe(
+				Stream.tap(({ kept }) =>
+					Ref.update(state, ({ owed, all }) => ({
+						all,
+						owed: Option.some(
+							Option.match(owed, {
+								onNone: () => new Set(kept),
+								onSome: (before) => before.intersection(new Set(kept)),
+							}),
+						),
+					})),
+				),
+				paced,
+				Stream.mapEffect(() =>
+					Effect.flatMap(Clock.currentTimeMillis, (now) =>
+						Ref.modify(state, ({ owed, all }) => {
+							const whole = now - all >= ALL_AGAIN
+							return [
+								Option.map(owed, (kept) => (whole ? [] : [...kept])),
+								{ owed: Option.none(), all: whole && Option.isSome(owed) ? now : all },
+							]
+						}),
+					),
+				),
+				Stream.flatMap(Option.match({ onNone: () => Stream.empty, onSome: Stream.succeed })),
+			),
+		),
+	)
+
+/**
  * Keeps what the screens show fresh. Lists hold a few pages, not the whole
  * workspace, so nothing pushes them a change someone else made. The
  * workspace pushes its pulse when anything changes (or the page asks for it
@@ -67,14 +111,14 @@ export const LiveIssues = Html.component({
 		Subscription.make("pulse", "workspace", () =>
 			Stream.unwrap(Effect.service(Pulses)).pipe(
 				// The first pulse can already include changes made after the initial reads.
-				paced,
-				Stream.map(() => LiveIssuesMessage.Pulsed()),
+				unread,
+				Stream.map((kept) => LiveIssuesMessage.Pulsed({ kept })),
 			),
 		),
 	],
 	update: ($, message) =>
 		LiveIssuesMessage.match(message, {
-			Pulsed: () => $.set($.model).run(RefreshAll.make({}).pipe(Command.asNoop)),
+			Pulsed: ({ kept }) => $.set($.model).run(RefreshAll.make({ kept }).pipe(Command.asNoop)),
 		}),
 	view: (h) => h.span.attrs({ hidden: "" }),
 })

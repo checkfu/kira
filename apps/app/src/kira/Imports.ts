@@ -248,7 +248,7 @@ export class StopImport extends UiRpc.CommandService<StopImport>()("kira/StopImp
 /** This file's services, imports from another tracker. */
 export const ImportsData = together(
 	// read again by a refresh
-	refreshed(ImportsOf),
+	refreshed(ImportsOf, "ImportList"),
 	// the rest: commands
 	held(StartRowsImport),
 	held(UndoRowsImport),

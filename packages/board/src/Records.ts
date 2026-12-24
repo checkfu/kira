@@ -4,7 +4,7 @@ import { Schema } from "effect"
 import { COPIED_OUTSIDE, COPIED_STILL, putBackOutside, withCopied } from "./CopiedWords.ts"
 import { batchKeys, importKeys, importOfKey } from "./Imports.ts"
 import { isRefused, refusal } from "./Refused.ts"
-import { any, rows, stored, Value } from "./Sql.ts"
+import { any, historyOf, rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Change, ViaRun } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -916,37 +916,44 @@ export const makeRecords = (
 		 * change to the field, or their undo, takes it over.
 		 */
 		outside: (typeName: string, id: string): ReadonlyArray<string> =>
-			rows(
-				sql,
-				FieldRow,
-				`SELECT c.field AS field, c.seq AS seq FROM changes AS c
+			historyOf(sql, [typeName], () =>
+				rows(
+					sql,
+					FieldRow,
+					`SELECT c.field AS field, c.seq AS seq FROM changes AS c
 				 WHERE c.type = ? AND c.record = ? AND c.outside = 1
 				   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)
 				 UNION ALL SELECT w.value AS field, c.seq AS seq ${COPIED_STILL} AND c.type = ? AND c.record = ?
 				 ORDER BY seq`,
-				typeName,
-				id,
-				typeName,
-				id,
-			).map((row) => row.field),
+					typeName,
+					id,
+					typeName,
+					id,
+				).map((row) => row.field),
+			),
 
 		/**
 		 * The automation run each of these records was made in, for those a run made: what its
 		 * "created" line names (KIR-1388). One read for a whole thread.
 		 */
 		madeInRuns: (typeName: string, ids: ReadonlyArray<string>): ReadonlyMap<string, ViaRun> =>
-			new Map(
-				rows(
-					sql,
-					MadeInRun,
-					`SELECT c.record, json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) AS run
+			historyOf(
+				sql,
+				[typeName],
+				() =>
+					new Map(
+						rows(
+							sql,
+							MadeInRun,
+							`SELECT c.record, json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) AS run
 					 FROM changes AS c
 					 JOIN automation_runs AS made ON made.id = c.via_run
 					 JOIN automations ON automations.id = made.automation
 					 WHERE c.type = ? AND c.field = 'created' AND c.record IN (SELECT value FROM json_each(?))`,
-					typeName,
-					JSON.stringify(ids),
-				).map((row) => [row.record, row.run]),
+							typeName,
+							JSON.stringify(ids),
+						).map((row) => [row.record, row.run]),
+					),
 			),
 
 		/**
@@ -955,21 +962,26 @@ export const makeRecords = (
 		 * whole thread.
 		 */
 		outsideAmong: (typeName: string, ids: ReadonlyArray<string>): ReadonlySet<string> =>
-			new Set(
-				rows(
-					sql,
-					RecordRow,
-					`SELECT DISTINCT c.record FROM changes AS c
+			historyOf(
+				sql,
+				[typeName],
+				() =>
+					new Set(
+						rows(
+							sql,
+							RecordRow,
+							`SELECT DISTINCT c.record FROM changes AS c
 					 WHERE c.type = ? AND c.record IN (SELECT value FROM json_each(?))
 					   AND c.outside = 1 AND c.field != 'archived'
 					   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)
 					 UNION SELECT c.record AS record ${COPIED_STILL}
 					   AND c.type = ? AND c.record IN (SELECT value FROM json_each(?))`,
-					typeName,
-					JSON.stringify(ids),
-					typeName,
-					JSON.stringify(ids),
-				).map((row) => row.record),
+							typeName,
+							JSON.stringify(ids),
+							typeName,
+							JSON.stringify(ids),
+						).map((row) => row.record),
+					),
 			),
 
 		/**
@@ -1260,12 +1272,14 @@ export const makeRecords = (
 
 		/** A record's history, oldest first. */
 		history: (typeName: string, id: string) =>
-			rows(
-				sql,
-				ChangeRow,
-				`SELECT ${CHANGE} WHERE type = ? AND record = ? ORDER BY seq`,
-				typeName,
-				id,
+			historyOf(sql, [typeName], () =>
+				rows(
+					sql,
+					ChangeRow,
+					`SELECT ${CHANGE} WHERE type = ? AND record = ? ORDER BY seq`,
+					typeName,
+					id,
+				),
 			),
 
 		/**

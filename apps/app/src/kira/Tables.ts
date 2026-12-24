@@ -554,13 +554,13 @@ export class DownloadTable extends AppCommand.Service<DownloadTable>()("kira/Dow
 
 /** Everything tables need, read and changed. */
 export const TablesData = together(
-	refreshed(TablesOf),
-	refreshed(RowsOpenOf),
-	refreshed(RowCardsOf),
-	refreshed(TableOf),
-	refreshed(RowsOf),
-	refreshed(ArchivedRowsOf),
-	refreshed(RowOf),
+	refreshed(TablesOf, "TableList"),
+	refreshed(RowsOpenOf, "RowsOpen"),
+	refreshed(RowCardsOf, "RowCards"),
+	refreshed(TableOf, "TableGet"),
+	refreshed(RowsOf, "RowList", "RowsMovedSince"),
+	refreshed(ArchivedRowsOf, "RowList"),
+	refreshed(RowOf, "RowGet"),
 	held(CreateTable),
 	held(DownloadTable),
 	held(RenameTable),

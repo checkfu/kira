@@ -3480,4 +3480,13 @@ CREATE TRIGGER files_copy_gone AFTER DELETE ON files BEGIN
 	UPDATE blob_copies SET state = 'gone', due = NULL WHERE blob = old.blob;
 END;
 `,
+	// the tables each read has asked, by its name (ReadSources.ts): what tells an open page which of
+	// its reads a change leaves as they were
+	`
+CREATE TABLE read_sources (
+	read TEXT NOT NULL,
+	source TEXT NOT NULL,
+	PRIMARY KEY (read, source)
+) WITHOUT ROWID;
+`,
 ]

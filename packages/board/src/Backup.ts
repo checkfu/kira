@@ -179,6 +179,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{ table: "amended", why: "retry bookkeeping for a field's current run of saves, not content" },
 	{ table: "approvals", why: "a held command waiting for a yes: not history" },
 	{ table: "refusals", why: "the gate's log of refused commands: not history" },
+	{
+		table: "read_sources",
+		why: "what each read was seen to ask, for open pages: it is learned again",
+	},
 	{ table: "beats", why: "a count of readings that moved, for open pages: it starts again" },
 	{
 		table: "blob_copies",
