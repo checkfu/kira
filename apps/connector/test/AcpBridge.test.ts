@@ -6,6 +6,7 @@ import type {
 	MachineAgent,
 	SessionState,
 	SetupState,
+	TurnWant,
 } from "@kira/wire/MachineApi"
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
@@ -42,7 +43,7 @@ import { makeBridge } from "../src/Bridge.ts"
 import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
-import { SessionKept, writeKept } from "../src/AcpSessions.ts"
+import { FILES_PUT_BACK, SessionKept, writeKept } from "../src/AcpSessions.ts"
 import { makePlaces } from "../src/Places.ts"
 import { here } from "./machine.ts"
 
@@ -903,6 +904,103 @@ describe("the bridge over agent sessions", () => {
 				assert.isFalse(existsSync(keptFile))
 				assert.isUndefined(yield* places.landing("s1"))
 				assert.isTrue(seen.logged.some((each) => each.includes("deleted session")))
+			}),
+		)
+	}, 60_000)
+})
+
+describe("a session's files between its turns", () => {
+	it("go back to before a turn and forward again, but not while its agent works", async () => {
+		await run(
+			Effect.gen(function* () {
+				const repo = join(scratch(), "repo")
+				mkdirSync(repo)
+				const git = (...args: ReadonlyArray<string>) =>
+					execFileSync(
+						"git",
+						["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+						{ encoding: "utf8" },
+					)
+				git("init", "-q", "-b", "main")
+				git("commit", "-q", "--allow-empty", "-m", "first")
+				const places = makePlaces(here)
+				const command = `FAKE_ACP_MODE=write bun ${FAKE}`
+				const seen = yield* setUpWith({
+					places,
+					cwd: repo,
+					arranging: agentsOf(() => [{ ...FAKE_AGENT, command }]),
+				})
+				const turned = (count: number) =>
+					until(
+						() => seen.said.filter(({ type }) => type === "session.status_idle").length === count,
+						`turn ${count} ended`,
+					)
+				yield* seen.bridge.reconcile
+				yield* turned(1)
+				const cwd = (yield* places.landing("s1"))?.path ?? ""
+				const made = () => readdirSync(cwd).filter((name) => name.startsWith("made"))
+				const line = yield* overLine(seen.bridge)
+				let asks = 0
+				const want = (asked: TurnWant) =>
+					Effect.gen(function* () {
+						asks += 1
+						const ask = asks
+						yield* line.send({ _tag: "turns", ask, session: "s1", want: asked })
+						const answer = () =>
+							line.said.find((each) => each._tag === "turned" && each.ask === ask)
+						yield* until(() => answer() !== undefined, "the machine's answer")
+						const found = answer()
+						return found?._tag === "turned" ? found.told : assert.fail("no answer")
+					})
+				const say = (text: string) =>
+					line.send({ _tag: "say", ask: 100 + asks, session: "s1", text })
+				yield* say("again")
+				yield* turned(2)
+				assert.deepStrictEqual(made(), ["made-1.txt", "made-2.txt"])
+
+				// each is known by the message it began with
+				const list = yield* want({ _tag: "List" })
+				const openings = seen.said.flatMap(({ type, seq }) =>
+					type === "user.message" ? [seq] : [],
+				)
+				assert.deepStrictEqual(
+					list._tag === "List" ? list.turns.map(({ number, said }) => [number, said]) : list,
+					[
+						[2, openings[1]],
+						[1, openings[0]],
+					],
+				)
+
+				const look = yield* want({ _tag: "Look", turn: 2 })
+				const now = look._tag === "Look" ? look.now : ""
+				const back = yield* want({ _tag: "PutBack", turn: 2, now })
+				assert.deepStrictEqual(made(), ["made-1.txt"])
+				assert.strictEqual(back._tag, "PutBack")
+				if (back._tag === "PutBack") {
+					yield* want({ _tag: "PutBack", turn: back.kept, now: back.now })
+					assert.deepStrictEqual(made(), ["made-1.txt", "made-2.txt"])
+				}
+
+				// put back, its agent is told ahead of the next words, and the page shows only those
+				yield* want({ _tag: "PutBack", turn: 2, now })
+				yield* say("slowly now")
+				yield* until(() => made().includes("made-3.txt"), "the third turn wrote")
+				assert.strictEqual(
+					readFileSync(join(cwd, "made-3.txt"), "utf8"),
+					`${FILES_PUT_BACK}\n\nslowly now`,
+				)
+				assert.include(words(seen.said), "user.message:slowly now")
+				const during = yield* want({ _tag: "Look", turn: 2 })
+				assert.deepStrictEqual(
+					yield* want({
+						_tag: "PutBack",
+						turn: 2,
+						now: during._tag === "Look" ? during.now : "",
+					}),
+					{ _tag: "Not", why: "working" },
+				)
+				assert.include(made(), "made-3.txt")
+				yield* turned(3)
 			}),
 		)
 	}, 60_000)

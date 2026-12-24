@@ -111,6 +111,7 @@ const NOT_MOVES = {
 	moveNext: "how much it may do once this turn is over: never its life",
 	modelNext: "the model it runs on once this turn is over: never its life",
 	compacted: "its conversation made shorter: never its life",
+	turnAt: "where a turn of it began: a read",
 	modelMoved: "the model it runs on from its next turn, or was refused: never its life",
 	live: "a read: the sessions whose run is going",
 	onRun: "a read: the session whose run on the host is this one",

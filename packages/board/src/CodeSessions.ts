@@ -1196,7 +1196,7 @@ export const makeCodeSessions = (
 		sayable,
 
 		/**
-		 * Its files were put back to before a turn on the host, or that was undone: kept in its
+		 * Its files were put back to before a turn, or that was undone: kept in its
 		 * history alone. Its person's own doing, never an agent's.
 		 */
 		filesPutBack: (session: string, done: FilesBack, actor: Actor, key: string): CodeSession =>
@@ -1573,6 +1573,18 @@ export const makeCodeSessions = (
 				const parsed: unknown = JSON.parse(each.payload)
 				return Schema.is(CodeEvent)(parsed) ? [{ ...parsed, id: `${id}-${each.seq}` }] : []
 			}),
+
+		/** Where the turn that a place is in began, by its message, and where the events stand now. */
+		turnAt: (id: string, at: number) => {
+			const [row] = rows(
+				sql,
+				Schema.Struct({ said: Schema.NullOr(Schema.Int) }),
+				"SELECT MAX(seq) AS said FROM session_events WHERE session = ? AND type = 'user.message' AND seq <= ?",
+				id,
+				at,
+			)
+			return { said: row?.said ?? null, last: lastSeq(id) }
+		},
 
 		/** The sessions on a machine that are not over, archived ones too. */
 		unendedOn: (machine: string): ReadonlyArray<string> =>

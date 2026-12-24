@@ -78,6 +78,12 @@ const words = (...pieces: ReadonlyArray<Piece>): Laid["holds"] => ({
 })
 
 describe("a layer as an SVG", () => {
+	it("is drawn inside the turns of what holds it, the outermost first", () => {
+		const layer = laid("Box", at(0, 0, 10, 10), { "background-color": "rgb(255, 0, 0)" })
+		const svg = svgOf({ ...exported(layer), around: ["rotate(10)", "rotate(20)"] }, new Map(), "")
+		assert.match(svg, /<g transform="rotate\(10\)"><g transform="rotate\(20\)"><(?:rect|path)/u)
+	})
+
 	it("is one rect for a frame with round corners, a fill and a border, the border inside it", () => {
 		assert.strictEqual(
 			drawn(
