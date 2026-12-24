@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -116,7 +117,7 @@ export const CodeHome = Html.component({
 		/** The session it carries on, when it does. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
 	}),
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	model: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
 		/** the person picked one (or none): until they do, the workspace last used is the one */
@@ -173,6 +174,7 @@ export const CodeHome = Html.component({
 		const project = live.find((p) => p.id === model.project)
 		// before any session was started: what it takes, ticking itself
 		const firstRun =
+			!lookingOf(h) &&
 			AsyncResult.isSuccess(h.queries.sessions) &&
 			mine.length === 0 &&
 			!AsyncResult.isInitial(h.queries.models)
@@ -248,7 +250,8 @@ export const CodeHome = Html.component({
 							}),
 						),
 				// with no workspace to start in, said once: a session would have no repository and no branch
-				picks &&
+				!lookingOf(h) &&
+					picks &&
 					live.length === 0 &&
 					!firstRun &&
 					AsyncResult.isSuccess(h.queries.projects) &&
@@ -312,7 +315,7 @@ export const CodeHome = Html.component({
 								from: h.props.from,
 								after: h.props.after ?? null,
 								...(issue === null ? {} : { issue, draft: `Work on ${issue.key}.` }),
-								toldWhere: firstRun,
+								toldWhere: firstRun || lookingOf(h),
 							},
 							onEmit: only({
 								PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),

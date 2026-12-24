@@ -1,4 +1,4 @@
-import { lookingOf, lookingSource, lookingWords } from "./Looking.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
@@ -1292,6 +1292,10 @@ const ThreadPanelShown = Html.component({
 		 * channel's own ("top", always a new message), or the open thread's beside it ("reply").
 		 */
 		const composer = (where: "thread" | "top" | "reply") => {
+			// a viewer reads what is said: a box that takes nothing would only be in the way
+			if (lookingOf(h)) {
+				return null
+			}
 			const replying = where === "reply" || (where === "thread" && replyingTo !== undefined)
 			const words = boxWords(replying, h.props.to, h.props.homeType)
 			const box =
@@ -1321,7 +1325,7 @@ const ThreadPanelShown = Html.component({
 					// touch screen it does not (the keyboard would cover what was said), and never while
 					// a thread's reply is open or a message is being edited: that is where the cursor is
 					autoFocus:
-						h.props.archived || lookingOf(h) || h.props.place === "inbox"
+						h.props.archived || h.props.place === "inbox"
 							? false
 							: replying || (where === "top" && empty)
 								? true
@@ -1341,9 +1345,7 @@ const ThreadPanelShown = Html.component({
 					placeholder: words.shown,
 					outcome: sendOutcome(model.send),
 					// an archived record's thread is read, and its composer says why it takes nothing
-					disabledReason:
-						lookingWords(lookingOf(h)) ??
-						(h.props.archived ? archivedWords(archivedWhat(h.props)) : null),
+					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
 					hints: false,
 					// under a record, one line that grows as it is written, led by the writer's face
 					...(carded ? { compact: true } : {}),
