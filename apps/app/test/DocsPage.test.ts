@@ -321,7 +321,7 @@ describe("the page of designs", () => {
 describe("a design file from another app, picked on the list of designs", () => {
 	const saved = new File(["a design"], "Shop.abc")
 	const picks = HtmlLocator.label("Open a file")
-	const open = HtmlLocator.role("button", { name: "Open", exact: true })
+	const open = HtmlLocator.role("button", { name: /^Open$/u })
 	const reads = ReadDesignFile.toLayer(
 		Effect.succeed(() =>
 			Effect.succeed({

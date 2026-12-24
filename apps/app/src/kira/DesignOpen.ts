@@ -41,8 +41,9 @@ const asked = (file: globalThis.File, pages: ReadonlyArray<string> | null) =>
 				return Effect.sync(() => worker.terminate())
 			}),
 		),
-		Effect.flatMap((answer) =>
-			answer._tag === "Unread" ? Effect.fail(answer.reason) : Effect.succeed(answer),
+		Effect.filterOrFail(
+			(answer) => answer._tag !== "Unread",
+			(answer) => (answer._tag === "Unread" ? answer.reason : UNREAD),
 		),
 	)
 
@@ -80,6 +81,12 @@ const titleOf = (name: string, at: number, of: number) => {
 	return `${name.slice(0, 256 - ending.length)}${ending}`
 }
 
+interface OpenAsked {
+	readonly file: globalThis.File
+	readonly title: string
+	readonly pages: ReadonlyArray<string>
+}
+
 export class OpenDesignFile extends AppCommand.Service<OpenDesignFile>()("kira/OpenDesignFile", {
 	args: { file: Picked, title: Schema.String, pages: Schema.Array(Schema.String) },
 	success: Opening,
@@ -92,6 +99,23 @@ export class OpenDesignFile extends AppCommand.Service<OpenDesignFile>()("kira/O
 			const upload = yield* makeUpload
 			const keepFonts = yield* makeFontKeeper
 			const families = yield* makeGoogleFamilies
+			/** The fonts it is set in that anyone may use, brought to it; and those that were not. */
+			const fonted = (id: string, named: ReadonlyArray<string>) =>
+				Effect.gen(function* () {
+					const offered = yield* families.pipe(Effect.orElseSucceed(() => []))
+					const known = new Set(offered)
+					const wanted = named.filter((family) => known.has(family)).slice(0, FONTS_MOST)
+					const brought = yield* Effect.forEach(
+						wanted,
+						(family) => keepFonts({ id, from: FontsFrom.Google({ family }) }),
+						{ concurrency: 2 },
+					)
+					const changes = fontChanges([], brought.flat())
+					const carried = new Set(
+						changes.flatMap((change) => (change._tag === "SetFont" ? [change.family] : [])),
+					)
+					return { changes, missing: named.filter((family) => !carried.has(family)) }
+				})
 			return yield* withClient((client, keyed, newId) => {
 				const attached = (id: string, name: string, bytes: Uint8Array) =>
 					upload(name, kindOfBytes(bytes, "picture") ?? "", new Uint8Array(bytes).buffer).pipe(
@@ -104,24 +128,7 @@ export class OpenDesignFile extends AppCommand.Service<OpenDesignFile>()("kira/O
 						),
 						Effect.map((file) => `/api/files/${file}`),
 					)
-				/** The fonts it is set in that anyone may use, brought to it; and those that were not. */
-				const fonted = (id: string, named: ReadonlyArray<string>) =>
-					Effect.gen(function* () {
-						const offered = yield* families.pipe(Effect.orElseSucceed(() => []))
-						const known = new Set(offered)
-						const wanted = named.filter((family) => known.has(family)).slice(0, FONTS_MOST)
-						const brought = yield* Effect.forEach(
-							wanted,
-							(family) => keepFonts({ id, from: FontsFrom.Google({ family }) }),
-							{ concurrency: 2 },
-						)
-						const changes = fontChanges([], brought.flat())
-						const carried = new Set(
-							changes.flatMap((change) => (change._tag === "SetFont" ? [change.family] : [])),
-						)
-						return { changes, missing: named.filter((family) => !carried.has(family)) }
-					})
-				const drawn = (id: string, ops: ReadonlyArray<CanvasOp>) =>
+				const drawn = (id: string, ops: ReadonlyArray<typeof CanvasOp.Type>) =>
 					Effect.map(
 						untilAnswered(
 							UiRpc.wrap(client.DesignEdit({ id, since: Number.MAX_SAFE_INTEGER, ops })),
@@ -168,12 +175,11 @@ export class OpenDesignFile extends AppCommand.Service<OpenDesignFile>()("kira/O
 						)
 						const at = new Map(kept.flat())
 						const { changes, missing } = yield* fonted(id, design.fonts)
-						yield* step
 						let refused = 0
 						const fonts = changes.map((change, nth) => ({ ...change, id: `font:${nth}` }))
 						for (const ops of [fonts.slice(0, CANVAS_OPS), ...design.calls]) {
 							refused += ops.length === 0 ? 0 : yield* drawn(id, withPictures(ops, at))
-							yield* ops === fonts ? Effect.void : step
+							yield* step
 						}
 						const body = reportOf(file, design.report, {
 							lost: design.pictures.length - at.size,
@@ -194,7 +200,7 @@ export class OpenDesignFile extends AppCommand.Service<OpenDesignFile>()("kira/O
 						return id
 					})
 
-				return ({ file, title, pages }) =>
+				return ({ file, title, pages }: OpenAsked) =>
 					Stream.callback<Opening, string>((queue) =>
 						Effect.gen(function* () {
 							const begun = yield* Ref.make<ReadonlyArray<string>>([])

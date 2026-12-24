@@ -1307,7 +1307,7 @@ export const readWords = (written: string): Rich & Pick<WordsRead, "left"> => {
 		return { content: written, left: [] }
 	}
 	// its own line ends are kept: here they are the writer's, not the markup's
-	const nodes = read(`<p>${written.replaceAll("\n", "<br>")}</p>`)
+	const nodes = read(`<p>${written.replaceAll("\n", "<br>")}</p>`, NODE_LIMIT)
 	const [only, more] = typeof nodes === "string" ? [] : nodes
 	const words = only?._tag === "Element" && more === undefined ? onlyWords(only, true) : undefined
 	return words === undefined

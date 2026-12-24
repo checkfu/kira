@@ -151,13 +151,16 @@ const hashOf = (paint: Rec): string => {
 		: ""
 }
 
+const partSize = (part: number) => `${percent(part)}%`
+/** CSS places a background by how much of the room it leaves is before it. */
+const before = (shown: number, from: number) => (shown === 1 ? 0 : from / (1 - shown))
+
 /**
  * A picture as it is laid in its layer: over all of it, whole in it, in tiles of its own size, or
  * the part of it that was cropped to, stretched over the layer.
  */
 const picturedIn = (paint: Rec, address: string): Fill => {
 	const fill = pictured(address)
-	const size = (part: number) => `${percent(part)}%`
 	switch (str(paint["imageScaleMode"])) {
 		case "FIT":
 			return { ...fill, size: "contain" }
@@ -170,14 +173,12 @@ const picturedIn = (paint: Rec, address: string): Fill => {
 			}
 		case "STRETCH": {
 			const [across, , , down, right, below] = matrixOf(paint)
-			// CSS places a background by how much of the room it leaves is before it
-			const before = (shown: number, from: number) => (shown === 1 ? 0 : from / (1 - shown))
 			return across <= 0 || down <= 0
 				? fill
 				: {
 						...fill,
-						size: `${size(1 / across)} ${size(1 / down)}`,
-						position: `${size(before(across, right))} ${size(before(down, below))}`,
+						size: `${partSize(1 / across)} ${partSize(1 / down)}`,
+						position: `${partSize(before(across, right))} ${partSize(before(down, below))}`,
 					}
 		}
 		default:
@@ -869,9 +870,6 @@ const position = (node: Rec) => str(rec(node["parentIndex"])?.["position"])
 const byPosition = (one: Rec, other: Rec) =>
 	position(one) < position(other) ? -1 : position(one) > position(other) ? 1 : 0
 
-const isPage = (node: Rec | undefined) =>
-	node === undefined || ["CANVAS", "DOCUMENT"].includes(str(node["type"]))
-
 /** A layer straight on a page, and where it is there; drawn only when it is asked for. */
 export interface TopLayer {
 	readonly name: string
@@ -890,6 +888,12 @@ export interface ArchivePage {
 	/** the color behind its layers; "" for one that says none */
 	readonly background: string
 	readonly tops: ReadonlyArray<TopLayer>
+}
+
+/** A design's pages, and the variables its layers name. */
+interface ArchivePages {
+	readonly pages: ReadonlyArray<ArchivePage>
+	readonly variables: Variables
 }
 
 /** What a page takes of a layer: a frame, so what is none comes in one of its own, as large as it. */
@@ -916,10 +920,7 @@ export const framed = (made: Piece, name: string, at: Styles): Piece =>
  * The pages in an archive, their layers ready to draw. A page only that app sees, which holds what
  * was used from elsewhere, is none of them. Throws an Error whose message says what was wrong.
  */
-export const archivePages = (
-	bytes: Uint8Array,
-	pictureAt = noPictures,
-): { readonly pages: ReadonlyArray<ArchivePage>; readonly variables: Variables } => {
+export const archivePages = (bytes: Uint8Array, pictureAt = noPictures): ArchivePages => {
 	const { nodes: all, blobs } = readArchive(bytes)
 	const nodes = all.filter(
 		(node) => str(node["phase"]) !== "REMOVED" && str(node["styleType"]) === "",

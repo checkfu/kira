@@ -18,6 +18,12 @@ import { withWords } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 import type { Themed } from "./ThemeCss.ts"
 
+interface DrawnOps {
+	readonly ops: ReadonlyArray<Op>
+	/** the layers added straight in a home */
+	readonly tops: ReadonlyArray<string>
+}
+
 /**
  * Drawn layers (CanvasHtml) as the ops that add them, each at the end of its home. Pure: the board
  * runs them as one edit, and a file opened from another app sends them a part at a time. Every op
@@ -42,10 +48,7 @@ export const drawnOps = (
 		/** and the motions it plays, the same way */
 		readonly moved?: ReadonlyArray<Moved>
 	} = {},
-): {
-	readonly ops: ReadonlyArray<Op>
-	/** the layers added straight in a home */ readonly tops: ReadonlyArray<string>
-} => {
+): DrawnOps => {
 	let made = 0
 	const ops: Array<Op> =
 		replacing !== undefined
