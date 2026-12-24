@@ -109,7 +109,7 @@ describe("a backup of an older workspace", () => {
 		assert.strictEqual(board.issues.get("a")?.cycle, null)
 		assert.deepStrictEqual(board.cycles.list(), [])
 		board.cycles.create(
-			{ id: "c1", name: "Cycle 1", start: 20270104, end: 20270117 },
+			{ id: "c1", name: "Cycle 1", start: 20_270_104, end: 20_270_117 },
 			person(ADA, 2),
 			"c1",
 		)
