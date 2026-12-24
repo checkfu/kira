@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientError from "effect/http/HttpClientError"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Schema from "effect/Schema"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
@@ -1628,6 +1629,28 @@ describe("a host that does not answer", () => {
 			yield* TestClock.adjust("4 seconds")
 			yield* Fiber.join(sending)
 			assert.strictEqual(bodies.length, 1)
+		}),
+	)
+
+	it.effect("is said not to be reached, without the address asked, when no answer came", () =>
+		Effect.gen(function* () {
+			const checkfu = yield* client(
+				Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make((request) =>
+						Effect.fail(
+							new HttpClientError.HttpClientError({
+								reason: new HttpClientError.TransportError({ request }),
+							}),
+						),
+					),
+				),
+			)
+			const lost = yield* waitedOut(Effect.flip(checkfu.message("sesn_1", "Go on")))
+			assert.deepStrictEqual(passedOn(lost), {
+				status: 502,
+				body: { error: "The agent service couldn't be reached. Try again in a moment." },
+			})
 		}),
 	)
 
