@@ -4,8 +4,10 @@ import type { Edge } from "@kira/board/Messages"
 import type { Actor } from "@kira/board/Values"
 import * as DateTime from "effect/DateTime"
 import * as Result from "effect/Result"
+import { namer, rowFolders } from "./ExportNames.ts"
 
-// What a member takes out of kira as files other tools read: docs as Markdown, nested as they are;
+// What a member takes out of kira as files other tools read: docs as Markdown, nested as they are,
+// those of a table's row in a folder of the row's name in one of the table's;
 // tables and issues as sheets; channels as Markdown; and the files they name. Only what that member may read, each through the read that already decides
 // it. The words are read as they are sent, so this is no copy of one moment: what people change
 // meanwhile may be in it or not.
@@ -23,27 +25,6 @@ type TakenOut = {
 	readonly at: number
 } & ({ readonly words: () => Iterable<string> } | { readonly blob: string })
 
-/** A title as a file's name on any computer: no separators or marks one refuses, not too long. */
-const fileName = (title: string) =>
-	Array.from(title.replaceAll(/[\p{Cc}/\\:*?"<>|]+/gu, "-"))
-		.slice(0, 80)
-		.join("")
-		.replaceAll(/^[\s.]+|[\s.]+$/gu, "") || "Untitled"
-
-/** Gives each file a path nobody else has, whatever the case: "Notes", then "Notes 2". */
-const namer = () => {
-	const taken = new Set<string>()
-	return (folder: string, title: string, ending: string) => {
-		const name = `${folder}${fileName(title)}`
-		let path = name
-		for (let again = 2; taken.has(`${path}${ending}`.toLowerCase()); again += 1) {
-			path = `${name} ${again}`
-		}
-		taken.add(`${path}${ending}`.toLowerCase())
-		return path
-	}
-}
-
 /** The way from one file in here to another, as a Markdown link writes it. */
 const wayTo = (from: string, to: string) =>
 	`${"../".repeat(from.split("/").length - 1)}${to
@@ -54,6 +35,22 @@ const wayTo = (from: string, to: string) =>
 export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<TakenOut> {
 	const pathFor = namer()
 	const all = asked === "everything"
+
+	const people = new Map(board.people.everyone(0).map((each) => [each.email, each.name]))
+	const called = (who: string) => people.get(who) ?? board.contacts.get(who)?.name ?? who
+	const prefix = board.settings.prefix()
+	/** A table's rows, a page at a time. */
+	function* rowPages(table: string) {
+		let after: string | undefined
+		do {
+			const page = board.tables.rows(table, {
+				take: PAGE,
+				...(after === undefined ? {} : { after }),
+			})
+			yield page.rows
+			after = page.next ?? undefined
+		} while (after !== undefined)
+	}
 
 	/** Where each doc and table goes, by its address here: what a link to it becomes. */
 	const places = new Map<string, string>()
@@ -72,10 +69,36 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 			place(doc.id, `${name}/`)
 		}
 	}
+	const onRows = Map.groupBy(board.docs.onRows(), ({ table }) => table)
+	if (!all && onRows.size > 0) {
+		// a doc of this name would hold, once read back, the docs of every row
+		pathFor("", "Tables", ".md")
+	}
 	place("", all ? "Docs/" : "")
-	const tables = all ? board.tables.list(undefined, false, true) : []
-	for (const table of tables) {
-		places.set(`/table/${table.id}`, `${pathFor("Tables/", table.title, ".csv")}.csv`)
+	const tables = board.tables.list(undefined, false, true).flatMap((table) => {
+		const rowDocs = onRows.get(table.id) ?? []
+		return all || rowDocs.length > 0
+			? [{ table, rowDocs, stem: pathFor("Tables/", table.title, ".csv") }]
+			: []
+	})
+	for (const { table, rowDocs, stem } of tables) {
+		if (all) {
+			places.set(`/table/${table.id}`, `${stem}.csv`)
+		}
+		if (rowDocs.length === 0) {
+			continue
+		}
+		for (const { doc, home } of rowDocs) {
+			const above = home.startsWith("doc:") ? home.slice("doc:".length) : home
+			under.set(above, [...(under.get(above) ?? []), doc])
+		}
+		const folderOf = rowFolders()
+		for (const page of rowPages(table.id)) {
+			const [, ...said] = tableSheet(table, ALL_COLUMNS, page, { person: called, prefix })
+			for (const [at, row] of page.entries()) {
+				place(`row:${row.id}`, `${stem}/${folderOf(String(said[at]?.[0] ?? ""))}/`)
+			}
+		}
 	}
 
 	/** The files named so far, each put in once, after what names it. */
@@ -120,9 +143,6 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 		}
 	}
 	if (all) {
-		const people = new Map(board.people.everyone(0).map((each) => [each.email, each.name]))
-		const called = (who: string) => people.get(who) ?? board.contacts.get(who)?.name ?? who
-		const prefix = board.settings.prefix()
 		yield {
 			path: "Issues.csv",
 			at: actor.at,
@@ -146,23 +166,16 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 				} while (after !== undefined)
 			},
 		}
-		for (const table of tables) {
+		for (const { table, stem } of tables) {
 			yield {
-				path: places.get(`/table/${table.id}`) ?? "",
+				path: `${stem}.csv`,
 				at: table.updatedAt,
 				*words() {
-					let after: string | undefined
-					do {
-						const page = board.tables.rows(table.id, {
-							take: PAGE,
-							...(after === undefined ? {} : { after }),
-						})
-						yield csvPage(
-							tableSheet(table, ALL_COLUMNS, page.rows, { person: called, prefix }),
-							after === undefined,
-						)
-						after = page.next ?? undefined
-					} while (after !== undefined)
+					let first = true
+					for (const page of rowPages(table.id)) {
+						yield csvPage(tableSheet(table, ALL_COLUMNS, page, { person: called, prefix }), first)
+						first = false
+					}
 				},
 			}
 		}

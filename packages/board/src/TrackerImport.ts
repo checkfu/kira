@@ -149,6 +149,8 @@ export const TrackerDocument = Schema.Struct({
 	 * the same. It comes in on the first of them with no page yet.
 	 */
 	rowIds: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** Whether the row is known for certain: then it goes on it beside the docs there already. */
+	rowSure: Schema.optionalKey(Schema.Boolean),
 	/** The pictures and files its text shows. */
 	files: Schema.optionalKey(Schema.Array(TrackerFile)),
 })
@@ -707,7 +709,8 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 			.find(
 				(each) =>
 					board.tables.row(each)?.archived === false &&
-					board.docs.list({ row: each, archived: true }).length === 0,
+					(document.rowSure === true ||
+						board.docs.list({ row: each, archived: true }).length === 0),
 			)
 		const above =
 			document.parentId === undefined || document.parentId === null ? null : idOf(document.parentId)
