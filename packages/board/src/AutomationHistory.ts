@@ -15,7 +15,7 @@ export const STEPS_FOR = 30 * DAY
 /** How long its row is. */
 export const ROWS_FOR = 90 * DAY
 /** The most runs one pass takes of each kind. */
-export const TIDIED_AT_ONCE = 500
+const TIDIED_AT_ONCE = 500
 const MORE_IN = 60_000
 
 /** Every zone's days begin on a quarter of an hour: totals by it add up to anyone's day. */

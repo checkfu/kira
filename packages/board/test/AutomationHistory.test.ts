@@ -80,7 +80,7 @@ const busy = (count: number) => {
 	return { sql, board, tidy, kept, outputs }
 }
 
-const wordsOf = (work: () => unknown): string => {
+const wordsOf = (work: () => void): string => {
 	try {
 		work()
 	} catch (error) {
