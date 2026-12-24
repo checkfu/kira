@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
@@ -162,6 +163,7 @@ import {
 	nextLabelColor,
 	ALL_LABELS,
 	LabelsOf,
+	CyclesOf,
 	MilestonesOf,
 	botsOf,
 } from "./Kira.ts"
@@ -175,7 +177,7 @@ import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
-import { archivedChoice, filterOf, keptBy, statusesOn } from "@kira/board/ChosenFilter"
+import { archivedChoice, filterOf, keptBy, NONE, statusesOn } from "@kira/board/ChosenFilter"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
@@ -562,7 +564,7 @@ const labelIds = (value: Value): ReadonlyArray<string> | undefined =>
 const IssuesPageShown = Html.component({
 	name: "IssuesPage",
 	// the pieces' words: kira's, from the shell; and its time, for what an SLA leaves
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	/** The project whose issues to list, or null for every issue. */
 	props: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
@@ -685,6 +687,7 @@ const IssuesPageShown = Html.component({
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// every project's milestones: the groups of a list grouped by milestone
 		milestones: { query: MilestonesOf, args: () => ({}) },
+		cycles: { query: CyclesOf, args: () => ({}) },
 		stars: { query: StarsOf, args: () => ({}) },
 	},
 }).make({
@@ -826,17 +829,16 @@ const IssuesPageShown = Html.component({
 			const opened = $.evolve({
 				draft: (d) => {
 					const { chosen } = $.model
-					const [milestone] = chosen.milestone
-					const next = openDraft(
-						d,
-						inProject !== null &&
-							chosen.milestone.length === 1 &&
-							milestone !== undefined &&
-							milestone !== "none" &&
-							!isNot(chosen, "milestone")
-							? { ...fresh, milestone }
-							: fresh,
-					)
+					// the one milestone or cycle the list is narrowed to, where it is one and not "is not"
+					const only = (field: "milestone" | "cycle") => {
+						const [value] = chosen[field]
+						return value === undefined || value === NONE || isNot(chosen, field) ? null : value
+					}
+					const next = openDraft(d, {
+						...fresh,
+						milestone: inProject === null ? fresh.milestone : only("milestone"),
+						cycle: only("cycle"),
+					})
 					return status !== undefined && next._tag === "Writing" ? { ...next, status } : next
 				},
 			})
@@ -1006,7 +1008,7 @@ const IssuesPageShown = Html.component({
 				$.evolve({ chosen: nothingChosen }).run(addressed($.props.layout, nothingChosen)),
 			// Triage's own New issue files in Triage, where its page says new issues wait
 			ChangedComposer: ({ open }) =>
-				!open
+				!open || lookingOf($)
 					? $.evolve({ draft: closeDraft })
 					: $.props.list === "triage"
 						? opens(writing("triage", inProject), "triage")
@@ -1151,6 +1153,7 @@ const IssuesPageShown = Html.component({
 					liveProjectsOf($.queries.projects),
 					labelsOf($.queries.labels),
 					botsOf($.queries.bots, $.queries.hosted),
+					Option.getOrElse(AsyncResult.value($.queries.cycles), () => []),
 				).find((e) => e.id === id)
 				if (entry === undefined) {
 					return $.model
@@ -1295,6 +1298,7 @@ const IssuesPageShown = Html.component({
 			})
 		// "Only archived" is narrowed here: the board answers archived ones too, or none
 		const issues = keptBy(model.chosen.archived, loadedIssues(h.queries.issues))
+		const cycles = AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : []
 		// what the filter reads its fields and values from: the menu and the chips both
 		const filterData = {
 			chosen: model.chosen,
@@ -1303,6 +1307,7 @@ const IssuesPageShown = Html.component({
 			bots: botsOf(h.queries.bots, h.queries.hosted),
 			labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 			milestones: AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+			cycles,
 			parents: issues
 				.filter((issue) => issue.subIssues > 0)
 				.map((issue) => ({
@@ -1344,7 +1349,9 @@ const IssuesPageShown = Html.component({
 						props: {
 							layouts: LAYOUTS,
 							layout: h.props.layout,
-							groupings: GROUPINGS,
+							groupings: GROUPINGS.filter(
+								(each) => each.value !== "cycle" || cycles.length > 0 || model.grouping === "cycle",
+							),
 							orderings: ORDERINGS,
 							groupingStarts: "status",
 							orderingStarts: "priority",
@@ -1413,36 +1420,37 @@ const IssuesPageShown = Html.component({
 								part: "end",
 							},
 						}),
-					NewIssueDialog(
-						h,
-						model.draft,
-						peopleOf(h.queries.people),
-						botsOf(h.queries.bots, h.queries.hosted),
-						projects,
-						AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
-						{
-							opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
-							typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
-							typedDescription: (description, caret) =>
-								IssuesPageMessage.UpdatedDescription({ description, caret }),
-							pasted: (pictures) => IssuesPageMessage.PastedPictures({ pictures }),
-							naming: (at) => IssuesPageMessage.MovedNaming({ at }),
-							named: (description, caret) => IssuesPageMessage.TookName({ description, caret }),
-							enteredTitle: IssuesPageMessage.EnteredNewTitle(),
-							openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
-							closedPicker: IssuesPageMessage.ClosedPicker(),
-							typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
-							picked: (value) => IssuesPageMessage.PickedChoice({ value }),
-							pickedDue: (day) => IssuesPageMessage.PickedDue({ day }),
-							pickedTemplate: (value) => IssuesPageMessage.PickedTemplate({ value }),
-							submitted: IssuesPageMessage.SubmittedNewIssue(),
-							pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
-							discarded: IssuesPageMessage.Discarded(),
-						},
-						h.queries,
-						(dialog) =>
-							dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New issue")),
-					),
+					!lookingOf(h) &&
+						NewIssueDialog(
+							h,
+							model.draft,
+							peopleOf(h.queries.people),
+							botsOf(h.queries.bots, h.queries.hosted),
+							projects,
+							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+							{
+								opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
+								typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
+								typedDescription: (description, caret) =>
+									IssuesPageMessage.UpdatedDescription({ description, caret }),
+								pasted: (pictures) => IssuesPageMessage.PastedPictures({ pictures }),
+								naming: (at) => IssuesPageMessage.MovedNaming({ at }),
+								named: (description, caret) => IssuesPageMessage.TookName({ description, caret }),
+								enteredTitle: IssuesPageMessage.EnteredNewTitle(),
+								openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
+								closedPicker: IssuesPageMessage.ClosedPicker(),
+								typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
+								picked: (value) => IssuesPageMessage.PickedChoice({ value }),
+								pickedDue: (day) => IssuesPageMessage.PickedDue({ day }),
+								pickedTemplate: (value) => IssuesPageMessage.PickedTemplate({ value }),
+								submitted: IssuesPageMessage.SubmittedNewIssue(),
+								pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
+								discarded: IssuesPageMessage.Discarded(),
+							},
+							h.queries,
+							(dialog) =>
+								dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New issue")),
+						),
 				],
 			},
 			inProject !== null &&
@@ -1550,6 +1558,7 @@ const IssuesPageShown = Html.component({
 										AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 										issues,
 										AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+										cycles,
 									),
 									view:
 										h.props.list === "triage"
@@ -1599,10 +1608,10 @@ const IssuesPageShown = Html.component({
 									// a group's heading adds up its points, while the column is shown
 									...(model.hidden.includes("estimate")
 										? {}
-										: { sums: { key: "estimate", unit: "pts" } }),
+										: { sums: { key: "estimate", one: "pt", other: "pts" } }),
 									// by hand, a row is dragged to where it goes: one order for everyone
 									reorderable: model.ordering === "manual",
-									create: "New issue",
+									...(lookingOf(h) ? {} : { create: "New issue" }),
 									noun: { one: "issue", other: "issues" },
 									empty: readFailed(h.queries.issues)
 										? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
@@ -1657,6 +1666,7 @@ const IssuesPageShown = Html.component({
 							projects,
 							labelsOf(h.queries.labels),
 							botsOf(h.queries.bots, h.queries.hosted),
+							cycles,
 						),
 						{
 							closed: IssuesPageMessage.ClosedPalette(),

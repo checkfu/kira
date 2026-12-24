@@ -65,6 +65,11 @@ export const seeded = () => {
 		bea(23),
 		"k-m-pic",
 	)
+	board.cycles.create(
+		{ id: "cy1", name: "Cycle 1", start: 20_270_104, end: 20_270_117 },
+		bea(16),
+		"k-cy1",
+	)
 	board.dashboards.create({ id: "dash_1", title: "Work" }, bea(16), "k-dash")
 	board.hosted.make({ id: BOT, name: "Max", emoji: "🦊", instructions: "" }, bea(17), null)
 	board.hosted.made(BOT, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 18)
@@ -112,6 +117,7 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	CodeAfter: { id: "code_one" },
 	CodeFromIssue: { key: "KIR-1" },
 	Channel: { id: "c1" },
+	Cycle: { id: "cy1" },
 	Dashboard: { id: "dash_1" },
 	CodeSession: { id: "code_one" },
 	BotsChanges: { by: BOT, from: "0" },

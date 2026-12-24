@@ -9,6 +9,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
+import { LookingLine, LookingProvider } from "./Looking.ts"
 import { NowProvider } from "./Now.ts"
 import { MadeAddressProvider } from "./MadeAddress.ts"
 import {
@@ -20,6 +21,7 @@ import {
 	AutomationVersionPage,
 	AutomationsPage,
 	BotActivity,
+	BotsFiles,
 	BotChatPage,
 	BotGroupPage,
 	BotHome,
@@ -36,6 +38,8 @@ import {
 	CodeMachinesPage,
 	CodeSessionPage,
 	DashboardPage,
+	CyclesPage,
+	CyclePage,
 	DashboardsPage,
 	DesignPage,
 	DesignPlayPage,
@@ -98,6 +102,7 @@ import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers } from "./Welcome.ts"
 import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
+import { CyclesLink } from "./CyclesLink.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { ChatDot } from "./ChatDot.ts"
 import { DeviceNotices } from "./DeviceNotices.ts"
@@ -172,6 +177,8 @@ const styles = stylex.create({
 	// the shell's main region is the page's card already: this only fills it
 	// clipped, not hidden, as the card is: nothing brought into view can scroll the page's bar away
 	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "clip" },
+	// what a viewer is told stands above the page, which keeps the rest
+	lined: { display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" },
 })
 
 const homeIcon = <M>(h: Html.H<M>) =>
@@ -303,6 +310,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeChanges: "code",
 	CodeMachines: "code",
+	Cycles: "home",
+	Cycle: "home",
 	Dashboards: "home",
 	Automations: "automations",
 	AutomationRuns: "automations",
@@ -318,6 +327,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsConnectors: "bots",
 	BotsSkills: "bots",
 	BotsSharedNotes: "bots",
+	BotsActivity: "bots",
+	BotsLibrary: "bots",
 	BotsImport: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
@@ -609,6 +620,17 @@ export const app = createApp({
 						step: route.search.step,
 					},
 				})
+			case "Cycles":
+				return CyclesPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "cycles",
+				})
+			case "Cycle":
+				return CyclePage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: AppRoute.printPath(route),
+					props: { id: route.params.id },
+				})
 			case "Dashboards":
 				return DashboardsPage(h, {
 					fallback: arriving(h, LoadingShape.List()),
@@ -686,6 +708,17 @@ export const app = createApp({
 				return Skills(h, {
 					fallback: arriving(h, LoadingShape.List()),
 					key: "bots-skills",
+				})
+			case "BotsLibrary":
+				return BotsFiles(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-library",
+				})
+			case "BotsActivity":
+				return BotActivity(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-activity",
+					props: { id: null },
 				})
 			case "BotsSharedNotes":
 				return SharedNotes(h, {
@@ -816,9 +849,13 @@ export const app = createApp({
 								page:
 									route._tag === "Bots" || route._tag === "BotsYours"
 										? "new"
-										: route._tag === "BotsConnectors"
-											? "connectors"
-											: null,
+										: route._tag === "BotsActivity"
+											? "activity"
+											: route._tag === "BotsLibrary"
+												? "files"
+												: route._tag === "BotsConnectors"
+													? "connectors"
+													: null,
 							},
 						}),
 					]
@@ -849,6 +886,10 @@ export const app = createApp({
 							current: route._tag === "Projects" || projectTabOf(route) !== null,
 							icon: "cube",
 							label: "Projects",
+						}),
+						CyclesLink(h, {
+							key: "cycles",
+							props: { current: route._tag === "Cycles" || route._tag === "Cycle" },
 						}),
 						sidebarLink(h, {
 							href: AppRoute.Dashboards.href(),
@@ -972,72 +1013,82 @@ export const app = createApp({
 							key: "made-address",
 							view: () =>
 								// someone who has not joined meets the welcome alone: none of the frame is drawn
-								ForMembers(h, {
-									key: "for-members",
-									slots: {
-										content:
-											route._tag === "DesignPlay"
-												? // in a tab of its own: none of the frame is drawn round it
-													page
-												: route._tag === "Design"
-													? // a design draws the frame around itself: its side is the sidebar's column, which
-														// only its own page can fill. It gets the rail and the list of designs to put in
-														// the frame; until it has loaded, the frame stands with the list and a loading line
-														SessionsMark(h, {
-															key: "sessions-mark",
-															title: label,
-															view: () =>
-																DesignPage(h, {
-																	key: AppRoute.printPath(route),
-																	props: {
-																		id: route.params.id,
-																		page: route.search.page ?? null,
-																		layer: route.search.layer ?? null,
-																		framed: true,
-																	},
-																	slots: { rail, list: sidebarOf() },
-																	fallback: (result) =>
-																		AppShell(h, {
-																			key: "shell",
-																			props: { label, ...SHELL_FRAME },
-																			onEmit: {},
-																			slots: {
-																				rail,
-																				sidebar: h.div
-																					.attrs(sx(sidebar.frame))
-																					.children(sidebarOf()),
-																				main: h.div
-																					.attrs(sx(styles.main))
-																					.children(arriving(h, LoadingShape.Canvas())(result)),
+								LookingProvider(h, {
+									key: "looking",
+									view: () =>
+										ForMembers(h, {
+											key: "for-members",
+											slots: {
+												content:
+													route._tag === "DesignPlay"
+														? // in a tab of its own: none of the frame is drawn round it
+															page
+														: route._tag === "Design"
+															? // a design draws the frame around itself: its side is the sidebar's column, which
+																// only its own page can fill. It gets the rail and the list of designs to put in
+																// the frame; until it has loaded, the frame stands with the list and a loading line
+																SessionsMark(h, {
+																	key: "sessions-mark",
+																	title: label,
+																	view: () =>
+																		DesignPage(h, {
+																			key: AppRoute.printPath(route),
+																			props: {
+																				id: route.params.id,
+																				page: route.search.page ?? null,
+																				layer: route.search.layer ?? null,
+																				framed: true,
 																			},
+																			slots: { rail, list: sidebarOf() },
+																			fallback: (result) =>
+																				AppShell(h, {
+																					key: "shell",
+																					props: { label, ...SHELL_FRAME },
+																					onEmit: {},
+																					slots: {
+																						rail,
+																						sidebar: h.div
+																							.attrs(sx(sidebar.frame))
+																							.children(sidebarOf()),
+																						main: h.div
+																							.attrs(sx(styles.main))
+																							.children(arriving(h, LoadingShape.Canvas())(result)),
+																					},
+																				}),
 																		}),
+																})
+															: AppShell(h, {
+																	key: "shell",
+																	props: { label, ...SHELL_FRAME },
+																	onEmit: {},
+																	slots: {
+																		rail,
+																		sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
+																		main: h.div.attrs(sx(styles.main, styles.lined)).children(
+																			LookingLine(h, { key: "looking-line" }),
+																			h.div.attrs(sx(styles.main)).children(
+																				// the tab's title and icon say how their coding sessions stand, on every page
+																				SessionsMark(h, {
+																					key: "sessions-mark",
+																					title: label,
+																					// a whiteboard's steps are sent from here, so leaving its page loses none
+																					view: () =>
+																						WhiteboardSaver(h, {
+																							key: "whiteboard-saver",
+																							open:
+																								route._tag === "Whiteboard"
+																									? route.params.id
+																									: null,
+																							style: styles.through,
+																							children: staying(h, page),
+																						}),
+																				}),
+																			),
+																		),
+																	},
 																}),
-														})
-													: AppShell(h, {
-															key: "shell",
-															props: { label, ...SHELL_FRAME },
-															onEmit: {},
-															slots: {
-																rail,
-																sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
-																main: h.div.attrs(sx(styles.main)).children(
-																	// the tab's title and icon say how their coding sessions stand, on every page
-																	SessionsMark(h, {
-																		key: "sessions-mark",
-																		title: label,
-																		// a whiteboard's steps are sent from here, so leaving its page loses none
-																		view: () =>
-																			WhiteboardSaver(h, {
-																				key: "whiteboard-saver",
-																				open: route._tag === "Whiteboard" ? route.params.id : null,
-																				style: styles.through,
-																				children: staying(h, page),
-																			}),
-																	}),
-																),
-															},
-														}),
-									},
+											},
+										}),
 								}),
 						}),
 				}),

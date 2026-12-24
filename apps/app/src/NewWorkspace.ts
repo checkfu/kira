@@ -3,7 +3,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { CreateProject, failureText, Projects } from "./Kira.ts"
+import { CreateProject, failureText, CodeProjects } from "./Kira.ts"
 import { CheckRepo, RepoSeen } from "./RepoCheck.ts"
 import { AppRoute } from "../src/routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -83,7 +83,7 @@ export const NewWorkspace = Html.component({
 	}),
 	message: Message,
 	queries: {
-		projects: { query: Projects, args: () => ({}) },
+		workspaces: { query: CodeProjects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ typed: "", reason: null, check: IDLE }),
@@ -108,7 +108,7 @@ export const NewWorkspace = Html.component({
 					const taken =
 						repo === undefined
 							? undefined
-							: Option.getOrUndefined(AsyncResult.value($.queries.projects))?.find(
+							: Option.getOrUndefined(AsyncResult.value($.queries.workspaces))?.find(
 									(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 								)
 					if (repo === undefined && $.model.typed.trim() === "") {
@@ -154,7 +154,7 @@ export const NewWorkspace = Html.component({
 		const taken =
 			repo === undefined
 				? undefined
-				: Option.getOrUndefined(AsyncResult.value(h.queries.projects))?.find(
+				: Option.getOrUndefined(AsyncResult.value(h.queries.workspaces))?.find(
 						(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 					)
 		const busy = h.isRunning(CreateProject) || model.check._tag === "Looking"
@@ -190,8 +190,7 @@ export const NewWorkspace = Html.component({
 						taken !== undefined &&
 							h.p.attrs({ role: "status", ...sx(styles.said) }).children(
 								`${taken.title} already exists. `,
-								h.button
-									.attrs({ type: "button" })
+								Button(h, { size: "sm", emphasis: "outline" })
 									.on("click", Message.Opened({ id: taken.id }))
 									.children("Open it"),
 							),
@@ -204,8 +203,7 @@ export const NewWorkspace = Html.component({
 										"A private repository works once the workspace has GitHub access; otherwise a session on it fails when it first clones.",
 									),
 									h.p.children(
-										h.button
-											.attrs({ type: "button" })
+										Button(h, { size: "sm", emphasis: "outline" })
 											.on("click", Message.ConfirmedUnseen())
 											.children("Make the workspace anyway"),
 										" or change the address above.",

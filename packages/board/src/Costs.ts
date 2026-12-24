@@ -51,7 +51,7 @@ export interface TurnCost extends Priced {
 }
 
 /** What kira itself asks a model for, beside its agents' turns. */
-type SidePurpose = "title"
+type SidePurpose = "title" | "pick"
 
 /** What a turn cost, and when. */
 export const TurnSpent = Schema.Struct({ turn: Schema.Int, at: Schema.Int, cost: Cost })
@@ -167,7 +167,7 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 	/** How much of its model's context a session fills; null until its agent, or the service, has said. */
 	context: (session: string): ContextUse | null => contextIn(sql, session),
 
-	/** What a question of kira's own to a model cost, asked for a session: it is part of what the session cost. */
+	/** What a question of kira's own to a model cost, asked for a session: it is part of what the session cost, and one asked again adds to it. */
 	keepSide: (
 		session: string,
 		purpose: SidePurpose,
@@ -175,7 +175,9 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 	): void => {
 		sql.run(
 			`INSERT INTO side_costs (session, purpose, micros, unpriced, at) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (session, purpose) DO UPDATE SET micros = excluded.micros, unpriced = excluded.unpriced, at = excluded.at`,
+			ON CONFLICT (session, purpose) DO UPDATE SET
+				micros = CASE WHEN micros IS NULL THEN excluded.micros ELSE micros + COALESCE(excluded.micros, 0) END,
+				unpriced = unpriced + excluded.unpriced, at = excluded.at`,
 			session,
 			purpose,
 			micros,

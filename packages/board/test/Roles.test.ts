@@ -35,6 +35,21 @@ const world = (role: Role = "member") => {
 }
 const agent: Actor = { by: BOT, kind: "agent", for: BEN, door: "mcp", at: 9 }
 
+/** Ben's agent waits for his yes to file an issue. */
+const waits = (board: ReturnType<typeof world>["board"], id: string) =>
+	board.approvals.ask(
+		{
+			id,
+			bot: BOT,
+			for: BEN,
+			day: "1970-01-01",
+			why: "It is new",
+			held: { command: "IssueFile", input: JSON.stringify({ title: "Held" }), key: id },
+			shown: "IssueFile",
+		},
+		8,
+	)
+
 /** How a call ended: its refusal's words, or nothing. */
 const said = (work: () => void): string | undefined => {
 	try {
@@ -149,6 +164,73 @@ describe("roles", () => {
 		const { board } = world("owner")
 		assert.include(said(() => board.people.setRole(CY, "admin", agent)) ?? "", "PeopleOnly")
 		assert.include(said(() => admitRpc("PersonSetRole", agent, board)) ?? "", "PeopleOnly")
+	})
+
+	it("stops what works for someone made a viewer, and leaves their issues theirs", () => {
+		const { board, sql } = world("member")
+		board.issues.file(
+			{ id: "issue_1", title: "Ship it", assignee: BEN, delegate: BOT },
+			person(BEN, 5),
+			"f",
+		)
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, next_at, created_at, updated_at)
+			VALUES ('t', ?, ?, 'Look', '0 9 * * *', 'UTC', 9, 5, 5)`,
+			BOT,
+			BEN,
+		)
+		waits(board, "approval_1")
+		board.setRole(BEN, "viewer", person(ADA, 10))
+		assert.isFalse(board.bots.signedIn(BEN, BOT))
+		assert.deepStrictEqual(board.tasks.due(20), [])
+		const issue = board.issues.get("issue_1")
+		assert.deepStrictEqual([issue?.assignee, issue?.delegate], [BEN, null])
+		assert.strictEqual(board.approvals.get("approval_1")?.state, "withdrawn")
+		// nor may they connect another
+		const again = `agent_${"c".repeat(32)}`
+		assert.include(
+			said(() => board.bots.connect(again, "Another", person(BEN, 11))) ?? "",
+			"You can look at this workspace",
+		)
+		assert.isFalse(board.people.works(BEN))
+	})
+
+	it("reads again, as a held command runs, what its agent may do now", () => {
+		const { board } = world("member")
+		waits(board, "approval_1")
+		// made read-only while its question waited
+		board.bots.set(BOT, "mayWrite", false, person(BEN, 10))
+		const answered = makeDoor(board, false).answer("approval_1", true, person(BEN, 11))
+		assert.strictEqual(answered.state, "failed")
+	})
+
+	it("invites someone with a role, an owner by an owner, and withdraws an admin's invitations as they stop being one", () => {
+		const { board } = world("admin")
+		const DEE = "dee@example.com"
+		assert.include(said(() => board.people.invite(DEE, person(CY, 5))) ?? "", "Only an admin")
+		assert.include(
+			said(() => board.people.invite(DEE, person(BEN, 5), "owner")) ?? "",
+			"Only an owner",
+		)
+		board.people.invite(DEE, person(ADA, 5), "viewer")
+		assert.strictEqual(board.people.join(DEE, "Dee", person(DEE, 6)).role, "viewer")
+		const EVE = "eve@example.com"
+		board.people.invite(EVE, person(BEN, 7), "admin")
+		board.imports.start("import_1", "tracker", person(BEN, 7))
+		board.setRole(BEN, "member", person(ADA, 8))
+		assert.include(said(() => board.people.join(EVE, "Eve", person(EVE, 9))) ?? "", "NotInvited")
+		assert.strictEqual(board.imports.get("import_1")?.state, "stopped")
+	})
+
+	it("withdraws an owner's invitation of an owner as they stop being one, and no other of theirs", () => {
+		const { board } = world("owner")
+		const DEE = "dee@example.com"
+		const EVE = "eve@example.com"
+		board.people.invite(DEE, person(BEN, 5), "owner")
+		board.people.invite(EVE, person(BEN, 5), "admin")
+		board.setRole(BEN, "admin", person(ADA, 6))
+		assert.include(said(() => board.people.join(DEE, "Dee", person(DEE, 7))) ?? "", "NotInvited")
+		assert.strictEqual(board.people.join(EVE, "Eve", person(EVE, 7)).role, "admin")
 	})
 
 	it("lets anyone leave by themself", () => {

@@ -1,4 +1,4 @@
-import { BranchReview, ReviewKey, Committed, LocalCommit } from "@kira/wire/Machine"
+import { BranchReview, PullWords, ReviewKey, Committed, LocalCommit } from "@kira/wire/Machine"
 import { failureSaid } from "./CloneFailure.ts"
 import { Query, UiHttpApi, UiRpc } from "effect/ui"
 import {
@@ -9,7 +9,7 @@ import {
 	isModelError,
 	MODEL_DID_NOT_ANSWER,
 } from "@kira/board/CarryOn"
-import { Data, Effect, Equal, Layer, Option, Ref, Schema, Stream } from "effect"
+import { Data, Effect, Equal, identity, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -327,7 +327,7 @@ export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranc
 
 /** Have a session's machine push its branch and open its pull request. */
 export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
-	args: { id: Schema.String, snapshot: ReviewKey },
+	args: { id: Schema.String, snapshot: ReviewKey, as: Schema.optional(PullWords) },
 	success: Pushed,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -336,11 +336,12 @@ export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, snapshot }) =>
+				({ id, snapshot, as }) =>
 					http
 						.execute(
 							HttpClientRequest.post(`/api/code/sessions/${id}/push`).pipe(
 								HttpClientRequest.setUrlParam("review", snapshot),
+								as === undefined ? identity : HttpClientRequest.bodyJsonUnsafe(as),
 							),
 						)
 						.pipe(

@@ -1,0 +1,249 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { CyclePage } from "../src/CyclePage.ts"
+import { CyclesLink } from "../src/CyclesLink.ts"
+import { CyclesPage } from "../src/CyclesPage.ts"
+import { daysWith, nextCycle } from "../src/CycleWords.ts"
+import { today } from "../src/fields.ts"
+import { IssuesPage } from "../src/IssuesPage.ts"
+import type { CycleListed } from "../src/Kira.ts"
+import { chosenOf } from "../src/ListAddress.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// The cycles as the board keeps them: planned from their list, followed on their page, and closed
+// where the person says the unfinished issues go. A workspace with none sees no link to them.
+
+const bea = (at: number) => person(BEA, at)
+/** Noon in UTC on a day of January 2026, so the cycle is long over by any clock that runs this. */
+const at = (day: number) => Date.UTC(2026, 0, day, 12)
+
+/** The part named, under the words, the clock and the notices the shell gives it. */
+const TheCycles = Html.component({
+	name: "TheCycles",
+	props: Schema.Struct({ shows: Schema.Literals(["list", "one", "link", "issues"]) }),
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: [
+								h.props.shows === "list"
+									? CyclesPage(h, { key: "cycles" })
+									: h.props.shows === "one"
+										? CyclePage(h, { key: "cycle", props: { id: "c1" } })
+										: h.props.shows === "link"
+											? CyclesLink(h, { key: "link", props: { current: false } })
+											: IssuesPage(h, {
+													key: "issues",
+													props: {
+														project: null,
+														list: "all",
+														layout: "list",
+														chosen: chosenOf({}),
+													},
+												}),
+							],
+						}),
+				}),
+		}),
+})
+
+/** A cycle that ended in January 2026: one issue done, two not, one of those put in late. */
+const over = () =>
+	world((board) => {
+		board.cycles.create(
+			{ id: "c1", name: "Cycle 1", start: 20_260_105, end: 20_260_118 },
+			bea(at(1)),
+			"c1",
+		)
+		for (const [id, title, estimate] of [
+			["a", "Mix the dough", 3],
+			["b", "Bake the bread", 5],
+			["c", "Buy the flour", 2],
+		] as const) {
+			board.issues.file({ id, title, estimate, status: "todo" }, bea(at(1)), `k-${id}`)
+		}
+		board.issues.edit("a", "cycle", null, "c1", bea(at(2)), "in-a")
+		board.issues.edit("b", "cycle", null, "c1", bea(at(2)), "in-b")
+		board.issues.edit("c", "cycle", null, "c1", bea(at(9)), "in-c")
+		board.issues.edit("a", "status", "todo", "done", bea(at(10)), "done-a")
+	})
+
+describe("a cycle's page", () => {
+	it("says what is finished of what was planned, and what was added after the first day", async () => {
+		const { layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			yield* page.expect(Locator.text("Ended, not closed")).toExist()
+			yield* page.expect(Locator.text("1 of 3 issues done")).toExist()
+			yield* page.expect(Locator.text("3 of 10 points finished")).toExist()
+			yield* page.expect(Locator.text("Added after the first day: 1 issue, 2 points")).toExist()
+			yield* page.expect(Locator.text("Bake the bread")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("asks where the unfinished issues go, and moves none before it is told", async () => {
+		const { board, layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			const close = HtmlLocator.role("button", { name: "Close the cycle" })
+			yield* page.expect(close).toBeDisabled()
+			assert.strictEqual(board.issues.get("b")?.cycle, "c1")
+			yield* page.change(HtmlLocator.label("Where the unfinished issues go"), ":out")
+			yield* page.click(close)
+			yield* page.expect(HtmlLocator.role("button", { name: "Open it again" })).toExist()
+			assert.isTrue(board.cycles.get("c1")?.closed)
+			assert.deepStrictEqual(
+				["a", "b", "c"].map((id) => board.issues.get(id)?.cycle),
+				["c1", null, null],
+			)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("moves to days picked for it once they are saved, both in one change", async () => {
+		const { board, layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			const day = Locator.inside(
+				HtmlLocator.role("group", { name: "First day" }),
+				HtmlLocator.role("spinbutton", { name: "Day" }),
+			)
+			yield* page.type(day, "7")
+			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_105)
+			yield* page.click(HtmlLocator.role("button", { name: "Save days" }))
+			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_107)
+			assert.strictEqual(board.cycles.get("c1")?.end, 20_260_120)
+			yield* page.expect(HtmlLocator.role("button", { name: "Save days" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("is renamed, and deleted", async () => {
+		const { board, layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			yield* page.type(HtmlLocator.label("Cycle name"), "January")
+			yield* page.change(HtmlLocator.label("Cycle name"), "January")
+			assert.strictEqual(board.cycles.get("c1")?.name, "January")
+			yield* page.click(HtmlLocator.role("button", { name: "Delete January" }))
+			assert.isTrue(board.cycles.get("c1")?.archived)
+			yield* page.expect(HtmlLocator.role("link", { name: "Go to Cycles" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("issues picked in a list", () => {
+	it("are put in a cycle from Actions, where there is one", async () => {
+		const { board, layer } = world((made) => {
+			made.issues.file({ id: "a", title: "Mix the dough" }, bea(at(1)), "a")
+			made.cycles.create(
+				{ id: "c1", name: "Cycle 1", start: 20_270_104, end: 20_270_117 },
+				bea(at(1)),
+				"c",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "issues" })
+			yield* page.expect(Locator.text("Mix the dough")).toExist()
+			yield* page.click(HtmlLocator.role("checkbox", { name: /Mix the dough/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Actions" }))
+			yield* page.type(HtmlLocator.role("combobox", { name: /Type a command/u }), "cycle")
+			yield* page.press("Enter", { code: "Enter" })
+			const field = HtmlLocator.role("combobox", { name: "Put in cycle…" })
+			yield* page.type(field, "Cycle 1")
+			yield* page.press("Enter", { code: "Enter" })
+			assert.strictEqual(board.issues.get("a")?.cycle, "c1")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("the cycles", () => {
+	it("are planned from their list, two weeks from today to begin with", async () => {
+		const { board, layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "list" })
+			yield* page.expect(Locator.text("No cycles yet")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "New cycle" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make cycle" }))
+			const [made] = board.cycles.list()
+			assert.strictEqual(made?.name, "Cycle 1")
+			assert.strictEqual(made?.start, today())
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("have a link in the sidebar only where there are some, which says when one has ended", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "link" })
+			yield* page.expect(HtmlLocator.role("link", { name: /Cycles/u })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(world(() => {}).layer)), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "link" })
+			yield* page.expect(HtmlLocator.role("link", { name: /Cycles/u })).toExist()
+			yield* page.expect(Locator.text("Ended")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(over().layer)), Effect.runPromise)
+	})
+})
+
+describe("a cycle's days", () => {
+	it("stay as many when the first is moved; the last alone is set as it is picked", () => {
+		const days = { start: 20_261_224, end: 20_270_106 }
+		assert.deepStrictEqual(daysWith(days, "start", 20_270_104), {
+			start: 20_270_104,
+			end: 20_270_117,
+		})
+		assert.deepStrictEqual(daysWith(days, "end", 20_270_110), {
+			start: 20_261_224,
+			end: 20_270_110,
+		})
+	})
+})
+
+describe("a new cycle", () => {
+	const cycle = (name: string, start: number, end: number): CycleListed => ({
+		id: name,
+		name,
+		start,
+		end,
+		closed: false,
+		archived: false,
+		createdAt: 1,
+		issues: 0,
+		done: 0,
+		unfinished: 0,
+		points: 0,
+		pointsDone: 0,
+	})
+
+	it("starts the day after the last one ends, or today, under the next free number", () => {
+		assert.deepStrictEqual(nextCycle([], 20_270_104), {
+			name: "Cycle 1",
+			start: 20_270_104,
+			end: 20_270_117,
+		})
+		assert.deepStrictEqual(nextCycle([cycle("Cycle 2", 20_270_118, 20_270_131)], 20_270_120), {
+			name: "Cycle 3",
+			start: 20_270_201,
+			end: 20_270_214,
+		})
+		assert.strictEqual(
+			nextCycle([cycle("Old", 20_260_104, 20_260_117)], 20_270_120).start,
+			20_270_120,
+		)
+	})
+})

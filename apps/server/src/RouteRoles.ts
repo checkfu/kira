@@ -45,8 +45,9 @@ export const ROUTE_ROLES = {
 	"POST /api/page-title": "member",
 	"POST /api/skills/import": "member",
 	"GET /api/looks/:id": "viewer",
-	"PUT /api/looks/:id": "member",
-	"DELETE /api/looks/:id": "member",
+	// the page asked for a picture answers, whoever has it open: nothing of theirs is written
+	"PUT /api/looks/:id": "viewer",
+	"DELETE /api/looks/:id": "viewer",
 
 	"GET /api/links": "viewer",
 	"POST /api/links": "member",
@@ -107,10 +108,12 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/groups/:id/passes/:seq/decline": "member",
 	"DELETE /api/bots/groups/:id/waiting/:seq": "member",
 	"POST /api/bots/groups/:id/messages": "member",
+	"POST /api/bots/groups/:id/unheard/:seq": "member",
 	"POST /api/bots/groups/:id/members": "member",
 	"DELETE /api/bots/groups/:id/members/:bot": "member",
 
 	"POST /api/bots/:agent/retire": "member",
+	"GET /api/bots/library": "viewer",
 	"GET /api/bots/chats/:id/waiting": "viewer",
 	"GET /api/bots/chats/:id/asks": "viewer",
 	"GET /api/bots/chats/:id/files": "viewer",

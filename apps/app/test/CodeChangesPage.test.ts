@@ -10,7 +10,14 @@ import { assert, describe, it } from "vitest"
 import { byViewed, markersOf, stillThere } from "../src/CodeComments.ts"
 import type { CodeComment } from "@kira/board/CodeComments"
 import { CodeChangesPage, fileByKey, fileShown, pathParts } from "../src/CodeChangesPage.ts"
-import { CommitFiles, ReadBranch, HostWork, SendComments, SessionPatch } from "../src/CodeRun.ts"
+import {
+	CommitFiles,
+	PushWork,
+	ReadBranch,
+	HostWork,
+	SendComments,
+	SessionPatch,
+} from "../src/CodeRun.ts"
 import { layoutNamed } from "../src/CodeDiffLayout.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -191,6 +198,72 @@ describe("a session's changes on a page of their own", () => {
 			yield* play.expect(Locator.text("Committed locally")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layers, read, commit]), Effect.runPromise)
 		assert.deepStrictEqual(requests, [{ snapshot, paths: ["src/login.ts"], message: "Fix login" }])
+	}, 30_000)
+
+	it("commits and opens a pull request between two turns, in its owner's words, and not in one", async () => {
+		const { layers, board } = page(WORK, shownText, BEA, { on: "machine" })
+		const snapshot = "b".repeat(64)
+		const read = ReadBranch.toLayer(
+			Effect.succeed(() =>
+				Effect.succeed({
+					_tag: "Reviewed" as const,
+					branch: "kira/one",
+					head: "a".repeat(40),
+					base: "b".repeat(40),
+					target: "main",
+					remote: "b".repeat(40),
+					snapshot,
+					commits: ["abc1234 Fix login"],
+					more: 0,
+					files: [
+						{
+							side: "Unstaged" as const,
+							path: "src/login.ts",
+							kind: "changed",
+							patch: "+ new",
+							omitted: null,
+						},
+					],
+				}),
+			),
+		)
+		const pushes: Array<unknown> = []
+		const push = PushWork.toLayer(
+			Effect.succeed((asked) =>
+				Effect.sync(() => {
+					pushes.push(asked)
+					return { url: "https://github.com/acme/web/pull/7", left: 1 }
+				}),
+			),
+		)
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const textbox = (name: string) => HtmlLocator.role("textbox", { name })
+		const all = Layer.mergeAll(layers, read, push)
+		board.code.told("code_one", "working", person(BEA, Date.now()), Date.now())
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Review branch changes"))
+			yield* play.expect(Locator.text("Outgoing commits")).toExist()
+			yield* play.expect(button("src/login.ts")).toBeAbsent()
+			yield* play.expect(button("Open a pull request")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(all), Effect.runPromise)
+		board.code.told("code_one", "idle", person(BEA, Date.now()), Date.now())
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Review branch changes"))
+			yield* play.expect(button("src/login.ts")).toExist()
+			yield* play.click(button("Done"))
+			yield* play.click(button("Open a pull request"))
+			yield* play.expect(textbox("Title")).toHaveValue("Fix login")
+			yield* play.type(textbox("Title"), "Stop the login loop")
+			yield* play.click(HtmlLocator.role("checkbox", { name: "Open it as a draft" }))
+			yield* play.click(button("Push reviewed commits"))
+			yield* play.expect(HtmlLocator.role("link", { name: "Open it on GitHub" })).toExist()
+			yield* play.expect(button("Push to its pull request")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(all), Effect.runPromise)
+		assert.deepStrictEqual(pushes, [
+			{ id: "code_one", snapshot, as: { title: "Stop the login loop", draft: true } },
+		])
 	}, 30_000)
 
 	it("shows the first file at once, and the one picked from the list, to any member", async () => {

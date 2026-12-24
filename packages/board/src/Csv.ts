@@ -99,6 +99,7 @@ interface IssueNames {
 	readonly people: ReadonlyMap<string, string>
 	readonly bots: ReadonlyMap<string, string>
 	readonly milestones: ReadonlyMap<string, string>
+	readonly cycles: ReadonlyMap<string, string>
 	readonly labels: ReadonlyMap<string, string>
 }
 
@@ -118,6 +119,7 @@ const ISSUE_COLUMNS: ReadonlyArray<readonly [name: string, cell: IssueCell, prop
 	["Bot", (issue, { bots }) => named(bots, issue.delegate), "delegate"],
 	["Project", (issue) => issue.projectTitle ?? "", "project"],
 	["Milestone", (issue, { milestones }) => named(milestones, issue.milestone)],
+	["Cycle", (issue, { cycles }) => named(cycles, issue.cycle)],
 	[
 		"Labels",
 		(issue, { labels }) => issue.labels.map((id) => named(labels, id)).join(", "),
@@ -136,7 +138,10 @@ export const issuesSheet = (
 	names: IssueNames,
 ): Sheet => {
 	const columns = ISSUE_COLUMNS.filter(
-		([, , property]) => property === undefined || !hidden.includes(property),
+		([name, , property]) =>
+			(property === undefined || !hidden.includes(property)) &&
+			// a workspace that plans in no cycles has no column of them
+			(name !== "Cycle" || names.cycles.size > 0),
 	)
 	return [
 		columns.map(([name]) => name),

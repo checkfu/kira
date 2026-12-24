@@ -1,4 +1,4 @@
-import { GivenRole, hasRole } from "@kira/board/People"
+import { hasRole, Role } from "@kira/board/People"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
@@ -33,9 +33,12 @@ import { header, part } from "./parts.ts"
 
 const MembersMessage = UiSchema.TaggedEnum({
 	TypedInvite: { email: Schema.String },
+	PickedInviteRole: { role: Role },
 	SubmittedInvite: {},
 	ClickedWithdraw: { email: Schema.String },
-	PickedRole: { email: Schema.String, role: GivenRole },
+	PickedRole: { email: Schema.String, role: Role },
+	CanceledLowering: {},
+	ConfirmedLowering: {},
 	ClickedRemove: { email: Schema.String },
 	/** who is asked to take over the automations that run as the one being removed */
 	PickedHeir: { email: Schema.String },
@@ -60,10 +63,12 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
  */
 /** Under the page's name: what it is for, in one line. */
 export const MEMBERS_LEDE = "Invite people to this workspace and see who is in it."
+/** The same, for someone who can't invite. */
+const MEMBERS_LEDE_LOOKING = "Who is in this workspace, and what each of them is."
 
-/** By the invite field: what an invitation gives the person who takes it up. */
+/** By the invite field: what each role an invitation can give may do. */
 export const JOINED_CAN =
-	"Whoever joins is a member: they do all the work there is, and an admin runs the workspace."
+	"A viewer reads everything and changes nothing. A member does all the work there is. An admin runs the workspace."
 
 /** To an owner who has made nobody an admin yet: what no one else here can do. */
 export const ONLY_OWNERS =
@@ -78,6 +83,10 @@ export const JOIN_WITHOUT_INVITE =
 export const INVITE_NEXT =
 	"kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
 
+/** What a person made a viewer is about to lose: said before it is done. */
+export const LOWERED_SAYS =
+	"They can read everything and change nothing. Their agents and machines are disconnected, the coding sessions they have running stop, and their tasks, watches and automations turn off; you are asked to take over the automations. Issues assigned to them stay theirs. Made a member again, they connect and turn on each one themself."
+
 /** What stops when someone is removed, by name: the automations that act as them. */
 const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): string =>
 	automations.length === 1
@@ -91,8 +100,12 @@ const MembersShown = Html.component({
 	model: Schema.Struct({
 		/** the address being typed to invite */
 		invite: Schema.String,
+		/** what the address being invited will be */
+		inviteRole: Role,
 		/** the member a confirmation asks to remove */
 		removing: Schema.NullOr(Schema.String),
+		/** the member a confirmation asks to make a viewer */
+		lowering: Schema.NullOr(Schema.String),
 		/** the member picked to be asked to take their automations over; null for the reader */
 		heir: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
@@ -105,7 +118,14 @@ const MembersShown = Html.component({
 		automations: { query: AutomationsOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ invite: "", removing: null, heir: null, error: null }),
+	init: () => ({
+		invite: "",
+		inviteRole: "member" as const,
+		removing: null,
+		lowering: null,
+		heir: null,
+		error: null,
+	}),
 	update: ($, message) => {
 		const changed = Command.match({
 			onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: false }),
@@ -114,11 +134,12 @@ const MembersShown = Html.component({
 		})
 		return MembersMessage.match(message, {
 			TypedInvite: ({ email }) => $.evolve({ invite: email }),
+			PickedInviteRole: ({ role }) => $.evolve({ inviteRole: role }),
 			SubmittedInvite: () =>
 				$.model.invite.trim() === ""
 					? $.model
 					: $.evolve({ error: null }).run(
-							InvitePerson.make({ email: $.model.invite.trim() }).pipe(
+							InvitePerson.make({ email: $.model.invite.trim(), role: $.model.inviteRole }).pipe(
 								Command.match({
 									onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: true }),
 									onFailure: (failure) =>
@@ -131,8 +152,18 @@ const MembersShown = Html.component({
 						),
 			ClickedWithdraw: ({ email }) =>
 				$.evolve({ error: null }).run(WithdrawInvite.make({ email }).pipe(changed)),
+			// what they had going stops, so it is asked first
 			PickedRole: ({ email, role }) =>
-				$.evolve({ error: null }).run(SetPersonRole.make({ email, role }).pipe(changed)),
+				role === "viewer"
+					? $.evolve({ lowering: email, error: null })
+					: $.evolve({ error: null }).run(SetPersonRole.make({ email, role }).pipe(changed)),
+			CanceledLowering: () => $.evolve({ lowering: null }),
+			ConfirmedLowering: () =>
+				$.model.lowering === null
+					? $.model
+					: $.evolve({ lowering: null }).run(
+							SetPersonRole.make({ email: $.model.lowering, role: "viewer" }).pipe(changed),
+						),
 			ClickedRemove: ({ email }) => $.evolve({ removing: email, heir: null, error: null }),
 			PickedHeir: ({ email }) => $.evolve({ heir: email }),
 			CanceledRemove: () => $.evolve({ removing: null }),
@@ -146,7 +177,7 @@ const MembersShown = Html.component({
 							}).pipe(changed),
 						),
 			PeopleChanged: ({ reason, invited }) =>
-				$.evolve(invited ? { error: reason, invite: "" } : { error: reason }),
+				$.evolve(invited ? { error: reason, invite: "", inviteRole: "member" } : { error: reason }),
 			// the workspace's own address: where an invited person signs in
 			ClickedCopyInvite: () =>
 				$.run(CopyText.make({ text: "/", title: "Invite link copied", here: true })),
@@ -169,6 +200,9 @@ const MembersShown = Html.component({
 		const inviterOf = (email: string | null) =>
 			email === null ? "someone" : nameOf(everyone, email)
 		const removing = everyone.find((person) => person.email === model.removing)
+		const lowering = everyone.find((person) => person.email === model.lowering)
+		// an owner makes an owner, an admin the rest
+		const givable = Role.literals.filter((role) => role !== "owner" || mine === "owner")
 		const stopping = AsyncResult.getOrElse(h.queries.automations, () => []).filter(
 			(each) =>
 				each.on &&
@@ -177,6 +211,13 @@ const MembersShown = Html.component({
 		)
 		const heirs = members.filter((person) => person.email !== removing?.email)
 		const roleOf = (person: (typeof everyone)[number]) => person.role ?? "member"
+		const roleOptions = (picked: Role) =>
+			givable.map((role) =>
+				h.option
+					.key(role)
+					.attrs({ value: role, selected: role === picked ? "" : undefined })
+					.children(ROLE_NAMES[role]),
+			)
 		const personRow = (
 			person: (typeof everyone)[number],
 			end: ReturnType<typeof Button<MembersMessage>> | null | false,
@@ -218,21 +259,12 @@ const MembersShown = Html.component({
 						.on("change", ({ value }) =>
 							MembersMessage.PickedRole({
 								email: person.email,
-								role: Schema.is(GivenRole)(value) ? value : "member",
+								role: Schema.is(Role)(value) ? value : "member",
 							}),
 						)
-						.children(
-							GivenRole.literals
-								.filter((role) => role !== "owner" || mine === "owner")
-								.map((role) =>
-									h.option
-										.key(role)
-										.attrs({ value: role, selected: role === roleOf(person) ? "" : undefined })
-										.children(ROLE_NAMES[role]),
-								),
-						)
+						.children(roleOptions(roleOf(person)))
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Members", MEMBERS_LEDE),
+			...header(h, "Members", runs ? MEMBERS_LEDE : MEMBERS_LEDE_LOOKING),
 			// the board checks an address and says why in the page's words: the browser's own bubble
 			// is not this page's look, and says less
 			runs &&
@@ -249,6 +281,15 @@ const MembersShown = Html.component({
 							})
 							.value(model.invite)
 							.on("input", ({ value }) => MembersMessage.TypedInvite({ email: value })),
+						Select(h, { size: "sm" })
+							.attrs({ "aria-label": "Role to invite them as" })
+							.value(model.inviteRole)
+							.on("change", ({ value }) =>
+								MembersMessage.PickedInviteRole({
+									role: Schema.is(Role)(value) ? value : "member",
+								}),
+							)
+							.children(roleOptions(model.inviteRole)),
 						Button(h, { size: "sm", tone: "accent", type: "submit" })
 							.disabled(model.invite.trim() === "")
 							.children("Invite"),
@@ -270,7 +311,7 @@ const MembersShown = Html.component({
 										.attrs({ "aria-label": `Withdraw the invite for ${person.email}` })
 										.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
 										.children("Withdraw"),
-								`Invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
+								`${ROLE_NAMES[roleOf(person)]}, invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
 							),
 						),
 					),
@@ -313,6 +354,16 @@ const MembersShown = Html.component({
 								),
 							),
 			),
+			lowering !== undefined &&
+				ConfirmDialog(h, {
+					key: "lower-member",
+					open: true,
+					title: `Make ${lowering.name} a viewer?`,
+					description: LOWERED_SAYS,
+					confirmLabel: "Make viewer",
+					onCancel: MembersMessage.CanceledLowering(),
+					onConfirm: MembersMessage.ConfirmedLowering(),
+				}),
 			ConfirmDialog(h, {
 				key: "remove-member",
 				open: removing !== undefined,

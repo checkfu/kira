@@ -3570,12 +3570,12 @@ const sumShown = (props: RecordListProps, items: ReadonlyArray<Item>): string | 
 	if (props.sums === undefined) {
 		return null
 	}
-	const { key, unit } = props.sums
+	const { key, one, other } = props.sums
 	const total = items.reduce((sum, item) => {
 		const value = Number(item.values[key])
 		return sum + (Number.isFinite(value) ? value : 0)
 	}, 0)
-	return total === 0 ? null : `${total} ${unit}`
+	return total === 0 ? null : `${total} ${total === 1 ? one : other}`
 }
 
 /** Every row is selected, and some are still to come from the app: no action reaches only half. */

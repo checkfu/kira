@@ -1,9 +1,11 @@
+import { askWords, hasRole } from "@kira/board/People"
 import type { ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import type { IssueListed } from "@kira/board/Issues"
 import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Actor, Person } from "../Issue.ts"
+import { isMember } from "../Members.ts"
 import type { Project as ShownProject } from "../Project.ts"
 import { SYSTEM_NAMES } from "@kira/board/Values"
 import type { Failure } from "./Client.ts"
@@ -108,6 +110,20 @@ type PeopleResult = Loaded<ReadonlyArray<Person>>
 
 export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
 	valueOr(people, [], (all) => all.toSorted((a, b) => a.name.localeCompare(b.name)))
+
+/**
+ * What a member reads where an admin finds controls: who to ask, in the board's own words. Null for
+ * an admin, and until it is known who is looking.
+ */
+export const askAnAdmin = (me: MeResult, people: PeopleResult): string | null => {
+	// someone invited is not here to be asked yet
+	const everyone = peopleOf(people).flatMap((each) =>
+		isMember(each) && each.role !== undefined ? [{ ...each, role: each.role }] : [],
+	)
+	const email = valueOr(me, null, (each) => each.email)
+	const role = everyone.find((person) => person.email === email)?.role
+	return role === undefined || hasRole(role, "admin") ? null : askWords("admin", everyone)
+}
 
 /** A bot as screens offer it: its app's name, and whether it can still be given work. */
 export interface BotChoice {
@@ -264,6 +280,14 @@ export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag
 		onNone: () => false,
 		onSome: (error) => Schema.is(Refused)(error) && error.tag === tag,
 	})
+
+/** What the board said as it refused a read; nothing for one that failed another way. */
+export const refusalWords = (result: AsyncResult.AsyncResult<unknown, unknown>): string => {
+	const error = AsyncResult.isFailure(result)
+		? Option.getOrUndefined(Cause.findErrorOption(result.cause))
+		: undefined
+	return Schema.is(Refused)(error) ? error.message : ""
+}
 
 /** Why a change failed, in the same words the door gives a bot for the same refusal. */
 export const failureText = (failure: typeof Failure.Type) =>

@@ -2347,9 +2347,18 @@ describe("a bot's session", () => {
 		assert.deepStrictEqual(
 			made.sessions.changes(CLAUDE_ID, "2026-12-10", ada()).map((line) => [line.type, line.home]),
 			[
-				["project", { type: "project", id: "p", number: null, title: "Launch", kind: "project" }],
-				["issue", { type: "issue", id: "a", number: 1, title: "First", kind: "issue" }],
-				["message", { type: "issue", id: "a", number: 1, title: "First", kind: "issue" }],
+				[
+					"project",
+					{ type: "project", id: "p", number: null, title: "Launch", kind: "project", table: null },
+				],
+				[
+					"issue",
+					{ type: "issue", id: "a", number: 1, title: "First", kind: "issue", table: null },
+				],
+				[
+					"message",
+					{ type: "issue", id: "a", number: 1, title: "First", kind: "issue", table: null },
+				],
 			],
 		)
 		// put back by Ada: the line stays in the session, no longer standing

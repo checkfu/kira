@@ -59,8 +59,8 @@ export const Assignee = Schema.NullOr(Schema.String).annotate({
 })
 
 /** 2027-03-31 as 20270331. */
-export const dayOf = (text: string | null) =>
-	text === null ? null : Number(text.replaceAll("-", ""))
+export const dayOf = (text: string | null) => (text === null ? null : dayRead(text))
+export const dayRead = (text: string): number => Number(text.replaceAll("-", ""))
 
 export const IssueSummary = Schema.Struct({
 	key: Schema.String,
@@ -89,6 +89,9 @@ export const IssueSummary = Schema.Struct({
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	milestone: Schema.NullOr(Schema.String)
 		.annotate({ description: "The name of the milestone of its project it is in, or null" })
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	cycle: Schema.NullOr(Schema.String)
+		.annotate({ description: "The name of the cycle it is planned in, or null" })
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
@@ -563,6 +566,25 @@ export const BoardShown = Schema.Struct({
 		}),
 	),
 })
+
+/** The workspace's cycles, as get lists them, the earliest first. */
+export const CyclesRead = Schema.Array(
+	Schema.Struct({
+		name: Schema.String,
+		start: Schema.String.annotate({ description: "Its first day, such as 2027-01-04" }),
+		end: Schema.String.annotate({ description: "Its last day" }),
+		closed: Schema.Boolean.annotate({
+			description: "Its end was looked at, and its unfinished issues were moved or left",
+		}),
+		progress: Schema.Struct({ done: Schema.Int, total: Schema.Int }).annotate({
+			description: "Its issues that are done, and all of them",
+		}),
+		points: Schema.Struct({ done: Schema.Int, total: Schema.Int }).annotate({
+			description: "The points of its issues that are done, and of all of them",
+		}),
+	}),
+)
+export type CyclesRead = typeof CyclesRead.Type
 
 /** The whiteboard library, as get lists it: what WhiteboardPlace puts on a whiteboard. */
 export const LibraryRead = Schema.Array(

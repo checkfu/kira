@@ -59,7 +59,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		saveVersion,
 		checked,
 		checkAgain,
-		isMember,
+		doesWork,
 		offered,
 		stopQueued,
 		sql,
@@ -657,7 +657,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 			if (automation.archived) {
 				throw refusal("Archived")
 			}
-			if (!isMember(person)) {
+			if (!doesWork(person)) {
 				throw refusal("NotFound", "There is no member with that address.")
 			}
 			if (automation.live !== null && person === runsAsPerson(automation)) {
@@ -673,16 +673,17 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		},
 
 		/**
-		 * A member is gone: each automation that is on and runs as them turns off, since its bot is
+		 * A member is gone, or may only look now (`why` says which): each automation that is on and runs as them turns off, since its bot is
 		 * disconnected, and the member named, if one is, takes it over if they want it.
 		 */
 		personGone: (
 			gone: { readonly email: string; readonly name: string },
+			why: string,
 			to: string | null,
 			actor: Actor,
 			key: string,
 		): void => {
-			if (to !== null && !isMember(emailOf(to))) {
+			if (to !== null && !doesWork(emailOf(to))) {
 				throw refusal("NotFound", "There is no member with that address to hand automations to.")
 			}
 			for (const { id } of rows(
@@ -695,12 +696,12 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				}
 				const { name } = gone
 				turned(id, false, actor, `${key}:automation:${id}`)
-				stopQueued(id, `${name}, whom it ran as, was removed.`, actor.at)
+				stopQueued(id, `${name}, whom it ran as, ${why}.`, actor.at)
 				if (to !== null) {
 					offered(
 						id,
 						emailOf(to),
-						`${name}, whom it ran as, was removed, so it is off.`,
+						`${name}, whom it ran as, ${why}, so it is off.`,
 						actor.at,
 						`${key}:${id}`,
 					)

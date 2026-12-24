@@ -160,6 +160,22 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "makes a cycle, and its page says how it stands",
+		walk: async ({ page, open, checked }) => {
+			const make = page.getByRole("button", { name: "New cycle", exact: true })
+			await open("/cycles", page.getByText("No cycles yet"))
+			await checked("cycles")
+			await make.click()
+			await seen(page.getByRole("textbox", { name: "Name" }))
+			await checked("new cycle")
+			await page.keyboard.press("Enter")
+			await page.waitForURL(/\/cycle\//u)
+			await seen(page.getByText("0 of 0 issues done"))
+			await checked("cycle")
+			await seen(page.getByRole("link", { name: "Cycles", exact: true }).first())
+		},
+	},
+	{
 		name: "writes a doc, and its words are there after a reload",
 		walk: async ({ page, open, checked }) => {
 			await open("/doc/paths_doc", page.getByRole("textbox").last())
@@ -547,6 +563,15 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "what every bot did is one list, and the files they saved another",
+		walk: async ({ page, open, checked }) => {
+			await open("/bots/activity", page.getByRole("button", { name: "Refused" }))
+			await checked("every bot's activity")
+			await open("/bots/library", page.getByRole("region", { name: "Library" }))
+			await checked("saved files")
+		},
+	},
+	{
 		// a triple click, which ends past the reply, offered no Quote, and Q was kept by the scroller
 		name: "a bot's reply picked by a triple click is quoted by the button and by Q",
 		walk: async ({ page, open }) => {
@@ -641,6 +666,38 @@ const PATHS: ReadonlyArray<Path> = [
 	},
 	savedSvg,
 	...LAYOUTS,
+	// the last: whoever walks these may only look from here on
+	{
+		name: "an owner makes someone else one and themself a viewer, who reads and is offered nothing to change",
+		walk: async ({ page, open, checked }) => {
+			const ada = page.getByLabel("Role of Ada")
+			await open("/settings/members", ada)
+			await ada.selectOption("owner")
+			// an owner's own role may be lowered once there is another
+			const mine = page.getByLabel("Role of Bea")
+			await mine.selectOption("viewer")
+			const make = page.getByRole("button", { name: "Make viewer" })
+			await seen(make)
+			await make.click()
+			const line = page.getByText("You can look at this workspace, not change it.", {
+				exact: false,
+			})
+			await gone(mine)
+			await open("/issues", line)
+			must(
+				(await page.getByRole("button", { name: "New issue" }).count()) === 0,
+				"New issue is offered",
+			)
+			await checked("issues, to a viewer")
+			await page
+				.getByRole("link", { name: /Write the announcement/u })
+				.first()
+				.click()
+			const title = page.getByRole("textbox", { name: "Title" })
+			await seen(title)
+			must(!(await title.isEditable()), "The title takes words")
+		},
+	},
 ]
 
 /** What the built server answers those who come to it without the app: Workspace.ts and KiraServer.ts, run. */

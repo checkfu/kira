@@ -62,6 +62,7 @@ const world = () => {
 	adaDoes("MessagePost", { issue: "KIR-1", body: "First words" }, "m9")
 	adaDoes("DocCreate", { title: "Plan", markdown: "One\n\nTwo" }, "m10")
 	adaDoes("MilestoneCreate", { project: "Apollo", name: "Beta" }, "m11")
+	adaDoes("CycleCreate", { name: "Cycle 1", start: "2027-01-04", end: "2027-01-17" }, "m18")
 	adaDoes("LinkAttach", { issue: "KIR-1", address: "https://example.com/spec" }, "m12")
 	const table = adaDoes("TableCreate", { title: "Rows" }, "m13").table
 	const tableId = table?.id ?? ""
@@ -164,6 +165,12 @@ const DOOR_CASES: ReadonlyArray<DoorCase> = [
 	},
 	{ command: "MilestoneRemove", input: () => ({ project: "Apollo", milestone: "Beta" }) },
 	{ command: "IssueSetMilestone", input: () => ({ issue: "KIR-1", milestone: "Beta" }) },
+	{
+		command: "CycleCreate",
+		input: () => ({ name: "Cycle 2", start: "2027-01-18", end: "2027-01-31" }),
+	},
+	{ command: "IssueSetCycle", input: () => ({ issue: "KIR-1", cycle: "Cycle 1" }) },
+	{ command: "CycleEdit", input: () => ({ cycle: "Cycle 1", end: "2027-01-16" }) },
 	{ command: "ProjectDescribe", input: () => ({ project: "Apollo", description: "Words" }) },
 	{ command: "ProjectSetPriority", input: () => ({ project: "Apollo", priority: "high" }) },
 	{ command: "ProjectSetLead", input: () => ({ project: "Apollo", lead: BEN }) },
@@ -760,8 +767,8 @@ const RESTRICTED = {
 		why: "a chat with a bot, disconnecting a connected bot, 'undo my last' and downloading a backup are a person's",
 	},
 	"packages/board/src/Bots.ts": {
-		count: 6,
-		why: "an agent is its person's: connecting, retiring, trusting it, reading its key; Bots.test.ts",
+		count: 7,
+		why: "an agent is its person's, and no viewer connects one: connecting, retiring, trusting it, reading its key; Bots.test.ts",
 	},
 	"packages/board/src/BuiltInRules.ts": {
 		count: 1,
@@ -864,7 +871,7 @@ const RESTRICTED = {
 		why: "a person's own inbox, follows and notification settings",
 	},
 	"packages/board/src/People.ts": {
-		count: 12,
+		count: 13,
 		why: "joining and renaming are as yourself; the person-only list itself; roles, and who gives them; Roles.test.ts",
 	},
 	"packages/board/src/Push.ts": {
@@ -946,8 +953,8 @@ const RESTRICTED = {
 		why: "what each of the server's own routes needs of who calls; RouteRoles.test.ts",
 	},
 	"apps/server/src/MachineRoutes.ts": {
-		count: 1,
-		why: "a session is read and written only by the machine it is on",
+		count: 3,
+		why: "a session is read and written only by the machine it is on; a viewer opens no terminal and connects no machine",
 	},
 	"apps/server/src/PullMerging.ts": {
 		count: 1,

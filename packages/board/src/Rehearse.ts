@@ -79,6 +79,7 @@ const toTheEnd = <Entry>(
 export const heldBy = (sql: Sql) => ({
 	issues: rows(sql, Numbered, "SELECT id, number FROM issues"),
 	projects: idsOf(sql, "projects"),
+	cycles: idsOf(sql, "cycles", "id", "WHERE archived = 0"),
 	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc' AND memory_of IS NULL"),
 	// a bot's old memory is a doc nobody reads now: its words are notes, read below
 	notes: rows(
@@ -476,6 +477,12 @@ export const readsOf = (
 			held.projects,
 			(id) => `projects ${id}`,
 			(project) => api.Milestones({ project }, who),
+		),
+		Cycles: [one("", api.Cycles(undefined, who))],
+		CycleAdded: each(
+			held.cycles,
+			(id) => `cycles ${id}`,
+			(id) => api.CycleAdded({ id, offset: 0 }, who),
 		),
 		Labels: [one("archived too", api.Labels({ archived: true }, who))],
 		ChannelGet: each(

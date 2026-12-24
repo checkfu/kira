@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Menu as KitMenu } from "effect/ui/kit"
@@ -89,6 +90,7 @@ const styles = stylex.create({
 
 export const NewEntry = Html.component({
 	name: "NewEntry",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({
 		/** a row of the sidebar, or a button at a page's header */
 		look: Schema.Literals(["row", "header"]),
@@ -148,81 +150,88 @@ export const NewEntry = Html.component({
 			},
 		}),
 	view: (h, model) =>
-		KitMenu(h, {
-			props: {
-				open: model.open,
-				items: itemsOf(ENTRIES),
-				side: "bottom",
-				align: h.props.look === "row" ? "start" : "end",
-				sideOffset: 4,
-			},
-			onEmit: {
-				RequestedOpen: () => NewEntryMessage.Opened(),
-				RequestedClose: () => NewEntryMessage.Closed(),
-				Picked: ({ value }) => NewEntryMessage.Picked({ value }),
-				Highlighted: () => undefined,
-				RequestedQuery: () => undefined,
-				Settled: () => undefined,
-			},
-			view: (menu) =>
-				h.div.children(
-					h.input
-						.key(`files-${model.picks}`)
-						.ref(Files)
-						.attrs({
-							type: "file",
-							multiple: "",
-							accept: ".md,.markdown,.mdown,.txt,text/markdown,text/plain",
-							"aria-label": "Import markdown files",
-							tabindex: "-1",
-							...sx(styles.files),
-						})
-						.on("change", ({ files }) => NewEntryMessage.PickedFiles({ files })),
-					h.props.look === "row"
-						? h.div.attrs(sx(styles.group)).children(
-								h.button
-									.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, styles.row) })
-									.on("click", NewEntryMessage.ClickedDoc())
-									.children(sidebarIcon(h, "plus"), "New doc"),
-								menu
-									.trigger({ element: h.button })
-									.attrs({ "aria-label": "New table or import", ...sx(styles.rowCaret) })
-									.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
-							)
-						: h.div.attrs(sx(styles.group)).children(
-								Button(h, { size: "sm", emphasis: "ghost", style: styles.header })
-									.on("click", NewEntryMessage.ClickedDoc())
-									.children(FrameIcon(h, "plus"), "New doc"),
-								menu
-									.trigger({
-										element: Button(h, {
-											size: "sm",
-											emphasis: "ghost",
-											style: styles.headerCaret,
-										}),
-									})
-									.attrs({ "aria-label": "New table or import" })
-									.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
-							),
-					menu
-						.positioner(h.div)
-						.attrs(sx(menuPopupStyle.positioner))
-						.children(
-							menu
-								.popup(h.div)
-								// either choice opens a page of its own: a phone's drawer gets out of its way
-								.attrs({ "data-opens-page": "", ...sx(menuPopupStyle.popup) })
-								.children(
-									...(menu.mounted || model.open
-										? menuRows(h, menu, ENTRIES, {
-												submenu: null,
-												pick: (value) => NewEntryMessage.Picked({ value }),
-												openSubmenu: () => NewEntryMessage.Opened(),
-												closeSubmenu: () => NewEntryMessage.Closed(),
+		h.div.children(
+			!lookingOf(h) &&
+				KitMenu(h, {
+					props: {
+						open: model.open,
+						items: itemsOf(ENTRIES),
+						side: "bottom",
+						align: h.props.look === "row" ? "start" : "end",
+						sideOffset: 4,
+					},
+					onEmit: {
+						RequestedOpen: () => NewEntryMessage.Opened(),
+						RequestedClose: () => NewEntryMessage.Closed(),
+						Picked: ({ value }) => NewEntryMessage.Picked({ value }),
+						Highlighted: () => undefined,
+						RequestedQuery: () => undefined,
+						Settled: () => undefined,
+					},
+					view: (menu) =>
+						h.div.children(
+							h.input
+								.key(`files-${model.picks}`)
+								.ref(Files)
+								.attrs({
+									type: "file",
+									multiple: "",
+									accept: ".md,.markdown,.mdown,.txt,text/markdown,text/plain",
+									"aria-label": "Import markdown files",
+									tabindex: "-1",
+									...sx(styles.files),
+								})
+								.on("change", ({ files }) => NewEntryMessage.PickedFiles({ files })),
+							h.props.look === "row"
+								? h.div.attrs(sx(styles.group)).children(
+										h.button
+											.attrs({
+												type: "button",
+												"data-opens-page": "",
+												...sx(sidebar.link, styles.row),
 											})
-										: []),
+											.on("click", NewEntryMessage.ClickedDoc())
+											.children(sidebarIcon(h, "plus"), "New doc"),
+										menu
+											.trigger({ element: h.button })
+											.attrs({ "aria-label": "New table or import", ...sx(styles.rowCaret) })
+											.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
+									)
+								: h.div.attrs(sx(styles.group)).children(
+										Button(h, { size: "sm", emphasis: "ghost", style: styles.header })
+											.on("click", NewEntryMessage.ClickedDoc())
+											.children(FrameIcon(h, "plus"), "New doc"),
+										menu
+											.trigger({
+												element: Button(h, {
+													size: "sm",
+													emphasis: "ghost",
+													style: styles.headerCaret,
+												}),
+											})
+											.attrs({ "aria-label": "New table or import" })
+											.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
+									),
+							menu
+								.positioner(h.div)
+								.attrs(sx(menuPopupStyle.positioner))
+								.children(
+									menu
+										.popup(h.div)
+										// either choice opens a page of its own: a phone's drawer gets out of its way
+										.attrs({ "data-opens-page": "", ...sx(menuPopupStyle.popup) })
+										.children(
+											...(menu.mounted || model.open
+												? menuRows(h, menu, ENTRIES, {
+														submenu: null,
+														pick: (value) => NewEntryMessage.Picked({ value }),
+														openSubmenu: () => NewEntryMessage.Opened(),
+														closeSubmenu: () => NewEntryMessage.Closed(),
+													})
+												: []),
+										),
 								),
 						),
-				),
-		}),
+				}),
+		),
 })

@@ -256,6 +256,32 @@ describe("pushing a session's branch and opening its pull request", () => {
 		}),
 	)
 
+	it.effect("opens one in its person's own words, a draft where they said so", () =>
+		Effect.gen(function* () {
+			const { asked, commit, landing } = yield* scratch()
+			commit("b.txt", "Fix the login")
+			yield* landing.push("code_a", "KIR-12", undefined, {
+				title: "Stop the login loop",
+				body: "It looped.\n",
+				draft: true,
+			})
+			expect(asked.at(-1)?.slice(4)).toEqual([
+				"--draft",
+				"--title",
+				"Stop the login loop",
+				"--body",
+				"It looped.\n\nFixes KIR-12",
+			])
+			yield* landing.push("code_a", "KIR-12", undefined, { body: "Fixes KIR-12, for now." })
+			expect(asked.at(-1)?.slice(4)).toEqual([
+				"--title",
+				"Fix the login",
+				"--body",
+				"Fixes KIR-12, for now.",
+			])
+		}),
+	)
+
 	it.effect("answers with the one that is open already", () =>
 		Effect.gen(function* () {
 			const { asked, commit, landing } = yield* scratch({

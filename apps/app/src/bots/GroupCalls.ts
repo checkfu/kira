@@ -1,3 +1,4 @@
+import { GroupTo } from "@kira/board/BotGroups"
 import { GroupApi } from "@kira/wire/GroupApi"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -169,9 +170,9 @@ export class RemoveGroupMember extends AppCommand.Service<RemoveGroupMember>()(
 	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
 }
 
-/** Writes to the group: to the bot chosen, or the one the words name, or the lead. */
+/** Writes to the group: to those chosen or named, or, for null, as the group says. */
 export class SayToGroup extends AppCommand.Service<SayToGroup>()("kira/SayToGroup", {
-	args: { id: Schema.String, text: Schema.String, to: Schema.NullOr(Schema.String) },
+	args: { id: Schema.String, text: Schema.String, to: Schema.NullOr(GroupTo) },
 	success: Schema.Void,
 	error: Schema.String,
 	invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
@@ -190,6 +191,68 @@ export class SayToGroup extends AppCommand.Service<SayToGroup>()("kira/SayToGrou
 					).pipe(Effect.asVoid),
 		),
 	)
+}
+
+/** Gives a message nobody has to a bot of the group. */
+export class GiveToBot extends AppCommand.Service<GiveToBot>()("kira/GiveToBot", {
+	args: { id: Schema.String, seq: Schema.Int, bot: Schema.String },
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, seq, bot }) =>
+					call(
+						http,
+						HttpClientRequest.post(`${ONE(id)}/unheard/${seq}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ bot }),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
+/** Changes who answers in a group, or its instructions: each change a line of its history. */
+export class EditGroup extends AppCommand.Service<EditGroup>()("kira/EditGroup", {
+	args: {
+		id: Schema.String,
+		changes: Schema.Array(
+			Schema.Struct({
+				field: Schema.Literals(["answers", "instructions"]),
+				was: Schema.String,
+				to: Schema.String,
+			}),
+		),
+	},
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({ id, changes }) =>
+				Effect.forEach(
+					changes,
+					(change) =>
+						Effect.flatMap(random.uuidV4(), (key) =>
+							call(
+								http,
+								HttpClientRequest.put(ONE(id)).pipe(
+									HttpClientRequest.bodyJsonUnsafe({ ...change, key }),
+								),
+								Schema.Unknown,
+							),
+						),
+					{ discard: true },
+				)
+		}),
+	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
 }
 
 /** Takes back a message that still waits for the group's bots. Once its bot has it, it says so. */

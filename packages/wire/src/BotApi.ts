@@ -79,6 +79,18 @@ const BotChatGroup = HttpApiGroup.make("chat").add(
 	}),
 )
 
+const BotsAllGroup = HttpApiGroup.make("all").add(
+	/** What every bot of this person's saved for them, or one of theirs, ten conversations at a time. */
+	HttpApiEndpoint.get("library", "/api/bots/library", {
+		query: {
+			bot: Schema.optional(Schema.String),
+			from: Schema.optional(Schema.FiniteFromString),
+		},
+		success: BotLibrary,
+		error: CodeRefused,
+	}),
+)
+
 const BotSavedGroup = HttpApiGroup.make("saved").add(
 	/** A folder of what the chat's computer last saved, a page at a time: its person's alone. */
 	HttpApiEndpoint.get("folder", "/api/bots/chats/:id/saved", {
@@ -104,4 +116,7 @@ const BotSavedGroup = HttpApiGroup.make("saved").add(
 )
 
 /** Everything the app asks kira's server about bots that is declared here so far. */
-export class BotApi extends HttpApi.make("kira-bots").add(BotSavedGroup).add(BotChatGroup) {}
+export class BotApi extends HttpApi.make("kira-bots")
+	.add(BotSavedGroup)
+	.add(BotChatGroup)
+	.add(BotsAllGroup) {}

@@ -15,6 +15,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { makeCheckpoints } from "../src/Checkpoints.ts"
 import { makePlaces } from "../src/Places.ts"
+import { FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { git, here } from "./machine.ts"
 import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
@@ -128,17 +129,17 @@ describe("a checkpoint of a session's worktree", () => {
 						const now = (yield* checkpoints.treeNow(at)) ?? ""
 						return yield* checkpoints.putBack(at, "code_a", turn, now)
 					})
-				assert.isFalse(yield* places.turnBegins("code_a", 1))
+				assert.deepStrictEqual(yield* places.turnBegins("code_a", 1), [])
 				put(cwd, "a.txt", "by the agent\n")
 				assert.strictEqual((yield* back(1))._tag, "Done")
-				assert.isTrue(yield* places.turnBegins("code_a", 4))
+				assert.deepStrictEqual(yield* places.turnBegins("code_a", 4), [FILES_PUT_BACK])
 				put(cwd, "a.txt", "by the agent again\n")
-				assert.isFalse(yield* places.turnBegins("code_a", 7))
+				assert.deepStrictEqual(yield* places.turnBegins("code_a", 7), [])
 
 				const undo = yield* back(3)
 				assert.strictEqual(undo._tag, "Done")
 				assert.strictEqual((yield* back(undo._tag === "Done" ? undo.kept : 0))._tag, "Done")
-				assert.isFalse(yield* places.turnBegins("code_a", 10))
+				assert.deepStrictEqual(yield* places.turnBegins("code_a", 10), [])
 			}),
 	)
 

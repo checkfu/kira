@@ -440,7 +440,16 @@ export const Present = <M>(
 								.children("Done"),
 						),
 						h.iframe
-							.key(JSON.stringify([options.frame.id, active, label, option, options.mode, options.width]))
+							.key(
+								JSON.stringify([
+									options.frame.id,
+									active,
+									label,
+									option,
+									options.mode,
+									options.width,
+								]),
+							)
 							.attrs({
 								title: options.frame.label,
 								sandbox: "allow-same-origin",

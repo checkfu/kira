@@ -65,6 +65,7 @@ import {
 	stepAfter,
 	Draft,
 } from "./AutomationForm.ts"
+import { CyclesOf } from "./kira/Cycles.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
@@ -282,6 +283,7 @@ export const AutomationNewPage = Html.component({
 		secrets: { query: AutomationSecretsOf, args: () => ({}) },
 		// where a webhook is delivered: its first address is made on the public door
 		door: { query: GetDoor, args: () => ({}) },
+		cycles: { query: CyclesOf, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
@@ -636,6 +638,7 @@ export const AutomationNewPage = Html.component({
 			actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
 			projects: projectsOf(h.queries.projects),
 			labels,
+			cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
 			channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 			tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
 			docs: Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),

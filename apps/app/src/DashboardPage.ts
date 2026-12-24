@@ -13,6 +13,7 @@ import {
 	columnWords,
 	drawnOf,
 	EXAMPLES,
+	inOrder,
 	groupsOf,
 	inDollars,
 	leftOutWords,
@@ -30,6 +31,7 @@ import {
 	offsetHere,
 	EditDashboard,
 	failureText,
+	CyclesOf,
 	MilestonesOf,
 	People,
 	peopleOf,
@@ -242,6 +244,7 @@ export const DashboardPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		automations: { query: AutomationsOf, args: () => ({}) },
 		milestones: { query: MilestonesOf, args: () => ({}) },
+		cycles: { query: CyclesOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ title: null, editing: null, error: null }),
@@ -485,6 +488,7 @@ export const DashboardPage = Html.component({
 		// what a row's label names, in the words the rest of the app uses
 		const automations = AsyncResult.getOrElse(h.queries.automations, () => [])
 		const milestones = AsyncResult.getOrElse(h.queries.milestones, () => [])
+		const cycles = AsyncResult.getOrElse(h.queries.cycles, () => [])
 		const labelOf =
 			(column: string | undefined) =>
 			(value: string | null): string =>
@@ -498,6 +502,7 @@ export const DashboardPage = Html.component({
 						projects.find((each) => each.id === value)?.title ??
 						automations.find((each) => each.id === value)?.title ??
 						milestones.find((each) => each.id === value)?.name ??
+						cycles.find((each) => each.id === value)?.name ??
 						value)
 		/** One chart drawn: from a saved chart's answer, or the editor's preview. */
 		const drawn = (
@@ -516,8 +521,16 @@ export const DashboardPage = Html.component({
 			key: string,
 			title: string,
 			question: Question,
-			answers: ReadonlyArray<Answer>,
+			answered: ReadonlyArray<Answer>,
 		) => {
+			// cycles in the order they come, not that of their ids
+			const answers =
+				question.group === "cycle" && question.bucket === undefined && question.order === "label"
+					? inOrder(
+							answered,
+							cycles.map((each) => each.id),
+						)
+					: answered
 			const format = inDollars(question) ? { format: DOLLARS } : {}
 			if (question.shape === "number") {
 				// the chart's own card frames it and says its title
@@ -608,14 +621,17 @@ export const DashboardPage = Html.component({
 										.attrs(attrs)
 										.on("change", ({ value }) => DashboardMessage.PickedExample({ value }))
 										.children(
-											EXAMPLES.map((example, at) =>
-												h.option
-													.key(String(at))
-													.attrs({
-														value: String(at),
-														selected: example.title === editing.title ? "" : undefined,
-													})
-													.children(example.title),
+											EXAMPLES.flatMap((example, at) =>
+												// a workspace that plans in no cycles isn't offered a chart of them
+												example.question.group === "cycle" && cycles.length === 0
+													? []
+													: h.option
+															.key(String(at))
+															.attrs({
+																value: String(at),
+																selected: example.title === editing.title ? "" : undefined,
+															})
+															.children(example.title),
 											),
 										),
 								),
@@ -674,10 +690,11 @@ export const DashboardPage = Html.component({
 										.children(
 											[
 												{ value: "", label: "Nothing" },
-												...groupsOf(question.view).map((column) => ({
-													value: column,
-													label: columnWords(column, question.view),
-												})),
+												...groupsOf(question.view).flatMap((column) =>
+													column === "cycle" && cycles.length === 0 && question.group !== "cycle"
+														? []
+														: [{ value: column, label: columnWords(column, question.view) }],
+												),
 											].map((each) =>
 												h.option.key(each.value).attrs({ value: each.value }).children(each.label),
 											),

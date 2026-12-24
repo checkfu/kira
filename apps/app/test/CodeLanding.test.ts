@@ -306,6 +306,18 @@ describe("How a session's work lands", () => {
 			'Open a pull request for your branch kira/code_one against the repository\'s default branch. Commit and push what is left first. Give it a title and a description that say what changed and why, and write "Fixes KIR-12" in the description. If you cannot (there is no `gh`, or it is not signed in), say exactly what is missing and stop.',
 		)
 		assert.notMatch(askForPull("kira/code_one", null), /Fixes/u)
+		assert.strictEqual(
+			askForPull("kira/code_one", "KIR-12", {
+				title: 'Say "hello"',
+				body: "It greets.\n\nTwice.",
+				draft: true,
+			}),
+			'Open a draft pull request for your branch kira/code_one against the repository\'s default branch. Commit and push what is left first. Use this title exactly: "Say \\"hello\\"". Write "Fixes KIR-12" in the description, after what is below. If you cannot (there is no `gh`, or it is not signed in), say exactly what is missing and stop. Use this as the description, exactly as it is written:\n\nIt greets.\n\nTwice.',
+		)
+		assert.include(
+			askForPull("kira/code_one", null, { title: "Greet" }),
+			"Give it a description that says what changed and why.",
+		)
 	})
 
 	it("gives the code host's page for a branch, and a machine's two commands", () => {

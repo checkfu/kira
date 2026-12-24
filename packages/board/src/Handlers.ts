@@ -446,9 +446,9 @@ export const handlers = (
 		People: (_) => acting((actor) => board.people.everyone(actor.at)),
 		// you rename yourself: the payload names no one, the signed-in person is who is renamed
 		PersonRename: ({ name }) => acting((actor) => board.people.rename(actor.by, name, actor)),
-		PersonInvite: ({ email }) => acting((actor) => board.people.invite(email, actor)),
+		PersonInvite: ({ email, role }) => acting((actor) => board.people.invite(email, actor, role)),
 		PersonWithdraw: ({ email }) => acting((actor) => board.people.withdraw(email, actor)),
-		PersonSetRole: ({ email, role }) => acting((actor) => board.people.setRole(email, role, actor)),
+		PersonSetRole: ({ email, role }) => acting((actor) => board.setRole(email, role, actor)),
 		PersonRemove: ({ email, key, automationsTo }) =>
 			acting((actor) => board.removePerson(email, actor, key, automationsTo)),
 		Bots: (_) =>
@@ -1075,6 +1075,12 @@ export const handlers = (
 			acting((actor) => board.milestones.create(milestone, actor, key)),
 		MilestoneEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.milestones.edit(id, field, was, to, actor, key)),
+		Cycles: (_) => acting(() => board.cycles.list()),
+		CycleAdded: ({ id, offset }) => acting(() => board.cycles.added(id, offset)),
+		CycleCreate: ({ cycle, key }) => acting((actor) => board.cycles.create(cycle, actor, key)),
+		CycleEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.cycles.edit(id, field, was, to, actor, key)),
+		CycleClose: ({ id, move, key }) => acting((actor) => board.cycles.close(id, move, actor, key)),
 		ChannelPurge: ({ id, key }) => acting((actor) => board.channels.purge(id, actor, key)),
 		ChannelMute: ({ id, on }) => acting((actor) => board.channels.mute(id, on, actor)),
 		ThreadsMine: (_) => acting((actor) => board.channels.threads(board.readerOf(actor))),

@@ -77,10 +77,10 @@ describe("a new workspace from a repository address", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("a project that has the address is opened, not made twice", async () => {
+	it("a workspace that has the address is opened, not made twice", async () => {
 		const { layer, board } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
-			made.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
 			made.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(BEA, 2), "k1r")
 		})
 		const Stage = Html.component({
@@ -142,6 +142,21 @@ describe("a new workspace from a repository address", () => {
 			.entries.map((each) => [each.title, each.repo, each.code])
 
 	afterEach(() => vi.unstubAllGlobals())
+
+	it("makes a workspace on the repository of a project that has issues", async () => {
+		const repo = "https://github.com/acme/web"
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Web", repo }, person(BEA, 2), "k1")
+		})
+		githubAnswers(200)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Making(), {})
+			yield* page.type(HtmlLocator.role("textbox", { name: "Repository address" }), repo)
+			yield* page.expect(Locator.text("Web already exists.")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(made(board), [["acme/web", repo, true]])
+	})
 
 	it("creates a Code workspace named after the repository, once GitHub shows it", async () => {
 		const { board, layer } = world((made) => {

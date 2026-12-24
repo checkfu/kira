@@ -22,10 +22,17 @@ type PersonState = typeof PersonState.Type
 /** What a person may do here, each more than the one before it. */
 export const Role = Schema.Literals(["viewer", "member", "admin", "owner"])
 export type Role = typeof Role.Type
-/** The roles a person can be given. */
-export const GivenRole = Schema.Literals(["member", "admin", "owner"])
+/** What a viewer is told of anything that changes the workspace, by the board and by the screens. */
+export const LOOKS_ONLY = "You can look at this workspace, not change it. Ask an admin for more."
 export const hasRole = (role: Role, needs: Role): boolean =>
 	Role.literals.indexOf(role) >= Role.literals.indexOf(needs)
+
+/**
+ * Whether this address does work here, as a condition in a query: a member who may do more than
+ * look. What starts later, for a person (a task, an automation, a session's run), asks it then.
+ */
+export const DOES_WORK = (address: string): string =>
+	`EXISTS (SELECT 1 FROM people WHERE email = ${address} AND state = 'active' AND role != 'viewer')`
 
 /** How long an invitation waits for its person to sign in. */
 export const INVITE_LASTS = 7 * 86_400_000
@@ -144,6 +151,17 @@ export const personOnly = (operation: PersonOnly, actor: Actor): void => {
 	}
 }
 
+/** Says that a thing is for this role, and which of these people to ask. */
+export const askWords = (
+	needs: "admin" | "owner",
+	people: ReadonlyArray<{ readonly name: string; readonly role: Role }>,
+): string =>
+	`Only ${needs === "owner" ? "an owner" : "an admin"} can do that. Ask ${people
+		.filter((each) => hasRole(each.role, needs))
+		.slice(0, 3)
+		.map(({ name }) => name)
+		.join(" or ")}.`
+
 /** Refuses someone whose role is less than this, and says who can: the one check of a role at a record. */
 export const roleOnly = (sql: Sql, needs: Role, actor: Actor): void => {
 	if (actor.kind === "system") {
@@ -158,19 +176,14 @@ export const roleOnly = (sql: Sql, needs: Role, actor: Actor): void => {
 	if (role !== undefined && hasRole(role, needs)) {
 		return
 	}
-	const able = rows(
+	const everyone = rows(
 		sql,
 		Schema.Struct({ name: Schema.String, role: Role }),
 		"SELECT name, role FROM people WHERE state = 'active' ORDER BY name, email",
-	).filter((each) => hasRole(each.role, needs))
+	)
 	throw refusal(
 		"NotYours",
-		needs === "member"
-			? "You can look at this workspace, not change it. Ask an admin for more."
-			: `Only ${needs === "owner" ? "an owner" : "an admin"} can do that. Ask ${able
-					.slice(0, 3)
-					.map(({ name }) => name)
-					.join(" or ")}.`,
+		needs === "viewer" ? undefined : needs === "member" ? LOOKS_ONLY : askWords(needs, everyone),
 	)
 }
 
@@ -237,6 +250,9 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 
 		/** Whether this address is a member now. Reads only. */
 		member: (email: string): boolean => active(email),
+
+		/** Whether this address does work here now: a member, and no viewer. Reads only. */
+		works: (email: string): boolean => any(sql, `SELECT 1 WHERE ${DOES_WORK("?")}`, emailOf(email)),
 
 		claiming: (): boolean => !any(sql, "SELECT 1 FROM people WHERE state = 'active'"),
 
@@ -340,10 +356,10 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 
 		/**
 		 * Invites an address: its person becomes a member when they first sign
-		 * in, within 7 days. Inviting someone removed brings them back the same
-		 * way. Only a member, and only a person.
+		 * in, within 7 days, with the role named. Inviting someone removed brings them back the same
+		 * way. Only an admin, and only a person; an owner is invited by an owner.
 		 */
-		invite: (email: string, actor: Actor): Person => {
+		invite: (email: string, actor: Actor, role: Role = "member"): Person => {
 			personOnly("ManagePeople", actor)
 			const address = emailOf(email)
 			if (!Schema.is(Email)(address)) {
@@ -352,19 +368,22 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 			if (!active(actor.by)) {
 				throw refusal("NotAMember")
 			}
+			roleOnly(sql, role === "owner" ? "owner" : "admin", actor)
 			if (active(address)) {
 				throw refusal("NameTaken", "They are already a member.")
 			}
 			change(
-				`INSERT INTO people (email, name, joined_at, state, invited_by, invited_at) VALUES (?, ?, ?, 'invited', ?, ?)
+				`INSERT INTO people (email, name, joined_at, state, invited_by, invited_at, role) VALUES (?, ?, ?, 'invited', ?, ?, ?)
 				ON CONFLICT (email) DO UPDATE SET state = 'invited', invited_by = excluded.invited_by,
-					invited_at = excluded.invited_at, removed_at = NULL, role = 'member'
-					WHERE state != 'invited' OR invited_by IS NOT excluded.invited_by OR invited_at IS NOT excluded.invited_at`,
+					invited_at = excluded.invited_at, removed_at = NULL, role = excluded.role
+					WHERE state != 'invited' OR invited_by IS NOT excluded.invited_by OR invited_at IS NOT excluded.invited_at
+						OR role IS NOT excluded.role`,
 				address,
 				address,
 				actor.at,
 				emailOf(actor.by),
 				actor.at,
+				role,
 			)
 			const invited = get(address)
 			if (invited === undefined) {
@@ -421,8 +440,11 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 			)
 		},
 
-		/** Gives a member another role: an admin's to do, but making or lowering an owner is an owner's. */
-		setRole: (email: string, role: typeof GivenRole.Type, actor: Actor): Person => {
+		/**
+		 * Gives a member another role: an admin's to do, but making or lowering an owner is an
+		 * owner's. What a lower role ends is the board's `setRole`.
+		 */
+		setRole: (email: string, role: Role, actor: Actor): Person => {
 			personOnly("ManagePeople", actor)
 			const address = emailOf(email)
 			const before = get(address)

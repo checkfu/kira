@@ -3595,4 +3595,47 @@ UPDATE people SET role = 'owner' WHERE NOT EXISTS (
 ) AND email = (SELECT email FROM people WHERE state = 'active' ORDER BY joined_at, email LIMIT 1);
 ALTER TABLE people DROP COLUMN owner;
 `,
+	// cycles (Cycles.ts): the periods issues are planned into, each with its first and last day in one
+	// value, and the one an issue is in, by id: read as none while it is archived. A chart asks of it too
+	`
+CREATE TABLE cycles (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	days TEXT NOT NULL,
+	closed INTEGER NOT NULL DEFAULT 0,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+ALTER TABLE issues ADD COLUMN cycle TEXT;
+CREATE INDEX issues_cycle ON issues (cycle) WHERE cycle IS NOT NULL;
+DROP VIEW lake_issues;
+CREATE VIEW lake_issues AS
+	SELECT id, status, priority, assignee, project, milestone,
+		(SELECT cycles.id FROM cycles WHERE cycles.id = issues.cycle AND cycles.archived = 0) AS cycle,
+		estimate, created_at, updated_at,
+		unixepoch(substr(due, 1, 4) || '-' || substr(due, 5, 2) || '-' || substr(due, 7, 2)) * 1000 AS due,
+		CASE WHEN status = 'done' THEN (
+			SELECT line.at FROM changes AS line
+			WHERE line.type = 'issue' AND line.record = issues.id AND line.door != 'import'
+				AND ((line.field = 'status' AND line.now = '"done"')
+					OR (line.field = 'created' AND json_extract(line.now, '$.status') = 'done'))
+			ORDER BY line.seq DESC LIMIT 1
+		) END AS finished_at
+	FROM issues WHERE archived = 0;
+`,
+	// who answers a message to a group that names nobody, what its person asks of every bot in it, the
+	// instructions each bot was last told, and whether kira chose who a message went to (BotGroups.ts)
+	`
+ALTER TABLE bot_groups ADD COLUMN answers TEXT NOT NULL DEFAULT 'lead';
+ALTER TABLE bot_groups ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+ALTER TABLE bot_group_members ADD COLUMN told_instructions TEXT NOT NULL DEFAULT '';
+ALTER TABLE bot_group_turns ADD COLUMN picked INTEGER NOT NULL DEFAULT 0;
+`,
+	// a side question to a bot, by the conversation it was asked beside (HostedBots.ts)
+	`
+ALTER TABLE code_sessions ADD COLUMN aside_of TEXT;
+ALTER TABLE code_sessions ADD COLUMN feed_after INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX code_sessions_asides ON code_sessions (updated_at) WHERE aside_of IS NOT NULL AND archived = 0;
+`,
 ]

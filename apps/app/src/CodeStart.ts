@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource, lookingWords } from "./Looking.ts"
 import { ago } from "./Dates.ts"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -710,7 +711,7 @@ export const StartSession = Html.component({
 		toldWhere: Schema.optional(Schema.Boolean),
 	}),
 	// the pickers' words: kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	model: Schema.Struct({
 		/** what a session on a machine starts on; the machine's own offer decides what that is */
 		runs: Runs.pipe(Schema.withDecodingDefaultKey(Effect.succeed(STARTS_ON))),
@@ -1209,6 +1210,7 @@ export const StartSession = Html.component({
 					key: "start",
 					props: {
 						label: "Start a session",
+						disabledReason: lookingWords(lookingOf(h)),
 						agentId: "code-start",
 						placeholder:
 							after !== null && after.asked === ""

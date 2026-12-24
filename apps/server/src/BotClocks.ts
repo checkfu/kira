@@ -397,7 +397,11 @@ const botClocksOf = (
 				return Effect.forEach(
 					board.hosted.atWork(pulsed ? now : now - ASK_EVERY),
 					(chat) =>
-						checkfu.latest(chat.run).pipe(
+						(chat.over
+							? // its person does no work here now
+								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
+							: checkfu.latest(chat.run)
+						).pipe(
 							// a turn the host ended at its cap is carried on, unless its bot is paused
 							Effect.flatMap((turn) =>
 								chat.paused
@@ -643,5 +647,10 @@ const botClocksOf = (
 			}),
 		tend: (now) => Effect.sync(() => board.connections.expire(now)),
 	}
-	return [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages]
+	const asides: Clock = {
+		name: "side questions put away",
+		nextDue: () => Effect.sync(() => board.hosted.asideEnds()),
+		tend: (now) => Effect.sync(() => board.hosted.endAsides(now)),
+	}
+	return [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages, asides]
 }

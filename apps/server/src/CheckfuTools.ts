@@ -133,6 +133,28 @@ export const botTools = [
 	},
 	askTool,
 ]
+/** The door's tools that change something, by name: a side question has none of them. */
+export const DOOR_ACTS = ["act", "act_many"] as const
+
+/**
+ * What a bot has for a side question: kira and its files to read, and the web. It changes nothing,
+ * here or there: every other of the host's tools is off, including any a later host adds.
+ */
+export const asideTools = [
+	{
+		...doorToolset,
+		configs: DOOR_ACTS.map((name) => ({ name, enabled: false })),
+	},
+	{
+		type: "agent_toolset",
+		default_config: { enabled: false },
+		configs: [
+			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
+			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+			...(["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
+		],
+	},
+]
 /**
  * What a coding session's agent may not use, of the host's own tools: the rest stay as the host
  * gives them (it names one to turn it off, and leaves the others at their defaults). The host's
@@ -286,6 +308,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<
 		"Keep what you should remember between chats as notes: whoami lists them (notes) and gives memory.md whole (memory). Save one with Remember (path, text), drop one with Forget, search all notes with Recall (query), or read one with Recall (path). They are private to you and your person, who can read and correct them. If Remember is refused, nothing was kept: say so, never that you remembered it.",
 		"whoami's shared is what every bot here is given: the workspace's rules, which you follow unless your person's own instructions say otherwise, the other shared notes (Recall with scope shared reads one), and what your person says of themselves. When your person tells you something the whole team's bots should know, ask for it with ProposeShared: people add it, you never do.",
 		"A skill (a SKILL.md under /mnt/skills) says how the team does a job: read it before you do that job. When you have worked out how to do a job you expect again, offer it with SkillPropose: your person reads the draft and saves it. Never put a secret in one.",
+		"whoami's spend says what you cost this month and your limit: answer from it when asked, and never guess.",
 		"For work on code, start a coding session on kira's host for them (CodeStart with harness pi), follow it with get (code), and steer it with CodeSay. kira tells you in this chat when one you started stops: then tell them what came of it.",
 		...(doorOnly
 			? []

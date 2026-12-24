@@ -89,7 +89,9 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	/** names a group header's + button ("New issue"), which emits `RequestedCreate` with the group; absent hides it */
 	create: Schema.optional(Schema.String),
 	/** a group's heading adds up a field of its rows that holds numbers ("13 pts"); nothing while the sum is none */
-	sums: Schema.optional(Schema.Struct({ key: Schema.String, unit: Schema.String })),
+	sums: Schema.optional(
+		Schema.Struct({ key: Schema.String, one: Schema.String, other: Schema.String }),
+	),
 	/** what the rows are, for "Priority for 3 issues…"; records when not given */
 	noun: Schema.optional(Schema.Struct({ one: Schema.String, other: Schema.String })),
 	/** what makes a record finished, so the view's `completed` window and `completedByRecency` apply */

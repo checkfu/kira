@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { framing } from "@kira/board/BotGroups"
+import type { GroupTo } from "@kira/board/BotGroups"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
@@ -14,6 +15,8 @@ import { assert, describe, it } from "vitest"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "../src/bots/Chat.ts"
 import {
 	AnswerPass,
+	EditGroup,
+	GiveToBot,
 	GroupOf,
 	GroupsOf,
 	MakeGroup,
@@ -22,7 +25,7 @@ import {
 	TakeBackFromGroup,
 } from "../src/bots/GroupCalls.ts"
 import { BotGroupPage } from "../src/bots/GroupPage.ts"
-import { roundsOf } from "../src/bots/GroupRounds.ts"
+import { begunBy, roundsOf } from "../src/bots/GroupRounds.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { turnsOf } from "../src/CodeRun.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -122,13 +125,14 @@ const framed = (name: string, text: string) =>
 	`${framing({ id: GROUP, title: "Planning" }, name, ["Max", "Sam"])}\n${text}`
 
 interface Done {
-	readonly said: Array<{ id: string; text: string; to: string | null }>
+	readonly said: Array<{ id: string; text: string; to: GroupTo | null }>
+	readonly given: Array<{ seq: number; bot: string }>
 	readonly passes: Array<{ seq: number; yes: boolean }>
 	readonly made: Array<{ title: string; bots: ReadonlyArray<string>; lead: string }>
 	readonly stopped: Array<string>
 	readonly tookBack: Array<number>
 }
-const none = (): Done => ({ said: [], passes: [], made: [], stopped: [], tookBack: [] })
+const none = (): Done => ({ said: [], given: [], passes: [], made: [], stopped: [], tookBack: [] })
 
 const serving = (
 	seed: (board: Board) => void,
@@ -169,6 +173,20 @@ const serving = (
 		SayToGroup.toLayer(
 			Effect.succeed((args) =>
 				refuse === null ? Effect.sync(() => void done.said.push(args)) : Effect.fail(refuse),
+			),
+		),
+		GiveToBot.toLayer(
+			Effect.succeed(({ seq, bot }) => Effect.sync(() => void done.given.push({ seq, bot }))),
+		),
+		EditGroup.toLayer(
+			Effect.succeed(({ id, changes }) =>
+				Effect.asVoid(
+					read((made) => {
+						for (const { field, was, to } of changes) {
+							made.botGroups.edit(id, field, was, to, person(BEA, 30), `edit-${field}`)
+						}
+					}),
+				).pipe(Effect.mapError((failed) => failed.error)),
 			),
 		),
 		AnswerPass.toLayer(
@@ -329,18 +347,92 @@ describe("a group's page", () => {
 		assert.deepStrictEqual(done.said, [{ id: GROUP, text: "@Check build hello", to: SAM }])
 	})
 
-	it("writes to the first bot the words name, not the first in the group", async () => {
+	it("writes to every bot the words name, and to all of them for @everyone", async () => {
 		const done = none()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* page.type(box, "@Sam what did @Max say?")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+			yield* page.type(box, "@everyone hello")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+			// the next words still go to the one they went to before those
+			yield* page.expect(HtmlLocator.label("Who answers")).toHaveValue(MAX)
+			yield* page.change(HtmlLocator.label("Who answers"), "everyone")
+			yield* page.type(box, "all of you")
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(serving((board) => planning(board), done)),
 			Effect.runPromise,
 		)
-		assert.deepStrictEqual(done.said, [{ id: GROUP, text: "@Sam what did @Max say?", to: SAM }])
+		assert.deepStrictEqual(
+			done.said.map((each) => each.to),
+			[[SAM, MAX], "everyone", "everyone"],
+		)
+	})
+
+	it("says who answers and what every bot is told, changed in its settings", async () => {
+		const done = none()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			const dialog = HtmlLocator.role("dialog", { name: "How this conversation works" })
+			const answers = HtmlLocator.label("When you name no bot")
+			const told = HtmlLocator.label("Instructions for this conversation")
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.expect(answers).toHaveValue("lead")
+			yield* page.change(answers, "mentions")
+			yield* page.type(told, "Answer in Dutch.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(dialog).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.expect(answers).toHaveValue("mentions")
+			yield* page.expect(told).toHaveValue("Answer in Dutch.")
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.type(box, "Thinking aloud")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(serving((board) => planning(board), done)),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(
+			done.said.map((each) => each.to),
+			[null],
+		)
+	})
+
+	it("shows words no bot has, and sends them to the one picked", async () => {
+		const done = none()
+		const layer = serving((board) => {
+			planning(board)
+			board.botGroups.edit(GROUP, "answers", "lead", "mentions", person(BEA, 6), "named")
+			board.botGroups.say(GROUP, "Thinking aloud", person(BEA, 10))
+		}, done)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			yield* page.expect(bubble(/To nobody: Thinking aloud/u)).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Send to…" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Sam" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(done.given, [{ seq: 1, bot: SAM }])
+	})
+
+	it("says kira picked the bot, and sends the same words to another", async () => {
+		const done = none()
+		const layer = serving((board) => {
+			planning(board)
+			board.botGroups.edit(GROUP, "answers", "lead", "automatic", person(BEA, 6), "auto")
+			const sent = board.botGroups.say(GROUP, "The budget?", person(BEA, 10), SAM, null, true)
+			assert.strictEqual(sent._tag, "Start")
+		}, done)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			yield* page.expect(Locator.text("kira picked Sam")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Send to another bot" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Sam" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Max" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(done.said, [{ id: GROUP, text: "The budget?", to: MAX }])
 	})
 
 	it("stays on the bot last written to, by name or by pick, and opens on it", async () => {
@@ -460,7 +552,7 @@ describe("a group's page", () => {
 
 describe("which answers belong to which message", () => {
 	const sent = (seq: number, text: string, at: number) =>
-		({ _tag: "Said", seq, bot: MAX, text, at }) as const
+		({ _tag: "Said", seq, bot: MAX, text, at, picked: false }) as const
 	const chat = (...messages: ReadonlyArray<readonly [string, number]>) =>
 		turnsOf(
 			messages.flatMap(([text, at], index) => [
@@ -499,6 +591,16 @@ describe("which answers belong to which message", () => {
 				[4, [iso(300_100)]],
 			],
 		)
+	})
+
+	it("draws what a conversation held before it was a group as it was, over the first message", () => {
+		const first = sent(1, "One", 100_000)
+		const round = roundsOf([first], chat(["Hello", 10_000], ["One", 100_100])).get(1) ?? []
+		assert.deepStrictEqual(
+			round.map((turn) => turn.prompt),
+			["Hello", "One"],
+		)
+		assert.strictEqual(begunBy(first, round)?.prompt, "One")
 	})
 
 	it("goes past a message that never reached the bot", () => {

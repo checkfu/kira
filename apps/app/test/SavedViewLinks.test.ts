@@ -39,6 +39,7 @@ const DONE: NewView = {
 		creator: [],
 		member: [],
 		milestone: [],
+		cycle: [],
 		due: [],
 		created: [],
 		updated: [],

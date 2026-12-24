@@ -16,6 +16,7 @@ const PICK = {
 	issue: "pick an issue",
 	doc: "pick a doc",
 	automation: "pick an automation",
+	cycle: "pick a cycle",
 	place: "pick a channel or an issue",
 } as const satisfies Readonly<Record<NamedKind, string>>
 

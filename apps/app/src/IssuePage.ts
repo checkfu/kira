@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -77,6 +78,7 @@ import {
 	HostedBots,
 	ALL_LABELS,
 	LabelsOf,
+	CyclesOf,
 	MilestonesOf,
 	BotNames,
 	CONTACTS_A_READ,
@@ -106,7 +108,7 @@ import {
 	ActivityPages,
 } from "./Kira.ts"
 import { copiedToast, onOpenFiled, openFiled } from "./NewIssue.ts"
-import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
+import type { BotChoice, CycleListed, Label, MilestoneListed } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf, repeatsWay } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
@@ -393,7 +395,7 @@ const setLink = (link: NewLink, on: boolean) =>
 export const IssuePage = Html.component({
 	name: "IssuePage",
 	// the pieces' words: kira's, from the shell
-	reads: { locale: localeSource, now: nowSource, beside: besideSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource, beside: besideSource },
 	props: Schema.Struct({
 		number: Schema.NullOr(Schema.Int),
 		/** the letters of the key it was opened by: no issue here unless the workspace has had them */
@@ -464,6 +466,7 @@ export const IssuePage = Html.component({
 				return project === null || project === undefined ? undefined : { project }
 			},
 		},
+		cycles: { query: CyclesOf, args: () => ({}) },
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
@@ -616,7 +619,7 @@ export const IssuePage = Html.component({
 			// an archived issue takes no change: nothing opens a picker, picks, moves it or unlinks it
 			if (
 				ARCHIVED_REFUSES.has(message._tag) &&
-				Option.getOrUndefined(issueOf($.queries.detail))?.archived === true
+				(lookingOf($) || Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
 			) {
 				return $.evolve({ picker: closedPicker })
 			}
@@ -861,6 +864,7 @@ export const IssuePage = Html.component({
 									prefix,
 									issue.value,
 									linksOf(h.queries.detail).repeats,
+									lookingOf(h),
 								)
 								// the star and the "…" beside the breadcrumb, the link at the end of the bar
 								return {
@@ -911,7 +915,9 @@ export const IssuePage = Html.component({
 							h,
 							prefix,
 							keptAs(h.queries.me, `description:issue:${loaded.id}`),
-							loaded,
+							// a viewer reads it as an archived one is read, without being told it is
+							{ ...loaded, archived: loaded.archived || lookingOf(h) },
+							loaded.archived,
 							model,
 							peopleOf(h.queries.people),
 							actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
@@ -925,6 +931,7 @@ export const IssuePage = Html.component({
 							botsOf(h.queries.bots, h.queries.hosted),
 							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 							AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+							AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : [],
 							nowOf(h),
 						),
 				}),
@@ -1001,6 +1008,7 @@ const issueActions = (
 	issue: DetailedIssue,
 	/** what files it again, where it repeats */
 	repeats: Repeating | null,
+	looking: boolean,
 ) => {
 	const key = issueKey(prefix, issue)
 	return [
@@ -1025,7 +1033,7 @@ const issueActions = (
 						does: IssuePageMessage.ClickedCopy(copying("branch", prefix, issue)),
 					},
 				],
-				issue.archived
+				looking || issue.archived
 					? []
 					: [
 							{ ...START_SESSION, does: IssuePageMessage.ClickedStartSession({ key }) },
@@ -1039,18 +1047,20 @@ const issueActions = (
 							// one that repeats already says so in its details, with the way to change how
 							...(repeats?.on === true ? [] : [{ repeats: { id: issue.id, title: issue.title } }]),
 						],
-				[
-					{
-						value: "copy",
-						label: "Make a copy",
-						does: IssuePageMessage.ClickedMakeCopy(),
-					},
-					{
-						value: "archive",
-						label: issue.archived ? "Restore issue" : "Archive issue",
-						does: IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
-					},
-				],
+				looking
+					? []
+					: [
+							{
+								value: "copy",
+								label: "Make a copy",
+								does: IssuePageMessage.ClickedMakeCopy(),
+							},
+							{
+								value: "archive",
+								label: issue.archived ? "Restore issue" : "Archive issue",
+								does: IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
+							},
+						],
 			],
 		}),
 	]
@@ -1060,7 +1070,9 @@ const issueView = (
 	h: Html.H<IssuePageMessage>,
 	prefix: string,
 	draft: { readonly draftKey?: string },
+	/** archived here too when the reader may only look */
 	issue: DetailedIssue,
+	archived: boolean,
 	model: {
 		readonly picker: PickerState
 		readonly making: NewLabel
@@ -1078,6 +1090,7 @@ const issueView = (
 	bots: ReadonlyArray<BotChoice>,
 	labels: ReadonlyArray<Label>,
 	milestones: ReadonlyArray<MilestoneListed>,
+	cycles: ReadonlyArray<CycleListed>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
 ) =>
@@ -1092,7 +1105,7 @@ const issueView = (
 				id: issue.id,
 				number: issue.number,
 				name: issueKey(prefix, issue),
-				archived: issue.archived,
+				archived,
 			},
 			onEmit: {
 				RequestedRestore: () => IssuePageMessage.ClickedArchive({ id: issue.id, archived: true }),
@@ -1221,7 +1234,7 @@ const issueView = (
 				props: {
 					type: "issue",
 					id: issue.id,
-					archived: issue.archived,
+					archived,
 					earlier: past.earlier,
 					lines: activityLines({
 						activity: past.history,
@@ -1234,7 +1247,7 @@ const issueView = (
 								parentField([...links.named, ...past.named].map((one) => choiceOf(prefix, one))),
 								originalField([...links.named, ...past.named].map((one) => choiceOf(prefix, one))),
 								// the milestones too: a line that moved it names the milestone, as its picker does
-								...listFields(people, projects, bots, labels, [], milestones),
+								...listFields(people, projects, bots, labels, [], milestones, cycles),
 							],
 						},
 						links: links.links,
@@ -1254,6 +1267,7 @@ const issueView = (
 				project: issue.project,
 				estimate: issue.estimate,
 				milestones: { milestone: issue.milestone, of: milestones },
+				cycles: { cycle: issue.cycle, of: cycles },
 				delegation: { delegate: issue.delegate, bots },
 				due: {
 					day: issue.due,

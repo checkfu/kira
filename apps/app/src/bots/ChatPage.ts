@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource, lookingWords } from "../Looking.ts"
 import { HeldFiles, filesFor, missingPicture, withoutSent } from "../MessageFiles.ts"
 import { Finding, findIn } from "./Find.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
@@ -34,7 +35,9 @@ import {
 	SkillsOf,
 	readFailed,
 	refusedAs,
+	failureText,
 	RetryBotChat,
+	StartBotChat,
 	RetryHostedBot,
 	settledAs,
 } from "../Kira.ts"
@@ -72,7 +75,8 @@ import { quoted, QuoteSelection } from "../QuoteSelection.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { chatMenu } from "./ChatMenu.ts"
-import { LibraryPanel } from "./Library.ts"
+import { ASIDE_COMMAND, ASIDE_NOTE, asideIn, AsidePanel } from "./Aside.ts"
+import { LibraryOf, LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 import { FilesButton, FilesPanel } from "../CodeFiles.ts"
 import { shellOf, ShellPanel } from "../CodeShell.ts"
@@ -88,7 +92,7 @@ const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
 /** What is open beside the conversation: one at a time. */
-const Beside = Schema.Literals(["none", "files", "library", "commands"])
+const Beside = Schema.Literals(["none", "files", "library", "commands", "aside"])
 
 const styles = stylex.create({
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
@@ -343,6 +347,10 @@ const ChatMessage = UiSchema.TaggedEnum({
 	/** the chat was put away, or was not and why */
 	Archived: { error: Schema.NullOr(Schema.String) },
 	ClickedRestore: {},
+	/** a side question written in the box: asked in a conversation of its own, beside this one */
+	AskedAside: { text: Schema.String, request: Schema.String, withFiles: Schema.Boolean },
+	StartedAside: { chat: Schema.String, request: Schema.String },
+	FailedAside: { request: Schema.String, reason: Schema.String },
 	/** Files or Commands pressed: it opens beside the conversation, or closes when it was open */
 	ToggledBeside: { panel: Beside },
 	/** Export pressed: the conversation as shown, as a file of this name */
@@ -427,7 +435,7 @@ export const BotChatPage = Html.component({
 		reply: Schema.optional(Schema.String),
 		id: Schema.String,
 	}),
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		/** the dialog that asks a bot to join this conversation */
@@ -459,6 +467,8 @@ export const BotChatPage = Html.component({
 		title: Schema.NullOr(Schema.String),
 		archiving: Archiving,
 		beside: Beside.pipe(Schema.withDecodingDefaultKey(Effect.succeed("none" as const))),
+		/** the side question last asked here: its own conversation */
+		aside: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: ChatMessage,
@@ -575,6 +585,7 @@ export const BotChatPage = Html.component({
 		title: null,
 		archiving: { _tag: "Idle" },
 		beside: "none",
+		aside: null,
 		narrow: false,
 	}),
 	subscriptions: () => [onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow }))],
@@ -642,6 +653,28 @@ export const BotChatPage = Html.component({
 							),
 						)
 			},
+			AskedAside: ({ text, request, withFiles }) =>
+				chat === undefined || text === "" || withFiles
+					? $.evolve({
+							send: sendEnded(
+								request,
+								withFiles
+									? "A side question goes with words alone. Take the files off first."
+									: "Write the question after /aside.",
+							),
+						})
+					: $.evolve({ error: null, send: { _tag: "Pending", request } }).run(
+							StartBotChat.make({ bot: chat.bot, text, asideOf: chat.id }).pipe(
+								Command.match({
+									onSuccess: ({ id }) => ChatMessage.StartedAside({ chat: id, request }),
+									onFailure: (failure) =>
+										ChatMessage.FailedAside({ request, reason: failureText(failure) }),
+								}),
+							),
+						),
+			StartedAside: ({ chat: aside, request }) =>
+				$.evolve({ send: sendEnded(request, null), aside, beside: "aside" }),
+			FailedAside: ({ request, reason }) => $.evolve({ send: sendEnded(request, reason) }),
 			// it went: its files are let go of. It did not: the composer keeps it, and says why
 			SentTo: ({ request, error, released }) =>
 				$.evolve({
@@ -665,6 +698,8 @@ export const BotChatPage = Html.component({
 				$.evolve({ given: { id: `edit:${$.model.edits + 1}`, text }, edits: $.model.edits + 1 }),
 			Quoted: ({ text }) =>
 				$.evolve({
+					// on a phone the panel is over the box the words went into
+					beside: $.model.narrow ? "none" : $.model.beside,
 					given: { id: `edit:${$.model.edits + 1}`, text, after: true },
 					edits: $.model.edits + 1,
 				}),
@@ -1089,6 +1124,8 @@ export const BotChatPage = Html.component({
 				chat.main === true &&
 				ownConversation &&
 				h.div.attrs(sx(styles.beside)).children(addBot),
+			chat.asideOf !== null &&
+				h.div.attrs(sx(styles.beside)).children(h.p.attrs(sx(styles.note)).children(ASIDE_NOTE)),
 			// said once, before the first word: a conversation under way needs no paragraph
 			(turns.length === 0 || lacking !== null) &&
 				notes.length > 0 &&
@@ -1306,12 +1343,17 @@ export const BotChatPage = Html.component({
 							whileRunning: "steer",
 							stopLabel: "Stop now",
 							disabledReason:
-								life._tag === "Starting" || life._tag === "NotStarted"
+								lookingWords(lookingOf(h)) ??
+								(life._tag === "Starting" || life._tag === "NotStarted"
 									? `Wait for ${name} to start.`
 									: bot?.paused === true
 										? pausedWords(name, mine)
-										: null,
-							commands: skillCommands(h.queries.skills, bot?.skills ?? []),
+										: null),
+							commands: [
+								// asked of a conversation that has begun, and never beside another side question
+								...(chat.run === null || chat.asideOf !== null ? [] : [ASIDE_COMMAND]),
+								...skillCommands(h.queries.skills, bot?.skills ?? []),
+							],
 							hints: false,
 							// the caret is in the box as the page opens, or as soon as the box takes words: a
 							// chat just begun opens while its bot starts, the box held, and what a person
@@ -1329,26 +1371,32 @@ export const BotChatPage = Html.component({
 							outcome: sendOutcome(model.send),
 						},
 						onEmit: (event) =>
-							event._tag === "Sent"
-								? ChatMessage.SentMessage({
-										text: event.text,
-										files: (event.files ?? []).map((file) => file.id),
-										// the composer names every send
+							event._tag === "Sent" && event.command === ASIDE_COMMAND.name
+								? ChatMessage.AskedAside({
+										text: asideIn(event.text),
 										request: event.request ?? "",
-										interrupts: event.interrupts === true,
-										...(event.how === undefined ? {} : { how: event.how }),
+										withFiles: (event.files ?? []).length > 0,
 									})
-								: event._tag === "Attached"
-									? ChatMessage.Attached({
-											ids: [
-												...(event.files ?? []).map((file) => file.id),
-												...(event.retained ?? []),
-											],
-											added: event.added ?? [],
+								: event._tag === "Sent"
+									? ChatMessage.SentMessage({
+											text: event.text,
+											files: (event.files ?? []).map((file) => file.id),
+											// the composer names every send
+											request: event.request ?? "",
+											interrupts: event.interrupts === true,
+											...(event.how === undefined ? {} : { how: event.how }),
 										})
-									: event._tag === "RequestedStop"
-										? ChatMessage.RequestedStop()
-										: undefined,
+									: event._tag === "Attached"
+										? ChatMessage.Attached({
+												ids: [
+													...(event.files ?? []).map((file) => file.id),
+													...(event.retained ?? []),
+												],
+												added: event.added ?? [],
+											})
+										: event._tag === "RequestedStop"
+											? ChatMessage.RequestedStop()
+											: undefined,
 					}),
 			),
 			model.beside !== "none" &&
@@ -1360,27 +1408,37 @@ export const BotChatPage = Html.component({
 							press: ChatMessage.ToggledBeside({ panel: model.beside }),
 						}),
 					),
-					model.beside === "files"
-						? FilesPanel(h, {
-								key: `files:${chat.id}`,
-								props: { kind: "bot", session: chat.id },
+					model.beside === "aside" && model.aside !== null
+						? AsidePanel(h, {
+								key: `aside:${model.aside}`,
+								props: { chat: model.aside, bot: name },
+								onEmit: ({ text }) => ChatMessage.Quoted({ text: quoted(text) }),
 							})
-						: model.beside === "library"
-							? LibraryPanel(h, {
-									key: `library:${chat.id}`,
-									props: {
-										chat: chat.id,
-										turns: turns.filter((turn) => turn.endedAt !== null).length,
-									},
+						: model.beside === "files"
+							? FilesPanel(h, {
+									key: `files:${chat.id}`,
+									props: { kind: "bot", session: chat.id },
 								})
-							: // until its feed has told of anything, what it ran is not known: not "none ran"
-								chat.run !== null && events.length === 0 && !lost
-								? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Reading what it ran…")
-								: ShellPanel(h, {
-										key: `commands:${chat.id}`,
-										props: { entries: shellOf(turns), bot: true, unread: lost },
-										onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
-									}),
+							: model.beside === "library"
+								? LibraryPanel(h, {
+										key: `library:${chat.id}`,
+										props: {
+											of: LibraryOf.Chat({
+												chat: chat.id,
+												turns: turns.filter((turn) => turn.endedAt !== null).length,
+											}),
+										},
+									})
+								: // until its feed has told of anything, what it ran is not known: not "none ran"
+									chat.run !== null && events.length === 0 && !lost
+									? h.p
+											.attrs({ role: "status", ...sx(styles.note) })
+											.children("Reading what it ran…")
+									: ShellPanel(h, {
+											key: `commands:${chat.id}`,
+											props: { entries: shellOf(turns), bot: true, unread: lost },
+											onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
+										}),
 				),
 			// mounted only while asked, so a page at rest holds no dialog
 			model.archiving._tag !== "Idle" &&
@@ -1399,7 +1457,12 @@ export const BotChatPage = Html.component({
 })
 
 /** What can be read beside the conversation, by name. */
-const BESIDE = { files: "Files", library: "Library", commands: "Commands" } as const
+const BESIDE = {
+	files: "Files",
+	library: "Library",
+	commands: "Commands",
+	aside: "Side question",
+} as const
 
 /** Opens one of them, or closes it when it is open. */
 const besideButton = (

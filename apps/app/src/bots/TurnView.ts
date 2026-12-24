@@ -115,7 +115,15 @@ interface Answerer {
  * what its person wrote and to whom, or whose suggestion it was that this bot answers.
  */
 export type Opening =
-	| { readonly _tag: "Wrote"; readonly to: string; readonly words: string }
+	| {
+			readonly _tag: "Wrote"
+			readonly to: string
+			readonly words: string
+			/** kira chose who answers */
+			readonly picked: boolean
+			/** the same words are over the answer before this one: they are not drawn again */
+			readonly again: boolean
+	  }
 	| { readonly _tag: "Suggested"; readonly to: string; readonly by: string }
 
 type WordsItem = Extract<Turn["items"][number], { readonly _tag: "Text" | "Thinking" }>
@@ -208,8 +216,10 @@ export const openingView = <M>(h: Html.H<M>, opening: Opening) =>
 		? h.div
 				.attrs(sx(turnLook.turn))
 				.children(
-					h.p.attrs(sx(turnLook.to)).children(`To ${opening.to}`),
-					saidView(h, opening.words),
+					h.p
+						.attrs(sx(turnLook.to))
+						.children(opening.picked ? `kira picked ${opening.to}` : `To ${opening.to}`),
+					!opening.again && saidView(h, opening.words),
 				)
 		: h.p
 				.attrs(sx(turnLook.suggested))
@@ -351,7 +361,7 @@ export const turnView = <M>(
 			turn.limit === true &&
 				limitWords !== undefined &&
 				limitFixView(h, { words: limitWords, href: limitHref ?? null }),
-			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
+			turn.failure !== undefined && FailedReply(h, turn.failure, turn.items, retry),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				h.div.attrs(sx(turnLook.foot)).children(

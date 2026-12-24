@@ -18,6 +18,7 @@ import {
 	MEMBERS_LEDE,
 	ONLY_OWNERS,
 	JOIN_WITHOUT_INVITE,
+	LOWERED_SAYS,
 } from "../src/settings/Members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
@@ -57,7 +58,7 @@ describe("settings: members", () => {
 			loaded(s)
 				.type(HtmlLocator.label("Email to invite"), " cy@example.com ")
 				.click(HtmlLocator.role("button", { name: "Invite" }))
-				.expectExact(InvitePerson.make({ email: "cy@example.com" }).pipe(asked))
+				.expectExact(InvitePerson.make({ email: "cy@example.com", role: "member" }).pipe(asked))
 				.fail(InvitePerson, refusal("NameTaken"))
 				.expect(Locator.text("They are already a member."))
 				.toExist()
@@ -72,7 +73,7 @@ describe("settings: members", () => {
 				.toHaveAttribute("novalidate", "")
 				.type(HtmlLocator.label("Email to invite"), "not an email")
 				.click(HtmlLocator.role("button", { name: "Invite" }))
-				.expectExact(InvitePerson.make({ email: "not an email" }).pipe(asked))
+				.expectExact(InvitePerson.make({ email: "not an email", role: "member" }).pipe(asked))
 				.fail(InvitePerson, refusal("BadInput", "That isn't an email address."))
 				.expect(Locator.text("That isn't an email address."))
 				.toExist()
@@ -159,6 +160,17 @@ describe("settings: members", () => {
 		})
 	})
 
+	it("invites someone as a viewer", () => {
+		scene((s) => {
+			loaded(s)
+				.type(HtmlLocator.label("Email to invite"), "cy@example.com")
+				.change(HtmlLocator.label("Role to invite them as"), "viewer")
+				.click(HtmlLocator.role("button", { name: "Invite" }))
+				.expectExact(InvitePerson.make({ email: "cy@example.com", role: "viewer" }).pipe(asked))
+				.resolve(InvitePerson, { ...person(CY, "cy", "viewer"), state: "invited" })
+		})
+	})
+
 	it("shows a member who is here, and nothing only an admin does", () => {
 		scene((s) => {
 			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
@@ -189,7 +201,7 @@ describe("settings: members", () => {
 					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
 				])
 				.loaded("automations", [])
-				.expect(Locator.text("Invited by Ada"))
+				.expect(Locator.text("Member, invited by Ada"))
 				.toExist()
 				.click(HtmlLocator.role("button", { name: `Withdraw the invite for ${BEN}` }))
 				.expectExact(WithdrawInvite.make({ email: BEN }).pipe(asked))
@@ -268,6 +280,19 @@ it("refreshes a mounted member list when someone joins and renames themselves", 
 		yield* refresh
 		yield* page.expect(remove("Ben II")).toExist()
 	}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+})
+
+it("says what stops before making someone a viewer, and does it only once told to", async () => {
+	const { board, layer } = world((made) => made.people.join(BEN, "Ben", by(BEN, 2), true))
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(InSettings, {})
+		yield* page.change(HtmlLocator.label("Role of Ben"), "viewer")
+		yield* page.expect(Locator.text(LOWERED_SAYS)).toExist()
+		assert.strictEqual(board.people.get(BEN)?.role, "member")
+		yield* page.click(HtmlLocator.role("button", { name: "Make viewer" }))
+		yield* TestHost.settle
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.strictEqual(board.people.get(BEN)?.role, "viewer")
 })
 
 describe("settings: removing a member automations run as", () => {

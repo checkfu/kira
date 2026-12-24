@@ -1,3 +1,4 @@
+import { monthOf, spendWords } from "./BotBudgets.ts"
 import { pageOf, pageRefused } from "./WatchedPages.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
@@ -300,6 +301,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		people: new Map(board.people.list().map((each) => [each.email, each.name])),
 		bots: new Map(board.bots.names().map((each) => [each.id, each.name])),
 		milestones: new Map(board.milestones.of(null).map((each) => [each.id, each.name])),
+		cycles: new Map(board.cycles.list().map((each) => [each.id, each.name])),
 		labels: new Map(board.labels.list(true).map((each) => [each.id, each.name])),
 	})
 	/** The live templates whose names hold the words, or every one with no words, as get reads them. */
@@ -718,6 +720,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return
 			}
 			try {
+				admitCommand(one.command, call.actor, one.input, board)
 				run(one.command, one.input, { ...call, newId: (type) => `${type}_for_${id}_${index}` }, key)
 				ran += 1
 			} catch (error) {
@@ -743,6 +746,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 	}
 	/** How many messages name the agent calling and wait for it. A person has an inbox, not these. */
 	/** What a bot keeps for its person, or null where it keeps none: not its person's, not its own. */
+	const spendOf = (bot: string, at: number) =>
+		spendWords(board.costs.ofBot(bot, monthOf(at).from), board.botBudgets.standing(bot, at))
 	const keptFor = (call: DoorCall) => {
 		const owner = board.bots.get(call.actor.by)?.owner
 		if (
@@ -987,6 +992,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 								})),
 							// what it was told to do, whole: InstructionsSet writes the new words over these
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
+							// what it costs, to its person alone: the limit is theirs to set
+							...(kept === null ? {} : { spend: spendOf(call.actor.by, call.actor.at) }),
 							// where its person's clock is, once kira knows: the zone to set tasks in
 							timezone: board.hosted.zoneOf(person),
 						}),
@@ -1206,6 +1213,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		get: (
 			given: {
 				readonly mentions?: boolean | undefined
+				readonly cycles?: boolean | undefined
 				readonly library?: boolean | undefined
 				readonly icons?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
@@ -1244,6 +1252,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
+					(given_.cycles === true ? "the workspace's cycles" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					(given_.icons === undefined ? undefined : "icons") ??
 					given_.key?.toUpperCase() ??
@@ -1366,6 +1375,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 							: command._tag !== "Some" || input._tag !== "Some"
 					) {
 						throw refusal("BadInput", HELD_UNREADABLE)
+					}
+					if (command._tag === "Some" && input._tag === "Some") {
+						// asked under what its agent and its person might do then: read again as it runs
+						admitCommand(command.value, call.actor, input.value, board)
 					}
 					const done =
 						many?._tag === "Some"

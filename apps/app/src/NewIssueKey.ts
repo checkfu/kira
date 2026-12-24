@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, UiSchema } from "effect/ui"
 import { docsNamed, issuesNamed } from "./Naming.ts"
 import { Html } from "effect/ui/html"
@@ -20,6 +21,7 @@ import {
 	People,
 	peopleOf,
 	prefixShown,
+	CyclesOf,
 	MilestonesOf,
 	Projects,
 } from "./Kira.ts"
@@ -149,6 +151,7 @@ export const shellTakesC = (page: (typeof AppRoute.Type)["_tag"]): boolean =>
 /** Listens for C and holds the issue being written. It shows only its dialog. */
 export const NewIssueKey = Html.component({
 	name: "NewIssueKey",
+	reads: { looking: lookingSource },
 	model: Schema.Struct({
 		draft: DraftSchema,
 		/** how many times pictures were pasted into its description: tells one paste's uploads from another's */
@@ -195,6 +198,10 @@ export const NewIssueKey = Html.component({
 					? { project: model.draft.project }
 					: undefined,
 		},
+		cycles: {
+			query: CyclesOf,
+			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
+		},
 		templates: {
 			query: IssueTemplatesOf,
 			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
@@ -228,7 +235,7 @@ export const NewIssueKey = Html.component({
 			return draftShown($.model.draft) ? opened : opened.run(focusOpened(NewIssueTitle))
 		}
 		return NewIssueKeyMessage.match(message, {
-			Pressed: () => opens(),
+			Pressed: () => (lookingOf($) ? $.model : opens()),
 			ChangedOpen: ({ open }) => (open ? opens() : $.evolve({ draft: closeDraft })),
 			Discarded: () => $.evolve({ draft: discardDraft }),
 			TypedTitle: ({ title }) => writes((d) => ({ ...d, title })),

@@ -70,7 +70,12 @@ export const RunShown = Schema.TaggedStruct("Run", {
 const ChangesShows = Schema.Union([ChangesShown, ImportShown, RunShown])
 type ChangesShows = typeof ChangesShows.Type
 
+/** The lines a group shows before it is asked for the rest. */
+const LINES_SHOWN = 20
+
 const ChangesMessage = UiSchema.TaggedEnum({
+	/** a long group's other lines, by its key */
+	ShowedAll: { group: Schema.String },
 	ClickedUndo: { seq: Schema.Int },
 	ClickedUndoAll: {},
 	/** what Undo all would do, line by line: shown until it runs or the preview closes */
@@ -172,12 +177,19 @@ export const otherSaid = (line: SessionLine): string => {
 					? `posted ${what}`
 					: `made ${what}`
 		case "archived":
+			// a cycle's page has Delete, and its undo
+			if (line.type === "cycle") {
+				return line.now === true ? `deleted ${what}` : `restored ${what}`
+			}
 			// a record is archived and restored; what is said on one (a message) is taken back
 			return archived !== undefined
 				? archiveSaid(line.now, archived(line))
 				: line.now === true
 					? `took back ${what}`
 					: `put back ${what}`
+		case "closed":
+			// a cycle is closed once its last day has passed, and can be opened again
+			return line.now === true ? `closed ${what}` : `opened ${what} again`
 		default:
 			return `edited ${what}`
 	}
@@ -229,13 +241,22 @@ const homeHeading = <M>(
 		: h.a.attrs({ href, ...sx(part.home) }).children(name)
 }
 
-/** Lines in groups, one per issue or project, in the order each was first touched. */
+/** Where a line is listed: under its record, and a row's under its table with the others. */
+const listedUnder = (home: SessionLine["home"]): SessionLine["home"] =>
+	home?.type === "row" && home.table !== null
+		? { ...home, type: "table", id: home.table, kind: "table", table: null }
+		: home
+
+/** Lines in groups, one per issue, project or table, in the order each was first touched. */
 const groupsOf = (lines: ReadonlyArray<SessionLine>) => {
-	const groups = new Map<string, { home: SessionLine["home"]; lines: Array<SessionLine> }>()
+	const groups = new Map<
+		string,
+		{ key: string; home: SessionLine["home"]; lines: Array<SessionLine> }
+	>()
 	for (const line of lines) {
-		const key =
-			line.home === null ? `gone:${line.type}:${line.record}` : `${line.home.type}:${line.home.id}`
-		const group = groups.get(key) ?? { home: line.home, lines: [] }
+		const home = listedUnder(line.home)
+		const key = home === null ? `gone:${line.type}:${line.record}` : `${home.type}:${home.id}`
+		const group = groups.get(key) ?? { key, home, lines: [] }
 		group.lines.push(line)
 		groups.set(key, group)
 	}
@@ -285,6 +306,20 @@ const endingsOf = (undo: UndoAll): UndoRun["lines"] => {
 /** How a line will end in the open preview, or how it ended once Undo all ran. */
 const endingOf = (undo: UndoAll, seq: number): Ending | undefined =>
 	endingsOf(undo).find((line) => line.seq === seq)
+
+/** A group's lines shown: its first, until all are asked for, and any that will not go back or did not. */
+const shownOf = (
+	model: { readonly undo: UndoAll; readonly whole: ReadonlyArray<string> },
+	group: ReturnType<typeof groupsOf>[number],
+) => {
+	if (model.whole.includes(group.key) || group.lines.length <= LINES_SHOWN) {
+		return group.lines
+	}
+	const left = new Set(
+		endingsOf(model.undo).flatMap((line) => (line.outcome === "reverted" ? [] : [line.seq])),
+	)
+	return group.lines.filter((line, at) => at < LINES_SHOWN || left.has(line.seq))
+}
 
 /** The preview's words: what it says, what its button says, and whether the button can be used. */
 const previewOf = (undo: UndoAll) => {
@@ -350,6 +385,8 @@ export const Changes = Html.component({
 	model: Schema.Struct({
 		undo: UndoAll,
 		request: Schema.Int,
+		/** the long groups shown whole */
+		whole: Schema.Array(Schema.String),
 	}),
 	message: ChangesMessage,
 	queries: {
@@ -369,7 +406,7 @@ export const Changes = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ undo: CLOSED, request: 0 }),
+	init: () => ({ undo: CLOSED, request: 0, whole: [] }),
 	onPropsChange: (props, previous) =>
 		JSON.stringify(props.shows) === JSON.stringify(previous.shows)
 			? undefined
@@ -399,7 +436,8 @@ export const Changes = Html.component({
 						}),
 					),
 				),
-			Navigated: () => $.evolve({ request: active + 1, undo: CLOSED }),
+			ShowedAll: ({ group }) => $.evolve({ whole: [...$.model.whole, group] }),
+			Navigated: () => $.evolve({ request: active + 1, undo: CLOSED, whole: [] }),
 			ClickedUndoAll: () => {
 				const request = active + 1
 				return $.evolve({ request, undo: { _tag: "Planning" } }).run(
@@ -520,16 +558,20 @@ export const Changes = Html.component({
 			// put back since, by anyone: it stays in the session, struck through
 			const undone = line.undoes === null && !line.standing && !line.fixed
 			const ending = endingOf(model.undo, line.seq)
+			const row =
+				line.type === "row" && line.home !== null ? placeHref(prefix, line.home) : undefined
+			const words = line.undoes === null ? said : `${said}, undoing an earlier change`
 			return h.li
 				.key(String(line.seq))
 				.attrs(sx(part.line))
 				.children(
-					h.span
-						.attrs(sx(part.lineText, undone && part.undone))
-						.children(
-							line.undoes === null ? said : `${said}, undoing an earlier change`,
-							` · ${ago(line.at, now)}`,
-						),
+					h.span.attrs(sx(part.lineText, undone && part.undone)).children(
+						// a row has no heading of its own: its line leads to it
+						row === undefined
+							? words
+							: h.a.attrs({ href: row, ...sx(part.lineLink) }).children(words),
+						` · ${ago(line.at, now)}`,
+					),
 					ending !== undefined && endingMark(h, ending, model.undo._tag === "Planned"),
 					line.standing &&
 						Button(h, { size: "sm", emphasis: "ghost" })
@@ -592,15 +634,20 @@ export const Changes = Html.component({
 					? loading(h, h.queries.group)
 					: lines.length === 0
 						? h.p.attrs(sx(part.empty)).children(groupWords(shows, who).none)
-						: groupsOf(lines).map((group, index) =>
-								h.section
-									.key(String(index))
+						: groupsOf(lines).map((group) => {
+								const shown = shownOf(model, group)
+								return h.section
+									.key(group.key)
 									.attrs(sx(part.group))
 									.children(
 										homeHeading(h, group, prefix),
-										h.ul.attrs(sx(part.list)).children(group.lines.map(lineView)),
-									),
-							),
+										h.ul.attrs(sx(part.list)).children(shown.map(lineView)),
+										shown.length < group.lines.length &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.on("click", ChangesMessage.ShowedAll({ group: group.key }))
+												.children(`Show ${group.lines.length - shown.length} more`),
+									)
+							}),
 			),
 			ConfirmDialog(h, {
 				key: "undo-group",

@@ -77,6 +77,11 @@ describe("while kira's imports are not read", () => {
 	it("offers no start until it is known that none is running", () =>
 		reading(Effect.never)("Loading…"))
 
+	it("says who can import to someone who can't, and nothing of trying again", async () => {
+		const only = "Only an admin can do that. Ask Ada."
+		await reading(Effect.fail(new Refused({ tag: "NotYours", message: only })))(only)
+	})
+
 	it("says so when they could not be read", () =>
 		reading(
 			Effect.fail(new Refused({ tag: "Unavailable", message: "The workspace did not answer." })),

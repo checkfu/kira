@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource, lookingWords } from "../Looking.ts"
 import type { BotChat } from "@kira/board/HostedBots"
 import { keptDrawn } from "../Drawn.ts"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
@@ -379,7 +380,7 @@ const BotHomeShown = Html.component({
 		more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: BotMessage,
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		// the bots teammates share with the caller: one of these opens here to chat with
@@ -986,11 +987,12 @@ const BotHomeShown = Html.component({
 									busy: model.mode._tag === "Starting",
 									running: false,
 									disabledReason:
-										bot.state === "failed"
+										lookingWords(lookingOf(h)) ??
+										(bot.state === "failed"
 											? "This bot couldn't be made yet."
 											: bot.paused
 												? "This bot is paused. Resume it below, under What it may do."
-												: null,
+												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
 									commands: skillCommands(h.queries.skills, bot.skills),

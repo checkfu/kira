@@ -55,6 +55,7 @@ interface QueueChoices {
 		readonly title: string
 		readonly archived: boolean
 	}>
+	readonly cycles: ReadonlyArray<{ readonly id: string; readonly name: string }>
 }
 
 /** Everyone and the reader's bots, by the id an issue keeps its assignee as. */
@@ -81,7 +82,7 @@ const options = <M>(
 /** What a column's value is picked from; null for one that is typed. */
 const choicesFor = (
 	column: string,
-	{ people, projects }: QueueChoices,
+	{ people, projects, cycles }: QueueChoices,
 	chosen: ReadonlyArray<string>,
 ): ReadonlyArray<Choice> | null =>
 	column === "assignee" || column === "owner"
@@ -90,7 +91,9 @@ const choicesFor = (
 			? projects
 					.filter((project) => !project.archived || chosen.includes(project.id))
 					.map(({ id, title }) => [id, title] as const)
-			: fixedValues(column)
+			: column === "cycle"
+				? cycles.map(({ id, name }) => [id, name] as const)
+				: fixedValues(column)
 
 /** How many records the filters match now: asked again as they change. */
 const QueueCount = Html.component({
@@ -254,8 +257,11 @@ export const QueuePart = <M>(
 								.children(
 									options(
 										h,
-										columnsIn(queue.view).map(
-											([column]) => [column, `its ${columnName(column)}`] as const,
+										columnsIn(queue.view).flatMap(([column]) =>
+											// a workspace that plans in no cycles isn't asked about them
+											column === "cycle" && choices.cycles.length === 0 && filter.column !== "cycle"
+												? []
+												: [[column, `its ${columnName(column)}`] as const],
 										),
 										filter.column,
 									),

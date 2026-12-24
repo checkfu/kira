@@ -31,6 +31,7 @@ const picking = (): Model => ({
 	asked: IDLE,
 	adding: true,
 	narrow: false,
+	settings: false,
 })
 
 /** One Story, its scope closed when the test ends. */
