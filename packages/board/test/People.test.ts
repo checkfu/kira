@@ -28,6 +28,15 @@ const board = () => {
 }
 
 describe("people", () => {
+	it("keeps out someone the deployment vouches for once an invitation of theirs is withdrawn", () => {
+		const { people } = board()
+		assert.isTrue(people.mayJoin(BOB, 2, true))
+		people.invite(BOB, person(ADA, 2))
+		people.withdraw(BOB, person(ADA, 3))
+		assert.isFalse(people.mayJoin(BOB, 4, true))
+		refused("NotInvited", () => people.join(BOB, "Bob", person(BOB, 4), true))
+	})
+
 	it("advances the pulse only for committed changes in membership", () => {
 		const sql = memory()
 		const { people, pulse } = makeBoard(sql)

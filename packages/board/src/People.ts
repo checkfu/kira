@@ -22,6 +22,8 @@ type PersonState = typeof PersonState.Type
 /** What a person may do here, each more than the one before it. */
 export const Role = Schema.Literals(["viewer", "member", "admin", "owner"])
 export type Role = typeof Role.Type
+/** What a viewer is told of anything that changes the workspace, by the board and by the screens. */
+export const LOOKS_ONLY = "You can look at this workspace, not change it. Ask an admin for more."
 export const hasRole = (role: Role, needs: Role): boolean =>
 	Role.literals.indexOf(role) >= Role.literals.indexOf(needs)
 
@@ -181,11 +183,7 @@ export const roleOnly = (sql: Sql, needs: Role, actor: Actor): void => {
 	)
 	throw refusal(
 		"NotYours",
-		needs === "viewer"
-			? undefined
-			: needs === "member"
-				? "You can look at this workspace, not change it. Ask an admin for more."
-				: askWords(needs, everyone),
+		needs === "viewer" ? undefined : needs === "member" ? LOOKS_ONLY : askWords(needs, everyone),
 	)
 }
 

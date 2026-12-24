@@ -666,6 +666,38 @@ const PATHS: ReadonlyArray<Path> = [
 	},
 	savedSvg,
 	...LAYOUTS,
+	// the last: whoever walks these may only look from here on
+	{
+		name: "an owner makes someone else one and themself a viewer, who reads and is offered nothing to change",
+		walk: async ({ page, open, checked }) => {
+			const ada = page.getByLabel("Role of Ada")
+			await open("/settings/members", ada)
+			await ada.selectOption("owner")
+			// an owner's own role may be lowered once there is another
+			const mine = page.getByLabel("Role of Bea")
+			await mine.selectOption("viewer")
+			const make = page.getByRole("button", { name: "Make viewer" })
+			await seen(make)
+			await make.click()
+			const line = page.getByText("You can look at this workspace, not change it.", {
+				exact: false,
+			})
+			await gone(mine)
+			await open("/issues", line)
+			must(
+				(await page.getByRole("button", { name: "New issue" }).count()) === 0,
+				"New issue is offered",
+			)
+			await checked("issues, to a viewer")
+			await page
+				.getByRole("link", { name: /Write the announcement/u })
+				.first()
+				.click()
+			const title = page.getByRole("textbox", { name: "Title" })
+			await seen(title)
+			must(!(await title.isEditable()), "The title takes words")
+		},
+	},
 ]
 
 /** What the built server answers those who come to it without the app: Workspace.ts and KiraServer.ts, run. */

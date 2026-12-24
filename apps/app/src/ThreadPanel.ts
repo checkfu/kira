@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
@@ -576,7 +577,7 @@ const archivedWhat = (props: { readonly homeType: HomeType; readonly to?: string
 const ThreadPanelShown = Html.component({
 	name: "ThreadPanel",
 	// the shell's clock: this screen says how long ago things were
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	props: Schema.Struct({
 		homeType: HomeType,
 		home: Schema.String,
@@ -1291,6 +1292,10 @@ const ThreadPanelShown = Html.component({
 		 * channel's own ("top", always a new message), or the open thread's beside it ("reply").
 		 */
 		const composer = (where: "thread" | "top" | "reply") => {
+			// a viewer reads what is said: a box that takes nothing would only be in the way
+			if (lookingOf(h)) {
+				return null
+			}
 			const replying = where === "reply" || (where === "thread" && replyingTo !== undefined)
 			const words = boxWords(replying, h.props.to, h.props.homeType)
 			const box =
