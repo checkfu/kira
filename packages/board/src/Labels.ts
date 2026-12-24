@@ -199,7 +199,7 @@ export const makeLabels = (sql: Sql, records: Records) => {
 				}),
 			),
 
-		/** Renames or recolours a label, or archives or restores it. Only a person may. */
+		/** Renames or recolours a label, or archives or restores it. Only a person may recolor one. */
 		edit: (
 			id: string,
 			field: LabelField,
