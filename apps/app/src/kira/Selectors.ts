@@ -5,6 +5,7 @@ import type { IssueListed } from "@kira/board/Issues"
 import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Actor, Person } from "../Issue.ts"
+import { isMember } from "../Members.ts"
 import type { Project as ShownProject } from "../Project.ts"
 import { SYSTEM_NAMES } from "@kira/board/Values"
 import type { Failure } from "./Client.ts"
@@ -115,7 +116,8 @@ export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
  * an admin, and until it is known who is looking.
  */
 export const askAnAdmin = (me: MeResult, people: PeopleResult): string | null => {
-	const everyone = peopleOf(people)
+	// someone invited is not here to be asked yet
+	const everyone = peopleOf(people).filter(isMember)
 	const email = valueOr(me, null, (each) => each.email)
 	const role = everyone.find((person) => person.email === email)?.role
 	return role === undefined || hasRole(role, "admin") ? null : askWords("admin", everyone)
