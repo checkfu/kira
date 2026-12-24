@@ -1,12 +1,17 @@
 import { Api } from "@kira/board/Api"
 import { Skill, SkillChange, SkillWords } from "@kira/board/Skills"
+import { SKILL_IMPORT_PATH, SkillImportAsked, SkillsImported } from "@kira/board/SkillImport"
 import { Id } from "@kira/board/Values"
 import { HostedBot } from "@kira/board/HostedBots"
 import { Effect, Schema } from "effect"
+import { HttpBody, HttpClient, HttpClientResponse } from "effect/http"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { Failure, held, KiraClient, refreshed, together, withClient } from "./Client.ts"
+import { bytesOf } from "./Messages.ts"
 import { HostedBots } from "./HostedBots.ts"
+
+const Refusal = Schema.Struct({ error: Schema.String })
 
 // The workspace's skills, as the screens read and change them, and which of them a bot has.
 
@@ -25,6 +30,61 @@ export class SkillOf extends UiRpc.QueryService<SkillOf>()("kira/Skill", {
 	tag: "SkillGet",
 	staleTime: "15 seconds",
 }) {}
+
+/** What a file of a skill holds: its text, or null when it is none. Named by its digest, it never changes. */
+export class SkillFileOf extends UiRpc.QueryService<SkillFileOf>()("kira/SkillFile", {
+	group: Api,
+	client: KiraClient,
+	tag: "SkillFileGet",
+	staleTime: "1 hour",
+}) {}
+
+/**
+ * Brings skills in as drafts: from a public repository's address, or only one folder of it, or from
+ * a zip. Answers with what came of each, or why none was read.
+ */
+export class ImportSkills extends AppCommand.Service<ImportSkills>()("kira/ImportSkills", {
+	args: {
+		from: Schema.Union([
+			Schema.TaggedStruct("Repository", { asked: SkillImportAsked }),
+			Schema.TaggedStruct("Zip", { file: Schema.instanceOf(File) }),
+		]),
+	},
+	success: Schema.Struct({
+		found: Schema.NullOr(SkillsImported),
+		error: Schema.NullOr(Schema.String),
+	}),
+	invalidates: () => [SkillsOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			return ({ from }) =>
+				Effect.gen(function* () {
+					const answer = yield* http.post(SKILL_IMPORT_PATH, {
+						body:
+							from._tag === "Zip"
+								? HttpBody.uint8Array(new Uint8Array(yield* bytesOf(from.file)), "application/zip")
+								: HttpBody.jsonUnsafe(from.asked),
+					})
+					return answer.status < 300
+						? {
+								found: yield* HttpClientResponse.schemaBodyJson(SkillsImported)(answer),
+								error: null,
+							}
+						: {
+								found: null,
+								error: (yield* HttpClientResponse.schemaBodyJson(Refusal)(answer)).error,
+							}
+				}).pipe(
+					Effect.orElseSucceed(() => ({
+						found: null,
+						error: "Couldn't reach the workspace. Try again.",
+					})),
+				)
+		}),
+	)
+}
 
 /** Writes a skill, saved as it is made. */
 export class MakeSkill extends AppCommand.Service<MakeSkill>()("kira/MakeSkill", {
@@ -96,6 +156,8 @@ export class GiveSkills extends AppCommand.Service<GiveSkills>()("kira/GiveSkill
 export const SkillsData = together(
 	refreshed(SkillsOf, "SkillList"),
 	refreshed(SkillOf, "SkillGet"),
+	refreshed(SkillFileOf, "SkillFileGet"),
+	held(ImportSkills),
 	held(MakeSkill),
 	held(SaveSkill),
 	held(ArchiveSkill),

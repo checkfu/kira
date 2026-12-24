@@ -14,6 +14,7 @@ import {
 	REVIEWS,
 	FOLLOW_UP_PICTURES,
 	NAMES,
+	NAMES_FOLDER,
 	COMMITS,
 	RUNS,
 	MAX_KEYS,
@@ -393,6 +394,21 @@ export const makeRelay = (lines: Lines, first: number) => {
 			}
 			return put(
 				(ask) => ({ _tag: "names", ask, session, query }),
+				(reply) => answer(reply?._tag === "named" ? reply.paths : []),
+			)
+		},
+		/** The names of a project's files there, where its connector says it names them; none otherwise. */
+		askFolderNames: (
+			{ project, repo }: BranchesOf,
+			query: string,
+			answer: (paths: ReadonlyArray<string>) => void,
+		) => {
+			if (!lines.machine()?.can.includes(NAMES_FOLDER)) {
+				answer([])
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "folderNames", ask, project, repo, query }),
 				(reply) => answer(reply?._tag === "named" ? reply.paths : []),
 			)
 		},

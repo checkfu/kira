@@ -206,7 +206,18 @@ export class SkillGet extends Rpc.make("SkillGet", {
 		history: Schema.Array(Change),
 		/** for a draft that proposes a change: the saved skill of its name */
 		over: Schema.NullOr(Skill).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** for one brought in: what in each of its files to look at first, by path */
+		cautions: Schema.Array(Schema.Struct({ path: Schema.String, what: Schema.String })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed([])),
+		),
 	}),
+	error: Refused,
+}) {}
+
+/** What a file of a skill holds, for a person to read before they save it; null when it is not text. */
+export class SkillFileGet extends Rpc.make("SkillFileGet", {
+	payload: { id: Id, digest: Schema.String },
+	success: Schema.NullOr(Schema.String),
 	error: Refused,
 }) {}
 
@@ -913,6 +924,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotCheckInSet,
 	SkillList,
 	SkillGet,
+	SkillFileGet,
 	SkillMake,
 	SkillEdit,
 	SkillArchive,

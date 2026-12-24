@@ -334,8 +334,10 @@ export {
 export {
 	ArchiveSkill,
 	GiveSkills,
+	ImportSkills,
 	MakeSkill,
 	SaveSkill,
+	SkillFileOf,
 	SkillOf,
 	SkillsData,
 	SkillsOf,

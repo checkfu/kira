@@ -119,6 +119,11 @@ export const heldBy = (sql: Sql) => ({
 	bots: idsOf(sql, "bots"),
 	hosted: idsOf(sql, "hosted_bots", "bot"),
 	skills: idsOf(sql, "skills"),
+	skillFiles: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, digest: Schema.String }),
+		"SELECT skills.id AS id, json_extract(file.value, '$.digest') AS digest FROM skills, json_each(skills.files) AS file",
+	),
 	sharedNotes: idsOf(sql, "shared_notes"),
 	chats: rows(
 		sql,
@@ -272,6 +277,11 @@ export const readsOf = (
 			held.sharedNotes,
 			(id) => `shared_notes ${id}`,
 			(id) => api.SharedNoteGet({ id }, who),
+		),
+		SkillFileGet: each(
+			held.skillFiles,
+			({ id, digest }) => `skill_files ${digest} of ${id}`,
+			(file) => api.SkillFileGet(file, who),
 		),
 		SkillGet: each(
 			held.skills,

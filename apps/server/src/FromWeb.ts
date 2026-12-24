@@ -18,6 +18,7 @@ import { asking } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import * as Option from "effect/Option"
@@ -68,41 +69,47 @@ export const readUpTo = <E, R>(sent: Stream.Stream<Uint8Array, E, R>, most: numb
 	)
 }
 
-/** A file's bytes and headers from its address, redirects followed here so each is checked. */
-export const bytesAt = Effect.fn("FromWeb.bytesAt")(
-	function* (address: string, most: number = BROUGHT_BYTES) {
-		const http = yield* outside
-		let url = webAddress(address)
-		for (let sent = 0; sent <= REDIRECTS; sent += 1) {
-			if (url === undefined) {
-				return yield* NOT_PUBLIC
-			}
-			const response = yield* http.get(url)
-			const next = Headers.get(response.headers, "location")
-			if (response.status >= 300 && response.status < 400 && Option.isSome(next)) {
-				url = URL.canParse(next.value, url.href)
-					? webAddress(new URL(next.value, url.href).href)
-					: undefined
-				continue
-			}
-			if (response.status !== 200) {
-				return yield* new NotBrought({ why: `the site answered ${response.status}` })
-			}
-			const bytes = yield* readUpTo(response.stream, most)
-			if (bytes === undefined) {
-				return yield* tooBig(most)
-			}
-			return { bytes, url, headers: response.headers }
+const readAt = Effect.fn("FromWeb.bytesAt")(function* (address: string, most: number) {
+	const http = yield* outside
+	let url = webAddress(address)
+	for (let sent = 0; sent <= REDIRECTS; sent += 1) {
+		if (url === undefined) {
+			return yield* NOT_PUBLIC
 		}
-		return yield* new NotBrought({ why: "the site sends on too many times" })
-	},
-	Effect.timeoutOrElse({
-		duration: READ_WITHIN,
-		orElse: () => Effect.fail(new NotBrought({ why: "the site didn't answer in time" })),
-	}),
-	// an error's own text is the site's: what is said of it is fixed words
-	Effect.mapError((error) => (error._tag === "NotBrought" ? error : UNREAD)),
-)
+		const response = yield* http.get(url)
+		const next = Headers.get(response.headers, "location")
+		if (response.status >= 300 && response.status < 400 && Option.isSome(next)) {
+			url = URL.canParse(next.value, url.href)
+				? webAddress(new URL(next.value, url.href).href)
+				: undefined
+			continue
+		}
+		if (response.status !== 200) {
+			return yield* new NotBrought({ why: `the site answered ${response.status}` })
+		}
+		const bytes = yield* readUpTo(response.stream, most)
+		if (bytes === undefined) {
+			return yield* tooBig(most)
+		}
+		return { bytes, url, headers: response.headers }
+	}
+	return yield* new NotBrought({ why: "the site sends on too many times" })
+})
+
+/** A file's bytes and headers from its address, redirects followed here so each is checked. */
+export const bytesAt = (
+	address: string,
+	most: number = BROUGHT_BYTES,
+	within: Duration.Input = READ_WITHIN,
+) =>
+	readAt(address, most).pipe(
+		Effect.timeoutOrElse({
+			duration: within,
+			orElse: () => Effect.fail(new NotBrought({ why: "the site didn't answer in time" })),
+		}),
+		// an error's own text is the site's: what is said of it is fixed words
+		Effect.mapError((error) => (error._tag === "NotBrought" ? error : UNREAD)),
+	)
 
 const readAttached = Schema.decodeUnknownOption(
 	Schema.Struct({
