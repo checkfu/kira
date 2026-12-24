@@ -1,7 +1,8 @@
 import {
+	CONNECTOR,
 	CONNECTOR_OLDEST,
-	isBefore,
 	UPDATE_CONNECTOR,
+	isBefore,
 	versionIn,
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
@@ -40,7 +41,6 @@ import {
 	MACHINE_NAME_HEADER,
 	SAID_MOST,
 } from "@kira/wire/Machine"
-import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import {
 	Admitted,
 	CallingMachine,
