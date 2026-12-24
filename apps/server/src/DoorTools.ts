@@ -60,6 +60,7 @@ import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { isRefused, refusal } from "@kira/board/Refused"
+import type { Actor } from "@kira/board/Values"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import type { Refused } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
@@ -431,7 +432,7 @@ const Get = Tool.make("get", {
 		picture: Schema.optional(
 			PictureAsked.annotate({
 				description:
-					"With doc, a design's id: a picture of one of its layers as it is drawn, usually a top frame, instead of its html. With a whiteboard's id: a picture of it, or of the shapes named. A page that has it open draws it, so a person must have it open",
+					"With doc, a design's id: a picture of one of its layers as it is drawn, usually a top frame, instead of its html. With a whiteboard's id: a picture of it, or of the shapes named. A page that has it open draws it. With none open, a design is drawn by kira's own browser where it has one, and otherwise a person must open it",
 			}),
 		),
 	}),
@@ -930,24 +931,23 @@ export const doorHandlers = (
 			return yield* Effect.fromResult(done)
 		})
 
-	/** A design's layer as a picture a page drew, with its bytes as data; or why there is none. */
-	const lookAt = (design: string, asked: PictureAsked) =>
+	/** A design's layer as a picture, with its bytes as data; or why there is none. */
+	const lookAt = (design: string, asked: PictureAsked, by: Actor) =>
 		Effect.gen(function* () {
 			const { name: _, ...layer } = yield* Effect.fromResult(
 				answering(() => board.designs.looked(design, asked.layer ?? "")),
 			)
 			return yield* worded(
-				eyes.look(design, {
-					_tag: "Picture",
-					...layer,
-					scale: asked.scale ?? 1,
-					region: asked.region ?? null,
-				}),
+				eyes.look(
+					design,
+					{ _tag: "Picture", ...layer, scale: asked.scale ?? 1, region: asked.region ?? null },
+					by,
+				),
 			)
 		})
 
 	/** A whiteboard as a picture a page drew: the shapes named, or all of them. */
-	const lookOver = (whiteboard: string, asked: PictureAsked) =>
+	const lookOver = (whiteboard: string, asked: PictureAsked, by: Actor) =>
 		Effect.gen(function* () {
 			const read = yield* Effect.fromResult(
 				answering(() => {
@@ -964,13 +964,17 @@ export const doorHandlers = (
 				}),
 			)
 			return yield* worded(
-				eyes.look(whiteboard, {
-					_tag: "Board",
-					shapes: read.shapes,
-					...(read.background !== undefined && { background: read.background }),
-					ids: asked.shapes ?? [],
-					scale: asked.scale ?? 1,
-				}),
+				eyes.look(
+					whiteboard,
+					{
+						_tag: "Board",
+						shapes: read.shapes,
+						...(read.background !== undefined && { background: read.background }),
+						ids: asked.shapes ?? [],
+						scale: asked.scale ?? 1,
+					},
+					by,
+				),
 			)
 		})
 
@@ -989,14 +993,22 @@ export const doorHandlers = (
 					caller: asking,
 				}))
 				if (answer.picture !== undefined) {
-					const { bytes, ...size } = yield* lookAt(answer.picture.design, given.picture ?? {})
+					const { bytes, ...size } = yield* lookAt(
+						answer.picture.design,
+						given.picture ?? {},
+						caller.actor,
+					)
 					const shown = { ...answer, picture: { ...answer.picture, ...size } }
 					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
 					yield* modelOutput(besides(said, "layer.png", bytes))
 					return shown
 				}
 				if (answer.board !== undefined) {
-					const { bytes, ...size } = yield* lookOver(answer.board.whiteboard, given.picture ?? {})
+					const {
+						bytes,
+						drawnBy: _,
+						...size
+					} = yield* lookOver(answer.board.whiteboard, given.picture ?? {}, caller.actor)
 					const shown = { ...answer, board: { ...answer.board, ...size } }
 					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
 					yield* modelOutput(besides(said, "whiteboard.png", bytes))
@@ -1006,7 +1018,9 @@ export const doorHandlers = (
 					const { origin, ...design } = answer.design
 					// a design is answered here only when a read of it was asked for
 					const asked = given.read ?? { what: "overview" as const }
-					const read = yield* worded(answerDesign(board, eyes, design.id, asked, origin))
+					const read = yield* worded(
+						answerDesign(board, eyes, design.id, asked, origin, caller.actor),
+					)
 					return { ...answer, design: { ...design, read } }
 				}
 				const pictures = yield* picturesOf(answer.issue?.key, caller)

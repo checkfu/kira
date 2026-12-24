@@ -43,6 +43,12 @@ import { ConnectionClient } from "./ConnectionClient.ts"
 import { ConnectionSignInClient } from "./ConnectionSignInClient.ts"
 import { GroupClient } from "./GroupClient.ts"
 import { ProjectClient } from "./ProjectClient.ts"
+import {
+	AllowPublicLinks,
+	MakePublicLink,
+	PublicLinksOf,
+	TurnOffPublicLink,
+} from "./PublicLinks.ts"
 import { AgreeOnDevice, PushOf, ReadDevice, TurnOffDevice, TurnOnDevice } from "./DeviceNotices.ts"
 import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
@@ -163,13 +169,18 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		RemoveRepoAccess.layer,
 		SetSecret.layer,
 		RemoveSecret.layer,
-		// a workspace's model keys: each value goes to the agent service, kept nowhere else
+		// links that open one thing without a sign-in
+		PublicLinksOf.layer,
+		MakePublicLink.layer,
+		TurnOffPublicLink.layer,
+		AllowPublicLinks.layer,
 		// notices on this device while kira is closed
 		PushOf.layer,
 		ReadDevice.layer,
 		TurnOnDevice.layer,
 		TurnOffDevice.layer,
 		AgreeOnDevice.layer,
+		// a workspace's model keys: each value goes to the agent service, kept nowhere else
 		ModelKeysOf.layer.pipe(Layer.provide(ModelKeysClient.layer)),
 		SetModelKey.layer,
 		RemoveModelKey.layer,

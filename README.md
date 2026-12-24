@@ -57,6 +57,8 @@ gh workflow run deploy -f ref=<sha>   # specific commit
 
 Set variable `KIRA_STAGE` and secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. `CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations and Account Settings.
 
+Agents see a design as an open page draws it. To let them see one with nobody there, set `KIRA_DESIGN_BROWSER=on` and deploy: designs are then drawn by Cloudflare's Browser Run, which your account pays for past its free allowance. It is off by default.
+
 Only your account's own Zero Trust team can sign people in. After changing the team's domain, deploy again, or nobody can sign in.
 
 ## Team and privacy

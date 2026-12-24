@@ -1,0 +1,87 @@
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { People, peopleOf } from "../Kira.ts"
+import { nowOf, nowSource } from "../Now.ts"
+import {
+	AllowPublicLinks,
+	KIND_WORDS,
+	linkRow,
+	PublicLinksOf,
+	TurnOffPublicLink,
+} from "../PublicLinks.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { failed, part, row } from "./parts.ts"
+
+const Message = UiSchema.TaggedEnum({
+	Allowed: { on: Schema.Boolean },
+	PressedTurnOff: { id: Schema.String },
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+/**
+ * Every link that opens something here without a sign-in, and the switch that stops them all. Drawn
+ * only where something can be shared so, or was.
+ */
+export const PublicLinks = Html.component({
+	name: "SettingsPublicLinks",
+	reads: { now: nowSource },
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	message: Message,
+	queries: {
+		links: { query: PublicLinksOf, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ error: null }),
+	update: ($, message) => {
+		const settled = Command.match({
+			onSuccess: () => Message.Settled({ reason: null }),
+			onFailure: (reason: string) => Message.Settled({ reason }),
+		})
+		return Message.match(message, {
+			Allowed: ({ on }) => $.set({ error: null }).run(AllowPublicLinks.make({ on }).pipe(settled)),
+			PressedTurnOff: ({ id }) =>
+				$.set({ error: null }).run(TurnOffPublicLink.make({ id }).pipe(settled)),
+			Settled: ({ reason }) => $.set({ error: reason }),
+		})
+	},
+	view: (h, model) => {
+		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
+		if (listed === undefined || (listed.offers.length === 0 && listed.links.length === 0)) {
+			return h.span.attrs({ hidden: "" })
+		}
+		const people = peopleOf(h.queries.people)
+		return h.div.attrs(sx(part.section)).children(
+			h.h3.attrs(sx(part.heading)).children("Public links"),
+			h.div.attrs(sx(part.card, part.afterHeading)).children(
+				row(
+					h,
+					"Allow public links",
+					h.span
+						.attrs(sx(part.hint, part.hintWrap))
+						.children(
+							"A member can make a link that shows one thing to anyone who has it. Turned off, every link stops working until this is on again.",
+						),
+					Switch(h, {
+						key: "allow-links",
+						checked: listed.on,
+						ariaLabel: "Allow public links",
+						onToggle: (on) => Message.Allowed({ on }),
+					}),
+				),
+				...listed.links.map((link) =>
+					linkRow(h, link, {
+						label: link.title ?? `A ${KIND_WORDS[link.item.kind]} that is gone`,
+						people,
+						now: nowOf(h),
+						turnOff: Message.PressedTurnOff({ id: link.id }),
+					}),
+				),
+			),
+			failed(h, model.error),
+		)
+	},
+})

@@ -480,20 +480,10 @@ const DesignPageMade = DesignPageSpec.make({
 		const file = readFile(h.queries)
 		const canvas = readCanvas(h.queries)
 		const missing = unread(h.queries.file, h.queries.canvas)
-		if (canvas === undefined && missing === "none") {
-			const none = NoSuchPage(h, { key: "no-such-design", props: { what: "design" } })
-			return h.props.framed === true
-				? AppShell(h, {
-						key: "shell",
-						props: { label: "Designs", ...SHELL_FRAME },
-						onEmit: {},
-						slots: {
-							rail: h.slots.rail,
-							sidebar: h.div.attrs(sx(sidebar.frame)).children(h.slots.list),
-							main: none,
-						},
-					})
-				: none
+		const gone = canvas === undefined && missing === "none"
+		const none = NoSuchPage(h, { key: "no-such-design", props: { what: "design" } })
+		if (gone && h.props.framed !== true) {
+			return none
 		}
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const tint = model.tint
@@ -970,7 +960,10 @@ const DesignPageMade = DesignPageSpec.make({
 					!locked &&
 					ShareMenu(h, {
 						key: `share:${file.id}`,
-						props: { rows: designLinks(selected !== undefined) },
+						props: {
+							rows: designLinks(selected !== undefined),
+							outside: { kind: "design", id: file.id },
+						},
 						onEmit: (event) => DesignPageMessage.ClickedShareLink({ value: event.value }),
 					}),
 				file !== undefined &&
@@ -2020,12 +2013,13 @@ const DesignPageMade = DesignPageSpec.make({
 			}
 		}
 		if (canvas === undefined) {
-			// in the menu already, as the loaded page is: the rail stays the one it was as the design comes
+			// in the menu already, as the loaded page is: the rail stays the one it was as the design
+			// comes, or is said not to be there
 			return inMenu(() =>
 				frame({
 					rail: h.slots.rail,
 					sidebar: h.div.attrs(sx(sidebar.frame)).children(listed),
-					main: pageOf(notLoaded),
+					main: gone ? none : pageOf(notLoaded),
 				}),
 			)
 		}

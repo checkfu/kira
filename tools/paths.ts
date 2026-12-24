@@ -207,6 +207,40 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a design's Share opens the dialog for a public link, and Settings lists it",
+		// no kind has a view for a stranger yet, so what the server would answer is given here
+		walk: async ({ page, open, checked }) => {
+			await page.route("**/api/links", (route) =>
+				route.fulfill({
+					json: {
+						on: true,
+						offers: ["design"],
+						links: [
+							{
+								id: "link_1",
+								item: { kind: "design", id: basic.path.slice("/design/".length) },
+								title: "Home screen",
+								version: null,
+								madeBy: "bea@example.com",
+								madeAt: 1,
+								expiresAt: null,
+								openedAt: 2,
+							},
+						],
+					},
+				}),
+			)
+			const share = page.getByRole("button", { name: "Share", exact: true })
+			await open(basic.path, share)
+			await share.click()
+			await page.getByRole("menuitem", { name: "Anyone with the link can view…" }).click()
+			await seen(page.getByRole("button", { name: "Make another link" }))
+			await checked("share outside")
+			await open("/settings/workspace", page.getByRole("switch", { name: "Allow public links" }))
+			await checked("settings: public links")
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })
