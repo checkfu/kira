@@ -7,7 +7,7 @@ import { stillToGive } from "@kira/board/UnpickedConditions"
 import type { FieldKind } from "@kira/board/DataTables"
 import { cellHolds } from "@kira/board/RowEvents"
 import type { FormCondition } from "./AutomationForm.ts"
-import { dayFromIso } from "./Project.ts"
+import { dayFromIso } from "./Dates.ts"
 import { isIsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 
 // One condition in the builder, as its field has it: a field picked brings an operator and a value

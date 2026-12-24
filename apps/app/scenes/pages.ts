@@ -203,6 +203,50 @@ export const table: Scene = {
 	},
 }
 
+const COSTLY = `agent_${"7".repeat(32)}`
+const COSTLY_CHAT = `chat_${"7".repeat(32)}`
+
+/** Two weeks of what the models cost: sessions in a project, a bot at its limit, one on a plan. */
+export const usage: Scene = {
+	ready: "text=Coding sessions",
+	path: "/usage?period=90",
+	seed: (board) => {
+		const day = 24 * 60
+		board.projects.create({ id: "look_paid", title: "Website" }, bea(0), "look-paid")
+		board.projects.edit("look_paid", "spend_limit", null, 5_000_000, bea(0), "look-paid-limit")
+		for (const id of ["look_paid_1", "look_paid_2"]) {
+			board.code.host(
+				{ id, title: "Fix login", project: "look_paid", prompt: "Go" },
+				bea(1),
+				id,
+				null,
+			)
+		}
+		board.hosted.make({ id: COSTLY, name: "Max", emoji: "🦊", instructions: "" }, bea(1), null)
+		board.hosted.made(COSTLY, { agent: "look-paid", vault: "look-paid", keyDigest: "look-paid" }, 2)
+		board.hosted.edit(COSTLY, { limit: 10_000_000 }, bea(2))
+		board.hosted.startChat({ id: COSTLY_CHAT, bot: COSTLY, text: "Morning." }, bea(2))
+		const spent = { input: 42_000, output: 3100, cached: 180_000, model: "openai/gpt-5" }
+		for (const turn of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+			const { at } = bea(turn * day)
+			board.costs.keep("look_paid_1", [
+				{ turn, micros: 310_000 + ((turn * 7) % 5) * 240_000, unpriced: 0, at, spent },
+			])
+			board.costs.keep(COSTLY_CHAT, [
+				{
+					turn,
+					micros: turn === 4 ? null : 120_000,
+					unpriced: turn === 4 ? 1 : 0,
+					at,
+					spent: { ...spent, model: "anthropic/claude-sonnet-5" },
+				},
+			])
+		}
+		board.costs.keepSide("look_paid_1", "title", { micros: 900, unpriced: 0, at: bea(3).at })
+		board.costs.ownPlan("look_paid_2", 1, bea(3 * day).at, { ...spent, model: "own-model" })
+	},
+}
+
 /** A channel with a few messages. */
 export const chat: Scene = {
 	ready: "text=Morning. The page is ready to read.",

@@ -913,6 +913,7 @@ describe("search", () => {
 			"Go to Code",
 			"Go to Automations",
 			"Go to Bots",
+			"Go to Usage",
 			"Go to Settings",
 		])
 		assert.deepStrictEqual(seen.typed, ["Go to Inbox", "Inbox zero plan"])

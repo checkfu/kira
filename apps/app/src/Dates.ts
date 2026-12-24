@@ -10,6 +10,19 @@ import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
 
+/** 20270331 as "2027-03-31", the day a date picker takes. */
+export const dayToIso = (day: Day | null): IsoDate | null => {
+	if (day === null) {
+		return null
+	}
+	const digits = String(day)
+	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
+}
+
+/** A date picker's "2027-03-31" as 20270331. */
+export const dayFromIso = (iso: IsoDate | null): Day | null =>
+	iso === null ? null : Number(iso.replaceAll("-", ""))
+
 /** How soon a moment comes, shortly: "in 5m", "in 3h", "in 2d"; "now" once it has come. */
 export const ahead = (at: number, now: number | null) => {
 	if (now === null) {

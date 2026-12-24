@@ -30,6 +30,7 @@ export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
 	["code", pages.code],
 	["automation", pages.automation],
 	["table", pages.table],
+	["usage", pages.usage],
 	["chat", pages.chat],
 	["models", pages.models],
 	["suggestions", pages.suggestions],

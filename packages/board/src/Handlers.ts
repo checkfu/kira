@@ -1358,6 +1358,7 @@ export const handlers = (
 					...(record === undefined ? {} : { record }),
 				}),
 			),
+		Usage: (asked) => acting((actor) => board.usage(asked, actor)),
 		QuestionAsk: ({ question, offset }) => acting((actor) => board.ask(question, actor.at, offset)),
 		RowsOpen: (_) => acting((actor) => board.tables.openFor(personFor(actor))),
 		TableList: ({ project, archived, inDocs }) =>
