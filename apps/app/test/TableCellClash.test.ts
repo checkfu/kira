@@ -10,7 +10,7 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { OVERTAKEN, wasOf } from "../src/table/Cells.ts"
-import { ARCHIVED_UNDER_EDIT } from "../src/ui/uicontext/components/DataGrid.ts"
+import { ARCHIVED_UNDER_EDIT, RETIRED_UNDER_EDIT } from "../src/ui/uicontext/components/DataGrid.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -230,6 +230,64 @@ describe("a row someone else archives while a cell of it is being typed in", () 
 			yield* page.expect(Locator.text("Yours was: 57", { exact: false })).toExist()
 			yield* page.expect(Locator.text("press Enter to send them again")).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+})
+
+describe("a column someone else takes away while a cell of it is being typed in", () => {
+	const RETIRED = `${RETIRED_UNDER_EDIT} Your words are still here: copy them.`
+	const typing = Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheTable, {})
+		yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+		yield* page.press("Enter")
+		const editor = HtmlLocator.role("textbox", { name: /Size/u })
+		yield* page.type(editor, "57")
+		return { page, editor }
+	})
+
+	// SEEN: the editor went with its column, the grid's focus fell to the row's name, and the rest of
+	// what was typed was saved over that name
+	it("stays with its editor and the words typed once it is retired, and sends them nowhere", async () => {
+		const { board, layer, pulse } = launch()
+		await Effect.gen(function* () {
+			const { page, editor } = yield* typing
+			board.tables.editField("t1", "f_size", { retired: true }, person(BEA, 30), "k-retire")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue("57")
+			yield* page.expect(Locator.text(RETIRED)).toExist()
+			yield* page.submit(editor)
+			yield* page.expect(editor).toHaveValue("57")
+			yield* page.expect(Locator.text("Yours was: 57", { exact: false })).toExist()
+			assert.deepStrictEqual(board.tables.row("r1")?.cells, { f_name: "Write the post", f_size: 3 })
+			// shut, the column goes as it did for everyone else
+			yield* page.press("Escape")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Size/u })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("stays, and saves, when the view everyone shares is made to hide it", async () => {
+		const { board, layer, pulse } = launch()
+		await Effect.gen(function* () {
+			const { page, editor } = yield* typing
+			board.tables.changeView(
+				"t1",
+				{ _tag: "Shown", view: "first", field: "f_size", shown: false },
+				person(BEA, 30),
+				"k-hide",
+			)
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue("57")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 57)
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Size/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })
