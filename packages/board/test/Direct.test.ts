@@ -266,6 +266,7 @@ const ROWS = {
 	SharedNoteAnswer: { none: "what every bot here reads" },
 	AboutMeSave: { none: "what every bot here reads" },
 	SkillList: { none: "the workspace's skills" },
+	SkillFileGet: { none: "the workspace's skills" },
 	SkillGet: { none: "the workspace's skills" },
 	SkillMake: { none: "the workspace's skills" },
 	SkillEdit: { none: "the workspace's skills" },

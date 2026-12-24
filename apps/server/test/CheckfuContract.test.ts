@@ -423,7 +423,16 @@ const calls = (host: Checkfu) =>
 			host.updateBot("agent_host_1", { ...bot, skills: [{ artifact: "artifact_1", version: 2 }] }),
 		],
 		putSkill: [null, { artifact: "artifact_1", version: 1 }].map((kept) =>
-			host.putSkill({ id: "skill_1", name: "weekly-report", file: "---\n---\n" }, "d1", kept),
+			host.putSkill(
+				{
+					id: "skill_1",
+					name: "weekly-report",
+					file: "---\n---\n",
+					files: [{ path: "scripts/count.sh", encoding: "utf8", content: "ls | wc -l" }],
+				},
+				"d1",
+				kept,
+			),
 		),
 		startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
