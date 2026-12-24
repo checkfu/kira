@@ -1,46 +1,38 @@
 import { Option, Schema } from "effect"
-import { UiHttpApi, UiSchema } from "effect/ui"
+import { Head, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { bytesWords } from "../SizeWords.ts"
-import { BotApi } from "@kira/wire/BotApi"
-import { BotClient } from "../BotClient.ts"
 import { refusalWords } from "../CodeClient.ts"
 import { ago } from "../Dates.ts"
+import { HostedBots } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { botChatHref } from "../routes.ts"
+import { botChatHref, botsYoursHref } from "../routes.ts"
+import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
+import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botFileHref } from "./Chat.ts"
+import { BotLibraryOf, BotsLibraryOf } from "./LibraryReads.ts"
+import { part } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // A bot's Library: every file it saved for this person as an output, in this conversation and
 // their earlier ones with it, each with the run it came from and a download. What was not saved,
 // and a conversation that can't be read, are said by name, never left out.
 
-/**
- * Ten conversations' files from `from`. Read again after each turn that ended: `turns` is how many
- * have, and is only there to ask again.
- */
-export class BotLibraryOf extends UiHttpApi.QueryService<BotLibraryOf>()("kira/BotLibraryOf", {
-	api: BotApi,
-	client: BotClient,
-	group: "chat",
-	endpoint: "library",
-	args: { id: Schema.String, from: Schema.Int, turns: Schema.Int },
-	request: ({ id, from }) => ({ params: { id }, query: { from } }),
-	staleTime: "1 minute",
-}) {}
-
 /** What the panel says under its name. */
-const LIBRARY_NOTE =
-	"Every file the bot saved for you as an output, in this conversation and your earlier ones with it. Newest first, ten conversations at a time. Archived conversations are not included."
+const LIBRARY_NOTE = {
+	Chat: "Every file the bot saved for you as an output, in this conversation and your earlier ones with it. Newest first, ten conversations at a time. Archived conversations are not included.",
+	Bots: "Every file your bots saved for you as an output. Newest conversations first, ten at a time. Archived conversations are not included.",
+}
 
 const styles = stylex.create({
+	which: { width: 200, marginBlockEnd: 12 },
 	panel: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 	title: { margin: 0, fontSize: font.sm, fontWeight: 600 },
@@ -74,12 +66,17 @@ const styles = stylex.create({
 const LibraryMessage = UiSchema.TaggedEnum({ ClickedMore: { next: Schema.Int } })
 const LibraryEvents = UiSchema.TaggedEnum({ ShowedMore: { next: Schema.Int } })
 
+/** Whose files: those of a chat's bot, or of every bot of the person's, or one of them. */
+export const LibraryOf = UiSchema.TaggedEnum({
+	Chat: { chat: Schema.String, turns: Schema.Int },
+	Bots: { bot: Schema.NullOr(Schema.String) },
+})
+
 const LibraryPage = Html.component({
 	name: "LibraryPage",
 	props: Schema.Struct({
-		chat: Schema.String,
+		of: LibraryOf,
 		from: Schema.Int,
-		turns: Schema.Int,
 		/** the last page shown: it alone offers the next */
 		last: Schema.Boolean,
 	}),
@@ -90,7 +87,16 @@ const LibraryPage = Html.component({
 	queries: {
 		library: {
 			query: BotLibraryOf,
-			args: ({ props }) => ({ id: props.chat, from: props.from, turns: props.turns }),
+			args: ({ props: { of, from } }) =>
+				of._tag === "Chat" ? { id: of.chat, from, turns: of.turns } : undefined,
+		},
+		every: {
+			query: BotsLibraryOf,
+			args: ({ props: { of, from } }) => (of._tag === "Bots" ? { bot: of.bot, from } : undefined),
+		},
+		bots: {
+			query: HostedBots,
+			args: ({ props }) => (props.of._tag === "Bots" ? {} : undefined),
 		},
 	},
 }).make({
@@ -100,25 +106,35 @@ const LibraryPage = Html.component({
 			ClickedMore: ({ next }) => $.set($.model).emit(LibraryEvents.ShowedMore({ next })),
 		}),
 	view: (h) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.library))
+		const { of } = h.props
+		const library = of._tag === "Chat" ? h.queries.library : h.queries.every
+		const read = Option.getOrUndefined(AsyncResult.value(library))
 		if (read === undefined) {
-			if (!AsyncResult.isFailure(h.queries.library)) {
+			if (!AsyncResult.isFailure(library)) {
 				return SkeletonList(h, { label: "Loading the library", shape: "rows", count: 3 })
 			}
-			const why = Option.getOrUndefined(
-				Option.map(AsyncResult.error(h.queries.library), refusalWords),
-			)
+			const why = Option.getOrUndefined(Option.map(AsyncResult.error(library), refusalWords))
 			return InlineNotice(h, {
 				tone: "danger",
 				text: ["Couldn't read the library just now.", why].filter(Boolean).join(" "),
 			})
 		}
 		const now = nowOf(h)
+		const names = new Map(
+			Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).map((bot) => [
+				bot.id,
+				bot.name,
+			]),
+		)
+		const byWhom = (one: { readonly bot: string }) =>
+			of._tag === "Bots" && names.has(one.bot) ? `, by ${names.get(one.bot)}` : ""
 		const from = (one: { readonly chat: string; readonly title: string }) =>
 			h.a
 				.attrs({ href: botChatHref(one.chat), ...sx(styles.link) })
 				.children(
-					one.chat === h.props.chat ? "this conversation" : one.title.trim() || "a conversation",
+					of._tag === "Chat" && one.chat === of.chat
+						? "this conversation"
+						: one.title.trim() || "a conversation",
 				)
 		return h.div.attrs(sx(styles.panel)).children(
 			read.unread.map((one) =>
@@ -155,7 +171,11 @@ const LibraryPage = Html.component({
 								h.span.attrs(sx(styles.meta)).children(bytesWords(file.size)),
 								h.span
 									.attrs(sx(styles.from))
-									.children(`Saved ${ago(file.at, now)}, run ${file.turn} of `, from(file)),
+									.children(
+										`Saved ${ago(file.at, now)}, run ${file.turn} of `,
+										from(file),
+										byWhom(file),
+									),
 							),
 					),
 				),
@@ -171,7 +191,7 @@ const LibraryPage = Html.component({
 								h.span.attrs(sx(styles.file)).children(one.path ?? `Every file of run ${one.turn}`),
 								h.span
 									.attrs(sx(styles.from))
-									.children(`${one.reason} Run ${one.turn} of `, from(one)),
+									.children(`${one.reason} Run ${one.turn} of `, from(one), byWhom(one)),
 							),
 					),
 				),
@@ -184,10 +204,10 @@ const LibraryPage = Html.component({
 	},
 })
 
-/** The Library of a chat's bot, for the chat's person. */
+/** The Library of a chat's bot for its person, or of every bot of a person's. */
 export const LibraryPanel = Html.component({
 	name: "LibraryPanel",
-	props: Schema.Struct({ chat: Schema.String, turns: Schema.Int }),
+	props: Schema.Struct({ of: LibraryOf }),
 	model: Schema.Struct({
 		/** where each page shown after the first starts */
 		more: Schema.Array(Schema.Int),
@@ -203,17 +223,58 @@ export const LibraryPanel = Html.component({
 	view: (h, model) => {
 		const pages = [0, ...model.more]
 		return h.section.attrs({ "aria-label": "Library", ...sx(styles.panel) }).children(
-			h.p.attrs(sx(styles.note)).children(LIBRARY_NOTE),
+			h.p.attrs(sx(styles.note)).children(LIBRARY_NOTE[h.props.of._tag]),
 			pages.map((from, index) =>
 				LibraryPage(h, {
 					key: `from:${from}`,
 					props: {
-						chat: h.props.chat,
+						of: h.props.of,
 						from,
-						turns: h.props.turns,
 						last: index === pages.length - 1,
 					},
 					onEmit: ({ next }) => LibraryEvents.ShowedMore({ next }),
+				}),
+			),
+		)
+	},
+})
+
+const FilesMessage = UiSchema.TaggedEnum({ ChoseBot: { bot: Schema.NullOr(Schema.String) } })
+
+/** Every file a person's bots saved for them, or one bot's. */
+export const BotsFiles = Html.component({
+	name: "BotsFiles",
+	model: Schema.Struct({ bot: Schema.NullOr(Schema.String) }),
+	message: FilesMessage,
+	queries: { bots: { query: HostedBots, args: () => ({}) } },
+}).make({
+	init: () => ({ bot: null }),
+	update: ($, message) => FilesMessage.match(message, { ChoseBot: ({ bot }) => $.evolve({ bot }) }),
+	head: () => [Head.title("Saved files · Bots · kira")],
+	view: (h, model) => {
+		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		return Page(
+			h,
+			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: "Saved files" }] },
+			PageColumn(
+				h,
+				{ style: part.body },
+				bots.length > 1 &&
+					h.div.attrs(sx(styles.which)).children(
+						Select(h, { size: "sm" })
+							.attrs({ "aria-label": "Bot" })
+							.value(model.bot ?? "")
+							.on("change", ({ value }) =>
+								FilesMessage.ChoseBot({ bot: value === "" ? null : value }),
+							)
+							.children(
+								h.option.key("all").attrs({ value: "" }).children("Every bot"),
+								bots.map((bot) => h.option.key(bot.id).attrs({ value: bot.id }).children(bot.name)),
+							),
+					),
+				LibraryPanel(h, {
+					key: `files:${model.bot ?? "all"}`,
+					props: { of: LibraryOf.Bots({ bot: model.bot }) },
 				}),
 			),
 		)

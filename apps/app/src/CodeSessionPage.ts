@@ -2913,7 +2913,7 @@ const turnView = <M, R = never>(
 				}
 			}),
 			waits !== undefined && h.p.attrs(sx(styles.waits)).children(waits),
-			turn.failure !== undefined && FailedReply(h, turn.failure),
+			turn.failure !== undefined && FailedReply(h, turn.failure, turn.items),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				waits === undefined &&

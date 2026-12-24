@@ -179,6 +179,45 @@ describe("everything a bot did", () => {
 		)
 	})
 
+	it("puts all of a person's bots on one line of time, by kind and by day, and no teammate's", () => {
+		const made = board()
+		const owl = `agent_${"b".repeat(32)}`
+		const bens = `agent_${"c".repeat(32)}`
+		for (const [id, name, who] of [
+			[owl, "Owl", ADA],
+			[bens, "Bens", BEN],
+		] as const) {
+			made.hosted.make({ id, name, emoji: "🦉", instructions: "" }, person(who, 2), null)
+		}
+		made.refusals.note("IssueArchive", "NotFound", max(EIGHT))
+		made.refusals.note("DocWrite", "NotFound", { ...max(EIGHT + 1), by: owl })
+		made.refusals.note("DocWrite", "NotFound", { ...max(EIGHT + 2, BEN), by: bens })
+		made.refusals.note("DocWrite", "NotFound", { ...max(EIGHT + DAY), by: owl })
+		ask(made, "approval_1", EIGHT + 3)
+		const all = (asked: Partial<TimelineAsked> = {}) =>
+			made.timeline.of({ take: 50, ...asked }, ada(EIGHT + 2 * DAY))
+		assert.deepStrictEqual(
+			all({ kind: "refused", span: { from: EIGHT, until: EIGHT + DAY } }).did.map((did) => [
+				did.bot,
+				short(did),
+			]),
+			[
+				[owl, "refused DocWrite NotFound"],
+				[MAX, "refused IssueArchive NotFound"],
+			],
+		)
+		assert.deepStrictEqual(
+			all().did.map(({ at }) => at),
+			[EIGHT + DAY, EIGHT + 3, EIGHT + 1, EIGHT],
+		)
+		assert.deepStrictEqual(
+			all().bots.map(({ name }) => name),
+			["Max", "Owl"],
+		)
+		// a bot of theirs has no such list, and one of another's is none of theirs
+		assert.throws(() => made.timeline.of({ take: 5 }, max(EIGHT)))
+	})
+
 	it("is its person's alone to read", () => {
 		const made = busy()
 		for (const who of [person(BEN, EIGHT), max(EIGHT)]) {

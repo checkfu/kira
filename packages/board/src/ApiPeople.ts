@@ -675,7 +675,7 @@ export class SessionChanges extends Rpc.make("SessionChanges", {
 	error: Refused,
 }) {}
 
-/** Everything one of the caller's bots did, newest first: its runs, changes, refusals and asks. */
+/** Everything one of the caller's bots did, or all of them, newest first: its runs, changes, refusals and asks. */
 export class BotTimeline extends Rpc.make("BotTimeline", {
 	payload: { asked: TimelineAsked },
 	success: Timeline,

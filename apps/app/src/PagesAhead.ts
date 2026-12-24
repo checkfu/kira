@@ -110,6 +110,8 @@ export const PagesAhead = Html.component({
 			BotsYours: fileOf(Pages.Yours),
 			BotsSkills: fileOf(Pages.Skills),
 			BotsSharedNotes: fileOf(Pages.SharedNotes),
+			BotsLibrary: fileOf(Pages.BotsFiles),
+			BotsActivity: fileOf(Pages.BotActivity),
 			BotGroup: fileOf(Pages.BotGroupPage),
 			HostedBot: fileOf(Pages.BotHome),
 			BotChat: fileOf(Pages.BotChatPage),

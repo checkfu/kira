@@ -187,6 +187,16 @@ const Whoami = Tool.make("whoami", {
 					"Only for a bot that lives in kira: your standing instructions, whole, as your person has them now. InstructionsSet writes new ones.",
 			}),
 		),
+		spend: Schema.optional(
+			Schema.Struct({
+				month: Schema.String,
+				limit: Schema.NullOr(Schema.String),
+				standing: Schema.String,
+			}).annotate({
+				description:
+					"Only for a bot that lives in kira, with its own person: what your conversations and tasks cost this calendar month (UTC), the most your person lets you spend in one, and how you stand to it: none, setting, within, near or reached. Only your person sets the limit.",
+			}),
+		),
 		timezone: Schema.optional(
 			Schema.NullOr(Schema.String).annotate({
 				description:
