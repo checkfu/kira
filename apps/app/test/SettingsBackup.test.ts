@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { HtmlScene } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { Backup } from "../src/settings/Backup.ts"
@@ -25,8 +25,8 @@ const seen = (
 					.expect(Locator.text("Everything the workspace holds", { exact: false }))
 					.toBeAbsent()
 					// marked as a download, or the app's router takes the click for one of its own pages
-					.expect(Locator.role("link", { name: "Download" }))
-					.toHaveAttr("download", "")
+					.expect(HtmlLocator.role("link", { name: "Download" }))
+					.toHaveAttribute("download", "")
 					.expect(Locator.text(there, { exact: false }))
 					.toExist()
 					.expect(Locator.text(absent, { exact: false }))
