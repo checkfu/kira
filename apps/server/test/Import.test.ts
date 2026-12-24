@@ -304,7 +304,12 @@ describe("the same work imported again", () => {
 	it.effect("brings back what an undo put away, and leaves what a person archived", () =>
 		Effect.gen(function* () {
 			const page = (...items: ReadonlyArray<unknown>) => ({ items, next: null })
-			const said = (id: string, more: object) => ({
+			const said = (
+				id: string,
+				more:
+					| { readonly issueId: string }
+					| { readonly channelId: string; readonly reactions: ReadonlyArray<never> },
+			) => ({
 				id,
 				parentId: null,
 				authorId: "u1",
@@ -314,10 +319,10 @@ describe("the same work imported again", () => {
 				...more,
 			})
 			const pages: Partial<Record<Paged, SourcePage>> = {
-				projects: PAGES.projects[0],
+				projects: page(...PAGES.projects.flatMap(({ items }) => items)),
 				issues: page(...PAGES.issues.flatMap(({ items }) => items)),
 				comments: page(said("c", { issueId: "1" }), said("c2", { issueId: "1" })),
-				documents: PAGES.documents[0],
+				documents: page(...PAGES.documents.flatMap(({ items }) => items)),
 				channels: page({
 					id: "ch",
 					name: "launch",

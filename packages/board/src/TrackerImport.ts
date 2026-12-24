@@ -270,7 +270,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				to: boolean,
 				actor: Actor,
 				key: string,
-			) => unknown
+			) => void
 		},
 		here: { readonly id: string; readonly archived: boolean },
 		actor: Actor,
