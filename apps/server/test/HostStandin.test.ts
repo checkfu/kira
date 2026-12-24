@@ -40,6 +40,42 @@ const Said = Schema.Struct({
 })
 
 describe("the stand-in agent service", () => {
+	it("runs a session's next turn on the model it was moved to, and names it on that turn's receipt", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		try {
+			await Effect.gen(function* () {
+				const checkfu = yield* makeCheckfu({
+					url: `http://localhost:${port}`,
+					key: Redacted.make("made-up"),
+				})
+				const [first = "", second = ""] = yield* checkfu.modelsBeside(null)
+				const run = yield* checkfu.start({
+					kiraId: "code_1",
+					attempt: "a1",
+					model: first,
+					title: "Go",
+					text: "Hello",
+				})
+				yield* Effect.sleep("1500 millis")
+				yield* checkfu.runOn(run, second)
+				yield* checkfu.message(run, "Again")
+				yield* Effect.sleep("300 millis")
+				// a turn runs: not until it is over
+				assert.strictEqual((yield* Effect.flip(checkfu.runOn(run, first))).status, 409)
+				yield* Effect.sleep("1500 millis")
+				assert.deepStrictEqual(
+					(yield* checkfu.turnCosts(run, null)).map(({ spent }) => spent?.model),
+					[first, second].map((id) => id.split("/").at(-1)),
+				)
+			}).pipe(Effect.scoped, Effect.runPromise)
+			assert.deepStrictEqual(drifted, [])
+		} finally {
+			server.close()
+		}
+	}, 20_000)
+
 	it("makes a bot, speaks with it, holds a call for a yes and goes on once it is answered", async () => {
 		const server = await startStandin(0)
 		const address = server.address()

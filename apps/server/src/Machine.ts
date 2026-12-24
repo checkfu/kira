@@ -30,6 +30,7 @@ import type {
 	PatchAnswer,
 	Said,
 	SayAnswer,
+	AgentSetting,
 	ModeAnswer,
 	StopAnswer,
 } from "./Relay.ts"
@@ -314,10 +315,12 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(STOP_WAIT),
 						Effect.map(Option.getOrElse((): StopAsked => ({ _tag: "Unanswered" }))),
 					),
-				/** Has a session's agent work in one of its ways, and answers what came of it. */
-				mode: (session: string, mode: string): Effect.Effect<ModeAsked> =>
+				/** Changes how a session's agent is set, and answers what came of it. */
+				setting: (session: string, asked: AgentSetting): Effect.Effect<ModeAsked> =>
 					asking<ModeAnswer>((resume) => {
-						const giveUp = relay.askMode(session, mode, (answer) => resume(Effect.succeed(answer)))
+						const giveUp = relay.askSetting(session, asked, (answer) =>
+							resume(Effect.succeed(answer)),
+						)
 						return Effect.sync(giveUp)
 					}).pipe(
 						Effect.timeoutOption(STOP_WAIT),

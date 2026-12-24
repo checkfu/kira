@@ -29,6 +29,7 @@ import {
 	NAMES,
 	COMMITS,
 	SETS_MODE,
+	SETS_OPTIONS,
 	TAKES_FILES,
 	readToMachine,
 } from "@kira/wire/Machine"
@@ -588,12 +589,14 @@ export const makeBridge = (
 				runnerOf(session).pipe(
 					Effect.flatMap((ready) => (Option.isNone(ready) ? Effect.void : ready.value.stop)),
 				),
-			mode: (session: string, mode: string): Effect.Effect<ModeOutcome> =>
+			/** Has its agent changed while it goes; one that is not running here is said to be so. */
+			setting: (
+				session: string,
+				change: (runner: AcpRunner) => Effect.Effect<ModeOutcome>,
+			): Effect.Effect<ModeOutcome> =>
 				runnerOf(session).pipe(
 					Effect.flatMap((ready) =>
-						Option.isNone(ready)
-							? Effect.succeed("not_running" as const)
-							: ready.value.setMode(mode),
+						Option.isNone(ready) ? Effect.succeed("not_running" as const) : change(ready.value),
 					),
 					Effect.orElseSucceed(() => "not_running" as const),
 				),
@@ -1068,6 +1071,7 @@ export const makeBridge = (
 						ACP_SESSIONS,
 						ATTACHES,
 						SETS_MODE,
+						SETS_OPTIONS,
 						...(places === undefined ? [] : [NAMES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined ? [] : [ARRANGES, LISTS_BRANCHES]),
@@ -1159,10 +1163,16 @@ export const makeBridge = (
 								)
 							})
 						}
-						case "mode": {
+						case "mode":
+						case "option": {
 							return Effect.forkScoped(
-								Effect.flatMap(acpSessions.mode(words.session, words.mode), (outcome) =>
-									say({ _tag: "moded", ask: words.ask, outcome }),
+								Effect.flatMap(
+									acpSessions.setting(words.session, (runner) =>
+										words._tag === "mode"
+											? runner.setMode(words.mode)
+											: runner.setOption(words.option, words.value),
+									),
+									(outcome) => say({ _tag: "moded", ask: words.ask, outcome }),
 								),
 							)
 						}

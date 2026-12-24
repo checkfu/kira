@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./CodeRoutes.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
-import { settleLeeway } from "./CodeLeeway.ts"
+import { isMoving, settleMoves } from "./CodeLeeway.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { keepCosts } from "./SessionCosts.ts"
 
@@ -150,11 +150,12 @@ export const makeFeedKeeping = (board: Board, checkfu: Checkfu, told: Effect.Eff
 				return
 			}
 			// what its person moved it to holds before the next turn begins, or none does
-			if (session?.nextLeeway !== null && !(yield* settleLeeway(board, checkfu, id))) {
-				return
-			}
-			if (session?.nextLeeway !== null) {
+			if (session !== undefined && isMoving(session)) {
+				const stands = yield* settleMoves(board, checkfu, id)
 				yield* told
+				if (!stands) {
+					return
+				}
 			}
 			const next = board.codeWaiting.next(id)
 			if (next === undefined) {

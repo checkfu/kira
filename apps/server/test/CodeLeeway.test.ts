@@ -7,7 +7,7 @@ import { Deferred, Effect, Fiber } from "effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
-import { moveLeeway, withLeeway } from "../src/CodeLeeway.ts"
+import { moveLeeway, moveModel, withLeeway } from "../src/CodeLeeway.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 
 // What a session may do is what its person said last, on the board and at the host, whatever the host
@@ -40,7 +40,10 @@ const setUp = (
 	const gates: Array<Deferred.Deferred<void>> = []
 	const at = { host: stands }
 	const heard: Array<string> = []
-	const plain: Pick<Checkfu, "allow" | "tellContext" | "message"> = {
+	/** the model changes answered so, in turn, and the model the host has it on */
+	const models: Array<Answer> = []
+	const on = { model: "m" }
+	const plain: Pick<Checkfu, "allow" | "runOn" | "tellContext" | "message"> = {
 		allow: (_run, may) =>
 			Effect.gen(function* () {
 				const gate = gates.shift()
@@ -60,6 +63,18 @@ const setUp = (
 					})
 				}
 			}),
+		runOn: (_run, model) =>
+			Effect.suspend(() => {
+				const answer = models.shift() ?? "takes"
+				if (answer === "takes" || answer === "lost") {
+					on.model = model
+				}
+				return answer === "takes"
+					? Effect.void
+					: Effect.fail(
+							new CheckfuError({ status: answer === "lost" ? 504 : answer, message: "no" }),
+						)
+			}),
 		tellContext: () => Effect.void,
 		message: (_run, text) =>
 			Effect.sync(() => {
@@ -77,6 +92,8 @@ const setUp = (
 		host,
 		answers,
 		gates,
+		models,
+		on,
 		at,
 		heard,
 		now,
@@ -166,6 +183,53 @@ describe("what a session may do by itself", () => {
 			answers.push(404)
 			yield* host.message(RUN, "Go")
 			assert.strictEqual(heard.length, 1)
+		}),
+	)
+})
+
+describe("the model a session runs on", () => {
+	const modelOf = ({ board }: ReturnType<typeof setUp>) => {
+		const session = board.code.get(SESSION)
+		return [session?.model, session?.nextModel]
+	}
+
+	it.effect(
+		"is the one its person picked during a turn, from the message that begins the next",
+		() =>
+			Effect.gen(function* () {
+				const seen = setUp("works", "working")
+				yield* moveModel(seen.board, seen.host, SESSION, "m2")
+				assert.strictEqual(seen.on.model, "m")
+				seen.board.code.stood(SESSION, "idle", 9)
+				yield* seen.host.message(RUN, "Go on")
+				assert.deepStrictEqual([seen.on.model, ...modelOf(seen)], ["m2", "m2", null])
+				assert.strictEqual(seen.heard.length, 1)
+			}),
+	)
+
+	it.effect("holds the message back while the service has not said, and asks again", () =>
+		Effect.gen(function* () {
+			const seen = setUp()
+			seen.models.push("lost", "lost")
+			// it may have taken it: the pick stands, and is made sure of before the next turn
+			assert.isTrue(yield* moveModel(seen.board, seen.host, SESSION, "m2"))
+			assert.deepStrictEqual(modelOf(seen), ["m", "m2"])
+			assert.strictEqual((yield* Effect.flip(seen.host.message(RUN, "Go on"))).status, 424)
+			assert.deepStrictEqual(seen.heard, [])
+			yield* seen.host.message(RUN, "Go on")
+			assert.deepStrictEqual([seen.on.model, ...modelOf(seen)], ["m2", "m2", null])
+		}),
+	)
+
+	it.effect("goes on with the one it had where the service refuses the other", () =>
+		Effect.gen(function* () {
+			const seen = setUp("works", "working")
+			yield* moveModel(seen.board, seen.host, SESSION, "m2")
+			seen.board.code.stood(SESSION, "idle", 9)
+			seen.models.push(400)
+			yield* seen.host.message(RUN, "Go on")
+			assert.deepStrictEqual([seen.on.model, ...modelOf(seen)], ["m", "m", null])
+			assert.strictEqual(seen.heard.length, 1)
 		}),
 	)
 })

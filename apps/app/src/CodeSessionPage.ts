@@ -16,6 +16,16 @@ import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dia
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { AgentModeMenu, LeewayMenu, MoveLeeway, PickAgentMode } from "./SessionLeeway.ts"
+import {
+	AgentOptionsMenu,
+	ModelMenu,
+	modelsOfTurns,
+	MoveModel,
+	PickAgentOption,
+	settingsUnder,
+	settingWords,
+} from "./SessionModel.ts"
+import { settingsIn } from "@kira/board/SettingChanged"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
@@ -72,6 +82,7 @@ import {
 	RetryCode,
 	EndCode,
 	ForkOffered,
+	SessionModels,
 	END_WORDS,
 	endingWords,
 	endAgentWords,
@@ -554,6 +565,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** its owner picked how much it may do by itself */
 	PickedLeeway: { to: LeewayWhileGoing },
 	PickedMode: { mode: Schema.String },
+	PickedModel: { model: Schema.String },
+	PickedOption: { option: Schema.String, value: Schema.String },
 	LeewayAnswered: { why: Schema.NullOr(Schema.String) },
 	/** what Enter does, as this browser kept it, read as the page opens */
 	ReadEnter: { enter: WhileRunning },
@@ -911,6 +924,23 @@ export const CodeSessionPage = Html.component({
 					: undefined
 			},
 		},
+		// what else it can run on: asked for theirs alone, while it can still take a turn
+		models: {
+			query: SessionModels,
+			args: ({ props, queries }) => {
+				const card = sessionOf(queries.detail)
+				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
+				return card !== undefined &&
+					card.machine === null &&
+					runIn(card.life) !== null &&
+					card.life._tag !== "Ended" &&
+					!card.archived &&
+					!card.fromApp &&
+					card.owner === me?.email
+					? { id: props.id }
+					: undefined
+			},
+		},
 		// whether the machine one runs on is up: nothing is typed into a terminal whose machine is gone.
 		// Read only for one on a machine
 		machines: {
@@ -964,6 +994,24 @@ export const CodeSessionPage = Html.component({
 			PickedMode: ({ mode }) =>
 				$.evolve({ note: null }).run(
 					PickAgentMode.make({ id: $.props.id, mode }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.LeewayAnswered({ why: null }),
+							onFailure: (why: string) => CodeSessionMessage.LeewayAnswered({ why }),
+						}),
+					),
+				),
+			PickedModel: ({ model }) =>
+				$.evolve({ note: null }).run(
+					MoveModel.make({ id: $.props.id, model }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.LeewayAnswered({ why: null }),
+							onFailure: (why: string) => CodeSessionMessage.LeewayAnswered({ why }),
+						}),
+					),
+				),
+			PickedOption: ({ option, value }) =>
+				$.evolve({ note: null }).run(
+					PickAgentOption.make({ id: $.props.id, option, value }).pipe(
 						Command.match({
 							onSuccess: () => CodeSessionMessage.LeewayAnswered({ why: null }),
 							onFailure: (why: string) => CodeSessionMessage.LeewayAnswered({ why }),
@@ -1333,6 +1381,9 @@ export const CodeSessionPage = Html.component({
 		const putBack = filesBackIn(history)
 		const putBackUnder = filesBackUnder(turns, putBack)
 		const lastPutBack = putBack.at(-1)
+		const settings = settingsIn(history)
+		const settingsBy = settingsUnder(turns, settings)
+		const modelOf = modelsOfTurns(settings)
 		const botNames = new Map(
 			[
 				...Option.getOrElse(AsyncResult.value(h.queries.named), () => []),
@@ -1521,6 +1572,24 @@ export const CodeSessionPage = Html.component({
 						})
 					: olderConnector &&
 						h.span.attrs(sx(styles.olderConnector)).children(OLDER_CONNECTOR(machineName))
+		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const agentOptions = detail?.agentOptions?.options ?? []
+		const runsWith =
+			limitable && card.owner === me?.email && !card.fromApp && models.length > 1
+				? ModelMenu(h, {
+						model: card.nextModel ?? card.model ?? models[0] ?? "",
+						models,
+						later: card.nextModel !== null,
+						effort: card.effort,
+						onPick: (picked) => CodeSessionMessage.PickedModel({ model: picked }),
+					})
+				: steers &&
+					!ended &&
+					AgentOptionsMenu(h, {
+						options: agentOptions,
+						away: !machineUp,
+						onPick: (option, value) => CodeSessionMessage.PickedOption({ option, value }),
+					})
 		const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
 		const spend =
 			cost === null
@@ -2073,11 +2142,13 @@ export const CodeSessionPage = Html.component({
 										turns.map((turn, index) => {
 											const bot = said.get(turn.id)
 											const putBackHere = putBackUnder.get(turn.id)
+											const settingsHere = settingsBy.get(turn.id)
+											const ranOn = modelOf(turn, card?.model ?? null)
 											return h.lazy(
 												turnShown,
 												turn,
 												h.props.id,
-												label,
+												ranOn === null ? undefined : modelLabel(ranOn),
 												index === turns.length - 1,
 												keyPrefixes(h.queries.me),
 												bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
@@ -2094,22 +2165,32 @@ export const CodeSessionPage = Html.component({
 												h.reads.locale,
 												// whose yes an approval is, when it is not the reader's
 												card?.owner === me?.email ? null : person,
-												putBackHere?.map((line) =>
-													FilesBackSaid(h, {
-														key: `files-back:${line.seq}`,
-														props: {
-															session: h.props.id,
-															words: putBackWords(line, turns, now),
-															undo:
-																card?.owner === me?.email &&
-																card?.life._tag !== "Ended" &&
-																line.seq === lastPutBack?.seq &&
-																line.did === "back" &&
-																line.was !== null &&
-																index === turns.length - 1,
-														},
-													}),
-												),
+												putBackHere === undefined && settingsHere === undefined
+													? undefined
+													: [
+															...(putBackHere ?? []).map((line) =>
+																FilesBackSaid(h, {
+																	key: `files-back:${line.seq}`,
+																	props: {
+																		session: h.props.id,
+																		words: putBackWords(line, turns, now),
+																		undo:
+																			card?.owner === me?.email &&
+																			card?.life._tag !== "Ended" &&
+																			line.seq === lastPutBack?.seq &&
+																			line.did === "back" &&
+																			line.was !== null &&
+																			index === turns.length - 1,
+																	},
+																}),
+															),
+															...(settingsHere ?? []).map((line) =>
+																h.p
+																	.key(`setting:${line.seq}`)
+																	.attrs({ role: "status", ...sx(styles.note) })
+																	.children(settingWords(line.set)),
+															),
+														],
 											)
 										}),
 										// what a bot said that never reached the host: when, never what
@@ -2495,7 +2576,9 @@ export const CodeSessionPage = Html.component({
 								},
 								outcome: model.sending,
 							},
-							slots: { tools: [worksAs, context !== null && ContextMeter(h, { props: context })] },
+							slots: {
+								tools: [worksAs, runsWith, context !== null && ContextMeter(h, { props: context })],
+							},
 							onEmit: (event) =>
 								event._tag === "Sent"
 									? CodeSessionMessage.SentMessage({

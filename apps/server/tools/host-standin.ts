@@ -52,6 +52,9 @@ interface Event {
 interface Session {
 	readonly from?: number
 	forkRefused?: boolean
+	/** the model its next turn runs on, and the one each turn that is over ran on */
+	model: string
+	readonly ranOn: Array<string>
 	readonly id: string
 	/** the vaults it was started with */
 	readonly vaults: ReadonlyArray<string>
@@ -193,6 +196,13 @@ const check = (method: string, path: string, body: Json): void => {
 
 // ---- the replies -----------------------------------------------------------------------------------
 
+const FIRST_MODEL = "standin/model-1"
+/** The model a turn that is over ran on, as a receipt names it. */
+const ranOn = (session: Session, turn: number) => {
+	const [provider = "", ...model] = (session.ranOn[turn] ?? session.model).split("/")
+	return { provider, model: model.join("/") }
+}
+
 const page = (data: ReadonlyArray<Json>): Json => ({ data, next_page: null })
 /** `what`: in the service's own words, since kira reads from them which thing it no longer knows. */
 const missing = (what: string) => ({
@@ -220,6 +230,9 @@ const log = (
 		processed_at: stamp,
 	}
 	session.events.push(stored)
+	if (event.type === "session.status_idle") {
+		session.ranOn.push(session.model)
+	}
 	for (const watcher of session.watchers) {
 		watcher(stored)
 	}
@@ -775,7 +788,7 @@ const route = async (
 			version: 1,
 			name: String(body["name"] ?? "bot"),
 			model: {
-				id: String((body["model"] as { id?: string } | undefined)?.id ?? "standin/model-1"),
+				id: String((body["model"] as { id?: string } | undefined)?.id ?? FIRST_MODEL),
 			},
 			system: String(body["system"] ?? ""),
 			tools: (body["tools"] ?? []) as ReadonlyArray<Json>,
@@ -885,11 +898,14 @@ const route = async (
 			}, 20)
 			// a run has a session of its own
 			const named = held.body["agent"]
+			const agent =
+				typeof named === "string" ? named : String((named as { id?: string } | null)?.id ?? "")
 			const opened: Session = {
 				id: idOf("sess"),
+				model: agents.get(agent)?.model.id ?? FIRST_MODEL,
+				ranOn: [],
 				vaults: [],
-				agent:
-					typeof named === "string" ? named : String((named as { id?: string } | null)?.id ?? ""),
+				agent,
 				title: String(held.body["name"] ?? "Run"),
 				metadata: {},
 				events: [],
@@ -978,8 +994,13 @@ const route = async (
 			return missing(`Agent ${id} not found.`)
 		}
 		const agentId = String(id)
+		const { model } = ((body["agent"] as { overrides?: Json } | null)?.overrides ?? {}) as {
+			model?: Json
+		}
 		const made: Session = {
 			id: idOf("sess"),
+			model: typeof model === "string" ? model : (agents.get(agentId)?.model.id ?? FIRST_MODEL),
+			ranOn: [],
 			vaults: (body["vault_ids"] ?? []) as ReadonlyArray<string>,
 			agent: agentId,
 			title: typeof body["title"] === "string" ? body["title"] : null,
@@ -1041,13 +1062,19 @@ const route = async (
 						},
 					}
 				}
+				const kept = held.events.slice(0, at)
 				const fork: Session = {
 					agent: held.agent,
+					model: held.model,
+					ranOn: held.ranOn.slice(
+						0,
+						kept.filter((each) => each.type === "session.status_idle").length,
+					),
 					vaults: held.vaults,
 					id: idOf("sess"),
 					title: typeof body["title"] === "string" ? body["title"] : held.title,
 					metadata: { ...held.metadata },
-					events: held.events.slice(0, at),
+					events: kept,
 					watchers: new Set(),
 					waiting: null,
 					from: at,
@@ -1064,6 +1091,23 @@ const route = async (
 			if (typeof body["title"] === "string") {
 				held.title = body["title"]
 			}
+			return ok(sessionJson(held))
+		}
+		if (sub === "runtime" && method === "POST") {
+			const started = held.events.filter((each) => each.type === "session.status_running").length
+			if (started > held.ranOn.length) {
+				return {
+					status: 409,
+					body: {
+						type: "error",
+						error: {
+							type: "invalid_request_error",
+							message: `Session ${held.id} cannot change runtime while running.`,
+						},
+					},
+				}
+			}
+			held.model = String(body["model"])
 			return ok(sessionJson(held))
 		}
 		if (sub === "events" && method === "POST") {
@@ -1161,20 +1205,16 @@ const route = async (
 		if (sub === "usage/requests") {
 			// one request a turn that is over, the newest first: each reads a little more than the last
 			const ended = held.events.filter((each) => each.type === "session.status_idle")
-			const [provider = "", ...model] = (
-				agents.get(held.agent)?.model.id ?? "standin/model-1"
-			).split("/")
 			return ok(
 				page(
 					ended
 						.map((each, index) => ({
+							...ranOn(held, index),
 							type: "model_request_usage",
 							id: `request_${index + 1}`,
 							session_id: held.id,
 							turn: index + 1,
 							sequence: index + 1,
-							provider,
-							model: model.join("/"),
 							status: "settled",
 							started_at: each["created_at"] ?? null,
 							settled_at: each["created_at"] ?? null,
@@ -1500,7 +1540,7 @@ const agentOf = (id: string): Json => {
 		version: held?.version ?? 1,
 		name: held?.name ?? "",
 		harness: "pi",
-		model: held?.model ?? { id: "standin/model-1" },
+		model: held?.model ?? { id: FIRST_MODEL },
 		system: held?.system ?? "",
 		description: "",
 		mcp_servers: held?.mcp_servers ?? [],

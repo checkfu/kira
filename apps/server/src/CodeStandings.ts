@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
 import { look } from "./CodeRuns.ts"
-import { settleLeeway } from "./CodeLeeway.ts"
+import { settleMoves } from "./CodeLeeway.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { Board, Host } from "./Services.ts"
 import { keepCosts } from "./SessionCosts.ts"
@@ -25,6 +25,7 @@ export type CodeLooks = Pick<
 	| "answerPlans"
 	| "turnCosts"
 	| "allow"
+	| "runOn"
 	| "tellContext"
 >
 
@@ -73,7 +74,7 @@ export const lookAtSession = (
 		// oldest, once
 		Effect.tap((looked) =>
 			looked._tag === "Stands" && looked.standing === "idle"
-				? Effect.flatMap(settleLeeway(board, checkfu, session.id), (settled) =>
+				? Effect.flatMap(settleMoves(board, checkfu, session.id), (settled) =>
 						settled ? sendNext(board, checkfu, session.id, run, now) : Effect.void,
 					)
 				: Effect.void,

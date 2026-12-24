@@ -706,6 +706,17 @@ export class ForkOffered extends UiHttpApi.QueryService<ForkOffered>()("kira/For
 	staleTime: "5 minutes",
 }) {}
 
+/** The models a session of theirs can go over to while it goes, its own among them. */
+export class SessionModels extends UiHttpApi.QueryService<SessionModels>()("kira/SessionModels", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "session",
+	endpoint: "models",
+	args: { id: Schema.String },
+	request: ({ id }) => ({ params: { id } }),
+	staleTime: "5 minutes",
+}) {}
+
 /** Makes a session of yours from the turn of another that ended at `at`, with what to do from there. */
 export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
 	args: { from: Schema.String, at: Schema.Int, prompt: Schema.String },
@@ -869,6 +880,7 @@ export const CodeCommands = Layer.mergeAll(
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)),
+	SessionModels.layer.pipe(Layer.provide(CodeClient.layer)),
 	ForkCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 
