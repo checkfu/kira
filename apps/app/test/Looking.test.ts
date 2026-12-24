@@ -24,12 +24,11 @@ const Shell = Html.component({
 	view: (h) =>
 		LookingProvider(h, {
 			key: "looking",
-			slots: {
-				content: h.div.children(
+			view: () =>
+				h.div.children(
 					LookingLine(h, { key: "line" }),
 					ProjectsPage(h, { key: "projects", props: { layout: "list", zoom: "month" } }),
 				),
-			},
 		}),
 })
 
@@ -44,8 +43,13 @@ describe("what someone who may only look is shown", () => {
 				yield* TestHost.settle
 				const line = page.expect(Locator.text(LOOKS_ONLY))
 				const make = page.expect(HtmlLocator.role("button", { name: "New project" }))
-				yield* hasRole(role, "member") ? line.toBeAbsent() : line.toExist()
-				yield* hasRole(role, "member") ? make.not.toBeAbsent() : make.toBeAbsent()
+				if (hasRole(role, "member")) {
+					yield* line.toBeAbsent()
+					yield* make.toExist()
+				} else {
+					yield* line.toExist()
+					yield* make.toBeAbsent()
+				}
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
 	}

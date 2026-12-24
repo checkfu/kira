@@ -2,6 +2,7 @@ import { hasRole, LOOKS_ONLY } from "@kira/board/People"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { GetMe, People, peopleOf } from "./Kira.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -31,27 +32,34 @@ const LookingOwner = Html.component({
 	shares: { key: LookingKey, value: ({ props }) => props.looking, schema: Schema.Boolean },
 }).make({ init: () => ({}), parts: () => null })
 
-/** Reads the reader's role, and shares with its content whether they may only look. */
-export const LookingProvider = Html.component({
+const LookingRole = Html.component({
 	name: "LookingRole",
+	props: Schema.Struct({}),
 	model: Schema.Struct({}),
-	slots: ["content"],
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
-	view: (h) => {
+	parts: (h) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const role = peopleOf(h.queries.people).find((person) => person.email === me)?.role
-		return LookingOwner(h, {
-			key: "looking",
-			props: { looking: role !== undefined && !hasRole(role, "member") },
-			view: () => h.slots.content,
-		})
+		return role !== undefined && !hasRole(role, "member")
 	},
 })
+
+/** Reads the reader's role, and shares with everything inside it whether they may only look. */
+export const LookingProvider = <M, R = never>(
+	h: Html.H<M>,
+	options: { readonly key: string; readonly view: () => View.Content<M, R> },
+): View.Content<M, R> =>
+	LookingRole(h, {
+		key: options.key,
+		props: {},
+		view: (looking) =>
+			LookingOwner(h, { key: "looking", props: { looking }, view: () => options.view() }),
+	}) as View.Content<M, R>
 
 /** The line a viewer reads above every page; nothing for anyone else. */
 export const LookingLine = Html.component({
