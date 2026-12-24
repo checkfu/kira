@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { A_BOT_MOST, SKILL_TEXT_MOST, SKILL_WHEN_MOST, skillWrong } from "@kira/board/Skills"
 import type { Skill, SkillLine } from "@kira/board/Skills"
 import type { SkillImportAsked } from "@kira/board/SkillImport"
@@ -200,6 +201,7 @@ const didWords = (line: Change, brought: boolean): string =>
 /** The workspace's skills: each to read, change and put away, and a new one to write. */
 export const Skills = Html.component({
 	name: "BotsSkills",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({
 		open: Open,
@@ -381,6 +383,7 @@ export const Skills = Html.component({
 		})
 	},
 	view: (h, model) => {
+		const looking = lookingOf(h)
 		const { open } = model
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const listed: ReadonlyArray<SkillLine> = Option.getOrElse(
@@ -615,7 +618,8 @@ export const Skills = Html.component({
 							`From ${skill.source ?? origin.address}${origin.commit === null ? "" : `, at ${origin.commit.slice(0, 7)}`}`,
 						),
 				h.div.attrs(sx(styles.buttons)).children(
-					skill.saved === null &&
+					!looking &&
+						skill.saved === null &&
 						!skill.archived &&
 						Button(h, { size: "sm" })
 							.attrs({ disabled: busy })
@@ -628,7 +632,8 @@ export const Skills = Html.component({
 								}),
 							)
 							.children(over === null ? "Save for bots to use" : "Save the change"),
-					skill.saved !== null &&
+					!looking &&
+						skill.saved !== null &&
 						!skill.archived &&
 						writer !== undefined &&
 						Button(h, { size: "sm" })
@@ -639,12 +644,14 @@ export const Skills = Html.component({
 							)
 							.children(`Give it to ${writer.name}`),
 					// a proposed change is saved or put away as it is: what it becomes is changed after
-					!skill.archived &&
+					!looking &&
+						!skill.archived &&
 						over === null &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", SkillsMessage.ClickedChange({ was: wordsOf(skill) }))
 							.children("Change"),
-					skill.saved !== null &&
+					!looking &&
+						skill.saved !== null &&
 						!skill.archived &&
 						origin !== null &&
 						Button(h, { size: "sm", emphasis: "ghost" })
@@ -654,10 +661,14 @@ export const Skills = Html.component({
 								SkillsMessage.ClickedNewer({ address: origin.address, folder: origin.folder }),
 							)
 							.children("Check for a newer version"),
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ disabled: busy })
-						.on("click", SkillsMessage.ClickedArchive({ id: skill.id, archived: !skill.archived }))
-						.children(skill.archived ? "Bring back" : "Put away"),
+					!looking &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ disabled: busy })
+							.on(
+								"click",
+								SkillsMessage.ClickedArchive({ id: skill.id, archived: !skill.archived }),
+							)
+							.children(skill.archived ? "Bring back" : "Put away"),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", SkillsMessage.ClickedClose())
 						.children("Close"),
@@ -673,7 +684,8 @@ export const Skills = Html.component({
 									h.span
 										.attrs(sx(part.hint))
 										.children(`${actorName(actors, line)} ${didWords(line, brought)}`),
-									line.field !== "created" &&
+									!looking &&
+										line.field !== "created" &&
 										line.undoes === null &&
 										!undone.has(line.seq) &&
 										Button(h, { size: "sm", emphasis: "ghost" })
@@ -715,10 +727,14 @@ export const Skills = Html.component({
 						},
 					}),
 					h.div.attrs(sx(styles.buttons)).children(
-						Button(h, { size: "sm" }).on("click", SkillsMessage.ClickedNew()).children("New skill"),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", SkillsMessage.ClickedImport())
-							.children("Import"),
+						!looking &&
+							Button(h, { size: "sm" })
+								.on("click", SkillsMessage.ClickedNew())
+								.children("New skill"),
+						!looking &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", SkillsMessage.ClickedImport())
+								.children("Import"),
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": model.away ? "true" : "false" })
 							.on("click", SkillsMessage.ClickedAway())

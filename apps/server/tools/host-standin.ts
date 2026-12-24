@@ -1204,6 +1204,8 @@ const route = async (
 		if (sub === "events/stream" && method === "GET") {
 			const after = Number(url.searchParams.get("after") ?? 0)
 			res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+			// told at once that it is open, though there may be nothing new to say
+			res.flushHeaders()
 			const send = (event: Json) => res.write(`data: ${JSON.stringify(event)}\n\n`)
 			for (const event of held.events.filter((each) => each.seq > after)) {
 				send(event)

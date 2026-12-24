@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { HeldFiles, filesFor, missingPicture, withoutSent } from "./MessageFiles.ts"
 import { BranchReviewDialog } from "./BranchReviewDialog.ts"
 import { baseWords, trustOf } from "@kira/board/SessionBase"
@@ -760,7 +761,7 @@ const mergeDialog = <M>(
 export const CodeSessionPage = Html.component({
 	name: "CodeSession",
 	// the pieces' words: kira's, from the shell
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({ id: Schema.String, turn: Schema.optional(Schema.String) }),
 	model: Schema.Struct({
 		/** the words a session started from an Ask answer begins with, while its box is open; null otherwise */
@@ -1336,7 +1337,9 @@ export const CodeSessionPage = Html.component({
 		return [Head.title(title === "" ? "Code" : title)]
 	},
 	view: keptDrawn((h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const looking = lookingOf(h)
+		// who may steer and put away what they started: a viewer reads their own as anyone else's
+		const me = looking ? undefined : Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const card = sessionOf(h.queries.detail)
 		// the issue it works on, as it stands
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
@@ -1447,7 +1450,8 @@ export const CodeSessionPage = Html.component({
 				...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
 			].map((bot) => [bot.id, bot.client]),
 		)
-		const forkable = Option.getOrElse(AsyncResult.value(h.queries.forkable), () => false)
+		const forkable =
+			!looking && Option.getOrElse(AsyncResult.value(h.queries.forkable), () => false)
 		const retry = card === undefined ? "none" : retryOf(model.action, card)
 		const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
 		const plan = feedPlan(card)
@@ -2450,9 +2454,10 @@ export const CodeSessionPage = Html.component({
 											.children("Carry on in a new session"),
 										" · ",
 									],
-									h.a
-										.attrs({ href: codeHref(), ...sx(styles.endedLink) })
-										.children("Start a new session"),
+									!looking &&
+										h.a
+											.attrs({ href: codeHref(), ...sx(styles.endedLink) })
+											.children("Start a new session"),
 								),
 								// its person says they looked it over: the sidebar stops marking it. One merged is
 								// looked over from the header, as its next step
@@ -2628,7 +2633,7 @@ export const CodeSessionPage = Html.component({
 														: null,
 								hints: false,
 								// pictures go with a message to its running agent: its first words went as text
-								attachments: true,
+								attachments: card.owner === me?.email,
 								commands: [
 									...promptsNamed(h.queries.prompts),
 									...agentCommands(detail?.agentOptions),

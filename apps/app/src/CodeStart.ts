@@ -1218,8 +1218,8 @@ export const StartSession = Html.component({
 								: "Ask a question or describe a change…",
 						outcome: model.outcome,
 						hints: false,
-						attachments: true,
-						dictation: true,
+						attachments: !lookingOf(h),
+						dictation: !lookingOf(h),
 						names: { query: model.naming, items: namesHere },
 						// the page is this one question: the caret is in it, where the pointer is fine (on a
 						// touch screen that would raise the keyboard over the page before it is read)
@@ -1254,29 +1254,31 @@ export const StartSession = Html.component({
 											})
 										: undefined,
 					slots: {
-						tools: pickers(h, {
-							project: h.props.project,
-							where: model.where,
-							offered: offeredOn(h.queries.setup),
-							runs: runsOf(model.runs, offeredOn(h.queries.setup)),
-							picked: (choice) => StartSessionMessage.PickedAgent(choice),
-							machines: mine,
-							machine,
-							models,
-							model: modelOf(model.model, models) ?? null,
-							pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
-							leeway: model.leeway,
-							pickedLeeway: (leeway) => StartSessionMessage.PickedLeeway({ leeway }),
-							startFrom:
-								after === null &&
-								liveProjectsOf(h.queries.projects).some(
-									(each) => each.id === h.props.project && each.repo !== null,
-								)
-									? model.startFrom
-									: null,
-							pickedStartFrom: ({ place, fork }) =>
-								StartSessionMessage.PickedStartFrom({ place, fork }),
-						}),
+						tools:
+							!lookingOf(h) &&
+							pickers(h, {
+								project: h.props.project,
+								where: model.where,
+								offered: offeredOn(h.queries.setup),
+								runs: runsOf(model.runs, offeredOn(h.queries.setup)),
+								picked: (choice) => StartSessionMessage.PickedAgent(choice),
+								machines: mine,
+								machine,
+								models,
+								model: modelOf(model.model, models) ?? null,
+								pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
+								leeway: model.leeway,
+								pickedLeeway: (leeway) => StartSessionMessage.PickedLeeway({ leeway }),
+								startFrom:
+									after === null &&
+									liveProjectsOf(h.queries.projects).some(
+										(each) => each.id === h.props.project && each.repo !== null,
+									)
+										? model.startFrom
+										: null,
+								pickedStartFrom: ({ place, fork }) =>
+									StartSessionMessage.PickedStartFrom({ place, fork }),
+							}),
 					},
 				}),
 				// the workspace's repository on this machine: asked the first time, kept after
