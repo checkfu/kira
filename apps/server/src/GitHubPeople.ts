@@ -35,6 +35,8 @@ const Given = Schema.Struct({
 	refresh_token: Schema.optional(Schema.String),
 })
 const Refusal = Schema.Struct({ error: Schema.String })
+/** What GitHub says when it is the person's code or token that is no good; any other word is about the app. */
+const THEIRS = new Set(["bad_verification_code", "bad_refresh_token"])
 const User = Schema.Struct({ login: Schema.String })
 
 const UNREADABLE = "GitHub answered in a shape it shouldn't."
@@ -55,7 +57,7 @@ export const makeGitHubPeople = (
 			return kept?.client === client?.id ? kept : undefined
 		})
 
-	/** Trades a code, or what replaces a token that ended, for a token. */
+	/** Trades a code, or what replaces a token that ended, for a token; undefined where that is no good. */
 	const traded = (asked: Readonly<Record<string, string>>) =>
 		Effect.gen(function* () {
 			const client = yield* app.client
@@ -68,7 +70,11 @@ export const makeGitHubPeople = (
 				...asked,
 			})
 			if (Schema.is(Refusal)(body)) {
-				return yield* new SourceError({ why: "GitHub refused the sign-in.", refused: true })
+				if (THEIRS.has(body.error)) {
+					return
+				}
+				yield* Effect.logWarning(`github: a person's sign-in was not traded: ${body.error}`)
+				return yield* new SourceError({ why: "GitHub refused this workspace's app." })
 			}
 			const given = yield* Effect.mapError(
 				Schema.decodeUnknownEffect(Given)(body),
@@ -106,6 +112,9 @@ export const makeGitHubPeople = (
 	const signIn = (person: string, code: string) =>
 		Effect.gen(function* () {
 			const given = yield* traded({ code })
+			if (given === undefined) {
+				return yield* new SourceError({ why: "GitHub refused the sign-in.", refused: true })
+			}
 			const { login } = yield* Effect.mapError(
 				Schema.decodeUnknownEffect(User)(yield* getWith(Redacted.make(given.token))("/user")),
 				() => new SourceError({ why: UNREADABLE }),
@@ -125,12 +134,7 @@ export const makeGitHubPeople = (
 			}
 			const given = yield* kept.refresh === null
 				? Effect.undefined
-				: traded({ grant_type: "refresh_token", refresh_token: kept.refresh }).pipe(
-						Effect.catchIf(
-							({ refused }) => refused === true,
-							() => Effect.undefined,
-						),
-					)
+				: traded({ grant_type: "refresh_token", refresh_token: kept.refresh })
 			if (given === undefined) {
 				yield* drop(person)
 				return
