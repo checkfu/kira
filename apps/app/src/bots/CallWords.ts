@@ -135,6 +135,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
 	Recall: ["Reading a note", "Read a note"],
+	SkillPropose: ["Drafting a skill", "Drafted a skill"],
 	ProposeShared: ["Proposing a shared note", "Proposed a shared note"],
 	SecretAsk: ["Asking for a secret", "Asked for a secret"],
 }

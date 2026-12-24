@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
+import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/DoorSchemas.ts"
 import { isRefused } from "../src/Refused.ts"
 import { A_BOT_MOST, FROM_OUTSIDE } from "../src/Skills.ts"
@@ -246,5 +247,83 @@ describe("a bot's skills", () => {
 			tag(() => give([], ids.slice(1), "g2")),
 			"ran",
 		)
+	})
+})
+
+describe("a skill a bot proposes at the door", () => {
+	const propose = (made: ReturnType<typeof world>, text: string, key: string) =>
+		makeDoor(made.board).act(
+			{ command: "SkillPropose", input: { ...REPORT, text }, key },
+			made.call(),
+		)
+
+	it("is a draft of its person's: its bot has no more skills than before", () => {
+		const made = world()
+		const { done } = propose(made, REPORT.text, "p1")
+		assert.include(done, "Drafted the skill weekly-report.")
+		const [draft] = made.board.skills.list(false, ADA)
+		assert.isNull(draft?.saved ?? null)
+		assert.deepStrictEqual(made.board.hosted.get(MAX)?.skills, [])
+		assert.deepStrictEqual(made.board.skills.list(false, BEN), [])
+		// one draft of a name waits at a time
+		assert.strictEqual(
+			tag(() => propose(made, "Something else.", "p2")),
+			"BadInput",
+		)
+	})
+
+	it("keeps no name from anyone while it is a draft, and is refused one another skill was saved with since", () => {
+		const made = world()
+		const { board } = made
+		propose(made, REPORT.text, "p1")
+		const id = board.skills.list(false, ADA)[0]?.id ?? ""
+		const other = { ...REPORT, name: "other" }
+		board.skills.make({ id: "s1", ...other }, person(BEN, DAY + 1), "k1")
+		assert.strictEqual(
+			tag(() => board.skills.save({ id, was: REPORT, to: other }, person(ADA, DAY + 2), "k2")),
+			"BadInput",
+		)
+		// Ben may use the name of a draft Ben can't see
+		board.skills.make({ id: "s2", ...REPORT }, person(BEN, DAY + 3), "k3")
+		assert.isNull(board.skills.get(id)?.saved ?? null)
+	})
+
+	it("of a saved skill's name is a change to it: saved, the skill says the new words and the draft is put away", () => {
+		const made = world()
+		const { board } = made
+		const saved = board.skills.make({ id: "s1", ...REPORT }, person(ADA, 5), "k1")
+		assert.include(propose(made, "Read what closed, then what slipped.", "p1").done, "a change to")
+		const draft = board.skills.list(false, ADA).find((skill) => skill.saved === null)
+		const id = draft?.id ?? ""
+		const read = board.skills.get(id)
+		assert.isDefined(read)
+		if (read === undefined) {
+			return
+		}
+		assert.strictEqual(board.skills.over(read)?.id, "s1")
+		const words = { ...REPORT, text: read.text }
+		// its reader has to have read the skill it goes over, as it is now
+		for (const over of [undefined, { ...REPORT, text: "Old." }]) {
+			assert.strictEqual(
+				tag(() =>
+					board.skills.save(
+						{ id, was: words, to: words, ...(over === undefined ? {} : { over }) },
+						person(ADA, DAY + 1),
+						`no ${over?.text}`,
+					),
+				),
+				"Changed",
+			)
+		}
+		const after = board.skills.save(
+			{ id, was: words, to: words, over: REPORT },
+			person(ADA, DAY + 1),
+			"k2",
+		)
+		assert.deepStrictEqual([after.id, after.text], [saved.id, words.text])
+		assert.isTrue(board.skills.get(id)?.archived)
+		const line = board.history("skill", "s1").find((each) => each.field === "text")
+		board.undo(line?.seq ?? 0, person(ADA, DAY + 2), "u1")
+		assert.strictEqual(board.skills.get("s1")?.text, REPORT.text)
 	})
 })

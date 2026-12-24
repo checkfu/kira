@@ -130,6 +130,37 @@ describe("the Skills page", () => {
 		assert.strictEqual(board.skills.get("s1")?.saved, BEA)
 	})
 
+	it("shows a bot's change to a saved skill beside it, saves it over, and gives a new one to its bot", async () => {
+		const by = { by: MAX, kind: "agent", for: BEA, door: "mcp", at: 6 } as const
+		const { layer, board } = seeded((made) => {
+			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")
+			made.skills.propose({ id: "s2", ...REPORT, text: "Read what slipped." }, undefined, by, "d1")
+			made.skills.propose({ id: "s3", ...REPORT, name: "triage" }, undefined, by, "d2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("weekly-report, a draft"))
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("It proposes this in place of the saved skill of its name:"))
+				.toExist()
+			yield* page.click(button("Save the change"))
+			yield* TestHost.settle
+			assert.strictEqual(board.skills.get("s1")?.text, "Read what slipped.")
+			assert.isTrue(board.skills.get("s2")?.archived)
+			yield* page.click(button("triage, a draft"))
+			yield* TestHost.settle
+			yield* page.expect(button("Give it to Max")).toBeAbsent()
+			yield* page.click(button("Save for bots to use"))
+			yield* TestHost.settle
+			yield* page.click(button("Give it to Max"))
+			yield* TestHost.settle
+			yield* page.expect(button("Give it to Max")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.hosted.get(MAX)?.skills, ["s3"])
+	})
+
 	it("changes one, and undoes the change from its history", async () => {
 		const { layer, board } = seeded((made) => {
 			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")

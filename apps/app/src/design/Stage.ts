@@ -446,7 +446,7 @@ const lined = (held: Layer["styles"], line: "solid" | "dotted"): Layer["styles"]
 	"outline-offset": "calc(-1px / var(--stage_zoom))",
 })
 
-/** A layer as the board's rules read one, its styles a map. */
+/** A layer with its styles as the board reads them. */
 const layered = (layer: Layer) => ({ ...layer, styles: new Map(Object.entries(layer.styles)) })
 
 export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(

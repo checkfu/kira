@@ -201,7 +201,12 @@ export class SkillList extends Rpc.make("SkillList", {
 /** One skill whole, with its history. */
 export class SkillGet extends Rpc.make("SkillGet", {
 	payload: { id: Id },
-	success: Schema.Struct({ skill: Skill, history: Schema.Array(Change) }),
+	success: Schema.Struct({
+		skill: Skill,
+		history: Schema.Array(Change),
+		/** for a draft that proposes a change: the saved skill of its name */
+		over: Schema.NullOr(Skill).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	}),
 	error: Refused,
 }) {}
 

@@ -57,6 +57,30 @@ describe("a conversation with a bot", () => {
 		}),
 	)
 
+	it.effect("that worked out a job writes it down as a draft, on a card its person reads", () =>
+		Effect.gen(function* () {
+			const words = {
+				name: "release-notes",
+				when: "When someone asks for release notes",
+				text: "Read what closed since the last tag.",
+			}
+			const story = yield* played({
+				says: ["Write the release notes, and remember how."],
+				issues: 0,
+				turns: [{ calls: [act("SkillPropose", words)], text: "Done. The steps are in a draft." }],
+			})
+			assert.deepStrictEqual(amiss(story), [])
+			assert.deepStrictEqual(story.approvals, [])
+			const [card, ...others] = story.cards
+			assert(card?._tag === "Skill")
+			assert.deepStrictEqual(others, [])
+			assert.isFalse(card.saved)
+			assert.deepStrictEqual(story.board.hosted.get(MAX)?.skills, [])
+			// it was told how: the words that send it to this command are in its text
+			assert.include(story.systems.get(MAX) ?? "", "SkillPropose")
+		}),
+	)
+
 	it.effect("in need of a key, it asks on a card that says where the key would go", () =>
 		Effect.gen(function* () {
 			const story = yield* played({

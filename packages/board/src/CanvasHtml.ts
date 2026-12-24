@@ -424,7 +424,7 @@ export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => 
 	return rules === "" ? html : `<style>\n${rules}\n</style>\n${html}`
 }
 
-/** The selector a layer written as HTML is found by. */
+/** What finds a layer written as HTML, in a rule. */
 const selectorOf = (each: Layer) =>
 	`[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
 

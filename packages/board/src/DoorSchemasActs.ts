@@ -1,3 +1,4 @@
+import { SKILL_TEXT_MOST } from "./Skills.ts"
 import { RULES_NOTE, SHARED_TEXT_MOST } from "./SharedNotes.ts"
 import { Definition } from "./Automations.ts"
 import { EDITS_LIMIT } from "./Body.ts"
@@ -1293,6 +1294,28 @@ export const Acts = {
 			text: Schema.String.annotate({
 				description: `The whole note, in markdown, at most ${SHARED_TEXT_MOST} characters: its first line says what it is`,
 			}),
+		}),
+	},
+	SkillPropose: {
+		does: "Only for a bot that lives in kira: write down how a job is done, as a skill, once you worked it out and expect it again. It is a draft: only your person reads it, and no bot is given it until they save it. A draft with the name of a saved skill proposes new words for that skill, whole, so begin from what it says now. Never a secret, a password or a key, and nothing that is only about one person.",
+		input: Schema.Struct({
+			name: Schema.String.annotate({
+				description:
+					"At most 64 small letters, digits and single hyphens, such as weekly-report: one its job is known by",
+			}),
+			when: Schema.String.annotate({
+				description:
+					"When to use it, in one line of at most 300 characters: all a bot sees of it until it reads it",
+			}),
+			text: Schema.String.annotate({
+				description: `The steps, in markdown, at most ${SKILL_TEXT_MOST} characters: what a bot that never saw this conversation needs`,
+			}),
+			source: Schema.optional(
+				Schema.String.check(Schema.isMaxLength(300)).annotate({
+					description:
+						"Where the steps came from when it was a page or a file: its address or name",
+				}),
+			),
 		}),
 	},
 	Propose: {
