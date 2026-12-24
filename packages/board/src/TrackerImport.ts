@@ -761,10 +761,8 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 			},
 			actor,
 			keyOf("table", made.id),
+			made.fields,
 		)
-		for (const field of made.fields) {
-			board.tables.addField(id, field, actor, keyOf("field", `${made.id}:${field.id}`))
-		}
 		return true
 	}
 
