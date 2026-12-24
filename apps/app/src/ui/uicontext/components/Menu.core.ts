@@ -110,7 +110,7 @@ export const MenuProps = /* @__PURE__ */ Schema.Struct({
 	closeOnPick: Schema.optional(Schema.Boolean),
 	/** the button can't open the menu */
 	disabled: Schema.optional(Schema.Boolean),
-	/** what a button whose label is only a value is called aloud, before the value: "Colour of Bug" */
+	/** what a button whose label is only a value is called aloud, before the value: "Color of Bug" */
 	names: Schema.optional(Schema.String),
 	/** all of what the button's few words mean: shown to a pointer at rest on it, and read after its name */
 	hint: Schema.optional(Schema.String),

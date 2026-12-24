@@ -115,8 +115,8 @@ describe("a choice's colour", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { shows: "grid" })
 			yield* page.click(button("State column menu"))
-			yield* page.click(button("Choice colours"))
-			yield* page.click(button(/Colour of On it/u))
+			yield* page.click(button("Choice colors"))
+			yield* page.click(button(/Color of On it/u))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Purple" }))
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.tables.get("t1")?.fields[1]?.choices, [
@@ -134,9 +134,9 @@ describe("a choice's colour", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { shows: "grid" })
 			yield* page.click(button("State column menu"))
-			yield* page.click(button("Choice colours"))
+			yield* page.click(button("Choice colors"))
 			const before = board.tables.get("t1")?.fields[1]?.choices
-			const colour = button(/Colour of Shipped/u)
+			const colour = button(/Color of Shipped/u)
 			yield* page.click(colour)
 			yield* page.expect(colour).toHaveAttribute("aria-expanded", "true")
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Green" }))
