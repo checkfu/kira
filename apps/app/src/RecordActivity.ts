@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html"
 import { GoBackDialog } from "./GoBackDialog.ts"
 import { undoChange, undoToast } from "./Kira.ts"
 import { StreamLine } from "./StreamLines.ts"
+import { Left } from "./thread/ChannelRead.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -18,7 +19,10 @@ const RecordActivityMessage = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 	ClosedGoBack: {},
+	AskedEarlier: {},
 })
+
+const RecordActivityEvents = UiSchema.TaggedEnum({ AskedEarlier: {} })
 
 const styles = stylex.create({
 	// its parts sit in the page's own column
@@ -33,7 +37,11 @@ export const RecordActivity = Html.component({
 		archived: Schema.Boolean,
 		/** the record's history, as lines of the stream; see `activityLines` */
 		lines: Schema.Array(StreamLine),
+		/** what is left of the history before them */
+		earlier: Left,
 	}),
+	/** the reader wants the lines before these */
+	events: RecordActivityEvents,
 	model: Schema.Struct({
 		/** the change the record may be taken back to, while that is being asked about */
 		goingBack: Schema.NullOr(Schema.Int),
@@ -53,15 +61,24 @@ export const RecordActivity = Html.component({
 					: $.evolve({ goingBack: Number(line) }),
 			UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
 			ClosedGoBack: () => $.evolve({ goingBack: null }),
+			AskedEarlier: () => $.emit(RecordActivityEvents.AskedEarlier()),
 		}),
 	view: (h, model) => {
-		const { type, id, archived, lines } = h.props
+		const { type, id, archived, lines, earlier } = h.props
 		return h.div.attrs(sx(styles.root)).children(
 			ThreadPanel(h, {
 				key: `thread:${id}`,
-				props: { homeType: type, home: id, archived, heading: "Activity", lines },
+				props: {
+					homeType: type,
+					home: id,
+					archived,
+					heading: "Activity",
+					lines,
+					earlierLines: earlier,
+				},
 				onEmit: only({
 					PressedLine: ({ line, action }) => RecordActivityMessage.PressedLine({ line, action }),
+					AskedEarlierLines: () => RecordActivityMessage.AskedEarlier(),
 				}),
 			}),
 			model.goingBack !== null &&

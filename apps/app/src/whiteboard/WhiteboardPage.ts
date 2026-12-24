@@ -53,6 +53,7 @@ import {
 	toggled,
 } from "./PageState.ts"
 import { followed, heard, Mine, NOWHERE, Other, peerOf, sayingOf, Spot } from "./Peers.ts"
+import { threadOf } from "../thread/ChannelRead.ts"
 import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } from "./Saver.ts"
 
 // A whiteboard: its canvas, and the board's shapes behind it. The canvas says each step as
@@ -338,9 +339,7 @@ const WhiteboardPageShown = Html.component({
 			// from the comments, its shape is picked and brought into view too
 			OpenedComment: ({ id, show }) => {
 				const closing = openComment($.model.side) === id && !show
-				const shape = Option.getOrElse(AsyncResult.value($.queries.thread), () => []).find(
-					(message) => message.id === id,
-				)?.spot?.item
+				const shape = threadOf($.queries.thread).find((message) => message.id === id)?.spot?.item
 				return $.evolve({
 					side: show ? pinned(id) : pressed($.model.side, id),
 					...(show || closing || shape === undefined
@@ -467,7 +466,7 @@ const WhiteboardPageShown = Html.component({
 			.filter((email) => email !== mine)
 			.map((email) => ({ id: email, name: nameOf(email) }))
 		// the open comments on shapes, with the shape each is about while it is still there
-		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const thread = threadOf(h.queries.thread)
 		const commented = thread.flatMap((message) => {
 			if (
 				message.parent !== null ||

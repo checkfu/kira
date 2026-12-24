@@ -149,9 +149,9 @@ export const DocPage = Html.component({
 					// who made it, as its edit lines say who changed it: "Ada via Rex" for a bot's
 					by: actorName(
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named),
-						Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.history.find(
-							(line) => line.field === "created",
-						) ?? { by: doc.createdBy },
+						Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.made ?? {
+							by: doc.createdBy,
+						},
 					),
 					project: project?.title ?? null,
 					projectHref: project === undefined ? null : projectHref(project.id),

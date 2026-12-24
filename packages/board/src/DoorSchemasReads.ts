@@ -1,3 +1,4 @@
+import { LINES_A_PAGE } from "./Activity.ts"
 import { Definition, Problem } from "./Automations.ts"
 import { CHANGED_PATHS_MOST } from "./CodeFeed.ts"
 import { CodeState } from "./CodeSessions.ts"
@@ -246,6 +247,18 @@ const threadFields = {
 	}),
 }
 
+const activityFields = {
+	activity: Schema.Array(ActivityLine).annotate({
+		description: `What happened to it, oldest first: the newest ${LINES_A_PAGE} at most`,
+	}),
+	moreActivity: Schema.optional(
+		Schema.Literal(true).annotate({
+			description:
+				"More happened before these lines: the activity tool reads all of it from the start, sent this issue or project and after: 0",
+		}),
+	),
+}
+
 /** How the door names a link from one end, the same in what it takes and what it answers. */
 export const LinkWord = Schema.Literals(["blocks", "blocked_by", "relates"])
 
@@ -302,7 +315,7 @@ export const IssueInFull = Schema.Struct({
 	...IssueSummary.fields,
 	description: Schema.String,
 	filedAt: Schema.String,
-	activity: Schema.Array(ActivityLine),
+	...activityFields,
 	subIssues: Schema.Array(SubIssueLine)
 		.annotate({
 			description:
@@ -1061,7 +1074,7 @@ export const ProjectInFull = Schema.Struct({
 		description:
 			"Always empty: projects take no updates any more. Kept for agents connected before",
 	}),
-	activity: Schema.Array(ActivityLine),
+	...activityFields,
 	...outsideField,
 	...linksField,
 	...threadFields,

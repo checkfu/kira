@@ -883,6 +883,18 @@ describe("the door", () => {
 		assert.strictEqual(shown?.moreMessages, false)
 	})
 
+	it("gives an issue's newest activity, and says when more came before", () => {
+		const { board, call, get } = door()
+		board.issues.file({ id: "busy", title: "T0" }, person(ADA, 10), "busy")
+		const got = () => get({ key: `KIR-${board.issues.get("busy")?.number}` }, call).issue
+		assert.notProperty(got(), "moreActivity")
+		for (let n = 1; n <= 60; n += 1) {
+			board.issues.edit("busy", "title", `T${n - 1}`, `T${n}`, person(ADA, 10 + n), `t${n}`)
+		}
+		assert.lengthOf(got()?.activity ?? [], 50)
+		assert.strictEqual(got()?.moreActivity, true)
+	})
+
 	it("marks a duplicate by keys, and unmarking brings its status back", () => {
 		const { call, act, get, activity } = door()
 		act({ command: "IssueFile", input: { title: "Original" }, key: "a" }, call)

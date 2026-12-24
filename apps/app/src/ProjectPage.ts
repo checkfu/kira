@@ -13,7 +13,6 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { otherSide, record, RecordLayout, sideKey, SideField, sideToggle } from "./RecordPage.ts"
@@ -25,7 +24,7 @@ import { touch } from "./ui/uicontext/components/Touch.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
-import type { Actor, Person } from "./Issue.ts"
+import type { ActivityLine, Actor, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
 import { percentOf, progressOf } from "./Project.ts"
@@ -35,7 +34,8 @@ import {
 	ProjectPickers,
 	projectFields,
 } from "./ProjectPickers.ts"
-import { activityLines } from "./ActivityFeed.ts"
+import { activityLines, historyRead } from "./ActivityFeed.ts"
+import type { HistoryRead } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
@@ -91,6 +91,7 @@ import {
 	refusedAs,
 	settledAs,
 	totalOf,
+	ActivityPages,
 } from "./Kira.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -120,6 +121,8 @@ type OpenPicker = typeof OpenPicker.Type
 const ProjectPageMessage = UiSchema.TaggedEnum({
 	/** ⌘.: the Properties shown, or put away */
 	ToggledSide: {},
+	/** the reader wants what happened before the lines shown */
+	AskedEarlier: {},
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	/** Enter in the name: a name has one line, and the description is next */
@@ -310,7 +313,8 @@ const hookOf = (detail: Detail): string | null =>
 type Detail = AsyncResult.AsyncResult<
 	{
 		readonly project: DetailedProject
-		readonly history: ReadonlyArray<Change>
+		readonly history: ReadonlyArray<ActivityLine>
+		readonly earlier: number | null
 		readonly links: ReadonlyArray<LinkShown>
 		readonly hook?: HookHeard
 	},
@@ -322,9 +326,6 @@ const codes = (project: DetailedProject): boolean => project.code || project.rep
 
 const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
 	Option.map(AsyncResult.value(detail), ({ project }) => project)
-
-const activityOf = (detail: Detail): ReadonlyArray<Change> =>
-	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
 const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
@@ -363,12 +364,26 @@ export const ProjectPage = Html.component({
 		repoRow: RepoRow.pipe(Schema.withDecodingDefaultKey(Effect.succeed("row" as const))),
 		/** its Properties, shown or put away by ⌘. */
 		side: SideField,
+		/** the project whose history the reader has gone back in, past its newest lines */
+		wentBackIn: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 	}),
 	message: ProjectPageMessage,
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
+		earlier: {
+			query: ActivityPages,
+			args: ({ model, queries }) => {
+				const id = Option.getOrUndefined(projectOf(queries.detail))?.id
+				return id !== undefined && id === model.wentBackIn
+					? { type: "project" as const, id }
+					: undefined
+			},
+			dropPrevious: true,
+		},
 		// only a project that codes has host pickers to fill: no other asks, so none fails where no host is set up
 		host: {
 			query: CodeHostSettings,
@@ -398,6 +413,7 @@ export const ProjectPage = Html.component({
 		typing: {},
 		error: null,
 		starts: 0,
+		wentBackIn: null,
 		repoRow: "row" as const,
 		side: "shown" as const,
 	}),
@@ -459,6 +475,12 @@ export const ProjectPage = Html.component({
 			)
 		}
 		return ProjectPageMessage.match(message, {
+			AskedEarlier: () => {
+				const id = Option.getOrUndefined(projectOf($.queries.detail))?.id ?? null
+				return $.model.wentBackIn === id
+					? $.set($.model).loadMore("earlier")
+					: $.evolve({ wentBackIn: id })
+			},
 			ToggledSide: () => $.evolve({ side: otherSide($.model.side) }),
 			TypedTitle: ({ title }) => {
 				const project = shown()
@@ -681,7 +703,10 @@ export const ProjectPage = Html.component({
 						model,
 						peopleOf(h.queries.people),
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
-						activityOf(h.queries.detail),
+						historyRead(
+							Option.getOrUndefined(AsyncResult.value(h.queries.detail)),
+							h.queries.earlier,
+						),
 						linksOf(h.queries.detail),
 						hookOf(h.queries.detail),
 						prefixShown(h.queries.me),
@@ -888,7 +913,7 @@ const projectView = (
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<Change>,
+	past: HistoryRead,
 	links: ReadonlyArray<LinkShown>,
 	/** what its repository's webhook doesn't send, in words; null for nothing to say */
 	hook: string | null,
@@ -1013,8 +1038,9 @@ const projectView = (
 					type: "project",
 					id: project.id,
 					archived: project.archived,
+					earlier: past.earlier,
 					lines: activityLines({
-						activity,
+						activity: past.history,
 						actors,
 						record: { what: "project", fields: projectFields(people) },
 						links,
@@ -1023,6 +1049,7 @@ const projectView = (
 						goBack: true,
 					}),
 				},
+				onEmit: { AskedEarlier: () => ProjectPageMessage.AskedEarlier() },
 			}),
 		],
 		side: [

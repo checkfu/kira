@@ -266,6 +266,23 @@ export class Thread extends Rpc.make("Thread", {
 }) {}
 
 /**
+ * One page of the thread of anything but a channel: the conversations spoken in last, whole, their
+ * messages oldest first. `next` asks for the page before it. The newest page also has every open
+ * comment of a doc, and the conversation the message `named` is in. `Thread` is the same whole, for
+ * pages from before this was.
+ */
+export class ThreadPage extends Rpc.make("ThreadPage", {
+	payload: {
+		homeType: HomeType,
+		home: Id,
+		before: Schema.optional(Edge),
+		named: Schema.optional(Id),
+	},
+	success: Schema.Struct({ messages: Schema.Array(MessageShown), next: Schema.NullOr(Edge) }),
+	error: Refused,
+}) {}
+
+/**
  * One page of a channel's messages, going out from where reading starts: older ones newest first,
  * newer ones oldest first. Replies are left out, and each message says what its thread holds. A
  * start at a message that is not in the channel reads from the newest. Whoever may read it.
@@ -366,6 +383,7 @@ export const TalkCalls = RpcGroup.make(
 	FollowSet,
 	ThreadSeen,
 	Thread,
+	ThreadPage,
 	ChannelPage,
 	ChannelThread,
 	MessageImport,

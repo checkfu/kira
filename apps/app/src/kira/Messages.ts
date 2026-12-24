@@ -1,4 +1,4 @@
-import { Api, ChannelPage } from "@kira/board/Api"
+import { Api, ChannelPage, ThreadPage } from "@kira/board/Api"
 import { Refused } from "@kira/board/Refused"
 import { AttachmentHome, NewAttachment } from "@kira/board/Attachments"
 import { FileHome } from "@kira/board/Files"
@@ -63,12 +63,33 @@ export class GetMessage extends UiRpc.QueryService<GetMessage>()("kira/GetMessag
 	staleTime: "30 seconds",
 }) {}
 
-export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
-	group: Api,
-	client: KiraClient,
-	tag: "Thread",
+/**
+ * The thread of anything but a channel, a page of conversations at a time from the one spoken in
+ * last (`threadOf` puts them in order). `named` is a message its address opens at: the first page
+ * has its conversation, however old.
+ */
+export class Thread extends Query.InfiniteService<Thread>()("kira/Thread", {
+	args: { homeType: HomeType, home: Id, named: Schema.optional(Id) },
+	page: ThreadPage.successSchema,
+	items: (page) => page.messages,
+	key: (message) => message.id,
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	cursor: Edge,
+	next: (page) => Option.fromNullishOr(page.next),
 	staleTime: "30 seconds",
-}) {}
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => (args, cursor) =>
+				UiRpc.wrap(
+					client.ThreadPage({
+						...args,
+						...Option.match(cursor, { onNone: () => ({}), onSome: (before) => ({ before }) }),
+					}),
+				),
+		),
+	)
+}
 
 /**
  * A channel's own messages, a page at a time, going out one way from where reading starts: older
@@ -107,10 +128,8 @@ export class ChannelThreadOf extends UiRpc.QueryService<ChannelThreadOf>()("kira
 }) {}
 
 /** Every read that shows what is said in a home: what a change to a message there makes stale. */
-const saidIn = (homeType: HomeType, home: string) =>
-	homeType === "channel"
-		? [Thread.entry({ homeType, home }), ChannelPages, ChannelThreadOf]
-		: [Thread.entry({ homeType, home })]
+const saidIn = (homeType: HomeType) =>
+	homeType === "channel" ? [ChannelPages, ChannelThreadOf] : [Thread]
 
 const rereadChannel = Effect.all([ChannelPages.invalidate(), ChannelThreadOf.invalidate()], {
 	discard: true,
@@ -142,9 +161,7 @@ export class RereadThread extends AppCommand.Service<RereadThread>()("kira/Rerea
 	args: { homeType: HomeType, home: Id },
 }) {
 	static readonly layer = this.toLayer(
-		Effect.succeed((args) =>
-			args.homeType === "channel" ? rereadChannel : Thread.invalidate(args),
-		),
+		Effect.succeed((args) => (args.homeType === "channel" ? rereadChannel : Thread.invalidate())),
 	)
 }
 
@@ -165,7 +182,7 @@ export class PostMessage extends AppCommand.Service<PostMessage>()("kira/PostMes
 	success: Message,
 	error: Failure,
 	invalidates: ({ message }) => [
-		...saidIn(message.homeType, message.home),
+		...saidIn(message.homeType),
 		// a project's first message puts it in Chat's list, and any moves it up
 		...(message.homeType === "project" ? [ProjectThreads] : []),
 	],
@@ -203,7 +220,7 @@ export class SetEmoji extends UiRpc.CommandService<SetEmoji>()("kira/SetEmoji", 
 	tag: "EmojiSet",
 	args: { message: Id, homeType: HomeType, home: Id, emoji: Schema.String, on: Schema.Boolean },
 	request: ({ message, emoji, on }) => ({ payload: { message, emoji, on } }),
-	invalidates: ({ homeType, home }) => saidIn(homeType, home),
+	invalidates: ({ homeType }) => saidIn(homeType),
 }) {}
 
 /** The messages pinned in a channel, the newest pin first. */
@@ -219,10 +236,7 @@ export class SetPin extends AppCommand.Service<SetPin>()("kira/SetPin", {
 	args: { message: Id, channel: Id, on: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: ({ channel }) => [
-		...saidIn("channel", channel),
-		ChannelPinsOf.entry({ id: channel }),
-	],
+	invalidates: ({ channel }) => [...saidIn("channel"), ChannelPinsOf.entry({ id: channel })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -244,7 +258,7 @@ export class EditMessage extends AppCommand.Service<EditMessage>()("kira/EditMes
 	},
 	success: Message,
 	error: Failure,
-	invalidates: ({ homeType, home }) => saidIn(homeType, home),
+	invalidates: ({ homeType }) => saidIn(homeType),
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
