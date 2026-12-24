@@ -54,7 +54,7 @@ describe("the Shared notes page", () => {
 			yield* page.click(button("Save note"))
 			yield* TestHost.settle
 			assert.strictEqual(board.sharedNotes.forBot(null).rules?.text, "Answer in one line.")
-			yield* page.click(button("rules.md"))
+			yield* page.click(HtmlLocator.role("button", { name: /^rules\.md/u }))
 			yield* TestHost.settle
 			yield* page.click(button("Change"))
 			yield* page.type(field(TEXT), "Answer in two.")
@@ -73,7 +73,7 @@ describe("the Shared notes page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* TestHost.settle
-			yield* page.click(button("rules.md"))
+			yield* page.click(HtmlLocator.role("button", { name: /^rules\.md/u }))
 			yield* TestHost.settle
 			yield* page.click(button("Change"))
 			yield* page.type(field(TEXT), "Mine.")

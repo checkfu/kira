@@ -10,6 +10,7 @@ import {
 	PropDefJson,
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
+	motionsOf as motionsInCanvas,
 	tokensOf as tokensInCanvas,
 } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
@@ -19,7 +20,9 @@ import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
 import type { Drawn } from "./CanvasHtml.ts"
 import { flagged, partOps, stepsTo } from "./DrawnInstances.ts"
-import { drawnWith, tokensBrought } from "./DrawnTokens.ts"
+import { drawnMoving, motionsBrought, motionsPlayed } from "./DrawnMotions.ts"
+import type { Moved } from "./DrawnMotions.ts"
+import { drawnWith, renamer, tokensBrought } from "./DrawnTokens.ts"
 import type { Themed } from "./ThemeCss.ts"
 import {
 	canvasOf,
@@ -36,12 +39,14 @@ import {
 	opened,
 	sameGiven,
 	sameParts,
+	motionsOf,
 	textStylesOf,
 	pagesOf,
 	tokensOf,
 	versionOf,
 } from "./CanvasStore.ts"
 import { copiedFromIn, pasting } from "./CopiedWords.ts"
+import { MotionStep } from "./Motion.ts"
 import { FontFaces, fontSources } from "./FontFile.ts"
 import { copyOps, placeAfter } from "./DesignWrites.ts"
 import { docType, SITTING } from "./Docs.ts"
@@ -211,6 +216,13 @@ const CHANGES = {
 		before: Schema.optional(Schema.NullOr(TextStyleValue)),
 		...strict,
 	},
+	SetMotion: {
+		motion: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+		/** null deletes the motion */
+		steps: Schema.NullOr(Schema.Array(MotionStep)),
+		before: Schema.optional(Schema.NullOr(Schema.Array(MotionStep))),
+		...strict,
+	},
 } as const
 
 /** One change to one part of a canvas, before it has an id: what a screen decides. See Canvas.ts. */
@@ -227,6 +239,7 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("SetToken", CHANGES.SetToken),
 	Schema.TaggedStruct("SetFont", CHANGES.SetFont),
 	Schema.TaggedStruct("SetTextStyle", CHANGES.SetTextStyle),
+	Schema.TaggedStruct("SetMotion", CHANGES.SetMotion),
 ])
 /** A change as it is sent: under an id, so one sent again is applied once. */
 export const CanvasOp = Schema.Union([
@@ -242,6 +255,7 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("SetToken", { id: Part, ...CHANGES.SetToken }),
 	Schema.TaggedStruct("SetFont", { id: Part, ...CHANGES.SetFont }),
 	Schema.TaggedStruct("SetTextStyle", { id: Part, ...CHANGES.SetTextStyle }),
+	Schema.TaggedStruct("SetMotion", { id: Part, ...CHANGES.SetMotion }),
 ])
 
 export const CanvasOutcome = Schema.Literals([
@@ -256,6 +270,8 @@ export const CanvasOutcome = Schema.Literals([
 	"TopNotAFrame",
 	"BadStyle",
 	"NotAColour",
+	"NoMotion",
+	"MotionInUse",
 	"BadValue",
 	"BadImage",
 	"NotAComponent",
@@ -435,6 +451,13 @@ const TextStyleTold = Schema.Struct({
 	deleted: Schema.Boolean,
 })
 
+/** A motion of the file: keyframes its layers play by name. */
+const MotionTold = Schema.Struct({
+	name: Schema.String,
+	steps: Schema.Array(MotionStep),
+	deleted: Schema.Boolean,
+})
+
 /** What an edit of a canvas answers: each op's outcome, and what the caller lacks. */
 export const CanvasEdited = Schema.Struct({
 	outcomes: Schema.Array(CanvasOutcome),
@@ -449,6 +472,8 @@ export const CanvasEdited = Schema.Struct({
 	fonts: Schema.Array(FontTold).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** and the text styles, the same way */
 	textStyles: Schema.Array(TextStyleTold).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** and the motions, the same way */
+	motions: Schema.Array(MotionTold).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type CanvasEdited = typeof CanvasEdited.Type
 
@@ -482,6 +507,7 @@ export const mergeTold = (held: CanvasEdited, told: CanvasEdited): CanvasEdited 
 	tokens: merged(held.tokens, told.tokens, (token) => token.name),
 	fonts: merged(held.fonts, told.fonts, (font) => font.family),
 	textStyles: merged(held.textStyles, told.textStyles, (style) => style.name),
+	motions: merged(held.motions, told.motions, (motion) => motion.name),
 })
 
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
@@ -715,6 +741,8 @@ const WHY: ReadonlyMap<string, string> = new Map([
 	],
 	["BadStyle", "A style is not allowed there."],
 	["NotAColour", NOT_A_COLOUR],
+	["NoMotion", "The design has no motion of that name. Make it with DesignSetMotion first."],
+	["MotionInUse", "A layer plays that motion: take it off the layer first."],
 	[
 		"BadValue",
 		"A name or a text is too long, or a shader's or a control's settings are not ones it takes.",
@@ -837,6 +865,9 @@ export const makeDesigns = (
 		textStyles: textStylesOf(sql, file, since)
 			.filter((style) => since > 0 || style.deleted === 0)
 			.map(({ seq: _, deleted, ...style }) => ({ ...style, deleted: deleted === 1 })),
+		motions: motionsOf(sql, file, since)
+			.filter((motion) => since > 0 || motion.deleted === 0)
+			.map(({ seq: _, deleted, ...motion }) => ({ ...motion, deleted: deleted === 1 })),
 	})
 
 	const designFile = (id: string, writer?: Actor) => {
@@ -1133,6 +1164,8 @@ export const makeDesigns = (
 			replace = false,
 			/** the tokens it is drawn with, made in the same edit where the design has none such */
 			theme: ReadonlyArray<Themed> = [],
+			/** and the motions it plays, the same way */
+			moved: ReadonlyArray<Moved> = [],
 		): ReadonlyArray<string> =>
 			sql.atomically(() => {
 				const stem = stemOf(key)
@@ -1165,6 +1198,27 @@ export const makeDesigns = (
 						...(description !== undefined && { description }),
 					})),
 				)
+				const css = renamer(named)
+				const motions = motionsBrought(
+					motionsInCanvas(canvas),
+					moved.map(({ name, steps }) => ({
+						name,
+						steps: steps.map(({ at, styles }) => ({
+							at,
+							styles: Object.fromEntries(
+								Object.entries(styles).map(([prop, value]) => [prop, css(value)]),
+							),
+						})),
+					})),
+				)
+				ops.push(
+					...motions.made.map(({ name, steps }): Op => ({
+						_tag: "SetMotion",
+						id: `${stem}motion:${name}`,
+						motion: name,
+						steps,
+					})),
+				)
 				// a component of this drawing is made whole before what is an instance of it says so
 				const own = new Map<string, Drawn>()
 				const finding = (layer: Drawn): void => {
@@ -1173,7 +1227,7 @@ export const makeDesigns = (
 					}
 					layer.inside.forEach(finding)
 				}
-				const layers = drawnWith(drawn, named)
+				const layers = drawnMoving(drawnWith(drawn, named), motions.named)
 				layers.forEach(finding)
 				/** the ids the layers of this drawing are given, by the layer */
 				const ids = new Map<Drawn, string>()
@@ -1450,9 +1504,17 @@ export const makeDesigns = (
 				throw refusal("BadInput", "There is nothing to draw in that HTML.")
 			}
 			const by = pasting(sql, copiedFromIn(html), actor)
+			const played = motionsPlayed(read.layers)
+			const moved = read.motions.filter(({ name }) => played.has(name))
+			const held = new Set([...moved.map(({ name }) => name), ...designs.canvas(id).motions.keys()])
 			return {
-				layers: designs.draw(id, home, read.layers, by, key, replace, read.tokens),
-				left: read.left,
+				layers: designs.draw(id, home, read.layers, by, key, replace, read.tokens, moved),
+				left: [
+					...read.left,
+					...[...played].flatMap((name) =>
+						held.has(name) ? [] : [`the motion ${name}, which the design has none of`],
+					),
+				],
 			}
 		},
 

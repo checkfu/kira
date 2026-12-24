@@ -14,6 +14,8 @@ import type {
 	Writable,
 } from "./Canvas.ts"
 import { FontFaces, sameFaces } from "./FontFile.ts"
+import { MotionStep, sameSteps } from "./Motion.ts"
+import type { Motion } from "./Motion.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -197,6 +199,12 @@ const TextStyleRow = Schema.Struct({
 	deleted: Flag,
 	seq: Schema.Int,
 })
+const MotionRow = Schema.Struct({
+	name: Schema.String,
+	steps: Schema.fromJsonString(Schema.Array(MotionStep)),
+	deleted: Flag,
+	seq: Schema.Int,
+})
 const Seen = Schema.Struct({ id: Schema.String })
 
 export const pagesOf = (sql: Sql, file: string, after: number) =>
@@ -262,6 +270,15 @@ export const textStylesOf = (sql: Sql, file: string, after: number) =>
 		after,
 	)
 
+export const motionsOf = (sql: Sql, file: string, after: number) =>
+	rows(
+		sql,
+		MotionRow,
+		"SELECT motion AS name, steps, deleted, seq FROM design_motions WHERE file = ? AND seq > ?",
+		file,
+		after,
+	)
+
 export const canvasOf = (sql: Sql, file: string): Canvas => ({
 	pages: new Map(
 		pagesOf(sql, file, 0).map(
@@ -307,6 +324,12 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 		textStylesOf(sql, file, 0).map(({ seq: _, deleted, ...style }): [string, TextStyle] => [
 			style.name,
 			{ ...style, deleted: deleted === 1 },
+		]),
+	),
+	motions: new Map(
+		motionsOf(sql, file, 0).map(({ seq: _, deleted, ...motion }): [string, Motion] => [
+			motion.name,
+			{ ...motion, deleted: deleted === 1 },
 		]),
 	),
 	seen: new Set(
@@ -374,6 +397,18 @@ const writeTextStyle = (sql: Sql, file: string, style: TextStyle, seq: number) =
 		style.lineHeight,
 		style.letterSpacing,
 		style.deleted ? 1 : 0,
+		seq,
+	)
+
+const writeMotion = (sql: Sql, file: string, motion: Motion, seq: number) =>
+	sql.run(
+		`INSERT INTO design_motions (file, motion, steps, deleted, seq) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (file, motion) DO UPDATE SET steps = excluded.steps, deleted = excluded.deleted,
+			seq = excluded.seq`,
+		file,
+		motion.name,
+		JSON.stringify(motion.steps),
+		motion.deleted ? 1 : 0,
 		seq,
 	)
 
@@ -541,6 +576,14 @@ const Version = Schema.fromJsonString(
 				deleted: Schema.Boolean,
 			}),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		// nor motions
+		motions: Schema.Array(
+			Schema.Struct({
+				name: Schema.String,
+				steps: Schema.Array(MotionStep),
+				deleted: Schema.Boolean,
+			}),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 )
 
@@ -620,6 +663,7 @@ const unpack = (canvas: typeof Version.Type): Canvas => {
 		tokens: new Map(canvas.tokens.map((token) => [token.name, token])),
 		fonts: new Map(canvas.fonts.map((font) => [font.family, font])),
 		textStyles: new Map(canvas.textStyles.map((style) => [style.name, style])),
+		motions: new Map(canvas.motions.map((motion) => [motion.name, motion])),
 		seen: new Set(),
 	}
 }
@@ -673,6 +717,7 @@ export const versionText = (canvas: Canvas): string =>
 		tokens: [...canvas.tokens.values()],
 		fonts: [...canvas.fonts.values()],
 		textStyles: [...canvas.textStyles.values()],
+		motions: [...canvas.motions.values()],
 	})
 
 /** How many bytes a version's row holds for this text. */
@@ -869,6 +914,24 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	for (const style of now.textStyles.values()) {
 		if (!styles.has(style.name) && !style.deleted) {
 			writeTextStyle(sql, file, { ...style, deleted: true }, seq)
+			wrote = true
+		}
+	}
+	const motions = new Map(kept.canvas.motions.map((motion) => [motion.name, motion]))
+	for (const motion of motions.values()) {
+		const held = now.motions.get(motion.name)
+		if (
+			held === undefined ||
+			held.deleted !== motion.deleted ||
+			!sameSteps(held.steps, motion.steps)
+		) {
+			writeMotion(sql, file, motion, seq)
+			wrote = true
+		}
+	}
+	for (const motion of now.motions.values()) {
+		if (!motions.has(motion.name) && !motion.deleted) {
+			writeMotion(sql, file, { ...motion, deleted: true }, seq)
 			wrote = true
 		}
 	}

@@ -1,3 +1,4 @@
+import { refusedStep } from "./InspectorMotion.ts"
 import { threadOf } from "../thread/ChannelRead.ts"
 import {
 	readCanvas,
@@ -508,13 +509,15 @@ export const scopeOf = ($: PageUpdate) => {
 	// edit a part does not take (its name, its link, a move) is said, and nothing is sent. While
 	// a variant is being edited, the edits go into that option instead of the component's layers
 	const edit = (changes: ReadonlyArray<Change>) => {
-		const variant = variantEdits(changes)
+		// a motion is the design's, whatever part of it is being edited
+		const motions = changes.filter((change) => change._tag === "SetMotion")
+		const variant = variantEdits(changes.filter((change) => change._tag !== "SetMotion"))
 		if (variant !== null) {
 			return variant.refused
 				? $.evolve({ error: LEAVE_VARIANT_EDITING, refusals: ($.model.refusals ?? 0) + 1 })
-				: variant.changes.length === 0
+				: variant.changes.length + motions.length === 0
 					? $.evolve({ error: null })
-					: editPlain(variant.changes)
+					: editPlain([...motions, ...variant.changes])
 		}
 		const picked = pickedOf($.model.selected)
 		if (picked?._tag === "part") {
@@ -564,12 +567,19 @@ export const scopeOf = ($: PageUpdate) => {
 						? (refusedValue(change.prop, change.value) ?? [])
 						: change._tag === "SetToken" && change.value !== null
 							? (refusedToken(change.token, change.value, tokensAfter) ?? [])
-							: change._tag === "SetTextStyle" && change.value !== null
-								? TEXT_STYLE_PARTS.flatMap(
-										(part) =>
-											refusedValue(TEXT_STYLE_PROPS[part], change.value?.[part] ?? "") ?? [],
-									)
-								: [],
+							: change._tag === "SetMotion" && change.steps !== null
+								? (refusedStep(change.steps) ??
+									change.steps.flatMap(({ styles }) =>
+										Object.entries(styles).flatMap(
+											([prop, value]) => refusedValue(prop, value) ?? [],
+										),
+									))
+								: change._tag === "SetTextStyle" && change.value !== null
+									? TEXT_STYLE_PARTS.flatMap(
+											(part) =>
+												refusedValue(TEXT_STYLE_PROPS[part], change.value?.[part] ?? "") ?? [],
+										)
+									: [],
 				)
 				.at(0) ??
 			(changes.some((change) => change._tag === "SetToken") ? refusedModes(tokensAfter) : undefined)

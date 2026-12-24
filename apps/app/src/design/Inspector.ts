@@ -1,3 +1,5 @@
+import { motionsNamed } from "@kira/board/Motion"
+import type { Motion } from "@kira/board/Motion"
 import type { View } from "effect/ui"
 import { clips, FlexBlock, LayoutChoice } from "./InspectorLayout.ts"
 import type { Layout } from "./InspectorLayout.ts"
@@ -38,6 +40,8 @@ import { FontsFrom } from "../kira/DesignFonts.ts"
 import { FontField } from "./FontField.ts"
 import { featuresOpen, FontSettings } from "./InspectorFont.ts"
 import { ControlFields } from "./InspectorControl.ts"
+import { MotionFields } from "./InspectorMotion.ts"
+import type { MotionTo } from "./InspectorMotion.ts"
 import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
@@ -59,6 +63,7 @@ import {
 	RADIUS,
 	TEXT_STROKE,
 	UNDERLINE,
+	ANIMATION,
 	TRANSITION,
 } from "./Owned.ts"
 import type { ShadowProp } from "./Shadow.ts"
@@ -111,6 +116,7 @@ const CAPTIONS = {
 	"Max width": "Max W",
 	"Max height": "Max H",
 	// under Border a lone W reads as the layer's own width
+	"Animation easing": "Easing",
 	"Border width": "Width",
 	"Outline width": "Width",
 	"Stroke width": "Width",
@@ -130,6 +136,9 @@ const captionOf = (label: string): string =>
  * designer knows it, and someone who does not reads this.
  */
 export const INSPECTOR_SAYS = {
+	motionEasing: "How it goes from one step to the next.",
+	motionKeeps:
+		"Backwards, it looks like the first step while it waits; forwards, it stays as the last.",
 	transition:
 		"What eases into a state, such as hover, and back. It plays where the design is presented; the canvas stays still.",
 	grow: "Takes a share of the room left over in its frame; 0 takes none.",
@@ -159,6 +168,7 @@ const FIRST_TEXT_STROKE = [
 ] as const
 
 /** What "+" on a bare section gives the layer: enough to be seen, and changed from there. */
+const EASINGS = ["ease", "linear", "ease-in", "ease-out", "ease-in-out"]
 const FIRST_TRANSITION = [
 	["transition-property", "all"],
 	["transition-duration", "150ms"],
@@ -238,7 +248,7 @@ const mixedOf = (layer: Layer, mixed: ReadonlySet<string>, props: ReadonlyArray<
 const mixedOption = <M>(h: Html.H<M>) =>
 	h.option.key("mixed").attrs({ value: "", selected: "", disabled: "" }).children("Mixed")
 
-interface InspectorTo<M> {
+interface InspectorTo<M> extends MotionTo<M> {
 	/** a color becomes a token, wherever it is used in what is picked */
 	readonly colorNamed: (color: string) => M
 	readonly named: (name: string) => M
@@ -376,6 +386,7 @@ export const Inspector = <M, R>(
 		readonly fonts: ReadonlyArray<Carried>
 		/** the file's text styles, by name */
 		readonly textStyles: ReadonlyArray<TextStyleValue & { readonly name: string }>
+		readonly motions: ReadonlyArray<Omit<Motion, "deleted">>
 		/** the frame the selected layer is in, which decides what filling means */
 		readonly parent: Layer | undefined
 		/** the size the selected layer is drawn at now, in its own pixels; null before it is measured */
@@ -1767,14 +1778,39 @@ export const Inspector = <M, R>(
 				),
 				field("Duration", ["transition-duration"], { rest: "0s" }),
 				field("Delay", ["transition-delay"], { rest: "0s" }),
-				choice("Easing", "transition-timing-function", [
-					"ease",
-					"linear",
-					"ease-in",
-					"ease-out",
-					"ease-in-out",
-				]),
+				choice("Easing", "transition-timing-function", EASINGS),
 			),
+			MotionFields(h, {
+				layer,
+				locked,
+				motions: options.motions,
+				played: motionsNamed(layer.styles["animation-name"]),
+				fields: [
+					field("Duration", ["animation-duration"], { named: "Animation duration", rest: "0s" }),
+					field("Delay", ["animation-delay"], { named: "Animation delay", rest: "0s" }),
+					choice(
+						"Animation easing",
+						"animation-timing-function",
+						EASINGS,
+						INSPECTOR_SAYS.motionEasing,
+					),
+					choice("Repeat", "animation-iteration-count", ["1", "2", "3", "infinite"]),
+					choice("Direction", "animation-direction", [
+						"normal",
+						"reverse",
+						"alternate",
+						"alternate-reverse",
+					]),
+					choice(
+						"Keeps",
+						"animation-fill-mode",
+						["none", "backwards", "forwards", "both"],
+						INSPECTOR_SAYS.motionKeeps,
+					),
+				],
+				removed: to.dressed(cleared(ANIMATION)),
+				to,
+			}),
 			gained(
 				"Outline",
 				OUTLINE,

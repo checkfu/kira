@@ -7,6 +7,7 @@ import {
 	fontsOf,
 	layersIn,
 	pagesOf,
+	motionsOf,
 	textStylesOf,
 	tokensOf,
 } from "./Canvas.ts"
@@ -608,6 +609,9 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 				letterSpacing: style.letterSpacing,
 			},
 		})
+	}
+	for (const { name, steps } of motionsOf(from)) {
+		ops.push({ _tag: "SetMotion", id: `${stem}motion:${name}`, motion: name, steps })
 	}
 	for (const font of fontsOf(from)) {
 		ops.push({

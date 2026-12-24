@@ -57,6 +57,10 @@ const Change = Schema.Union([
 	Schema.TaggedStruct("Token", { value: Schema.NullOr(Schema.Literals(["red", "10px"])) }),
 	Schema.TaggedStruct("TextStyle", { size: Schema.NullOr(Schema.Literals(["10px", "20px"])) }),
 	Schema.TaggedStruct("UseTextStyle", { layer: Which, on: Schema.Boolean }),
+	Schema.TaggedStruct("Motion", {
+		opacity: Schema.NullOr(Schema.Literals(["0", "0.5"])),
+	}),
+	Schema.TaggedStruct("Plays", { layer: Which, on: Schema.Boolean }),
 	Schema.TaggedStruct("PartStyle", {
 		layer: Which,
 		prop: Schema.Literals(["color", "width"]),
@@ -133,6 +137,16 @@ const opOf = (part: Part, change: Change, id: string): Op => {
 							letterSpacing: "0px",
 						}
 			return { id, _tag: "SetTextStyle", style: part.name, value }
+		}
+		case "Motion": {
+			const { opacity } = change
+			const steps = opacity === null ? null : [{ at: 0, styles: { opacity } }]
+			return { id, _tag: "SetMotion", motion: part.name, steps }
+		}
+		case "Plays": {
+			const value = change.on ? part.name : null
+			const layer = part.layers[change.layer]
+			return { id, _tag: "SetStyle", layer, prop: "animation-name", value }
 		}
 		case "UseTextStyle": {
 			const value = change.on ? part.name : ""
@@ -225,6 +239,7 @@ const seen = (canvas: Canvas) => {
 		layers: there(new Map([...canvas.layers].map(([id, layer]) => [id, styled(layer)]))),
 		tokens: there(canvas.tokens),
 		textStyles: there(canvas.textStyles),
+		motions: there(canvas.motions),
 	}
 }
 

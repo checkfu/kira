@@ -549,11 +549,7 @@ export const SharedNotes = Html.component({
 				notes.map((note) =>
 					h.li.key(note.id).children(
 						h.button
-							.attrs({
-								type: "button",
-								"aria-label": note.path,
-								...sx(part.row, part.listRow, styles.plain),
-							})
+							.attrs({ type: "button", ...sx(part.row, part.listRow, styles.plain) })
 							.on("click", NotesMessage.ClickedNote({ id: note.id }))
 							.children(
 								h.span.attrs(sx(part.listName)).children(note.path),

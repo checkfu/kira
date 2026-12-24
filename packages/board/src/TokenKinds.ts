@@ -154,6 +154,7 @@ const BY_PROP: ReadonlyMap<string, ReadonlyArray<TokenKind>> = new Map([
 	["letter-spacing", ["tracking"]],
 	["opacity", ["opacity"]],
 	["transition-timing-function", ["easing"]],
+	["animation-timing-function", ["easing"]],
 ])
 
 /** The kinds of token a property takes; none for one no kind is of. A color's is its picker's. */

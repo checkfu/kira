@@ -1,3 +1,4 @@
+import { motionsNamed } from "@kira/board/Motion"
 import { BORDER_SIDES, borderProps } from "./InspectorBorder.ts"
 import { linesOf } from "./Clamp.ts"
 import { constraintOf, onlyCenters } from "./Constraints.ts"
@@ -29,6 +30,15 @@ export const TRANSITION = [
 	"transition-duration",
 	"transition-timing-function",
 	"transition-delay",
+]
+export const ANIMATION = [
+	"animation-name",
+	"animation-duration",
+	"animation-timing-function",
+	"animation-delay",
+	"animation-iteration-count",
+	"animation-direction",
+	"animation-fill-mode",
 ]
 export const UNDERLINE = [
 	"text-decoration-line",
@@ -69,6 +79,10 @@ interface Owner {
 
 export const OWNERS: ReadonlyArray<Owner> = [
 	{ props: TRANSITION },
+	{
+		props: ANIMATION,
+		when: (layer) => motionsNamed(layer.styles["animation-name"]).length > 0,
+	},
 	{ props: ["width", "height", ...LIMIT_PROPS, "rotate", "align-self", "flex-grow"] },
 	// the switch is for absolute or not. A frame is made relative for the layers placed in it, which
 	// is the canvas's own doing; one moved by it, or placed another way, has it as a style of its own

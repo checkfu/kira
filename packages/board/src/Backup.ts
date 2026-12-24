@@ -72,6 +72,7 @@ export const TABLES = [
 	"design_tokens",
 	"design_fonts",
 	"design_text_styles",
+	"design_motions",
 	"design_heads",
 	"design_versions",
 	"whiteboard_shapes",

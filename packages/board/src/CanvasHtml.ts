@@ -33,6 +33,9 @@ import {
 	wordsIn,
 } from "./Control.ts"
 import type { Control } from "./Control.ts"
+import { inAStep, keyframes, motionsIn, STEP_LIMIT } from "./Motion.ts"
+import type { MotionStep } from "./Motion.ts"
+import type { Moved } from "./DrawnMotions.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas, drawnOf } from "./Instances.ts"
 import { asksForIcons } from "./Icons.ts"
@@ -428,6 +431,15 @@ export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => 
 const selectorOf = (each: Layer) =>
 	`[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
 
+/** The keyframes these layers play. */
+export const motionRules = (canvas: Canvas, layers: ReadonlyArray<Layer>): string =>
+	motionsIn(
+		layers.map((each) => each.styles),
+		canvas.motions,
+	)
+		.map(keyframes)
+		.join("\n")
+
 /** The rules that draw the states of a layer written as HTML, and of what is in it. */
 const rulesFor = (canvas: Canvas, root: Layer): string => {
 	const within = (at: Layer): ReadonlyArray<Layer> => [
@@ -436,6 +448,7 @@ const rulesFor = (canvas: Canvas, root: Layer): string => {
 	]
 	const layers = within(root)
 	return [
+		motionRules(canvas, layers),
 		...layers.flatMap((each) => bareRules(each, selectorOf(each))),
 		stateRules(layers, buttonsIn(canvas.layers, root), selectorOf),
 	]
@@ -499,7 +512,11 @@ const textStyleRules = (canvas: Canvas): string =>
  */
 export const pageHtml = (canvas: Canvas, page: string): string => {
 	const drawn = drawnCanvas(canvas)
-	const faces = [fontFaces(canvas), textStyleRules(canvas)]
+	const faces = [
+		fontFaces(canvas),
+		textStyleRules(canvas),
+		motionRules(canvas, [...canvas.layers.values()]),
+	]
 		.filter((rules) => rules !== "")
 		.join("\n")
 	return [
@@ -806,6 +823,55 @@ const transitions = (value: string): Declared | undefined => {
 			)
 }
 
+const DIRECTIONS = new Set(["normal", "reverse", "alternate", "alternate-reverse"])
+const FILLS = new Set(["forwards", "backwards", "both"])
+/** Whether it runs or waits, which a design has no say in. */
+const PLAY_STATES = new Set(["running", "paused"])
+
+/** "spin 1s linear infinite" as its seven lists. A word that means something here is not a name. */
+const animations = (value: string): Declared | undefined => {
+	const read = split(value, (letter) => letter === ",").map((each) => {
+		const said: Record<string, string> = {}
+		for (const word of words(each)) {
+			const part = TIME.test(word)
+				? said["duration"] === undefined
+					? "duration"
+					: "delay"
+				: EASING.test(word)
+					? "timing-function"
+					: word === "infinite" || /^[0-9.]+$/u.test(word)
+						? "iteration-count"
+						: DIRECTIONS.has(word)
+							? "direction"
+							: FILLS.has(word)
+								? "fill-mode"
+								: PLAY_STATES.has(word)
+									? "play-state"
+									: "name"
+			if (said[part] !== undefined) {
+				return undefined
+			}
+			said[part] = word
+		}
+		return said
+	})
+	return read.length === 0 || read.includes(undefined)
+		? undefined
+		: Object.entries(ANIMATION_AT_REST).map(
+				([part, rest]) =>
+					[`animation-${part}`, read.map((each) => each?.[part] ?? rest).join(", ")] as const,
+			)
+}
+const ANIMATION_AT_REST = {
+	name: "none",
+	duration: "0s",
+	"timing-function": "ease",
+	delay: "0s",
+	"iteration-count": "1",
+	direction: "normal",
+	"fill-mode": "none",
+} as const
+
 const PICTURE =
 	/^(?:url|linear-gradient|radial-gradient|conic-gradient|repeating-linear-gradient|repeating-radial-gradient|image-set)\(/u
 
@@ -865,6 +931,8 @@ const expand = (prop: string, value: string): Declared | undefined => {
 		}
 		case "transition":
 			return transitions(value)
+		case "animation":
+			return animations(value)
 		case "gap": {
 			const [row, column, more] = words(value)
 			return row === undefined || more !== undefined
@@ -1097,6 +1165,48 @@ export interface Read {
 	readonly left: ReadonlyArray<string>
 	/** the tokens its style elements define in an @theme block, with their modes */
 	readonly tokens: ReadonlyArray<Themed>
+	/** the motions its style elements have keyframes of */
+	readonly motions: ReadonlyArray<Moved>
+}
+
+const KEYFRAMES = /@keyframes\s+["']?([\w-]+)["']?\s*\{((?:[^{}]+\{[^{}]*\})*)[^{}]*\}/gu
+
+/** The motions a style sheet has keyframes of, the last said of a name winning, and what no step can hold. */
+const readMotions = (css: string) => {
+	const left: Array<string> = []
+	const motions = new Map<string, Moved>()
+	for (const [, name = "", body = ""] of css
+		.replaceAll(/\/\*[\s\S]*?\*\//gu, "")
+		.matchAll(KEYFRAMES)) {
+		const steps = new Map<number, MotionStep>()
+		for (const [, where = "", said = ""] of body.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
+			const read = readStyles(said)
+			const styles = [...read.styles].filter(([prop]) => inAStep(prop))
+			left.push(
+				...read.left,
+				...[...read.styles].flatMap(([prop, value]) =>
+					inAStep(prop) ? [] : [`${prop}: ${value} in ${name}`],
+				),
+			)
+			for (const each of where.split(",")) {
+				const word = each.trim().toLowerCase()
+				const at = word === "from" ? 0 : word === "to" ? 100 : Number(word.replace(/%$/u, ""))
+				if (word !== "" && at >= 0 && at <= 100) {
+					steps.set(at, {
+						at,
+						styles: { ...steps.get(at)?.styles, ...Object.fromEntries(styles) },
+					})
+				}
+			}
+		}
+		if (steps.size > 0 && steps.size <= STEP_LIMIT) {
+			motions.set(name, {
+				name,
+				steps: [...steps.values()].toSorted((one, other) => one.at - other.at),
+			})
+		}
+	}
+	return { motions: [...motions.values()], left }
 }
 
 /** Runs of spaces and line ends are one space, as a page shows them; a no-break space is kept. */
@@ -1451,7 +1561,8 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 	if (skipped > 0) {
 		left.push(`${skipped} of the theme's names, which no token can have`)
 	}
-	return { layers, left, tokens }
+	const moved = readMotions([...html.matchAll(STYLE_ELEMENT)].map(([, css = ""]) => css).join("\n"))
+	return { layers, left: [...left, ...moved.left], tokens, motions: moved.motions }
 }
 
 /** The words in an element, as they are written, its own elements' too. */

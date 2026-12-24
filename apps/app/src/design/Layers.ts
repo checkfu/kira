@@ -99,6 +99,7 @@ export const engineCanvas = (canvas: CanvasEdited | undefined): EngineCanvas => 
 	tokens: new Map((canvas?.tokens ?? []).map((token) => [token.name, token])),
 	fonts: new Map((canvas?.fonts ?? []).map((font) => [font.family, font])),
 	textStyles: new Map((canvas?.textStyles ?? []).map((style) => [style.name, style])),
+	motions: new Map((canvas?.motions ?? []).map((motion) => [motion.name, motion])),
 	seen: new Set(),
 })
 

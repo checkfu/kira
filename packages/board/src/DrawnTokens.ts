@@ -60,7 +60,7 @@ export const tokensBrought = (
 }
 
 /** CSS with each token it names called what it goes by in the design. */
-const renamer = (named: ReadonlyMap<string, string>) => {
+export const renamer = (named: ReadonlyMap<string, string>) => {
 	const changed = [...named].filter(([from, to]) => from !== to)
 	return (css: string): string =>
 		// by way of a name no token has, so one taking another's old name is not renamed twice
