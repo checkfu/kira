@@ -38,7 +38,9 @@ export const layersUpdates = {
 	}),
 	ShownPicked: DesignPageSpec.update("ShownPicked", ($, { layer }) => {
 		const { layers, folds, fold } = scopeOf($)
-		return fold(openedTo(folds, layers, layer))
+		return fold(openedTo(folds, layers, layer)).evolve({
+			rowTo: { layer, count: ($.model.rowTo?.count ?? 0) + 1 },
+		})
 	}),
 	ToggledFlag: DesignPageSpec.update("ToggledFlag", ($, { layer, slot }) => {
 		const { layers, edit } = scopeOf($)

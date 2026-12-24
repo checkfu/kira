@@ -2236,7 +2236,7 @@ describe("a design file's page", () => {
 			yield* page.click(row("Under it"))
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "sub")
 			yield* page.type(find, "zebra")
-			yield* page.expect(Locator.text("No layer has that in its name.")).toExist()
+			yield* page.expect(Locator.text("No layer has that in its name or its words.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
