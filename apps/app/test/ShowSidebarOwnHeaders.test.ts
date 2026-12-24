@@ -53,6 +53,7 @@ const Framed = Html.component({
 								AppShell(h, {
 									key: "shell",
 									props: {
+										ownKeys: undefined,
 										label: "Lists",
 										title: "App",
 										sidebarToggle: false,

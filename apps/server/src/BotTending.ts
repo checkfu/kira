@@ -119,6 +119,7 @@ export const makeBotTending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
 				| "keptOutputs"
@@ -153,6 +154,7 @@ const tending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
 				| "keptOutputs"
@@ -338,6 +340,28 @@ const tending = (
 			Effect.catch((error) =>
 				Effect.as(
 					Effect.logWarning("bots: a vault could not be dropped", { vault, why: failureOf(error) }),
+					false,
+				),
+			),
+		)
+
+	/** A chat app link whose person does no work here now: revoked on the host, then let go here. */
+	const endLink = (
+		channel: string,
+		links: { readonly revoked: (id: string, at: number) => void },
+	): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.revokeChannel(channel)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Clock.currentTimeMillis),
+			Effect.map((at) => links.revoked(channel, at)),
+			Effect.as(true),
+			// the host down: the link still stands here, and is asked about at the next change
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning("bots: a chat app link could not be revoked", {
+						channel,
+						why: failureOf(error),
+					}),
 					false,
 				),
 			),
@@ -785,6 +809,11 @@ const tending = (
 			...board.hosted
 				.vaultsGone(BOTS_A_TEND)
 				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
+			...[board.chatChannels, board.projectChat].flatMap((links) =>
+				links
+					.over(BOTS_A_TEND)
+					.map((channel) => [`link:${channel}`, endLink(channel, links)] as const),
+			),
 			...board.hosted
 				.foldersGone(BOTS_A_TEND)
 				.map((folder) => [`folder:${folder}`, dropFolder(folder)] as const),

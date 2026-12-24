@@ -49,7 +49,7 @@ const Stage = Html.component({
 								onEmit: () => undefined,
 							})
 						: RecordList(h, {
-								props: { label: "Things", fields: [], records: RECORDS },
+								props: { ownKeys: undefined, label: "Things", fields: [], records: RECORDS },
 								onEmit: () => undefined,
 							}),
 					h.p.children(`searched: ${model.searched}`),

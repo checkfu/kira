@@ -49,7 +49,7 @@ const Framed = Html.component({
 			view: () =>
 				AppShell(h, {
 					key: "shell",
-					props: { label: "Workspace", title: "App" },
+					props: { ownKeys: undefined, label: "Workspace", title: "App" },
 					onEmit: {},
 					slots: {
 						sidebar: h.nav.attrs({ "aria-label": "The list" }).children("list"),

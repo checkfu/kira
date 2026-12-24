@@ -137,6 +137,7 @@ import {
 	readerOf,
 } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
+import { makePreferences } from "./Preferences.ts"
 import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
@@ -363,6 +364,7 @@ export const makeBoard = (
 		sql.run("UPDATE bot_watches SET seen_at = MAX(seen_at, ?) WHERE bot = ?", actor.at, id)
 	}
 	const notices = makeNotices(sql)
+	const preferences = makePreferences(sql)
 	const conversationRuns = makeConversationRuns(sql, () => records.beat())
 	const tasks = makeBotTasks(
 		sql,
@@ -1513,6 +1515,15 @@ export const makeBoard = (
 			"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE person = ?)",
 			gone,
 		)
+		// their own account, connected for everyone: only they could end it, and now they can't
+		for (const { id } of rows(
+			sql,
+			IdRow,
+			"SELECT id FROM connections WHERE own_account = ? AND owner = 'workspace' AND state != 'disconnected'",
+			gone,
+		)) {
+			connections.disconnect(id, person(gone, actor.at), `${key}:account:${id}`)
+		}
 		// a machine is a shell on their computer: none stays connected
 		for (const machine of machines.of(gone)) {
 			revokeMachine(machine.id, person(gone, actor.at))
@@ -2007,6 +2018,7 @@ export const makeBoard = (
 		imports,
 		approvals,
 		notices,
+		preferences,
 		sessions,
 		atomically,
 		undoGroups,

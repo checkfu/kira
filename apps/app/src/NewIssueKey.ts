@@ -1,3 +1,5 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
+import { NEW_ISSUE_KEY } from "./issue/Keys.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, UiSchema } from "effect/ui"
 import { docsNamed, issuesNamed } from "./Naming.ts"
@@ -75,6 +77,7 @@ import {
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import { PickerSearch } from "./PropertyPickers.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { AppRoute } from "./routes.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
@@ -161,6 +164,7 @@ export const NewIssueKey = Html.component({
 	message: NewIssueKeyMessage,
 	restore: (model) => ({ ...model, draft: draftAtRest(model.draft) }),
 	queries: {
+		preferences: ownKeysQuery,
 		me: { query: GetMe, args: () => ({}) },
 		// what an "@" or "#" in a new issue's description names
 		mentioned: {
@@ -217,10 +221,12 @@ export const NewIssueKey = Html.component({
 	// the page keys' rule: not while typing, where it is a letter, nor while a dialog or menu holds
 	// the page
 	subscriptions: ($) => [
-		pageKeys([
-			{ key: "c", message: NewIssueKeyMessage.Pressed() },
-			...fileFromAnywhere($.model.draft, NewIssueKeyMessage.Submitted()),
-		]),
+		pageKeys(
+			ownPresses(ownKeysOf($), [
+				{ ...NEW_ISSUE_KEY, message: NewIssueKeyMessage.Pressed() },
+				...fileFromAnywhere($.model.draft, NewIssueKeyMessage.Submitted()),
+			]),
+		),
 		onOpenFiled((key) => NewIssueKeyMessage.OpenedFiled({ key })),
 		onUndoTemplate((id, name) => NewIssueKeyMessage.UndoneTemplate({ id, name })),
 		// Search's New issue: as C

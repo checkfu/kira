@@ -107,6 +107,7 @@ const answered = (loaded: Detail, props: PageProps) =>
 			// opened on its own, from no list
 			.resolve(ReadWalk, noWalk)
 			.loaded("me", me)
+			.loaded("preferences", { keys: {} })
 			// the workspace is KIR, and was ACME before
 			.loaded("prefixes", { prefix: "KIR", next: 10, former: ["ACME"] })
 			.loaded("detail", loaded)

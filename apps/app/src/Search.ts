@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
@@ -19,6 +20,7 @@ import {
 	searchRank,
 } from "@kira/board/SearchOrder"
 import { AsyncResult } from "effect/reactivity"
+import { keyFor, ownPresses, SEARCH_KEY } from "./ui/uicontext/components/OwnKeys.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -63,6 +65,7 @@ import type { Label } from "./Kira.ts"
 import type { PaletteEntry } from "./ActionsPalette.ts"
 import {
 	labelsOf,
+	ownEntries,
 	paletteEntries,
 	paletteHint,
 	paletteRuns,
@@ -1052,6 +1055,7 @@ const SearchShown = Html.component({
 	}),
 	message: SearchMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		me: { query: GetMe, args: () => ({}) },
 		// the prefixes issues had: a key of an old one still names its issue
 		prefixes: { query: WorkspacePrefixOf, args: () => ({}) },
@@ -1119,15 +1123,12 @@ const SearchShown = Html.component({
 		leaving: "back" as const,
 	}),
 	// Ctrl K (⌘K on a Mac) opens it from anywhere, a text field too.
-	subscriptions: () => [
-		HtmlSubscription.shortcuts([
-			{
-				key: "k",
-				mod: true,
-				whileTyping: true,
-				message: SearchMessage.ChangedOpen({ open: true }),
-			},
-		]),
+	subscriptions: ($) => [
+		HtmlSubscription.keySequences(
+			ownPresses(ownKeysOf($), [
+				{ ...SEARCH_KEY, message: SearchMessage.ChangedOpen({ open: true }) },
+			]),
+		),
 	],
 	update: ($, message) => {
 		const commands = () => commandsOf($.queries, $.model.step)
@@ -1351,7 +1352,10 @@ const SearchShown = Html.component({
 	},
 	view: (h, model) => {
 		const shown = Option.getOrUndefined(openIssue(h.queries.issue))
-		const commands = shownEntries(commandsOf(h.queries, model.step), model.query)
+		const commands = ownEntries(
+			ownKeysOf(h),
+			shownEntries(commandsOf(h.queries, model.step), model.query),
+		)
 		const stepping = model.step !== "commands"
 		// in a step, what the field asks for
 		const asked = model.step === "commands" ? ASKS : stepHint(model.step)
@@ -1472,7 +1476,11 @@ const SearchShown = Html.component({
 							// the key that does it outside Search
 							command.key === undefined
 								? null
-								: h.span.attrs(sx(styles.context)).children(Kbd(h, command.key.toUpperCase())),
+								: h.span
+										.attrs(sx(styles.context))
+										.children(
+											Kbd(h, keyFor(ownKeysOf(h), command.keyId, command.key).toUpperCase()),
+										),
 						),
 				)
 		}

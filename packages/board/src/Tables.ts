@@ -3781,6 +3781,10 @@ ALTER TABLE code_sessions ADD COLUMN starting TEXT;
 ALTER TABLE projects ADD COLUMN tools_allowed TEXT;
 ALTER TABLE code_sessions ADD COLUMN servers_off TEXT;
 `,
+	`
+-- the shortcuts a person changed, by id, as JSON: only what differs from the app's own
+ALTER TABLE person_settings ADD COLUMN keys TEXT NOT NULL DEFAULT '{}';
+`,
 	// how much a bot does without asking (BotMode in Outward.ts). One its person had stopped trusting
 	// asks as it did; every other goes on as it was. bots.trusted follows it from here on
 	`

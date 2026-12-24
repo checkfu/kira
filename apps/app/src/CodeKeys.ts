@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
@@ -22,6 +23,7 @@ import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
 import { OpenTab } from "./OpenTab.ts"
 import { CODE_ACTS, CodeAct, onPageActAsked } from "./PageActs.ts"
 import { AppRoute } from "./routes.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -88,6 +90,7 @@ const CodeKeysShown = Html.component({
 	props: Schema.Struct({ session: Schema.NullOr(Schema.String) }),
 	message: CodeKeysMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		me: { query: GetMe, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
@@ -99,12 +102,16 @@ const CodeKeysShown = Html.component({
 	},
 }).make({
 	init: () => ({ archiving: null }),
-	subscriptions: () => [
+	subscriptions: ($) => [
 		pageKeys(
-			CODE_ACTS.map(({ id, press }) => ({
-				...press,
-				message: CodeKeysMessage.Pressed({ act: id }),
-			})),
+			ownPresses(
+				ownKeysOf($),
+				CODE_ACTS.map(({ id, press, shortcut }) => ({
+					...press,
+					id: shortcut,
+					message: CodeKeysMessage.Pressed({ act: id }),
+				})),
+			),
 		),
 		onPageActAsked((asked) =>
 			asked._tag === "Code" ? CodeKeysMessage.Asked({ act: asked.act }) : undefined,
