@@ -11,6 +11,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { parentOf } from "./CodeNames.ts"
 import { CodeText } from "./ui/uicontext/components/CodeText.ts"
 import { coloured, languageOfPath } from "./ui/uicontext/components/domain/Syntax.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -61,12 +62,6 @@ const unread = (
 		`Couldn't read ${what} just now.`,
 		...Option.toArray(Option.map(AsyncResult.error(read), refusalWords)),
 	].join(" ")
-
-/** The place of a path's parent folder: "/src/a.ts" is "/src", "/a.ts" is "/". */
-export const parentOf = (path: string): string => {
-	const cut = path.lastIndexOf("/")
-	return cut <= 0 ? "/" : path.slice(0, cut)
-}
 
 const styles = stylex.create({
 	panel: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
