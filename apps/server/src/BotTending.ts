@@ -151,6 +151,7 @@ const tending = (
 		name: work.bot.name,
 		instructions: work.bot.instructions,
 		model: work.bot.model,
+		effort: work.bot.effort,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -193,11 +194,12 @@ const tending = (
 									board.hosted.heard(
 										id,
 										work.asOf,
-										// what a conversation already begun cannot be given: its skills, as the host keeps them, and its model
+										// what a conversation already begun cannot be given: its skills, as the host keeps them, its model, and how hard it thinks
 										appliedOf(
 											skills.map(({ artifact, version }) => `${artifact}@${version}`),
 											work.bot.model,
 											work.bot.instructions,
+											work.bot.effort,
 										),
 									),
 								),

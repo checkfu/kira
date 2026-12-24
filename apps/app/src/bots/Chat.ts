@@ -20,7 +20,11 @@ import { give, sendToBot, tooBig } from "./ChatSend.ts"
  * over while it is. Kept out of history: it is read again, never brought back old.
  */
 export class ChatFeedOf extends Query.StreamService<ChatFeedOf>()("kira/ChatFeedOf", {
-	args: { id: Schema.String },
+	args: {
+		id: Schema.String,
+		/** with what the bot thinks as it comes */
+		thoughts: Schema.optional(Schema.Boolean),
+	},
 	success: FeedHeard,
 	// a feed has no end to wait for: only an open page follows it
 	server: false,
@@ -31,10 +35,16 @@ export class ChatFeedOf extends Query.StreamService<ChatFeedOf>()("kira/ChatFeed
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(client) =>
-				({ id }) =>
+				({ id, thoughts }) =>
 					// a conversation opens on all it holds, drawn once: not built up stretch by stretch, the view
 					// scrolling after it
-					feedOpened(feedHeard(client, `/api/bots/chats/${id}/feed`, "live")),
+					feedOpened(
+						feedHeard(
+							client,
+							`/api/bots/chats/${id}/feed${thoughts === true ? "?thoughts=1" : ""}`,
+							"live",
+						),
+					),
 		),
 	)
 }

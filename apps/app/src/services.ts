@@ -51,6 +51,7 @@ import { SendCode } from "./CodeSend.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
+import { ShowThinking, ThinkingShown } from "./bots/Thinking.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
 import { CheckRepo } from "./RepoCheck.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
@@ -91,6 +92,8 @@ const KeptLayers = Layer.mergeAll(
 	KeepWalk.layer,
 	ReadEditor.layer,
 	OpenInEditor.layer,
+	ThinkingShown.layer,
+	ShowThinking.layer,
 ).pipe(Layer.provideMerge(Kept.layer))
 
 /**

@@ -55,6 +55,8 @@ interface FeedHost<E> {
 	readonly follow: (
 		run: string,
 		after: number,
+		/** with what the agent thinks as it comes, for a page that asked */
+		thoughts: boolean,
 	) => Stream.Stream<CodeFeedItem, E & { readonly _tag: string }>
 }
 
@@ -98,12 +100,13 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 			if (run === null) {
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
 			}
-			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
+			const asked = new URL(request.url, "http://kira").searchParams
+			const after = Number(asked.get("after") ?? "0")
 			return HttpServerResponse.stream(
 				feedBody(
 					whose,
 					id,
-					host.follow(run, Number.isSafeInteger(after) ? after : 0).pipe(
+					host.follow(run, Number.isSafeInteger(after) ? after : 0, asked.has("thoughts")).pipe(
 						Stream.tap((item) =>
 							matters(item)
 								? gate.saw(id, item).pipe(told(`${whose}: an item could not be kept`, id))

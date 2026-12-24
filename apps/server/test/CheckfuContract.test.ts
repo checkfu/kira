@@ -605,11 +605,15 @@ const calls = (host: Checkfu) =>
 		lacks: [host.lacks],
 		setsMachines: [host.setsMachines],
 		setsBudgets: [host.setsBudgets],
+		setsEfforts: [host.setsEfforts],
 		dropFile: [host.dropFile("file_1")],
 		liveView: [host.liveView(SESSION)],
 		end: [host.end(SESSION)],
 		syncSession: [host.syncSession(SESSION, "agent_1")],
-		follow: [Stream.runDrain(host.follow(SESSION, 0))],
+		follow: [
+			Stream.runDrain(host.follow(SESSION, 0)),
+			Stream.runDrain(host.follow(SESSION, 0, true)),
+		],
 	}) satisfies Readonly<Record<keyof Checkfu, ReadonlyArray<object>>>
 
 /** What a host needs before anything can run on it: a model, and here a key for its provider. */
