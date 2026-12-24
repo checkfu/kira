@@ -37,6 +37,7 @@ export const LabelVersion = Html.component({
 	}),
 	message: Message,
 	events: Events,
+	restore: false,
 }).make({
 	init: ($) => ({ label: $.props.version.was, saving: false, reason: null }),
 	update: ($, message) => {
