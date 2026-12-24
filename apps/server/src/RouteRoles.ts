@@ -112,6 +112,7 @@ export const ROUTE_ROLES = {
 	"DELETE /api/bots/groups/:id/members/:bot": "member",
 
 	"POST /api/bots/:agent/retire": "member",
+	"GET /api/bots/library": "viewer",
 	"GET /api/bots/chats/:id/waiting": "viewer",
 	"GET /api/bots/chats/:id/asks": "viewer",
 	"GET /api/bots/chats/:id/files": "viewer",

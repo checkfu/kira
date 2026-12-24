@@ -1,11 +1,13 @@
 import { Api, Undone, UndoInside } from "@kira/board/Api"
 import { BotId } from "@kira/board/Bots"
+import { BotDid, TIMELINE_MOST, TimelineAsked, TimeSpan } from "@kira/board/BotTimeline"
 import { GoBackLine, Reviewed } from "@kira/board/GoBack"
 import { GroupAction, UndoRun } from "@kira/board/Sessions"
 import { Id } from "@kira/board/Values"
 import { Clock, Effect, Layer, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
+import { DAY } from "../Dates.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
@@ -120,7 +122,46 @@ export class BotTimelineOf extends UiRpc.QueryService<BotTimelineOf>()("kira/Bot
 	staleTime: "10 seconds",
 }) {}
 
-/** Puts back everything one bot's session changed that still stands. */
+/** Every line of a span of time, however many reads it takes: what a file of it holds. */
+export class ReadTimeline extends AppCommand.Service<ReadTimeline>()("kira/ReadTimeline", {
+	args: {
+		bot: TimelineAsked.fields.bot,
+		kind: TimelineAsked.fields.kind,
+		/** the span, or how many days back from now */
+		over: Schema.Union([TimeSpan, Schema.Struct({ days: Schema.Int })]),
+	},
+	success: Schema.Array(BotDid),
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ over, ...asked }) =>
+					Effect.gen(function* () {
+						const all = new Map<string, BotDid>()
+						const now = yield* Clock.currentTimeMillis
+						const span = "days" in over ? { from: now - over.days * DAY, until: now + 1 } : over
+						let { until } = span
+						while (true) {
+							const page = yield* client.BotTimeline({
+								asked: { ...asked, span: { from: span.from, until }, take: TIMELINE_MOST },
+							})
+							const before = all.size
+							for (const did of page.did) {
+								all.set(did.id, did)
+							}
+							const oldest = page.did.at(-1)
+							if (!page.more || oldest === undefined) {
+								return [...all.values()]
+							}
+							// the oldest moment again, where a read may have stopped half way; past it once it is read
+							until = all.size === before ? oldest.at : oldest.at + 1
+						}
+					}).pipe(UiRpc.wrap),
+		),
+	)
+}
+
 /** What Undo all would do to a session, line by line, without doing it. */
 export class PlanSessionUndo extends UiRpc.CommandService<PlanSessionUndo>()(
 	"kira/PlanSessionUndo",
@@ -261,6 +302,7 @@ export const UndoData = together(
 	refreshed(BotTimelineOf, "BotTimeline"),
 	refreshed(GroupChangesOf, "GroupChanges"),
 	// the rest: commands
+	held(ReadTimeline),
 	held(GoBackTo),
 	held(UndoChange),
 	held(ReviewSession),

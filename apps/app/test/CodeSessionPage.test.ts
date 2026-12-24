@@ -4334,11 +4334,17 @@ describe("How a hosted session's work lands", () => {
 				)
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Open a pull request" }))
+			yield* page.type(HtmlLocator.role("textbox", { name: "Title" }), "Stop the login loop")
+			yield* page.click(HtmlLocator.role("checkbox", { name: "Open it as a draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Ask its agent" }))
 			assert.deepStrictEqual(
 				posted.map((each) => each.id),
 				["code_one"],
 			)
-			assert.match(posted[0]?.text ?? "", /^Open a pull request for your branch kira\/code_one /u)
+			assert.match(
+				posted[0]?.text ?? "",
+				/^Open a draft pull request for your branch kira\/code_one .* Use this title exactly: "Stop the login loop"\./u,
+			)
 			// asked, and not yet answered: nothing to press twice
 			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
 		}).pipe(

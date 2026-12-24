@@ -16,6 +16,7 @@ const HONOURED = new Map<string, string>([
 	["NewIssue.ts", "the new issue form is a dialog the browser opens"],
 	["NewProject.ts", "the new project form is a popover the browser opens"],
 	["SavedViews.ts", "naming a view is a dialog the browser opens"],
+	["CyclesPage.ts", "making a cycle is the same dialog the browser opens"],
 	[
 		"Settings.ts",
 		"the current section in the dialog's side list: the browser focuses it as the dialog opens",

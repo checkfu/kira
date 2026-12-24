@@ -18,6 +18,7 @@ export const ListSearch = {
 	delegate: Schema.optional(Schema.String),
 	project: Schema.optional(Schema.String),
 	milestone: Schema.optional(Schema.String),
+	cycle: Schema.optional(Schema.String),
 	archived: Schema.optional(Schema.String),
 	parent: Schema.optional(Schema.String),
 	outside: Schema.optional(Schema.String),
@@ -193,6 +194,9 @@ export const AppRoute = Route.union(
 		Dashboards: Route.make("/dashboards", {
 			search: { show: Schema.optional(Schema.Literals(["dashboards"])) },
 		}),
+		// the periods issues are planned in, and one of them
+		Cycles: Route.make("/cycles"),
+		Cycle: Route.make("/cycle/:id", { params: { id: Schema.String } }),
 		Dashboard: Route.make("/dashboard/:id", { params: { id: Schema.String } }),
 		// turn: the turn it opens at, by the id of the message that opened it
 		CodeSession: Route.make("/code/:id", {
@@ -211,6 +215,10 @@ export const AppRoute = Route.union(
 		// how jobs are done, written once for any bot
 		BotsSkills: Route.make("/bots/skills"),
 		BotsSharedNotes: Route.make("/bots/shared-notes"),
+		/** everything all of a person's bots did, newest first */
+		BotsActivity: Route.make("/bots/activity"),
+		/** every file their bots saved for them */
+		BotsLibrary: Route.make("/bots/library"),
 		// the bots that live in kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
@@ -427,6 +435,8 @@ export const codeWorkspaceHref = (project: string) =>
 	AppRoute.CodeWorkspace.href({ params: { project } })
 export const dashboardsHref = (show?: "dashboards") =>
 	AppRoute.Dashboards.href(show === undefined ? {} : { search: { show } })
+export const cyclesHref = () => AppRoute.Cycles.href()
+export const cycleHref = (id: string) => AppRoute.Cycle.href({ params: { id } })
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
 export const automationsOnHref = () => AppRoute.Automations.href({ search: { state: "on" } })

@@ -62,6 +62,7 @@ const world = () => {
 	adaDoes("MessagePost", { issue: "KIR-1", body: "First words" }, "m9")
 	adaDoes("DocCreate", { title: "Plan", markdown: "One\n\nTwo" }, "m10")
 	adaDoes("MilestoneCreate", { project: "Apollo", name: "Beta" }, "m11")
+	adaDoes("CycleCreate", { name: "Cycle 1", start: "2027-01-04", end: "2027-01-17" }, "m18")
 	adaDoes("LinkAttach", { issue: "KIR-1", address: "https://example.com/spec" }, "m12")
 	const table = adaDoes("TableCreate", { title: "Rows" }, "m13").table
 	const tableId = table?.id ?? ""
@@ -164,6 +165,12 @@ const DOOR_CASES: ReadonlyArray<DoorCase> = [
 	},
 	{ command: "MilestoneRemove", input: () => ({ project: "Apollo", milestone: "Beta" }) },
 	{ command: "IssueSetMilestone", input: () => ({ issue: "KIR-1", milestone: "Beta" }) },
+	{
+		command: "CycleCreate",
+		input: () => ({ name: "Cycle 2", start: "2027-01-18", end: "2027-01-31" }),
+	},
+	{ command: "IssueSetCycle", input: () => ({ issue: "KIR-1", cycle: "Cycle 1" }) },
+	{ command: "CycleEdit", input: () => ({ cycle: "Cycle 1", end: "2027-01-16" }) },
 	{ command: "ProjectDescribe", input: () => ({ project: "Apollo", description: "Words" }) },
 	{ command: "ProjectSetPriority", input: () => ({ project: "Apollo", priority: "high" }) },
 	{ command: "ProjectSetLead", input: () => ({ project: "Apollo", lead: BEN }) },

@@ -18,7 +18,7 @@ import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
 import { faceOf } from "./bots/Face.ts"
-import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
+import type { BotChoice, CycleListed, Label, MilestoneListed } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { dayFromIso, dayToIso, projectRing, projectStatusLabel } from "./Project.ts"
 
@@ -197,6 +197,8 @@ export const toItem =
 				parent: issue.parent,
 				// the group by milestone: an id, named by the field `groupFields` makes
 				milestone: issue.milestone,
+				// the group by cycle, the same
+				cycle: issue.cycle,
 				// what the groups by due day and by month filed are made of: not a column of its own
 				dueDay: dayToIso(issue.due),
 				createdMonth: monthOf(issue.createdAt),
@@ -256,6 +258,9 @@ export const changeOf = (key: string, value: Value): IssueChange | undefined => 
 	}
 	if (key === "milestone" && (value === null || typeof value === "string")) {
 		return { milestone: value === null || value === "" ? null : value }
+	}
+	if (key === "cycle" && (value === null || typeof value === "string")) {
+		return { cycle: value === null || value === "" ? null : value }
 	}
 	if (key === "assignee" && (value === null || typeof value === "string")) {
 		return { assignee: value === null || value === "" ? null : value }
@@ -340,6 +345,25 @@ export const milestonesField = (
 		})),
 	}
 }
+
+/**
+ * The cycle field: the workspace's cycles, the earliest first. A closed one still names what is in
+ * it, but no picker offers it; the filter offers them all.
+ */
+export const cycleField = (
+	cycles: ReadonlyArray<CycleListed>,
+	offering: "open" | "all" = "open",
+): Property => ({
+	key: "cycle",
+	label: "Cycle",
+	kind: "select",
+	empty: "No cycle",
+	options: cycles.map((cycle) => ({
+		value: cycle.id,
+		label: cycle.name,
+		...(offering === "open" && cycle.closed ? { offered: false } : {}),
+	})),
+})
 
 /** A field that names another issue, picked from the issues a search finds. */
 const issueField =
@@ -487,8 +511,9 @@ const monthOf = (time: number): string => {
  */
 const groupFields = (
 	issues: ReadonlyArray<Issue>,
-	milestones: ReadonlyArray<MilestoneListed> = [],
-	projects: ReadonlyArray<Project> = [],
+	milestones: ReadonlyArray<MilestoneListed>,
+	projects: ReadonlyArray<Project>,
+	cycles: ReadonlyArray<CycleListed>,
 ): ReadonlyArray<Property> => {
 	const days = [
 		...new Set(issues.flatMap((issue) => (issue.due === null ? [] : [dayToIso(issue.due) ?? ""]))),
@@ -508,6 +533,7 @@ const groupFields = (
 			options: days.map((day) => ({ value: day, label: dayLabel(dayFromIso(day)) ?? day })),
 		},
 		milestonesField(milestones, projects),
+		cycleField(cycles),
 		{
 			key: "createdMonth",
 			label: "Created",
@@ -531,6 +557,7 @@ export const listFields = (
 	labels: ReadonlyArray<Label> = [],
 	issues: ReadonlyArray<Issue> = [],
 	milestones: ReadonlyArray<MilestoneListed> = [],
+	cycles: ReadonlyArray<CycleListed> = [],
 ): ReadonlyArray<Property> => [
 	...issueFields,
 	assigneeField(people, bots),
@@ -544,7 +571,7 @@ export const listFields = (
 	// no column: the list nests a sub-issue under the issue this names
 	{ key: "parent", label: "Parent", kind: "text", empty: "", readOnly: "Set on the issue's page" },
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
-	...groupFields(issues, milestones, projects),
+	...groupFields(issues, milestones, projects, cycles),
 	{
 		key: "subIssues",
 		label: "Sub-issues done",

@@ -147,6 +147,7 @@ import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
+import { CyclesOf } from "./kira/Cycles.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf, AutomationsPausedOf, hookAddress } from "./kira/Automations.ts"
@@ -817,6 +818,7 @@ export const AutomationPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		// a trigger's labels are said by name; archived ones too, as an issue shows them
+		cycles: { query: CyclesOf, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// the tables a condition on a row names, archived ones too
 		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
@@ -1813,6 +1815,7 @@ export const AutomationPage = Html.component({
 				actors,
 				projects: projectsOf(h.queries.projects),
 				labels,
+				cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
 				channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 				tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
 				docs: Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),

@@ -68,6 +68,8 @@ const IssueFields = {
 	estimate: Schema.NullOr(Estimate),
 	/** The milestone of its project it belongs to, or null; one archived or of another project reads as none. */
 	milestone: Schema.NullOr(Id),
+	/** The cycle it is planned in, or null; one archived reads as none. */
+	cycle: Schema.NullOr(Id),
 }
 
 export const IssueField = Schema.Literals([
@@ -83,6 +85,7 @@ export const IssueField = Schema.Literals([
 	"due",
 	"estimate",
 	"milestone",
+	"cycle",
 	"labels",
 	"archived",
 ])
@@ -97,6 +100,8 @@ export const Issue = Schema.Struct({
 	estimate: Schema.NullOr(Estimate).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Its milestone; none on a page that meets a board from before them. */
 	milestone: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** Its cycle; none on a page that meets a board from before them. */
+	cycle: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The ids of the labels it carries, sorted; none on a page that meets a board from before them. */
 	labels: Schema.Array(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	archived: Schema.Boolean,
@@ -159,6 +164,8 @@ export const IssueFilter = Schema.Struct({
 	assignee: Schema.optional(Schema.NullOr(Email)),
 	/** A milestone's id, or null for issues in none. */
 	milestone: Schema.optional(Schema.NullOr(Id)),
+	/** A cycle's id, or null for issues in none. */
+	cycle: Schema.optional(Schema.NullOr(Id)),
 	/** A bot's id, or null for issues no bot is doing. */
 	delegate: Schema.optional(Schema.NullOr(BotId)),
 	/** The sub-issues of this issue, or null for issues that are nobody's sub-issue. */
@@ -187,6 +194,7 @@ export const IssueFilter = Schema.Struct({
 			/** null stands for "no project", "no one", "no bot", "nobody's sub-issue" */
 			projects: Schema.optional(Schema.Array(Schema.NullOr(Id))),
 			milestones: Schema.optional(Schema.Array(Schema.NullOr(Id))),
+			cycles: Schema.optional(Schema.Array(Schema.NullOr(Id))),
 			assignees: Schema.optional(Schema.Array(Schema.NullOr(Email))),
 			delegates: Schema.optional(Schema.Array(Schema.NullOr(BotId))),
 			parents: Schema.optional(Schema.Array(Schema.NullOr(Id))),
@@ -236,6 +244,7 @@ export type NewIssue = typeof NewIssue.Type
 export const IssueToFile = Schema.Struct({
 	...NewIssue.fields,
 	milestone: Schema.optional(Id),
+	cycle: Schema.optional(Id),
 	delegate: Schema.optional(Schema.NullOr(BotId)),
 })
 export type IssueToFile = typeof IssueToFile.Type
@@ -288,8 +297,22 @@ const NEWEST: Key = { expr: "number", desc: true }
  * project, leaves the column alone and shows none, and undoing brings it back.
  */
 const MILESTONE_NOW = `(SELECT milestones.id FROM milestones WHERE milestones.id = issues.milestone AND milestones.archived = 0 AND milestones.project IS issues.project)`
-/** The milestone column an issue holds, whether or not it reads as its milestone. */
-const LeftMilestone = Schema.Struct({ milestone: Schema.String })
+/** An issue's cycle as lists and filters read it: its column while that cycle is live, else none. */
+const CYCLE_NOW = `(SELECT cycles.id FROM cycles WHERE cycles.id = issues.cycle AND cycles.archived = 0)`
+/** What an issue's milestone or cycle column holds, whether or not it reads as one. */
+const LeftIn = Schema.Struct({ held: Schema.String })
+const READ_NOW = { milestone: MILESTONE_NOW, cycle: CYCLE_NOW } as const
+/** Whether an issue may be put in one: a live milestone of its own project, or a live cycle. */
+const MAY_HOLD = {
+	milestone: {
+		sql: "SELECT 1 FROM milestones JOIN issues ON issues.project = milestones.project WHERE milestones.id = ? AND milestones.archived = 0 AND issues.id = ?",
+		why: "That milestone isn't one of this issue's project's, or it was deleted.",
+	},
+	cycle: {
+		sql: "SELECT 1 FROM cycles, issues WHERE cycles.id = ? AND cycles.archived = 0 AND issues.id = ?",
+		why: "There's no cycle like that, or it was deleted.",
+	},
+} as const
 const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
 	newest: [NEWEST],
 	oldest: [{ expr: "number" }],
@@ -336,6 +359,14 @@ const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 			expr: `COALESCE((SELECT milestones.position FROM milestones WHERE milestones.id = ${MILESTONE_NOW}), '')`,
 		},
 		{ expr: `COALESCE(${MILESTONE_NOW}, '')` },
+	],
+	// by the cycle's first day, the earliest first, those with none last
+	cycle: [
+		{ expr: `(${CYCLE_NOW} IS NULL)` },
+		{
+			expr: `COALESCE((SELECT cycles.days FROM cycles WHERE cycles.id = ${CYCLE_NOW}), '')`,
+		},
+		{ expr: `COALESCE(${CYCLE_NOW}, '')` },
 	],
 	// by the month it was filed, the newest first
 	created: [{ expr: "strftime('%Y-%m', issues.created_at / 1000, 'unixepoch')", desc: true }],
@@ -404,7 +435,7 @@ const Placed = Schema.Struct({
 	place: Schema.Int,
 	total: Schema.Int,
 })
-const LISTED = `issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.estimate, ${MILESTONE_NOW} AS milestone, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt`
+const LISTED = `issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.estimate, ${MILESTONE_NOW} AS milestone, ${CYCLE_NOW} AS cycle, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt`
 
 /** The issue number a search names outright: "KIR-12" or "12". */
 export const numberIn = (text: string): number | undefined => {
@@ -559,11 +590,14 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 			binds.push(value)
 		}
 	}
-	if (filter.milestone === null) {
-		where.push(`${MILESTONE_NOW} IS NULL`)
-	} else if (filter.milestone !== undefined) {
-		where.push(`${MILESTONE_NOW} = ?`)
-		binds.push(filter.milestone)
+	for (const field of ["milestone", "cycle"] as const) {
+		const value = filter[field]
+		if (value === null) {
+			where.push(`${READ_NOW[field]} IS NULL`)
+		} else if (value !== undefined) {
+			where.push(`${READ_NOW[field]} = ?`)
+			binds.push(value)
+		}
 	}
 	if (filter.labels !== undefined && filter.labels.length > 0) {
 		where.push(
@@ -615,6 +649,7 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 	for (const [column, values] of [
 		["issues.project", out?.projects],
 		[MILESTONE_NOW, out?.milestones],
+		[CYCLE_NOW, out?.cycles],
 		["issues.assignee", out?.assignees],
 		["issues.delegate", out?.delegates],
 		["issues.parent", out?.parents],
@@ -999,7 +1034,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			`SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, estimate, ${MILESTONE_NOW} AS milestone, labels, sla_by AS slaBy, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?`,
+			`SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, estimate, ${MILESTONE_NOW} AS milestone, ${CYCLE_NOW} AS cycle, labels, sla_by AS slaBy, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?`,
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -1273,41 +1308,30 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		): Issue =>
 			existing(
 				records.once(key, () => {
-					// a milestone is of the issue's own project, and live; the column a milestone left behind
-					// (archived, or of a project the issue has left) is cleared first, so what the screen
+					// a milestone is of the issue's own project, and live, and a cycle is live; the column one
+					// left behind (archived, or of a project the issue has left) is cleared first, so what the screen
 					// showed as none is what it is told is there. The clear is a change of its own, taken
-					// along: undoing it gives back the milestone the move or the archive left
-					if (field === "milestone") {
+					// along: undoing it gives back the one the move or the archive left
+					if (field === "milestone" || field === "cycle") {
 						const [left] = rows(
 							sql,
-							LeftMilestone,
-							`SELECT milestone FROM issues WHERE id = ? AND milestone IS NOT NULL AND ${MILESTONE_NOW} IS NULL`,
+							LeftIn,
+							`SELECT ${field} AS held FROM issues WHERE id = ? AND ${field} IS NOT NULL AND ${READ_NOW[field]} IS NULL`,
 							id,
 						)
 						if (left !== undefined) {
 							records.edit(
 								"issue",
 								id,
-								"milestone",
-								left.milestone,
+								field,
+								left.held,
 								null,
 								actor,
-								`${key}${TAKEN_ALONG}milestone`,
+								`${key}${TAKEN_ALONG}${field}`,
 							)
 						}
-						if (
-							to !== null &&
-							!any(
-								sql,
-								"SELECT 1 FROM milestones JOIN issues ON issues.project = milestones.project WHERE milestones.id = ? AND milestones.archived = 0 AND issues.id = ?",
-								String(to),
-								id,
-							)
-						) {
-							throw refusal(
-								"NotFound",
-								"That milestone isn't one of this issue's project's, or it was deleted.",
-							)
+						if (to !== null && !any(sql, MAY_HOLD[field].sql, String(to), id)) {
+							throw refusal("NotFound", MAY_HOLD[field].why)
 						}
 					}
 					// Delegating an issue nobody is assigned: whoever delegates takes it on, as a

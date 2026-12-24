@@ -101,10 +101,6 @@ type Phase =
 	| { readonly _tag: "Stopping" }
 	| { readonly _tag: "Ended"; readonly failure: string | null }
 
-/** Said to the agent ahead of its person's next words, and never shown: the files are not as it left them. */
-export const FILES_PUT_BACK =
-	"[From kira, not your person: they put files in this folder back to how they were earlier, after your last turn. What you wrote may be gone, though this conversation still tells of it. Commits were left alone. Read a file again before you change it, and don't redo that work unless they ask.]"
-
 export interface AcpRunner {
 	readonly session: string
 	/** The person said something: it waits its turn, or answers an ask by its name. Returns at once. */
@@ -161,9 +157,9 @@ interface AcpRunnerOptions {
 	readonly previewClear: () => Effect.Effect<void>
 	/**
 	 * keeps the session's files as they are before the turn of the message at that place of the feed;
-	 * answers whether its person put files back since the last turn, which the agent is then told
+	 * answers what its agent is to be told ahead of it (TurnNotes.ts)
 	 */
-	readonly turnBegins: (said: number) => Effect.Effect<boolean>
+	readonly turnBegins: (said: number) => Effect.Effect<ReadonlyArray<string>>
 	/** says how the session stands, as the machine always has */
 	readonly told: (state: SessionState) => Effect.Effect<void>
 	/** what the agent lets its person choose changed; how it was as it began is the runner's `options` */
@@ -590,7 +586,7 @@ export const runAcpSession = (
 					yield* rest
 					return
 				}
-				const putBack = yield* options.turnBegins(opened)
+				const notes = yield* options.turnBegins(opened)
 				// stopped while its files were kept: the agent was never asked, so it has nothing to cancel
 				if ((yield* Ref.get(phase))._tag === "Stopping") {
 					if (attempt !== undefined) {
@@ -602,7 +598,7 @@ export const runAcpSession = (
 				}
 				yield* Ref.set(asked, attempt ?? null)
 				const how = yield* connection
-					.prompt(sessionId, putBack ? `${FILES_PUT_BACK}\n\n${prompt}` : prompt, attached)
+					.prompt(sessionId, [...notes, prompt].join("\n\n"), attached)
 					.pipe(Effect.result)
 				// its person's plan has nothing left for now: the agent stays, for when it has again
 				if (

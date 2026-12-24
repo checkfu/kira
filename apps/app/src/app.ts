@@ -20,6 +20,7 @@ import {
 	AutomationVersionPage,
 	AutomationsPage,
 	BotActivity,
+	BotsFiles,
 	BotChatPage,
 	BotGroupPage,
 	BotHome,
@@ -36,6 +37,8 @@ import {
 	CodeMachinesPage,
 	CodeSessionPage,
 	DashboardPage,
+	CyclesPage,
+	CyclePage,
 	DashboardsPage,
 	DesignPage,
 	DesignPlayPage,
@@ -98,6 +101,7 @@ import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers } from "./Welcome.ts"
 import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
+import { CyclesLink } from "./CyclesLink.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { ChatDot } from "./ChatDot.ts"
 import { DeviceNotices } from "./DeviceNotices.ts"
@@ -303,6 +307,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeChanges: "code",
 	CodeMachines: "code",
+	Cycles: "home",
+	Cycle: "home",
 	Dashboards: "home",
 	Automations: "automations",
 	AutomationRuns: "automations",
@@ -318,6 +324,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsConnectors: "bots",
 	BotsSkills: "bots",
 	BotsSharedNotes: "bots",
+	BotsActivity: "bots",
+	BotsLibrary: "bots",
 	BotsImport: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
@@ -609,6 +617,17 @@ export const app = createApp({
 						step: route.search.step,
 					},
 				})
+			case "Cycles":
+				return CyclesPage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "cycles",
+				})
+			case "Cycle":
+				return CyclePage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: AppRoute.printPath(route),
+					props: { id: route.params.id },
+				})
 			case "Dashboards":
 				return DashboardsPage(h, {
 					fallback: arriving(h, LoadingShape.List()),
@@ -686,6 +705,17 @@ export const app = createApp({
 				return Skills(h, {
 					fallback: arriving(h, LoadingShape.List()),
 					key: "bots-skills",
+				})
+			case "BotsLibrary":
+				return BotsFiles(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-library",
+				})
+			case "BotsActivity":
+				return BotActivity(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-activity",
+					props: { id: null },
 				})
 			case "BotsSharedNotes":
 				return SharedNotes(h, {
@@ -816,9 +846,13 @@ export const app = createApp({
 								page:
 									route._tag === "Bots" || route._tag === "BotsYours"
 										? "new"
-										: route._tag === "BotsConnectors"
-											? "connectors"
-											: null,
+										: route._tag === "BotsActivity"
+											? "activity"
+											: route._tag === "BotsLibrary"
+												? "files"
+												: route._tag === "BotsConnectors"
+													? "connectors"
+													: null,
 							},
 						}),
 					]
@@ -849,6 +883,10 @@ export const app = createApp({
 							current: route._tag === "Projects" || projectTabOf(route) !== null,
 							icon: "cube",
 							label: "Projects",
+						}),
+						CyclesLink(h, {
+							key: "cycles",
+							props: { current: route._tag === "Cycles" || route._tag === "Cycle" },
 						}),
 						sidebarLink(h, {
 							href: AppRoute.Dashboards.href(),

@@ -16,6 +16,8 @@ import {
 	NAMES,
 	NAMES_FOLDER,
 	COMMITS,
+	COMMITS_AT_REST,
+	PULL_WORDS,
 	RUNS,
 	MAX_KEYS,
 	packView,
@@ -29,6 +31,7 @@ import type {
 	ReviewOutcome,
 	CommitOutcome,
 	LocalCommit,
+	PullWords,
 	MergeOutcome,
 	MergeWords,
 	PullPushOutcome,
@@ -510,9 +513,11 @@ export const makeRelay = (lines: Lines, first: number) => {
 		askCommit: (
 			session: string,
 			request: LocalCommit,
+			/** its agent is still there, at rest */
+			atRest: boolean,
 			answer: (answer: LandAnswer<CommitOutcome>) => void,
 		) => {
-			const not = cannot(({ can }) => can.includes(COMMITS))
+			const not = cannot(({ can }) => can.includes(atRest ? COMMITS_AT_REST : COMMITS))
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
@@ -548,9 +553,13 @@ export const makeRelay = (lines: Lines, first: number) => {
 			fixes: string | null,
 			answer: (answer: LandAnswer<PushOutcome>) => void,
 			snapshot?: string,
+			as?: PullWords,
 		) => {
 			const not = cannot(
-				(line) => lands(line) && (snapshot === undefined || line.can.includes(REVIEWS)),
+				(line) =>
+					lands(line) &&
+					(snapshot === undefined || line.can.includes(REVIEWS)) &&
+					(as === undefined || line.can.includes(PULL_WORDS)),
 			)
 			if (not !== undefined) {
 				answer(not)
@@ -563,6 +572,7 @@ export const makeRelay = (lines: Lines, first: number) => {
 					session,
 					fixes,
 					...(snapshot === undefined ? {} : { snapshot }),
+					...(as === undefined ? {} : { as }),
 				}),
 				(reply) => {
 					if (reply === null) {

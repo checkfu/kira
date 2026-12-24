@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import type { Cost } from "./Costs.ts"
 import { SpendLimit } from "./SpendLimits.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -108,6 +109,21 @@ export const LEFT_OVER = "Not sent: the bot was at its monthly limit, and a new 
 /** The bot's one answer in a thread that named it. Everyone there reads it, so it names nobody. */
 export const HELD_REPLY =
 	"I've reached my monthly limit. I'll read this once it's raised. If a new month begins first, name me again."
+
+/** What a bot is told of its own spending when it asks, in words it can pass on. */
+export const spendWords = (month: Cost | null, stands: BudgetStanding) => ({
+	month:
+		month === null
+			? "Nothing read yet this month."
+			: month._tag === "NotKnown"
+				? "Not known: its model has no price here."
+				: `${month._tag === "AtLeast" ? "At least " : ""}${dollars(month.micros)}`,
+	limit:
+		stands._tag === "None" || stands.limit === null
+			? null
+			: `${dollars(stands.limit)} a month${stands._tag === "Setting" ? ", being set" : ""}`,
+	standing: stands._tag.toLowerCase(),
+})
 
 const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 

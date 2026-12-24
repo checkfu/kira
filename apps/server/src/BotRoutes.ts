@@ -187,6 +187,11 @@ const runOf = (chat: BotChat) =>
 		? Effect.fail(new Answered({ status: 409, message: "The chat is still starting" }))
 		: Effect.succeed(chat.run)
 
+const startOf = (asked: number | undefined) =>
+	Number.isSafeInteger(asked ?? 0) && (asked ?? 0) >= 0
+		? Effect.succeed(asked ?? 0)
+		: Effect.fail(new Answered({ status: 400, message: "Say where to start: ?from=10" }))
+
 export const makeBotRoutes = (
 	board: Board,
 	checkfu: Checkfu,
@@ -526,14 +531,23 @@ export const makeBotRoutes = (
 	const libraryRead = (id: string, asked: number | undefined) =>
 		Effect.gen(function* () {
 			const chat = yield* readOf(id)
-			const from = asked ?? 0
-			if (!Number.isSafeInteger(from) || from < 0) {
-				return yield* new Answered({ status: 400, message: "Say where to start: ?from=10" })
-			}
+			const from = yield* startOf(asked)
 			const others = board.hosted.chats(chat.bot, chat.person)
 			// one put away is not among them, and is read from its own page all the same
 			const chats = others.some((each) => each.id === chat.id) ? others : [chat, ...others]
 			return yield* libraryFrom(checkfu, chats, from)
+		})
+	/** Every bot's, or one's: the caller's own conversations alone, as their list of them holds. */
+	const everyLibraryRead = (bot: string | undefined, asked: number | undefined) =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const from = yield* startOf(asked)
+			const chats = yield* askBoard(() => board.hosted.chatsOf(actor.by))
+			return yield* libraryFrom(
+				checkfu,
+				bot === undefined ? chats : chats.filter((chat) => chat.bot === bot),
+				from,
+			)
 		})
 
 	/**
@@ -595,6 +609,14 @@ export const makeBotRoutes = (
 					declared(libraryRead(params.id, query.from), "bots: a request failed"),
 				),
 			),
+	)
+	const allGroup = HttpApiBuilder.group(BotApi, "all", (handlers) =>
+		handlers.handle("library", ({ query }) =>
+			Effect.andThen(
+				unkeptAnswer,
+				declared(everyLibraryRead(query.bot, query.from), "bots: a request failed"),
+			),
+		),
 	)
 	const savedGroup = HttpApiBuilder.group(BotApi, "saved", (handlers) =>
 		handlers
@@ -699,7 +721,7 @@ export const makeBotRoutes = (
 	const CHAT = "/api/bots/chats/:id"
 	const routes = Layer.mergeAll(
 		HttpApiBuilder.layer(BotApi).pipe(
-			Layer.provide([savedGroup, chatGroup]),
+			Layer.provide([savedGroup, chatGroup, allGroup]),
 			Layer.provide(HttpServer.layerServices),
 		),
 		HttpRouter.add("DELETE", `${CHAT}/waiting/:waited`, ofWaiting(waitingRemove)),

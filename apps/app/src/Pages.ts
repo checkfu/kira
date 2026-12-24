@@ -88,6 +88,12 @@ export const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
 export const CodeChangesPage = lazyPage("CodeChangesPage", () =>
 	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
 )
+export const CyclesPage = lazyPage("CyclesPage", () =>
+	import("./CyclesPage.ts").then((module) => module.CyclesPage),
+)
+export const CyclePage = lazyPage("CyclePage", () =>
+	import("./CyclePage.ts").then((module) => module.CyclePage),
+)
 export const DashboardsPage = lazyPage("DashboardsPage", () =>
 	import("./DashboardsPage.ts").then((module) => module.DashboardsPage),
 )
@@ -134,6 +140,9 @@ export const IssuePage = lazyPage("IssuePage", () =>
 
 export const BotActivity = lazyPage("BotActivity", () =>
 	import("./bots/Activity.ts").then((module) => module.BotActivity),
+)
+export const BotsFiles = lazyPage("BotsFiles", () =>
+	import("./bots/Library.ts").then((module) => module.BotsFiles),
 )
 export const BotGroupPage = lazyPage("BotGroupPage", () =>
 	import("./bots/GroupPage.ts").then((module) => module.BotGroupPage),

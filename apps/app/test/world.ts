@@ -38,6 +38,15 @@ export const BEA = "bea@example.com"
 
 /** The board a test fills before its page opens, with its database for what no call of its own makes. */
 export type Seeded = Board
+/** Bea, whose page a test looks at, is a member; Ada owns the workspace. */
+export const beaIsMember = (board: Board) => {
+	const ada = "ada@example.com"
+	board.people.invite(ada, person(BEA, 1))
+	board.people.join(ada, "Ada", person(ada, 1))
+	board.people.setRole(ada, "owner", person(BEA, 1))
+	board.people.setRole(BEA, "member", person(ada, 1))
+}
+
 /**
  * A whole kira in memory for a screen under test: a real board on a real
  * database, answered by the real handlers, reached through the app's own

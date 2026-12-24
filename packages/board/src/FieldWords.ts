@@ -106,6 +106,7 @@ export type NamedKind =
 	| "issue"
 	| "doc"
 	| "automation"
+	| "cycle"
 	/** where a message is posted: a channel or an issue's thread */
 	| "place"
 
@@ -192,6 +193,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		PROJECT,
 		offered("due", "Due date", DAY),
 		offered("estimate", "Estimate", NUMBER),
+		offered("cycle", "Cycle", named("cycle", "no cycle")),
 		TITLE,
 		DESCRIPTION,
 		ARCHIVED,
@@ -409,6 +411,7 @@ const SOME = {
 	doc: "a doc",
 	automation: "an automation",
 	place: "a place",
+	cycle: "a cycle",
 } as const satisfies Readonly<Record<NamedKind, string>>
 
 export const namedWords = (of: NamedKind, id: string, nameOf: NameOf): string =>
@@ -569,10 +572,8 @@ export const changeWords = (
 	`${inSentence(fieldAsked(on, field, columns).words)} ${MANY.has(field) ? "change" : "changes"}`
 
 /** 20270331 as 2027-03-31. */
-export const dayText = (day: number | null) => {
-	if (day === null) {
-		return null
-	}
+export const dayText = (day: number | null) => (day === null ? null : dayWritten(day))
+export const dayWritten = (day: number): string => {
 	const digits = String(day)
 	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
 }

@@ -977,7 +977,11 @@ const triggerPart = <M>(
 			? QueuePart(
 					h,
 					trigger.queue,
-					{ people: options_.people, projects: options_.projects },
+					{
+						people: options_.people,
+						projects: options_.projects,
+						cycles: options_.names.cycle ?? [],
+					},
 					options_.edit,
 				)
 			: []),

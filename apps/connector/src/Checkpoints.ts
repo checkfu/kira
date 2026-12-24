@@ -223,23 +223,29 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 
 		/**
 		 * A turn begins, with the message at `said`: the files as they are now are kept, with what its
-		 * person changed since the last one. Answers whether files were put back since the last turn, and
-		 * are not again as that turn left them: its agent has to be told.
+		 * person changed since the last one. Answers what its agent may have to be told: whether files were
+		 * put back since the last turn, and are not again as that turn left them, and the commit that turn
+		 * began at.
 		 */
 		begins: (at: Tree, session: string, said: number) =>
 			Effect.gen(function* () {
 				const tree = yield* treeNow(at)
 				// what a filter takes out of a file would not come back
 				if (tree === undefined || (yield* isFiltered(run, at.path))) {
-					return false
+					return { putBack: false, since: null }
 				}
 				const before = yield* list(at, session)
 				const turn = before.findIndex(({ why }) => why === "turn")
 				const left = before.slice(0, turn === -1 ? before.length : turn).at(-1)
 				const putBack =
 					left !== undefined && (yield* treeAt(at, turnRef(session, left.number))) !== tree
+				const last = before[turn]
+				const since =
+					last === undefined
+						? undefined
+						: yield* run(at.path, ["rev-parse", `${turnRef(session, last.number)}^`])
 				yield* keepNext(at, session, tree, turnWords(said))
-				return putBack
+				return { putBack, since: since?.code === 0 ? line(since) : null }
 			}),
 
 		/**

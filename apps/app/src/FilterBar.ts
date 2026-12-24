@@ -8,13 +8,14 @@ import { FilterButton, FilterChipRow } from "./FilterParts.ts"
 import type { FilterButtonMessages } from "./FilterParts.ts"
 import {
 	assigneeField,
+	cycleField,
 	delegateField,
 	labelsField,
 	milestonesField,
 	projectField,
 	issueFields,
 } from "./fields.ts"
-import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
+import type { BotChoice, CycleListed, Label, MilestoneListed } from "./Kira.ts"
 import { canBeNot, FILTER_LABELS, FILTER_TAKES, FilterField } from "@kira/board/IssueFilters"
 import type { DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
 import {
@@ -44,6 +45,8 @@ export const Chosen = Schema.Struct({
 	project: Schema.Array(Schema.String),
 	/** a milestone's id, or "none": the milestone of the issue's own project */
 	milestone: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** a cycle's id, or "none" */
+	cycle: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** what the list does with archived issues: read with `archivedChoice` */
 	archived: Schema.Array(Schema.String),
 	parent: Schema.Array(Schema.String),
@@ -73,6 +76,7 @@ export const nothingChosen: Chosen = {
 	delegate: [],
 	project: [],
 	milestone: [],
+	cycle: [],
 	archived: [],
 	parent: [],
 	outside: [],
@@ -196,6 +200,7 @@ const FIELD_MARKS: Readonly<Record<FilterField, IconName>> = {
 	delegate: "bot",
 	project: "cube",
 	milestone: "target",
+	cycle: "refresh",
 	archived: "archive",
 	parent: "branch",
 	outside: "plug",
@@ -265,6 +270,8 @@ interface FilterData {
 	readonly projects: ReadonlyArray<Project>
 	/** every project's milestones: a list can be narrowed to one */
 	readonly milestones?: ReadonlyArray<MilestoneListed>
+	/** the workspace's cycles: with none, the filter doesn't offer the field */
+	readonly cycles?: ReadonlyArray<CycleListed>
 	readonly bots: ReadonlyArray<BotChoice>
 	/** the workspace's labels, archived ones too: a list can still be narrowed to one */
 	readonly labels: ReadonlyArray<Label>
@@ -284,6 +291,7 @@ const fieldsOf = (options: FilterData): ReadonlyArray<Property> => [
 	(({ readOnly: _, ...field }) => field)(
 		milestonesField(options.milestones ?? [], options.projects),
 	),
+	cycleField(options.cycles ?? [], "all"),
 	// every label in the filter, an archived one marked so: none is made from here
 	labelsField(options.labels, false, "marked"),
 	archivedField,
@@ -420,7 +428,11 @@ export const FilterBar = <M>(
 	},
 ) => {
 	const { chosen, menu, messages } = options
-	const fixed = new Set(options.fixed ?? [])
+	const fixed = new Set([
+		...(options.fixed ?? []),
+		// a workspace that plans in no cycles isn't asked about them
+		...((options.cycles ?? []).length === 0 ? (["cycle"] as const) : []),
+	])
 	const fields = fieldsOf(options)
 	const fieldOf = (key: FilterField) => fields.find((f) => f.key === key)
 	const picking = menu === null || menu.step === "fields" ? undefined : fieldOf(menu.step)

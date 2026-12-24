@@ -23,6 +23,7 @@ import { LOOKS, Model } from "./HostedBotTypes.ts"
 import { CodeEffort } from "./SpendLimits.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { LookScale } from "./Looks.ts"
+import { CycleName } from "./Cycles.ts"
 import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { StartFrom } from "./StartFrom.ts"
@@ -97,8 +98,9 @@ const TableId = Schema.String.annotate({ description: "A table's id, as search a
 
 const RowId = Schema.String.annotate({ description: "A row's id, as get with its table shows it" })
 
-/** A milestone's or a label's name as a caller sends it, one line as the page draws it. */
+/** A milestone's, a cycle's or a label's name as a caller sends it, one line as the page draws it. */
 const MilestoneNameGiven = givenOnOneLine(MilestoneName)
+const CycleNameGiven = givenOnOneLine(CycleName)
 const LabelNameGiven = givenOnOneLine(LabelName)
 
 const ColumnNamed = Schema.String.annotate({ description: "A column's name, or its id" })
@@ -224,6 +226,23 @@ export const Acts = {
 	IssueSetMilestone: {
 		does: "Put an issue in one of its project's milestones, by name, or null to take it out of its milestone. The project must have the milestone: MilestoneCreate makes one.",
 		input: Schema.Struct({ issue: Key, milestone: Schema.NullOr(MilestoneNameGiven) }),
+	},
+	IssueSetCycle: {
+		does: "Plan an issue into a cycle, by its name, or null to take it out of its cycle. A cycle is a period the workspace plans work into: get with cycles: true lists them.",
+		input: Schema.Struct({ issue: Key, cycle: Schema.NullOr(CycleNameGiven) }),
+	},
+	CycleCreate: {
+		does: "Make a cycle: a period the workspace plans issues into, with a name nobody else's has, a first day and a last day, both in it. No two cycles share a day. Issues go in it with IssueSetCycle.",
+		input: Schema.Struct({ name: CycleNameGiven, start: DayText, end: DayText }),
+	},
+	CycleEdit: {
+		does: "Rename a cycle, by its name, or move its first day, its last day or both. No two cycles share a day.",
+		input: Schema.Struct({
+			cycle: CycleNameGiven,
+			name: Schema.optional(CycleNameGiven),
+			start: Schema.optional(DayText),
+			end: Schema.optional(DayText),
+		}),
 	},
 	MilestoneCreate: {
 		does: "Make a milestone in a project: a step of it with a name (free among the project's, at most 80 characters) and, if you give one, the day it should be done. It goes last. Issues of the project go in it with IssueSetMilestone.",

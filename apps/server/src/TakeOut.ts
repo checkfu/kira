@@ -132,6 +132,7 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 					people,
 					bots: new Map(board.bots.names().map((each) => [each.id, each.name])),
 					milestones: new Map(board.milestones.of(null).map((each) => [each.id, each.name])),
+					cycles: new Map(board.cycles.list().map((each) => [each.id, each.name])),
 					labels: new Map(board.labels.list(true).map((each) => [each.id, each.name])),
 				}
 				let after: string | undefined

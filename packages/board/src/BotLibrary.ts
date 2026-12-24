@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 
 // Every file a bot saved for its person as an output, over their conversations with it: what the
@@ -8,6 +9,8 @@ const From = {
 	chat: Schema.String,
 	/** the conversation's title */
 	title: Schema.String,
+	/** whose it is with */
+	bot: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 }
 
 export const BotLibrary = Schema.Struct({

@@ -20,6 +20,7 @@ import {
 	Bots,
 	failureText,
 	HostedBots,
+	CyclesOf,
 	LabelsOf,
 	People,
 	peopleOf,
@@ -160,6 +161,10 @@ export const TriageRules = Html.component({
 			query: LabelsOf,
 			args: ({ model }) => (model.shown._tag === "Shut" ? undefined : ALL_LABELS),
 		},
+		cycles: {
+			query: CyclesOf,
+			args: ({ model }) => (model.shown._tag === "Shut" ? undefined : {}),
+		},
 	},
 	restore: false,
 }).make({
@@ -217,6 +222,7 @@ export const TriageRules = Html.component({
 						actors: actorsOf($.queries.people, $.queries.bots, $.queries.named),
 						projects: projectsOf($.queries.projects),
 						labels: labelsOf($.queries.labels),
+						cycles: AsyncResult.getOrElse($.queries.cycles, () => []),
 						channels: [],
 						tables: [],
 					}),
@@ -282,6 +288,7 @@ export const TriageRules = Html.component({
 			actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
 			projects: projectsOf(h.queries.projects),
 			labels: labelsOf(h.queries.labels),
+			cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
 			channels: [],
 			tables: [],
 		})

@@ -71,7 +71,7 @@ const world = (
 				Effect.sync(() => {
 					previews.push(null)
 				}),
-			turnBegins: () => Effect.succeed(false),
+			turnBegins: () => Effect.succeed([]),
 			told: (state) =>
 				Effect.sync(() => {
 					told.push(state)
@@ -132,7 +132,7 @@ describe("a session's files, kept as a turn begins", () => {
 							if (began.length === 1) {
 								yield* Effect.flatten(Deferred.await(stop))
 							}
-							return false
+							return []
 						}),
 				})
 				yield* Deferred.succeed(stop, runner.stop)

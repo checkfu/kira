@@ -486,6 +486,19 @@ describe("a bot's library", () => {
 					[["chat_00000003", "starting up"]],
 				)
 				assert.strictEqual(got.next, null)
+
+				// the same over all their bots, or one: and nobody else's
+				const every = yield* Schema.decodeUnknownEffect(BotLibrary)(
+					(yield* read(ADA, "/api/bots/library")).body,
+				)
+				assert.deepStrictEqual(
+					every.files.map((one) => [one.id, one.bot]),
+					got.files.map((one) => [one.id, MAX]),
+				)
+				const none = { files: [], skipped: [], unread: [], next: null }
+				assert.deepStrictEqual((yield* read(ADA, "/api/bots/library?bot=agent_none")).body, none)
+				assert.deepStrictEqual((yield* read(BEN, "/api/bots/library")).body, none)
+				assert.strictEqual((yield* read(ADA, "/api/bots/library?from=-1")).status, 400)
 			}),
 	)
 
