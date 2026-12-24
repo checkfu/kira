@@ -538,20 +538,20 @@ export class DetachLink extends AppCommand.Service<DetachLink>()("kira/DetachLin
 /** This file's services, threads, channels, files and attachments. */
 export const MessagesData = together(
 	// read again by a refresh
-	refreshed(Channels),
-	refreshed(ProjectChannels),
-	refreshed(ThreadsMine),
-	refreshed(ProjectThreads),
-	refreshed(Thread),
+	refreshed(Channels, "Channels"),
+	refreshed(ProjectChannels, "ProjectChannels"),
+	refreshed(ThreadsMine, "ThreadsMine"),
+	refreshed(ProjectThreads, "ProjectThreads"),
+	refreshed(Thread, "ThreadPage"),
 	// ReadingChannels handles these together.
 	held(ChannelPages),
 	held(ChannelThreadOf),
-	refreshed(GetMessage),
-	refreshed(FilesOf),
-	refreshed(ChannelFilesOf),
-	refreshed(ChannelPinsOf),
+	refreshed(GetMessage, "MessageGet"),
+	refreshed(FilesOf, "Files"),
+	refreshed(ChannelFilesOf, "ChannelFiles"),
+	refreshed(ChannelPinsOf, "ChannelPins"),
 	held(SetPin),
-	refreshed(AttachmentsOf),
+	refreshed(AttachmentsOf, "Attachments"),
 	held(RereadThread),
 	// the rest: commands
 	held(PostMessage),

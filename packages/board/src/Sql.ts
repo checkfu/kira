@@ -13,7 +13,16 @@ export interface Sql {
 	 * nothing behind, and the one around it may catch that and go on.
 	 */
 	readonly atomically: <A>(work: () => A) => A
+	/** See `historyOf`: here only on a board's own database, which says what each read asked. */
+	readonly historyOf?: <A>(types: ReadonlyArray<string>, work: () => A) => A
 }
+
+/**
+ * Reads of the history of these types of record and no other: `work` asks for no line of another
+ * type. A page that shows them then need not read them again when a record of another type changes.
+ */
+export const historyOf = <A>(sql: Sql, types: ReadonlyArray<string>, work: () => A): A =>
+	sql.historyOf === undefined ? work() : sql.historyOf(types, work)
 
 /** What a statement may be given, and what a column holds. */
 export type Bind = string | number | null

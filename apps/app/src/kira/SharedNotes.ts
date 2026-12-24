@@ -138,8 +138,8 @@ export class SaveAboutMe extends AppCommand.Service<SaveAboutMe>()("kira/SaveAbo
 
 /** This file's services. */
 export const SharedNotesData = together(
-	refreshed(SharedNotesOf),
-	refreshed(SharedNoteOf),
+	refreshed(SharedNotesOf, "SharedNotesGet"),
+	refreshed(SharedNoteOf, "SharedNoteGet"),
 	held(MakeSharedNote),
 	held(ProposeSharedNote),
 	held(SaveSharedNote),

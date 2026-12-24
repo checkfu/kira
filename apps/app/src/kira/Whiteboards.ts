@@ -108,7 +108,7 @@ export class RereadWhiteboard extends AppCommand.Service<RereadWhiteboard>()(
 /** This file's services, whiteboards. */
 export const WhiteboardsData = together(
 	// read again by a refresh
-	refreshed(Whiteboard),
+	refreshed(Whiteboard, "WhiteboardGet"),
 	// the rest: commands
 	held(ChangeWhiteboard),
 	held(RereadWhiteboard),

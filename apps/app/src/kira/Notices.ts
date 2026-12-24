@@ -326,10 +326,10 @@ export class RefreshInbox extends AppCommand.Service<RefreshInbox>()("kira/Refre
 /** This file's services, the inbox, approvals and how a person is told. */
 export const NoticesData = together(
 	// read again by a refresh
-	refreshed(InboxOf),
-	refreshed(NotifySettingsOf),
-	refreshed(ApprovalsOf),
-	refreshed(ApprovalsPastOf),
+	refreshed(InboxOf, "InboxRead"),
+	refreshed(NotifySettingsOf, "NotificationsGet"),
+	refreshed(ApprovalsOf, "Approvals"),
+	refreshed(ApprovalsPastOf, "ApprovalsPast"),
 	// the rest: commands
 	held(MarkNotice),
 	held(MarkAutomationNotice),

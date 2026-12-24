@@ -244,9 +244,9 @@ export class RereadCanvas extends AppCommand.Service<RereadCanvas>()("kira/Rerea
 /** This file's services, design files. */
 export const DesignsData = together(
 	// read again by a refresh
-	refreshed(Canvas),
-	refreshed(CanvasVersions),
-	refreshed(CanvasAgentEdits),
+	refreshed(Canvas, "DesignEdit"),
+	refreshed(CanvasVersions, "DesignVersions"),
+	refreshed(CanvasAgentEdits, "DesignAgentEdits"),
 	// the rest: commands
 	held(EditCanvas),
 	held(RereadCanvas),

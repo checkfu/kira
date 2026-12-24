@@ -15,7 +15,8 @@ import { Router, UiSchema } from "effect/ui"
 import { TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
-import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
+import { PointAt, Presence, Pulses, heard } from "../src/PulseLine.ts"
+import type { Moved, Pointed } from "../src/PulseLine.ts"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
@@ -26,7 +27,6 @@ import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { TraceStep } from "@kira/board/Automations"
 import { ranStep } from "@kira/board/AutomationTrace"
-import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 import { askedOver } from "../src/services.ts"
 
@@ -107,16 +107,16 @@ export const world = (
 	const board = makeBoard(sql)
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	seed(board, sql)
-	const moved = Effect.runSync(PubSub.unbounded<number>())
+	const moved = Effect.runSync(PubSub.unbounded<number | Moved>())
 	const pulses = Layer.succeed(
 		Pulses,
 		// first where the pulse stands, as a socket says on opening; then each time a test says so
 		Stream.concat(
 			Stream.sync(() => board.pulse()),
 			Stream.fromPubSub(moved),
-		),
+		).pipe(heard),
 	)
-	const pulse = Effect.suspend(() => PubSub.publish(moved, board.pulse()))
+	const pulse = Effect.suspend(() => PubSub.publish(moved, board.moved() ?? board.pulse()))
 	// who is here has no socket in a test: the test says who the workspace would say is on a record
 	const told = Effect.runSync(
 		PubSub.unbounded<{ readonly here: string; readonly people: ReadonlyArray<string> }>(),

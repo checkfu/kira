@@ -79,7 +79,7 @@ export class EditMilestone extends AppCommand.Service<EditMilestone>()("kira/Edi
 
 export const MilestonesData = together(
 	// read again by a refresh
-	refreshed(MilestonesOf),
+	refreshed(MilestonesOf, "Milestones"),
 	// the rest: commands
 	held(CreateMilestone),
 	held(EditMilestone),

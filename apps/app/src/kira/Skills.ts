@@ -154,9 +154,9 @@ export class GiveSkills extends AppCommand.Service<GiveSkills>()("kira/GiveSkill
 
 /** This file's services. */
 export const SkillsData = together(
-	refreshed(SkillsOf),
-	refreshed(SkillOf),
-	refreshed(SkillFileOf),
+	refreshed(SkillsOf, "SkillList"),
+	refreshed(SkillOf, "SkillGet"),
+	refreshed(SkillFileOf, "SkillFileGet"),
 	held(ImportSkills),
 	held(MakeSkill),
 	held(SaveSkill),

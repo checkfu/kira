@@ -1572,7 +1572,7 @@ export const handlers = (
 		return Effect.flatMap(gate(name, headers), (actor) => {
 			const called = Effect.provideService(effect, Caller, actor)
 			return REACH[name] === "read"
-				? unavailable(name)(called)
+				? board.reading(name)(unavailable(name)(called))
 				: Effect.tapError(called, (error) =>
 						isRefused(error)
 							? Effect.sync(() => board.refusals.note(name, error.tag, actor))
