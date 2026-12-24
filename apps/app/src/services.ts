@@ -5,7 +5,7 @@ import { BotChatFiles, ChatFeedOf, HoldForNewChat, SendToBot } from "./bots/Chat
 import { RetireBot } from "./bots/Retired.ts"
 import { BotLibraryOf } from "./bots/Library.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
-import { BotAsksOf, DropBotAsk, ReadBotAsks } from "./bots/Asks.ts"
+import { AnswerBotQuestion, BotAsksOf, DropBotAsk, ReadBotAsks } from "./bots/Asks.ts"
 import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
 import { BeginSignIn, SignInOf } from "./bots/ConnectionSignIn.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
@@ -162,6 +162,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		RemoveModelKey.layer,
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
+		AnswerBotQuestion.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
 		// what a bot's run waits on a yes for, read while its card is up

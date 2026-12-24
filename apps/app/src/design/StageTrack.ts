@@ -966,6 +966,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				let lastSpots = "[[],null]"
 				let lastLone = ""
 				let lastGuided = ""
+				let lastLed = ""
 				let measuring = 0
 				const measure = () => {
 					measuring = 0
@@ -1017,49 +1018,47 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 										},
 									]
 						})
-					// the page's only frame, read where it is drawn while nothing is picked: what a save
-					// of the page is sized by (KIR-252)
-					const loneId = node.getAttribute("data-lone")
-					const loneRect =
-						loneId === null
-							? undefined
-							: node
-									.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(loneId)}"]`)
-									?.getBoundingClientRect()
-					const lone =
-						loneRect === undefined
+					/** Where the layer an attribute of the stage names is drawn, in the stage's own pixels. */
+					const boxNamed = (attribute: string) => {
+						const named = node.getAttribute(attribute)
+						const rect =
+							named === null
+								? undefined
+								: node
+										.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(named)}"]`)
+										?.getBoundingClientRect()
+						return rect === undefined
 							? null
 							: {
-									x: Math.round(loneRect.left - stage.left),
-									y: Math.round(loneRect.top - stage.top),
-									width: Math.round(loneRect.width),
-									height: Math.round(loneRect.height),
+									x: Math.round(rect.left - stage.left),
+									y: Math.round(rect.top - stage.top),
+									width: Math.round(rect.width),
+									height: Math.round(rect.height),
 								}
+					}
+					// the page's only frame, read where it is drawn while nothing is picked: what a save
+					// of the page is sized by (KIR-252)
+					const lone = boxNamed("data-lone")
 					const loneSaid = JSON.stringify(lone)
 					if (loneSaid !== lastLone) {
 						lastLone = loneSaid
 						offer(StageMessage.MeasuredLone({ box: lone }))
 					}
-					const guidedId = node.getAttribute("data-guided")
-					const guidedRect =
-						guidedId === null
-							? undefined
-							: node
-									.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(guidedId)}"]`)
-									?.getBoundingClientRect()
-					const guideBox =
-						guidedRect === undefined
-							? null
-							: {
-									x: Math.round(guidedRect.left - stage.left),
-									y: Math.round(guidedRect.top - stage.top),
-									width: Math.round(guidedRect.width),
-									height: Math.round(guidedRect.height),
-								}
+					const guideBox = boxNamed("data-guided")
 					const guidedSaid = JSON.stringify(guideBox)
 					if (guidedSaid !== lastGuided) {
 						lastGuided = guidedSaid
 						offer(StageMessage.MeasuredGuided({ box: guideBox }))
+					}
+					// the frame a followed bot is in, each time it is another or is drawn elsewhere
+					const ledFrame = node.getAttribute("data-led")
+					const ledBox = boxNamed("data-led")
+					const ledSaid = JSON.stringify([ledFrame, ledBox])
+					if (ledSaid !== lastLed) {
+						lastLed = ledSaid
+						if (ledFrame !== null && ledBox !== null) {
+							offer(StageMessage.MeasuredLed({ frame: ledFrame, box: ledBox }))
+						}
 					}
 					const spots = [id, ...boxes.map((each) => each.layer)].flatMap((each) => {
 						const held =

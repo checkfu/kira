@@ -3195,6 +3195,10 @@ UPDATE code_sessions SET
 	ended_why = CASE WHEN end_asked_at IS NULL THEN ended_why ELSE 'stopped' END
 WHERE state IS NOT 'ended' AND machine IN (SELECT id FROM machines WHERE revoked_at IS NOT NULL);
 `,
+	// a bot may ask its person a question now: each already made is sent its new tool before its next chat
+	`
+UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
+`,
 	// what a session's person moved it to while a turn ran, for its next one
 	`
 ALTER TABLE code_sessions ADD COLUMN leeway_next TEXT;

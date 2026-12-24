@@ -619,7 +619,7 @@ describe("a design file's page", () => {
 		const { layer, work } = seeded()
 		const bot = { here: "f", bot: "agent_1", name: "Claude", mark: "blob-orange" }
 		const onFrame = HtmlLocator.role("img", { name: "Claude is working here" })
-		const beside = HtmlLocator.role("img", { name: "Claude, working" })
+		const beside = HtmlLocator.role("button", { name: "Follow Claude, working" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
@@ -916,8 +916,12 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Stop carrying Brand" }))
-			yield* page.expect(Locator.inside(fonts, Locator.text("Brand"))).toBeAbsent()
+			const stop = HtmlLocator.role("button", { name: "Stop carrying Brand" })
+			yield* page.click(stop)
+			yield* page.expect(stop).toBeAbsent()
+			// the text still asks for it, so it is one the design is missing now
+			const missing = HtmlLocator.role("group", { name: "Missing fonts" })
+			yield* page.expect(Locator.inside(missing, Locator.text("Brand"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.notInclude(board.designs.html("f")[0]?.html ?? "", "@font-face")
 	})
