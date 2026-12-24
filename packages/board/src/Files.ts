@@ -39,7 +39,12 @@ export const beginsAsPdf = (bytes: Uint8Array): boolean =>
 
 /** Every image, for its size limit: the shown ones, and a drawing that may hold script. */
 const IMAGES = new Set([...SHOWN_PICTURES, "image/svg+xml"])
-const FONTS = new Set(["font/woff", "font/woff2", "font/ttf", "font/otf"])
+export const FONTS: ReadonlySet<string> = new Set([
+	"font/woff",
+	"font/woff2",
+	"font/ttf",
+	"font/otf",
+])
 /** The most bytes a file of this kind may have: images 20 MB, fonts 10 MB, anything else 100 MB. */
 export const limitOf = (kind: string): number =>
 	IMAGES.has(kind) ? 20 * MB : FONTS.has(kind) ? 10 * MB : 100 * MB

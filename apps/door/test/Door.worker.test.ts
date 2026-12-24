@@ -12,6 +12,7 @@ import {
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import door, { cleanRequest } from "../src/Door.worker.ts"
+import { GUEST_HEADER } from "@kira/wire/LinksApi"
 import { LIMITS } from "../src/Limits.ts"
 import type { Limiter, Limiters } from "../src/Limits.ts"
 
@@ -336,6 +337,16 @@ describe("a webhook from outside, at the door", () => {
 		}
 	})
 
+	it("takes a public link to the server as the door's own word, never a caller's", async () => {
+		const { sent, ask } = setUp()
+		await ask(`/s/${SECRET}`, {
+			headers: { [GUEST_HEADER]: "f".repeat(64), [ACTOR_HEADER]: "ada" },
+		})
+		assert.lengthOf(sent, 1)
+		assert.strictEqual(sent[0]?.headers.get(GUEST_HEADER), SECRET)
+		assert.isNull(sent[0]?.headers.get(ACTOR_HEADER))
+	})
+
 	it("turns away what it can without the workspace, which hears nothing", async () => {
 		const { sent, ask } = setUp()
 		const signed = { "x-hub-signature-256": "sha256=abc", "content-length": "2" }
@@ -374,6 +385,7 @@ const limiters = (): Limiters => ({
 	SIGN_IN_LIMIT: counting(LIMITS.SIGN_IN_LIMIT.simple.limit),
 	CALL_LIMIT: counting(LIMITS.CALL_LIMIT.simple.limit),
 	HOOK_LIMIT: counting(LIMITS.HOOK_LIMIT.simple.limit),
+	GUEST_LIMIT: counting(LIMITS.GUEST_LIMIT.simple.limit),
 })
 const from = (address: string) => ({ "cf-connecting-ip": address })
 
@@ -462,6 +474,28 @@ describe("how often the door is asked", () => {
 		assert.deepStrictEqual(keys, [
 			"kira-door-test.example.workers.dev:/api/hooks/automation/automation_1:203.0.113.1",
 		])
+	})
+
+	it("counts every guess at a public link together, and tells the count no secret", async () => {
+		const { ask } = setUp(limiters())
+		const guess = async (address: string, n: number) =>
+			(await ask(`/s/${n.toString(16).padStart(64, "0")}`, { headers: from(address) })).status
+		for (let n = 0; n < LIMITS.GUEST_LIMIT.simple.limit; n += 1) {
+			assert.notStrictEqual(await guess("203.0.113.1", n), 429)
+		}
+		assert.strictEqual(await guess("203.0.113.1", 9999), 429)
+		assert.notStrictEqual(await guess("203.0.113.2", 9999), 429)
+		const keys: Array<string> = []
+		const counted = setUp({
+			GUEST_LIMIT: {
+				limit: async ({ key }) => {
+					keys.push(key)
+					return { success: true }
+				},
+			},
+		})
+		await counted.ask(`/s/${"0a".repeat(32)}/files/f1`, { headers: from("203.0.113.1") })
+		assert.deepStrictEqual(keys, ["kira-door-test.example.workers.dev:/s/:203.0.113.1"])
 	})
 
 	it("stays open when the count can't be kept", async () => {

@@ -1,3 +1,4 @@
+import { holdRestoredLinks } from "./PublicLinks.ts"
 import { Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { any, migrate, rows, stepsDone } from "./Sql.ts"
@@ -381,6 +382,7 @@ export const restoringLines = (sql: Sql) => {
 				throw refusal("BadInput", "The backup was cut short.")
 			}
 			migrate(sql, MIGRATIONS)
+			holdRestoredLinks(sql)
 		},
 	}
 }

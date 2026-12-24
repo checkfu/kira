@@ -46,6 +46,7 @@ import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
+import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
 import { makeSealedSecrets } from "./SealedSecrets.ts"
 import { makeSkills, skillType } from "./Skills.ts"
@@ -605,6 +606,8 @@ export const makeBoard = (
 		openApprovals: (at) => approvals.open(at),
 		nameOf: (bot) => hosted.get(bot)?.name ?? bots.get(bot)?.client ?? "An agent",
 	})
+	// no kind can be shared yet: each brings what a guest sees of it
+	const publicLinks = makePublicLinks(sql, {})
 	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
@@ -1724,6 +1727,8 @@ export const makeBoard = (
 		sealed,
 		/** What each person's devices are to be told while kira is closed: see Push.ts. */
 		push,
+		/** Links that open one thing without a sign-in: see PublicLinks.ts. */
+		publicLinks,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number, offset?: number) => ask(sql, question, now, offset),
 		botMentions: {

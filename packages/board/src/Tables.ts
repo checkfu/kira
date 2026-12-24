@@ -3318,4 +3318,21 @@ ALTER TABLE code_turn_costs ADD COLUMN cached INTEGER;
 ALTER TABLE code_turn_costs ADD COLUMN model TEXT;
 ALTER TABLE code_turn_costs ADD COLUMN billed TEXT NOT NULL DEFAULT 'workspace';
 `,
+	// links that open one thing, to look at, without a sign-in: each by the digest of its secret
+	`
+CREATE TABLE public_links (
+	id TEXT PRIMARY KEY,
+	digest TEXT NOT NULL UNIQUE,
+	kind TEXT NOT NULL,
+	item TEXT NOT NULL,
+	version TEXT,
+	kept TEXT,
+	made_by TEXT NOT NULL,
+	made_at INTEGER NOT NULL,
+	expires_at INTEGER,
+	opened_at INTEGER,
+	revoked_at INTEGER,
+	revoked_by TEXT
+) STRICT;
+`,
 ]
