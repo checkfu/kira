@@ -1,11 +1,9 @@
 import { Option, Schema } from "effect"
-import { Head, UiHttpApi, UiSchema } from "effect/ui"
+import { Head, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { bytesWords } from "../SizeWords.ts"
-import { BotApi } from "@kira/wire/BotApi"
-import { BotClient } from "../BotClient.ts"
 import { refusalWords } from "../CodeClient.ts"
 import { ago } from "../Dates.ts"
 import { HostedBots } from "../Kira.ts"
@@ -19,37 +17,13 @@ import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botFileHref } from "./Chat.ts"
+import { BotLibraryOf, BotsLibraryOf } from "./LibraryReads.ts"
 import { part } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // A bot's Library: every file it saved for this person as an output, in this conversation and
 // their earlier ones with it, each with the run it came from and a download. What was not saved,
 // and a conversation that can't be read, are said by name, never left out.
-
-/**
- * Ten conversations' files from `from`. Read again after each turn that ended: `turns` is how many
- * have, and is only there to ask again.
- */
-export class BotLibraryOf extends UiHttpApi.QueryService<BotLibraryOf>()("kira/BotLibraryOf", {
-	api: BotApi,
-	client: BotClient,
-	group: "chat",
-	endpoint: "library",
-	args: { id: Schema.String, from: Schema.Int, turns: Schema.Int },
-	request: ({ id, from }) => ({ params: { id }, query: { from } }),
-	staleTime: "1 minute",
-}) {}
-
-/** The same over every bot of the person's, or one of them: `bot` null is all. */
-export class BotsLibraryOf extends UiHttpApi.QueryService<BotsLibraryOf>()("kira/BotsLibraryOf", {
-	api: BotApi,
-	client: BotClient,
-	group: "all",
-	endpoint: "library",
-	args: { bot: Schema.NullOr(Schema.String), from: Schema.Int },
-	request: ({ bot, from }) => ({ query: { from, ...(bot === null ? {} : { bot }) } }),
-	staleTime: "1 minute",
-}) {}
 
 /** What the panel says under its name. */
 const LIBRARY_NOTE = {
