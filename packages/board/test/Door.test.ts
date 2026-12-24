@@ -4048,9 +4048,14 @@ describe("the door", () => {
 			)
 			const there = sessionsOn(board).find((each) => each.machine !== null)
 			assert.deepStrictEqual([there?.issue, there?.project], ["i1", "p1"])
+			// where it starts from is read in the issue's project too
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 9), "r")
+			const base = { kind: "branch", name: "release/2" }
+			act({ command: "CodeStart", input: { ...start, issue: "KIR-1", base }, key: "d" }, call)
+			assert.isTrue(sessionsOn(board).some((each) => each.base !== null && each.project === "p1"))
 		})
 
-		it("refuses a pull request before anyone is asked where only the issue has a project", () => {
+		it("reads a pull request in its issue's project, and a fork's waits for a yes from an agent that need not ask", () => {
 			const { act, board, call } = door(true)
 			board.projects.create({ id: "p", title: "Web" }, person(ADA, 2), "p")
 			board.projects.edit("p", "repo", null, "https://github.com/acme/web", person(ADA, 2), "r")
@@ -4064,18 +4069,20 @@ describe("the door", () => {
 					state: "open",
 					body: "",
 					branch: "from-7",
-					fork: false,
+					fork: true,
 				},
 				4,
 			)
 			const base = { kind: "pull", number: 7 }
-			// the session itself is given no project from its issue
-			assert.strictEqual(
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
+			board.bots.set(CLAUDE, "trusted", true, person(ADA, 5))
+			const asks = (from: typeof base, key: string) =>
 				refusedBy(() =>
-					act({ command: "CodeStart", input: { ...start, issue: "KIR-1", base }, key: "a" }, call),
-				)?.tag,
-				"BadInput",
-			)
+					act({ command: "CodeStart", input: { ...start, issue: "KIR-1", base: from }, key }, call),
+				)?.tag
+			assert.strictEqual(asks(base, "a"), "NeedsApproval")
+			// one kira has not heard of there is refused before anyone is asked
+			assert.strictEqual(asks({ ...base, number: 8 }, "b"), "NotFound")
 		})
 
 		it("refuses in words what does not go together, and the host where there is none", () => {

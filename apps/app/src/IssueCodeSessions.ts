@@ -1,9 +1,9 @@
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
-import { lifeWords } from "./CodeRows.ts"
+import { standingOf, wordsOf } from "./CodeRows.ts"
 import { START_SESSION } from "./Issue.ts"
-import { CodeListed } from "./Kira.ts"
+import { CodeListed, GetMe } from "./Kira.ts"
 import { quiet, quietList } from "./QuietRow.ts"
 import { codeFromIssueHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -31,6 +31,8 @@ export const IssueCodeSessions = Html.component({
 			query: CodeListed,
 			args: ({ props }) => ({ filter: { everyone: true, issue: props.issue }, take: SHOWN }),
 		},
+		// one of the reader's own says what it needs of them
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -40,6 +42,7 @@ export const IssueCodeSessions = Html.component({
 			onNone: () => [],
 			onSome: (page) => page.entries,
 		})
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const start = h.a.attrs({
 			href: codeFromIssueHref(h.props.issueKey),
 			"aria-label": START_SESSION.label,
@@ -67,7 +70,7 @@ export const IssueCodeSessions = Html.component({
 										h.span.attrs(sx(quietList.title)).children(session.title || "Session"),
 										h.span
 											.attrs(sx(quietList.state))
-											.children(lifeWords(session.life, session.endedWhy)),
+											.children(wordsOf(standingOf(session, session.owner !== me))),
 									),
 							),
 					),

@@ -519,8 +519,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			}
 			// read before anybody is asked, in the project the session will have, which an issue's is not:
 			// one it can't start from is refused now, not after a yes
-			const named = given.project === undefined ? null : findProject(given.project).id
-			const base = board.code.startsFrom(named, given.base) ?? null
+			const base = board.code.startsFrom(project?.id ?? null, given.base) ?? null
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
 				board.bots.get(actor.by)?.mayStartCode === true &&
