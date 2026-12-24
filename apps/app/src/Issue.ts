@@ -1,5 +1,5 @@
 import type { ChangeListed } from "@kira/board/Activity"
-import type { Day, Priority } from "@kira/board/Values"
+import type { Change, Day, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
 import { PRIORITY_WORDS, STATUS_WORDS } from "@kira/board/FieldWords"
 import { OPEN, Status } from "@kira/board/Issues"
@@ -56,8 +56,8 @@ export interface Actor {
 	readonly via?: string
 }
 
-/** One line of a record's history. */
-export type ActivityLine = ChangeListed
+/** One line of a record's history. A record's page also reads what its milestone was called then. */
+export type ActivityLine = Change & Partial<Pick<ChangeListed, "called">>
 
 /** An issue as lists show it. */
 export type Issue = IssueListed

@@ -78,7 +78,6 @@ const lineOf = (seq: number, at: number, change: Partial<ActivityLine> = {}): Ac
 	type: "issue",
 	record: "issue_a",
 	field: "description",
-	cut: false,
 	called: null,
 	was: `words ${seq - 1}`,
 	now: `words ${seq}`,

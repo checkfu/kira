@@ -26,7 +26,6 @@ const line = (field: string, was: ActivityLine["was"], now: ActivityLine["now"])
 	outside: false,
 	along: null,
 	run: null,
-	cut: false,
 	called: null,
 })
 
