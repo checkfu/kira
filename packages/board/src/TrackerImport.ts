@@ -255,10 +255,47 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 		).id
 	}
 
+	/**
+	 * A record here already is left as it is: it may have been edited here since. One an undo put
+	 * away (an earlier import taken back) is brought back as it was left, and counted. One a person
+	 * archived or deleted stays so.
+	 */
+	const restored = (
+		type: "project" | "issue" | "message" | "doc" | "channel",
+		records: {
+			readonly edit: (
+				id: string,
+				field: "archived",
+				was: boolean,
+				to: boolean,
+				actor: Actor,
+				key: string,
+			) => unknown
+		},
+		here: { readonly id: string; readonly archived: boolean },
+		actor: Actor,
+	) => {
+		if (!here.archived) {
+			return false
+		}
+		const last = board.history(type, here.id).findLast((line) => line.field === "archived")
+		if (last === undefined || last.undoes === null) {
+			return false
+		}
+		records.edit(here.id, "archived", true, false, actor, keyOf(`${type}-back`, here.id))
+		return true
+	}
+
 	const projects = (items: ReadonlyArray<TrackerProject>) =>
 		each(items, (project) => {
-			if (board.projects.get(idOf(project.id)) !== undefined) {
-				return false
+			const here = board.projects.get(idOf(project.id))
+			if (here !== undefined) {
+				return restored(
+					"project",
+					board.projects,
+					here,
+					actorAt(project.createdAt, project.creatorId),
+				)
 			}
 			board.projects.create(
 				{
@@ -295,6 +332,10 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 		each(items, (issue) => {
 			if (left.has(issue.teamId)) {
 				return false
+			}
+			const here = board.issues.get(idOf(issue.id))
+			if (here !== undefined) {
+				return restored("issue", board.issues, here, actorAt(issue.createdAt, issue.creatorId))
 			}
 			const parent =
 				issue.parentId !== null && board.issues.get(idOf(issue.parentId)) !== undefined
@@ -353,6 +394,15 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			if (board.issues.get(home) === undefined || body === "") {
 				return false
 			}
+			const here = board.messages.get(idOf(comment.id))
+			if (here !== undefined) {
+				return restored(
+					"message",
+					board.messages,
+					here,
+					actorAt(comment.createdAt, comment.authorId),
+				)
+			}
 			const parent = comment.parentId === null ? null : idOf(comment.parentId)
 			return board.messages.import(
 				{
@@ -409,8 +459,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 * under its issue; one under another document sits under that doc; any other goes to the top
 	 * with no project. One whose project or issue did
 	 * not come in (a private team not ticked in) stays out with it, and so does one that names
-	 * such a team itself. A doc that is here already is left as it is: it may have been edited
-	 * here since. One archived here is restored, as it was left.
+	 * such a team itself.
 	 */
 	const documents = (items: ReadonlyArray<TrackerDocument>) =>
 		each(items, (document) => {
@@ -420,20 +469,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			const id = idOf(document.id)
 			const here = board.docs.get(id)
 			if (here !== undefined) {
-				// one an undo of an earlier import put away is brought back, and counted: it is what
-				// this import brings in
-				if (!here.archived) {
-					return false
-				}
-				board.docs.edit(
-					id,
-					"archived",
-					true,
-					false,
-					actorAt(document.createdAt, document.creatorId),
-					keyOf("document-back", document.id),
-				)
-				return true
+				return restored("doc", board.docs, here, actorAt(document.createdAt, document.creatorId))
 			}
 			const above =
 				document.parentId === undefined || document.parentId === null
@@ -480,8 +516,14 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				return false
 			}
 			const id = idOf(channel.id)
-			if (board.channels.get(id) !== undefined) {
-				return false
+			const here = board.channels.get(id)
+			if (here !== undefined) {
+				return restored(
+					"channel",
+					board.channels,
+					here,
+					actorAt(channel.createdAt, channel.creatorId),
+				)
 			}
 			const name = titleOf(channel.name).slice(0, 80).trim() || "Untitled"
 			const free = (title: string) => board.channels.named(title) === undefined
@@ -514,6 +556,15 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			const body = message.body.trim()
 			if (board.channels.get(home) === undefined || body === "") {
 				return false
+			}
+			const here = board.messages.get(idOf(message.id))
+			if (here !== undefined) {
+				return restored(
+					"message",
+					board.messages,
+					here,
+					actorAt(message.createdAt, message.authorId),
+				)
 			}
 			const above = message.parentId === null ? null : idOf(message.parentId)
 			const parent = above !== null && board.messages.get(above)?.parent === null ? above : null
