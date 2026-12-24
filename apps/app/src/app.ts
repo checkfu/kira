@@ -39,6 +39,7 @@ import {
 	CodeSessionPage,
 	DashboardPage,
 	CyclesPage,
+	UsagePage,
 	CyclePage,
 	DashboardsPage,
 	DesignPage,
@@ -310,6 +311,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeChanges: "code",
 	CodeMachines: "code",
+	Usage: "home",
 	Cycles: "home",
 	Cycle: "home",
 	Dashboards: "home",
@@ -619,6 +621,12 @@ export const app = createApp({
 						other: route.search.with ?? null,
 						step: route.search.step,
 					},
+				})
+			case "Usage":
+				return UsagePage(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "usage",
+					props: { period: route.search.period ?? "month", by: route.search.by ?? "kind" },
 				})
 			case "Cycles":
 				return CyclesPage(h, {

@@ -253,12 +253,12 @@ describe("what models cost", () => {
 		)
 	})
 
-	it("names no person, bot, session or title: a chat with a bot is its person's", () => {
+	it("names no session or title, nor who chats with a bot: what it cost is the bot's person's", () => {
 		const { sql, board, session } = setUp()
 		session("chat_1", "bot_a")
 		board.costs.keep("chat_1", [{ turn: 1, micros: 5, unpriced: 0, at: NOW }])
 		const row = JSON.stringify(sql.all("SELECT * FROM lake_spend"))
-		for (const word of ["bot_a", "chat_1", ADA, "private title", "Fix it"]) {
+		for (const word of ["chat_1", ADA, "private title", "Fix it"]) {
 			assert.notInclude(row, word)
 		}
 		assert.deepStrictEqual(
@@ -268,6 +268,8 @@ describe("what models cost", () => {
 				"purpose",
 				"project",
 				"automation",
+				"bot",
+				"person",
 				"model",
 				"billed",
 				"amount",

@@ -1,4 +1,3 @@
-import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 import { PROJECT_STATUS_WORDS } from "@kira/board/FieldWords"
 import { ProjectStatus } from "@kira/board/Projects"
 import type { MergeMethod } from "@kira/board/PullMerge"
@@ -95,18 +94,5 @@ export const progressOf = (byStatus: Readonly<Record<string, number>>): Progress
 
 export const percentOf = ({ done, total }: Progress) =>
 	total === 0 ? 0 : Math.round((done / total) * 100)
-
-/** 20270331 as "2027-03-31", the day a date picker takes. */
-export const dayToIso = (day: Day | null): IsoDate | null => {
-	if (day === null) {
-		return null
-	}
-	const digits = String(day)
-	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
-}
-
-/** A date picker's "2027-03-31" as 20270331. */
-export const dayFromIso = (iso: IsoDate | null): Day | null =>
-	iso === null ? null : Number(iso.replaceAll("-", ""))
 
 /** Today in the reader's time zone, as "2026-12-10". */

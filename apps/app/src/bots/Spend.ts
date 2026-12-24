@@ -10,6 +10,7 @@ import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Ask
 import { costWhy, costWords } from "../CostWords.ts"
 import { EditHostedBot, settledAs } from "../Kira.ts"
 import { HostHookOf } from "../settings/HostHook.ts"
+import { usageHref } from "../routes.ts"
 import { limitFrom, limitText, limitWords } from "../SpendWords.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
@@ -63,6 +64,7 @@ const SpendMessage = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	box: { display: "flex", flexDirection: "column", gap: 8 },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
+	usage: { color: "inherit", textDecoration: "underline" },
 	amount: { inlineSize: "9rem" },
 })
 
@@ -145,7 +147,13 @@ export const Spend = Html.component({
 		const reached = standing._tag === "Reached"
 		const whose = `Only ${person} can raise the limit.`
 		return h.div.attrs(sx(styles.box)).children(
-			h.p.attrs(sx(part.hint)).children(monthWords(month)),
+			h.p
+				.attrs(sx(part.hint))
+				.children(
+					monthWords(month),
+					" ",
+					h.a.attrs({ href: usageHref("bot"), ...sx(styles.usage) }).children("All usage"),
+				),
 			why !== null && h.p.attrs(sx(part.hint)).children(why),
 			reached
 				? InlineNotice(h, { tone: "warning", text: mine ? (says ?? "") : `${says} ${whose}` })

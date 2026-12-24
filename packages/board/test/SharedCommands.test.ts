@@ -119,6 +119,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	DashboardList: { by: "search" },
 	DashboardGet: { by: "get dashboard" },
 	QuestionAsk: { by: "get question" },
+	Usage: { by: "get question" },
 	AutomationList: { by: "search" },
 	AutomationGlances: { by: "get automation" },
 	AutomationsHere: { none: "a record's menu" },

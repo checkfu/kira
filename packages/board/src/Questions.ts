@@ -63,6 +63,8 @@ const LAKE = {
 		purpose: "text",
 		project: "text",
 		automation: "text",
+		bot: "text",
+		person: "text",
 		model: "text",
 		billed: "text",
 		amount: "money",

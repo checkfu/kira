@@ -4,7 +4,7 @@ import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { LIST_ROW } from "./Density.ts"
-import { dayLabel } from "./Dates.ts"
+import { dayLabel, dayToIso } from "./Dates.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -25,7 +25,7 @@ import type { Person } from "./Issue.ts"
 import { Priority } from "./Issue.ts"
 import { priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
-import { dayToIso, ProjectStatus, projectGroup } from "./Project.ts"
+import { ProjectStatus, projectGroup } from "./Project.ts"
 import {
 	leadField,
 	openProjectPicker,

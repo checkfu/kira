@@ -123,7 +123,7 @@ import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
 import { makeAutomationSecrets } from "./AutomationSecrets.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
-import { ask } from "./Questions.ts"
+import { ask, MOST_ROWS } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
 import { makeIssueTemplates, templateType } from "./IssueTemplates.ts"
 import { makeViews, viewType } from "./Views.ts"
@@ -140,6 +140,8 @@ import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
+import { periodOf, usageIn } from "./Usage.ts"
+import type { UsageBy, UsageLine, UsagePeriod, UsageRead } from "./Usage.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
@@ -1918,6 +1920,56 @@ export const makeBoard = (
 		push,
 		/** Links that open one thing without a sign-in: see PublicLinks.ts. */
 		publicLinks,
+		/** What the models cost over a period; see Usage.ts. */
+		usage: (
+			{ period, by, offset }: { period: UsagePeriod; by: UsageBy; offset?: number | undefined },
+			actor: Actor,
+		): UsageRead => {
+			const during = periodOf(period, actor.at)
+			const { whole, lines } = usageIn(sql, during, by)
+			const reader = emailOf(actor.by)
+			const pageOf = (id: string | null): Pick<UsageLine, "limit" | "opens"> => {
+				if (id !== null && by === "bot") {
+					const bot = hosted.get(id)
+					return {
+						limit: botBudgets.limitOf(id),
+						opens: bot !== undefined && (bot.owner === reader || bot.shared),
+					}
+				}
+				const project = id !== null && by === "project" ? projects.get(id) : undefined
+				return {
+					limit: project?.spend_limit ?? null,
+					opens:
+						project !== undefined ||
+						(id !== null && by === "automation" && automations.get(id) !== undefined),
+				}
+			}
+			const days = ask(
+				sql,
+				{
+					view: "lake_spend",
+					filters: [
+						{ column: "at", op: "gt", value: during.from - 1 },
+						{ column: "at", op: "lt", value: during.to },
+					],
+					bucket: "day",
+					measure: { sum: "amount" },
+					order: "label",
+					limit: MOST_ROWS,
+					shape: "line",
+				},
+				actor.at,
+				offset,
+			)
+			return {
+				...during,
+				whole,
+				lines: lines.map((line) => ({ ...line, ...pageOf(line.id) })),
+				days: days.flatMap(({ label, value }) =>
+					label === null ? [] : [{ day: label, amount: value }],
+				),
+			}
+		},
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number, offset?: number) => ask(sql, question, now, offset),
 		botMentions: {

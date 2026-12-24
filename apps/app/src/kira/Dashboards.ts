@@ -79,6 +79,14 @@ export class QuestionAnswerOf extends UiRpc.QueryService<QuestionAnswerOf>()(
 	{ group: Api, client: KiraClient, tag: "QuestionAsk", staleTime: "30 seconds" },
 ) {}
 
+/** What the models cost over a period, split one way. */
+export class UsageOf extends UiRpc.QueryService<UsageOf>()("kira/Usage", {
+	group: Api,
+	client: KiraClient,
+	tag: "Usage",
+	staleTime: "30 seconds",
+}) {}
+
 /** Everything dashboards need, read and changed. */
 export const DashboardsData = together(
 	refreshed(DashboardsOf, "DashboardList"),
@@ -87,4 +95,5 @@ export const DashboardsData = together(
 	held(EditDashboard),
 	held(AskQuestion),
 	refreshed(QuestionAnswerOf, "QuestionAsk"),
+	refreshed(UsageOf, "Usage"),
 )
