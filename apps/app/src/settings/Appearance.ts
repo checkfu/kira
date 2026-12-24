@@ -10,7 +10,7 @@ import { isDark, READY } from "../OwnTheme.ts"
 import { ChangeScheme, currentScheme, SchemeChoice } from "../ui/uicontext/components/AppTheme.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { failed, header, part, row } from "./parts.ts"
+import { failed, header, part } from "./parts.ts"
 
 // with a color picker in it, so it is fetched by who has colors of their own
 const OwnColors = lazyPage("SettingsOwnColors", () =>
@@ -87,15 +87,20 @@ export const Appearance = Html.component({
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, "Appearance", "How kira looks to you."),
 			h.div.attrs(sx(part.card)).children(
-				row(
-					h,
-					"Interface theme",
-					h.span
-						.attrs(sx(part.hint, part.hintWrap))
-						.children("Light or dark on this device, or your own colors on all of them"),
+				h.div.attrs(sx(part.row, part.person)).children(
+					h.div
+						.attrs(sx(part.rowText, part.personText))
+						.children(
+							h.span.attrs(sx(part.label)).children("Interface theme"),
+							h.span
+								.attrs(sx(part.hint, part.hintWrap))
+								.children("Light or dark on this device, or your own colors on all of them"),
+						),
 					SegmentedControl(h, {
 						label: "Interface theme",
 						size: "sm",
+						// what is on is not known until it is read, so nothing could be put off
+						disabled: AsyncResult.isInitial(h.queries.preferences),
 						value: own?.on === true ? "own" : model.scheme,
 						options: [
 							{ value: "system", label: "System" },

@@ -259,7 +259,12 @@ export const OwnColors = Html.component({
 									)
 									.join(" "),
 							),
-						Button(h, { size: "sm", emphasis: "outline" })
+						// in the colors it offers: the theme's own text can't be read here
+						Button(h, {
+							size: "sm",
+							emphasis: "outline",
+							style: styles.drawn(now.background, readable(now).text),
+						})
 							.on(
 								"click",
 								Message.Took({
