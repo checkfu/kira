@@ -1,6 +1,6 @@
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -9,6 +9,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
+import { EditIssue } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -16,6 +17,8 @@ import { TablePage } from "../src/TablePage.ts"
 import { sampleFilePicker } from "../src/ui/uicontext/components/FilePicker.core.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import type { Line } from "./cutLine.ts"
+import { overLine } from "./cutLine.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN on live: a record's title typed in and never left was lost to a reload, since it was
@@ -178,5 +181,36 @@ describe("a record's title typed in and never left", () => {
 			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
 			Effect.runPromise,
 		)
+	})
+})
+
+describe("an issue's title typed while the board can't be reached", () => {
+	// SEEN: the words left the field with an error, and were nowhere after the network was back
+	it("stays in its field, and is kept once it can be, the last words last", async () => {
+		const { board, layer } = made()
+		const line: Line = { is: "cut" }
+		const edits = Layer.fresh(EditIssue.layer).pipe(Layer.provide(overLine(line, "IssueEdit")))
+		const title = HtmlLocator.label("Title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			for (const words of ["Fix the sign-in", "Fix the sign-in page"]) {
+				yield* page.type(title, words)
+				yield* TestClock.adjust("8 seconds")
+				yield* TestHost.settle
+				yield* page.expect(title).toHaveValue(words)
+			}
+			assert.deepStrictEqual(titlesOf(board, "issue", "issue_a"), [])
+			line.is = "losing answers"
+			yield* TestClock.adjust("10 seconds")
+			line.is = "up"
+			yield* TestClock.adjust("15 seconds")
+			yield* TestHost.settle
+			yield* page.expect(title).toHaveValue("Fix the sign-in page")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(edits, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.issues.get("issue_a")?.title, "Fix the sign-in page")
 	})
 })

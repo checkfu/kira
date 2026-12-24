@@ -3,7 +3,7 @@ import { GridPaste, PASTE_LIMIT, Cells, FieldChange, NewField } from "@kira/boar
 import { Refused } from "@kira/board/Refused"
 import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
-import { Effect, Option, RcMap, Schema, Semaphore } from "effect"
+import { Effect, Layer, Option, RcMap, Schema, Semaphore } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { heldRows } from "./HeldRows.ts"
@@ -16,6 +16,7 @@ import {
 	refreshed,
 	untilAnswered,
 } from "./Client.ts"
+import { InOrder } from "./InOrder.ts"
 import { outliving } from "./Outliving.ts"
 
 // Tables, as the screens read and change them: the tables, one table with its fields, its rows a
@@ -204,16 +205,18 @@ export class RenameTable extends AppCommand.Service<RenameTable>()("kira/RenameT
 	invalidates: ({ id }) => [TableOf.entry({ id }), TablesOf],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, was, title }) =>
-					Effect.asVoid(
-						UiRpc.wrap(
-							keyed((key) => client.TableEdit({ id, field: "title", was, to: title, key })),
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ id, was, title }) =>
+						Effect.asVoid(
+							keyed((key) =>
+								landing([id], client.TableEdit({ id, field: "title", was, to: title, key })),
+							),
 						),
-					),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 /** Adds a field, under a new id. */

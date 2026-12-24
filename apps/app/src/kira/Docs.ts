@@ -3,7 +3,7 @@ import { BodyDigest, BodyEdited, BodyOp, Doc, DocField, DocPlace, NewDoc } from 
 import { Value } from "@kira/board/Sql"
 import { Suggestion } from "@kira/board/Suggestions"
 import { Id } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { bundled, insideOf } from "../DocDownload.ts"
@@ -11,6 +11,7 @@ import { markdownDoc } from "../DocImport.ts"
 import { saveFile } from "../Download.ts"
 import { TypedAhead } from "../doc/TypedAhead.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import { InOrder } from "./InOrder.ts"
 import { ReadWebPage } from "./PageTitles.ts"
 import { failureText } from "./Selectors.ts"
 
@@ -139,12 +140,14 @@ export class EditDoc extends AppCommand.Service<EditDoc>()("kira/EditDoc", {
 	invalidates: ({ id }) => [Docs, DocGet.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, field, was, to }) =>
-					UiRpc.wrap(keyed((key) => client.DocEdit({ id, field, was, to, key }))),
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ id, field, was, to }) =>
+						keyed((key) => landing([id], client.DocEdit({ id, field, was, to, key }))),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 /**
@@ -185,12 +188,14 @@ export class MoveDoc extends AppCommand.Service<MoveDoc>()("kira/MoveDoc", {
 	invalidates: () => [Docs, DocGet],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, from, to }) =>
-					UiRpc.wrap(keyed((key) => client.DocMove({ id, from, to, key }))),
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ id, from, to }) =>
+						keyed((key) => landing([id], client.DocMove({ id, from, to, key }))),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 /** The title a new doc is made with, before its person names it. */
