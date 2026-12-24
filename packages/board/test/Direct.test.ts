@@ -259,6 +259,7 @@ const ROWS = {
 	HostedBotSkills: { none: "bots" },
 	BotChatHandoffs: { none: "a bot's chat: not a direct conversation" },
 	HostedBotRemove: { none: "bots" },
+	HostedBotVersions: { none: "bots" },
 	HostedBotsRetired: { none: "bots" },
 	HostedBotRestore: { none: "bots" },
 	HostedBotDelete: { none: "bots" },

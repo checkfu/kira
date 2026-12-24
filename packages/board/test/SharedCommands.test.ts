@@ -76,6 +76,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	WhiteboardItems: { by: "get library" },
 	HostedBots: { by: "whoami" },
 	HostedBotsShared: { by: "whoami" },
+	HostedBotVersions: { none: "a bot reads its own instructions with whoami" },
 	HostedBotsRetired: { none: "for bringing one back, which is a person's" },
 	BotChats: { none: "a conversation with a bot is its person's alone" },
 	BotChatsMine: { none: "a conversation with a bot is its person's alone" },

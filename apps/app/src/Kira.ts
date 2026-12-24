@@ -408,6 +408,7 @@ export {
 	MakeHostedBot,
 	EditHostedBot,
 	HostedBotsRetired,
+	HostedBotVersions,
 	RestoreHostedBot,
 	DeleteHostedBot,
 	RetryHostedBot,

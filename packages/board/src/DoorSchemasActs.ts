@@ -15,6 +15,9 @@ import { VersionLabel } from "./Designs.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
+import { ClientName } from "./Bots.ts"
+import { LOOKS, Model } from "./HostedBotTypes.ts"
+import { CodeEffort } from "./SpendLimits.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
@@ -1140,6 +1143,20 @@ export const Acts = {
 				description:
 					"Your whole new instructions, in your own voice, as they should read from now on",
 			}),
+		}),
+	},
+	SelfSet: {
+		does: "Only for a bot that lives in kira: change what you are called, how you look, which model you run on, or how hard you think, when the person you act for asks for it in this chat. Give only what changes. It waits for their yes unless they trust you, and always when the model costs more than the one you have. A new model or effort is for conversations begun after it. Say what you changed in a line.",
+		input: Schema.Struct({
+			name: Schema.optional(ClientName),
+			look: Schema.optional(Schema.Literals(LOOKS)),
+			model: Schema.optional(
+				Model.annotate({
+					description:
+						"A model's id as the agent service lists it; a wrong one is answered with the list",
+				}),
+			),
+			effort: Schema.optional(CodeEffort),
 		}),
 	},
 	SecretAsk: {

@@ -185,6 +185,11 @@ const readsOf = (
 		BotNames: [one("", api.BotNames(undefined, who))],
 		HostedBots: [one("", api.HostedBots(undefined, who))],
 		HostedBotsShared: [one("", api.HostedBotsShared(undefined, who))],
+		HostedBotVersions: each(
+			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
+			(bot) => `hosted_bots ${bot.id}`,
+			(bot) => api.HostedBotVersions({ id: bot.id }, who),
+		),
 		HostedBotsRetired: [one("", api.HostedBotsRetired(undefined, who))],
 		BotReplyPins: [one("", api.BotReplyPins(undefined, who))],
 		BotChatsMine: [one("", api.BotChatsMine(undefined, who))],

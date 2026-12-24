@@ -139,6 +139,14 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "InstructionsSet":
 		case "act_many":
 			return told()
+		case "SelfSet":
+			return told(
+				facts(
+					...["Name", "Look", "Model", "Price", "Thinking"].map(
+						(label) => [label, fields.get(label)] as const,
+					),
+				),
+			)
 		case "TableRemoveColumn":
 		case "TableChangeColumn":
 			return told(facts(["Affects", fields.get("Affects")]))

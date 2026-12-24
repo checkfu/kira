@@ -145,6 +145,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "TaskRemove":
 			case "WatchAdd":
 			case "InstructionsSet":
+			case "SelfSet":
 			case "WatchRemove":
 			case "AutomationCreate":
 			case "AutomationSaveDraft":

@@ -40,6 +40,7 @@ export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"WatchAdd",
 	"WatchRemove",
 	"InstructionsSet",
+	"SelfSet",
 	"AutomationCreate",
 	"AutomationSaveDraft",
 	"AutomationTurnOff",
@@ -59,6 +60,7 @@ export const BOTS_IN_KIRA_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"TaskAdd",
 	"WatchAdd",
 	"InstructionsSet",
+	"SelfSet",
 ])
 
 /** What an agent can do next about a refusal, where there is something. */

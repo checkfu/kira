@@ -295,6 +295,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	WatchAdd: OF_THE_AGENT,
 	WatchRemove: OF_THE_AGENT,
 	InstructionsSet: OF_THE_AGENT,
+	SelfSet: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
 	Remember: OF_THE_AGENT,

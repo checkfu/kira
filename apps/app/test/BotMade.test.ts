@@ -124,11 +124,13 @@ describe("what a bot makes in kira, in its chat", () => {
 			act("CodeStart", { prompt: "Fix the login bug" }, "mcp__kira__act"),
 			act("TaskAdd", { prompt: "What is due?", cron: "0 9 * * 1-5", timezone: "UTC" }),
 			act("WatchAdd", { prompt: "Look into it", phrase: "outage" }),
+			act("SelfSet", { name: "Scout", look: "drop-blue" }),
 		]
 		assert.deepStrictEqual(cards(madeOf(...calls)), [
 			["KIR-1", "Fix the login", "Todo · Bea"],
 			[null, "Plan", "Doc"],
 			[null, "Fix the login bug", "Starting"],
+			[null, "Scout", "Changed its name and look"],
 			[null, "What is due?", "On a schedule"],
 			[null, "Look into it", "When someone says “outage”"],
 		])

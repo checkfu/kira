@@ -28,6 +28,7 @@ export const HELD_WORDS: Readonly<
 		does: "change what it should do",
 		many: () => "change what it should do",
 	},
+	SelfSet: { does: "change its own settings", many: () => "change its own settings" },
 	TableRemoveColumn: {
 		does: "take a column off a table",
 		many: (n) => `take ${n} columns off tables`,
@@ -182,6 +183,7 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		case "CodeSay":
 			return sentence(`${does}${askedQuote(said)}`)
 		case "InstructionsSet":
+		case "SelfSet":
 			return sentence(does)
 		case "act_many":
 			return sentence(batchWords(shown))

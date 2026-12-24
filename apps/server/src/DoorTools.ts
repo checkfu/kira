@@ -714,10 +714,13 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		),
 	)
 
+const namesModel = Schema.is(Schema.Struct({ model: Schema.String }))
+
 /** What the door reads of the agents' host: a hosted session's turn, and the steps of a run there. */
-type DoorHost = Pick<Checkfu, "latest" | "calls"> & {
-	readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
-}
+type DoorHost = Pick<Checkfu, "latest" | "calls"> &
+	Partial<Pick<Checkfu, "prices">> & {
+		readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
+	}
 
 /**
  * The door's tools, answered from one board: what the MCP server serves.
@@ -906,6 +909,13 @@ export const doorHandlers = (
 				}))
 	}
 	const web = keep === undefined ? undefined : makeFromWeb(board, keep, door.brings, door.attaches)
+	/** The models a bot may change to, read only when one of these commands names one. */
+	const modelsFor = (asked: ReadonlyArray<OneAct>) =>
+		host?.prices !== undefined &&
+		asked.some(({ command, input }) => command === "SelfSet" && namesModel(input))
+			? Effect.orElseSucceed(host.prices, () => undefined)
+			: Effect.undefined
+
 	/**
 	 * Runs commands once the pictures and fonts they name by web address are files of the design's.
 	 * What was brought in and then not used is put away; a command held for a person's yes keeps
@@ -916,7 +926,7 @@ export const doorHandlers = (
 		work: (ready: ReadonlyArray<OneAct>, caller: DoorCall) => A,
 	) =>
 		Effect.gen(function* () {
-			const caller = yield* call
+			const caller = { ...(yield* call), models: yield* modelsFor(asked) }
 			const commands = yield* Effect.forEach(asked, withItsIcons)
 			if (web === undefined) {
 				return yield* Effect.fromResult(answering(() => work(commands, caller)))

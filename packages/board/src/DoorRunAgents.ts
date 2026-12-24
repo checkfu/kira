@@ -23,6 +23,7 @@ type AgentsCommand = Extract<
 	| "TaskRemove"
 	| "WatchAdd"
 	| "InstructionsSet"
+	| "SelfSet"
 	| "WatchRemove"
 	| "AutomationCreate"
 	| "AutomationSaveDraft"
@@ -332,6 +333,18 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const given = decode(Acts.InstructionsSet.input, input)
 				board.hosted.setInstructions(call.actor.by, given.text, call.actor, key)
 				return { done: "Updated what you should do. The next chat starts from the new words." }
+			}
+			case "SelfSet": {
+				const { look, ...given } = decode(Acts.SelfSet.input, input)
+				const bot = board.hosted.setSelf(
+					call.actor.by,
+					{ ...given, ...(look === undefined ? {} : { emoji: look }) },
+					call.actor,
+					key,
+				)
+				return {
+					done: `Changed. You are ${bot.name} now${given.model === undefined && given.effort === undefined ? "" : ", and conversations begun from now on use the new model and effort"}.`,
+				}
 			}
 			case "WatchRemove": {
 				const given = decode(Acts.WatchRemove.input, input)

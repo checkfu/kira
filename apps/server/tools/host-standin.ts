@@ -11,7 +11,8 @@
 //   In newest mode, fork with title "Retry fork" to receive a 409 once.
 //   question: it asks its person a question with choices, and says what they answered
 //   long: it writes a long reply, streamed in pieces over a few seconds
-//   door: <tool> <json> it calls that tool of kira's door, where the agent was given it as a custom tool
+//   door: <tool> <json> it calls that tool of kira's door: for real, with the bot's own key, once it was
+//         told where the door is (POST /standin/door {"url": "http://localhost:1337/bot/mcp"}); else as a held custom tool
 //   else  it answers in a line
 // Every reply it makes is read against `@checkfu/sdk`'s contract before it is sent (see `check`): one that
 // the contract would refuse is said in this process's log, and kept out of what kira is given as a fault.
@@ -21,11 +22,17 @@ import * as Schema from "effect/Schema"
 import { Buffer } from "node:buffer"
 import http from "node:http"
 import process from "node:process"
+import { doorCall } from "./DoorCall.ts"
+import type { Fields } from "./RehearseRewind.ts"
 import { APP_PATH, standinApp } from "./standin-app.ts"
 import { play, resolve } from "./standin-runs.ts"
 import type { Run } from "./standin-runs.ts"
 import newest from "../test/fixtures/openapi-bce2a9f6.json" with { type: "json" }
 import release from "../test/fixtures/openapi-fc9c5a06.json" with { type: "json" }
+
+/** Where this stage's door is, once told, and the key each vault was given first: its bot's, for the door. */
+let doorAt: string | null = null
+const doorKeys = new Map<string, string>()
 
 const PORT = Number(process.argv[2] ?? process.env["STANDIN_PORT"] ?? 4390)
 
@@ -46,6 +53,8 @@ interface Session {
 	readonly from?: number
 	forkRefused?: boolean
 	readonly id: string
+	/** the vaults it was started with */
+	readonly vaults: ReadonlyArray<string>
 	agent: string
 	title: string | null
 	metadata: { [key: string]: string }
@@ -279,6 +288,30 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		})
 	}
 	const [, tool, input] = /door: (\w+) (\{.*\})/u.exec(text) ?? []
+	const key = session.vaults.map((vault) => doorKeys.get(vault)).find((held) => held !== undefined)
+	if (tool !== undefined && input !== undefined && doorAt !== null && key !== undefined) {
+		const callId = idOf("toolu")
+		log(session, {
+			type: "agent.mcp_tool_use",
+			tool_use_id: callId,
+			mcp_server_name: "kira",
+			name: tool,
+			input: JSON.parse(input) as Json,
+		})
+		const answered = await doorCall(doorAt, key)(tool, JSON.parse(input) as Fields)
+		log(session, {
+			type: "agent.mcp_tool_result",
+			tool_use_id: callId,
+			is_error: !answered.ok,
+			content: message(answered.text),
+		})
+		log(session, {
+			type: "agent.message",
+			content: message(answered.ok ? "Done." : "I couldn't do that."),
+		})
+		resting(session, { type: "end_turn" })
+		return
+	}
 	if (tool !== undefined && input !== undefined) {
 		const callId = idOf("evt")
 		const call = log(
@@ -570,12 +603,27 @@ const route = async (
 		]
 		return ok(
 			page([
-				...["standin/model-1", "standin/model-2"].map((id) => ({
+				...["standin/model-1", "standin/model-2"].map((id, i) => ({
 					type: "model",
 					id,
 					provider: "standin",
 					display_name: id,
 					context_window: 100_000,
+					// the second costs more, so a bot changing to it has to ask
+					pricing: {
+						type: "catalog",
+						currency: "USD",
+						source: "standin",
+						per_million_tokens: {
+							input: 1 + i,
+							output: 5 + 5 * i,
+							cache_read: 0.1,
+							cache_write: 1.25,
+						},
+						tiers: [],
+						image_output_per_million_tokens: null,
+						long_cache_write_input_multiplier: 2,
+					},
 				})),
 				...saved.map((provider) => ({
 					type: "model",
@@ -670,11 +718,7 @@ const route = async (
 		}
 		if (vault[2] === "credentials" && vault[3] === undefined && method === "POST") {
 			// what the host keeps of a credential is where it applies, never its secret
-			const {
-				token: _token,
-				secret: _secret,
-				...auth
-			} = (body["auth"] ?? {}) as { [key: string]: Json }
+			const { token, secret: _secret, ...auth } = (body["auth"] ?? {}) as { [key: string]: Json }
 			const made: Json = {
 				type: "vault_credential",
 				id: idOf("cred"),
@@ -687,6 +731,9 @@ const route = async (
 				archived_at: null,
 			}
 			held.credentials.push(made)
+			if (typeof token === "string" && !doorKeys.has(held.id)) {
+				doorKeys.set(held.id, token)
+			}
 			return ok(made)
 		}
 		if (vault[2] === "credentials" && vault[3] !== undefined) {
@@ -696,6 +743,10 @@ const route = async (
 			}
 			return found === undefined ? missing("Credential not found.") : ok(found)
 		}
+	}
+	if (path === "/standin/door" && method === "POST") {
+		doorAt = String(body["url"])
+		return ok({ url: doorAt })
 	}
 	if (path === "/v1/artifacts" && method === "POST") {
 		const made = { id: idOf("artifact"), name: String(body["name"] ?? ""), version: 1 }
@@ -836,6 +887,7 @@ const route = async (
 			const named = held.body["agent"]
 			const opened: Session = {
 				id: idOf("sess"),
+				vaults: [],
 				agent:
 					typeof named === "string" ? named : String((named as { id?: string } | null)?.id ?? ""),
 				title: String(held.body["name"] ?? "Run"),
@@ -928,6 +980,7 @@ const route = async (
 		const agentId = String(id)
 		const made: Session = {
 			id: idOf("sess"),
+			vaults: (body["vault_ids"] ?? []) as ReadonlyArray<string>,
 			agent: agentId,
 			title: typeof body["title"] === "string" ? body["title"] : null,
 			metadata: (body["metadata"] ?? {}) as { [key: string]: string },
@@ -990,6 +1043,7 @@ const route = async (
 				}
 				const fork: Session = {
 					agent: held.agent,
+					vaults: held.vaults,
 					id: idOf("sess"),
 					title: typeof body["title"] === "string" ? body["title"] : held.title,
 					metadata: { ...held.metadata },

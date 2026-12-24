@@ -145,6 +145,8 @@ export const madeBy = (
 		return []
 	}
 	const receipts = said.flatMap(receiptsOf)
+	const within = ({ seq }: { readonly seq: number }) =>
+		receipts.some(({ from, to }) => seq >= from && seq <= to)
 	const { automations, tasks, watches } = madeIn(said)
 	return all.flatMap((made): ReadonlyArray<Made> => {
 		if (made._tag === "Automation") {
@@ -156,9 +158,11 @@ export const madeBy = (
 		if (made._tag === "Watch") {
 			return watches.includes(made.watch.id) ? [made] : []
 		}
-		const lines = made.lines.filter((line) =>
-			receipts.some(({ from, to }) => line.seq >= from && line.seq <= to),
-		)
+		if (made._tag === "Bot") {
+			const lines = made.lines.filter(within)
+			return lines.length === 0 ? [] : [{ ...made, lines }]
+		}
+		const lines = made.lines.filter(within)
 		return lines.length === 0 ? [] : [{ ...made, lines }]
 	})
 }
@@ -208,6 +212,22 @@ interface Card {
 	readonly title: string
 	readonly detail: string
 	readonly href: string
+}
+
+/** What of a bot a line of its history changed, as its page says it. */
+const BOT_FIELDS: ReadonlyMap<string, string> = new Map([
+	["name", "name"],
+	["emoji", "look"],
+	["model", "model"],
+	["effort", "thinking"],
+	["instructions", "instructions"],
+])
+
+const listed = (words: ReadonlyArray<string>): string => {
+	const each = [...new Set(words)]
+	return each.length < 2
+		? each.join("")
+		: `${each.slice(0, -1).join(", ")} and ${each.at(-1) ?? ""}`
 }
 
 const archivedOr = (archived: boolean, words: string) => (archived ? "Archived" : words)
@@ -286,6 +306,14 @@ export const cardOf = (
 						: "On"
 					: "Paused",
 				href: automationHref(made.glance.id),
+			}
+		case "Bot":
+			return {
+				icon: "bot",
+				key: null,
+				title: made.name,
+				detail: `Changed its ${listed(made.lines.map(({ field }) => BOT_FIELDS.get(field) ?? "settings"))}`,
+				href: hostedBotHref(made.id),
 			}
 		case "Watch":
 			return {

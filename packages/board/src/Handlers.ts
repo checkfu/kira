@@ -471,6 +471,7 @@ export const handlers = (
 				board.hosted.own(id, actor)
 				return board.disconnectBot(id, actor)
 			}),
+		HostedBotVersions: ({ id }) => acting((actor) => board.botVersions(id, actor)),
 		HostedBotsRetired: (_) => acting((actor) => board.hosted.retired(personFor(actor))),
 		HostedBotRestore: ({ id }) => acting((actor) => board.restoreBot(id, actor)),
 		HostedBotDelete: ({ id }) => acting((actor) => board.deleteBot(id, actor)),
