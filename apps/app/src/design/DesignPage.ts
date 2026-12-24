@@ -104,6 +104,7 @@ import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"
+import { designPlayHref } from "../routes.ts"
 import { unread } from "./FileUnread.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
@@ -1606,6 +1607,7 @@ const DesignPageMade = DesignPageSpec.make({
 						PlayBar(h, {
 							label: labelOf(played, tops),
 							back: (playing?.trail.length ?? 0) > 0,
+							href: designPlayHref(h.props.id, played.id),
 							to: { back: DesignPageMessage.PlayBack(), ended: DesignPageMessage.PlayStopped() },
 						}),
 					playing !== null && played === undefined && PlayLeft(h, DesignPageMessage.PlayStopped()),

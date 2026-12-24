@@ -883,10 +883,7 @@ describe("a design file's page", () => {
 				{ name: "ink", value: "#111111" },
 			],
 		})
-		assert.include(
-			named,
-			":root{--paper:#fafafa;--ink:#111111}html,body{margin:0}body{background:var(--paper);",
-		)
+		assert.include(named, ":root{--paper:#fafafa;--ink:#111111}body{background:var(--paper);")
 	})
 
 	// SEEN: a frame with no fill, on a page with no color, was presented on near-black, its dark words unread

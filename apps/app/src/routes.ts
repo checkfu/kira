@@ -158,6 +158,10 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { page: Schema.optional(Schema.String), layer: Schema.optional(Schema.String) },
 		}),
+		/** One frame of it in use, with nothing round it. */
+		DesignPlay: Route.make("/design/:id/play/:frame", {
+			params: { id: Schema.String, frame: Schema.String },
+		}),
 		Whiteboards: Route.make("/whiteboards"),
 		// shape: the shapes on the board to pick, their ids joined by commas, all brought into view as it opens
 		Whiteboard: Route.make("/whiteboard/:id", {
@@ -367,6 +371,10 @@ export const designHref = (
 			...(at.layer === undefined ? {} : { layer: at.layer }),
 		},
 	})
+
+/** One frame of a design played in a tab of its own. */
+export const designPlayHref = (id: string, frame: string) =>
+	AppRoute.DesignPlay.href({ params: { id, frame } })
 
 export const whiteboardsHref = () => AppRoute.Whiteboards.href()
 
