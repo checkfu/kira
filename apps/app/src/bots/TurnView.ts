@@ -3,6 +3,7 @@ import type { Made } from "@kira/board/ChatMade"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { Cost } from "@kira/board/Costs"
 import * as stylex from "@stylexjs/stylex"
+import { Option } from "effect"
 import { Html } from "effect/ui/html"
 import { footerState, turnKeeper } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
@@ -14,13 +15,14 @@ import { QUOTABLE } from "../QuoteSelection.ts"
 import { PicturesNotKept, SentFilesView, sentFileHref } from "../SentFiles.ts"
 import { turnNote } from "../TurnNotes.ts"
 import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
-import { Prose } from "../ui/uicontext/components/Prose.ts"
+import { codeBlockView, Prose } from "../ui/uicontext/components/Prose.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
 import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { spoken } from "./CallWords.ts"
+import { chartIn, chartView } from "./ChatChart.ts"
 import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { MadeCards } from "./Made.ts"
@@ -94,11 +96,30 @@ export const turnLook = stylex.create({
 
 /**
  * What a bot wrote, as Markdown, with each issue key and web address in its words a link: the
- * same links a thread's messages have.
+ * same links a thread's messages have. A chart it wrote is drawn (ChatChart.ts).
  */
-const written = <M>(h: Html.H<M>, body: string, prefixes: ReadonlyArray<string>) => {
+const written = <M>(
+	h: Html.H<M>,
+	key: string,
+	body: string,
+	prefixes: ReadonlyArray<string>,
+	/** the answer is still coming in: a chart whose block is not all here yet says so */
+	coming: boolean,
+) => {
 	const linked = (text: string) => h.span.children(...withLinks(h, text, prefixes))
-	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) } })
+	return Prose(h, body, {
+		views: {
+			Text: (_h, node) => linked(node.value),
+			CodeBlock: (_h, block, index) => {
+				const chart = chartIn(block.language, block.value)
+				return chart !== undefined
+					? chartView(h, `chart:${key}:${index}`, chart)
+					: coming && Option.getOrNull(block.language) === "chart"
+						? h.p.attrs(sx(turnLook.suggested)).children("Drawing a chart…")
+						: codeBlockView(h, block)
+			},
+		},
+	})
 }
 
 /** The cards of what a group of calls made, or nothing where they made nothing. */
@@ -343,7 +364,15 @@ export const turnView = <M>(
 						: h.div
 								.key(part.item.id)
 								.attrs({ ...QUOTABLE, ...sx(turnLook.text) })
-								.children(written(h, part.item.body, prefixes))
+								.children(
+									written(
+										h,
+										`${chat}:${turn.id}:${part.item.id}`,
+										part.item.body,
+										prefixes,
+										turn.state === "running",
+									),
+								)
 					: h.div
 							.key(part.item.id)
 							.attrs(sx(turnLook.calls))

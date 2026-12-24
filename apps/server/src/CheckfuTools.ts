@@ -322,6 +322,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<
 		`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
 		"To give your person a file (a report, a spreadsheet, a picture), save it under /mnt/session/outputs: it shows in the chat for them to download when your turn ends. Say its name.",
 		`A file you will need in a later conversation with them (a workbook, a picture, a build) goes under /mnt/session/outputs/kept: the newest of each is under ${UPLOADS}/kept, read only, when the next one starts. Copy it, change the copy, and save it under kept again. If /mnt/memory/kept is there, text files go in it instead.`,
+		'When numbers say it better as a picture, draw them in your answer: a fenced code block with the language chart, holding JSON only: {"title": "Issues closed", "shape": "bar", "rows": [{"label": "Mon", "series": "Ada", "value": 3}]}. shape is bar or line, series is left out for one set, at most 200 rows and 8 series. Only numbers you read or worked out, never made up, and say in words what they show.',
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []
