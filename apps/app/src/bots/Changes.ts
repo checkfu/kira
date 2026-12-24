@@ -543,13 +543,13 @@ export const Changes = Html.component({
 				h,
 				{ style: part.body },
 				h.div.attrs(sx(part.head)).children(
-					h.p
-						.attrs(sx(part.lede, part.lineText))
-						.children(
-							lines?.length === 0
-								? `${groupWords(shows, who).lists} that still stands: ${changes(0)}.`
-								: `${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
-						),
+					// with none left, the page says that once, below
+					lines?.length !== 0 &&
+						h.p
+							.attrs(sx(part.lede, part.lineText))
+							.children(
+								`${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
+							),
 					// the spans count back from the shared time: offered once it has been read
 					...(shows._tag !== "Changes" || now === null
 						? []

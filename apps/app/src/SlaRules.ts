@@ -31,6 +31,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { listed } from "./ScheduleWords.ts"
 import { failed, header, part, row } from "./settings/parts.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -126,6 +127,8 @@ const SlaMessage = UiSchema.TaggedEnum({
 	EditedConditions: { edit: FormEdit },
 	ClickedSave: {},
 	ClickedRemove: { id: Schema.String },
+	CanceledRemove: {},
+	ConfirmedRemove: {},
 	Saved: { reason: Schema.NullOr(Schema.String) },
 	Removed: { reason: Schema.NullOr(Schema.String) },
 })
@@ -155,6 +158,8 @@ export const SlaRules = Html.component({
 	model: Schema.Struct({
 		/** the rule being written; null when none is */
 		form: Schema.NullOr(SlaForm),
+		/** the rule asked about before it goes; null when none is */
+		removing: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: SlaMessage,
@@ -167,7 +172,7 @@ export const SlaRules = Html.component({
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 	},
 }).make({
-	init: () => ({ form: null, error: null }),
+	init: () => ({ form: null, removing: null, error: null }),
 	update: ($, message) => {
 		const write = (change: Partial<SlaForm>) =>
 			$.model.form === null
@@ -208,10 +213,16 @@ export const SlaRules = Html.component({
 							),
 						)
 			},
-			ClickedRemove: ({ id }) =>
-				$.evolve({ error: null }).run(
-					DropSla.make({ id }).pipe(settledAs((reason) => SlaMessage.Removed({ reason }))),
-				),
+			ClickedRemove: ({ id }) => $.evolve({ removing: id, error: null }),
+			CanceledRemove: () => $.evolve({ removing: null }),
+			ConfirmedRemove: () =>
+				$.model.removing === null
+					? $.model
+					: $.evolve({ removing: null }).run(
+							DropSla.make({ id: $.model.removing }).pipe(
+								settledAs((reason) => SlaMessage.Removed({ reason })),
+							),
+						),
 			// what was written stays when it couldn't be saved
 			Saved: ({ reason }) => (reason === null ? closed() : $.evolve({ error: reason })),
 			Removed: ({ reason }) => $.evolve({ error: reason }),
@@ -308,6 +319,7 @@ export const SlaRules = Html.component({
 						.children("Cancel"),
 				),
 			)
+		const removing = slas?.find((each) => each.id === model.removing)
 		return h.section.attrs(sx(styles.top)).children(
 			...header(
 				h,
@@ -350,6 +362,15 @@ export const SlaRules = Html.component({
 							: editor(model.form),
 					],
 			failed(h, model.error),
+			ConfirmDialog(h, {
+				key: "remove-sla",
+				open: removing !== undefined,
+				title: "Remove this SLA?",
+				description: `${removing === undefined ? "" : `${slaWords(removing, nameBy)}. `}Issues stop counting down by it. Added again, it covers only issues filed from then on.`,
+				confirmLabel: "Remove SLA",
+				onCancel: SlaMessage.CanceledRemove(),
+				onConfirm: SlaMessage.ConfirmedRemove(),
+			}),
 		)
 	},
 })

@@ -9,6 +9,8 @@ import {
 	allConditionsOf,
 	an,
 	asKept,
+	conditionsOf,
+	eventProblems,
 	holdsAll,
 	ofRecordOnly,
 	problemsOf,
@@ -815,6 +817,61 @@ export const makeAutomationsCore = (
 	const turnedOnOnce = (other: string): boolean =>
 		any(sql, "SELECT 1 FROM automations WHERE id = ? AND live IS NOT NULL", other)
 
+	/** What a trigger's conditions are checked against: the records' own columns, and what stands here. */
+	const onRecords: Parameters<typeof eventProblems>[1] = {
+		// a list is kept as JSON, starting as an empty one
+		fieldOf: (type, field, table) => {
+			const cell = type === "row" ? columnIn(field) : undefined
+			if (cell !== undefined) {
+				const column = tableOf(table).fields.find(({ id: each }) => each === cell)
+				return column === undefined || column.retired
+					? "none"
+					: column.kind === "number" || column.kind === "date"
+						? "number"
+						: "value"
+			}
+			const column = rows(
+				sql,
+				Schema.Struct({ dflt: Schema.NullOr(Schema.String), type: Schema.String }),
+				"SELECT dflt_value AS dflt, type FROM pragma_table_info(?) WHERE name = ?",
+				Schema.is(EventOn)(type) ? EVENT_RECORDS[type].table : "",
+				field,
+			)[0]
+			// what a happening says beside its record is a value too
+			const about = Schema.is(EventOn)(type) && EVENT_RECORDS[type].about?.includes(field) === true
+			return column === undefined
+				? about
+					? "value"
+					: ((Schema.is(EventOn)(type) ? EVENT_FACTS[type]?.[field] : undefined) ?? "none")
+				: column.dflt === "'[]'"
+					? "list"
+					: /^(INTEGER|REAL|NUMERIC)$/iu.test(column.type)
+						? "number"
+						: "value"
+		},
+		columnsOf: (table) => columnsInWords(tableOf(table).fields),
+		issueReferenceStands: (field, value) => {
+			switch (field) {
+				case "project":
+					return any(sql, "SELECT 1 FROM projects WHERE id = ?", value)
+				case "assignee":
+					return any(sql, "SELECT 1 FROM people WHERE email = ?", value)
+				case "delegate":
+					return any(sql, "SELECT 1 FROM bots WHERE id = ?", value)
+			}
+		},
+		labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
+		homeOf: (home) =>
+			rows(
+				sql,
+				HomeRow,
+				`SELECT 'issue' AS type FROM issues WHERE id = ?1 UNION ALL SELECT 'channel' FROM channels WHERE id = ?1
+			UNION ALL SELECT 'project' FROM projects WHERE id = ?1 UNION ALL SELECT 'doc' FROM docs WHERE id = ?1
+			UNION ALL SELECT 'row' FROM data_rows WHERE id = ?1 LIMIT 1`,
+				home,
+			)[0]?.type,
+	}
+
 	/** Why this definition can't be turned on, as the workspace stands now. */
 	const checked = (id: string, definition: Definition, person: string) =>
 		problemsOf(definition, {
@@ -827,58 +884,7 @@ export const makeAutomationsCore = (
 				any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
 			turnedOnOnce,
 			self: id,
-			// a list is kept as JSON, starting as an empty one
-			fieldOf: (type, field, table) => {
-				const cell = type === "row" ? columnIn(field) : undefined
-				if (cell !== undefined) {
-					const column = tableOf(table).fields.find(({ id: each }) => each === cell)
-					return column === undefined || column.retired
-						? "none"
-						: column.kind === "number" || column.kind === "date"
-							? "number"
-							: "value"
-				}
-				const column = rows(
-					sql,
-					Schema.Struct({ dflt: Schema.NullOr(Schema.String), type: Schema.String }),
-					"SELECT dflt_value AS dflt, type FROM pragma_table_info(?) WHERE name = ?",
-					Schema.is(EventOn)(type) ? EVENT_RECORDS[type].table : "",
-					field,
-				)[0]
-				// what a happening says beside its record is a value too
-				const about =
-					Schema.is(EventOn)(type) && EVENT_RECORDS[type].about?.includes(field) === true
-				return column === undefined
-					? about
-						? "value"
-						: ((Schema.is(EventOn)(type) ? EVENT_FACTS[type]?.[field] : undefined) ?? "none")
-					: column.dflt === "'[]'"
-						? "list"
-						: /^(INTEGER|REAL|NUMERIC)$/iu.test(column.type)
-							? "number"
-							: "value"
-			},
-			columnsOf: (table) => columnsInWords(tableOf(table).fields),
-			issueReferenceStands: (field, value) => {
-				switch (field) {
-					case "project":
-						return any(sql, "SELECT 1 FROM projects WHERE id = ?", value)
-					case "assignee":
-						return any(sql, "SELECT 1 FROM people WHERE email = ?", value)
-					case "delegate":
-						return any(sql, "SELECT 1 FROM bots WHERE id = ?", value)
-				}
-			},
-			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
-			homeOf: (home) =>
-				rows(
-					sql,
-					HomeRow,
-					`SELECT 'issue' AS type FROM issues WHERE id = ?1 UNION ALL SELECT 'channel' FROM channels WHERE id = ?1
-					UNION ALL SELECT 'project' FROM projects WHERE id = ?1 UNION ALL SELECT 'doc' FROM docs WHERE id = ?1
-					UNION ALL SELECT 'row' FROM data_rows WHERE id = ?1 LIMIT 1`,
-					home,
-				)[0]?.type,
+			...onRecords,
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
 			...(whose.toolProblem === undefined ? {} : { toolProblem: whose.toolProblem }),
 			channelOpen,
@@ -1620,6 +1626,33 @@ export const makeAutomationsCore = (
 		return condition
 	}
 
+	/**
+	 * A trigger whose conditions were typed as words (a bot's watch), read as its record keeps them: a
+	 * number as a number, a value of a list as one the list has, a label by its id. With it, why it
+	 * would never start, if it wouldn't.
+	 */
+	const typedTrigger = (
+		trigger: Extract<Definition["trigger"], { readonly kind: "event" }>,
+	): { readonly trigger: typeof trigger; readonly never: string | undefined } => {
+		const table = tableAsked(trigger)
+		const read = {
+			...trigger,
+			conditions: conditionsOf(trigger).map((condition) => {
+				if (!("is" in condition) || typeof condition.is !== "string") {
+					return condition
+				}
+				const { field, is } = condition
+				const kept = onRecords.fieldOf?.(trigger.on, field, table)
+				return kept === "list"
+					? byLabelId({ field, has: is })
+					: kept === "number" && Number.isFinite(Number(is))
+						? { field, is: Number(is) }
+						: condition
+			}),
+		}
+		return { trigger: read, never: eventProblems(read, onRecords)[0]?.why }
+	}
+
 	/** A definition with each label an issue trigger names by name kept as its id, so a rename doesn't break it. */
 	const withLabelIds = (definition: Definition): Definition => {
 		const { trigger } = definition
@@ -1802,6 +1835,7 @@ export const makeAutomationsCore = (
 
 	return {
 		read,
+		typedTrigger,
 		existing,
 		tooled,
 		runsAsPerson,

@@ -536,7 +536,6 @@ export const Watches = Html.component({
 									),
 							),
 						),
-			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			ConfirmDialog(h, {
 				key: "remove-watch",
 				// a watch that is gone while it is asked about has nothing left to remove: no question about it
@@ -767,6 +766,8 @@ export const Watches = Html.component({
 								),
 							],
 						),
+			// under the button that was pressed: over the form it stood a screen away
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 		)
 	},
 })

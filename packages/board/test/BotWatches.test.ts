@@ -273,6 +273,43 @@ describe("a watch that starts on something that happens in kira", () => {
 		)
 	})
 
+	// SEEN: "prioritty = urgent" was kept and waited for ever; a label or a number never matched
+	it("refuses a filter that could never hold, saying why", () => {
+		const { b } = board()
+		for (const [line, why] of [
+			["prioritty = urgent", "which isn't a field an issue has"],
+			["priority = zzz", 'Unknown priority "zzz"'],
+			["labels = Nothing", 'No label is called "Nothing"'],
+		] as const) {
+			try {
+				b.watches.add({ ...ISSUES, event: "issue.created", filters: [line] }, person(ADA, T0))
+				assert.fail(`${line} was kept`)
+			} catch (error) {
+				assert.include(String((error as Error).message), why)
+			}
+		}
+		assert.deepStrictEqual(b.watches.of(MAX, ADA), [])
+	})
+
+	it("reads a label by its name and a number as one", () => {
+		const { b } = board()
+		b.labels.create({ id: "l_bug", name: "Bug" }, person(ADA, T0), "l_bug")
+		b.watches.add(
+			{ ...ISSUES, event: "issue.created", filters: ["labels = Bug", "estimate = 3"] },
+			person(ADA, T0),
+		)
+		const file = (id: string, estimate: number, at: number) =>
+			b.issues.file(
+				{ id, title: id, status: "todo", labels: ["l_bug"], estimate },
+				person(BOB, at),
+				id,
+			)
+		file("i1", 2, T0 + 2)
+		assert.isNull(b.watches.due(T0 + 3))
+		file("i2", 3, T0 + 4)
+		assert.isNotNull(b.watches.due(T0 + 5))
+	})
+
 	it("keeps to its filters, each a field = value line, and refuses one it does not know", () => {
 		const { b } = board()
 		b.watches.add(

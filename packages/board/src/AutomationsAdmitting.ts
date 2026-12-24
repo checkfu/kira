@@ -151,6 +151,8 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 			}))
 		},
 
+		typedTrigger: core.typedTrigger,
+
 		/** The same for something that happened to a thing and is no line of its history. */
 		matchingHappened: (
 			it: Happened,
