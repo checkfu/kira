@@ -188,7 +188,12 @@ const resolved = (
 			try: () => import("@kira/board/ResolveHtml"),
 			catch: () => "unloaded" as const,
 		})
-		const frame = yield* laidOut(cleaned(html, sheets, pictures))
+		const source = yield* Effect.try({
+			// an address in it may not decode
+			try: () => cleaned(html, sheets, pictures),
+			catch: () => "unread" as const,
+		})
+		const frame = yield* laidOut(source)
 		const page = frame.contentDocument
 		if (page === null) {
 			return yield* Effect.fail("unread" as const)
