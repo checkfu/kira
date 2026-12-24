@@ -237,6 +237,18 @@ describe("HTML as layers", () => {
 			],
 			// a quote with no end would take in what is written after the drawing
 			[`<path d="M0 0"/><path onload="x" a="b>`, `<path d="M0 0"/>`],
+			// what is left out never joins the letters around it into a tag
+			[`<<script></script>img src=x onerror=steal()>`, `&lt;img src=x onerror=steal()>`],
+			// a value holds no tag, for a browser that reads the words around it as a comment or a style
+			[
+				`<!-- <a b="--><img src=x onerror=steal()>">`,
+				`<!-- <a b="-->&lt;img src=x onerror=steal()>">`,
+			],
+			[
+				`<p><style><img title="</style><img src=x onerror=steal()>">`,
+				`<p><style><img title="&lt;/style>&lt;img src=x onerror=steal()>">`,
+			],
+			[`<p><button formaction="javascript:steal()">A</button>`, `<p><button>A</button>`],
 			[
 				`<use href="#dot"/><a href="https://example.com">A</a><text>a < b, on = off</text>`,
 				`<use href="#dot"/><a href="https://example.com">A</a><text>a < b, on = off</text>`,

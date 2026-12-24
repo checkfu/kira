@@ -101,9 +101,10 @@ const PAINTS =
 /** An element of a drawing that runs, or that holds HTML, which could. */
 const NEVER_DRAWN = /^(?:[\w-]+:)?(?:script|foreignobject|iframe|object|embed)$/iu
 /** The attributes that can be a link, or set one as a drawing moves. */
-const LINKS = /^(?:(?:[\w-]+:)?href|to|from|by|values)$/iu
+const LINKS = /^(?:(?:[\w-]+:)?href|(?:form)?action|to|from|by|values)$/iu
 /** The markup that is worth reading closer: nearly every drawing has none of it. */
-const MAY_RUN = /<(?:[\w-]+:)?(?:script|foreignobject|iframe|object|embed)|\bon\w+\s*=|href/iu
+const MAY_RUN =
+	/<(?:[\w-]+:)?(?:script|foreignobject|iframe|object|embed)|\bon\w+\s*=|href|action/iu
 const TAG_NAME = /^<(\/?)([a-zA-Z][^\s/>]*)/u
 /** An attribute as a browser reads one: any run of letters is a name, with a value of any quoting. */
 const ANY_ATTR = /^[\s/]*([^\s/>][^\s/>=]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>][^\s>]*))?/u
@@ -130,7 +131,8 @@ export const stillMarkup = (markup: string): string => {
 		if (tag === null) {
 			const next = rest.indexOf("<", 1)
 			const words = next === -1 ? rest : rest.slice(0, next)
-			out += left.depth === 0 ? words : ""
+			// a < right before a tag is said as one: were that tag left out, it would start another
+			out += left.depth > 0 ? "" : words === "<" ? "&lt;" : words
 			rest = rest.slice(words.length)
 			continue
 		}
@@ -145,7 +147,11 @@ export const stillMarkup = (markup: string): string => {
 				// a quote with no end would take in what is written after the drawing
 				return out
 			}
-			kept += /^on/iu.test(called) || (LINKS.test(called) && toScript(value)) ? "" : whole
+			kept +=
+				/^on/iu.test(called) || (LINKS.test(called) && toScript(value))
+					? ""
+					: // where the words around it are a comment or a style, a tag in a value would be one
+						whole.replaceAll("<", "&lt;")
 		}
 		const end = TAG_END.exec(rest)
 		if (end === null) {
