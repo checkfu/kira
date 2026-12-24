@@ -202,7 +202,8 @@ type HostSaid =
 	| { readonly _tag: "Other" }
 
 /** The host names what it doesn't know as "<Kind> <id> not found."; a route is not one of those. */
-const FORGOT = /^(?:Agent|Vault|Automation|Session|Environment|Artifact) (\S+) not found\.$/u
+const FORGOT =
+	/^(?:Agent|Vault|Automation|Session|Environment|Artifact|Memory store) (\S+) not found\.$/u
 /** The host's words for a change to, or a run of, an automation archived there. */
 const ARCHIVED = /^Automation (\S+) is archived\.$/u
 
@@ -1200,6 +1201,24 @@ const OutputCapture = Schema.Struct({
 	skipped: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
 	recorded_at: Schema.String,
 })
+
+/** A file a bot keeps, without its text. */
+const KeptFile = Schema.Struct({
+	id: Schema.String,
+	path: Schema.String,
+	content_size_bytes: Schema.Int,
+	updated_at: Schema.String,
+})
+const KeptText = Schema.Struct({ path: Schema.String, content: Schema.String })
+
+const keptPath = (folder: string, file: string) =>
+	`/v1/memory_stores/${folder}/memories/${encodeURIComponent(file)}`
+
+/** What the host calls a bot's folder of kept files, which is where it is: /mnt/memory/kept. */
+const KEPT_NAME = "kept"
+/** What a bot is told of its folder, in each conversation that has it. */
+const KEPT_WORDS =
+	"Your own working files, kept between your conversations with this person: a script, a table, a draft you will go on with. Look here before you make something again. Text files only, up to 100,000 bytes each. A line after a command that says a change was not saved means another conversation changed that file first: read it again, then make your change. What you should remember about your person or their work goes in your notes instead, and a file for your person under /mnt/session/outputs."
 
 /** The most runs the host answers of a session's outputs in one page. */
 const OUTPUTS_A_PAGE = "10"
@@ -3318,6 +3337,33 @@ export const makeCheckfu = (
 				),
 			)
 
+		/** Makes the folder a bot keeps its files for one person in. The same attempt is the same folder. */
+		const makeFolder = (attempt: string) =>
+			Effect.map(
+				json(
+					Created,
+					HttpClientRequest.post("/v1/memory_stores").pipe(
+						HttpClientRequest.setHeader("idempotency-key", attempt),
+						HttpClientRequest.bodyJsonUnsafe({
+							name: KEPT_NAME,
+							description: "Your own working files, kept between conversations.",
+							metadata: { kira: "bot_folder" },
+						}),
+					),
+				),
+				({ id }) => id,
+			)
+
+		/** Deletes a folder of kept files the board let go. One already gone is done. */
+		const dropFolder = (folder: string) =>
+			send(HttpClientRequest.delete(`/v1/memory_stores/${folder}`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.void,
+				),
+			)
+
 		/**
 		 * Archives the agent of a bot deleted for good: it starts nothing more, and what was said with
 		 * it stays readable. The host answers the same for one already archived; one it does not know
@@ -3798,6 +3844,8 @@ export const makeCheckfu = (
 			readonly sent?: SentWith | undefined
 			/** files already on the host, each placed in the session's uploads at its path */
 			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }>
+			/** the bot's folder of kept files for this person, which it reads and writes */
+			readonly folder?: string | null
 			/**
 			 * A teammate's chat on a bot that is not theirs: its session holds the door alone, whatever
 			 * the bot's agent holds of its owner's connections. Its vault is theirs, and has no keys of
@@ -3807,6 +3855,24 @@ export const makeCheckfu = (
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
+				const { folder = null } = options
+				const resources = [
+					...(options.files ?? []).map(({ file, path }) => ({
+						type: "file",
+						file_id: file,
+						mount_path: path,
+					})),
+					...(folder === null
+						? []
+						: [
+								{
+									type: "memory_store",
+									memory_store_id: folder,
+									access: "read_write",
+									instructions: KEPT_WORDS,
+								},
+							]),
+				]
 				const session = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/sessions").pipe(
@@ -3834,15 +3900,7 @@ export const makeCheckfu = (
 							title: options.title,
 							metadata: { kira_chat: options.kiraId },
 							vault_ids: [options.vault],
-							...((options.files ?? []).length > 0
-								? {
-										resources: (options.files ?? []).map(({ file, path }) => ({
-											type: "file",
-											file_id: file,
-											mount_path: path,
-										})),
-									}
-								: {}),
+							...(resources.length > 0 ? { resources } : {}),
 							initial_events: openingOf(options).map(({ text, sent }) =>
 								userMessage(text, [], undefined, null, sent),
 							),
@@ -4284,6 +4342,30 @@ export const makeCheckfu = (
 			makeTeammateKey,
 			workspaceVault,
 			dropVault,
+			makeFolder,
+			dropFolder,
+			/** The files a bot keeps in a folder, by path, without their text. */
+			keptFiles: (folder: string) =>
+				Effect.map(all(`/v1/memory_stores/${folder}/memories`, KeptFile), (files) =>
+					files.map((file) => ({
+						id: file.id,
+						path: file.path.replace(/^\/+/u, ""),
+						size: file.content_size_bytes,
+						at: Date.parse(file.updated_at),
+					})),
+				),
+			/** One of them, with its text. */
+			keptFile: (folder: string, file: string) =>
+				json(KeptText, HttpClientRequest.get(keptPath(folder, file))),
+			/** Deletes one of them; one already gone is done. */
+			dropKept: (folder: string, file: string) =>
+				send(HttpClientRequest.delete(keptPath(folder, file))).pipe(
+					Effect.asVoid,
+					Effect.catchIf(
+						(error) => error.status === 404,
+						() => Effect.void,
+					),
+				),
 			archiveAgent,
 			makeSecret,
 			replaceSecret,

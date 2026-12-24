@@ -142,6 +142,11 @@ const NOT_MOVES = {
 	keyFailed: "a teammate's key wasn't made: their key's own life, not the bot's or a chat's",
 	vaultsGone: "a read: host vaults of keys that went",
 	vaultDropped: "a chore done on the host",
+	folderOf: "a read: where the host keeps its files for a person",
+	folderMade: "a chore done on the host",
+	folderLost: "a chore: the host forgot it",
+	foldersGone: "a read: host folders of deleted bots",
+	folderDropped: "a chore done on the host",
 	teammate: "a read: whether a person is a teammate of a bot",
 	doorOf: "a read: the bot's own door, for a step kira sends as it",
 	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
@@ -553,6 +558,31 @@ describe("the life of a bot that lives here", () => {
 		assert.throws(() => board.undo(retired, ada(33), "u1"))
 		assert.throws(() => board.undoLast(ada(33), 0, "u2"))
 		assert.strictEqual(stateOf(board), "Gone")
+	})
+
+	it("keeps one folder of files for each person, until it is deleted for good", () => {
+		const board = withBot()
+		board.hosted.made(MAX, HOST, 20)
+		assert.isNull(board.hosted.folderOf(MAX, ADA))
+		assert.strictEqual(board.hosted.folderMade(MAX, ADA, "memstore_1", 21), "memstore_1")
+		// two conversations starting at once: the second one made is let go
+		assert.strictEqual(board.hosted.folderMade(MAX, ADA, "memstore_2", 22), "memstore_1")
+		assert.deepStrictEqual(board.hosted.foldersGone(5), ["memstore_2"])
+		board.hosted.folderDropped("memstore_2")
+		board.hosted.folderMade(MAX, "ben@example.com", "memstore_3", 23)
+		assert.strictEqual(board.hosted.folderOf(MAX, "ben@example.com"), "memstore_3")
+		// the host forgot one: only that one is made again
+		board.hosted.folderLost("memstore_3")
+		assert.isNull(board.hosted.folderOf(MAX, "ben@example.com"))
+		board.disconnectBot(MAX, ada(30))
+		assert.strictEqual(board.hosted.folderOf(MAX, ADA), "memstore_1", "retired, it keeps them")
+		assert.deepStrictEqual(board.hosted.foldersGone(5), [])
+		board.deleteBot(MAX, ada(31))
+		assert.isNull(board.hosted.folderOf(MAX, ADA))
+		// one being made while it was deleted goes too
+		board.hosted.folderMade(MAX, ADA, "memstore_4", 32)
+		assert.isNull(board.hosted.folderOf(MAX, ADA))
+		assert.deepStrictEqual(board.hosted.foldersGone(5), ["memstore_1", "memstore_4"])
 	})
 
 	it("deleted while the host was making it, leaves nothing there", () => {

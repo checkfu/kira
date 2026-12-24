@@ -9,6 +9,7 @@
 // What a message to a bot does, by its words:
 //   ask:  it calls a tool that wants a yes (the session rests, "requires_action"), then goes on when answered
 //   In newest mode, fork with title "Retry fork" to receive a 409 once.
+//   keep: <name> <text> it keeps a file of that name between its conversations
 //   question: it asks its person a question with choices, and says what they answered
 //   long: it writes a long reply, streamed in pieces over a few seconds
 //   door: <tool> <json> it calls that tool of kira's door: for real, with the bot's own key, once it was
@@ -20,6 +21,7 @@ import { CheckfuApi } from "@checkfu/sdk/Api"
 import * as HttpApi from "effect/http-api/HttpApi"
 import * as Schema from "effect/Schema"
 import { Buffer } from "node:buffer"
+import { createHash } from "node:crypto"
 import http from "node:http"
 import process from "node:process"
 import { doorCall } from "./DoorCall.ts"
@@ -58,6 +60,8 @@ interface Session {
 	readonly id: string
 	/** the vaults it was started with */
 	readonly vaults: ReadonlyArray<string>
+	/** the memory store it was given, when it was */
+	readonly store?: string | undefined
 	agent: string
 	title: string | null
 	metadata: { [key: string]: string }
@@ -138,6 +142,8 @@ const vaults = new Map<
 	{ id: string; display_name: string; metadata: Json; credentials: Array<Json> }
 >()
 const artifacts = new Map<string, Artifact>()
+/** the files kept in each memory store, by id */
+const stores = new Map<string, Map<string, { readonly [field: string]: Json }>>()
 const providerCredentials = new Map<string, { id: string; body: { [key: string]: Json } }>()
 
 // ---- what the contract says of a reply -------------------------------------------------------------
@@ -266,6 +272,26 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		)
 		session.waiting = call.id
 		resting(session, { type: "requires_action", event_ids: [call.id] })
+		return
+	}
+	const [, name, content] = /keep: (\S+) (.+)/su.exec(text) ?? []
+	const kept = session.store === undefined ? undefined : stores.get(session.store)
+	if (name !== undefined && content !== undefined && kept !== undefined) {
+		const id = idOf("mem")
+		kept.set(id, {
+			id,
+			type: "memory",
+			memory_store_id: session.store ?? "",
+			path: `/${name}`,
+			content,
+			content_sha256: createHash("sha256").update(content).digest("hex"),
+			content_size_bytes: Buffer.byteLength(content),
+			version: 1,
+			created_at: now(),
+			updated_at: now(),
+		})
+		log(session, { type: "agent.message", content: message(`Kept ${name}.`) })
+		resting(session, { type: "end_turn" })
 		return
 	}
 	if (/question:/iu.test(text)) {
@@ -689,6 +715,44 @@ const route = async (
 		environments.set(held.id, next)
 		return ok(environmentJson(next))
 	}
+	if (path === "/v1/memory_stores" && method === "POST") {
+		const id = idOf("memstore")
+		stores.set(id, new Map())
+		return ok({
+			id,
+			type: "memory_store",
+			name: String(body["name"] ?? ""),
+			description: String(body["description"] ?? ""),
+			metadata: body["metadata"] ?? {},
+			created_at: now(),
+			updated_at: now(),
+			archived_at: null,
+		})
+	}
+	const store = at(/^\/v1\/memory_stores\/([^/]+)(?:\/memories(?:\/([^/]+))?)?$/u)
+	if (store !== null) {
+		const [, id = "", memory] = store
+		const held = stores.get(id)
+		if (held === undefined) {
+			return missing(`Memory store ${id} not found.`)
+		}
+		if (memory === undefined && method === "GET") {
+			return ok(page([...held.values()].map(({ content: _content, ...file }) => file)))
+		}
+		if (memory === undefined) {
+			stores.delete(id)
+			return ok({ id, type: "memory_store_deleted" })
+		}
+		const file = held.get(memory)
+		if (file === undefined) {
+			return missing(`Memory ${memory} not found.`)
+		}
+		if (method === "DELETE") {
+			held.delete(memory)
+			return ok({ id: memory, type: "memory_deleted" })
+		}
+		return ok(file)
+	}
 	if (path === "/v1/vaults" && method === "GET") {
 		return ok(
 			page([...vaults.values()].map(({ credentials: _credentials, ...vault }) => vault as Json)),
@@ -1002,6 +1066,9 @@ const route = async (
 			model: typeof model === "string" ? model : (agents.get(agentId)?.model.id ?? FIRST_MODEL),
 			ranOn: [],
 			vaults: (body["vault_ids"] ?? []) as ReadonlyArray<string>,
+			store: (
+				(body["resources"] ?? []) as ReadonlyArray<{ readonly memory_store_id?: string }>
+			).find((each) => each.memory_store_id !== undefined)?.memory_store_id,
 			agent: agentId,
 			title: typeof body["title"] === "string" ? body["title"] : null,
 			metadata: (body["metadata"] ?? {}) as { [key: string]: string },

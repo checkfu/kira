@@ -203,7 +203,9 @@ describe("a bot's one conversation, from its page", () => {
 				s.childEmit(Menu, "chat-more", pick("archive"))
 					.expectMount(DialogFrame({}))
 					.expect(reset)
-					.toHaveText(/keeps its memory, its automations and watches, and the files it saved/u)
+					.toHaveText(
+						/keeps its memory, its kept files, its automations and watches, and the files it saved/u,
+					)
 					.expect(reset)
 					.toHaveText(/working files stay readable under Earlier conversations/u)
 					.click(Locator.inside(reset, button("Cancel")))

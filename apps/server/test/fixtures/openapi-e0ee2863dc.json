@@ -7739,6 +7739,59 @@
 			}
 		},
 		"/v1/webhooks/{webhook_id}": { "delete": {} },
+		"/v1/memory_stores": {
+			"post": {
+				"body": {
+					"type": "object",
+					"properties": {
+						"name": { "type": "string", "minLength": 1, "maxLength": 256 },
+						"description": { "type": "string", "maxLength": 1024 },
+						"metadata": {
+							"type": "object",
+							"additionalProperties": { "type": "string", "maxLength": 512 },
+							"propertyNames": { "minLength": 1, "maxLength": 64 },
+							"maxProperties": 16
+						}
+					},
+					"required": ["name"],
+					"additionalProperties": false
+				},
+				"required": true
+			}
+		},
+		"/v1/memory_stores/{memory_store_id}": { "delete": {} },
+		"/v1/memory_stores/{memory_store_id}/memories": {
+			"get": {
+				"query": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"page": { "type": "string", "maxLength": 2400, "pattern": "^[A-Za-z0-9_-]+$" },
+						"limit": { "type": "string", "pattern": "^(?:[1-9]\\d?|100)$" },
+						"path_prefix": {
+							"type": "string",
+							"pattern": "^\\/",
+							"allOf": [{ "pattern": "\\/$" }]
+						},
+						"depth": { "type": "string", "enum": ["0", "1"] }
+					},
+					"required": []
+				}
+			}
+		},
+		"/v1/memory_stores/{memory_store_id}/memories/{memory_id}": {
+			"get": {},
+			"delete": {
+				"query": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"expected_content_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+					},
+					"required": []
+				}
+			}
+		},
 		"/v1/sessions/{session_id}/compact": {
 			"post": {
 				"body": {

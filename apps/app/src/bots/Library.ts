@@ -17,6 +17,7 @@ import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botFileHref } from "./Chat.ts"
+import { KeptFiles } from "./KeptFiles.ts"
 import { BotLibraryOf, BotsLibraryOf } from "./LibraryReads.ts"
 import { part } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -68,7 +69,7 @@ const LibraryEvents = UiSchema.TaggedEnum({ ShowedMore: { next: Schema.Int } })
 
 /** Whose files: those of a chat's bot, or of every bot of the person's, or one of them. */
 export const LibraryOf = UiSchema.TaggedEnum({
-	Chat: { chat: Schema.String, turns: Schema.Int },
+	Chat: { chat: Schema.String, bot: Schema.String, turns: Schema.Int },
 	Bots: { bot: Schema.NullOr(Schema.String) },
 })
 
@@ -222,13 +223,20 @@ export const LibraryPanel = Html.component({
 		}),
 	view: (h, model) => {
 		const pages = [0, ...model.more]
+		const { of } = h.props
 		return h.section.attrs({ "aria-label": "Library", ...sx(styles.panel) }).children(
-			h.p.attrs(sx(styles.note)).children(LIBRARY_NOTE[h.props.of._tag]),
+			of.bot !== null &&
+				KeptFiles(h, {
+					key: "kept",
+					props: { bot: of.bot, moved: of._tag === "Chat" ? of.turns : 0, section: false },
+				}),
+			h.h3.attrs(sx(styles.title)).children("Saved for you"),
+			h.p.attrs(sx(styles.note)).children(LIBRARY_NOTE[of._tag]),
 			pages.map((from, index) =>
 				LibraryPage(h, {
 					key: `from:${from}`,
 					props: {
-						of: h.props.of,
+						of,
 						from,
 						last: index === pages.length - 1,
 					},

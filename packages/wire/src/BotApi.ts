@@ -2,6 +2,7 @@ import { Schema, SchemaTransformation } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { BotLibrary } from "@kira/board/BotLibrary"
+import { KeptFiles } from "@kira/board/KeptFiles"
 import {
 	CodeRefused,
 	listOf,
@@ -87,6 +88,12 @@ const BotsAllGroup = HttpApiGroup.make("all").add(
 			from: Schema.optional(Schema.FiniteFromString),
 		},
 		success: BotLibrary,
+		error: CodeRefused,
+	}),
+	/** The files a bot keeps for this person between their conversations with it. */
+	HttpApiEndpoint.get("kept", "/api/bots/:bot/kept", {
+		params: { bot: Schema.String },
+		success: KeptFiles,
 		error: CodeRefused,
 	}),
 )

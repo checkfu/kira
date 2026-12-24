@@ -169,6 +169,14 @@ export const makeHostedBots = (
 			sql.run("INSERT OR IGNORE INTO hosted_vaults_gone (vault) VALUES (?)", held.vault)
 		}
 	}
+	const folderOf = (bot: string, person: string): string | null =>
+		rows(
+			sql,
+			Schema.Struct({ store: Schema.String }),
+			"SELECT store FROM bot_folders WHERE bot = ? AND person = ?",
+			bot,
+			emailOf(person),
+		)[0]?.store ?? null
 	/** A person's own chat, and the bot it is with, whatever became of the bot. */
 	const readableChat = (id: string, actor: Actor) => {
 		const found = chat(id)
@@ -466,6 +474,11 @@ export const makeHostedBots = (
 					? ownedBy(before, actor)
 					: own(id, actor, "retired")
 			goneOnHost(found)
+			sql.run(
+				"INSERT OR IGNORE INTO host_folders_gone (store) SELECT store FROM bot_folders WHERE bot = ?",
+				id,
+			)
+			sql.run("DELETE FROM bot_folders WHERE bot = ?", id)
 			sql.run(
 				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL, applied = NULL,
 					failure = NULL, behind = 0, shared = 0, offered = 0, updated_at = ? WHERE bot = ?`,
@@ -805,6 +818,51 @@ export const makeHostedBots = (
 
 		vaultDropped: (vault: string) => {
 			sql.run("DELETE FROM hosted_vaults_gone WHERE vault = ?", vault)
+		},
+
+		/** Where the host keeps a bot's files for one person; none until a conversation of theirs began with it. */
+		folderOf,
+
+		/**
+		 * The host made a folder for a bot and a person. Two conversations starting at once may each
+		 * have had one made: the first said is kept, and the other goes. So does one made for a bot
+		 * deleted meanwhile. Answers with the one kept.
+		 */
+		folderMade: (bot: string, person: string, store: string, at: number): string =>
+			sql.atomically(() => {
+				if (row(bot)?.stay !== "gone") {
+					sql.run(
+						"INSERT OR IGNORE INTO bot_folders (bot, person, store, made_at) VALUES (?, ?, ?, ?)",
+						bot,
+						emailOf(person),
+						store,
+						at,
+					)
+				}
+				const kept = folderOf(bot, person)
+				if (kept !== store) {
+					sql.run("INSERT OR IGNORE INTO host_folders_gone (store) VALUES (?)", store)
+				}
+				return kept ?? store
+			}),
+
+		/** The host no longer knows a folder: the next conversation to start has one made. */
+		folderLost: (store: string) => {
+			sql.run("DELETE FROM bot_folders WHERE store = ?", store)
+			beat()
+		},
+
+		/** Folders of deleted bots, for the server to drop on the host; `folderDropped` when done. */
+		foldersGone: (take: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ store: Schema.String }),
+				"SELECT store FROM host_folders_gone ORDER BY store LIMIT ?",
+				take,
+			).map((each) => each.store),
+
+		folderDropped: (store: string) => {
+			sql.run("DELETE FROM host_folders_gone WHERE store = ?", store)
 		},
 
 		/** Whether a person chats with this bot as a teammate, not as its person. */

@@ -3,7 +3,8 @@ import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BotChatFiles, ChatFeedOf, HoldForNewChat, SendToBot } from "./bots/Chat.ts"
 import { RetireBot } from "./bots/Retired.ts"
-import { BotLibraryOf, BotsLibraryOf } from "./bots/LibraryReads.ts"
+import { DropKeptFile } from "./bots/KeptFiles.ts"
+import { BotLibraryOf, BotsLibraryOf, KeptFilesOf } from "./bots/LibraryReads.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
 import { AnswerBotQuestion, BotAsksOf, DropBotAsk, ReadBotAsks } from "./bots/Asks.ts"
 import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
@@ -234,9 +235,12 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		ChatFeedOf.layer.pipe(Layer.provide(kira)),
 		CodeFeedOf.layer.pipe(Layer.provide(kira)),
 		// every file a bot saved for its person, over their conversations with it
-		Layer.merge(BotLibraryOf.layer, BotsLibraryOf.layer).pipe(Layer.provide(BotClient.layer)),
+		Layer.mergeAll(BotLibraryOf.layer, BotsLibraryOf.layer, KeptFilesOf.layer).pipe(
+			Layer.provide(BotClient.layer),
+		),
 		// a bot retired, its turns stopped first by the server
 		RetireBot.layer,
+		DropKeptFile.layer,
 		HoldForNewChat.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 		HoldForNewSession.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 	).pipe(Layer.provideMerge(FetchHttpClient.layer))
