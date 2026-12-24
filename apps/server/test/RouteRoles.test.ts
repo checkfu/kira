@@ -136,6 +136,26 @@ describe("the roles the server's routes need", () => {
 		)
 	})
 
+	// a route picked some way of its own still writes its path: whatever the server names is listed
+	it("lists every path the server's code names", () => {
+		const rows = Object.keys(ROUTE_ROLES).map((route) => route.split(" ")[1] ?? "")
+		const named = server.flatMap(({ name, text }) =>
+			name === "RouteRoles.ts"
+				? []
+				: [...text.matchAll(/["`](\/api\/[^"`$?\s]*)["`$]/gu)].map(([, path = ""]) => ({
+						name,
+						path: path.replace(/\/$/u, ""),
+					})),
+		)
+		assert.isAbove(named.length, 30)
+		assert.deepStrictEqual(
+			named.flatMap(({ name, path }) =>
+				rows.some((row) => row === path || row.startsWith(`${path}/`)) ? [] : [`${name}: ${path}`],
+			),
+			[],
+		)
+	})
+
 	it("refuses a viewer all but a read on a route nobody listed", () => {
 		assert.strictEqual(routeRole("GET", "/api/new"), "viewer")
 		for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {

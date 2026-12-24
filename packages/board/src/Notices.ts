@@ -1537,7 +1537,7 @@ export const makeNotices = (sql: Sql) => {
 		},
 
 		/**
-		 * The workspace's owner is told that no backup was kept for a day: once for a run of failures,
+		 * An owner of the workspace is told that no backup was kept for a day: once for a run of failures,
 		 * told by when it began.
 		 */
 		fromBackup: (notice: { readonly person: string; readonly since: number }, at: number) =>
@@ -1548,7 +1548,7 @@ export const makeNotices = (sql: Sql) => {
 					reason: "not_backed_up",
 					source: ["backup", "backup"],
 					said: "kira has tried for a day to back this workspace up and couldn't. It keeps trying.",
-					key: `not_backed_up:${notice.since}`,
+					key: `not_backed_up:${notice.since}:${notice.person}`,
 				},
 				at,
 			),

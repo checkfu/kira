@@ -25,6 +25,7 @@ import { answeredBy, builtOf } from "./Calls.ts"
 // for GitHub that takes only what is signed with the app's key.
 
 const ADA = "ada@example.com"
+const BEN = "ben@example.com"
 const BEA = "bea@example.com"
 const APP = "https://kira.example"
 const HOOK_SECRET = "the-app's-own-webhook-secret"
@@ -525,6 +526,8 @@ describe("a member's own sign-in to GitHub", () => {
 				forgotten: (kira: ReturnType<typeof setUp>) => kira.call("DELETE", "/api/github"),
 				left: (kira: ReturnType<typeof setUp>) =>
 					Effect.sync(() => {
+						kira.board.people.join(BEN, "Ben", person(BEN, 8), true)
+						kira.board.people.setRole(BEN, "owner", person(ADA, 8))
 						kira.board.removePerson(ADA, person(ADA, 9), "gone")
 					}),
 			}
@@ -538,6 +541,8 @@ describe("a member's own sign-in to GitHub", () => {
 			// and one that was on its way as they were removed is not kept
 			const { kira, back } = yield* signedIn
 			yield* kira.call("GET", back)
+			kira.board.people.join(BEN, "Ben", person(BEN, 8), true)
+			kira.board.people.setRole(BEN, "owner", person(ADA, 8))
 			kira.board.removePerson(ADA, person(ADA, 9), "gone")
 			yield* kira.people.signIn(ADA, "their-code")
 			assert.isEmpty(kept(kira))

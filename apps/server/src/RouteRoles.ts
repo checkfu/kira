@@ -23,6 +23,9 @@ export const ROUTE_ROLES = {
 	"POST /api/rpc": "viewer",
 	"GET /api/live": "viewer",
 	"GET /api/backup": "viewer",
+	// what they may read, as files
+	"GET /api/export": "viewer",
+	"GET /api/export/docs": "viewer",
 	// the deployment's: each does something only when its owner left a request in the bucket
 	"POST /api/dump": "open",
 	"POST /api/rewind": "open",
