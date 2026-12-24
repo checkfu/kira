@@ -96,6 +96,8 @@ export const DesignPageSpec = Html.component({
 		labelledOnly: Schema.optional(Schema.Boolean),
 		/** the version a label is being asked for */
 		labelling: Schema.optional(Labelling),
+		/** whether a page's address is being asked for, to import it */
+		importingWeb: Schema.optional(Schema.Boolean),
 		/** the variant being edited of a picked component: the choice prop and the option, by id;
 		 * left out, the base is edited */
 		editing: Schema.optional(
