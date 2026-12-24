@@ -57,7 +57,8 @@ export type Happening = typeof Happening.Type
 interface EventRecord {
 	/** The type of its lines in history. Designs and whiteboards are docs of a kind. */
 	readonly type: string
-	readonly table: string
+	/** Null for what kira keeps none of any more. */
+	readonly table: string | null
 	/** The one kind of row it means, where its table holds several. */
 	readonly kind?: string
 	/** A column that is empty on the ones it means: a chat with a bot is kept as a session too. */
@@ -170,9 +171,22 @@ export const EVENT_RECORDS: Readonly<Record<EventOn, EventRecord>> = {
 		made: "connected",
 		app: "bots",
 	},
-	// kept for the definitions of before to decode; nothing offers them, and nothing fires them
-	error: { type: "error", table: "error_groups", noun: "error", made: "first seen", app: "errors" },
-	deploy: { type: "deploy", table: "deploys", noun: "deploy", made: "first seen", app: "deploys" },
+	error: {
+		type: "error",
+		table: null,
+		noun: "error",
+		made: "first seen",
+		app: "errors",
+		retired: true,
+	},
+	deploy: {
+		type: "deploy",
+		table: null,
+		noun: "deploy",
+		made: "first seen",
+		app: "deploys",
+		retired: true,
+	},
 }
 
 const ALL_ON = EventOn.literals
@@ -402,6 +416,8 @@ export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 		["paused", " is paused"],
 		["disconnected", " is disconnected"],
 	]),
+	...eventsOf("error", []),
+	...eventsOf("deploy", []),
 ]
 
 /** Whether something can happen to a thing at all. */

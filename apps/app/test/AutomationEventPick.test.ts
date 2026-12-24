@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
+	eventChoices,
 	eventPicked,
 	fieldChoices,
 	startsEntries,
@@ -113,6 +114,19 @@ describe("what starts an automation, picked by name", () => {
 			on: "design",
 			when: { kind: "created" },
 		})
+	})
+
+	it("says a trigger on what kira no longer has is one, until another is picked", () => {
+		for (const [on, words] of [
+			["error", "An error is first seen or changes (no longer happens)"],
+			["deploy", "A deploy is first seen or changes (no longer happens)"],
+		] as const) {
+			const { trigger } = formFrom({ kind: "event", on })
+			assert.deepStrictEqual(
+				eventChoices(trigger).map(([, said]) => said),
+				[words],
+			)
+		}
 	})
 
 	it("leaves an older trigger on docs of every kind as it was saved until another is picked", () => {

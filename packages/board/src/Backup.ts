@@ -131,13 +131,13 @@ const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_word
 	(index) => ["", "_config", "_content", "_data", "_docsize", "_idx"].map((part) => index + part),
 )
 
-/** Tables nothing writes any more: a backup from before still carries them, and they go in nowhere. */
-const RETIRED_TABLES: ReadonlyArray<string> = [
+/** Tables kira no longer has: a backup from before still carries them, and they go in nowhere. */
+const RETIRED_TABLES: ReadonlySet<string> = new Set([
 	"error_groups",
 	"error_counts",
 	"error_samples",
 	"deploys",
-]
+])
 
 /**
  * The tables a backup leaves out, each with why: indexes, the database's own, and bookkeeping
@@ -158,10 +158,6 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		table: "conversation_opened",
 		why: "where each person last was: it starts again, and no history is kept of it",
 	},
-	...RETIRED_TABLES.map((table) => ({
-		table,
-		why: "what the tables of before held: nothing writes here any more, and the tables stay for the rows they hold",
-	})),
 	{ table: "sqlite_sequence", why: "the database's own counters" },
 	{
 		table: "door_unchanged",
@@ -473,7 +469,7 @@ export const restore = (sql: Sql, from: Backup): void =>
 		// screen now, and their rows go in nowhere. Any other table this version doesn't take is refused.
 		const { step, tables: allTables } = from
 		const tables = Object.fromEntries(
-			Object.entries(allTables).filter(([table]) => !RETIRED_TABLES.includes(table)),
+			Object.entries(allTables).filter(([table]) => !RETIRED_TABLES.has(table)),
 		)
 		if (step === undefined) {
 			// its age isn't known: today's names, in the order their rows may go in

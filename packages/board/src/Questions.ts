@@ -44,21 +44,15 @@ const LAKE = {
 		kind: "text",
 		at: "time",
 	},
-	lake_error_counts: {
-		source: "text",
-		release: "text",
-		count: "number",
-		at: "time",
-	},
 } satisfies Lake
 
-export const LakeView = Schema.Literals([
-	"lake_issues",
-	"lake_sessions",
-	"lake_changes",
-	"lake_error_counts",
-])
+export const LakeView = Schema.Literals(["lake_issues", "lake_sessions", "lake_changes"])
 export type LakeView = typeof LakeView.Type
+
+/** What a saved chart may still ask of and nothing answers any more: it reads, and says so. */
+const GoneView = Schema.Literal("lake_error_counts")
+type AskedView = LakeView | typeof GoneView.Type
+const GONE_VIEW_WORDS = "This source is no longer available."
 
 const Column = Schema.String.check(Schema.isMaxLength(64))
 const Scalar = Schema.Union([Schema.String.check(Schema.isMaxLength(200)), Schema.Finite])
@@ -79,7 +73,7 @@ export const Measure = Schema.Union([
 ])
 
 export const Question = Schema.Struct({
-	view: LakeView,
+	view: Schema.Union([LakeView, GoneView]),
 	filters: Schema.Array(Filter).check(Schema.isMaxLength(10)),
 	/** a column to split the answer by */
 	group: Schema.optional(Column),
@@ -101,8 +95,8 @@ export const Answer = Schema.Struct({
 export type Answer = typeof Answer.Type
 
 /** A view's columns and their kinds, in the order the lake names them. */
-export const columnsIn = (view: LakeView): ReadonlyArray<readonly [string, Kind]> =>
-	Object.entries(LAKE[view])
+export const columnsIn = (view: AskedView): ReadonlyArray<readonly [string, Kind]> =>
+	view === GoneView.literal ? [] : Object.entries(LAKE[view])
 
 const OPS = { eq: "=", ne: "!=", lt: "<", gt: ">" } as const
 
@@ -198,6 +192,9 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 		throw refusal("BadInput", `A question answers at most ${MOST_ROWS} rows.`)
 	}
 	const { view } = question
+	if (view === GoneView.literal) {
+		throw refusal("BadInput", GONE_VIEW_WORDS)
+	}
 	const binds: Array<Bind> = []
 	const where = whereOf(view, question.filters, now, binds)
 	const measure =

@@ -50,8 +50,8 @@ describe("a chart drawn from its rows", () => {
 		assert.strictEqual(numberOf([]), 0)
 		assert.strictEqual(measureWords(blankQuestion()), "Count")
 		assert.strictEqual(
-			measureWords({ ...blankQuestion("lake_error_counts"), measure: { sum: "count" } }),
-			"Sum of count",
+			measureWords({ ...blankQuestion(), measure: { sum: "priority" } }),
+			"Sum of priority",
 		)
 	})
 })
