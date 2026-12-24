@@ -47,6 +47,22 @@ interface PresentedPage {
 	readonly tokens?: ReadonlyArray<{ readonly name: string; readonly value: string }> | undefined
 }
 
+/** The rules of what a frame's page is drawn on: its page's own color, else the canvas's ground in the app's scheme. */
+export const groundRules = (page: PresentedPage = {}) => {
+	const own = page.background ?? ""
+	const tokens = own === "" ? [] : (page.tokens ?? [])
+	return (
+		// a color that names a token needs the file's tokens, defined here for it
+		(tokens.length === 0
+			? ""
+			: `:root{${tokens.map((token) => `--${token.name}:${token.value}`).join(";")}}`) +
+		`body{background:${own === "" ? colorValues.app.light : own};}` +
+		(own === ""
+			? `@media (prefers-color-scheme:dark){body{background:${colorValues.app.dark}}}`
+			: "")
+	)
+}
+
 /**
  * A frame as a page of its own, to present: the engine's HTML of it, defining the file's
  * tokens, on the page's own color or else the canvas's own ground in the app's scheme (the scheme the frame
@@ -54,28 +70,16 @@ interface PresentedPage {
  * the engine writes them). Shown in a frame that may load this file's pictures and fonts but
  * runs no script, so what is drawn is only ever looked at.
  */
-export const presented = (html: string, faces = "", page: PresentedPage = {}) => {
-	const own = page.background ?? ""
-	const tokens = own === "" ? [] : (page.tokens ?? [])
-	return (
-		`<!doctype html><html><head><meta charset="utf-8"><style>` +
-		// a color that names a token needs the file's tokens, defined here for it
-		(tokens.length === 0
-			? ""
-			: `:root{${tokens.map((token) => `--${token.name}:${token.value}`).join(";")}}`) +
-		`html,body{margin:0}body{background:${own === "" ? colorValues.app.light : own};display:flex;justify-content:safe center;` +
-		`align-items:flex-start;padding:40px 16px;min-height:100vh;` +
-		// words with no font of their own read as they do on the canvas
-		`${DRAWN_WORDS}}` +
-		// a frame wider than the screen keeps its width and is scrolled across, not squeezed out of its layout
-		`body>*{flex-shrink:0}` +
-		(own === ""
-			? `@media (prefers-color-scheme:dark){body{background:${colorValues.app.dark}}}`
-			: "") +
-		`${DRAWN_RULES}[data-link],[data-try]{cursor:pointer}[data-try]{outline:2px solid #818cf8;outline-offset:3px}${faces}` +
-		`</style></head><body>${html}</body></html>`
-	)
-}
+export const presented = (html: string, faces = "", page: PresentedPage = {}) =>
+	`<!doctype html><html><head><meta charset="utf-8"><style>${groundRules(page)}` +
+	`html,body{margin:0}body{display:flex;justify-content:safe center;` +
+	`align-items:flex-start;padding:40px 16px;min-height:100vh;` +
+	// words with no font of their own read as they do on the canvas
+	`${DRAWN_WORDS}}` +
+	// a frame wider than the screen keeps its width and is scrolled across, not squeezed out of its layout
+	`body>*{flex-shrink:0}` +
+	`${DRAWN_RULES}[data-link],[data-try]{cursor:pointer}[data-try]{outline:2px solid #818cf8;outline-offset:3px}${faces}` +
+	`</style></head><body>${html}</body></html>`
 
 /** What the presented page leaves round its frame: its padding, `40px 16px`, in both. */
 const PAGE_ENDS = 80

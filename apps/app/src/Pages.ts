@@ -15,6 +15,9 @@ export const DesignPage = lazyPage("DesignPage", () =>
 		([module]) => module.DesignPage,
 	),
 )
+export const DesignPlayPage = lazyPage("DesignPlayPage", () =>
+	import("./design/DesignPlayPage.ts").then((module) => module.DesignPlayPage),
+)
 export const WhiteboardPage = lazyPage("WhiteboardPage", () =>
 	import("./whiteboard/WhiteboardPage.ts").then((module) => module.WhiteboardPage),
 )
