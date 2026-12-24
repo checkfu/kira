@@ -94,6 +94,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	BotChatCosts: { none: "a conversation with a bot is its person's alone" },
 	BotSpend: { none: "a bot's costs, on its page" },
 	BotsMuted: { none: "a person's own settings" },
+	BotVoices: { none: "a person's own settings" },
 	BotNotes: { by: "whoami" },
 	BotNoteSearch: { by: "whoami" },
 	BotNoteGet: { by: "act Recall" },

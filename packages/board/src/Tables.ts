@@ -3752,6 +3752,18 @@ CREATE TABLE bot_recalled (
 	`
 ALTER TABLE bot_notes ADD COLUMN until TEXT;
 `,
+	// how a person hears a bot's answers read aloud: a voice of their device's, how fast, and whether
+	// each is read as it is finished. Personal state, as a mute is
+	`
+CREATE TABLE bot_voices (
+	person TEXT NOT NULL,
+	bot TEXT NOT NULL,
+	voice TEXT,
+	speed REAL NOT NULL,
+	aloud INTEGER NOT NULL,
+	PRIMARY KEY (person, bot)
+) STRICT, WITHOUT ROWID;
+`,
 	// which bots keep what they learn, and since when; and up to which of a conversation's words
 	// (said.id) was read for it (BotLearning.ts)
 	`

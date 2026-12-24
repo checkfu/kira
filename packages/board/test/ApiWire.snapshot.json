@@ -449,6 +449,18 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotVoiceSet": {
+		"payload": "fbf01e4de67ffd5f",
+		"success": "3eacb7e067800267",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotVoices": {
+		"payload": "3eacb7e067800267",
+		"success": "edcf971ead6af6b1",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotWatchAdd": {
 		"payload": "e3ed2323ff138475",
 		"success": "8661fb8e64d7548d",

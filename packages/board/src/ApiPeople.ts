@@ -20,6 +20,7 @@ import {
 	BotChatField,
 	BotTemplate,
 	BotVersion,
+	BotVoice,
 	ChatId,
 	HostedBot,
 	HostedBotChanges,
@@ -559,6 +560,19 @@ export class BotMute extends Rpc.make("BotMute", {
 	error: Refused,
 }) {}
 
+/** How the caller hears each bot's answers read aloud, where they chose. */
+export class BotVoices extends Rpc.make("BotVoices", {
+	success: Schema.Array(BotVoice),
+	error: Refused,
+}) {}
+
+/** Chooses it for one bot. Personal state. */
+export class BotVoiceSet extends Rpc.make("BotVoiceSet", {
+	payload: BotVoice,
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Asks for a chat's run again, after the host wouldn't start it. */
 export class BotChatRetry extends Rpc.make("BotChatRetry", {
 	payload: { id: ChatId },
@@ -938,6 +952,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotPlacesSet,
 	BotsMuted,
 	BotMute,
+	BotVoices,
+	BotVoiceSet,
 	BotChatRetry,
 	BotNotes,
 	BotNoteSearch,

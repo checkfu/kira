@@ -82,6 +82,7 @@ import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
 import { BotSkills } from "./Skills.ts"
 import { Versions } from "./Versions.ts"
+import { VoiceSettings } from "./Voice.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
@@ -1197,10 +1198,10 @@ const BotHomeShown = Html.component({
 						.on("click", BotMessage.ToggledMore())
 						.children(
 							teammate
-								? `More about ${bot.name}: your chat app`
+								? `More about ${bot.name}: voice, your chat app`
 								: beginning
 									? `More about ${bot.name}: settings, automations, watches and more`
-									: `More about ${bot.name}: sharing, memory, chat app`,
+									: `More about ${bot.name}: voice, sharing, memory, chat app`,
 						),
 					// each only once asked for: the page is short until then
 					model.more && [
@@ -1211,6 +1212,7 @@ const BotHomeShown = Html.component({
 						beginning && knows,
 						beginning && onItsOwn,
 						beginning && whenSays,
+						VoiceSettings(h, { key: `voice:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						!teammate &&
 							h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 								h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),

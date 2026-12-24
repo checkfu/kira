@@ -24,6 +24,7 @@ import { spoken } from "./CallWords.ts"
 import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { MadeCards } from "./Made.ts"
+import { Listen } from "./Listen.ts"
 import { BotReactions } from "./Reactions.ts"
 
 // A turn of a bot's chat as it is read: what it was asked, the bot's face, what it did (each run of
@@ -394,6 +395,13 @@ export const turnView = <M>(
 									edited: moves.edit(opened.words),
 								}
 							: {}),
+						listen: Listen(h, {
+							key: `listen:${chat}:${turn.id}`,
+							props: {
+								chat,
+								answer: turn.state === "done" && answer?._tag === "Text" ? answer.body : null,
+							},
+						}),
 						beside:
 							turn.state === "done" &&
 							answer?._tag === "Text" &&
