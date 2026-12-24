@@ -67,6 +67,7 @@ describe("the line under the tools", () => {
 		assert.include(hint("arrow"), "Click to start multiple points")
 		assert.include(hint("rect"), "Hold Shift")
 		assert.include(hint("text"), "double-clicking")
+		assert.include(hint("image"), "Click where the picture goes")
 		assert.include(hint("select", { selection: ["a"] }), "duplicate")
 		assert.notInclude(hint("select"), "duplicate")
 	})

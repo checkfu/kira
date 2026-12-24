@@ -62,6 +62,9 @@ export const hintOf = (
 			return "Click and drag, release when you're finished"
 		case "laser":
 			return "Drag to point something out: everyone here sees the line, and it is not kept"
+		// it is in hand only once a picture is picked
+		case "image":
+			return "Click where the picture goes, or drag to set its size"
 		case "text":
 			return "Tip: you can also add text by double-clicking anywhere with the selection tool"
 		case "select":
