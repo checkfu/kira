@@ -510,11 +510,18 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		}
 	}
 
+	// a picture's own file is what is chosen for it; anything else is filled with one
+	const picture = layer.kind === "image"
+	const pickSays = !picture
+		? "Add image fill"
+		: layer.content === ""
+			? "Choose picture"
+			: "Replace picture"
 	const addImage = () =>
 		h.label
 			.attrs({
-				title: "Add image fill",
-				...sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true }), styles.picker),
+				title: pickSays,
+				...sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: !picture }), styles.picker),
 			})
 			.children(
 				h.input
@@ -522,7 +529,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					.attrs({
 						type: "file",
 						accept: "image/*",
-						"aria-label": "Add image fill",
+						"aria-label": pickSays,
 						...sx(visuallyHidden),
 					})
 					.value("")
@@ -531,6 +538,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						return file === undefined ? undefined : to.fillPicked(file)
 					}),
 				FrameIcon(h, "image"),
+				picture && pickSays,
 			)
 
 	// a text with no fill of its own is still written in some color: its field says which, greyed
@@ -569,7 +577,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			h.div
 				.attrs(sx(styles.icons))
 				.children(
-					(layer.kind === "frame" || text) && addImage(),
+					(layer.kind === "frame" || text || picture) && addImage(),
 					IconButton(h, { label: "Add fill", icon: "plus", on: keep(added(fills)) }),
 				),
 		fills.length === 0

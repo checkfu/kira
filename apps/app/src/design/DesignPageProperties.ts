@@ -40,6 +40,7 @@ import { unfilled } from "./Layers.ts"
 import { keptSize, looseSize } from "./FixedSize.ts"
 import { spacedTo } from "./Spacing.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
+import { pictureOf } from "./Pictures.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
 import { scopeOf } from "./DesignPageScope.ts"
@@ -564,6 +565,9 @@ export const propertiesUpdates = {
 			return $.evolve({ error: reason ?? "That picture could not be stored." })
 		}
 		const held = drawnIn(drawn(layers), $.model.showing).find((each) => each.id === layer)
+		if (held?.kind === "image") {
+			return edit(pictureOf(layer, `/api/files/${file}`))
+		}
 		const text = held?.kind === "text"
 		const fills = [pictured(`/api/files/${file}`), ...readFills(held?.styles ?? {}, text)]
 		return edit(

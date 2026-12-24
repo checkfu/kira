@@ -1,6 +1,7 @@
 import { placeBetween } from "@kira/board/Body"
 import { fromHtml } from "@kira/board/CanvasHtml"
 import { SHOWN_PICTURES } from "@kira/board/Files"
+import { ownerOf, pathOf } from "@kira/board/Instances"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { Brought } from "../kira/DesignPictures.ts"
@@ -204,6 +205,17 @@ export const pictureLayers = (
 		}
 	}
 	return { changes, picked }
+}
+
+/** The change that has a picture show a kept file: the instance's own for one its component draws. */
+export const pictureOf = (id: string, address: string): ReadonlyArray<Change> => {
+	const layer = ownerOf(id)
+	const said = { slot: "content" as const, value: address }
+	return [
+		layer === id
+			? { _tag: "SetLayer", layer, ...said }
+			: { _tag: "SetPartLayer", layer, part: pathOf(id, layer), ...said },
+	]
 }
 
 /** What to say of the pictures that were not kept, or nothing when all were. */
