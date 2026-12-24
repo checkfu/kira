@@ -15,6 +15,7 @@ import { ahead } from "../design/Ahead.ts"
 import { DrawComparison, CopyLayerPng, ExportLayers } from "./DesignExport.ts"
 import { ListComputerFonts } from "./ComputerFonts.ts"
 import { BringFonts, GoogleFonts } from "./DesignFonts.ts"
+import { OpenDesignFile, ReadDesignFile } from "./DesignOpen.ts"
 import { BringPictures } from "./DesignPictures.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { InOrder } from "./InOrder.ts"
@@ -259,6 +260,7 @@ export const DesignsData = together(
 	held(BringFonts),
 	held(GoogleFonts),
 	held(ListComputerFonts),
+	together(held(ReadDesignFile), held(OpenDesignFile)),
 	held(ExportLayers),
 	held(CopyLayerPng),
 )
