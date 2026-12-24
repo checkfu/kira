@@ -5,7 +5,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { FormField, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
@@ -74,6 +74,7 @@ export const GroupSettings = Html.component({
 	}),
 	message: SettingsMessage,
 	events: SettingsEvents,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: { group: { query: GroupOf, args: ({ props }) => ({ id: props.group }) } },
 }).make({
 	init: () => ({ answers: null, instructions: null, asked: IDLE }),

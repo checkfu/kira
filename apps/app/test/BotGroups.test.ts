@@ -552,7 +552,7 @@ describe("a group's page", () => {
 
 describe("which answers belong to which message", () => {
 	const sent = (seq: number, text: string, at: number) =>
-		({ _tag: "Said", seq, bot: MAX, text, at }) as const
+		({ _tag: "Said", seq, bot: MAX, text, at, picked: false }) as const
 	const chat = (...messages: ReadonlyArray<readonly [string, number]>) =>
 		turnsOf(
 			messages.flatMap(([text, at], index) => [
