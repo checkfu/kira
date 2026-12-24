@@ -281,12 +281,11 @@ describe("a watch that starts on something that happens in kira", () => {
 			["priority = zzz", 'Unknown priority "zzz"'],
 			["labels = Nothing", 'No label is called "Nothing"'],
 		] as const) {
-			try {
-				b.watches.add({ ...ISSUES, event: "issue.created", filters: [line] }, person(ADA, T0))
-				assert.fail(`${line} was kept`)
-			} catch (error) {
-				assert.include(String((error as Error).message), why)
-			}
+			assert.throws(
+				() =>
+					b.watches.add({ ...ISSUES, event: "issue.created", filters: [line] }, person(ADA, T0)),
+				why,
+			)
 		}
 		assert.deepStrictEqual(b.watches.of(MAX, ADA), [])
 	})
@@ -298,7 +297,7 @@ describe("a watch that starts on something that happens in kira", () => {
 			{ ...ISSUES, event: "issue.created", filters: ["labels = Bug", "estimate = 3"] },
 			person(ADA, T0),
 		)
-		const file = (id: string, estimate: number, at: number) =>
+		const file = (id: string, estimate: 2 | 3, at: number) =>
 			b.issues.file(
 				{ id, title: id, status: "todo", labels: ["l_bug"], estimate },
 				person(BOB, at),

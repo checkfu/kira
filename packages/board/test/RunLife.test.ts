@@ -183,6 +183,7 @@ const NOT_MOVES = {
 	leftOnHost: "the host still has a run that is over here: it is asked again, the run stays ended",
 	stoppedOnHost: "the host let go of such a run: nothing is left to ask, the run stays ended",
 	matching: "a read: which event triggers a change is one for, for a bot's watch; it makes no run",
+	typedTrigger: "a read: a trigger as a match reads it, for a bot's watch; it makes no run",
 	matchingHappened: "a read: the same for what is no line of a history; it makes no run",
 	neverStart: "a read: queued runs that can never start, for the runner to end by `ended`",
 	actingFor: "a read: the run an action is made for, and whom as",
