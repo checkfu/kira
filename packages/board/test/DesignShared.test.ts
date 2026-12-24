@@ -7,6 +7,7 @@ import { FIRST_PAGE } from "../src/Designs.ts"
 import { guestFiles, guestPage } from "../src/DesignGuest.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import type { Sql } from "../src/Sql.ts"
 import { memory } from "./sqlite.ts"
 
 const add = (
@@ -171,6 +172,36 @@ describe("a design as a guest is given it", () => {
 	})
 })
 
+describe("a drawing as a guest is given it", () => {
+	const sourceOf = (markup: string) => {
+		const canvas = drawnOn([
+			{ id: "1", _tag: "AddPage", page: "p", name: "Home", place: "i" },
+			add("frame", "frame", { page: "p" }),
+			add("mark", "vector", { parent: "frame" }, {}, markup),
+		])
+		const [, source = ""] =
+			/src="data:image\/svg\+xml[^,]*,([^"]*)"/u.exec(guestPage("One", canvas, at).body) ?? []
+		return decodeURIComponent(source)
+	}
+
+	it("has nothing its maker wrote that is not drawn", () => {
+		const body = sourceOf(
+			'<svg viewBox="0 0 9 9"><title/><!-- one --><TITLE id="t">two</TITLE ><desc>three</desc><metadata a="b"><x>four</x></metadata><path d="M0 0h9"/><!-- five</svg>',
+		)
+		assert.include(body, "M0 0h9")
+		assert.notMatch(body, /one|two|three|four|five|TITLE/u)
+	})
+
+	it("is gone through once, however much of it is left open", () => {
+		// each of these took a search to the end of the text for every place it might have begun: ten seconds and more
+		for (const open of ["<title>", "<title ", "<!--", "<desc", "</title "]) {
+			const from = performance.now()
+			sourceOf(`<svg viewBox="0 0 9 9">${open.repeat(Math.floor(199_000 / open.length))}</svg>`)
+			assert.isBelow(performance.now() - from, 3000, open)
+		}
+	})
+})
+
 describe("a public link to a design", () => {
 	const ADA = "ada@example.com"
 	const link = (digest: string, version: string | null) => ({
@@ -219,5 +250,90 @@ describe("a public link to a design", () => {
 		board.docs.edit("f", "archived", false, true, person(ADA, 40), "archive")
 		assert.isUndefined(bodyOf("live"))
 		assert.isUndefined(bodyOf("then"))
+	})
+
+	it("has a mark that moves with what the link shows, and costs the same however much is drawn", () => {
+		const inner = memory()
+		let read: Array<string> = []
+		let rowsRead = 0
+		const sql: Sql = {
+			...inner,
+			all: (query, ...binds) => {
+				const found = inner.all(query, ...binds)
+				read.push(query)
+				rowsRead += found.length
+				return found
+			},
+		}
+		const board = makeBoard(sql)
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.docs.create({ id: "f", kind: "design", title: "Shop" }, person(ADA, 2), "create")
+		board.designs.edit("f", 0, [add("top", "frame", { page: FIRST_PAGE })], person(ADA, 3))
+		const pinned = String(board.designs.nameVersion("f", { label: "Shown" }, person(ADA, 4)))
+		const share = (id: string, version: string | null) => {
+			const item = { kind: "design" as const, id: "f" }
+			board.publicLinks.make(
+				{ id, digest: id, item, version, expiresAt: null, site: null, confirmed: null },
+				person(ADA, 5),
+			)
+		}
+		share("live", null)
+		share("then", pinned)
+		const markOf = (id: string) => Option.getOrUndefined(board.publicLinks.mark(id, 6))
+		const cost = (work: () => void) => {
+			read = []
+			rowsRead = 0
+			work()
+			return { statements: read.length, rows: rowsRead, queries: read.join("\n") }
+		}
+		markOf("live")
+		const small = cost(() => void markOf("live"))
+		const edit = (id: string, op: Op) => {
+			const { outcomes } = board.designs.edit("f", 0, [{ ...op, id }], person(ADA, 10))
+			assert.deepStrictEqual(outcomes, ["applied"], id)
+		}
+		let live = markOf("live")
+		const then = markOf("then")
+		const moved = (what: string, work: () => void) => {
+			work()
+			const now = markOf("live")
+			assert.notStrictEqual(now, live, what)
+			// the page and the page's own question agree, or it would load itself again for ever
+			const page = Option.getOrThrow(board.publicLinks.view("live", 6, at))
+			assert.strictEqual(page.mark, now, what)
+			live = now
+		}
+		moved("a layer", () => edit("a", add("words", "text", { parent: "top" }, {}, "Hello")))
+		moved("its words", () => edit("b", set("words", "content", "Bye")))
+		moved("a token", () =>
+			edit("c", { id: "", _tag: "SetToken", token: "color-brand", value: "#112233" }),
+		)
+		moved("a page", () =>
+			edit("d", { id: "", _tag: "AddPage", page: "p2", name: "Two", place: "r" }),
+		)
+		moved("an undo", () => {
+			const line = board.history("doc", "f").findLast(({ field }) => field === "canvas")
+			board.undo(line?.seq ?? 0, person(ADA, 11), "undo")
+		})
+		assert.strictEqual(markOf("then"), then, "a version stands still")
+		moved("its title", () => {
+			board.docs.edit("f", "title", "Shop", "Store", person(ADA, 12), "title")
+		})
+		assert.notStrictEqual(markOf("then"), then, "but its title is the design's")
+
+		const many = Array.from({ length: 200 }, (_, n) => ({
+			...add(`many-${n}`, "text", { parent: "top" }, {}, "More words"),
+		}))
+		board.designs.edit("f", 0, many, person(ADA, 13))
+		const large = cost(() => void markOf("live"))
+		assert.deepStrictEqual([large.statements, large.rows], [small.statements, small.rows])
+		assert.notMatch(large.queries, /design_(?:layers|pages|tokens|fonts|text_styles|motions)/u)
+		// the counter counts: a page drawn reads every layer
+		assert.isAbove(cost(() => void board.publicLinks.view("live", 6, at)).rows, 200)
+
+		board.publicLinks.revoke("live", person(ADA, 14))
+		assert.isUndefined(markOf("live"))
+		board.docs.edit("f", "archived", false, true, person(ADA, 15), "archive")
+		assert.isUndefined(markOf("then"))
 	})
 })

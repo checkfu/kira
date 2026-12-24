@@ -15,6 +15,7 @@ import {
 	People,
 	RefreshAll,
 } from "./Kira.ts"
+import { linksMade } from "./LinkMade.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -65,6 +66,7 @@ const ApprovalGroupMessage = UiSchema.TaggedEnum({
 		said: Schema.String,
 		well: Schema.Boolean,
 		settled: Schema.Array(Schema.String),
+		links: Schema.Array(Schema.String),
 	},
 	/** one of them was answered by itself */
 	Settled: { said: Schema.String },
@@ -103,24 +105,26 @@ export const ApprovalGroup = Html.component({
 				return $.evolve({ answer: { _tag: "Sent", yes, of: asked.length } }).run(
 					AnswerApprovals.make({ ids: asked.map((each) => each.id), yes }).pipe(
 						Command.map((answers) => {
-							const { said, well, settled } = cameTogether(asked, answers)
-							return ApprovalGroupMessage.AnsweredAll({ said, well, settled })
+							const { said, well, settled, links } = cameTogether(asked, answers)
+							return ApprovalGroupMessage.AnsweredAll({ said, well, settled, links })
 						}),
 					),
 				)
 			},
-			AnsweredAll: ({ said, well, settled }) =>
-				$.evolve({ answer: { _tag: "Said", said, settled } })
-					.send(
-						ToastProvider,
-						showToast({
-							id: `approval:${$.props.id}`,
-							title: said,
-							variant: well ? "success" : "danger",
-						}),
-					)
-					// a yes makes or archives records: every screen reads again, once for all of them
-					.run(RefreshAll.make({}).pipe(Command.asNoop)),
+			AnsweredAll: ({ said, well, settled, links }) => {
+				const toasted = $.evolve({ answer: { _tag: "Said", said, settled } }).send(
+					ToastProvider,
+					showToast({
+						id: `approval:${$.props.id}`,
+						title: said,
+						variant: well ? "success" : "danger",
+					}),
+				)
+				// a yes makes or archives records: every screen reads again, once for all of them
+				return (links.length === 0 ? toasted : toasted.send(ToastProvider, linksMade(links))).run(
+					RefreshAll.make({}).pipe(Command.asNoop),
+				)
+			},
 			Settled: ({ said }) => $.evolve({ answer: { _tag: "Said", said, settled: [] } }),
 		}),
 	view: (h, { answer }) => {

@@ -678,6 +678,13 @@ export const makeBoard = (
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined ? undefined : guestPage(docs.get(id)?.title ?? "", canvas, at)
 			},
+			mark: ({ id, version }) => {
+				const file = openDesign(id)
+				const mark = file === undefined ? undefined : designs.sharedMark(id, version)
+				return file === undefined || mark === undefined
+					? undefined
+					: JSON.stringify([file.title, version, mark])
+			},
 			files: ({ id, version }) => {
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined ? [] : guestFiles(canvas)
@@ -704,6 +711,8 @@ export const makeBoard = (
 				})
 			},
 			view: ({ id, kept }, at) => (openDoc(id) === undefined ? undefined : guestDoc(kept, at)),
+			// a guest sees the copy and nothing newer: it alone says whether what they see has moved
+			mark: ({ id, kept }) => (openDoc(id) === undefined || kept === null ? undefined : kept),
 			files: ({ id, kept }) => (openDoc(id) === undefined ? [] : copyFiles(kept)),
 		},
 	})

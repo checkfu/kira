@@ -84,8 +84,12 @@ describe("a doc shared with someone outside", () => {
 		const { body } = board.docs.get("doc_a")!
 		board.docs.save("doc_a", body, `Second.\n\n${STATUS}`, person(ADA, 12), "k4")
 		assert.strictEqual(seen("link_a"), before)
+		const mark = () => Option.getOrUndefined(board.publicLinks.mark(digest("a"), 13))
+		const first = mark()
+		assert.isDefined(first)
 		board.publicLinks.refresh("link_a", { site: null, confirmed: null }, person(ADA, 13))
 		assert.include(seen("link_a"), "Second.")
+		assert.notStrictEqual(mark(), first)
 		assert.strictEqual(board.publicLinks.list(14)[0]?.keptAt, 13)
 		// turned off, it can't be brought back so
 		board.publicLinks.revoke("link_a", person(ADA, 15))

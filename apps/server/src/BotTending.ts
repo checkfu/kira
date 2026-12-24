@@ -65,6 +65,10 @@ const NO_DOOR = `${DOOR_SETUP} Once the local door is reachable, select Try agai
 /** What a side question says where it can't be made from its conversation. */
 const NO_ASIDES = "The agent service can't answer a side question yet: it needs a newer release."
 
+/** What a side question says whose conversation the host no longer has. */
+const ASIDE_OF_GONE =
+	"The agent service no longer has this conversation, so there is nothing to ask on the side."
+
 /** The call a host that gives its agents skills answers. */
 const SKILL_ROUTE = "/v1/artifacts/{artifact_id}/skill"
 /** What a bot with skills says where the host gives its agents none. */
@@ -750,6 +754,13 @@ const tending = (
 						Effect.sync(() => {
 							board.hosted.hostLost(chat.bot, waiting.agent, at)
 						}),
+					),
+			),
+			Effect.catchIf(
+				(error) => waiting.from !== null && forgets(error, [waiting.from]),
+				() =>
+					Effect.flatMap(Clock.currentTimeMillis, (at) =>
+						Effect.sync(() => board.hosted.failChat(chat.id, ASIDE_OF_GONE, at)),
 					),
 			),
 			// nor those it had when the conversation was first asked for: it is asked for anew, with those it has

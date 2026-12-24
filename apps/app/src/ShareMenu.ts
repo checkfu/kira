@@ -81,38 +81,32 @@ export const ShareMenu = Html.component({
 				? listed.links.filter((each) => each.item.kind === item?.kind && each.item.id === item.id)
 				: []
 		const opened = Math.max(0, ...links.map((each) => each.openedAt ?? 0))
+		const menu = Menu(h, {
+			key: "share",
+			props: {
+				label: "Share",
+				emphasis: "ghost",
+				size: "sm",
+				align: "end",
+				entries: [
+					...rows.map((each) => ({ _tag: "Item" as const, ...each })),
+					...(item === undefined
+						? []
+						: [
+								{ _tag: "Separator" as const },
+								{
+									_tag: "Item" as const,
+									value: OUTSIDE,
+									label: "Anyone with the link can view…",
+									disabled: false,
+								},
+							]),
+				],
+			},
+			onEmit: only({ RequestedPick: ({ value }) => ShareMenuMessage.Picked({ value }) }),
+		})
 		// with no link of the app's own to copy here, Share is that one thing
 		const alone = rows.length === 0
-		const menu = alone
-			? item !== undefined &&
-				links.length === 0 &&
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.on("click", ShareMenuMessage.OpenedOutside())
-					.children("Share")
-			: Menu(h, {
-					key: "share",
-					props: {
-						label: "Share",
-						emphasis: "ghost",
-						size: "sm",
-						align: "end",
-						entries: [
-							...rows.map((each) => ({ _tag: "Item" as const, ...each })),
-							...(item === undefined
-								? []
-								: [
-										{ _tag: "Separator" as const },
-										{
-											_tag: "Item" as const,
-											value: OUTSIDE,
-											label: "Anyone with the link can view…",
-											disabled: false,
-										},
-									]),
-						],
-					},
-					onEmit: only({ RequestedPick: ({ value }) => ShareMenuMessage.Picked({ value }) }),
-				})
 		if (item === undefined) {
 			// drawn as an element while there is nothing to offer yet, so what comes later has a place
 			return alone ? h.span.attrs({ hidden: "" }) : menu
@@ -125,7 +119,12 @@ export const ShareMenu = Html.component({
 					})
 					.on("click", ShareMenuMessage.OpenedOutside())
 					.children("Public"),
-			menu,
+			alone
+				? links.length === 0 &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", ShareMenuMessage.OpenedOutside())
+							.children("Share")
+				: menu,
 			ShareOutside(h, {
 				key: "outside",
 				props: {
