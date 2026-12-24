@@ -1298,6 +1298,8 @@ export const CodeSessionPage = Html.component({
 		const plan = feedPlan(card)
 		// said only of a feed that is asked for again: one with nothing more to hear is not lost
 		const lost = told.lost && (plan === "live" || plan === "whole") ? FEED_BROKEN : null
+		// the board has a session that failed there as gone; one that finished is found so as it is read
+		const gone = plan === "gone" || told.gone
 		const now = nowOf(h)
 		const starting = run === "starting" || run === "retrying"
 		// its agent has started, by what the server heard: an empty transcript is still being read
@@ -1925,7 +1927,7 @@ export const CodeSessionPage = Html.component({
 											}),
 										turns.length === 0 &&
 											// a run that went away on the host is not being read: nothing is coming
-											plan !== "gone" &&
+											!gone &&
 											(starting || (run === "running" && prompt !== "" && lost === null)) &&
 											!stalled &&
 											h.p
@@ -1979,10 +1981,10 @@ export const CodeSessionPage = Html.component({
 														}),
 											}),
 										turns.length === 0 &&
-											plan === "gone" &&
+											gone &&
 											h.p.attrs({ role: "status", ...sx(styles.note) }).children(FEED_GONE),
 										turns.length === 0 &&
-											plan !== "gone" &&
+											!gone &&
 											run === "running" &&
 											(prompt === "" || lost !== null) &&
 											h.p.attrs(sx(styles.note)).children(lost ?? "Loading the session…"),

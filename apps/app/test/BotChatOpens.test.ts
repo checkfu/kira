@@ -159,7 +159,11 @@ it("finds literal repeats across visible formatting and a stream without searchi
 	const preview = { id: "stream", text: "Look here." }
 	const turns = turnsOf(events, preview, undefined, "a bot's chat")
 	const find = (query: string) =>
-		findIn(turns, { events, preview, lost: false }, { query, turn: "e1", occurrence: 1 })
+		findIn(
+			turns,
+			{ events, preview, lost: false, gone: false },
+			{ query, turn: "e1", occurrence: 1 },
+		)
 	assert.isEmpty(find("private").hits)
 	assert.isEmpty(find("look here?").hits)
 	const result = find("LOOK HERE.")

@@ -3032,9 +3032,14 @@ describe("a session the host cannot say more of", () => {
 		})
 	})
 
-	it("still reads a session that finished", () => {
+	it("still reads a session that finished, and says so when the agent service has it no more", () => {
 		driven(finished, (s) => {
 			s.expect(reading).toExist().expect(Locator.text(FEED_GONE)).toBeAbsent()
+			s.loaded("feed", hearing()({ _tag: "Gone" }))
+				.expect(Locator.text(FEED_GONE))
+				.toExist()
+				.expect(reading)
+				.toBeAbsent()
 		})
 	})
 

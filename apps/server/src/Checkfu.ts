@@ -22,6 +22,7 @@ import {
 	planOf,
 	PROPOSE_PLAN_TOOL,
 	planProgress,
+	RUN_GONE,
 } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
@@ -4427,7 +4428,11 @@ export const feedBody = <E, R>(
 		Stream.map(sseOf),
 		Stream.catchCause((cause) => {
 			const error = Cause.squash(cause)
-			const status = error instanceof CheckfuError ? error.status : 0
+			const status = !(error instanceof CheckfuError)
+				? 0
+				: hostSaid(error)._tag === "Forgot"
+					? RUN_GONE
+					: error.status
 			return Stream.unwrap(
 				Effect.as(
 					Effect.logWarning(

@@ -697,6 +697,12 @@ describe("a host replaced", () => {
 				const bot = board.hosted.get(MAX)
 				assert.strictEqual(bot?.state, "failed")
 				assert.strictEqual(bot?.failure, HOST_FORGOT_AGAIN)
+				// SEEN: Try again asked for the agent the host had forgotten, and failed the same way
+				board.hosted.retry(MAX, person(ADA, 8))
+				yield* tend
+				yield* land
+				assert.strictEqual(keys.length, 3)
+				assert.strictEqual(board.hosted.get(MAX)?.state, "ready")
 			}),
 	)
 })

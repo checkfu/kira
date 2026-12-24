@@ -688,6 +688,17 @@ describe("Code's routes", () => {
 				const gone = yield* bodyOf(Stream.fail(new CheckfuError({ status: 404, message: "gone" })))
 				assert.include(gone, "event: Broke")
 				assert.include(gone, '{"_tag":"Broke","status":404}')
+				// the host's own word that it has no such run, which a wrong address or a proxy never says
+				const forgot = yield* bodyOf(
+					Stream.fail(
+						new CheckfuError({
+							status: 404,
+							message: "Session sesn_1 not found.",
+							note: { type: "not_found_error" },
+						}),
+					),
+				)
+				assert.include(forgot, '{"_tag":"Broke","status":410}')
 				// a defect has no status of the host's
 				assert.include(yield* bodyOf(Stream.die("boom")), '{"_tag":"Broke","status":0}')
 				// a feed that only ends says nothing more
@@ -695,6 +706,7 @@ describe("Code's routes", () => {
 				// the session and the host's status, and no trace: the same line comes on every ask
 				assert.deepStrictEqual(logged, [
 					'["code: the feed broke",{"session":"code_x","status":404}]',
+					'["code: the feed broke",{"session":"code_x","status":410}]',
 					'["code: the feed broke before the host answered",{"session":"code_x"}]',
 				])
 			}).pipe(
