@@ -26,7 +26,8 @@ export const ROUTE_ROLES = {
 	// what they may read, as files
 	"GET /api/export": "viewer",
 	"GET /api/export/docs": "viewer",
-	// the deployment's: each does something only when its owner left a request in the bucket
+	// the deployment's, asked with nobody signed in: a backup kept in the bucket only its owner reads,
+	// and what is done only when that owner left a request there
 	"POST /api/dump": "open",
 	"POST /api/rewind": "open",
 	"POST /api/seed": "open",
@@ -181,6 +182,7 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/end": "member",
 	"POST /api/code/sessions/:id/waiting/:waited/send": "member",
 	"POST /api/code/sessions/:id/fork": "member",
+	"POST /api/code/sessions/:id/compact": "member",
 	"POST /api/code/sessions/:id/files-back": "member",
 	"POST /api/code/sessions/:id/files-back/undo": "member",
 	"POST /api/code/sessions/:id/asks/:ask": "member",
