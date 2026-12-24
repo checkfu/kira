@@ -190,6 +190,8 @@ export const conversation = (
 
 		const tend = yield* makeBotTending(
 			{
+				forks: Effect.succeed(false),
+				askAside: () => Effect.die("No story asks on the side"),
 				lacksRoute: () => Effect.succeed(false),
 				putSkill: () => Effect.die("no story has a skill"),
 				credentials: () => Effect.succeed([]),

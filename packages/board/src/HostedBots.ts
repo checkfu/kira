@@ -13,6 +13,7 @@ import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
+	ASIDE_KEPT_MS,
 	BOT_INSTRUCTIONS_MOST,
 	CHATS_LISTED,
 	HELD_FILES_MOST,
@@ -899,6 +900,24 @@ export const makeHostedBots = (
 						"You already have a conversation with this bot: send your message to it.",
 					)
 				}
+				if (input.asideOf !== undefined) {
+					const beside = chat(input.asideOf)
+					if (
+						input.main === true ||
+						beside === undefined ||
+						beside.person !== emailOf(actor.by) ||
+						beside.bot !== input.bot ||
+						beside.asideOf !== null
+					) {
+						throw refusal(
+							"BadInput",
+							"A side question is asked beside your own conversation with that bot.",
+						)
+					}
+					if (beside.run === null) {
+						throw refusal("Unavailable", "That conversation is still starting: ask in a moment.")
+					}
+				}
 				// a teammate's chat waits for a door key of their own: asked for here, made by the server
 				if (bot.owner !== emailOf(actor.by)) {
 					sql.run(
@@ -918,8 +937,8 @@ export const makeHostedBots = (
 					)
 				}
 				sql.run(
-					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main)
-					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
+					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of)
+					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
 					input.id,
 					input.bot,
 					emailOf(actor.by),
@@ -928,6 +947,7 @@ export const makeHostedBots = (
 					actor.at,
 					actor.at,
 					input.main === true ? 1 : null,
+					input.asideOf ?? null,
 				)
 				if (input.attached !== undefined && input.attached.length > 0) {
 					keepWith(sql, input.id, { files: input.attached })
@@ -971,7 +991,7 @@ export const makeHostedBots = (
 
 		/**
 		 * All a person's chats, with every bot of theirs that is still here, newest first: what a
-		 * list of their bots shows under each, but for those they put away. The newest `CHATS_LISTED` in all.
+		 * list of their bots shows under each, but for those they put away and their side questions. The newest `CHATS_LISTED` in all.
 		 */
 		chatsOf: (person: string): ReadonlyArray<BotChat> =>
 			rows(
@@ -979,7 +999,7 @@ export const makeHostedBots = (
 				ChatRow,
 				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE b.connected = 1 AND (b.owner = ?1 OR h.shared = 1))
-				AND owner = ?1 AND archived = 0 AND ${notALane("id")} ORDER BY updated_at DESC, id LIMIT ?2`,
+				AND owner = ?1 AND archived = 0 AND aside_of IS NULL AND ${notALane("id")} ORDER BY updated_at DESC, id LIMIT ?2`,
 				emailOf(person),
 				CHATS_LISTED,
 			).map(shownChat),
@@ -1042,12 +1062,14 @@ export const makeHostedBots = (
 					model: Schema.NullOr(Schema.String),
 					teammate: Flag,
 					door: Schema.NullOr(Schema.String),
+					from: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					NULL AS madeWith, NULL AS applied, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model,
-					c.owner <> b.owner AS teammate, h.door AS door
+					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
+					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
 				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND ${LIVE}
@@ -1055,7 +1077,8 @@ export const makeHostedBots = (
 					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
-			).map(({ first, sentWith, agent, vault, model, teammate, door, ...found }) => ({
+			).map(({ first, sentWith, agent, vault, model, teammate, door, from, ...found }) => ({
+				from,
 				teammate: teammate === 1,
 				door,
 				chat: shownChat(found),
@@ -1075,19 +1098,28 @@ export const makeHostedBots = (
 
 		/**
 		 * Its run started on the host: one run, never another. A run outranks an older "wouldn't
-		 * start", so the failure goes: no move leaves a chat with both.
+		 * start", so the failure goes: no move leaves a chat with both. `after`: see `feedAfter`.
 		 */
-		attach: (id: string, run: string, at: number) => {
+		attach: (id: string, run: string, at: number, after = 0) => {
 			sql.run(
-				`UPDATE code_sessions SET checkfu = ?, failure = NULL, standing = 'working', updated_at = ?,
+				`UPDATE code_sessions SET checkfu = ?, feed_after = ?, failure = NULL, standing = 'working', updated_at = ?,
 					made_with = (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot)
 				WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL`,
 				run,
+				after,
 				at,
 				id,
 			)
 			beat()
 		},
+		/** The last event of its run that is not its own: a side question's run begins with its conversation's. */
+		feedAfter: (id: string): number =>
+			rows(
+				sql,
+				Schema.Struct({ after: Schema.Int }),
+				"SELECT feed_after AS after FROM code_sessions WHERE id = ?",
+				id,
+			)[0]?.after ?? 0,
 		/**
 		 * The instructions its bot has now, when its person changed them since this conversation began or
 		 * last heard them: the conversation's agent keeps what it was made with, so it is told with its next
@@ -1443,6 +1475,23 @@ export const makeHostedBots = (
 			sql.run(
 				"INSERT INTO settings (name, value) VALUES ('door_url', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
 				url,
+			)
+		},
+		/** When the next side question is put away; null with none kept. */
+		asideEnds: (): number | null => {
+			const [oldest] = rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT MIN(updated_at) AS at FROM code_sessions WHERE aside_of IS NOT NULL AND archived = 0",
+			)
+			const at = oldest?.at ?? null
+			return at === null ? null : at + ASIDE_KEPT_MS
+		},
+		/** Puts away the side questions nothing was said in for a week: a link still opens each. */
+		endAsides: (at: number): void => {
+			sql.run(
+				"UPDATE code_sessions SET archived = 1 WHERE aside_of IS NOT NULL AND archived = 0 AND updated_at <= ?",
+				at - ASIDE_KEPT_MS,
 			)
 		},
 		/** Its person said something more: the chat moves to the top. */

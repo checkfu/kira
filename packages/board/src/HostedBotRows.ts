@@ -163,7 +163,7 @@ export const ChatRow = Schema.Struct({
 
 // a chat is a session with a bot: its person is the session's owner, its run the host's
 export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
-	CASE WHEN answered_at > COALESCE(read_at, 0) THEN answered_at END AS unreadAt,
+	aside_of AS asideOf, CASE WHEN answered_at > COALESCE(read_at, 0) THEN answered_at END AS unreadAt,
 	made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 

@@ -745,7 +745,10 @@ describe("a coding session started to plan first", () => {
 
 describe("a session forked from a turn of another (CODE-26)", () => {
 	/** A host that makes the fork and takes what follows, keeping each request. */
-	const forking = (refuses: (path: string) => boolean = () => false) => {
+	const forking = (
+		refuses: (path: string) => boolean = () => false,
+		events: ReadonlyArray<object> = [],
+	) => {
 		const sent: Array<{
 			readonly path: string
 			readonly key: string | undefined
@@ -763,7 +766,14 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				})
 				return refuses(path)
 					? new Response("no", { status: 500 })
-					: Response.json({ id: "sesn_fork", agent: { id: "agent_1" }, version: 1 })
+					: Response.json({
+							id: "sesn_fork",
+							agent: { id: "agent_1" },
+							version: 1,
+							...(request.method === "GET"
+								? { data: path.endsWith("/events") ? events : [], next_page: null }
+								: {}),
+						})
 			}),
 		)
 		return { sent, layer }
@@ -844,6 +854,38 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				sent.map(({ path }) => path),
 				["/v1/sessions/sesn_1/fork", "/v1/sessions/sesn_fork"],
 			)
+		}),
+	)
+
+	it.effect("asks a side question of a conversation with tools that only read", () =>
+		Effect.gen(function* () {
+			// the fork holds the conversation's events, 41 the last
+			const { sent, layer } = forking(undefined, [
+				{ id: "e41", seq: 41, type: "session.status_idle", created_at: "2026-01-01T00:00:00.000Z" },
+			])
+			const checkfu = yield* client(layer)
+			const asked = {
+				kiraId: "chat_aside",
+				attempt: "a1",
+				from: "sesn_1",
+				title: "Flag",
+				text: "Flag?",
+			}
+			assert.deepStrictEqual(yield* checkfu.askAside(asked), { run: "sesn_fork", after: 41 })
+			const [made, tools, said] = sent.filter((each) => each.body !== null)
+			assert.deepStrictEqual(made, {
+				path: "/v1/sessions/sesn_1/fork",
+				key: "a1",
+				body: { title: "Flag" },
+			})
+			// kira's own acts are off, and so is what writes in its files
+			const off = JSON.stringify(tools?.body).matchAll(/"name":"([a-z_]+)","enabled":false/gu)
+			assert.includeMembers(
+				[...off].map((each) => each[1]),
+				["act", "act_many", "bash", "write", "edit", "delete", "copy_file"],
+			)
+			assert.include(JSON.stringify(tools?.body), "chat_aside")
+			assert.include(JSON.stringify(said?.body), "side question")
 		}),
 	)
 

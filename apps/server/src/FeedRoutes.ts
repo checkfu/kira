@@ -33,7 +33,11 @@ export interface FeedGate {
 	readonly opening: (
 		id: string,
 		caller: string,
-	) => Effect.Effect<Decided<{ readonly run: string | null }>, GateUnanswered>
+	) => Effect.Effect<
+		/** `after`: the run's events up to it are another's; absent, all are its own */
+		Decided<{ readonly run: string | null; readonly after?: number }>,
+		GateUnanswered
+	>
 	/** An item that says something the board keeps. */
 	readonly saw: (id: string, item: CodeFeedItem) => Effect.Effect<void, GateUnanswered>
 	/** The host no longer has the run. */
@@ -95,7 +99,7 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 			if (!opened.ok) {
 				return yield* new Answered({ status: opened.status, message: opened.message })
 			}
-			const { run } = opened.value
+			const { run, after: begins = 0 } = opened.value
 			// Nothing to follow: it has no run yet, or its run went away on the host
 			if (run === null) {
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
@@ -106,20 +110,26 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 				feedBody(
 					whose,
 					id,
-					host.follow(run, Number.isSafeInteger(after) ? after : 0, asked.has("thoughts")).pipe(
-						Stream.tap((item) =>
-							matters(item)
-								? gate.saw(id, item).pipe(told(`${whose}: an item could not be kept`, id))
-								: Effect.void,
+					host
+						.follow(
+							run,
+							Math.max(begins, Number.isSafeInteger(after) ? after : 0),
+							asked.has("thoughts"),
+						)
+						.pipe(
+							Stream.tap((item) =>
+								matters(item)
+									? gate.saw(id, item).pipe(told(`${whose}: an item could not be kept`, id))
+									: Effect.void,
+							),
+							Stream.tapError((error) =>
+								isGone(error)
+									? gate
+											.gone(id)
+											.pipe(told(`${whose}: a run gone from the host could not be kept`, id))
+									: Effect.void,
+							),
 						),
-						Stream.tapError((error) =>
-							isGone(error)
-								? gate
-										.gone(id)
-										.pipe(told(`${whose}: a run gone from the host could not be kept`, id))
-								: Effect.void,
-						),
-					),
 				),
 				{
 					contentType: "text/event-stream",

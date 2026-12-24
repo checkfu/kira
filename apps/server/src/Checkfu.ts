@@ -89,6 +89,7 @@ import {
 	PLAN_VERSION,
 	SYSTEM,
 	appsOfTools,
+	asideTools,
 	askOnlyTools,
 	askingCodeTools,
 	botSystem,
@@ -301,6 +302,10 @@ export const passedOn = (error: CheckfuError) =>
 							: `The agent service answered ${error.status}: ${hostWords(error)}`,
 				},
 			}
+
+/** What a bot is told before a side question. */
+const ASIDE_CONTEXT =
+	"kira here, not your person: what comes next is a side question. The conversation above goes on without it, and never hears of it. Answer briefly, from what you know and can read. You can change nothing here."
 
 /**
  * How long the host has to answer any one request: to begin its answer, and, for an answer
@@ -3848,6 +3853,51 @@ export const makeCheckfu = (
 			})
 
 		/**
+		 * Asks a side question: a session made from a conversation's, as it stood when its last whole
+		 * turn ended, with tools that only read. The conversation is left as it is. Answers the
+		 * session and the last of the conversation's events in it. `attempt` is the idempotency key of
+		 * each step, as for a fork.
+		 */
+		const askAside = (options: {
+			readonly kiraId: string
+			readonly attempt: string
+			readonly from: string
+			readonly title: string
+			readonly text: string
+		}) =>
+			Effect.gen(function* () {
+				const { doorOnly } = yield* botToolsHere
+				const made = yield* json(
+					Created,
+					HttpClientRequest.post(`/v1/sessions/${options.from}/fork`).pipe(
+						HttpClientRequest.setHeader("idempotency-key", options.attempt),
+						HttpClientRequest.bodyJsonUnsafe({ title: options.title }),
+					),
+				)
+				yield* send(
+					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							// a host that reads no web has the door alone
+							tools: doorOnly ? asideTools.slice(0, 1) : asideTools,
+							metadata: { kira_chat: options.kiraId },
+						}),
+					),
+				)
+				// it holds the conversation's events, and its own begin after them. Sent again once the
+				// question was asked, that is where kira's words before it are, not the end
+				const told = (yield* newestStored(made.id, ["system.message"])).find(
+					({ content }) => textOf(content) === ASIDE_CONTEXT,
+				)
+				const after =
+					told === undefined ? ((yield* newestStored(made.id, [])).at(0)?.seq ?? 0) : told.seq - 1
+				yield* say(made.id, options.text, {
+					before: [{ type: "system.message", content: [{ type: "text", text: ASIDE_CONTEXT }] }],
+					once: `kira-aside-${options.attempt}`,
+				})
+				return { run: made.id, after }
+			})
+
+		/**
 		 * An automation's copy on Checkfu: made the first time with this digest as its idempotency key,
 		 * so a lost answer never leaves two; after that its workflow is replaced. Agent steps run in
 		 * kira's environment as its bot's own agent, with the vault its door key is in, when its bot
@@ -4250,6 +4300,7 @@ export const makeCheckfu = (
 			updateBot,
 			putSkill,
 			startChat,
+			askAside,
 			twin,
 			archiveAutomation,
 			runAutomation,

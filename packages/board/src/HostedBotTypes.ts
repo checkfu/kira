@@ -205,6 +205,8 @@ export const NewBotChat = Schema.Struct({
 	zone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
 	/** the person's one conversation with this bot, not a chat of its own: there is one at a time */
 	main: Schema.optional(Schema.Boolean),
+	/** the conversation it is a side question of: it knows what was said there, and that never knows of it */
+	asideOf: Schema.optional(ChatId),
 	/** the files sent ahead of it, which its first message goes with */
 	attached: Schema.optional(SentFiles),
 })
@@ -313,6 +315,8 @@ export const BotChat = Schema.Struct({
 	 * before conversations, where none is.
 	 */
 	main: Schema.optional(Schema.Boolean),
+	/** The conversation it is a side question of; null for any other. */
+	asideOf: Schema.NullOr(ChatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
 	 * What its bot has changed since this conversation began that the host cannot give a conversation
 	 * under way: its skills, its model. Reset to use them. Absent from a server from before this was kept.
@@ -460,7 +464,12 @@ export interface UnstartedChat {
 	readonly teammate: boolean
 	/** where the bot's door is, as the screens knew when it was made */
 	readonly door: string | null
+	/** the session of the conversation it is a side question of, which it is made from; null for any other */
+	readonly from: string | null
 }
+
+/** How long a side question stays among a person's conversations once nothing more is said in it. */
+export const ASIDE_KEPT_MS = 7 * 24 * 60 * 60 * 1000
 
 const TITLE_MOST = 80
 

@@ -133,6 +133,26 @@ export const botTools = [
 	},
 	askTool,
 ]
+/** The door's tools that change something, by name: a side question has none of them. */
+const DOOR_ACTS = ["act", "act_many"] as const
+
+/** What a bot has for a side question: kira to read, and the web. It changes nothing, here or there. */
+export const asideTools = [
+	{
+		...doorToolset,
+		configs: DOOR_ACTS.map((name) => ({ name, enabled: false })),
+	},
+	{
+		type: "agent_toolset",
+		configs: [
+			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
+			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+			...(["send_channel_message", "bash", "write", "edit", "delete", "copy_file"] as const).map(
+				(name) => ({ name, enabled: false }),
+			),
+		],
+	},
+]
 /**
  * What a coding session's agent may not use, of the host's own tools: the rest stay as the host
  * gives them (it names one to turn it off, and leaves the others at their defaults). The host's
