@@ -817,7 +817,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								})
 							}
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
-								limitCall,
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(headers) }),
@@ -954,7 +953,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path === RPC_PATH) {
 							return yield* Effect.ensuring(rpc, settledIfWritten).pipe(
-								limitCall,
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),
@@ -962,7 +960,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							)
 						}
 						return HttpServerResponse.text("Not Found", { status: 404 })
-					}),
+					}).pipe(limitCall),
 					/** An email the mail worker read: taken by the automation whose address it is, or sent back. */
 					mailed: (mail: Mail) => Effect.ensuring(automationMail(mail), settled),
 					knows: (to: string) => automationKnows(to),

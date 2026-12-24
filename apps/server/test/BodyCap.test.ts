@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import { assert, describe, it } from "vitest"
 import { limitCall, MOST_CALL_BYTES, saysTooMuch } from "../src/BodyCap.ts"
+import { FILE_BYTES_MOST, FILE_NAME_HEADER, givenFile } from "../src/UploadedFiles.ts"
 
 const call = (length?: string) =>
 	HttpServerRequest.fromWeb(
@@ -34,4 +35,47 @@ it("caps a body without a declared length before parsing", async () => {
 		const result = await Effect.runPromise(Effect.result(limitCall(request.text)))
 		assert.strictEqual(result._tag, length === 32 ? "Success" : "Failure")
 	}
+})
+
+const MB = 1024 * 1024
+/** A body sent a megabyte at a time, with nothing said of its length, and how much of it was taken. */
+const streamed = (length: number) => {
+	const taken = { bytes: 0 }
+	const body = new ReadableStream<Uint8Array>({
+		pull: (sink) => {
+			if (taken.bytes >= length) {
+				sink.close()
+				return
+			}
+			taken.bytes += MB
+			sink.enqueue(new Uint8Array(MB))
+		},
+	})
+	const request = new Request("https://kira.test/api/code/files", {
+		method: "POST",
+		body,
+		headers: { [FILE_NAME_HEADER]: "log.txt" },
+		// Node asks for this of a body that streams
+		...{ duplex: "half" },
+	})
+	return { request: HttpServerRequest.fromWeb(request), taken }
+}
+
+describe("a body that says nothing of its length", () => {
+	it("is no longer read once it is past what any call may carry", async () => {
+		const { request, taken } = streamed(200 * MB)
+		const result = await Effect.runPromise(Effect.result(limitCall(request.json)))
+		assert.strictEqual(result._tag, "Failure")
+		assert.isBelow(taken.bytes, MOST_CALL_BYTES + 4 * MB)
+	})
+
+	it("may be a file larger than a call, and is refused with 413 past what a file may be", async () => {
+		const file = await Effect.runPromise(limitCall(givenFile(streamed(18 * MB).request)))
+		assert.strictEqual(file.bytes.length, 18 * MB)
+		const { request, taken } = streamed(200 * MB)
+		const refused = await Effect.runPromise(Effect.flip(limitCall(givenFile(request))))
+		assert.strictEqual(refused.status, 413)
+		assert.include(refused.message, "up to 20 MB")
+		assert.isBelow(taken.bytes, FILE_BYTES_MOST + 4 * MB)
+	})
 })
