@@ -5,6 +5,8 @@ import {
 	NEW_PEN,
 	penAway,
 	penOf,
+	playEnded,
+	playingOf,
 	pointsClosed,
 	pointsOf,
 	presented,
@@ -26,12 +28,13 @@ const editing = Mode.Editing({
 	points: { layer: "mark", closed: false, points: [point(1, 1)], held: null, current: null },
 })
 const presenting = Mode.Presenting({ at: 1, trail: ["other"] })
-const all = [Mode.Idle(), typing, penUp, onePoint, path, editing, presenting]
+const playing = Mode.Playing({ frame: "card", trail: [], arriving: false })
+const all = [Mode.Idle(), typing, penUp, onePoint, path, editing, presenting, playing]
 
 describe("what a design's canvas is being used for", () => {
 	it("keeps a path the pen has two points of when another use starts, and nothing else", () => {
 		assert.strictEqual(leaving(path), "keep-path")
-		for (const mode of [Mode.Idle(), typing, penUp, onePoint, editing, presenting]) {
+		for (const mode of [Mode.Idle(), typing, penUp, onePoint, editing, presenting, playing]) {
 			assert.strictEqual(leaving(mode), "nothing")
 		}
 	})
@@ -40,7 +43,7 @@ describe("what a design's canvas is being used for", () => {
 		assert.deepStrictEqual(typed(typing, "title"), Mode.Idle())
 		// the words of a text left earlier arrive late: what started since stays
 		assert.deepStrictEqual(typed(typing, "other"), typing)
-		for (const mode of [Mode.Idle(), penUp, path, editing, presenting]) {
+		for (const mode of [Mode.Idle(), penUp, path, editing, presenting, playing]) {
 			assert.deepStrictEqual(typed(mode, "title"), mode)
 		}
 	})
@@ -50,6 +53,7 @@ describe("what a design's canvas is being used for", () => {
 			assert.deepStrictEqual(penAway(mode), mode._tag === "Drawing" ? Mode.Idle() : mode)
 			assert.deepStrictEqual(pointsClosed(mode), mode._tag === "Editing" ? Mode.Idle() : mode)
 			assert.deepStrictEqual(presented(mode), mode._tag === "Presenting" ? Mode.Idle() : mode)
+			assert.deepStrictEqual(playEnded(mode), mode._tag === "Playing" ? Mode.Idle() : mode)
 		}
 	})
 
@@ -59,6 +63,7 @@ describe("what a design's canvas is being used for", () => {
 			assert.strictEqual(penOf(mode), mode._tag === "Drawing" ? mode.pen : null)
 			assert.strictEqual(pointsOf(mode), mode._tag === "Editing" ? mode.points : null)
 			assert.strictEqual(presentingOf(mode), mode._tag === "Presenting" ? mode : null)
+			assert.strictEqual(playingOf(mode), mode._tag === "Playing" ? mode : null)
 		}
 	})
 })

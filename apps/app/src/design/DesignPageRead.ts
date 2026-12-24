@@ -14,7 +14,7 @@ import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
 import { issueKey } from "../Issue.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { arranged } from "./Stage.ts"
-import type { Layer } from "./StageTypes.ts"
+import type { Box, Layer } from "./StageTypes.ts"
 import { labelOf } from "./LayerLabels.ts"
 
 // What a design's page starts new layers from and reads out of the file and its canvas: all
@@ -413,6 +413,31 @@ export const linkTarget = (layers: ReadonlyArray<Layer>, id: string) =>
 	layers.find(
 		(layer) => layer.id === id && !layer.deleted && layer.kind === "frame" && layer.parent === null,
 	)
+
+/** How near the edge of the stage a frame brought in view may lie. */
+const BROUGHT_NEAR = 48
+
+/**
+ * The camera moved so that a box on the stage is seen: left alone where it is seen whole, else with
+ * the box in the middle, or from its start along a side it is longer than. The zoom stays.
+ */
+export const broughtIn = (
+	camera: Camera,
+	box: Box,
+	view: { readonly width: number; readonly height: number },
+): Camera => {
+	const whole =
+		box.x >= 0 && box.y >= 0 && box.x + box.width <= view.width && box.y + box.height <= view.height
+	const shift = (start: number, length: number, room: number) =>
+		(start - Math.max(BROUGHT_NEAR, (room - length) / 2)) / camera.zoom
+	return whole
+		? camera
+		: {
+				...camera,
+				x: camera.x + shift(box.x, box.width, view.width),
+				y: camera.y + shift(box.y, box.height, view.height),
+			}
+}
 
 /** The file's tokens, by name, without the deleted. */
 export const tokensOf = (canvas: CanvasEdited | undefined) =>

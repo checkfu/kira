@@ -177,6 +177,8 @@ const onLayer = (
 	{ label: "Duplicate", shortcut: "mod+d", sends: DesignPageMessage.ClickedDuplicate() },
 	{ ...keyed("Delete", "delete", layer.locked && count === 1), danger: true },
 	"line",
+	keyed("Play in place", "play"),
+	"line",
 	{
 		label: "Copy as",
 		parts: [

@@ -24,6 +24,7 @@ import {
 	PNG_COPIED,
 	DETACH_TO_REARRANGE,
 	LEAVE_VARIANT_EDITING,
+	linkTarget,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import type { Layer, Box } from "./StageTypes.ts"
@@ -55,6 +56,7 @@ import {
 	pageOf,
 	engineCanvas,
 	aloneHtml,
+	topOf,
 } from "./Layers.ts"
 import { presetNamed, plainFrame } from "./FramePresets.ts"
 import { placeIn, laysOut, movedAlong, isAbsolute, intoFlow, outOfFlow } from "./Flow.ts"
@@ -859,6 +861,25 @@ export const scopeOf = ($: PageUpdate) => {
 			: enter(Mode.Typing(at === undefined ? { layer } : { layer, at })).evolve({
 					selected: ownerOf(layer),
 				})
+	/** The frame that holds what is picked, or the one asked for, played where it stands. */
+	const play = (asked?: string) => {
+		const from = asked === undefined ? selected : layers.find((each) => each.id === asked)
+		const frame = from === undefined ? undefined : topOf(layers, from)
+		return frame === undefined
+			? $.model
+			: enter(Mode.Playing({ frame: frame.id, trail: [], arriving: false }))
+	}
+	/** A frame come to by a link or by Back, played on the page it is on. */
+	const playOn = (frame: string, trail: ReadonlyArray<string>) => {
+		const page = linkTarget(layers, frame)?.page ?? undefined
+		return page === undefined
+			? $.model
+			: $.evolve({
+					mode: Mode.Playing({ frame, trail, arriving: true }),
+					// what was picked stays picked, unless it is left behind on another page
+					...(page === shownPage()?.id ? {} : { page, selected: frame }),
+				})
+	}
 	const showPage = (page: string) => $.evolve({ page, selected: null, camera: FIRST_VIEW })
 	/** The layer a menu opens for is picked, unless it is among those picked: it is then for them all. */
 	const menuFor = (layer: string | null) =>
@@ -1712,6 +1733,8 @@ export const scopeOf = ($: PageUpdate) => {
 		said,
 		endPen,
 		enter,
+		play,
+		playOn,
 		shownPage,
 		framedAs,
 		fit,

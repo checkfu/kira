@@ -1,4 +1,4 @@
-import { penOf, disarmed, penAway, Mode } from "./Mode.ts"
+import { penOf, disarmed, penAway, playEnded, Mode } from "./Mode.ts"
 import { scrolled, pinched } from "./StageReads.ts"
 import { zoomAt, stepZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import { readFile, alsoOf, nudged } from "./DesignPageRead.ts"
@@ -140,10 +140,15 @@ export const cameraUpdates = {
 			copyPng,
 			copyLinkTo,
 			copyCode,
+			play,
 		} = scopeOf($)
 		// Escape stops following first, and leaves what is picked as it is
 		if (pressed.key === "Escape" && follows() !== null) {
 			return $.evolve({ following: null })
+		}
+		// a frame being played has the canvas: Escape ends it, and no other key edits what is picked
+		if ($.model.mode._tag === "Playing") {
+			return pressed.key === "Escape" ? $.evolve({ mode: playEnded }) : $.model
 		}
 		// Escape puts the tool in hand down
 		if (pressed.key === "Escape" && disarmed($.model.mode) !== $.model.mode) {
@@ -439,6 +444,8 @@ export const cameraUpdates = {
 						: openPoints(one.id)
 					: pickAll(within(layers, picked))
 			}
+			case "play":
+				return play()
 			case "goOut":
 				return pick(selected?.parent ?? null, false)
 			case "nextBeside":
