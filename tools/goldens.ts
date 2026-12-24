@@ -97,7 +97,7 @@ const goldens = Effect.gen(function* () {
 	}
 	if (wrong.length > 0) {
 		return yield* new LookFailed({
-			message: `${wrong.join("\n")}\n\nThe pictures are in .look/goldens/diff. If the change is meant, keep the run's own: see README, Tests.`,
+			message: `${wrong.join("\n")}\n\nThe pictures are in .look/goldens/diff. If the change is meant, keep the run's own: see CONTRIBUTING.md, Pictures.`,
 		})
 	}
 }).pipe(Effect.scoped)

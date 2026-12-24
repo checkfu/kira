@@ -167,3 +167,5 @@ bun run check          # format, lint, typecheck, and tests
 bun run test           # tests only
 bun run check:changed  # checks for changes on this branch
 ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to run kira while you change it, and what a pull request shows.
