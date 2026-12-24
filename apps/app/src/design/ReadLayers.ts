@@ -6,10 +6,27 @@ import { AppCommand } from "../AppCommand.ts"
 // A paste of layers copied in another design app. They are a binary archive in a comment of the
 // HTML on the clipboard, and what reads it is loaded only then (LayersPaste.ts).
 
+/** What came with the layers, and what could not. */
+export const Came = Schema.Struct({
+	components: Schema.Finite,
+	tokens: Schema.Finite,
+	/** pictures whose files did not come with them */
+	pictures: Schema.Finite,
+	/** instances that are the layers they show, not one of a component */
+	copies: Schema.Finite,
+	/** the masks left out, by name */
+	masks: Schema.Array(Schema.String),
+	/** hidden layers left out, as there were too many layers with them */
+	hidden: Schema.Finite,
+	/** variables that came as the values they gave */
+	plain: Schema.Finite,
+})
+export type Came = typeof Came.Type
+
 /** What those layers came to. */
 export const ReadAs = UiSchema.TaggedEnum({
-	/** as the HTML that draws them, and what could not come with them */
-	Layers: { html: Schema.String, pictures: Schema.Finite, left: Schema.Finite },
+	/** as the HTML that draws them */
+	Layers: { html: Schema.String, came: Came },
 	/** there were none after all: the HTML is what it says */
 	Plain: {},
 	/** there were, and they can't be drawn here; why, as its person is told */
@@ -20,25 +37,54 @@ export type ReadAs = typeof ReadAs.Type
 /** Whether pasted HTML may hold such layers: worth loading what reads them. */
 export const mayHoldLayers = (html: string): boolean => html.includes("<!--(")
 
-/** What is said of a paste that left something behind; undefined when all of it came. */
-export const cameWithout = (read: {
-	readonly pictures: number
-	readonly left: number
-}): string | undefined => {
+const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
+
+/** What is said of a paste of layers; undefined when they are all that there is to say. */
+export const whatCame = (came: Came): string | undefined => {
+	const [first, second, ...more] = came.masks
 	const said = [
-		...(read.pictures === 0
+		...(came.components + came.tokens === 0
 			? []
 			: [
-					read.pictures === 1
-						? "A picture is a placeholder: its file isn't on the clipboard."
-						: `${read.pictures} pictures are placeholders: their files aren't on the clipboard.`,
+					`${[
+						...(came.components === 0 ? [] : [counted(came.components, "component")]),
+						...(came.tokens === 0 ? [] : [counted(came.tokens, "token")]),
+					].join(" and ")} came too.`,
 				]),
-		...(read.left === 0
+		...(came.pictures === 0
 			? []
 			: [
-					read.left === 1
-						? "A hidden layer or mask was left out."
-						: `${read.left} hidden layers and masks were left out.`,
+					came.pictures === 1
+						? "A picture is a placeholder: its file isn't on the clipboard."
+						: `${came.pictures} pictures are placeholders: their files aren't on the clipboard.`,
+				]),
+		...(came.copies === 0
+			? []
+			: [
+					came.copies === 1
+						? "An instance is a plain copy: its component wasn't copied, or can't draw it."
+						: `${came.copies} instances are plain copies: their components weren't copied, or can't draw them.`,
+				]),
+		...(first === undefined
+			? []
+			: [
+					second === undefined
+						? `The mask ${first} was left out.`
+						: `The masks ${[first, second].join(", ")}${more.length === 0 ? "" : ` and ${more.length} more`} were left out.`,
+				]),
+		...(came.hidden === 0
+			? []
+			: [
+					came.hidden === 1
+						? "A hidden layer was left out, as there are too many."
+						: `${came.hidden} hidden layers were left out, as there are too many.`,
+				]),
+		...(came.plain === 0
+			? []
+			: [
+					came.plain === 1
+						? "A variable came as its plain value."
+						: `${came.plain} variables came as their plain values.`,
 				]),
 	]
 	return said.length === 0 ? undefined : said.join(" ")
@@ -90,7 +136,7 @@ export const ReadLayers = AppCommand.make(
 				Effect.map((layers) => {
 					const reason = tooMany(layers)
 					return reason === undefined
-						? ReadAs.Layers({ html: layers.html, pictures: layers.pictures, left: layers.left })
+						? ReadAs.Layers({ html: layers.html, came: layers.came })
 						: ReadAs.Unread({ reason })
 				}),
 				Effect.catch((error) => Effect.succeed(ReadAs.Unread({ reason: error }))),
