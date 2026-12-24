@@ -9,6 +9,7 @@ import { isGone, look } from "./CodeRuns.ts"
 import type { LookedBy } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Host } from "./Services.ts"
+import { NothingDone } from "./Scheduler.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many runs one ring asks the host about. */
@@ -41,11 +42,11 @@ const codeDeadlinesOf = (
 	/** The hours its project allows a run at work, as they stand when the clock reads them. */
 	const hoursOf = (session: CodeSession): number | null =>
 		session.project === null ? null : (board.projects.get(session.project)?.session_hours ?? null)
+	/** Whether anything was settled: a host that is down leaves it due, for the next ring. */
 	const check = (session: CodeSession, run: string, now: number): Effect.Effect<boolean> =>
 		look(board, checkfu, session, run, now).pipe(
 			Effect.flatMap((looked) => {
 				if (looked._tag === "Down") {
-					// a host that is down: the scheduler rings again for a clock still due
 					return Effect.succeed(false)
 				}
 				if (looked._tag !== "Stands") {
@@ -115,7 +116,15 @@ const codeDeadlinesOf = (
 					return run === null ? Effect.succeed(false) : check(session, run, now)
 				},
 				{ concurrency: 4 },
-			).pipe(Effect.flatMap((changed) => (changed.some(Boolean) ? told : Effect.void))),
+			).pipe(
+				Effect.flatMap((settled) =>
+					settled.some(Boolean)
+						? told
+						: settled.length === 0
+							? Effect.void
+							: Effect.fail(new NothingDone({ why: "the agent service ended no overdue run" })),
+				),
+			),
 	}
 	return [deadlines]
 }

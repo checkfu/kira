@@ -997,6 +997,20 @@ export const makeCodeSessions = (
 				take,
 			).flatMap(sessionOf),
 
+		/**
+		 * The hosted sessions whose start the host never answered, archived or not, since a moment: the
+		 * longest ago first. A run may be going there that nothing here knows of.
+		 */
+		unreached: (since: number): ReadonlyArray<CodeSession> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions
+				WHERE failure = 'unreachable' AND checkfu IS NULL AND bot IS NULL AND updated_at >= ?
+				ORDER BY updated_at, id`,
+				since,
+			).flatMap(sessionOf),
+
 		/** The session whose run on the host is this one, while that run is going on: what a call from the host names. */
 		onRun: (run: string): CodeSession | undefined =>
 			rows(

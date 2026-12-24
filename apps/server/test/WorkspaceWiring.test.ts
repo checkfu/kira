@@ -14,4 +14,11 @@ describe("the workspace's handler wiring", () => {
 			assert.match(source, new RegExp(`\\b${name}: \\(`, "u"), `${name} is not wired`)
 		}
 	})
+
+	// with no page open nothing else sets the alarm: the hook that only told the pages left an
+	// automation on a merged pull request waiting for the next unrelated change
+	it("sets the alarm after a pull request's delivery, as after an automation's own", () => {
+		assert.match(source, /Effect\.ensuring\(hook, settled\)/u)
+		assert.match(source, /Effect\.ensuring\(automationHook\(path\), settled\)/u)
+	})
 })

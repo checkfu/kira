@@ -20,7 +20,8 @@ import { sqlOf } from "./BoardSql.js"
 
 export class Asked extends DurableObject {
 	fetch() {
-		const sql = sqlOf(this.ctx.storage)
+		let wrote = 0
+		const sql = sqlOf(this.ctx.storage, () => { wrote += 1 })
 		sql.run("CREATE TABLE t (v TEXT)")
 		const add = (v) => sql.run("INSERT INTO t VALUES (?)", v)
 		const held = () => {
@@ -54,7 +55,19 @@ export class Asked extends DurableObject {
 		}))
 		const refusedByTheDatabase = held()
 		sql.atomically(() => add("next"))
-		return Response.json({ inner, outer, refusedByTheDatabase, next: held() })
+		const next = held()
+		const counted = (work) => {
+			const before = wrote
+			work()
+			return wrote - before
+		}
+		const writes = {
+			read: counted(() => sql.all("SELECT v FROM t")),
+			insert: counted(() => add("one")),
+			returning: counted(() => sql.all("UPDATE t SET v = 'two' RETURNING v")),
+			none: counted(() => sql.run("UPDATE t SET v = 'three' WHERE v = 'missing'")),
+		}
+		return Response.json({ inner, outer, refusedByTheDatabase, next, writes })
 	}
 }
 export default {
@@ -68,6 +81,8 @@ const Left = Schema.Struct({
 	outer: Schema.Array(Schema.String),
 	refusedByTheDatabase: Schema.Array(Schema.String),
 	next: Schema.Array(Schema.String),
+	/** how many statements each kind of work was counted as writing with */
+	writes: Schema.Record(Schema.String, Schema.Finite),
 })
 
 const freePort = () =>
@@ -143,6 +158,8 @@ describe("the board's database in the Workers runtime", () => {
 			outer: [],
 			refusedByTheDatabase: [],
 			next: ["next"],
+			// what the workspace settles after: a statement that wrote a row, however it was asked
+			writes: { read: 0, insert: 1, returning: 1, none: 0 },
 		})
 	})
 })

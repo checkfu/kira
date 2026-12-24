@@ -9,6 +9,7 @@ import { look } from "./CodeRuns.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { Board, Host } from "./Services.ts"
 import { keepCosts } from "./SessionCosts.ts"
+import { NothingDone } from "./Scheduler.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** What the host is asked for in a look and what follows it. */
@@ -166,7 +167,7 @@ const codeStandingsOf = (
 						Effect.map((looked) => {
 							// a host that could not be asked is asked again when the clock next rings
 							if (looked === "down") {
-								return false
+								return looked
 							}
 							asked.set(session.id, now)
 							// the timer found a session had moved with no call about it: calls are not to be
@@ -174,11 +175,19 @@ const codeStandingsOf = (
 							if (looked === "moved" && board.hostHook.hearing() === "hearing") {
 								board.hostHook.missed(now)
 							}
-							return looked === "moved"
+							return looked
 						}),
 					),
 				{ concurrency: 4 },
-			).pipe(Effect.flatMap((changed) => (changed.some(Boolean) ? told : Effect.void)))
+			).pipe(
+				Effect.flatMap((looks) =>
+					looks.length > 0 && looks.every((looked) => looked === "down")
+						? Effect.fail(new NothingDone({ why: "the agent service could not be asked" }))
+						: looks.includes("moved")
+							? told
+							: Effect.void,
+				),
+			)
 		},
 	}
 	return [standings]

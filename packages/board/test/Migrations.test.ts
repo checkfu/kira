@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { migrate, rows, stepsDone } from "../src/Sql.ts"
+import { makeBoard } from "../src/Board.ts"
+import { migrate, NEWER_DATABASE, rows, stepsDone } from "../src/Sql.ts"
 import { RunFrom, RunYes } from "../src/AutomationRunTypes.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
@@ -325,6 +326,15 @@ describe("migrations", () => {
 		const fresh = memory()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+
+	// an older release deployed over it would read tables its later steps renamed
+	it("refuse a database that a newer version ran on, and leave it as it is", () => {
+		const sql = memory()
+		migrate(sql, MIGRATIONS)
+		sql.run("INSERT INTO migrations (step) VALUES (?)", MIGRATIONS.length)
+		assert.throws(() => makeBoard(sql), NEWER_DATABASE)
+		assert.strictEqual(stepsDone(sql), MIGRATIONS.length + 1)
 	})
 
 	// and the around column after them, so every stage takes each in turn

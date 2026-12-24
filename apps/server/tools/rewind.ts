@@ -33,4 +33,9 @@ if ("problem" in request) {
 }
 const door = values.door.replace(/\/+$/, "")
 const done = await rewind(request.ask, rewindWorld(cfBucket(values.cf, values.bucket), door))
+if (done) {
+	process.stdout.write(
+		"Next: open kira and look over what changed last. To take this back, run this again with the bookmark noted under bookmarks/ as <time>-before-rewind.txt. A version of kira newer than this bookmark upgrades the database again when it is deployed.\n",
+	)
+}
 process.exit(done ? 0 : 1)

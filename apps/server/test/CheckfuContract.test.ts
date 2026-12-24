@@ -90,6 +90,10 @@ const queryOf = (request: HttpClientRequest.HttpClientRequest) => {
 	if (typeof delta === "string") {
 		params["event_deltas[]"] = [delta]
 	}
+	// one pair is a list of one: the service reads `metadata=key=value`, and repeats of it, the same
+	if (typeof params.metadata === "string") {
+		params.metadata = [params.metadata]
+	}
 	// SessionsHandlers accepts repeated types[] under the OpenAPI name types.
 	const types = params["types[]"]
 	if (
@@ -442,6 +446,7 @@ const calls = (host: Checkfu) =>
 				created_at: "2026-12-15T00:00:00Z",
 			}),
 		],
+		startedFor: [host.startedFor("code_1")],
 		archiveAutomation: [host.archiveAutomation("auto_1")],
 		automationRun: [host.automationRun("arun_1")],
 		stepOutput: [host.stepOutput("arun_1", 1), host.stepOutput("arun_1", 2, "wfbranch_1")],
