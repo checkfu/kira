@@ -140,7 +140,7 @@ const tintIn =
 		variables.color(holder["colorVar"], color, opacity, mode)
 
 /** Where a picture's file is, by the name an archive has for it; undefined for one that did not come. */
-export type PictureAt = (hash: string) => string | undefined
+type PictureAt = (hash: string) => string | undefined
 const noPictures: PictureAt = () => undefined
 
 /** The name of a picture's file: its bytes' digest, as hex. */
@@ -871,7 +871,7 @@ const byPosition = (one: Rec, other: Rec) =>
 	position(one) < position(other) ? -1 : position(one) > position(other) ? 1 : 0
 
 /** A layer straight on a page, and where it is there; drawn only when it is asked for. */
-export interface TopLayer {
+interface TopLayer {
 	readonly name: string
 	readonly left: number
 	readonly top: number

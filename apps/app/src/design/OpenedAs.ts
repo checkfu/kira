@@ -10,7 +10,7 @@ export const PENDING_AT = /\/api\/files\/pending_([0-9a-f]{40})/gu
 export const pendingAt = (hash: string) => `${PENDING}${hash}`
 
 /** A page of the file, before anything is made of it. */
-export const FilePage = Schema.Struct({
+const FilePage = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	/** the layers in it, those in others too */
@@ -18,7 +18,7 @@ export const FilePage = Schema.Struct({
 	/** about how much of a design it fills, a whole one being 1 */
 	fills: Schema.Finite,
 })
-export type FilePage = typeof FilePage.Type
+type FilePage = typeof FilePage.Type
 
 export const FileSummary = Schema.Struct({
 	pages: Schema.Array(FilePage),
