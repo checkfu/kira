@@ -4,6 +4,7 @@ import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
+import { BotMode } from "./Outward.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -102,12 +103,13 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend and how hard it thinks. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks and what it asks before. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"shared",
 		"offered",
 		"limit",
 		"effort",
+		"mode",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -304,7 +306,7 @@ export const makeHostedBots = (
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
 				const set = (
-					field: "name" | "emoji" | "model" | "effort",
+					field: "name" | "emoji" | "model" | "effort" | "mode",
 					was: string | null,
 					to: string | null | undefined,
 				) => {
@@ -316,6 +318,7 @@ export const makeHostedBots = (
 				set("emoji", before.emoji, edit.emoji)
 				set("model", before.model, edit.model)
 				set("effort", before.effort, edit.effort)
+				set("mode", before.mode, edit.mode)
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				// its instructions are a record of their own: a line says what they were and became. A bot that
 				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
@@ -1165,6 +1168,7 @@ export const makeHostedBots = (
 					agent: Schema.String,
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
+					mode: BotMode,
 					teammate: Flag,
 					door: Schema.NullOr(Schema.String),
 					from: Schema.NullOr(Schema.String),
@@ -1172,7 +1176,7 @@ export const makeHostedBots = (
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					NULL AS madeWith, NULL AS applied, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, h.mode,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
@@ -1182,7 +1186,7 @@ export const makeHostedBots = (
 					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
-			).map(({ first, sentWith, agent, vault, model, teammate, door, from, ...found }) => ({
+			).map(({ first, sentWith, agent, vault, model, mode, teammate, door, from, ...found }) => ({
 				from,
 				teammate: teammate === 1,
 				door,
@@ -1199,6 +1203,7 @@ export const makeHostedBots = (
 				agent,
 				vault,
 				model,
+				mode,
 			})),
 
 		/**
@@ -1532,19 +1537,18 @@ export const makeHostedBots = (
 				session,
 			)[0],
 		/**
-		 * The host sessions of a person's chats with one of their bots, newest first, as far back as `since`:
-		 * those a change to the bot's agent has still to reach. Archived ones too, for a link to one writes to it again.
+		 * The host sessions of a bot's chats, its person's and its teammates', newest first, as far back as
+		 * `since`: those a change to the bot's agent has still to reach. Archived ones too, for a link to one writes to it again.
 		 * Never a side question's: it keeps the tools it was asked with, which only read.
 		 */
-		sessionsOf: (bot: string, person: string, since: number, take: number): ReadonlyArray<string> =>
+		sessionsOf: (bot: string, since: number, take: number): ReadonlyArray<string> =>
 			rows(
 				sql,
 				Schema.Struct({ run: Schema.String }),
 				`SELECT checkfu AS run FROM code_sessions
-				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND aside_of IS NULL AND updated_at >= ?
+				WHERE bot = ? AND checkfu IS NOT NULL AND aside_of IS NULL AND updated_at >= ?
 				ORDER BY updated_at DESC LIMIT ?`,
 				bot,
-				emailOf(person),
 				since,
 				take,
 			).map((row) => row.run),

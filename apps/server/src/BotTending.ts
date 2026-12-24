@@ -167,6 +167,7 @@ const tending = (
 		instructions: work.bot.instructions,
 		model: work.bot.model,
 		effort: work.bot.effort,
+		mode: work.bot.mode,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -206,6 +207,12 @@ const tending = (
 					Effect.flatMap((skills) =>
 						checkfu.updateBot(agent, { ...onHost(work), skills }).pipe(
 							Effect.timeout(ASK_FOR),
+							// its mode is also what its apps' tools ask before: no chat starts before they say so
+							Effect.andThen(
+								board.connections.list(id).some((each) => each.state === "working")
+									? tendConnections(work)
+									: Effect.void,
+							),
 							Effect.andThen(
 								Effect.sync(() =>
 									board.hosted.heard(
@@ -554,7 +561,7 @@ const tending = (
 					yield* after
 				}
 			}
-			const wanted = agentConnections(working, keyedIds)
+			const wanted = agentConnections(working, keyedIds, work.bot.mode)
 			const digest = digestOfConnections(wanted)
 			if ((pushed.get(id) ?? digestOfConnections([])) === digest) {
 				return false
@@ -637,7 +644,7 @@ const tending = (
 				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
 				...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
 				files: [...files, ...keptToGive(kept, files.length)],
-				...(waiting.teammate && waiting.door !== null ? { teammate: { door: waiting.door } } : {}),
+				...(waiting.teammate && waiting.door !== null ? { teammate: { door: waiting.door, mode: waiting.mode } } : {}),
 			})
 		})
 

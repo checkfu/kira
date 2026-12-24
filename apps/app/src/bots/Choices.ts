@@ -4,31 +4,53 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { BotChoice, BotId } from "@kira/board/Bots"
+import { BotMode } from "@kira/board/Outward"
 import { Asked, askedAtRest, ended, failureOf, IDLE } from "../Asked.ts"
-import { Bots, SetHostedBot, settledAs } from "../Kira.ts"
+import { Bots, EditHostedBot, HostedBots, SetHostedBot, settledAs } from "../Kira.ts"
 import { part as settings, row } from "../settings/parts.ts"
 import { CHOICE_HINTS } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 
 // What a person chooses about a bot they made here, on that bot's own page: pause it, let it
-// change things, trust what it writes. The same choices a connected app has in its list; a bot
-// made here is not an app that signed in, so it is not in that list.
+// change things, and how much it does without asking.
 
 const ChoicesMessage = UiSchema.TaggedEnum({
 	Toggled: { choice: BotChoice, to: Schema.Boolean },
+	PickedMode: { mode: BotMode },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 8 },
+	mode: { inlineSize: "min(210px, 42vw)", flexShrink: 0 },
 })
 
+/** Each way a bot may ask, by name, and what it comes to. */
+const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: string }>> = {
+	careful: {
+		name: "Ask before each step",
+		means:
+			"Every call to a connected app, every command on its computer and every step in its browser waits for your yes. Reading, searching the web and tools you set to Always allow don't wait. What it writes is marked as from outside.",
+	},
+	usual: {
+		name: "Ask before what matters",
+		means:
+			"Changing something in a connected app, handing work to another bot, changing its own instructions and starting code wait for your yes. What it writes is marked as from outside.",
+	},
+	free: {
+		name: "Trust it",
+		means:
+			"What it writes counts as yours. Changing something in a connected app still waits for your yes, unless you set that tool to Always allow.",
+	},
+}
+
 /**
- * One bot's pause, write and trust switches, for its person: rows as Settings draws them, what
- * each is at the left with what it means under it, its switch at the end.
+ * One bot's switches and its mode, for its person: rows as Settings draws them, what each is at
+ * the left with what it means under it, its control at the end.
  */
 export const BotChoices = Html.component({
 	name: "BotChoices",
@@ -40,7 +62,10 @@ export const BotChoices = Html.component({
 	}),
 	message: ChoicesMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
-	queries: { bots: { query: Bots, args: () => ({}) } },
+	queries: {
+		bots: { query: Bots, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
+	},
 }).make({
 	init: () => ({ asked: IDLE }),
 	update: ($, message) =>
@@ -48,6 +73,12 @@ export const BotChoices = Html.component({
 			Toggled: ({ choice, to }) =>
 				$.evolve({ asked: IDLE }).run(
 					SetHostedBot.make({ id: BotId.make($.props.bot), choice, to }).pipe(
+						settledAs((reason) => ChoicesMessage.Settled({ reason })),
+					),
+				),
+			PickedMode: ({ mode }) =>
+				$.evolve({ asked: IDLE }).run(
+					EditHostedBot.make({ id: BotId.make($.props.bot), edit: { mode } }).pipe(
 						settledAs((reason) => ChoicesMessage.Settled({ reason })),
 					),
 				),
@@ -61,7 +92,10 @@ export const BotChoices = Html.component({
 		if (bot === undefined) {
 			return h.div.attrs(sx(styles.root))
 		}
-		const choice = (which: "paused" | "mayWrite" | "trusted", label: string, says: string) =>
+		const mode = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(
+			(each) => each.id === h.props.bot,
+		)?.mode
+		const choice = (which: "paused" | "mayWrite", label: string, says: string) =>
 			row(
 				h,
 				label,
@@ -83,7 +117,30 @@ export const BotChoices = Html.component({
 					.children(
 						choice("paused", "Pause", CHOICE_HINTS.pausedHere),
 						choice("mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),
-						choice("trusted", "Trust", CHOICE_HINTS.trusted),
+						mode !== undefined &&
+							row(
+								h,
+								"How it asks",
+								h.span
+									.attrs(sx(settings.hint, settings.hintWrap))
+									.children(MODES[mode].means),
+								Select(h, { size: "sm", style: styles.mode })
+									.attrs({ "aria-label": "How it asks" })
+									.value(mode)
+									.on("change", ({ value }) =>
+										Schema.is(BotMode)(value)
+											? ChoicesMessage.PickedMode({ mode: value })
+											: undefined,
+									)
+									.children(
+										BotMode.literals.map((each) =>
+											h.option
+												.key(each)
+												.attrs({ value: each, selected: each === mode ? "" : undefined })
+												.children(MODES[each].name),
+										),
+									),
+							),
 					),
 			)
 	},

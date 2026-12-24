@@ -110,6 +110,8 @@ const CHOICE_COLUMN = {
  * only `Withheld`, the person's own "do not trust it" in Connected apps, reads as not.
  */
 const TRUST = { unsaid: 0, trusted: 1, withheld: 2 } as const
+/** Trust as it is kept, once its person has said. */
+export const trustOf = (to: boolean): number => (to ? TRUST.trusted : TRUST.withheld)
 const Trust = Schema.Literals([TRUST.unsaid, TRUST.trusted, TRUST.withheld])
 
 const Row = Schema.Struct({
@@ -350,8 +352,16 @@ export const makeBots = (
 			const bot = own(id, actor)
 			// trust has a third value: not trusting is the person's word, which reading `unsaid` as
 			// trusted must not undo
-			const stored = choice === "trusted" ? (to ? TRUST.trusted : TRUST.withheld) : to ? 1 : 0
+			const stored = choice === "trusted" ? trustOf(to) : to ? 1 : 0
 			sql.run(`UPDATE bots SET ${CHOICE_COLUMN[choice]} = ? WHERE id = ?`, stored, id)
+			// a bot that lives here is asked for its mode instead: a page from before says it so
+			if (choice === "trusted") {
+				sql.run(
+					"UPDATE hosted_bots SET mode = ?1, behind = 1 WHERE bot = ?2 AND (mode = 'free') <> (?1 = 'free')",
+					to ? "free" : "usual",
+					id,
+				)
+			}
 			if (choice === "paused" && to && !bot.paused) {
 				happened(id, "paused", actor)
 			}

@@ -13,8 +13,8 @@ import type { Checkfu } from "./Checkfu.ts"
 // has not been given the latest, it is, or the message is not sent. A session mid-turn answers busy:
 // the message goes into that turn, and the tools are given again before the next one.
 //
-// Only the bot's own person's sessions: a teammate's holds the door alone, whatever the agent holds of
-// its owner's connections, and is never given them. Nor a side question's: it keeps the tools it was
+// A teammate's session is given the bot's own tools, and none of its person's connections: it holds the
+// door alone, whatever the agent holds of them. A side question's is left alone: it keeps the tools it was
 // asked with, which only read. What passes through here is names, addresses and
 // policies, never a credential.
 
@@ -33,6 +33,11 @@ export const NOT_LEVEL =
  */
 type Host = Pick<Checkfu, "updateBot" | "message" | "syncSession" | "hasRoute">
 
+interface Followed {
+	readonly agent: string
+	readonly teammate: boolean
+}
+
 export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 	/** How many times an agent was changed here: a session level with an older count is behind. */
 	const changed = new Map<string, number>()
@@ -42,19 +47,19 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 	const countOf = (agent: string) => changed.get(agent) ?? 0
 
 	/**
-	 * Whether a session follows its bot's tools: one of the bot's person's own (a teammate's does not,
-	 * nor does a side question, and nothing here touches them).
+	 * The agent whose tools a session follows, and whether it is a teammate's; none for a side
+	 * question, which nothing here touches.
 	 */
-	const ownOf = (session: string) => {
+	const followedBy = (session: string) => {
 		const found = board.hosted.chatOnSession(session)
 		if (found === undefined || found.asideOf !== null) {
 			return undefined
 		}
 		const bot = board.hosted.get(found.bot)
 		const on = board.hosted.onHost(found.bot)
-		return bot === undefined || on === null || emailOf(bot.owner) !== emailOf(found.person)
+		return bot === undefined || on === null
 			? undefined
-			: { bot: found.bot, agent: on.agent }
+			: { agent: on.agent, teammate: emailOf(bot.owner) !== emailOf(found.person) }
 	}
 
 	/** Whether this release of the host can change a session at all: where not, nothing here is asked of it. */
@@ -64,13 +69,13 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 	 * Gives one session the agent's tools; answers whether it is level now (false: mid-turn, or the host
 	 * has no such session any more). One try more at the host's own failure or a lost connection.
 	 */
-	const levelUp = (session: string, agent: string) =>
+	const levelUp = (session: string, { agent, teammate }: Followed) =>
 		Effect.gen(function* () {
 			if (!(yield* canChange)) {
 				return false
 			}
 			const asOf = countOf(agent)
-			const gave = yield* host.syncSession(session, agent).pipe(
+			const gave = yield* host.syncSession(session, agent, teammate).pipe(
 				Effect.retry({
 					times: 1,
 					schedule: Schedule.spaced("500 millis"),
@@ -91,32 +96,32 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 			yield* host.updateBot(agent, bot, told)
 			changed.set(agent, countOf(agent) + 1)
 			const now = yield* Clock.currentTimeMillis
-			const owner = board.hosted.get(bot.kiraId)?.owner
-			if (owner === undefined) {
-				return
-			}
 			// the ones between turns are given it now; one mid-turn is given it before its next message
 			yield* Effect.forEach(
-				board.hosted.sessionsOf(bot.kiraId, owner, now - PUSHED_BACK, PUSHED_MOST),
-				(session) =>
-					levelUp(session, agent).pipe(
-						Effect.orElseSucceed(() => false),
-						Effect.asVoid,
-					),
+				board.hosted.sessionsOf(bot.kiraId, now - PUSHED_BACK, PUSHED_MOST),
+				(session) => {
+					const followed = followedBy(session)
+					return followed === undefined
+						? Effect.void
+						: levelUp(session, followed).pipe(
+								Effect.orElseSucceed(() => false),
+								Effect.asVoid,
+							)
+				},
 				{ concurrency: 4, discard: true },
 			)
 		})
 
 	const message: H["message"] = (session, ...rest) => {
 		const sent = host.message(session, ...rest)
-		const own = ownOf(session)
+		const own = followedBy(session)
 		if (own === undefined || level.get(session) === countOf(own.agent)) {
 			return sent
 		}
 		// behind: given the tools first. A turn is running (busy): the message joins it, and the tools
 		// are given again before the next. A refusal stops the message, and says so.
 		return Effect.andThen(
-			levelUp(session, own.agent).pipe(
+			levelUp(session, own).pipe(
 				Effect.mapError((error) =>
 					// a session or an agent the host no longer has never comes level: whoever sends says so
 					forgets(error, [session, own.agent])
@@ -134,13 +139,13 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 	/**
 	 * A session's turn ended (the host said it idled): one that was mid-turn when its agent changed is
 	 * given the tools now, so a person who turned a tool off and writes no more is not left on the old
-	 * rule. Only a person's own session that is behind; a failure is for the next message to meet.
+	 * rule. Only one that is behind; a failure is for the next message to meet.
 	 */
 	const ended = (session: string): Effect.Effect<void> => {
-		const own = ownOf(session)
+		const own = followedBy(session)
 		return own === undefined || level.get(session) === countOf(own.agent)
 			? Effect.void
-			: levelUp(session, own.agent).pipe(
+			: levelUp(session, own).pipe(
 					Effect.orElseSucceed(() => false),
 					Effect.asVoid,
 				)
