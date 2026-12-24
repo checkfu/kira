@@ -155,8 +155,10 @@ export const BranchColumns = <M>(
 	const held = branchesHeld(options_.form, step.id)
 	const name = nameWords(step.id)
 	const said = saidBy(options_.form)
-	const add = addWords(step, held)
-	const ends = ENDS[endsAt(options_.form, step.id)]
+	const stops = endsAt(options_.form, step.id)
+	const ends = ENDS[stops]
+	// a loop runs one step for each item, with no path of its own
+	const add = stops === "item" ? null : addWords(step, held)
 	return [
 		held.length > 0 &&
 			h.ul.attrs({ "aria-label": `${name}'s paths`, ...sx(styles.paths) }).children(
