@@ -524,7 +524,7 @@ const TimelineMessage = UiSchema.TaggedEnum({
 })
 
 /** What the page is asked: the zoom is in its address. */
-export const TimelineEvents = UiSchema.TaggedEnum({ ChoseZoom: { zoom: Zoom } })
+const TimelineEvents = UiSchema.TaggedEnum({ ChoseZoom: { zoom: Zoom } })
 
 const ZOOM_CHOICES: ReadonlyArray<{ readonly value: Zoom; readonly label: string }> = [
 	{ value: "week", label: "Weeks" },
