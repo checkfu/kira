@@ -66,6 +66,7 @@ const READS = {
 	chats: [chat(MAIN, MAX)],
 	people: [],
 	muted: [],
+	places: { sections: [], places: [] },
 	groups: { groups: [] },
 }
 

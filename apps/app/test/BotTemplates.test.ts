@@ -10,7 +10,7 @@ import type { Board } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { BEA, StageMessage, world } from "./world.ts"
 import { Templates } from "../src/bots/Templates.ts"
-import { CopyBotTemplate } from "../src/Kira.ts"
+import { CopyBot } from "../src/Kira.ts"
 import type { Failure } from "../src/kira/Client.ts"
 
 // Bots teammates offer as templates, on the page of your own bots: each can be copied.
@@ -67,9 +67,9 @@ describe("bots teammates offer as templates", () => {
 						)
 						.toExist()
 						.click(copy)
-						.expectExact(CopyBotTemplate.make({ template }).pipe(asked))
+						.expectExact(CopyBot.make({ from: template.id }).pipe(asked))
 						// what the server says when it can't is shown
-						.fail(CopyBotTemplate, new Refused({ tag: "Unavailable", message: "No host." }))
+						.fail(CopyBot, new Refused({ tag: "Unavailable", message: "No host." }))
 						.expect(Locator.text("No host."))
 						.toExist()
 				}),

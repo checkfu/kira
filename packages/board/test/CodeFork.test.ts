@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { runIn } from "../src/CodeSessions.ts"
-import type { CodeSession, NewHostedSession } from "../src/CodeSessions.ts"
+import type { CodeSession, LeewayWhileGoing, NewHostedSession } from "../src/CodeSessions.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -91,6 +91,20 @@ describe("a fork of a session", () => {
 			board.code.get("s1")?.base,
 		)
 		assert.isNotNull(board.code.get("s1")?.base)
+	})
+
+	it("may do what its person last chose for the first one, though a turn there still runs", () => {
+		const stands = ({ mode, asks }: CodeSession) => [mode, asks]
+		const forkedAfter = (next: LeewayWhileGoing) => {
+			const { code } = started()
+			code.moveNext("s1", next)
+			return stands(code.fork(forkOf("s1"), ada(), "k3"))
+		}
+		assert.deepStrictEqual(forkedAfter("plans_first"), ["plans_first", "never"])
+		assert.deepStrictEqual(forkedAfter("asks_first"), ["works", "commands_and_files"])
+		const { code } = started({ planFirst: true })
+		code.moveNext("s1", "works")
+		assert.deepStrictEqual(stands(code.fork(forkOf("s1"), ada(), "k3")), ["works", "never"])
 	})
 
 	it("waits for a slot as every session of its person does", () => {

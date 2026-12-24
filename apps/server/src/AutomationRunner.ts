@@ -142,8 +142,14 @@ const itemOf = (run: CheckfuRun): string | undefined => {
 	return typeof index === "number" && typeof of === "number" ? atItem(index + 1, of) : undefined
 }
 
-/** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
-export const whyOf = (run: CheckfuRun): string | undefined => {
+/**
+ * Why a run the host ended failed: what kira refused the step that failed (`refusals`), else in the
+ * host's words, the run's own error or its last failed step's.
+ */
+export const whyOf = (
+	run: CheckfuRun,
+	refusals: ReadonlyMap<string, string> = new Map(),
+): string | undefined => {
 	const step = run.steps.findLast((each) => each.error !== undefined)
 	const needy = needyOf(run.steps)
 	// an error a step before it went on from is not why the run failed
@@ -151,7 +157,10 @@ export const whyOf = (run: CheckfuRun): string | undefined => {
 		return `${stepOfNode(needy.node)}: ${NEEDS}`
 	}
 	const said =
-		LIMIT_WORDS.get(step?.error?.type ?? "") ?? run.error?.message ?? step?.error?.message
+		LIMIT_WORDS.get(step?.error?.type ?? "") ??
+		refusals.get(step?.node ?? "") ??
+		run.error?.message ??
+		step?.error?.message
 	// the step is named when the host's words don't: which one failed is the first thing to know
 	const named = step === undefined ? undefined : stepOfNode(step.node)
 	const item = itemOf(run)
@@ -842,7 +851,9 @@ const runnerOf = (
 					yield* Clock.currentTimeMillis,
 					undefined,
 					dryResult(whole),
-					how === "done" || how === "over_budget" ? undefined : whyOf(whole),
+					how === "done" || how === "over_budget"
+						? undefined
+						: whyOf(whole, board.automations.refusalsOf(going.run)),
 					// a filter in a branch ends that branch, not the run
 					how === "done" ? filteredStep(read.success) : undefined,
 				)

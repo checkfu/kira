@@ -38,7 +38,7 @@ const setUp = (trust: "trusted" | "untrusted" = "trusted") => {
 	board.docs.create({ id: "d1", title: "Screens", kind: "design" }, person(ADA, 3), "d1")
 	const read: Array<string> = []
 	const kept = new Map<string, Uint8Array>()
-	const run = (tool: "act" | "act_many", given: Schema.Json) =>
+	const run = (tool: "act" | "act_many" | "get", given: Schema.Json) =>
 		Effect.gen(function* () {
 			const toolkit = yield* Effect.provide(
 				DoorTools,
@@ -161,6 +161,40 @@ describe("pictures and fonts a bot names by a web address", () => {
 			assert.isFalse((yield* run("act", font())).failed)
 			assert.isTrue(held()?.deleted)
 			assert.isTrue((yield* run("act", font())).failed)
+		}),
+	)
+})
+
+describe("icons a bot names", () => {
+	it.effect("are found by a word, and a row of five is drawn in one call", () =>
+		Effect.gen(function* () {
+			const { run, draw, layers } = setUp()
+			const found = yield* run("get", { icons: "arrow up" })
+			assert.isFalse(found.failed, found.said)
+			assert.include(found.said, '"icons":{"names":["arrow-up"')
+			const names = ["house", "search", "bell", "user", "settings"]
+			const { failed, said } = yield* draw(
+				framed(names.map((name) => `<svg data-icon="${name}"></svg>`).join("")),
+			)
+			assert.isFalse(failed, said)
+			const drawn = layers().filter((layer) => layer.kind === "vector")
+			assert.deepStrictEqual(
+				drawn.map((layer) => layer.name),
+				names,
+			)
+			assert.isTrue(drawn.every((layer) => layer.content.includes("<path")))
+		}),
+	)
+
+	it.effect("one there is none of is left out and named, and the rest is drawn", () =>
+		Effect.gen(function* () {
+			const { draw, layers } = setUp()
+			const { failed, said } = yield* draw(
+				framed('<svg data-icon="no-such-icon"></svg><svg data-icon="bell"></svg>'),
+			)
+			assert.isFalse(failed, said)
+			assert.include(said, "the icon no-such-icon")
+			assert.strictEqual(layers().filter((layer) => layer.kind === "vector").length, 1)
 		}),
 	)
 })

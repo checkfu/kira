@@ -132,6 +132,7 @@ describe("the Bots sidebar's conversations", () => {
 							.keepPending("chats")
 							.keepPending("people")
 							.keepPending("muted")
+							.keepPending("places")
 							.keepPending("groups")
 							.expect(Locator.text("Reading your conversations", { exact: false }))
 							.toExist()

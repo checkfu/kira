@@ -1,0 +1,35 @@
+import type { Board } from "@kira/board/Board"
+import type { Told } from "./ToldWith.ts"
+
+// What a bot's conversation has not heard yet, told with the next message that goes to it, whoever's
+// it is (a person's, a task's, a watch's, a group's, one that waited), as notes of kira's that no feed
+// shows. The agent keeps what it was made with, so what its person changed reaches it only so; and an
+// emoji they put on an answer sends nothing by itself.
+
+/**
+ * The notes to send with a message to a conversation: its bot's instructions and the tools of its
+ * connected apps, when they changed since it last heard them, and the emoji its person put on its
+ * answers. `told` is for once the host took the message, so that each is said once.
+ */
+export const chatNotes = (board: Board, chat: string) => {
+	const text = board.hosted.instructionsToTell(chat)
+	const tools = board.hosted.toolsToTell(chat)
+	const marks = board.botReactions.toTell(chat)
+	const notes: ReadonlyArray<Told> = [
+		...(text === null ? [] : [{ _tag: "InstructionsChanged" as const, text }]),
+		...(tools === null ? [] : [{ _tag: "ToolsChanged" as const, tools }]),
+		...(marks.length === 0 ? [] : [{ _tag: "Reacted" as const, marks }]),
+	]
+	return {
+		notes,
+		told: (): void => {
+			if (text !== null) {
+				board.hosted.instructionsTold(chat, text)
+			}
+			if (tools !== null) {
+				board.hosted.toolsTold(chat, tools)
+			}
+			board.botReactions.told(chat, marks)
+		},
+	}
+}

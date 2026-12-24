@@ -53,6 +53,19 @@ const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
 	font: new NotBrought({ why: "it isn't a WOFF2, WOFF, TTF or OTF font file" }),
 }
 
+/**
+ * What a site sends, or undefined once it is more than `most`, and no more of it is read. Counted as
+ * it comes: a site may say nothing of its size, or say it wrong.
+ */
+export const readUpTo = <E, R>(sent: Stream.Stream<Uint8Array, E, R>, most: number) => {
+	let size = 0
+	return sent.pipe(
+		Stream.takeUntil((part) => (size += part.length) > most),
+		Stream.mkUint8Array,
+		Effect.map((bytes) => (size > most ? undefined : bytes)),
+	)
+}
+
 /** A file's bytes and headers from its address, redirects followed here so each is checked. */
 export const bytesAt = Effect.fn("FromWeb.bytesAt")(
 	function* (address: string, most: number = BROUGHT_BYTES) {
@@ -73,19 +86,9 @@ export const bytesAt = Effect.fn("FromWeb.bytesAt")(
 			if (response.status !== 200) {
 				return yield* new NotBrought({ why: `the site answered ${response.status}` })
 			}
-			const parts: Array<Uint8Array> = []
-			let size = 0
-			// counted as it comes: a site may say nothing of its size, or say it wrong
-			yield* Stream.runForEach(response.stream, (part) => {
-				size += part.length
-				parts.push(part)
-				return size > most ? Effect.fail(tooBig(most)) : Effect.void
-			})
-			const bytes = new Uint8Array(size)
-			let at = 0
-			for (const part of parts) {
-				bytes.set(part, at)
-				at += part.length
+			const bytes = yield* readUpTo(response.stream, most)
+			if (bytes === undefined) {
+				return yield* tooBig(most)
 			}
 			return { bytes, url, headers: response.headers }
 		}

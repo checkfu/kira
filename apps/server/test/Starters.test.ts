@@ -22,7 +22,14 @@ const HEAD = "a".repeat(40)
 const HOUR = 60 * 60_000
 const START = Date.UTC(2026, 11, 14, 8)
 const ada = (at: number) => person(ADA, START + at)
-const FILLED = { channel: "launch", label: "lbl_bug", person: BEA, priority: "high" }
+const FILLED = {
+	channel: "launch",
+	label: "lbl_bug",
+	person: BEA,
+	priority: "high",
+	table: "t1",
+	column: "f_what",
+}
 
 /** A workspace with what the starters speak of, and this one on. */
 const turnedOn = (recipe: Recipe) => {
@@ -34,6 +41,8 @@ const turnedOn = (recipe: Recipe) => {
 	board.channels.create({ id: "chn_1", title: "launch" }, ada(2), "c1")
 	board.labels.create({ id: "lbl_bug", name: "Bug" }, ada(2), "l1")
 	board.projects.create({ id: "p1", title: "Web" }, ada(2), "p1")
+	board.tables.create({ id: "t1", title: "Log" }, ada(2), "t1")
+	board.tables.addField("t1", { id: "f_what", name: "What", kind: "text" }, ada(2), "f_what")
 	board.projects.edit("p1", "repo", null, "https://github.com/acme/web", ada(2), "p1r")
 	board.projects.edit("p1", "lead", null, BEA, ada(2), "p1l")
 	board.issues.file({ id: "i1", title: "One", project: "p1", status: "in_progress" }, ada(3), "i1")
@@ -58,6 +67,10 @@ const done = (board: Board, issue: string) => {
 /** What was said in a thread, or on a channel. */
 const said = (on: "issue" | "project" | "channel", id: string) => (board: Board) =>
 	board.messages.thread(on, id).map((message) => message.body)
+
+/** What a table's one column holds, row by row. */
+const logged = (board: Board) =>
+	board.tables.rows("t1", { take: 10 }).rows.map((row) => row.cells["f_what"] ?? null)
 
 interface Happens {
 	readonly comes: (board: Board) => void
@@ -93,6 +106,11 @@ const HAPPENS = {
 		comes: (board) => done(board, "i1"),
 		leaves: said("channel", "chn_1"),
 		as: ["KIR-1 is done: One"],
+	},
+	"done-in-table": {
+		comes: (board) => done(board, "i1"),
+		leaves: logged,
+		as: ["KIR-1 One"],
 	},
 	"label-assigns": {
 		comes: (board) =>
@@ -174,6 +192,17 @@ const HAPPENS = {
 	"daily-summary": { comes: (board) => void board.automations.tendSchedules(START + 25 * HOUR) },
 	"weekly-digest": {
 		comes: (board) => void board.automations.tendSchedules(START + 7 * 24 * HOUR + HOUR),
+	},
+	"webhook-row": {
+		comes: (board) =>
+			void board.automations.delivered(
+				"a1",
+				{ _tag: "Carried", digest: "d1" },
+				"From outside",
+				START + 20,
+			),
+		leaves: logged,
+		as: ["From outside"],
 	},
 	"webhook-issue": {
 		comes: (board) =>
