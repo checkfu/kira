@@ -12,20 +12,25 @@ export const flagged = (layer: string, slot: "hidden" | "component"): Op => ({
 	value: "1",
 })
 
-/** The layer inside another that a step of a path names: by the id it was written with, else its name. */
-export const stepIn = (inside: Drawn, step: string): Drawn | undefined => {
-	const all: Array<Drawn> = []
-	const visit = (layer: Drawn): void => {
+/**
+ * The layers from one inside another down to the one a step of a path names: by the id it was
+ * written with, else by its name. A path names every layer on the way; a drawing may leave out
+ * the frames between.
+ */
+export const stepsTo = (inside: Drawn, step: string): ReadonlyArray<Drawn> | undefined => {
+	const all: Array<ReadonlyArray<Drawn>> = []
+	const visit = (layer: Drawn, way: ReadonlyArray<Drawn>): void => {
 		for (const each of layer.inside) {
-			all.push(each)
+			const here = [...way, each]
+			all.push(here)
 			// what an instance holds is its component's, and its own step of a path
 			if (each.instance === undefined) {
-				visit(each)
+				visit(each, here)
 			}
 		}
 	}
-	visit(inside)
-	return all.find((each) => each.was === step) ?? all.find((each) => each.name === step)
+	visit(inside, [])
+	return all.find((way) => way.at(-1)?.was === step) ?? all.find((way) => way.at(-1)?.name === step)
 }
 
 /** The edits that change what an instance's component draws, each part by its path. */

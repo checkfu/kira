@@ -18,7 +18,7 @@ import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
 import type { Drawn } from "./CanvasHtml.ts"
-import { flagged, partOps, stepIn } from "./DrawnInstances.ts"
+import { flagged, partOps, stepsTo } from "./DrawnInstances.ts"
 import { drawnWith, tokensBrought } from "./DrawnTokens.ts"
 import type { Themed } from "./ThemeCss.ts"
 import {
@@ -1186,11 +1186,12 @@ export const makeDesigns = (
 					let from: Drawn | undefined = component
 					return path
 						.split(DRAWN_APART)
-						.map((step) => {
-							const found: Drawn | undefined = from === undefined ? undefined : stepIn(from, step)
-							const next = found?.instance?.of
-							from = next === undefined ? undefined : own.get(next)
-							return (found === undefined ? undefined : ids.get(found)) ?? step
+						.flatMap((step) => {
+							const way: ReadonlyArray<Drawn> | undefined =
+								from === undefined ? undefined : stepsTo(from, step)
+							const found = way?.at(-1)
+							from = found?.instance === undefined ? found : own.get(found.instance.of)
+							return way === undefined ? [step] : way.map((each) => ids.get(each) ?? step)
 						})
 						.join(DRAWN_APART)
 				}

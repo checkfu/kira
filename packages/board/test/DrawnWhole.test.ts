@@ -74,6 +74,21 @@ describe("a drawing that brings its own components", () => {
 		)
 	})
 
+	it("finds a part inside frames of its component, with the frames named or not", () => {
+		for (const path of ["Label", "Row~Label"]) {
+			const { draw, canvas, named } = board()
+			draw(`<div data-component="Card" data-name="Card" style="width: 90px"><div data-name="Row" style="display: flex; padding: 4px"><p data-name="Label">x</p></div></div>
+				<div data-instance-of="Card" data-name="Used" data-overrides='{"${path}": {"content": "y"}}'></div>`)
+			const used = named("Used")?.id ?? ""
+			assert.include(
+				[...drawnOf(canvas(), used).layers.values()]
+					.filter((each) => each.id.startsWith(`${used}~`))
+					.map((each) => each.content),
+				"y",
+			)
+		}
+	})
+
 	it("draws a copied component as the frame it is, not another component", () => {
 		const { draw, named } = board()
 		draw('<div data-component="" data-name="Copied" style="width: 40px"></div>')
