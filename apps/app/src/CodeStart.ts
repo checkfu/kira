@@ -8,21 +8,32 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Arranged } from "@kira/board/MachineArranging"
-import { Leeway, pushesTo, secretsFrom, SENT_TO_HOST, startsWith } from "@kira/board/CodeSessions"
-import { repoName, vaultsOf } from "@kira/board/Projects"
+import {
+	Leeway,
+	pushesTo,
+	runIn,
+	secretsFrom,
+	SENT_TO_HOST,
+	startsWith,
+} from "@kira/board/CodeSessions"
+import type { CodeSession } from "@kira/board/CodeSessions"
+import { filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
+import { FolderOf, FoundIn } from "./SavedFiles.ts"
+import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
+import { fileQuery } from "@kira/board/MachineWords"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { modelLabel, StartCode } from "./Code.ts"
 import { StartFromPicker } from "./StartFromPicker.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
-import { CodeModels, HostCode } from "./CodeRun.ts"
+import { CodeModels, FolderNames, HostCode } from "./CodeRun.ts"
 import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
 import { AppRoute, codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { CodeProjects, failureText, GetMe, liveProjectsOf, Machines } from "./Kira.ts"
+import { CodeProjects, CodeSessions, failureText, GetMe, liveProjectsOf, Machines } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
 import { ArrangeMachine, MachineSetupOf } from "./MachineSetup.ts"
@@ -571,6 +582,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	},
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
+	/** a file is being named after an "@", by these letters; null once none is */
+	NamedFile: { query: Schema.NullOr(Schema.String) },
 	/** where it starts from, as typed */
 	PickedStartFrom: { place: Schema.String, fork: Schema.NullOr(Schema.Boolean) },
 	/** whether a session on a machine is given kira's tools */
@@ -637,6 +650,46 @@ export const startDrawn = (queries: {
 	AsyncResult.isSuccess(queries.me) &&
 	!AsyncResult.isInitial(queries.models)
 
+interface Places {
+	readonly me: Parameters<typeof mineOf>[0]["me"]
+	readonly machines: Parameters<typeof mineOf>[0]["machines"]
+	readonly models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>
+}
+
+/** The machine it would start on: null for the host, undefined for nowhere, or while that is not known. */
+const startsOn = (
+	props: { readonly after?: StartAfter | null | undefined },
+	model: { readonly where: Where },
+	queries: Places,
+): Mine | null | undefined =>
+	!startDrawn(queries)
+		? undefined
+		: (props.after ?? null) !== null || hosted(model.where, modelsOf(queries.models))
+			? null
+			: machineOf(mineOf(queries), model.where)
+
+/** The repository of the project it is filed under. */
+const repoOf = (project: string | null, projects: Parameters<typeof liveProjectsOf>[0]) =>
+	liveProjectsOf(projects).find((each) => each.id === project)?.repo ?? null
+
+/** The person's last session on the host in a project, whose saved files are the nearest to what the next has. */
+const savedBefore = (
+	project: string | null,
+	queries: {
+		readonly projects: Parameters<typeof liveProjectsOf>[0]
+		readonly sessions: AsyncResult.AsyncResult<
+			ReadonlyArray<Pick<CodeSession, "id" | "project" | "machine" | "life">>,
+			unknown
+		>
+	},
+) => {
+	const repo = repoOf(project, queries.projects)
+	const last = Option.getOrElse(AsyncResult.value(queries.sessions), () => []).find(
+		(each) => each.project === project && each.machine === null && runIn(each.life) !== null,
+	)
+	return repo === null || last === undefined ? undefined : { id: last.id, root: cloneRoot(repo) }
+}
+
 export const StartSession = Html.component({
 	name: "StartSession",
 	props: Schema.Struct({
@@ -685,6 +738,8 @@ export const StartSession = Html.component({
 		folder: FolderPick.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLONED))),
 		/** a session on a machine is given kira's tools: it reads kira and comments, on a key of its own */
 		tools: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** the letters after the "@" being written, for the files it can name; null while none is */
+		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: StartSessionMessage,
 	events: StartSessionEvents,
@@ -699,13 +754,46 @@ export const StartSession = Html.component({
 		setup: {
 			query: MachineSetupOf,
 			args: ({ props, model, queries }) => {
-				const machine =
-					(props.after ?? null) !== null ||
-					!startDrawn(queries) ||
-					hosted(model.where, modelsOf(queries.models))
-						? undefined
-						: machineOf(mineOf(queries), model.where)
-				return machine === undefined ? undefined : { id: machine.id }
+				const machine = startsOn(props, model, queries)
+				return machine === undefined || machine === null ? undefined : { id: machine.id }
+			},
+		},
+		// what "@" offers: the project's files on the machine picked, or as its last session here saved them
+		tracked: {
+			query: FolderNames,
+			restore: false,
+			args: ({ props, model, queries }) => {
+				const machine = startsOn(props, model, queries)
+				return machine === null ||
+					machine === undefined ||
+					model.naming === null ||
+					!fileQuery(model.naming) ||
+					repoOf(props.project, queries.projects) === null
+					? undefined
+					: { project: props.project ?? "", machine: machine.id, query: model.naming }
+			},
+		},
+		sessions: {
+			query: CodeSessions,
+			args: ({ props, model, queries }) =>
+				model.naming !== null &&
+				startsOn(props, model, queries) === null &&
+				repoOf(props.project, queries.projects) !== null
+					? {}
+					: undefined,
+		},
+		folder: {
+			query: FolderOf,
+			args: ({ props, model, queries }) => {
+				const saved = savedBefore(props.project, queries)
+				return saved === undefined ? undefined : folderNamed(saved.id, saved.root, model.naming)
+			},
+		},
+		found: {
+			query: FoundIn,
+			args: ({ props, model, queries }) => {
+				const saved = savedBefore(props.project, queries)
+				return saved === undefined ? undefined : wordsNamed(saved.id, saved.root, model.naming)
 			},
 		},
 	},
@@ -727,6 +815,7 @@ export const StartSession = Html.component({
 				notGiven: [],
 				folder: CLONED,
 				tools: false,
+				naming: null,
 			}).run(
 				// an answer taken into work is not to be answered again: that start stands at doing the work
 				...($.props.draft === undefined
@@ -963,6 +1052,7 @@ export const StartSession = Html.component({
 							})
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
+				NamedFile: ({ query }) => $.evolve({ naming: query }),
 				PickedStartFrom: ({ place, fork }) => $.evolve({ startFrom: place, fork }),
 				ToggledTools: ({ on }) => $.evolve({ tools: on }),
 				LetIssueGo: () => $.evolve({ offIssue: true }),
@@ -1043,6 +1133,17 @@ export const StartSession = Html.component({
 					),
 				)
 			}
+			const saved = savedBefore(h.props.project, h.queries)
+			const namesHere =
+				machine === null
+					? saved === undefined
+						? []
+						: filesNamed(
+								{ changed: [], folder: h.queries.folder, found: h.queries.found },
+								saved.root,
+								model.naming,
+							)
+					: localNames([], model.naming, h.props.project ?? "", machine.id, h.queries.tracked)
 			const from = h.props.from
 			const issue = model.offIssue ? null : (h.props.issue ?? null)
 			// one that must run on the host, where the host offers nothing to run it on: said before
@@ -1117,6 +1218,7 @@ export const StartSession = Html.component({
 						hints: false,
 						attachments: true,
 						dictation: true,
+						names: { query: model.naming, items: namesHere },
 						// the page is this one question: the caret is in it, where the pointer is fine (on a
 						// touch screen that would raise the keyboard over the page before it is read)
 						autoFocus: "fine",
@@ -1134,19 +1236,21 @@ export const StartSession = Html.component({
 					onEmit: (event) =>
 						event._tag === "Drafted"
 							? StartSessionMessage.Typed({ text: event.text })
-							: event._tag === "Attached"
-								? StartSessionMessage.Attached({
-										ids: (event.files ?? []).map((file) => file.id),
-										added: event.added ?? [],
-									})
-								: event._tag === "Sent" && event.text.trim() !== ""
-									? StartSessionMessage.Sent({
-											text: event.text,
-											// one start is in flight at a time, so one name tells it from none
-											request: event.request ?? "start",
-											files: (event.files ?? []).map((file) => file.id),
+							: event._tag === "Named"
+								? StartSessionMessage.NamedFile({ query: event.query })
+								: event._tag === "Attached"
+									? StartSessionMessage.Attached({
+											ids: (event.files ?? []).map((file) => file.id),
+											added: event.added ?? [],
 										})
-									: undefined,
+									: event._tag === "Sent" && event.text.trim() !== ""
+										? StartSessionMessage.Sent({
+												text: event.text,
+												// one start is in flight at a time, so one name tells it from none
+												request: event.request ?? "start",
+												files: (event.files ?? []).map((file) => file.id),
+											})
+										: undefined,
 					slots: {
 						tools: pickers(h, {
 							project: h.props.project,

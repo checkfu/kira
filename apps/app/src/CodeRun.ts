@@ -796,6 +796,29 @@ export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNam
 	)
 }
 
+/** The files of a project's repository on the reader's own machine whose path holds some letters. */
+export class FolderNames extends Query.Service<FolderNames>()("kira/FolderNames", {
+	args: { project: Schema.String, machine: Schema.String, query: Schema.String },
+	success: Named,
+	error: Schema.String,
+	staleTime: 0,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ project, machine, query }) =>
+					call(
+						http,
+						HttpClientRequest.get(`/api/code/machines/${machine}/names`).pipe(
+							HttpClientRequest.setUrlParams({ project, query }),
+						),
+						Named,
+					),
+		),
+	)
+}
+
 /** One file's change, from the agents' host or from the session's own machine. */
 const readPatch = (
 	http: HttpClient.HttpClient,
@@ -877,6 +900,7 @@ export const CodeCommands = Layer.mergeAll(
 	ReadPatch.layer,
 	HostWork.layer.pipe(Layer.provide(CodeClient.layer)),
 	SessionNames.layer,
+	FolderNames.layer,
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)),

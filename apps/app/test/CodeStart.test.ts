@@ -727,6 +727,53 @@ describe("starting a session from a branch or a pull request", () => {
 		})
 	})
 
+	// a scene fails on a read asked for with no answer: so nothing is read until an "@", and then this alone
+	it("reads the project's files for an @ from the machine picked, by the letters typed", () => {
+		fromWeb((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", web())
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				.childEmit(Composer, "start", { _tag: "Named", query: "log" })
+				.loaded("tracked", {
+					id: "p1",
+					machine: STUDIO,
+					query: "log",
+					paths: ["app/login.ts"],
+				})
+		})
+	})
+
+	it("reads them in the cloud from what the person's last session of the project saved", () => {
+		fromWeb((s) => {
+			const board = makeBoard(memory())
+			board.people.join(BEA, "Bea", person(BEA, 1))
+			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+			board.code.host(
+				{ id: "code_9", title: "Go", prompt: "Go", project: "p1", model: "m" },
+				person(BEA, 3),
+				"k2",
+			)
+			board.code.attach("code_9", "cf_9", person(BEA, 4), "k3")
+			const last = board.code.get("code_9")
+			assert.isDefined(last)
+			ready(s)
+				.childEmit(Composer, "start", { _tag: "Named", query: "lo" })
+				.loaded("sessions", [last])
+				.loaded("folder", {
+					entries: [
+						{ kind: "file", name: "login.ts", path: "/workspace/web/login.ts", size: 3 },
+						{ kind: "file", name: "other.ts", path: "/workspace/web/other.ts", size: 3 },
+					],
+					next: null,
+					hidden: 0,
+					saved: true,
+				})
+		})
+	})
+
 	it("a pull request, by its number, says before it starts that a fork's is someone else's code", () => {
 		fromWeb((s) => {
 			const pick = (fork: boolean | null) =>
