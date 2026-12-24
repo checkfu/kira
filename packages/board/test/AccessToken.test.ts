@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { makeKeyOf, personIn } from "../src/AccessToken.ts"
+import { accessTeamAt, makeKeyOf, personIn } from "../src/AccessToken.ts"
 import type { AccessKey, KeyOf } from "../src/AccessToken.ts"
 
 const TEAM = "https://team.cloudflareaccess.com"
@@ -54,7 +54,7 @@ const keyIn =
 describe("the Access token", () => {
 	const claims = { iss: TEAM, aud: [AUD], exp: NOW / 1000 + 60, email: "ada@example.com" }
 
-	it("is believed only from the deployment's own team, once that is known", async () => {
+	it("is believed only from the deployment's own team", async () => {
 		const other = "https://other.cloudflareaccess.com"
 		const theirs = await pair("k1")
 		const asked: Array<string> = []
@@ -77,8 +77,20 @@ describe("the Access token", () => {
 			await personIn(await theirs.sign(claims), { ...given, team: TEAM }),
 			"ada@example.com",
 		)
-		// a deployment that wasn't told its team goes by the audience, as before
-		assert.strictEqual(await personIn(token, { ...given, team: undefined }), "ada@example.com")
+	})
+
+	it("takes a team's address from its domain, and none from anything else", () => {
+		assert.strictEqual(accessTeamAt("Team.cloudflareaccess.com"), TEAM)
+		for (const none of [
+			undefined,
+			null,
+			"",
+			"team.example.com",
+			"https://x",
+			"a/b.cloudflareaccess.com",
+		]) {
+			assert.isUndefined(accessTeamAt(none))
+		}
 	})
 
 	it("is not believed before its time, nor read at all when it is too long", async () => {
@@ -110,7 +122,7 @@ describe("the Access token", () => {
 		const theirs = await pair("k1")
 		const given = {
 			audience: AUD,
-			team: undefined,
+			team: TEAM,
 			now: NOW,
 			keyOf: keyIn(TEAM, ours.published),
 		}
@@ -133,6 +145,7 @@ describe("the Access token", () => {
 		assert.isUndefined(
 			await personIn(await ours.sign({ ...claims, iss: "https://team.example.com" }), {
 				...given,
+				team: "https://team.example.com",
 				keyOf: () => Promise.resolve(ours.published),
 			}),
 		)

@@ -10,7 +10,13 @@ const APP = "https://kira-app-test-abc.example.workers.dev"
 const signedIn = (email: string) => ({ access: { getIdentity: async () => ({ email }) } })
 
 /** A worker's surroundings: static files, and a server that answers with what it was sent. */
-const setUp = (more: { readonly DOOR_URL?: string; readonly MAIL_ADDRESS?: string } = {}) => {
+const setUp = (
+	more: {
+		readonly DOOR_URL?: string
+		readonly MAIL_ADDRESS?: string
+		readonly ACCESS_TEAM?: string
+	} = {},
+) => {
 	const sent: Array<Request> = []
 	const env = {
 		ASSETS: { fetch: async () => new Response("the page") },
@@ -161,6 +167,52 @@ describe("the gate in front of the board", () => {
 		})
 		await ask("/api/rpc", { method: "POST", headers: OWN }, signedIn("ada@example.com"))
 		assert.strictEqual(sent[0]?.headers.get(DOOR_URL_HEADER), "https://door.tunnel.example")
+	})
+})
+
+describe("a deployment's sign-in", () => {
+	afterEach(() => vi.unstubAllGlobals())
+
+	it("is its own Access team's alone: another's token, or a worker told no team, names nobody", async () => {
+		const RSA = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }
+		const keys = await crypto.subtle.generateKey(
+			{ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
+			true,
+			["sign", "verify"],
+		)
+		const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey)
+		const url = (text: string) =>
+			btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
+		// every team publishes this key, so only whose token it is can refuse one
+		const asked: Array<string> = []
+		vi.stubGlobal("fetch", async (address: string) => {
+			asked.push(address)
+			return Response.json({ keys: [{ ...jwk, kid: "k1" }] })
+		})
+		const tokenOf = async (team: string) => {
+			const claims = {
+				iss: team,
+				aud: "aud",
+				exp: Date.now() / 1000 + 60,
+				email: "ada@example.com",
+			}
+			const text = `${url(JSON.stringify({ alg: "RS256", kid: "k1" }))}.${url(JSON.stringify(claims))}`
+			const signed = await crypto.subtle.sign(RSA, keys.privateKey, new TextEncoder().encode(text))
+			return `${text}.${url(String.fromCodePoint(...new Uint8Array(signed)))}`
+		}
+		const OURS = "https://ours.cloudflareaccess.com"
+		const THEIRS = "https://theirs.cloudflareaccess.com"
+		const named = async (team: string, more: { readonly ACCESS_TEAM?: string }) => {
+			const headers = { ...OWN, "cf-access-jwt-assertion": await tokenOf(team) }
+			const answer = await setUp(more).ask("/api/rpc", { method: "POST", headers, body: "{}" }, {})
+			const said: unknown = await answer.json()
+			return said
+		}
+		assert.deepStrictEqual(await named(THEIRS, { ACCESS_TEAM: OURS }), { as: null })
+		assert.deepStrictEqual(await named(OURS, {}), { as: null })
+		assert.deepStrictEqual(asked, [])
+		assert.deepStrictEqual(await named(OURS, { ACCESS_TEAM: OURS }), { as: "ada@example.com" })
+		assert.deepStrictEqual(asked, [`${OURS}/cdn-cgi/access/certs`])
 	})
 })
 

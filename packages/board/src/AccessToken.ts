@@ -6,8 +6,8 @@ import { Option, Schema } from "effect"
  *
  * The screens' worker serves static files, and such a worker is not handed
  * the signed-in identity directly. A header naming the person could be sent
- * by anyone, so the token is checked instead: it is signed by an Access
- * team's key, it was made for this deployment's sign-in application (its
+ * by anyone, so the token is checked instead: it is signed by a key
+ * of this deployment's own Access team, it was made for this deployment's sign-in application (its
  * audience tag, which Cloudflare assigns and nobody else can choose), and it
  * has not run out. Only then is its address believed.
  */
@@ -32,7 +32,13 @@ export type AccessKey = typeof AccessKey.Type
 const AccessKeys = Schema.Struct({ keys: Schema.Array(Schema.Unknown) })
 
 /** An Access team's own address, where its keys are published. */
-export const ACCESS_TEAM = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/u
+const ACCESS_TEAM = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/u
+
+/** The address of the team whose domain an account names, as its tokens say it; undefined for no team's. */
+export const accessTeamAt = (domain: string | null | undefined): string | undefined => {
+	const address = `https://${(domain ?? "").trim().toLowerCase()}`
+	return ACCESS_TEAM.test(address) ? address : undefined
+}
 
 /** The most a token may weigh, in characters. Access's own are about 1 KB. */
 const TOKEN_MOST = 8 * 1024
@@ -152,16 +158,15 @@ export const makeKeyOf = (
 /**
  * The address of the person an Access token names, lower-cased, or
  * undefined when the token is missing, was not made for `audience`, has run
- * out or doesn't count yet, or is not signed by its team's key. With a `team`
- * given, only that team's tokens are believed, and no other team is asked for
- * its keys.
+ * out or doesn't count yet, or is not signed by its team's key. Only the
+ * deployment's own team is believed, and no other is asked for its keys.
  */
 export const personIn = async (
 	token: string | null,
 	given: {
 		readonly audience: string
-		/** The deployment's own team; undefined when it wasn't told which. */
-		readonly team: string | undefined
+		/** The deployment's own team; an empty one believes nobody. */
+		readonly team: string
 		readonly now: number
 		readonly keyOf: KeyOf
 	},
@@ -182,7 +187,7 @@ export const personIn = async (
 	const audiences = typeof claims.aud === "string" ? [claims.aud] : claims.aud
 	if (
 		!ACCESS_TEAM.test(claims.iss) ||
-		(given.team !== undefined && claims.iss !== given.team) ||
+		claims.iss !== given.team ||
 		!audiences.includes(given.audience) ||
 		claims.exp * 1000 <= given.now ||
 		(claims.nbf ?? 0) * 1000 > given.now + CLOCKS_APART ||

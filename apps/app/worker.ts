@@ -26,7 +26,7 @@ interface Env {
 	readonly OAUTH_KV: WaitingStore
 	/** The audience tag of the sign-in application in front of this worker. */
 	readonly ACCESS_AUD?: string
-	/** The address of the Access team that application is in, when the deployer named it. */
+	/** The address of the Access team that application is in. */
 	readonly ACCESS_TEAM?: string
 	/** Where this run's door is reached from outside, when it was told: a local run behind a tunnel. */
 	readonly DOOR_URL?: string
@@ -46,8 +46,8 @@ const keyOf = makeKeyOf((url, init) => fetch(url, init), Date.now)
  * someone: a request can carry any header. Where the runtime hands over who
  * signed in, that is used (local dev). Deployed, this worker serves static
  * files and is handed nothing, so the token Access signed for this
- * deployment's sign-in is checked: its signature, its audience, its time, and
- * its team when the deployer named one.
+ * deployment's sign-in is checked: its signature, its audience, its time and
+ * its team. A worker told no audience or no team lets nobody in.
  */
 const emailOf = async (
 	request: Request,
@@ -57,7 +57,7 @@ const emailOf = async (
 	(await ctx.access?.getIdentity())?.email ??
 	(await personIn(request.headers.get("cf-access-jwt-assertion"), {
 		audience: env.ACCESS_AUD ?? "",
-		team: env.ACCESS_TEAM,
+		team: env.ACCESS_TEAM ?? "",
 		now: Date.now(),
 		keyOf,
 	}))

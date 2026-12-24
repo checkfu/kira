@@ -57,6 +57,8 @@ gh workflow run deploy -f ref=<sha>   # specific commit
 
 Set variable `KIRA_STAGE` and secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. `CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations and Account Settings.
 
+Only your account's own Zero Trust team can sign people in. After changing the team's domain, deploy again, or nobody can sign in.
+
 ## Team and privacy
 
 Anyone on your Cloudflare account can start and join the workspace. Invite everyone else in **Settings → Members** (invites expire in 7 days). All members have equal permissions, except that nobody else can remove the person who started the workspace.

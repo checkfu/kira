@@ -46,6 +46,15 @@ describe("the date the Workers' runtime behaves as of", () => {
 	})
 })
 
+describe("the sign-in in front of the screens", () => {
+	it("is told to the worker whole: which application a token is for, and which team signs it", () => {
+		const env = /EffectUI\("App", \{.*?\benv: \{(.*?)\n\t\t\t\},/su.exec(
+			read("alchemy.run.ts"),
+		)?.[1]
+		assert.include(env, "ACCESS_AUD: signIn.application.aud, ACCESS_TEAM: signIn.team")
+	})
+})
+
 describe("the workflows' actions", () => {
 	it("are each a commit, with its version beside it: a tag can be moved to other code", () => {
 		const used = readdirSync(join(ROOT, ".github/workflows")).flatMap((name) =>
