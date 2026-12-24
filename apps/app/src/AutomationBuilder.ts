@@ -1717,7 +1717,7 @@ const stepFields = <M>(
 				h.p
 					.attrs(sx(styles.note))
 					.children(
-						"One value the trigger or an earlier step gave, such as {{trigger.body.items}}. Each step inside runs once for every item in it.",
+						"One value the trigger or an earlier step gave, such as {{trigger.body.items}}. The step inside runs once for each item in it.",
 					),
 				h.label.attrs(sx(kit.label)).children(
 					"Most items it takes",
