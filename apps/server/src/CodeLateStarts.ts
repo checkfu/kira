@@ -76,7 +76,10 @@ const lateStartsOf = (
 					const run = found.value
 					// its person may have tried again, or put it away, while the host was asked
 					const current = board.code.get(session.id)
-					if (run !== null && (current === undefined || current.archived)) {
+					if (
+						run !== null &&
+						(current === undefined || current.archived || !board.people.works(current.owner))
+					) {
 						const ended = yield* checkfu
 							.end(run)
 							.pipe(

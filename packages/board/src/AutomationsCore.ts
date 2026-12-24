@@ -59,7 +59,7 @@ import type { NewMessage } from "./Messages.ts"
 import { waitingKey } from "./Notices.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { strictest } from "./Outward.ts"
-import { emailOf } from "./People.ts"
+import { DOES_WORK, emailOf } from "./People.ts"
 import { repoName } from "./Projects.ts"
 import { RECORD_VIEWS, columnsIn, compileIds } from "./Questions.ts"
 import type { RecordView } from "./Questions.ts"
@@ -1809,8 +1809,8 @@ export const makeAutomationsCore = (
 	/** Whom a run gone on with, or had again, is for: the person whose the automation is. */
 	const goesOnFor = (run: AutomationRun): string => runsAsPerson(existing(run.automation))
 
-	const isMember = (person: string): boolean =>
-		any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", person)
+	/** Whether an automation may run as this person: a member, and no viewer. */
+	const doesWork = (person: string): boolean => any(sql, `SELECT 1 WHERE ${DOES_WORK("?")}`, person)
 
 	/** Tells a member an automation is theirs to take over, and how; see `handOver`. */
 	const offered = (id: string, person: string, why: string, at: number, key: string): void =>
@@ -1893,7 +1893,7 @@ export const makeAutomationsCore = (
 		endRun,
 		stopRun,
 		goesOnFor,
-		isMember,
+		doesWork,
 		offered,
 		stopQueued,
 		sql,

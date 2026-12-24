@@ -835,6 +835,21 @@ describe("the clocks of bots that live in kira", () => {
 		}),
 	)
 
+	it.effect("stops the turn of a chat whose person was made a viewer", () =>
+		Effect.gen(function* () {
+			const { board, rest, stopped } = setUp(() => Effect.succeed({ turn: "working", said: null }))
+			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+			board.hosted.attach("chat_00000009", "sess_9", NINE)
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(stopped, [])
+			board.people.invite("ben@example.com", person(ADA, NINE), "owner")
+			board.people.join("ben@example.com", "Ben", person("ben@example.com", NINE))
+			board.setRole(ADA, "viewer", person("ben@example.com", NINE))
+			yield* rest.tend(NINE + 4 * ASK_EVERY)
+			assert.deepStrictEqual(stopped, ["sess_9"])
+		}),
+	)
+
 	// The agent service calls when a session moves: what kira asked it about on a 30-second timer is
 	// asked about at once, a chat that moved a moment ago too.
 	it.effect("asks at once after the host said a session moved, not at its timer", () =>

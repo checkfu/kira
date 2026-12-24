@@ -718,6 +718,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return
 			}
 			try {
+				admitCommand(one.command, call.actor, one.input, board)
 				run(one.command, one.input, { ...call, newId: (type) => `${type}_for_${id}_${index}` }, key)
 				ran += 1
 			} catch (error) {
@@ -1366,6 +1367,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 							: command._tag !== "Some" || input._tag !== "Some"
 					) {
 						throw refusal("BadInput", HELD_UNREADABLE)
+					}
+					if (command._tag === "Some" && input._tag === "Some") {
+						// asked under what its agent and its person might do then: read again as it runs
+						admitCommand(command.value, call.actor, input.value, board)
 					}
 					const done =
 						many?._tag === "Some"

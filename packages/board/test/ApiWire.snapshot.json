@@ -1314,7 +1314,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"PersonInvite": {
-		"payload": "53321e8b484297c0",
+		"payload": "895e138b61fdd810",
 		"success": "af0bf40f649bbdc0",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -1332,7 +1332,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"PersonSetRole": {
-		"payload": "e1707930cf1b04df",
+		"payload": "0cb064186c722d60",
 		"success": "af0bf40f649bbdc0",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]

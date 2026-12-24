@@ -397,7 +397,11 @@ const botClocksOf = (
 				return Effect.forEach(
 					board.hosted.atWork(pulsed ? now : now - ASK_EVERY),
 					(chat) =>
-						checkfu.latest(chat.run).pipe(
+						(chat.over
+							? // its person does no work here now
+								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
+							: checkfu.latest(chat.run)
+						).pipe(
 							// a turn the host ended at its cap is carried on, unless its bot is paused
 							Effect.flatMap((turn) =>
 								chat.paused

@@ -151,6 +151,66 @@ describe("roles", () => {
 		assert.include(said(() => admitRpc("PersonSetRole", agent, board)) ?? "", "PeopleOnly")
 	})
 
+	it("stops what works for someone made a viewer, and leaves their issues theirs", () => {
+		const { board, sql } = world("member")
+		board.issues.file(
+			{ id: "issue_1", title: "Ship it", assignee: BEN, delegate: BOT },
+			person(BEN, 5),
+			"f",
+		)
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, next_at, created_at, updated_at)
+			VALUES ('t', ?, ?, 'Look', '0 9 * * *', 'UTC', 9, 5, 5)`,
+			BOT,
+			BEN,
+		)
+		const call: DoorCall = { actor: agent, link: (path) => path, newId: (type) => `${type}_1` }
+		const door = makeDoor(board, false)
+		// lowered while a question of their agent's waits for their yes
+		sql.run("UPDATE bots SET trusted = 0 WHERE id = ?", BOT)
+		answering(() =>
+			door.act({ command: "IssueArchive", input: { issue: "issue_1" }, key: "a" }, call),
+		)
+		board.setRole(BEN, "viewer", person(ADA, 10))
+		assert.isFalse(board.bots.signedIn(BEN, BOT))
+		assert.deepStrictEqual(board.tasks.due(20), [])
+		const issue = board.issues.get("issue_1")
+		assert.deepStrictEqual([issue?.assignee, issue?.delegate], [BEN, null])
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ state: Schema.String }),
+				"SELECT state FROM approvals WHERE state = 'asked'",
+			),
+			[],
+		)
+		// nor may they connect another
+		const again = `agent_${"c".repeat(32)}`
+		assert.include(
+			said(() => board.bots.connect(again, "Another", person(BEN, 11))) ?? "",
+			"You can look at this workspace",
+		)
+		assert.isFalse(board.people.works(BEN))
+	})
+
+	it("invites someone with a role, an owner by an owner, and withdraws an admin's invitations as they stop being one", () => {
+		const { board } = world("admin")
+		const DEE = "dee@example.com"
+		assert.include(said(() => board.people.invite(DEE, person(CY, 5))) ?? "", "Only an admin")
+		assert.include(
+			said(() => board.people.invite(DEE, person(BEN, 5), "owner")) ?? "",
+			"Only an owner",
+		)
+		board.people.invite(DEE, person(ADA, 5), "viewer")
+		assert.strictEqual(board.people.join(DEE, "Dee", person(DEE, 6)).role, "viewer")
+		const EVE = "eve@example.com"
+		board.people.invite(EVE, person(BEN, 7), "admin")
+		board.imports.start("import_1", "tracker", person(BEN, 7))
+		board.setRole(BEN, "member", person(ADA, 8))
+		assert.include(said(() => board.people.join(EVE, "Eve", person(EVE, 9))) ?? "", "NotInvited")
+		assert.strictEqual(board.imports.get("import_1")?.state, "stopped")
+	})
+
 	it("lets anyone leave by themself", () => {
 		const { board } = world("viewer")
 		assert.isUndefined(said(() => board.removePerson(BEN, person(BEN, 9), "leave")))

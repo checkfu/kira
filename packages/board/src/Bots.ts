@@ -293,6 +293,7 @@ export const makeBots = (
 			if (!people.has(actor.by)) {
 				throw refusal("NotAMember")
 			}
+			people.needs("member", actor)
 			sql.run(
 				"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, ?)",
 				id,

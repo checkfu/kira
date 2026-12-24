@@ -446,9 +446,9 @@ export const handlers = (
 		People: (_) => acting((actor) => board.people.everyone(actor.at)),
 		// you rename yourself: the payload names no one, the signed-in person is who is renamed
 		PersonRename: ({ name }) => acting((actor) => board.people.rename(actor.by, name, actor)),
-		PersonInvite: ({ email }) => acting((actor) => board.people.invite(email, actor)),
+		PersonInvite: ({ email, role }) => acting((actor) => board.people.invite(email, actor, role)),
 		PersonWithdraw: ({ email }) => acting((actor) => board.people.withdraw(email, actor)),
-		PersonSetRole: ({ email, role }) => acting((actor) => board.people.setRole(email, role, actor)),
+		PersonSetRole: ({ email, role }) => acting((actor) => board.setRole(email, role, actor)),
 		PersonRemove: ({ email, key, automationsTo }) =>
 			acting((actor) => board.removePerson(email, actor, key, automationsTo)),
 		Bots: (_) =>
