@@ -1172,6 +1172,7 @@ const route = async (
 							id: `request_${index + 1}`,
 							session_id: held.id,
 							turn: index + 1,
+							sequence: index + 1,
 							provider,
 							model: model.join("/"),
 							status: "settled",
@@ -1182,7 +1183,8 @@ const route = async (
 								output_tokens: 600,
 								cache_read_input_tokens: 24_000 * (index + 1),
 							},
-							cost: { micro_usd: 12_000 },
+							pricing: { type: "unknown", reason: "unlisted_model" },
+							cost: { type: "provider_reported", micro_usd: 12_000 },
 						}))
 						.toReversed(),
 				),

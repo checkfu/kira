@@ -43,6 +43,9 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	CodeList: { none: "sessions aren't listed for an agent yet" },
 	CodeGet: { by: "get code" },
 	SessionPulls: { by: "get code" },
+	PullsToStart: {
+		none: "what a person picks from; an agent gives CodeStart the number it was told",
+	},
 	CodeNotes: { none: "a person's review notes, sent to the session as its message" },
 	Search: { by: "search" },
 	Refusals: { none: "what agents were refused, for the people who look after them" },

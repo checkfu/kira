@@ -33,7 +33,8 @@ const AllProjects = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => ProjectsPage(h, { key: "page" }),
+							view: () =>
+								ProjectsPage(h, { key: "page", props: { layout: "list", zoom: "month" } }),
 						}),
 				}),
 		}),

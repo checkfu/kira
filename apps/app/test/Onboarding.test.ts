@@ -1,3 +1,4 @@
+import type { Import } from "@kira/board/Imports"
 import { Effect, Schema } from "effect"
 import { Command, Component } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
@@ -8,7 +9,7 @@ import {
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
-	STARTED,
+	started,
 } from "../src/Onboarding.ts"
 import { SetupConnect, SetupEvents, SetupKey, SetupMachine } from "../src/SetupScreens.ts"
 import { ForMembers, Welcome, WelcomeEvents } from "../src/Welcome.ts"
@@ -22,6 +23,7 @@ const member = {
 	agentService: true,
 	formerPrefixes: [],
 }
+const STARTED = started(true)
 const APP = "The app"
 const provider = (id: string, state: "key" | "service_key" | "none") => ({
 	id,
@@ -44,6 +46,21 @@ const machine = (owner: string, name: string, online: boolean) => ({
 	revokedAt: null,
 	online,
 })
+const IMPORT: Omit<Import, "state"> = {
+	id: "import-1",
+	source: "github",
+	by: member.email,
+	done: 0,
+	total: 0,
+	offered: { people: [], private: [] },
+	people: {},
+	ticked: [],
+	counts: {},
+	why: null,
+	target: null,
+	startedAt: 0,
+	endedAt: null,
+}
 const start = () =>
 	HtmlScene.make(ForMembers, {}, { slots: (h) => ({ content: h.p.children(APP) }) })
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
@@ -78,10 +95,11 @@ describe("who is shown the setup", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, null)
 				.loaded("whoami", { ...member, name: null, claiming: true })
-				.childEmit(Welcome, "welcome", WelcomeEvents.Started())
+				.childEmit(Welcome, "welcome", WelcomeEvents.Started({ setup: STARTED }))
 				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
 				.resolve(KeepOnboarding, Component.noop)
 				.loaded("whoami", member)
+				.loaded("imports", [])
 				.loaded("keys", NO_KEYS)
 				.loaded("machines", [])
 				.expect(Locator.text(APP))
@@ -92,9 +110,9 @@ describe("who is shown the setup", () => {
 			assert.equal(shows(s).machine, 1)
 			s.childEmit(SetupMachine, "setup-machine", SetupEvents.Answered({ answer: "Done" }))
 				.expectExact(
-					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: ["key", "connect"] } }).pipe(
-						Command.asNoop,
-					),
+					KeepOnboarding.make({
+						stage: { _tag: "Checklist", remaining: ["import", "key", "connect"] },
+					}).pipe(Command.asNoop),
 				)
 				.resolve(KeepOnboarding, Component.noop)
 				.expect(Locator.text(APP))
@@ -102,9 +120,9 @@ describe("who is shown the setup", () => {
 			s.click(HtmlLocator.role("button", { name: "Add a model key" }))
 			s.childEmit(SetupKey, "setup-key", SetupEvents.Answered({ answer: "Skipped" }))
 				.expectExact(
-					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: ["connect"] } }).pipe(
-						Command.asNoop,
-					),
+					KeepOnboarding.make({
+						stage: { _tag: "Checklist", remaining: ["import", "connect"] },
+					}).pipe(Command.asNoop),
 				)
 				.resolve(KeepOnboarding, Component.noop)
 			s.click(HtmlLocator.role("button", { name: "Connect an AI app" }))
@@ -121,6 +139,7 @@ describe("who is shown the setup", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, STARTED)
 				.loaded("whoami", member)
+				.loaded("imports", [])
 				.loaded("keys", keysOf(provider("openai", "service_key")))
 				.loaded("machines", [machine("other", "Mac", true), machine(member.email, "Mine", false)])
 				.expect(Locator.text("Add a model key"))
@@ -138,6 +157,35 @@ describe("who is shown the setup", () => {
 				.expect(Locator.text(APP))
 				.toExist()
 		}))
+	it("offers to bring work in first, until an import is done or the step is skipped", () => {
+		const opened = (s: Effect.Success<ReturnType<typeof start>>) =>
+			s
+				.resolve(ReadOnboarding, started(false))
+				.loaded("whoami", member)
+				.loaded("imports", [])
+				.expect(HtmlLocator.role("link", { name: "Bring your work in" }))
+				.toHaveAttribute("href", "/settings/import")
+		assert.equal(remaining(STARTED)[0], "import")
+		scene((s) => {
+			opened(s)
+				.loaded("imports", [{ ...IMPORT, state: "running" }])
+				.expect(Locator.text("Bring your work in"))
+				.toExist()
+				.loaded("imports", [{ ...IMPORT, state: "done" }])
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+		})
+		scene((s) => {
+			opened(s)
+				.click(HtmlLocator.role("button", { name: "Skip bringing your work in" }))
+				.expectExact(
+					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: [] } }).pipe(Command.asNoop),
+				)
+				.resolve(KeepOnboarding, Component.noop)
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+		})
+	})
 	it("resumes unfinished steps from older browsers", () => {
 		assert.deepStrictEqual(remaining({ _tag: "AskingConnect", key: "Done" }), [
 			"connect",

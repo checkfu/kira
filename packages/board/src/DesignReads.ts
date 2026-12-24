@@ -138,6 +138,14 @@ const Unmeasured = Schema.optional(
 	Schema.String.annotate({ description: "Why no layer has its size, place or computed styles" }),
 )
 
+/** What drew a layer to see or measure it. */
+export const DrawnBy = Schema.optional(
+	Schema.Literals(["page", "server"]).annotate({
+		description:
+			"page: a page a person has open drew it. server: kira's own browser did, with nobody there: a shader is drawn as its gradient, and letters outside Latin in the browser's own font",
+	}),
+)
+
 /** What a read of a design answers, by what was asked. */
 export const DesignAnswer = Schema.Union([
 	Schema.Struct({
@@ -225,6 +233,7 @@ export const DesignAnswer = Schema.Union([
 			description: "Ids the design has no layer of",
 		}),
 		unmeasured: Unmeasured,
+		drawnBy: DrawnBy,
 	}),
 	Schema.Struct({
 		what: Schema.Literal("find"),

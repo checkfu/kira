@@ -1,11 +1,11 @@
-import { A_BOT_MOST, SKILL_TEXT_MOST } from "@kira/board/Skills"
+import { A_BOT_MOST, SKILL_TEXT_MOST, skillWrong } from "@kira/board/Skills"
 import type { Skill, SkillLine } from "@kira/board/Skills"
 import type { Change } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Component, Router, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import {
 	actorName,
@@ -82,6 +82,8 @@ const unsavedIn = (open: Open) =>
 		: open._tag === "Writing"
 			? unsavedOf(textOf(NONE), typedWords(textOf(open.words)))
 			: unsavedOf("", typedWords(null))
+
+const NameField = Html.ref("Skills.name", "input")
 
 const SkillsMessage = UiSchema.TaggedEnum({
 	ClickedSkill: { id: Schema.String },
@@ -198,7 +200,11 @@ export const Skills = Html.component({
 			ClickedSkill: ({ id }) =>
 				free ? $.evolve({ open: { _tag: "Reading", id }, asked: IDLE }) : $.model,
 			ClickedNew: () =>
-				free ? $.evolve({ open: { _tag: "Writing", words: NONE }, asked: IDLE }) : $.model,
+				free
+					? $.evolve({ open: { _tag: "Writing", words: NONE }, asked: IDLE }).run(
+							HtmlCommand.focus(NameField, () => Component.noop),
+						)
+					: $.model,
 			ClickedChange: ({ was }) =>
 				open._tag === "Reading"
 					? $.evolve({ open: { _tag: "Changing", id: open.id, was, words: was }, asked: IDLE })
@@ -215,6 +221,10 @@ export const Skills = Html.component({
 					name: open.words.name.trim(),
 					when: open.words.when.trim(),
 					text: open.words.text,
+				}
+				const wrong = skillWrong(words)
+				if (wrong !== undefined) {
+					return $.evolve({ asked: ended(wrong) })
 				}
 				return $.evolve({ asked: BUSY }).run(
 					open._tag === "Writing"
@@ -288,6 +298,7 @@ export const Skills = Html.component({
 				.children(
 					FormField(h, { id: "skill-name", label: "Name" }, (attrs) =>
 						Input(h, { size: "sm" })
+							.ref(NameField)
 							.attrs({ ...attrs, maxLength: "64", placeholder: "weekly-report" })
 							.value(words.name)
 							.on("input", ({ value }) => SkillsMessage.Typed({ field: "name", value })),

@@ -2,7 +2,7 @@ import { Definition, Problem } from "./Automations.ts"
 import { CHANGED_PATHS_MOST } from "./CodeFeed.ts"
 import { CodeState } from "./CodeSessions.ts"
 import { FieldKind } from "./DataTables.ts"
-import { DesignAnswer } from "./DesignReads.ts"
+import { DesignAnswer, DrawnBy } from "./DesignReads.ts"
 import { Estimate, Status } from "./Issues.ts"
 import { LookRegion, LookScale } from "./Looks.ts"
 import { ProjectStatus } from "./Projects.ts"
@@ -533,6 +533,7 @@ export const PictureShown = Schema.Struct({
 		description:
 			"How many times the layer's drawn size it is: less than you asked when the layer is too large",
 	}),
+	drawnBy: DrawnBy,
 	outside: Schema.optional(
 		Schema.Array(Schema.String).annotate({
 			description:

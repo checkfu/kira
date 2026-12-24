@@ -1,27 +1,15 @@
+import type { Lettered } from "@kira/board/LookDocument"
 import { Schema } from "effect"
 
 // The fonts the app brings with it (entry.ts), as its style sheets say them: what a picture or a page
 // made outside this one needs to write words as this page does.
 
 /** One of the page's `@font-face` rules: the letters it has, and where its file is. */
-export interface Face {
-	readonly family: string
+export interface Face extends Lettered {
 	readonly style: string
 	readonly weight: string
-	/** its `unicode-range`; empty for every letter */
-	readonly range: string
 	readonly url: string
 }
-
-/** Whether a `unicode-range` covers any of these letters. */
-export const covers = (range: string, letters: ReadonlySet<number>) =>
-	range.trim() === "" ||
-	range.split(",").some((part) => {
-		const [first = "", last = first] = part.trim().replace(/^u\+/iu, "").split("-")
-		const from = Number.parseInt(first.replaceAll("?", "0"), 16)
-		const to = Number.parseInt(last.replaceAll("?", "F"), 16)
-		return [...letters].some((letter) => letter >= from && letter <= to)
-	})
 
 // read when it is asked: a test's page has no such class
 const isFontFace = (rule: CSSRule): rule is CSSFontFaceRule =>

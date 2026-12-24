@@ -501,6 +501,11 @@ const readsOf = (
 			(id) => api.CodeGet({ id }, who),
 		),
 		SessionPulls: [one("", api.SessionPulls(undefined, who))],
+		PullsToStart: each(
+			held.projects,
+			(id) => `projects ${id}`,
+			(project) => api.PullsToStart({ project }, who),
+		),
 		CodeNotes: each(
 			held.sessions,
 			(id) => `code_sessions ${id}`,

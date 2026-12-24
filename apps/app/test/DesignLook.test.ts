@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { PicturesHtml } from "@kira/board/CanvasHtml"
-import { cutOf, groundOf, lookPicture, onPixels, scaleOf } from "../src/design/Look.ts"
+import { groundOf } from "@kira/board/LookDocument"
+import { cutOf, lookPicture, onPixels, scaleOf } from "../src/design/Look.ts"
 
 const LAYER = { x: 24, y: 100, width: 320, height: 200 }
 

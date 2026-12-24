@@ -4,14 +4,15 @@ import {
 	appFacesIn,
 	DRAWN_RULES,
 	DRAWN_WORDS,
+	groundOf,
 	heldWithin,
-	pageOf,
 	storedIn,
-} from "../src/design/Export.ts"
+} from "@kira/board/LookDocument"
+import type { HeldFont } from "@kira/board/LookDocument"
+import { pageOf } from "../src/design/Export.ts"
 import { presented } from "../src/design/Present.ts"
-import type { HeldFont } from "../src/design/Export.ts"
 import { fontsIn } from "../src/design/Fonts.ts"
-import { groundOf, lookPicture } from "../src/design/Look.ts"
+import { lookPicture } from "../src/design/Look.ts"
 import { standing } from "../src/design/Drawing.ts"
 import { picturesPdf } from "../src/design/ExportPdf.ts"
 import {

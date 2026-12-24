@@ -37,7 +37,11 @@ const sendable = (drawing: {
 /** The picture asked for, as a PNG small enough to send, and how many times its drawn size it is. */
 const pictured = (http: HttpClient.HttpClient, asked: PictureLook) =>
 	Effect.gen(function* () {
-		const { ground, faces } = yield* groundFor(http, asked)
+		const { ground, faces } = yield* groundFor(
+			http,
+			asked,
+			asked.alone === true ? asked.layer : undefined,
+		)
 		const layer = yield* Effect.tryPromise({
 			try: () => measured(ground, asked.layer),
 			catch: undrawn,

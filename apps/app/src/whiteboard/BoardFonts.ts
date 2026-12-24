@@ -1,6 +1,7 @@
 import { Effect, Queue, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
-import { covers, facesHere } from "../PageFaces.ts"
+import { covers } from "@kira/board/LookDocument"
+import { facesHere } from "../PageFaces.ts"
 import type { Face } from "../PageFaces.ts"
 import { forgetMeasures } from "../ui/uicontext/components/canvas/Measure.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"

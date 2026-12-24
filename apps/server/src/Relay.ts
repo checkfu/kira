@@ -7,6 +7,7 @@ import {
 	SETS_MODE,
 	TAKES_FILES,
 	KEEPS_TURNS,
+	LISTS_BRANCHES,
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
@@ -37,7 +38,7 @@ import type {
 	ToMachine,
 	ToPage,
 } from "@kira/wire/Machine"
-import type { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
+import type { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import type { LeftBehind } from "@kira/board/CodeSessions"
 import type { FilePatch, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
@@ -82,6 +83,7 @@ const checksProgram = ({ can }: MachineLine) =>
 const attaches = ({ can }: MachineLine) => can.includes(ATTACHES)
 const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
+const listsBranches = ({ can }: MachineLine) => can.includes(LISTS_BRANCHES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
@@ -173,6 +175,12 @@ export type ArrangeAnswer =
 	| { readonly _tag: "Offline" }
 	| { readonly _tag: "Outdated" }
 	| { readonly _tag: "Unanswered" }
+
+/** Whose branches a machine is asked for: a project, and the repository its folder must be a clone of. */
+export interface BranchesOf {
+	readonly project: string
+	readonly repo: string
+}
 
 /** What is asked of a machine's setup: a change, or null to read it, and the project's name. */
 export interface Arranging {
@@ -617,6 +625,27 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "turned") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
+		/** Asks for the branches a session of a project can start from there (see `put`). */
+		askBranches: (
+			{ project, repo }: BranchesOf,
+			answer: (answer: LandAnswer<StartBranches>) => void,
+		) => {
+			const not = cannot(listsBranches)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "branches", ask, project, repo }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "branched") {
 						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},

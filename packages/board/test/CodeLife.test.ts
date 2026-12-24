@@ -83,6 +83,7 @@ const NOT_MOVES = {
 	fork: "makes a session from another's turn: it begins as one made for the host does, and the first is not touched",
 	start:
 		"makes a session on a machine: its first state, Starting, is where the second table begins",
+	startsFrom: "a read: where a start would begin",
 	terminalOf: "a read: how to reach a session's terminal",
 	onMachine: "a read: a machine's sessions",
 	unendedOn: "a read: which of a machine's sessions are not over",

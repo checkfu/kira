@@ -870,6 +870,7 @@ export const handlers = (
 				pulls: board.pullRequests.sessionPulls(),
 				seen: board.pullRequests.told(),
 			})),
+		PullsToStart: ({ project }) => acting(() => board.pullRequests.toStartFrom(project)),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>
 			acting((actor) => {
 				// started from a message: one that still stands, as the board has it, not as the caller says

@@ -1,4 +1,6 @@
 import { Option, Schema } from "effect"
+import { CATALOG } from "@kira/board/ActCatalog"
+import type { CatalogAppKey } from "@kira/board/ActCatalog"
 import { isList } from "@kira/board/JsonValues"
 
 // A sample of what a webhook or an email delivers: a person's own words for it, read for the fields
@@ -96,9 +98,38 @@ export const outputFields = (
 						: [],
 			})
 
-export const issueOutputs = new Map([
-	["output.issue.key", "Issue key"],
-	["output.issue.title", "Issue title"],
-	["output.issue.url", "Issue link"],
-	["output", "Whole result (JSON)"],
+const gives = (...parts: ReadonlyArray<readonly [string, string]>): ReadonlyMap<string, string> =>
+	new Map([...parts, ["output", "Whole result (JSON)"]])
+
+/** What an app's actions give back that a later step names it by, by its place in their answer. */
+const GIVEN: ReadonlyMap<CatalogAppKey, ReadonlyMap<string, string>> = new Map([
+	[
+		"issues",
+		gives(
+			["output.issue.key", "Issue key"],
+			["output.issue.title", "Issue title"],
+			["output.issue.url", "Issue link"],
+		),
+	],
+	[
+		"projects",
+		gives(["output.project.name", "Project name"], ["output.project.url", "Project link"]),
+	],
+	[
+		"docs",
+		gives(
+			["output.doc.id", "Doc"],
+			["output.doc.title", "Doc title"],
+			["output.doc.url", "Doc link"],
+		),
+	],
+	["tables", gives(["output.rows.0", "Row"])],
 ])
+
+/** The parts of what an action gives back, each with its name; undefined where only the whole is offered. */
+export const actionGives = (
+	command: string | undefined,
+): ReadonlyMap<string, string> | undefined => {
+	const app = CATALOG.find((each) => each.command === command)?.app
+	return app === undefined ? undefined : GIVEN.get(app)
+}

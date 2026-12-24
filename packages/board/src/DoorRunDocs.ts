@@ -297,16 +297,18 @@ export const makeDocsActs = (core: DoorCore) => {
 						"Name one place for the file: the issue's key, the project's name, the doc's id or the message's id.",
 					)
 				}
-				const sources = [given.address, given.data].filter((source) => source !== undefined)
+				const sources = [given.address, given.data, given.drawn].filter(
+					(source) => source !== undefined,
+				)
 				if (given.file === undefined && sources.length !== 1) {
 					throw refusal(
 						"BadInput",
-						"Say where the file's bytes are: an https address, or the bytes in base64 as data, not both.",
+						"Say where the file's bytes are, one way: an https address, the bytes in base64 as data, or a design's layer as drawn.",
 					)
 				}
 				// the server read what was named and kept it as a file of this caller's; it answers why when it could not
 				if (given.file === undefined) {
-					const named = given.address ?? "data"
+					const named = given.address ?? (given.drawn === undefined ? "data" : "drawn")
 					throw refusal(
 						"BadInput",
 						`The file wasn't brought in: ${call.unread?.get(named) ?? "its bytes were not read"}${given.address === undefined ? "" : ` (${quoted(given.address)})`}.`,

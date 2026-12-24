@@ -3,6 +3,7 @@ import { ChatId } from "@kira/board/HostedBots"
 import type { MessageFound } from "@kira/board/Messages"
 import { LAYOUTS_IN_ADDRESS, ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
+import { Zoom } from "./Timeline.ts"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 
@@ -82,7 +83,13 @@ export const AppRoute = Route.union(
 			params: { key: Schema.String, slug: Schema.String },
 		}),
 		OldIssueByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
-		Projects: Route.make("/projects"),
+		// `?view=timeline&zoom=quarter`: the projects over time; months when no zoom is said
+		Projects: Route.make("/projects", {
+			search: {
+				view: Schema.optional(Schema.Literals(["timeline"])),
+				zoom: Schema.optional(Zoom),
+			},
+		}),
 		Project: Route.make("/project/:id", { params: { id: Schema.String } }),
 		ProjectIssues: Route.make("/project/:id/issues", {
 			params: { id: Schema.String },

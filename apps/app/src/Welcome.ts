@@ -6,15 +6,18 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
 import { JoinWorkspace, Machines, RefreshAll, Whoami } from "./Kira.ts"
+import { ImportsOf } from "./kira/Imports.ts"
 import { ModelKeysOf } from "./ModelKeys.ts"
 import {
-	remaining,
-	Step,
+	AgentStep,
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
-	STARTED,
+	remaining,
+	started,
+	Step,
 } from "./Onboarding.ts"
+import { AppRoute } from "./routes.ts"
 import { tabIcon } from "./SessionsMark.ts"
 import {
 	SKIP_MACHINE,
@@ -24,7 +27,7 @@ import {
 	SetupKey,
 	SetupMachine,
 } from "./SetupScreens.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -47,12 +50,12 @@ const WelcomeMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	TypedPrefix: { prefix: Schema.String },
 	ClickedJoin: {},
-	/** the board answered the join: joined (null), or not, with why; and whether it started the workspace */
-	JoinSettled: { error: Schema.NullOr(Schema.String), starting: Schema.Boolean },
+	/** the board answered the join: joined (null), or not, with why; and the setup to offer, if it started the workspace */
+	JoinSettled: { error: Schema.NullOr(Schema.String), starting: Schema.NullOr(Onboarding) },
 })
 
-/** The person started the workspace, and it has an agent service: the setup is theirs to be offered. */
-export const WelcomeEvents = UiSchema.TaggedEnum({ Started: {} })
+/** The person started the workspace: this setup is theirs to be offered. */
+export const WelcomeEvents = UiSchema.TaggedEnum({ Started: { setup: Onboarding } })
 
 /**
  * Joining, one state at a time: an ask's own (Idle, Busy, Failed), and
@@ -199,7 +202,7 @@ export const Welcome = Html.component({
 					return $.evolve({ asked: ended(PREFIX_NEEDED) })
 				}
 				// read now, not when the board answers: by then the join has made them a member
-				const starting = prefix !== undefined && me?.agentService === true
+				const starting = prefix === undefined ? null : started(me?.agentService === true)
 				return $.evolve({ asked: BUSY }).run(
 					JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(
 						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error, starting })),
@@ -210,10 +213,10 @@ export const Welcome = Html.component({
 			// the app takes the screen
 			JoinSettled: ({ error, starting }) =>
 				error === null
-					? starting
+					? starting !== null
 						? // the setup is kept before the app takes the screen, so it is what they see next
 							$.evolve({ asked: JOINED })
-								.emit(WelcomeEvents.Started())
+								.emit(WelcomeEvents.Started({ setup: starting }))
 								.run(RefreshAll.make({}).pipe(Command.asNoop))
 						: $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
 					: $.evolve({ asked: ended(error) }),
@@ -309,9 +312,10 @@ export const Welcome = Html.component({
 const ForMembersMessage = UiSchema.TaggedEnum({
 	/** what this browser kept of the setup, read as the app starts */
 	ReadSetup: { stage: Schema.NullOr(Onboarding) },
-	Started: {},
-	Open: { step: Step },
+	Started: { setup: Onboarding },
+	Open: { step: AgentStep },
 	Finish: {},
+	Skip: { step: Step },
 	Dismiss: {},
 })
 const choices = {
@@ -320,16 +324,44 @@ const choices = {
 	machine: ["Connect a computer", SKIP_MACHINE],
 } as const
 
+/** The first step: a link to where imports are started, and its own way to skip it. */
+const bringIn = (h: Html.H<typeof ForMembersMessage.Type>) =>
+	h.div.children(
+		ButtonLink(h, AppRoute.SettingsSection.href({ params: { section: "import" } }), {
+			emphasis: "ghost",
+		}).children("Bring your work in"),
+		Button(h, { emphasis: "ghost", type: "button" })
+			.attrs({ "aria-label": "Skip bringing your work in" })
+			.on("click", ForMembersMessage.Skip({ step: "import" }))
+			.children("Skip"),
+		h.p
+			.attrs(sx(styles.hint))
+			.children(
+				"Bots know only what is here. Import issues, docs or chats now, or any time in Settings → Import.",
+			),
+	)
+
 export const ForMembers = Html.component({
 	name: "ForMembers",
 	model: Schema.Struct({
 		setup: Schema.NullOr(Onboarding),
-		open: Schema.NullOr(Step),
+		open: Schema.NullOr(AgentStep),
 	}),
 	message: ForMembersMessage,
 	slots: ["content"],
 	queries: {
 		whoami: { query: Whoami, args: () => ({}) },
+		imports: {
+			query: ImportsOf,
+			args: ({ model, queries }) => {
+				const me = Option.getOrUndefined(AsyncResult.value(queries.whoami))
+				return me !== undefined &&
+					standingOf(me)._tag === "Member" &&
+					remaining(model.setup).includes("import")
+					? {}
+					: undefined
+			},
+		},
 		keys: {
 			query: ModelKeysOf,
 			args: ({ model, queries }) => {
@@ -361,15 +393,17 @@ export const ForMembers = Html.component({
 	update: ($, message) => {
 		const keep = (stage: Onboarding) =>
 			$.set({ setup: stage, open: null }).run(KeepOnboarding.make({ stage }).pipe(Command.asNoop))
+		const without = (ended: Step | null) =>
+			keep({
+				_tag: "Checklist",
+				remaining: remaining($.model.setup).filter((step) => step !== ended),
+			})
 		return ForMembersMessage.match(message, {
 			ReadSetup: ({ stage }) => ($.model.setup === null ? $.evolve({ setup: stage }) : $.model),
-			Started: () => keep(STARTED),
+			Started: ({ setup }) => keep(setup),
 			Open: ({ step }) => $.evolve({ open: step }),
-			Finish: () =>
-				keep({
-					_tag: "Checklist",
-					remaining: remaining($.model.setup).filter((step) => step !== $.model.open),
-				}),
+			Finish: () => without($.model.open),
+			Skip: ({ step }) => without(step),
 			Dismiss: () => keep({ _tag: "Checklist", remaining: [] }),
 		})
 	},
@@ -381,7 +415,7 @@ export const ForMembers = Html.component({
 		if (me !== undefined && standingOf(me)._tag !== "Member") {
 			return Welcome(h, {
 				key: "welcome",
-				onEmit: { Started: () => ForMembersMessage.Started() },
+				onEmit: { Started: ({ setup }) => ForMembersMessage.Started({ setup }) },
 			})
 		}
 		const onEnd = {
@@ -401,9 +435,11 @@ export const ForMembers = Html.component({
 			case null:
 				break
 		}
+		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
 		const keys = Option.getOrUndefined(AsyncResult.value(h.queries.keys))
 		const machines = Option.getOrUndefined(AsyncResult.value(h.queries.machines))
 		const configured = {
+			import: imports?.some((each) => each.state === "done"),
 			key: keys?.providers.some((each) => each.state !== "none"),
 			machine: machines?.some((each) => each.owner === me.email && each.online),
 			connect: false,
@@ -420,12 +456,14 @@ export const ForMembers = Html.component({
 							.children(
 								h.strong.children("Finish setting up"),
 								...pending.map((step) =>
-									h.div.children(
-										Button(h, { emphasis: "ghost", type: "button" })
-											.on("click", ForMembersMessage.Open({ step }))
-											.children(choices[step][0]),
-										h.p.attrs(sx(styles.hint)).children(choices[step][1]),
-									),
+									step === "import"
+										? bringIn(h)
+										: h.div.children(
+												Button(h, { emphasis: "ghost", type: "button" })
+													.on("click", ForMembersMessage.Open({ step }))
+													.children(choices[step][0]),
+												h.p.attrs(sx(styles.hint)).children(choices[step][1]),
+											),
 								),
 								Button(h, { emphasis: "ghost", type: "button" })
 									.on("click", ForMembersMessage.Dismiss())

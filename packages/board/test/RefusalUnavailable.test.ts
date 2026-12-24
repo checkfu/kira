@@ -25,7 +25,9 @@ const SITES = {
 	// the agent service could not be reached just now
 	"apps/server/src/Workspace.ts": 2,
 	"apps/server/src/AutomationRunner.ts": 1,
-	"apps/server/src/Looks.ts": 2,
+	// no page or browser drew a design just now, or it drew all it may this minute
+	"apps/server/src/Looks.ts": 4,
+	"apps/server/src/LookBrowser.ts": 1,
 	"apps/server/src/DoorTools.ts": 2,
 } satisfies Record<string, number>
 

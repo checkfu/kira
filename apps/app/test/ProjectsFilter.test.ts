@@ -30,7 +30,12 @@ const TheProjects = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => ToastProvider(h, { props: {}, view: () => ProjectsPage(h, { key: "page" }) }),
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								ProjectsPage(h, { key: "page", props: { layout: "list", zoom: "month" } }),
+						}),
 				}),
 		}),
 })

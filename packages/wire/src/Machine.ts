@@ -2,9 +2,10 @@ import { AttachedItems } from "@kira/board/Attached"
 import type { AttachedItem } from "@kira/board/Attached"
 import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
-import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
+import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import { TrackedNames, fileQuery, FilePatch } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
+import { Repo } from "@kira/board/RepoAddress"
 import { RefName } from "@kira/board/SessionBase"
 import { TurnTold, TurnWant } from "@kira/board/SessionTurns"
 import * as Base64Url from "effect/encoding/Base64Url"
@@ -323,6 +324,15 @@ export const ToMachine = Schema.Union([
 		title: Schema.NullOr(Schema.String),
 	}),
 	/**
+	 * The machine's owner is about to start a session of a project there, and picks the branch. Sent
+	 * only to a machine that has said it `lists_branches`.
+	 */
+	Schema.TaggedStruct("branches", {
+		ask: Ask,
+		project: Schema.String.check(Schema.isMaxLength(200)),
+		repo: Repo,
+	}),
+	/**
 	 * A session's owner asks about the turns of its agent, or puts its files back to before one. Sent
 	 * only to a machine that has said it `keeps_turns`.
 	 */
@@ -399,6 +409,9 @@ export const LANDS = "lands"
 
 /** What a connector says it can do: read and change the folders and agents it keeps, for its owner. */
 export const ARRANGES = "arranges"
+
+/** What a connector says it can do: list the branches of a project's repository there, for a start. */
+export const LISTS_BRANCHES = "lists_branches"
 
 /** What a connector says it can do: run an agent session that is not in a terminal, and carry
  * its words as feed events. A kira starts one only on a machine that has said this. */
@@ -513,6 +526,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("merged", { ask: Ask, outcome: MergeOutcome }),
 	/** What an `arrange` came to. */
 	Schema.TaggedStruct("arranged", { ask: Ask, arranged: Arranged }),
+	/** What a `branches` came to. */
+	Schema.TaggedStruct("branched", { ask: Ask, told: StartBranches }),
 	/** What a `turns` came to. */
 	Schema.TaggedStruct("turned", { ask: Ask, told: TurnTold }),
 	/** What a `forget` came to. */

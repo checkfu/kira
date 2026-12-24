@@ -28,7 +28,7 @@ import {
 } from "./AutomationFormPaths.ts"
 import { QueueEdit, editedQueue } from "./AutomationQueueForm.ts"
 import { pickTable } from "./AutomationRowPick.ts"
-import { issueOutputs, outputFields } from "./AutomationSample.ts"
+import { actionGives, outputFields } from "./AutomationSample.ts"
 import { AT_ONCE, FAILED } from "./AutomationTree.ts"
 import { WaitUnit, waitSeconds } from "./AutomationWait.ts"
 import { FormWaited } from "./AutomationWaited.ts"
@@ -98,12 +98,13 @@ export const stepsBefore = (
 			return []
 		}
 		const words = `Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`
-		return step.kind === "act" && step.command === "IssueFile"
-			? [...issueOutputs].map(([field, label]) => ({
+		const given = step.kind === "act" ? actionGives(step.command) : undefined
+		return given === undefined
+			? [{ text: `{{nodes.${step.id}.output}}`, words }]
+			: [...given].map(([field, label]) => ({
 					text: `{{nodes.${step.id}.${field}}}`,
 					words: words + " · " + label,
 				}))
-			: [{ text: `{{nodes.${step.id}.output}}`, words }]
 	})
 }
 
@@ -115,17 +116,21 @@ export const stepFieldsBefore = (
 ): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
 	const going = stillGoing(form, within)
 	const numbers = stepNumbers(form)
-	return stepsRunBefore(form, within, at).flatMap((step) =>
-		going.has(step.id) || (step.kind === "act" && step.command === "IssueFile")
-			? []
-			: outputFields(
-					step.id,
-					`Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`,
-					step.kind === "sub" && step.requireResult === "1"
-						? '{"run":"","result":""}'
-						: form.outputs?.[step.id],
-				),
-	)
+	// a part an action is known to give back is offered by its name already
+	const named = new Set(stepsBefore(form, at, within).map(({ text }) => text))
+	return stepsRunBefore(form, within, at)
+		.flatMap((step) =>
+			going.has(step.id)
+				? []
+				: outputFields(
+						step.id,
+						`Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`,
+						step.kind === "sub" && step.requireResult === "1"
+							? '{"run":"","result":""}'
+							: form.outputs?.[step.id],
+					),
+		)
+		.filter(({ text }) => !named.has(text))
 }
 
 const STEP_FIELDS = [

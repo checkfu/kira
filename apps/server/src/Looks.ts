@@ -4,6 +4,7 @@ import { LOOK_BYTES, LOOK_PATH, LookTold } from "@kira/board/Looks"
 import type { BoardLook, LayerDrawn, LayoutLook, LookAsked, PictureLook } from "@kira/board/Looks"
 import { refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
+import type { Actor } from "@kira/board/Values"
 import { SecureRandom } from "effect/crypto"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -18,13 +19,16 @@ import { Answered } from "./Answered.ts"
 import { sentBytes } from "./BodyCap.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
+import type { LookBrowser, SavedAs } from "./LookBrowser.ts"
 import type { Seat } from "./Room.ts"
 
 /**
- * Looks at a design or a whiteboard, for agents. The server has no browser and starts none: it asks a page that
- * has it open, and waits for its answer. For a picture or a measure the pages are asked
- * one at a time, so a tab that is asleep costs its wait and not the look; what is selected is
- * each page's own to say, so all are asked at once.
+ * Looks at a design or a whiteboard, for agents. A page that has it open is asked, and its answer
+ * waited for: that costs nothing and is exactly what its person sees. With none open, or none that
+ * answers, a design is drawn by the server's own browser where the deployment has one
+ * (LookBrowser.ts). For a picture or a measure the pages are asked one at a time, so a tab that is
+ * asleep costs its wait and not the look; what is selected is each page's own to say, so all are
+ * asked at once.
  *
  *   GET    /api/looks/:id          what is asked, to the person whose page was asked
  *   PUT    /api/looks/:id?scale=   a picture: the PNG, and how many times its drawn size it is
@@ -46,6 +50,12 @@ const NOBODY =
 	"Nobody has this design open, and an open page is what draws it. Ask a person to open it, then try again, or read the design's html."
 const UNDRAWN =
 	"The pages that have this design open couldn't draw it just now. Try again in a moment, or ask for less of it."
+const STILL_UNDRAWN =
+	"No open page drew this design, and kira's own browser couldn't draw it just now. Try again in a moment, ask for less of it, or read the design's html."
+const TOO_LARGE =
+	"The layer is too large to save at that scale. Ask for a smaller one, or for a layer inside it."
+const ONLY_PNG =
+	"This kira has no browser of its own, and an open page draws a png alone. Ask for a png."
 const NOBODY_ON_BOARD =
 	"Nobody has this whiteboard open, and an open page is what draws it. Ask a person to open it, then try again, or read its shapes."
 const BOARD_UNDRAWN =
@@ -61,20 +71,24 @@ const unseen = (asked: LookAsked, pages: number): string =>
 			? NOBODY
 			: UNDRAWN
 
-/** A picture a page drew. */
+/** A picture that was drawn. */
 export interface LookDrawn {
 	readonly bytes: Uint8Array
 	readonly width: number
 	readonly height: number
 	readonly scale: number
 }
+/** What drew a look. */
+interface By {
+	readonly drawnBy: "page" | "server"
+}
 
-/** How a page answered a look. */
-type LookAnswer =
+/** How a look was answered. */
+export type LookAnswer =
 	| { readonly _tag: "Drawn"; readonly picture: LookDrawn }
 	| { readonly _tag: "Told"; readonly told: LookTold }
 	| { readonly _tag: "Undrawn" }
-const NOT_DRAWN: LookAnswer = { _tag: "Undrawn" }
+export const NOT_DRAWN: LookAnswer = { _tag: "Undrawn" }
 
 /** A look a page was asked for and has not answered. */
 interface Waiting {
@@ -85,7 +99,7 @@ interface Waiting {
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 /** A PNG's size, from its header; undefined when the bytes are not a PNG. */
-const pngSizeOf = (
+export const pngSizeOf = (
 	bytes: Uint8Array,
 ): { readonly width: number; readonly height: number } | undefined => {
 	if (bytes.length < 24 || PNG.some((byte, at) => bytes[at] !== byte)) {
@@ -127,6 +141,8 @@ export const makeLooks = (
 	board: Pick<Board, "people">,
 	/** Sends `said` to one page on the record that is not in `passed`; its seat, or none to ask. */
 	ask: (here: string, said: string, passed: ReadonlySet<number>) => Seat | undefined,
+	/** the server's own browser; a deployment has none unless it asks for one */
+	still?: LookBrowser,
 ) => {
 	const waiting = new Map<string, Waiting>()
 
@@ -158,7 +174,8 @@ export const makeLooks = (
 	const first = <A>(
 		design: string,
 		asked: LookAsked,
-		take: (heard: LookAnswer) => A | undefined,
+		by: Actor,
+		take: (heard: LookAnswer, drawnBy: By["drawnBy"]) => A | undefined,
 	): Effect.Effect<A, Refused> =>
 		Effect.gen(function* () {
 			const passed = new Set<number>()
@@ -167,10 +184,14 @@ export const makeLooks = (
 				if (answer === undefined) {
 					break
 				}
-				const taken = take(answer.heard)
+				const taken = take(answer.heard, "page")
 				if (taken !== undefined) {
 					return taken
 				}
+			}
+			if (still !== undefined && (asked._tag === "Picture" || asked._tag === "Layout")) {
+				const taken = take(yield* still.look(asked, by), "server")
+				return taken ?? (yield* refusal("Unavailable", STILL_UNDRAWN))
 			}
 			return yield* refusal("Unavailable", unseen(asked, passed.size))
 		})
@@ -179,16 +200,38 @@ export const makeLooks = (
 	const look = (
 		design: string,
 		asked: PictureLook | BoardLook,
-	): Effect.Effect<LookDrawn, Refused> =>
-		first(design, asked, (heard) => (heard._tag === "Drawn" ? heard.picture : undefined))
+		by: Actor,
+	): Effect.Effect<LookDrawn & By, Refused> =>
+		first(design, asked, by, (heard, drawnBy) =>
+			heard._tag === "Drawn" ? { ...heard.picture, drawnBy } : undefined,
+		)
+
+	/**
+	 * A layer as a file, at the scale asked. A page is asked for a PNG; every other kind, and a PNG
+	 * with no page there, is the server's browser's to make.
+	 */
+	const save = (design: string, asked: PictureLook, as: SavedAs, by: Actor) =>
+		Effect.gen(function* () {
+			if (as === "png") {
+				const { bytes, scale } = yield* look(design, asked, by)
+				return scale === asked.scale ? bytes : yield* refusal("BadInput", TOO_LARGE)
+			}
+			if (still === undefined) {
+				return yield* refusal("BadInput", ONLY_PNG)
+			}
+			return (yield* still.save(asked, as, by)) ?? (yield* refusal("Unavailable", STILL_UNDRAWN))
+		})
 
 	/** Where layers of a design are drawn: those that are. */
 	const measure = (
 		design: string,
 		asked: LayoutLook,
-	): Effect.Effect<ReadonlyArray<LayerDrawn>, Refused> =>
-		first(design, asked, (heard) =>
-			heard._tag === "Told" && heard.told._tag === "Layout" ? heard.told.layers : undefined,
+		by: Actor,
+	): Effect.Effect<{ readonly layers: ReadonlyArray<LayerDrawn> } & By, Refused> =>
+		first(design, asked, by, (heard, drawnBy) =>
+			heard._tag === "Told" && heard.told._tag === "Layout"
+				? { layers: heard.told.layers, drawnBy }
+				: undefined,
 		)
 
 	/** What each person with the design open has selected, in all their tabs; refused when nobody has. */
@@ -268,6 +311,7 @@ export const makeLooks = (
 
 	return {
 		look,
+		save,
 		measure,
 		selections,
 		/** Answers a look's route, or None when the path is not one. */
