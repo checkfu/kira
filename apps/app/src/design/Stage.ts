@@ -697,7 +697,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({ role: "img", "aria-label": layer.name })
 							.style({
 								display: "inline-block",
-								"vertical-align": "top",
+								verticalAlign: "top",
 								...styled({ ...layer, styles: Object.fromEntries(standing(layered(layer))) }),
 							})
 							.children(ControlPicture(h, control, layered(layer).styles))
