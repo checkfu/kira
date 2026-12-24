@@ -1,9 +1,10 @@
 import { Schema } from "effect"
 
-// A design's ⌘Z and ⌘⇧Z. ⌘Z puts back the person's own latest change to this design,
-// never one made elsewhere, and the board answers with the line of history that undo wrote: undoing that line is
-// the redo. So the page keeps, for this visit, the undo lines it was answered with. A change of the
-// page's own clears them, as a new step has no redo after it.
+// The ⌘Z and ⌘⇧Z of a design, and of the rest of the workspace (UndoKey.ts). ⌘Z puts back the
+// person's own latest change there, never one made elsewhere, and the board answers with the line of
+// history that undo wrote: undoing that line is the redo. So the page keeps, for this visit, the undo
+// lines it was answered with. A change of a design's own clears them, as a new step has no redo
+// after it; the workspace's key hears of no change, and the board refuses a redo one has passed.
 
 /** How many lines it keeps: the oldest go first. */
 export const STEPS_KEPT = 50

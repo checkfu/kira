@@ -730,7 +730,9 @@ export const DocTable = Html.component({
 			.attrs({ "data-database-for": h.props.block, "aria-label": named, ...sx(styles.root) })
 			.on(
 				"keydown",
-				HtmlKeyboard.shortcuts([{ key: "z", mod: true, message: DocTableMessage.PressedUndo() }]),
+				HtmlKeyboard.shortcuts([
+					{ key: "z", mod: true, shift: false, message: DocTableMessage.PressedUndo() },
+				]),
 				{ preventDefault: true },
 			)
 		if (refusedAs(h.queries.table, "NotFound")) {
