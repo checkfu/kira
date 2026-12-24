@@ -1,7 +1,6 @@
 import { Schema } from "effect"
 import { personOnly } from "./People.ts"
-import { ask, Question } from "./Questions.ts"
-import type { Answer } from "./Questions.ts"
+import { Answer, ask, Question } from "./Questions.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -94,13 +93,7 @@ const SELECT =
 /** A chart with what its question answers now, or why it couldn't be asked. */
 export const ChartAnswered = Schema.Struct({
 	...Chart.fields,
-	answers: Schema.Array(
-		Schema.Struct({
-			label: Schema.NullOr(Schema.String),
-			series: Schema.NullOr(Schema.String),
-			value: Schema.Finite,
-		}),
-	),
+	answers: Schema.Array(Answer),
 	/** why it couldn't be asked: a view changed under it, say; null when it was */
 	failed: Schema.NullOr(Schema.String),
 })

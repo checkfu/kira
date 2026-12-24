@@ -16,10 +16,11 @@ const DASHBOARDS_FOUND = 20
 /** The most rows of one chart a dashboard answers with. */
 export const CHART_ROWS_MOST = 100
 
-const rowOf = ({ label, series, value }: Answer) => ({
+const rowOf = ({ label, series, value, unpriced }: Answer) => ({
 	label,
 	...(series === null ? {} : { series }),
 	value,
+	...(unpriced === 0 ? {} : { unpriced }),
 })
 
 const hitOf = ({ id, title }: Dashboard, call: DoorCall): DashboardHit => ({

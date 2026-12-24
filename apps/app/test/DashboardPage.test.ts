@@ -268,7 +268,7 @@ describe("dashboards", () => {
 			const group = HtmlLocator.label("Split by")
 			yield* page.change(view, "lake_sessions")
 			yield* page.change(view, "lake_changes")
-			yield* page.change(HtmlLocator.label("Start from"), "1")
+			yield* page.change(HtmlLocator.label("Start from"), "4")
 			yield* page.expect(HtmlLocator.label("Preview")).toExist()
 			yield* page.expect(view).toHaveValue("lake_sessions")
 			yield* page.expect(group).toHaveValue("harness")
@@ -279,6 +279,50 @@ describe("dashboards", () => {
 			)
 			yield* page.expect(view).toHaveValue("lake_sessions")
 			yield* page.expect(group).toHaveValue("harness")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("charts what models cost, saying what had no price, and by the date finished", async () => {
+		const at = Date.now()
+		const { board, layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
+			board.code.host({ id: "s1", title: "Fix", prompt: "Fix", model: "m" }, person(BEA, 3), "s1")
+			board.costs.keep("s1", [
+				{ turn: 1, micros: 1_250_000, unpriced: 0, at },
+				{ turn: 2, micros: null, unpriced: 2, at },
+			])
+			board.issues.file({ id: "a", title: "One", status: "done" }, person(BEA, at), "k1")
+			board.issues.file({ id: "b", title: "Two" }, person(BEA, at), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			const preview = (words: string) =>
+				Locator.inside(HtmlLocator.label("Preview"), Locator.text(words, { exact: false }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
+			yield* page.change(HtmlLocator.label("Start from"), "3")
+			yield* page.click(HtmlLocator.role("radio", { name: "Table" }))
+			yield* page.expect(preview("At least $1.25")).toExist()
+			yield* page.expect(preview("gave no price for 2 requests")).toExist()
+			// split by what it was for, in the page's words
+			yield* page.click(HtmlLocator.role("radio", { name: "No" }))
+			yield* page.change(HtmlLocator.label("Split by"), "kind")
+			yield* page.expect(preview("Coding sessions")).toExist()
+			// issues over time, by the day they were finished in place of the day they were made
+			yield* page.change(HtmlLocator.label("Counts"), "lake_issues")
+			yield* page.click(HtmlLocator.role("radio", { name: "By week" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Table" }))
+			yield* page.expect(preview("2")).toExist()
+			yield* page.change(HtmlLocator.label("By the date it was"), "finished_at")
+			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
+			const [chart] = board.dashboards.get("dash_1")?.charts ?? []
+			assert.strictEqual(chart?.question.when, "finished_at")
+			const kept = board.dashboards.get("dash_1")
+			assert.deepStrictEqual(
+				(kept === undefined ? [] : board.dashboards.answered(kept, at)).map(({ answers }) =>
+					answers.map(({ value }) => value),
+				),
+				[[1]],
+			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

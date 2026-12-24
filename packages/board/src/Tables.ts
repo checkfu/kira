@@ -3384,4 +3384,63 @@ CREATE TABLE github_lent (
 	until INTEGER NOT NULL
 ) STRICT;
 `,
+	// what a chart may ask of: finished work, automations' runs, and what models cost (Questions.ts).
+	// A finish is the last move to done that kira itself saw, read from the history while the issue is
+	// done: an import knows no finish. A test of an automation is no run of it.
+	//
+	// Spend is each turn once, whoever it was for: a run's session that also has turns here is counted by
+	// them, one that has none by the most it was read to have spent, once though several runs worked in
+	// it. An amount nobody gave is null and says so in unpriced; on a person's own plan it is null alone.
+	// No person, bot, title or session is a column: a chat with a bot is its person's.
+	`
+DROP VIEW lake_issues;
+CREATE VIEW lake_issues AS
+	SELECT id, status, priority, assignee, project, milestone, estimate, created_at, updated_at,
+		unixepoch(substr(due, 1, 4) || '-' || substr(due, 5, 2) || '-' || substr(due, 7, 2)) * 1000 AS due,
+		CASE WHEN status = 'done' THEN (
+			SELECT line.at FROM changes AS line
+			WHERE line.type = 'issue' AND line.record = issues.id AND line.door != 'import'
+				AND ((line.field = 'status' AND line.now = '"done"')
+					OR (line.field = 'created' AND json_extract(line.now, '$.status') = 'done'))
+			ORDER BY line.seq DESC LIMIT 1
+		) END AS finished_at
+	FROM issues WHERE archived = 0;
+CREATE VIEW lake_runs AS
+	SELECT automation,
+		CASE WHEN state != 'ended' THEN state WHEN filtered_at IS NOT NULL THEN 'filtered' ELSE ended_how END AS state,
+		COALESCE(started_at, created_at) AS started_at,
+		(ended_at - started_at) / 1000.0 AS seconds
+	FROM automation_runs WHERE dry = 0 AND only_step IS NULL;
+CREATE INDEX automation_run_spends_session ON automation_run_spends (session);
+CREATE VIEW lake_spend AS
+	SELECT kind, purpose, project, automation, model, billed, micros / 1000000.0 AS amount, unpriced,
+		input AS input_tokens, output AS output_tokens, cached AS cached_tokens, at
+	FROM (
+		SELECT CASE WHEN run.automation IS NOT NULL THEN 'automation' WHEN session.bot IS NOT NULL THEN 'bot'
+				ELSE 'session' END AS kind,
+			NULL AS purpose, session.project, run.automation, turn.model, turn.billed, turn.micros,
+			turn.unpriced, turn.input, turn.output, turn.cached, turn.at
+		FROM code_turn_costs AS turn
+			LEFT JOIN code_sessions AS session ON session.id = turn.session
+			LEFT JOIN automation_runs AS run ON run.id = (
+				SELECT spend.run FROM automation_run_spends AS spend WHERE spend.session = session.checkfu
+				ORDER BY spend.run LIMIT 1
+			)
+		UNION ALL
+		SELECT 'kira', side.purpose, session.project, NULL, NULL, 'workspace', side.micros, side.unpriced,
+			NULL, NULL, NULL, side.at
+		FROM side_costs AS side LEFT JOIN code_sessions AS session ON session.id = side.session
+		UNION ALL
+		SELECT 'automation', NULL, automations.project, run.automation, NULL, 'workspace',
+			NULLIF(most.micros, 0), most.micros = 0, NULL, NULL, NULL,
+			COALESCE(run.ended_at, run.started_at, run.created_at)
+		FROM (SELECT session, run, MAX(micros) AS micros FROM automation_run_spends GROUP BY session) AS most
+			JOIN automation_runs AS run ON run.id = most.run
+			LEFT JOIN automations ON automations.id = run.automation
+		WHERE NOT EXISTS (
+			SELECT 1 FROM code_sessions AS session JOIN code_turn_costs AS turn ON turn.session = session.id
+			WHERE session.checkfu = most.session
+		)
+	);
+`,
 ]

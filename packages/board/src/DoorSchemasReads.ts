@@ -897,11 +897,12 @@ const QuestionRows = Schema.Array(
 	Schema.Struct({
 		label: Schema.NullOr(Schema.String),
 		series: Schema.optional(Schema.String),
-		value: Schema.Finite,
+		value: Schema.NullOr(Schema.Finite),
+		unpriced: Schema.optional(Schema.Int),
 	}),
 ).annotate({
 	description:
-		"label is the day, the week or the group, null where the record has none or nothing splits it; series is the group within a day or a week. Days and weeks are UTC's",
+		"value is null where nothing there has one: an amount nobody priced, not zero. unpriced is how many model requests had no price: the amount came to at least the value. label is the day, the week or the group, null where the record has none or nothing splits it; series is the group within a day or a week. Days and weeks are UTC's",
 })
 
 /** What a question answers. */
