@@ -318,7 +318,10 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 			const waiting = board.imports.get(id)
 			return waiting?.state === "uploaded" && at - waiting.startedAt >= CONFIRM_WITHIN
 				? Effect.asVoid(end(waiting, UNCONFIRMED, at))
-				: Effect.void
+				: // stopped before any step saw it, as its person's role was lowered: its key goes too
+					waiting === undefined || waiting.endedAt !== null
+					? forget(id)
+					: Effect.void
 		},
 		/** Takes the key and starts the job. Refused when this import already holds a key. */
 		begin: (id: string, key: string) =>

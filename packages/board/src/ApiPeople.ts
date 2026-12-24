@@ -28,7 +28,7 @@ import {
 } from "./HostedBots.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { OutwardPolicy } from "./Outward.ts"
-import { GivenRole, Person } from "./People.ts"
+import { Person, Role } from "./People.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
@@ -709,9 +709,9 @@ export class PersonRename extends Rpc.make("PersonRename", {
 	error: Refused,
 }) {}
 
-/** Invites an address: its person becomes a member when they first sign in, within 7 days. */
+/** Invites an address: its person joins when they first sign in, within 7 days: a member, or the role named. */
 export class PersonInvite extends Rpc.make("PersonInvite", {
-	payload: { email: Schema.String },
+	payload: { email: Schema.String, role: Schema.optional(Role) },
 	success: Person,
 	error: Refused,
 }) {}
@@ -723,9 +723,9 @@ export class PersonWithdraw extends Rpc.make("PersonWithdraw", {
 	error: Refused,
 }) {}
 
-/** Gives a member another role. The last owner stays one; making or lowering an owner is an owner's. */
+/** Gives a member another role; made a viewer, what they had going stops. The last owner stays one; making or lowering an owner is an owner's. */
 export class PersonSetRole extends Rpc.make("PersonSetRole", {
-	payload: { email: Schema.String, role: GivenRole },
+	payload: { email: Schema.String, role: Role },
 	success: Person,
 	error: Refused,
 }) {}

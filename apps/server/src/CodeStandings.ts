@@ -5,7 +5,7 @@ import type { HookHearing } from "@kira/board/HostHook"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
-import { look } from "./CodeRuns.ts"
+import { isGone, look } from "./CodeRuns.ts"
 import { settleMoves } from "./CodeLeeway.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { Board, Host } from "./Services.ts"
@@ -27,6 +27,7 @@ export type CodeLooks = Pick<
 	| "allow"
 	| "runOn"
 	| "tellContext"
+	| "end"
 >
 
 /** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
@@ -67,6 +68,20 @@ export const lookAtSession = (
 	const run = liveRunIn(session.life)
 	if (run === null) {
 		return Effect.succeed("same")
+	}
+	if (!board.people.works(session.owner)) {
+		// removed, or made a viewer: nothing of theirs goes on running, or spending
+		return checkfu.end(run).pipe(
+			Effect.catchIf(
+				(error) => isGone(error) || error.status === 409,
+				() => Effect.void,
+			),
+			Effect.map(() => {
+				board.code.finished(session.id, now, "stopped")
+				return "moved" as const
+			}),
+			Effect.orElseSucceed(() => "down" as const),
+		)
 	}
 	const before = session.life._tag
 	return look(board, checkfu, session, run, now).pipe(
@@ -115,7 +130,8 @@ export const lookAtSession = (
  * restart nothing is remembered and every live session is due, but a ring still asks about
  * `STANDINGS_A_RING` at most, the longest unmoved first.
  *
- * It never ends a run: deadlines are the deadline clock's. `told` runs after any of them changed.
+ * It ends the run of a person who no longer works here, and no other: deadlines are the deadline
+ * clock's. `told` runs after any of them changed.
  */
 export const makeCodeStandings = (told: Effect.Effect<void>) =>
 	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
@@ -136,10 +152,12 @@ const codeStandingsOf = (
 		const soon = board.codeWaiting.goingSoon(now)
 		const hearing = board.hostHook.hearing()
 		return (session: CodeSession): number =>
-			Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
-			(hearing !== "hearing" && soon.has(session.id)
-				? LOOK_FOR_REST_EVERY
-				: every(session.life, hearing))
+			!board.people.works(session.owner)
+				? now
+				: Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
+					(hearing !== "hearing" && soon.has(session.id)
+						? LOOK_FOR_REST_EVERY
+						: every(session.life, hearing))
 	}
 	const live = () => {
 		const sessions = board.code.live(LIVE_READ)

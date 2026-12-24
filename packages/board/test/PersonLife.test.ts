@@ -60,6 +60,7 @@ type Move = keyof typeof MOVES
 const MOVED_BY = ["join", "invite", "withdraw", "remove", "everyone"] as const
 const NOT_MOVES = {
 	member: "a read: whether an address is a member",
+	works: "a read: whether an address does work here, more than looking",
 	claiming: "a read: whether nobody has joined yet",
 	mayJoin: "a read: whether an address may join now",
 	get: "a read",

@@ -665,6 +665,16 @@ describe("an import's job", () => {
 			)
 			assert.strictEqual(kept.size, 0)
 
+			// one stopped at the board, as its person's role was lowered, leaves no key behind either
+			yield* start(
+				{ [ACTOR_HEADER]: ADA },
+				JSON.stringify({ id: "i3", source: "tracker", key: KEY }),
+			)
+			board.imports.stop("i3", person(ADA, 60))
+			assert.isAbove(kept.size, 0)
+			yield* job.expire("i3", startedAt + CONFIRM_WITHIN)
+			assert.strictEqual(kept.size, 0)
+
 			yield* start(
 				{ [ACTOR_HEADER]: ADA },
 				JSON.stringify({ id: "i2", source: "tracker", key: KEY }),

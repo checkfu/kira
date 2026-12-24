@@ -724,7 +724,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const admitted = (machine: string, owner: string, name: string, at: number) => {
 		const actor = (() => {
 			try {
-				return onScreen(board, owner, at)
+				const actor = onScreen(board, owner, at)
+				board.people.needs("member", actor)
+				return actor
 			} catch (error) {
 				// a machine that is signed in before anyone has started the workspace is told to, not that it is a stranger
 				if (isRefused(error) && error.tag === "NotAMember" && board.people.claiming()) {
@@ -2116,6 +2118,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		reach: (session: string, email: string, at: number, terminal: string | null = null) =>
 			gated(() => {
 				const actor = onScreen(board, email, at)
+				// a shell: never opened by someone who may only look
+				board.people.needs("member", actor)
 				return terminal === null
 					? board.code.terminalOf(session, actor)
 					: (board.codeScriptRuns.reach(session, terminal, actor) ??
