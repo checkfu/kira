@@ -792,7 +792,7 @@ const RESTRICTED = {
 		why: "the session owner can read, send and take back queued messages and can edit only their own instructions. See CodeWaiting.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
-		count: 13,
+		count: 14,
 		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); the workspace's own is an admin's to change; taking it for a bot is the person's (attach); Connections.test.ts, Roles.test.ts",
 	},
 	"packages/board/src/Contacts.ts": {

@@ -1,31 +1,23 @@
 import * as stylex from "@stylexjs/stylex"
 import { SessionWork } from "@kira/board/MachineWords"
-import { FilesName, TurnBack, TurnNumber, Turns } from "@kira/board/SessionTurns"
+import { TurnNumber, Turns } from "@kira/board/SessionTurns"
 import type { Turn } from "@kira/board/SessionTurns"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AppCommand } from "./AppCommand.ts"
-import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { call } from "./CodeRun.ts"
-import { WorkFiles } from "./CodeWork.ts"
 import { readFailed } from "./Kira.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
-import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { shortMoment } from "./Dates.ts"
-import { plural } from "./Plural.ts"
 
 // The turns of a machine session's agent, for its owner: one of them is picked, so the page shows
-// what it alone changed, and the files can be put back to before it. All of it is read from the
-// machine when asked for.
+// what it alone changed. All of it is read from the machine when asked for. Putting the files back to
+// before one is in the conversation, under the turn (CodeFilesBack.ts).
 
 const turnsPath = (id: string) => `/api/code/sessions/${id}/turns`
 
@@ -73,53 +65,7 @@ export class TurnWork extends Query.Service<TurnWork>()("kira/TurnWork", {
 	)
 }
 
-/** What putting the files back to before a turn would change, read as its owner asks. */
-export class TurnBackLook extends Query.Service<TurnBackLook>()("kira/TurnBackLook", {
-	args: { id: Schema.String, turn: TurnNumber },
-	success: TurnBack,
-	error: Schema.String,
-	// a yes is to what is there now
-	staleTime: 0,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, turn }) =>
-					call(http, HttpClientRequest.get(`${turnsPath(id)}/${turn}/back`), TurnBack),
-		),
-	)
-}
-
-const Told = Schema.Struct({ told: Schema.Boolean })
-
-/** Puts the files back, if they are still the ones its owner was shown. */
-export class PutTurnBack extends AppCommand.Service<PutTurnBack>()("kira/PutTurnBack", {
-	args: { id: Schema.String, turn: TurnNumber, now: FilesName },
-	success: Told,
-	error: Schema.String,
-	invalidates: () => [SessionTurns, TurnWork],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, turn, now }) =>
-					HttpClientRequest.post(`${turnsPath(id)}/${turn}/back`).pipe(
-						HttpClientRequest.bodyJson({ now }),
-						Effect.mapError(() => "This couldn't be sent."),
-						Effect.flatMap((request) => call(http, request, Told)),
-					),
-		),
-	)
-}
-
-export const TurnLayers = Layer.mergeAll(
-	SessionTurns.layer,
-	TurnWork.layer,
-	TurnBackLook.layer,
-	PutTurnBack.layer,
-)
+export const TurnLayers = Layer.mergeAll(SessionTurns.layer, TurnWork.layer)
 
 /** Every turn by the name its owner picks it by. */
 export const turnNames = (
@@ -146,11 +92,6 @@ const ALL = "all"
 
 const TurnsMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
-	AskedBack: {},
-	CanceledBack: {},
-	ConfirmedBack: { now: FilesName },
-	WentBack: { told: Schema.Boolean },
-	Failed: { reason: Schema.String },
 })
 
 const CodeTurnsEvents = UiSchema.TaggedEnum({
@@ -168,7 +109,6 @@ const styles = stylex.create({
 		paddingInline: space.xl,
 	},
 	said: { margin: 0, fontSize: font.sm, color: color.muted },
-	files: { maxBlockSize: "40vh", overflowY: "auto" },
 })
 
 export const CodeTurns = Html.component({
@@ -180,12 +120,9 @@ export const CodeTurns = Html.component({
 		picked: Schema.NullOr(TurnNumber),
 		/** its agent works, or waits on an answer in the middle of it */
 		working: Schema.Boolean,
-		/** it ended: there is no agent to tell */
-		over: Schema.Boolean,
 	}),
-	model: Schema.Struct({ asking: Schema.Boolean, asked: Asked }),
+	model: Schema.Struct({}),
 	message: TurnsMessage,
-	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	events: CodeTurnsEvents,
 	queries: {
 		turns: {
@@ -196,51 +133,16 @@ export const CodeTurns = Html.component({
 				working: props.working,
 			}),
 		},
-		back: {
-			query: TurnBackLook,
-			args: ({ props, model }) =>
-				model.asking && props.picked !== null
-					? { id: props.session, turn: props.picked }
-					: undefined,
-		},
 	},
 }).make({
-	init: () => ({ asking: false, asked: IDLE }),
+	init: () => ({}),
 	update: ($, message) =>
 		TurnsMessage.match(message, {
 			Picked: ({ value }) =>
-				$.evolve({ asked: IDLE }).emit(
-					CodeTurnsEvents.Picked({ turn: value === ALL ? null : Number(value) }),
-				),
-			AskedBack: () => $.evolve({ asking: true, asked: IDLE }),
-			CanceledBack: () => (isBusy($.model.asked) ? $.model : $.evolve({ asking: false })),
-			ConfirmedBack: ({ now }) =>
-				$.props.picked === null || isBusy($.model.asked)
-					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							PutTurnBack.make({ id: $.props.session, turn: $.props.picked, now }).pipe(
-								Command.match({
-									onSuccess: ({ told }) => TurnsMessage.WentBack({ told }),
-									onFailure: (reason) => TurnsMessage.Failed({ reason }),
-								}),
-							),
-						),
-			WentBack: ({ told }) =>
-				$.evolve({ asking: false, asked: IDLE })
-					.send(
-						ToastProvider,
-						showToast({
-							id: `put-back:${$.props.session}`,
-							title: told ? "The files are back. Its agent is told." : "The files are back.",
-							variant: "success",
-						}),
-					)
-					.emit(CodeTurnsEvents.Picked({ turn: null })),
-			// asked again, it looks again at what would change
-			Failed: ({ reason }) => $.evolve({ asking: false, asked: ended(reason) }),
+				$.emit(CodeTurnsEvents.Picked({ turn: value === ALL ? null : Number(value) })),
 		}),
-	view: (h, model) => {
-		const { picked, working, over } = h.props
+	view: (h) => {
+		const { picked, working } = h.props
 		if (readFailed(h.queries.turns)) {
 			return h.p
 				.attrs(sx(styles.root, styles.said))
@@ -260,10 +162,6 @@ export const CodeTurns = Html.component({
 		}
 		const shown = turns.find(({ turn }) => turn.number === picked)
 		const name = picked === null ? "All changes" : (shown?.name ?? "A turn no longer kept")
-		const failure = failureOf(model.asked)
-		const look = Option.getOrUndefined(AsyncResult.value(h.queries.back))
-		const unread = readFailed(h.queries.back)
-		const changes = look === undefined ? 0 : look.work.files.length + look.work.more
 		return h.div.attrs(sx(styles.root)).children(
 			Menu(h, {
 				key: "turns",
@@ -287,46 +185,6 @@ export const CodeTurns = Html.component({
 				onEmit: only({
 					RequestedPickRadio: ({ value }) => TurnsMessage.Picked({ value }),
 				}),
-			}),
-			shown !== undefined &&
-				Button(h, { size: "sm" })
-					.disabled(working || isBusy(model.asked))
-					.attr("title", working ? "Its agent is at work. Stop it first." : undefined)
-					.on("click", TurnsMessage.AskedBack())
-					.children(
-						shown.turn.why === "turn"
-							? "Put files back to before this turn"
-							: "Put files back to before that",
-					),
-			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
-			ConfirmDialog(h, {
-				key: "put-back",
-				open: model.asking && shown !== undefined,
-				title: `Put files back to ${shown?.when ?? "then"}?`,
-				description: unread
-					? Option.getOrElse(
-							AsyncResult.error(h.queries.back),
-							() => "What would change could not be read.",
-						)
-					: look === undefined
-						? "Reading what would change on your machine…"
-						: changes === 0
-							? "The files are as they were then already: nothing would change."
-							: `${plural(changes, "file changes", "files change")} on your machine. Commits stay, and so does what was pushed. How the files are now is kept first, so you can put them back again.${over ? "" : " Its agent is told."}`,
-				confirmLabel: "Put files back",
-				confirmDisabled: look === undefined || unread || changes === 0 || isBusy(model.asked),
-				onCancel: TurnsMessage.CanceledBack(),
-				onConfirm:
-					look === undefined
-						? TurnsMessage.CanceledBack()
-						: TurnsMessage.ConfirmedBack({ now: look.now }),
-				...(look === undefined || changes === 0
-					? {}
-					: {
-							body: h.div
-								.attrs(sx(styles.files))
-								.children(WorkFiles(h, look.work, undefined, "Files that change back")),
-						}),
 			}),
 		)
 	},

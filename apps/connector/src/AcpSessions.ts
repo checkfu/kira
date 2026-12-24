@@ -8,6 +8,7 @@ import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
+import type * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
@@ -100,6 +101,10 @@ type Phase =
 	| { readonly _tag: "Stopping" }
 	| { readonly _tag: "Ended"; readonly failure: string | null }
 
+/** Said to the agent ahead of its person's next words, and never shown: the files are not as it left them. */
+export const FILES_PUT_BACK =
+	"[From kira, not your person: they put files in this folder back to how they were earlier, after your last turn. What you wrote may be gone, though this conversation still tells of it. Commits were left alone. Read a file again before you change it, and don't redo that work unless they ask.]"
+
 export interface AcpRunner {
 	readonly session: string
 	/** The person said something: it waits its turn, or answers an ask by its name. Returns at once. */
@@ -113,6 +118,8 @@ export interface AcpRunner {
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
 	/** Stop the turn under way: the agent stays for the next words. */
 	readonly stop: Effect.Effect<void>
+	/** does something to its files between two turns: none while a turn goes, and none begins meanwhile */
+	readonly atRest: <A>(work: Effect.Effect<A>) => Effect.Effect<Option.Option<A>>
 	/** Have the agent work in one of its ways from now on. */
 	readonly setMode: (mode: string) => Effect.Effect<ModeOutcome>
 	/** Sets one of the things the agent lets its person set: its model, how hard it thinks. */
@@ -152,6 +159,11 @@ interface AcpRunnerOptions {
 	/** says a reply being written, before it is done: not stored, for the live page only */
 	readonly preview: (text: string) => Effect.Effect<void>
 	readonly previewClear: () => Effect.Effect<void>
+	/**
+	 * keeps the session's files as they are before the turn of the message at that place of the feed;
+	 * answers whether its person put files back since the last turn, which the agent is then told
+	 */
+	readonly turnBegins: (said: number) => Effect.Effect<boolean>
 	/** says how the session stands, as the machine always has */
 	readonly told: (state: SessionState) => Effect.Effect<void>
 	/** what the agent lets its person choose changed; how it was as it began is the runner's `options` */
@@ -323,6 +335,7 @@ export const runAcpSession = (
 				say: () => Effect.succeed(false),
 				pick: () => Effect.void,
 				stop: Effect.void,
+				atRest: (work) => Effect.asSome(work),
 				setMode: () => Effect.succeed("not_running"),
 				setOption: () => Effect.succeed("not_running"),
 				options: Effect.succeed({ modes: null, options: [], commands: [] }),
@@ -548,17 +561,19 @@ export const runAcpSession = (
 				if ((yield* Ref.get(phase))._tag === "Ended") {
 					return
 				}
-				yield* said(() => [
-					feed.userSaid(
+				let opened = 0
+				yield* said(() => {
+					const message = feed.userSaid(
 						paths.length === 0
 							? text
 							: [text, paths.length === 1 ? "[1 picture]" : `[${paths.length} pictures]`]
 									.filter(Boolean)
 									.join("\n"),
 						attached,
-					),
-					feed.running(),
-				])
+					)
+					opened = message.seq
+					return [message, feed.running()]
+				})
 				if (refused) {
 					return
 				}
@@ -575,8 +590,20 @@ export const runAcpSession = (
 					yield* rest
 					return
 				}
+				const putBack = yield* options.turnBegins(opened)
+				// stopped while its files were kept: the agent was never asked, so it has nothing to cancel
+				if ((yield* Ref.get(phase))._tag === "Stopping") {
+					if (attempt !== undefined) {
+						yield* attempt.confirm
+					}
+					yield* said(() => feed.ended("cancelled", null))
+					yield* rest
+					return
+				}
 				yield* Ref.set(asked, attempt ?? null)
-				const how = yield* connection.prompt(sessionId, prompt, attached).pipe(Effect.result)
+				const how = yield* connection
+					.prompt(sessionId, putBack ? `${FILES_PUT_BACK}\n\n${prompt}` : prompt, attached)
+					.pipe(Effect.result)
 				// its person's plan has nothing left for now: the agent stays, for when it has again
 				if (
 					how._tag === "Failure" &&
@@ -622,12 +649,16 @@ export const runAcpSession = (
 			(kept === null || kept.sessionId === null)
 				? options.prompt
 				: null
+		/** held for all of a turn, so nothing else changes its files meanwhile */
+		const resting = yield* Semaphore.make(1)
 		const turns = yield* Effect.forkScoped(
 			// with no turn to begin on it waits for its person, and kira is told so
 			(first === null ? options.told("idle") : Effect.void).pipe(
 				Effect.andThen(
 					Stream.runForEach(Stream.fromEffectRepeat(Queue.take(waiting)), (message) =>
-						turn(message).pipe(Effect.ensuring(message.attempt?.ended ?? Effect.void)),
+						resting
+							.withPermits(1)(turn(message))
+							.pipe(Effect.ensuring(message.attempt?.ended ?? Effect.void)),
 					),
 				),
 			),
@@ -837,6 +868,7 @@ export const runAcpSession = (
 				}),
 			pick: (key, option) => Effect.asVoid(answer({ key, option })),
 			stop: cancel(false),
+			atRest: (work) => resting.withPermitsIfAvailable(1)(work),
 			setMode: (mode) =>
 				connection.setMode(sessionId, mode).pipe(
 					Effect.andThen(ordered(worksAs(mode))),

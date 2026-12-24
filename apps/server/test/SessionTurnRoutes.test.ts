@@ -12,7 +12,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 import type { LandAnswer } from "../src/Relay.ts"
-import { putBackWords } from "../src/SessionTurnRoutes.ts"
+import { filesBackIn } from "@kira/board/FilesBack"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // What a page asks of the turns of a session on a person's machine. The machine is not here: what it
@@ -23,6 +23,23 @@ const BEN = "ben@example.com"
 const MINI = `machine_${"b".repeat(32)}`
 const ID = "code_turns"
 const NOW = "c".repeat(40)
+const AFTER = "d".repeat(40)
+/** Two turns that ended, at 3 and at 6: its machine keeps the files from before the second. */
+const EVENTS = (["user.message", "agent.message", "session.status_idle"] as const).flatMap(
+	(type, at) =>
+		[at + 1, at + 4].map((seq) => ({
+			seq,
+			id: `e${seq}`,
+			type,
+			at: "2026-01-01T00:00:00Z",
+			text: "words",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+		})),
+)
 const WORK = {
 	files: [{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 2 } }],
 	more: 0,
@@ -40,6 +57,11 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 		"k1",
 	)
 	board.code.placed(ID, "t1", person(ADA, 4), "k2")
+	board.code.said(
+		ID,
+		EVENTS.toSorted((one, other) => one.seq - other.seq),
+		person(ADA, 4),
+	)
 	const asked: Array<TurnWant> = []
 	const gate = makeMachineRoutes<string, never, never>(
 		board,
@@ -65,7 +87,7 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 		as: string,
 		{ body, headers = {} }: { body?: object; headers?: Record<string, string> } = {},
 	) => {
-		const path = `/api/code/sessions/${ID}/turns${rest}`
+		const path = `/api/code/sessions/${ID}${rest}`
 		return Option.getOrThrow(gate.act(path.split("?")[0] ?? "", method)).pipe(
 			Effect.provideService(
 				HttpServerRequest.HttpServerRequest,
@@ -84,14 +106,21 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 			}),
 		)
 	}
-	const waits = () => board.codeWaiting.list(ID, person(ADA, 5)).map(({ text }) => text)
-	return { board, asked, ask, waits }
+	const lines = () =>
+		filesBackIn(board.history("code_session", ID)).map(({ did, turn, after, run, was }) => ({
+			did,
+			turn,
+			after,
+			run,
+			was,
+		}))
+	return { board, asked, ask, lines }
 }
 
 const machine = (want: TurnWant): LandAnswer<TurnTold> => {
 	switch (want._tag) {
 		case "List": {
-			const turns = [{ number: 2, at: 20, why: "turn" as const }]
+			const turns = [{ number: 2, at: 20, why: "turn" as const, said: 4 }]
 			return { _tag: "Answered", outcome: { _tag: "List", turns } }
 		}
 		case "Read": {
@@ -105,7 +134,7 @@ const machine = (want: TurnWant): LandAnswer<TurnTold> => {
 			return { _tag: "Answered", outcome: { _tag: "Look", work: WORK, now: NOW } }
 		}
 		case "PutBack": {
-			return { _tag: "Answered", outcome: { _tag: "PutBack", work: WORK } }
+			return { _tag: "Answered", outcome: { _tag: "PutBack", work: WORK, kept: 3, now: AFTER } }
 		}
 	}
 }
@@ -116,74 +145,99 @@ describe("a machine session's turns", () => {
 	it.effect("are read from its machine, for its owner alone", () =>
 		Effect.gen(function* () {
 			const { asked, ask } = setUp(machine)
-			for (const rest of ["", "/2", "/2/file?path=a.txt", "/2/back"]) {
+			for (const rest of ["/turns", "/turns/2", "/turns/2/file?path=a.txt", "/files-back?turn=6"]) {
 				assert.strictEqual((yield* ask("GET", rest, BEN)).status, 403)
 			}
-			assert.strictEqual((yield* ask("POST", "/2/back", BEN, { body: { now: NOW } })).status, 403)
+			const body = { turn: 6, asked: "Add a test", key: "b1", now: NOW }
+			assert.strictEqual((yield* ask("POST", "/files-back", BEN, { body })).status, 403)
+			assert.strictEqual((yield* ask("POST", "/files-back/undo", BEN, { body })).status, 403)
 			assert.deepStrictEqual(asked, [])
 
 			const said = (rest: string) =>
 				Effect.map(ask("GET", rest, ADA), (answer) => jsonOf(answer.said))
-			assert.deepStrictEqual(yield* said(""), { turns: [{ number: 2, at: 20, why: "turn" }] })
-			assert.deepStrictEqual(yield* said("/2"), WORK)
-			assert.deepStrictEqual(yield* said("/2/file?path=src%2Fa.txt"), {
+			assert.deepStrictEqual(yield* said("/turns"), {
+				turns: [{ number: 2, at: 20, why: "turn", said: 4 }],
+			})
+			assert.deepStrictEqual(yield* said("/turns/2"), WORK)
+			assert.deepStrictEqual(yield* said("/turns/2/file?path=src%2Fa.txt"), {
 				_tag: "Shown",
 				before: "a",
 				after: "src/a.txt",
 			})
-			assert.deepStrictEqual(yield* said("/2/back"), { work: WORK, now: NOW })
-			assert.strictEqual((yield* ask("GET", "/2/file", ADA)).status, 400)
-		}),
-	)
-
-	it.effect(
-		"puts files back on a person's press, and its agent is told in words its owner sees",
-		() =>
-			Effect.gen(function* () {
-				const { asked, ask, waits } = setUp(machine)
-				const app = { body: { now: NOW }, headers: { [AGENT_HEADER]: "agent_one" } }
-				assert.strictEqual((yield* ask("POST", "/2/back", ADA, app)).status, 403)
-				assert.strictEqual((yield* ask("POST", "/2/back", ADA, { body: {} })).status, 400)
-				assert.deepStrictEqual(asked, [])
-				const { status, said } = yield* ask("POST", "/2/back", ADA, { body: { now: NOW } })
-				assert.strictEqual(`${status} ${said}`, '200 {"told":true}')
-				assert.deepStrictEqual(asked, [{ _tag: "PutBack", turn: 2, now: NOW }])
-				assert.deepStrictEqual(waits(), [putBackWords(WORK)])
-			}),
-	)
-
-	it.effect("tells nobody when the session is over, and says why when it was not done", () =>
-		Effect.gen(function* () {
-			const over = setUp(machine)
-			over.board.code.told(ID, "ended", person(ADA, 5), 5)
-			const { said } = yield* over.ask("POST", "/2/back", ADA, { body: { now: NOW } })
-			assert.strictEqual(said, '{"told":false}')
-
-			const refused = setUp(() => ({
-				_tag: "Answered",
-				outcome: { _tag: "Not", why: "working" },
-			}))
-			const { status, said: why } = yield* refused.ask("POST", "/2/back", ADA, {
-				body: { now: NOW },
-			})
-			assert.strictEqual(status, 409)
-			assert.include(why, "Stop it first")
-			assert.deepStrictEqual(refused.waits(), [])
-
-			const old = yield* setUp(() => ({ _tag: "Outdated" })).ask("GET", "", ADA)
+			assert.strictEqual((yield* ask("GET", "/turns/2/file", ADA)).status, 400)
+			const old = yield* setUp(() => ({ _tag: "Outdated" })).ask("GET", "/turns", ADA)
 			assert.include(old.said, "Update the connector")
 		}),
 	)
 
-	it("names the files that changed on one line, and counts the rest", () => {
-		const files = Array.from({ length: 22 }, (_, at) => ({
-			path: at === 0 ? "a\nb.txt" : `f${at}.txt`,
-			kind: "changed" as const,
-			lines: null,
-		}))
-		const words = putBackWords({ files, more: 3 })
-		assert.include(words, "These changed: a?b.txt, f1.txt")
-		assert.include(words, "f19.txt and 5 more.")
-		assert.notInclude(words, "\n")
-	})
+	it.effect("offers to go back to before a turn by where it ended, or says why not", () =>
+		Effect.gen(function* () {
+			const { asked, ask } = setUp(machine)
+			const offered = (turn: string) =>
+				Effect.map(ask("GET", `/files-back?turn=${turn}`, ADA), (answer) => jsonOf(answer.said))
+			assert.deepStrictEqual(yield* offered("6"), { _tag: "Offered", work: WORK, now: NOW })
+			assert.deepInclude(asked, { _tag: "Look", turn: 2 })
+			// the first turn's files are kept no more: never those of the turn beside it
+			assert.include(JSON.stringify(yield* offered("3")), "no longer keeps")
+			assert.strictEqual((yield* ask("GET", "/files-back?turn=soon", ADA)).status, 400)
+		}),
+	)
+
+	it.effect("puts files back on a person's press, keeps that it did, and undoes it", () =>
+		Effect.gen(function* () {
+			const { asked, ask, lines } = setUp(machine)
+			const body = { turn: 6, asked: "Add a test", key: "b1", now: NOW }
+			const app = { body, headers: { [AGENT_HEADER]: "agent_one" } }
+			assert.strictEqual((yield* ask("POST", "/files-back", ADA, app)).status, 403)
+			assert.strictEqual((yield* ask("POST", "/files-back/undo", ADA, app)).status, 403)
+			assert.strictEqual((yield* ask("POST", "/files-back", ADA, { body: {} })).status, 400)
+			assert.strictEqual(
+				(yield* ask("POST", "/files-back/undo", ADA, { body: { key: "u0" } })).status,
+				409,
+			)
+			assert.deepStrictEqual(asked, [])
+
+			const { status, said } = yield* ask("POST", "/files-back", ADA, { body })
+			assert.strictEqual(`${status} ${said}`, '200 {"told":true}')
+			assert.deepStrictEqual(asked.at(-1), { _tag: "PutBack", turn: 2, now: NOW })
+			const back = { did: "back" as const, turn: 6, after: 6, run: AFTER, was: "3" }
+			assert.deepStrictEqual(lines(), [back])
+
+			const undone = yield* ask("POST", "/files-back/undo", ADA, { body: { key: "u1" } })
+			assert.strictEqual(undone.status, 200)
+			assert.deepStrictEqual(asked.at(-1), { _tag: "PutBack", turn: 3, now: AFTER })
+			assert.deepStrictEqual(lines()[1], { ...back, did: "undone", was: null })
+			const again = yield* ask("POST", "/files-back/undo", ADA, { body: { key: "u2" } })
+			assert.strictEqual(again.status, 409)
+		}),
+	)
+
+	it.effect("says why it was not done, and keeps nothing of it", () =>
+		Effect.gen(function* () {
+			let why: "working" | "changed" = "working"
+			const { board, ask, lines } = setUp((want) =>
+				want._tag === "PutBack"
+					? { _tag: "Answered", outcome: { _tag: "Not", why } }
+					: machine(want),
+			)
+			const body = { turn: 6, asked: "Add a test", key: "b1", now: NOW }
+			const working = yield* ask("POST", "/files-back", ADA, { body })
+			assert.strictEqual(working.status, 409)
+			assert.include(working.said, "Stop it first")
+			assert.deepStrictEqual(lines(), [])
+
+			board.code.filesPutBack(
+				ID,
+				{ did: "back", turn: 6, after: 6, run: AFTER, was: "3" },
+				person(ADA, 5),
+				"b2",
+			)
+			why = "changed"
+			const gone = yield* ask("POST", "/files-back/undo", ADA, { body: { key: "u1" } })
+			assert.include(gone.said, "can't be undone any more")
+
+			board.code.told(ID, "ended", person(ADA, 6), 6)
+			assert.include((yield* ask("POST", "/files-back", ADA, { body })).said, "has ended")
+		}),
+	)
 })

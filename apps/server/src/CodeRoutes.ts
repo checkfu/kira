@@ -41,6 +41,8 @@ import { skipQuestions } from "./SkippedQuestions.ts"
 import {
 	backWords,
 	CANT_UNDO,
+	FilesBackRequest,
+	FilesBackUndo,
 	offered,
 	putBackTo,
 	STOP_IT_FIRST,
@@ -167,16 +169,7 @@ const ForkRequest = Schema.Struct({
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 })
 
-const FilesBackRequest = Schema.Struct({
-	/** where in the session's events the turn ended whose changes are taken back */
-	turn: Schema.Int.check(Schema.isGreaterThan(0)),
-	/** what that turn was asked, for its agent to know it by */
-	asked: Schema.String.check(Schema.isMaxLength(1000)),
-	/** names the change, so a retry of it is the same change */
-	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
-})
 const cannotDo = ({ why }: { readonly why: string }) => new Answered({ status: 409, message: why })
-const FilesBackUndo = Schema.Struct({ key: FilesBackRequest.fields.key })
 
 /** What kira says to someone who writes to a session the host no longer has. */
 const GONE_FROM_THE_HOST =

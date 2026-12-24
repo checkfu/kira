@@ -181,6 +181,26 @@ describe("roles", () => {
 		}
 		assert.isUndefined(said(() => disconnect("connection_b", person(BEN, 15), "endown")))
 	})
+
+	it("leaves a person's own account, connected for the workspace, theirs to end once they are no admin", () => {
+		const { board, now } = world("admin")
+		board.connections.start(
+			{
+				id: "connection_own",
+				owner: "workspace",
+				server: "https://mail.example.com/mcp",
+				ownAccount: BEN,
+			},
+			person(BEN, 10),
+			"own",
+		)
+		now("member")
+		const end = (who: string, at: number) =>
+			board.connections.disconnect("connection_own", person(who, at), `end:${who}`)
+		assert.include(said(() => end(ADA, 11)) ?? "", "NotYourAccount")
+		assert.include(said(() => end(CY, 12)) ?? "", "Only an admin")
+		assert.isUndefined(said(() => end(BEN, 13)))
+	})
 })
 
 describe("the roles of a workspace from before them", () => {
