@@ -271,7 +271,6 @@ export const makeLinks = (sql: Sql, records: Records) => {
 			const row = read(id)
 			return row === undefined ? undefined : linkOfRow(row)
 		},
-		/** The history lines of every link a record is an end of. */
 	}
 }
 export type Links = ReturnType<typeof makeLinks>
