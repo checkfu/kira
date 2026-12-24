@@ -2,7 +2,6 @@ import { holdsSecret, trackedName } from "@kira/board/MachineWords"
 import type { FilesFound, FolderRead, WorkFile } from "@kira/board/MachineWords"
 import { valueOr } from "./kira/Selectors.ts"
 import type { Loaded } from "./kira/Selectors.ts"
-import { parentOf } from "./CodeFiles.ts"
 import type { NameOffered } from "./ui/uicontext/components/MentionMenu.ts"
 
 // What "@" offers in a session's message: its files, by path. What its agent changed comes first,
@@ -14,6 +13,12 @@ import type { NameOffered } from "./ui/uicontext/components/MentionMenu.ts"
 const OFFERED = 6
 /** The fewest letters searched for inside files: one or two are in nearly every file. */
 const SEARCHED_FROM = 3
+
+/** The place of a path's parent folder: "/src/a.ts" is "/src", "/a.ts" is "/". */
+export const parentOf = (path: string): string => {
+	const cut = path.lastIndexOf("/")
+	return cut <= 0 ? "/" : path.slice(0, cut)
+}
 
 /** What is typed, as the folder it is in and the letters of the name begun there. */
 const placeOf = (root: string, query: string) => {
