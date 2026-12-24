@@ -1,4 +1,5 @@
 import { modeName } from "./TokensFor.ts"
+import { widthChosen, widthOptions } from "./InspectorWidths.ts"
 import * as stylex from "@stylexjs/stylex"
 import { scheme } from "../ui/uicontext/components/themes.stylex.ts"
 import type { PresentationChoices, Trial } from "./PresentChoices.ts"
@@ -288,6 +289,15 @@ export const presentKey = (at: number, key: string, count: number): number | nul
 	return by === 0 ? undefined : stepped(at, by, count)
 }
 
+/** The choice a width shown is: one of the design's, or a screen's. */
+const shownWidth = (
+	width: number | undefined,
+	widths: ReadonlyArray<readonly [width: string, pixels: number]>,
+): string => {
+	const named = widths.find(([, pixels]) => pixels === width)
+	return width === undefined ? "" : named === undefined ? String(width) : `from:${named[0]}`
+}
+
 const ClearTrial = Mount.make("Present.ClearTrial", {}, () => Effect.void)
 /** The presentation: a bar naming the frame and where it is among them, over the frame drawn. */
 export const Present = <M>(
@@ -299,6 +309,9 @@ export const Present = <M>(
 		/** the design's modes, when its tokens have any, and the one the frame is shown in */
 		readonly modes: ReadonlyArray<string>
 		readonly mode?: string | undefined
+		/** the design's widths, and how wide the frame is shown in place of its own */
+		readonly widths: ReadonlyArray<readonly [width: string, pixels: number]>
+		readonly width?: number | undefined
 		readonly title: string
 		readonly frame: { readonly id: string; readonly label: string }
 		/** the frame's place among the page's top frames, from 0; null for one a link went to */
@@ -313,6 +326,7 @@ export const Present = <M>(
 		readonly to: {
 			readonly tried: (trial?: Trial) => M
 			readonly moded: (mode?: string) => M
+			readonly wide: (width?: number) => M
 			readonly closed: () => M
 			readonly pressed: (key: string) => M
 			/** a linked layer was pressed: the frame it goes to */
@@ -384,6 +398,19 @@ export const Present = <M>(
 												.children(name),
 										),
 									),
+							Select(h, { style: styles.picker })
+								.key(`width:${options.width ?? ""}`)
+								.attrs({ "aria-label": "Width" })
+								.on("change", ({ value }) =>
+									options.to.wide(widthChosen(value, options.widths)?.width),
+								)
+								.children(
+									widthOptions(h, {
+										own: "Its own width",
+										offered: options.widths,
+										shown: shownWidth(options.width, options.widths),
+									}),
+								),
 							active &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ "aria-label": `Toggle ${label} · ${option}` })
@@ -413,7 +440,7 @@ export const Present = <M>(
 								.children("Done"),
 						),
 						h.iframe
-							.key(JSON.stringify([options.frame.id, active, label, option, options.mode]))
+							.key(JSON.stringify([options.frame.id, active, label, option, options.mode, options.width]))
 							.attrs({
 								title: options.frame.label,
 								sandbox: "allow-same-origin",

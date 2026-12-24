@@ -1607,6 +1607,7 @@ export const turnsOf = (
 		about?: string
 		startedAt: string
 		endedAt: string | null
+		saidSeq: number
 		endSeq: number | null
 		lastAt: string
 		state: Turn["state"]

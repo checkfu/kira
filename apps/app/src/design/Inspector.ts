@@ -50,6 +50,8 @@ import { DEFAULT_MODE, modesOf } from "@kira/board/TokenKinds"
 import type { Tokened } from "@kira/board/TokenKinds"
 import { modeName } from "./TokensFor.ts"
 import { States } from "./InspectorStates.ts"
+import { Widths } from "./InspectorWidths.ts"
+import type { Trying, WidthChange } from "./LayerWidths.ts"
 import type { State } from "@kira/board/States"
 import { styles } from "./InspectorStyles.ts"
 import { tokening } from "./InspectorTokens.ts"
@@ -287,6 +289,8 @@ interface InspectorTo<M> extends MotionTo<M> {
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
 	readonly stateShown: (state: State | null) => M
+	/** the layer's top frame shown at a width, and styled for it and up when `from` names it; null, at its own */
+	readonly widthShown: (width: number | null, from?: string) => M
 	/** the layer goes into this frame, at its end */
 	readonly moved: (frame: string) => M
 	/** the page shown takes this name */
@@ -453,6 +457,15 @@ export const Inspector = <M, R>(
 		/** the state the layer is shown in, and whether it is a button or in one */
 		readonly state?: State | undefined
 		readonly pressable?: boolean
+		/** the width of the layer's top frame, the one it is shown at, those offered, and what the layer changes */
+		readonly widths?:
+			| {
+					readonly own: string
+					readonly trying: Trying | undefined
+					readonly offered: ReadonlyArray<readonly [width: string, pixels: number]>
+					readonly changes: ReadonlyArray<WidthChange>
+			  }
+			| undefined
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
@@ -1383,6 +1396,9 @@ export const Inspector = <M, R>(
 					locked,
 					to,
 				}),
+			options.picked === 1 &&
+				options.widths !== undefined &&
+				Widths(h, { layer: layer.id, state: options.state, locked, ...options.widths, to }),
 			group(
 				"Layout",
 				false,
