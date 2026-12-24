@@ -1,4 +1,15 @@
-import { readFile, tokensOf, textStylesOf, PLAIN_TYPE, typeOf } from "./DesignPageRead.ts"
+import { isMotionName, motionsNamed } from "@kira/board/Motion"
+import { motionRenamed, motionUsed, playingOf, PlayMotion } from "./Motions.ts"
+import { drawn } from "./Components.ts"
+import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
+import {
+	motionsOf,
+	readFile,
+	tokensOf,
+	textStylesOf,
+	PLAIN_TYPE,
+	typeOf,
+} from "./DesignPageRead.ts"
 import { tokenAdded, tokenCopied, themePasted, textStylesPasted } from "./ThemeEdits.ts"
 import { modeRenamed, tokenDeleted } from "@kira/board/TokenEdits"
 import { isModeName, modesOf, saidByMode } from "@kira/board/TokenKinds"
@@ -164,6 +175,52 @@ export const themeUpdates = {
 			? $.model
 			: edit([{ _tag: "SetLayer", layer: selected.id, slot: "textStyle", value: style }])
 	}),
+	UsedMotion: DesignPageSpec.update("UsedMotion", ($, { name }) => {
+		const { canvas, selected, restyledAll, edit } = scopeOf($)
+		if (selected === undefined || readFile($.queries)?.archived === true) {
+			return $.model
+		}
+		const state = stateOf($.model.showing, selected.id)
+		const keyed = (prop: string) => keyedIn(state, [prop])[0] ?? prop
+		const playing = motionsNamed(selected.styles[keyed("animation-name")]).length > 0
+		const { motion, styles } = motionUsed(motionsOf(canvas), name, playing)
+		// the last said of a property wins
+		const played = [...new Map(styles.map(([prop, value]) => [keyed(prop), value]))]
+		return edit([...motion, ...restyledAll(() => played)])
+	}),
+	SetMotion: DesignPageSpec.update("SetMotion", ($, { name, steps }) => {
+		const { edit } = scopeOf($)
+		return readFile($.queries)?.archived === true
+			? $.model
+			: edit([{ _tag: "SetMotion", motion: name, steps }])
+	}),
+	RenamedMotion: DesignPageSpec.update("RenamedMotion", ($, { from, to }) => {
+		const { canvas, said, atOnce } = scopeOf($)
+		if (to === from || canvas === undefined || readFile($.queries)?.archived === true) {
+			return $.model
+		}
+		if (!isMotionName(to)) {
+			return said("A motion's name is small letters, digits and hyphens, starting with a letter.")
+		}
+		return motionsOf(canvas).some((each) => each.name === to)
+			? said(`There is a motion named ${to} already.`)
+			: atOnce(motionRenamed(canvas, from, to))
+	}),
+	PressedPlayMotion: DesignPageSpec.update("PressedPlayMotion", ($) => {
+		const { canvas, layers, selected } = scopeOf($)
+		const shown = drawnIn(drawn(layers), $.model.showing).find((each) => each.id === selected?.id)
+		return shown === undefined
+			? $.model
+			: $.run(
+					PlayMotion.make({
+						layer: shown.id,
+						playing: playingOf(shown.styles, motionsOf(canvas), tokensOf(canvas)),
+					}).pipe(Command.map((reason) => DesignPageMessage.PlayedMotion({ reason }))),
+				)
+	}),
+	PlayedMotion: DesignPageSpec.update("PlayedMotion", ($, { reason }) =>
+		reason === null ? $.model : scopeOf($).said(reason),
+	),
 	SetTextStyle: DesignPageSpec.update("SetTextStyle", ($, { name, value }) => {
 		const { edit } = scopeOf($)
 		return readFile($.queries)?.archived === true

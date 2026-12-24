@@ -173,6 +173,7 @@ export const REACH = {
 			"DesignSetFont",
 			"DesignDone",
 			"DesignSetTextStyle",
+			"DesignSetMotion",
 		],
 	},
 	DesignPaste: { act: ["DesignDraw"] },

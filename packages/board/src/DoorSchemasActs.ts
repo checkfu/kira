@@ -15,6 +15,7 @@ import { CODE_STARTS } from "./CodeStarts.ts"
 import { Choice, FieldKind } from "./DataTables.ts"
 import { VersionLabel } from "./Designs.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
+import { MotionStep, STEP_LIMIT } from "./Motion.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
 import { ClientName } from "./Bots.ts"
@@ -883,6 +884,20 @@ export const Acts = {
 			fontWeight: Schema.optional(Schema.String),
 			lineHeight: Schema.optional(Schema.String),
 			letterSpacing: Schema.optional(Schema.String),
+		}),
+	},
+	DesignSetMotion: {
+		does: 'Set a motion of a design: keyframes its layers play by name, such as fade-in, a spinner or a shake. Steps are in percent, 0 to 100, in order, each with the styles a layer has there: [{"at": 0, "styles": {"opacity": "0"}}, {"at": 100, "styles": {"opacity": "1"}}]. A layer plays it with DesignChange\'s styles, {"animation": "fade-in 300ms ease-out"}, or in a state, {"hover:animation": "shake 400ms"}. It is drawn moving where the design is presented and in exported code; the canvas and every picture hold still, so give a layer the styles it ends with. Every layer that plays it changes with it. Leave steps out to delete it, once no layer plays it. The overview lists them. Undone by Undo.',
+		input: Schema.Struct({
+			design: DocId,
+			motion: Schema.String.annotate({
+				description: "Lower case words joined by hyphens: fade-in, spin",
+			}),
+			steps: Schema.optional(
+				Schema.Array(MotionStep).annotate({
+					description: `At most ${STEP_LIMIT}. A step can't set position, display, or how a layer moves itself`,
+				}),
+			),
 		}),
 	},
 	WhiteboardCreate: {

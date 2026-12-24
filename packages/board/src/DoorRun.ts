@@ -126,6 +126,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "DesignDone":
 			case "DesignSetFont":
 			case "DesignSetTextStyle":
+			case "DesignSetMotion":
 			case "DesignSetPageBackground":
 			case "DesignRenamePage":
 			case "DesignRemove":

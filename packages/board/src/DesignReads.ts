@@ -5,6 +5,7 @@ import {
 	layersIn,
 	pageOf,
 	pagesOf,
+	motionsOf,
 	textStylesOf,
 	TOKEN_NAME,
 	tokensOf,
@@ -14,6 +15,7 @@ import { keeps, layerHtml } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { layerReact } from "./CanvasReact.ts"
 import { layerTailwind } from "./CanvasTailwind.ts"
+import { MotionStep } from "./Motion.ts"
 import { fontsUsed } from "./FontsUsed.ts"
 import { drawnOf } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
@@ -200,6 +202,9 @@ export const DesignAnswer = Schema.Union([
 			}),
 		),
 		textStyles: Schema.Array(Schema.String),
+		motions: Schema.Array(Schema.Struct({ name: Schema.String, steps: Schema.Array(MotionStep) }))
+			.annotate({ description: "What its layers play, as their animation" })
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		fonts: Schema.Struct({
 			carried: Schema.Array(Schema.String).annotate({
 				description: "Families whose files the design holds: everyone sees them",
@@ -381,6 +386,7 @@ const overview = (canvas: Canvas): DesignAnswer => {
 			...(description !== undefined && { description }),
 		})),
 		textStyles: textStylesOf(canvas).map(({ name }) => name),
+		motions: motionsOf(canvas).map(({ name, steps }) => ({ name, steps })),
 		fonts: {
 			carried: fontsOf(canvas).map(({ family }) => family),
 			used: used.map(({ family }) => family),

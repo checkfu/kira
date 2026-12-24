@@ -1,5 +1,6 @@
 import { applyAll, empty, frameMode, TEXT_STYLE_PARTS } from "./Canvas.ts"
 import { engineLayer } from "./Designs.ts"
+import { sameSteps } from "./Motion.ts"
 import { drawnCanvas, ownerOf, pathOf } from "./Instances.ts"
 import { sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
@@ -10,7 +11,7 @@ import { modesOf, renamedIn, saidByMode, spelledOut, valueIn } from "./TokenKind
 // door share these, so a layer that names a token never ends up drawing nothing.
 
 type Change = typeof CanvasChange.Type
-type Design = Pick<CanvasEdited, "pages" | "layers" | "tokens" | "textStyles">
+type Design = Pick<CanvasEdited, "pages" | "layers" | "tokens" | "textStyles" | "motions">
 
 const rewritten = (runs: ReadonlyArray<Run> | undefined, replace: (css: string) => string) =>
 	runs?.map((run) => ({
@@ -60,6 +61,17 @@ const restated = (
 			return deleted || TEXT_STYLE_PARTS.every((part) => value[part] === style[part])
 				? []
 				: [{ _tag: "SetTextStyle", style: name, value }]
+		}),
+		...design.motions.flatMap(({ name, steps, deleted }): ReadonlyArray<Change> => {
+			const after = steps.map(({ at, styles }) => ({
+				at,
+				styles: Object.fromEntries(
+					Object.entries(styles).map(([prop, value]) => [prop, now(value)]),
+				),
+			}))
+			return deleted || sameSteps(after, steps)
+				? []
+				: [{ _tag: "SetMotion", motion: name, steps: after }]
 		}),
 		...design.pages.flatMap((page): ReadonlyArray<Change> => {
 			const value = now(page.background ?? "")

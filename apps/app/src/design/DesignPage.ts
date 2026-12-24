@@ -17,6 +17,7 @@ import {
 	nudged,
 	readCanvas,
 	readFile,
+	motionsOf,
 	textStylesOf,
 	tokensOf,
 	SAVES,
@@ -1868,6 +1869,7 @@ const DesignPageMade = DesignPageSpec.make({
 							tokens: tokensOf(canvas),
 							fonts: fontsOf(canvas),
 							textStyles: textStylesOf(canvas),
+							motions: motionsOf(canvas),
 							parent:
 								selected?.parent === null || selected === undefined
 									? undefined
@@ -1970,6 +1972,10 @@ const DesignPageMade = DesignPageSpec.make({
 										layer: ownerOf(selected?.id ?? ""),
 										shift: false,
 									}),
+								motionUsed: (name) => DesignPageMessage.UsedMotion({ name }),
+								motionSet: (name, steps) => DesignPageMessage.SetMotion({ name, steps }),
+								motionRenamed: (from, to) => DesignPageMessage.RenamedMotion({ from, to }),
+								motionPlayed: () => DesignPageMessage.PressedPlayMotion(),
 								textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),
 								textStyleMade: () => DesignPageMessage.MadeTextStyle(),
 								componentToggled: () => DesignPageMessage.ToggledComponent(),

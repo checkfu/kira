@@ -4,11 +4,15 @@ import {
 	TEXT_STYLE_PROPS,
 	TOKEN_NAME,
 	checkFamily,
+	checkSteps,
 	checkTokenValue,
+	motionsOf,
 	pagesOf,
+	playedBy,
 	tokensOf,
 } from "./Canvas.ts"
-import { DEPTH_LIMIT } from "./CanvasHtml.ts"
+import { DEPTH_LIMIT, readStyles } from "./CanvasHtml.ts"
+import { inAStep, isMotionName, MOTION_LIMIT, STEP_LIMIT } from "./Motion.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps, componentHolding } from "./DesignWrites.ts"
 import { combined, detached, pushed, removed, resetInstance, resetSlots } from "./InstanceEdits.ts"
@@ -56,6 +60,7 @@ type CanvasesCommand = Extract<
 	| "DesignDone"
 	| "DesignSetFont"
 	| "DesignSetTextStyle"
+	| "DesignSetMotion"
 	| "DesignSetPageBackground"
 	| "DesignRenamePage"
 	| "DesignRemove"
@@ -763,6 +768,84 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						value === null
 							? `Deleted the text style ${given.style} of ${design.title}`
 							: `Set the text style ${given.style} of ${design.title}`,
+					doc: design.id,
+				}
+			}
+			case "DesignSetMotion": {
+				const given = decode(Acts.DesignSetMotion.input, input)
+				const design = findDesign(given.design)
+				const canvas = board.designs.canvas(design.id)
+				if (!isMotionName(given.motion)) {
+					throw refusal(
+						"BadInput",
+						"A motion's name is lower case words joined by hyphens, at most 40 letters: fade-in, spin.",
+					)
+				}
+				if (given.steps === undefined) {
+					if (canvas.motions.get(given.motion)?.deleted !== false) {
+						throw refusal("NotFound", `${design.title} has no motion named ${given.motion}.`)
+					}
+					const players = playedBy(canvas, given.motion)
+					if (players.length > 0) {
+						throw refusal(
+							"BadInput",
+							`${players.length} ${players.length === 1 ? "layer plays" : "layers play"} ${given.motion}: ${players
+								.slice(0, 5)
+								.map(({ id, name }) => `${name === "" ? "a layer" : name} (${id})`)
+								.join(
+									", ",
+								)}. Take it off first, with DesignChange's styles {"animation-name": null}.`,
+						)
+					}
+				}
+				const steps = (given.steps ?? []).map(({ at, styles }) => {
+					const read = readStyles(
+						Object.entries(styles)
+							.map(([prop, value]) => `${prop}: ${value}`)
+							.join("; "),
+					)
+					const wrong = [
+						...read.left,
+						...[...read.styles].flatMap(([prop, value]) =>
+							inAStep(prop) && refusedValue(prop, value) === undefined ? [] : [`${prop}: ${value}`],
+						),
+					]
+					if (wrong.length > 0) {
+						throw refusal("BadInput", `Not allowed in the step at ${at}%: ${wrong.join("; ")}.`)
+					}
+					return { at, styles: Object.fromEntries(read.styles) }
+				})
+				if (given.steps !== undefined && !checkSteps(steps)) {
+					throw refusal(
+						"BadInput",
+						`A motion has 1 to ${STEP_LIMIT} steps, each at a percent of its own from 0 to 100, in order.`,
+					)
+				}
+				if (
+					given.steps !== undefined &&
+					canvas.motions.get(given.motion)?.deleted !== false &&
+					motionsOf(canvas).length >= MOTION_LIMIT
+				) {
+					throw refusal("BadInput", `A design has at most ${MOTION_LIMIT} motions.`)
+				}
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetMotion",
+							id: `${stemOf(key)}motion`,
+							motion: given.motion,
+							steps: given.steps === undefined ? null : steps,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						given.steps === undefined
+							? `Deleted the motion ${given.motion} of ${design.title}`
+							: `Set the motion ${given.motion} of ${design.title}`,
 					doc: design.id,
 				}
 			}
