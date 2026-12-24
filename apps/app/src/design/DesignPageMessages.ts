@@ -158,6 +158,8 @@ export const pageMessages = {
 	PickedHtml: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	/** Import HTML, in the File menu: choose one */
 	PressedImportHtml: {},
+	/** Import from the web, in the File menu and on an empty page: its dialog, open or not */
+	ShownImportWeb: { open: Schema.Boolean },
 	/** a page's style sheets were worked into it, or not; `near` as it was pasted */
 	ReadHtml: { read: PageRead, near: Schema.NullOr(Schema.String) },
 	/** a page with too many layers for one drawing was drawn in parts */
