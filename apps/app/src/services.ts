@@ -42,7 +42,7 @@ import {
 import { FilesBackLive } from "./CodeFilesBack.ts"
 import { BotClient } from "./BotClient.ts"
 import { CatalogClient } from "./CatalogClient.ts"
-import { ReadWebPage } from "./design/StyledPage.ts"
+import { ImportWebPage } from "./design/StyledPage.ts"
 import { ChatAppClient, ProjectChatAppClient } from "./ChatAppClient.ts"
 import { ConnectionClient } from "./ConnectionClient.ts"
 import { ConnectionSignInClient } from "./ConnectionSignInClient.ts"
@@ -193,7 +193,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		PublicLinksOf.layer,
 		MakePublicLink.layer,
 		// a page of the web, for a design
-		ReadWebPage.layer,
+		ImportWebPage.layer,
 		TurnOffPublicLink.layer,
 		AllowPublicLinks.layer,
 		// the workspace's own app on GitHub
