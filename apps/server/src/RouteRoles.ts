@@ -108,6 +108,7 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/groups/:id/passes/:seq/decline": "member",
 	"DELETE /api/bots/groups/:id/waiting/:seq": "member",
 	"POST /api/bots/groups/:id/messages": "member",
+	"POST /api/bots/groups/:id/unheard/:seq": "member",
 	"POST /api/bots/groups/:id/members": "member",
 	"DELETE /api/bots/groups/:id/members/:bot": "member",
 

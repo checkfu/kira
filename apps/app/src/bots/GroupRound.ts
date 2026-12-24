@@ -14,7 +14,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ChatFeedOf } from "./Chat.ts"
 import { GroupOf } from "./GroupCalls.ts"
-import { roundsOf, sentTo, wasSent } from "./GroupRounds.ts"
+import { begunBy, roundsOf, saidAgain, sentTo, wasSent } from "./GroupRounds.ts"
 import type { Sent } from "./GroupRounds.ts"
 import { askedOf, doorAnswers, madeBy } from "./Made.ts"
 import {
@@ -114,7 +114,13 @@ export const GroupRound = Html.component({
 		const toIt = sent.filter((each) => sentTo(each) === bot)
 		const openingOf = (each: Sent): Opening =>
 			each._tag === "Said"
-				? { _tag: "Wrote", to: name, words: each.text }
+				? {
+						_tag: "Wrote",
+						to: name,
+						words: each.text,
+						picked: each.picked,
+						again: saidAgain(sent, each),
+					}
 				: {
 						_tag: "Suggested",
 						to: name,
@@ -174,7 +180,7 @@ export const GroupRound = Html.component({
 		// the message over each round's first turn, by that turn
 		const openings = new Map(
 			toIt.flatMap((each) => {
-				const first = rounds.get(each.seq)?.[0]
+				const first = begunBy(each, rounds.get(each.seq) ?? [])
 				return first === undefined ? [] : [[first.id, openingOf(each)] as const]
 			}),
 		)

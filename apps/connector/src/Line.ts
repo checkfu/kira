@@ -86,14 +86,20 @@ const statusOf = (refused: MachineRefused): number => {
  * gives, with a token that works at the time of each call. `http` is how it
  * reaches kira; a test gives its own.
  *
- * `refused` fails once kira has answered that this sign-in does not hold,
- * which no later call with it can mend.
+ * `refused` fails the next time kira answers that this sign-in does not hold: one that did not hold
+ * for a moment ends one line, not the ones after it.
  */
 export const kiraOf = (
 	signedIn: SignedIn,
 	http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
 ): Kira & MachineProjects & { readonly refused: Effect.Effect<never, KiraError> } => {
-	const refused = Deferred.makeUnsafe<never, KiraError>()
+	let next = Deferred.makeUnsafe<never, KiraError>()
+	const signInRefused = (error: KiraError) =>
+		Effect.suspend(() => {
+			const waiting = next
+			next = Deferred.makeUnsafe()
+			return Deferred.fail(waiting, error)
+		})
 	const asking = <A, E>(
 		ask: (calls: HttpApiClient.ForApi<typeof MachineApi>["machine"]) => Effect.Effect<A, E>,
 	) =>
@@ -110,16 +116,14 @@ export const kiraOf = (
 			),
 			Effect.flatMap((client) => ask(client.machine)),
 			Effect.mapError(failed),
-			Effect.tapError((error) =>
-				error.status === 401 ? Deferred.fail(refused, error) : Effect.void,
-			),
+			Effect.tapError((error) => (error.status === 401 ? signInRefused(error) : Effect.void)),
 			Effect.provide(http),
 		)
 	/** Said beside the sessions, so it is kept from there and not asked for again. */
 	let archived: ReadonlyArray<string> = []
 	let archiving: ReadonlyArray<MachineArchiving> = []
 	return {
-		refused: Deferred.await(refused),
+		refused: Effect.suspend(() => Deferred.await(next)),
 		sessions: asking((calls) => calls.sessions()).pipe(
 			Effect.map((said) => {
 				archived = said.archived ?? []

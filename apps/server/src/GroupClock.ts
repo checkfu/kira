@@ -62,7 +62,7 @@ const groupClockOf = (
 			if (run === null) {
 				return
 			}
-			const { text, once } = claimed
+			const { text, once, instructions } = claimed
 			const along = chatNotes(board, claimed.chat)
 			yield* checkfu
 				.message(
@@ -79,6 +79,7 @@ const groupClockOf = (
 						Effect.sync(() => {
 							failures.delete(group)
 							along.told()
+							board.botGroups.told(claimed.chat, instructions)
 							board.botGroups.gone(group, claimed.seq)
 							board.hosted.touched(claimed.chat, now)
 							board.tasks.goesOn(claimed.chat, now)

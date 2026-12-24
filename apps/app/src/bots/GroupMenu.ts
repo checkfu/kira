@@ -13,8 +13,8 @@ const MOST = 6
 
 /**
  * The menu a conversation of several bots keeps on a phone, where its header has no room for the
- * buttons: Add a bot while there is room, Put away, and, set apart, each bot taken out by name.
- * An entry's value is "add", "away" or "out:" and the bot's id.
+ * buttons: Settings, Add a bot while there is room, Put away, and, set apart, each bot taken out by name.
+ * An entry's value is "settings", "add", "away" or "out:" and the bot's id.
  */
 export const groupMenu = (state: GroupMenuState): ReadonlyArray<MenuEntry> => {
 	const out: ReadonlyArray<MenuEntry> =
@@ -27,6 +27,7 @@ export const groupMenu = (state: GroupMenuState): ReadonlyArray<MenuEntry> => {
 				}))
 			: []
 	return [
+		{ _tag: "Item" as const, value: "settings", label: "Settings" },
 		...(state.members.length < MOST
 			? [{ _tag: "Item" as const, value: "add", label: "Add a bot" }]
 			: []),
