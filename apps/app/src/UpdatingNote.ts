@@ -1,66 +1,75 @@
 import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Queue, Schema, Stream } from "effect"
-import { Waiting } from "./kira/Waiting.ts"
+import { Unsent, Waiting } from "./kira/Waiting.ts"
+import { leavePrompt } from "./SaveAfterPause.ts"
 import { closeToast, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
-// While the server is being updated, a change the client has to ask again for goes through once the
-// update is done, and for as long as a few minutes nothing on the page says so. This says it, in
-// a toast kept until the wait is over, and says nothing for a call answered the first time.
+// Two waits the client sits out by itself, which nothing on the page would otherwise tell: a call
+// asked again while the server is being updated, and a change sent again while the board can't be
+// reached. Each is said in a toast kept until its wait is over, and a call answered the first time
+// says nothing. A change not sent yet is on this page alone, so leaving it is asked about.
 
-const UpdatingMessage = UiSchema.TaggedEnum({ Counted: { count: Schema.Int } })
+const WAITS = ["updating", "unsent"] as const
+const Wait = Schema.Literals(WAITS)
+type Wait = typeof Wait.Type
 
-/** The one toast, named so a later one replaces it and the end of the wait closes it. */
-const UPDATING_TOAST = "updating"
+const UpdatingMessage = UiSchema.TaggedEnum({ Counted: { wait: Wait, count: Schema.Int } })
+
 export const UPDATING_WORDS = {
 	title: "kira is updating",
 	description: "What you asked for is waiting and comes through in a moment. Nothing is lost.",
 } as const
+export const UNSENT_WORDS = {
+	title: "Not saved yet",
+	description: "kira can't be reached. Keep this page open: your changes are sent when it can.",
+} as const
 
-/** Whether calls are being waited out: the one thing the note's state holds. */
-const Standing = Schema.Union([
-	Schema.TaggedStruct("Quiet", {}),
-	Schema.TaggedStruct("Waiting", {}),
-])
+const WORDS = { updating: UPDATING_WORDS, unsent: UNSENT_WORDS }
+const COUNTS = { updating: Waiting, unsent: Unsent }
 
 export const UpdatingNote = Html.component({
 	name: "UpdatingNote",
-	model: Schema.Struct({ standing: Standing }),
+	/** the waits going on now */
+	model: Schema.Struct({ said: Schema.Array(Wait) }),
 	message: UpdatingMessage,
 }).make({
-	init: () => ({ standing: { _tag: "Quiet" as const } }),
-	subscriptions: () => [
-		Subscription.make("updating-count", "app", () =>
-			Stream.callback<typeof UpdatingMessage.Type>((queue) =>
-				Effect.flatMap(Effect.service(Waiting), (waiting) =>
-					Effect.acquireRelease(
-						Effect.sync(() => {
-							// the count as it stands now, then each change
-							Queue.offerUnsafe(queue, UpdatingMessage.Counted({ count: waiting.count() }))
-							return waiting.listen((count) =>
-								Queue.offerUnsafe(queue, UpdatingMessage.Counted({ count })),
-							)
-						}),
-						(stop) => Effect.sync(stop),
+	init: () => ({ said: [] }),
+	subscriptions: ($) => [
+		...WAITS.map((wait) =>
+			Subscription.make(`${wait}-count`, "app", () =>
+				Stream.callback<typeof UpdatingMessage.Type>((queue) =>
+					Effect.flatMap(Effect.service(COUNTS[wait]), (waiting) =>
+						Effect.acquireRelease(
+							Effect.sync(() => {
+								const tell = (count: number) =>
+									Queue.offerUnsafe(queue, UpdatingMessage.Counted({ wait, count }))
+								// the count as it stands now, then each change
+								tell(waiting.count())
+								return waiting.listen(tell)
+							}),
+							(stop) => Effect.sync(stop),
+						),
 					),
 				),
 			),
 		),
+		$.model.said.includes("unsent") && Subscription.make("unsent-leave", "", () => leavePrompt),
 	],
 	update: ($, message) =>
 		UpdatingMessage.match(message, {
-			Counted: ({ count }) => {
-				const now = $.model.standing._tag
-				if (count > 0 && now === "Quiet") {
-					return $.evolve({ standing: { _tag: "Waiting" } }).send(
+			Counted: ({ wait, count }) => {
+				const said = $.model.said.includes(wait)
+				if (count > 0 && !said) {
+					return $.evolve({ said: [...$.model.said, wait] }).send(
 						ToastProvider,
-						showToast({ id: UPDATING_TOAST, ...UPDATING_WORDS, timeout: 0 }),
+						showToast({ id: wait, ...WORDS[wait], timeout: 0 }),
 					)
 				}
-				if (count === 0 && now === "Waiting") {
-					return $.evolve({ standing: { _tag: "Quiet" } }).send(
+				if (count === 0 && said) {
+					return $.evolve({ said: $.model.said.filter((each) => each !== wait) }).send(
 						ToastProvider,
-						closeToast(UPDATING_TOAST),
+						closeToast(wait),
 					)
 				}
 				return $.evolve({})

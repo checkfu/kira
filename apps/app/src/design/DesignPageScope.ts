@@ -9,7 +9,6 @@ import {
 	SCREEN,
 	anchors,
 	REFUSED,
-	areAbout,
 	tokensOf,
 	comingFrameAt,
 	comingOf,
@@ -61,14 +60,7 @@ import { placeIn, laysOut, movedAlong, isAbsolute, intoFlow, outOfFlow } from ".
 import { DRAWN_APART, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "@kira/board/Canvas"
 import { pickedOf, restyled } from "./Picked.ts"
 import type { CanvasOutcome } from "@kira/board/Designs"
-import {
-	failureText,
-	EditNewLayers,
-	EditCanvas,
-	PasteCanvas,
-	ExportLayers,
-	CopyLayerPng,
-} from "../Kira.ts"
+import { failureText, EditCanvas, PasteCanvas, ExportLayers, CopyLayerPng } from "../Kira.ts"
 import { typedIn, divided, DrawText, marked, wordsTypedIn } from "./TextParts.ts"
 import { notAColour, NOT_A_COLOUR } from "@kira/board/ColourText"
 import { refusedDark, refusedToken, refusedValue } from "@kira/board/StyleValues"
@@ -493,11 +485,7 @@ export const scopeOf = ($: PageUpdate) => {
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
 				DesignPageMessage.Edited({ reason: failureText(failure), ...added }),
 		}
-		const edit = { id: $.props.id, changes }
-		// what is about a layer on its way goes after the add that makes it
-		return asked.length > 0 || areAbout(changes, $.model.coming ?? [])
-			? EditNewLayers.make(edit).pipe(Command.match(answered))
-			: EditCanvas.make(edit).pipe(Command.match(answered))
+		return EditCanvas.make({ id: $.props.id, changes }).pipe(Command.match(answered))
 	}
 	/** the text being typed in, with what it holds as typed so far and the part of it picked */
 	const typedNow = () =>

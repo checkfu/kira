@@ -1,14 +1,18 @@
 import { person } from "@kira/board/Values"
-import { Deferred, Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { SetCells } from "../src/Kira.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import type { Line } from "./cutLine.ts"
+import { overLine } from "./cutLine.ts"
 import { StageMessage, BEA, world } from "./world.ts"
 
 // SEEN in a browser: a cell edited twice in a few seconds was refused the second time, "Someone
@@ -118,5 +122,55 @@ describe("a row's name cleared", () => {
 			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_name"], "Write the post")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a cell written while the board can't be reached", () => {
+	// SEEN: it was refused, and what was typed was gone with the page unless sent again by hand
+	it("reaches it once it can be, the last words last", async () => {
+		const { board, layer } = world((b) => {
+			b.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			b.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(BEA, 3), "k-f1")
+			b.tables.addField(
+				"t1",
+				{ id: "f_notes", name: "Notes", kind: "text" },
+				person(BEA, 4),
+				"k-f2",
+			)
+			b.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_notes: "Short" } },
+				person(BEA, 5),
+				"k-r1",
+			)
+		})
+		const line: Line = { is: "cut" }
+		const writes = Layer.fresh(SetCells.layer).pipe(Layer.provide(overLine(line, "RowCells")))
+		const notes = () => board.tables.row("r1")?.cells["f_notes"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const editor = HtmlLocator.role("textbox", { name: /Notes/u })
+			for (const [was, now] of [
+				["Short", "One"],
+				["One", "Two"],
+			] as const) {
+				yield* page.click(HtmlLocator.role("gridcell", { name: was }))
+				yield* page.press("Enter")
+				yield* page.type(editor, now)
+				yield* page.submit(editor)
+			}
+			yield* TestClock.adjust("15 seconds")
+			assert.strictEqual(notes(), "Short")
+			line.is = "losing answers"
+			yield* TestClock.adjust("10 seconds")
+			line.is = "up"
+			yield* TestClock.adjust("15 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(notes(), "Two")
+			yield* page.expect(Locator.text("Someone changed this cell just now")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(writes, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
 	})
 })

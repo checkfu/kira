@@ -44,6 +44,12 @@ const makeWaiting = (): WaitingShape => {
 	}
 }
 
+/** The changes sent again because the board can't be reached (Client.ts, `untilAnswered`). */
+export const Unsent: Context.Reference<WaitingShape> = Context.Reference<WaitingShape>(
+	"kira/Unsent",
+	{ defaultValue: makeWaiting },
+)
+
 /** The calls being waited out, for the whole app. */
 export const Waiting: Context.Reference<WaitingShape> = Context.Reference<WaitingShape>(
 	"kira/Waiting",

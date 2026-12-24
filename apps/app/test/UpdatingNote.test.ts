@@ -1,10 +1,14 @@
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Fiber, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
+import { UiRpc } from "effect/ui"
+import { HttpClientError } from "effect/http"
+import { RpcClientError } from "effect/rpc"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { UpdatingNote, UPDATING_WORDS } from "../src/UpdatingNote.ts"
+import { UNSENT_WORDS, UpdatingNote, UPDATING_WORDS } from "../src/UpdatingNote.ts"
+import { untilAnswered } from "../src/kira/Client.ts"
 import { Waiting } from "../src/kira/Waiting.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -66,6 +70,36 @@ describe("the note that the server is being updated", () => {
 			yield* TestClock.adjust("30 seconds")
 			yield* TestHost.settle
 			yield* page.expect(said).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(TestHost.layer(), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
+	it("says a change is not saved while the board can't be reached, not for one miss", async () => {
+		const unsent = Locator.text(UNSENT_WORDS.title)
+		let cut = true
+		const lost = new RpcClientError.RpcClientError({
+			reason: new HttpClientError.HttpClientErrorSchema({ kind: "TransportError" }),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const change = yield* Effect.forkScoped(
+				untilAnswered(
+					UiRpc.wrap(Effect.suspend(() => (cut ? Effect.fail(lost) : Effect.succeed("in")))),
+				),
+			)
+			yield* TestHost.settle
+			yield* page.expect(unsent).toBeAbsent()
+			yield* TestClock.adjust("5 seconds")
+			yield* TestHost.settle
+			yield* page.expect(unsent).toExist()
+			cut = false
+			yield* TestClock.adjust("10 seconds")
+			yield* Fiber.join(change)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog")).toHaveAttribute("data-ending-style", "")
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(TestHost.layer(), TestClock.layer())),
