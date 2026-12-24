@@ -40,7 +40,7 @@ const QUALITY = 0.92
  * see-through, so it is drawn on white. A browser that can't write the kind answers with a PNG
  * instead: that is no picture of the kind, and is refused.
  */
-const asPicture = (
+export const asPicture = (
 	picture: string,
 	size: { readonly width: number; readonly height: number },
 	scale: number,

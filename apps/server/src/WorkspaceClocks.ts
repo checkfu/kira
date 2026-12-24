@@ -44,6 +44,8 @@ interface WorkspaceClocksGiven {
 	readonly pushes: Timed
 	/** what connected repositories had open before their webhooks told of anything */
 	readonly pulls: Timed
+	/** has the small pictures of designs drawn */
+	readonly thumbs: Timed
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
 }
@@ -83,6 +85,7 @@ const clocksOf = ({
 	backups,
 	pushes,
 	pulls,
+	thumbs,
 	made,
 }: WorkspaceClocksGiven & {
 	readonly board: TheBoard
@@ -212,6 +215,7 @@ const clocksOf = ({
 		backups,
 		pushes,
 		pulls,
+		thumbs,
 		...made,
 	])
 	return { scheduler }
