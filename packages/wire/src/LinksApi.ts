@@ -67,8 +67,6 @@ export type GuestPage = typeof GuestPage.Type
 export const GUEST_HEADER = "x-kira-guest"
 /** Where the door asks for a guest's page, and under it for the files that page shows. */
 export const GUEST_ROUTE = "/api/guest"
-/** Where a link opens at the door: `/s/<secret>`, and its files under that. */
-export const GUEST_PATH = "/s/"
 /** A guest's address, taken apart: the link's secret, and a file when one is asked for. */
 export const guestAsked = (
 	path: string,

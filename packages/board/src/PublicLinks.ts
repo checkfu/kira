@@ -12,6 +12,9 @@ import type { Actor } from "./Values.ts"
  * The link's secret is never kept, only its digest, so neither the database nor a backup opens one.
  */
 
+/** Where a link opens at the door: `/s/<secret>`, and its files under that. */
+export const GUEST_PATH = "/s/"
+
 /** What a link can open. Each kind says below what a guest sees of it. */
 export const LinkItem = Schema.Struct({ kind: Schema.Literals(["design"]), id: Id })
 export type LinkItem = typeof LinkItem.Type
@@ -145,8 +148,29 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 			: { row, kind, shared: { id: row.item, version: row.version, kept: row.kept } }
 	}
 
+	/** Refuses a link that could not be made now, in words for whoever asks for it. */
+	const sharable = (
+		{ item, version, expiresAt }: Pick<NewPublicLink, "item" | "version" | "expiresAt">,
+		at: number,
+	): void => {
+		if (!on()) {
+			throw refusal("NotAllowedHere", "Public links are turned off in this workspace's settings.")
+		}
+		const kind = kinds[item.kind]
+		if (kind === undefined || kind.title(item.id) === undefined) {
+			throw refusal("NotFound")
+		}
+		if (version !== null && kind.pins?.(item.id, version) !== true) {
+			throw refusal("NotFound", "There is no version like that to share: label it first.")
+		}
+		if (expiresAt !== null && expiresAt <= at) {
+			throw refusal("BadInput", "A link's end has to be in the future.")
+		}
+	}
+
 	return {
 		on,
+		sharable,
 		/** Turned off, every link stops opening at once; turned on again, those not ended open again. */
 		turn: (to: boolean): void => turnTo(sql, to ? "on" : "off"),
 
@@ -168,20 +192,41 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 				title: kinds[kind]?.title(item) ?? null,
 			})),
 
+		/** How many links open one item now. */
+		open: ({ kind, id }: LinkItem, now: number): number =>
+			on()
+				? (rows(
+						sql,
+						Schema.Struct({ count: Schema.Int }),
+						`SELECT count(*) AS count FROM public_links WHERE kind = ? AND item = ? AND ${OPEN}`,
+						kind,
+						id,
+						now,
+					)[0]?.count ?? 0)
+				: 0,
+
+		/** Stops every link to one item at once, for good, and says how many that was. */
+		revokeAll: ({ kind, id }: LinkItem, actor: Actor): number => {
+			const open = rows(
+				sql,
+				Schema.Struct({ id: Id }),
+				`SELECT id FROM public_links WHERE kind = ? AND item = ? AND ${OPEN}`,
+				kind,
+				id,
+				actor.at,
+			)
+			sql.run(
+				"UPDATE public_links SET revoked_at = ?, revoked_by = ?, kept = NULL WHERE kind = ? AND item = ? AND revoked_at IS NULL",
+				actor.at,
+				actor.by,
+				kind,
+				id,
+			)
+			return open.length
+		},
+
 		make: (link: NewPublicLink, actor: Actor): void => {
-			if (!on()) {
-				throw refusal("NotAllowedHere", "Public links are turned off in this workspace's settings.")
-			}
-			const kind = kinds[link.item.kind]
-			if (kind === undefined || kind.title(link.item.id) === undefined) {
-				throw refusal("NotFound")
-			}
-			if (link.version !== null && kind.pins?.(link.item.id, link.version) !== true) {
-				throw refusal("NotFound", "There is no version like that to share: label it first.")
-			}
-			if (link.expiresAt !== null && link.expiresAt <= actor.at) {
-				throw refusal("BadInput", "A link's end has to be in the future.")
-			}
+			sharable(link, actor.at)
 			sql.atomically(() => {
 				const open = rows(
 					sql,
@@ -200,7 +245,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 					link.item.kind,
 					link.item.id,
 					link.version,
-					kind.keep?.(link.item.id) ?? null,
+					kinds[link.item.kind]?.keep?.(link.item.id) ?? null,
 					actor.by,
 					actor.at,
 					link.expiresAt,

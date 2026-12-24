@@ -106,6 +106,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	DesignRemovePage: ["Removing a page of a design", "Removed a page of a design"],
 	DesignSetToken: ["Setting a design token", "Set a design token"],
 	DesignNameVersion: ["Labelling a design's version", "Labelled a design's version"],
+	DesignShare: ["Asking to share a design", "Asked to share a design"],
+	DesignUnshare: ["Turning off a design's public links", "Turned off a design's public links"],
 	DesignDone: ["Finishing a design", "Finished with a design"],
 	DesignSetFont: ["Setting a design's font", "Set a design's font"],
 	DesignSetMotion: ["Setting a motion", "Set a motion"],

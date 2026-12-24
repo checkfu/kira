@@ -274,6 +274,8 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	DesignSetToken: CANVAS,
 	DesignSetFont: CANVAS,
 	DesignNameVersion: CANVAS,
+	DesignShare: CANVAS,
+	DesignUnshare: CANVAS,
 	DesignDone: CANVAS,
 	DesignSetTextStyle: CANVAS,
 	DesignSetMotion: CANVAS,

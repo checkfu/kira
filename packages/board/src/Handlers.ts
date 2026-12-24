@@ -34,6 +34,7 @@ import type { ActionsOf, ApiOperation, StepTested } from "./ApiAutomation.ts"
 import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
+import { GUEST_PATH } from "./PublicLinks.ts"
 import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { forFiling } from "./IssueTemplates.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -1005,7 +1006,26 @@ export const handlers = (
 			acting((actor) =>
 				board.approvals.list(actor.at, take).filter((approval) => personsOwn(approval, actor)),
 			),
-		ApprovalAnswer: ({ id, yes }) => acting((actor) => door.answer(id, yes, actor)),
+		ApprovalAnswer: ({ id, yes }, { headers }) => {
+			if (!yes || board.approvals.get(id)?.command !== "DesignShare") {
+				return acting((actor) => door.answer(id, yes, actor))
+			}
+			const at = Option.getOrUndefined(Headers.get(headers, DOOR_URL_HEADER))
+			return Effect.flatMap(newHookSecret, ({ secret, digest }) =>
+				acting((actor) => {
+					if (at === undefined) {
+						throw refusal(
+							"NotAllowedHere",
+							"This deployment doesn't know its door's address, where public links open.",
+						)
+					}
+					const settled = door.answer(id, yes, actor, digest)
+					return settled.state === "used"
+						? { ...settled, link: `${at}${GUEST_PATH}${secret}` }
+						: settled
+				}),
+			)
+		},
 		Sessions: ({ take }) => acting(() => board.sessions.list(take)),
 		SessionChanges: ({ bot, day }) => acting((actor) => board.sessions.changes(bot, day, actor)),
 		BotTimeline: ({ asked }) => acting((actor) => board.timeline.of(asked, actor)),

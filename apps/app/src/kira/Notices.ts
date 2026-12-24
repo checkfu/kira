@@ -280,7 +280,13 @@ export class AnswerApproval extends UiRpc.CommandService<AnswerApproval>()("kira
 
 /** What one of several answers came to: the command's end, or why the answer was not taken. */
 export const ApprovalAnswered = UiSchema.TaggedEnum({
-	Settled: { id: Schema.String, state: ApprovalState, result: Schema.NullOr(Schema.String) },
+	Settled: {
+		id: Schema.String,
+		state: ApprovalState,
+		result: Schema.NullOr(Schema.String),
+		/** the public link the yes made: nothing else holds it */
+		link: Schema.optional(Schema.String),
+	},
 	NotTaken: { id: Schema.String, why: Schema.String },
 })
 
@@ -300,7 +306,8 @@ export class AnswerApprovals extends AppCommand.Service<AnswerApprovals>()("kira
 						Effect.forEach(ids, (id) =>
 							UiRpc.wrap(client.ApprovalAnswer({ id, yes })).pipe(
 								Effect.match({
-									onSuccess: ({ state, result }) => ApprovalAnswered.Settled({ id, state, result }),
+									onSuccess: ({ state, result, link }) =>
+										ApprovalAnswered.Settled({ id, state, result, link }),
 									onFailure: (failure) =>
 										ApprovalAnswered.NotTaken({ id, why: failureText(failure) }),
 								}),

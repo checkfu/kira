@@ -232,6 +232,7 @@ export const REACH = {
 			"DesignSetToken",
 			"DesignSetFont",
 			"DesignDone",
+			"DesignUnshare",
 			"DesignSetTextStyle",
 			"DesignSetMotion",
 		],
@@ -385,6 +386,7 @@ export const REACH = {
 	PersonWithdraw: { person: "ManagePeople" },
 	PersonRemove: { person: "RemovePerson" },
 	PersonSetRole: { person: "ManagePeople" },
+	// a design's public link is asked for at the door and made by the yes
 	ApprovalAnswer: { person: "AnswerApproval" },
 	MachineRename: { person: "Machine" },
 	MachineRevoke: { person: "Machine" },
