@@ -703,16 +703,19 @@ export const designTrail = (file: {
 			: [{ label: file.project.title, href: projectHref(file.project.id) }]),
 		...(file.under === null
 			? []
-			: file.under.type === "doc"
-				? [{ label: file.under.title, href: docHref(file.under.id) }]
-				: file.under.type === "row"
-					? [{ label: file.under.title, href: rowHref(file.under.id) }]
-					: [
-							{
-								label: `${issueKey(file.prefix, file.under)} ${file.under.title}`,
-								href: issueHref(file.prefix, file.under),
-							},
-						]),
+			: file.under.type === "issue"
+				? [
+						{
+							label: `${issueKey(file.prefix, file.under)} ${file.under.title}`,
+							href: issueHref(file.prefix, file.under),
+						},
+					]
+				: [
+						{
+							label: file.under.title,
+							href: file.under.type === "row" ? rowHref(file.under.id) : docHref(file.under.id),
+						},
+					]),
 	]
 	return [
 		...(above.length === 0 ? [{ label: "Designs", href: designsHref() }] : above),

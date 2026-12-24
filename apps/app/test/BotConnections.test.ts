@@ -69,6 +69,8 @@ describe("what a bot may use", () => {
 			)
 			made.people.invite("vivian@example.com", person(BEA, 4))
 			made.people.join("vivian@example.com", "Vivian", person("vivian@example.com", 5))
+			// connecting an app for the whole workspace is an admin's
+			made.people.setRole("vivian@example.com", "admin", person(BEA, 5))
 			made.connections.start(
 				{
 					id: "c-viv",
