@@ -215,6 +215,10 @@ const mixedOf = (layer: Layer, mixed: ReadonlySet<string>, props: ReadonlyArray<
 		? "Mixed"
 		: ""
 
+/** What a menu of choices shows while the layers picked differ: it can't be picked itself. */
+const mixedOption = <M>(h: Html.H<M>) =>
+	h.option.key("mixed").attrs({ value: "", selected: "", disabled: "" }).children("Mixed")
+
 interface InspectorTo<M> {
 	/** a color becomes a token, wherever it is used in what is picked */
 	readonly colorNamed: (color: string) => M
@@ -1253,16 +1257,20 @@ export const Inspector = <M, R>(
 							h,
 							{ quiet: true, start: "Inside", style: styles.frame },
 							Select(h, { size: "sm", style: styles.control })
-								.key(`${layer.id}:inside:${layer.parent}`)
+								.key(`${layer.id}:inside:${layer.parent}:${options.mixed.has("parent")}`)
 								.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
 								.on("change", ({ value }) => to.moved(value))
 								.children(
+									options.mixed.has("parent") && mixedOption(h),
 									options.frames.map((frame) =>
 										h.option
 											.key(frame.id)
 											.attrs({
 												value: frame.id,
-												selected: frame.id === layer.parent ? "" : undefined,
+												selected:
+													frame.id === layer.parent && !options.mixed.has("parent")
+														? ""
+														: undefined,
 											})
 											.children(frame.name),
 									),
@@ -1275,10 +1283,11 @@ export const Inspector = <M, R>(
 						h,
 						{ quiet: true, start: "Link to", style: styles.frame },
 						Select(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:link:${layer.link ?? ""}`)
+							.key(`${layer.id}:link:${layer.link ?? ""}:${options.mixed.has("link")}`)
 							.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
 							.on("change", ({ value }) => to.linked(value))
 							.children(
+								options.mixed.has("link") && mixedOption(h),
 								[
 									{ id: "", name: "None" },
 									...options.targets.filter((frame) => frame.id !== layer.id),
@@ -1287,7 +1296,10 @@ export const Inspector = <M, R>(
 										.key(frame.id)
 										.attrs({
 											value: frame.id,
-											selected: frame.id === (layer.link ?? "") ? "" : undefined,
+											selected:
+												frame.id === (layer.link ?? "") && !options.mixed.has("link")
+													? ""
+													: undefined,
 										})
 										.children(frame.name),
 								),

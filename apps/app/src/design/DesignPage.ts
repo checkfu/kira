@@ -1766,7 +1766,8 @@ const DesignPageMade = DesignPageSpec.make({
 							typing: model.typing ?? null,
 							page,
 							spare: pages.length > 1,
-							frames: selected === undefined ? [] : framesFor(selected, layers),
+							frames:
+								selected === undefined ? [] : framesFor(new Set([selected.id, ...also]), layers),
 							targets: linkTargets(pages, layers),
 							colors: colorsIn(layers),
 							refusals: model.refusals ?? 0,

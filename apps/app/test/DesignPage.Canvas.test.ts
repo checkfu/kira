@@ -551,6 +551,45 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("moves and links every layer picked, and says Mixed while they differ", async () => {
+		const { board, layer } = seeded()
+		const inside = HtmlLocator.label("Inside")
+		const link = HtmlLocator.label("Link to")
+		const pressed = (id: string, shift: boolean) =>
+			({ _tag: "PressedLayer", layer: id, shift }) as const
+		const held = (field: "parent" | "link") => [
+			...new Set(read(board).flatMap((each) => (moved.includes(each.id) ? [each[field]] : []))),
+		]
+		let moved: ReadonlyArray<string> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			const second = frameNamed(board, "Frame 2")
+			const first =
+				read(board).find((each) => each.kind === "frame" && each.id !== second)?.id ?? ""
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, { _tag: "PressedDuplicate" })
+			moved = read(board).flatMap((each) => (each.content === "Hello there" ? [each.id] : []))
+			const [one = "", other = ""] = moved
+			assert.strictEqual(moved.length, 2)
+			// one goes alone: the two stand in different frames, and only one links anywhere
+			yield* page.mounted(Track, pressed(one, false))
+			yield* page.change(inside, second)
+			yield* page.change(link, second)
+			yield* page.mounted(Track, pressed(other, true))
+			yield* page.expect(Locator.inside(inside, Locator.text("Mixed"))).toExist()
+			yield* page.expect(Locator.inside(link, Locator.text("Mixed"))).toExist()
+			yield* page.change(inside, first)
+			yield* page.change(link, first)
+			yield* page.expect(Locator.inside(inside, Locator.text("Mixed"))).toBeAbsent()
+			assert.deepStrictEqual([held("parent"), held("link")], [[first], [first]])
+			yield* page.change(inside, second)
+			assert.deepStrictEqual(held("parent"), [second])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("colors the page behind its layers from the Page section, and takes the color off again", async () => {
 		const { board, layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
