@@ -9,7 +9,7 @@ export interface Piece {
 	readonly id: string
 	readonly name: string
 	readonly styles: ReadonlyMap<string, string>
-	/** a text's words, or a drawing's markup */
+	/** a text's words, a drawing's markup, or where a picture's file is */
 	readonly content: string
 	readonly inside: ReadonlyArray<Piece>
 	readonly hidden: boolean
@@ -26,6 +26,8 @@ export interface Piece {
 /** What some pieces came to as HTML. */
 export interface Written {
 	readonly html: string
+	/** the same, each layer straight on the page apart */
+	readonly tops: ReadonlyArray<string>
 	readonly count: number
 	readonly pictures: number
 	readonly components: number
@@ -189,7 +191,7 @@ export const writePieces = (tops: ReadonlyArray<Piece>): Written => {
 			.join("")
 			.concat(piece.hidden ? ' hidden=""' : "")
 		if (piece.kind === "image") {
-			return `<img alt="${escaped(piece.name)}"${attributes}>`
+			return `<img alt="${escaped(piece.name)}"${piece.content === "" ? "" : ` src="${escaped(piece.content)}"`}${attributes}>`
 		}
 		const open = `<div data-kind="${piece.kind}"${piece.name === "" ? "" : ` data-name="${escaped(piece.name)}"`}${attributes}`
 		if (instance !== undefined && piece.is._tag === "Instance") {
@@ -211,6 +213,14 @@ export const writePieces = (tops: ReadonlyArray<Piece>): Written => {
 		return `${open}${component}>${inside}</div>`
 	}
 
-	const html = tops.map((piece) => write(piece, false)).join("\n")
-	return { html, count, pictures, components: components.size, copies, masks }
+	const written = tops.map((piece) => write(piece, false))
+	return {
+		html: written.join("\n"),
+		tops: written,
+		count,
+		pictures,
+		components: components.size,
+		copies,
+		masks,
+	}
 }

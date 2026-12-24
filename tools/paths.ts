@@ -12,6 +12,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
 import { basic } from "../apps/app/scenes/designs.ts"
+import { node, painted, savedFile } from "../apps/app/test/designArchive.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
 import { browser, isRefused, SIZES } from "./Camera.ts"
@@ -429,6 +430,33 @@ const PATHS: ReadonlyArray<Path> = [
 			)
 			await page.keyboard.press("Escape")
 			await gone(page.locator("iframe[title='Card']"))
+		},
+	},
+	{
+		name: "a design file saved from another app is read, and opens as a new design that says what came",
+		walk: async ({ page, open }) => {
+			const picks = page.getByLabel("Open a file")
+			await open("/designs", page.getByRole("button", { name: "New design" }).last())
+			await picks.setInputFiles({
+				name: "Shop.abc",
+				mimeType: "application/octet-stream",
+				buffer: Buffer.from(
+					savedFile([
+						node(2, 1, "FRAME", {
+							name: "Checkout",
+							size: { x: 320, y: 200 },
+							fillPaints: painted(1, 0, 0),
+						}),
+					]),
+				),
+			})
+			const dialog = page.getByRole("dialog", { name: "Open Shop.abc" })
+			await seen(dialog.getByText("This opens as one new design."))
+			await dialog.getByRole("button", { name: "Open", exact: true }).click()
+			await page.waitForURL(/\/design\/doc_/u)
+			await seen(page.locator("[data-plane] [data-kind][data-name='Checkout']"))
+			await page.getByRole("button", { name: "Comments", exact: true }).click()
+			await seen(page.getByText("Opened from Shop.abc: 1 page, 1 layer"))
 		},
 	},
 	{

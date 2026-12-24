@@ -42,7 +42,7 @@ export interface Archive {
 	readonly folder: string
 }
 
-const unslashed = (path: string) => path.replace(/^\/+|\/+$/gu, "")
+const unslashed = (path: string) => path.replaceAll(/^\/+|\/+$/gu, "")
 
 /** A path as an address writes it, or undefined where a % in it stands for nothing. */
 const decodedPath = (path: string): string | undefined => {
@@ -142,7 +142,7 @@ const valueOf = (first: string, after: ReadonlyArray<string>): string => {
 		return read._tag === "Some" ? read.value : text.replaceAll('"', "")
 	}
 	if (text.startsWith("'")) {
-		return text.replace(/^'|'$/gu, "").replaceAll("''", "'")
+		return text.replaceAll(/^'|'$/gu, "").replaceAll("''", "'")
 	}
 	return [/^[|>][+-]?$/u.test(text) ? "" : text, ...after.map((line) => line.trim())].join(" ")
 }
