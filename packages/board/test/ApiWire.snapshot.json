@@ -241,7 +241,7 @@
 	},
 	"BotChatMade": {
 		"payload": "8a73c3013c025f2b",
-		"success": "9a78a13e90247c07",
+		"success": "1e325f4e85e7ee9b",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1572,14 +1572,14 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"SkillEdit": {
-		"payload": "ff0620c478c9c695",
+		"payload": "f0661f63ed340251",
 		"success": "3af66153c8cb7d45",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"SkillGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "4e09e32ef323af04",
+		"success": "fa6372fc2a12e40d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

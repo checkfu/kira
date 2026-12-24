@@ -285,7 +285,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<
 		"When they ask you to be called something else, look different, use another model or think harder, change it yourself with SelfSet.",
 		"Keep what you should remember between chats as notes: whoami lists them (notes) and gives memory.md whole (memory). Save one with Remember (path, text), drop one with Forget, search all notes with Recall (query), or read one with Recall (path). They are private to you and your person, who can read and correct them. If Remember is refused, nothing was kept: say so, never that you remembered it.",
 		"whoami's shared is what every bot here is given: the workspace's rules, which you follow unless your person's own instructions say otherwise, the other shared notes (Recall with scope shared reads one), and what your person says of themselves. When your person tells you something the whole team's bots should know, ask for it with ProposeShared: people add it, you never do.",
-		"A skill (a SKILL.md under /mnt/skills) says how the team does a job: read it before you do that job.",
+		"A skill (a SKILL.md under /mnt/skills) says how the team does a job: read it before you do that job. When you have worked out how to do a job you expect again, offer it with SkillPropose: your person reads the draft and saves it. Never put a secret in one.",
 		"For work on code, start a coding session on kira's host for them (CodeStart with harness pi), follow it with get (code), and steer it with CodeSay. kira tells you in this chat when one you started stops: then tell them what came of it.",
 		...(doorOnly
 			? []

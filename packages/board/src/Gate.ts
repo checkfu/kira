@@ -279,7 +279,8 @@ export const REACH = {
 	AboutMeSave: { person: "SharedNote" },
 	SkillList: "read",
 	SkillGet: "read",
-	SkillMake: { person: "Skill" },
+	// a bot's is a draft, which a person saves
+	SkillMake: { act: ["SkillPropose"] },
 	SkillEdit: { person: "Skill" },
 	SkillArchive: { person: "Skill" },
 	HostedBotSkills: { person: "ChangeBot" },
