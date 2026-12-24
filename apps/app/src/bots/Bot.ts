@@ -3,6 +3,7 @@ import { keptDrawn } from "../Drawn.ts"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
 import { NOT_SENT, notSentWords, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChoices } from "./Choices.ts"
+import { skillCommands } from "./SkillCommands.ts"
 import { modelChoices, modelLabel, modelProvider } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
@@ -30,6 +31,7 @@ import {
 	readFailed,
 	RetryHostedBot,
 	settledAs,
+	SkillsOf,
 	StartBotChat,
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -381,6 +383,17 @@ const BotHomeShown = Html.component({
 		// the ones it made from its chat, said on its page under On its own
 		automations: { query: AutomationsOf, args: () => ({ archived: false }) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
+		// the skills the slash commands of its first message name: not asked where it has none
+		skills: {
+			query: SkillsOf,
+			args: ({ props, queries }) =>
+				[
+					...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
+					...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
+				].some((each) => each.id === props.id && each.skills.length > 0)
+					? { archived: false }
+					: undefined,
+		},
 		// asked of a bot that is here, the reader's own or shared with them
 		spend: {
 			query: BotSpend,
@@ -970,6 +983,7 @@ const BotHomeShown = Html.component({
 												: null,
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
+									commands: skillCommands(h.queries.skills, bot.skills),
 									hints: false,
 									// files picked, pasted or dropped go ahead of the chat, for the bot to read
 									attachments: true,
