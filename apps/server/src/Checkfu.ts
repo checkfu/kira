@@ -131,11 +131,13 @@ export const atOf = (stamp: string | undefined): { readonly at?: number } => {
 /**
  * The host said no, or did not answer. `message` is the host's own words when the answer was its
  * own (then `note` is there), and else what came, cut short. Made from an answer by `failureOf`.
+ * `unanswered`: no answer came at all, and `message` is kira's own whole sentence about that.
  */
 export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly status: number
 	readonly message: string
 	readonly note?: HostNote
+	readonly unanswered?: true
 }> {}
 
 /** What the host's release can do could not be read, so whether it sets a machine's size is not known. */
@@ -281,15 +283,20 @@ export const forgets = (
 
 /**
  * A failed answer of the host's as kira's server passes it on. A call the host's release does not
- * have is said as that, in one sentence (`OLDER_HOST`); any other failure, a true "not found" too,
- * is in the host's own words.
+ * have is said as that, in one sentence (`OLDER_HOST`), and so is no answer; any other failure, a
+ * true "not found" too, is in the host's own words.
  */
 export const passedOn = (error: CheckfuError) =>
 	hostSaid(error)._tag === "NoRoute"
 		? { status: 501, body: { error: OLDER_HOST } }
 		: {
 				status: 502,
-				body: { error: `The agent service answered ${error.status}: ${hostWords(error)}` },
+				body: {
+					error:
+						error.unanswered === true
+							? error.message
+							: `The agent service answered ${error.status}: ${hostWords(error)}`,
+				},
 			}
 
 /**
@@ -313,7 +320,15 @@ const WAITS_AT_MOST = "5 seconds"
 /** The host did not answer in time: a failure like any other from it, to be tried again. */
 const notInTime = new CheckfuError({
 	status: 504,
-	message: `The agent service did not answer within ${HOST_ANSWERS_WITHIN}.`,
+	message: `The agent service didn't answer within ${HOST_ANSWERS_WITHIN}. Try again.`,
+	unanswered: true,
+})
+
+/** No connection to the host. The error's own words hold the address asked, which is for the trace. */
+const notReached = new CheckfuError({
+	status: 502,
+	message: "The agent service couldn't be reached. Try again in a moment.",
+	unanswered: true,
 })
 
 /** How many pages of a list are followed: 100 items a page. */
@@ -1235,9 +1250,11 @@ const answer = <R>(
 			attributes: { "http.url": request.url },
 		}),
 		Effect.mapError((error) =>
-			error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
-				? notInTime
-				: new CheckfuError({ status: 502, message: error.message }),
+			error.reason._tag !== "TransportError"
+				? new CheckfuError({ status: 502, message: error.message })
+				: Cause.isTimeoutError(error.reason.cause)
+					? notInTime
+					: notReached,
 		),
 		Effect.filterOrElse((response) => response.status < 300, failed),
 	)

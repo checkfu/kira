@@ -37,9 +37,15 @@ const KEY_GONE = "No key stands for this server on the agent service, and it ask
 const ASK_FOR = Duration.seconds(45)
 
 /** What the host answered, in words its person can read. */
-const failureOf = (error: { readonly _tag: string; readonly message?: string }) =>
+const failureOf = (error: {
+	readonly _tag: string
+	readonly message?: string
+	readonly unanswered?: true
+}) =>
 	error._tag === "CheckfuError"
-		? `The agent service answered: ${error.message ?? "an error"}`
+		? error.unanswered === true && error.message !== undefined
+			? error.message
+			: `The agent service answered: ${error.message ?? "an error"}`
 		: error._tag === "TimeoutError"
 			? "The agent service didn't answer in time."
 			: "The agent service couldn't be reached."
