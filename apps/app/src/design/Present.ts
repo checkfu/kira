@@ -124,6 +124,12 @@ export const linkAt = (
 	return undefined
 }
 
+/** The elements an event passed, the innermost first. */
+const elementsOf = (event: Event): ReadonlyArray<Element> =>
+	event.composedPath().filter((each): each is Element => "getAttribute" in each)
+
+const isButton = (element: Element) => element.localName === "button"
+
 /**
  * The frame shown runs no script, so the presentation listens in it: a click on a linked layer
  * goes where it links, and a key pressed there is heard as if pressed on the presentation, so
@@ -143,13 +149,21 @@ const ListenInside = Mount.makeStream(
 					}
 					return
 				}
+				// a button takes its own keys: they press it
+				if ((event.key === " " || event.key === "Enter") && elementsOf(event).some(isButton)) {
+					return
+				}
 				Queue.offerUnsafe(queue, { _tag: "Pressed", key: event.key })
 			}
 			return Effect.acquireRelease(
 				Effect.sync(() => {
 					let inside: Document | null = null
 					const onClick = (event: MouseEvent) => {
-						const under = inside?.elementsFromPoint(event.clientX, event.clientY) ?? []
+						// a button pressed with a key is clicked at no point: what was pressed is what counts
+						const under =
+							event.detail === 0
+								? elementsOf(event)
+								: (inside?.elementsFromPoint(event.clientX, event.clientY) ?? [])
 						const frame = linkAt(under)
 						if (frame !== undefined) {
 							event.preventDefault()
@@ -157,13 +171,13 @@ const ListenInside = Mount.makeStream(
 						} else if (control && control.contains(under[0] ?? null)) {
 							event.preventDefault()
 							Queue.offerUnsafe(queue, { _tag: "Toggle" })
-						} else {
+						} else if (!elementsOf(event).some(isButton)) {
 							Queue.offerUnsafe(queue, { _tag: "Pressed", key: PRESSED_FRAME })
 						}
 					}
 					/** The frame at the scale `presentScale` gives it for the room the window leaves, kept as the window is resized. */
 					const fit = () => {
-						const shown = inside?.body.firstElementChild
+						const shown = inside?.querySelector("[data-layer]")
 						if (inside === null || shown === null || shown === undefined) {
 							return
 						}
