@@ -2726,7 +2726,10 @@ describe("a tracker import's pages", () => {
 			document("y", { teamId: "t9" }),
 			document("z", { projectId: "never" }),
 		]
-		assert.deepStrictEqual(run.page("documents", page), { counts: { documents: 3 }, left: [] })
+		assert.deepStrictEqual(run.page("documents", page), {
+			counts: { documents: 3, files: 0 },
+			left: [],
+		})
 		const [a, b, c] = ["a", "b", "c"].map((id) => made.docs.get(`tracker:${id}`))
 		assert.deepStrictEqual(
 			[a?.title, a?.text, a?.home, a?.project, a?.createdAt],
