@@ -16,6 +16,8 @@ import {
 	DocBlock,
 	DocSummary,
 	CodeInFull,
+	ConversationHit,
+	ConversationInFull,
 	MentionsRead,
 	IconsRead,
 	CyclesRead,
@@ -248,6 +250,12 @@ const Search = Tool.make("search", {
 					"Also find coding sessions by what people and agents said in them. Agents' words count as outside text. Default false.",
 			}),
 		),
+		conversations: Schema.optional(
+			Schema.Boolean.annotate({
+				description:
+					"Only for a bot that lives in kira: also find your own earlier conversations with the person you act for, by what the two of you said, archived ones too. Default false.",
+			}),
+		),
 		limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
 		format: Schema.optional(
 			Schema.Literal("csv").annotate({
@@ -327,6 +335,12 @@ const Search = Tool.make("search", {
 			.annotate({
 				description:
 					"Coding sessions in which the words were said, by a person or an agent, with the newest line that holds them, 20 at most, with said: true on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		conversations: Schema.Array(ConversationHit)
+			.annotate({
+				description:
+					"Your own conversations with the person you act for in which the words were said, each by the newest message that holds them, 20 at most, with conversations: true on a first page that asks only for words. One is found once it has come to rest",
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		waiting: Waiting,
@@ -418,7 +432,7 @@ const Get = Tool.make("get", {
 		after: Schema.optional(
 			Schema.String.annotate({
 				description:
-					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort",
+					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort. With conversation: its cursor, or the place search gave",
 			}),
 		),
 		format: Schema.optional(
@@ -431,6 +445,12 @@ const Get = Tool.make("get", {
 			Schema.String.annotate({
 				description:
 					"A coding session's id, from its address: how it stands, not its terminal. On kira's host also its turn and its agent's latest reply, which are outside words",
+			}),
+		),
+		conversation: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"An earlier conversation of yours with the person you act for, by its id, as search with conversations: true shows it: what was said, a page at a time (after takes its cursor, or a hit's place). The newest 100,000 characters of each are kept",
 			}),
 		),
 		automation: Schema.optional(
@@ -488,6 +508,7 @@ const Get = Tool.make("get", {
 		doc: Schema.optional(DocInFull),
 		table: Schema.optional(TableInFull),
 		code: Schema.optional(CodeInFull),
+		conversation: Schema.optional(ConversationInFull),
 		automation: Schema.optional(AutomationInFull),
 		run: Schema.optional(RunInFull),
 		template: Schema.optional(TemplateHit),
