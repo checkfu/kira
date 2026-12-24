@@ -231,7 +231,10 @@ export const AppWall = Html.component({
 			return h.li.key(app.id).children(
 				off || lookingOf(h)
 					? h.div
-							.attrs({ title: whyNot(app.how) ?? "", ...sx(styles.tile, off && styles.tileOff) })
+							.attrs({
+								title: app.how === null ? undefined : (whyNot(app.how) ?? undefined),
+								...sx(styles.tile, off && styles.tileOff),
+							})
 							.children(inside)
 					: h.button
 							.attrs({

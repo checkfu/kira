@@ -119,7 +119,8 @@ const Shown = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => LookingProvider(h, { key: "looking", view: () => page() }),
+							view: () =>
+								LookingProvider(h, { key: "looking", view: () => h.div.children(page()) }),
 						}),
 				}),
 		})
