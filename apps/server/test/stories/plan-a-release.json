@@ -1,0 +1,44 @@
+{
+	"says": ["What's left on KIR-1? Then plan the release."],
+	"issues": 1,
+	"turns": [
+		{
+			"calls": [
+				{
+					"tool": "whoami",
+					"input": {},
+					"went": "done"
+				},
+				{
+					"tool": "get",
+					"input": {
+						"issue": "KIR-1"
+					},
+					"went": "done"
+				},
+				{
+					"tool": "act",
+					"input": {
+						"command": "DocCreate",
+						"input": {
+							"title": "Release plan"
+						}
+					},
+					"went": "done"
+				},
+				{
+					"tool": "act",
+					"input": {
+						"command": "DocRename",
+						"input": {
+							"doc": "{{3}}",
+							"title": "Release plan, May"
+						}
+					},
+					"went": "done"
+				}
+			],
+			"text": "KIR-1 is open, and the plan is in a new doc."
+		}
+	]
+}
