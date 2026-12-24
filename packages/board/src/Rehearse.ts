@@ -133,7 +133,9 @@ export const heldBy = (sql: Sql) => ({
 	skillFiles: rows(
 		sql,
 		Schema.Struct({ id: Schema.String, digest: Schema.String }),
-		"SELECT skills.id AS id, json_extract(file.value, '$.digest') AS digest FROM skills, json_each(skills.files) AS file",
+		// a draft that was thrown away may have lost its files (Skills.ts)
+		`SELECT skills.id AS id, json_extract(file.value, '$.digest') AS digest FROM skills, json_each(skills.files) AS file
+		WHERE skills.saved IS NOT NULL OR EXISTS (SELECT 1 FROM skill_files WHERE digest = json_extract(file.value, '$.digest'))`,
 	),
 	sharedNotes: idsOf(sql, "shared_notes"),
 	chats: rows(
