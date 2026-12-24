@@ -49,7 +49,6 @@ import type { PixelChoice } from "./Pixels.ts"
 import { KeepPixels } from "./Pixels.ts"
 import { atWidths, keyedAt, seenAt, triedOn, tryingOf } from "./LayerWidths.ts"
 import { canvasOfLayers, drawn, instanced } from "./Components.ts"
-import { atWidths, keyedAt, seenAt, triedOn, tryingOf } from "./LayerWidths.ts"
 import type { Slot } from "./Flow.ts"
 import {
 	byPlace,
@@ -1478,7 +1477,10 @@ export const scopeOf = ($: PageUpdate) => {
 		const { made, minted, stored, selected, edit } = scopeOf($)
 		return selected === undefined || selected.master === null
 			? $.model
-			: edit(detached(canvasOfLayers(stored), selected.id, `${selected.id}-d${minted}-`), "kept").evolve({
+			: edit(
+					detached(canvasOfLayers(stored), selected.id, `${selected.id}-d${minted}-`),
+					"kept",
+				).evolve({
 					made,
 				})
 	}

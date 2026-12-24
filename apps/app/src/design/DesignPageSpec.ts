@@ -78,7 +78,7 @@ export const DesignPageSpec = Html.component({
 			Schema.NullOr(
 				Schema.Struct({
 					frame: Schema.String,
-					width: Schema.Number,
+					width: Schema.Finite,
 					from: Schema.optional(Schema.String),
 				}),
 			),

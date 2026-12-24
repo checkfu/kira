@@ -360,7 +360,7 @@ export const propertiesUpdates = {
 				)
 	}),
 	PickedScreenColor: DesignPageSpec.update("PickedScreenColor", ($, { picked }) => {
-		const { layers, selected, edit } = scopeOf($)
+		const { seen, selected, edit } = scopeOf($)
 		switch (picked._tag) {
 			case "PutAway":
 				return $.model

@@ -9,7 +9,7 @@ import { Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import type { Trying, WidthChange } from "./LayerWidths.ts"
 
-const SCREENS = ["Phone", "Tablet", "Desktop"]
+const SCREENS: ReadonlySet<string> = new Set(["Phone", "Tablet", "Desktop"])
 
 /** What a width is shown as: a breakpoint by its name and where it starts, or a number of pixels. */
 const widthName = (width: string, pixels: number) =>
@@ -42,13 +42,15 @@ export const widthOptions = <M>(
 			.children(
 				offered.map(([width, pixels]) => option(`from:${width}`, widthName(width, pixels))),
 			),
-		...FRAME_PRESETS.filter(({ group }) => SCREENS.includes(group)).map(({ group, presets }) =>
+		...FRAME_PRESETS.filter(({ group }) => SCREENS.has(group)).map(({ group, presets }) =>
 			h.optgroup
 				.key(group)
 				.attrs({ label: group })
 				.children(
-					[...new Map(presets.map(({ name, width }) => [width, name]))].map(([width, name]) =>
-						option(String(width), `${name} · ${width} px`),
+					presets.flatMap(({ name, width }, at) =>
+						presets.findIndex((each) => each.width === width) === at
+							? [option(String(width), `${name} · ${width} px`)]
+							: [],
 					),
 				),
 		),
@@ -94,7 +96,8 @@ export const Widths = <M>(
 ) => {
 	const { layer, locked, own, trying, offered, changes, to } = options
 	const from = trying?.from
-	const shown = trying === undefined ? "" : from === undefined ? String(trying.width) : `from:${from}`
+	const shown =
+		trying === undefined ? "" : from === undefined ? String(trying.width) : `from:${from}`
 	const listed = from === undefined ? changes : changes.filter(({ width }) => width === from)
 	return Section(
 		h,
@@ -124,9 +127,7 @@ export const Widths = <M>(
 			listed.length === 0 &&
 			h.p
 				.attrs(sx(styles.holds, styles.wide))
-				.children(
-					`Nothing changes from ${from} yet. What you set now is for this width and up.`,
-				),
+				.children(`Nothing changes from ${from} yet. What you set now is for this width and up.`),
 		...listed.map(({ width, state, prop, value }) => {
 			const key = inKey({ width, state }, prop)
 			const when = [...(from === undefined ? [width] : []), ...(state === undefined ? [] : [state])]
