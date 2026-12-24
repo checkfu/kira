@@ -547,6 +547,7 @@ const calls = (host: Checkfu) =>
 		turnCosts: [host.turnCosts(SESSION, null)],
 		actAnswers: [host.actAnswers(SESSION)],
 		calls: [host.calls(SESSION)],
+		wordsSaid: [host.wordsSaid(SESSION, null), host.wordsSaid(SESSION, 3)],
 		message: [
 			host.message(SESSION, "Go on", [{ mediaType: "image/png", data: "iVBORw0KGgo=" }], "once-1"),
 			host.message(SESSION, "Go on", [], undefined, "steer"),

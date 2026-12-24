@@ -4,6 +4,7 @@ import type { Size } from "./Alone.ts"
 import { notAColour } from "./ColourText.ts"
 import {
 	checkStyle,
+	colorAround,
 	CONTENT_LIMIT,
 	DRAWN_APART,
 	layersIn,
@@ -20,9 +21,12 @@ import {
 } from "./Canvas.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas, drawnOf } from "./Instances.ts"
+import { asksForIcons } from "./Icons.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import { tagLooks } from "./TagLooks.ts"
+import { resolved } from "./TokenKinds.ts"
+import type { Tokened } from "./TokenKinds.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
 import type { Canvas, Kind, Layer, MayLoad, PartOverride } from "./Canvas.ts"
 
@@ -116,10 +120,27 @@ const placeless = (markup: string): string =>
 
 /**
  * A drawing's markup as the address of a picture. A picture of svg needs its namespace said. One
- * kept before its place was taken out of it is drawn without it too.
+ * kept before its place was taken out of it is drawn without it too. A picture reads nothing of the
+ * page around it: a token the markup names is written out as its value in `tokens`, the frame's,
+ * and `currentColor` is given the color of the words around it.
  */
-export const drawingSrc = (markup: string): string => {
-	const svg = placeless(markup).trimStart()
+export const drawingSrc = (
+	markup: string,
+	tokens: ReadonlyArray<Tokened> = [],
+	around?: string,
+): string => {
+	const colored =
+		around === undefined || !/currentcolor/iu.test(markup) || /^\s*<svg[^>]*\scolor=/iu.test(markup)
+			? markup
+			: markup.replace(/^\s*<svg/iu, `<svg color="${escapeAttr(around)}"`)
+	const svg = placeless(
+		colored.includes("var(")
+			? resolved(
+					colored,
+					tokens.map((token) => ({ ...token, value: escapeAttr(token.value) })),
+				)
+			: colored,
+	).trimStart()
 	const named = /^<svg[^>]*\sxmlns=/u.test(svg)
 		? svg
 		: svg.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"')
@@ -189,7 +210,10 @@ const write = (
 	if (layer.kind === "image" || (writing.pictures === true && layer.kind === "vector")) {
 		// its content is the address of the file it shows
 		const attrs = open.slice(4, -1)
-		const shown = layer.kind === "vector" ? drawingSrc(layer.content) : layer.content
+		const shown =
+			layer.kind === "vector"
+				? drawingSrc(layer.content, tokensFor(canvas, layer), colorAround(canvas, layer))
+				: layer.content
 		const src = shown === "" ? "" : ` src="${escapeAttr(shown)}"`
 		lines.push(`${indent}<img${attrs}${src}>`)
 		return
@@ -994,6 +1018,11 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		const named = element.attrs.get("data-name") ?? (element.tag === "div" ? "" : element.tag)
 		const name = named.slice(0, NAME_LIMIT)
 		if (element.tag === "svg") {
+			// an icon asked for by name is drawn before this reads it (Icons.ts): one still empty is none
+			if (asksForIcons(element.raw)) {
+				left.push(`the icon ${element.attrs.get("data-icon") ?? ""}, which there is none of`)
+				return []
+			}
 			return element.raw.length > CONTENT_LIMIT
 				? []
 				: [{ kind: "vector", name, content: placeless(element.raw), styles, inside: [] }]

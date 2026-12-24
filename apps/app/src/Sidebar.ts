@@ -179,6 +179,29 @@ export const archivedShelf = <M, R = never>(
 	},
 ) => sidebarShelf(h, { ...given, name: "Archived" })
 
+/** A group's name as the button that folds what is under it. */
+export const sidebarFold = <M, R = never>(
+	h: Html.H<M>,
+	given: { readonly name: string; readonly open: boolean; readonly onToggle: M },
+	...after: ReadonlyArray<View.Input<M, R>>
+) =>
+	h.h3.attrs(sx(sidebar.headingWords)).children(
+		h.button
+			.attrs({
+				type: "button",
+				"aria-expanded": given.open ? "true" : "false",
+				...sx(sidebar.groupName, shelfStyles.toggle),
+			})
+			.on("click", given.onToggle)
+			.children(
+				given.name,
+				h.span
+					.attrs(sx(shelfStyles.chevron, !given.open && shelfStyles.folded))
+					.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
+				...after,
+			),
+	)
+
 /**
  * A named group of rows in a sidebar that folds away: its name is the button that folds
  * it, and there is nothing to show while it has no rows.
@@ -200,21 +223,7 @@ export const sidebarShelf = <M, R = never>(
 			.key(given.name)
 			.attrs({ "aria-label": given.name, ...sx(sidebar.group) })
 			.children(
-				h.h3.attrs(sx(sidebar.headingWords)).children(
-					h.button
-						.attrs({
-							type: "button",
-							"aria-expanded": open ? "true" : "false",
-							...sx(sidebar.groupName, shelfStyles.toggle),
-						})
-						.on("click", given.onToggle)
-						.children(
-							given.name,
-							h.span
-								.attrs(sx(shelfStyles.chevron, !open && shelfStyles.folded))
-								.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
-						),
-				),
+				sidebarFold(h, { name: given.name, open, onToggle: given.onToggle }),
 				open &&
 					given.rows.map((row) =>
 						h.a

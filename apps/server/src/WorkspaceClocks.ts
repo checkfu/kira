@@ -13,6 +13,7 @@ import { makeLimitClock } from "./LimitClock.ts"
 import { makeScheduler, NothingDone } from "./Scheduler.ts"
 import { Board, Host, Pulse } from "./Services.ts"
 import type { Alarm, Clock as Timed } from "./Scheduler.ts"
+import { makeWordsClock } from "./WordsClock.ts"
 
 // Everything a workspace does on time, on the object's one alarm: each clock, and the scheduler
 // that sets the alarm to the earliest of them. It is apart from the object so that a test can ring
@@ -61,6 +62,7 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 			...(yield* makeBotBudgetClock(given.settle)),
 			...(yield* makeLimitClock(given.settle)),
 			...(yield* makeGroupClock(given.settle)),
+			...(yield* makeWordsClock),
 		]
 		return clocksOf({ ...given, board, checkfu, tell, made })
 	})

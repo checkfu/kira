@@ -181,7 +181,11 @@ export const AppRoute = Route.union(
 			search: { show: Schema.optional(Schema.Literals(["dashboards"])) },
 		}),
 		Dashboard: Route.make("/dashboard/:id", { params: { id: Schema.String } }),
-		CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
+		// turn: the turn it opens at, by the id of the message that opened it
+		CodeSession: Route.make("/code/:id", {
+			params: { id: Schema.String },
+			search: { turn: Schema.optional(Schema.String) },
+		}),
 		/** What a session changed, over the whole page. */
 		CodeChanges: Route.make("/code/:id/changes", { params: { id: Schema.String } }),
 		Bots: Route.make("/bots"),
@@ -461,7 +465,11 @@ export const automationTabHref = (id: string, tab: "runs" | "versions" | "settin
 /** A machine on the machines page: an address to link and to talk about. */
 export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
 
-export const codeSessionHref = (id: string) => AppRoute.CodeSession.href({ params: { id } })
+export const codeSessionHref = (id: string, turn?: string | null) =>
+	AppRoute.CodeSession.href({
+		params: { id },
+		search: turn === undefined || turn === null ? {} : { turn },
+	})
 
 export const codeChangesHref = (id: string) => AppRoute.CodeChanges.href({ params: { id } })
 

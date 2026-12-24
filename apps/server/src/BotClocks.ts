@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
-import { instructionsNote } from "./InstructionsNote.ts"
+import { chatNotes } from "./ChatNotes.ts"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 import { usedBy } from "./BotUse.ts"
@@ -186,21 +186,13 @@ const botClocksOf = (
 							)
 						: Effect.void
 				}
-				const instructions = instructionsNote(board, where.chat)
+				const along = chatNotes(board, where.chat)
 				return checkfu
-					.message(
-						where.host,
-						run.text,
-						[],
-						run.id,
-						undefined,
-						{ kira: runNote(run) },
-						instructions.notes,
-					)
+					.message(where.host, run.text, [], run.id, undefined, { kira: runNote(run) }, along.notes)
 					.pipe(
 						Effect.flatMap(() =>
 							Effect.sync(() => {
-								instructions.told()
+								along.told()
 								board.conversationRuns.sent(run.id, where.chat, now)
 							}),
 						),

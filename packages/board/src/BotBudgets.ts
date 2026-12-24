@@ -189,6 +189,9 @@ export const makeBotBudgets = (sql: Sql, beat: () => void) => {
 				: budgetStandingOf(found.wanted, found.told, now)
 		},
 
+		/** The most its person lets it spend in a month, in millionths of a dollar; null for no limit. */
+		limitOf: (bot: string): number | null => one(bot)?.wanted ?? null,
+
 		/** Whose the bot is: who is told of its limit. */
 		ownerOf: (bot: string): string | undefined => one(bot)?.owner,
 

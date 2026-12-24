@@ -3,7 +3,8 @@ import { Html, HtmlSubscription } from "effect/ui/html"
 import { Schema } from "effect"
 import { UndoInside } from "@kira/board/Api"
 import type { AppRoute } from "./routes.ts"
-import { afterStep, NO_STEPS, redoLine, Steps } from "./design/Steps.ts"
+import { afterStep, cleared, NO_STEPS, redoLine, Steps, waited } from "./design/Steps.ts"
+import type { Step } from "./design/Steps.ts"
 import {
 	NOTHING_TO_REDO,
 	redoToast,
@@ -76,39 +77,44 @@ export const UndoKey = Html.component({
 	update: ($, message) => {
 		const { inside } = $.props
 		const here = $.model.inside?.type === inside?.type && $.model.inside?.id === inside?.id
-		const steps = here ? $.model.steps : { ...$.model.steps, redo: [] }
-		const busy = { steps: { ...steps, busy: true }, inside }
+		// what waits or was undone elsewhere is not this page's to go on with
+		const steps = here ? $.model.steps : cleared($.model.steps)
+		const step = (from: Steps, by: Step) => {
+			if (from.busy) {
+				return $.evolve({ steps: waited(from, by), inside })
+			}
+			const busy = $.evolve({ steps: { ...from, busy: true }, inside })
+			if (by === "undo") {
+				return busy.run(
+					(inside === null ? undoLast() : undoLastIn(inside)).pipe(Command.map(settledBy(null))),
+				)
+			}
+			const line = redoLine(from)
+			return line === undefined
+				? $.evolve({ steps: { ...from, waiting: [] }, inside }).send(
+						ToastProvider,
+						showToast(NOTHING_TO_REDO),
+					)
+				: busy.run(undoChange(line).pipe(Command.map(settledBy(line))))
+		}
 		return UndoKeyMessage.match(message, {
-			// one at a time: a second press waits for the first to land, or it would undo the same change
-			PressedUndo: () =>
-				steps.busy
-					? $.model
-					: $.evolve(busy).run(
-							(inside === null ? undoLast() : undoLastIn(inside)).pipe(
-								Command.map(settledBy(null)),
-							),
-						),
-			PressedRedo: () => {
-				const line = redoLine(steps)
-				if (steps.busy) {
-					return $.model
-				}
-				return line === undefined
-					? $.set($.model).send(ToastProvider, showToast(NOTHING_TO_REDO))
-					: $.evolve(busy).run(undoChange(line).pipe(Command.map(settledBy(line))))
-			},
-			Settled: ({ redid, settled: { reason, left, line, what } }) =>
-				$.evolve({
-					steps: afterStep($.model.steps, {
-						by: redid === null ? "undo" : "redo",
-						from: redid,
-						done: reason === null,
-						line,
-					}),
-				}).send(
+			PressedUndo: () => step(steps, "undo"),
+			PressedRedo: () => step(steps, "redo"),
+			Settled: ({ redid, settled: { reason, left, line, what } }) => {
+				const settled = afterStep(steps, {
+					by: redid === null ? "undo" : "redo",
+					from: redid,
+					done: reason === null,
+					line,
+				})
+				const [next, ...waiting] = settled.waiting
+				return (
+					next === undefined ? $.evolve({ steps: settled }) : step({ ...settled, waiting }, next)
+				).send(
 					ToastProvider,
 					showToast((redid === null ? undoToast : redoToast)(reason, left, undefined, what)),
-				),
+				)
+			},
 		})
 	},
 	view: (h) => h.span.attrs({ hidden: "" }),

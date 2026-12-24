@@ -34,6 +34,53 @@ const refusedAs = (canvas: Canvas, layer: string) => {
 	return "shown"
 }
 
+describe("a drawing whose stroke is a token", () => {
+	const svg = '<svg viewBox="0 0 24 24" stroke="var(--color-line)"><path d="M7 12l4 4"/></svg>'
+
+	it("is a picture of it in the token's value, through every token between", () => {
+		const src = drawingSrc(svg, [
+			{ name: "color-line", value: "var(--color-ink)" },
+			{ name: "color-ink", value: "#123456" },
+		])
+		assert.include(decodeURIComponent(src), 'stroke="#123456"')
+		const quoted = drawingSrc(svg, [{ name: "color-line", value: 'red" onload="x' }])
+		assert.include(decodeURIComponent(quoted), 'stroke="red&quot; onload=&quot;x"')
+	})
+
+	it("takes the value of its frame's mode, and keeps the token in what is copied", () => {
+		const drawn = [
+			{
+				id: "7",
+				_tag: "SetToken",
+				token: "color-line",
+				value: "#111111",
+				dark: "#eeeeee",
+			} as const,
+			{
+				id: "8",
+				_tag: "AddLayer",
+				layer: "icon",
+				kind: "vector",
+				home: { parent: "card" },
+				place: "j",
+				content: svg,
+			} as const,
+		].reduce<Canvas>((canvas, op) => apply(canvas, op).canvas, CANVAS)
+		const dark = apply(drawn, {
+			id: "9",
+			_tag: "SetStyle",
+			layer: "top",
+			prop: "color-scheme",
+			value: "dark",
+		}).canvas
+		const shown = (canvas: Canvas) => decodeURIComponent(lookedAt(canvas, "top").html)
+		assert.include(shown(drawn), 'stroke="#111111"')
+		assert.include(shown(dark), 'stroke="#eeeeee"')
+		const top = dark.layers.get("top")
+		assert.include(top === undefined ? "" : layerHtml(dark, top), 'stroke="var(--color-line)"')
+	})
+})
+
 describe("a layer as it is looked at", () => {
 	it("comes with the whole top frame it is in, its name and the design's fonts", () => {
 		const look = lookedAt(CANVAS, "words")

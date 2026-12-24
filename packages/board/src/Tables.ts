@@ -3209,4 +3209,61 @@ ALTER TABLE design_versions ADD COLUMN labelled_at INTEGER;
 	`
 ALTER TABLE code_sessions ADD COLUMN leeway_next TEXT;
 `,
+	// what was said in coding sessions and in chats with bots, and the index a search reads it by:
+	// the index holds no copy of the words, and they are never changed, so it has no trigger for that.
+	// `said_at` is when a conversation's row had last moved as its words were read (Said.ts)
+	`
+CREATE TABLE said (
+	id INTEGER PRIMARY KEY,
+	session TEXT NOT NULL,
+	run TEXT NOT NULL,
+	seq INTEGER NOT NULL,
+	"by" TEXT NOT NULL,
+	turn TEXT,
+	text TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	UNIQUE (session, run, seq)
+) STRICT;
+CREATE VIRTUAL TABLE said_words USING fts5(text, content='said', content_rowid='id', tokenize='trigram');
+CREATE TRIGGER said_words_added AFTER INSERT ON said BEGIN
+	INSERT INTO said_words (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER said_words_removed AFTER DELETE ON said BEGIN
+	INSERT INTO said_words (said_words, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+ALTER TABLE code_sessions ADD COLUMN said_at INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX code_sessions_unread_words ON code_sessions (updated_at) WHERE updated_at > said_at;
+`,
+	// the emoji a person put on a bot's answers, and whether the bot has been told (BotReactions.ts)
+	`
+CREATE TABLE bot_reply_reactions (
+	person TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	turn TEXT NOT NULL,
+	emoji TEXT NOT NULL,
+	said TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	told INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (person, chat, turn, emoji)
+);
+CREATE INDEX bot_reply_reactions_untold ON bot_reply_reactions (chat) WHERE told = 0;
+`,
+	// where a person keeps their conversations in the Bots sidebar (BotPlaces.ts): in a section of
+	// theirs, or pinned where a place has none
+	`
+CREATE TABLE bot_sections (
+	person TEXT NOT NULL,
+	id TEXT NOT NULL,
+	name TEXT NOT NULL,
+	place INTEGER NOT NULL,
+	folded INTEGER NOT NULL,
+	PRIMARY KEY (person, id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE bot_places (
+	person TEXT NOT NULL,
+	item TEXT NOT NULL,
+	section TEXT,
+	PRIMARY KEY (person, item)
+) STRICT, WITHOUT ROWID;
+`,
 ]

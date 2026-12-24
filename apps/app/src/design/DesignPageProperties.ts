@@ -23,6 +23,8 @@ import {
 	recolorChanges,
 	pickedWithin,
 } from "./SelectionColors.ts"
+import { DRAWN_APART } from "@kira/board/Canvas"
+import { iconOf, iconSwapped } from "@kira/board/Icons"
 import { RUN_PROPS, reworded } from "@kira/board/Runs"
 import { shared } from "./Inspector.ts"
 import { PickScreenColor, coloredBy } from "./ScreenColor.ts"
@@ -363,6 +365,27 @@ export const propertiesUpdates = {
 		return selected === undefined || content === selected.content
 			? $.evolve({ typing: null })
 			: edit(wordsTypedIn(selected, reworded(selected, content))).evolve({ typing: null })
+	}),
+	SwappedIcon: DesignPageSpec.update("SwappedIcon", ($, { icon }) => {
+		const { selected, edit } = scopeOf($)
+		if (selected === undefined) {
+			return $.model
+		}
+		const now = iconSwapped(selected.content, icon)
+		return edit([
+			...wordsTypedIn(selected, { content: now }),
+			// one called after its icon is called after the new one; a part of an instance has no name of its own
+			...(selected.name === iconOf(selected.content) && !selected.id.includes(DRAWN_APART)
+				? [
+						{
+							_tag: "SetLayer" as const,
+							layer: selected.id,
+							slot: "name" as const,
+							value: icon.name,
+						},
+					]
+				: []),
+		])
 	}),
 	Stroked: DesignPageSpec.update("Stroked", ($, { width }) => {
 		const { selected, edit } = scopeOf($)

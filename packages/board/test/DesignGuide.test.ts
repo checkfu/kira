@@ -1,9 +1,34 @@
 import { assert, describe, it } from "vitest"
 import { fromHtml, readStyles } from "../src/CanvasHtml.ts"
-import { DESIGN_GUIDE, GUIDE_HTML, SHORTHANDS } from "../src/DesignGuide.ts"
+import {
+	DESIGN_GUIDE,
+	GUIDE_HTML,
+	GUIDE_WORK,
+	SHORTHANDS,
+	SKILL_VERSION,
+} from "../src/DesignGuide.ts"
+import { designSkill } from "../src/DesignSkill.ts"
 import { TOKEN_NAME } from "../src/Canvas.ts"
 import { Acts, COMMANDS } from "../src/DoorSchemas.ts"
 import { TOKEN_KINDS } from "../src/TokenKinds.ts"
+
+describe("the design guide as an agent's skill", () => {
+	const skill = designSkill()
+
+	it("is a skill file: its name and when to use it, then its words", () => {
+		const [, heading = "", words = ""] = skill.split("---\n")
+		assert.match(heading, /^name: kira-design\ndescription: ".+"\n$/u)
+		assert.include(words, 'describe with guide: "design"')
+	})
+
+	it("holds the guide's own steps and none of its limits, and the guide says which version is new", () => {
+		assert.include(skill, GUIDE_WORK)
+		assert.include(DESIGN_GUIDE, GUIDE_WORK)
+		assert.notInclude(skill, "## Limits")
+		assert.include(skill, `Version ${SKILL_VERSION}.`)
+		assert.include(DESIGN_GUIDE, `its version is ${SKILL_VERSION}`)
+	})
+})
 
 describe("the design guide for bots", () => {
 	it("its example is drawn whole, with nothing left out", () => {

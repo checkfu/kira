@@ -1,9 +1,11 @@
 import { Result } from "effect"
+import type { Schema } from "effect"
 import { actOf } from "./AutomationActs.ts"
 import type { Automations } from "./Automations.ts"
 import type { Board } from "./Board.ts"
 import { answering } from "./Door.ts"
 import type { Door } from "./Door.ts"
+import { rowInputRead } from "./RowSteps.ts"
 
 // One act step done, whoever drives the run: the agent service reaching the door by a request
 // (apps/server's route), or kira running the run itself. The one place a step's command is run, so
@@ -29,7 +31,7 @@ export const acted = (
 	door: Door,
 	run: string,
 	acting: Acting,
-	input: unknown,
+	input: Schema.Json,
 	key: string,
 	at: number,
 	/** makes the ids of what the command creates: new for each call */
@@ -63,7 +65,9 @@ export const acted = (
 	if (Result.isFailure(made)) {
 		return { _tag: "Refused", refused: made.failure.refused, reason: made.failure.reason }
 	}
-	const done = answering(() => door.act({ command, input, key }, made.success))
+	// what a run fills in is text: a row's cells are read as their columns take them
+	const read = rowInputRead(board.tables, command, input)
+	const done = answering(() => door.act({ command, input: read, key }, made.success))
 	if (Result.isFailure(done)) {
 		return done.failure.refused === "NeedsApproval"
 			? {

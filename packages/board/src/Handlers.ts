@@ -483,6 +483,8 @@ export const handlers = (
 		BotReplyPins: (_) => acting((actor) => board.hosted.replyPins(actor)),
 		BotReplyPin: ({ chat, turn, pinned }) =>
 			acting((actor) => board.hosted.pinReply(chat, turn, pinned, actor)),
+		BotReplyReactions: ({ chat }) => acting((actor) => board.botReactions.of(chat, actor)),
+		BotReplyReact: (mark) => acting((actor) => board.botReactions.set(mark, actor)),
 		BotChatGet: ({ id }) => acting((actor) => board.hosted.readChat(id, actor)),
 		BotChatCosts: ({ id }) =>
 			acting((actor) => {
@@ -610,6 +612,9 @@ export const handlers = (
 			acting((actor) =>
 				id.startsWith("group_") ? board.botGroups.open(id, actor) : board.hosted.open(id, actor),
 			),
+		BotUnread: ({ item }) => acting((actor) => board.hosted.unread(item, actor)),
+		BotPlacesGet: (_) => acting((actor) => board.botPlaces.of(personFor(actor))),
+		BotPlacesSet: ({ change }) => acting((actor) => board.botPlaces.change(change, actor)),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
@@ -1164,7 +1169,14 @@ export const handlers = (
 						// a run kira ran itself has its steps in its own table, none on the agent service
 						traced.ran !== null || traced.checkfuRun === null
 							? Effect.succeed(traced.ran ?? [])
-							: stepsOf(traced.checkfuRun),
+							: Effect.map(stepsOf(traced.checkfuRun), (steps) => {
+									const refusals = board.automations.refusalsOf(id)
+									return steps.map((step) =>
+										step.failed === null
+											? step
+											: { ...step, failed: refusals.get(step.step) ?? step.failed },
+									)
+								}),
 						(ran) => traceShown(traced, ran),
 					),
 			),

@@ -14,6 +14,7 @@ import { NowProvider } from "../src/Now.ts"
 import { automationFromHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { stepCard } from "./stepPanel.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // The rules a new automation can start from: each can be turned on once its blanks are filled.
@@ -21,13 +22,25 @@ import { BEA, StageMessage, world } from "./world.ts"
 const BOT = `agent_${"c".repeat(32)}`
 
 /** An answer for every blank a recipe has. */
-const FILLED: Filled = { channel: "launch", label: "lbl_bug", person: BEA, priority: "high" }
+const FILLED: Filled = {
+	channel: "launch",
+	label: "lbl_bug",
+	person: BEA,
+	priority: "high",
+	table: "t1",
+	column: "f1",
+}
 
 /** A workspace with what the blanks name in it. */
 const ready = () =>
 	world((made) => {
 		made.bots.connect(BOT, "Claude", person(BEA, 2))
 		made.channels.create({ id: "chn_1", title: "launch" }, person(BEA, 2), "c1")
+		made.tables.create({ id: "t1", title: "Log" }, person(BEA, 2), "t1")
+		made.tables.addField("t1", { id: "f1", name: "What", kind: "text" }, person(BEA, 2), "f1")
+		made.tables.addField("t1", { id: "f2", name: "Amount", kind: "number" }, person(BEA, 2), "f2")
+		made.tables.create({ id: "t2", title: "Other" }, person(BEA, 2), "t2")
+		made.tables.addField("t2", { id: "f3", name: "Note", kind: "text" }, person(BEA, 2), "f3")
 		made.labels.create({ id: "lbl_bug", name: "Bug" }, person(BEA, 2), "l1")
 	})
 
@@ -102,6 +115,25 @@ const TheDaily = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () => AutomationNewPage(h, { key: "page", props: { from: "daily-summary" } }),
+				}),
+		}),
+})
+
+/** The new page opened for the webhook's row. */
+const TheRow = Html.component({
+	name: "TheRow",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationNewPage(h, { key: "page", props: { from: "webhook-row" } }),
 				}),
 		}),
 })
@@ -194,6 +226,36 @@ describe("the recipes a new automation can start from", () => {
 				kind: "act",
 				command: "IssueSetPriority",
 				input: { issue: "{{trigger.body.key}}", priority: "high" },
+				next: null,
+			},
+		})
+	})
+
+	it("adds a row: a table, a column of it, then a field for each column in the step", async () => {
+		const { board, layer } = ready()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			const use = HtmlLocator.role("button", { name: "Use this" })
+			yield* page.change(HtmlLocator.label("Table to add to"), "t1")
+			yield* page.change(HtmlLocator.label("Column for what was sent"), "f1")
+			// another table takes back the column of the one before
+			yield* page.change(HtmlLocator.label("Table to add to"), "t2")
+			yield* page.expect(use).toBeDisabled()
+			yield* page.change(HtmlLocator.label("Table to add to"), "t1")
+			yield* page.change(HtmlLocator.label("Column for what was sent"), "f1")
+			yield* page.click(use)
+			yield* page.click(stepCard("Add row"))
+			// the columns of the table picked
+			yield* page.expect(HtmlLocator.label("Amount")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const saved = board.automations.version(board.automations.list()[0]?.id ?? "", 1)
+		assert.deepStrictEqual(saved?.problems, [])
+		assert.deepStrictEqual(saved?.definition.steps, {
+			add_row: {
+				kind: "act",
+				command: "RowAdd",
+				input: { table: "t1", rows: [{ f1: "{{trigger.body}}" }] },
 				next: null,
 			},
 		})

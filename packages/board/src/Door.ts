@@ -27,6 +27,7 @@ import type {
 	Done,
 	HostReading,
 	PictureAsked,
+	SessionHit,
 	RowsWanted,
 	TemplateHit,
 	WhereItIs,
@@ -50,6 +51,8 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import type { StepsRead } from "./DoorRuns.ts"
+import type { QuestionAsked } from "./Questions.ts"
+import type { IconsRead } from "./DoorSchemasReads.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
@@ -234,6 +237,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		blocksOfDoc,
 		askedOf,
 		read,
+		dashboardsFound,
 	} = makeDoorRead(board, finders, tables)
 	/** The live templates whose names hold the words, or every one with no words, as get reads them. */
 	const templatesFound = (words: string): ReadonlyArray<TemplateHit> =>
@@ -854,6 +858,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly assignee?: string | undefined
 				readonly delegate?: string | undefined
 				readonly archived?: boolean | undefined
+				/** also find coding sessions by what was said in them */
+				readonly said?: boolean | undefined
 				readonly limit?: number | undefined
 				readonly after?: string | undefined
 				readonly channelAfter?: string | undefined
@@ -926,6 +932,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 				onlyWords && words !== ""
 					? board.search(words, FOUND_ELSEWHERE, board.readerOf(call.actor))
 					: { rows: [], automations: [] }
+			// a chat with a bot is its person's: an agent is told only of coding sessions. Asked for by
+			// name, as an agent's words count as outside ones and mark whoever reads them
+			const sessions =
+				given.said === true && onlyWords && words !== ""
+					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), { of: "code" })
+					: []
 			const answer = {
 				issues: entries.map((issue) => summaryOf(issue, call)),
 				more: cursor !== null,
@@ -958,6 +970,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				tables: onlyWords ? tables.found(words, given.archived === true, call) : [],
 				// the workspace's issue templates whose names hold the words, or all with none
 				templates: onlyWords ? templatesFound(words) : [],
+				dashboards: onlyWords ? dashboardsFound(words, given.archived === true, call) : [],
 				rows: elsewhere.rows
 					.filter((row) => given.archived === true || !row.archived)
 					.map((row) => ({
@@ -975,6 +988,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 						title: automation.title,
 						url: call.link(`/automation/${automation.id}`),
 					})),
+				sessions: sessions
+					.filter((session) => given.archived === true || !session.archived)
+					.map(({ session, title, by, line, turn }): SessionHit => ({
+						id: session,
+						title,
+						by,
+						line,
+						url: call.link(
+							`/code/${session}${turn === null ? "" : `?turn=${encodeURIComponent(turn)}`}`,
+						),
+						// an agent's words are of what it read, which nobody here wrote
+						...(by === "agent" ? { outside: true as const } : {}),
+					})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
@@ -984,6 +1010,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const outsideRow = answer.rows.find((row) =>
 				board.outside("row", row.id).some((field) => field !== "archived"),
 			)
+			const outsideSession = answer.sessions.find((session) => session.outside !== undefined)
 			const outsideTemplate = answer.templates.find((template) => template.outside !== undefined)
 			return handing(
 				call,
@@ -993,6 +1020,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							outsideTable?.title ??
 							outsideRow?.tableTitle ??
 							outsideTemplate?.name ??
+							outsideSession?.title ??
 							"a search")
 					: keyOf(outsideIssue.number),
 				answer,
@@ -1002,7 +1030,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					outsideDoc !== undefined ||
 					outsideTable !== undefined ||
 					outsideRow !== undefined ||
-					outsideTemplate !== undefined,
+					outsideTemplate !== undefined ||
+					outsideSession !== undefined,
 			)
 		},
 
@@ -1010,6 +1039,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			given: {
 				readonly mentions?: boolean | undefined
 				readonly library?: boolean | undefined
+				readonly icons?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
 				readonly key?: string | undefined
@@ -1023,6 +1053,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly runs?: boolean | undefined
 				readonly error?: string | undefined
 				readonly template?: string | undefined
+				/** A dashboard's title or id. */
+				readonly dashboard?: string | undefined
+				/** What to count, as a dashboard's chart asks it. */
+				readonly question?: QuestionAsked | undefined
 				readonly picture?: PictureAsked | undefined
 				readonly read?: DesignAsked | undefined
 			} & RowsWanted,
@@ -1031,16 +1065,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 			host?: HostReading,
 			/** For a run on the agent service: its steps, or why they couldn't be read there. */
 			steps?: StepsRead,
+			/** The icons its words find, from the set whoever holds the board has loaded. */
+			icons?: IconsRead,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call, steps)
+			const found = read(given_, call, steps, icons)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
+					(given_.icons === undefined ? undefined : "icons") ??
 					given_.key?.toUpperCase() ??
 					given_.project ??
 					given_.doc ??
@@ -1050,6 +1087,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					(given_.run === undefined ? undefined : `automation run ${given_.run}`) ??
 					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
 					found.template?.name ??
+					found.dashboard?.title ??
+					(given_.question === undefined ? undefined : "a question of the workspace's records") ??
 					(given_.channel === undefined ? "a record" : `# ${given_.channel.replace(/^#\s*/u, "")}`),
 				found.code === undefined || host === undefined
 					? found

@@ -13,6 +13,7 @@ import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { GroupApi } from "@kira/wire/GroupApi"
+import { chatNotes } from "./ChatNotes.ts"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
@@ -122,6 +123,7 @@ export const makeBotGroupRoutes = (
 			if (chat === undefined || chat.run === null) {
 				return yield* new Answered({ status: 409, message: "That conversation is still starting." })
 			}
+			const along = chatNotes(board, sent.chat)
 			yield* service.message(
 				chat.run,
 				sent.text,
@@ -129,10 +131,11 @@ export const makeBotGroupRoutes = (
 				undefined,
 				undefined,
 				sent.note === null ? undefined : { kira: sent.note },
-				groupTold(sent.about, notes),
+				groupTold(sent.about, [...along.notes, ...notes]),
 			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
+				along.told()
 				board.hosted.touched(sent.chat, at)
 				board.tasks.goesOn(sent.chat, at)
 			})

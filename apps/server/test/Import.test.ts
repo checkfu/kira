@@ -300,6 +300,103 @@ describe("an import whose start dies after its key is held", () => {
 	)
 })
 
+describe("the same work imported again", () => {
+	it.effect("brings back what an undo put away, and leaves what a person archived", () =>
+		Effect.gen(function* () {
+			const page = (...items: ReadonlyArray<unknown>) => ({ items, next: null })
+			const said = (
+				id: string,
+				more:
+					| { readonly issueId: string }
+					| { readonly channelId: string; readonly reactions: ReadonlyArray<never> },
+			) => ({
+				id,
+				parentId: null,
+				authorId: "u1",
+				authorName: "Ada",
+				createdAt: 45,
+				body: "Looks right.",
+				...more,
+			})
+			const pages: Partial<Record<Paged, SourcePage>> = {
+				projects: page(...PAGES.projects.flatMap(({ items }) => items)),
+				issues: page(...PAGES.issues.flatMap(({ items }) => items)),
+				comments: page(said("c", { issueId: "1" }), said("c2", { issueId: "1" })),
+				documents: page(...PAGES.documents.flatMap(({ items }) => items)),
+				channels: page({
+					id: "ch",
+					name: "launch",
+					description: "",
+					createdAt: 42,
+					creatorId: "u1",
+					teamId: null,
+				}),
+				messages: page(said("m", { channelId: "ch", reactions: [] })),
+			}
+			const { source } = scripted()
+			const { board, start, run } = setUp({
+				again: () => ({
+					...source,
+					page: (kind) => Effect.succeed(pages[kind] ?? page()),
+				}),
+			})
+			const bringIn = (id: string) =>
+				Effect.gen(function* () {
+					const body = JSON.stringify({ id, source: "again", key: KEY })
+					assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, body), 200)
+					yield* run(id)
+					board.imports.confirm(id, { u1: ADA }, [], person(ADA, 50))
+					yield* run(id)
+					assert.strictEqual(board.imports.get(id)?.state, "done")
+					return board.imports.get(id)?.counts
+				})
+			const away = () => ({
+				project: board.projects.get("again:p")?.archived,
+				issues: [board.issues.get("again:1")?.archived, board.issues.get("again:2")?.archived],
+				comments: [
+					board.messages.get("again:c")?.archived,
+					board.messages.get("again:c2")?.archived,
+				],
+				doc: board.docs.get("again:d")?.archived,
+				channel: board.channels.get("again:ch")?.archived,
+				message: board.messages.get("again:m")?.archived,
+			})
+			const all = (archived: boolean) => ({
+				project: archived,
+				issues: [archived, archived],
+				comments: [archived, archived],
+				doc: archived,
+				channel: archived,
+				message: archived,
+			})
+			const first = yield* bringIn("a1")
+			assert.deepStrictEqual(away(), all(false))
+			// twice round: what the second import brought back, its own undo takes away again
+			for (const [undone, next] of [
+				["a1", "a2"],
+				["a2", "a3"],
+			] as const) {
+				const plan = board.undoGroups.plan({ import: undone }, person(ADA, 300))
+				board.undoGroups.run(plan, person(ADA, 300), `undo-${undone}`)
+				assert.deepStrictEqual(away(), all(true))
+				assert.deepStrictEqual(yield* bringIn(next), first)
+				assert.deepStrictEqual(away(), all(false))
+			}
+			// a person's own archive and delete are theirs: another import leaves them so
+			board.messages.edit("again:c", "archived", false, true, person(ADA, 400), "k-comment")
+			board.issues.edit("again:2", "archived", false, true, person(ADA, 401), "k-issue")
+			board.docs.edit("again:d", "archived", false, true, person(ADA, 402), "k-doc")
+			yield* bringIn("a4")
+			assert.deepStrictEqual(away(), {
+				...all(false),
+				issues: [false, true],
+				comments: [true, false],
+				doc: true,
+			})
+		}),
+	)
+})
+
 describe("an import's job", () => {
 	it.effect(
 		"offers, waits for the person's say, then reads every page once and lets the key go",
