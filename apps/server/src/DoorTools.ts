@@ -33,6 +33,9 @@ import {
 	RowSorts,
 	RowsMade,
 	TableHit,
+	DashboardHit,
+	DashboardInFull,
+	QuestionAnswered,
 	RowHit,
 	AutomationHit,
 	TemplateHit,
@@ -43,6 +46,7 @@ import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
 import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
 import { DesignAsked } from "@kira/board/DesignReads"
+import { QuestionAsked } from "@kira/board/Questions"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { StepsRead } from "@kira/board/DoorRuns"
 import type { TraceStep } from "@kira/board/Automations"
@@ -181,7 +185,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables and the automations whose names match, the table rows that say them, and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. For issues, pass cursor as after. Channels come in pages of up to 50. Pass channelCursor as channelAfter with the same text for the next page of channels alone.`,
+	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables, the dashboards and the automations whose names match, the table rows that say them, and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. For issues, pass cursor as after. Channels come in pages of up to 50. Pass channelCursor as channelAfter with the same text for the next page of channels alone.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -246,6 +250,12 @@ const Search = Tool.make("search", {
 					"The workspace's issue templates whose names hold the words, or all with no words, 30 at most, on a first page that asks only for words",
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		dashboards: Schema.Array(DashboardHit)
+			.annotate({
+				description:
+					"The dashboards whose titles hold the words, or the newest with no words, 20 at most, on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		tables: Schema.Array(TableHit)
 			.annotate({
 				description:
@@ -280,7 +290,7 @@ const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
-		"With mentions: true, get returns up to 20 unread messages that name you, oldest first, and marks them read. Retrying can mark the next batch read. Other lookups leave mentions unread. Read one issue by key, one project or channel by name, one doc by id, or the whiteboard library with library: true. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread. An automation: whether it is on, its definition and, with runs: true, its newest runs; a run, by its id: how it went, step by step.",
+		"With mentions: true, get returns up to 20 unread messages that name you, oldest first, and marks them read. Retrying can mark the next batch read. Other lookups leave mentions unread. Read one issue by key, one project or channel by name, one doc by id, or the whiteboard library with library: true. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread. An automation: whether it is on, its definition and, with runs: true, its newest runs; a run, by its id: how it went, step by step. A dashboard, by its title: what its charts answer; or a question of your own, counted as a chart is.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
@@ -373,6 +383,18 @@ const Get = Tool.make("get", {
 					"An issue template's name or id, as search lists it: the title, description and fields a new issue starts with, whole",
 			}),
 		),
+		dashboard: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"A dashboard's title or id, as search lists it: each of its charts, the question it asks and what that answers now",
+			}),
+		),
+		question: Schema.optional(
+			QuestionAsked.annotate({
+				description:
+					"Counts the workspace's records as a dashboard's chart does, for how many or how much: issues, coding sessions or changes, filtered and split. Prefer it to paging through search and counting",
+			}),
+		),
 		read: Schema.optional(
 			DesignAsked.annotate({
 				description:
@@ -396,6 +418,8 @@ const Get = Tool.make("get", {
 		automation: Schema.optional(AutomationInFull),
 		run: Schema.optional(RunInFull),
 		template: Schema.optional(TemplateHit),
+		dashboard: Schema.optional(DashboardInFull),
+		question: Schema.optional(QuestionAnswered),
 		mentions: Schema.optional(MentionsRead),
 		library: Schema.optional(LibraryRead),
 		picture: Schema.optional(PictureShown),

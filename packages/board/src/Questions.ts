@@ -86,6 +86,54 @@ export const Question = Schema.Struct({
 })
 export type Question = typeof Question.Type
 
+/** The most rows an agent is answered when it says no limit. */
+const ASKED_ROWS = 100
+
+/**
+ * A question as an agent asks it at the door: the same one, with what a chart alone needs left out
+ * and the rest filled in. What it may name is written from the lake itself, so the two never differ.
+ */
+export const QuestionAsked = Schema.Struct({
+	view: LakeView.annotate({
+		description: `What is counted, and its columns: ${Object.entries(LAKE)
+			.map(
+				([view, columns]) =>
+					`${view} (${Object.entries(columns)
+						.map(([column, kind]) => `${column} ${kind}`)
+						.join(", ")})`,
+			)
+			.join("; ")}. A project is its id, a person their email`,
+	}),
+	filters: Schema.optional(Question.fields.filters).annotate({
+		description:
+			'All must hold, such as {"column": "status", "op": "eq", "value": "done"}. in takes a list; since takes a number of days before now, on a time column; eq or ne with null asks whether anything is there; a time is milliseconds since 1970',
+	}),
+	group: Schema.optional(Column).annotate({ description: "A text column to split the answer by" }),
+	bucket: Schema.optional(Schema.Literals(["day", "week"])).annotate({
+		description: "Splits it by when, on the view's first time column. With group, by both",
+	}),
+	measure: Schema.optional(Measure).annotate({
+		description: "The count when left out; sum and avg take a number column, where a view has one",
+	}),
+	order: Schema.optional(Question.fields.order).annotate({
+		description: "value_desc when left out; label is by name, or by when",
+	}),
+	limit: Schema.optional(
+		Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MOST_ROWS })),
+	).annotate({ description: `How many rows, ${ASKED_ROWS} when left out` }),
+})
+export type QuestionAsked = typeof QuestionAsked.Type
+
+/** The question an agent's asking stands for. */
+export const questionOf = (asked: QuestionAsked): Question => ({
+	filters: [],
+	measure: { count: true },
+	order: "value_desc",
+	limit: ASKED_ROWS,
+	...asked,
+	shape: "table",
+})
+
 /** One row of an answer: its bucket or group, the group within a bucket, and the measure. */
 export const Answer = Schema.Struct({
 	label: Schema.NullOr(Schema.String),
