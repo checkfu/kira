@@ -101,6 +101,12 @@ export const CODE_ACTS: ReadonlyArray<Act<CodeAct>> = [
 	},
 ]
 
+/** What the message box itself takes, as the keys sheet lists it. */
+export const RECALL_KEY = {
+	keys: ["↑"],
+	does: "In an empty message: what you sent before",
+} as const
+
 export const BOT_ACTS: ReadonlyArray<Act<BotAct>> = [
 	{
 		id: "needs",

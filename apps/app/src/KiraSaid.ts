@@ -86,3 +86,20 @@ export const AttachedLine = <M>(h: Html.H<M>, attached: ReadonlyArray<AttachedNa
 		line: attachedLine(attached.map(({ name }) => name)),
 		words: attached.map(({ name, title }) => `${name}: ${title}`).join("\n"),
 	})
+
+/** How many of a person's earlier messages Up walks through. */
+const EARLIER_MOST = 50
+
+/** What a person sent in these turns, the newest first and each once: what Up in the message box puts back. */
+export const earlierWords = (
+	turns: ReadonlyArray<Parameters<typeof openedBy>[0]>,
+): ReadonlyArray<string> =>
+	[
+		...new Set(
+			turns.toReversed().flatMap((turn) => {
+				const opened = openedBy(turn)
+				const words = opened._tag === "Person" ? opened.words.trim() : ""
+				return words === "" ? [] : [words]
+			}),
+		),
+	].slice(0, EARLIER_MOST)
