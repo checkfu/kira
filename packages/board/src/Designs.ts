@@ -1098,6 +1098,10 @@ export const makeDesigns = (
 			return canvasOf(sql, id)
 		},
 
+		/** The canvas a public link shows: as it is now, or at one version while that is kept. */
+		shared: (id: string, version: string | null): Canvas | undefined =>
+			version === null ? canvasOf(sql, id) : versionOf(sql, id, Number(version)),
+
 		/** Whether a design draws this file now: in a layer, behind one, or as a font. */
 		shows: (id: string, address: string): boolean => {
 			const canvas = canvasOf(sql, id)

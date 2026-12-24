@@ -52,6 +52,7 @@ import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
+import { guestFiles, guestPage } from "./DesignGuest.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
 import { makeGitHubApps } from "./GitHubApps.ts"
@@ -632,8 +633,28 @@ export const makeBoard = (
 		openApprovals: (at) => approvals.open(at),
 		nameOf: (bot) => hosted.get(bot)?.name ?? bots.get(bot)?.client ?? "An agent",
 	})
-	// no kind can be shared yet: each brings what a guest sees of it
-	const publicLinks = makePublicLinks(sql, {})
+	/** What a link shows of a design: as it is now, or one version; nothing once it is put away. */
+	const openDesign = (id: string) => {
+		const file = docs.get(id)
+		return file?.kind === "design" && !file.archived && !file.hidden ? file : undefined
+	}
+	const guestCanvas = (id: string, version: string | null) =>
+		openDesign(id) === undefined ? undefined : designs.shared(id, version)
+	const publicLinks = makePublicLinks(sql, {
+		design: {
+			title: (id) => openDesign(id)?.title,
+			pins: (id, version) =>
+				designs.history(id).some(({ mark, label }) => label !== null && String(mark) === version),
+			view: ({ id, version }, at) => {
+				const canvas = guestCanvas(id, version)
+				return canvas === undefined ? undefined : guestPage(docs.get(id)?.title ?? "", canvas, at)
+			},
+			files: ({ id, version }) => {
+				const canvas = guestCanvas(id, version)
+				return canvas === undefined ? [] : guestFiles(canvas)
+			},
+		},
+	})
 	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))

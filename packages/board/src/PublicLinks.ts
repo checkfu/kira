@@ -25,8 +25,13 @@ interface GuestView {
 	readonly style: string
 	/** kira's own code for the page, never a member's; it runs with no sign-in and can reach only this link */
 	readonly script: string | null
-	/** the files the view shows: the link reads these, and no other */
-	readonly files: ReadonlyArray<string>
+}
+
+/** What a link shows: an item, as it is now or at one version of it, or what was kept as it was shared. */
+interface SharedItem {
+	readonly id: string
+	readonly version: string | null
+	readonly kept: string | null
 }
 
 /** How one kind is shown to a guest. A kind with none cannot be shared. */
@@ -34,10 +39,11 @@ interface GuestKind {
 	/** What it is called, or undefined when there is no such item to share. */
 	readonly title: (id: string) => string | undefined
 	/** What a guest sees now; undefined once it is put away. `at` is a file's address in the page. */
-	readonly view: (
-		shared: { readonly id: string; readonly version: string | null; readonly kept: string | null },
-		at: (file: string) => string,
-	) => GuestView | undefined
+	readonly view: (shared: SharedItem, at: (file: string) => string) => GuestView | undefined
+	/** The files that view shows, by id: the link reads these, and no other. */
+	readonly files: (shared: SharedItem) => ReadonlyArray<string>
+	/** Whether a link can show this version alone. A kind without it is shared only as it is now. */
+	readonly pins?: (id: string, version: string) => boolean
 	/** What is kept at the moment of sharing, for a kind whose guests see that and not what it is now. */
 	readonly keep?: (id: string) => string
 }
@@ -118,8 +124,8 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 	const on = (): boolean =>
 		!any(sql, "SELECT 1 FROM settings WHERE name = ? AND value = 'off'", SWITCH)
 
-	/** The link a secret opens now, and what its guest sees; undefined alike for every one that opens nothing. */
-	const opened = (digest: string, now: number, at: (file: string) => string) => {
+	/** The link a secret opens now, and how its kind is shown; undefined alike for every one that opens nothing. */
+	const opened = (digest: string, now: number) => {
 		if (!on()) {
 			return undefined
 		}
@@ -133,8 +139,10 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 		if (row === undefined) {
 			return undefined
 		}
-		const view = kinds[row.kind]?.view({ id: row.item, version: row.version, kept: row.kept }, at)
-		return view === undefined ? undefined : { row, view }
+		const kind = kinds[row.kind]
+		return kind === undefined
+			? undefined
+			: { row, kind, shared: { id: row.item, version: row.version, kept: row.kept } }
 	}
 
 	return {
@@ -167,6 +175,9 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 			const kind = kinds[link.item.kind]
 			if (kind === undefined || kind.title(link.item.id) === undefined) {
 				throw refusal("NotFound")
+			}
+			if (link.version !== null && kind.pins?.(link.item.id, link.version) !== true) {
+				throw refusal("NotFound", "There is no version like that to share: label it first.")
 			}
 			if (link.expiresAt !== null && link.expiresAt <= actor.at) {
 				throw refusal("BadInput", "A link's end has to be in the future.")
@@ -212,22 +223,24 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 
 		/** What a guest who opens the link sees. */
 		view: (digest: string, now: number, at: (file: string) => string): Option.Option<GuestView> => {
-			const found = opened(digest, now, at)
-			if (found === undefined) {
+			const found = opened(digest, now)
+			const view = found?.kind.view(found.shared, at)
+			if (found === undefined || view === undefined) {
 				return Option.none()
 			}
 			if (found.row.openedAt === null || now - found.row.openedAt >= OPENED_EVERY) {
 				sql.run("UPDATE public_links SET opened_at = ? WHERE id = ?", now, found.row.id)
 			}
-			return Option.some(found.view)
+			return Option.some(view)
 		},
 
 		/**
 		 * The bytes of a file the link's guest sees now, and of no other. Whatever a view names, only a
 		 * picture or a font of a doc or a design is sent: never what was said in a conversation.
 		 */
-		file: (digest: string, id: string, now: number): Option.Option<GuestFile> =>
-			opened(digest, now, () => "")?.view.files.includes(id) === true
+		file: (digest: string, id: string, now: number): Option.Option<GuestFile> => {
+			const found = opened(digest, now)
+			return found?.kind.files(found.shared).includes(id) === true
 				? Option.filter(
 						Option.fromUndefinedOr(
 							rows(
@@ -239,7 +252,8 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 						),
 						({ kind }) => SHOWN_PICTURES.has(kind) || FONTS.has(kind),
 					)
-				: Option.none(),
+				: Option.none()
+		},
 	}
 }
 export type PublicLinks = ReturnType<typeof makePublicLinks>

@@ -30,10 +30,10 @@ const kira = (listed: LinksListed) => {
 	const layer = Layer.mergeAll(
 		PublicLinksOf.toLayer(Effect.succeed(() => Effect.sync(() => there))),
 		MakePublicLink.toLayer(
-			Effect.succeed(({ item, days }) =>
+			Effect.succeed(({ item, days, version }) =>
 				Effect.sync(() => {
-					asked.push(`make ${item.id} ${days}`)
-					there = { ...there, links: [link("new", item.id), ...there.links] }
+					asked.push(`make ${item.id} ${days}${version === null ? "" : ` at ${version}`}`)
+					there = { ...there, links: [{ ...link("new", item.id), version }, ...there.links] }
 					return ADDRESS
 				}),
 			),
@@ -95,6 +95,26 @@ describe("sharing with people who aren't members", () => {
 			yield* page.click(button("Turn off Public link"))
 			yield* page.expect(button("Turn off Public link")).toBeAbsent()
 			expect(asked).toEqual(["make d1 7", "off new"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("can stay at a labelled version, and is marked on the page while it opens", async () => {
+		const { asked, layer } = kira({ on: true, offers: ["design"], links: [link("other", "d2")] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, {
+				...share,
+				versions: [{ value: "7", label: "Shown on Tuesday" }],
+			})
+			yield* page.expect(button("Public")).toBeAbsent()
+			yield* page.click(button("Share"))
+			yield* page.click(OUTSIDE)
+			yield* page.change(HtmlLocator.role("combobox", { name: "Shows" }), "7")
+			yield* page.click(button("Make a link"))
+			yield* page.click(button("Done"))
+			yield* page.click(button("Public"))
+			yield* page.click(button("Turn off Public link, Shown on Tuesday"))
+			yield* page.expect(button("Public")).toBeAbsent()
+			expect(asked).toEqual(["make d1 null at 7", "off new"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
