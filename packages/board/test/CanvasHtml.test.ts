@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { apply, empty } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
-import { fromHtml, layerHtml, pageHtml, readStyles } from "../src/CanvasHtml.ts"
+import { fromHtml, layerHtml, pageHtml, readStyles, stillMarkup } from "../src/CanvasHtml.ts"
 import type { Drawn } from "../src/CanvasHtml.ts"
 
 // A canvas out as HTML, and HTML in as layers.
@@ -213,6 +213,54 @@ describe("HTML as layers", () => {
 			"position: fixed",
 			"background-image: url(https://example.com/a.png)",
 			"behavior: url(x)",
+		])
+	})
+
+	it("keeps nothing in a drawing that could run, and all that is drawn", () => {
+		const cleaned: ReadonlyArray<readonly [string, string]> = [
+			[`<script>steal()</script>`, ``],
+			[`<SCRIPT href="data:,steal()"/><path d="M0 0"/>`, `<path d="M0 0"/>`],
+			[`<svg:script>steal()</svg:script>`, ``],
+			[
+				`<foreignObject><img src=x onerror=steal()><foreignObject/></foreignObject><g></g>`,
+				`<g></g>`,
+			],
+			[`<path onclick="steal()" d="M0 0"/>`, `<path d="M0 0"/>`],
+			// as a browser reads a tag: a slash parts attributes, and a quote inside a value is a letter
+			[`<path/onload=steal() d="M0 0"/>`, `<path d="M0 0"/>`],
+			[`<path a=x" onload=steal() b=c">`, `<path a=x" b=c">`],
+			[`<a href="javascript:steal()">A</a>`, `<a>A</a>`],
+			[`<a xlink:href=" java&#10;script&colon;steal()">A</a>`, `<a>A</a>`],
+			[
+				`<animate attributeName="href" values="#a;javascript:steal()"/>`,
+				`<animate attributeName="href"/>`,
+			],
+			// a quote with no end would take in what is written after the drawing
+			[`<path d="M0 0"/><path onload="x" a="b>`, `<path d="M0 0"/>`],
+			// what is left out never joins the letters around it into a tag
+			[`<<script></script>img src=x onerror=steal()>`, `&lt;img src=x onerror=steal()>`],
+			// a value holds no tag, for a browser that reads the words around it as a comment or a style
+			[
+				`<!-- <a b="--><img src=x onerror=steal()>">`,
+				`<!-- <a b="-->&lt;img src=x onerror=steal()>">`,
+			],
+			[
+				`<p><style><img title="</style><img src=x onerror=steal()>">`,
+				`<p><style><img title="&lt;/style>&lt;img src=x onerror=steal()>">`,
+			],
+			[`<p><button formaction="javascript:steal()">A</button>`, `<p><button>A</button>`],
+			[
+				`<use href="#dot"/><a href="https://example.com">A</a><text>a < b, on = off</text>`,
+				`<use href="#dot"/><a href="https://example.com">A</a><text>a < b, on = off</text>`,
+			],
+		]
+		for (const [given, kept] of cleaned) {
+			assert.strictEqual(stillMarkup(given), kept, given)
+		}
+		const read = fromHtml(`<svg viewBox="0 0 4 4" onload="steal()"><script>steal()</script></svg>`)
+		assert.isObject(read)
+		assert.deepStrictEqual(typeof read === "string" ? [] : read.layers.map(told), [
+			`vector(svg|<svg viewBox="0 0 4 4"></svg>)`,
 		])
 	})
 

@@ -1,17 +1,13 @@
 import type { Trigger } from "@kira/board/Automations"
 import type { Filter } from "@kira/board/Questions"
+import { filterOf, statusesOn } from "@kira/board/ChosenFilter"
 import type { View } from "@kira/board/Views"
-import { filterOf } from "./FilterBar.ts"
 import type { Chosen } from "./FilterBar.ts"
 import type { Status } from "./Issue.ts"
 
 // "Automate…" on a saved view: a queue of the issues the list shows, each starting one run as it
 // comes into it. A queue knows an issue's status, priority, assignee and project. A list narrowed
 // by anything else is not offered as one, since its queue would work issues the list doesn't show.
-
-/** The statuses a list's tab shows; undefined for every one. */
-export const statusesOf = (tab: View["tab"]): ReadonlyArray<Status> | undefined =>
-	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
 
 /** What the filter bar narrows by that a queue can't ask, as the bar names it. */
 const BEYOND = [
@@ -41,7 +37,7 @@ export const queueOfView = (
 	},
 	me: string | undefined,
 ): ViewQueue => {
-	const asked = filterOf(list.chosen)
+	const asked = filterOf(list.chosen, new Date())
 	const beyond = BEYOND.flatMap(([field, name]) => (asked[field] === undefined ? [] : [name]))
 	if (beyond.length > 0) {
 		return { _tag: "Not", why: `not with its ${beyond.join(" and ")} filter` }
@@ -50,11 +46,7 @@ export const queueOfView = (
 	if (mine && me === undefined) {
 		return { _tag: "Not", why: "not yet" }
 	}
-	const tab = mine ? undefined : statusesOf(list.tab)
-	const statuses =
-		tab === undefined
-			? asked.statuses
-			: tab.filter((status) => asked.statuses === undefined || asked.statuses.includes(status))
+	const statuses = mine ? asked.statuses : statusesOn(list.tab, asked.statuses)
 	if (statuses?.length === 0) {
 		return { _tag: "Not", why: "it shows nothing" }
 	}

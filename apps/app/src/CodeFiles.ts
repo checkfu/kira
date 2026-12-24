@@ -1,16 +1,18 @@
 import { FILE_READ_MOST, OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FolderEntry } from "@kira/board/MachineWords"
-import { Effect, Layer, Option, Schema } from "effect"
-import { Query, UiHttpApi, UiSchema } from "effect/ui"
-import { CodeApi } from "@kira/wire/CodeApi"
+import { Option, Schema } from "effect"
+import { UiSchema } from "effect/ui"
 import type { CodeRefused } from "@kira/wire/CodeApi"
-import { HttpApiClientError } from "effect/http-api"
-import { BotClient } from "./BotClient.ts"
-import { CodeClient, refusalWords } from "./CodeClient.ts"
+import type { HttpApiClientError } from "effect/http-api"
+import { refusalWords } from "./CodeClient.ts"
+import { FileOf, FolderOf, FoundIn, HostOffers, SavedKind } from "./SavedFiles.ts"
+import { bytesWords } from "./SizeWords.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { CodeText } from "./ui/uicontext/components/CodeText.ts"
+import { coloured, languageOfPath } from "./ui/uicontext/components/domain/Syntax.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
@@ -23,98 +25,6 @@ import { plural } from "./Plural.ts"
 // file to read, and a search. What is saved follows each command, so a sleeping session reads
 // without waking. A file whose name looks like a secret is never listed or read: the server leaves
 // it out, and the panel says how many.
-
-/** Whose saved files: a coding session's, or a person's conversation with a bot. */
-const SavedKind = Schema.Literals(["code", "bot"])
-type SavedKind = typeof SavedKind.Type
-
-/**
- * What the agents' host can answer, as its release says: a page offers Files only where they can be
- * read. Not known yet, or not answered, is not offered; asked again now and then, so they appear by
- * themselves once the host is upgraded.
- */
-export class HostOffers extends UiHttpApi.QueryService<HostOffers>()("kira/HostOffers", {
-	api: CodeApi,
-	client: CodeClient,
-	group: "host",
-	endpoint: "offers",
-	staleTime: "5 minutes",
-}) {}
-
-// Both kinds are read through the contract of the server that answers for them: a session's files
-// through `CodeApi`, a bot's conversation's through `BotApi`, which declare the same answers.
-const folderSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "folder" })
-const fileSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "file" })
-const searchSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "search" })
-
-/** One page of a folder of a session's saved files. */
-export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
-	args: {
-		kind: SavedKind,
-		id: Schema.String,
-		path: Schema.String,
-		page: Schema.NullOr(Schema.String),
-	},
-	success: folderSchemas.success,
-	error: folderSchemas.error,
-	// what is saved changes when a command ends: a short while is fresh enough to browse
-	staleTime: "30 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const code = yield* CodeClient
-			const bot = yield* BotClient
-			return ({ kind, id, path, page }) => {
-				const asked = { params: { id }, query: page === null ? { path } : { path, page } }
-				return HttpApiClientError.wrap(
-					kind === "code" ? code.saved.folder(asked) : bot.saved.folder(asked),
-				)
-			}
-		}),
-	)
-}
-
-/** One file of a session's saved files, to read. */
-export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
-	args: { kind: SavedKind, id: Schema.String, path: Schema.String },
-	success: fileSchemas.success,
-	error: fileSchemas.error,
-	staleTime: "30 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const code = yield* CodeClient
-			const bot = yield* BotClient
-			return ({ kind, id, path }) => {
-				const asked = { params: { id }, query: { path } }
-				return HttpApiClientError.wrap(
-					kind === "code" ? code.saved.file(asked) : bot.saved.file(asked),
-				)
-			}
-		}),
-	)
-}
-
-/** The lines of a session's saved files that hold some text. */
-export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
-	args: { kind: SavedKind, id: Schema.String, query: Schema.String },
-	success: searchSchemas.success,
-	error: searchSchemas.error,
-	staleTime: "30 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const code = yield* CodeClient
-			const bot = yield* BotClient
-			return ({ kind, id, query }) => {
-				const asked = { params: { id }, query: { query } }
-				return HttpApiClientError.wrap(
-					kind === "code" ? code.saved.search(asked) : bot.saved.search(asked),
-				)
-			}
-		}),
-	)
-}
 
 /** What the panel says under its name: where the files are from, and what it leaves out. */
 const FILES_NOTE =
@@ -151,16 +61,6 @@ const unread = (
 		`Couldn't read ${what} just now.`,
 		...Option.toArray(Option.map(AsyncResult.error(read), refusalWords)),
 	].join(" ")
-
-/** A size in words: "40 B", "3 KB", "1 MB", "1.2 GB". */
-export const bytesWords = (bytes: number): string =>
-	bytes < 1024
-		? `${bytes} B`
-		: bytes < 1024 * 1024
-			? `${Math.round(bytes / 1024)} KB`
-			: bytes < 1024 ** 3
-				? `${Math.round(bytes / 1024 ** 2)} MB`
-				: `${(bytes / 1024 ** 3).toFixed(1)} GB`
 
 /** The place of a path's parent folder: "/src/a.ts" is "/src", "/a.ts" is "/". */
 export const parentOf = (path: string): string => {
@@ -211,6 +111,7 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		lineHeight: 1.5,
 		whiteSpace: "pre",
+		tabSize: 2,
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.line,
@@ -378,6 +279,7 @@ const FileView = Html.component({
 				? InlineNotice(h, { tone: "danger", text: unread("this file", h.queries.file) })
 				: SkeletonList(h, { label: "Reading the file", count: 5 })
 		}
+		const language = languageOfPath(h.props.path)
 		return read._tag === "Text"
 			? h.pre
 					.attrs({
@@ -385,7 +287,13 @@ const FileView = Html.component({
 						"aria-label": `The text of ${read.path}`,
 						...sx(styles.text),
 					})
-					.children(read.text)
+					.children(
+						...CodeText(
+							h,
+							read.text,
+							language === null ? [] : coloured(read.text, language).tokens,
+						),
+					)
 			: h.p.attrs(sx(styles.note)).children(fileWords(read))
 	},
 })
@@ -611,11 +519,3 @@ export const FilesButton = Html.component({
 					.children("Files"),
 		),
 })
-
-/** The reads the Files panel makes, wired once with the app's other Code services. */
-export const CodeFilesReads = Layer.mergeAll(
-	HostOffers.layer.pipe(Layer.provide(CodeClient.layer)),
-	FolderOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
-	FileOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
-	FoundIn.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
-)

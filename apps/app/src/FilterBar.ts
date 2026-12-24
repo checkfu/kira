@@ -17,16 +17,20 @@ import {
 import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import { canBeNot, FILTER_LABELS, FILTER_TAKES, FilterField } from "@kira/board/IssueFilters"
 import type { DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
-import { Status } from "@kira/board/Issues"
-import { dueSpan, timeSpan } from "./FilterWhen.ts"
-import type { Person, Priority } from "./Issue.ts"
+import {
+	ARCHIVED,
+	ArchivedChoice,
+	archivedChoice,
+	archivedPicks,
+	decodeArchived,
+	NONE,
+} from "@kira/board/ChosenFilter"
+import type { Person } from "./Issue.ts"
 import type { Project } from "./Project.ts"
 
 // A list's filter: the fields picked one by one from a menu, each shown as a chip that says what
 // it keeps and takes itself off. Status and priority keep any of several values; assignee and
 // project keep one, or none ("No one", "No project").
-
-const NONE = ":none"
 
 // The fields, their words and what each takes are one table the address and saved views read too.
 export { FilterField } from "@kira/board/IssueFilters"
@@ -91,42 +95,6 @@ export const withoutField = (chosen: Chosen, field: FilterField): Chosen => ({
 
 /** Whether a field is turned round: "is not". */
 export const isNot = (chosen: Chosen, field: FilterField): boolean => chosen.not.includes(field)
-
-/** What a list does with archived issues: one choice of three, hiding them unless asked. */
-const ArchivedChoice = Schema.Literals(["hide", "show", "only"])
-type ArchivedChoice = typeof ArchivedChoice.Type
-
-/**
- * Each archived choice's words, and what the filter holds for it: nothing for the list's own
- * (hide). "shown" is the word saved views and addresses have held for "show" since before "only".
- */
-const ARCHIVED: Readonly<
-	Record<ArchivedChoice, { readonly label: string; readonly picks: ReadonlyArray<string> }>
-> = {
-	hide: { label: "Hide archived", picks: [] },
-	show: { label: "Show archived", picks: ["shown"] },
-	only: { label: "Only archived", picks: ["only"] },
-}
-
-/** The archived choice the filter's values hold; anything else (none, ":none", unknown) is hide. */
-export const archivedChoice = (picks: ReadonlyArray<string>): ArchivedChoice =>
-	ArchivedChoice.literals.find((choice) => ARCHIVED[choice].picks[0] === picks[0]) ?? "hide"
-
-/** What the filter holds for an archived choice. */
-export const archivedPicks = (choice: ArchivedChoice): ReadonlyArray<string> =>
-	ARCHIVED[choice].picks
-
-const decodeArchived = Schema.decodeUnknownOption(ArchivedChoice)
-
-/**
- * What a list keeps of the board's answer for the filter's archived values: with "Only archived",
- * the archived issues alone. The board reads archived ones too or none, so "only" narrows here.
- */
-export const keptBy = <I extends { readonly archived: boolean }>(
-	archived: ReadonlyArray<string>,
-	issues: ReadonlyArray<I>,
-): ReadonlyArray<I> =>
-	archivedChoice(archived) === "only" ? issues.filter((issue) => issue.archived) : issues
 
 /** Whether the filter narrows the list at all: any field holds a value. */
 export const anyChosen = (chosen: Chosen): boolean =>
@@ -212,103 +180,6 @@ export const picked = (menu: FilterMenu, chosen: Chosen, value: string): Picked 
 		}
 	}
 	return { menu: null, chosen: { ...chosen, [field]: chosen[field][0] === value ? [] : [value] } }
-}
-
-const decodeStatuses = Schema.decodeUnknownOption(Schema.Array(Status))
-const decodePriorities = Schema.decodeUnknownOption(
-	Schema.Array(Schema.Literals(["urgent", "high", "medium", "low", "none"])),
-)
-
-/** A one-value field's choice: its value, or null for "no one" or "no project". */
-const one = (values: ReadonlyArray<string>) => (values[0] === NONE ? null : values[0])
-
-/**
- * The board's filter for what is chosen: statuses and priorities, an assignee, a project, the dates
- * and words. A field turned round ("is not") goes in `without`, or flips its span. `now` is the
- * clock the ready-made date spans are worked from.
- */
-export const filterOf = (chosen: Chosen, now: Date = new Date()) => {
-	const statuses = decodeStatuses(chosen.status)
-	const priorities = decodePriorities(chosen.priority)
-	const not = (field: FilterField) => chosen.not.includes(field) && canBeNot(field)
-	const hasStatuses = chosen.status.length > 0 && statuses._tag === "Some"
-	const hasPriorities = chosen.priority.length > 0 && priorities._tag === "Some"
-	const due = chosen.due[0] === undefined ? undefined : dueSpan(chosen.due[0], now)
-	const created = chosen.created[0] === undefined ? undefined : timeSpan(chosen.created[0], now)
-	const updated = chosen.updated[0] === undefined ? undefined : timeSpan(chosen.updated[0], now)
-	const words = chosen.title[0]?.trim() ?? ""
-	const without = {
-		...(hasStatuses && not("status") && statuses._tag === "Some"
-			? { statuses: statuses.value satisfies ReadonlyArray<Status> }
-			: {}),
-		...(hasPriorities && not("priority") && priorities._tag === "Some"
-			? { priorities: priorities.value satisfies ReadonlyArray<Priority> }
-			: {}),
-		...(chosen.assignee.length > 0 && not("assignee")
-			? { assignees: [one(chosen.assignee) ?? null] }
-			: {}),
-		...(chosen.delegate.length > 0 && not("delegate")
-			? { delegates: [one(chosen.delegate) ?? null] }
-			: {}),
-		...(chosen.project.length > 0 && not("project")
-			? { projects: [one(chosen.project) ?? null] }
-			: {}),
-		...(chosen.milestone.length > 0 && not("milestone")
-			? { milestones: [one(chosen.milestone) ?? null] }
-			: {}),
-		...(chosen.parent.length > 0 && not("parent") ? { parents: [one(chosen.parent) ?? null] } : {}),
-		...(chosen.labels.length > 0 && not("labels") ? { labels: chosen.labels } : {}),
-		...(chosen.creator.length > 0 && not("creator") && one(chosen.creator) !== null
-			? { creators: [one(chosen.creator) ?? ""] }
-			: {}),
-	}
-	return {
-		...(hasStatuses && !not("status") && statuses._tag === "Some"
-			? { statuses: statuses.value satisfies ReadonlyArray<Status> }
-			: {}),
-		...(hasPriorities && !not("priority") && priorities._tag === "Some"
-			? { priorities: priorities.value satisfies ReadonlyArray<Priority> }
-			: {}),
-		...(chosen.assignee.length > 0 && !not("assignee")
-			? { assignee: one(chosen.assignee) ?? null }
-			: {}),
-		...(chosen.delegate.length > 0 && !not("delegate")
-			? { delegate: one(chosen.delegate) ?? null }
-			: {}),
-		...(chosen.project.length > 0 && !not("project")
-			? { project: one(chosen.project) ?? null }
-			: {}),
-		...(chosen.milestone.length > 0 && !not("milestone")
-			? { milestone: one(chosen.milestone) ?? null }
-			: {}),
-		...(chosen.creator.length > 0 && !not("creator") && one(chosen.creator) !== null
-			? { createdBy: one(chosen.creator) ?? "" }
-			: {}),
-		...(chosen.member.length > 0 && one(chosen.member) !== null
-			? { projectMember: one(chosen.member) ?? "" }
-			: {}),
-		...(Object.keys(without).length > 0 ? { without } : {}),
-		...(due === undefined
-			? {}
-			: { due: { ...due, ...(not("due") ? { not: true as const } : {}) } }),
-		...(created === undefined
-			? {}
-			: { created: { ...created, ...(not("created") ? { not: true as const } : {}) } }),
-		...(updated === undefined
-			? {}
-			: { updated: { ...updated, ...(not("updated") ? { not: true as const } : {}) } }),
-		...(words === ""
-			? {}
-			: { title: { text: words, ...(not("title") ? { not: true as const } : {}) } }),
-		// the board answers archived ones too or not at all: "only" is narrowed by the list (`keptBy`)
-		...(archivedChoice(chosen.archived) === "hide" ? {} : { archived: true }),
-		...(chosen.parent.length > 0 && !not("parent") ? { parent: one(chosen.parent) ?? null } : {}),
-		...(chosen.outside[0] === "yes" || chosen.outside[0] === "no"
-			? { outside: chosen.outside[0] === "yes" }
-			: {}),
-		// read by the board, so the filter holds past the first page
-		...(chosen.labels.length > 0 && !not("labels") ? { labels: chosen.labels } : {}),
-	}
 }
 
 interface FilterMessages<M> extends FilterButtonMessages<M> {

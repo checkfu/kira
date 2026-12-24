@@ -22,6 +22,9 @@ type IssuesCommand = Extract<
 	| "IssueAssign"
 	| "IssueDelegate"
 	| "LabelCreate"
+	| "LabelRename"
+	| "LabelArchive"
+	| "LabelRestore"
 	| "IssueTemplateSave"
 	| "IssueTemplateRemove"
 	| "IssueSetLabels"
@@ -244,6 +247,33 @@ export const makeIssuesActs = (core: DoorCore) => {
 					key,
 				)
 				return { done: `Made the label ${made.name}` }
+			}
+			case "LabelRename":
+			case "LabelArchive": {
+				const { label: name } = decode(Acts[command].input, input)
+				const label = board.labels.named(name)
+				if (label === undefined) {
+					throw refusal("NotFound", `There's no label named ${name}.`)
+				}
+				if (command === "LabelArchive") {
+					board.labels.edit(label.id, "archived", false, true, call.actor, key)
+					return { done: `Archived the label ${label.name}` }
+				}
+				const { name: to } = decode(Acts.LabelRename.input, input)
+				board.labels.edit(label.id, "name", label.name, to, call.actor, key)
+				return { done: `Renamed the label ${label.name} to ${to}` }
+			}
+			case "LabelRestore": {
+				const { label: name } = decode(Acts.LabelRestore.input, input)
+				const wanted = name.trim().toLowerCase()
+				const label = board.labels
+					.list(true)
+					.find((each) => each.archived && each.name.toLowerCase() === wanted)
+				if (label === undefined) {
+					throw refusal("NotFound", `There's no archived label named ${name}.`)
+				}
+				board.labels.edit(label.id, "archived", true, false, call.actor, key)
+				return { done: `Restored the label ${label.name}` }
 			}
 			case "IssueTemplateSave": {
 				const given = decode(Acts.IssueTemplateSave.input, input)

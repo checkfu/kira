@@ -1,3 +1,4 @@
+import { PicturesHtml } from "@kira/board/CanvasHtml"
 import { FontSource } from "@kira/board/FontFile"
 import { Effect, Schema } from "effect"
 import { HttpClient } from "effect/http"
@@ -15,28 +16,37 @@ const made = Effect.tryPromise({
 	catch: () => "undrawn" as const,
 })
 
-/**
- * One layer to draw, at its drawn size. A picture's HTML is that of the whole top frame the layer is
- * in, which gives the layer its place and its type; a page's is the layer's own, and an SVG's is the
- * drawing's markup.
- */
-const Drawn = Schema.Struct({
-	html: Schema.String,
-	layer: Schema.String,
-	width: Schema.Finite,
-	height: Schema.Finite,
-})
+/** One layer to draw, at its drawn size, with the HTML it is made of. */
+const drawnFrom = <Html extends typeof Schema.String | typeof PicturesHtml>(html: Html) =>
+	Schema.Struct({ html, layer: Schema.String, width: Schema.Finite, height: Schema.Finite })
 
+/** A picture's HTML is that of the whole top frame its layer is in, which gives it its place and type. */
+const Drawn = drawnFrom(PicturesHtml)
 export type Drawn = typeof Drawn.Type
 
-/** One file to save: what it is called with its ending, and the layers it holds: one, or a PDF's pages. */
-export const ExportFile = Schema.Struct({
+const saved = {
+	/** what it is called, with its ending */
 	name: Schema.String,
-	as: Format,
 	/** how many times its drawn size a picture is */
 	scale: Schema.Finite,
-	pages: Schema.Array(Drawn),
-})
+}
+
+/**
+ * One file to save, and the layers it holds: one, or a PDF's pages. A page's HTML is the layer's
+ * own, and an SVG's is the drawing's markup: neither is ever laid out in kira's own page.
+ */
+export const ExportFile = Schema.Union([
+	Schema.Struct({
+		...saved,
+		as: Schema.Literals(["svg", "html"]),
+		pages: Schema.Array(drawnFrom(Schema.String)),
+	}),
+	Schema.Struct({
+		...saved,
+		as: Format.pick(["png", "jpg", "webp", "avif", "pdf"]),
+		pages: Schema.Array(Drawn),
+	}),
+])
 export type ExportFile = typeof ExportFile.Type
 
 /**

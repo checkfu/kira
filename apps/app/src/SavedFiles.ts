@@ -1,0 +1,109 @@
+import { CodeApi } from "@kira/wire/CodeApi"
+import { Effect, Layer, Schema } from "effect"
+import { HttpApiClientError } from "effect/http-api"
+import { Query, UiHttpApi } from "effect/ui"
+import { BotClient } from "./BotClient.ts"
+import { CodeClient } from "./CodeClient.ts"
+
+// What is read of the files the agents' host saved. Apart from the panel that shows them
+// (CodeFiles.ts): every visit loads the reads, and only one that opens the panel loads that.
+
+/** Whose saved files: a coding session's, or a person's conversation with a bot. */
+export const SavedKind = Schema.Literals(["code", "bot"])
+type SavedKind = typeof SavedKind.Type
+
+/**
+ * What the agents' host can answer, as its release says: a page offers Files only where they can be
+ * read. Not known yet, or not answered, is not offered; asked again now and then, so they appear by
+ * themselves once the host is upgraded.
+ */
+export class HostOffers extends UiHttpApi.QueryService<HostOffers>()("kira/HostOffers", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "host",
+	endpoint: "offers",
+	staleTime: "5 minutes",
+}) {}
+
+// Both kinds are read through the contract of the server that answers for them: a session's files
+// through `CodeApi`, a bot's conversation's through `BotApi`, which declare the same answers.
+const folderSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "folder" })
+const fileSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "file" })
+const searchSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "search" })
+
+/** One page of a folder of a session's saved files. */
+export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
+	args: {
+		kind: SavedKind,
+		id: Schema.String,
+		path: Schema.String,
+		page: Schema.NullOr(Schema.String),
+	},
+	success: folderSchemas.success,
+	error: folderSchemas.error,
+	// what is saved changes when a command ends: a short while is fresh enough to browse
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const code = yield* CodeClient
+			const bot = yield* BotClient
+			return ({ kind, id, path, page }) => {
+				const asked = { params: { id }, query: page === null ? { path } : { path, page } }
+				return HttpApiClientError.wrap(
+					kind === "code" ? code.saved.folder(asked) : bot.saved.folder(asked),
+				)
+			}
+		}),
+	)
+}
+
+/** One file of a session's saved files, to read. */
+export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
+	args: { kind: SavedKind, id: Schema.String, path: Schema.String },
+	success: fileSchemas.success,
+	error: fileSchemas.error,
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const code = yield* CodeClient
+			const bot = yield* BotClient
+			return ({ kind, id, path }) => {
+				const asked = { params: { id }, query: { path } }
+				return HttpApiClientError.wrap(
+					kind === "code" ? code.saved.file(asked) : bot.saved.file(asked),
+				)
+			}
+		}),
+	)
+}
+
+/** The lines of a session's saved files that hold some text. */
+export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
+	args: { kind: SavedKind, id: Schema.String, query: Schema.String },
+	success: searchSchemas.success,
+	error: searchSchemas.error,
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const code = yield* CodeClient
+			const bot = yield* BotClient
+			return ({ kind, id, query }) => {
+				const asked = { params: { id }, query: { query } }
+				return HttpApiClientError.wrap(
+					kind === "code" ? code.saved.search(asked) : bot.saved.search(asked),
+				)
+			}
+		}),
+	)
+}
+
+/** The reads the Files panel makes, wired once with the app's other Code services. */
+export const CodeFilesReads = Layer.mergeAll(
+	HostOffers.layer.pipe(Layer.provide(CodeClient.layer)),
+	FolderOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
+	FileOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
+	FoundIn.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
+)
