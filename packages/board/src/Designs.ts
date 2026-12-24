@@ -1102,6 +1102,19 @@ export const makeDesigns = (
 		shared: (id: string, version: string | null): Canvas | undefined =>
 			version === null ? canvasOf(sql, id) : versionOf(sql, id, Number(version)),
 
+		/**
+		 * What moves whenever that canvas does: its count of edits, which every write of its layers,
+		 * pages, tokens, fonts and styles raises. A version never changes, so its own mark is enough;
+		 * undefined once it is no longer kept.
+		 */
+		sharedMark: (id: string, version: string | null): number | undefined =>
+			version !== null
+				? hasVersion(sql, id, Number(version))
+					? Number(version)
+					: undefined
+				: (rows(sql, HeadRow, "SELECT seq, kept FROM design_heads WHERE file = ?", id)[0]?.seq ??
+					0),
+
 		/** Whether a design draws this file now: in a layer, behind one, or as a font. */
 		shows: (id: string, address: string): boolean => {
 			const canvas = canvasOf(sql, id)
