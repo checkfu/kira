@@ -52,7 +52,7 @@ export const isCalendarDay = (text: string) => {
 }
 
 export const DayText = Schema.String.check(
-	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, { expected: "a day like 2026-12-31" }),
 	Schema.makeFilter((text) => isCalendarDay(text) || "Expected a day the calendar has"),
 	Schema.makeFilter(
 		(text) =>
