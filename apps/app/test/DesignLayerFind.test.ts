@@ -57,6 +57,14 @@ describe("finding a layer by its name", () => {
 		)
 	})
 
+	it("takes a text with a name by its words too", () => {
+		const renamed = layer("greeting", "text", "Greeting", "Good morning, Ada")
+		assert.deepStrictEqual(
+			foundLayers([renamed], () => [], "ada").map((each) => each.id),
+			["greeting"],
+		)
+	})
+
 	it("lists nothing when no name has them", () => {
 		assert.deepStrictEqual(foundLayers(tops, inside, "zebra"), [])
 	})
