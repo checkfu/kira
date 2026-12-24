@@ -3,7 +3,6 @@ import { Effect, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { ToastProvider } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { today } from "../src/fields.ts"
@@ -13,6 +12,7 @@ import { PULLS } from "../src/ProjectTimeline.ts"
 import { AppRoute } from "../src/routes.ts"
 import { moved } from "../src/Timeline.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -33,10 +33,10 @@ const Stage = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
+						Toaster(h, {
+							children: [
 								ProjectsPage(h, { key: "page", props: { layout: "timeline", zoom: "month" } }),
+							],
 						}),
 				}),
 		}),
