@@ -57,6 +57,7 @@ const stopped = (own: boolean) => {
 		Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 			s
 				.loaded("pins", [])
+				.loaded("thinking", false)
 				.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 				.loaded("costs", [])
 				.loaded("bots", own ? bots : [])

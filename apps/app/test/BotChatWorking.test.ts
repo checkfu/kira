@@ -70,6 +70,7 @@ describe('a chat\'s "ready for you"', () => {
 					const hears = hearing()
 					// a chat just begun: the board says its bot is at work, and its feed has said nothing yet
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -112,6 +113,7 @@ describe('a chat\'s "ready for you"', () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -131,6 +133,7 @@ describe('a chat\'s "ready for you"', () => {
 					// the server has the bot at work at once; its feed tells of the new turn a little later
 					board.hosted.stood(CHAT, "working", 10)
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 11)))
 						.loaded("costs", [])
 						.expect(ready)
@@ -171,6 +174,7 @@ describe("Stop and send", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -209,6 +213,7 @@ describe("a turn kira carried on at the service's cap", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -264,6 +269,7 @@ describe("what kira tells a bot by itself", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -307,6 +313,7 @@ describe("a message sent while the bot works", () => {
 					Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 						const hears = hearing()
 						s.loaded("pins", [])
+						s.loaded("thinking", false)
 							.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 							.loaded("costs", [])
 							.loaded("bots", board.hosted.of(BEA))
@@ -349,6 +356,7 @@ describe("a file its person sent in a chat", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
@@ -392,6 +400,7 @@ describe("a picture its person sent in a chat", () => {
 				const hears = hearing()
 				return s
 					.loaded("pins", [])
+					.loaded("thinking", false)
 					.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 					.loaded("costs", [])
 					.loaded("bots", board.hosted.of(BEA))

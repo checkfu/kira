@@ -2,6 +2,7 @@ import type * as Schema from "effect/Schema"
 import { UPLOADS } from "@kira/board/SentWith"
 import { ASK_TOOL, PLAN_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
 import type { CodeAsks, CodeSession } from "@kira/board/CodeSessionTypes"
+import type { CodeEffort } from "@kira/board/SpendLimits"
 import { appToolsWords } from "./ToldWith.ts"
 
 /**
@@ -245,6 +246,8 @@ export interface BotOnHost {
 	readonly instructions: string
 	/** None: the first the host lists. */
 	readonly model: string | null
+	/** How hard it thinks; none for the model's own. */
+	readonly effort?: CodeEffort | null
 	/** Its person's name, as kira knows it. */
 	readonly person: string
 	/**

@@ -3266,4 +3266,8 @@ CREATE TABLE bot_places (
 	PRIMARY KEY (person, item)
 ) STRICT, WITHOUT ROWID;
 `,
+	// how hard a bot thinks, as its person set it; null for the model's own
+	`
+ALTER TABLE hosted_bots ADD COLUMN effort TEXT;
+`,
 ]

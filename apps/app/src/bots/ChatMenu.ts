@@ -13,6 +13,8 @@ export interface ChatMenuState {
 	readonly exportable: boolean
 	/** the words of the browser button, when the bot has used its browser or it is being watched */
 	readonly browser: string | null
+	/** whether what the bot thinks is shown; null where there is no conversation to show it in */
+	readonly thinking?: boolean | null
 	/** a bot may be added to this conversation, and on a phone the header has no room for the button */
 	readonly addBot?: boolean
 }
@@ -36,6 +38,9 @@ export const chatMenu = (state: ChatMenuState): ReadonlyArray<MenuEntry> => {
 			: [],
 		[
 			...(state.main ? [item("earlier", "Earlier conversations")] : []),
+			...(state.thinking === undefined || state.thinking === null
+				? []
+				: [item("thinking", state.thinking ? "Hide its thinking" : "Show its thinking")]),
 			...(state.exportable ? [item("export", "Export")] : []),
 			...(!state.ended && !state.archived
 				? [item("archive", state.main ? "Reset conversation" : "Archive")]
