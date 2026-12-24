@@ -38,6 +38,7 @@ const Counts = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.
 type Counts = typeof Counts.Type
 
 const BOT = `agent_${"9".repeat(32)}`
+const CHAT = `chat_${"9".repeat(32)}`
 /** The key of the seeded bot, made up here; the board holds only its digest. */
 const BOT_KEY = `kbt_${"9".repeat(64)}`
 
@@ -73,6 +74,8 @@ const extra: Scene = {
 			},
 			2,
 		)
+		board.hosted.startChat({ id: CHAT, bot: BOT, text: "Which day?", main: true }, bea(2))
+		board.hosted.attach(CHAT, "paths-session", 3)
 		// not trusted: a change to what it does waits for a yes
 		board.bots.set(BOT, "trusted", false, bea(3))
 	},
@@ -374,6 +377,55 @@ const PATHS: ReadonlyArray<Path> = [
 			await form.getByRole("button", { name: "Save note" }).click()
 			await open("/bots/shared-notes", page.getByRole("button", { name: "rules.md" }))
 			await checked("shared notes")
+		},
+	},
+	{
+		// a triple click, which ends past the reply, offered no Quote, and Q was kept by the scroller
+		name: "a bot's reply picked by a triple click is quoted by the button and by Q",
+		walk: async ({ page, open }) => {
+			const said = (seq: number, type: string, text: string) =>
+				`id: ${seq}\nevent: Event\ndata: ${JSON.stringify({
+					_tag: "Event",
+					event: {
+						seq,
+						id: `evt_${seq}`,
+						type,
+						at: "2026-12-24T10:00:00.000Z",
+						text,
+						tool: null,
+						toolId: null,
+						kind: null,
+						isError: false,
+						tokens: 0,
+					},
+				})}\n\n`
+			await page.route("**/api/bots/chats/*/feed*", (route) =>
+				route.fulfill({
+					contentType: "text/event-stream",
+					body:
+						said(1, "user.message", "Which day?") +
+						said(2, "agent.message", "Friday suits everyone.") +
+						said(3, "session.status_idle", "end_turn"),
+				}),
+			)
+			const reply = page.locator("[data-quotable]")
+			await open(`/bots/chats/${CHAT}`, reply)
+			const box = page.locator("main textarea")
+			const quoted = () =>
+				page.waitForFunction(
+					() =>
+						document.querySelector<HTMLTextAreaElement>("main textarea")?.value ===
+						"> Friday suits everyone.\n\n",
+				)
+			const words = reply.getByText("Friday suits everyone.")
+			await words.click({ clickCount: 3 })
+			await page.getByRole("button", { name: "Quote", exact: true }).click()
+			await quoted()
+			await box.fill("")
+			await words.click({ clickCount: 3 })
+			await seen(page.getByRole("button", { name: "Quote", exact: true }))
+			await page.keyboard.press("q")
+			await quoted()
 		},
 	},
 	{

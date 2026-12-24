@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { isElement } from "./ui/uicontext/components/Nodes.ts"
-import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { isQuietRegion, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, elevation } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -52,6 +52,9 @@ const QuoteMessage = UiSchema.TaggedEnum({
 /** How much of the button's width is kept inside the conversation. */
 const ROOM = 88
 
+const replyOf = (node: Node): Element | null =>
+	(isElement(node) ? node : node.parentElement)?.closest("[data-quotable]") ?? null
+
 /** The words picked in one reply of the conversation `over` lies on, and where they end in it. */
 const pickedIn = (over: HTMLElement): typeof Picked.Type | null => {
 	const selection = over.ownerDocument.getSelection()
@@ -59,18 +62,20 @@ const pickedIn = (over: HTMLElement): typeof Picked.Type | null => {
 		return null
 	}
 	const range = selection.getRangeAt(0)
-	const inside = range.commonAncestorContainer
-	const reply = (isElement(inside) ? inside : inside.parentElement)?.closest("[data-quotable]")
+	const reply = replyOf(range.startContainer)
 	const text = selection.toString().trim()
-	if (
-		reply === null ||
-		reply === undefined ||
-		!over.parentElement?.contains(reply) ||
-		text === ""
-	) {
+	if (reply === null || !over.parentElement?.contains(reply) || text === "") {
 		return null
 	}
-	const end = [...range.getClientRects()].at(-1)
+	const within = range.cloneRange()
+	if (!reply.contains(range.endContainer)) {
+		// a triple click picks up to the start of what comes next: that is no word of it
+		within.setEnd(reply, reply.childNodes.length)
+		if (within.toString().trim() !== range.toString().trim()) {
+			return null
+		}
+	}
+	const end = [...within.getClientRects()].at(-1)
 	const frame = over.getBoundingClientRect()
 	if (end === undefined || end.bottom < frame.top || end.bottom > frame.bottom) {
 		return null
@@ -100,9 +105,24 @@ export const FollowPicked = Mount.makeStream(
 						}
 						none = words === null
 					}
+					// picking with a pointer puts focus on the scroller, which keeps letters from the page's keys
+					const onKey = (event: KeyboardEvent) => {
+						if (
+							event.key === "q" &&
+							!event.ctrlKey &&
+							!event.metaKey &&
+							!event.altKey &&
+							isQuietRegion(event.target)
+						) {
+							Queue.offerUnsafe(queue, QuoteMessage.PressedQuote())
+						}
+					}
+					const conversation = node.parentElement
 					page.addEventListener("selectionchange", say)
 					page.addEventListener("scroll", say, { capture: true, passive: true })
+					conversation?.addEventListener("keydown", onKey)
 					return () => {
+						conversation?.removeEventListener("keydown", onKey)
 						page.removeEventListener("selectionchange", say)
 						page.removeEventListener("scroll", say, { capture: true })
 					}
