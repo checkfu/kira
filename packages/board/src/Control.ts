@@ -65,7 +65,7 @@ export const Control = Schema.Union([
 	),
 ])
 export type Control = typeof Control.Type
-type ControlTag = Control["_tag"]
+export type ControlTag = Control["_tag"]
 
 /** Every control, in the order they are offered. */
 export const CONTROL_TAGS = [
