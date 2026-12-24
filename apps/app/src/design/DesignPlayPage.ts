@@ -129,7 +129,8 @@ export const DesignPlayPage = Html.component({
 			PlayedAlone(h, {
 				frame: frame.id,
 				label: labelOf(frame, arranged(canvas.layers, frame.page ?? undefined).tops),
-				html: aloneHtml(engine, frame.id),
+				// in a tab of its own it is a page: one that changes with the width is as wide as the tab
+				html: aloneHtml(engine, frame.id, { page: true }),
 				faces: fontFaces(engine),
 				ground: groundRules({ background: page?.background, tokens: tokensOf(canvas) }),
 				followed: (to) => DesignPlayMessage.Followed({ frame: to }),

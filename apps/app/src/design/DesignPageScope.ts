@@ -47,6 +47,7 @@ import { placeBetween } from "@kira/board/Body"
 import { FAR_NUDGE } from "./Nudge.ts"
 import type { PixelChoice } from "./Pixels.ts"
 import { KeepPixels } from "./Pixels.ts"
+import { atWidths, keyedAt, seenAt, triedOn, tryingOf } from "./LayerWidths.ts"
 import { canvasOfLayers, drawn, instanced } from "./Components.ts"
 import type { Slot } from "./Flow.ts"
 import {
@@ -165,8 +166,16 @@ export const scopeOf = ($: PageUpdate) => {
 	// what names the next layer this page makes: its random part, and one more than it has made
 	const made = ($.model.made ?? 0) + 1
 	const minted = `${$.model.mint ?? canvas?.seq ?? 0}-${made}`
-	const layers = canvas?.layers ?? []
+	/** The layers as the design keeps them: what a copy is made of. */
+	const stored = canvas?.layers ?? []
+	const trying = tryingOf($.model.widths, $.model.selected, stored)
+	const tried = triedOn(stored, trying)
+	/** The layers as they are at the width shown, to be measured, moved and restyled. */
+	const layers = seenAt(tried, tokensOf(canvas))
 	const selected = layers.find((layer) => layer.id === $.model.selected)
+	const storedOf = (layer: Layer) => stored.find((each) => each.id === layer.id) ?? layer
+	/** What is drawn: every instance as its component, at the width shown. */
+	const seen = () => atWidths(drawn(tried), tokensOf(canvas))
 	const parentOf = (layer: Layer | undefined) => layers.find((each) => each.id === layer?.parent)
 	/**
 	 * Tells the others where this page points, what it is dragging a layer to, what it shows and
@@ -514,12 +523,31 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	/** the text being typed in, with what it holds as typed so far and the part of it picked */
 	const typedNow = () =>
-		typedIn($.model.mode, drawn(layers.map(writtenBy($.model.written ?? null))))
+		typedIn(
+			$.model.mode,
+			atWidths(drawn(tried.map(writtenBy($.model.written ?? null))), tokensOf(canvas)),
+		)
 	// type and color go on the words picked, while some are; on a whole text, over its parts' own.
 	// A part picked inside an instance takes its styles as the instance's change at its path; an
 	// edit a part does not take (its name, its link, a move) is said, and nothing is sent. While
 	// a variant is being edited, the edits go into that option instead of the component's layers
-	const edit = (changes: ReadonlyArray<Change>) => {
+	/** `as` kept: what is said is of the styles as the design keeps them, whatever width is shown. */
+	const edit = (said_: ReadonlyArray<Change>, as: "shown" | "kept" = "shown") => {
+		const changes =
+			as === "kept" || (typedNow()?.part ?? null) !== null
+				? said_
+				: keyedAt(said_, tried, tokensOf(canvas), trying)
+		// the frame tried at a width is given one of its own: that is the one shown
+		const sized =
+			trying !== undefined &&
+			changes.some(
+				(change) =>
+					change._tag === "SetStyle" && change.layer === trying.frame && change.prop === "width",
+			)
+		const step = edited(changes)
+		return sized ? step.evolve({ widths: null }) : step
+	}
+	const edited = (changes: ReadonlyArray<Change>) => {
 		// a motion is the design's, whatever part of it is being edited
 		const motions = changes.filter((change) => change._tag === "SetMotion")
 		const variant = variantEdits(changes.filter((change) => change._tag !== "SetMotion"))
@@ -705,8 +733,8 @@ export const scopeOf = ($: PageUpdate) => {
 	/** The names given here a moment ago, so that a button pressed twice gives two. */
 	const given = () => ($.model.given ?? []).map((name) => ({ name }))
 	const taken = () => [...tokensOf(canvas), ...given()]
-	const naming = (changes: ReadonlyArray<Change>) =>
-		edit(changes).evolve({
+	const naming = (changes: ReadonlyArray<Change>, as?: "kept") =>
+		edit(changes, as).evolve({
 			given: [
 				...($.model.given ?? []),
 				...changes.flatMap((change) =>
@@ -1156,17 +1184,17 @@ export const scopeOf = ($: PageUpdate) => {
 		if (readFile($.queries)?.archived === true) {
 			return $.model
 		}
-		const copied = copiedHere(html, $.props.id, layers)
+		const copied = copiedHere(html, $.props.id, stored)
 		const stem = `pasted-${minted}`
 		if (way === "onTop") {
-			const over = copied.length === 0 ? undefined : onTop(layers, copied, shownPage()?.id, stem)
+			const over = copied.length === 0 ? undefined : onTop(stored, copied, shownPage()?.id, stem)
 			return over === undefined ? pasted(html, near) : addCopies(over.changes, over.made)
 		}
 		const picked = new Set([selected?.id, ...alsoOf($.model)])
 		const put = instead(
-			layers,
+			stored,
 			copied,
-			layers.filter((each) => picked.has(each.id)),
+			stored.filter((each) => picked.has(each.id)),
 			stem,
 		)
 		return copied.length === 0
@@ -1340,9 +1368,9 @@ export const scopeOf = ($: PageUpdate) => {
 		// an instance duplicated is another instance, with its own look and words
 		if (picked.size === 1 && selected.master !== null) {
 			const fresh = `${selected.id}-i${minted}`
-			return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
+			return edit(instanced(stored, storedOf(selected), fresh)).evolve({ selected: fresh, made })
 		}
-		const beside = layers
+		const beside = stored
 			.filter(
 				(each) =>
 					picked.has(each.id) &&
@@ -1354,7 +1382,7 @@ export const scopeOf = ($: PageUpdate) => {
 		if (beside.length === 0 || readFile($.queries)?.archived === true) {
 			return $.model
 		}
-		const { changes, made: copies } = duplicatesOf(layers, beside, `copy-${minted}`)
+		const { changes, made: copies } = duplicatesOf(stored, beside, `copy-${minted}`)
 		return addCopies(changes, copies)
 	}
 	// the layers picked, put in a new frame where the first of them stood
@@ -1402,12 +1430,12 @@ export const scopeOf = ($: PageUpdate) => {
 		return heldByFrame(picked, how) ? $.evolve({ error: HELD_BY_FRAME }) : $.model
 	}
 	/** One edit, unless it is more than a canvas takes at once: then it says so. */
-	const atOnce = (changes: ReadonlyArray<Change>) =>
+	const atOnce = (changes: ReadonlyArray<Change>, as?: "kept") =>
 		changes.length > CANVAS_OPS
 			? said(TOO_MANY)
 			: changes.some((change) => change._tag === "AddLayer")
 				? adding(changes)
-				: edit(changes)
+				: edit(changes, as)
 	/** The one frame picked, with what it holds, when its layout may be changed. */
 	const flexible = () =>
 		selected !== undefined &&
@@ -1437,30 +1465,33 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	/** The selected instance holds nothing it changed of its component's layers any more. */
 	const resetted = () => {
-		const { made, layers, selected, edit } = scopeOf($)
+		const { made, stored, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
-		const changes = resetInstance(canvasOfLayers(layers), selected.id, `r${minted}-`)
-		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+		const changes = resetInstance(canvasOfLayers(stored), selected.id, `r${minted}-`)
+		return changes.length === 0 ? $.model : edit(changes, "kept").evolve({ made })
 	}
 	/** The selected instance becomes a plain frame that looks exactly as it did. */
 	const detachedInstance = () => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, stored, selected, edit } = scopeOf($)
 		return selected === undefined || selected.master === null
 			? $.model
-			: edit(detached(canvasOfLayers(layers), selected.id, `${selected.id}-d${minted}-`)).evolve({
+			: edit(
+					detached(canvasOfLayers(stored), selected.id, `${selected.id}-d${minted}-`),
+					"kept",
+				).evolve({
 					made,
 				})
 	}
 	/** The component takes what the selected instance changed, and this one holds it no more. */
 	const pushedInstance = () => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, stored, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
-		const changes = pushed(canvasOfLayers(layers), selected.id, `${selected.id}-p${minted}-`)
-		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+		const changes = pushed(canvasOfLayers(stored), selected.id, `${selected.id}-p${minted}-`)
+		return changes.length === 0 ? $.model : edit(changes, "kept").evolve({ made })
 	}
 	/** The selected frame becomes a component to use again, or stops being one. */
 	const toggleComponent = () =>
@@ -1528,7 +1559,7 @@ export const scopeOf = ($: PageUpdate) => {
 	const typable = (id: string) =>
 		id === ownerOf(id)
 			? true
-			: drawn(layers).some((each) => each.id === id && each.kind === "text" && !each.deleted)
+			: seen().some((each) => each.id === id && each.kind === "text" && !each.deleted)
 	// the copied look on every layer picked, as one edit: what it did not have goes
 	const pasteStyles = () => {
 		const copied = $.model.copiedStyles
@@ -1536,7 +1567,7 @@ export const scopeOf = ($: PageUpdate) => {
 			return $.model
 		}
 		const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
-			const layer = layers.find((each) => each.id === id)
+			const layer = stored.find((each) => each.id === id)
 			return layer === undefined || layer.locked ? [] : [layer]
 		})
 		const ops = picked.flatMap((layer) => [
@@ -1547,7 +1578,7 @@ export const scopeOf = ($: PageUpdate) => {
 				.filter(([prop, value]) => layer.styles[prop] !== value)
 				.map(([prop, value]) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value })),
 		])
-		return ops.length === 0 ? $.model : edit(ops)
+		return ops.length === 0 ? $.model : edit(ops, "kept")
 	}
 	// every layer picked goes in one edit, but not a locked one
 	const removePicked = () => {
@@ -1771,6 +1802,9 @@ export const scopeOf = ($: PageUpdate) => {
 		canvas,
 		made,
 		minted,
+		stored,
+		storedOf,
+		seen,
 		layers,
 		selected,
 		parentOf,

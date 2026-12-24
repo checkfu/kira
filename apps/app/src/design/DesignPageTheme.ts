@@ -1,6 +1,5 @@
 import { isMotionName, motionsNamed } from "@kira/board/Motion"
 import { motionRenamed, motionUsed, playingOf, PlayMotion, stepMoved } from "./Motions.ts"
-import { drawn } from "./Components.ts"
 import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
 import {
 	motionsOf,
@@ -41,7 +40,7 @@ export const themeUpdates = {
 			return edit([{ _tag: "SetToken", token: name, value }])
 		}
 		const changes = tokenDeleted(canvas, name)
-		return typeof changes === "string" ? said(changes) : atOnce(changes)
+		return typeof changes === "string" ? said(changes) : atOnce(changes, "kept")
 	}),
 	SetTokenInMode: DesignPageSpec.update("SetTokenInMode", ($, { name, value }) => {
 		const { canvas, edit } = scopeOf($)
@@ -220,8 +219,8 @@ export const themeUpdates = {
 			: atOnce(motionRenamed(canvas, from, to))
 	}),
 	PressedPlayMotion: DesignPageSpec.update("PressedPlayMotion", ($) => {
-		const { canvas, layers, selected } = scopeOf($)
-		const shown = drawnIn(drawn(layers), $.model.showing).find((each) => each.id === selected?.id)
+		const { canvas, seen, selected } = scopeOf($)
+		const shown = drawnIn(seen(), $.model.showing).find((each) => each.id === selected?.id)
 		return shown === undefined
 			? $.model
 			: $.run(

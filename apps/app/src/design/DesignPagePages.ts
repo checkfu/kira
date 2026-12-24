@@ -49,13 +49,13 @@ export const pagesUpdates = {
 		return move === undefined || readFile($.queries)?.archived === true ? $.model : edit([move])
 	}),
 	DuplicatedPage: DesignPageSpec.update("DuplicatedPage", ($, { page: id }) => {
-		const { canvas, made, minted, layers } = scopeOf($)
+		const { canvas, made, minted, stored } = scopeOf($)
 		const pages = canvas?.pages ?? []
 		const page = pages.find((each) => each.id === id)
 		if (page === undefined || readFile($.queries)?.archived === true) {
 			return $.model
 		}
-		const copy = pageCopied(pages, layers, page, minted)
+		const copy = pageCopied(pages, stored, page, minted)
 		// one edit, so one undo takes it back: no more than one may hold
 		if (copy.changes.length > CANVAS_OPS) {
 			return $.evolve({ error: "This page has too much on it to copy at once." })

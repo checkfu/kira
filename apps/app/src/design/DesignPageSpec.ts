@@ -73,6 +73,16 @@ export const DesignPageSpec = Html.component({
 		showing: Schema.optional(
 			Schema.NullOr(Schema.Struct({ layer: Schema.String, state: Schema.Literals(STATES) })),
 		),
+		/** the width the picked layer's top frame is shown at, and styled for: see LayerWidths.ts */
+		widths: Schema.optional(
+			Schema.NullOr(
+				Schema.Struct({
+					frame: Schema.String,
+					width: Schema.Finite,
+					from: Schema.optional(Schema.String),
+				}),
+			),
+		),
 		/** the side a layer's border is being changed on; every other layer is at all of them */
 		borderSide: Schema.optional(
 			Schema.Struct({ layer: Schema.String, side: Schema.Literals(BORDER_SIDES) }),

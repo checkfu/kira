@@ -6,8 +6,6 @@ import { detached as sharedDetached, reworded } from "@kira/board/InstanceEdits"
 import { engineLayer } from "@kira/board/Designs"
 import { drawnLayers, ownerOf, pathOf, wordsOf, withWords } from "@kira/board/Instances"
 import type { Rich } from "@kira/board/Runs"
-import type { Tokened } from "@kira/board/TokenKinds"
-import { changing, frameWidth, stylesAt, topsOf } from "@kira/board/Widths"
 import { DUPLICATE_OFFSET, overridesForCopy } from "./Copies.ts"
 import { pixels } from "./Resize.ts"
 import { nudged } from "./DesignPageRead.ts"
@@ -36,28 +34,6 @@ export const drawn = (layers: ReadonlyArray<Layer>): ReadonlyArray<Layer> =>
 			return drawn
 		},
 	)
-
-/** Layers already drawn, each as it is at the width of its top frame. */
-export const atWidths = (
-	layers: ReadonlyArray<Layer>,
-	tokens: ReadonlyArray<Tokened>,
-): ReadonlyArray<Layer> => {
-	const topOf = topsOf(layers)
-	const widths = new Map(
-		layers.flatMap((layer) =>
-			layer.parent === null ? [[layer.id, frameWidth(layer.styles["width"], tokens)] as const] : [],
-		),
-	)
-	return layers.map((layer) => {
-		const styles = Object.entries(layer.styles)
-		if (!changing(styles)) {
-			return layer
-		}
-		const top = topOf(layer.id)
-		const at = stylesAt(styles, widths.get(top), tokens, top === layer.id)
-		return at === undefined ? layer : { ...layer, styles: Object.fromEntries(at) }
-	})
-}
 
 /** The kept layer a part drawn in an instance is a copy of; a kept layer's id is its own. */
 export const keptPart = (id: string): string => id.split(DRAWN_APART).at(-1) ?? id
