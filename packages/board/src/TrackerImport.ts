@@ -7,6 +7,8 @@ import type { LabelColor } from "./Labels.ts"
 import { MILESTONE_NAME_MOST } from "./Milestones.ts"
 import { Day, person } from "./Values.ts"
 import type { Actor, Priority } from "./Values.ts"
+import { Cells, NewField } from "./DataTables.ts"
+import type { LeftBehind } from "./Imports.ts"
 
 // What an import from another tracker brings, once its source has read it: people, teams,
 // projects, issues, comments, relations and documents, each in the plain shape below. The
@@ -123,6 +125,10 @@ const TrackerRelation = Schema.Struct({
 })
 type TrackerRelation = typeof TrackerRelation.Type
 
+/** A file the source holds the bytes of: already uploaded under this id, for the record it is on. */
+const TrackerFile = Schema.Struct({ id: Schema.String, name: Schema.String })
+type TrackerFile = typeof TrackerFile.Type
+
 /** A page of writing in the source: a project's, an issue's, or nobody's. */
 export const TrackerDocument = Schema.Struct({
 	id: Schema.String,
@@ -138,8 +144,40 @@ export const TrackerDocument = Schema.Struct({
 	teamId: Schema.NullOr(Schema.String),
 	/** The document it sits under there: it comes in under that one, which comes first. */
 	parentId: Schema.optional(Schema.NullOr(Schema.String)),
+	/**
+	 * For a row's own page, the rows of a table there that it may be: more than one when they read
+	 * the same. It comes in on the first of them with no page yet.
+	 */
+	rowIds: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** The pictures and files its text shows. */
+	files: Schema.optionalKey(Schema.Array(TrackerFile)),
 })
 export type TrackerDocument = typeof TrackerDocument.Type
+
+/** A table of rows there, at the top or in a document, which comes first. */
+export const TrackerTable = Schema.TaggedStruct("Table", {
+	id: Schema.String,
+	title: Schema.String,
+	documentId: Schema.NullOr(Schema.String),
+	fields: Schema.Array(NewField),
+	createdAt: Schema.Int,
+})
+export type TrackerTable = typeof TrackerTable.Type
+
+/** A row of such a table. */
+export const TrackerRow = Schema.TaggedStruct("Row", {
+	id: Schema.String,
+	tableId: Schema.String,
+	/** what it is called there, to name it if it stays behind */
+	name: Schema.String,
+	cells: Cells,
+	createdAt: Schema.Int,
+})
+export type TrackerRow = typeof TrackerRow.Type
+
+/** What a source's documents come as: pages, and the tables among them with their rows. */
+export const TrackerWritten = Schema.Union([TrackerTable, TrackerRow, TrackerDocument])
+export type TrackerWritten = typeof TrackerWritten.Type
 
 /** A conversation there, as a channel: a private one names itself as its team, to be ticked in. */
 export const TrackerChannel = Schema.Struct({
@@ -167,6 +205,7 @@ export const TrackerChatMessage = Schema.Struct({
 	reactions: Schema.Array(
 		Schema.Struct({ emoji: Schema.String, personIds: Schema.Array(Schema.String) }),
 	),
+	files: Schema.optionalKey(Schema.Array(TrackerFile)),
 })
 export type TrackerChatMessage = typeof TrackerChatMessage.Type
 
@@ -210,10 +249,10 @@ const PRIORITY_OF: ReadonlyMap<number, Priority> = new Map([
 /** A title as kira takes it: trimmed, never empty, at most 256 characters. */
 const titleOf = (text: string) => text.trim().slice(0, 256) || "Untitled"
 
-/** What one page did: how many records came in, and how many were left out, by why. */
+/** What one page did: how many records of each kind came in, and those the board refused, by why. */
 interface PageDone {
-	readonly added: number
-	readonly skipped: number
+	readonly counts: Readonly<Record<string, number>>
+	readonly left: ReadonlyArray<LeftBehind>
 }
 
 /** A label's or a milestone's name as kira takes it: trimmed, and cut at the most it holds. */
@@ -257,10 +296,16 @@ const withInitiatives = (description: string, initiatives: ReadonlyArray<string>
 		? description
 		: `${description.trimEnd()}${description.trim() === "" ? "" : "\n\n"}Initiative: ${initiatives.join(", ")}`
 
-/** Writes each item on its own; a refusal skips that one only. */
-const each = <A>(items: ReadonlyArray<A>, write: (item: A) => boolean): PageDone => {
+/** Writes each item on its own; a refusal leaves that one only behind, by its name there. */
+const each = <A>(
+	kind: string,
+	items: ReadonlyArray<A>,
+	/** what names one: its title, its name or its words */
+	named: { [K in keyof A]-?: A[K] extends string ? K : never }[keyof A],
+	write: (item: A) => boolean,
+): PageDone => {
 	let added = 0
-	let skipped = 0
+	const left: Array<LeftBehind> = []
 	for (const item of items) {
 		try {
 			if (write(item)) {
@@ -270,17 +315,29 @@ const each = <A>(items: ReadonlyArray<A>, write: (item: A) => boolean): PageDone
 			if (!isRefused(error)) {
 				throw error
 			}
-			skipped += 1
+			left.push({
+				what: String(item[named]).trim().slice(0, 200) || "Untitled",
+				why: error.message,
+			})
 		}
 	}
-	return { added, skipped }
+	return { counts: { [kind]: added }, left }
+}
+
+/** What several pages did, as one. */
+const together = (pages: ReadonlyArray<PageDone>): PageDone => {
+	const counts: Record<string, number> = {}
+	for (const [kind, added] of pages.flatMap((page) => Object.entries(page.counts))) {
+		counts[kind] = (counts[kind] ?? 0) + added
+	}
+	return { counts, left: pages.flatMap((page) => page.left) }
 }
 
 /**
  * Writes an import's pages to the board. Each record is written on its own:
- * one the board refuses is skipped and counted, and the rest go on.
+ * one the board refuses is left behind and named, and the rest go on.
  */
-export const makeTrackerImport = (board: Board, importId: string) => {
+export const makeTrackerImport = (board: Board, importId: string, now: number) => {
 	const running = board.imports.existing(importId)
 	const source = running.source
 	const idOf = (id: string) => `${source}:${id}`
@@ -329,7 +386,17 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 * archived or deleted stays so.
 	 */
 	const restored = (
-		type: "project" | "issue" | "message" | "doc" | "channel" | "label" | "milestone",
+		type:
+			| "project"
+			| "issue"
+			| "message"
+			| "doc"
+			| "channel"
+			| "label"
+			| "milestone"
+			| "table"
+			| "row"
+			| "file",
 		records: {
 			readonly edit: (
 				id: string,
@@ -355,7 +422,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	}
 
 	const projects = (items: ReadonlyArray<TrackerProject>) =>
-		each(items, (project) => {
+		each("projects", items, "name", (project) => {
 			const here = board.projects.get(idOf(project.id))
 			if (here !== undefined) {
 				return restored(
@@ -389,7 +456,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 
 	/** A label the source has: one here with its name serves, else it is made in the nearest colour. */
 	const labels = (items: ReadonlyArray<TrackerLabel>) =>
-		each(items, (label) => {
+		each("labels", items, "name", (label) => {
 			if (left.has(label.teamId)) {
 				return false
 			}
@@ -412,7 +479,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 
 	/** A milestone the source has, in the project imported into; with none, they stay behind. */
 	const milestones = (items: ReadonlyArray<TrackerMilestone>) =>
-		each(items, (milestone) => {
+		each("milestones", items, "name", (milestone) => {
 			if (into === null || left.has(milestone.teamId)) {
 				return false
 			}
@@ -466,7 +533,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	}
 
 	const issues = (items: ReadonlyArray<TrackerIssue>) =>
-		each(items, (issue) => {
+		each("issues", items, "title", (issue) => {
 			if (left.has(issue.teamId)) {
 				return false
 			}
@@ -544,7 +611,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 		})
 
 	const comments = (items: ReadonlyArray<TrackerComment>) =>
-		each(items, (comment) => {
+		each("comments", items, "body", (comment) => {
 			const home = idOf(comment.issueId)
 			const body = comment.body.trim()
 			if (board.issues.get(home) === undefined || body === "") {
@@ -576,7 +643,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 		})
 
 	const relations = (items: ReadonlyArray<TrackerRelation>) =>
-		each(items, (relation) => {
+		each("relations", items, "id", (relation) => {
 			const from = board.issues.get(idOf(relation.from))
 			const to = board.issues.get(idOf(relation.to))
 			if (from === undefined || to === undefined) {
@@ -617,49 +684,148 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 * not come in (a private team not ticked in) stays out with it, and so does one that names
 	 * such a team itself.
 	 */
-	const documents = (items: ReadonlyArray<TrackerDocument>) =>
-		each(items, (document) => {
-			if (document.teamId !== null && left.has(document.teamId)) {
-				return false
+	const written = (document: TrackerDocument, files: Array<PageDone>): boolean => {
+		if (document.teamId !== null && left.has(document.teamId)) {
+			return false
+		}
+		const id = idOf(document.id)
+		const here = board.docs.get(id)
+		if (here !== undefined) {
+			const back = restored(
+				"doc",
+				board.docs,
+				here,
+				actorAt(document.createdAt, document.creatorId),
+			)
+			if (back) {
+				files.push(attached("doc", id, document.files, document))
 			}
-			const id = idOf(document.id)
-			const here = board.docs.get(id)
-			if (here !== undefined) {
-				return restored("doc", board.docs, here, actorAt(document.createdAt, document.creatorId))
-			}
-			const above =
-				document.parentId === undefined || document.parentId === null
-					? null
-					: idOf(document.parentId)
-			if (above !== null && board.docs.get(above) === undefined) {
-				return false
-			}
-			const issue = document.issueId === null ? null : idOf(document.issueId)
-			const project = document.projectId === null ? null : idOf(document.projectId)
-			if (issue !== null && board.issues.get(issue) === undefined) {
-				return false
-			}
-			if (issue === null && project !== null && board.projects.get(project) === undefined) {
-				return false
-			}
-			board.docs.create(
-				{
-					id,
-					title: titleOf(document.title),
-					text: document.content.slice(0, DOC_TEXT),
-					...(above !== null
+			return back
+		}
+		const row = document.rowIds
+			?.map(idOf)
+			.find(
+				(each) =>
+					board.tables.row(each)?.archived === false &&
+					board.docs.list({ row: each, archived: true }).length === 0,
+			)
+		const above =
+			document.parentId === undefined || document.parentId === null ? null : idOf(document.parentId)
+		if (above !== null && board.docs.get(above) === undefined) {
+			return false
+		}
+		const issue = document.issueId === null ? null : idOf(document.issueId)
+		const project = document.projectId === null ? null : idOf(document.projectId)
+		if (issue !== null && board.issues.get(issue) === undefined) {
+			return false
+		}
+		if (issue === null && project !== null && board.projects.get(project) === undefined) {
+			return false
+		}
+		board.docs.create(
+			{
+				id,
+				title: titleOf(document.title),
+				text: document.content.slice(0, DOC_TEXT),
+				...(row !== undefined
+					? { home: `row:${row}` }
+					: above !== null
 						? { home: `doc:${above}` }
 						: issue !== null
 							? { home: `issue:${issue}` }
 							: project !== null
 								? { project }
 								: {}),
-				},
-				actorAt(document.createdAt, document.creatorId),
-				keyOf("document", document.id),
+			},
+			actorAt(document.createdAt, document.creatorId),
+			keyOf("document", document.id),
+		)
+		files.push(attached("doc", id, document.files, document))
+		return true
+	}
+
+	/** A table there becomes a table, in its document's doc or at the top, with its columns. */
+	const table = (made: TrackerTable): boolean => {
+		const id = idOf(made.id)
+		const actor = actorAt(made.createdAt, null)
+		const here = board.tables.get(id)
+		if (here !== undefined) {
+			return restored("table", board.tables, here, actor)
+		}
+		const doc = made.documentId === null ? undefined : board.docs.get(idOf(made.documentId))
+		board.tables.create(
+			{
+				id,
+				title: titleOf(made.title),
+				...(doc === undefined || doc.archived || doc.hidden ? {} : { doc: doc.id }),
+			},
+			actor,
+			keyOf("table", made.id),
+		)
+		for (const field of made.fields) {
+			board.tables.addField(id, field, actor, keyOf("field", `${made.id}:${field.id}`))
+		}
+		return true
+	}
+
+	const row = (made: TrackerRow): boolean => {
+		const id = idOf(made.id)
+		const actor = actorAt(made.createdAt, null)
+		const here = board.tables.row(id)
+		if (here !== undefined) {
+			return restored("row", { edit: board.tables.editRow }, here, actor)
+		}
+		board.tables.addRow(
+			{ id, table: idOf(made.tableId), cells: made.cells },
+			actor,
+			keyOf("row", made.id),
+		)
+		return true
+	}
+
+	/**
+	 * The files a record of the source's shows, put on it here once it is here. One an undo of an
+	 * earlier import put away comes back with it.
+	 */
+	const attached = (
+		homeType: "doc" | "message",
+		home: string,
+		files: ReadonlyArray<TrackerFile> | undefined,
+		on: { readonly createdAt: number; readonly creatorId: string | null },
+	): PageDone =>
+		each("files", files ?? [], "name", (file) => {
+			const here = board.files.get(file.id)
+			if (here === undefined || here.home === null) {
+				// put there just now, by the person importing: when it was said there is not when it came
+				board.files.attach(
+					file.id,
+					homeType,
+					home,
+					actorAt(now, on.creatorId),
+					keyOf("file", file.id),
+				)
+				return true
+			}
+			return restored(
+				"file",
+				{ edit: (id, _field, was, to, actor, key) => board.files.edit(id, was, to, actor, key) },
+				here,
+				actorAt(on.createdAt, on.creatorId),
 			)
-			return true
 		})
+
+	const documents = (items: ReadonlyArray<TrackerWritten>) => {
+		const files: Array<PageDone> = []
+		const pages = items.map((item) => {
+			if (!("_tag" in item)) {
+				return each("documents", [item], "title", (document) => written(document, files))
+			}
+			return item._tag === "Table"
+				? each("tables", [item], "title", table)
+				: each("rows", [item], "name", row)
+		})
+		return together([{ counts: { documents: 0 }, left: [] }, ...pages, ...files])
+	}
 
 	/**
 	 * A conversation becomes a channel; a private one not ticked in stays out. A name a live
@@ -667,7 +833,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 * someone's own.
 	 */
 	const channels = (items: ReadonlyArray<TrackerChannel>) =>
-		each(items, (channel) => {
+		each("channels", items, "name", (channel) => {
 			if (channel.teamId !== null && left.has(channel.teamId)) {
 				return false
 			}
@@ -703,8 +869,9 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 * a mention in them wakes nobody. The emoji members put on it come too; others' stay behind,
 	 * as only a member's emoji is kept.
 	 */
-	const chatMessages = (items: ReadonlyArray<TrackerChatMessage>) =>
-		each(items, (message) => {
+	const chatMessages = (items: ReadonlyArray<TrackerChatMessage>) => {
+		const files: Array<PageDone> = []
+		const said = each("messages", items, "body", (message) => {
 			if (left.has(message.channelId)) {
 				return false
 			}
@@ -714,13 +881,18 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				return false
 			}
 			const here = board.messages.get(idOf(message.id))
+			const on = { createdAt: message.createdAt, creatorId: message.authorId }
 			if (here !== undefined) {
-				return restored(
+				const back = restored(
 					"message",
 					board.messages,
 					here,
 					actorAt(message.createdAt, message.authorId),
 				)
+				if (back) {
+					files.push(attached("message", here.id, message.files, on))
+				}
+				return back
 			}
 			const above = message.parentId === null ? null : idOf(message.parentId)
 			const parent = above !== null && board.messages.get(above)?.parent === null ? above : null
@@ -739,6 +911,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				keyOf("message", message.id),
 			).added
 			if (added) {
+				files.push(attached("message", id, message.files, on))
 				for (const reaction of message.reactions) {
 					for (const personId of reaction.personIds) {
 						const member = memberOf(personId)
@@ -757,6 +930,8 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			}
 			return added
 		})
+		return together([said, ...files])
+	}
 
 	return {
 		/** Offers the source's people and its private teams for the importing person's say. */
@@ -783,7 +958,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				case "relations":
 					return relations(Schema.decodeUnknownSync(Schema.Array(TrackerRelation))(items))
 				case "documents":
-					return documents(Schema.decodeUnknownSync(Schema.Array(TrackerDocument))(items))
+					return documents(Schema.decodeUnknownSync(Schema.Array(TrackerWritten))(items))
 				case "channels":
 					return channels(Schema.decodeUnknownSync(Schema.Array(TrackerChannel))(items))
 				case "messages":

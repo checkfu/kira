@@ -6,15 +6,17 @@ import {
 	CanvasOutcome,
 	CanvasPasted,
 	mergeTold,
+	CanvasOp,
 } from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { ahead } from "../design/Ahead.ts"
-import { DrawComparison, CopyLayerPng, ExportLayers } from "./DesignExport.ts"
+import { DrawComparison, CopyLayerPng, CopyLayerSvg, ExportLayers } from "./DesignExport.ts"
 import { ListComputerFonts } from "./ComputerFonts.ts"
 import { BringFonts, GoogleFonts } from "./DesignFonts.ts"
+import { OpenDesignFile, ReadDesignFile } from "./DesignOpen.ts"
 import { BringPictures } from "./DesignPictures.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { InOrder } from "./InOrder.ts"
@@ -190,6 +192,35 @@ export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCa
 	).pipe(Layer.provide(InOrder.layer))
 }
 
+/** Draws what is too much for one call, a call after another; answers how many changes were refused. */
+export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInParts", {
+	args: { id: Id, calls: Schema.Array(Schema.Array(CanvasOp)) },
+	success: Schema.Finite,
+	error: Failure,
+	invalidates: ({ id }) => edited(id),
+}) {
+	static readonly layer = this.toLayer(
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client) =>
+					({ id, calls }) =>
+						landing(
+							[id],
+							Effect.map(
+								Effect.forEach(calls, (ops) =>
+									client.DesignEdit({ id, since: Number.MAX_SAFE_INTEGER, ops }),
+								),
+								(answers) =>
+									answers
+										.flatMap(({ outcomes }) => outcomes)
+										.filter((outcome) => outcome !== "applied" && outcome !== "nothing").length,
+							),
+						),
+			),
+		),
+	).pipe(Layer.provide(InOrder.layer))
+}
+
 /** Shows an earlier version of a canvas again: one change, undone like any other. */
 export class RestoreCanvas extends AppCommand.Service<RestoreCanvas>()("kira/RestoreCanvas", {
 	args: { id: Id, mark: Schema.Int },
@@ -255,10 +286,12 @@ export const DesignsData = together(
 	held(NameVersion),
 	together(held(SeeAgentEdits), held(CompareCanvas), held(DrawComparison)),
 	held(PasteCanvas),
-	held(BringPictures),
+	together(held(BringPictures), held(DrawInParts)),
 	held(BringFonts),
 	held(GoogleFonts),
 	held(ListComputerFonts),
+	together(held(ReadDesignFile), held(OpenDesignFile)),
 	held(ExportLayers),
 	held(CopyLayerPng),
+	held(CopyLayerSvg),
 )

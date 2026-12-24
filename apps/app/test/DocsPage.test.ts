@@ -1,16 +1,17 @@
 import * as stylex from "@stylexjs/stylex"
 import { person } from "@kira/board/Values"
-import { Deferred, Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema, Stream } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocsPage } from "../src/DocsPage.ts"
 import { makeTypedAhead, TypedAhead } from "../src/doc/TypedAhead.ts"
 import { ReadVisited, withVisit } from "../src/doc/Visits.ts"
+import { Opening, OpenDesignFile, ReadDesignFile } from "../src/kira/DesignOpen.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -32,9 +33,8 @@ const staged = (name: string, kind: "doc" | "design" | "whiteboard") =>
 					NowProvider(h, {
 						key: "now",
 						view: () =>
-							ToastProvider(h, {
-								props: {},
-								view: () => DocsPage(h, { key: "page", props: { kind } }),
+							Toaster(h, {
+								children: [DocsPage(h, { key: "page", props: { kind } })],
 							}),
 					}),
 			}),
@@ -42,6 +42,7 @@ const staged = (name: string, kind: "doc" | "design" | "whiteboard") =>
 
 const List = staged("List", "whiteboard")
 const DocList = staged("DocList", "doc")
+const DesignList = staged("DesignList", "design")
 
 const whiteboards = (board: ReturnType<typeof world>["board"]) =>
 	board.docs.list({ kind: "whiteboard" }).length
@@ -314,5 +315,72 @@ describe("the page of designs", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: /^Design b/u })).toExist()
 			assert.lengthOf(board.docs.list({ kind: "design" }), 2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a design file from another app, picked on the list of designs", () => {
+	const saved = new File(["a design"], "Shop.abc")
+	const picks = HtmlLocator.label("Open a file")
+	const open = HtmlLocator.role("button", { name: /^Open$/u })
+	const reads = ReadDesignFile.toLayer(
+		Effect.succeed(() =>
+			Effect.succeed({
+				pages: [
+					{ id: "1:1", name: "Home", layers: 40, fills: 0.2 },
+					{ id: "1:2", name: "Shop", layers: 900, fills: 0.9 },
+					{ id: "1:3", name: "---", layers: 0, fills: 0 },
+				],
+				pictures: 2,
+				fonts: ["Lato"],
+			}),
+		),
+	)
+
+	it("says what is in it, and opens the pages picked", async () => {
+		const asked: Array<ReadonlyArray<string>> = []
+		const { layer } = world(() => {})
+		const opens = OpenDesignFile.toLayer(
+			Effect.succeed(({ title, pages }) => {
+				asked.push([title, ...pages])
+				return Stream.make(
+					Opening.Going({ said: "Making Shop", part: 0.5 }),
+					Opening.Opened({ ids: ["doc_1", "doc_2"] }),
+				)
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DesignList, {})
+			yield* page.change(picks, { files: [saved] })
+			yield* page.expect(Locator.text("40 layers")).toExist()
+			yield* page.expect(Locator.text("it opens as several")).toExist()
+			yield* page.expect(HtmlLocator.role("checkbox", { name: "---" })).toBeDisabled()
+			yield* page.click(HtmlLocator.role("checkbox", { name: "Home" }))
+			yield* page.expect(Locator.text("This opens as one new design.")).toExist()
+			yield* page.click(open)
+			yield* page.expect(Locator.text("Opened as 2 designs")).toExist()
+			yield* page.expect(open).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(reads, opens).pipe(Layer.provideMerge(layer))),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(asked, [["Shop", "1:2"]])
+	})
+
+	it("says why one dropped there can't be read", async () => {
+		const { layer } = world(() => {})
+		const damaged = ReadDesignFile.toLayer(
+			Effect.succeed(() => Effect.fail("That file is damaged.")),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DesignList, {})
+			yield* page.drop(Locator.text("No designs yet"), { files: [saved] })
+			yield* page.expect(Locator.text("That file is damaged.")).toExist()
+			yield* page.expect(open).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(damaged.pipe(Layer.provideMerge(layer))),
+			Effect.runPromise,
+		)
 	})
 })

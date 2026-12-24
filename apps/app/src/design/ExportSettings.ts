@@ -45,20 +45,10 @@ export const FIRST_EXPORT: ExportSetting = {
 export const isSized = (as: Format): boolean => as !== "svg" && as !== "html"
 
 /**
- * The formats a layer may be saved as: `made` are those this browser writes beside the ones all
- * do. Only a drawing is an SVG: anything else in one would show in a browser and nowhere else.
+ * The formats a layer may be saved as: `made` are those this browser writes beside the ones all do.
  */
-export const formatsFor = (
-	kind: string | undefined,
-	made: ReadonlyArray<Format>,
-): ReadonlyArray<Format> =>
-	Format.literals.filter((each) =>
-		each === "svg"
-			? kind === "vector"
-			: each === "webp" || each === "avif"
-				? made.includes(each)
-				: true,
-	)
+export const formatsFor = (made: ReadonlyArray<Format>): ReadonlyArray<Format> =>
+	Format.literals.filter((each) => (each !== "webp" && each !== "avif") || made.includes(each))
 
 /** The pixels of a picture drawn at `scale` times a layer's size. */
 export interface Pixels {

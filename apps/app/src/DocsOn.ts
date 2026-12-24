@@ -16,7 +16,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
-// The docs on an issue, the docs inside a doc, or a project's docs at the top: each a link to its
+// The docs on an issue or a row of a table, the docs inside a doc, or a project's docs at the top: each a link to its
 // page, and a way to start one there. Inside a doc they are part of its body, under its text, with
 // the tables in it among them, and nothing is drawn while there are none: the doc's own menu and
 // its row in the sidebar start the first.
@@ -64,10 +64,14 @@ const DocsOnMessage = UiSchema.TaggedEnum({
 const read = (listed: AsyncResult.AsyncResult<ReadonlyArray<DocListed>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(listed), (): ReadonlyArray<DocListed> => [])
 
-/** The docs that sit right on this issue or inside this doc, or at the top of this project. */
+/** What docs are listed on. */
+const DocsHome = Schema.Literals(["issue", "row", "doc", "project"])
+type DocsHome = typeof DocsHome.Type
+
+/** The docs that sit right on this issue or row, or inside this doc, or at the top of this project. */
 const docsOn = (
 	docs: ReadonlyArray<DocListed>,
-	homeType: "issue" | "doc" | "project",
+	homeType: DocsHome,
 	home: string,
 ): ReadonlyArray<DocListed> =>
 	docs.filter((doc) =>
@@ -77,26 +81,35 @@ const docsOn = (
 	)
 
 /** Whether a table sits right inside this doc, or at the top of this project. */
-const tableOn = (
-	table: DataTable,
-	homeType: "issue" | "doc" | "project",
-	home: string,
-): boolean => {
+const tableOn = (table: DataTable, homeType: DocsHome, home: string): boolean => {
 	switch (homeType) {
 		case "doc":
 			return table.home === `doc:${home}`
 		case "project":
 			return table.home === null && table.project === home
 		case "issue":
+		case "row":
 			return false
 	}
+}
+
+/** Which row's docs to read, for docs on one. */
+const rowOf = (props: {
+	readonly homeType: DocsHome
+	readonly home: string
+	readonly row?: string | null | undefined
+}) => {
+	const row = props.homeType === "row" ? props.home : props.row
+	return row === null || row === undefined ? {} : { row }
 }
 
 export const DocsOn = Html.component({
 	name: "DocsOn",
 	props: Schema.Struct({
-		homeType: Schema.Literals(["issue", "doc", "project"]),
+		homeType: DocsHome,
 		home: Schema.String,
+		/** the row of a table a doc is on: its docs are in no list that does not name it */
+		row: Schema.optional(Schema.NullOr(Schema.String)),
 		/** an archived record takes no new doc */
 		readOnly: Schema.Boolean,
 		/** in a row of small controls until it holds a doc */
@@ -108,11 +121,17 @@ export const DocsOn = Html.component({
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
 	message: DocsOnMessage,
 	queries: {
-		docs: { query: Docs, args: () => ({ filter: {} }) },
+		docs: { query: Docs, args: ({ props }) => ({ filter: rowOf(props) }) },
 		// a list is of one kind: whiteboards and designs kept here are read on their own
-		whiteboards: { query: Docs, args: () => ({ filter: { kind: "whiteboard" as const } }) },
-		designs: { query: Docs, args: () => ({ filter: { kind: "design" as const } }) },
-		// a doc and a project hold tables, an issue none
+		whiteboards: {
+			query: Docs,
+			args: ({ props }) => ({ filter: { ...rowOf(props), kind: "whiteboard" as const } }),
+		},
+		designs: {
+			query: Docs,
+			args: ({ props }) => ({ filter: { ...rowOf(props), kind: "design" as const } }),
+		},
+		// a doc and a project hold tables, an issue and a row none
 		tables: {
 			query: TablesOf,
 			args: ({ props }) => {
@@ -122,6 +141,7 @@ export const DocsOn = Html.component({
 					case "project":
 						return { project: props.home }
 					case "issue":
+					case "row":
 						return undefined
 				}
 			},

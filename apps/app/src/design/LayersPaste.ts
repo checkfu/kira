@@ -1,6 +1,7 @@
 import type { Value } from "../ui/uicontext/components/canvas/Kiwi.ts"
 import {
 	guidOf,
+	hex8,
 	hugs,
 	list,
 	matrixOf,
@@ -15,7 +16,7 @@ import {
 	whole,
 } from "../ui/uicontext/components/canvas/DesignPaste.ts"
 import type { Matrix, Rec } from "../ui/uicontext/components/canvas/DesignPaste.ts"
-import { graded, solid, writeFills } from "./Fills.ts"
+import { graded, pictured, solid, writeFills } from "./Fills.ts"
 import type { Fill } from "./Fills.ts"
 import { fontStack } from "./Fonts.ts"
 import type { GradientShape } from "./Gradient.ts"
@@ -24,6 +25,7 @@ import type { Piece } from "./PastePieces.ts"
 import { readVariables } from "./PasteVariables.ts"
 import type { Variables } from "./PasteVariables.ts"
 import type { Came } from "./ReadLayers.ts"
+import { Predicate } from "effect"
 import { CANVAS_OPS } from "@kira/board/Designs"
 import { themeCss } from "@kira/board/ThemeCss"
 import { DEFAULT_MODE } from "@kira/board/TokenKinds"
@@ -137,15 +139,69 @@ const tintIn =
 	(holder, color, opacity = 1) =>
 		variables.color(holder["colorVar"], color, opacity, mode)
 
+/** Where a picture's file is, by the name an archive has for it; undefined for one that did not come. */
+type PictureAt = (hash: string) => string | undefined
+const noPictures: PictureAt = () => undefined
+
+/** The name of a picture's file: its bytes' digest, as hex. */
+const hashOf = (paint: Rec): string => {
+	const hash = rec(paint["image"])?.["hash"]
+	return Predicate.isUint8Array(hash)
+		? [...hash].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+		: ""
+}
+
+const partSize = (part: number) => `${percent(part)}%`
+/** CSS places a background by how much of the room it leaves is before it. */
+const before = (shown: number, from: number) => (shown === 1 ? 0 : from / (1 - shown))
+
+/**
+ * A picture as it is laid in its layer: over all of it, whole in it, in tiles of its own size, or
+ * the part of it that was cropped to, stretched over the layer.
+ */
+const picturedIn = (paint: Rec, address: string): Fill => {
+	const fill = pictured(address)
+	switch (str(paint["imageScaleMode"])) {
+		case "FIT":
+			return { ...fill, size: "contain" }
+		case "TILE":
+			return {
+				...fill,
+				size: `${px(num(paint["originalImageWidth"]) * num(paint["scale"], 1))} auto`,
+				position: "0% 0%",
+				repeat: "repeat",
+			}
+		case "STRETCH": {
+			const [across, , , down, right, below] = matrixOf(paint)
+			return across <= 0 || down <= 0
+				? fill
+				: {
+						...fill,
+						size: `${partSize(1 / across)} ${partSize(1 / down)}`,
+						position: `${partSize(before(across, right))} ${partSize(before(down, below))}`,
+					}
+		}
+		default:
+			return fill
+	}
+}
+
 /** One paint as a fill; none for a kind a design has no paint for. */
-const fillOf = (tint: Tint, paint: Rec, width: number, height: number): ReadonlyArray<Fill> => {
+const fillOf = (
+	tint: Tint,
+	paint: Rec,
+	width: number,
+	height: number,
+	pictureAt: PictureAt,
+): ReadonlyArray<Fill> => {
 	const type = str(paint["type"])
 	const opacity = num(paint["opacity"], 1)
 	if (type === "SOLID") {
 		return [solid(tint(paint, rec(paint["color"]), opacity))]
 	}
 	if (isPicture(paint)) {
-		return [solid(GRAY)]
+		const address = pictureAt(hashOf(paint))
+		return [address === undefined ? solid(GRAY) : picturedIn(paint, address)]
 	}
 	const stops = type.startsWith("GRADIENT_") ? recs(paint["stops"]) : []
 	if (stops.length === 0) {
@@ -171,9 +227,10 @@ const fillsOf = (
 	paints: Value | undefined,
 	width: number,
 	height: number,
+	pictureAt = noPictures,
 ): ReadonlyArray<Fill> =>
 	visible(paints)
-		.flatMap((paint) => fillOf(tint, paint, width, height))
+		.flatMap((paint) => fillOf(tint, paint, width, height, pictureAt))
 		.toReversed()
 
 /** The one color a stroke is drawn in: its top paint's, or the first of a gradient's. */
@@ -813,14 +870,57 @@ const position = (node: Rec) => str(rec(node["parentIndex"])?.["position"])
 const byPosition = (one: Rec, other: Rec) =>
 	position(one) < position(other) ? -1 : position(one) > position(other) ? 1 : 0
 
-const isPage = (node: Rec | undefined) =>
-	node === undefined || ["CANVAS", "DOCUMENT"].includes(str(node["type"]))
+/** A layer straight on a page, and where it is there; drawn only when it is asked for. */
+interface TopLayer {
+	readonly name: string
+	readonly left: number
+	readonly top: number
+	readonly width: number
+	readonly height: number
+	/** as it is, or undefined for one that draws nothing; a mask on a page is one */
+	readonly draw: () => Piece | undefined
+	readonly mask: boolean
+}
+
+export interface ArchivePage {
+	readonly id: string
+	readonly name: string
+	/** the color behind its layers; "" for one that says none */
+	readonly background: string
+	readonly tops: ReadonlyArray<TopLayer>
+}
+
+/** A design's pages, and the variables its layers name. */
+interface ArchivePages {
+	readonly pages: ReadonlyArray<ArchivePage>
+	readonly variables: Variables
+}
+
+/** What a page takes of a layer: a frame, so what is none comes in one of its own, as large as it. */
+export const framed = (made: Piece, name: string, at: Styles): Piece =>
+	made.kind === "frame"
+		? { ...made, styles: new Map([...at, ...made.styles]) }
+		: {
+				...made,
+				kind: "frame",
+				id: `${made.id}-frame`,
+				name: name === "" ? "Frame" : name,
+				styles: styled([
+					...at,
+					["display", "flex"],
+					["width", "fit-content"],
+					["height", "fit-content"],
+				]),
+				content: "",
+				inside: [{ ...made, hidden: false }],
+				pictures: 0,
+			}
 
 /**
- * The layers in a paste's archive as HTML, for where they go. Throws an Error whose message
- * says what was wrong.
+ * The pages in an archive, their layers ready to draw. A page only that app sees, which holds what
+ * was used from elsewhere, is none of them. Throws an Error whose message says what was wrong.
  */
-export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers => {
+export const archivePages = (bytes: Uint8Array, pictureAt = noPictures): ArchivePages => {
 	const { nodes: all, blobs } = readArchive(bytes)
 	const nodes = all.filter(
 		(node) => str(node["phase"]) !== "REMOVED" && str(node["styleType"]) === "",
@@ -862,7 +962,11 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 				: around
 		const placed: Styles = [...placeStyles(put, spot), ...spot.turned, ...extra]
 		const sized = (of: Rec) => sizeStyles(sizingOf(of, put), width, height, put)
-		const pictures = visible(node["fillPaints"]).filter(isPicture).length
+		const paintedOf = (of: Rec) => fillsOf(tint, of["fillPaints"], width, height, pictureAt)
+		const away = (paint: Rec) => isPicture(paint) && pictureAt(hashOf(paint)) === undefined
+		const pictures = visible(node["fillPaints"]).filter(
+			DRAWINGS.has(type) ? isPicture : away,
+		).length
 		const piece = (
 			kind: Piece["kind"],
 			called: string,
@@ -945,11 +1049,18 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 				...looksOf(tint, node, "box"),
 			]
 			// nothing but a picture: a picture with no file yet, for its person to choose one
-			return pictures === 1 && paints.length === 1
-				? piece("image", name, [...box, ["object-fit", "cover"]])
+			const [only] = paints
+			const laid = only === undefined ? "" : str(only["imageScaleMode"])
+			return only !== undefined &&
+				paints.length === 1 &&
+				isPicture(only) &&
+				(pictures === 1 || !["STRETCH", "TILE"].includes(laid))
+				? piece("image", name, [...box, ["object-fit", laid === "FIT" ? "contain" : "cover"]], {
+						content: pictureAt(hashOf(only)) ?? "",
+					})
 				: piece("frame", name === "" ? (type === "ELLIPSE" ? "Ellipse" : "Rectangle") : name, [
 						...box,
-						...writeFills(fillsOf(tint, node["fillPaints"], width, height), false),
+						...writeFills(paintedOf(node), false),
 					])
 		}
 
@@ -1029,7 +1140,7 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		)
 		const group = type === "FRAME" && node["resizeToFit"] === true
 		const clips = FRAMES.has(type) && !group && borrowed["frameMaskDisabled"] !== true
-		const fills = fillsOf(tint, borrowed["fillPaints"], width, height)
+		const fills = paintedOf(borrowed)
 		// clipping the frame is masking what it holds only while it draws nothing of its own
 		const masks = holding.filter(isMask).map((one) => changed(one, told))
 		const [mask] = masks
@@ -1065,7 +1176,7 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 			],
 			{
 				inside: layers,
-				pictures: visible(borrowed["fillPaints"]).filter(isPicture).length,
+				pictures: visible(borrowed["fillPaints"]).filter(away).length,
 				masks: clip === undefined ? masks.map((one) => str(one["name"]).trim() || "Mask") : [],
 				is:
 					type === "SYMBOL"
@@ -1103,24 +1214,49 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		return made
 	}
 
-	// the layers copied sit on a page; a page only that app sees holds the components they show
-	const tops = nodes
-		.filter((node) => {
-			const home = byGuid.get(homeOf(node))
-			return (
-				!isPage(node) &&
-				!NOT_LAYERS.has(str(node["type"])) &&
-				isPage(home) &&
-				home?.["internalOnly"] !== true
-			)
-		})
-		.toSorted(byPosition)
-		.map((node) => {
-			const size = rec(node["size"])
-			const width = Math.max(0, num(size?.["x"]))
-			const height = Math.max(0, num(size?.["y"]))
-			return { node, width, height, ...spotOf(matrixOf(node), width, height) }
-		})
+	const page: Around = { _tag: "Page", mode: DEFAULT_MODE }
+	const topOf = (node: Rec): TopLayer => {
+		const size = rec(node["size"])
+		const width = Math.max(0, num(size?.["x"]))
+		const height = Math.max(0, num(size?.["y"]))
+		const { left, top } = spotOf(matrixOf(node), width, height)
+		const mask = node["mask"] === true
+		return {
+			name: str(node["name"]).trim(),
+			left,
+			top,
+			width,
+			height,
+			mask,
+			draw: () => (mask ? undefined : draw(node, page, [], new Set())),
+		}
+	}
+	return {
+		pages: nodes
+			.filter((node) => str(node["type"]) === "CANVAS" && node["internalOnly"] !== true)
+			.toSorted(byPosition)
+			.map((node) => ({
+				id: guidOf(node["guid"]),
+				name: str(node["name"]).trim(),
+				background:
+					rec(node["backgroundColor"]) === undefined || node["backgroundEnabled"] === false
+						? ""
+						: hex8(rec(node["backgroundColor"]), num(node["backgroundOpacity"], 1)),
+				tops: inside(node)
+					.filter((each) => !NOT_LAYERS.has(str(each["type"])))
+					.map(topOf),
+			})),
+		variables,
+	}
+}
+
+/**
+ * The layers in a paste's archive as HTML, for where they go. Throws an Error whose message
+ * says what was wrong.
+ */
+export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers => {
+	const { pages, variables } = archivePages(bytes)
+	const tops = pages.flatMap((each) => each.tops)
 	const middle = {
 		x:
 			(Math.min(...tops.map((top) => top.left)) +
@@ -1131,9 +1267,8 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 				Math.max(...tops.map((top) => top.top + top.height))) /
 			2,
 	}
-	const page: Around = { _tag: "Page", mode: DEFAULT_MODE }
-	const pieces = tops.flatMap(({ node, left, top }): ReadonlyArray<Piece> => {
-		const made = node["mask"] === true ? undefined : draw(node, page, [], new Set())
+	const pieces = tops.flatMap((each): ReadonlyArray<Piece> => {
+		const made = each.draw()
 		if (made === undefined || spot._tag === "Into") {
 			return made === undefined ? [] : [made]
 		}
@@ -1141,30 +1276,10 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 			spot.middle === null
 				? []
 				: [
-						["left", `${Math.round(left - middle.x + spot.middle.x)}px`],
-						["top", `${Math.round(top - middle.y + spot.middle.y)}px`],
+						["left", `${Math.round(each.left - middle.x + spot.middle.x)}px`],
+						["top", `${Math.round(each.top - middle.y + spot.middle.y)}px`],
 					]
-		if (made.kind === "frame") {
-			return [{ ...made, styles: new Map([...at, ...made.styles]) }]
-		}
-		// what is no frame comes in one of its own, as large as it
-		return [
-			{
-				...made,
-				kind: "frame",
-				id: `${made.id}-frame`,
-				name: str(node["name"]).trim() || "Frame",
-				styles: styled([
-					...at,
-					["display", "flex"],
-					["width", "fit-content"],
-					["height", "fit-content"],
-				]),
-				content: "",
-				inside: [{ ...made, hidden: false }],
-				pictures: 0,
-			},
-		]
+		return [framed(made, each.name, at)]
 	})
 	if (pieces.length === 0) {
 		throw new Error("Nothing in that paste can be drawn here.")
@@ -1183,9 +1298,7 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 			pictures: written.pictures,
 			copies: written.copies,
 			masks: [
-				...tops.flatMap(({ node }) =>
-					node["mask"] === true ? [str(node["name"]).trim() || "Mask"] : [],
-				),
+				...tops.flatMap(({ mask, name }) => (mask ? [name || "Mask"] : [])),
 				...written.masks,
 			],
 			hidden: written === full ? 0 : hiddenIn(pieces),

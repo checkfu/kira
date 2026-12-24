@@ -255,7 +255,7 @@ it("rejects unsafe export settings and keeps them out of the rendered HTML", () 
 			value: JSON.stringify(settings),
 		}).canvas
 	for (const bad of [
-		[{ ...setting, as: "svg" }],
+		[{ ...setting, as: "gif" }],
 		[{ ...setting, suffix: "/folder" }],
 		[{ ...setting, suffix: "a".repeat(41) }],
 		[{ ...setting, size: { _tag: "Width", px: 16_001 } }],

@@ -25,6 +25,7 @@ import { boxAround } from "./Resize.ts"
 import { isHtml, lieOf } from "./LieOf.ts"
 import { isMac } from "../ui/uicontext/components/Kbd.ts"
 import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
+import { holdsPage } from "./StyledPage.ts"
 import { doublePressed, layersAt, layersUnder, pickedOn, pressed } from "./Reach.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
@@ -259,6 +260,16 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			}
 			event.preventDefault()
 			const stage = node.getBoundingClientRect()
+			if (holdsPage(carried.files)) {
+				offer(
+					StageMessage.DroppedHtml({
+						files: [...carried.files],
+						x: Math.round(event.clientX - stage.left),
+						y: Math.round(event.clientY - stage.top),
+					}),
+				)
+				return
+			}
 			const id = under?.getAttribute("data-layer") ?? null
 			const box = under?.getBoundingClientRect()
 			offer(

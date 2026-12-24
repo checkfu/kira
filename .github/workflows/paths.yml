@@ -43,7 +43,7 @@ jobs:
       # the runner image's browser cache lags the playwright-core in the lockfile: name the
       # build the launch wants, or the run dies before the first scenario
       - run: bunx playwright-core install --only-shell chromium-headless-shell
-      - run: node --test tools/Camera.test.ts
+      - run: node --test tools/Camera.test.ts tools/ResolveHtml.test.ts
       - run: |
           if ! bun run paths 2>&1 | tee paths.log; then
             echo "::error::$(tail -n 30 paths.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"

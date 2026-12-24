@@ -7,6 +7,7 @@ import { CONSTRAINTS } from "./Constraints.ts"
 import { SpacingPull } from "./SpacingHandles.ts"
 import { Clipped } from "./ReadClipboard.ts"
 import { ReadAs } from "./ReadLayers.ts"
+import { PageRead } from "./StyledPage.ts"
 import { ExportSetting, Format } from "./ExportSettings.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
 import { CanvasHome, TextStyleValue } from "@kira/board/Designs"
@@ -22,6 +23,7 @@ import { TOKEN_KINDS } from "@kira/board/TokenKinds"
 import { Picked as PickedIcon } from "./IconPicker.ts"
 import { SIDE_TABS } from "./SidePanel.ts"
 import { Box, stageMessages } from "./StageTypes.ts"
+import { SvgNotes } from "../Kira.ts"
 import { Brought } from "../kira/DesignPictures.ts"
 import { BroughtFont, FontsFrom } from "../kira/DesignFonts.ts"
 import { PictureSpot } from "./Pictures.ts"
@@ -152,6 +154,14 @@ export const pageMessages = {
 	BroughtPictures: { brought: Schema.Array(Brought), spot: PictureSpot },
 	/** the pictures a pasted page shows from elsewhere were kept, or not: now it can be pasted */
 	BroughtForPaste: { html: Schema.String, home: CanvasHome, brought: Schema.Array(Brought) },
+	/** a page's file was chosen, with what is beside it */
+	PickedHtml: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },
+	/** Import HTML, in the File menu: choose one */
+	PressedImportHtml: {},
+	/** a page's style sheets were worked into it, or not; `near` as it was pasted */
+	ReadHtml: { read: PageRead, near: Schema.NullOr(Schema.String) },
+	/** a page with too many layers for one drawing was drawn in parts */
+	DrewInParts: { layer: Schema.NullOr(Schema.String), refused: Schema.Finite },
 	/** layers copied in another design app were read, for that home; `near` as they were pasted */
 	ReadLayers: {
 		html: Schema.String,
@@ -198,7 +208,8 @@ export const pageMessages = {
 	ClickedCombinedPdf: {},
 	/** which formats this browser writes beside those all do */
 	ReadFormats: { made: Schema.Array(Format) },
-	Exported: { saved: Schema.Boolean },
+	/** the files asked for were saved, with what an SVG couldn't say; null when they were not */
+	Exported: { notes: Schema.NullOr(SvgNotes) },
 	/** copy the selected layer as HTML that stands alone where it is pasted */
 	ClickedCopyHtml: {},
 	/** what is picked leaves its frame's flow, staying where it is, or joins it again */

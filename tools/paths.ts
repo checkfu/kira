@@ -11,11 +11,13 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
-import { basic } from "../apps/app/scenes/designs.ts"
+import { basic, lockup } from "../apps/app/scenes/designs.ts"
+import { node, painted, savedFile } from "../apps/app/test/designArchive.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
 import { browser, isRefused, SIZES } from "./Camera.ts"
 import { LAYOUTS, layouts } from "./PathLayouts.ts"
+import { savedSvg } from "./PathSvg.ts"
 import { gone, must, seen, settled } from "./PathWalk.ts"
 import type { Path } from "./PathWalk.ts"
 import { LookFailed, stagedWithDoor } from "./Stage.ts"
@@ -432,6 +434,69 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a page's file is brought into a design with its style sheet, as a frame of layers",
+		walk: async ({ page, open }) => {
+			await open(basic.path, page.locator("[data-plane] [data-layer]").first())
+			await page.getByLabel("Import a page").setInputFiles([
+				{
+					name: "index.html",
+					mimeType: "text/html",
+					buffer: Buffer.from(
+						'<title>Shop</title><link rel="stylesheet" href="css/site.css"><script>document.title = "ran"</script><div class="bar"><b>Shop</b><button class="buy">Buy</button></div>',
+					),
+				},
+				{
+					name: "site.css",
+					mimeType: "text/css",
+					buffer: Buffer.from(
+						":root{--brand:rgb(200, 30, 60)}.bar{display:flex;gap:12px}.buy{background:var(--brand);border:0}",
+					),
+				},
+			])
+			const shop = page.locator("[data-plane] [data-name='Shop']")
+			await seen(shop)
+			const buy = shop.locator("[data-name='buy']")
+			must(
+				(await buy.evaluate((node) => getComputedStyle(node).backgroundColor)) ===
+					"rgb(200, 30, 60)",
+				"The style sheet's color did not come",
+			)
+			must(
+				(await shop
+					.locator("[data-name='bar']")
+					.evaluate((node) => getComputedStyle(node).display)) === "flex",
+				"The bar does not lay out what is in it",
+			)
+		},
+	},
+	{
+		name: "a design file saved from another app is read, and opens as a new design that says what came",
+		walk: async ({ page, open }) => {
+			const picks = page.getByLabel("Open a file")
+			await open("/designs", page.getByRole("button", { name: "New design" }).last())
+			await picks.setInputFiles({
+				name: "Shop.abc",
+				mimeType: "application/octet-stream",
+				buffer: Buffer.from(
+					savedFile([
+						node(2, 1, "FRAME", {
+							name: "Checkout",
+							size: { x: 320, y: 200 },
+							fillPaints: painted(1, 0, 0),
+						}),
+					]),
+				),
+			})
+			const dialog = page.getByRole("dialog", { name: "Open Shop.abc" })
+			await seen(dialog.getByText("This opens as one new design."))
+			await dialog.getByRole("button", { name: "Open", exact: true }).click()
+			await page.waitForURL(/\/design\/doc_/u)
+			await seen(page.locator("[data-plane] [data-kind][data-name='Checkout']"))
+			await page.getByRole("button", { name: "Comments", exact: true }).click()
+			await seen(page.getByText("Opened from Shop.abc: 1 page, 1 layer"))
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })
@@ -560,6 +625,7 @@ const PATHS: ReadonlyArray<Path> = [
 			must((await day()) === before + 7, "The target was not kept")
 		},
 	},
+	savedSvg,
 	...LAYOUTS,
 ]
 
@@ -667,7 +733,7 @@ const main = Effect.gen(function* () {
 	}
 	const at = yield* stagedWithDoor(
 		"paths",
-		[pages.issues, pages.chat, pages.table, basic, extra, layouts],
+		[pages.issues, pages.chat, pages.table, basic, lockup, extra, layouts],
 		{
 			standin: true,
 		},

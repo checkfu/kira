@@ -60,7 +60,10 @@ export const lookPicture = (
 	`</foreignObject></svg>`
 
 /** Lays a ground out in this page, out of sight, for as long as `read` reads it. */
-const laidOut = async <A>(ground: PicturesHtml, read: (root: ShadowRoot) => A): Promise<A> => {
+export const laidOut = async <A>(
+	ground: PicturesHtml,
+	read: (root: ShadowRoot) => A | Promise<A>,
+): Promise<A> => {
 	const host = document.createElement("div")
 	host.setAttribute("aria-hidden", "true")
 	host.style.cssText =
@@ -74,7 +77,7 @@ const laidOut = async <A>(ground: PicturesHtml, read: (root: ShadowRoot) => A): 
 		await Promise.all(
 			[...root.querySelectorAll("img")].map((image) => image.decode().catch(() => undefined)),
 		)
-		return read(root)
+		return await read(root)
 	} finally {
 		host.remove()
 	}
