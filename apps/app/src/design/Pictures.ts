@@ -231,11 +231,14 @@ export const missedWords = (brought: ReadonlyArray<Brought>): string | undefined
 
 // ---- The pictures of a pasted page ------------------------------------------------------------
 
-const TAG = /<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/giu
+// A pasted page may leave open as much as it likes: a tag ends where the next begins, and an address
+// at the next quote like its own, so none of it is gone through again from each place.
+const TAG = /<[a-z](?:"[^"]*"|'[^']*'|[^'"<>])*>/giu
 const SRC = /(\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/iu
 const NAME = /\sdata-name\s*=\s*(?:"[^"]*"|'[^']*')/iu
 const STYLE = /(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/iu
-const URL_IN_STYLE = /url\(\s*(&quot;|&#34;|&#39;|&apos;|["']?)(.*?)\1\s*\)/giu
+const URL_IN_STYLE =
+	/url\(\s*(?:&(?:quot|#34);((?:(?!&(?:quot|#34);).)*)&(?:quot|#34);|&(?:apos|#39);((?:(?!&(?:apos|#39);).)*)&(?:apos|#39);|"([^"]*)"|'([^']*)'|([^"'()\s]+))\s*\)/giu
 /** An address outside this design: on another site, or a picture written into the page itself. */
 const ELSEWHERE = /^(?:https?:\/\/|data:image\/)/iu
 
@@ -252,10 +255,14 @@ const withAddresses = (html: string, to: (address: string) => string | undefined
 			STYLE,
 			(whole, start: string, double: string | undefined, single: string | undefined) => {
 				const style = double ?? single ?? ""
-				const changed = style.replaceAll(URL_IN_STYLE, (call, _quote, written: string) => {
-					const address = moved(written)
-					return address === undefined ? call : `url(&quot;${address}&quot;)`
-				})
+				const changed = style.replaceAll(
+					URL_IN_STYLE,
+					(call, ...said: ReadonlyArray<string | undefined>) => {
+						// the five ways an address is quoted; what follows them is where it was found
+						const address = moved(said.slice(0, 5).find((each) => each !== undefined) ?? "")
+						return address === undefined ? call : `url(&quot;${address}&quot;)`
+					},
+				)
 				const quote = double === undefined ? "'" : '"'
 				return changed === style ? whole : `${start}${quote}${changed}${quote}`
 			},

@@ -79,7 +79,8 @@ const lastPart = (address: string) =>
 
 /** An address on another site, or a picture written into the page: kept as it is. */
 const ELSEWHERE = /^(?:https?:|data:image\/)/iu
-const URL_CALL = /url\(\s*(["']?)(.*?)\1\s*\)/giu
+// one never closed ends where the next begins: a page of another site is gone through once
+const URL_CALL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]+))\s*\)/giu
 /** An address that is no picture's: what the resolver takes for one that is missing. */
 const NOWHERE = "about:blank"
 
@@ -130,9 +131,10 @@ const cleaned = (
 					? `https:${written}`
 					: pictures.get(lastPart(written))
 	const styled = (css: string) =>
-		css.replaceAll(URL_CALL, (_whole, _quote, written: string) =>
-			written.startsWith("#") ? "none" : `url("${addressOf(written) ?? NOWHERE}")`,
-		)
+		css.replaceAll(URL_CALL, (_whole, double?: string, single?: string, bare?: string) => {
+			const written = double ?? single ?? bare ?? ""
+			return written.startsWith("#") ? "none" : `url("${addressOf(written) ?? NOWHERE}")`
+		})
 	const used = new Set<string>()
 	for (const link of page.querySelectorAll("link")) {
 		const name = lastPart(link.getAttribute("href") ?? "")

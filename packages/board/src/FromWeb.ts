@@ -116,7 +116,10 @@ export const nameOf = (url: URL, kind: string): string => {
 
 const TAG = /<[a-z][^<>]*>/giu
 const SRC = /(\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)')/giu
-const IN_STYLE = /url\(\s*(?:"([^"]*)"|'([^']*)'|&quot;(.*?)&quot;|([^"'()\s]*))\s*\)/giu
+// Gone through once, whatever an agent sends: an address in quotes ends at the next quote and no
+// later one, and one without has a letter at least, or the spaces about it could be split anywhere.
+const IN_STYLE =
+	/url\(\s*(?:"([^"]*)"|'([^']*)'|&quot;((?:(?!&quot;).)*)&quot;|([^"'()\s]+))\s*\)/giu
 
 /**
  * The same HTML with each picture's address given by `of`: an img's src, and any `url()` in a
