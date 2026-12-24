@@ -225,6 +225,9 @@ export const uploadFeed = (
 /** How often what the agent said is gathered into kira's feed. */
 const BEAT = "150 millis"
 
+/** How long an agent asked to stop has to leave its turn before it is said to be still at work. */
+const STOPS_WITHIN = "3 seconds"
+
 /** What an agent says only as it works on a prompt. */
 const WORK: ReadonlySet<Update["_tag"]> = new Set(["message", "thinking", "tool_call", "plan"])
 
@@ -299,6 +302,7 @@ export const runAcpSession = (
 		const seed = options.lastSeq ?? options.kept?.lastSeq ?? 0
 		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
 
+		const scope = yield* Effect.scope
 		const phase = yield* Ref.make<Phase>({ _tag: "Idle" })
 		/** the reply being written now, for the live page */
 		const writing = yield* Ref.make("")
@@ -561,10 +565,25 @@ export const runAcpSession = (
 		/** the person's words that wait, and the one consumer that turns them into prompts */
 		const waiting = yield* Queue.bounded<Said, Cause.Done>(WAITING_MOST)
 
-		const rest = Effect.gen(function* () {
-			yield* move(() => (Queue.sizeUnsafe(waiting) > 0 ? { _tag: "Turning" } : { _tag: "Idle" }))
-			yield* options.told("idle")
-		})
+		const rest = ordered(
+			Effect.gen(function* () {
+				yield* move(() => (Queue.sizeUnsafe(waiting) > 0 ? { _tag: "Turning" } : { _tag: "Idle" }))
+				yield* options.told("idle")
+			}),
+		)
+		/**
+		 * An agent asked to stop is shown at rest at once. One that goes on with its turn all the same
+		 * is said to be at work again, so its person sees it and can stop it or end the session.
+		 */
+		const stillAtWork = (stopping: Phase) =>
+			Effect.andThen(
+				Effect.sleep(STOPS_WITHIN),
+				ordered(
+					Effect.flatMap(Ref.get(phase), (current) =>
+						current === stopping ? options.told("working") : Effect.void,
+					),
+				),
+			)
 		/** the turn: asked for, read while it goes, said when it ends */
 		const turn = ({ text, attached, paths = [], attempt }: Said) =>
 			Effect.gen(function* () {
@@ -821,16 +840,17 @@ export const runAcpSession = (
 						yield* markEnded()
 						yield* Queue.end(waiting)
 					} else {
-						yield* move(() => ({ _tag: "Stopping" }))
+						const stopping: Phase = { _tag: "Stopping" }
+						yield* move(() => stopping)
+						yield* Effect.forkIn(stillAtWork(stopping), scope)
 					}
 					if (current._tag === "Asking") {
 						yield* publish(() =>
 							Array.from(current.asks.keys()).flatMap((key) => feed.answered(key, null)),
 						)
 					}
-					if (current._tag !== "Stopping") {
-						yield* connection.cancel(sessionId)
-					}
+					// asked again when its person presses Stop again: it may not have heard the first
+					yield* connection.cancel(sessionId)
 					if (end) {
 						yield* connection.kill
 					}
