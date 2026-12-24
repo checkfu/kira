@@ -54,7 +54,7 @@ const settle = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled>
 		const next = session?.nextLeeway ?? null
 		const run = session === undefined ? null : runIn(session.life)
 		if (next === null || run === null) {
-			return "stands"
+			return "stands" as const
 		}
 		yield* checkfu.allow(run, {
 			mode: next === "plans_first" ? "plans_first" : "works",
@@ -64,7 +64,7 @@ const settle = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled>
 		board.code.moved(id, next, at)
 		// the tools hold whether or not the agent was told of them
 		yield* Effect.ignore(checkfu.tellContext(run, TOLD[next], `kira-leeway-${id}-${at}`))
-		return "stands"
+		return "stands" as const
 	}).pipe(
 		Effect.catch((error) =>
 			Effect.as(
