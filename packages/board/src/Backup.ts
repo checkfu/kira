@@ -129,6 +129,7 @@ export const TABLES = [
 	"code_change_fixes",
 	"code_change_comments",
 	"code_change_tells",
+	"public_links",
 	"changes",
 ] as const
 

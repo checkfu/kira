@@ -1,4 +1,5 @@
 import { AUTOMATION_HOOK_PATH, hookAtDoor } from "@kira/board/HookSecret"
+import { GUEST_PATH } from "@kira/wire/LinksApi"
 import * as Effect from "effect/Effect"
 
 /**
@@ -24,6 +25,8 @@ export const LIMITS = {
 	CALL_LIMIT: { namespaceId: 5_470_002, simple: { limit: 120, period: 60 } },
 	/** Deliveries from other services, which come in bursts from few addresses. */
 	HOOK_LIMIT: { namespaceId: 5_470_003, simple: { limit: 600, period: 60 } },
+	/** A guest's page and the pictures on it, and every guess at a link. */
+	GUEST_LIMIT: { namespaceId: 5_470_004, simple: { limit: 300, period: 60 } },
 } as const
 type LimitName = keyof typeof LIMITS
 /** Where a limit's binding is missing, nothing is counted by it. */
@@ -41,13 +44,21 @@ const COUNTED = new Map<string, LimitName>([
 /** The limit a call counts against, if any. */
 export const limitOf = (method: string, path: string): LimitName | undefined =>
 	COUNTED.get(`${method} ${path}`) ??
+	(path.startsWith(GUEST_PATH) ? "GUEST_LIMIT" : undefined) ??
 	(hookAtDoor({ method, path, length: "0", signed: true })._tag === "Pass"
 		? "HOOK_LIMIT"
 		: undefined)
 
-/** The path as it is counted: an automation's address without the secret that ends it. */
+/**
+ * The path as it is counted: an automation's address without the secret that ends it, and every
+ * public link as one, so guessing at many is counted as trying one many times.
+ */
 const countedPath = (path: string) =>
-	path.startsWith(AUTOMATION_HOOK_PATH) ? path.slice(0, path.lastIndexOf("/")) : path
+	path.startsWith(GUEST_PATH)
+		? GUEST_PATH
+		: path.startsWith(AUTOMATION_HOOK_PATH)
+			? path.slice(0, path.lastIndexOf("/"))
+			: path
 
 /**
  * Whether this call is one too many. Each address is counted on its own, for each path, so one

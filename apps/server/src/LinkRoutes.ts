@@ -1,0 +1,175 @@
+import type { Board } from "@kira/board/Board"
+import { DOOR_URL_HEADER } from "@kira/board/Handlers"
+import { digestOf, newHookSecret } from "@kira/board/HookSecret"
+import { GUEST_HEADER, GUEST_PATH, GUEST_ROUTE, LinksApi } from "@kira/wire/LinksApi"
+import type { GuestPage, LinkGiven } from "@kira/wire/LinksApi"
+import * as Clock from "effect/Clock"
+import { SecureRandom } from "effect/crypto"
+import * as Effect from "effect/Effect"
+import { HttpApiBuilder } from "effect/http-api"
+import * as Headers from "effect/http/Headers"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import type * as Stream from "effect/Stream"
+import { Answered, askBoard } from "./Answered.ts"
+import { memberCalling } from "./Callers.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
+import { orNotOurs } from "./RouteCalls.ts"
+
+/** What the routes need of the board. */
+type Linked = {
+	readonly bots: Board["bots"]
+	readonly publicLinks: Board["publicLinks"]
+}
+
+/** Where a member makes public links, sees which are open, and turns them off (`LinksApi`). */
+export const makeLinkRoutes = (board: Linked) => {
+	const list = Effect.gen(function* () {
+		yield* memberCalling(board)
+		const now = yield* Clock.currentTimeMillis
+		return yield* askBoard(() => ({
+			on: board.publicLinks.on(),
+			offers: board.publicLinks.offers(),
+			links: board.publicLinks.list(now),
+		}))
+	})
+	const make = (given: LinkGiven) =>
+		Effect.gen(function* () {
+			const actor = yield* memberCalling(board)
+			const { headers } = yield* HttpServerRequest
+			const door = Option.getOrUndefined(Headers.get(headers, DOOR_URL_HEADER))
+			if (door === undefined) {
+				return yield* new Answered({
+					status: 501,
+					message: "This deployment doesn't know its door's address, where public links open.",
+				})
+			}
+			const id = (yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()
+			const { secret, digest } = yield* newHookSecret
+			yield* askBoard(() => {
+				board.publicLinks.make({ ...given, id, digest }, actor)
+			})
+			return { id, address: `${door}${GUEST_PATH}${secret}` }
+		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+	const revoke = (id: string) =>
+		Effect.gen(function* () {
+			const actor = yield* memberCalling(board)
+			yield* askBoard(() => {
+				board.publicLinks.revoke(id, actor)
+			})
+		})
+	const turn = (on: boolean) =>
+		Effect.gen(function* () {
+			yield* memberCalling(board)
+			yield* askBoard(() => {
+				board.publicLinks.turn(on)
+			})
+		})
+	const group = HttpApiBuilder.group(LinksApi, "links", (handlers) =>
+		handlers
+			.handle("list", () =>
+				Effect.andThen(unkeptAnswer, declared(list, "links: reading public links failed")),
+			)
+			.handle("make", ({ payload }) =>
+				Effect.andThen(unkeptAnswer, declared(make(payload), "links: making a link failed")),
+			)
+			.handle("revoke", ({ params }) =>
+				declared(revoke(params.id), "links: turning a link off failed"),
+			)
+			.handle("turn", ({ payload }) =>
+				declared(turn(payload.on), "links: turning public links on or off failed"),
+			),
+	)
+	const routes = HttpApiBuilder.layer(LinksApi).pipe(
+		Layer.provide(group),
+		Layer.provide(HttpServer.layerServices),
+	)
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
+}
+
+/** What the server's Worker asks of the workspace for a guest. The link's secret is all a guest has. */
+export const makeGuestGate = (board: Pick<Linked, "publicLinks">) => {
+	const asked =
+		<A>(read: (digest: string, now: number) => A) =>
+		(secret: string) =>
+			Effect.gen(function* () {
+				const digest = yield* digestOf(secret)
+				const now = yield* Clock.currentTimeMillis
+				return read(digest, now)
+			})
+	return {
+		page: (secret: string) =>
+			asked((digest, now) =>
+				Option.getOrNull(
+					Option.map(
+						board.publicLinks.view(digest, now, (file) => `${GUEST_PATH}${secret}/files/${file}`),
+						({ files: _files, ...page }): GuestPage => page,
+					),
+				),
+			)(secret),
+		file: (secret: string, id: string) =>
+			asked((digest, now) => Option.getOrNull(board.publicLinks.file(digest, id, now)))(secret),
+	}
+}
+type GuestGate = ReturnType<typeof makeGuestGate>
+
+const nothing = HttpServerResponse.jsonUnsafe({ error: "Not Found" }, { status: 404 })
+const GUEST_FILE = new RegExp(`^${GUEST_ROUTE}/files/([A-Za-z0-9_-]{1,64})$`, "u")
+
+/**
+ * A guest's page and its files, as the door asks for them. Which link it is comes in a header only the
+ * door can set, so nobody reaches this through the app, and every link that opens nothing is answered
+ * alike: turned off, ended, or never made.
+ */
+export const makeGuestRoutes = <E, R, E2, R2, BodyE>(
+	gate: {
+		readonly page: (
+			secret: string,
+		) => Effect.Effect<Effect.Success<ReturnType<GuestGate["page"]>>, E, R>
+		readonly file: (
+			secret: string,
+			id: string,
+		) => Effect.Effect<Effect.Success<ReturnType<GuestGate["file"]>>, E, R>
+	},
+	read: (
+		key: string,
+	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, BodyE> } | null, E2, R2>,
+) => {
+	const secretOf = Effect.map(HttpServerRequest, ({ headers }) =>
+		Headers.get(headers, GUEST_HEADER),
+	)
+	const page = Effect.gen(function* () {
+		const secret = yield* secretOf
+		const found = Option.isNone(secret) ? null : yield* gate.page(secret.value)
+		return found === null ? nothing : HttpServerResponse.jsonUnsafe(found)
+	})
+	const file = (id: string) =>
+		Effect.gen(function* () {
+			const secret = yield* secretOf
+			const found = Option.isNone(secret) ? null : yield* gate.file(secret.value, id)
+			const object = found === null ? null : yield* read(found.blob)
+			return found === null || object === null
+				? nothing
+				: HttpServerResponse.stream(object.body, {
+						contentType: found.kind,
+						headers: { "content-length": String(found.size) },
+					})
+		})
+	return {
+		/** Answers a guest's route, or None when the path is not one. */
+		route: (path: string, method: string) => {
+			const [, id] = GUEST_FILE.exec(path) ?? []
+			return method !== "GET"
+				? Option.none()
+				: path === GUEST_ROUTE
+					? Option.some(page)
+					: id === undefined
+						? Option.none()
+						: Option.some(file(id))
+		},
+	}
+}

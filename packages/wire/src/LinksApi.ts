@@ -1,0 +1,79 @@
+import { Schema } from "effect"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
+import { LinkItem, PublicLink } from "@kira/board/PublicLinks"
+import { CodeRefused, listOf } from "./CodeApi.ts"
+
+/**
+ * What a member's page asks about links that open without a sign-in, declared once: the server answers
+ * from this and the page calls through it. A guest's own calls are the door's (GuestApi below).
+ */
+
+export const LinksListed = Schema.Struct({
+	/** whether the workspace allows them at all */
+	on: Schema.Boolean,
+	/** the kinds that can be shared so: a page offers no other */
+	offers: listOf(LinkItem.fields.kind),
+	links: listOf(PublicLink),
+})
+export type LinksListed = typeof LinksListed.Type
+
+/** A link to make. */
+export const LinkGiven = Schema.Struct({
+	item: LinkItem,
+	version: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
+	expiresAt: Schema.NullOr(Schema.Int),
+})
+export type LinkGiven = typeof LinkGiven.Type
+
+const LinksGroup = HttpApiGroup.make("links")
+	.add(HttpApiEndpoint.get("list", "/api/links", { success: LinksListed, error: CodeRefused }))
+	.add(
+		/** Makes one, and answers its whole address: this once, since kira keeps only its digest. */
+		HttpApiEndpoint.post("make", "/api/links", {
+			payload: LinkGiven,
+			success: Schema.Struct({ id: Schema.String, address: Schema.String }),
+			error: CodeRefused,
+		}),
+	)
+	.add(
+		HttpApiEndpoint.delete("revoke", "/api/links/:id", {
+			params: { id: Schema.String },
+			success: Schema.Void,
+			error: CodeRefused,
+		}),
+	)
+	.add(
+		/** Allows public links in this workspace, or stops them all at once. */
+		HttpApiEndpoint.put("turn", "/api/links", {
+			payload: Schema.Struct({ on: Schema.Boolean }),
+			success: Schema.Void,
+			error: CodeRefused,
+		}),
+	)
+
+/** Everything the app asks kira's server about public links. */
+export class LinksApi extends HttpApi.make("kira-links").add(LinksGroup) {}
+
+/** What a guest's page is made of, as the door asks the server for it. */
+export const GuestPage = Schema.Struct({
+	title: Schema.String,
+	body: Schema.String,
+	style: Schema.String,
+	script: Schema.NullOr(Schema.String),
+})
+export type GuestPage = typeof GuestPage.Type
+
+/** The secret of the link a guest opened: the door's word, which no caller of either worker can say. */
+export const GUEST_HEADER = "x-kira-guest"
+/** Where the door asks for a guest's page, and under it for the files that page shows. */
+export const GUEST_ROUTE = "/api/guest"
+/** Where a link opens at the door: `/s/<secret>`, and its files under that. */
+export const GUEST_PATH = "/s/"
+/** A guest's address, taken apart: the link's secret, and a file when one is asked for. */
+export const guestAsked = (
+	path: string,
+): { readonly secret: string; readonly file: string | null } | undefined => {
+	const [, secret, file] =
+		/^\/s\/([0-9a-f]{64})(?:\/files\/([A-Za-z0-9_-]{1,64}))?$/u.exec(path) ?? []
+	return secret === undefined ? undefined : { secret, file: file ?? null }
+}
