@@ -1,3 +1,5 @@
+import { readTheme } from "./ThemeCss.ts"
+import type { Themed } from "./ThemeCss.ts"
 import { Option, Schema } from "effect"
 import { alone } from "./Alone.ts"
 import type { Size } from "./Alone.ts"
@@ -845,6 +847,12 @@ export interface Drawn {
 	readonly link?: string
 	/** a frame made about what it holds (data-around): carried with it while it holds just that */
 	readonly around?: true
+	/** drawn hidden (the hidden attribute) */
+	readonly hidden?: true
+	/** the id it is written with (data-layer), which changes an instance makes in it are said by */
+	readonly was?: string
+	/** a frame that is to be a component (data-component), by the name its instances call it */
+	readonly component?: string
 	/**
 	 * A frame written as an instance (data-instance-of): the component it was drawn as, and its
 	 * words for each of the component's texts, by the text's id. Drawn where that component is,
@@ -909,6 +917,8 @@ export interface Read {
 	readonly layers: ReadonlyArray<Drawn>
 	/** declarations that were not kept, as written */
 	readonly left: ReadonlyArray<string>
+	/** the tokens its style elements define in an @theme block, with their modes */
+	readonly tokens: ReadonlyArray<Themed>
 }
 
 /** Runs of spaces and line ends are one space, as a page shows them; a no-break space is kept. */
@@ -1209,8 +1219,18 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 	}
 	const draw = (node: Node): ReadonlyArray<Drawn> =>
 		node._tag === "Words" ? loose(node.text) : marked(node, linked(node, layer(node)))
-	return { layers: nodes.flatMap(draw), left }
+	const layers = nodes.flatMap(draw)
+	const themes = [...html.matchAll(STYLE_ELEMENT)].flatMap(([, css = ""]) =>
+		css.includes("@theme") ? [css] : [],
+	)
+	const { tokens, skipped } = readTheme(themes.join("\n"))
+	if (skipped > 0) {
+		left.push(`${skipped} of the theme's names, which no token can have`)
+	}
+	return { layers, left, tokens }
 }
+
+const STYLE_ELEMENT = /<style\b[^>]*>([\s\S]*?)<\/style>/giu
 
 /** An element's link (data-link) kept on the one layer it became; the board says whether it goes anywhere. */
 const linked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Drawn> => {
@@ -1219,12 +1239,25 @@ const linked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Dr
 	return link === "" || only === undefined || drawn.length !== 1 ? drawn : [{ ...only, link }]
 }
 
-/** A frame marked as made about what it holds (data-around) stays so on the one layer it became. */
+/** What an element says of the one layer it became, besides its look. */
 const marked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Drawn> => {
 	const [only] = drawn
-	return !element.attrs.has("data-around") || only?.kind !== "frame" || drawn.length !== 1
-		? drawn
-		: [{ ...only, around: true }]
+	if (only === undefined || drawn.length !== 1) {
+		return drawn
+	}
+	const was = element.attrs.get("data-layer") ?? ""
+	const component = element.attrs.get("data-component") ?? ""
+	const frame = only.kind === "frame"
+	return [
+		{
+			...only,
+			...(was !== "" && { was }),
+			...(element.attrs.has("hidden") && { hidden: true }),
+			...(frame && element.attrs.has("data-around") && { around: true }),
+			// the canvas writes a component with no name here, and one copied is a frame like any other
+			...(frame && component !== "" && only.instance === undefined && { component }),
+		},
+	]
 }
 
 /** Whether a property is one the canvas keeps: for a caller checking a name before it asks. */
