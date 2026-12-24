@@ -498,6 +498,15 @@ describe("a watch that starts on a webhook", () => {
 		b.watches.add({ ...HOOK, runsIn: "conversation" }, person(ADA, T0))
 		b.watches.delivered(WATCH, "named:one", "outside", T0 + 1)
 		assert.deepStrictEqual(b.watches.wake(T0 + 2), [chat])
+		// the watch's own full stop goes before the comma: "See what came., a delivery arrived"
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ text: Schema.String }),
+				"SELECT text FROM bot_conversation_runs",
+			).map(({ text }) => text.split("\n")[0]),
+			["Kira run: Watch: See what came, a delivery arrived"],
+		)
 		const reopened = makeBoard(sql)
 		assert.isTrue(reopened.watches.delivered(WATCH, "named:one", "retry", T0 + 3))
 		assert.deepStrictEqual(reopened.watches.wake(T0 + 70_000), [])

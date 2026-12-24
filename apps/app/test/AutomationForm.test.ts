@@ -12,6 +12,7 @@ import {
 	savedOf,
 	stepFieldsBefore,
 	startedFields,
+	stepAfter,
 	unnamed,
 	usersOf,
 } from "../src/AutomationForm.ts"
@@ -496,6 +497,12 @@ describe("filling in the form", () => {
 			usersOf(form, "work").map((step) => step.id),
 			["ask_a_bot", "web"],
 		)
+		// made another kind, a step never named takes that kind's name, and its settings stay open
+		const kind: FormEdit = { _tag: "SetStep", index: 1, field: "kind", value: "wait" }
+		const waits = after(form, kind)
+		assert.strictEqual(waits.steps[1]?.id, "wait")
+		assert.strictEqual(stepAfter(kind, form, waits, "ask_a_bot"), "wait")
+		assert.strictEqual(stepAfter(kind, form, waits, "web"), "web")
 		const renamed = after(form, { _tag: "RenameStep", index: 0, name: "Draft reply" })
 		assert.strictEqual(renamed.steps[0]?.id, "draft_reply")
 		assert.strictEqual(nameWords("draft_reply"), "Draft reply")

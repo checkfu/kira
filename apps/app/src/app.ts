@@ -127,7 +127,9 @@ const styles = stylex.create({
 		overflowX: { default: null, [NARROW_SHELL]: "auto" },
 		scrollbarWidth: "none",
 		paddingBlock: { default: "14px 12px", [NARROW_SHELL]: 6 },
-		paddingInline: 2,
+		// its border is the last of the 2px on that side
+		paddingInlineStart: 2,
+		paddingInlineEnd: { default: 1, [NARROW_SHELL]: 2 },
 		borderInlineEndWidth: { default: 1, [NARROW_SHELL]: 0 },
 		borderInlineEndStyle: "solid",
 		borderBlockStartWidth: { default: 0, [NARROW_SHELL]: 1 },

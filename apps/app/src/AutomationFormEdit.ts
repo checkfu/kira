@@ -504,8 +504,8 @@ const setDate = (
 
 /** The form after one change. A change that names nothing there leaves it as it was. */
 /**
- * The step whose settings are open, once an edit is made: it stays open through a rename, a move
- * and a step added before it, and closes when the edit took it away.
+ * The step whose settings are open, once an edit is made: it stays open through a new name or kind,
+ * a move and a step added before it, and closes when the edit took it away.
  */
 export const stepAfter = (
 	edit: FormEdit,
@@ -516,8 +516,11 @@ export const stepAfter = (
 	if (open === null) {
 		return null
 	}
-	if (edit._tag === "RenameStep" && stepsIn(before, edit.within)[edit.index]?.id === open) {
-		// a rename gives the step a new id: the step open is the one now where it was
+	if (
+		(edit._tag === "RenameStep" || edit._tag === "SetStep") &&
+		stepsIn(before, edit.within)[edit.index]?.id === open
+	) {
+		// a new name, or a new kind of a step never named, gives it a new id: it is the one now there
 		return stepsIn(after, edit.within)[edit.index]?.id ?? null
 	}
 	return allSteps(after).some((step) => step.id === open) ? open : null
