@@ -215,8 +215,7 @@ export const textUpdates = {
 			return $.model
 		}
 		const drawnId = text === ownerOf(text) ? `${selected.id}${DRAWN_APART}${text}` : text
-		return layers.some((each) => each.id === text) ||
-			seen().some((each) => each.id === drawnId)
+		return layers.some((each) => each.id === text) || seen().some((each) => each.id === drawnId)
 			? edit(wordedAt(layers, drawnId, words))
 			: $.model
 	}),

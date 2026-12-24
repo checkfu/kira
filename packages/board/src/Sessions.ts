@@ -54,6 +54,8 @@ export const Home = Schema.Struct({
 	 * "direct" for a direct conversation. A board from before it says none.
 	 */
 	kind: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+	/** the table a row is in, which its title names; null for anything else */
+	table: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type Home = typeof Home.Type
 
@@ -236,6 +238,7 @@ const PLACED: ReadonlyArray<{ readonly kind: string; readonly select: string }> 
 	{ kind: "link", select: "SELECT id, source_type AS type, source AS home FROM links" },
 	{ kind: "milestone", select: "SELECT id, 'project' AS type, project AS home FROM milestones" },
 	{ kind: "attachment", select: "SELECT id, home_type AS type, home FROM attachments" },
+	{ kind: "file", select: "SELECT id, home_type AS type, home FROM files" },
 	{
 		kind: "automation_run",
 		select: "SELECT id, 'automation' AS type, automation AS home FROM automation_runs",
@@ -273,7 +276,7 @@ const HOMES: ReadonlyArray<{ readonly type: string; readonly select: string }> =
 	},
 	{
 		type: "row",
-		select: `SELECT 'row' AS type, data_rows.id AS id, NULL AS number, data_tables.title AS title, 'row' AS kind
+		select: `SELECT 'row' AS type, data_rows.id AS id, NULL AS number, data_tables.title AS title, 'row' AS kind, data_tables.id AS "table"
 			FROM data_rows JOIN data_tables ON data_tables.id = data_rows.table_id WHERE data_rows.id IN`,
 	},
 	{

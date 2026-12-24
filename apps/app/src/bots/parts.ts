@@ -92,6 +92,7 @@ export const part = stylex.create({
 		color: color.muted,
 	},
 	lineText: { flexGrow: 1, minWidth: 0 },
+	lineLink: { color: "inherit", textDecoration: { default: "none", ":hover": "underline" } },
 	undone: { textDecoration: "line-through" },
 })
 
