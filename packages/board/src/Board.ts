@@ -506,34 +506,16 @@ export const makeBoard = (
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
-	const codeCarry = makeCodeCarry(
-		sql,
-		records,
-		code,
-		(machine, actor) => machines.open(machine, actor).steer,
-	)
-	const codeScriptRuns = makeCodeScriptRuns(
-		sql,
-		records,
-		code,
-		projects,
-		(machine, actor) => machines.open(machine, actor).steer,
-	)
-	const codeSetup = makeCodeSetup(
-		sql,
-		records,
-		code,
-		projects,
-		(machine, actor) => machines.open(machine, actor).steer,
-		{
-			nameOf: (owner, machine) =>
-				machines.of(owner, { revoked: true }).find((each) => each.id === machine)?.name ??
-				"its machine",
-			told: (who, session, said, key, at) =>
-				notices.fromCode({ person: who, session, said, key: `code:${session}:setup:${key}` }, at),
-			settled: (session) => notices.codePast(session, []),
-		},
-	)
+	const codeCarry = makeCodeCarry(sql, records, code, machines.steers)
+	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
+	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
+		nameOf: (owner, machine) =>
+			machines.of(owner, { revoked: true }).find((each) => each.id === machine)?.name ??
+			"its machine",
+		told: (who, session, said, key, at) =>
+			notices.fromCode({ person: who, session, said, key: `code:${session}:setup:${key}` }, at),
+		settled: (session) => notices.codePast(session, []),
+	})
 	const codeComments = makeCodeComments(sql, records, code.get)
 	// a bot's chat is a session too: what is written to it while its bot works waits the same way
 	const codeWaiting = makeCodeWaiting(sql, (id) => {

@@ -735,6 +735,24 @@ describe("the server's answers", () => {
 			}),
 	)
 
+	// SEEN: the sidebar listed the session, and its page said there was no such session
+	it.effect("a session is still read once its machine was disconnected", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const ada = person("ada@example.com", 3)
+			const machine = `machine_${"a".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, ada)
+			board.code.start({ id: "s1", title: "Fix", machine, harness: "codex" }, ada, "k1")
+			board.code.placed("s1", "t7", ada, "k2")
+			const api = yield* clientOf(board)
+			assert.isTrue((yield* api.CodeGet({ id: "s1" }, ADA)).carry?.yours)
+			board.machines.revoke(machine, ada)
+			const after = yield* api.CodeGet({ id: "s1" }, ADA)
+			assert.strictEqual(after.session.title, "Fix")
+			assert.isFalse(after.carry?.yours)
+		}),
+	)
+
 	it.effect("a person starts a coding session and sees only their own", () =>
 		Effect.gen(function* () {
 			const board = joined()

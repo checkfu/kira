@@ -175,6 +175,12 @@ export const makeMachines = (sql: Sql) => {
 			return { machine, steer: machine.owner === actor.by }
 		},
 
+		/** Whether a machine is this person's to steer: nobody steers one that was revoked. */
+		steers: (id: string, actor: Actor): boolean => {
+			const machine = seen(id, actor)
+			return machine.revokedAt === null && machine.owner === actor.by
+		},
+
 		/** A person's machines, the newest first; revoked ones only when asked for. */
 		of: (owner: string, options: { readonly revoked?: boolean } = {}): ReadonlyArray<Machine> =>
 			rows(
