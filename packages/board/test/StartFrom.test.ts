@@ -165,7 +165,7 @@ describe("the pull requests a project's session can start from", () => {
 			author,
 			branch,
 			fork,
-			checks: "failing",
+			checks: "failing" as const,
 		})
 		assert.deepStrictEqual(board.pullRequests.toStartFrom("p1"), [
 			pull(9, "patch-1", "mallory", true),
