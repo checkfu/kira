@@ -1,6 +1,7 @@
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { RUN_AUTOMATION } from "./AutomationsOnAsked.ts"
 import type { OnRecord } from "./AutomationsOnAsked.ts"
+import { START_SESSION } from "./Issue.ts"
 import { BOT_ACTS, CODE_ACTS } from "./PageActs.ts"
 import type { PageAct } from "./PageActs.ts"
 import { SECTIONS } from "./Sections.ts"
@@ -27,6 +28,8 @@ type ShellDoes =
 	| { readonly _tag: "RunAutomation" }
 	/** opens the open issue's menu of ways to link another (RelationAsked) */
 	| { readonly _tag: "Relation" }
+	/** goes to Code's start, for the open issue */
+	| { readonly _tag: "StartSession" }
 	/** does one of the open section's own acts (PageActs) */
 	| { readonly _tag: "Act"; readonly act: PageAct }
 
@@ -95,13 +98,16 @@ const ON_RECORD: ShellCommand = {
 	does: { _tag: "RunAutomation" },
 }
 
-/** Offered besides, on an issue's page: a link to another issue, or a project it relates to. */
-const ON_ISSUE: ShellCommand = {
-	id: "issue:relation",
-	label: "Add relation…",
-	icon: "link",
-	does: { _tag: "Relation" },
-}
+/** Offered besides, on an issue's page: work on it, and a link to another issue or a project. */
+const ON_ISSUE: ReadonlyArray<ShellCommand> = [
+	{
+		id: "issue:session",
+		label: START_SESSION.label,
+		icon: "terminal",
+		does: { _tag: "StartSession" },
+	},
+	{ id: "issue:relation", label: "Add relation…", icon: "link", does: { _tag: "Relation" } },
+]
 
 /** The section with acts of its own that is open, and whether a session or a bot is open in it. */
 export interface ActsHere {
@@ -147,7 +153,7 @@ export const commandsMatching = (
 		.filter((word) => word !== "")
 	return [
 		...(record === null ? [] : [ON_RECORD]),
-		...(record?.on === "issue" ? [ON_ISSUE] : []),
+		...(record?.on === "issue" ? ON_ISSUE : []),
 		...actsOf(here),
 		...SHELL_COMMANDS,
 	].filter((command) => {

@@ -1190,6 +1190,19 @@ const SearchShown = Html.component({
 				// the issue's menu of ways to link opens
 				case "Relation":
 					return away.run(Command.asNoop(AskRelation.make({})))
+				case "StartSession":
+					return Option.match(openIssue($.queries.issue), {
+						onNone: () => away,
+						onSome: (issue) =>
+							away.run(
+								Router.push(
+									AppRoute,
+									AppRoute.CodeFromIssue({
+										params: { key: issueKey(prefixShown($.queries.me), issue) },
+									}),
+								).pipe(Command.asNoop),
+							),
+					})
 				// the page's New issue opens and takes the focus
 				case "NewIssue":
 					return away.run(Command.asNoop(AskNewIssue.make({})))

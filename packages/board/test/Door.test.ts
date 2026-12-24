@@ -4016,7 +4016,7 @@ describe("the door", () => {
 			assert.deepStrictEqual([read?.machine, read?.state], [null, null])
 		})
 
-		it("keeps the issue an older start names, and builds nothing from it: no project, no move, no asking", () => {
+		it("links the issue it names, in that issue's project, on the host and on a machine: the issue is not moved", () => {
 			const { act, board, call } = door(true)
 			board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 2), "p")
 			board.issues.file({ id: "i1", title: "Login fails", project: "p1" }, person(ADA, 3), "i")
@@ -4024,7 +4024,7 @@ describe("the door", () => {
 			board.bots.set(CLAUDE, "trusted", true, person(ADA, 5))
 			act({ command: "CodeStart", input: { ...start, issue: "KIR-1" }, key: "a" }, call)
 			const [session] = sessionsOn(board)
-			assert.deepStrictEqual([session?.issue, session?.project], ["i1", null])
+			assert.deepStrictEqual([session?.issue, session?.project], ["i1", "p1"])
 			assert.strictEqual(board.issues.get("i1")?.status, "backlog")
 			// the session is told nothing of the issue, so words from outside in its thread ask no yes
 			board.issues.file({ id: "i2", title: "Crash", project: "p1" }, person(ADA, 6), "i2")
@@ -4037,23 +4037,25 @@ describe("the door", () => {
 			const second = sessionsOn(board).find((each) => each.issue === "i2")
 			assert.isDefined(second)
 			assert.deepStrictEqual(board.outside("code_session", second?.id ?? ""), [])
-			// on a machine there is no issue to name
-			assert.strictEqual(
-				refusedBy(() =>
-					act(
-						{
-							command: "CodeStart",
-							input: { prompt: "Go", harness: "codex", issue: "KIR-1" },
-							key: "c",
-						},
-						call,
-					),
-				)?.tag,
-				"BadInput",
+			board.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, person(ADA, 8))
+			act(
+				{
+					command: "CodeStart",
+					input: { prompt: "Go", harness: "codex", issue: "KIR-1" },
+					key: "c",
+				},
+				call,
 			)
+			const there = sessionsOn(board).find((each) => each.machine !== null)
+			assert.deepStrictEqual([there?.issue, there?.project], ["i1", "p1"])
+			// where it starts from is read in the issue's project too
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 9), "r")
+			const base = { kind: "branch", name: "release/2" }
+			act({ command: "CodeStart", input: { ...start, issue: "KIR-1", base }, key: "d" }, call)
+			assert.isTrue(sessionsOn(board).some((each) => each.base !== null && each.project === "p1"))
 		})
 
-		it("refuses a pull request before anyone is asked where only the issue has a project", () => {
+		it("reads a pull request in its issue's project, and a fork's waits for a yes from an agent that need not ask", () => {
 			const { act, board, call } = door(true)
 			board.projects.create({ id: "p", title: "Web" }, person(ADA, 2), "p")
 			board.projects.edit("p", "repo", null, "https://github.com/acme/web", person(ADA, 2), "r")
@@ -4067,18 +4069,20 @@ describe("the door", () => {
 					state: "open",
 					body: "",
 					branch: "from-7",
-					fork: false,
+					fork: true,
 				},
 				4,
 			)
 			const base = { kind: "pull", number: 7 }
-			// the session itself is given no project from its issue
-			assert.strictEqual(
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
+			board.bots.set(CLAUDE, "trusted", true, person(ADA, 5))
+			const asks = (from: typeof base, key: string) =>
 				refusedBy(() =>
-					act({ command: "CodeStart", input: { ...start, issue: "KIR-1", base }, key: "a" }, call),
-				)?.tag,
-				"BadInput",
-			)
+					act({ command: "CodeStart", input: { ...start, issue: "KIR-1", base: from }, key }, call),
+				)?.tag
+			assert.strictEqual(asks(base, "a"), "NeedsApproval")
+			// one kira has not heard of there is refused before anyone is asked
+			assert.strictEqual(asks({ ...base, number: 8 }, "b"), "NotFound")
 		})
 
 		it("refuses in words what does not go together, and the host where there is none", () => {

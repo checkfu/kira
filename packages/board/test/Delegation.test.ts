@@ -132,6 +132,41 @@ describe("delegating an issue to a bot that lives in kira", () => {
 	})
 })
 
+describe("a session a person starts from an issue", () => {
+	const started = (made: Made, id: string, at: number, issue = "i1") =>
+		made.code.host({ id, title: "Mine", prompt: "KIR-1", model: "m", issue }, ada(at), id)
+
+	it("is listed on the issue, and leaves its status, assignee and delegate as they are", () => {
+		const made = board()
+		started(made, "code_mine", 10)
+		assert.deepStrictEqual(
+			made.code.list(null, { issue: "i1" }, { take: 20 }).entries.map((each) => each.id),
+			["code_mine"],
+		)
+		const issue = made.issues.get("i1")
+		assert.deepStrictEqual([issue?.status, issue?.assignee, issue?.delegate], ["todo", BEN, null])
+	})
+
+	it("holds back no bot the issue is given to, and its end takes the issue from none", () => {
+		const made = board()
+		started(made, "code_mine", 10)
+		delegate(made, MAX, 11)
+		assert.strictEqual(sessionsOn(made).length, 2)
+		started(made, "code_after", 12)
+		runs(made, "code_after", 20)
+		assert.strictEqual(made.issues.get("i1")?.delegate, MAX)
+	})
+
+	it("works on an issue that stands: one that is archived or gone is refused, and a start sent again is not", () => {
+		const made = board()
+		started(made, "code_mine", 10)
+		made.issues.edit("i1", "archived", false, true, ada(11), "x")
+		assert.throws(() => started(made, "code_late", 12), /archived or gone/u)
+		assert.throws(() => started(made, "code_none", 13, "nope"), /archived or gone/u)
+		assert.strictEqual(started(made, "code_mine", 10).id, "code_mine")
+	})
+})
+
 describe("a delegated session that ends", () => {
 	it("without a pull request that fixes the issue: the bot no longer has it, and no inbox row says so", () => {
 		const made = board()
