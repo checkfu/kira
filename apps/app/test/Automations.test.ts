@@ -284,6 +284,22 @@ const NEEDS = "needs the agent service"
  */
 const MOUNT_AND_CLICK = 30_000
 
+/**
+ * An address made: its secret's digest is WebCrypto's own work, which settling the page does not
+ * wait for, and on a busy machine it comes after the page has gone quiet.
+ */
+const digested = (made: () => boolean) =>
+	Effect.andThen(
+		Effect.promise(async () => {
+			for (let tries = 0; tries < 500 && !made(); tries += 1) {
+				await new Promise((done) => {
+					globalThis.setTimeout(done, 10)
+				})
+			}
+		}),
+		TestHost.settle,
+	)
+
 it(
 	"shows live callers before stopping a child and leaves its callers on",
 	async () => {
@@ -3298,9 +3314,10 @@ describe("an automation's page", () => {
 				yield* page.click(HtmlLocator.role("button", { name: "More" }))
 				yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-				yield* TestHost.settle
+				const made = () => board.automations.hookDigests("a1", 10).length
+				yield* digested(() => made() === 1)
 				// the first save made the address, and the save answer said it, the once
-				assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+				assert.strictEqual(made(), 1)
 				// the button makes another, asked first, saying what happens to the one before
 				yield* page.click(HtmlLocator.role("button", { name: "Make a new address" }))
 				yield* page
@@ -3310,8 +3327,9 @@ describe("an automation's page", () => {
 				yield* page.click(
 					Locator.inside(ask, HtmlLocator.role("button", { name: "Make a new address" })),
 				)
+				yield* digested(() => made() === 2)
 				yield* page.expect(Locator.text("won't show it again")).toExist()
-				assert.strictEqual(board.automations.hookDigests("a1", 10).length, 2)
+				assert.strictEqual(made(), 2)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		},
 		MOUNT_AND_CLICK,
