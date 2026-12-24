@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { GitHubRepo } from "@kira/board/GitHubApps"
 import { CodeRefused, listOf } from "./CodeApi.ts"
@@ -32,6 +32,8 @@ export const GitHubConnection = Schema.Struct({
 	app: Schema.NullOr(AppShown),
 	/** why none can be made here, in words; null when one can */
 	cannot: Schema.NullOr(Schema.String),
+	/** the member's own name on GitHub, once they signed in there as themselves */
+	you: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** a webhook set up by hand, with its secret in the deployment's settings, is heard too */
 	byHand: Schema.Boolean,
 })
@@ -54,6 +56,19 @@ const GitHubGroup = HttpApiGroup.make("github")
 			/** the organization the app is made in; null for the person's own account */
 			payload: Schema.Struct({ organization: Schema.NullOr(Organization) }),
 			success: AppForm,
+			error: CodeRefused,
+		}),
+	)
+	.add(
+		/** Where the member signs in to GitHub as themselves. */
+		HttpApiEndpoint.post("signIn", "/api/github/me", {
+			success: Schema.Struct({ to: Schema.String }),
+			error: CodeRefused,
+		}),
+	)
+	.add(
+		HttpApiEndpoint.delete("signOut", "/api/github/me", {
+			success: Schema.Void,
 			error: CodeRefused,
 		}),
 	)

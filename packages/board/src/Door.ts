@@ -128,25 +128,29 @@ const notYoursWords = (command: string, whose: string): string =>
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
 /** What a bot asks to change of itself, a line each, as its person's card shows it. */
-const selfShown = ({ name, look, model, effort }: SelfGiven, dearer: boolean): string =>
+const selfShown = ({ name, look, model, effort }: SelfGiven, price: string | null): string =>
 	[
 		name === undefined ? "" : `Name: ${name.replaceAll(/\s+/gu, " ")}`,
 		look === undefined ? "" : `Look: ${look}`,
 		model === undefined ? "" : `Model: ${model}`,
-		dearer ? "Price: Costs more than the model it has" : "",
+		price === null ? "" : `Price: ${price}`,
 		effort === undefined ? "" : `Thinking: ${effort}`,
 	]
 		.filter((line) => line !== "")
 		.join("\n")
 
-/** What a bot asks to change of itself: a model must be one the service lists, and may cost more. */
+/**
+ * What a bot asks to change of itself, and what its person is to be asked about the price: null for a
+ * model known to cost no more. One whose price is not known asks too, or it would be a step on the way
+ * to a dearer one that nobody was asked about.
+ */
 const selfAsked = (input: unknown, now: string | null, { models }: DoorCall) => {
 	const given = decode(Acts.SelfSet.input, input)
 	if (Object.values(given).every((value) => value === undefined)) {
 		throw refusal("BadInput", "Say what to change: name, look, model or effort.")
 	}
-	if (given.model === undefined) {
-		return { given, dearer: false }
+	if (given.model === undefined || given.model === now) {
+		return { given, price: null }
 	}
 	if (models === undefined) {
 		throw refusal("Unavailable", "The agent service couldn't say which models it has just now.")
@@ -162,7 +166,12 @@ const selfAsked = (input: unknown, now: string | null, { models }: DoorCall) => 
 	const costNow = now === null ? usual : models.get(now)
 	return {
 		given,
-		dearer: cost !== null && costNow !== undefined && costNow !== null && cost > costNow,
+		price:
+			cost === null || costNow === undefined || costNow === null
+				? "Not known, so it may cost more than the model it has"
+				: cost > costNow
+					? "Costs more than the model it has"
+					: null,
 	}
 }
 
@@ -651,16 +660,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 		}
 		if (command === "InstructionsSet" || command === "SelfSet") {
 			// what it is and does is its person's to say: a bot they trust writes it itself, any other
-			// asks, and any asks for a model that costs them more
+			// asks, and any asks for a model that may cost them more
 			const held =
 				command === "InstructionsSet"
-					? { given: decode(Acts.InstructionsSet.input, input), dearer: false }
+					? { given: decode(Acts.InstructionsSet.input, input), price: null }
 					: selfAsked(input, board.hosted.get(actor.by)?.model ?? null, call)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
-				!held.dearer
+				held.price === null
 			) {
 				return
 			}
@@ -676,7 +685,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					why: `${name} asks to change ${what}. Only ${whose} can answer.`,
 					// what is held is what is written, whole
 					held: { command, input: JSON.stringify(held.given), key },
-					shown: "text" in held.given ? `\n${held.given.text}` : selfShown(held.given, held.dearer),
+					shown: "text" in held.given ? `\n${held.given.text}` : selfShown(held.given, held.price),
 				},
 				actor.at,
 			)

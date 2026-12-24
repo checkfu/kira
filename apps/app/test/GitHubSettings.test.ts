@@ -3,11 +3,17 @@ import { Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
-import { ForgetGitHub, GitHubConnectionOf, LeaveForGitHub } from "../src/GitHubConnection.ts"
+import {
+	ForgetGitHub,
+	GitHubConnectionOf,
+	LeaveForGitHub,
+	SignInToGitHub,
+	SignOutOfGitHub,
+} from "../src/GitHubConnection.ts"
 import { GitHub } from "../src/settings/GitHub.ts"
 import { BEA, world } from "./world.ts"
 
-const NONE: GitHubConnection = { app: null, cannot: null, byHand: false }
+const NONE: GitHubConnection = { app: null, cannot: null, you: null, byHand: false }
 const app = {
 	name: "kira acme",
 	page: "https://github.com/apps/kira-acme",
@@ -29,6 +35,21 @@ const kira = (connection: GitHubConnection) => {
 			Effect.succeed(({ organization }) =>
 				Effect.sync(() => {
 					asked.push(`leave ${organization}`)
+				}),
+			),
+		),
+		SignInToGitHub.toLayer(
+			Effect.succeed(() =>
+				Effect.sync(() => {
+					asked.push("sign in")
+				}),
+			),
+		),
+		SignOutOfGitHub.toLayer(
+			Effect.succeed(() =>
+				Effect.sync(() => {
+					asked.push("sign out")
+					there = { ...there, you: null }
 				}),
 			),
 		),
@@ -70,6 +91,24 @@ describe("GitHub in Settings", () => {
 			yield* page.expect(says("A local stage has none.")).toExist()
 			yield* page.expect(button("Connect GitHub")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("signs a person in as themselves, says as whom, and signs them out", async () => {
+		const out = kira({ ...NONE, app })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(GitHub, {})
+			yield* page.click(button("Sign in"))
+			yield* page.expect(button("Going to GitHub…")).toExist()
+			expect(out.asked).toEqual(["sign in"])
+		}).pipe(Effect.scoped, Effect.provide(out.layer), Effect.runPromise)
+		const signedIn = kira({ ...NONE, app, you: "bea-codes" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(GitHub, {})
+			yield* page.expect(says("Signed in as bea-codes")).toExist()
+			yield* page.click(button("Sign out"))
+			yield* page.expect(button("Sign in")).toExist()
+			expect(signedIn.asked).toEqual(["sign out"])
+		}).pipe(Effect.scoped, Effect.provide(signedIn.layer), Effect.runPromise)
 	})
 
 	it("lists its repositories, says which has no project, and lets go only after a yes", async () => {

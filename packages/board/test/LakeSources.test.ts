@@ -60,6 +60,22 @@ const setUp = () => {
 describe("when an issue was finished", () => {
 	const finished = { view: "lake_issues", bucket: "day", when: "finished_at" } as const
 
+	it("keeps the week that crosses New Year one week", () => {
+		const { board, ask } = setUp()
+		// Monday 28 December, Friday 1 January, and the Monday after
+		for (const [n, at] of [
+			Date.UTC(2026, 11, 28, 12),
+			Date.UTC(2027, 0, 1, 12),
+			Date.UTC(2027, 0, 4, 12),
+		].entries()) {
+			board.issues.file({ id: `n${n}`, title: "One", status: "done" }, ada(at), `new-year-${n}`)
+		}
+		assert.deepStrictEqual(ask({ ...finished, bucket: "week", order: "label" }), [
+			{ label: "2026-W53", value: 2 },
+			{ label: "2027-W01", value: 1 },
+		])
+	})
+
 	it("follows one that is finished, reopened and finished again", () => {
 		const { board, ask } = setUp()
 		const move = (was: string, to: string, at: number) =>

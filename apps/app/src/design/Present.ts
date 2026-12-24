@@ -126,7 +126,7 @@ export const linkAt = (
 }
 
 /** The elements an event passed, the innermost first. */
-const elementsOf = (event: Event): ReadonlyArray<Element> =>
+export const elementsOf = (event: Event): ReadonlyArray<Element> =>
 	event.composedPath().filter((each): each is Element => "getAttribute" in each)
 
 const isButton = (element: Element) => element.localName === "button"
