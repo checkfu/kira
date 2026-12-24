@@ -1,5 +1,5 @@
 import type { Drawn } from "./CanvasHtml.ts"
-import type { Token } from "./Canvas.ts"
+import type { OptionChange, PropDef, Token } from "./Canvas.ts"
 import type { Themed } from "./ThemeCss.ts"
 import { renamedIn, sameModes } from "./TokenKinds.ts"
 
@@ -95,8 +95,23 @@ export const drawnWith = (
 	const css = renamer(named)
 	const styled = (styles: Readonly<Record<string, string>>) =>
 		Object.fromEntries(Object.entries(styles).map(([prop, value]) => [prop, css(value)]))
+	const changed = (parts: Readonly<Record<string, typeof OptionChange.Type>>) =>
+		Object.fromEntries(
+			Object.entries(parts).map(([path, change]) => [
+				path,
+				{ ...change, ...(change.styles !== undefined && { styles: styled(change.styles) }) },
+			]),
+		)
+	const taken = (def: PropDef): PropDef =>
+		def._tag === "Choice"
+			? {
+					...def,
+					options: def.options.map((option) => ({ ...option, parts: changed(option.parts) })),
+				}
+			: def
 	const each = (layer: Drawn): Drawn => ({
 		...layer,
+		...(layer.defs !== undefined && { defs: layer.defs.map(taken) }),
 		styles: new Map([...layer.styles].map(([prop, value]) => [prop, css(value)])),
 		content: layer.kind === "vector" ? css(layer.content) : layer.content,
 		...(layer.runs !== undefined && {
@@ -107,12 +122,7 @@ export const drawnWith = (
 			instance: {
 				...layer.instance,
 				...(layer.instance.overrides !== undefined && {
-					overrides: Object.fromEntries(
-						Object.entries(layer.instance.overrides).map(([path, change]) => [
-							path,
-							{ ...change, ...(change.styles !== undefined && { styles: styled(change.styles) }) },
-						]),
-					),
+					overrides: changed(layer.instance.overrides),
 				}),
 				...(layer.instance.slots !== undefined && {
 					slots: layer.instance.slots.map((slot) => ({ ...slot, inside: slot.inside.map(each) })),
