@@ -85,6 +85,7 @@ import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
+import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
 import { makePushTending } from "./PushTending.ts"
 import { makeSealing, SEALING_KEY } from "./Sealing.ts"
@@ -610,6 +611,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					behind("workspace: telling a device behind an answer died"),
 				)
 				const pushRoutes = yield* makePushRoutes(board, pushes.keys)
+				const linkRoutes = yield* makeLinkRoutes(board)
+				const guestGate = makeGuestGate(board)
 				const settle = Effect.andThen(
 					Effect.andThen(tell, pushes.tend),
 					Effect.andThen(
@@ -951,6 +954,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(pushed)) {
 							return pushed.value
 						}
+						const linked = yield* linkRoutes
+						if (Option.isSome(linked)) {
+							return linked.value
+						}
 						const modelKeyed = yield* modelKeyRoutes
 						if (Option.isSome(modelKeyed)) {
 							return modelKeyed.value
@@ -1015,6 +1022,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileReading: fileGate.reading,
 					fileWriting: fileGate.writing,
 					fileArrived: fileGate.arrived,
+					/** What someone with a public link is shown: see LinkRoutes.ts. */
+					guestPage: guestGate.page,
+					guestFile: guestGate.file,
 					/** What the server's Worker asks of a session's feed before it carries it: see CodeFeedGate.ts. */
 					feedOpening: openingOfFeed,
 					/** The replies being written on a machine in a session, for the live page; not stored. */

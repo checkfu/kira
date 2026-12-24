@@ -22,6 +22,8 @@ import {
 	MACHINE_PROTOCOL,
 	protocolToken,
 } from "@kira/wire/Machine"
+import { guestAsked } from "@kira/wire/LinksApi"
+import { guest } from "./Guest.ts"
 import { tooOften } from "./Limits.ts"
 import type { Limiters } from "./Limits.ts"
 import {
@@ -468,6 +470,11 @@ export default {
 		try {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)
+			}
+			// a link that opens one thing, to look at, for someone with no sign-in
+			const guestOf = guestAsked(url.pathname)
+			if (guestOf !== undefined) {
+				return await guest(clean, guestOf, env.KIRA)
 			}
 			// An empty workspace takes the backup its deployer left in its bucket. The call
 			// carries nothing: no body, no claim of who is calling.
