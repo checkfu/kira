@@ -1787,6 +1787,8 @@ export const turnsOf = (
 	if (cutOff?.state === "running") {
 		cutOff.state = "stopped"
 		cutOff.endedAt = cutOff.lastAt
+	} else if (cutOff?.state === "asked") {
+		cutOff.state = "unanswered"
 	}
 	const most = kind === "a coding session" ? CODE_CARRY_ON_MOST : BOT_CARRY_ON_MOST
 	/** how many turns in a row kira has carried on, up to the one looked at */
