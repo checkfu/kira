@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Schedule from "effect/Schedule"
 import type { Board } from "@kira/board/Board"
-import { CheckfuError } from "./Checkfu.ts"
+import { CheckfuError, forgets } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
 
 // A bot's conversations on the agent service are pinned to the version of its agent they began on,
@@ -113,9 +113,14 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 		// are given again before the next. A refusal stops the message, and says so.
 		return Effect.andThen(
 			levelUp(session, own.agent).pipe(
-				Effect.mapError(
-					(error) =>
-						new CheckfuError({ status: error.status, message: `${NOT_LEVEL} (${error.message})` }),
+				Effect.mapError((error) =>
+					// a session or an agent the host no longer has never comes level: whoever sends says so
+					forgets(error, [session, own.agent])
+						? error
+						: new CheckfuError({
+								status: error.status,
+								message: `${NOT_LEVEL} (${error.message})`,
+							}),
 				),
 			),
 			sent,

@@ -200,6 +200,19 @@ describe("a bot's conversations and a change to its agent", () => {
 			}),
 	)
 
+	it.effect("passes on, as the host said it, that its agent is not there any more", () =>
+		Effect.gen(function* () {
+			const lost = new CheckfuError({
+				status: 404,
+				message: `Agent ${AGENT} not found.`,
+				note: { type: "not_found_error" },
+			})
+			const { log, guarded } = setUp({ sync: () => Effect.fail(lost) })
+			assert.strictEqual(yield* Effect.flip(guarded.message(OWN, "Hi")), lost)
+			assert.deepStrictEqual(log, [])
+		}),
+	)
+
 	it.effect("leaves a session the host no longer has to its own answer", () =>
 		Effect.gen(function* () {
 			const { log, guarded } = setUp({ sync: () => Effect.succeed("gone") })
