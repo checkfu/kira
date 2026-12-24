@@ -514,7 +514,7 @@ export const scopeOf = ($: PageUpdate) => {
 		const variant = variantEdits(changes.filter((change) => change._tag !== "SetMotion"))
 		if (variant !== null) {
 			return variant.refused
-				? $.evolve({ error: LEAVE_VARIANT_EDITING, refusals: ($.model.refusals ?? 0) + 1 })
+				? turnedAway(LEAVE_VARIANT_EDITING)
 				: variant.changes.length + motions.length === 0
 					? $.evolve({ error: null })
 					: editPlain([...motions, ...variant.changes])
@@ -523,7 +523,7 @@ export const scopeOf = ($: PageUpdate) => {
 		if (picked?._tag === "part") {
 			const { changes: forPart, refused } = restyled(picked, changes)
 			if (refused) {
-				return $.evolve({ error: DETACH_TO_REARRANGE, refusals: ($.model.refusals ?? 0) + 1 })
+				return turnedAway(DETACH_TO_REARRANGE)
 			}
 			return forPart.length === 0 ? $.evolve({ error: null }) : editPlain(forPart)
 		}
@@ -537,7 +537,7 @@ export const scopeOf = ($: PageUpdate) => {
 					notAColour(change.prop, change.value),
 			)
 		) {
-			return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
+			return turnedAway(NOT_A_COLOUR)
 		}
 		// SEEN (KIR-1325, KIR-1394): -50 and abc typed in W, or -10 in Font size, were written, and
 		// the browser drew nothing of them. What the property can't take is not sent either: the
@@ -584,7 +584,7 @@ export const scopeOf = ($: PageUpdate) => {
 				.at(0) ??
 			(changes.some((change) => change._tag === "SetToken") ? refusedModes(tokensAfter) : undefined)
 		if (refused !== undefined) {
-			return $.evolve({ error: refused, refusals: ($.model.refusals ?? 0) + 1 })
+			return turnedAway(refused)
 		}
 		return editPlain(changes)
 	}
@@ -1129,6 +1129,8 @@ export const scopeOf = ($: PageUpdate) => {
 				: addCopies(put.changes, put.made)
 	}
 	/** Something that could not be done, in a toast. */
+	/** An edit not made, and why: a field that was typed in shows again what is kept. */
+	const turnedAway = (error: string) => $.evolve({ error, refusals: ($.model.refusals ?? 0) + 1 })
 	const said = (title: string) =>
 		$.send(ToastProvider, showToast({ id: "design:said", title, variant: "danger" }))
 	// the path drawn, as a drawing in the frame its first point was put in, or in a frame of
@@ -1740,6 +1742,7 @@ export const scopeOf = ($: PageUpdate) => {
 		askClipboard,
 		pastedOn,
 		said,
+		turnedAway,
 		endPen,
 		enter,
 		play,

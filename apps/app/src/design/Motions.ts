@@ -116,11 +116,19 @@ export const stepAdded = (steps: MotionSteps): MotionSteps => {
 	return steps.some((step) => step.at === at) ? steps : inOrder([...steps, { at, styles: {} }])
 }
 
-/** A step moved to another percent; one there already keeps its place, and nothing changes. */
-export const stepMoved = (steps: MotionSteps, index: number, to: number): MotionSteps => {
+/** A step moved to the percent typed, or why it can't be. */
+export const stepMoved = (
+	steps: MotionSteps,
+	index: number,
+	typed: string,
+): MotionSteps | string => {
+	const to = Number.parseFloat(typed)
+	if (!Number.isFinite(to)) {
+		return "Write where the step is as a percent, 0 to 100."
+	}
 	const at = Math.min(100, Math.max(0, to))
-	return !Number.isFinite(to) || steps.some((step) => step.at === at)
-		? steps
+	return steps.some((step, each) => each !== index && step.at === at)
+		? `There is a step at ${at}% already.`
 		: inOrder(steps.map((step, each) => (each === index ? { ...step, at } : step)))
 }
 

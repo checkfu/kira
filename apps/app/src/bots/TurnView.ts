@@ -384,14 +384,15 @@ export const turnView = <M>(
 									edited: moves.edit(opened.words),
 								}
 							: {}),
+						beside:
+							turn.state === "done" &&
+							answer?._tag === "Text" &&
+							answer.body.trim() !== "" &&
+							BotReactions(h, {
+								key: `marks:${chat}:${turn.id}`,
+								props: { chat, turn: turn.id, answer: answer.body, can: live },
+							}),
 					}),
-					turn.state === "done" &&
-						answer?._tag === "Text" &&
-						answer.body.trim() !== "" &&
-						BotReactions(h, {
-							key: `marks:${chat}:${turn.id}`,
-							props: { chat, turn: turn.id, answer: answer.body, can: live },
-						}),
 				),
 		)
 }

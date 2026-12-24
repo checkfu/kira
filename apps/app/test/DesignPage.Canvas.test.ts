@@ -27,6 +27,7 @@ import {
 	zoomPivot,
 	FIT_FOOT,
 	FIT_HEAD,
+	stillThere,
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
@@ -1387,6 +1388,17 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "PressedOffPlay" })
 			yield* page.expect(playing).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("goes back past a frame that was deleted, to the last one still there", () => {
+		const layers = [
+			plain("home", "frame", null, "i"),
+			{ ...plain("gone", "frame", null, "j"), deleted: true },
+			plain("text", "text", "home", "i"),
+		]
+		assert.deepStrictEqual(stillThere(layers, ["home", "gone"]), ["home"])
+		assert.deepStrictEqual(stillThere(layers, ["gone", "home"]), ["gone", "home"])
+		assert.deepStrictEqual(stillThere(layers, ["gone"]), [])
 	})
 
 	it("plays a frame in a tab of its own, and says so when the design has no such frame", async () => {

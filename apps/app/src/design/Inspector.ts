@@ -1783,6 +1783,7 @@ export const Inspector = <M, R>(
 			MotionFields(h, {
 				layer,
 				locked,
+				refusals: options.refusals,
 				motions: options.motions,
 				played: motionsNamed(layer.styles["animation-name"]),
 				fields: [
