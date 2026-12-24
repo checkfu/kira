@@ -347,10 +347,14 @@ const groupsOf = (
 					id: row.id,
 					key: "",
 					lead: { icon: "grid" },
-					title: row.title,
+					title: row.title === "" ? `A row of ${row.tableTitle}` : row.title,
 					// rows of two tables may share a name: the table tells them apart
 					context: `in ${row.tableTitle}`,
 					archived: row.archived,
+					// the cell that holds the words, when the name does not
+					...(row.cell === null
+						? {}
+						: { line: markedParts(`${row.cell.column}: ${row.cell.line}`, query) }),
 					rank: searchRank(row, query),
 				}),
 			),

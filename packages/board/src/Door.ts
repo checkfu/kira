@@ -975,6 +975,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 						title: row.title,
 						table: row.table,
 						tableTitle: row.tableTitle,
+						...(row.cell === null ? {} : { cell: row.cell }),
 						url: call.link(`/row/${row.id}`),
 					})),
 				automations: elsewhere.automations
@@ -990,6 +991,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
 			const outsideDoc = docs.find((doc) => shownOutside("doc", doc.id, "title"))
 			const outsideTable = answer.tables.find((table) => table.outside !== undefined)
+			const outsideRow = answer.rows.find((row) =>
+				board.outside("row", row.id).some((field) => field !== "archived"),
+			)
 			const outsideTemplate = answer.templates.find((template) => template.outside !== undefined)
 			return handing(
 				call,
@@ -997,6 +1001,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					? (outsideMessage?.in ??
 							outsideDoc?.title ??
 							outsideTable?.title ??
+							outsideRow?.tableTitle ??
 							outsideTemplate?.name ??
 							"a search")
 					: keyOf(outsideIssue.number),
@@ -1006,6 +1011,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					outsideMessage !== undefined ||
 					outsideDoc !== undefined ||
 					outsideTable !== undefined ||
+					outsideRow !== undefined ||
 					outsideTemplate !== undefined,
 			)
 		},

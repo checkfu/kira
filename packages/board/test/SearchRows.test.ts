@@ -36,17 +36,20 @@ const seeded = () => {
 }
 
 describe("a search", () => {
-	it("finds a table's row by its name, with its table, archived ones last", () => {
+	it("finds a table's row by a word in any cell, names first, and says which cell", () => {
 		const found = seeded().search("walk row", 5, ADA)
 		assert.deepStrictEqual(
 			found.rows.map((row) => [row.id, row.title, row.tableTitle, row.archived]),
 			[
 				["r1", "Walk row", "Chores", false],
+				["r2", "Feed the cat", "Chores", false],
 				["r3", "Old walk row 100%", "Chores", true],
 			],
 		)
-		// a row whose other words hold them is not found by its name
-		assert.isFalse(found.rows.some((row) => row.id === "r2"))
+		assert.deepStrictEqual(
+			found.rows.map((row) => row.cell),
+			[null, { column: "Note", line: "walk row first" }, null],
+		)
 		// a % or _ asked is a character, not a pattern
 		assert.deepStrictEqual(
 			seeded()
@@ -55,6 +58,53 @@ describe("a search", () => {
 			["r3"],
 		)
 		assert.deepStrictEqual(seeded().search("w_lk", 5, ADA).rows, [])
+	})
+
+	it("finds a row by words of several cells, and reads its name first however old", () => {
+		const board = seeded()
+		assert.deepStrictEqual(
+			board.search("cat walk", 5, ADA).rows.map(({ id, cell }) => [id, cell?.line]),
+			[["r2", "walk row first"]],
+		)
+		// newer rows that hold a word elsewhere never push out the one that is called by it
+		for (let n = 0; n < 250; n += 1) {
+			board.tables.addRow(
+				{ id: `n${n}`, table: "t1", cells: { f_name: `Row ${n}`, f_note: "every day" } },
+				person(ADA, 20 + n),
+				`k-n${n}`,
+			)
+		}
+		board.tables.addRow(
+			{ id: "r4", table: "t1", cells: { f_name: "Every morning" } },
+			person(ADA, 4),
+			"k-r4",
+		)
+		assert.strictEqual(board.search("every", 5, ADA).rows[0]?.id, "r4")
+	})
+
+	it("looks in no retired column, and in no cell that keeps an id", () => {
+		const board = seeded()
+		board.tables.addField("t1", { id: "f_who", name: "Who", kind: "person" }, person(ADA, 10), "k3")
+		board.tables.addField(
+			"t1",
+			{ id: "f_link", name: "About", kind: "link" },
+			person(ADA, 11),
+			"k4",
+		)
+		board.tables.setCells(
+			"r2",
+			{ f_who: null, f_link: null },
+			{ f_who: ADA, f_link: { type: "table", id: "t1" } },
+			person(ADA, 12),
+			"k5",
+		)
+		assert.deepStrictEqual(board.search("example.com", 5, ADA).rows, [])
+		assert.deepStrictEqual(board.search("t1", 5, ADA).rows, [])
+		board.tables.editField("t1", "f_note", { retired: true }, person(ADA, 13), "k6")
+		assert.deepStrictEqual(
+			board.search("walk row", 5, ADA).rows.map(({ id }) => id),
+			["r1", "r3"],
+		)
 	})
 
 	it("finds an automation by its name, a name that starts with the words first", () => {

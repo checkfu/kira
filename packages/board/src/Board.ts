@@ -1816,7 +1816,7 @@ export const makeBoard = (
 					}),
 				// what the reader may read: a direct conversation's only for its members
 				messages: messages.find(words, take, reader),
-				// a table's rows by their names, with the table each is in
+				// a table's rows by any of their cells, with the table each is in
 				rows: inSearchOrder(tables.found(words, SEARCH_READS), words).slice(0, take),
 				// automations by their names, archived ones too: a workspace has a handful, read whole
 				automations: inSearchOrder(

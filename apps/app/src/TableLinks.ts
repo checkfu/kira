@@ -100,7 +100,8 @@ export const linkOptions = (
 			label: record.label,
 		})),
 		...found.flatMap((row): ReadonlyArray<PropertyOption> =>
-			row.archived
+			// one with no name can't be told apart here
+			row.archived || row.title === ""
 				? []
 				: [
 						{

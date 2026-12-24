@@ -129,6 +129,34 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	it("finds a table's row by a word in any cell, and shows the cell", async () => {
+		const { layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Customers" }, person(BEA, 2), "k1")
+			for (const [id, name, kind] of [
+				["f_name", "Name", "text"],
+				["f_plan", "Plan", "number"],
+				["f_mail", "Contact", "email"],
+			] as const) {
+				board.tables.addField("t1", { id, name, kind }, person(BEA, 3), id)
+			}
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Grace", f_mail: "grace@shop.example" } },
+				person(BEA, 4),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "shop.example")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page
+				.expect(option("Grace.*Contact: grace@shop.example.*in Customers"))
+				.toHaveAttribute("href", "/row/r1")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// SEEN 2026-12-19 (KIR-1155): a doc's line showed its markdown ("**heavy words**", "[link](…)")
 	it("shows a doc's line in plain words, as a message's", async () => {
 		const { layer } = world((board) => {
