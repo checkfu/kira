@@ -44,7 +44,11 @@ export interface TurnFooterFile {
 	readonly deletions: number
 }
 
-export interface TurnFooterOptions<M, Beside extends View.Input<M, unknown> = never> {
+export interface TurnFooterOptions<
+	M,
+	Beside extends View.Input<M, unknown> = never,
+	Listening extends View.Input<M, unknown> = never,
+> {
 	/** names the footer's Copy button among others on the page */
 	readonly key: string
 	/** milliseconds the turn ran, or has run so far */
@@ -86,7 +90,7 @@ export interface TurnFooterOptions<M, Beside extends View.Input<M, unknown> = ne
 	/** pressing Edit: the app puts what began this turn in its box, to change and send again. No such action when left out */
 	readonly edited?: M
 	/** reads the answer aloud: before the actions, and there from the start of the turn */
-	readonly listen?: Beside
+	readonly listen?: Listening
 	/** what the app puts after the actions, in the same row: its reactions */
 	readonly beside?: Beside
 }
@@ -280,9 +284,13 @@ export const footerAction = <M>(
 				.children(h.path.attr("d", iconPaths[icon])),
 		)
 
-export const TurnFooter = <M, const Beside extends View.Input<M, unknown> = never>(
+export const TurnFooter = <
+	M,
+	const Beside extends View.Input<M, unknown> = never,
+	const Listening extends View.Input<M, unknown> = never,
+>(
 	h: Html.H<M>,
-	o: TurnFooterOptions<M, Beside>,
+	o: TurnFooterOptions<M, Beside, Listening>,
 ) => {
 	const state = o.state ?? "done"
 	const files = o.files ?? []

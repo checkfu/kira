@@ -1,3 +1,4 @@
+import type { Cause } from "effect"
 import { Effect, Queue, Schema, Stream } from "effect"
 
 // Speaking: words said aloud by the browser's own speech synthesis. kira makes no sound file and
@@ -93,7 +94,7 @@ const voicesLoaded = deviceVoices.pipe(
 	Effect.timeoutOption("1 second"),
 )
 
-const begin = (words: string, manner: Manner, queue: Queue.Queue<Said>) => {
+const begin = (words: string, manner: Manner, queue: Queue.Queue<Said, Cause.Done>) => {
 	const ended = (why: string | null) => {
 		Queue.offerUnsafe(queue, { _tag: "Ended", why })
 	}
