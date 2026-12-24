@@ -43,7 +43,20 @@ const start = () => {
 			board.said.keep(
 				due,
 				due.session === chat
-					? [{ id: `e${seq}`, seq, type, text, at: new Date(at).toISOString() }]
+					? [
+							{
+								id: `e${seq}`,
+								seq,
+								type,
+								text,
+								at: new Date(at).toISOString(),
+								tool: null,
+								toolId: null,
+								kind: null,
+								isError: false,
+								tokens: 0,
+							},
+						]
 					: [],
 			)
 		}

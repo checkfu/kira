@@ -34,7 +34,7 @@ const Learned = Schema.fromJsonString(
 export const learnedIn = (said: string | null) => {
 	const text = said ?? ""
 	return Option.match(
-		Schema.decodeUnknownOption(Learned)(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)),
+		Schema.decodeOption(Learned)(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)),
 		{
 			onNone: () => [],
 			onSome: ({ notes }) =>
