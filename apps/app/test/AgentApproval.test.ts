@@ -15,7 +15,13 @@ const ask = {
 		{ id: "once", name: "Allow", kind: "allow_once" as const },
 	],
 }
-const props = { session: SESSION, ask, title: "Run rm -rf build", owner: null }
+const props = {
+	session: SESSION,
+	ask,
+	title: "Run rm -rf build",
+	input: "Run rm -rf build",
+	owner: null,
+}
 const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
 const pick = (choice: string) => ({ _tag: "RequestedPick", choice }) as const
 

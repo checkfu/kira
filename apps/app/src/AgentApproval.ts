@@ -80,6 +80,8 @@ export const AgentApproval = Html.component({
 		}),
 		/** the call it is about, as its row says it */
 		title: Schema.String,
+		/** all that a yes would run: said under the title where the title is not already all of it */
+		input: Schema.String,
 		standing: Schema.Literals(["Waiting", "Allowed", "Denied", "Unanswered"]),
 		/** whose yes it is, when the reader's own is not */
 		owner: Schema.NullOr(Schema.String),
@@ -132,7 +134,10 @@ export const AgentApproval = Html.component({
 				props: {
 					id: h.props.ask.id,
 					title: h.props.title,
-					fields: [],
+					fields:
+						h.props.input === h.props.title
+							? []
+							: [{ label: "In full", value: h.props.input, kind: "code" }],
 					digest: h.props.ask.id,
 					actor: { id: h.props.session, name: "The agent", kind: "agent" },
 					choices: choicesOf(h.props.ask),

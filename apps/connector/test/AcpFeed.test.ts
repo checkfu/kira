@@ -250,6 +250,23 @@ describe("the ACP feed mapping", () => {
 		expect(feed.mode()).toBe("code")
 	})
 
+	it("says all of what an ask would allow: its own input, else the call's last, never cut unseen", () => {
+		const feed = make(at)
+		const call = { id: "c1", title: "Run it", kind: "execute" } as const
+		const asking = { sessionId: "s", toolCallId: "c1", title: "Run it", options: [] }
+		// begun before its input is known, as some agents do
+		feed.update({ _tag: "tool_call", ...call })
+		feed.update({ _tag: "tool_call", ...call, rawInput: "make clean" })
+		expect(feed.ask({ ...asking, id: 1 })[0]?.text).toBe("make clean")
+		expect(feed.ask({ ...asking, id: 2, rawInput: "make install" })[0]?.text).toBe("make install")
+		// a line of a script stays a line, and a cut one says so
+		const script = `echo one\nrm -rf ${"x".repeat(500)} /last`
+		expect(feed.ask({ ...asking, id: 3, rawInput: script })[0]?.text).toBe(script)
+		expect(feed.ask({ ...asking, id: 4, rawInput: "y".repeat(9000) })[0]?.text.endsWith("…")).toBe(
+			true,
+		)
+	})
+
 	it("masks both fields of a permission card without changing its identifiers", () => {
 		const feed = make(at)
 		const events = feed.ask({

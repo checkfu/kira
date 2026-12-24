@@ -2017,7 +2017,15 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text("Thinking…")).toExist()
-			yield* page.expect(HtmlLocator.role("group", { name: "Approval for Run" })).toExist()
+			// the card itself holds what a yes would run, not only the name the agent gives the call
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("group", { name: "Approval for Run" }),
+						Locator.text("rm -rf build"),
+					),
+				)
+				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Allow once" }))
 			assert.deepStrictEqual(picks, [{ ask: "7", option: "once" }])
 		}).pipe(

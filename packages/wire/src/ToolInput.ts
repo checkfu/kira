@@ -1,30 +1,40 @@
 import { Option, Schema } from "effect"
 
-/** The fields of a tool call's input that say, in a line, what it did. */
-const ToolInput = Schema.Struct({
-	command: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
-	cmd: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
-	path: Schema.optional(Schema.String),
-	file_path: Schema.optional(Schema.String),
-	pattern: Schema.optional(Schema.String),
-	query: Schema.optional(Schema.String),
-	url: Schema.optional(Schema.String),
-})
-const decodeToolInput = Schema.decodeUnknownOption(ToolInput)
+/** The fields that say in a word what a call acts on, the first that is there first. */
+const NAMED = ["command", "cmd", "path", "file_path", "pattern", "query", "url"]
 
-/** What a tool call's input says, in a line: the command it ran or the file it opened, else all of it. */
-export const inputLine = (input: unknown): string =>
-	Option.match(decodeToolInput(input), {
-		onNone: () => (input === undefined || input === null ? "" : JSON.stringify(input)),
-		onSome: (i) => {
-			const command = i.command ?? i.cmd
-			const line =
-				(typeof command === "string" ? command : command?.join(" ")) ??
-				i.path ??
-				i.file_path ??
-				i.pattern ??
-				i.query ??
-				i.url
-			return line ?? JSON.stringify(input)
-		},
-	})
+/** The fields that change nothing of what a call does: left out of its line. */
+const HARMLESS = new Set(["cwd", "description", "timeout"])
+
+const readFields = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
+const isParts = Schema.is(Schema.Array(Schema.String))
+
+/** A part of a command as a shell would need it written, so where it ends is seen. */
+const quoted = (part: string): string =>
+	/^[\w@%+=:,./-]+$/u.test(part) ? part : `'${part.replaceAll("'", String.raw`'\''`)}'`
+
+const wordOf = (value: unknown): string =>
+	typeof value === "string" ? value : isParts(value) ? value.map(quoted).join(" ") : ""
+
+/**
+ * All a tool call was given, as short as it can be said: the command or the path alone where that is
+ * the whole of it, and whatever else it was given after it. A person allows a call by this line, so
+ * nothing that changes what the call does is left out.
+ */
+export const inputSaid = (input: unknown): string => {
+	if (typeof input === "string") {
+		return input
+	}
+	const fields = Array.isArray(input) ? undefined : Option.getOrUndefined(readFields(input))
+	if (fields === undefined) {
+		return input === undefined || input === null ? "" : JSON.stringify(input)
+	}
+	const named = NAMED.find((name) => wordOf(fields[name]).trim() !== "")
+	const rest = Object.entries(fields).filter(
+		([name]) => name !== named && (named === undefined || !HARMLESS.has(name)),
+	)
+	return [
+		...(named === undefined ? [] : [wordOf(fields[named])]),
+		...(rest.length === 0 ? [] : [JSON.stringify(Object.fromEntries(rest))]),
+	].join(" ")
+}

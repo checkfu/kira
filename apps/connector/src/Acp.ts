@@ -14,7 +14,7 @@ import * as Stream from "effect/Stream"
 import type { AttachedItem } from "@kira/wire/Machine"
 import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
-import { inputLine } from "@kira/wire/ToolInput"
+import { inputSaid } from "@kira/wire/ToolInput"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 
@@ -103,6 +103,8 @@ export interface PermissionAsk {
 	/** the call it belongs to, as the agent named it */
 	readonly toolCallId: string | null
 	readonly title: string
+	/** all it would run, where the ask itself says it */
+	readonly rawInput?: string
 	readonly options: ReadonlyArray<{
 		readonly id: string
 		readonly name: string
@@ -264,7 +266,7 @@ const updateOf = (wire: WireUpdate): Update | null => {
 				.flatMap((part) => Option.toArray(readPrintedPart(part)))
 				.map((part) => textOf(part.content))
 				.find((text) => text !== null)
-			const rawInput = typeof wire.rawInput === "string" ? wire.rawInput : inputLine(wire.rawInput)
+			const rawInput = inputSaid(wire.rawInput)
 			return {
 				_tag: "tool_call",
 				id: wire.toolCallId,
@@ -302,6 +304,7 @@ const PermissionParams = Schema.Struct({
 		Schema.Struct({
 			toolCallId: Schema.optionalKey(Schema.String),
 			title: NullableString,
+			rawInput: Schema.optionalKey(Schema.Unknown),
 		}),
 	),
 	options: Schema.optionalKey(Schema.Array(Schema.Unknown)),
@@ -607,6 +610,7 @@ export const makeAcp = Effect.gen(function* () {
 							// the ask is said on the call it belongs to, so the gate lands on its card
 							toolCallId: toolCall?.toolCallId ?? null,
 							title: toolCall?.title ?? ways[0]?.name ?? "",
+							rawInput: inputSaid(toolCall?.rawInput),
 							options: ways,
 						})
 						return

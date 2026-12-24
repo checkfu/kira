@@ -237,6 +237,39 @@ describe("the chat view on an ACP session's events", () => {
 		).toEqual([["refused"], "Denied"])
 	})
 
+	it("shows the ask's own input where the call was said otherwise, and hides neither where only a name came", () => {
+		const call = { tool: "Clean up", toolId: "t9", kind: "execute" } as const
+		const drawn = (first: string, second: string) =>
+			turnsOf(
+				[
+					ev(1, "user.message", { text: "go" }),
+					ev(2, "agent.tool_use", { ...call, text: first }),
+					ev(3, "agent.tool_use", { ...call, text: second, gate: "asked", ask: asked }),
+					ev(4, "session.status_idle", { text: "requires_action" }),
+				],
+				null,
+				undefined,
+				"a coding session",
+				false,
+			)[0]?.items.flatMap((each) =>
+				each._tag === "Tools"
+					? each.calls.map(({ target }) => target)
+					: each._tag === "Approval"
+						? [{ allows: each.input }]
+						: [],
+			)
+		expect(drawn("ls", "rm -rf build")).toEqual(["rm -rf build", { allows: "rm -rf build" }])
+		// a connector of before says only the call's name in the ask
+		expect(drawn("rm -rf build", "Clean up")).toEqual([
+			"rm -rf build",
+			"Clean up",
+			{ allows: "Clean up" },
+		])
+		// the card holds all of a long one, whatever its row cuts
+		const long = `rm ${"x".repeat(900)}`
+		expect(drawn(long, long)?.at(-1)).toEqual({ allows: long })
+	})
+
 	it("says an ask that its turn left behind was not answered", () => {
 		const turns = turnsOf(
 			[

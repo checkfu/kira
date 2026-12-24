@@ -1174,6 +1174,8 @@ type TurnItem =
 			/** the call it is about, by the id of the row in the group above */
 			readonly call: string
 			readonly title: string
+			/** all that a yes would run, as the ask says it */
+			readonly input: string
 			readonly ask: AgentAsk
 			readonly standing: ApprovalStanding
 	  }
@@ -1557,6 +1559,7 @@ export const turnsOf = (
 					id: string
 					call: string
 					title: string
+					input: string
 					ask: AgentAsk
 					standing: ApprovalStanding
 			  }
@@ -1577,7 +1580,7 @@ export const turnsOf = (
 	/** the lines that say a turn stopped to ask, by the id of the event that said so */
 	const saidAsked = new Set<string>()
 	/** the event that first said each call, by the call's id */
-	const firstSaid = new Map<string | null, string>()
+	const firstSaid = new Map<string | null, CodeEvent>()
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
 	const stateOf = callStates(events)
@@ -1727,7 +1730,7 @@ export const turnsOf = (
 				const went = stateOf(event)
 				const isAsk = event.ask !== undefined && event.ask !== null
 				if (event.toolId !== null && !firstSaid.has(event.toolId)) {
-					firstSaid.set(event.toolId, event.id)
+					firstSaid.set(event.toolId, event)
 				}
 				// the code tool runs commands inside a script of its own: the script is the command it ran
 				const code = event.tool !== null && CODE_TOOL.test(event.tool) ? codeOf(event.text) : null
@@ -1749,12 +1752,15 @@ export const turnsOf = (
 				}
 				const last = turn.items.at(-1)
 				const calls = last?._tag === "Tools" ? last.calls : []
-				// an agent on a machine says a call, then asks about it: one call, that now waits. What was
-				// said first is kept: it holds what would run, and the ask only the agent's name for it
-				const at = isAsk ? calls.findIndex(({ id }) => id === firstSaid.get(event.toolId)) : -1
+				// an agent on a machine says a call, then asks about it: one call, that now waits, shown as
+				// the ask says it, for that is what a yes allows. An ask that holds only the call's name
+				// (a connector of before) stands beside what was said first, which it does not repeat
+				const first = isAsk ? firstSaid.get(event.toolId) : undefined
+				const same = event.text === first?.text || event.text !== event.tool
+				const at = same ? calls.findIndex(({ id }) => id === first?.id) : -1
 				const asksAbout = calls[at]
 				if (asksAbout !== undefined) {
-					calls[at] = { ...asksAbout, ...callWent(went, event) }
+					calls[at] = { ...call, id: asksAbout.id }
 				} else if (last?._tag === "Tools") {
 					last.calls.push(call)
 				} else {
@@ -1767,6 +1773,7 @@ export const turnsOf = (
 						id: `${event.id}:ask`,
 						call: asksAbout?.id ?? call.id,
 						title: event.tool ?? "",
+						input: event.text,
 						ask: event.ask,
 						standing:
 							went._tag === "Waiting" ? "Waiting" : went._tag === "Denied" ? "Denied" : "Allowed",

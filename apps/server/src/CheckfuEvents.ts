@@ -1,7 +1,6 @@
 import { isPictureFile, readPaths, readSentWith, withPaths } from "@kira/board/SentWith"
 import { CHANGE_TEXT_MOST, CodeEvent } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
-import { inputLine } from "@kira/wire/ToolInput"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { isLost } from "./LostTurns.ts"
@@ -95,6 +94,34 @@ const PreviewDelta = Schema.Struct({
 
 const StreamData = Schema.Union([PreviewStart, PreviewDelta, StoredEvent])
 export const readStreamData = Schema.decodeUnknownOption(Schema.fromJsonString(StreamData))
+
+/** The fields of a tool call's input that say, in a line, what it did. */
+export const ToolInput = Schema.Struct({
+	command: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+	cmd: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+	path: Schema.optional(Schema.String),
+	file_path: Schema.optional(Schema.String),
+	pattern: Schema.optional(Schema.String),
+	query: Schema.optional(Schema.String),
+	url: Schema.optional(Schema.String),
+})
+const decodeToolInput = Schema.decodeUnknownOption(ToolInput)
+
+const inputLine = (input: unknown): string =>
+	Option.match(decodeToolInput(input), {
+		onNone: () => (input === undefined ? "" : JSON.stringify(input)),
+		onSome: (i) => {
+			const command = i.command ?? i.cmd
+			const line =
+				(typeof command === "string" ? command : command?.join(" ")) ??
+				i.path ??
+				i.file_path ??
+				i.pattern ??
+				i.query ??
+				i.url
+			return line ?? JSON.stringify(input)
+		},
+	})
 
 /** The inputs of an edit or a write, in the shapes coding agents give them. */
 const ChangeInput = Schema.Struct({
