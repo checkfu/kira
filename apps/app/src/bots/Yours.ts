@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { NO_HOST } from "@kira/board/CodeSessions"
 import type { HostedBot } from "@kira/board/HostedBots"
 import { keptDrawn } from "../Drawn.ts"
@@ -167,7 +168,7 @@ const conversationLink = (conversation: string | undefined, bot: string) =>
 
 const YoursShown = Html.component({
 	name: "BotsYours",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	model: Schema.Struct({
 		/** the Make a bot dialog is open */
 		open: Schema.Boolean,
@@ -305,7 +306,7 @@ const YoursShown = Html.component({
 		const keysConnected = hasAgentService(h.queries.keys) === true
 		// a host is set up and did not answer: not a workspace with none, and nothing can be made on it
 		const unreachable = AsyncResult.isFailure(h.queries.models)
-		const canMake = !hostless && !unreachable
+		const canMake = !lookingOf(h) && !hostless && !unreachable
 		const picker = ModelPicker(h, {
 			id: "bot-model",
 			picked: model.model,

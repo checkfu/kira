@@ -1,4 +1,5 @@
 import { GroupTo } from "@kira/board/BotGroups"
+import { lookingOf, lookingSource, lookingWords } from "../Looking.ts"
 import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
 import { skillCommands } from "./SkillCommands.ts"
@@ -193,6 +194,7 @@ const toOf = (named: ReadonlyArray<string>, mode: string | null | undefined): Gr
 /** One group's page. */
 export const BotGroupPage = Html.component({
 	name: "BotGroupPage",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		/** the message being sent from the composer, which keeps it until this says it went */
@@ -620,6 +622,7 @@ export const BotGroupPage = Html.component({
 						key: group.id,
 						props: {
 							label: "Write to the conversation",
+							disabledReason: lookingWords(lookingOf(h)),
 							agentId: `bot-group-composer:${group.id}`,
 							...keptAs(h.queries.me, `bot-group:${group.id}`),
 							placeholder:

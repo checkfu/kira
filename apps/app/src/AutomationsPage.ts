@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { filledColumns } from "./FilledColumns.ts"
 import { ENDED, onVersion, ringOf, runsAsWords, standing, standingIn } from "./AutomationWords.ts"
@@ -387,7 +388,7 @@ const foundBy = (records: ReadonlyArray<Item>, words: string): ReadonlyArray<Ite
  */
 export const AutomationsPage = Html.component({
 	name: "AutomationsPage",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		/** which of the lists this is, from the address (`?state=`); every automation when left out */
 		view: ListView,
@@ -527,9 +528,11 @@ export const AutomationsPage = Html.component({
 			h,
 			{
 				trail: [{ label: "Automations" }],
-				actions: Button(h, { size: "sm", emphasis: "ghost", style: styles.newAutomation })
-					.on("click", AutomationsMessage.ClickedNew())
-					.children(FrameIcon(h, "plus"), "New automation"),
+				actions:
+					!lookingOf(h) &&
+					Button(h, { size: "sm", emphasis: "ghost", style: styles.newAutomation })
+						.on("click", AutomationsMessage.ClickedNew())
+						.children(FrameIcon(h, "plus"), "New automation"),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			listHostNotice(h.queries.models, needing) !== null &&

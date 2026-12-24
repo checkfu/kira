@@ -63,7 +63,9 @@ Only your account's own Zero Trust team can sign people in. After changing the t
 
 ## Team and privacy
 
-Anyone on your Cloudflare account can start and join the workspace. That list is read when you deploy: after taking someone off the account, deploy again, or they can still join. Someone who has joined stays until they are removed in kira. Invite everyone else in **Settings → Members** (invites expire in 7 days). All members have equal permissions, except that nobody else can remove the person who started the workspace.
+Anyone on your Cloudflare account can start and join the workspace. That list is read when you deploy: after taking someone off the account, deploy again, or they can still join. Someone who has joined stays until they are removed in kira. Invite everyone else in **Settings → Members** (invites expire in 7 days). To keep out someone on your account who has not joined yet, invite them there and withdraw the invitation.
+
+Everyone has a role. A viewer reads everything and changes nothing. A member does all the work there is. An admin also runs the workspace: people, connected services, keys, backups and imports. An owner also decides who is an owner. Whoever starts the workspace owns it, and it always has at least one owner. Making someone a viewer, or removing them, disconnects their agents and machines and stops what they had running.
 
 Members and bots see everything except direct messages, which stay private to participants and their connected apps. The Cloudflare account owner has full access.
 

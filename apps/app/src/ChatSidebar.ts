@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
 import {
 	Asked,
@@ -291,6 +292,7 @@ const directGroup = <M>(
 		readonly failed: string | null
 		/** the read of who is here failed and left nobody to offer */
 		readonly unread: boolean
+		readonly looking: boolean
 	},
 ) => {
 	const { me, people } = given
@@ -464,6 +466,7 @@ const directGroup = <M>(
 					.children(given.failed),
 		],
 		!given.writing &&
+			!given.looking &&
 			h.button
 				.key("write")
 				.attrs({ type: "button", ...sx(sidebar.link) })
@@ -492,6 +495,7 @@ const CLOSED: typeof Form.Type = { _tag: "Closed" }
 
 export const ChatSidebar = Html.component({
 	name: "ChatSidebar",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({
 		current: Schema.NullOr(Schema.String),
 		/** The person's threads page is open. */
@@ -778,10 +782,11 @@ export const ChatSidebar = Html.component({
 										.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value }))
 										.on("keydown", ({ key }) => ChatSidebarMessage.PressedKey({ key })),
 								)
-						: h.button
-								.attrs({ type: "button", ...sx(sidebar.link) })
-								.on("click", ChatSidebarMessage.ClickedNew())
-								.children(sidebarIcon(h, "plus"), "New channel"),
+						: !lookingOf(h) &&
+								h.button
+									.attrs({ type: "button", ...sx(sidebar.link) })
+									.on("click", ChatSidebarMessage.ClickedNew())
+									.children(sidebarIcon(h, "plus"), "New channel"),
 				),
 				failed !== null &&
 					model.form._tag !== "Message" &&
@@ -797,6 +802,7 @@ export const ChatSidebar = Html.component({
 					busy: isBusy(model.asked),
 					failed: model.form._tag === "Message" ? failed : null,
 					unread: nothingRead(h.queries.people),
+					looking: lookingOf(h),
 				}),
 				// a project's own talk is its thread, on its page: only the ones with talk in them,
 				// latest first; the rest are a click away, on the projects page

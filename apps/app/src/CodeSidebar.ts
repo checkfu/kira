@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -56,7 +57,7 @@ const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Co
 export const CodeSidebar = Html.component({
 	name: "CodeSidebar",
 	// the pieces' words: kira's, from the shell
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
@@ -169,20 +170,20 @@ export const CodeSidebar = Html.component({
 		}
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Code"),
-			sidebarLink(h, {
-				href: codeNewHref(),
-				current: false,
-				icon: "plus",
-				label: "New workspace",
-			}),
+			!lookingOf(h) &&
+				sidebarLink(h, {
+					href: codeNewHref(),
+					current: false,
+					icon: "plus",
+					label: "New workspace",
+				}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 			WorkspaceList(h, {
 				key: "sessions",
 				props: {
 					label: "Workspaces",
 					groups,
-					can: ["archive"],
-					newRowLabel: "New session",
+					...(lookingOf(h) ? { can: [] } : { can: ["archive"], newRowLabel: "New session" }),
 					agentId: "code-sessions",
 					...(h.props.current === null ? {} : { current: h.props.current }),
 				},

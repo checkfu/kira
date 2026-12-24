@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import { GROUP_MEMBERS_MOST, GROUP_TITLE_MOST } from "@kira/board/BotGroups"
@@ -341,7 +342,7 @@ const noteOf = (group: GroupListed) => {
 export const BotsSidebar = Html.component({
 	name: "BotsSidebar",
 	// the pieces' words: kira's, from the shell
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		/** the bot whose own page is open, if one is */
 		bot: Schema.NullOr(Schema.String),
@@ -803,9 +804,10 @@ export const BotsSidebar = Html.component({
 				// the page it opens, by its name: the list below is that page's bots
 				label: "Your bots",
 			}),
-			(!(AsyncResult.isSuccess(h.queries.bots) && AsyncResult.isSuccess(h.queries.shared)) ||
-				bots.some(canJoin) ||
-				shared.some(canJoin)) &&
+			!lookingOf(h) &&
+				(!(AsyncResult.isSuccess(h.queries.bots) && AsyncResult.isSuccess(h.queries.shared)) ||
+					bots.some(canJoin) ||
+					shared.some(canJoin)) &&
 				begin,
 			h.nav.attrs({ "aria-label": "Conversations", ...sx(styles.scroll) }).children(
 				pins.length > 0 &&

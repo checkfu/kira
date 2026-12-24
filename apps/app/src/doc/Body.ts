@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
@@ -634,7 +635,7 @@ const AskOpened = AppCommand.make("DocBody.AskOpened", { args: { id: Schema.Stri
 
 export const DocBody = Html.component({
 	name: "DocBody",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		title: Schema.String,
@@ -1804,9 +1805,10 @@ export const DocBody = Html.component({
 		// as the page shows it: archived at once, while its own archive is on its way (and so
 		// archived itself, restorable here)
 		const archived = archivedShown(model.archiving, h.props.id, h.props.archived)
+		// a viewer reads it as an archived one is read, without being told it is
 		const props = {
 			...h.props,
-			archived,
+			archived: archived || lookingOf(h),
 			restorable: archived && (h.props.archived ? h.props.restorable : true),
 		}
 		// a doc with words is not typed in until its items are here: a block must belong to one.
@@ -2461,10 +2463,10 @@ export const DocBody = Html.component({
 				id: props.id,
 				kind: "doc",
 				banner:
-					props.archived &&
+					archived &&
 					ArchivedBanner(h, {
 						what: "doc",
-						...(props.restorable
+						...(props.restorable && !lookingOf(h)
 							? { restore: { pressed: DocBodyMessage.ClickedRestore() } }
 							: { more: h.span.children(ARCHIVED_ABOVE) }),
 					}),
