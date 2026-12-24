@@ -20,6 +20,7 @@ import {
 	HeldFileInput,
 	HostedBotChanges,
 	Instructions,
+	KeptOnHost,
 	KeyWanted,
 	NewBotChat,
 	NewHostedBot,
@@ -479,6 +480,7 @@ export const makeHostedBots = (
 				id,
 			)
 			sql.run("DELETE FROM bot_folders WHERE bot = ?", id)
+			sql.run("DELETE FROM bot_kept_files WHERE bot = ?", id)
 			sql.run(
 				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL, applied = NULL,
 					failure = NULL, behind = 0, shared = 0, offered = 0, updated_at = ? WHERE bot = ?`,
@@ -850,6 +852,51 @@ export const makeHostedBots = (
 		folderLost: (store: string) => {
 			sql.run("DELETE FROM bot_folders WHERE store = ?", store)
 			beat()
+		},
+
+		/** The sessions of a person's last conversations with a bot, for what it saved in them to keep. */
+		runsWith: (bot: string, person: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ run: Schema.String }),
+				`SELECT checkfu AS run FROM code_sessions
+				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND aside_of IS NULL
+				ORDER BY updated_at DESC, id LIMIT 10`,
+				bot,
+				emailOf(person),
+			).map((each) => each.run),
+
+		/** The files that are not text a bot keeps for a person, the newest first. */
+		keptOf: (bot: string, person: string): ReadonlyArray<KeptOnHost> =>
+			rows(
+				sql,
+				KeptOnHost,
+				`SELECT path, file, size, at FROM bot_kept_files
+				WHERE bot = ? AND person = ? AND file IS NOT NULL ORDER BY at DESC, path`,
+				bot,
+				emailOf(person),
+			),
+
+		/** What a bot saved to keep, as its host holds it: of each path the newest stays. */
+		keptSeen: (bot: string, person: string, files: ReadonlyArray<KeptOnHost>) => {
+			for (const { path, file, size, at } of files) {
+				sql.run(
+					`INSERT INTO bot_kept_files (bot, person, path, file, size, at) VALUES (?, ?, ?, ?, ?, ?)
+					ON CONFLICT (bot, person, path) DO UPDATE SET file = excluded.file, size = excluded.size, at = excluded.at
+					WHERE excluded.at > bot_kept_files.at`,
+					bot,
+					emailOf(person),
+					path,
+					file,
+					size,
+					at,
+				)
+			}
+		},
+
+		/** A kept file is no longer on the host: none of its path is kept until one is saved after `at`. */
+		keptGone: (file: string, at: number) => {
+			sql.run("UPDATE bot_kept_files SET file = NULL, at = max(at, ?) WHERE file = ?", at, file)
 		},
 
 		/** Folders of deleted bots, for the server to drop on the host; `folderDropped` when done. */

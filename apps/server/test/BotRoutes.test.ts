@@ -1,3 +1,4 @@
+import type { KeptOnHost } from "@kira/board/HostedBots"
 import { makeBoard } from "@kira/board/Board"
 import { BotLibrary } from "@kira/board/BotLibrary"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -95,6 +96,8 @@ const setUp = () => {
 			message: `Session ${run} not found.`,
 			note: { type: "not_found_error" },
 		})
+	const savedToKeep = new Map<string, ReadonlyArray<KeptOnHost>>()
+	const deleted: Array<string> = []
 	/** what the host keeps in each folder of a bot's files */
 	const folders = new Map<
 		string,
@@ -139,6 +142,8 @@ const setUp = () => {
 					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
 					: Effect.succeed(saves)
 			}),
+		keptOutputs: (run) => Effect.succeed(savedToKeep.get(run) ?? []),
+		dropFile: (file) => Effect.sync(() => void deleted.push(file)),
 		keptFiles: (folder) =>
 			Effect.sync(() => (folders.get(folder) ?? []).map(({ content: _, ...file }) => file)),
 		keptFile: (folder, file) =>
@@ -303,6 +308,8 @@ const setUp = () => {
 		read,
 		savedAsked,
 		folders,
+		savedToKeep,
+		deleted,
 		history,
 		stopped,
 		cantStop,
@@ -453,7 +460,7 @@ describe("the files a bot keeps", () => {
 		"are read, downloaded and deleted by the person they are kept for, and no one else",
 		() =>
 			Effect.gen(function* () {
-				const { board, routes, read, folders } = setUp()
+				const { board, routes, read, folders, savedToKeep, deleted } = setUp()
 				const calling = (who: string, method: string, path: string) =>
 					Effect.flatMap(
 						answeredBy(
@@ -483,6 +490,20 @@ describe("the files a bot keeps", () => {
 					files: [{ id: "mem_1", path: "tools/sum.py", size: 8, at: 9 }],
 				})
 				assert.deepStrictEqual((yield* read(BEN, KEPT)).body, { made: true, files: [] })
+				// one that is not text, saved in a conversation: listed, downloaded and deleted beside it
+				savedToKeep.set("sesn_1", [{ path: "budget.xlsx", file: "file_9", size: 4, at: 12 }])
+				assert.deepStrictEqual((yield* read(ADA, KEPT)).body, {
+					made: true,
+					files: [
+						{ id: "file_9", path: "budget.xlsx", size: 4, at: 12 },
+						{ id: "mem_1", path: "tools/sum.py", size: 8, at: 9 },
+					],
+				})
+				assert.strictEqual((yield* calling(BEN, "GET", `${KEPT}/file_9`)).status, 404)
+				assert.strictEqual((yield* calling(ADA, "GET", `${KEPT}/file_9`)).body, "bytes of file_9")
+				assert.strictEqual((yield* calling(ADA, "DELETE", `${KEPT}/file_9`)).status, 204)
+				assert.deepStrictEqual(deleted, ["file_9"])
+				assert.deepStrictEqual(board.hosted.keptOf(MAX, ADA), [])
 				const got = yield* calling(ADA, "GET", `${KEPT}/mem_1`)
 				assert.deepStrictEqual(got, {
 					status: 200,

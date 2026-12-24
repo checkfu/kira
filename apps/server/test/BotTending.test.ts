@@ -1,5 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { HOST_FORGOT_AGAIN } from "@kira/board/HostedBots"
+import type { KeptOnHost } from "@kira/board/HostedBots"
 import type { Board } from "@kira/board/Board"
 import { digestOf } from "@kira/board/HookSecret"
 import { person } from "@kira/board/Values"
@@ -89,6 +90,8 @@ const setUp = (
 		) => Effect.Effect<string, CheckfuError>
 		/** Whether the host's forks remember their turns: by default, they do. */
 		readonly forks?: boolean
+		/** What a session saved for its bot's later conversations: by default, nothing. */
+		readonly kept?: (run: string) => ReadonlyArray<KeptOnHost>
 		/** How the host answers being asked for a folder of kept files: by default, it makes one. */
 		readonly folder?: (attempt: string) => Effect.Effect<string, CheckfuError>
 		/** How the host answers being asked to archive an agent: by default, it does. */
@@ -163,6 +166,7 @@ const setUp = (
 			dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
 			makeFolder: (attempt: string) =>
 				options.folder?.(attempt) ?? Effect.succeed(`store_${attempt}`),
+			keptOutputs: (run: string) => Effect.succeed(options.kept?.(run) ?? []),
 			dropFolder: (folder: string) => Effect.sync(() => void dropped.push(folder)),
 			archiveAgent: (agent: string) =>
 				Effect.andThen(
@@ -565,6 +569,51 @@ describe("tending a bot its person shares", () => {
 					"store_kira-folder-chat_adaadaadaada",
 				])
 				assert.deepStrictEqual(board.hosted.foldersGone(5), [])
+			}),
+	)
+
+	it.effect(
+		"starts a conversation with the files its bot kept from the ones before, the newest of each",
+		() =>
+			Effect.gen(function* () {
+				const book = { path: "budget.xlsx", size: 9 }
+				const { board, started, tend, land } = yield* setUp({
+					start: (chat) =>
+						(chat.files ?? []).some(({ file }) => file === "file_gone")
+							? Effect.fail(
+									new CheckfuError({
+										status: 404,
+										message: "File file_gone not found.",
+										note: { type: "not_found_error" },
+									}),
+								)
+							: Effect.succeed(`run_${chat.kiraId}`),
+					kept: (run) =>
+						run === "run_chat_adaadaadaada"
+							? [
+									{ ...book, file: "file_1", at: 1 },
+									{ path: "old.png", size: 9, file: "file_gone", at: 1 },
+								]
+							: [{ ...book, file: "file_2", at: 2 }],
+				})
+				for (const [index, id] of ["ada", "adb", "adc"].entries()) {
+					board.hosted.startChat(
+						{ id: `chat_adaadaada${id}`, bot: MAX, text: "Go" },
+						person(ADA, 6 + index),
+					)
+					yield* tend
+					yield* land
+					yield* tend
+					yield* land
+				}
+				assert.isNull(board.hosted.chat("chat_adaadaadaadc")?.failure)
+				assert.deepStrictEqual(
+					started.findLast((chat) => chat.kiraId === "chat_adaadaadaadb")?.files,
+					[{ file: "file_1", path: "kept/budget.xlsx" }],
+				)
+				assert.deepStrictEqual(started.at(-1)?.files, [
+					{ file: "file_2", path: "kept/budget.xlsx" },
+				])
 			}),
 	)
 

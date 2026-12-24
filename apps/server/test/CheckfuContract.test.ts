@@ -336,6 +336,7 @@ const calls = (host: Checkfu) =>
 		dropVault: [host.dropVault("vlt_1")],
 		makeFolder: [host.makeFolder("kira-folder-1")],
 		dropFolder: [host.dropFolder("memstore_1")],
+		keptOutputs: [host.keptOutputs(SESSION)],
 		keptFiles: [host.keptFiles("memstore_1")],
 		keptFile: [host.keptFile("memstore_1", "mem_1")],
 		dropKept: [host.dropKept("memstore_1", "mem_1")],

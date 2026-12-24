@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect"
 import { keptOpening } from "./HostMessages.ts"
 import { forgets } from "./Checkfu.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
+import { gatherKept, keptToGive } from "./KeptFiles.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
 import type { SkillOnHost } from "@kira/board/Skills"
 import { skillFile } from "./SkillFile.ts"
@@ -112,6 +113,7 @@ export const makeBotTending = (
 				| "dropVault"
 				| "makeFolder"
 				| "dropFolder"
+				| "keptOutputs"
 				| "archiveAgent"
 				| "credentials"
 		  >
@@ -145,6 +147,7 @@ const tending = (
 				| "dropVault"
 				| "makeFolder"
 				| "dropFolder"
+				| "keptOutputs"
 				| "archiveAgent"
 				| "credentials"
 		  >
@@ -608,6 +611,30 @@ const tending = (
 			),
 		)
 
+	/** The file a bot keeps that the host says it no longer has. */
+	const keptMissing = (chat: UnstartedChat["chat"], error: Parameters<typeof forgets>[0]) =>
+		board.hosted.keptOf(chat.bot, chat.person).find(({ file }) => forgets(error, [file]))?.file
+
+	/** Starts a conversation's own session, with what its bot keeps for its person. */
+	const freshSession = (waiting: UnstartedChat, folder: string | null) =>
+		Effect.gen(function* () {
+			const { chat, files } = waiting
+			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
+			return yield* checkfu.startChat({
+				folder: folder ?? (yield* newFolder(chat)),
+				kiraId: chat.id,
+				// a chat's run is asked for once: the same attempt again is the same session
+				attempt: `kira-chat-${chat.id}`,
+				agent: waiting.agent,
+				vault: waiting.vault,
+				title: chat.title,
+				text: waiting.first,
+				...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
+				files: [...files, ...keptToGive(kept, files.length)],
+				...(waiting.teammate && waiting.door !== null ? { teammate: { door: waiting.door } } : {}),
+			})
+		})
+
 	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> => {
 		const folder = board.hosted.folderOf(waiting.chat.bot, waiting.chat.person)
 		return Effect.gen(function* () {
@@ -626,28 +653,7 @@ const tending = (
 			}
 			const { run, after } = yield* (
 				from === null
-					? Effect.map(
-							Effect.flatMap(
-								folder === null ? newFolder(waiting.chat) : Effect.succeed(folder),
-								(kept) =>
-									checkfu.startChat({
-										folder: kept,
-										kiraId: waiting.chat.id,
-										// a chat's run is asked for once: the same attempt again is the same session
-										attempt: `kira-chat-${waiting.chat.id}`,
-										agent: waiting.agent,
-										vault: waiting.vault,
-										title: waiting.chat.title,
-										text: waiting.first,
-										...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
-										files: waiting.files,
-										...(waiting.teammate && waiting.door !== null
-											? { teammate: { door: waiting.door } }
-											: {}),
-									}),
-							),
-							(made) => ({ run: made, after: 0 }),
-						)
+					? Effect.map(freshSession(waiting, folder), (made) => ({ run: made, after: 0 }))
 					: checkfu.askAside({
 							kiraId: waiting.chat.id,
 							attempt: `kira-chat-${waiting.chat.id}`,
@@ -675,6 +681,12 @@ const tending = (
 			Effect.catchIf(
 				(error) => folder !== null && forgets(error, [folder]),
 				() => Effect.sync(() => board.hosted.folderLost(folder ?? "")),
+			),
+			// nor a file it kept: it starts without that one
+			Effect.catchIf(
+				(error) => keptMissing(waiting.chat, error) !== undefined,
+				(error) =>
+					Effect.sync(() => board.hosted.keptGone(keptMissing(waiting.chat, error) ?? "", 0)),
 			),
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>

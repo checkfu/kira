@@ -35,6 +35,7 @@ import { sendOne } from "./CodeWaitingSend.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
+import { gatherKept } from "./KeptFiles.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import { chatNotes } from "./ChatNotes.ts"
 import { memberCalling } from "./Callers.ts"
@@ -84,6 +85,8 @@ export type Checkfu = Pick<
 	| "attachedFile"
 	| "outputs"
 	| "outputHistory"
+	| "keptOutputs"
+	| "dropFile"
 	| "keptFiles"
 	| "keptFile"
 	| "dropKept"
@@ -143,6 +146,8 @@ const OfAgent = Schema.Struct({
 })
 
 const NO_FILE = new Answered({ status: 404, message: "No such file" })
+
+const lastOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
 /** A file a bot wrote is always saved, never shown as a page of kira's. */
 const savedAs = (name: string) => ({
@@ -570,6 +575,21 @@ export const makeBotRoutes = (
 			)
 		})
 
+	/** A file of the host's, streamed to be saved under a name. */
+	const sentAs = (file: string, name: string) =>
+		Effect.map(checkfu.fileBytes(file), (bytes) =>
+			HttpServerResponse.stream(
+				bytes.pipe(
+					Stream.catchCause((cause) =>
+						Stream.fromEffect(Effect.logWarning("bots: a file's download broke", cause)).pipe(
+							Stream.drain,
+						),
+					),
+				),
+				{ contentType: "application/octet-stream", headers: savedAs(name) },
+			),
+		)
+
 	/**
 	 * The files a bot keeps for the caller: read from their own folder alone, whoever's bot it is,
 	 * and still theirs once it is retired or no longer shared.
@@ -578,10 +598,16 @@ export const makeBotRoutes = (
 		Effect.map(actorOf, (actor) => board.hosted.folderOf(bot, actor.by))
 	const keptRead = (bot: string) =>
 		Effect.gen(function* () {
+			const actor = yield* actorOf
 			const folder = yield* folderHeld(bot)
-			return folder === null
-				? { made: false, files: [] }
-				: { made: true, files: yield* checkfu.keptFiles(folder) }
+			const others = yield* gatherKept(board, checkfu, bot, actor.by)
+			const texts = folder === null ? [] : yield* checkfu.keptFiles(folder)
+			return {
+				made: folder !== null,
+				files: [...others.map(({ file, ...one }) => ({ ...one, id: file })), ...texts].toSorted(
+					(a, b) => a.path.localeCompare(b.path),
+				),
+			}
 		})
 	const ownFolder = (bot: string) =>
 		Effect.filterOrFail(
@@ -589,8 +615,17 @@ export const makeBotRoutes = (
 			(folder) => folder !== null,
 			() => NO_FILE,
 		)
+	/** One the caller's bot keeps that is not text, by its id on the host. */
+	const keptOther = (bot: string, file: string) =>
+		Effect.map(actorOf, (actor) =>
+			board.hosted.keptOf(bot, actor.by).find((each) => each.file === file),
+		)
 	const keptDownload = (bot: string, file: string): Answer =>
 		Effect.gen(function* () {
+			const other = yield* keptOther(bot, file)
+			if (other !== undefined) {
+				return yield* sentAs(other.file, lastOf(other.path))
+			}
 			const { path, content } = yield* checkfu.keptFile(yield* ownFolder(bot), file).pipe(
 				Effect.catchIf(
 					(error) => error.status === 404,
@@ -599,11 +634,18 @@ export const makeBotRoutes = (
 			)
 			return HttpServerResponse.text(content, {
 				contentType: "application/octet-stream",
-				headers: savedAs(path.slice(path.lastIndexOf("/") + 1)),
+				headers: savedAs(lastOf(path)),
 			})
 		})
 	const keptRemove = (bot: string, file: string): Answer =>
 		Effect.gen(function* () {
+			const other = yield* keptOther(bot, file)
+			if (other !== undefined) {
+				const { at } = yield* actorOf
+				yield* checkfu.dropFile(other.file)
+				board.hosted.keptGone(other.file, at)
+				return HttpServerResponse.empty({ status: 204 })
+			}
 			yield* checkfu.dropKept(yield* ownFolder(bot), file)
 			return HttpServerResponse.empty({ status: 204 })
 		})
@@ -625,20 +667,7 @@ export const makeBotRoutes = (
 			if (found === undefined) {
 				return yield* NO_FILE
 			}
-			const bytes = yield* checkfu.fileBytes(found.id)
-			return HttpServerResponse.stream(
-				bytes.pipe(
-					Stream.catchCause((cause) =>
-						Stream.fromEffect(Effect.logWarning("bots: a file's download broke", cause)).pipe(
-							Stream.drain,
-						),
-					),
-				),
-				{
-					contentType: "application/octet-stream",
-					headers: savedAs(found.name),
-				},
-			)
+			return yield* sentAs(found.id, found.name)
 		})
 
 	/**

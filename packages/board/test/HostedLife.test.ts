@@ -147,6 +147,10 @@ const NOT_MOVES = {
 	folderLost: "a chore: the host forgot it",
 	foldersGone: "a read: host folders of deleted bots",
 	folderDropped: "a chore done on the host",
+	runsWith: "a read: the host sessions of a person's last conversations",
+	keptOf: "a read: files it keeps",
+	keptSeen: "what the host holds, written down",
+	keptGone: "what the host no longer holds",
 	teammate: "a read: whether a person is a teammate of a bot",
 	doorOf: "a read: the bot's own door, for a step kira sends as it",
 	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
@@ -583,6 +587,27 @@ describe("the life of a bot that lives here", () => {
 		board.hosted.folderMade(MAX, ADA, "memstore_4", 32)
 		assert.isNull(board.hosted.folderOf(MAX, ADA))
 		assert.deepStrictEqual(board.hosted.foldersGone(5), ["memstore_1", "memstore_4"])
+	})
+
+	it("keeps the newest file of each path, and not an older one in place of one deleted", () => {
+		const board = withBot()
+		const kept = () => board.hosted.keptOf(MAX, ADA).map(({ path, file }) => [path, file])
+		const one = (file: string, at: number, path = "budget.xlsx") => ({ path, file, size: 9, at })
+		board.hosted.keptSeen(MAX, ADA, [
+			one("file_2", 20),
+			one("file_1", 10),
+			one("file_3", 5, "a.png"),
+		])
+		assert.deepStrictEqual(kept(), [
+			["budget.xlsx", "file_2"],
+			["a.png", "file_3"],
+		])
+		assert.deepStrictEqual(board.hosted.keptOf(MAX, "ben@example.com"), [])
+		board.hosted.keptGone("file_2", 30)
+		board.hosted.keptSeen(MAX, ADA, [one("file_1", 10)])
+		assert.deepStrictEqual(kept(), [["a.png", "file_3"]])
+		board.hosted.keptSeen(MAX, ADA, [one("file_4", 40)])
+		assert.deepStrictEqual(kept()[0], ["budget.xlsx", "file_4"])
 	})
 
 	it("deleted while the host was making it, leaves nothing there", () => {

@@ -483,3 +483,13 @@ export const titleOf = (text: string): string => {
 	const space = cut.lastIndexOf(" ")
 	return `${space > TITLE_MOST / 2 ? cut.slice(0, space) : cut}…`
 }
+
+/** A file that is not text a bot keeps for a person, as the agent service holds it. */
+export const KeptOnHost = Schema.Struct({
+	/** as the bot named it, under its folder of files to keep */
+	path: Schema.String,
+	file: Schema.String,
+	size: Schema.Int,
+	at: Schema.Int,
+})
+export type KeptOnHost = typeof KeptOnHost.Type
