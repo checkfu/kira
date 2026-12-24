@@ -1,6 +1,7 @@
 import type { FilesBackLine, FilesBackOffer } from "@kira/board/FilesBack"
 import type { SessionWork, WorkFile } from "@kira/board/MachineWords"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 import type { Checkfu } from "./Checkfu.ts"
 import { diffsOf } from "./HostChanges.ts"
 import { RESTORE } from "./HostCan.ts"
@@ -10,11 +11,22 @@ import type { HostRun } from "./HostWork.ts"
 // What putting a hosted session's files back to before a turn would do (CODE-25), read from the
 // host's own saves: the page asks before it offers it, and the same reading is what is then done.
 
+/** What a page sends to have files put back, for a session on the host and on a machine. */
+export const FilesBackRequest = Schema.Struct({
+	/** where in the session's events the turn ended whose changes are taken back */
+	turn: Schema.Int.check(Schema.isGreaterThan(0)),
+	/** what that turn was asked, for its agent to know it by */
+	asked: Schema.String.check(Schema.isMaxLength(1000)),
+	/** names the change, so a retry of it is the same change */
+	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+})
+export const FilesBackUndo = Schema.Struct({ key: FilesBackRequest.fields.key })
+
 export const STOP_IT_FIRST = "A turn is still going. Stop it first, then put the files back."
 const CANT_PUT_BACK = "The agent service can't put files back yet: it needs a newer release."
 export const NOTHING_BEFORE =
 	"Nothing was saved before this turn, so there is nothing to go back to."
-const NOTHING_CHANGED = "The files are already as they were before this turn."
+export const NOTHING_CHANGED = "The files are already as they were before this turn."
 export const NO_SUCH_TURN = "The agent service no longer has this turn."
 export const CANT_UNDO = "This can't be undone any more: the session has gone on from these files."
 

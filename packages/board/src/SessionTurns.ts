@@ -21,6 +21,8 @@ export const Turn = Schema.Struct({
 	/** in milliseconds */
 	at: Schema.Int,
 	why: Schema.Literals(["turn", "put_back"]),
+	/** of a turn: the place in the session's events of the message it began with */
+	said: Schema.optionalKey(Schema.Int),
 })
 export type Turn = typeof Turn.Type
 
@@ -30,10 +32,6 @@ export const Turns = Schema.Struct({
 	/** the last first */
 	turns: Schema.Array(Turn).check(Schema.isMaxLength(TURNS_MOST)),
 })
-
-/** What putting files back would change, and the files it was read from. */
-export const TurnBack = Schema.Struct({ work: SessionWork, now: FilesName })
-export type TurnBack = typeof TurnBack.Type
 
 /** What is asked of a machine about a session's turns. */
 export const TurnWant = Schema.Union([
@@ -76,9 +74,13 @@ export const TurnTold = Schema.Union([
 	Schema.TaggedStruct("List", Turns.fields),
 	Schema.TaggedStruct("Read", { work: SessionWork }),
 	Schema.TaggedStruct("File", { patch: FilePatch }),
-	Schema.TaggedStruct("Look", TurnBack.fields),
-	/** done: these files changed */
-	Schema.TaggedStruct("PutBack", { work: SessionWork }),
+	/** what would change, and the files that was read from */
+	Schema.TaggedStruct("Look", { work: SessionWork, now: FilesName }),
+	/**
+	 * done: these files changed. How they were is `kept` as a checkpoint of its own, so putting that
+	 * back while they are still `now` undoes it.
+	 */
+	Schema.TaggedStruct("PutBack", { work: SessionWork, kept: TurnNumber, now: FilesName }),
 	Schema.TaggedStruct("Not", { why: NoTurn }),
 ])
 export type TurnTold = typeof TurnTold.Type

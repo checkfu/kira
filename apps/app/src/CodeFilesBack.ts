@@ -1,5 +1,6 @@
 import { FilesBackDone } from "@kira/board/FilesBack"
 import type { FilesBackLine as Line } from "@kira/board/FilesBack"
+import { FilesName } from "@kira/board/SessionTurns"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -11,6 +12,7 @@ import { CodeApi } from "@kira/wire/CodeApi"
 import { AppCommand } from "./AppCommand.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { call, HostWork } from "./CodeRun.ts"
+import { SessionTurns, TurnWork } from "./CodeTurns.ts"
 import { WorkFiles } from "./CodeWork.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -19,7 +21,8 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// Putting a hosted session's files back to how they were before one of its turns (CODE-25): what it
+// Putting a session's files back to how they were before one of its turns (CODE-25), where the agents'
+// host or its person's machine keeps them: what it
 // changes, before it is done; the line in the conversation that says it was; and taking it back.
 
 /** What putting the files back to before a turn would change, read as its dialog opens. */
@@ -35,21 +38,32 @@ export class FilesBackLook extends UiHttpApi.QueryService<FilesBackLook>()("kira
 
 /** Puts the files back to before the turn that ended at `turn`, and says whether the agent was told. */
 export class PutFilesBack extends AppCommand.Service<PutFilesBack>()("kira/PutFilesBack", {
-	args: { id: Schema.String, turn: Schema.Int, asked: Schema.String },
+	args: {
+		id: Schema.String,
+		turn: Schema.Int,
+		asked: Schema.String,
+		/** on a machine, the files its person was shown the changes of */
+		now: Schema.optional(FilesName),
+	},
 	success: FilesBackDone,
 	error: Schema.String,
-	invalidates: () => [CodeGet, HostWork],
+	invalidates: () => [CodeGet, HostWork, SessionTurns, TurnWork],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const http = yield* HttpClient.HttpClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ id, turn, asked }) =>
+			return ({ id, turn, asked, now }) =>
 				Effect.flatMap(random.uuidV4(), (key) =>
 					call(
 						http,
 						HttpClientRequest.post(`/api/code/sessions/${id}/files-back`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ turn, asked: asked.slice(0, 1000), key }),
+							HttpClientRequest.bodyJsonUnsafe({
+								turn,
+								asked: asked.slice(0, 1000),
+								key,
+								...(now === undefined ? {} : { now }),
+							}),
 						),
 						FilesBackDone,
 					),
@@ -63,7 +77,7 @@ export class UndoFilesBack extends AppCommand.Service<UndoFilesBack>()("kira/Und
 	args: { id: Schema.String },
 	success: FilesBackDone,
 	error: Schema.String,
-	invalidates: () => [CodeGet, HostWork],
+	invalidates: () => [CodeGet, HostWork, SessionTurns, TurnWork],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
@@ -115,7 +129,8 @@ const styles = stylex.create({
 })
 
 const DialogMessage = UiSchema.TaggedEnum({
-	Confirmed: {},
+	/** `now`: on a machine, the files the changes shown were read from */
+	Confirmed: { now: Schema.optional(FilesName) },
 	Canceled: {},
 	Done: { told: Schema.Boolean },
 	NotDone: { reason: Schema.String },
@@ -139,13 +154,14 @@ export const FilesBackDialog = Html.component({
 	init: () => ({ step: Step.Asking({ refused: null }) }),
 	update: ($, message) =>
 		DialogMessage.match(message, {
-			Confirmed: () =>
+			Confirmed: ({ now }) =>
 				$.model.step._tag === "Asking"
 					? $.evolve({ step: Step.Doing() }).run(
 							PutFilesBack.make({
 								id: $.props.session,
 								turn: $.props.turn,
 								asked: $.props.asked,
+								now,
 							}).pipe(
 								Command.match({
 									onSuccess: ({ told }) => DialogMessage.Done({ told }),
@@ -163,7 +179,7 @@ export const FilesBackDialog = Html.component({
 		const { step } = model
 		const look = h.queries.look
 		const offer = AsyncResult.isSuccess(look) ? look.value : undefined
-		const work = offer?._tag === "Offered" ? offer.work : undefined
+		const { work, now } = offer?._tag === "Offered" ? offer : { work: undefined, now: undefined }
 		const why =
 			offer?._tag === "Cannot"
 				? offer.why
@@ -194,7 +210,9 @@ export const FilesBackDialog = Html.component({
 										h.p
 											.attrs(sx(styles.note))
 											.children(
-												"The files go back to how they were before this turn. The conversation stays, and the agent is told. Anything already pushed stays pushed.",
+												now === undefined
+													? "The files go back to how they were before this turn. The conversation stays, and the agent is told. Anything already pushed stays pushed."
+													: "The files on your machine go back to how they were before this turn. Commits stay, and so do files git ignores. The conversation stays, and the agent is told.",
 											),
 									work !== undefined && WorkFiles(h, work, undefined, "Files this changes"),
 									work !== undefined &&
@@ -217,7 +235,7 @@ export const FilesBackDialog = Html.component({
 								.children("Cancel"),
 							Button(h, { size: "sm" })
 								.disabled(step._tag === "Doing" || work === undefined)
-								.on("click", DialogMessage.Confirmed())
+								.on("click", DialogMessage.Confirmed({ now }))
 								.children(step._tag === "Doing" ? "Putting back…" : "Put files back"),
 						],
 		})
