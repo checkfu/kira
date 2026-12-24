@@ -1,3 +1,4 @@
+import { LINES_A_PAGE } from "./Activity.ts"
 import { hostsFrom } from "./Attached.ts"
 import { attachedOrRefuse } from "./AttachedRead.ts"
 import { cantBeginWords, monthOf } from "./BotBudgets.ts"
@@ -39,7 +40,7 @@ import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Message } from "./Messages.ts"
-import type { Actor } from "./Values.ts"
+import type { Actor, Change } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
 import { personFor } from "./Values.ts"
 import { ANYONE, vouches } from "./Vouching.ts"
@@ -285,6 +286,20 @@ export const handlers = (
 			throw refusal("NotFound", "That message is gone.")
 		}
 		return message
+	}
+	/** The issues a history's lines name as what one duplicated or was under, now or before. */
+	const issuesNamed = (history: ReadonlyArray<Change>) => {
+		const ids = new Set(
+			history.flatMap((line) =>
+				line.type === "issue" && (line.field === "original" || line.field === "parent")
+					? [line.was, line.now].filter((value) => typeof value === "string")
+					: [],
+			),
+		)
+		return [...ids].flatMap((id) => {
+			const one = board.issues.get(id)
+			return one === undefined ? [] : [{ id, number: one.number, title: one.title }]
+		})
 	}
 	/** Messages with what each carries: files, emoji, sessions, its pin, and whether its words are outside's. */
 	const carried = (messages: ReadonlyArray<Message>) => {
@@ -664,17 +679,11 @@ export const handlers = (
 				const issue = found(board.issues.byNumber(number))
 				const original = issue.original === null ? undefined : board.issues.get(issue.original)
 				const parent = issue.parent === null ? undefined : board.issues.get(issue.parent)
-				const history = board.activity("issue", issue.id)
-				const namedIds = new Set(
-					history.flatMap((line) =>
-						line.type === "issue" && (line.field === "original" || line.field === "parent")
-							? [line.was, line.now].filter((value) => typeof value === "string")
-							: [],
-					),
-				)
+				const { history, earlier } = board.activityPage("issue", issue.id, null)
 				return {
 					issue,
 					history,
+					earlier,
 					outside: board.outside("issue", issue.id).filter((field) => field !== "archived"),
 					original:
 						original === undefined
@@ -689,11 +698,20 @@ export const handlers = (
 					links: board.links.of("issue", issue.id),
 					pullRequests: board.pullRequests.fixing(issue.id),
 					repeats: board.repeats.of(issue.id),
-					named: [...namedIds].flatMap((id) => {
-						const one = board.issues.get(id)
-						return one === undefined ? [] : [{ id, number: one.number, title: one.title }]
-					}),
+					named: issuesNamed(history),
 				}
+			}),
+		ActivityPage: ({ type, id, before }) =>
+			acting(() => {
+				found(type === "issue" ? board.issues.get(id) : board.projects.get(id))
+				const page = board.activityPage(
+					type,
+					id,
+					before ?? null,
+					"with milestones",
+					before === undefined ? LINES_A_PAGE * 2 : LINES_A_PAGE,
+				)
+				return { ...page, named: issuesNamed(page.history) }
 			}),
 		IssueFile: ({ issue, key }) => acting((actor) => board.issues.file(issue, actor, key)),
 		IssueReorder: ({ id, before, under }) => acting(() => board.issues.reorder(id, before, under)),
@@ -732,7 +750,7 @@ export const handlers = (
 				const project = found(board.projects.get(id))
 				return {
 					project,
-					history: board.projectActivity(id),
+					...board.activityPage("project", id, null, "with milestones"),
 					outside: board.outside("project", id).filter((field) => field !== "archived"),
 					links: board.links.of("project", id),
 					left: board.code.leftOn(id),
@@ -751,7 +769,8 @@ export const handlers = (
 			acting((actor) => ({
 				doc: found(board.docs.get(id)),
 				under: underOf(found(board.docs.get(id)).home),
-				history: board.activity("doc", id),
+				history: board.activityPage("doc", id, null).history,
+				made: board.madeLine("doc", id),
 				outside: [
 					...board.outside("doc", id).filter((field) => field !== "archived" && field !== "body"),
 					// a bot's memory is its own words to everyone else, as an untrusted bot's are
@@ -759,7 +778,7 @@ export const handlers = (
 						? ["body"]
 						: []),
 				],
-				versions: board.docs.versions(id),
+				versions: board.docs.versions(id).slice(0, LINES_A_PAGE),
 			})),
 		DocVersionGet: ({ id, digest }) => acting(() => found(board.docs.version(id, digest))),
 		DocMentionedIn: ({ id }) =>
@@ -1442,6 +1461,12 @@ export const handlers = (
 			acting((actor) => {
 				inReach(homeType, home, actor)
 				return carried(board.messages.thread(homeType, home))
+			}),
+		ThreadPage: ({ homeType, home, before, named }) =>
+			acting((actor) => {
+				inReach(homeType, home, actor)
+				const page = board.messages.threadPage(homeType, home, before ?? null, named ?? null)
+				return { messages: carried(page.messages), next: page.next }
 			}),
 		ChannelPage: ({ id, from, way, after }) =>
 			acting((actor) => {

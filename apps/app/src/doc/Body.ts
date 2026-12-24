@@ -182,6 +182,7 @@ import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { threadOf } from "../thread/ChannelRead.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A doc's page: its title, then its text in the block editor. The text is saved whole, a
@@ -1985,7 +1986,7 @@ export const DocBody = Html.component({
 					)
 				: undefined
 		// each open comment that names words, with where those words are in the text now
-		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const thread = threadOf(h.queries.thread)
 		const files = Option.getOrElse(AsyncResult.value(h.queries.files), () => []).filter(
 			(file) => !file.archived,
 		)

@@ -347,6 +347,18 @@ const readsOf = (
 			(issue) => `issues ${issue.id} (number ${issue.number})`,
 			(issue) => api.IssueGet({ number: issue.number }, who),
 		),
+		ActivityPage: [
+			...each(
+				held.issues,
+				(issue) => `issues ${issue.id} (what happened to it)`,
+				(issue) => api.ActivityPage({ type: "issue", id: issue.id }, who),
+			),
+			...each(
+				held.projects,
+				(id) => `projects ${id} (what happened to it)`,
+				(id) => api.ActivityPage({ type: "project", id }, who),
+			),
+		],
 		IssueDelegation: each(
 			held.issues,
 			(issue) => `issues ${issue.id} (delegation)`,
@@ -737,6 +749,16 @@ const readsOf = (
 				(home) => api.Files({ homeType: "doc", home }, who),
 			),
 		],
+		ThreadPage: held.threads.flatMap((thread) =>
+			isHome(thread.homeType)
+				? [
+						one(
+							`the newest messages on ${thread.homeType} ${thread.home}`,
+							api.ThreadPage({ homeType: thread.homeType, home: thread.home }, who),
+						),
+					]
+				: [],
+		),
 		Thread: held.threads.flatMap((thread) =>
 			isHome(thread.homeType)
 				? [

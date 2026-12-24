@@ -5,7 +5,7 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
-import type { Actor, Change } from "./Values.ts"
+import type { Actor } from "./Values.ts"
 
 /**
  * What a link says. `blocks`: an issue that must be done before another.
@@ -271,9 +271,6 @@ export const makeLinks = (sql: Sql, records: Records) => {
 			const row = read(id)
 			return row === undefined ? undefined : linkOfRow(row)
 		},
-		/** The history lines of every link a record is an end of. */
-		historyOf: (type: LinkEndType, id: string): ReadonlyArray<Change> =>
-			of(type, id).flatMap((link) => records.history("link", link.id)),
 	}
 }
 export type Links = ReturnType<typeof makeLinks>

@@ -10,6 +10,12 @@ import { Change, ViaRun } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import type { Line } from "./Notices.ts"
 
+/** Some lines of history, oldest first, and whether there are more before them. */
+interface Lines {
+	readonly lines: ReadonlyArray<Change>
+	readonly more: boolean
+}
+
 /**
  * What every record type shares: a row in its own table, fields changed one
  * at a time, and one line in `changes` for each change. History, undo, safe
@@ -1267,6 +1273,52 @@ export const makeRecords = (
 				typeName,
 				id,
 			),
+
+		/**
+		 * The newest lines of several records together, oldest first, or the newest before a line; and
+		 * whether there are more before them. Of what imports brought in, the first line stands for all.
+		 */
+		newest: (
+			of: ReadonlyArray<{ readonly type: string; readonly record: string }>,
+			before: number | null,
+			take: number,
+		): Lines => {
+			const found = rows(
+				sql,
+				ChangeRow,
+				`WITH theirs AS (
+					SELECT line.seq, line.door FROM json_each(?1) AS part JOIN changes AS line
+						ON line.type = json_extract(part.value, '$.type') AND line.record = json_extract(part.value, '$.record')
+				)
+				SELECT ${CHANGE} WHERE seq IN (
+					SELECT seq FROM theirs WHERE (?2 IS NULL OR seq < ?2)
+						AND (door != 'import' OR seq = (SELECT MIN(seq) FROM theirs WHERE door = 'import'))
+					ORDER BY seq DESC LIMIT ?3
+				) ORDER BY seq`,
+				JSON.stringify(of),
+				before,
+				take + 1,
+			)
+			return { lines: found.slice(-take), more: found.length > take }
+		},
+
+		/** The newest line before one that changed any of these fields of a record, if one did. */
+		lineBefore: (
+			typeName: string,
+			id: string,
+			fields: ReadonlyArray<string>,
+			before: number,
+		): Change | undefined =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} WHERE type = ? AND record = ? AND seq < ?
+					AND field IN (SELECT value FROM json_each(?)) ORDER BY seq DESC LIMIT 1`,
+				typeName,
+				id,
+				before,
+				JSON.stringify(fields),
+			)[0],
 
 		/**
 		 * Erases an archived record: its row, and what its history lines held.

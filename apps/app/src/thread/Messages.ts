@@ -116,6 +116,12 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	PickedShowing: { showing: Showing },
 	/** typed in the search over them */
 	TypedSought: { words: Schema.String },
+	/** the button over a record's thread: the conversations before these */
+	AskedEarlier: {},
+	/** the button over the first of the caller's lines: those before them */
+	AskedEarlierLines: {},
+	/** the address opens the page at a message, or at none */
+	Landed: { message: Schema.NullOr(Schema.String) },
 	CanceledSpot: {},
 	ClickedQuote: { id: Schema.String },
 	PressedLine: { line: Schema.String, action: Schema.String },
