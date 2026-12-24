@@ -15,6 +15,7 @@ import { Avatar, GlyphView, NoOne } from "./Glyph.ts"
 import { labels } from "./Locale.ts"
 import { recordListLabels } from "./locale/en/recordList.ts"
 import { motionStyles } from "./Motion.ts"
+import { keyFor, originalKey, OwnKeysProp, ownPresses } from "./OwnKeys.ts"
 import { focusOpened, pageKeys } from "./PageKeys.ts"
 import {
 	choiceValue,
@@ -27,8 +28,10 @@ import {
 } from "./Property.ts"
 import {
 	BOARD_MOVE_KEYS,
+	BOARD_MOVES,
 	BOARD_OPEN_KEY,
 	boardBeside,
+	boardKeyRows,
 	boardMoveOf,
 	boardShortcuts,
 	boardStep,
@@ -365,6 +368,8 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 		fields: Schema.optional(Schema.Array(Property)),
 		/** single keys that open a field's picker on the focused card: s for Status */
 		shortcuts: Schema.optional(Schema.Array(FieldShortcut)),
+		/** the keys the person changed, by the shortcuts' ids (OwnKeys.ts) */
+		ownKeys: OwnKeysProp,
 		/** the field the columns stand for: a pick of it is a move to that column */
 		field: Schema.optional(Schema.String),
 		/** the page's main board: the moves pressed outside it bring the reader in */
@@ -379,11 +384,16 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 		// pressed on a card, its own keydown takes these and cancels them, so this never hears them
 		$.props.pageKeys === true &&
 			pageKeys(
-				BOARD_MOVE_KEYS.map((key) => ({
-					key,
-					shift: false,
-					message: RecordBoardMessage.PressedPageKey({ key }),
-				})),
+				ownPresses(
+					$.props.ownKeys,
+					BOARD_MOVES.flatMap(({ id, keys: [letter, arrow] }) =>
+						[{ id, key: letter }, { key: arrow }].map((row) => ({
+							...row,
+							shift: false,
+							message: RecordBoardMessage.PressedPageKey({ key: row.key }),
+						})),
+					),
+				),
 			),
 		returned($.model.focus, $.props.columns),
 	],
@@ -539,6 +549,9 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 			BOARD_OPEN_KEY,
 			...shortcuts.flatMap((each) => [each.key.toLowerCase(), each.key.toUpperCase()]),
 		])
+		const picking = shortcuts.find(
+			(each) => model.picker._tag === "Open" && each.field === model.picker.field,
+		)
 		const triggerId = h.id("picker")
 		const picker = model.picker
 		const pickerField =
@@ -570,10 +583,20 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 				readonly ctrl: boolean
 				readonly meta: boolean
 				readonly editable: boolean
-			}) =>
-				!editable && !open && !shift && !alt && !ctrl && !meta && handled.has(key)
-					? RecordBoardMessage.PressedKey({ id, key })
+			}) => {
+				// the key the board's table gives the shortcut this person has here
+				const named = originalKey(props.ownKeys, boardKeyRows(shortcuts), key)
+				return named !== null &&
+					!editable &&
+					!open &&
+					!shift &&
+					!alt &&
+					!ctrl &&
+					!meta &&
+					handled.has(named)
+					? RecordBoardMessage.PressedKey({ id, key: named })
 					: undefined
+			}
 		return Menu(h, {
 			props: {
 				open,
@@ -729,7 +752,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 													: t(h, "recordList.changeLabel", {
 															label: pickerField.label.toLowerCase(),
 														}),
-											shortcut: shortcuts.find((each) => each.field === pickerField?.key)?.key,
+											shortcut: picking && keyFor(props.ownKeys, picking.id, picking.key),
 											items,
 											none: NONE,
 											empty: t(h, "recordList.noMatches"),

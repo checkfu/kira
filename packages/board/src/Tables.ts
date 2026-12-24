@@ -3781,4 +3781,8 @@ ALTER TABLE code_sessions ADD COLUMN starting TEXT;
 ALTER TABLE projects ADD COLUMN tools_allowed TEXT;
 ALTER TABLE code_sessions ADD COLUMN servers_off TEXT;
 `,
+	`
+-- the shortcuts a person changed, by id, as JSON: only what differs from the app's own
+ALTER TABLE person_settings ADD COLUMN keys TEXT NOT NULL DEFAULT '{}';
+`,
 ]

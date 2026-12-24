@@ -339,6 +339,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["RowAdd", "Adding a row"],
 	["RowCells", "Changing a row's cells"],
 	["NotificationsSet", "Changing your notifications"],
+	["PreferencesSet", "Changing how the app is for you"],
 	["NoticeMark", "Marking a notice"],
 	["AutomationNoticeMark", "Marking an automation's notice"],
 	["LinkSet", "Linking records"],

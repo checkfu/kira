@@ -1,3 +1,5 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
+import { FILTER_KEY, filterKey } from "./issue/Keys.ts"
 import { GridAttempt, GridReply } from "./kira/Tables.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
@@ -69,6 +71,7 @@ import { visitNoted } from "./doc/Visits.ts"
 import { recordMore } from "./RecordMore.ts"
 import { rowIn } from "./AutomateLink.ts"
 import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
@@ -789,6 +792,7 @@ export const TablePage = Html.component({
 		rowsArchiving: AS_READ,
 	}),
 	queries: {
+		preferences: ownKeysQuery,
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },
 		// read only while they are shown
@@ -890,7 +894,9 @@ export const TablePage = Html.component({
 			// F opens the filter, as on a list of issues: a cell's own keys come first where one has focus
 			table !== undefined &&
 				!table.archived &&
-				pageKeys([{ key: "f", message: TablePageMessage.OpenedFilter() }]),
+				pageKeys(
+					ownPresses(ownKeysOf($), [{ ...FILTER_KEY, message: TablePageMessage.OpenedFilter() }]),
+				),
 			// Undo on the toast of a dropped field form opens it again
 			onToastAction(formUndoEvent($.props.id), ([written]) =>
 				Option.match(readForm(written), {
@@ -1829,6 +1835,7 @@ export const TablePage = Html.component({
 					h.div.attrs(sx(styles.filters)).children(
 						!table.archived &&
 							filterButton(h, {
+								shortcut: filterKey(ownKeysOf(h)),
 								of: filtered,
 								filtering,
 								people,
@@ -1869,6 +1876,7 @@ export const TablePage = Html.component({
 				asBoard
 					? RecordBoard(h, {
 							props: {
+								ownKeys: ownKeysOf(h),
 								label: table.title,
 								columns: boardColumns(status, liveLeft, title, person, people),
 							},

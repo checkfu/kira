@@ -570,6 +570,8 @@ export const RecordViewEvents = {
 export const FieldShortcut = /* @__PURE__ */ Schema.Struct({
 	key: Schema.String,
 	field: Schema.String,
+	/** names it for a person who changes the key (OwnKeys.ts); without one the key is fixed */
+	id: Schema.optional(Schema.String),
 })
 export type FieldShortcut = typeof FieldShortcut.Type
 

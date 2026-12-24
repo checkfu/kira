@@ -1,7 +1,5 @@
 export const PROJECT_FIELDS = [
-	{ key: "s", field: "status" },
-	{ key: "p", field: "priority" },
-	{ key: "l", field: "lead" },
+	{ id: "project.status", key: "s", field: "status" },
+	{ id: "project.priority", key: "p", field: "priority" },
+	{ id: "project.lead", key: "l", field: "lead" },
 ] as const
-
-export const PROJECT_FILTER = "f"

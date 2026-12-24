@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "../OwnKeysHere.ts"
 import type { HostedBot } from "@kira/board/HostedBots"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -8,6 +9,7 @@ import { nextWanted } from "../CodeKeys.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
 import { BOT_ACTS, BOT_NUMBERS, BotAct, onPageActAsked } from "../PageActs.ts"
 import { AppRoute } from "../routes.ts"
+import { ownPresses } from "../ui/uicontext/components/OwnKeys.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { SendToBot } from "./Chat.ts"
@@ -55,6 +57,7 @@ export const BotKeys = Html.component({
 	}),
 	message: BotKeysMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		bots: { query: HostedBots, args: () => ({}) },
 		shared: { query: HostedBotsShared, args: () => ({}) },
 		chats: { query: BotChatsMine, args: () => ({}) },
@@ -66,19 +69,22 @@ export const BotKeys = Html.component({
 			Option.getOrElse(AsyncResult.value($.queries.bots), () => []).length +
 			Option.getOrElse(AsyncResult.value($.queries.shared), () => []).length
 		return [
-			pageKeys([
-				...BOT_ACTS.map(({ id, press }) => ({
-					...press,
-					message: BotKeysMessage.Pressed({ act: id }),
-				})),
-				// only as many as there are bots: the other numbers stay the browser's
-				...BOT_NUMBERS.slice(0, count).map((place) => ({
-					key: String(place),
-					mod: true,
-					whileTyping: true,
-					message: BotKeysMessage.Numbered({ place }),
-				})),
-			]),
+			pageKeys(
+				ownPresses(ownKeysOf($), [
+					...BOT_ACTS.map(({ id, press, shortcut }) => ({
+						...press,
+						id: shortcut,
+						message: BotKeysMessage.Pressed({ act: id }),
+					})),
+					// only as many as there are bots: the other numbers stay the browser's
+					...BOT_NUMBERS.slice(0, count).map((place) => ({
+						key: String(place),
+						mod: true,
+						whileTyping: true,
+						message: BotKeysMessage.Numbered({ place }),
+					})),
+				]),
+			),
 			onPageActAsked((asked) =>
 				asked._tag === "Bots" ? BotKeysMessage.Asked({ act: asked.act }) : undefined,
 			),

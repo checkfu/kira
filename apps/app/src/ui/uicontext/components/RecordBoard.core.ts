@@ -10,11 +10,13 @@ export type BoardDirection = "Up" | "Down" | "Left" | "Right"
 
 /** Each move: the keys that ask for it, as a keydown names them, and as a keymap shows them. */
 export const BOARD_MOVES = [
-	{ direction: "Down", keys: ["j", "ArrowDown"], shows: ["j", "↓"] },
-	{ direction: "Up", keys: ["k", "ArrowUp"], shows: ["k", "↑"] },
-	{ direction: "Left", keys: ["h", "ArrowLeft"], shows: ["h", "←"] },
-	{ direction: "Right", keys: ["l", "ArrowRight"], shows: ["l", "→"] },
+	{ id: "move.next", direction: "Down", keys: ["j", "ArrowDown"], shows: ["j", "↓"] },
+	{ id: "move.previous", direction: "Up", keys: ["k", "ArrowUp"], shows: ["k", "↑"] },
+	{ id: "board.left", direction: "Left", keys: ["h", "ArrowLeft"], shows: ["h", "←"] },
+	{ id: "board.right", direction: "Right", keys: ["l", "ArrowRight"], shows: ["l", "→"] },
 ] as const satisfies ReadonlyArray<{
+	/** names its letter for a person who changes it (OwnKeys.ts) */
+	readonly id: string
 	readonly direction: BoardDirection
 	readonly keys: ReadonlyArray<string>
 	readonly shows: ReadonlyArray<string>
@@ -22,6 +24,12 @@ export const BOARD_MOVES = [
 
 /** Every key that moves over a board, as a keydown names it. */
 export const BOARD_MOVE_KEYS: ReadonlyArray<string> = BOARD_MOVES.flatMap((move) => move.keys)
+
+/** The letters a board answers, each with its id: its moves', then the fields'. */
+export const boardKeyRows = (shortcuts: ReadonlyArray<FieldShortcut>) => [
+	...BOARD_MOVES.map(({ id, keys }) => ({ id, key: keys[0] })),
+	...shortcuts,
+]
 
 /** The key that opens the focused card. */
 export const BOARD_OPEN_KEY = "Enter"
@@ -109,9 +117,14 @@ export const boardKeymap = (
 		Right: "The column to the right",
 	} satisfies { readonly [D in BoardDirection]: string }
 	return [
-		...BOARD_MOVES.map((move) => ({ keys: [...move.shows], does: words[move.direction] })),
+		...BOARD_MOVES.map((move) => ({
+			id: move.id,
+			keys: [...move.shows],
+			does: words[move.direction],
+		})),
 		{ keys: [BOARD_OPEN_KEY.toLowerCase()], does: `Open the ${noun}` },
 		...boardShortcuts(shortcuts).map((each) => ({
+			id: each.id,
 			keys: [each.key],
 			does: `Change ${each.label ?? each.field} on the focused ${noun}`,
 		})),

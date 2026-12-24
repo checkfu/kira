@@ -233,6 +233,8 @@ export const ProjectFilterButton = <M>(
 	h: Html.H<M>,
 	options: ProjectFilterData & {
 		readonly menu: ProjectFilterMenu
+		/** the key that opens it, as this person has it */
+		readonly shortcut: string
 		readonly messages: FilterButtonMessages<M>
 	},
 ) => {
@@ -303,7 +305,7 @@ export const ProjectFilterButton = <M>(
 		none: NONE,
 		field: step === null ? undefined : LABELS[step],
 		multi: menu !== null && (step === null || TAKES[step] === "many"),
-		shortcut: "F",
+		shortcut: options.shortcut,
 		messages: options.messages,
 	})
 }

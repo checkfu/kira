@@ -2,6 +2,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { keyFor } from "./ui/uicontext/components/OwnKeys.ts"
+import type { OwnKeys } from "./ui/uicontext/components/OwnKeys.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
@@ -56,6 +58,8 @@ export interface PaletteEntry {
 	readonly label: string
 	readonly glyph: Glyph | "none" | undefined
 	readonly key: string | undefined
+	/** the shortcut the key is, when a person can change it (OwnKeys.ts) */
+	readonly keyId?: string | undefined
 	/** drawn where there's no glyph: what the command does, as the page's buttons show it */
 	readonly icon?: IconName
 	/** a label every issue it acts on has: picking it takes it off */
@@ -109,7 +113,7 @@ export const paletteEntries = (
 					id: "assign",
 					label: "Assign to…",
 					glyph: "none",
-					key: issueKeyFor("assignee"),
+					...issueKeyFor("assignee"),
 					does: { step: "assignee" },
 				},
 				...(me === undefined
@@ -127,21 +131,21 @@ export const paletteEntries = (
 					id: "status",
 					label: "Change status…",
 					glyph: glyphOf("status", "in_progress"),
-					key: issueKeyFor("status"),
+					...issueKeyFor("status"),
 					does: { step: "status" },
 				},
 				{
 					id: "priority",
 					label: "Set priority…",
 					glyph: glyphOf("priority", "high"),
-					key: issueKeyFor("priority"),
+					...issueKeyFor("priority"),
 					does: { step: "priority" },
 				},
 				{
 					id: "project",
 					label: "Move to project…",
 					glyph: projectRing("started"),
-					key: issueKeyFor("project"),
+					...issueKeyFor("project"),
 					does: { step: "project" },
 				},
 				...(open.length === 0
@@ -161,7 +165,7 @@ export const paletteEntries = (
 					label: "Add label…",
 					glyph: undefined,
 					icon: "tag",
-					key: issueKeyFor("labels"),
+					...issueKeyFor("labels"),
 					does: { step: "labels" },
 				},
 				...(one
@@ -480,6 +484,28 @@ interface PaletteMessages<M> {
 	readonly typed: (query: string) => M
 	readonly moved: (highlight: number) => M
 	readonly chose: (id: string) => M
+}
+
+/**
+ * The entries with the keys this person has for them. A key of the palette's own that they gave to
+ * another entry is that entry's.
+ */
+export const ownEntries = (
+	own: OwnKeys | undefined,
+	entries: ReadonlyArray<PaletteEntry>,
+): ReadonlyArray<PaletteEntry> => {
+	const taken = new Set(
+		entries.flatMap(({ key, keyId }) =>
+			key === undefined || keyId === undefined ? [] : [keyFor(own, keyId, key)],
+		),
+	)
+	return entries.map((entry) =>
+		entry.key === undefined
+			? entry
+			: entry.keyId === undefined
+				? { ...entry, key: taken.has(entry.key) ? undefined : entry.key }
+				: { ...entry, key: keyFor(own, entry.keyId, entry.key) },
+	)
 }
 
 /** A key pressed in the palette's field, as the field's handler is given it. */

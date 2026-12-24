@@ -200,6 +200,8 @@ export {
 	MarkAutomationNotice,
 	NotifySettingsOf,
 	SetNotifySettings,
+	PreferencesOf,
+	SetPreferences,
 	notifyPermission,
 	AskNotifyPermission,
 	ShowBrowserNotice,

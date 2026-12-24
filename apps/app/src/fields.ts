@@ -586,18 +586,23 @@ export const listFields = (
  * page and in the actions palette.
  */
 export const ISSUE_KEYS = [
-	{ key: "s", field: "status" },
-	{ key: "p", field: "priority" },
-	{ key: "a", field: "assignee" },
-	{ key: "m", field: "project" },
+	{ id: "issue.status", key: "s", field: "status" },
+	{ id: "issue.priority", key: "p", field: "priority" },
+	{ id: "issue.assignee", key: "a", field: "assignee" },
+	{ id: "issue.project", key: "m", field: "project" },
 ] as const
 
 /**
  * The keys a list's rows and an issue's page take: the issue keys, and L for the labels. A board
  * takes the issue keys alone, since its L goes to the column beside.
  */
-export const LIST_FIELD_KEYS = [...ISSUE_KEYS, { key: "l", field: "labels" }] as const
+export const LIST_FIELD_KEYS = [
+	...ISSUE_KEYS,
+	{ id: "issue.labels", key: "l", field: "labels" },
+] as const
 
-/** The key for an issue's field, as the palette shows it. */
-export const issueKeyFor = (field: (typeof LIST_FIELD_KEYS)[number]["field"]) =>
-	LIST_FIELD_KEYS.find((entry) => entry.field === field)?.key
+/** The key for an issue's field and the id a person changes it by, as the palette's entry holds them. */
+export const issueKeyFor = (field: (typeof LIST_FIELD_KEYS)[number]["field"]) => {
+	const row = LIST_FIELD_KEYS.find((entry) => entry.field === field)
+	return { key: row?.key, keyId: row?.id }
+}

@@ -666,6 +666,7 @@ const PERSON_ONLY_WHY: Readonly<
 	Notice: { why: "a person's own inbox: what they read" },
 	Follow: { why: "a person's own follows and what they have seen" },
 	Notifications: { why: "a person's own notification settings" },
+	Preferences: { why: "how the app is for one person: the keys they changed" },
 	UndoSession: { why: "putting back a bot's day is a person's, after reading what it holds" },
 	PurgeSession: { why: "erasing a session for good cannot be undone: a person, not an agent" },
 	UndoGroup: {
@@ -877,6 +878,10 @@ const RESTRICTED = {
 	"packages/board/src/People.ts": {
 		count: 13,
 		why: "joining and renaming are as yourself; the person-only list itself; roles, and who gives them; Roles.test.ts",
+	},
+	"packages/board/src/Preferences.ts": {
+		count: 1,
+		why: "how the app is for one person",
 	},
 	"packages/board/src/Push.ts": {
 		count: 2,

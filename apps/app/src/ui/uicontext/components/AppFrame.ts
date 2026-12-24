@@ -652,6 +652,7 @@ export const AppFrame = <
 
 	return AppShell(h, {
 		props: {
+			ownKeys: undefined,
 			label: t(h, "appFrame.nameNavigation", { name: app.name }),
 			title: app.name,
 			agentId: options.agentId,

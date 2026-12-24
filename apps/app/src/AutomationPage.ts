@@ -1,7 +1,9 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { canUseExamples } from "@kira/board/AutomationOutputs"
 import { HookAddress } from "./HookAddress.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
 import { atOnceWords } from "./AutomationPaceFields.ts"
@@ -784,8 +786,13 @@ export const AutomationPage = Html.component({
 		address: null,
 		listen: LISTEN_IDLE,
 	}),
-	reads: { locale: localeSource, now: nowSource, made: madeAddressSource },
+	reads: {
+		locale: localeSource,
+		now: nowSource,
+		made: madeAddressSource,
+	},
 	queries: {
+		preferences: ownKeysQuery,
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
 		door: { query: GetDoor, args: () => ({}) },
 		// what a tool step may call, each with the actions confirmed on it
@@ -909,7 +916,7 @@ export const AutomationPage = Html.component({
 				drafting === "webhook"
 			const standing = standingOff && $.model.listen._tag === "Idle"
 			return [
-				pageKeys([sideKey(AutomationPageMessage.ToggledSide())]),
+				pageKeys(ownPresses(ownKeysOf($), [sideKey(AutomationPageMessage.ToggledSide())])),
 				Subscription.make("arrived", $.props.id, () =>
 					Stream.make(AutomationPageMessage.Arrived()),
 				),
