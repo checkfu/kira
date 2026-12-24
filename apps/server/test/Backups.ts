@@ -29,6 +29,12 @@ export const NO_PUSHES: Clock = {
 	nextDue: () => Effect.succeed(null),
 	tend: () => Effect.void,
 }
+/** Nor the small pictures of designs. */
+export const NO_THUMBS: Clock = {
+	name: "design pictures",
+	nextDue: () => Effect.succeed(null),
+	tend: () => Effect.void,
+}
 
 /** A bucket's writing of a backup as it is read, for a test that keeps its text whole. */
 export const writing =

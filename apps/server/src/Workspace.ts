@@ -49,6 +49,7 @@ import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
+import { makeDesignThumbRoute, makeDesignThumbsClock } from "./DesignThumbs.ts"
 import { browserAsked } from "./LookBrowser.ts"
 import { makeLookBrowserHere } from "./LookBrowserHere.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
@@ -530,6 +531,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
+				const thumbRoute = yield* makeDesignThumbRoute(board)
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
@@ -654,7 +656,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					backupRecord,
 				).pipe(Effect.provideContext(runtime))
 				// everything that runs on time, on the one alarm
+				const thumbs = makeDesignThumbsClock(
+					board,
+					looks,
+					{ open: room.isOpen, alone: Option.isSome(browser) },
+					behind("workspace: drawing a design's picture behind a ring died"),
+					Effect.suspend(() => Effect.andThen(tell, scheduler.wake)),
+				)
 				const { scheduler } = yield* makeWorkspaceClocks({
+					thumbs,
 					storage,
 					runner,
 					erase: (key) =>
@@ -1012,6 +1022,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(titled)) {
 							return titled.value
 						}
+						const pictured = yield* thumbRoute
+						if (Option.isSome(pictured)) {
+							return pictured.value
+						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {
 							return yield* filed.value
@@ -1084,9 +1098,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							}
 							room.said(sitter, message)
 							// what came in front of its person need not stand on their other devices
-							return sitterOf(socket.ws)?.seat.front === sitter.seat.front
-								? Effect.void
-								: pushes.tend
+							const tended =
+								sitterOf(socket.ws)?.seat.front === sitter.seat.front ? Effect.void : pushes.tend
+							// a design just opened can be drawn now, when its small picture waited for a page
+							const here = sitterOf(socket.ws)?.seat.here ?? null
+							return here !== null && here !== sitter.seat.here && here.startsWith("doc_")
+								? Effect.andThen(tended, scheduler.wake)
+								: tended
 						}),
 					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
 						gone(socket).pipe(

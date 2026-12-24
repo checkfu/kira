@@ -14,7 +14,7 @@ import { sendNext } from "../src/CodeWaitingSend.ts"
 import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
 import { Board, Host, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
-import { NO_BACKUPS, NO_PUSHES } from "./Backups.ts"
+import { NO_BACKUPS, NO_PUSHES, NO_THUMBS } from "./Backups.ts"
 
 // A whole conversation with a bot, its model's part written down: what it calls at kira's door and
 // what it then says. All else is the workspace's own: the door, the board, the tending of bots and
@@ -248,6 +248,7 @@ export const conversation = (
 		const { scheduler } = yield* makeWorkspaceClocks({
 			backups: NO_BACKUPS,
 			pushes: NO_PUSHES,
+			thumbs: NO_THUMBS,
 			erase: () => Effect.succeed(true),
 			storage: {
 				get: () => Promise.resolve(undefined),
