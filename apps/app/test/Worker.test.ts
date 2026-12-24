@@ -204,7 +204,9 @@ describe("a deployment's sign-in", () => {
 		const THEIRS = "https://theirs.cloudflareaccess.com"
 		const named = async (team: string, more: { readonly ACCESS_TEAM?: string }) => {
 			const headers = { ...OWN, "cf-access-jwt-assertion": await tokenOf(team) }
-			return (await setUp(more).ask("/api/rpc", { method: "POST", headers, body: "{}" }, {})).json()
+			const answer = await setUp(more).ask("/api/rpc", { method: "POST", headers, body: "{}" }, {})
+			const said: unknown = await answer.json()
+			return said
 		}
 		assert.deepStrictEqual(await named(THEIRS, { ACCESS_TEAM: OURS }), { as: null })
 		assert.deepStrictEqual(await named(OURS, {}), { as: null })
