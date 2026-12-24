@@ -221,12 +221,19 @@ const run = async () => {
 	// nothing to draw, or more than a picture holds at this scale: a box not shown has no picture
 	if (width < 1 || height < 1 || Math.max(width, height) * asked.scale > ${LOOK_SIDE}) {
 		cut.style.display = "none"
-		return {}
+		// a PDF would be an empty sheet: it is never ready instead
+		return asked.paper ? new Promise(() => {}) : {}
 	}
 	const whole = (value) => Math.max(1, Math.round(value * asked.scale)) / asked.scale
 	cut.style.width = whole(width) + "px"
 	cut.style.height = whole(height) + "px"
 	ground.style.transform = "translate(" + -(layer.x + x) + "px, " + -(layer.y + y) + "px)"
+	if (asked.paper) {
+		const sheet = document.createElement("style")
+		// a hair taller, so a fraction of a pixel never starts a second sheet
+		sheet.textContent = "@page { margin: 0; size: " + cut.style.width + " " + (parseFloat(cut.style.height) + 0.5) + "px; }"
+		document.head.append(sheet)
+	}
 	return {}
 }
 run().catch(() => ({})).then(say)
@@ -241,15 +248,17 @@ export const stillPage = (
 	held: ReadonlyMap<string, string>,
 	fonts: ReadonlyArray<HeldFont>,
 	nonce: string,
+	/** for a PDF: the sheet is the size of the layer */
+	paper = false,
 ): string => {
 	const { html, fonts: _fonts, _tag, ...asked } = look
 	// "<" is written so that nothing asked for can end the script
-	const said = JSON.stringify(asked).replaceAll("<", String.raw`\u003c`)
+	const said = JSON.stringify({ ...asked, paper }).replaceAll("<", String.raw`\u003c`)
 	return (
 		`<!DOCTYPE html><html><head><meta charset="utf-8">` +
 		`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">` +
 		`<style>html, body { margin: 0; background: transparent; } ${STILL_CUT} { position: relative; overflow: hidden; width: 1px; height: 1px; }</style>${facesOf(fonts)}</head>` +
-		`<body><div id="${STILL_CUT.slice(1)}">${groundOf(html, held)}</div>` +
+		`<body><div id="${STILL_CUT.slice(1)}">${groundOf(html, held, look._tag === "Picture" && look.alone === true ? look.layer : undefined)}</div>` +
 		`<script nonce="${nonce}">const asked = ${said};${STILL_SCRIPT}</script></body></html>`
 	)
 }

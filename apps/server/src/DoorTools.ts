@@ -59,8 +59,9 @@ import { makeFromWeb } from "./FromWeb.ts"
 import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
-import { isRefused, refusal } from "@kira/board/Refused"
+import { asking, isRefused, refusal } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
+import type { LayerDrawnAsked } from "@kira/board/DoorSchemasActs"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import type { Refused } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
@@ -731,12 +732,12 @@ export const doorHandlers = (
 	hosted = false,
 	host?: DoorHost,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
-	looks?: Pick<Looks, "look" | "measure" | "selections">,
+	looks?: Pick<Looks, "look" | "save" | "measure" | "selections">,
 	/** keeps the bytes of what a command names by web address; without it, none is read */
 	keep?: Keep,
 ) => {
 	const door = makeDoor(board, hosted)
-	const eyes = looks ?? { look: unseen, measure: unseen, selections: unseen }
+	const eyes = looks ?? { look: unseen, save: unseen, measure: unseen, selections: unseen }
 	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
 	const ended = (id: string, at: number) => {
 		try {
@@ -906,7 +907,26 @@ export const doorHandlers = (
 					input: { ...drawing, html: withIcons(drawing.html, set) },
 				}))
 	}
-	const web = keep === undefined ? undefined : makeFromWeb(board, keep, door.brings, door.attaches)
+	/** A design's layer saved as a file, for AttachFile: the layer alone, named as it is. */
+	const drawnFile = ({ design, layer, as, scale = 1 }: LayerDrawnAsked, { actor }: DoorCall) =>
+		Effect.gen(function* () {
+			const { name, ...looked } = yield* asking(() => {
+				const doc = board.docs.get(design)
+				if (doc === undefined || doc.archived || doc.hidden) {
+					throw refusal("NotFound", "There is no design with that id")
+				}
+				return board.designs.looked(design, layer)
+			})
+			const bytes = yield* eyes.save(
+				design,
+				{ _tag: "Picture", ...looked, scale, region: null, alone: true },
+				as,
+				actor,
+			)
+			return { bytes, name: `${name === "" ? "Layer" : name}.${as}` }
+		})
+	const web =
+		keep === undefined ? undefined : makeFromWeb(board, keep, door.brings, door.attaches, drawnFile)
 	/**
 	 * Runs commands once the pictures and fonts they name by web address are files of the design's.
 	 * What was brought in and then not used is put away; a command held for a person's yes keeps
@@ -1058,7 +1078,7 @@ export const doorMcp = (
 	hosted = false,
 	host?: DoorHost,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
-	looks?: Pick<Looks, "look" | "measure" | "selections">,
+	looks?: Pick<Looks, "look" | "save" | "measure" | "selections">,
 	/** keeps the bytes of what a command names by web address; without it, none is read */
 	keep?: Keep,
 ) => {

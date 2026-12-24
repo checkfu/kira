@@ -48,6 +48,8 @@ export const LookAsked = Schema.Union([
 		fonts: Fonts,
 		scale: LookScale,
 		region: Schema.NullOr(LookRegion),
+		/** only the layer itself, without what is behind it or over it: a file of it */
+		alone: Schema.optional(Schema.Boolean),
 	}),
 	/** where these layers are drawn, and these styles of each as computed */
 	Schema.TaggedStruct("Layout", {

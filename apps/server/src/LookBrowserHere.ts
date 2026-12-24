@@ -25,7 +25,7 @@ const INTER = Effect.promise(() => import("./InterLatin.ts")).pipe(
 const silent = ({ message }: { readonly message: string }) => new BrowserSilent({ message })
 
 export const makeLookBrowserHere = (
-	browser: Pick<Cloudflare.Workers.BrowserClient, "content" | "screenshot">,
+	browser: Pick<Cloudflare.Workers.BrowserClient, "content" | "screenshot" | "pdf">,
 	board: Pick<Board, "files">,
 	bucket: Pick<Cloudflare.R2.ReadWriteBucketClient, "get">,
 	runtime: Context.Context<RuntimeContext>,
@@ -41,6 +41,11 @@ export const makeLookBrowserHere = (
 					),
 			screenshot: (asked) =>
 				Stream.mkUint8Array(browser.screenshot(asked)).pipe(
+					Effect.mapError(silent),
+					Effect.provideContext(runtime),
+				),
+			pdf: (asked) =>
+				Stream.mkUint8Array(browser.pdf(asked)).pipe(
 					Effect.mapError(silent),
 					Effect.provideContext(runtime),
 				),

@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import type { DoorCall } from "@kira/board/Door"
+import { LayerDrawnAsked } from "@kira/board/DoorSchemasActs"
 import {
 	ATTACHED_BYTES,
 	attachedName,
@@ -14,6 +15,7 @@ import {
 } from "@kira/board/FromWeb"
 import type { Unread, Wanted } from "@kira/board/FromWeb"
 import { asking } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
 import * as Effect from "effect/Effect"
@@ -110,6 +112,7 @@ const readAttached = Schema.decodeUnknownOption(
 		message: Schema.optional(Schema.String),
 		address: Schema.optional(Schema.String),
 		data: Schema.optional(Schema.String),
+		drawn: Schema.optional(LayerDrawnAsked),
 		name: Schema.optional(Schema.String),
 		file: Schema.optional(Schema.String),
 	}),
@@ -187,6 +190,11 @@ export const makeFromWeb = (
 	into: (asked: Asked, call: DoorCall) => string | undefined,
 	/** whether the command is an AttachFile to read the bytes of: not refused at the gate, not run before */
 	attaches: (asked: Asked, call: DoorCall) => boolean,
+	/** a design's layer as a file, and its name */
+	draw: (
+		asked: LayerDrawnAsked,
+		call: DoorCall,
+	) => Effect.Effect<{ readonly bytes: Uint8Array; readonly name: string }, Refused>,
 ) => {
 	/** An address read and kept as a file attached to the design: the file's id. */
 	const bring = (address: string, wanted: Wanted, design: string, id: string, call: DoorCall) =>
@@ -215,8 +223,18 @@ export const makeFromWeb = (
 			return id
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
 
+	const drawnFile = (asked: LayerDrawnAsked, call: DoorCall) =>
+		draw(asked, call).pipe(
+			Effect.mapError(({ message }) => new NotBrought({ why: message.replace(/\.$/u, "") })),
+			Effect.filterOrFail(
+				({ bytes }) => bytes.length <= ATTACHED_BYTES,
+				() => tooBig(ATTACHED_BYTES),
+			),
+			Effect.map(({ bytes, name }) => ({ bytes, fallback: name })),
+		)
+
 	/**
-	 * The bytes of an AttachFile, read from its address or decoded from its data, kept as an upload
+	 * The bytes of an AttachFile, read from its address, decoded from its data or drawn from a design, kept as an upload
 	 * of the caller's own (the board attaches it, as the same caller, within the hour): the input with
 	 * the file's id in place of the bytes. What was not brought in says why, and keeps the input.
 	 */
@@ -227,17 +245,19 @@ export const makeFromWeb = (
 			if (
 				given === undefined ||
 				given.file !== undefined ||
-				(given.address === undefined) === (given.data === undefined)
+				[given.address, given.data, given.drawn].filter((source) => source !== undefined).length !==
+					1
 			) {
-				return { input, source: undefined }
+				return input
 			}
-			const source = given.address ?? "data"
 			const read: { readonly bytes: Uint8Array; readonly fallback: string } =
-				given.address === undefined
-					? yield* decoded(given.data ?? "")
-					: yield* bytesAt(given.address, ATTACHED_BYTES).pipe(
-							Effect.map(({ bytes, url }) => ({ bytes, fallback: nameOf(url, "") })),
-						)
+				given.drawn !== undefined
+					? yield* drawnFile(given.drawn, call)
+					: given.address === undefined
+						? yield* decoded(given.data ?? "")
+						: yield* bytesAt(given.address, ATTACHED_BYTES).pipe(
+								Effect.map(({ bytes, url }) => ({ bytes, fallback: nameOf(url, "") })),
+							)
 			const kind = kindOfAttached(read.bytes)
 			if (kind === undefined) {
 				return yield* NOT_ATTACHED_KIND
@@ -267,8 +287,8 @@ export const makeFromWeb = (
 				board.files.abandon(id)
 				return yield* new NotBrought({ why: "its bytes couldn't be kept just now" })
 			}
-			const { address: _address, data: _data, ...rest } = given
-			return { input: { ...rest, file: id }, source }
+			const { address: _address, data: _data, drawn: _drawn, ...rest } = given
+			return { ...rest, file: id }
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
 
 	return {
@@ -289,9 +309,9 @@ export const makeFromWeb = (
 						const given = Option.getOrUndefined(readAttached(one.input))
 						inputs.push(
 							yield* Effect.match(brought, {
-								onSuccess: (done) => done.input,
+								onSuccess: (done) => done,
 								onFailure: ({ why }) => {
-									unread.set(given?.address ?? "data", why)
+									unread.set(given?.address ?? (given?.drawn === undefined ? "data" : "drawn"), why)
 									return one.input
 								},
 							}),

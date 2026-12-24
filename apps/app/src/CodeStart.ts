@@ -12,6 +12,7 @@ import { Leeway, pushesTo, secretsFrom, SENT_TO_HOST, startsWith } from "@kira/b
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { modelLabel, StartCode } from "./Code.ts"
+import { StartFromPicker } from "./StartFromPicker.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
@@ -40,7 +41,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /** What a session on the agent service costs, said beside what it shares: no price, only whose key. */
 const SPENDS = "Each session spends model time on this workspace's key."
@@ -208,22 +209,6 @@ const styles = stylex.create({
 		listStyleType: "disc",
 	},
 	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
-	// as wide as "From: default branch", so a project's whole row fits on one line
-	startFrom: {
-		inlineSize: "9rem",
-		minWidth: 0,
-		// a finger gets the kit's field height
-		minBlockSize: { default: null, "@media (pointer: coarse)": density.field },
-		paddingBlock: space.xs,
-		paddingInline: space.sm,
-		fontSize: font.sm,
-		color: "inherit",
-		backgroundColor: "transparent",
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: 6,
-	},
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
@@ -391,9 +376,12 @@ const pickers = <M>(
 		readonly models: ReadonlyArray<string>
 		/** The model picked, when it runs on the host. */
 		readonly model: string | null
-		/** where it starts from, as typed; null when its project has no repository to start from */
+		/** where it starts from, as a person would type it; null when its project has no repository to start from */
 		readonly startFrom: string | null
-		readonly typedStartFrom: (text: string) => M
+		readonly pickedStartFrom: (picked: {
+			readonly place: string
+			readonly fork: boolean | null
+		}) => M
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
@@ -406,18 +394,17 @@ const pickers = <M>(
 			picked: options.pickedMachine,
 		}),
 		options.startFrom !== null &&
-			h.input
-				.attrs({
-					name: "start-from",
-					placeholder: "From: default branch",
-					"aria-label": START_FROM_LABEL,
-					title: "A branch, or #12 for a pull request",
-					autocomplete: "off",
-					spellcheck: "false",
-					...sx(styles.startFrom),
-				})
-				.value(options.startFrom)
-				.on("input", ({ value }) => options.typedStartFrom(value)),
+			options.project !== null &&
+			StartFromPicker(h, {
+				// another project's or machine's places are another list
+				key: `start-from-${options.project}-${options.machine?.id ?? HOST}`,
+				props: {
+					project: options.project,
+					machine: options.machine?.id ?? null,
+					place: options.startFrom,
+				},
+				onEmit: (picked) => options.pickedStartFrom(picked),
+			}),
 		options.machine === null
 			? AgentPicker(h, {
 					key: "model",
@@ -489,15 +476,15 @@ export const StartAfter = Schema.Struct({
 })
 export type StartAfter = typeof StartAfter.Type
 
-/** What is said of a pull request to start from: the host may not say whether it is from a fork. */
+/** What is said of a pull request from a fork before a session starts on it. */
 const FORK_WORDS =
+	"This pull request is from a fork, so it is someone else's code: the session gets none of the project's secrets and none of its repository access, and can't push back to it."
+/** The same of one kira has not heard of, or whose host did not say. */
+const MAYBE_FORK_WORDS =
 	"If this pull request is from a fork, or kira can't tell, it is someone else's code: the session reads it with none of the project's secrets and none of its repository access."
 
 const pullTyped = (typed: string) =>
 	startFromOf(typed)._tag === "From" && typed.trim().startsWith("#")
-
-/** The label of the field that says where a session starts from. */
-const START_FROM_LABEL = "Start from a branch or a pull request"
 
 /** The one thing to know before sending to the host; the rest is behind "What's sent". */
 export const READ_BY_ALL = "Everyone in this workspace can read what you ask and what it does."
@@ -563,7 +550,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
 	/** where it starts from, as typed */
-	TypedStartFrom: { text: Schema.String },
+	PickedStartFrom: { place: Schema.String, fork: Schema.NullOr(Schema.Boolean) },
 	/** whether a session on a machine is given kira's tools */
 	ToggledTools: { on: Schema.Boolean },
 	/** the words written after Send are kept for the session's box: the page may move there */
@@ -662,6 +649,8 @@ export const StartSession = Html.component({
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** where it starts from, as typed: a branch, or #12 for a pull request; nothing for its project's base */
 		startFrom: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+		/** whether that is a pull request from a fork; null where kira has not heard of it */
+		fork: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the files that did not go with its first words, said once it starts */
 		notGiven: Schema.Array(NotGiven).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** where the workspace's repository is on the machine, when it is asked: cloned for them, or theirs */
@@ -705,6 +694,7 @@ export const StartSession = Html.component({
 				typed: "",
 				held: [],
 				startFrom: "",
+				fork: null,
 				notGiven: [],
 				folder: CLONED,
 				tools: false,
@@ -940,7 +930,7 @@ export const StartSession = Html.component({
 							})
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
-				TypedStartFrom: ({ text }) => $.evolve({ startFrom: text }),
+				PickedStartFrom: ({ place, fork }) => $.evolve({ startFrom: place, fork }),
 				ToggledTools: ({ on }) => $.evolve({ tools: on }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			})
@@ -1124,7 +1114,8 @@ export const StartSession = Html.component({
 								)
 									? model.startFrom
 									: null,
-							typedStartFrom: (text) => StartSessionMessage.TypedStartFrom({ text }),
+							pickedStartFrom: ({ place, fork }) =>
+								StartSessionMessage.PickedStartFrom({ place, fork }),
 						}),
 					},
 				}),
@@ -1191,13 +1182,14 @@ export const StartSession = Html.component({
 					}),
 				// a pull request from a fork is someone else's code: said before the session starts
 				pullTyped(model.startFrom) &&
+					model.fork !== false &&
 					h.p
 						.attrs({
 							role: "status",
 							"aria-label": "Starting from a pull request",
 							...sx(styles.note, styles.shared),
 						})
-						.children(FORK_WORDS),
+						.children(model.fork === true ? FORK_WORDS : MAYBE_FORK_WORDS),
 				// said before the first word is typed: a session is the team's to read
 				h.div.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
 					onHost

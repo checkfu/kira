@@ -3335,4 +3335,8 @@ CREATE TABLE public_links (
 	revoked_by TEXT
 ) STRICT;
 `,
+	// who opened a pull request, by the name the code host gives them; null where it has not said
+	`
+ALTER TABLE code_changes ADD COLUMN author TEXT;
+`,
 ]

@@ -74,7 +74,7 @@ import type { WaitUnit } from "./AutomationWait.ts"
 import { PillField, pillFocus, saidBy } from "./AutomationPillField.ts"
 import { spokenOf } from "./AutomationPills.ts"
 import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
-import { inserted, sampleFields } from "./AutomationSample.ts"
+import { actionGives, inserted, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
@@ -1108,7 +1108,7 @@ const drafted = (form: Form, id: string): NamedStep | undefined => {
 		: {
 				called: `step ${numberOf(form, step)}, ${nameWords(id)}`,
 				writes: step.kind === "agent",
-				filesIssue: step.kind === "act" && step.command === "IssueFile",
+				gives: step.kind === "act" ? actionGives(step.command) : undefined,
 			}
 }
 

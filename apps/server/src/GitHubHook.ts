@@ -62,6 +62,8 @@ const Delivery = Schema.Struct({
 		/** when it last changed, by the host's clock: what tells a delivery that comes late */
 		updated_at: Schema.optional(Schema.NullOr(Schema.String)),
 		body: Schema.optional(Schema.NullOr(Schema.String)),
+		/** who opened it: null once their account is gone */
+		user: Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.String }))),
 		head: Schema.Struct({
 			ref: Schema.String,
 			sha: Schema.optional(Schema.String),
@@ -208,6 +210,7 @@ export const makeGitHubHook = (
 				state: pull.merged === true ? "merged" : pull.state === "closed" ? "closed" : "open",
 				body: pull.body ?? "",
 				branch: pull.head.ref,
+				...(pull.user === undefined || pull.user === null ? {} : { author: pull.user.login }),
 				...(pull.head.sha === undefined ? {} : { head: pull.head.sha }),
 				// its head in another repository, or in one that is gone, is someone else's code; the
 				// host not saying where is not saying it is the same

@@ -1223,6 +1223,12 @@ export const makeBoard = (
 			rows(sql, IdRepoRow, "SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL")
 				.filter((project) => repoName(project.repo).toLowerCase() === repo)
 				.map((project) => project.id),
+		repoOf: (project) => {
+			const held = projects.get(project)
+			return held === undefined || held.archived || held.repo === null
+				? undefined
+				: repoName(held.repo)
+		},
 		hasPrefix: (letters) => prefixes.has(letters),
 		issueByNumber: (number) => issues.byNumber(number),
 		issueHistory: (id) => records.history("issue", id),

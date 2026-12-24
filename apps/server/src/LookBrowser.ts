@@ -55,13 +55,24 @@ export interface StillAsked {
 	readonly cacheTTL: number
 }
 
-/** The two things asked of a browser: a page's HTML once it is ready, or a picture of a part of it. */
+/** What a browser is asked for: a page's HTML once it is ready, a picture of a part of it, or its PDF. */
 export interface StillBrowser {
 	readonly content: (asked: StillAsked) => Effect.Effect<string, BrowserSilent>
 	readonly screenshot: (
 		asked: StillAsked & {
 			readonly selector: string
-			readonly screenshotOptions: { readonly type: "png"; readonly omitBackground: true }
+			readonly screenshotOptions: {
+				readonly type: "png" | "jpeg" | "webp"
+				readonly omitBackground: boolean
+				readonly quality?: number
+			}
+		},
+	) => Effect.Effect<Uint8Array, BrowserSilent>
+	/** the page as a PDF, its sheets of the size the page itself names */
+	readonly pdf: (
+		asked: StillAsked & {
+			readonly emulateMediaType: "screen"
+			readonly pdfOptions: { readonly preferCSSPageSize: true; readonly printBackground: true }
 		},
 	) => Effect.Effect<Uint8Array, BrowserSilent>
 }
@@ -78,11 +89,19 @@ interface OwnFace extends Lettered {
 	readonly data: Effect.Effect<Uint8Array>
 }
 
-export type LookBrowser = (
-	asked: PictureLook | LayoutLook,
-	/** who looks: a stored file they may not read is left out */
-	by: Actor,
-) => Effect.Effect<LookAnswer, Refused>
+/** What a layer is saved as that an open page isn't asked for. */
+export type SavedAs = "png" | "jpg" | "webp" | "pdf"
+
+/** `by`: who looks. A stored file they may not read is left out. */
+export interface LookBrowser {
+	readonly look: (asked: PictureLook | LayoutLook, by: Actor) => Effect.Effect<LookAnswer, Refused>
+	/** A layer as a file, at the scale asked and no other; undefined when it couldn't be drawn. */
+	readonly save: (
+		asked: PictureLook,
+		as: SavedAs,
+		by: Actor,
+	) => Effect.Effect<Uint8Array | undefined, Refused>
+}
 
 /** How many looks a workspace has drawn for it in a minute, and how many at once. */
 const IN_A_MINUTE = 20
@@ -90,6 +109,8 @@ const AT_ONCE = 2
 const MINUTE = 60_000
 /** How long the page has to be ready, and the whole of a look to be answered. */
 const READY_WITHIN = 15_000
+/** How good a picture that loses detail is, of 100: as one saved from a page is. */
+const QUALITY = 92
 const ANSWERED_WITHIN = "40 seconds"
 /** How much a page holds of its pictures as bytes: its answer carries them back. */
 const HELD_MOST = 8 * 1024 * 1024
@@ -129,7 +150,7 @@ export const makeLookBrowser = (
 	let drawn: ReadonlyArray<number> = []
 
 	/** The page a look is, with what it draws read into it. */
-	const pageFor = (asked: PictureLook | LayoutLook, by: Actor) =>
+	const pageFor = (asked: PictureLook | LayoutLook, by: Actor, paper = false) =>
 		Effect.gen(function* () {
 			const files = yield* Effect.forEach(storedIn(asked.html), (address) =>
 				Effect.map(stored(address, by), (file) =>
@@ -158,17 +179,28 @@ export const makeLookBrowser = (
 				heldWithin(files.flat(), HELD_MOST),
 				[...faces, ...carried.flat()],
 				nonce,
+				paper,
 			)
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
+	const shot = (asked: PictureLook, type: "png" | "jpeg" | "webp", by: Actor) =>
+		Effect.flatMap(pageFor(asked, by), (page) =>
+			browser.screenshot({
+				...givenTo(page, asked.scale),
+				selector: STILL_CUT,
+				// a JPEG has no see-through: it is drawn on white
+				screenshotOptions: {
+					type,
+					omitBackground: type !== "jpeg",
+					...(type !== "png" && { quality: QUALITY }),
+				},
+			}),
+		)
 
 	/** The picture at one scale; undefined when it is too large there, or can't be drawn. */
 	const pictureAt = (asked: PictureLook, by: Actor) =>
 		Effect.gen(function* () {
-			const bytes = yield* browser.screenshot({
-				...givenTo(yield* pageFor(asked, by), asked.scale),
-				selector: STILL_CUT,
-				screenshotOptions: { type: "png", omitBackground: true },
-			})
+			const bytes = yield* shot(asked, "png", by)
 			const size = pngSizeOf(bytes)
 			return size === undefined || bytes.length > LOOK_BYTES
 				? undefined
@@ -197,7 +229,19 @@ export const makeLookBrowser = (
 			return Option.isSome(told) ? { _tag: "Told" as const, told: told.value } : NOT_DRAWN
 		})
 
-	return (asked, by) =>
+	const saved = (asked: PictureLook, as: SavedAs, by: Actor) =>
+		as === "pdf"
+			? Effect.flatMap(pageFor(asked, by, true), (page) =>
+					browser.pdf({
+						...givenTo(page, 1),
+						emulateMediaType: "screen",
+						pdfOptions: { preferCSSPageSize: true, printBackground: true },
+					}),
+				)
+			: shot(asked, as === "jpg" ? "jpeg" : as, by)
+
+	/** Work in the browser, in its turn and within its bounds; undefined when it came to nothing. */
+	const bounded = <A>(work: Effect.Effect<A, BrowserSilent>) =>
 		Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis
 			drawn = drawn.filter((at) => at > now - MINUTE)
@@ -208,19 +252,26 @@ export const makeLookBrowser = (
 				)
 			}
 			drawn = [...drawn, now]
-			const answer: Effect.Effect<LookAnswer, BrowserSilent> =
-				asked._tag === "Picture" ? pictured(asked, by) : measured(asked, by)
 			return yield* turns
-				.withPermits(1)(answer)
+				.withPermits(1)(work)
 				.pipe(
 					Effect.timeoutOption(ANSWERED_WITHIN),
-					Effect.map(Option.getOrElse(() => NOT_DRAWN)),
+					Effect.map(Option.getOrUndefined),
 					Effect.catchCause((cause) =>
 						Effect.as(
 							Effect.logWarning("looks: the browser couldn't draw a design", cause),
-							NOT_DRAWN,
+							undefined,
 						),
 					),
 				)
 		})
+
+	return {
+		look: (asked, by) =>
+			Effect.map(
+				bounded<LookAnswer>(asked._tag === "Picture" ? pictured(asked, by) : measured(asked, by)),
+				(answer) => answer ?? NOT_DRAWN,
+			),
+		save: (asked, as, by) => bounded(saved(asked, as, by)),
+	}
 }

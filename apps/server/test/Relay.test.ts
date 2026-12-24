@@ -7,6 +7,7 @@ import {
 	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
+	LISTS_BRANCHES,
 	REVIEWS,
 	packView,
 	REASON_MOST,
@@ -17,7 +18,7 @@ import {
 	unpackView,
 } from "@kira/wire/Machine"
 import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
-import type { TurnTold } from "@kira/wire/MachineApi"
+import type { StartBranches, TurnTold } from "@kira/wire/MachineApi"
 import { assert, describe, it } from "@effect/vitest"
 import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
@@ -442,6 +443,25 @@ describe("a changed file asked of a machine", () => {
 		const arranged = { _tag: "Refused", why: "missing" } as const
 		relay.machineSaid(JSON.stringify({ _tag: "arranged", ask: 1, arranged }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", arranged }])
+	})
+
+	it("asks for a project's branches only of a connector that says it lists them", () => {
+		const heard: Array<LandAnswer<StartBranches>> = []
+		const of = { project: "p1", repo: "https://github.com/acme/web" }
+		// one that is set up from kira, but built before this, is never asked
+		const before = setUp({ online: true, can: [ARRANGES] })
+		before.relay.askBranches(of, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [LISTS_BRANCHES] })
+		relay.askBranches(of, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "branches", ask: 1, ...of }])
+		const told = {
+			_tag: "Listed",
+			branches: [{ name: "release/2.1", at: 100, here: false }],
+			fresh: true,
+		} as const
+		relay.machineSaid(JSON.stringify({ _tag: "branched", ask: 1, told }))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
 	})
 
 	it("has it push onto a pull request's branch only when its connector says it can", () => {

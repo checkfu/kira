@@ -66,6 +66,8 @@ export interface ChoicePickerOptions {
 	 * being ticked, and shows a chevron to say so. Picks still leave the popup open. Boxes by default.
 	 */
 	readonly marks?: boolean | undefined
+	/** `false` draws no digit beside a choice, for a list whose search takes numbers. Drawn by default. */
+	readonly digits?: boolean | undefined
 	/** shown when the search matches nothing: "No matches" */
 	readonly empty: string
 	/** the search field's name, so the update that opens the picker by a key can focus it (`focusOpened`) */
@@ -322,13 +324,15 @@ export const ChoicePicker = <M>(
 	menu: KitMenuParts<M>,
 	options: ChoicePickerOptions,
 ) => {
-	const digits = choiceDigits(options.items, options.none)
+	const digits =
+		options.digits === false ? new Map<string, string>() : choiceDigits(options.items, options.none)
 	const mark = (glyph: Glyph | undefined) =>
 		glyph !== undefined &&
 		h.span.attrs({ "aria-hidden": "true", ...sx(styles.glyph) }).children(GlyphView(h, glyph))
 	const hint = (words: string | undefined) =>
 		words !== undefined && words !== "" && h.span.attrs(sx(styles.hint)).children(words)
 	const digit = (value: string) =>
+		options.digits !== false &&
 		h.span.attrs({ "aria-hidden": "true", ...sx(styles.digit) }).children(digits.get(value) ?? "")
 	const row = (item: ChoicePickerItem) =>
 		item.create !== undefined
