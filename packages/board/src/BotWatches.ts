@@ -258,6 +258,11 @@ export const makeBotWatches = (
 	 */
 	events: () =>
 		| {
+				/** a trigger typed as words, read as its record keeps them, and why it would never start */
+				readonly typedTrigger: (trigger: EventTrigger) => {
+					readonly trigger: EventTrigger
+					readonly never: string | undefined
+				}
 				readonly matching: (
 					line: Line,
 					listening: ReadonlyArray<{ readonly id: string; readonly trigger: EventTrigger }>,
@@ -476,12 +481,17 @@ export const makeBotWatches = (
 					throw refusal("BadInput", "A phrase watch needs the words a message must say.")
 				}
 				if (kind === "event") {
-					if (input.event === undefined || triggerOf(input.event, []) === undefined) {
+					const trigger = input.event === undefined ? undefined : triggerOf(input.event, filters)
+					if (trigger === undefined) {
 						throw refusal("BadInput", "Pick one of the events kira knows.")
 					}
 					const bad = filters.find((line) => !FILTER_LINE.test(line))
 					if (bad !== undefined) {
 						throw refusal("BadInput", `"${bad}" isn't a filter: write it as field = value.`)
+					}
+					const never = events()?.typedTrigger(trigger).never
+					if (never !== undefined) {
+						throw refusal("BadInput", never)
 					}
 				} else if (input.event !== undefined || filters.length > 0) {
 					throw refusal(
@@ -587,7 +597,7 @@ export const makeBotWatches = (
 			}
 			for (const found of matcher.matching(
 				line,
-				here.map(({ id, trigger }) => ({ id, trigger })),
+				here.map(({ id, trigger }) => ({ id, trigger: matcher.typedTrigger(trigger).trigger })),
 			)) {
 				if (!readableBy(found.id, line.type, line.record)) {
 					continue
@@ -619,7 +629,7 @@ export const makeBotWatches = (
 			}
 			for (const found of matcher.matchingHappened(
 				it,
-				here.map(({ id, trigger }) => ({ id, trigger })),
+				here.map(({ id, trigger }) => ({ id, trigger: matcher.typedTrigger(trigger).trigger })),
 			)) {
 				if (!readableBy(found.id, it.on, it.record)) {
 					continue
@@ -733,7 +743,7 @@ export const makeBotWatches = (
 											? `when a message said "${found.phrase}"`
 											: found.kind === "hook"
 												? "a delivery arrived"
-												: found.phrase.toLowerCase(),
+												: `when ${found.phrase.toLowerCase()}`,
 										words.slice(0, BOT_MESSAGE_MOST),
 									),
 									outside,

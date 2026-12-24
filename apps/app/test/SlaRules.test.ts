@@ -42,6 +42,15 @@ describe("SLAs", () => {
 					name: "Remove: An issue reaches Done within 2 days, if its priority is High",
 				}),
 			)
+			// SEEN: it went at once, the next rule came under the pointer, and a second press took that too
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			assert.lengthOf(board.slas.shown(), 1)
+			yield* page.click(
+				HtmlLocator.role("button", {
+					name: "Remove: An issue reaches Done within 2 days, if its priority is High",
+				}),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Remove SLA" }))
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.slas.shown(), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

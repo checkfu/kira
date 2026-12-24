@@ -899,12 +899,15 @@ export const tableAsked = (trigger: Conditioned): string | undefined =>
 	)[0]
 
 /** Why an event trigger would never start: a field its record doesn't have, or a condition of the wrong kind for what is kept there. */
-const eventProblems = (
+export const eventProblems = (
 	trigger: Pick<
 		Extract<Trigger, { readonly kind: "event" }>,
 		"on" | "when" | "fields" | "conditions" | "any"
 	>,
-	checking: Checking,
+	checking: Pick<
+		Checking,
+		"fieldOf" | "columnsOf" | "labelStands" | "homeOf" | "issueReferenceStands"
+	>,
 	/** a date's trigger is not a change: nothing says what a record was or who made it */
 	byDate = false,
 ): ReadonlyArray<Problem> => {
