@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { MessageText, editWaiting, originalText } from "./WaitingChange.ts"
-import { CodePrompt, CodeTitle, leewayOf, LeewayWhileGoing, runIn } from "@kira/board/CodeSessions"
+import { CodePrompt, CodeTitle, LeewayWhileGoing, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
@@ -20,7 +20,7 @@ import { SecureRandom } from "effect/crypto"
 import { sendComments, turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
-import { settleLeeway } from "./CodeLeeway.ts"
+import { LEEWAY_NOT_SET, moveLeeway } from "./CodeLeeway.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
 import { noteOf, SentFiles, withAttached } from "@kira/board/SentWith"
@@ -141,9 +141,6 @@ export const PICTURES_CANT_WAIT =
 /** What kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
 	"It waits on a yes first: allow or deny what it asks, then send your message."
-
-/** What kira says when the host did not take how much a session may do. */
-const LEEWAY_NOT_SET = "The agent service did not change what it may do. Try again."
 
 /** What kira says of a message the host could only queue: its release does not know how to steer. */
 export const WAITED_ITS_TURN =
@@ -490,10 +487,6 @@ export const makeCodeRoutes = (
 					)
 					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 				}
-			}
-			// moved while its last turn ran, and that did not reach the host yet: not a turn before it does
-			if (session.life._tag === "Idle" && !(yield* settleLeeway(board, checkfu, id))) {
-				return yield* new Answered({ status: 502, message: LEEWAY_NOT_SET })
 			}
 			// a question of its agent's that waits is no ask for a yes: a message sent instead skips it
 			if (session.life._tag === "Waiting") {
@@ -951,13 +944,11 @@ export const makeCodeRoutes = (
 							: "How much this session may do can't be changed.",
 				})
 			}
-			yield* askBoard(() => board.code.moveNext(id, to === leewayOf(session) ? null : to))
-			if (session.life._tag === "Idle" && !(yield* settleLeeway(board, checkfu, id))) {
-				// nothing is left behind to happen later, after its person was told it did not
-				yield* askBoard(() => board.code.moveNext(id, null))
+			const moved = yield* moveLeeway(board, checkfu, id, to)
+			yield* told
+			if (!moved) {
 				return yield* new Answered({ status: 502, message: LEEWAY_NOT_SET })
 			}
-			yield* told
 			return HttpServerResponse.empty({ status: 204 })
 		})
 

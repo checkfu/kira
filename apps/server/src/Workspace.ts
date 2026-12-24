@@ -86,6 +86,7 @@ import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
+import { withLeeway } from "./CodeLeeway.ts"
 import { withSessionTools } from "./SessionTools.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { makeBotFeedGate } from "./BotFeedGate.ts"
@@ -236,7 +237,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				board.movedTasks(yield* Clock.currentTimeMillis)
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
 				const sessionTools =
-					hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)
+					hostChecked === undefined
+						? undefined
+						: withSessionTools(board, withLeeway(board, hostChecked))
 				const checkfu = sessionTools?.host
 				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
 				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here

@@ -2430,7 +2430,7 @@ export const CodeSessionPage = Html.component({
 											tools: LeewayMenu(h, {
 												value: leeway,
 												offers: LeewayWhileGoing.literals,
-												later: card.nextLeeway !== null,
+												later: card.nextLeeway !== null && card.nextLeeway !== leewayOf(card),
 												onPick: (to) => CodeSessionMessage.PickedLeeway({ to }),
 											}),
 										}

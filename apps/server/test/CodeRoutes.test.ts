@@ -32,6 +32,7 @@ import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import { answeredBy, builtOf, withFeeds } from "./Calls.ts"
 import { makeCodeFeedGate } from "../src/CodeFeedGate.ts"
 import { keepingEnd } from "../src/CodeFeedKeeping.ts"
+import { withLeeway } from "../src/CodeLeeway.ts"
 import { makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 import type { Checkfu } from "../src/CodeRoutes.ts"
 import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
@@ -317,7 +318,7 @@ const setUp = (
 				)
 			}),
 	}
-	const made = makeCodeRoutes(board, checkfu, Effect.void, () =>
+	const made = makeCodeRoutes(board, withLeeway(board, checkfu), Effect.void, () =>
 		Effect.suspend(() =>
 			host.fails
 				? Effect.fail(new SourceError({ why: "GitHub couldn't be read." }))
