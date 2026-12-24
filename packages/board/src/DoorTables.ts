@@ -146,6 +146,15 @@ const choicesFor = ({ name, kind, choices }: ColumnAsked): ReadonlyArray<Choice>
 			}))
 }
 
+/** A column asked for, as a table takes it. */
+const columnOf = (id: string, asked: ColumnAsked) =>
+	within(`Column ${asked.name}: `, () => ({
+		id,
+		name: asked.name.trim(),
+		kind: asked.kind,
+		choices: choicesFor(asked),
+	}))
+
 /** A column by its name as it is drawn, on one line and in any case, or by its id. No two live ones share a name. */
 const findColumn = (table: DataTable, name: string): TableField => {
 	const wanted = onOneLineText(name).toLowerCase()
@@ -648,16 +657,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				...outsideOf(table),
 			}))
 
-	const addColumn = (table: string, id: string, asked: ColumnAsked, call: DoorCall, key: string) =>
-		within(`Column ${asked.name}: `, () =>
-			board.tables.addField(
-				table,
-				{ id, name: asked.name.trim(), kind: asked.kind, choices: choicesFor(asked) },
-				call.actor,
-				key,
-			),
-		)
-
 	type Given<C extends keyof typeof Acts> = (typeof Acts)[C]["input"]["Type"]
 
 	/** The parts of a view an agent gave, as the view keeps them: columns by id. */
@@ -707,6 +706,9 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			if (doc !== undefined && doc.kind !== "doc") {
 				throw refusal("NotAllowedHere", `A table goes in a doc of text, and this is a ${doc.kind}.`)
 			}
+			const base = call.newId("column")
+			// a table starts with a column for what its rows are called, as on the page
+			const columns = given.columns ?? [{ name: "Name", kind: "text" as const }]
 			const made = board.tables.create(
 				{
 					id: call.newId("table"),
@@ -716,13 +718,8 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				},
 				call.actor,
 				key,
+				columns.map((column, at) => columnOf(`${base}_${at}`, column)),
 			)
-			const base = call.newId("column")
-			// a table starts with a column for what its rows are called, as on the page
-			const columns = given.columns ?? [{ name: "Name", kind: "text" as const }]
-			for (const [at, column] of columns.entries()) {
-				addColumn(made.id, `${base}_${at}`, column, call, `${key}:column:${at}`)
-			}
 			return {
 				done: `Made the table ${made.title}${
 					doc === undefined
@@ -734,7 +731,10 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		},
 		addColumn: (given: Given<"TableAddColumn">, call: DoorCall, key: string): Done => {
 			const table = findTable(given.table)
-			addColumn(table.id, call.newId("column"), given, call, key)
+			const column = columnOf(call.newId("column"), given)
+			within(`Column ${given.name}: `, () =>
+				board.tables.addField(table.id, column, call.actor, key),
+			)
 			return { done: `Added the column ${given.name.trim()} to ${table.title}`, table: table.id }
 		},
 		addRows: (given: Given<"RowAdd">, call: DoorCall, key: string): Done => {

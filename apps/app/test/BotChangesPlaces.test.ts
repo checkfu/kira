@@ -74,9 +74,9 @@ describe("a list of changes, by record", () => {
 					.toHaveAttribute("href", whiteboardHref("w1"))
 					.expect(heading("# general"))
 					.toHaveAttribute("href", channelHref("c1"))
-					// a row's group is named for its table and leads to the row
+					// a table's rows are under it, each line leading to its row
 					.expect(HtmlLocator.role("link", { name: "Hires" }))
-					.toHaveCount(2)
+					.toHaveCount(1)
 					.expect(Locator.attr("href", rowHref("r1")))
 					.toExist()
 					.expect(Locator.attr("href", tableHref("t1")))
@@ -94,6 +94,52 @@ describe("a list of changes, by record", () => {
 					.expect(Locator.text("made a table", { exact: false }))
 					.toExist()
 					.expect(Locator.text("a automation", { exact: false }))
+					.toBeAbsent()
+			},
+		)
+	})
+
+	it("shows a long group's first lines, and the rest when asked", () => {
+		scene(
+			(board) => {
+				board.tables.create({ id: "t1", title: "Hires" }, person(BEA, 2), "t1")
+				for (let n = 1; n <= 30; n += 1) {
+					board.tables.addRow({ id: `r${n}`, table: "t1", cells: {} }, person(BEA, 2 + n), `r${n}`)
+				}
+				board.docs.create({ id: "d1", title: "Plan", text: "Words.\n" }, person(BEA, 50), "d1")
+			},
+			(s) => {
+				const undo = HtmlLocator.role("button", { name: /^Undo: made a row$/u })
+				s.expect(HtmlLocator.role("link", { name: "Hires" }))
+					.toHaveCount(1)
+					.expect(undo)
+					.toHaveCount(19)
+					// all of them are counted, and undone, whether shown or not
+					.expect(HtmlLocator.role("button", { name: "Undo all 32" }))
+					.toExist()
+					.click(HtmlLocator.role("button", { name: "Show 11 more" }))
+					.expect(undo)
+					.toHaveCount(30)
+					.expect(HtmlLocator.role("button", { name: /^Show \d+ more$/u }))
+					.toBeAbsent()
+			},
+		)
+	})
+
+	it("puts a file under what it is on", () => {
+		scene(
+			(board) => {
+				board.docs.create({ id: "d1", title: "Plan", text: "Words.\n" }, person(BEA, 2), "d1")
+				const file = { id: "f1", name: "a.png", kind: "image/png", size: 1, digest: "0".repeat(64) }
+				board.files.begin(file, "files/f1", person(BEA, 3))
+				board.files.attach("f1", "doc", "d1", person(BEA, 4), "f1")
+			},
+			(s) => {
+				s.expect(heading("Plan"))
+					.toHaveCount(1)
+					.expect(Locator.text("made a file", { exact: false }))
+					.toExist()
+					.expect(Locator.text("Can't be shown here"))
 					.toBeAbsent()
 			},
 		)

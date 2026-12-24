@@ -33,7 +33,8 @@ import { followedNow, isBehind } from "./Follow.ts"
 import { WORDS_STAY, WordsSaying } from "./CursorChat.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { copiedHtml } from "@kira/board/CopiedWords"
-import { atWidths, componentsOf, drawn, textsOf } from "./Components.ts"
+import { componentsOf, drawn, textsOf } from "./Components.ts"
+import { atWidths, seenAt, triedOn, tryingOf, widthChanges, widthsOffered } from "./LayerWidths.ts"
 import { Present } from "./Present.ts"
 import { heardOnRow, keysOf } from "./Keys.ts"
 import type { CanvasVersion } from "@kira/board/Designs"
@@ -512,7 +513,9 @@ const DesignPageMade = DesignPageSpec.make({
 		)
 		// SEEN by a new person: a shape drawn showed up seconds later, once the board had answered,
 		// and the drag looked as if it had done nothing. What this page asked for is drawn at once
-		const before = withComing(canvas?.layers ?? [], [
+		const stored = canvas?.layers ?? []
+		const trying = tryingOf(model.widths, model.selected, stored)
+		const before = withComing(triedOn(stored, trying), [
 			...(model.coming ?? []),
 			...copiesIn(model.drag),
 		])
@@ -535,16 +538,18 @@ const DesignPageMade = DesignPageSpec.make({
 			model.selected === null ? [] : pickedWithin(before, [model.selected, ...alsoOf(model)])
 		const recolor = model.recolor ?? null
 		const recoloring = new Set(recolor === null ? [] : within.map((layer) => layer.id))
-		const layers =
+		const recolored =
 			recolor === null
 				? before
 				: before.map((layer) =>
 						recoloring.has(layer.id) ? recoloredBy(recolor, tokensOf(canvas))(layer) : layer,
 					)
+		// each as it is at the width of its top frame, shown at its own or another
+		const layers = seenAt(recolored, tokensOf(canvas))
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops } = arranged(layers, page?.id)
 		// what the canvas draws: each instance filled with its component's layers
-		const drawnAll = atWidths(drawn(layers), tokensOf(canvas))
+		const drawnAll = atWidths(drawn(recolored), tokensOf(canvas))
 		// and the picked layer in the state it is shown in
 		const looking = drawnIn(drawnAll, model.showing)
 		const stage = arranged(looking, page?.id)
@@ -1230,12 +1235,15 @@ const DesignPageMade = DesignPageSpec.make({
 					modes: modesShown(tokensOf(canvas)),
 					mode: showing?.mode,
 					expired: showing?.trial?.frame === presentingFrame.id && !preview.active,
-					html: aloneHtml(preview.canvas, presentingFrame.id),
+					html: aloneHtml(preview.canvas, presentingFrame.id, { width: showing?.width }),
+					widths: widthsOffered(layers, tokensOf(canvas)),
+					width: showing?.width,
 					faces: fontFaces(engineCanvas(canvas)),
 					page: { background: page?.background, tokens: tokensOf(canvas) },
 					to: {
 						tried: (trial) => DesignPageMessage.TriedChoice({ trial }),
 						moded: (mode) => DesignPageMessage.TriedMode({ mode }),
+						wide: (width) => DesignPageMessage.TriedWidth({ width }),
 						closed: () => DesignPageMessage.ClosedPresent(),
 						pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
 						followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
@@ -1533,7 +1541,9 @@ const DesignPageMade = DesignPageSpec.make({
 										page: PlayedFrame(h, {
 											frame: played.id,
 											label: labelOf(played, tops),
-											html: aloneHtml(engineCanvas(canvas), played.id),
+											html: aloneHtml(engineCanvas(canvas), played.id, {
+												width: trying?.frame === played.id ? trying.width : undefined,
+											}),
 											faces: fontFaces(engineCanvas(canvas)),
 											heard: (heard) =>
 												heard._tag === "Placed"
@@ -1872,6 +1882,18 @@ const DesignPageMade = DesignPageSpec.make({
 									: "all",
 							layer: inspected?.layer,
 							state,
+							widths:
+								selected === undefined || playable === undefined
+									? undefined
+									: {
+											own: stored.find((each) => each.id === playable.id)?.styles["width"] ?? "",
+											trying,
+											offered: widthsOffered(stored, tokensOf(canvas)),
+											changes: widthChanges(
+												drawn(recolored).find((each) => each.id === selected.id) ?? selected,
+												tokensOf(canvas),
+											),
+										},
 							pressable:
 								selected !== undefined &&
 								buttonOf(selected, (id) => drawnAll.find((each) => each.id === id)) !== undefined,
@@ -2029,6 +2051,7 @@ const DesignPageMade = DesignPageSpec.make({
 								picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 								eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),
 								stateShown: (shown) => DesignPageMessage.ShowedState({ state: shown }),
+								widthShown: (width, from) => DesignPageMessage.ShowedWidth({ width, from }),
 								borderSided: (side) => DesignPageMessage.PickedBorderSide({ side }),
 								tinted: (props, value, live) =>
 									DesignPageMessage.Tinted({ props: [...keyedIn(state, props)], value, live }),

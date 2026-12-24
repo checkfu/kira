@@ -69,7 +69,7 @@ export const namingUpdates = {
 				})
 	}),
 	NamedColor: DesignPageSpec.update("NamedColor", ($, { color }) => {
-		const { canvas, layers, selected, typedNow, taken, naming, said } = scopeOf($)
+		const { canvas, stored, selected, typedNow, taken, naming, said } = scopeOf($)
 		if (selected === undefined) {
 			return $.model
 		}
@@ -102,12 +102,12 @@ export const namingUpdates = {
 		const changes: ReadonlyArray<Change> = [
 			{ _tag: "SetToken", token, value: color },
 			...recolorChanges(
-				pickedWithin(layers, [selected.id, ...alsoOf($.model)]),
+				pickedWithin(stored, [selected.id, ...alsoOf($.model)]),
 				{ from, to: `var(--${token})` },
 				tokens,
 			),
 		]
-		return changes.length > CANVAS_OPS ? said(TOO_MANY) : naming(changes)
+		return changes.length > CANVAS_OPS ? said(TOO_MANY) : naming(changes, "kept")
 	}),
 	RenamedToken: DesignPageSpec.update("RenamedToken", ($, { from, to: written }) => {
 		const { canvas, said, atOnce } = scopeOf($)
@@ -124,7 +124,7 @@ export const namingUpdates = {
 			? said(`There is a token named ${name} already.`)
 			: typeof renamed === "string"
 				? said(renamed)
-				: atOnce(renamed)
+				: atOnce(renamed, "kept")
 	}),
 	NamedPage: DesignPageSpec.update("NamedPage", ($, { page: id, name }) => {
 		const { canvas, edit } = scopeOf($)

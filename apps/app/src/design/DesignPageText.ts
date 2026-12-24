@@ -210,13 +210,12 @@ export const textUpdates = {
 		return edit([{ _tag: "SetFont", family, file: null }])
 	}),
 	Worded: DesignPageSpec.update("Worded", ($, { text, words }) => {
-		const { layers, selected, edit } = scopeOf($)
+		const { layers, seen, selected, edit } = scopeOf($)
 		if (selected === undefined) {
 			return $.model
 		}
 		const drawnId = text === ownerOf(text) ? `${selected.id}${DRAWN_APART}${text}` : text
-		return layers.some((each) => each.id === text) ||
-			drawn(layers).some((each) => each.id === drawnId)
+		return layers.some((each) => each.id === text) || seen().some((each) => each.id === drawnId)
 			? edit(wordedAt(layers, drawnId, words))
 			: $.model
 	}),
