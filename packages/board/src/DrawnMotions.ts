@@ -22,15 +22,9 @@ const asNamed = (name: string): string => {
 	return isMotionName(plain) ? plain : `motion-${plain}`.slice(0, 36).replace(/-+$/u, "")
 }
 
-export const motionsBrought = (
-	held: ReadonlyArray<Motion>,
-	brought: ReadonlyArray<Moved>,
-): {
-	readonly made: ReadonlyArray<Moved>
-	/** what each motion the drawing may play goes by in the design */
-	readonly named: ReadonlyMap<string, string>
-} => {
+export const motionsBrought = (held: ReadonlyArray<Motion>, brought: ReadonlyArray<Moved>) => {
 	const by = new Map(held.map(({ name, steps }) => [name, steps]))
+	/** what each motion the drawing may play goes by in the design */
 	const named = new Map(held.map(({ name }) => [name, name]))
 	const made: Array<Moved> = []
 	for (const { name, steps } of brought) {

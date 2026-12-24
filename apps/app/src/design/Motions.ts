@@ -6,7 +6,6 @@ import { readKey } from "@kira/board/States"
 import { resolved } from "@kira/board/TokenKinds"
 import type { Tokened } from "@kira/board/TokenKinds"
 import { Effect, Schema } from "effect"
-import { Component } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { nextToken } from "./Layers.ts"
 import { ANIMATION } from "./Owned.ts"
@@ -32,16 +31,15 @@ export const motionUsed = (
 	wanted: string,
 	/** the layer plays one already: another of the design's is played as that was */
 	playing: boolean,
-): {
-	readonly motion: ReadonlyArray<Change>
-	readonly styles: ReadonlyArray<readonly [string, string]>
-} => {
+) => {
 	const preset = MOTION_PRESETS.find((each) => each.name === wanted)
 	const name = wanted === NEW_MOTION ? nextToken(motions, "motion") : wanted
 	return {
 		motion: motions.some((each) => each.name === name)
 			? []
-			: [{ _tag: "SetMotion", motion: name, steps: preset?.steps ?? FIRST_STEPS }],
+			: ([
+					{ _tag: "SetMotion", motion: name, steps: preset?.steps ?? FIRST_STEPS },
+				] satisfies ReadonlyArray<Change>),
 		styles:
 			preset === undefined
 				? [["animation-name", name], ...(playing ? [] : [["animation-duration", "300ms"] as const])]

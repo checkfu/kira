@@ -88,6 +88,12 @@ const unlooped = (moves: ReadonlyArray<Op>, now: ReadonlyMap<string, Layer>): Re
 	return ordered
 }
 
+/** What a canvas plays by a name; null for a motion it has none of. */
+const stepsIn = (canvas: Canvas, name: string) => {
+	const motion = canvas.motions.get(name)
+	return motion === undefined || motion.deleted ? null : motion.steps
+}
+
 /**
  * The strict ops that put back what taking a canvas from `was` to `now` moved, in an order
  * the engine takes: pages and layers brought back first, so what moves into them finds them,
@@ -136,10 +142,6 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	// a motion that went comes back before the layers that play it, and one the edit made goes last
 	const motionBack: Array<Op> = []
 	const motionAway: Array<Op> = []
-	const stepsIn = (canvas: Canvas, name: string) => {
-		const motion = canvas.motions.get(name)
-		return motion === undefined || motion.deleted ? null : motion.steps
-	}
 	for (const name of new Set([...was.motions.keys(), ...now.motions.keys()])) {
 		const steps = stepsIn(was, name)
 		const held = stepsIn(now, name)
