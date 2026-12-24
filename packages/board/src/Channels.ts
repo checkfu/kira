@@ -169,6 +169,8 @@ export const HISTORY_IN_A_DIRECT = {
 	bot_group: "never",
 	// how a job is done, for any bot: the workspace's, never a conversation's
 	skill: "never",
+	// what every bot here reads: the workspace's, never a conversation's
+	shared_note: "never",
 	// the workspace's templates for new issues: never a conversation's
 	template: "never",
 	// the workspace's own row, which holds its issue prefix: never a conversation's

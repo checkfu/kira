@@ -213,6 +213,28 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			ended_at: null,
 		},
 	],
+	// what every bot reads, what is proposed for it, and what a person says of themselves (SharedNotes.ts)
+	[
+		"shared_notes",
+		{ id: "n1", path: "rules.md", text: "Be brief", archived: 0, created_at: 1, updated_at: 2 },
+	],
+	[
+		"shared_note_proposals",
+		{
+			id: "p1",
+			path: "rules.md",
+			text: "Be kind",
+			was: "Be brief",
+			by: "agent_1",
+			person: "ada@example.com",
+			outside: 0,
+			sent: 1,
+			at: 3,
+			state: "open",
+			ended_at: null,
+		},
+	],
+	["about_people", { seq: 1, person: "ada@example.com", text: "Short answers", at: 1 }],
 	// how a job is done, for any bot (Skills.ts)
 	[
 		"skills",

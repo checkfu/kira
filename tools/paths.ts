@@ -177,6 +177,20 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "downloads a table as a sheet",
+		walk: async ({ page, open }) => {
+			await open("/table/look_table", page.getByText("Katherine"))
+			await page.getByRole("button", { name: "More", exact: true }).click()
+			const saved = page.waitForEvent("download")
+			await page.getByRole("menuitem", { name: "Download as CSV" }).click()
+			const file = await saved
+			must(file.suggestedFilename() === "Guests.csv", "The file has another name")
+			const text = readFileSync(await file.path(), "utf8")
+			must(text.includes("Name,City\r\n"), "The file does not begin with its columns")
+			must(text.includes("Katherine,Hampton\r\n"), "A row is missing from the file")
+		},
+	},
+	{
 		name: "answers what a bot asked at the door, and what it held is done",
 		walk: async ({ page, door, open, checked }) => {
 			const words = "Water the plants every Monday."
@@ -317,6 +331,19 @@ const PATHS: ReadonlyArray<Path> = [
 			await open(`/bots/yours/${BOT}`, more)
 			await more.click()
 			await seen(page.getByRole("switch", { name: /weekly-report/u, checked: true }))
+		},
+	},
+	{
+		name: "a shared note is written for every bot, and still there when its page is opened again",
+		walk: async ({ page, open, checked }) => {
+			const add = page.getByRole("button", { name: "New note" })
+			await open("/bots/shared-notes", add)
+			await add.click()
+			const form = page.getByRole("form", { name: "New shared note" })
+			await form.getByLabel("What every bot should know").fill("Answer in one line.")
+			await form.getByRole("button", { name: "Save note" }).click()
+			await open("/bots/shared-notes", page.getByRole("button", { name: "rules.md" }))
+			await checked("shared notes")
 		},
 	},
 	{

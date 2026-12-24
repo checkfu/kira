@@ -135,6 +135,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
 	Recall: ["Reading a note", "Read a note"],
+	ProposeShared: ["Proposing a shared note", "Proposed a shared note"],
 	SecretAsk: ["Asking for a secret", "Asked for a secret"],
 }
 
@@ -233,6 +234,11 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["HostedBotRetry", "Starting a bot again"],
 	["SkillMake", "Writing a skill"],
 	["SkillEdit", "Saving a skill"],
+	["SharedNoteMake", "Writing a shared note"],
+	["SharedNoteEdit", "Changing a shared note"],
+	["SharedNoteArchive", "Putting a shared note away or back"],
+	["SharedNoteAnswer", "Answering a proposed shared note"],
+	["AboutMeSave", "Saving what your bots know of you"],
 	["SkillArchive", "Putting a skill away or back"],
 	["HostedBotSkills", "Changing a bot's skills"],
 	["BotChatStart", "Starting a chat with a bot"],

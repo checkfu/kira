@@ -1,5 +1,7 @@
 import { alone } from "./Alone.ts"
 import { DRAWN_APART, layersIn, ownMode, tokensFor } from "./Canvas.ts"
+import { bareRules, controlIn, elementOf } from "./Control.ts"
+import type { Control } from "./Control.ts"
 import { drawnOf } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
@@ -94,6 +96,31 @@ const styleText = (styles: Readonly<Record<string, string>>): string =>
 		.map(([prop, value]) => `${keyOf(prop)}: ${JSON.stringify(value)}`)
 		.join(", ")} }`
 
+/** An attribute's value: plain when JSX reads it as it is written, a string otherwise. */
+const attrOf = (value: string): string =>
+	/^[^"&\\\n\r]*$/u.test(value) ? `"${value}"` : `{${JSON.stringify(value)}}`
+
+/** A control as JSX: what is in it to begin with is its default, so a person can change it. */
+const controlJsx = (control: Control, attrs: string): string => {
+	const { tag, attrs: own } = elementOf(control)
+	const value =
+		control._tag === "Range"
+			? ` defaultValue={${control.value}}`
+			: "value" in control && control.value !== ""
+				? ` defaultValue=${attrOf(control.value)}`
+				: ""
+	const open =
+		`<${tag}${own
+			.map(([name, each]) => (name === "disabled" ? " disabled" : ` ${name}=${attrOf(each)}`))
+			.join("")}` +
+		value +
+		("checked" in control && control.checked ? " defaultChecked" : "") +
+		attrs
+	return control._tag === "Select"
+		? `${open}>${control.options.map((each) => `<option>${wordsOf(each)}</option>`).join("")}</select>`
+		: `${open} />`
+}
+
 const write = (
 	canvas: Canvas,
 	layer: Layer,
@@ -162,6 +189,12 @@ const write = (
 		lines.push(
 			`${indent}<div${attrs} dangerouslySetInnerHTML={{ __html: ${JSON.stringify(layer.content)} }} />`,
 		)
+		return
+	}
+	const control = layer.kind === "control" ? controlIn(layer.content) : undefined
+	if (control !== undefined) {
+		const named = layer.name === "" ? "" : ` aria-label=${attrOf(layer.name)}`
+		lines.push(`${indent}${controlJsx(control, `${named}${attrs}`)}`)
 		return
 	}
 	if (layer.kind === "shader") {
@@ -303,6 +336,7 @@ const classNames = (canvas: Canvas, root: Layer): ReadonlyMap<string, string> =>
 	const visit = (layer: Layer): void => {
 		if (
 			button(layer) === layer ||
+			layer.kind === "control" ||
 			STATES.some((state) => changedIn(layer.styles, state).size > 0)
 		) {
 			const word = componentName(layer.name === "" ? layer.kind : layer.name)
@@ -332,23 +366,26 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 			? tokensFor(drawn, at).map((token) => [`--${token.name}`, token.value] as const)
 			: []
 	const classes = classNames(drawn, root)
+	const styled = [...classes.keys()].flatMap((id) => drawn.layers.get(id) ?? [])
+	const named = (each: Layer) => `.${classes.get(each.id) ?? ""}`
 	return layerJsx(
 		drawn,
 		root,
 		origin,
 		(styles, each) => {
 			const own = plain(styles)
-			const named = classes.get(each.id)
+			const its = classes.get(each.id)
 			return (
-				(named === undefined ? "" : ` className="${named}"`) +
+				(its === undefined ? "" : ` className="${its}"`) +
 				styleOf(new Map([...defined(each), ...own]))
 			)
 		},
 		root.props ?? [],
-		stateRules(
-			[...classes.keys()].flatMap((id) => drawn.layers.get(id) ?? []),
-			buttonsIn(drawn.layers, root),
-			(each) => `.${classes.get(each.id) ?? ""}`,
-		),
+		[
+			...styled.flatMap((each) => bareRules(each, named(each))),
+			stateRules(styled, buttonsIn(drawn.layers, root), named),
+		]
+			.filter((rule) => rule !== "")
+			.join("\n"),
 	)
 }

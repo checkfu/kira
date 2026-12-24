@@ -1012,6 +1012,7 @@ describe("the door", () => {
 			agent: CLAUDE,
 			for: { email: ADA, name: "Ada" },
 			session: `${CLAUDE}/2027-01-15`,
+			shared: { rules: null, notes: [], about: null },
 			door: "mcp",
 			marked: false,
 			mentions: 0,

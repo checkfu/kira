@@ -19,6 +19,8 @@ export const COLOUR_PROPS: ReadonlySet<string> = new Set([
 	"border-left-color",
 	"outline-color",
 	"text-decoration-color",
+	"accent-color",
+	"caret-color",
 	"-webkit-text-stroke-color",
 ])
 

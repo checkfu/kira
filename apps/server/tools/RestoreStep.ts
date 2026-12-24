@@ -1,0 +1,132 @@
+// The deployer's step for putting a whole workspace back into an empty deployment, files included. It is
+// run from a terminal by whoever holds the buckets' credentials, never from the app. It checks the backup
+// here first, so a bad one never reaches the deployment, and each part of it may be done again: files
+// already there are not copied twice, and a workspace that holds something is never restored into.
+import { createHash } from "node:crypto"
+import { Schema } from "effect"
+import { makeBoard } from "@kira/board/Board"
+import { restoringLines } from "@kira/board/BackupLines"
+import { rows } from "@kira/board/Sql"
+import type { Sql } from "@kira/board/Sql"
+import { DUMP_PREFIX, newestLeftAt } from "../src/DumpRoute.ts"
+import { RESTORED_KEY } from "../src/FileCopies.ts"
+import { SEED_LINES_KEY } from "../src/SeedRoute.ts"
+
+/** What the step needs of the world, so a test can stand in for it. */
+export interface RestoreWorld {
+	/** The lines of the backup chosen. */
+	readonly backup: () => AsyncIterable<string>
+	/** Leaves the backup in the empty deployment's files bucket. */
+	readonly leave: (key: string) => Promise<void>
+	/** The bucket another deployment kept its files in, when they are not in this one's own. */
+	readonly from: ((key: string) => Promise<Uint8Array | undefined>) | undefined
+	/** This deployment's second bucket: kira itself fills the first from it. */
+	readonly copies: {
+		readonly keys: (prefix: string) => Promise<ReadonlyArray<string>>
+		readonly put: (key: string, bytes: Uint8Array, kind: string) => Promise<void>
+	}
+	/** Asks the door to restore: the status of its answer, and what it said. */
+	readonly ask: () => Promise<{ readonly status: number; readonly text: string }>
+	/** A text in the files bucket; undefined when it is not there. */
+	readonly read: (key: string) => Promise<string | undefined>
+	readonly pause: (ms: number) => Promise<void>
+	readonly say: (line: string) => void
+}
+
+const FileRow = Schema.Struct({
+	blob: Schema.String,
+	name: Schema.String,
+	kind: Schema.String,
+	size: Schema.Int,
+	digest: Schema.String,
+})
+const Report = Schema.fromJsonString(
+	Schema.Struct({
+		at: Schema.Int,
+		kept: Schema.Int,
+		missing: Schema.Array(Schema.Struct({ name: Schema.String, blob: Schema.String })),
+	}),
+)
+/** What a workspace that holds something answers (a refusal, IdTaken). */
+const HOLDS_SOMETHING = 409
+export const REPORT_WAIT = 10_000
+/** How long the report is waited for: files are looked at 20 at a time. */
+export const REPORT_TRIES = 360
+
+/** The newest of the backups a bucket has. */
+export const newestBackup = (keys: ReadonlyArray<string>): string | undefined => {
+	const at = newestLeftAt(keys)
+	return keys.find((key) => key.startsWith(DUMP_PREFIX) && newestLeftAt([key]) === at && at > 0)
+}
+
+/** Puts the workspace back; answers whether it, and every file it had, is there. */
+export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> => {
+	makeBoard(sql)
+	const into = restoringLines(sql)
+	try {
+		for await (const line of world.backup()) {
+			into.take(line)
+		}
+		into.done()
+	} catch (error) {
+		world.say(
+			`Not restored: the backup can't be used. ${error instanceof Error ? error.message : String(error)}`,
+		)
+		return false
+	}
+	const files = rows(
+		sql,
+		FileRow,
+		"SELECT blob, name, kind, size, digest FROM files WHERE home IS NOT NULL ORDER BY name, id",
+	)
+	world.say(`The backup is whole. It names ${files.length} files.`)
+
+	if (world.from !== undefined && files.length > 0) {
+		const there = new Set(await world.copies.keys("files/"))
+		let copied = 0
+		for (const file of files.filter(({ blob }) => !there.has(blob))) {
+			const bytes = await world.from(file.blob)
+			// one that is gone, or not the bytes it was, is said by name in the report
+			if (bytes !== undefined && createHash("sha256").update(bytes).digest("hex") === file.digest) {
+				await world.copies.put(file.blob, bytes, file.kind)
+				copied += 1
+			}
+		}
+		world.say(`Copied ${copied} files, and ${there.size} were there already.`)
+	}
+
+	const before = await world.read(RESTORED_KEY)
+	await world.leave(SEED_LINES_KEY)
+	const answer = await world.ask()
+	if (answer.status === HOLDS_SOMETHING) {
+		world.say(`${answer.text} Nothing in it was changed.`)
+		if (before === undefined) {
+			return false
+		}
+		world.say("This is what the last restore into it said:")
+	} else if (answer.status === 200) {
+		world.say("The workspace is back. Waiting while its files are looked for.")
+	} else {
+		world.say(`Not restored (${answer.status}): ${answer.text}. Run this again.`)
+		return false
+	}
+
+	let text = answer.status === 200 ? undefined : before
+	for (let tried = 0; text === undefined && tried < REPORT_TRIES; tried += 1) {
+		await world.pause(REPORT_WAIT)
+		const now = await world.read(RESTORED_KEY)
+		text = now === before ? undefined : now
+	}
+	if (text === undefined) {
+		world.say(
+			`The files are still being looked for. ${RESTORED_KEY} in the files bucket says which are missing once that is done.`,
+		)
+		return false
+	}
+	const { kept, missing } = Schema.decodeSync(Report)(text)
+	world.say(`${kept} files are there, and ${missing.length} are missing.`)
+	for (const file of missing) {
+		world.say(`  missing: ${file.name} (${file.blob})`)
+	}
+	return missing.length === 0
+}

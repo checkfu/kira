@@ -52,6 +52,7 @@ import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
 import { makeGitHubApps } from "./GitHubApps.ts"
 import { gitHubPerson, makeSealedSecrets } from "./SealedSecrets.ts"
+import { makeSharedNotes, sharedNoteType } from "./SharedNotes.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
@@ -445,6 +446,7 @@ export const makeBoard = (
 			milestoneType(sql),
 			hostedBotType(sql, { end: endAccess, giveBack: giveAccessBack }),
 			skillType(sql),
+			sharedNoteType(sql),
 			botGroupType(sql),
 			pinType(sql),
 			connectionType(sql),
@@ -572,6 +574,7 @@ export const makeBoard = (
 	const issueTemplates = makeIssueTemplates(sql, records)
 	const dashboards = makeDashboards(sql, records)
 	const skills = makeSkills(sql, records)
+	const sharedNotes = makeSharedNotes(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)
 	const sealed = makeSealedSecrets(sql)
@@ -1800,6 +1803,7 @@ export const makeBoard = (
 		projectChat,
 		signIns,
 		skills,
+		sharedNotes,
 		handoffs,
 		botGroups,
 		timeline,

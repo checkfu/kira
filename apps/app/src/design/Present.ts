@@ -116,14 +116,27 @@ export type Inside =
 	| { readonly _tag: "Followed"; readonly frame: string }
 	| { readonly _tag: "Pressed"; readonly key: string }
 
-/** The innermost layer with a link among those at a point, top first: the frame it goes to. */
+/** What a person types in, ticks or picks from. */
+const CONTROLS: ReadonlySet<string | undefined> = new Set(["input", "textarea", "select", "option"])
+const isControl = (element: { readonly localName?: string }) => CONTROLS.has(element.localName)
+
+/**
+ * The innermost layer with a link among those at a point, top first: the frame it goes to. A control
+ * takes its own presses, so what it is in goes nowhere by one.
+ */
 export const linkAt = (
-	under: ReadonlyArray<{ readonly getAttribute: (name: string) => string | null }>,
+	under: ReadonlyArray<{
+		readonly localName?: string
+		readonly getAttribute: (name: string) => string | null
+	}>,
 ): string | undefined => {
 	for (const element of under) {
 		const link = element.getAttribute("data-link")
 		if (link !== null && link !== "") {
 			return link
+		}
+		if (isControl(element)) {
+			return undefined
 		}
 	}
 	return undefined
@@ -133,7 +146,15 @@ export const linkAt = (
 export const elementsOf = (event: Event): ReadonlyArray<Element> =>
 	event.composedPath().filter((each): each is Element => "getAttribute" in each)
 
-const isButton = (element: Element) => element.localName === "button"
+const isButton = (element: { readonly localName?: string }) => element.localName === "button"
+
+/** Whether a key pressed in these is theirs, and not the presentation's: Escape never is. */
+export const takesKey = (
+	inside: ReadonlyArray<{ readonly localName?: string }>,
+	key: string,
+): boolean =>
+	key !== "Escape" &&
+	(inside.some(isControl) || ((key === " " || key === "Enter") && inside.some(isButton)))
 
 /**
  * The frame shown runs no script, so the presentation listens in it: a click on a linked layer
@@ -154,8 +175,7 @@ const ListenInside = Mount.makeStream(
 					}
 					return
 				}
-				// a button takes its own keys: they press it
-				if ((event.key === " " || event.key === "Enter") && elementsOf(event).some(isButton)) {
+				if (takesKey(elementsOf(event), event.key)) {
 					return
 				}
 				Queue.offerUnsafe(queue, { _tag: "Pressed", key: event.key })
@@ -164,15 +184,19 @@ const ListenInside = Mount.makeStream(
 				Effect.sync(() => {
 					let inside: Document | null = null
 					const onClick = (event: MouseEvent) => {
-						// a button pressed with a key is clicked at no point: what was pressed is what counts
+						const inControl = elementsOf(event).some(isControl)
+						// a button pressed with a key is clicked at no point: what was pressed is what counts, as
+						// it is of a select, whose list is drawn over what is beside it
 						const under =
-							event.detail === 0
+							event.detail === 0 || inControl
 								? elementsOf(event)
 								: (inside?.elementsFromPoint(event.clientX, event.clientY) ?? [])
 						const frame = linkAt(under)
 						if (frame !== undefined) {
 							event.preventDefault()
 							Queue.offerUnsafe(queue, { _tag: "Followed", frame })
+						} else if (inControl) {
+							return
 						} else if (control && control.contains(under[0] ?? null)) {
 							event.preventDefault()
 							Queue.offerUnsafe(queue, { _tag: "Toggle" })

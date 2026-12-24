@@ -268,6 +268,15 @@ export const REACH = {
 	BotCheckIn: "read",
 	BotCheckInSet: { person: "ChatWithBot" },
 	// the workspace's skills: anyone reads them; a person writes and saves one, a bot drafts one
+	// what every bot reads: written by who started the workspace, and proposed by anyone, bots at the door too
+	SharedNotesGet: "read",
+	SharedNoteGet: "read",
+	SharedNoteMake: { person: "SharedNote" },
+	SharedNoteEdit: { person: "SharedNote" },
+	SharedNoteArchive: { person: "SharedNote" },
+	SharedNotePropose: { act: ["ProposeShared"] },
+	SharedNoteAnswer: { person: "SharedNote" },
+	AboutMeSave: { person: "SharedNote" },
 	SkillList: "read",
 	SkillGet: "read",
 	SkillMake: { person: "Skill" },

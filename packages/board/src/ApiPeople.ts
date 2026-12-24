@@ -32,6 +32,14 @@ import { Person } from "./People.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
+import {
+	AboutMe,
+	NewSharedNote,
+	SharedNote,
+	SharedNoteChange,
+	SharedNotesPage,
+	SharedProposal,
+} from "./SharedNotes.ts"
 import { NewSkill, Skill, SkillChange, SkillIds, SkillLine } from "./Skills.ts"
 import { Value } from "./Sql.ts"
 import { NewStanding, Standing } from "./Standing.ts"
@@ -215,6 +223,60 @@ export class SkillEdit extends Rpc.make("SkillEdit", {
 export class SkillArchive extends Rpc.make("SkillArchive", {
 	payload: { id: Id, archived: Schema.Boolean, key: Key },
 	success: Skill,
+	error: Refused,
+}) {}
+
+/** What every bot here reads, what is proposed for it, and what the caller says of themselves to their own. */
+export class SharedNotesGet extends Rpc.make("SharedNotesGet", {
+	success: SharedNotesPage,
+	error: Refused,
+}) {}
+
+/** One shared note whole, with its history. */
+export class SharedNoteGet extends Rpc.make("SharedNoteGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ note: SharedNote, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+/** Writes a shared note. Only who started the workspace: every bot reads it. */
+export class SharedNoteMake extends Rpc.make("SharedNoteMake", {
+	payload: { note: NewSharedNote, key: Key },
+	success: SharedNote,
+	error: Refused,
+}) {}
+
+/** Changes a shared note, all of it or none. */
+export class SharedNoteEdit extends Rpc.make("SharedNoteEdit", {
+	payload: { change: SharedNoteChange, key: Key },
+	success: SharedNote,
+	error: Refused,
+}) {}
+
+/** Puts a shared note away, or back. */
+export class SharedNoteArchive extends Rpc.make("SharedNoteArchive", {
+	payload: { id: Id, archived: Schema.Boolean, key: Key },
+	success: SharedNote,
+	error: Refused,
+}) {}
+
+/** Asks for a shared note, or another text for one: any member. */
+export class SharedNotePropose extends Rpc.make("SharedNotePropose", {
+	payload: { note: NewSharedNote },
+	success: SharedProposal,
+	error: Refused,
+}) {}
+
+/** Answers a proposed shared note: who writes them keeps or drops it, its own person sends it on or drops it. */
+export class SharedNoteAnswer extends Rpc.make("SharedNoteAnswer", {
+	payload: { id: Id, yes: Schema.Boolean, key: Key },
+	error: Refused,
+}) {}
+
+/** Saves what the caller says of themselves to all of their bots. */
+export class AboutMeSave extends Rpc.make("AboutMeSave", {
+	payload: { text: Schema.String, was: Schema.String },
+	success: AboutMe,
 	error: Refused,
 }) {}
 
@@ -849,6 +911,14 @@ export const PeopleCalls = RpcGroup.make(
 	SkillMake,
 	SkillEdit,
 	SkillArchive,
+	SharedNotesGet,
+	SharedNoteGet,
+	SharedNoteMake,
+	SharedNoteEdit,
+	SharedNoteArchive,
+	SharedNotePropose,
+	SharedNoteAnswer,
+	AboutMeSave,
 	HostedBotSkills,
 	BotTemplates,
 	BotWatches,
