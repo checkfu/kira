@@ -142,6 +142,8 @@ To import issues from an external tracker, set `TRACKER_API_URL` to its HTTPS Gr
 
 Download a personal backup in **Settings → Backup**. It excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in chats with bots is kept in the workspace’s database, for search, and is in its backups. Uploaded files stay in R2, each in two buckets, `Files` and `Copies`. For full workspace recovery, contact the deployer. To seed an empty workspace with your copy, upload it to R2 as `seed/backup.ndjson` (one from an older kira, as `seed/backup.json`) and call `POST <door URL>/seed`.
 
+**Download all docs**, there too, is one zip of Markdown for other tools, in folders as the docs are here, with the files they name.
+
 kira also backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in R2. Every backup and every file is copied to the `Copies` bucket too, and a deleted file stays there for as long as a kept backup may name it.
 
 ### Restore a workspace

@@ -225,6 +225,20 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "downloads all docs as one zip",
+		walk: async ({ page, open, checked }) => {
+			const docs = page.getByRole("link", { name: "Download all docs" })
+			await open("/settings/backup", docs)
+			await checked("settings: backup")
+			const saved = page.waitForEvent("download")
+			await docs.click()
+			const file = await saved
+			must(/^kira-docs-.*\.zip$/u.test(file.suggestedFilename()), "The file has another name")
+			const zip = readFileSync(await file.path())
+			must(zip.includes(".md") && zip.includes("PK\u0005\u0006"), "The zip is not whole")
+		},
+	},
+	{
 		name: "answers what a bot asked at the door, and what it held is done",
 		walk: async ({ page, door, open, checked }) => {
 			const words = "Water the plants every Monday."
