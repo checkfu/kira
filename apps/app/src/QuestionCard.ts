@@ -40,7 +40,7 @@ export const answerOf = (chosen: ReadonlyArray<string>, typed: string): string =
 
 /** How an answer to this question stands, for its card: on its way, or refused with why. */
 export const answering = (outcome: Outcome | null, ask: string) => ({
-	sending: outcome?._tag === "Pending" && outcome.request === ask,
+	onItsWay: outcome?._tag === "Pending" && outcome.request === ask,
 	...(outcome?._tag === "Refused" && outcome.request === ask ? { refused: outcome.reason } : {}),
 })
 
@@ -62,7 +62,7 @@ export const QuestionCard = Html.component({
 		agent: Schema.String,
 		named: Schema.String,
 		/** an answer is on its way */
-		sending: Schema.Boolean,
+		onItsWay: Schema.Boolean,
 		/** why the last answer was not taken */
 		refused: Schema.optionalKey(Schema.String),
 		/** whose it is to answer, said in the answer's place to anyone else */
@@ -93,13 +93,13 @@ export const QuestionCard = Html.component({
 			Folded: ({ folded }) => $.evolve({ folded }),
 			Submitted: () => {
 				const answer = answerOf($.model.chosen, $.model.said)
-				return answer === "" || $.props.sending
+				return answer === "" || $.props.onItsWay
 					? $.model
 					: $.emit(QuestionEvents.Answered({ answer }))
 			},
 		}),
 	view: (h, { chosen, said, folded }) => {
-		const { question, agent, named, sending, refused, theirs } = h.props
+		const { question, agent, named, onItsWay, refused, theirs } = h.props
 		const many = question.many === true
 		const choices = question.choices ?? []
 		if (folded) {
@@ -156,7 +156,7 @@ export const QuestionCard = Html.component({
 										.value(said)
 										.on("input", ({ value }) => QuestionMessage.Said({ text: value })),
 									Button(h, { size: "sm", tone: "accent", type: "submit" })
-										.disabled(sending || answerOf(chosen, said) === "")
+										.disabled(onItsWay || answerOf(chosen, said) === "")
 										.children("Answer"),
 								),
 							refused !== undefined && InlineNotice(h, { tone: "danger", text: refused }),
