@@ -12,7 +12,9 @@ import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { fontSources } from "@kira/board/FontFile"
+import { controlIn, standing } from "@kira/board/Control"
 import { stillOf } from "@kira/board/Shader"
+import { ControlPicture } from "./ControlPicture.ts"
 import { CarryFonts } from "./Fonts.ts"
 import { Shade } from "./Shades.ts"
 import { unclamped } from "./Clamp.ts"
@@ -579,6 +581,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				? DARK
 				: undefined
 	}
+	const layered = (layer: Layer) => ({ ...layer, styles: new Map(Object.entries(layer.styles)) })
 	/** A layer as it is drawn where it is: with its frame's tokens, and the color words have there. */
 	const draw = (
 		layer: Layer,
@@ -686,6 +689,19 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							...Object.entries(styled(layer)),
 						]),
 					)
+			case "control": {
+				const control = controlIn(layer.content)
+				return control === undefined
+					? element.style(styled(layer)).children(UNKNOWN_KIND)
+					: element
+							.attrs({ role: "img", "aria-label": layer.name })
+							.style({
+								display: "inline-block",
+								"vertical-align": "top",
+								...styled({ ...layer, styles: Object.fromEntries(standing(layered(layer))) }),
+							})
+							.children(ControlPicture(h, control, layered(layer).styles))
+			}
 			case "vector":
 				// A drawing is shown as a picture of its markup, never as markup in the page: a
 				// picture runs no script and fetches nothing, whatever the drawing holds.

@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { changedIn, plain, shownIn } from "./States.ts"
+import type { State } from "./States.ts"
 
 // A control layer's settings: which control it is, and what is in it before anyone touches it. They
 // are the layer's content, as JSON, as a shader's are. A control is a browser's own element wherever
@@ -229,6 +230,18 @@ export const standing = (layer: Controlled): Styles => {
 		case "Range":
 			return dimmed(layer.styles)
 	}
+}
+
+/** A control's content as it is while in a state: checked, or with nothing typed; as it is in any other. */
+export const contentIn = (content: string, state: State): string => {
+	const control = controlIn(content)
+	return control === undefined
+		? content
+		: state === "checked" && "checked" in control
+			? controlText({ ...control, checked: true })
+			: state === "placeholder" && "placeholder" in control
+				? controlText({ ...control, value: "" })
+				: content
 }
 
 /** A control's styles written on its element alone, with no style sheet beside it. */
