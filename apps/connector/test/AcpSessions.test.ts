@@ -71,6 +71,7 @@ const world = (
 				Effect.sync(() => {
 					previews.push(null)
 				}),
+			turnBegins: () => Effect.succeed(false),
 			told: (state) =>
 				Effect.sync(() => {
 					told.push(state)
@@ -114,6 +115,43 @@ const until = (check: () => boolean, what: string, takes = 8000) =>
 const run = <A, E>(
 	effect: Effect.Effect<A, E, Scope | ChildProcessSpawner | FileSystem.FileSystem>,
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(NodeServices.layer)))
+
+describe("a session's files, kept as a turn begins", () => {
+	it("a Stop meanwhile ends the turn, and its agent is never asked", () =>
+		run(
+			Effect.gen(function* () {
+				const prompts = join(mkdtempSync(join(tmpdir(), "kira-prompts-")), "prompts")
+				const seen = world("ok", null, 500, `FAKE_ACP_PROMPTS=${prompts} bun ${FAKE}`)
+				const began: Array<number> = []
+				const stop = yield* Deferred.make<Effect.Effect<void>>()
+				const runner = yield* runAcpSession({
+					...(yield* seen.make),
+					turnBegins: (said) =>
+						Effect.gen(function* () {
+							began.push(said)
+							if (began.length === 1) {
+								yield* Effect.flatten(Deferred.await(stop))
+							}
+							return false
+						}),
+				})
+				yield* Deferred.succeed(stop, runner.stop)
+				const ends = () => seen.events.filter(({ type }) => type === FEED_TYPES.idle)
+				yield* runner.say("first")
+				yield* until(() => ends().length === 1, "the stopped turn's end")
+				assert.strictEqual(ends()[0]?.text, "cancelled")
+				yield* runner.say("second")
+				yield* until(() => ends().length === 2, "the next turn's end")
+				assert.deepStrictEqual(
+					began,
+					seen.events.flatMap(({ type, seq }) => (type === FEED_TYPES.userMessage ? [seq] : [])),
+				)
+				const asked = readFileSync(prompts, "utf8")
+				assert.notInclude(asked, "first")
+				assert.include(asked, "second")
+			}),
+		))
+})
 
 describe("what an agent's turn used", () => {
 	const using = (how: "within" | "beside", mode = "ok") =>

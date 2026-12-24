@@ -9,6 +9,8 @@ import type {
 	SessionPlace,
 	SessionWork,
 	Stay,
+	TurnTold,
+	TurnWant,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
@@ -34,6 +36,7 @@ import {
 import type { Stays } from "./Archiving.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
+import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 import { namesIn } from "./TrackedNames.ts"
@@ -423,6 +426,7 @@ export const makePlaces = (machine: Machine) => {
 	} = recordsOn(machine.files)
 	const run = machine.git
 	const checkpoints = makeCheckpoints(run, machine.files)
+	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
 	 * branch began, committed or not, then the new ones git does not ignore. Names and line
@@ -1178,21 +1182,24 @@ export const makePlaces = (machine: Machine) => {
 				return left
 			}),
 
-		/** A turn of a session's agent begins: its files are kept as they were before it. */
-		turnBegins: (session: string, seen: "at_once" | "late") =>
+		/** Answers what its owner asks of a session's turns. Whether its agent is at work is not looked at. */
+		turns: (session: string, want: TurnWant): Effect.Effect<TurnTold> =>
 			Effect.gen(function* () {
-				const record = yield* read(session)
-				if (record?.state === "open") {
-					yield* checkpoints.begins(record, session, seen)
-				}
+				const record = isNameable(session) ? yield* read(session) : undefined
+				return (record?.state === "open" || record?.state === "kept") &&
+					(yield* isThere(record.path))
+					? yield* readTurns(record, session, want)
+					: { _tag: "Not", why: "no_worktree" }
 			}),
-		/** A session's agent came to rest. */
-		turnEnds: (session: string) =>
+
+		/**
+		 * A turn of a session's agent begins with the message at `said`: its files are kept as they are
+		 * before it. Answers whether its agent has to be told that files were put back.
+		 */
+		turnBegins: (session: string, said: number) =>
 			Effect.gen(function* () {
 				const record = yield* read(session)
-				if (record?.state === "open") {
-					yield* checkpoints.rests(record, session)
-				}
+				return record?.state === "open" && (yield* checkpoints.begins(record, session, said))
 			}),
 
 		/**

@@ -209,6 +209,7 @@ const endTurn = (id: number) => {
 	answer(id, { stopReason: "end_turn", ...used })
 }
 let refusedOnce = false
+let wrote = 0
 
 const outstanding = new Set<string | number>()
 const replies = process.env.FAKE_ACP_REPLIES
@@ -351,6 +352,14 @@ const onMessage = (message: Wire) => {
 				// its plan was agreed to: it goes on in another of its ways, and says so
 				say(sessionId, { sessionUpdate: "current_mode_update", currentModeId: "edit" })
 				endTurn(id)
+				return
+			}
+			if (mode === "write") {
+				// it writes the words it was asked with, to a file of each turn's own
+				const text = message.params?.prompt?.map((each) => each.text ?? "").join("") ?? ""
+				wrote += 1
+				writeFileSync(`made-${wrote}.txt`, text)
+				setTimeout(() => endTurn(id), text.includes("slowly") ? 2000 : 0)
 				return
 			}
 			if (mode === "falls-back") {

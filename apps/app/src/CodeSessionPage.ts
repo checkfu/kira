@@ -43,6 +43,7 @@ import {
 	LeewayWhileGoing,
 	leewayOf,
 	runIn,
+	isOver,
 	standingIn,
 	startFailedWords,
 } from "@kira/board/CodeSessions"
@@ -167,6 +168,7 @@ import { LandingLine, landingOf, mergeQuestion, mergeWords, nextStep } from "./C
 import type { Landing } from "./CodeLanding.ts"
 import { HostAsks } from "./HostAsks.ts"
 import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from "./CodeFilesBack.ts"
+import { SessionTurns } from "./CodeTurns.ts"
 import { filesBackIn } from "@kira/board/FilesBack"
 import type { FilesBackLine } from "@kira/board/FilesBack"
 import { FORK_FROM_HERE, ForkDialog, ForkEvents } from "./CodeFork.ts"
@@ -851,6 +853,29 @@ export const CodeSessionPage = Html.component({
 					? { id: props.id, rests: restsIn(heardIn(queries.feed).events) }
 					: undefined,
 		},
+		// the turns its owner's machine keeps the files from before: under those they can be put back
+		kept: {
+			query: SessionTurns,
+			args: ({ props, queries }) => {
+				const card = sessionOf(queries.detail)
+				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
+				const online = Option.getOrElse(AsyncResult.value(queries.machines), () => []).some(
+					(each) => each.id === card?.machine && each.online,
+				)
+				return card !== undefined &&
+					online &&
+					card.owner === me?.email &&
+					card.place?._tag === "Worktree" &&
+					card.life._tag === "Terminal" &&
+					!card.archived
+					? {
+							id: props.id,
+							changed: card.updatedAt,
+							working: standingIn(card.life) === "working",
+						}
+					: undefined
+			},
+		},
 		// what a hosted session's turn waits on, only while its row says it waits: whether it is a
 		// question only (answered by words, or skipped by a message) or a call awaiting a yes
 		asks: {
@@ -1395,6 +1420,12 @@ export const CodeSessionPage = Html.component({
 		)
 		const said = saidBy(turns, history)
 		const unsent = history.filter((line) => line.field === "unsent")
+		const keptFrom = new Set(
+			Option.match(AsyncResult.value(h.queries.kept), {
+				onNone: () => [],
+				onSome: (kept) => kept.turns.map(({ said }) => said),
+			}),
+		)
 		const putBack = filesBackIn(history)
 		const putBackUnder = filesBackUnder(turns, putBack)
 		const lastPutBack = putBack.at(-1)
@@ -2190,7 +2221,7 @@ export const CodeSessionPage = Html.component({
 												turn.id === noBranchAfter && turn.state !== "running" ? landing : undefined,
 												forkable,
 												// the release whose forks remember is the one that puts files back
-												forkable && card?.life._tag !== "Ended",
+												(forkable && card?.life._tag !== "Ended") || keptFrom.has(turn.saidSeq),
 												h.reads.locale,
 												// whose yes an approval is, when it is not the reader's
 												card?.owner === me?.email ? null : person,
@@ -2205,7 +2236,8 @@ export const CodeSessionPage = Html.component({
 																		words: putBackWords(line, turns, now),
 																		undo:
 																			card?.owner === me?.email &&
-																			card?.life._tag !== "Ended" &&
+																			card !== undefined &&
+																			!isOver(card.life) &&
 																			line.seq === lastPutBack?.seq &&
 																			line.did === "back" &&
 																			line.was !== null &&
