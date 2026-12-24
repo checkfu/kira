@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
@@ -15,10 +15,13 @@ export const MOST_ROWS = 1000
 
 const DAY = 24 * 60 * 60_000
 
-type Kind = "text" | "number" | "time"
+/**
+ * `money` is an amount in dollars, not always known: see `Answer`. `day` is a day with no hour to it,
+ * the same wherever it is asked from.
+ */
+type Kind = "text" | "number" | "money" | "time" | "day"
 
-/** Each view's columns, by kind; the first time column is what a bucket groups by. */
-/** The lake's views, each its columns by kind. */
+/** The lake's views, each its columns by kind; a bucket groups by the first time column unless told another. */
 type Lake = Readonly<Record<string, Readonly<Record<string, Kind>>>>
 
 const LAKE = {
@@ -27,8 +30,12 @@ const LAKE = {
 		priority: "text",
 		assignee: "text",
 		project: "text",
+		milestone: "text",
+		estimate: "number",
 		created_at: "time",
 		updated_at: "time",
+		finished_at: "time",
+		due: "day",
 	},
 	lake_sessions: {
 		owner: "text",
@@ -44,9 +51,34 @@ const LAKE = {
 		kind: "text",
 		at: "time",
 	},
+	lake_runs: {
+		automation: "text",
+		state: "text",
+		seconds: "number",
+		started_at: "time",
+	},
+	lake_spend: {
+		kind: "text",
+		purpose: "text",
+		project: "text",
+		automation: "text",
+		model: "text",
+		billed: "text",
+		amount: "money",
+		input_tokens: "number",
+		output_tokens: "number",
+		cached_tokens: "number",
+		at: "time",
+	},
 } satisfies Lake
 
-export const LakeView = Schema.Literals(["lake_issues", "lake_sessions", "lake_changes"])
+export const LakeView = Schema.Literals([
+	"lake_issues",
+	"lake_sessions",
+	"lake_changes",
+	"lake_runs",
+	"lake_spend",
+])
 export type LakeView = typeof LakeView.Type
 
 /** What a saved chart may still ask of and nothing answers any more: it reads, and says so. */
@@ -77,8 +109,10 @@ export const Question = Schema.Struct({
 	filters: Schema.Array(Filter).check(Schema.isMaxLength(10)),
 	/** a column to split the answer by */
 	group: Schema.optional(Column),
-	/** a time bucket to split it by, on the view's time column */
+	/** a time bucket to split it by */
 	bucket: Schema.optional(Schema.Literals(["day", "week"])),
+	/** the time column the bucket reads, the view's first when left out; what has no such time is left out */
+	when: Schema.optional(Column),
 	measure: Measure,
 	order: Schema.Literals(["value_desc", "value_asc", "label"]),
 	limit: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -102,7 +136,9 @@ export const QuestionAsked = Schema.Struct({
 						.map(([column, kind]) => `${column} ${kind}`)
 						.join(", ")})`,
 			)
-			.join("; ")}. A project is its id, a person their email`,
+			.join(
+				"; ",
+			)}. A project, a milestone and an automation are their ids, a person their email. finished_at is the last move to done, for an issue that is done now. amount is in dollars, unknown where the model had no price, and billed is own_plan for work on a person's own plan, which has tokens and no amount`,
 	}),
 	filters: Schema.optional(Question.fields.filters).annotate({
 		description:
@@ -110,7 +146,12 @@ export const QuestionAsked = Schema.Struct({
 	}),
 	group: Schema.optional(Column).annotate({ description: "A text column to split the answer by" }),
 	bucket: Schema.optional(Schema.Literals(["day", "week"])).annotate({
-		description: "Splits it by when, on the view's first time column. With group, by both",
+		description:
+			"Splits it by when, on the view's first time column or the one `when` names. With group, by both",
+	}),
+	when: Schema.optional(Column).annotate({
+		description:
+			"The time column a bucket reads, such as finished_at. A record with no such time is left out",
 	}),
 	measure: Schema.optional(Measure).annotate({
 		description: "The count when left out; sum and avg take a number column, where a view has one",
@@ -134,11 +175,16 @@ export const questionOf = (asked: QuestionAsked): Question => ({
 	shape: "table",
 })
 
-/** One row of an answer: its bucket or group, the group within a bucket, and the measure. */
+/**
+ * One row of an answer: its bucket or group, the group within a bucket, and the measure: null when
+ * nothing there had one. `unpriced` is how many model requests in it had no price, which an amount
+ * leaves out: so it is never less for want of a price without saying so.
+ */
 export const Answer = Schema.Struct({
 	label: Schema.NullOr(Schema.String),
 	series: Schema.NullOr(Schema.String),
-	value: Schema.Finite,
+	value: Schema.NullOr(Schema.Finite),
+	unpriced: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 })
 export type Answer = typeof Answer.Type
 
@@ -160,14 +206,9 @@ const columnOf = (view: LakeView, name: string, kinds?: ReadonlyArray<Kind>): st
 	return `"${name}"`
 }
 
-/** The view's time column, which a bucket groups by and `since` filters on. */
-const timeOf = (view: LakeView) => {
-	const found = columnsIn(view).find(([, kind]) => kind === "time")?.[0]
-	if (found === undefined) {
-		throw refusal("BadInput", `${view} has no time to bucket by.`)
-	}
-	return `"${found}"`
-}
+/** The view's columns that say when: what a bucket may group by. */
+export const timesIn = (view: AskedView): ReadonlyArray<string> =>
+	columnsIn(view).flatMap(([column, kind]) => (kind === "time" || kind === "day" ? [column] : []))
 
 /** Each filter as a condition on the view's checked columns, its values pushed to `binds`. */
 const whereOf = (
@@ -184,7 +225,7 @@ const whereOf = (
 				throw refusal("BadInput", "since takes a number of days.")
 			}
 			binds.push(now - filter.value * DAY)
-			return `${columnOf(view, filter.column, ["time"])} >= ?`
+			return `${columnOf(view, filter.column, ["time", "day"])} >= ?`
 		}
 		const column = columnOf(view, filter.column)
 		if (filter.op === "in") {
@@ -245,30 +286,38 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 	}
 	const binds: Array<Bind> = []
 	const where = whereOf(view, question.filters, now, binds)
-	const measure =
-		"count" in question.measure
+	const { measure } = question
+	const measured = "count" in measure ? null : "sum" in measure ? measure.sum : measure.avg
+	// a sum of dollars is kept to the millionth they are priced in
+	const value =
+		measured === null
 			? "COUNT(*)"
-			: "sum" in question.measure
-				? `COALESCE(SUM(${columnOf(view, question.measure.sum, ["number"])}), 0)`
-				: `COALESCE(AVG(${columnOf(view, question.measure.avg, ["number"])}), 0)`
+			: `ROUND(${"sum" in measure ? "SUM" : "AVG"}(${columnOf(view, measured, ["number", "money"])}), 6)`
+	const priced = columnsIn(view).some(([column, kind]) => column === measured && kind === "money")
 	// days and weeks are the asker's own: their minutes from UTC, a whole number within a day
 	const shift = `'${Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))} minutes'`
 	// a number is one figure for the whole question: what it would split by is not asked
 	const whole = question.shape === "number"
-	const bucket =
+	const time =
 		question.bucket === undefined || whole
 			? null
+			: columnOf(view, question.when ?? timesIn(view)[0] ?? "", ["time", "day"])
+	const dated = columnsIn(view).some(([column, kind]) => `"${column}"` === time && kind === "day")
+	const moment = `${time} / 1000, 'unixepoch'${dated ? "" : `, ${shift}`}`
+	const bucket =
+		time === null
+			? null
 			: question.bucket === "day"
-				? `date(${timeOf(view)} / 1000, 'unixepoch', ${shift})`
-				: `strftime('%Y-W%W', ${timeOf(view)} / 1000, 'unixepoch', ${shift})`
+				? `date(${moment})`
+				: `strftime('%Y-W%W', ${moment})`
 	const group =
 		question.group === undefined || whole ? null : columnOf(view, question.group, ["text"])
 	const label = bucket ?? group
 	const series = bucket !== null && group !== null ? group : null
 	const by = [label, series].filter((each) => each !== null)
 	const query = [
-		`SELECT ${label ?? "NULL"} AS label, ${series ?? "NULL"} AS series, ${measure} AS value FROM ${view}`,
-		whereAll(where),
+		`SELECT ${label ?? "NULL"} AS label, ${series ?? "NULL"} AS series, ${value} AS value, ${priced ? "SUM(unpriced)" : "0"} AS unpriced FROM ${view}`,
+		whereAll(time === null ? where : [...where, `${time} IS NOT NULL`]),
 		by.length === 0 ? "" : `GROUP BY ${by.join(", ")}`,
 		by.length === 0
 			? ""
@@ -296,11 +345,16 @@ export const ask = (
 		Schema.Struct({
 			label: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
 			series: Schema.NullOr(Schema.String),
-			value: Schema.Finite,
+			value: Schema.NullOr(Schema.Finite),
+			unpriced: Schema.NullOr(Schema.Int),
 		}),
 		query,
 		...binds,
-	).map((row) => ({ ...row, label: row.label === null ? null : String(row.label) }))
+	).map((row) => ({
+		...row,
+		label: row.label === null ? null : String(row.label),
+		unpriced: row.unpriced ?? 0,
+	}))
 }
 
 /** The lake's views whose rows are records, each with the type of record it holds. */

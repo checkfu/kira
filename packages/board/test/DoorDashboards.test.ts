@@ -142,6 +142,15 @@ describe("dashboards at the door", () => {
 		board.issues.file({ id: "i1", title: words, description: words }, person(ADA, 2), "i1")
 		board.issues.edit("i1", "description", words, `${words} two`, person(ADA, 3), "i2")
 		board.code.host({ id: "s1", title: words, prompt: words, model: "m" }, person(ADA, 4), "s1")
+		board.costs.keep("s1", [{ turn: 1, micros: 5, unpriced: 0, at: 6 }])
+		sql.run(
+			`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person, budget, state, why, input, created_at)
+			VALUES ('r1', 'auto_a', 1, 1, 'manual', 't1', ?, 100, 'queued', ?1, ?1, 7)`.replace(
+				"?,",
+				`'${ADA}',`,
+			),
+			words,
+		)
 		for (const view of LakeView.literals) {
 			const held = sql.all(`SELECT * FROM ${view}`)
 			assert.isNotEmpty(held)

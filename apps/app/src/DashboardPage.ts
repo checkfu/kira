@@ -1,29 +1,36 @@
 import * as stylex from "@stylexjs/stylex"
 import type { Chart as SavedChart, ChartAnswered } from "@kira/board/Dashboards"
 import { Charts as SavedCharts } from "@kira/board/Dashboards"
-import { Answer, LakeView, Question } from "@kira/board/Questions"
+import { Answer, LakeView, Question, timesIn } from "@kira/board/Questions"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
 import {
+	answerWords,
 	blankQuestion,
 	columnWords,
-	columnsOf,
 	drawnOf,
 	EXAMPLES,
+	groupsOf,
+	inDollars,
+	leftOutWords,
+	measuresOf,
 	measureWords,
 	numberOf,
 	timeColumnOf,
+	valueWords,
 	VIEWS,
 } from "./dashboard/Charts.ts"
 import {
 	AskQuestion,
+	AutomationsOf,
 	DashboardOf,
 	offsetHere,
 	EditDashboard,
 	failureText,
+	MilestonesOf,
 	People,
 	peopleOf,
 	Projects,
@@ -152,6 +159,7 @@ const DashboardMessage = UiSchema.TaggedEnum({
 	PickedBucket: { value: Schema.String },
 	PickedMeasure: { value: Schema.String },
 	PickedSince: { value: Schema.String },
+	PickedWhen: { value: Schema.String },
 	PickedShape: { value: Schema.String },
 	Asked: { answers: Schema.NullOr(Schema.Array(Answer)), reason: Schema.NullOr(Schema.String) },
 	ClickedSave: {},
@@ -162,6 +170,8 @@ const DashboardMessage = UiSchema.TaggedEnum({
 	/** the editor's chart was kept, or was not and why */
 	ChartSaved: { reason: Schema.NullOr(Schema.String) },
 })
+
+const DOLLARS = { style: "currency", currency: "USD" } as const
 
 const SHAPES = [
 	{ value: "bar", label: "Bars" },
@@ -180,7 +190,7 @@ const SINCE = [
 /** A question with its view changed: what the new view lacks is dropped, its time filter kept. */
 const withView = (question: Question, view: LakeView): Question => {
 	const since = question.filters.find((filter) => filter.op === "since")
-	const time = timeColumnOf(view)
+	const time = timeColumnOf({ view })
 	return {
 		...blankQuestion(view),
 		shape: question.shape,
@@ -230,6 +240,8 @@ export const DashboardPage = Html.component({
 		},
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		automations: { query: AutomationsOf, args: () => ({}) },
+		milestones: { query: MilestonesOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ title: null, editing: null, error: null }),
@@ -375,7 +387,7 @@ export const DashboardPage = Html.component({
 				if (editing === null) {
 					return $.model
 				}
-				const time = timeColumnOf(editing.question.view)
+				const time = timeColumnOf(editing.question)
 				const others = editing.question.filters.filter((filter) => filter.op !== "since")
 				return asking(editing, {
 					...editing.question,
@@ -383,6 +395,20 @@ export const DashboardPage = Html.component({
 						value === "" || time === undefined
 							? others
 							: [...others, { column: time, op: "since", value: Number(value) }],
+				})
+			},
+			PickedWhen: ({ value }) => {
+				if (editing === null) {
+					return $.model
+				}
+				const { when: _, ...rest } = editing.question
+				return asking(editing, {
+					...rest,
+					...(value === timeColumnOf(rest) ? {} : { when: value }),
+					// how far back it reaches is by the same time
+					filters: rest.filters.map((filter) =>
+						filter.op === "since" ? { ...filter, column: value } : filter,
+					),
 				})
 			},
 			PickedShape: ({ value }) =>
@@ -457,13 +483,22 @@ export const DashboardPage = Html.component({
 		const people = peopleOf(h.queries.people)
 		const projects = projectsOf(h.queries.projects)
 		// what a row's label names, in the words the rest of the app uses
-		const labelOf = (value: string | null): string =>
-			value === null
-				? "None"
-				: (wordFor(value) ??
-					people.find((each) => each.email === value)?.name ??
-					projects.find((each) => each.id === value)?.title ??
-					value)
+		const automations = AsyncResult.getOrElse(h.queries.automations, () => [])
+		const milestones = AsyncResult.getOrElse(h.queries.milestones, () => [])
+		const labelOf =
+			(column: string | undefined) =>
+			(value: string | null): string =>
+				value === null
+					? column === "model"
+						? "Not known"
+						: "None"
+					: (valueWords(column, value) ??
+						wordFor(value) ??
+						people.find((each) => each.email === value)?.name ??
+						projects.find((each) => each.id === value)?.title ??
+						automations.find((each) => each.id === value)?.title ??
+						milestones.find((each) => each.id === value)?.name ??
+						value)
 		/** One chart drawn: from a saved chart's answer, or the editor's preview. */
 		const drawn = (
 			key: string,
@@ -471,14 +506,31 @@ export const DashboardPage = Html.component({
 			question: Question,
 			answers: ReadonlyArray<Answer>,
 		) => {
+			const left = leftOutWords(answers)
+			return [
+				figure(key, title, question, answers),
+				left !== null && h.p.attrs(sx(styles.failed)).children(left),
+			]
+		}
+		const figure = (
+			key: string,
+			title: string,
+			question: Question,
+			answers: ReadonlyArray<Answer>,
+		) => {
+			const format = inDollars(question) ? { format: DOLLARS } : {}
 			if (question.shape === "number") {
 				// the chart's own card frames it and says its title
 				return Stat(h, {
 					label: measureWords(question),
 					value: numberOf(answers),
+					...format,
 					style: styles.figure,
 				})
 			}
+			const named = labelOf(question.group)
+			// over time a row is a day or a week, and what splits it is its series
+			const rowOf = question.bucket === undefined ? named : labelOf(undefined)
 			if (question.shape === "table") {
 				return h.table
 					.attrs({ "aria-label": title, ...sx(styles.table) })
@@ -488,16 +540,16 @@ export const DashboardPage = Html.component({
 								h.tr
 									.key(String(at))
 									.children(
-										h.td.attrs(sx(styles.cell)).children(labelOf(row.label)),
-										row.series !== null &&
-											h.td.attrs(sx(styles.cell)).children(labelOf(row.series)),
-										h.td.attrs(sx(styles.cell, styles.number)).children(String(row.value)),
+										h.td.attrs(sx(styles.cell)).children(rowOf(row.label)),
+										row.series !== null && h.td.attrs(sx(styles.cell)).children(named(row.series)),
+										h.td.attrs(sx(styles.cell, styles.number)).children(answerWords(question, row)),
 									),
 							),
 						),
 					)
 			}
-			const chart = drawnOf(answers, labelOf, measureWords(question))
+			const split = question.bucket !== undefined && question.group !== undefined
+			const chart = drawnOf(answers, rowOf, split ? named : () => measureWords(question))
 			return Chart(h, {
 				key,
 				props: {
@@ -505,6 +557,7 @@ export const DashboardPage = Html.component({
 					label: title,
 					series: chart.series,
 					x: { kind: question.bucket === "day" ? "time" : "category" },
+					...format,
 					horizontal: question.shape === "bar" && question.bucket === undefined,
 					height: 220,
 					empty: "Nothing to count yet.",
@@ -598,7 +651,7 @@ export const DashboardPage = Html.component({
 										.children(
 											[
 												{ value: "count", label: "How many" },
-												...columnsOf(question.view, "number").flatMap((column) => [
+												...measuresOf(question.view).flatMap((column) => [
 													{
 														value: `sum:${column}`,
 														label: `Sum of ${columnWords(column).toLowerCase()}`,
@@ -621,9 +674,9 @@ export const DashboardPage = Html.component({
 										.children(
 											[
 												{ value: "", label: "Nothing" },
-												...columnsOf(question.view, "text").map((column) => ({
+												...groupsOf(question.view).map((column) => ({
 													value: column,
-													label: columnWords(column),
+													label: columnWords(column, question.view),
 												})),
 											].map((each) =>
 												h.option.key(each.value).attrs({ value: each.value }).children(each.label),
@@ -657,6 +710,19 @@ export const DashboardPage = Html.component({
 									field,
 								}),
 							),
+							timesIn(question.view).length > 1 &&
+								(question.bucket !== undefined || sinceOf(question) !== "") &&
+								FormField(h, { id: "chart-when", label: "By the date it was" }, (attrs) =>
+									Select(h, { size: "sm" })
+										.attrs(attrs)
+										.value(timeColumnOf(question) ?? "")
+										.on("change", ({ value }) => DashboardMessage.PickedWhen({ value }))
+										.children(
+											timesIn(question.view).map((column) =>
+												h.option.key(column).attrs({ value: column }).children(columnWords(column)),
+											),
+										),
+								),
 							FormField(h, { id: "chart-shape", label: "Draw as", group: true }, (field) =>
 								SegmentedControl(h, {
 									key: "shape",
@@ -731,7 +797,7 @@ export const DashboardPage = Html.component({
 								got.charts.length === 0
 									? EmptyState(h, {
 											title: "No charts yet",
-											hint: "A chart counts issues, sessions, changes or errors, split as you like. Start from an example.",
+											hint: "A chart counts issues, sessions, changes, automation runs or what models cost, split as you like. Start from an example.",
 											art: "statuses",
 											density: "comfortable",
 											placement: "page",

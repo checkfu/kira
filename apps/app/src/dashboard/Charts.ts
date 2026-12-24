@@ -1,5 +1,7 @@
 import type { Answer, LakeView, Question } from "@kira/board/Questions"
-import { columnsIn } from "@kira/board/Questions"
+import { columnsIn, timesIn } from "@kira/board/Questions"
+import { formatCost } from "../ui/uicontext/components/domain/Format.ts"
+import { ENDED } from "../AutomationWords.ts"
 
 // What a dashboard's chart draws, worked out from the rows its question answered: small functions,
 // tested beside them, so the numbers on screen are the rows' own. And the words the editor uses for
@@ -10,6 +12,8 @@ export const VIEWS: ReadonlyArray<{ readonly view: LakeView; readonly label: str
 	{ view: "lake_issues", label: "Issues" },
 	{ view: "lake_sessions", label: "Coding sessions" },
 	{ view: "lake_changes", label: "Changes" },
+	{ view: "lake_runs", label: "Automation runs" },
+	{ view: "lake_spend", label: "Spend on models" },
 ]
 
 /** The editor's word for each column. */
@@ -26,19 +30,64 @@ const COLUMN_WORDS = new Map<string, string>(
 		field: "Field",
 		by: "By",
 		kind: "Person or bot",
+		milestone: "Milestone",
+		estimate: "Estimate",
+		automation: "Automation",
+		state: "How it went",
+		seconds: "Seconds taken",
+		purpose: "What kira asked for",
+		billed: "Who pays",
+		amount: "Cost",
+		input_tokens: "Tokens in",
+		output_tokens: "Tokens out",
+		cached_tokens: "Tokens read from cache",
+		created_at: "Made",
+		updated_at: "Last changed",
+		finished_at: "Finished",
+		due: "Due",
+		started_at: "Started",
+		at: "When it happened",
 	}),
 )
 
+/** The words of a column's own values, where they are kira's: by the column, then the value. */
+const VALUE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	state: {
+		...ENDED,
+		queued: "Queued",
+		running: "Running",
+		waiting: "Waiting",
+		filtered: "Filtered out",
+	},
+	kind: {
+		session: "Coding sessions",
+		bot: "Chats with bots",
+		automation: "Automations",
+		kira: "kira itself",
+	},
+	purpose: { title: "Naming sessions" },
+	billed: { workspace: "The workspace", own_plan: "A person's own plan" },
+}
+export const valueWords = (column: string | undefined, value: string): string | undefined =>
+	column === undefined ? undefined : VALUE_WORDS[column]?.[value]
+
 /** A column's name as the editor shows it. */
-export const columnWords = (column: string): string => COLUMN_WORDS.get(column) ?? column
+export const columnWords = (column: string, view?: Question["view"]): string =>
+	view === "lake_spend" && column === "kind" ? "What for" : (COLUMN_WORDS.get(column) ?? column)
 
-/** A view's columns of a kind: what may split it, or be summed. */
-export const columnsOf = (view: Question["view"], kind: "text" | "number"): ReadonlyArray<string> =>
-	columnsIn(view).flatMap(([column, each]) => (each === kind ? [column] : []))
+/** The columns that may split a view. */
+export const groupsOf = (view: Question["view"]): ReadonlyArray<string> =>
+	columnsIn(view).flatMap(([column, kind]) => (kind === "text" ? [column] : []))
 
-/** The view's time column, which `since` and a bucket read. */
-export const timeColumnOf = (view: Question["view"]): string | undefined =>
-	columnsIn(view).find(([, each]) => each === "time")?.[0]
+/** The columns that may be summed. */
+export const measuresOf = (view: Question["view"]): ReadonlyArray<string> =>
+	columnsIn(view).flatMap(([column, kind]) =>
+		kind === "number" || kind === "money" ? [column] : [],
+	)
+
+/** The time column a question's `since` and bucket read: the one it names, or its view's first. */
+export const timeColumnOf = ({ view, when }: Pick<Question, "view" | "when">): string | undefined =>
+	when ?? timesIn(view)[0]
 
 /** A question with nothing chosen yet, of a view: a count of everything in it. */
 export const blankQuestion = (view: LakeView = "lake_issues"): Question => ({
@@ -53,6 +102,39 @@ export const blankQuestion = (view: LakeView = "lake_issues"): Question => ({
 /** Questions to start a chart from. */
 export const EXAMPLES: ReadonlyArray<{ readonly title: string; readonly question: Question }> = [
 	{ title: "Issues by status", question: { ...blankQuestion(), group: "status" } },
+	{
+		title: "Issues finished each week",
+		question: {
+			...blankQuestion(),
+			bucket: "week",
+			when: "finished_at",
+			filters: [{ column: "finished_at", op: "since", value: 90 }],
+			order: "label",
+			limit: 1000,
+		},
+	},
+	{
+		title: "Failed runs by automation",
+		question: {
+			...blankQuestion("lake_runs"),
+			group: "automation",
+			filters: [
+				{ column: "state", op: "eq", value: "failed" },
+				{ column: "started_at", op: "since", value: 30 },
+			],
+		},
+	},
+	{
+		title: "Spend a day",
+		question: {
+			...blankQuestion("lake_spend"),
+			bucket: "day",
+			measure: { sum: "amount" },
+			filters: [{ column: "at", op: "since", value: 30 }],
+			order: "label",
+			limit: 1000,
+		},
+	},
 	{
 		title: "Coding sessions a day, by agent",
 		question: {
@@ -97,7 +179,7 @@ export interface Drawn {
 export const drawnOf = (
 	answers: ReadonlyArray<Answer>,
 	labelOf: (value: string | null) => string,
-	measure: string,
+	seriesOf: (value: string | null) => string,
 ): Drawn => {
 	const xs = [...new Set(answers.map((row) => labelOf(row.label)))]
 	const names = [...new Set(answers.map((row) => row.series))]
@@ -111,20 +193,53 @@ export const drawnOf = (
 			)
 			return {
 				id: name ?? "all",
-				label: name === null ? measure : labelOf(name),
+				label: seriesOf(name),
 				points: xs.map((x) => ({ x, y: value.get(x) ?? null })),
 			}
 		}),
 	}
 }
 
-/** The one number a "number" chart shows: the first row's value, or nothing. */
-export const numberOf = (answers: ReadonlyArray<Answer>): number => answers[0]?.value ?? 0
+/** The one number a "number" chart shows: the first row's value, null where it is not known. */
+export const numberOf = (answers: ReadonlyArray<Answer>): number | null => {
+	const [first] = answers
+	return first === undefined ? 0 : first.value
+}
+
+const measuredColumn = ({ measure }: Question): string | null =>
+	"count" in measure ? null : "sum" in measure ? measure.sum : measure.avg
 
 /** What a question measures, in words: "Count", "Sum of count". */
-export const measureWords = (question: Question): string =>
-	"count" in question.measure
+export const measureWords = (question: Question): string => {
+	const column = measuredColumn(question)
+	return column === null
 		? "Count"
-		: "sum" in question.measure
-			? `Sum of ${columnWords(question.measure.sum).toLowerCase()}`
-			: `Average ${columnWords(question.measure.avg).toLowerCase()}`
+		: `${"sum" in question.measure ? "Sum of" : "Average"} ${columnWords(column).toLowerCase()}`
+}
+
+/** Whether a question's answers are dollars. */
+export const inDollars = (question: Question): boolean =>
+	columnsIn(question.view).some(
+		([column, kind]) => kind === "money" && column === measuredColumn(question),
+	)
+
+/** A row's value in words, as a table shows it: an amount nobody priced is not known, never $0. */
+export const answerWords = (question: Question, { value, unpriced }: Answer): string => {
+	if (!inDollars(question)) {
+		return value === null ? "None" : String(value)
+	}
+	if (value === null) {
+		return unpriced > 0 ? "Not known" : "None"
+	}
+	return unpriced > 0 && "sum" in question.measure
+		? `At least ${formatCost(value)}`
+		: formatCost(value)
+}
+
+/** What a chart of amounts leaves out: said under it, so what is drawn is not read as all of it. */
+export const leftOutWords = (answers: ReadonlyArray<Answer>): string | null => {
+	const unpriced = answers.reduce((sum, row) => sum + row.unpriced, 0)
+	return unpriced === 0
+		? null
+		: `The model service gave no price for ${unpriced === 1 ? "one request" : `${unpriced.toLocaleString("en")} requests`}: ${unpriced === 1 ? "it is" : "they are"} left out here.`
+}

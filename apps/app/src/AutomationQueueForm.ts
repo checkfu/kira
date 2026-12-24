@@ -1,6 +1,6 @@
 import type { Trigger } from "@kira/board/Automations"
 import { CodeHarness, HARNESS_LABELS } from "@kira/board/CodeSessions"
-import { columnsIn, RecordView } from "@kira/board/Questions"
+import { columnsIn, RecordView, timesIn } from "@kira/board/Questions"
 import type { Filter } from "@kira/board/Questions"
 import { Schema } from "effect"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
@@ -74,6 +74,8 @@ const COLUMN_WORDS: ReadonlyMap<string, string> = new Map([
 	["harness", "agent"],
 	["created_at", "date made"],
 	["updated_at", "last change"],
+	["finished_at", "date finished"],
+	["due", "due day"],
 ])
 export const columnName = (column: string): string => COLUMN_WORDS.get(column) ?? column
 
@@ -88,11 +90,16 @@ const OP_WORDS: Readonly<Record<FilterOp, string>> = {
 	from: "is on or after",
 }
 
-const isTime = (view: RecordView, column: string): boolean =>
-	columnsIn(view).some(([name, kind]) => name === column && kind === "time")
+const isTime = (view: RecordView, column: string): boolean => timesIn(view).includes(column)
 
 /** The columns a record may have nothing in. */
-const MAY_BE_EMPTY: ReadonlySet<string> = new Set(["assignee", "project", "model"])
+const MAY_BE_EMPTY: ReadonlySet<string> = new Set([
+	"assignee",
+	"project",
+	"model",
+	"milestone",
+	"estimate",
+])
 
 /** How a filter compares. A record with nothing there is none of those that aren't a value, so it says so. */
 export const opWords = (column: string, op: FilterOp): string =>
