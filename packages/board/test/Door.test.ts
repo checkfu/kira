@@ -5307,6 +5307,23 @@ describe("a call with a field misnamed or missing", () => {
 		)
 	})
 
+	it("a field left blank, too long or no day is said in plain words, by its name", () => {
+		const { act, call } = door()
+		const said = (input: Schema.Json, key: string) =>
+			refusedBy(() => act({ command: "CycleCreate", input, key }, call))?.message.split("\n")
+		const days = { start: "2027-03-01", end: "2027-03-14" }
+		const needs = "It needs name, start and end."
+		assert.deepStrictEqual(said({ name: " ", ...days }, "b"), ["name: can't be empty.", needs])
+		assert.deepStrictEqual(said({ name: "x".repeat(81), ...days }, "l"), [
+			"name: can't be longer than 80.",
+			needs,
+		])
+		assert.deepStrictEqual(said({ name: "X", ...days, start: "tomorrow" }, "d"), [
+			"start: Expected a day like 2026-12-31.",
+			needs,
+		])
+	})
+
 	// SEEN (KIR-1341): given a channel and an issue, MessagePost posted on the issue and said nothing of the
 	// channel; get read the doc alone beside an issue
 	it("is refused more than one place to post in or one thing to read, and nothing is posted", () => {
