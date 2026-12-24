@@ -74,6 +74,26 @@ export const grid = drawing(
 	</div>`,
 )
 
+const PRICES = `display:grid;grid-template-columns:minmax(0,1fr);wide-480:grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px;background-color:#e4e4e7`
+
+/** One design of a frame at two widths: three columns where it is wide, and one where it is not. */
+export const widths = drawing(
+	"widths",
+	[560, 260]
+		.map(
+			(width) => `
+	<div data-name="Prices ${width}" style="${PRICES};width:${width}px">
+		${["Free", "Team", "Company"]
+			.map(
+				(word) =>
+					`<div data-name="${word}" style="display:flex;padding:16px;background-color:#ffffff;wide-480:background-color:#dbeafe"><p style="font-size:14px;wide-480:font-size:18px;color:#18181b">${word}</p></div>`,
+			)
+			.join("")}
+	</div>`,
+		)
+		.join(""),
+)
+
 /** A drawing: strokes and fills of its own. */
 export const vector = drawing(
 	"vector",

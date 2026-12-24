@@ -1,5 +1,7 @@
 import { NAMED, PARTS, RADII, SIZES, TEXT_SIZES, LEADINGS, TRACKINGS } from "./TailwindTables.ts"
-import type { State } from "./States.ts"
+import { inKey } from "./States.ts"
+import type { State, When } from "./States.ts"
+import { tokenOfWidth, USUAL_WIDTHS } from "./Widths.ts"
 
 /**
  * Tailwind v4 classes read back as styles: the other way round of what CanvasTailwind.ts writes, and
@@ -632,8 +634,20 @@ const WHEN: ReadonlyMap<string, State | null> = new Map<string, State | null>([
 /** The parts of a class between its colons: none in brackets is one. */
 const PIECES = /(?:\[[^\]]*\]|\([^)]*\)|[^:[(])+/gu
 
+/** The width a class counts from, by what stands before it: a breakpoint's name, or a length. */
+const widthOf = (piece: string, theme: ReadonlySet<string>): string | undefined => {
+	const name = piece.replace(/^min-(?!\[)/u, "")
+	if (USUAL_WIDTHS.has(name) || theme.has(tokenOfWidth(name))) {
+		return name
+	}
+	const [, count, unit] = /^min-\[([\d.]+)(px|rem|em)\]$/u.exec(piece) ?? []
+	return count === undefined
+		? undefined
+		: String(Math.round(Number(count) * (unit === "px" ? 1 : 16)))
+}
+
 interface ClassesRead {
-	/** as a style attribute says them, one for a state after its name: `hover:color: red` */
+	/** as a style attribute says them, one for a state or a width after its name: `hover:color: red` */
 	readonly css: ReadonlyArray<string>
 	/** the classes whose meaning isn't known */
 	readonly left: ReadonlyArray<string>
@@ -644,16 +658,22 @@ interface ClassesRead {
 /** An element's classes as its styles. `theme` names the tokens its short names may be. */
 export const readClasses = (classes: string, theme: ReadonlySet<string>): ClassesRead => {
 	const left: Array<string> = []
-	const found: Array<{ readonly state: string; readonly styles: Styles }> = []
+	const found: Array<{ readonly when: When; readonly styles: Styles }> = []
 	for (const each of classes.split(/\s+/u).filter((one) => one !== "")) {
 		const pieces = each.match(PIECES) ?? []
 		const name = (pieces.at(-1) ?? "").replaceAll(/^!|!$/gu, "")
-		const whens = pieces.slice(0, -1).map((when) => WHEN.get(when))
+		const before = pieces.slice(0, -1)
+		const widths = before.flatMap((piece) => widthOf(piece, theme) ?? [])
+		const whens = before
+			.filter((piece) => widthOf(piece, theme) === undefined)
+			.map((when) => WHEN.get(when))
 		const states = whens.flatMap((when) => (typeof when === "string" ? [when] : []))
 		const styles =
-			whens.includes(undefined) || states.length > 1 ? undefined : stylesOf(name, theme)
+			whens.includes(undefined) || states.length > 1 || widths.length > 1
+				? undefined
+				: stylesOf(name, theme)
 		if (styles !== undefined) {
-			found.push({ state: states[0] === undefined ? "" : `${states[0]}:`, styles })
+			found.push({ when: { state: states[0], width: widths[0] }, styles })
 		} else if (!UNSEEN.test(name)) {
 			left.push(each)
 		}
@@ -661,17 +681,17 @@ export const readClasses = (classes: string, theme: ReadonlySet<string>): Classe
 	// one for fewer sides wins over one for more, wherever it is written
 	const said = found
 		.toSorted((one, other) => other.styles.length - one.styles.length)
-		.flatMap(({ state, styles }) =>
-			styles.map(([prop, value]) => [`${state}${prop}`, value] as const),
+		.flatMap(({ when, styles }) =>
+			styles.map(([prop, value]) => [inKey(when, prop), value] as const),
 		)
 	const styles = new Map(said)
 	// a class for an edge's width draws it, in a line unless another says how
 	const edges = said.flatMap(([prop]) => {
-		const edge = /^((?:\w+:)?border-\w+)-width$/u.exec(prop)?.[1]
+		const edge = /^((?:[\w+-]+:)?border-\w+)-width$/u.exec(prop)?.[1]
 		return edge === undefined || styles.has(`${edge}-style`) ? [] : [`${edge}-style: solid`]
 	})
 	const drawn = [...styles].filter(([prop]) => {
-		const edge = /^((?:\w+:)?border-\w+)-style$/u.exec(prop)?.[1]
+		const edge = /^((?:[\w+-]+:)?border-\w+)-style$/u.exec(prop)?.[1]
 		return edge === undefined || styles.has(`${edge}-width`)
 	})
 	return {

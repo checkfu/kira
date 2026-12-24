@@ -1,9 +1,12 @@
-import { applyAll, empty, frameMode, TEXT_STYLE_PARTS } from "./Canvas.ts"
+import { applyAll, empty, frameMode, TAKEN, TEXT_STYLE_PARTS } from "./Canvas.ts"
 import { engineLayer } from "./Designs.ts"
 import { sameSteps } from "./Motion.ts"
 import { drawnCanvas, ownerOf, pathOf } from "./Instances.ts"
 import { sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
+import { inKey, readKey } from "./States.ts"
+import type { Width } from "./States.ts"
+import { widthNamed, widthOfToken } from "./Widths.ts"
 import type { CanvasChange, CanvasEdited } from "./Designs.ts"
 import { modesOf, renamedIn, saidByMode, spelledOut, valueIn } from "./TokenKinds.ts"
 
@@ -110,12 +113,87 @@ const restated = (
 	]
 }
 
+/** The name of a width `now`, in a style's key; null where the key names another, or none. */
+const widthMoved = (key: string, from: Width, now: Width): string | null => {
+	const read = readKey(key)
+	return read.width === from ? inKey({ state: read.state, width: now }, read.prop) : null
+}
+
+/**
+ * What changes from the width a breakpoint token names, to change from what it is called `now`: `to`,
+ * where that is a breakpoint too, or as many pixels as it was. A choice of a component's can't be
+ * followed, so it says so.
+ */
+const widthsMoved = (
+	design: Design,
+	from: string,
+	to: string | null,
+	written: (css: string) => string,
+): ReadonlyArray<Change> | string => {
+	const was = widthOfToken(from)
+	const pixels = was === undefined ? undefined : widthNamed(was, design.tokens)
+	if (was === undefined || pixels === undefined) {
+		return []
+	}
+	const now = (to === null ? undefined : widthOfToken(to)) ?? String(Math.round(pixels))
+	const layers = design.layers.filter((layer) => !layer.deleted)
+	for (const layer of layers) {
+		for (const prop of layer.props ?? []) {
+			const option =
+				prop._tag === "Choice"
+					? prop.options.find((each) =>
+							Object.values(each.parts).some((part) =>
+								Object.keys(part.styles ?? {}).some((key) => widthMoved(key, was, now) !== null),
+							),
+						)
+					: undefined
+			if (option !== undefined) {
+				return `The ${option.name} choice of ${prop.name} changes from this width. Change the choice first.`
+			}
+		}
+	}
+	const moved = (styles: Readonly<Record<string, string>>) =>
+		Object.entries(styles).flatMap(([key, value]) => {
+			const next = widthMoved(key, was, now)
+			return next === null
+				? []
+				: [
+						{ prop: key, value: null },
+						// what is taken off a part is a mark, not CSS
+						{ prop: next, value: value === TAKEN ? value : written(value) },
+					]
+		})
+	return layers.flatMap((layer): ReadonlyArray<Change> => [
+		...moved(layer.styles).map((each) => ({
+			_tag: "SetStyle" as const,
+			layer: layer.id,
+			...each,
+		})),
+		...Object.entries(layer.parts ?? {}).flatMap(([part, change]) =>
+			moved(change.styles ?? {}).map((each) => ({
+				_tag: "SetPartStyle" as const,
+				layer: layer.id,
+				part,
+				...each,
+			})),
+		),
+	])
+}
+
 /**
  * The edit that gives a token another name: the token under it, everything in the design that
  * named the old one naming the new, and the old one gone, as one undo.
  */
-export const tokenRenamed = (design: Design, from: string, to: string): ReadonlyArray<Change> => {
+export const tokenRenamed = (
+	design: Design,
+	from: string,
+	to: string,
+): ReadonlyArray<Change> | string => {
 	const token = design.tokens.find((each) => each.name === from && !each.deleted)
+	const widths = widthsMoved(design, from, to, (css) => renamedIn(css, from, to))
+	if (typeof widths === "string") {
+		return widths
+	}
 	return token === undefined
 		? []
 		: [
@@ -128,6 +206,7 @@ export const tokenRenamed = (design: Design, from: string, to: string): Readonly
 					description: token.description ?? "",
 				},
 				...restated(design, from, (css) => renamedIn(css, from, to)),
+				...widths,
 				{ _tag: "SetToken", token: from, value: null },
 			]
 }
@@ -170,6 +249,10 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 	const modeOf = (id: string) => {
 		const layer = before.layers.get(id)
 		return layer === undefined ? undefined : frameMode(before, layer)
+	}
+	const widths = widthsMoved(design, name, null, spelled)
+	if (typeof widths === "string") {
+		return widths
 	}
 	const edits = [...restated(design, name, spelled, modeOf)]
 	if (design.layers.some((layer) => !layer.deleted && layer.master !== null)) {
@@ -226,7 +309,7 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 			}
 		}
 	}
-	return [...edits, { _tag: "SetToken", token: name, value: null }]
+	return [...edits, ...widths, { _tag: "SetToken", token: name, value: null }]
 }
 
 /**

@@ -1689,7 +1689,10 @@ export const scopeOf = ($: PageUpdate) => {
 							}
 							const page = { layer: layer.id, width, height }
 							if (as === "html") {
-								const html = aloneHtml(engineCanvas(canvas), layer.id, laidOut(layer.id, page))
+								const html = aloneHtml(engineCanvas(canvas), layer.id, {
+									size: laidOut(layer.id, page),
+									page: true,
+								})
 								return [{ ...file, as, pages: [{ ...page, html }] }]
 							}
 							const pages = [{ ...page, html: framesHtml(layer.id) }]

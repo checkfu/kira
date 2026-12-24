@@ -101,20 +101,53 @@ it("follows a token renamed, and keeps its color once it is deleted, in a drawin
 	const drawn = () =>
 		[...board.designs.canvas(design).layers.values()].find((each) => each.kind === "vector")
 			?.content ?? ""
+	const renamed = tokenRenamed(
+		board.designs.edit(design, 0, [], person(ADA, 8)),
+		"color-line",
+		"color-ink",
+	)
+	assert(typeof renamed !== "string")
 	board.designs.change(
 		design,
-		tokenRenamed(board.designs.edit(design, 0, [], person(ADA, 8)), "color-line", "color-ink").map(
-			(change, at) => ({
-				...change,
-				id: `r${at}`,
-			}),
-		),
+		renamed.map((change, at) => ({ ...change, id: `r${at}` })),
 		person(ADA, 9),
 		"r",
 	)
 	assert.include(drawn(), 'stroke="var(--color-ink)"')
 	run("DesignSetToken", { design, token: "color-ink" })
 	assert.include(drawn(), 'stroke="#123456"')
+})
+
+it("follows a breakpoint renamed, and keeps its width in pixels once it is deleted", () => {
+	const { act, board, call } = door()
+	let keys = 0
+	const run = (command: Parameters<typeof act>[0]["command"], input: unknown) =>
+		act({ command, input, key: `k${++keys}` }, call)
+	const design = run("DesignCreate", { title: "Prices" }).doc?.id ?? ""
+	run("DesignSetToken", { design, token: "breakpoint-tablet", value: "50rem" })
+	run("DesignDraw", {
+		design,
+		html: '<div style="width: 900px; gap: 8px; wide-tablet:gap: 16px; wide-tablet+hover:color: #ffffff"></div>',
+	})
+	const keysOf = () =>
+		[...board.designs.canvas(design).layers.values()].flatMap(({ styles }) =>
+			[...styles.keys()].filter((key) => key.includes(":")),
+		)
+	const renamed = tokenRenamed(
+		board.designs.edit(design, 0, [], person(ADA, 8)),
+		"breakpoint-tablet",
+		"breakpoint-mid",
+	)
+	assert(typeof renamed !== "string")
+	board.designs.change(
+		design,
+		renamed.map((change, at) => ({ ...change, id: `r${at}` })),
+		person(ADA, 9),
+		"r",
+	)
+	assert.sameMembers(keysOf(), ["wide-mid:row-gap", "wide-mid:column-gap", "wide-mid+hover:color"])
+	run("DesignSetToken", { design, token: "breakpoint-mid" })
+	assert.sameMembers(keysOf(), ["wide-800:row-gap", "wide-800:column-gap", "wide-800+hover:color"])
 })
 
 it("updates a dark color alone, preserves it on default edits and clears it separately", () => {
