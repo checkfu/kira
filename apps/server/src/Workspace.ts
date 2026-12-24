@@ -320,6 +320,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.names(session, query)
 								.pipe(Effect.orElseSucceed(() => [])),
+						folderNames: (machine, of, query) =>
+							machines
+								.getByName(machine)
+								.folderNames(of, query)
+								.pipe(Effect.orElseSucceed(() => [])),
 						stop: (machine, session) =>
 							machines
 								.getByName(machine)
