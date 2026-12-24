@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -6,6 +7,12 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { FormField, Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+const styles = stylex.create({
+	fields: { display: "flex", flexDirection: "column", gap: space.md, paddingBlockEnd: space.md },
+})
 
 // What a person says of a pull request before it is opened: by their machine (BranchReviewDialog)
 // or by their agent, who is asked for it in these words.
@@ -41,7 +48,7 @@ export const pullFields = <M>(
 	},
 ) => {
 	const { value, otherwise, onChange } = options
-	return h.div.children(
+	return h.div.attrs(sx(styles.fields)).children(
 		FormField(h, { id: "pull-title", label: "Title" }, (attrs) =>
 			Input(h)
 				.attrs({ ...attrs, maxlength: "256", placeholder: otherwise })

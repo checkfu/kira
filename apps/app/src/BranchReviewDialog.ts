@@ -148,7 +148,11 @@ export const BranchReviewDialog = Html.component({
 			ConfirmDialog(h, {
 				key: "review",
 				open,
-				title: head ? "Committed locally" : "Review branch changes",
+				title: head
+					? "Committed locally"
+					: publish && h.props.words
+						? "Open a pull request"
+						: "Review branch changes",
 				description: head
 					? "Created " + head.slice(0, 10) + " on this machine. Nothing was pushed."
 					: (error ??

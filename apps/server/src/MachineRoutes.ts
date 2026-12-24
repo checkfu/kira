@@ -1823,18 +1823,19 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	})
 	/** What its person says of the pull request; nothing where they left it as it would be. */
 	const pullWords = Effect.gen(function* () {
-		const said = yield* Effect.orElseSucceed((yield* HttpServerRequest).text, () => "")
+		const said = yield* (yield* HttpServerRequest).text
 		return said.trim() === ""
 			? undefined
-			: yield* Effect.mapError(
-					Schema.decodeUnknownEffect(Schema.fromJsonString(PullWords))(said),
-					() =>
-						new Answered({
-							status: 400,
-							message: "Give it a title on one line, of at most 256 characters.",
-						}),
-				)
-	})
+			: yield* Schema.decodeEffect(Schema.fromJsonString(PullWords))(said)
+	}).pipe(
+		Effect.mapError(
+			() =>
+				new Answered({
+					status: 400,
+					message: "Give it a title on one line, of at most 256 characters.",
+				}),
+		),
+	)
 	const push = (id: string) =>
 		Effect.gen(function* () {
 			yield* personsPress("Only a person pushes from kira.")

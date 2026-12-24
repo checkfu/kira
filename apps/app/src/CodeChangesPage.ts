@@ -199,6 +199,7 @@ const Message = UiSchema.TaggedEnum({
 const NARROW = "@container page (max-width: 639px)"
 
 const settled = settledAs((reason) => Message.Settled({ reason }))
+const notPushed = (reason: string) => Message.Settled({ reason })
 const sent = Command.match({
 	onSuccess: () => Message.Settled({ reason: null }),
 	onFailure: (reason: string) => Message.Settled({ reason }),
@@ -340,6 +341,7 @@ const styles = stylex.create({
 	// every file by name, however many: past a few lines they scroll
 	unseen: { flexBasis: "100%", maxBlockSize: "6em", overflowY: "auto", overflowWrap: "anywhere" },
 	said: { margin: 0, fontSize: font.sm, color: color.muted },
+	pushed: { paddingInline: space.xl, paddingBlockEnd: space.md },
 	link: { color: color.fg },
 	path: { fontFamily: family.mono, fontSize: font.sm, color: color.fg, overflowWrap: "anywhere" },
 })
@@ -487,20 +489,19 @@ export const CodeChangesPage = Html.component({
 					return $.model
 				}
 				const { id } = $.props
-				const refused = (reason: string) => Message.Settled({ reason })
 				return $.evolve({ asked: BUSY, pushed: null }).run(
 					onto
 						? PushToPull.make({ id, snapshot }).pipe(
 								Command.match({
 									onSuccess: ({ left }) => Message.Pushed({ words: pushedToPull(left), url: null }),
-									onFailure: refused,
+									onFailure: notPushed,
 								}),
 							)
 						: PushWork.make({ id, snapshot, as }).pipe(
 								Command.match({
 									onSuccess: ({ left, url }) =>
 										Message.Pushed({ words: openedOnMachine(left), url }),
-									onFailure: refused,
+									onFailure: notPushed,
 								}),
 							),
 				)
@@ -656,6 +657,8 @@ export const CodeChangesPage = Html.component({
 		const from = pushableToPull(session)
 		const pull = detail?.pullRequests[0]
 		const goesTo = from?.number ?? pull?.number
+		// its machine opened one, and the code host has not told of it yet
+		const justOpened = typeof model.pushed?.url === "string"
 		const editing = (id: string) => Object.values(model.edits).some((edit) => edit?.id === id)
 		const blocked = waiting.find((comment) => editing(comment.id))
 		/** One comment among all of them: where it is, who wrote what, and what became of it. */
@@ -955,44 +958,43 @@ export const CodeChangesPage = Html.component({
 				!hosted &&
 				session?.place?._tag === "Worktree" &&
 				!session.archived &&
-				BranchReviewDialog(h, {
-					key: "review",
-					props: {
-						session: h.props.id,
-						label: "Review branch changes",
-						commit: atRest,
-						publish: false,
-						disabled: false,
-					},
-					onEmit: () => undefined,
-				}),
-			turn === null &&
-				mine &&
-				!hosted &&
-				atRest &&
-				session.place?._tag === "Worktree" &&
-				!session.archived &&
-				(pull === undefined || pull.state === "open") &&
-				BranchReviewDialog(h, {
-					key: "publish",
-					props: {
-						session: h.props.id,
-						label: isBusy(model.asked)
-							? "Working…"
-							: goesTo === undefined
-								? "Open a pull request"
-								: `Push to pull request #${goesTo}`,
-						publish: true,
-						words: goesTo === undefined,
-						disabled: isBusy(model.asked),
-					},
-					onEmit: {
-						Publish: ({ snapshot, as }) =>
-							Message.ClickedPush({ snapshot, as, onto: from !== null }),
-					},
-				}),
+				h.div.attrs(sx(styles.bar)).children(
+					BranchReviewDialog(h, {
+						key: "review",
+						props: {
+							session: h.props.id,
+							label: "Review branch changes",
+							commit: atRest,
+							publish: false,
+							disabled: false,
+						},
+						onEmit: () => undefined,
+					}),
+					atRest &&
+						(pull === undefined || pull.state === "open") &&
+						BranchReviewDialog(h, {
+							key: "publish",
+							props: {
+								session: h.props.id,
+								label: isBusy(model.asked)
+									? "Working…"
+									: goesTo !== undefined
+										? `Push to pull request #${goesTo}`
+										: justOpened
+											? "Push to its pull request"
+											: "Open a pull request",
+								publish: true,
+								words: goesTo === undefined && !justOpened,
+								disabled: isBusy(model.asked),
+							},
+							onEmit: {
+								Publish: ({ snapshot, as }) =>
+									Message.ClickedPush({ snapshot, as, onto: from !== null }),
+							},
+						}),
+				),
 			model.pushed !== null &&
-				h.p.attrs({ role: "status", ...sx(styles.said) }).children(
+				h.p.attrs({ role: "status", ...sx(styles.said, styles.pushed) }).children(
 					model.pushed.words,
 					model.pushed.url !== null && [
 						" ",

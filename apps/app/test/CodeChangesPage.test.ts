@@ -238,7 +238,7 @@ describe("a session's changes on a page of their own", () => {
 		)
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		const textbox = (name: string) => HtmlLocator.role("textbox", { name })
-		const all = [layers, read, push] as const
+		const all = Layer.mergeAll(layers, read, push)
 		board.code.told("code_one", "working", person(BEA, Date.now()), Date.now())
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
@@ -259,6 +259,7 @@ describe("a session's changes on a page of their own", () => {
 			yield* play.click(HtmlLocator.role("checkbox", { name: "Open it as a draft" }))
 			yield* play.click(button("Push reviewed commits"))
 			yield* play.expect(HtmlLocator.role("link", { name: "Open it on GitHub" })).toExist()
+			yield* play.expect(button("Push to its pull request")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(all), Effect.runPromise)
 		assert.deepStrictEqual(pushes, [
 			{ id: "code_one", snapshot, as: { title: "Stop the login loop", draft: true } },

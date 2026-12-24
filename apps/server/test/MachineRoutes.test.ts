@@ -2256,6 +2256,7 @@ describe("landing a session's work from its machine", () => {
 			as: string,
 			body?:
 				| { readonly pull: string; readonly head: string }
+				| { readonly title: string; readonly draft?: boolean }
 				| {
 						readonly message: string
 						readonly snapshot: string
