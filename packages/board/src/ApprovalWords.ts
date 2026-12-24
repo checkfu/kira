@@ -29,6 +29,10 @@ export const HELD_WORDS: Readonly<
 		many: () => "change what it should do",
 	},
 	WatchAdd: { does: "watch a page", many: (n) => `watch ${n} pages` },
+	DesignShare: {
+		does: "make a public link to a design",
+		many: (n) => `make ${n} public links to designs`,
+	},
 	SelfSet: { does: "change its own settings", many: () => "change its own settings" },
 	TableRemoveColumn: {
 		does: "take a column off a table",
@@ -175,6 +179,10 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 			return sentence(
 				takes === undefined || table === undefined ? does : `take ${takes} in ${table}`,
 			)
+		}
+		case "DesignShare": {
+			const design = onlyField("Design", head)
+			return sentence(design === undefined ? does : `make a public link to ${design}`)
 		}
 		case "UndoSession": {
 			const count = /^Undo (\d+) /u.exec(head[0] ?? "")?.[1]

@@ -86,6 +86,7 @@ export const typing = (
 				leave: "alone" as const,
 				held: typed.unread === true ? null : held,
 				opened: null,
+				chart: null,
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
 				folded: null,

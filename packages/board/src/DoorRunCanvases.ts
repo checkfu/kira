@@ -37,6 +37,18 @@ import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
+const DAY = 86_400_000
+/** The link a command asks for, as it would be made now. */
+export const linkAsked = (
+	{ days, version }: typeof Acts.DesignShare.input.Type,
+	design: string,
+	at: number,
+) => ({
+	item: { kind: "design" as const, id: design },
+	version: version === undefined ? null : String(version),
+	expiresAt: days === undefined ? null : at + days * DAY,
+})
+
 type CanvasesCommand = Extract<
 	Command,
 	| "DesignCreate"
@@ -57,6 +69,8 @@ type CanvasesCommand = Extract<
 	| "DesignAddPage"
 	| "DesignSetToken"
 	| "DesignNameVersion"
+	| "DesignShare"
+	| "DesignUnshare"
 	| "DesignDone"
 	| "DesignSetFont"
 	| "DesignSetTextStyle"
@@ -668,6 +682,40 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						given.label === ""
 							? `Took the label off version ${mark} of ${design.title}`
 							: `Labelled version ${mark} of ${design.title} ${quoted(given.label)}`,
+					doc: design.id,
+				}
+			}
+			case "DesignShare": {
+				const { guest } = call
+				if (guest === undefined) {
+					throw refusal(
+						"NotAllowedHere",
+						"A public link is made by a person's yes to this command sent alone, or by Share on the design's page.",
+					)
+				}
+				const given = decode(Acts.DesignShare.input, input)
+				const design = findDesign(given.design)
+				board.publicLinks.make(
+					{
+						...linkAsked(given, design.id, call.actor.at),
+						id: call.newId("link"),
+						digest: guest.digest,
+					},
+					{ ...call.actor, by: guest.by },
+				)
+				return {
+					done: `Made a public link to ${design.title}. Whoever said yes was shown it, once.`,
+					doc: design.id,
+				}
+			}
+			case "DesignUnshare": {
+				const design = findDesign(decode(Acts.DesignUnshare.input, input).design)
+				const count = board.publicLinks.revokeAll({ kind: "design", id: design.id }, call.actor)
+				return {
+					done:
+						count === 0
+							? `No public link to ${design.title} was open`
+							: `Turned off ${count === 1 ? "the public link" : `${count} public links`} to ${design.title}`,
 					doc: design.id,
 				}
 			}

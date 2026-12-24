@@ -202,6 +202,9 @@ export const DesignAnswer = Schema.Union([
 			}),
 		),
 		textStyles: Schema.Array(Schema.String),
+		publicLinks: Schema.Int.annotate({
+			description: "How many links open it for people outside, with no sign-in",
+		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		motions: Schema.Array(Schema.Struct({ name: Schema.String, steps: Schema.Array(MotionStep) }))
 			.annotate({ description: "What its layers play, as their animation" })
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -332,7 +335,7 @@ export const infoOf = (canvas: Canvas, ids: ReadonlyArray<string>): LayersInfo =
 export const unknownStyles = (styles: ReadonlyArray<string>): ReadonlyArray<string> =>
 	styles.filter((prop) => !keeps(prop))
 
-const overview = (canvas: Canvas): DesignAnswer => {
+const overview = (canvas: Canvas, publicLinks: number): DesignAnswer => {
 	const used = fontsUsed(canvas)
 	const live = [...canvas.layers.values()].filter((layer) => liveIn(canvas, layer.id) !== undefined)
 	return {
@@ -386,6 +389,7 @@ const overview = (canvas: Canvas): DesignAnswer => {
 			...(description !== undefined && { description }),
 		})),
 		textStyles: textStylesOf(canvas).map(({ name }) => name),
+		publicLinks,
 		motions: motionsOf(canvas).map(({ name, steps }) => ({ name, steps })),
 		fonts: {
 			carried: fontsOf(canvas).map(({ family }) => family),
@@ -476,10 +480,12 @@ export const readDesign = (
 	canvas: Canvas,
 	asked: Extract<DesignAsked, { what: "overview" | "layer" | "find" }>,
 	origin: string,
+	/** how many public links to it are open */
+	publicLinks = 0,
 ): DesignAnswer => {
 	switch (asked.what) {
 		case "overview":
-			return overview(canvas)
+			return overview(canvas, publicLinks)
 		case "find":
 			return find(canvas, asked)
 		case "layer": {

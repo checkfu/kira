@@ -257,6 +257,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				said: "1 denied, 1 not answered: Try again.",
 				well: false,
 				settled: ["appr_f1"],
+				links: [],
 			})
 		})
 

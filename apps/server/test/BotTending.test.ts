@@ -89,6 +89,8 @@ const setUp = (
 		readonly start?: (
 			chat: Parameters<Checkfu["startChat"]>[0],
 		) => Effect.Effect<string, CheckfuError>
+		/** How the host answers a side question of a session: by default, in a session of its own. */
+		readonly aside?: (from: string) => Effect.Effect<never, CheckfuError>
 		/** Whether the host's forks remember their turns: by default, they do. */
 		readonly forks?: boolean
 		/** What a session saved for its bot's later conversations: by default, nothing. */
@@ -155,9 +157,9 @@ const setUp = (
 				return options.start?.(chat) ?? Effect.succeed("sesn_1")
 			},
 			askAside: (aside: Parameters<Checkfu["askAside"]>[0]) =>
-				Effect.sync(() => {
+				Effect.suspend(() => {
 					asides.push(aside)
-					return { run: "sesn_aside", after: 12 }
+					return options.aside?.(aside.from) ?? Effect.succeed({ run: "sesn_aside", after: 12 })
 				}),
 			forks: Effect.succeed(options.forks ?? true),
 			makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
@@ -237,9 +239,9 @@ describe("tending bots that live in kira", () => {
 		}),
 	)
 
-	const besideIt = (forks: boolean) =>
+	const besideIt = (options: Parameters<typeof setUp>[0]) =>
 		Effect.gen(function* () {
-			const all = yield* setUp({ forks })
+			const all = yield* setUp(options)
 			const { board, tend, land } = all
 			const main = { id: "chat_00000001", bot: MAX, text: "Plan my week", main: true }
 			board.hosted.startChat(main, person(ADA, 3))
@@ -258,7 +260,7 @@ describe("tending bots that live in kira", () => {
 
 	it.effect("asks a side question of the conversation it is beside, which stays as it was", () =>
 		Effect.gen(function* () {
-			const { asides, aside, board } = yield* besideIt(true)
+			const { asides, aside, board } = yield* besideIt({})
 			assert.deepStrictEqual(asides, [
 				{
 					kiraId: "chat_00000002",
@@ -277,9 +279,28 @@ describe("tending bots that live in kira", () => {
 
 	it.effect("says so where the host can't fork a conversation, and starts no bare chat", () =>
 		Effect.gen(function* () {
-			const { asides, aside } = yield* besideIt(false)
+			const { asides, aside } = yield* besideIt({ forks: false })
 			assert.deepStrictEqual(asides, [])
 			assert.include(aside?.failure ?? "", "newer release")
+		}),
+	)
+
+	it.effect("says in words that the conversation is gone, not the host's name for it", () =>
+		Effect.gen(function* () {
+			const { aside } = yield* besideIt({
+				aside: (from) =>
+					Effect.fail(
+						new CheckfuError({
+							status: 404,
+							message: `Session ${from} not found.`,
+							note: { type: "not_found_error" },
+						}),
+					),
+			})
+			assert.strictEqual(
+				aside?.failure,
+				"The agent service no longer has this conversation, so there is nothing to ask on the side.",
+			)
 		}),
 	)
 

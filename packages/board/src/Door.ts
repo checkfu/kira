@@ -56,6 +56,7 @@ import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
+import { linkAsked } from "./DoorRunCanvases.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
 import type { IconsRead } from "./DoorSchemasReads.ts"
@@ -432,6 +433,35 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				`This waits for a person's approval: ${cells} ${cells === "1 cell" ? "holds" : "hold"} ${what} ${whereYes(call, approval.id, "a person")}`,
+			)
+		}
+		if (command === "DesignShare") {
+			// it shows the design outside the workspace: a person says yes, every time
+			const given = decode(Acts.DesignShare.input, input)
+			const design = findDoc(given.design)
+			board.publicLinks.sharable(linkAsked(given, design.id, actor.at), actor.at)
+			const version = board.designs
+				.history(design.id)
+				.find(({ mark }) => mark === given.version)?.label
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${board.botName(actor.by) ?? "This agent"} asks to share a design outside this workspace. Whoever has the link sees it without signing in. It is shown to you once, when you approve.`,
+					held: { command, input: JSON.stringify(given), key },
+					shown: [
+						`Design: ${design.title.replaceAll(/\s+/gu, " ")}`,
+						`Shows: ${version === undefined || version === null ? "The design as it changes" : `Only the version “${version.replaceAll(/\s+/gu, " ")}”`}`,
+						`Stops working: ${given.days === undefined ? "Never, until it is turned off" : given.days === 1 ? "In a day" : `In ${given.days} days`}`,
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for a person's yes: it shows ${design.title} outside the workspace ${whereYes(call, approval.id, "a person")}`,
 			)
 		}
 		if (command === "Propose") {
@@ -1327,8 +1357,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 		 * A person's yes or no to a held command. On a yes the command runs
 		 * once, as the agent that sent it and with the key it came with; what
 		 * it held is erased either way. Any member may answer; an agent never.
+		 * `link` is the digest of the secret of the public link a yes makes.
 		 */
-		answer: (id: string, yes: boolean, actor: Actor): Approval => {
+		answer: (id: string, yes: boolean, actor: Actor, link?: string): Approval => {
 			personOnly("AnswerApproval", actor)
 			const held = board.approvals.held(id, actor.at)
 			const approval = board.approvals.get(id)
@@ -1373,6 +1404,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					},
 					link: (path) => path,
 					newId: (type) => `${type}_for_${id}`,
+					guest: link === undefined ? undefined : { digest: link, by: actor.by },
 				}
 				try {
 					// What was held is read as this version reads it. A command that was renamed or

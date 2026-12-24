@@ -20,6 +20,8 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"AutomationCreate",
 	"AutomationSaveDraft",
 	"WatchAdd",
+	// its link is shown to the person who says yes, which nobody does in a run
+	"DesignShare",
 	"TaskAdd",
 	// a card in a bot's conversation with its person, made from there
 	"TaskSuggest",
