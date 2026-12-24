@@ -9,7 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { makeWebPageRoutes } from "../src/WebPageRoutes.ts"
+import { makeWebPageRoutes, makeWebPages } from "../src/WebPageRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 
 // A member brings a page of another site into a design. What the page names is the site's to choose,
@@ -52,7 +52,7 @@ const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	const read: Array<string> = []
-	const routes = builtOf(makeWebPageRoutes(board))
+	const routes = builtOf(makeWebPageRoutes(board, makeWebPages()))
 	const ask = (path: string, url: string, who: string | null = ADA) =>
 		Effect.gen(function* () {
 			const answer = yield* answeredBy(

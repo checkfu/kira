@@ -1,3 +1,4 @@
+import { PastedFrom } from "./CopiedWords.ts"
 import { ChangeListed } from "./Activity.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
@@ -242,6 +243,8 @@ export class DesignEdit extends Rpc.make("DesignEdit", {
 		id: Id,
 		since: Schema.Int,
 		ops: Schema.Array(CanvasOp).check(Schema.isMaxLength(CANVAS_OPS)),
+		/** a paste too large for one call: where it was copied from */
+		pasted: Schema.optional(PastedFrom),
 	},
 	success: CanvasEdited,
 	error: Refused,

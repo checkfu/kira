@@ -11,10 +11,13 @@ import {
 	nameOf,
 	picturesIn,
 	webAddress,
+	withDrawings,
 	withFiles,
 } from "@kira/board/FromWeb"
 import type { Unread, Wanted } from "@kira/board/FromWeb"
 import { asking } from "@kira/board/Refused"
+import { captureKey, WIDTH } from "@kira/board/WebPage"
+import type { Captured } from "@kira/board/WebPage"
 import type { Refused } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
@@ -25,6 +28,7 @@ import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Stream from "effect/Stream"
 import * as Schema from "effect/Schema"
+import type { CapturePage } from "./CapturePage.ts"
 import { outside } from "./Outside.ts"
 
 /**
@@ -147,6 +151,13 @@ const decoded = (data: string) =>
 		return { bytes: bytes.success, fallback: "" }
 	})
 
+/** The bytes of a picture written into a page. */
+const inData = (address: string) =>
+	Effect.mapError(
+		Effect.fromResult(Base64.decode(address.replace(/^data:[^,]*;base64,/u, ""))),
+		() => UNREAD,
+	)
+
 const hexOf = (bytes: ArrayBuffer): string =>
 	[...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
@@ -168,6 +179,8 @@ interface BroughtIn {
 	/** each command's input, in the order they were given */
 	readonly inputs: ReadonlyArray<unknown>
 	readonly unread: Unread
+	/** the page a DesignCapture names, by `captureKey`; undefined where nothing here lays one out */
+	readonly captured: ReadonlyMap<string, Captured> | undefined
 	readonly files: ReadonlyArray<Brought>
 }
 
@@ -179,6 +192,14 @@ const refused = <A>(work: () => A) =>
 
 const readDrawing = Schema.decodeUnknownOption(Schema.Struct({ html: Schema.String }))
 const readFont = Schema.decodeUnknownOption(Schema.Struct({ from: Schema.String }))
+
+const readCapture = Schema.decodeUnknownOption(
+	Schema.Struct({ address: Schema.String, width: Schema.optional(Schema.Int) }),
+)
+
+/** How many pictures one page brings in, and how long those not read yet may take. */
+const CAPTURED_PICTURES = 60
+const CAPTURED_WITHIN = "15 seconds"
 
 /** The HTML a command draws, when its input has it. */
 const drawnIn = (input: unknown) => Option.getOrUndefined(readDrawing(input))?.html
@@ -202,11 +223,22 @@ export const makeFromWeb = (
 		asked: LayerDrawnAsked,
 		call: DoorCall,
 	) => Effect.Effect<{ readonly bytes: Uint8Array; readonly name: string }, Refused>,
+	/** a page of another site laid out; undefined where the deployment has no browser */
+	capture?: CapturePage,
 ) => {
 	/** An address read and kept as a file attached to the design: the file's id. */
 	const bring = (address: string, wanted: Wanted, design: string, id: string, call: DoorCall) =>
+		Effect.flatMap(bytesAt(address), ({ bytes, url }) => hold(bytes, url, wanted, design, id, call))
+	/** Bytes read from an address, kept as a file attached to the design: the file's id. */
+	const hold = (
+		bytes: Uint8Array,
+		url: URL,
+		wanted: Wanted,
+		design: string,
+		id: string,
+		call: DoorCall,
+	) =>
 		Effect.gen(function* () {
-			const { bytes, url } = yield* bytesAt(address)
 			const kind = kindOfBytes(bytes, wanted)
 			if (kind === undefined) {
 				return yield* WRONG_KIND[wanted]
@@ -229,6 +261,72 @@ export const makeFromWeb = (
 			yield* refused(() => board.files.attach(id, "doc", design, call.actor, `${id}:attach`))
 			return id
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
+	/** A page of another site as the board draws it: laid out, its pictures files of the design's. */
+	const captured = (
+		lay: CapturePage,
+		address: string,
+		width: number,
+		design: string,
+		call: DoorCall,
+	) =>
+		Effect.gen(function* () {
+			const page = yield* lay(address, width)
+			const html = withDrawings(page.html, page.drawings)
+			const kept = new Map<string, string>()
+			const files: Array<Brought> = []
+			const wanted = picturesIn(html)
+			yield* Effect.forEach(
+				wanted.slice(0, CAPTURED_PICTURES),
+				(each, at) => {
+					const id = `${call.newId("attachment")}_page_${at}`
+					const written = each.startsWith("data:")
+					const held = page.pictures.get(each)
+					return Effect.match(
+						written || held !== undefined
+							? Effect.flatMap(held === undefined ? inData(each) : Effect.succeed(held), (bytes) =>
+									// one written into the page has no name of its own
+									hold(
+										bytes,
+										new URL(written ? "/" : each, page.base),
+										"picture",
+										design,
+										id,
+										call,
+									),
+								)
+							: bring(each, "picture", design, id, call),
+						{
+							onSuccess: (file) => {
+								files.push({ id: file, design })
+								kept.set(each, `/api/files/${file}`)
+							},
+							onFailure: () => undefined,
+						},
+					)
+				},
+				{ concurrency: 6, discard: true },
+			).pipe(Effect.timeoutOption(CAPTURED_WITHIN))
+			const missed = wanted.length - kept.size
+			return {
+				files,
+				page: {
+					_tag: "Laid" as const,
+					html: withFiles(html, kept),
+					base: page.base,
+					left: [
+						...page.left,
+						...(missed === 0
+							? []
+							: [
+									missed === 1
+										? "a picture that couldn't be read"
+										: `${missed} pictures that couldn't be read`,
+								]),
+					],
+				},
+			}
+		})
 
 	const drawnFile = (asked: LayerDrawnAsked, call: DoorCall) =>
 		draw(asked, call).pipe(
@@ -306,7 +404,38 @@ export const makeFromWeb = (
 				const files: Array<Brought> = []
 				let asked = 0
 				const inputs: Array<unknown> = []
+				const pages = new Map<string, Captured>()
 				for (const one of commands) {
+					if (one.command === "DesignCapture") {
+						inputs.push(one.input)
+						const design = into(one, call)
+						const given = Option.getOrUndefined(readCapture(one.input))
+						if (capture === undefined || design === undefined || given === undefined) {
+							continue
+						}
+						const width = Math.min(WIDTH.most, Math.max(WIDTH.least, given.width ?? WIDTH.usual))
+						const key = captureKey(given.address, given.width)
+						if (pages.size > 0) {
+							if (!pages.has(key)) {
+								pages.set(key, {
+									_tag: "Not",
+									why: "One call brings in one page: send the next in another.",
+								})
+							}
+							continue
+						}
+						pages.set(
+							key,
+							yield* Effect.match(captured(capture, given.address, width, design, call), {
+								onSuccess: (done): Captured => {
+									files.push(...done.files)
+									return done.page
+								},
+								onFailure: ({ why }): Captured => ({ _tag: "Not", why }),
+							}),
+						)
+						continue
+					}
 					if (attaches(one, call)) {
 						asked += 1
 						const brought =
@@ -364,7 +493,7 @@ export const makeFromWeb = (
 								: one.input,
 					)
 				}
-				return { inputs, unread, files }
+				return { inputs, unread, captured: capture === undefined ? undefined : pages, files }
 			}),
 
 		/** Puts away what was brought in for a command that then didn't use it: it was refused. */

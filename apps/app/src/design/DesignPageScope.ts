@@ -1075,7 +1075,7 @@ export const scopeOf = ($: PageUpdate) => {
 		const parts =
 			html.length < FEW_WORDS ? undefined : inParts(engineCanvas(canvas), home, html, minted)
 		if (parts !== undefined) {
-			return DrawInParts.make({ id: $.props.id, calls: parts.calls }).pipe(
+			return DrawInParts.make({ id: $.props.id, calls: parts.calls, pasted: parts.pasted }).pipe(
 				Command.match({
 					onSuccess: (refused) =>
 						DesignPageMessage.DrewInParts({ layer: parts.tops[0] ?? null, refused }),

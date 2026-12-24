@@ -55,6 +55,7 @@ import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
 import { makeDesignThumbRoute, makeDesignThumbsClock } from "./DesignThumbs.ts"
+import { makeCapturePage } from "./CapturePage.ts"
 import { browserAsked } from "./LookBrowser.ts"
 import { makeLookBrowserHere } from "./LookBrowserHere.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
@@ -64,7 +65,7 @@ import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
 import { makeSkillImportRoutes } from "./SkillImportRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
-import { makeWebPageRoutes } from "./WebPageRoutes.ts"
+import { makeWebPageRoutes, makeWebPages } from "./WebPageRoutes.ts"
 import { makeLogoRoutes } from "./LogoRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
@@ -582,18 +583,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					now: Date.now,
 				})
 				// an agent's look at a design is drawn by a page that has it open
-				const looks = makeLooks(
-					board,
-					room.ask,
-					Option.isNone(browser)
-						? undefined
-						: makeLookBrowserHere(browser.value, board, bucket, runtime),
-				)
+				const still = Option.isNone(browser)
+					? undefined
+					: makeLookBrowserHere(browser.value, board, bucket, runtime)
+				const looks = makeLooks(board, room.ask, still)
+				const web = makeWebPages()
 				const lookCalls = yield* looks.calls
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
-				const webPages = yield* makeWebPageRoutes(board)
+				const webPages = yield* makeWebPageRoutes(board, web)
 				const skillImports = yield* makeSkillImportRoutes(board)
 				const thumbRoute = yield* makeDesignThumbRoute(board)
 				/** Tells every open page the pulse, if it moved since they were last told. */
@@ -897,6 +896,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.orElseSucceed(() => false),
 								Effect.provideContext(runtime),
 							),
+						still === undefined ? undefined : makeCapturePage(web, still),
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)

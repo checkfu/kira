@@ -116,6 +116,7 @@ export const nameOf = (url: URL, kind: string): string => {
 
 const TAG = /<[a-z][^<>]*>/giu
 const SRC = /(\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)')/giu
+const ONE_SRC = new RegExp(SRC.source, "iu")
 // Gone through once, whatever an agent sends: an address in quotes ends at the next quote and no
 // later one, and one without has a letter at least, or the spaces about it could be split anywhere.
 const IN_STYLE =
@@ -161,6 +162,17 @@ export const picturesIn = (html: string): ReadonlyArray<string> => {
 /** HTML with the files read for its addresses in their place. */
 export const withFiles = (html: string, files: ReadonlyMap<string, string>): string =>
 	files.size === 0 ? html : addressed(html, (address) => files.get(address))
+
+const SAID = /\s(?:style|data-name)\s*=\s*(?:"[^"]*"|'[^']*')/giu
+/** HTML with each image that is a drawing, by its address, as the drawing's own markup in its place. */
+export const withDrawings = (html: string, drawings: ReadonlyMap<string, string>): string =>
+	html.replaceAll(TAG, (tag) => {
+		const [, , double, single] = /^<img\b/iu.test(tag) ? (tag.match(ONE_SRC) ?? []) : []
+		const drawing = drawings.get(plain(double ?? single ?? ""))
+		return drawing === undefined
+			? tag
+			: `<div data-kind="vector"${(tag.match(SAID) ?? []).join("")}>${drawing}</div>`
+	})
 
 /** An address as an answer quotes it. */
 export const quoted = (address: string): string =>

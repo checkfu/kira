@@ -429,7 +429,7 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 							)
 						: [],
 				)
-				const by = pasting(sql, from, actor)
+				const by = pasting(sql, { designs: from, web: false }, actor)
 				const mark = step(id, found, changes, by)
 				records.edit("doc", id, "canvas", found.canvas, mark, by, key)
 				return { mark }
