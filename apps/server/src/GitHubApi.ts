@@ -9,6 +9,7 @@ import type {
 } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
+import type { HttpClientError } from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Redacted from "effect/Redacted"
@@ -20,7 +21,7 @@ import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 import { outside } from "./Outside.ts"
 
 // The one file that asks GitHub's public REST API for anything: `getWith`, which PullFromHost.ts
-// reads a pull request with too. Here, issues are read for an import. A public repository is read
+// reads a pull request with too, and `postWith`, which the workspace's own app gets its tokens by. Here, issues are read for an import. A public repository is read
 // with no token. For a private one the person pastes a token on the import screen; it goes only to api.github.com, over https, with redirects refused, and
 // is kept only while the import runs, like any import's key.
 //
@@ -173,10 +174,7 @@ const startOf = (after: string | null) => {
 	return { repo, page }
 }
 
-/**
- * GitHub's API as it is reached here, with a token or none. Only reads go through it, so a request
- * that never got an answer is sent again, twice at most; any answer is GitHub's word and is kept.
- */
+/** GitHub's API as it is reached here, with a token or none. */
 const clientWith = (token: Redacted.Redacted | null) =>
 	Effect.map(outside, (http) =>
 		http.pipe(
@@ -191,51 +189,68 @@ const clientWith = (token: Redacted.Redacted | null) =>
 					token === null ? (same) => same : HttpClientRequest.bearerToken(token),
 				),
 			),
-			HttpClient.retryTransient({
-				retryOn: "errors-only",
-				times: 2,
-				schedule: Schedule.exponential("250 millis"),
-			}),
 		),
 	)
 
-/** One read of the API, with a token or none: its body, not yet decoded. */
-export const getWith = (token: Redacted.Redacted | null) =>
-	Effect.fn("GitHub.get")(
-		function* (path: string) {
-			const http = yield* clientWith(token)
-			const response = yield* http.get(path)
-			if (response.status === 403 || response.status === 429) {
-				// out of reads for the hour: worth trying again later, unless the token itself was refused
-				const left = response.headers["x-ratelimit-remaining"]
-				return yield* new SourceError({
-					why:
-						left === "0"
-							? "GitHub has no more reads for now. A token gives more; or it goes on later."
-							: "GitHub refused the token.",
-					refused: left !== "0",
-				})
-			}
-			if (response.status === 401) {
-				return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
-			}
-			if (response.status === 404) {
-				return yield* new SourceError({
-					why: "GitHub has no such repository, or it is private and needs a token.",
-					refused: true,
-				})
-			}
-			if (response.status >= 300) {
-				return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
-			}
-			return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
-		},
-		// what failed is said in fixed words: an error's own text could hold the request
-		Effect.mapError((error) =>
-			error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
-		),
-		inTime("GitHub"),
+/** A read that never got an answer is sent again, twice at most; any answer is GitHub's word and is kept. */
+const again = (http: HttpClient.HttpClient) =>
+	http.pipe(
+		HttpClient.retryTransient({
+			retryOn: "errors-only",
+			times: 2,
+			schedule: Schedule.exponential("250 millis"),
+		}),
 	)
+
+/** One read of the API, with a token or none: its body, not yet decoded. */
+export const getWith = (token: Redacted.Redacted | null) => (path: string) =>
+	answered(Effect.flatMap(clientWith(token), (http) => again(http).get(path)))
+
+/** One request that makes something there, sent once: its answer's body, not yet decoded. */
+export const postWith = (token: Redacted.Redacted | null) => (path: string, body: Schema.Json) =>
+	answered(
+		Effect.flatMap(clientWith(token), (http) =>
+			http.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body))),
+		),
+	)
+
+/** GitHub's answer to a request: its body, or why there is none. */
+const answered = Effect.fn("GitHub.ask")(
+	function* (asked: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError>) {
+		const response = yield* asked
+		if (response.status === 403 || response.status === 429) {
+			// out of reads for the hour: worth trying again later, unless the token itself was refused
+			const later =
+				response.status === 429 ||
+				response.headers["x-ratelimit-remaining"] === "0" ||
+				response.headers["retry-after"] !== undefined
+			return yield* new SourceError({
+				why: later
+					? "GitHub has no more reads for now. A token gives more; or it goes on later."
+					: "GitHub refused the token.",
+				refused: !later,
+			})
+		}
+		if (response.status === 401) {
+			return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
+		}
+		if (response.status === 404) {
+			return yield* new SourceError({
+				why: "GitHub has no such repository, or it is private and needs a token.",
+				refused: true,
+			})
+		}
+		if (response.status >= 300) {
+			return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
+		}
+		return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
+	},
+	// what failed is said in fixed words: an error's own text could hold the request
+	Effect.mapError((error) =>
+		error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
+	),
+	inTime("GitHub"),
+)
 
 /** A source over GitHub with an import's key; none unless the key names repositories rightly. */
 export const githubApi = (key: string): TrackerSource | undefined => {

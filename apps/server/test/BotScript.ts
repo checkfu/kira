@@ -248,6 +248,7 @@ export const conversation = (
 		const { scheduler } = yield* makeWorkspaceClocks({
 			backups: NO_BACKUPS,
 			pushes: NO_PUSHES,
+			pulls: NO_PUSHES,
 			erase: () => Effect.succeed(true),
 			storage: {
 				get: () => Promise.resolve(undefined),
