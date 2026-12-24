@@ -159,16 +159,18 @@ export const panel = stylex.create({
 		borderInlineEndColor: color.line,
 	},
 	// the sidebar's column holds it: that is its width, edge and padding, and it fills the column
+	// SEEN: a long list of layers squeezed the tabs and the file's name: it is as tall as what is in
+	// it, and the column scrolls
 	inColumn: {
 		flexGrow: 1,
+		flexShrink: 0,
 		minWidth: 0,
-		minHeight: 0,
 		display: "flex",
 		flexDirection: "column",
 		gap: 12,
 	},
 	/** no taller than its room, however long what is in it: that scrolls by itself, under the tabs */
-	within: { flexBasis: 0, overflow: "hidden" },
+	within: { flexBasis: 0, flexShrink: 1, minHeight: 0, overflow: "hidden" },
 	versions: { marginBlockStart: "auto" },
 	versionsList: { minWidth: 240, maxWidth: 440 },
 	versionsTop: { paddingInline: 8, paddingBlock: 4 },

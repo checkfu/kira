@@ -56,6 +56,18 @@ export const findIcons = (icons: ReadonlyArray<Icon>, text: string): ReadonlyArr
 		.map(({ icon }) => icon)
 }
 
+/** The most names one read answers. */
+const READ = 60
+
+/** The names of the icons words find, as an agent reads them. */
+export const iconsRead = (icons: ReadonlyArray<Icon>, text: string) => {
+	const found = findIcons(icons, text)
+	return {
+		names: found.slice(0, READ).map((icon) => icon.name),
+		more: Math.max(0, found.length - READ),
+	}
+}
+
 const SET = "lucide/"
 const ICON = /\sdata-icon\s*=\s*(?:"([^"]*)"|'([^']*)')/iu
 /** An svg's opening tag: what is in it, and whether it closes itself. */
