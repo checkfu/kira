@@ -129,6 +129,21 @@ describe("a bot's activity", () => {
 		assert.strictEqual(board.issues.get("inv")?.priority, "none")
 	})
 
+	it("says none of the reader's bots has done a thing, and calls a bot it changed a bot", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(pageOf(null), {})
+			yield* page.expect(Locator.text("None of your bots has done anything yet.")).toExist()
+			yield* page.click(pill("Runs"))
+			yield* page.expect(Locator.text("started any of your bots yet.", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(world(() => {}).layer), Effect.runPromise)
+		const { board, layer } = busy()
+		board.hosted.setSelf(MAX, { name: "Maxine" }, max(TUESDAY + 1), "m2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, {})
+			yield* page.expect(Locator.text("Edited a bot", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows every bot's lines with whose each is, narrows them to one, and saves them as a sheet", async () => {
 		// a file holds the last thirty days
 		const recent = Date.now() - 3_600_000
