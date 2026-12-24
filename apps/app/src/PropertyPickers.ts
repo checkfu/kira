@@ -20,7 +20,7 @@ import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { DatePicker, datePickerTrigger } from "./ui/uicontext/components/DatePicker.ts"
 import type { Day } from "@kira/board/Values"
-import { dayLabel, todayIso, dayFromIso, dayToIso } from "./Dates.ts"
+import { dayLabel, todayIso, dayFromIso, dayToIso, slaLeft } from "./Dates.ts"
 import { record } from "./RecordPage.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -186,6 +186,19 @@ export interface Fact {
 	/** "danger" for one that is owed and late, as a day past is; plain when left out */
 	readonly tone?: "plain" | "danger"
 }
+
+/** The time an issue's SLA leaves it as one of its properties, red once it is late; none without one. */
+export const slaFact = (by: number | null, now: number): ReadonlyArray<Fact> =>
+	by === null
+		? []
+		: [
+				{
+					label: `Its SLA: by ${new Date(by).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}`,
+					words: `SLA: ${slaLeft(by, now)}, ${new Date(by).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
+					icon: "clock",
+					tone: by <= now ? "danger" : "plain",
+				},
+			]
 
 /**
  * A fact among a record's properties, drawn as a trigger is, so it lines up with them and turns

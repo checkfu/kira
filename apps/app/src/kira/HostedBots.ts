@@ -366,6 +366,20 @@ export class MuteBot extends UiRpc.CommandService<MuteBot>()("kira/MuteBot", {
 	invalidates: () => [BotsMuted],
 }) {}
 
+/** How the person hears each bot's answers read aloud, where they chose. */
+export class BotVoicesOf extends UiRpc.QueryService<BotVoicesOf>()("kira/BotVoicesOf", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotVoices",
+	staleTime: "1 minute",
+}) {}
+export class SetBotVoice extends UiRpc.CommandService<SetBotVoice>()("kira/SetBotVoice", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotVoiceSet",
+	invalidates: () => [BotVoicesOf],
+}) {}
+
 /** Where the person keeps their conversations in the Bots sidebar. */
 export class BotPlacesOf extends UiRpc.QueryService<BotPlacesOf>()("kira/BotPlacesOf", {
 	group: Api,
@@ -610,6 +624,22 @@ export class SetBotCheckIn extends UiRpc.CommandService<SetBotCheckIn>()("kira/S
 	invalidates: () => [BotCheckIn],
 }) {}
 
+/** Whether a bot keeps what it learns in its person's conversations, and what that cost this month. */
+export class BotLearning extends UiRpc.QueryService<BotLearning>()("kira/BotLearning", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotLearning",
+	staleTime: "30 seconds",
+}) {}
+
+/** Turns that on, for what is said from then on, or off. */
+export class SetBotLearning extends UiRpc.CommandService<SetBotLearning>()("kira/SetBotLearning", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotLearningSet",
+	invalidates: () => [BotLearning],
+}) {}
+
 /** Saves a note as its person edited it, against what they read. */
 export class SaveBotNote extends UiRpc.CommandService<SaveBotNote>()("kira/SaveBotNote", {
 	group: Api,
@@ -652,6 +682,8 @@ export const HostedBotsData = together(
 		held(AnswerSuggestion),
 		refreshed(BotCheckIn, "BotCheckIn"),
 		held(SetBotCheckIn),
+		refreshed(BotLearning, "BotLearning"),
+		held(SetBotLearning),
 	),
 	refreshed(BotNoteGet, "BotNoteGet"),
 	refreshed(BotNoteHistory, "BotNoteHistory"),
@@ -696,6 +728,8 @@ export const HostedBotsData = together(
 	held(CopyBot),
 	refreshed(BotsMuted, "BotsMuted"),
 	held(MuteBot),
+	refreshed(BotVoicesOf, "BotVoices"),
+	held(SetBotVoice),
 	refreshed(BotPlacesOf, "BotPlacesGet"),
 	held(SetBotPlaces),
 	held(MakeBotSection),

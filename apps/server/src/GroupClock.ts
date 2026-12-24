@@ -63,7 +63,7 @@ const groupClockOf = (
 				return
 			}
 			const { text, once, instructions } = claimed
-			const along = chatNotes(board, claimed.chat)
+			const along = chatNotes(board, claimed.chat, text, now)
 			yield* checkfu
 				.message(
 					run,

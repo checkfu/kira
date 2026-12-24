@@ -293,6 +293,18 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotLearning": {
+		"payload": "ccdd59766258beae",
+		"success": "7ace6c047fab14c6",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotLearningSet": {
+		"payload": "4d97e0a2ea2c2c35",
+		"success": "3eacb7e067800267",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotMute": {
 		"payload": "ab7887ae65a2750e",
 		"success": "3eacb7e067800267",
@@ -313,13 +325,13 @@
 	},
 	"BotNoteGet": {
 		"payload": "7c39f05da23659a0",
-		"success": "1a32d9984a86f36a",
+		"success": "8b1a42c1a10f1ca7",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotNoteHistory": {
 		"payload": "20fd641fdf037f2d",
-		"success": "a1bc6ba5858042d0",
+		"success": "93ed560acd10237e",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -337,7 +349,7 @@
 	},
 	"BotNoteSave": {
 		"payload": "7ae72f959d4840cb",
-		"success": "7006a83749f54a25",
+		"success": "fe6f3e91bcbcf72d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -355,7 +367,7 @@
 	},
 	"BotNotes": {
 		"payload": "ccdd59766258beae",
-		"success": "ebf95322bf7d276c",
+		"success": "77c47d9968a8077f",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -434,6 +446,18 @@
 	"BotUnread": {
 		"payload": "3cecf1512963e2ab",
 		"success": "3eacb7e067800267",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotVoiceSet": {
+		"payload": "fbf01e4de67ffd5f",
+		"success": "3eacb7e067800267",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotVoices": {
+		"payload": "3eacb7e067800267",
+		"success": "edcf971ead6af6b1",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

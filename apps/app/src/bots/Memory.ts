@@ -32,6 +32,7 @@ import { FormField, Input, Textarea } from "../ui/uicontext/components/FormContr
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { dayLabel, isOver } from "../Dates.ts"
 import { notRead, part } from "./parts.ts"
 
 // What a bot keeps from one conversation to the next, for its person alone: its notes by path. The
@@ -66,6 +67,8 @@ const MemoryMessage = UiSchema.TaggedEnum({
 	TypedPath: { value: Schema.String },
 	TypedText: { value: Schema.String, base: Schema.NullOr(Schema.String) },
 	Reviewed: { base: Schema.String },
+	/** a note with a last day is kept as it is, without one */
+	ClickedKeep: { text: Schema.String, base: Schema.String },
 	ClickedSave: {},
 	ClickedDrop: {},
 	ClickedClose: {},
@@ -122,6 +125,12 @@ const styles = stylex.create({
 	},
 })
 
+/** What a note with a last day says of it. */
+const untilWords = (until: string): string => {
+	const day = dayLabel(Number(until.replaceAll("-", "")))
+	return isOver(until) ? `Lapsed after ${day}` : `Until ${day}`
+}
+
 /** Who made a change, in words. */
 const whoWords = (change: NoteChange, name: string): string =>
 	change.kind === "bot"
@@ -130,7 +139,9 @@ const whoWords = (change: NoteChange, name: string): string =>
 			? "You"
 			: change.kind === "undo"
 				? "You (an undo)"
-				: "Moved from its old memory:"
+				: change.kind === "capture"
+					? `${name}, from a conversation,`
+					: "Moved from its old memory:"
 
 /** What a change did, in words. */
 const didWords = (change: NoteChange): string =>
@@ -206,6 +217,14 @@ export const Memory = Html.component({
 				$.model.draft === null
 					? $.model
 					: $.evolve({ draft: { ...$.model.draft, base }, asked: withoutFailure($.model.asked) }),
+			ClickedKeep: ({ text, base }) => {
+				const { open } = $.model
+				return open === null || isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: withoutFailure($.model.asked) }).run(
+							SaveBotNote.make({ bot: $.props.bot, path: open, text, base }).pipe(settled),
+						)
+			},
 			ClickedClose: () =>
 				$.evolve({ open: null, draft: null, asked: withoutFailure($.model.asked) }),
 			ClickedHistory: () => $.evolve({ history: !$.model.history }),
@@ -371,6 +390,9 @@ export const Memory = Html.component({
 												h.span
 													.attrs(sx(part.hint))
 													.children("excerpt" in note ? note.excerpt : note.first),
+												"until" in note &&
+													note.until !== null &&
+													h.span.attrs(sx(part.hint)).children(untilWords(note.until)),
 											),
 										h.div.attrs(sx(styles.buttons)).children(
 											Button(h, { size: "sm", emphasis: "ghost" })
@@ -396,6 +418,16 @@ export const Memory = Html.component({
 										.on("input", ({ value }) => MemoryMessage.TypedPath({ value })),
 								)
 							: h.p.attrs(sx(part.hint)).children(model.open),
+						!making &&
+							read !== null &&
+							read.until !== null &&
+							h.p
+								.attrs(sx(part.hint))
+								.children(
+									isOver(read.until)
+										? `${untilWords(read.until)}: ${h.props.name} no longer reads it. Save or restore it and ${h.props.name} does again.`
+										: `${untilWords(read.until)}: after that ${h.props.name} no longer reads it. Save it or keep it for good and it stays.`,
+								),
 						latest !== null &&
 							h.div.attrs(sx(styles.form)).children(
 								h.strong.children(
@@ -433,6 +465,14 @@ export const Memory = Html.component({
 								.attrs({ type: "button" })
 								.on("click", MemoryMessage.ClickedClose())
 								.children(model.draft === null ? "Close" : "Discard draft"),
+							!making &&
+								model.draft === null &&
+								read !== null &&
+								read.until !== null &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ type: "button" })
+									.on("click", MemoryMessage.ClickedKeep({ text: read.text, base: read.base }))
+									.children(isOver(read.until) ? "Restore" : "Keep for good"),
 							!making &&
 								model.draft === null &&
 								Button(h, { size: "sm", emphasis: "ghost" })

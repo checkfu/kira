@@ -3710,6 +3710,66 @@ CREATE VIEW lake_spend AS
 		)
 	);
 `,
+	// the words of bots' notes and of the shared ones, as whole words with their endings off, for the
+	// notes a message is about (BotRecall.ts): each index reads its notes and holds no copy. And which
+	// notes a conversation was told, of which run of it, as they were saved then
+	`
+CREATE VIRTUAL TABLE bot_note_words USING fts5(path, text, content='bot_notes', tokenize='porter unicode61');
+INSERT INTO bot_note_words (bot_note_words) VALUES ('rebuild');
+CREATE TRIGGER bot_note_words_added AFTER INSERT ON bot_notes BEGIN
+	INSERT INTO bot_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE TRIGGER bot_note_words_removed AFTER DELETE ON bot_notes BEGIN
+	INSERT INTO bot_note_words (bot_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+END;
+CREATE TRIGGER bot_note_words_changed AFTER UPDATE OF path, text ON bot_notes BEGIN
+	INSERT INTO bot_note_words (bot_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+	INSERT INTO bot_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE VIRTUAL TABLE shared_note_words USING fts5(path, text, content='shared_notes', tokenize='porter unicode61');
+INSERT INTO shared_note_words (shared_note_words) VALUES ('rebuild');
+CREATE TRIGGER shared_note_words_added AFTER INSERT ON shared_notes BEGIN
+	INSERT INTO shared_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE TRIGGER shared_note_words_removed AFTER DELETE ON shared_notes BEGIN
+	INSERT INTO shared_note_words (shared_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+END;
+CREATE TRIGGER shared_note_words_changed AFTER UPDATE OF path, text ON shared_notes BEGIN
+	INSERT INTO shared_note_words (shared_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+	INSERT INTO shared_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE TABLE bot_recalled (
+	chat TEXT NOT NULL,
+	shared INTEGER NOT NULL,
+	path TEXT NOT NULL,
+	run TEXT NOT NULL,
+	saved INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (chat, shared, path)
+) STRICT;
+`,
+	// a bot's note may have a last day, "2027-03-31": after it the bot is not given it (BotNotes.ts)
+	`
+ALTER TABLE bot_notes ADD COLUMN until TEXT;
+`,
+	// how a person hears a bot's answers read aloud: a voice of their device's, how fast, and whether
+	// each is read as it is finished. Personal state, as a mute is
+	`
+CREATE TABLE bot_voices (
+	person TEXT NOT NULL,
+	bot TEXT NOT NULL,
+	voice TEXT,
+	speed REAL NOT NULL,
+	aloud INTEGER NOT NULL,
+	PRIMARY KEY (person, bot)
+) STRICT, WITHOUT ROWID;
+`,
+	// which bots keep what they learn, and since when; and up to which of a conversation's words
+	// (said.id) was read for it (BotLearning.ts)
+	`
+CREATE TABLE bot_learning (bot TEXT PRIMARY KEY, since INTEGER NOT NULL) STRICT;
+CREATE TABLE bot_learned (session TEXT PRIMARY KEY, upto INTEGER NOT NULL) STRICT;
+`,
 	`
 -- the shortcuts a person changed, by id, as JSON: only what differs from the app's own
 ALTER TABLE person_settings ADD COLUMN keys TEXT NOT NULL DEFAULT '{}';

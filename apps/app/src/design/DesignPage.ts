@@ -1,4 +1,5 @@
 import { ownKeysOf } from "../OwnKeysHere.ts"
+import { ImportWeb } from "./ImportWeb.ts"
 import { LabelVersion } from "./LabelVersion.ts"
 import { Compare } from "./Compare.ts"
 import { keptDrawn, placeKept } from "../Drawn.ts"
@@ -183,6 +184,7 @@ import {
 	NUDGE,
 	SAVE_VERSION,
 	IMPORT_PAGE,
+	IMPORT_WEB,
 	LAYOUT_GUIDES,
 	RULERS,
 	POINTERS,
@@ -1019,6 +1021,7 @@ const DesignPageMade = DesignPageSpec.make({
 							exports: [
 								{ value: SAVE_VERSION, label: "Save a version", disabled: false },
 								{ value: IMPORT_PAGE, label: "Import HTML", disabled: false },
+								{ value: IMPORT_WEB, label: "Import from the web", disabled: false },
 								...SAVES.map(({ value, label }) => {
 									const none =
 										selected === undefined
@@ -1209,6 +1212,14 @@ const DesignPageMade = DesignPageSpec.make({
 					key: "label-version",
 					props: { id: h.props.id, version: model.labelling },
 					onEmit: () => DesignPageMessage.LabellingVersion({}),
+				}),
+			model.importingWeb === true &&
+				ImportWeb(h, {
+					key: "import-web",
+					onEmit: {
+						Closed: () => DesignPageMessage.ShownImportWeb({ open: false }),
+						Brought: ({ read }) => DesignPageMessage.ReadHtml({ read, near: null }),
+					},
 				}),
 			model.nudging === true &&
 				NudgeSettings(h, {
@@ -1702,6 +1713,12 @@ const DesignPageMade = DesignPageSpec.make({
 										" for words.",
 									),
 							!locked && h.p.attrs(sx(styles.wideText, styles.emptyHint)).children(EMPTY_PASTE),
+							!locked &&
+								h.span.attrs(sx(styles.wideText, styles.emptyAction)).children(
+									Button(h, { size: "sm" })
+										.on("click", DesignPageMessage.ShownImportWeb({ open: true }))
+										.children("Import from the web"),
+								),
 							// a phone looks, presents and comments: what it would add has nowhere to be styled
 							!locked && h.p.attrs(sx(styles.phoneOnly)).children("Add to it on a wider screen."),
 							// the one thing a phone can do with it: take its link to where it can be drawn on

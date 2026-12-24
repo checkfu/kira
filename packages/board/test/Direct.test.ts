@@ -262,6 +262,8 @@ const ROWS = {
 	BotSuggestionAnswer: { none: "what a bot suggests to its person" },
 	BotCheckIn: { none: "bots" },
 	BotCheckInSet: { none: "bots" },
+	BotLearning: { none: "bots" },
+	BotLearningSet: { none: "bots" },
 	BotNoteProposalAnswer: { none: "notes proposed for a bot: its person's alone" },
 	SharedNotesGet: { none: "what every bot here reads" },
 	SharedNoteGet: { none: "what every bot here reads" },
@@ -303,6 +305,8 @@ const ROWS = {
 	BotPlacesSet: { none: "bots" },
 	BotsMuted: { none: "bots" },
 	BotMute: { none: "bots" },
+	BotVoices: { none: "bots" },
+	BotVoiceSet: { none: "bots" },
 	BotChatRetry: { none: "chats with bots" },
 	BotNotes: {
 		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",

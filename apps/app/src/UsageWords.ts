@@ -33,6 +33,7 @@ const KINDS = new Map([
 	["bot", "Chats with bots"],
 	["automation", "Automations"],
 	["kira:title", "kira: naming sessions"],
+	["kira:notes", "kira: keeping what bots learn"],
 	["kira:pick", "kira: choosing which bot answers a group"],
 ])
 export const kindWords = (id: string): string => KINDS.get(id) ?? id

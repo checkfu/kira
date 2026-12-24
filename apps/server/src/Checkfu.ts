@@ -3857,6 +3857,8 @@ export const makeCheckfu = (
 			readonly about?: string | undefined
 			/** what goes with `text` when it is not only a person's words (SentWith.ts) */
 			readonly sent?: SentWith | undefined
+			/** what kira tells the bot beside `text` (ToldWith.ts) */
+			readonly notes?: ReadonlyArray<Told> | undefined
 			/** files already on the host, each placed in the session's uploads at its path */
 			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }>
 			/** the bot's folder of kept files for this person, which it reads and writes */
@@ -3888,6 +3890,17 @@ export const makeCheckfu = (
 								},
 							]),
 				]
+				const opening = openingOf(options)
+				const first = opening.findIndex(({ sent }) => sent?.kira?.kind !== "about")
+				const words = opening[first]
+				const room =
+					words === undefined
+						? 0
+						: MESSAGE_MOST -
+							words.text.length -
+							(words.sent === null ? 0 : sentWithBlock(words.sent).length) -
+							2
+				const told = toldWith(options.notes ?? [], room)
 				const session = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/sessions").pipe(
@@ -3916,8 +3929,8 @@ export const makeCheckfu = (
 							metadata: { kira_chat: options.kiraId },
 							vault_ids: [options.vault],
 							...(resources.length > 0 ? { resources } : {}),
-							initial_events: openingOf(options).map(({ text, sent }) =>
-								userMessage(text, [], undefined, null, sent),
+							initial_events: opening.map(({ text, sent }, index) =>
+								userMessage(text, [], undefined, null, sent, index === first ? told : null),
 							),
 						}),
 					),
@@ -4226,7 +4239,33 @@ export const makeCheckfu = (
 				return { session: run.session_id, said: run.status === "completed" ? run.text : null }
 			})
 
-		/** What a question asked with `askOnce` cost, once the host has counted it. */
+		/**
+		 * Asks a bot's own agent one question, apart from its conversations: its model answers, with no
+		 * tools and none of its keys, in a session the host makes for it and deletes. What it costs
+		 * counts toward the agent's budget, which may refuse it. Sent once, as `askOnce` is.
+		 */
+		const askAs = (agent: string, question: { readonly system: string; readonly text: string }) =>
+			Effect.gen(function* () {
+				const environment_id = yield* botEnvironmentId
+				const run = yield* json(
+					OneRun,
+					HttpClientRequest.post("/v1/runs").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							agent: {
+								type: "agent",
+								id: agent,
+								overrides: { system: question.system, tools: [], mcp_servers: [] },
+							},
+							environment_id,
+							prompt: question.text,
+							timeout_ms: ONE_ANSWER_WITHIN,
+						}),
+					),
+				)
+				return { session: run.session_id, said: run.status === "completed" ? run.text : null }
+			})
+
+		/** What a question asked with `askOnce` or `askAs` cost, once the host has counted it. */
 		const costOfOne = (session: string) =>
 			json(
 				SessionUsage,
@@ -4409,6 +4448,7 @@ export const makeCheckfu = (
 			agentVersion,
 			decider,
 			askOnce,
+			askAs,
 			costOfOne,
 			credentials,
 			testTools,

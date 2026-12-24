@@ -81,6 +81,7 @@ const workspace = (empty = false) => {
 			alarm: held,
 			runner: Effect.runSync(makeAutomationRunner().pipe(Effect.provideService(Board, board))),
 			settle: Effect.void,
+			later: (work) => work,
 		}).pipe(
 			Effect.provide([Layer.succeed(Board, board), Layer.succeed(Pulse, { tell: Effect.void })]),
 		),
@@ -303,6 +304,7 @@ describe("a step that messages a bot", () => {
 					alarm: held,
 					runner: yield* makeAutomationRunner().pipe(Effect.provideService(Board, board)),
 					settle: Effect.void,
+					later: (work) => work,
 				}).pipe(
 					Effect.provide([
 						Layer.succeed(Board, board),

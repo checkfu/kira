@@ -320,7 +320,7 @@ export const makeBotRoutes = (
 			if (chat.standing === "waiting") {
 				yield* skipQuestions(checkfu, run)
 			}
-			const along = chatNotes(board, id)
+			const along = chatNotes(board, id, text, yield* Clock.currentTimeMillis)
 			const agent = board.hosted.onHost(chat.bot)?.agent
 			const taken = yield* checkfu
 				.message(

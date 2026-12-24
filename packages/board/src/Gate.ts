@@ -314,6 +314,8 @@ export const REACH = {
 	BotPlacesSet: { person: "ChangeBot" },
 	BotsMuted: "read",
 	BotMute: { person: "ChangeBot" },
+	BotVoices: "read",
+	BotVoiceSet: { person: "ChangeBot" },
 	BotChatRetry: { person: "ChatWithBot" },
 	// a bot's notes: read and changed by its person on a screen (the board refuses anyone else); the bot
 	// itself keeps them at the door, with Remember and Forget
@@ -331,6 +333,8 @@ export const REACH = {
 	BotSuggestionAnswer: { person: "ChatWithBot" },
 	BotCheckIn: "read",
 	BotCheckInSet: { person: "ChatWithBot" },
+	BotLearning: "read",
+	BotLearningSet: { person: "ChangeBot" },
 	// the workspace's skills: anyone reads them; a person writes and saves one, a bot drafts one
 	// what every bot reads: written by who started the workspace, and proposed by anyone, bots at the door too
 	SharedNotesGet: "read",

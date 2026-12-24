@@ -1,8 +1,9 @@
 import { SHOWN_PICTURES } from "@kira/board/Files"
 import { Id } from "@kira/board/Values"
+import { WEB_PICTURE_PATH } from "@kira/board/WebPage"
 import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { HttpClient, HttpClientResponse } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { UiRpc, UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { KiraClient } from "./Client.ts"
@@ -45,6 +46,28 @@ const sizeOf = (bytes: ArrayBuffer, type: string) =>
 		Effect.orElseSucceed(() => null),
 	)
 
+/** A picture's bytes from where it is, and its kind: the one known, else what the answer says. */
+const got = (
+	http: HttpClient.HttpClient,
+	request: HttpClientRequest.HttpClientRequest,
+	known: string,
+) =>
+	http.execute(request).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatusOk),
+		Effect.flatMap((answer) =>
+			Effect.map(answer.arrayBuffer, (bytes) => ({
+				bytes,
+				type:
+					known === ""
+						? (answer.headers["content-type"] ?? "").replace(/;.*$/u, "").trim().toLowerCase()
+						: known,
+			})),
+		),
+		// a header of ours makes another site's server refuse a read it would have allowed
+		Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+		Effect.timeout(WAITS),
+	)
+
 /**
  * Reads each picture from where it is and keeps it with the design. Never fails: one that could
  * not be read or kept is said so, in its place, and the rest are kept.
@@ -64,27 +87,26 @@ export class BringPictures extends AppCommand.Service<BringPictures>()("kira/Bri
 			/** Its bytes and what kind they are: from the browser's own file, or from where it is. */
 			const readFrom = (picture: GivenFile) => {
 				const { name, type } = picture
-				return "uri" in picture
-					? http.get(picture.uri).pipe(
-							Effect.flatMap(HttpClientResponse.filterStatusOk),
-							Effect.flatMap((got) =>
-								Effect.map(got.arrayBuffer, (bytes) => ({
-									bytes,
-									type:
-										type === ""
-											? (got.headers["content-type"] ?? "")
-													.replace(/;.*$/u, "")
-													.trim()
-													.toLowerCase()
-											: type,
-								})),
+				if (!("uri" in picture)) {
+					return Effect.map(bytesOf(picture), (bytes) => ({ bytes, type }))
+				}
+				const { uri } = picture
+				const here = got(http, HttpClientRequest.get(uri), type)
+				// most sites let no other site's page read their pictures: the server asks for those
+				const read = uri.startsWith("https://")
+					? here.pipe(
+							Effect.catch(() =>
+								got(
+									http,
+									HttpClientRequest.post(WEB_PICTURE_PATH).pipe(
+										HttpClientRequest.bodyJsonUnsafe({ url: uri }),
+									),
+									"",
+								),
 							),
-							// a header of ours makes another site's server refuse a read it would have allowed
-							Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-							Effect.timeout(WAITS),
-							Effect.mapError(() => uploadRefused(`${name} couldn't be read.`)),
 						)
-					: Effect.map(bytesOf(picture), (bytes) => ({ bytes, type }))
+					: here
+				return Effect.mapError(read, () => uploadRefused(`${name} couldn't be read.`))
 			}
 			const bring = (id: string, picture: GivenFile) => {
 				const { name } = picture

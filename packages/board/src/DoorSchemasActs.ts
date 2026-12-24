@@ -1296,6 +1296,10 @@ export const Acts = {
 			text: Schema.String.annotate({
 				description: "The note, in markdown: its first line says what it is",
 			}),
+			until: Schema.optional(DayText).annotate({
+				description:
+					"For what is true for a while only, such as a trip: the note's last day, such as 2027-03-31, in UTC. After it you are not given the note again. Leave it out for a note that stays",
+			}),
 		}),
 	},
 	Forget: {

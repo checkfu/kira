@@ -43,6 +43,8 @@ export const ROUTE_ROLES = {
 	"GET /api/logo/*": "viewer",
 	"GET /api/logo-gate": "viewer",
 	"POST /api/page-title": "member",
+	"POST /api/web-page": "member",
+	"POST /api/web-picture": "member",
 	"POST /api/skills/import": "member",
 	"GET /api/looks/:id": "viewer",
 	// the page asked for a picture answers, whoever has it open: nothing of theirs is written

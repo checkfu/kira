@@ -142,7 +142,7 @@ export const makeBotGroupRoutes = (
 			if (chat === undefined || chat.run === null) {
 				return yield* new Answered({ status: 409, message: "That conversation is still starting." })
 			}
-			const along = chatNotes(board, sent.chat)
+			const along = chatNotes(board, sent.chat, sent.text, yield* Clock.currentTimeMillis)
 			yield* service.message(
 				chat.run,
 				sent.text,
