@@ -1,3 +1,5 @@
+// the page asks for the set when the tab opens: here already, it answers before the next press
+import "@kira/board/IconSet"
 import { iconOf } from "@kira/board/Icons"
 import { iconHtml } from "../src/design/IconPicker.ts"
 import { FIRST_PAGE } from "@kira/board/Designs"
@@ -184,6 +186,33 @@ describe("a design file's page", () => {
 			],
 		)
 		assert.include(icons()[0]?.content ?? "", 'stroke="#2563eb"')
+	})
+
+	it("shows a button as it looks on hover, and keeps what is set there for hover alone", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles
+		const rest = card()?.["opacity"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			const show = HtmlLocator.label("Show state")
+			yield* page.change(HtmlLocator.label("Acts as"), "button")
+			yield* page.change(show, "hover")
+			yield* page.change(HtmlLocator.label("Opacity"), "50")
+			yield* page.change(HtmlLocator.label("Width", { exact: true }), "300")
+			yield* page.expect(HtmlLocator.label("Opacity")).toHaveValue("50")
+			const reset = HtmlLocator.role("button", { name: "Reset opacity to default" })
+			yield* page.expect(reset).toExist()
+			yield* page.change(show, "")
+			yield* page.expect(HtmlLocator.label("Opacity")).toHaveValue("")
+			yield* page.change(show, "hover")
+			assert.strictEqual(card()?.["hover:opacity"], "0.5")
+			yield* page.click(reset)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(card()?.["press"], "button")
+		assert.strictEqual(card()?.["opacity"], rest)
+		assert.strictEqual(card()?.["width"], "300px")
+		assert.isUndefined(card()?.["hover:opacity"])
 	})
 
 	// One use of the canvas at a time: each pair a person can reach, the second started while the

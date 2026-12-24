@@ -1,3 +1,4 @@
+import { STATES } from "@kira/board/States"
 import { Labelling } from "./LabelVersion.ts"
 import { Trial } from "./PresentChoices.ts"
 import { SIZINGS } from "./Layers.ts"
@@ -400,6 +401,8 @@ export const pageMessages = {
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	/** a field over a box's sides splits into one for each side, or back */
 	ToggledEachSide: { label: Schema.String },
+	/** the picked layer is shown as it looks in a state, and styled for it; null, as it is at rest */
+	ShowedState: { state: Schema.NullOr(Schema.Literals(STATES)) },
 	PickedBorderSide: { side: Schema.Literals(BORDER_SIDES) },
 	/** the side's list of versions opened or closed */
 	ComparedVersion: {

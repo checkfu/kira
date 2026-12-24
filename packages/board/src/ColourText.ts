@@ -1,4 +1,5 @@
 import { namedColors } from "./NamedColors.ts"
+import { isPlain, readKey } from "./States.ts"
 
 // What a style that is a color may be set to. A design's fill, its text and its borders are colors:
 // a gradient, a url or a stray word written there draws nothing, so the field and the door both
@@ -46,15 +47,17 @@ export const isColourText = (value: string): boolean => {
 /**
  * A layer's styles as they are drawn: a color's property holding what is no color is left out, as a
  * browser leaves out a declaration it cannot read, so the layer is drawn as it would be with none.
- * Kept as written in the file; only what is drawn leaves it out.
+ * Kept as written in the file; only what is drawn leaves it out, with how it looks in its states.
  */
 export const drawnStyles = (
 	styles: Readonly<Record<string, string>>,
-): Readonly<Record<string, string>> =>
-	Object.entries(styles).some(([prop, value]) => notAColour(prop, value))
-		? Object.fromEntries(Object.entries(styles).filter(([prop, value]) => !notAColour(prop, value)))
-		: styles
+): Readonly<Record<string, string>> => {
+	const drawn = Object.entries(styles).filter(
+		([prop, value]) => isPlain(prop) && !notAColour(prop, value),
+	)
+	return drawn.length === Object.keys(styles).length ? styles : Object.fromEntries(drawn)
+}
 
 /** Whether a property takes a color and this is not one. */
 export const notAColour = (prop: string, value: string): boolean =>
-	COLOUR_PROPS.has(prop) && !isColourText(value)
+	COLOUR_PROPS.has(readKey(prop).prop) && !isColourText(value)

@@ -28,7 +28,8 @@ import { GateUnanswered } from "./FileGate.ts"
 import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
-import { KiraServer, StartingBackupText, VouchingText } from "./Server.ts"
+import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
+import { SEALING_KEY } from "./Sealing.ts"
 import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
 
@@ -62,6 +63,7 @@ export default KiraServer.make(
 		// said by the stack that deploys the server; the running Worker runs this too, and has none
 		const vouching = yield* Effect.serviceOption(VouchingText)
 		const starting = yield* Effect.serviceOption(StartingBackupText)
+		const sealing = yield* Effect.serviceOption(SealingKeyText)
 		return {
 			main: import.meta.url,
 			workersDev: false,
@@ -69,6 +71,7 @@ export default KiraServer.make(
 			// whom the deployment lets into the workspace without an invitation; the workspace reads
 			// it as a setting (see Workspace.ts), and with none it lets in no one new
 			env: {
+				...(Option.isSome(sealing) ? { [SEALING_KEY]: sealing.value.key } : {}),
 				...(Option.isSome(vouching) ? { [VOUCH_KEY]: vouching.value } : {}),
 				...(Option.isSome(starting) && starting.value !== ""
 					? { [STARTING_BACKUP_KEY]: starting.value }
@@ -115,15 +118,16 @@ export default KiraServer.make(
 		const host = Option.isSome(settings) ? yield* makeCheckfu(settings.value) : undefined
 		// an agent session that is not in a terminal says its own feed: the board keeps it, and
 		// this follows it from there, a look a second, whether or not there is a host at all
-		const follow: (run: string, after: number) => ReturnType<NonNullable<typeof host>["follow"]> = (
-			run,
-			after,
-		) => {
+		const follow: (
+			run: string,
+			after: number,
+			thoughts: boolean,
+		) => ReturnType<NonNullable<typeof host>["follow"]> = (run, after, thoughts) => {
 			if (!run.startsWith("machine:")) {
 				if (host === undefined) {
 					return Stream.empty
 				}
-				return host.follow(run, after)
+				return host.follow(run, after, thoughts)
 			}
 			const id = run.slice("machine:".length)
 			let cursor = after

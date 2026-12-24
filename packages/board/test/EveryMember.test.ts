@@ -731,6 +731,14 @@ const RESTRICTED = {
 		count: 3,
 		why: "a group of bots is a person's own conversation",
 	},
+	"packages/board/src/BotPlaces.ts": {
+		count: 1,
+		why: "how a person's Bots sidebar is arranged is theirs; BotPlaces.test.ts",
+	},
+	"packages/board/src/BotReactions.ts": {
+		count: 1,
+		why: "an emoji on a bot's answer is its person's own word to the bot",
+	},
 	"packages/board/src/BotSuggestions.ts": {
 		count: 3,
 		why: "a bot suggests only to its own person",
@@ -738,8 +746,8 @@ const RESTRICTED = {
 	"packages/board/src/BotTasks.ts": { count: 1, why: "a bot's tasks are its person's" },
 	"packages/board/src/BotWatches.ts": { count: 1, why: "a watch's hook is made by a person" },
 	"packages/board/src/Board.ts": {
-		count: 3,
-		why: "a chat with a bot, disconnecting a connected bot and 'undo my last' are a person's",
+		count: 4,
+		why: "a chat with a bot, disconnecting a connected bot, 'undo my last' and downloading a backup are a person's",
 	},
 	"packages/board/src/Bots.ts": {
 		count: 6,
@@ -816,7 +824,7 @@ const RESTRICTED = {
 		why: "only a person can preview or apply an earlier version (PERSON_ONLY GoBack)",
 	},
 	"packages/board/src/Handlers.ts": {
-		count: 6,
+		count: 5,
 		why: "making a bot, chatting with one and importing are a person's (PERSON_ONLY)",
 	},
 	"packages/board/src/HostedBotRows.ts": {
@@ -824,7 +832,7 @@ const RESTRICTED = {
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/HostedBots.ts": {
-		count: 17,
+		count: 18,
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; a person owns their reply pins and reading position (open, Opened.ts); HostedBots.test.ts, SharedBots.test.ts, Opened.test.ts",
 	},
 	"packages/board/src/Imports.ts": {
@@ -849,9 +857,17 @@ const RESTRICTED = {
 		count: 8,
 		why: "joining and renaming are as yourself; the person-only list itself",
 	},
+	"packages/board/src/Push.ts": {
+		count: 2,
+		why: "notices are turned on and off by a person, for their own devices; Push.test.ts",
+	},
 	"packages/board/src/Projects.ts": {
 		count: 4,
 		why: "Only a person imports reviewed scripts from their machine. What wakes a session by itself, how work is merged, and where sessions run and what secrets they get are set by a person. Once a project gives its sessions anything, its lead (or its maker, with no lead) decides that",
+	},
+	"packages/board/src/Push.ts": {
+		count: 2,
+		why: "a person turns notices on and off for their own devices; Push.test.ts",
 	},
 	"packages/board/src/SecretAsks.ts": {
 		count: 1,

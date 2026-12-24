@@ -235,6 +235,21 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		resting(session, { type: "requires_action", event_ids: [call.id] })
 		return
 	}
+	if (/ponder:/iu.test(text)) {
+		// thoughts, said as they come and stored without their words
+		const thinking = idOf("evt")
+		const tell = (said: { readonly type: string; readonly [field: string]: Json }) => {
+			for (const watcher of session.watchers) {
+				watcher({ ...said, id: thinking, seq: 0 })
+			}
+		}
+		tell({ type: "event_start", event: { id: thinking, type: "agent.thinking" } })
+		for (const piece of ["They ask which day is best. ", "Monday is full, ", "so Tuesday it is."]) {
+			tell({ type: "event_delta", event_id: thinking, delta: { content: { text: piece } } })
+			await wait(600)
+		}
+		log(session, { type: "agent.thinking" }, thinking)
+	}
 	if (/long:/iu.test(text)) {
 		const whole = Array.from(
 			{ length: 40 },

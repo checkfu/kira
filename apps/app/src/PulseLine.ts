@@ -81,6 +81,8 @@ const toldIn = (data: unknown): Told | undefined =>
 interface Line {
 	socket: WebSocket | null
 	here: string | null
+	/** the path this page has in front of its person; null while it is hidden */
+	front: string | null
 	readonly told: PubSub.PubSub<Told>
 	readonly points: PubSub.PubSub<typeof Point.Type>
 	readonly paced: Paced
@@ -109,6 +111,14 @@ interface PointLine {
 const sayHere = (line: Line) => {
 	try {
 		line.socket?.send(JSON.stringify({ here: line.here }))
+	} catch {
+		// a socket on its way down: the next one says it
+	}
+}
+
+const sayFront = (line: Line) => {
+	try {
+		line.socket?.send(JSON.stringify({ front: line.front }))
 	} catch {
 		// a socket on its way down: the next one says it
 	}
@@ -166,6 +176,9 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 					line.socket = socket
 					if (line.here !== null) {
 						sayHere(line)
+					}
+					if (line.front !== null) {
+						sayFront(line)
 					}
 					Effect.runFork(opened)
 				})
@@ -275,6 +288,7 @@ class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
 			([told, points, threads, looks, works]): Line => ({
 				socket: null,
 				here: null,
+				front: null,
 				told,
 				points,
 				threads,
@@ -307,6 +321,11 @@ export class Presence extends Context.Service<
 	{
 		readonly on: (id: string) => Stream.Stream<ReadonlyArray<string>>
 		/**
+		 * Says which path this page has in front of its person, or null while it is hidden: what they are
+		 * looking at is not also sent to their devices.
+		 */
+		readonly front: (path: string | null) => Effect.Effect<void>
+		/**
 		 * Says where this page points on the record it is on: any small JSON value, the page's own
 		 * shape (a doc's caret, a canvas's pointer), or null for nowhere. Said only while `on(id)`
 		 * runs; the workspace passes it to the others there and keeps nothing.
@@ -329,6 +348,13 @@ export class Presence extends Context.Service<
 	static readonly layer = Layer.effect(
 		Presence,
 		Effect.map(LiveLine, (line) => ({
+			front: (path: string | null) =>
+				Effect.sync(() => {
+					if (line.front !== path) {
+						line.front = path
+						sayFront(line)
+					}
+				}),
 			point: (id: string, at: unknown) =>
 				Effect.flatMap(Clock.currentTimeMillis, (now) =>
 					Effect.sync(() => {

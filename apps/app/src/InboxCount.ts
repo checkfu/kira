@@ -32,6 +32,7 @@ import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import type { RowCard } from "@kira/board/DataTables"
 import { BOT_WAITS, botAskRows, waitingOn } from "./InboxBots.ts"
 import { inboxItems } from "./InboxRows.ts"
+import { countOnIcon } from "./DeviceSubscription.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -294,6 +295,11 @@ export const InboxDot = Html.component({
 		)
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => InboxDotMessage.Shown({ visible })),
+			// the same count on kira's icon, where kira is on a Home Screen or a dock
+			settled($) &&
+				Subscription.make("icon-count", rows.length, (count: number) =>
+					Stream.fromEffect(countOnIcon(count)).pipe(Stream.drain),
+				),
 			// once every source the rows come from is here — even with nothing in it: that the
 			// tab opened with none is what makes the first that comes a new one, not one that
 			// was there. A source that lands later would name rows that predate the tab.

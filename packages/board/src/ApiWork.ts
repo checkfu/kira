@@ -1,5 +1,4 @@
 import { Asked } from "./Approvals.ts"
-import { Backup } from "./Backup.ts"
 import { DelegationState } from "./BotDelegations.ts"
 import { CarryShown } from "./CarryWords.ts"
 import {
@@ -485,9 +484,6 @@ export class WorkspaceSizeGet extends Rpc.make("WorkspaceSizeGet", {
 	error: Refused,
 }) {}
 
-/** Everything the workspace holds, as one value to keep somewhere safe. Only a person may take it. */
-export class BackupTake extends Rpc.make("BackupTake", { success: Backup, error: Refused }) {}
-
 /** An automation a search found by its name. */
 const AutomationFound = Schema.Struct({
 	id: Id,
@@ -797,5 +793,4 @@ export const WorkCalls = RpcGroup.make(
 	ImportStop,
 	UndoLast,
 	WorkspaceSizeGet,
-	BackupTake,
 ).middleware(Gated)

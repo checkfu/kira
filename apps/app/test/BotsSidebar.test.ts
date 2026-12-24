@@ -291,6 +291,7 @@ describe("what a conversation's row says", () => {
 		remadeAt: null,
 		purpose: "",
 		draft: null,
+		effort: null,
 		skills: [],
 	}
 	const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({

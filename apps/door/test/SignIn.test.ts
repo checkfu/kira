@@ -167,7 +167,10 @@ const setUp = (resource = "mcp", store = new MemoryStore()) => {
 		const waiting = await readWaiting(env.OAUTH_KV, id)
 		assert.isNotNull(waiting)
 		if (waiting !== null) {
-			await writeWaiting(env.OAUTH_KV, id, { ...waiting, answer: { approved, person: ADA } })
+			await writeWaiting(env.OAUTH_KV, id, {
+				...waiting,
+				answer: { approved, person: ADA, mayWrite: true, trusted: false },
+			})
 		}
 		return ask(`/authorize/answered?sign-in=${id}`, { headers: { Cookie: cookiesOf(sent) } })
 	}
@@ -333,7 +336,8 @@ describe("who a signed-in call reaches kira as", () => {
 	it("is the person who allowed the app, through the agent made for it", async () => {
 		const { ask, heard, connects, signIn } = setUp()
 		const { access_token: token } = await signIn()
-		const { bot } = Schema.decodeUnknownSync(ConnectRequest)(await connects[0]?.json())
+		const { bot, ...chose } = Schema.decodeUnknownSync(ConnectRequest)(await connects[0]?.json())
+		assert.deepStrictEqual(chose, { client: "Test app", mayWrite: true, trusted: false })
 		assert.strictEqual(connects[0]?.headers.get(ACTOR_HEADER), ADA)
 		await ask("/mcp", { method: "POST", headers: { ...CLAIMS, Authorization: `Bearer ${token}` } })
 		assert.strictEqual(heard.length, 1)

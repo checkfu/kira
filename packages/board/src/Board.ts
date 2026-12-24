@@ -46,6 +46,8 @@ import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
+import { makePush } from "./Push.ts"
+import { makeSealedSecrets } from "./SealedSecrets.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
@@ -128,7 +130,7 @@ import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
-import { backupLines, dropLogs, restoringLines } from "./BackupLines.ts"
+import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -250,6 +252,7 @@ export const makeBoard = (
 ) => {
 	// a backup that was being read when the object ended goes on watching its tables until they are let go
 	dropLogs(sql)
+	const backupReads = makeBackupReads(sql)
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
@@ -569,6 +572,7 @@ export const makeBoard = (
 	const skills = makeSkills(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)
+	const sealed = makeSealedSecrets(sql)
 	// what webhooks have delivered while nobody watched, and the signing secrets their checks read
 	const webhookSamples = makeWebhookSamples(sql)
 	const webhookVerifySecrets = makeWebhookVerifySecrets(sql)
@@ -597,6 +601,10 @@ export const makeBoard = (
 			),
 		notices.waitingPast,
 	)
+	const push = makePush(sql, {
+		openApprovals: (at) => approvals.open(at),
+		nameOf: (bot) => hosted.get(bot)?.name ?? bots.get(bot)?.client ?? "An agent",
+	})
 	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
@@ -1141,7 +1149,7 @@ export const makeBoard = (
 		}
 		const told = toldOf(before, after, by)
 		if (told === SETTLED) {
-			notices.codeLookedOver(now.owner, now.id)
+			notices.codeLookedOver(now.owner, now.id, at)
 			return
 		}
 		if (told !== null) {
@@ -1495,7 +1503,7 @@ export const makeBoard = (
 				sql.atomically(() => {
 					const edited = code.edit(id, field, was, to, actor, key)
 					if (field === "reviewed" && to === true) {
-						notices.codeLookedOver(edited.owner, id)
+						notices.codeLookedOver(edited.owner, id, actor.at)
 					}
 					if (
 						field === "archived" &&
@@ -1712,6 +1720,10 @@ export const makeBoard = (
 		webhookVerifySecrets,
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
 		hostHook,
+		/** Secrets the server reads back, as sealed text: see SealedSecrets.ts. */
+		sealed,
+		/** What each person's devices are to be told while kira is closed: see Push.ts. */
+		push,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number, offset?: number) => ask(sql, question, now, offset),
 		botMentions: {
@@ -1892,7 +1904,12 @@ export const makeBoard = (
 				seeded(at)
 			}),
 		/** The whole workspace as it stands now, read a stretch at a time while people go on working. */
-		backupLines: () => backupLines(sql),
+		backupLines: backupReads.whole,
+		/** A person's own copy, read the same way: what they may not read is left out. */
+		ownBackup: (actor: Actor) => {
+			personOnly("TakeBackup", actor)
+			return backupReads.own(actor.by, actor.at)
+		},
 		/** A seed taken line by line. The caller runs all of it in one transaction. */
 		seeding: () => {
 			const { take, done } = restoringLines(sql)
@@ -2086,6 +2103,7 @@ export const makeBoard = (
 						emoji: template.emoji,
 						instructions: template.instructions,
 						model: template.model,
+						effort: hosted.get(from)?.effort ?? null,
 					},
 					actor,
 					door,

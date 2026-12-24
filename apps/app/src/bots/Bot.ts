@@ -69,6 +69,7 @@ import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
+import { BotEffort } from "./Effort.ts"
 import { Spend } from "./Spend.ts"
 import { BotConnections } from "./BotConnections.ts"
 import { ChatApp } from "./ChatApp.ts"
@@ -422,6 +423,12 @@ const BotHomeShown = Html.component({
 							bot.owner,
 						),
 					},
+				}),
+			effort:
+				own !== undefined &&
+				Component.child(BotEffort, {
+					key: `effort:${own.id}`,
+					props: { bot: own.id, effort: own.effort },
 				}),
 			choices:
 				mine !== undefined &&
@@ -889,6 +896,7 @@ const BotHomeShown = Html.component({
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				// the model it runs on, where its person can see it and change it
 				modelRow,
+				!teammate && h.children.effort(),
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it

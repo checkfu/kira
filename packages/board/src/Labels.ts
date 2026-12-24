@@ -178,7 +178,7 @@ export const makeLabels = (sql: Sql, records: Records) => {
 					if (!Schema.is(NewLabel)(label)) {
 						throw refusal(
 							"BadInput",
-							`A label needs a name of ${LABEL_NAME_MOST} characters at most, and one of the colours.`,
+							`A label needs a name of ${LABEL_NAME_MOST} characters at most, and one of the colors.`,
 						)
 					}
 					nameIsFree(sql, label.name, label.id)
