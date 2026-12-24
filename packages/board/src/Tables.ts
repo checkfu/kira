@@ -3152,4 +3152,7 @@ CREATE TABLE group_undos (
 	PRIMARY KEY (person, key)
 );
 `,
+	`
+ALTER TABLE code_changes ADD COLUMN told_at INTEGER;
+`,
 ]

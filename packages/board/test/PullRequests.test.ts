@@ -76,6 +76,38 @@ describe("pull requests from the code host", () => {
 		)
 	})
 
+	// the code host promises no order: an edit from before the merge can come after it
+	it("keeps a merged pull request merged when an older delivery comes late", () => {
+		const made = board()
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(5), "r0")
+		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r1")
+		made.pullRequests.seen(pull({ told: 10 }), 100)
+		made.pullRequests.seen(pull({ state: "merged", told: 30 }), 200)
+		const stood = made.pullRequests.fixing("i1")
+		const pulse = made.pulse()
+		// older by its time, and one that says no time at all
+		for (const late of [pull({ title: "Old", told: 20 }), pull({ title: "Old" })]) {
+			assert.deepStrictEqual(made.pullRequests.seen(late, 300), [])
+		}
+		assert.deepStrictEqual(made.pullRequests.fixing("i1"), stood)
+		// nothing was written, so nothing happened that an automation or a watch would hear
+		assert.strictEqual(made.pulse(), pulse)
+		assert.strictEqual(statusOf(made, "i1"), "done")
+		// its title edited after the merge is still taken
+		made.pullRequests.seen(pull({ state: "merged", title: "New", told: 40 }), 400)
+		assert.strictEqual(made.pullRequests.fixing("i1")[0]?.title, "New")
+	})
+
+	it("keeps one closed when an older delivery comes late, and opens it when it is opened again", () => {
+		const made = board()
+		made.pullRequests.seen(pull({ told: 10 }), 100)
+		made.pullRequests.seen(pull({ state: "closed", told: 30 }), 200)
+		made.pullRequests.seen(pull({ told: 20 }), 300)
+		assert.strictEqual(made.pullRequests.fixing("i1")[0]?.state, "closed")
+		made.pullRequests.seen(pull({ told: 40 }), 400)
+		assert.strictEqual(made.pullRequests.fixing("i1")[0]?.state, "open")
+	})
+
 	it("moves a fixed issue on to in progress when it opens and to done when it merges, as GitHub", () => {
 		const made = board()
 		made.rules.set("pr_opened", null, { _tag: "Move", to: "in_progress" }, ada(5), "r0")
