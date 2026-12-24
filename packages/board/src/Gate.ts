@@ -429,6 +429,7 @@ export const REACH = {
 	DashboardList: "read",
 	DashboardGet: "read",
 	QuestionAsk: "read",
+	Usage: "read",
 	DashboardCreate: { person: "Dashboard" },
 	DashboardEdit: { person: "Dashboard" },
 	AutomationList: "read",

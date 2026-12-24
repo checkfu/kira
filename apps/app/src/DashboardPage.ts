@@ -27,6 +27,7 @@ import {
 import {
 	AskQuestion,
 	AutomationsOf,
+	BotNames,
 	DashboardOf,
 	offsetHere,
 	EditDashboard,
@@ -243,6 +244,7 @@ export const DashboardPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		automations: { query: AutomationsOf, args: () => ({}) },
+		bots: { query: BotNames, args: () => ({}) },
 		milestones: { query: MilestonesOf, args: () => ({}) },
 		cycles: { query: CyclesOf, args: () => ({}) },
 	},
@@ -487,6 +489,7 @@ export const DashboardPage = Html.component({
 		const projects = projectsOf(h.queries.projects)
 		// what a row's label names, in the words the rest of the app uses
 		const automations = AsyncResult.getOrElse(h.queries.automations, () => [])
+		const bots = AsyncResult.getOrElse(h.queries.bots, () => [])
 		const milestones = AsyncResult.getOrElse(h.queries.milestones, () => [])
 		const cycles = AsyncResult.getOrElse(h.queries.cycles, () => [])
 		const labelOf =
@@ -501,6 +504,7 @@ export const DashboardPage = Html.component({
 						people.find((each) => each.email === value)?.name ??
 						projects.find((each) => each.id === value)?.title ??
 						automations.find((each) => each.id === value)?.title ??
+						bots.find((each) => each.id === value)?.name ??
 						milestones.find((each) => each.id === value)?.name ??
 						cycles.find((each) => each.id === value)?.name ??
 						value)

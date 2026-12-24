@@ -88,6 +88,9 @@ export const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
 export const CodeChangesPage = lazyPage("CodeChangesPage", () =>
 	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
 )
+export const UsagePage = lazyPage("UsagePage", () =>
+	import("./UsagePage.ts").then((module) => module.UsagePage),
+)
 export const CyclesPage = lazyPage("CyclesPage", () =>
 	import("./CyclesPage.ts").then((module) => module.CyclesPage),
 )

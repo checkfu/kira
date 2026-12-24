@@ -485,7 +485,7 @@ const Get = Tool.make("get", {
 		question: Schema.optional(
 			QuestionAsked.annotate({
 				description:
-					"Counts the workspace's records as a dashboard's chart does, for how many or how much: issues, coding sessions or changes, filtered and split. Prefer it to paging through search and counting",
+					"Counts the workspace's records as a dashboard's chart does, for how many or how much: issues, coding sessions, changes, automation runs or what models cost (lake_spend, by project, bot, person or model), filtered and split. Prefer it to paging through search and counting",
 			}),
 		),
 		read: Schema.optional(

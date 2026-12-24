@@ -683,6 +683,7 @@ export const readsOf = (
 		AutomationStepTest: [],
 		// asking a question runs a query a person wrote: there is no default one, and none is kept
 		QuestionAsk: [],
+		Usage: [one("by bot, 90 days", api.Usage({ period: "90", by: "bot" }, who))],
 		TableList: [
 			one("the live tables", api.TableList({}, who)),
 			{

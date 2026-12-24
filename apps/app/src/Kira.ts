@@ -372,6 +372,7 @@ export {
 	CreateDashboard,
 	EditDashboard,
 	AskQuestion,
+	UsageOf,
 	DashboardsData,
 } from "./kira/Dashboards.ts"
 export {

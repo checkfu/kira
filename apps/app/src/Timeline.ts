@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import type { Day } from "@kira/board/Values"
-import { dayFromIso, dayToIso } from "./Project.ts"
+import { dayFromIso, dayToIso } from "./Dates.ts"
 import {
 	addDays,
 	addMonths,

@@ -25,6 +25,7 @@ import { NoticeState } from "./Notices.ts"
 import { Answer, Question } from "./Questions.ts"
 import { Refused } from "./Refused.ts"
 import { Repeat } from "./Repeats.ts"
+import { UsageBy, UsagePeriod, UsageRead } from "./Usage.ts"
 import { RunFilter, RunsWaiting } from "./RunList.ts"
 import { AskId, SecretAskShown } from "./SecretAsks.ts"
 import { AutomationSecret, SecretName } from "./SecretRefs.ts"
@@ -527,6 +528,14 @@ export class QuestionAsk extends Rpc.make("QuestionAsk", {
 	error: Refused,
 }) {}
 
+/** What the workspace used of its models over a period, in all and split one way. */
+export class Usage extends Rpc.make("Usage", {
+	/** offset: the page's minutes from UTC, so its days are the reader's own */
+	payload: { period: UsagePeriod, by: UsageBy, offset: Schema.optional(Schema.Int) },
+	success: UsageRead,
+	error: Refused,
+}) {}
+
 /** Marks what an automation told the caller read, unread or done. */
 export class AutomationNoticeMark extends Rpc.make("AutomationNoticeMark", {
 	payload: { id: Schema.Int, state: NoticeState },
@@ -580,5 +589,6 @@ export const AutomationCalls = RpcGroup.make(
 	AutomationRunsWaiting,
 	AutomationRunsListed,
 	QuestionAsk,
+	Usage,
 	AutomationNoticeMark,
 ).middleware(Gated)

@@ -430,6 +430,7 @@ const ROWS = {
 	DashboardList: { none: "dashboards" },
 	DashboardGet: { none: "dashboards" },
 	QuestionAsk: { none: "questions read issues and sessions only (RECORD_VIEWS)" },
+	Usage: { none: "sums of what models cost" },
 	DashboardCreate: { none: "dashboards" },
 	DashboardEdit: { none: "dashboards" },
 	AutomationList: { none: "automations" },
