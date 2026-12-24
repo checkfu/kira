@@ -64,7 +64,7 @@ const settle = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled>
 		board.code.moved(id, next, at)
 		// the tools hold whether or not the agent was told of them
 		yield* Effect.ignore(checkfu.tellContext(run, TOLD[next], `kira-leeway-${id}-${at}`))
-		return "stands" as Settled
+		return "stands"
 	}).pipe(
 		Effect.catch((error) =>
 			Effect.as(

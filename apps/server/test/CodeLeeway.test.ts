@@ -1,12 +1,12 @@
 import { makeBoard } from "@kira/board/Board"
 import { leewayOf } from "@kira/board/CodeSessions"
-import type { CodeSession, LeewayWhileGoing } from "@kira/board/CodeSessions"
+import type { LeewayWhileGoing } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { Deferred, Effect, Fiber } from "effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
-import type { WhileRunning } from "../src/Checkfu.ts"
+import type { Checkfu } from "../src/Checkfu.ts"
 import { moveLeeway, withLeeway } from "../src/CodeLeeway.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 
@@ -40,8 +40,8 @@ const setUp = (
 	const gates: Array<Deferred.Deferred<void>> = []
 	const at = { host: stands }
 	const heard: Array<string> = []
-	const plain = {
-		allow: (_run: string, may: Pick<CodeSession, "mode" | "asks">) =>
+	const plain: Pick<Checkfu, "allow" | "tellContext" | "message"> = {
+		allow: (_run, may) =>
 			Effect.gen(function* () {
 				const gate = gates.shift()
 				const answer = answers.shift() ?? "takes"
@@ -61,13 +61,11 @@ const setUp = (
 				}
 			}),
 		tellContext: () => Effect.void,
-		message: (
-			_run: string,
-			text: string,
-			_pictures: ReadonlyArray<unknown> = [],
-			_once?: string,
-			_whileRunning?: WhileRunning,
-		) => Effect.sync(() => (heard.push(`${text}, as ${at.host}`), "asked" as const)),
+		message: (_run, text) =>
+			Effect.sync(() => {
+				heard.push(`${text}, as ${at.host}`)
+				return "asked"
+			}),
 	}
 	const host = withLeeway(board, plain)
 	const now = () => {
