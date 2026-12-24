@@ -92,12 +92,9 @@ export const makeSeedRoute = <E, R>(
 			return refusedAs(holds.value)
 		}
 		const at = yield* Clock.currentTimeMillis
-		const seeded = yield* fromLines(board, bucket, at).pipe(
-			Effect.flatMap((key) =>
-				key === undefined ? fromText(board, bucket, at) : Effect.succeed(key),
-			),
-			Effect.catchIf(isRefused, (refusal) => Effect.succeed(refusal)),
-		)
+		const seeded = yield* Effect.gen(function* () {
+			return (yield* fromLines(board, bucket, at)) ?? (yield* fromText(board, bucket, at))
+		}).pipe(Effect.catchIf(isRefused, (refusal) => Effect.succeed(refusal)))
 		if (seeded === undefined) {
 			return HttpServerResponse.text("Nothing to restore", { status: 404 })
 		}

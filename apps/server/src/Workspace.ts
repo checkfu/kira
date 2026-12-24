@@ -597,7 +597,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const keepBackup = makeBackupKeeping(
 					board,
 					{
-						write: (key, next) => writeLarge(bucket, key, next),
+						write: (key, next) =>
+							writeLarge(
+								{
+									put: (at, bytes) => bucket.put(at, bytes),
+									createMultipartUpload: (at) => bucket.createMultipartUpload(at),
+								},
+								key,
+								next,
+							),
 						list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
 						delete: (keys) => Effect.asVoid(bucket.delete([...keys])),
 					},
