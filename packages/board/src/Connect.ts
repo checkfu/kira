@@ -10,9 +10,9 @@ export const CONNECT_PATH = "/door/connect"
 export const ConnectRequest = Schema.Struct({
 	bot: Schema.String,
 	client: Schema.String,
-	/** The person's choices on the consent page; left out, it may write and isn't trusted. */
-	mayWrite: Schema.optional(Schema.Boolean),
-	trusted: Schema.optional(Schema.Boolean),
+	/** The person's choices on the consent page. A request without them connects nothing. */
+	mayWrite: Schema.Boolean,
+	trusted: Schema.Boolean,
 })
 export type ConnectRequest = typeof ConnectRequest.Type
 
@@ -26,8 +26,8 @@ export const connectBody = (request: ConnectRequest): string => JSON.stringify(r
 const ConnectRequestBefore = Schema.Struct({
 	agent: Schema.String,
 	client: Schema.String,
-	mayWrite: Schema.optional(Schema.Boolean),
-	trusted: Schema.optional(Schema.Boolean),
+	mayWrite: Schema.Boolean,
+	trusted: Schema.Boolean,
 })
 
 /** The request, whichever door wrote it. */
