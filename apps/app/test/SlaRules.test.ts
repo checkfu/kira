@@ -18,6 +18,11 @@ describe("SLAs", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(SlaRules, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Add an SLA" }))
+			// SEEN: the form opened below what the page showed, with focus on nothing
+			yield* page.expect(HtmlLocator.label("How long")).toBeFocused()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Add an SLA" })).toBeFocused()
+			yield* page.click(HtmlLocator.role("button", { name: "Add an SLA" }))
 			yield* page.change(HtmlLocator.label("Value for condition 1"), "high")
 			yield* page.change(HtmlLocator.label("Which status"), "done")
 			yield* page.type(HtmlLocator.label("How long"), "2")

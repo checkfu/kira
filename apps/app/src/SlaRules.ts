@@ -5,8 +5,8 @@ import type { NewSla, Sla } from "@kira/board/Slas"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
 import { FormCondition, FormEdit, formConditions, writeCondition } from "./AutomationForm.ts"
@@ -147,6 +147,9 @@ const conditionsAfter = (
 	}
 }
 
+const HowLong = Html.ref("SlaRules.howLong", "input")
+const AddSla = Html.ref("SlaRules.add", "button")
+
 export const SlaRules = Html.component({
 	name: "SlaRules",
 	model: Schema.Struct({
@@ -170,10 +173,19 @@ export const SlaRules = Html.component({
 			$.model.form === null
 				? $.model
 				: $.evolve({ form: { ...$.model.form, ...change }, error: null })
+		// the form takes the button's place: focus goes with it, and the page scrolls to where it is
+		const opened = (form: SlaForm) =>
+			$.evolve({ form, error: null }).run(
+				HtmlCommand.Focus.make({ ref: HowLong }).pipe(Command.asNoop),
+			)
+		const closed = () =>
+			$.evolve({ form: null, error: null }).run(
+				HtmlCommand.Focus.make({ ref: AddSla }).pipe(Command.asNoop),
+			)
 		return SlaMessage.match(message, {
-			ClickedNew: () => $.evolve({ form: BLANK, error: null }),
-			ClickedEdit: ({ form }) => $.evolve({ form, error: null }),
-			ClickedCancel: () => $.evolve({ form: null, error: null }),
+			ClickedNew: () => opened(BLANK),
+			ClickedEdit: ({ form }) => opened(form),
+			ClickedCancel: closed,
 			PickedProject: ({ project }) => write({ project }),
 			PickedTarget: ({ to }) =>
 				write({ to: SlaTarget.literals.find((each) => each === to) ?? BLANK.to }),
@@ -201,8 +213,7 @@ export const SlaRules = Html.component({
 					DropSla.make({ id }).pipe(settledAs((reason) => SlaMessage.Removed({ reason }))),
 				),
 			// what was written stays when it couldn't be saved
-			Saved: ({ reason }) =>
-				$.evolve({ error: reason, form: reason === null ? null : $.model.form }),
+			Saved: ({ reason }) => (reason === null ? closed() : $.evolve({ error: reason })),
 			Removed: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},
@@ -256,6 +267,7 @@ export const SlaRules = Html.component({
 						),
 					h.span.attrs(sx(part.hint)).children("within"),
 					Input(h, { size: "sm", style: styles.amount })
+						.ref(HowLong)
 						.attrs({ type: "number", min: "1", step: "1", "aria-label": "How long" })
 						.value(form.amount)
 						.on("input", ({ value }) => SlaMessage.TypedAmount({ amount: value })),
@@ -331,6 +343,7 @@ export const SlaRules = Html.component({
 									.attrs(sx(styles.add))
 									.children(
 										Button(h, { size: "sm" })
+											.ref(AddSla)
 											.on("click", SlaMessage.ClickedNew())
 											.children("Add an SLA"),
 									)

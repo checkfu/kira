@@ -22,7 +22,7 @@ import { WorkspaceFolders } from "./WorkspaceFolders.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { StartSession } from "./CodeStart.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -76,12 +76,7 @@ const IDLE = { _tag: "Idle" } as const
 const Ending = Schema.Union([Schema.TaggedStruct("Idle", {}), Schema.TaggedStruct("Asking", {})])
 
 const styles = stylex.create({
-	body: {
-		display: "flex",
-		flexDirection: "column",
-		padding: space.lg,
-		maxWidth: 860,
-	},
+	body: { padding: space.lg },
 	rowButton: {
 		inlineSize: "100%",
 		paddingInline: space.sm,
@@ -492,7 +487,9 @@ export const CodeWorkspacePage = Html.component({
 					.on("click", model.starting ? Message.CanceledNew() : Message.AskedNew())
 					.children(model.starting ? "Close" : "New session"),
 			},
-			h.div.attrs(sx(styles.body)).children(
+			PageColumn(
+				h,
+				{ style: styles.body },
 				model.said !== null &&
 					!model.settings &&
 					InlineNotice(h, { tone: "danger", text: model.said }),
