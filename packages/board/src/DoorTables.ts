@@ -185,7 +185,10 @@ const choicesAfter = (field: TableField, choices: NonNullable<ColumnAsked["choic
 /** The choices a change of a column asks for: a list, or those it has without some. */
 const choicesGiven = (
 	field: TableField,
-	{ choices, without }: Pick<Given<"TableChangeColumn">, "choices" | "without">,
+	{
+		choices,
+		without,
+	}: Pick<(typeof Acts)["TableChangeColumn"]["input"]["Type"], "choices" | "without">,
 ) => {
 	if (without === undefined) {
 		return choices === undefined ? undefined : choicesAfter(field, choices)
