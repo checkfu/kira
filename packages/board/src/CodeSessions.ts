@@ -95,6 +95,7 @@ export const SESSION_EVENTS_MOST = 20_000
 export const EVENTS_PAGE = 500
 /** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
 const PURGED_WITH = [
+	"said",
 	"session_events",
 	"code_says",
 	"code_comments",
@@ -1421,6 +1422,8 @@ export const makeCodeSessions = (
 						JSON.stringify(kept),
 					)
 				}
+				// its words are read again for search, though its row may not have moved (Said.ts)
+				sql.run("UPDATE code_sessions SET said_at = 0 WHERE id = ? AND said_at <> 0", id)
 				// the oldest go past the most one session keeps: a feed that resumes from before them
 				// gets what is left
 				sql.run(

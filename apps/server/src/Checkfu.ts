@@ -1,3 +1,4 @@
+import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST, SAID_TYPES } from "@kira/board/Said"
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
@@ -2697,6 +2698,37 @@ export const makeCheckfu = (
 			)
 
 		/**
+		 * What was said in a session, oldest first, from the message that opened the turn of place
+		 * `after`; with none, as much of its newest as is kept of one conversation (Said.ts).
+		 */
+		const wordsSaid = (
+			session: string,
+			after: number | null,
+		): Effect.Effect<ReadonlyArray<CodeEvent>, CheckfuError> =>
+			Effect.gen(function* () {
+				const events: Array<CodeEvent> = []
+				let size = 0
+				yield* pagesOf(`/v1/sessions/${session}/events`, StoredEvent, {
+					params: { order: "desc" },
+					repeated: SAID_TYPES.map((type) => ["types[]", type] as const),
+					onPage: (stored, pages) => {
+						const page = stored.map(codeEventOf)
+						events.push(...page)
+						size += page.reduce(
+							(sum, { text }) => sum + Math.min(text.length, SAID_MESSAGE_MOST),
+							0,
+						)
+						const reached =
+							after === null
+								? size >= SAID_IN_ONE_MOST
+								: page.some(({ type, seq }) => type === "user.message" && seq <= after)
+						return !reached && pages < PAGES_MOST
+					},
+				})
+				return events.toReversed()
+			})
+
+		/**
 		 * A session's tool calls and their results, oldest first, as kira's feed
 		 * events: what its changes are read from. At most CHANGE_EVENTS_READ, a
 		 * page of 100 at a time; `more` says the session had others after them.
@@ -4080,6 +4112,7 @@ export const makeCheckfu = (
 			turnCosts,
 			actAnswers,
 			calls,
+			wordsSaid,
 			message: (
 				session: string,
 				text: string,

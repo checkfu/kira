@@ -51,6 +51,7 @@ import { PrefixShown } from "./Prefixes.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { PullRequest, SessionPull } from "./PullRequests.ts"
+import { SaidFound } from "./Said.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
 import { GroupAction, GroupPreview, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
@@ -505,9 +506,9 @@ const DocFound = Schema.Struct({
 type DocFound = typeof DocFound.Type
 
 /**
- * What one search over issues, projects, docs, messages, table rows and automations found: at
- * most `take` of each kind. An issue's number ("KIR-12") puts that issue first. Rows and
- * automations are empty from a board before they were searched.
+ * What one search over issues, projects, docs, messages, table rows, automations and conversations
+ * found: at most `take` of each kind. An issue's number ("KIR-12") puts that issue first. Rows,
+ * automations and conversations are empty from a board before they were searched.
  */
 export const Found = Schema.Struct({
 	issues: Schema.Array(IssueListed),
@@ -518,6 +519,8 @@ export const Found = Schema.Struct({
 	automations: Schema.Array(AutomationFound).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed([])),
 	),
+	/** coding sessions and chats with bots, by what was said in them */
+	said: Schema.Array(SaidFound).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 
 export type Found = typeof Found.Type
