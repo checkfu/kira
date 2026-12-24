@@ -112,6 +112,7 @@ export default KiraServer.make(
 		const guests = makeGuestRoutes(
 			{
 				page: (secret) => board().guestPage(secret).pipe(Effect.orDie),
+				mark: (secret) => board().guestMark(secret).pipe(Effect.orDie),
 				file: (secret, id) => board().guestFile(secret, id).pipe(Effect.orDie),
 			},
 			(key) => bucket.get(key).pipe(Effect.orDie),

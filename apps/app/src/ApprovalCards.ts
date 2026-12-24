@@ -31,6 +31,7 @@ import {
 	RefreshAll,
 } from "./Kira.ts"
 import type { ApprovalAnswered } from "./Kira.ts"
+import { linksMade } from "./LinkMade.ts"
 import type { Actor } from "./Issue.ts"
 import { priorityLabel } from "./Issue.ts"
 import { changesSinceHref } from "./routes.ts"
@@ -152,6 +153,11 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "TableRemoveColumn":
 		case "TableChangeColumn":
 			return told(facts(["Affects", fields.get("Affects")]))
+		case "DesignShare":
+			return told(
+				facts(["Shows", fields.get("Shows")], ["Stops working", fields.get("Stops working")]),
+				["Anyone with the link sees it, without signing in."],
+			)
 		case "UndoSession":
 			return told([
 				{
@@ -274,6 +280,10 @@ export const cameTogether = (
 		said: cameOf(first === undefined ? undefined : kindOf(first), came),
 		well: came.every(({ state }) => state === "used" || state === "denied"),
 		settled: answers.flatMap((each) => (each._tag === "Settled" ? [each.id] : [])),
+		/** the public links those made, for the notice that shows them */
+		links: answers.flatMap((each) =>
+			each._tag === "Settled" && each.link !== undefined ? [each.link] : [],
+		),
 	}
 }
 
@@ -299,6 +309,8 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 		failed: Schema.Boolean,
 		/** what the bot is told in its chat, when the cards are a chat's */
 		tell: Schema.NullOr(Schema.String),
+		/** the public link the yes made */
+		link: Schema.optional(Schema.String),
 	},
 	/** one answer for the requests a card showed together, by their ids */
 	PickedAll: { ids: Schema.Array(Schema.String), yes: Schema.Boolean },
@@ -308,6 +320,7 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 		said: Schema.String,
 		well: Schema.Boolean,
 		settled: Schema.Array(Schema.String),
+		links: Schema.Array(Schema.String),
 		tell: Schema.NullOr(Schema.String),
 	},
 	/** a group's requests are shown one by one under its card, or no longer */
@@ -381,6 +394,7 @@ export const ApprovalCards = Html.component({
 									id,
 									text: settledText(settled),
 									failed: settled.state === "failed",
+									link: settled.link,
 									tell:
 										chat === undefined || asked === undefined
 											? null
@@ -397,14 +411,16 @@ export const ApprovalCards = Html.component({
 					),
 				)
 			},
-			Answered: ({ id, text, failed, tell }) => {
+			Answered: ({ id, text, failed, tell, link }) => {
 				const answered = $.evolve({ outcome: failed ? refused(id, text) : accepted(id) }).send(
 					ToastProvider,
-					showToast({
-						id: `approval:${id}`,
-						title: text,
-						variant: failed ? "danger" : "success",
-					}),
+					link === undefined
+						? showToast({
+								id: `approval:${id}`,
+								title: text,
+								variant: failed ? "danger" : "success",
+							})
+						: linksMade([link]),
 				)
 				// a yes can file, change or archive records: every screen reads again; in a chat its
 				// bot hears the answer too, said in the chat
@@ -428,20 +444,21 @@ export const ApprovalCards = Html.component({
 						}).run(
 							AnswerApprovals.make({ ids: asked.map((each) => each.id), yes }).pipe(
 								Command.map((answers) => {
-									const { said, well, settled } = cameTogether(asked, answers)
+									const { said, well, settled, links } = cameTogether(asked, answers)
 									return ApprovalCardsMessage.AnsweredAll({
 										first: first.id,
 										said,
 										well,
 										settled,
+										links,
 										tell: settled.length > 0 ? answerAllWords(asked, yes, said) : null,
 									})
 								}),
 							),
 						)
 			},
-			AnsweredAll: ({ first, said, well, settled, tell }) => {
-				const answered = $.evolve({
+			AnsweredAll: ({ first, said, well, settled, links, tell }) => {
+				const toasted = $.evolve({
 					forAll: { _tag: "None" },
 					settled: [...$.model.settled, ...settled],
 				}).send(
@@ -452,6 +469,8 @@ export const ApprovalCards = Html.component({
 						variant: well ? "success" : "danger",
 					}),
 				)
+				const answered =
+					links.length === 0 ? toasted : toasted.send(ToastProvider, linksMade(links))
 				return (
 					tell === null ? answered : answered.emit(ApprovalCardsEvents.Answered({ tell }))
 				).run(refresh)

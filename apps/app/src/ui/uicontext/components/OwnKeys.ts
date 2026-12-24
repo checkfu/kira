@@ -95,12 +95,16 @@ const covers = <M>(earlier: Press<M>, later: Press<M>) =>
  * A page's shortcuts as this person presses them: a changed one answers to its new key, and its old
  * key to nothing. A row whose key a person's own row above it already answers is left out.
  */
-export const ownPresses = <M>(
+export function ownPresses<Row extends OwnPageKey<unknown>>(
 	own: OwnKeys | undefined,
-	rows: ReadonlyArray<OwnPageKey<M>>,
-): ReadonlyArray<PageKey<M>> => {
-	const theirs: Array<PageKey<M>> = []
-	const others: Array<PageKey<M>> = []
+	rows: ReadonlyArray<Row>,
+): ReadonlyArray<PageKey<Row["message"]>>
+export function ownPresses(
+	own: OwnKeys | undefined,
+	rows: ReadonlyArray<OwnPageKey<unknown>>,
+): ReadonlyArray<PageKey<unknown>> {
+	const theirs: Array<PageKey<unknown>> = []
+	const others: Array<PageKey<unknown>> = []
 	for (const { id, ...row } of rows) {
 		const written = id === undefined ? undefined : own?.[id]
 		if (written === undefined) {
@@ -113,7 +117,7 @@ export const ownPresses = <M>(
 	if (theirs.length === 0) {
 		return others
 	}
-	const kept: Array<PageKey<M>> = []
+	const kept: Array<PageKey<unknown>> = []
 	for (const row of [...theirs, ...others]) {
 		if (!kept.some((earlier) => covers(earlier, row))) {
 			kept.push(row)

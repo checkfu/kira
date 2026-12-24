@@ -195,6 +195,49 @@ describe("roles", () => {
 		assert.isFalse(board.people.works(BEN))
 	})
 
+	it("ends the account of their own a person connected for the workspace, once they can't themself", () => {
+		for (const leaves of ["viewer", "removed"] as const) {
+			const { board } = world("admin")
+			board.connections.start(
+				{
+					id: "connection_own",
+					owner: "workspace",
+					server: "https://mail.example.com/mcp",
+					ownAccount: BEN,
+				},
+				person(BEN, 10),
+				"own",
+			)
+			if (leaves === "viewer") {
+				board.setRole(BEN, "viewer", person(ADA, 11))
+			} else {
+				board.removePerson(BEN, person(ADA, 11), "gone")
+			}
+			assert.strictEqual(board.connections.get("connection_own")?.state, "disconnected", leaves)
+		}
+	})
+
+	it("lets go of the chat app links of someone who does no work here now, and of nobody else's", () => {
+		const { board } = world("member")
+		const link = { type: "chatapp", space: "D0", path: "/p", application: "A0", team: "T0" }
+		board.chatChannels.made({ ...link, id: "inc_ben", bot: BOT, person: BEN }, 5)
+		board.chatChannels.made({ ...link, id: "inc_cy", bot: BOT, person: CY }, 5)
+		const inProject = { ...link, project: "p", agent: "agent_code" }
+		board.projectChat.made({ ...inProject, id: "inc_ben_p", person: BEN }, 5)
+		board.projectChat.made({ ...inProject, id: "inc_cy_p", person: CY }, 5)
+		assert.deepStrictEqual([board.chatChannels.over(9), board.projectChat.over(9)], [[], []])
+		board.setRole(BEN, "viewer", person(ADA, 10))
+		assert.deepStrictEqual(board.chatChannels.over(9), ["inc_ben"])
+		assert.deepStrictEqual(board.projectChat.over(9), ["inc_ben_p"])
+		// and a session it starts meanwhile is taken up for nobody
+		assert.deepStrictEqual(
+			board.projectChat.onAgent("agent_code").map(({ id }) => id),
+			["inc_cy_p"],
+		)
+		board.chatChannels.revoked("inc_ben", 11)
+		assert.deepStrictEqual(board.chatChannels.over(9), [])
+	})
+
 	it("reads again, as a held command runs, what its agent may do now", () => {
 		const { board } = world("member")
 		waits(board, "approval_1")

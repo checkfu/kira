@@ -614,6 +614,8 @@ const ROWS = {
 		input: (made) => ({ design: made.design, label: "Before the header" }),
 		expect: "answered",
 	},
+	DesignShare: { input: (made) => ({ design: made.design }), expect: "NeedsApproval" },
+	DesignUnshare: { input: (made) => ({ design: made.design }), expect: "answered" },
 	DesignDone: { input: (made) => ({ design: made.design }), expect: "answered" },
 	WhiteboardCreate: { input: () => ({ title: "Ben's board" }), expect: "answered" },
 	DesignCopyFile: { input: (made) => ({ design: made.design }), expect: "answered" },

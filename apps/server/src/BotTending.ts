@@ -65,6 +65,10 @@ const NO_DOOR = `${DOOR_SETUP} Once the local door is reachable, select Try agai
 /** What a side question says where it can't be made from its conversation. */
 const NO_ASIDES = "The agent service can't answer a side question yet: it needs a newer release."
 
+/** What a side question says whose conversation the host no longer has. */
+const ASIDE_OF_GONE =
+	"The agent service no longer has this conversation, so there is nothing to ask on the side."
+
 /** The call a host that gives its agents skills answers. */
 const SKILL_ROUTE = "/v1/artifacts/{artifact_id}/skill"
 /** What a bot with skills says where the host gives its agents none. */
@@ -119,6 +123,7 @@ export const makeBotTending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
 				| "keptOutputs"
@@ -153,6 +158,7 @@ const tending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
 				| "keptOutputs"
@@ -174,6 +180,7 @@ const tending = (
 		instructions: work.bot.instructions,
 		model: work.bot.model,
 		effort: work.bot.effort,
+		mode: work.bot.mode,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -213,6 +220,12 @@ const tending = (
 					Effect.flatMap((skills) =>
 						checkfu.updateBot(agent, { ...onHost(work), skills }).pipe(
 							Effect.timeout(ASK_FOR),
+							// its mode is also what its apps' tools ask before: no chat starts before they say so
+							Effect.andThen(
+								board.connections.listForBot(id).some((each) => each.state === "working")
+									? tellConnections(work)
+									: Effect.void,
+							),
 							Effect.andThen(
 								Effect.sync(() =>
 									board.hosted.heard(
@@ -336,6 +349,28 @@ const tending = (
 			),
 		)
 
+	/** A chat app link whose person does no work here now: revoked on the host, then let go here. */
+	const endLink = (
+		channel: string,
+		links: { readonly revoked: (id: string, at: number) => void },
+	): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.revokeChannel(channel)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Clock.currentTimeMillis),
+			Effect.map((at) => links.revoked(channel, at)),
+			Effect.as(true),
+			// the host down: the link still stands here, and is asked about at the next change
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning("bots: a chat app link could not be revoked", {
+						channel,
+						why: failureOf(error),
+					}),
+					false,
+				),
+			),
+		)
+
 	/** A bot's folder the board let go: deleted on the host, then let go here. */
 	const dropFolder = (folder: string): Effect.Effect<boolean> =>
 		Effect.suspend(() => checkfu.dropFolder(folder)).pipe(
@@ -403,7 +438,7 @@ const tending = (
 	 * and their policies. Asked about the host's keys only for a bot that has a
 	 * working connection. Answers whether the agent was told.
 	 */
-	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
+	const tellConnections = (work: HostedBotWork) =>
 		Effect.gen(function* () {
 			const id = work.bot.id
 			if (work.agent === null || work.vault === null || work.door === null) {
@@ -561,7 +596,7 @@ const tending = (
 					yield* after
 				}
 			}
-			const wanted = agentConnections(working, keyedIds)
+			const wanted = agentConnections(working, keyedIds, work.bot.mode)
 			const digest = digestOfConnections(wanted)
 			if ((pushed.get(id) ?? digestOfConnections([])) === digest) {
 				return false
@@ -576,7 +611,10 @@ const tending = (
 				wanted.flatMap((app) => app.tools.map((tool) => `mcp__${app.name}__${tool.name}`)),
 			)
 			return true
-		}).pipe(
+		})
+
+	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
+		tellConnections(work).pipe(
 			// a host that is down is asked again at the next change: its bot is not failed for it
 			Effect.catch((error) =>
 				Effect.as(
@@ -620,7 +658,7 @@ const tending = (
 		)
 
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
-	const startOf = ({ chat, files, first, agent, vault, teammate, door }: UnstartedChat) =>
+	const startOf = ({ chat, files, first, agent, vault, mode, teammate, door }: UnstartedChat) =>
 		Effect.gen(function* () {
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
 			const folder = board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat))
@@ -631,7 +669,7 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: teammate && door !== null ? { door } : null,
+				teammate: teammate && door !== null ? { door, mode } : null,
 			}
 			board.hosted.starting(chat.id, start)
 			return start
@@ -718,6 +756,13 @@ const tending = (
 						}),
 					),
 			),
+			Effect.catchIf(
+				(error) => waiting.from !== null && forgets(error, [waiting.from]),
+				() =>
+					Effect.flatMap(Clock.currentTimeMillis, (at) =>
+						Effect.sync(() => board.hosted.failChat(chat.id, ASIDE_OF_GONE, at)),
+					),
+			),
 			// nor those it had when the conversation was first asked for: it is asked for anew, with those it has
 			Effect.catchIf(
 				(error) => starting !== null && forgets(error, [starting.agent, starting.vault]),
@@ -775,6 +820,11 @@ const tending = (
 			...board.hosted
 				.vaultsGone(BOTS_A_TEND)
 				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
+			...[board.chatChannels, board.projectChat].flatMap((links) =>
+				links
+					.over(BOTS_A_TEND)
+					.map((channel) => [`link:${channel}`, endLink(channel, links)] as const),
+			),
 			...board.hosted
 				.foldersGone(BOTS_A_TEND)
 				.map((folder) => [`folder:${folder}`, dropFolder(folder)] as const),
