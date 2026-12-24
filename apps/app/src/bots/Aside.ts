@@ -24,8 +24,17 @@ export const ASIDE_COMMAND = {
 	hint: "[question]",
 }
 
+const BEGINS_ASIDE = /^\s*\/aside(?=\s|$)\s*/u
+
+/** Whether a message begins with the command. */
+export const isAside = (text: string): boolean => BEGINS_ASIDE.test(text)
+
 /** The question in a message that began with the command. */
-export const asideIn = (text: string): string => text.replace(/^\s*\/aside\b\s*/u, "").trim()
+export const asideIn = (text: string): string => text.replace(BEGINS_ASIDE, "").trim()
+
+/** Why a conversation with several bots takes none. */
+export const ASIDE_NOT_HERE =
+	"A side question is asked of one bot. Ask it in a conversation with that bot alone."
 
 export const ASIDE_NOTE =
 	"A side question. The bot knows the conversation up to its last finished answer, only reads, and changes nothing. It is put away after a week."
