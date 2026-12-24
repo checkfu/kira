@@ -1,3 +1,4 @@
+import { pageOf, pageRefused } from "./WatchedPages.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
 import { batchRan } from "./ApprovalGroups.ts"
@@ -118,7 +119,7 @@ const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay"
 		? `Only ${whose} can answer this: it speaks in their coding session.`
-		: command === "InstructionsSet" || command === "SelfSet"
+		: command === "InstructionsSet" || command === "SelfSet" || command === "WatchAdd"
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "CodeStart"
 				? `Only ${whose} can answer this: it starts a coding session for them.`
@@ -615,6 +616,37 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				`This waits for ${whose}'s yes in kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
+			)
+		}
+		if (command === "WatchAdd" && (actor.untrusted === true || actor.outside === true)) {
+			const given = decode(Acts.WatchAdd.input, input)
+			// one that would be refused is refused by the board: nobody is asked about it
+			if (given.when !== "page" || pageRefused(pageOf(given)) !== undefined) {
+				return
+			}
+			const page = pageOf(given)
+			// a page's address, asked for over and over, can carry out what the bot was told
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${board.botName(actor.by) ?? "This bot"} asks to watch a page, and it has read words from outside. Only ${whose} can answer.`,
+					held: { command, input: JSON.stringify(given), key },
+					shown: [
+						`Page: ${page.url.replaceAll(/\s+/gu, " ")}`,
+						`Read: Every ${page.every} minutes`,
+						"",
+						given.prompt,
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in kira: you have read words from outside, and a page's address is sent out each time it is read ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "InstructionsSet" || command === "SelfSet") {
