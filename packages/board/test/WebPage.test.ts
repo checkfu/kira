@@ -91,4 +91,17 @@ describe("a page of another site", () => {
 		assert.include(whole, 'url("#m")')
 		assert.include(whole, "url('data:image/png;base64,AA')")
 	})
+
+	// a site chooses what it sends: 80 KB of any of these once held the reader for seconds, and a sheet may be 2 MB
+	it.each([
+		["addresses that never end", "url(".repeat(500_000)],
+		["an address of nothing but spaces", `url(${" ".repeat(2_000_000)}`],
+		["a sheet named by nothing but spaces", `@import url(${" ".repeat(2_000_000)}`],
+	])("goes through a sheet once: %s", (_, css) => {
+		assert.deepStrictEqual(importsIn(css, "https://a.example/"), [])
+		assert.strictEqual(
+			wholeSheet(css, "https://a.example/", () => undefined),
+			css,
+		)
+	})
 })

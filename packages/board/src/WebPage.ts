@@ -128,9 +128,11 @@ export const withSheets = (
 }
 
 const uncommented = (css: string) => without(css, /\/\*/u, () => /\*\//u)
+// an address with no quotes has a letter at least and no "(", as CSS says: so what is never closed is
+// gone through once, and not again from each place it might have begun
 const IMPORT =
-	/@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|"([^"]*)"|'([^']*)')([^;]*)(?:;|$)/giu
-const URL_CALL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)/giu
+	/@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]+))\s*\)|"([^"]*)"|'([^']*)')([^;]*)(?:;|$)/giu
+const URL_CALL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]+))\s*\)/giu
 
 /** The sheets a sheet brings in, by their addresses. */
 export const importsIn = (css: string, base: string): ReadonlyArray<string> =>
