@@ -988,7 +988,15 @@ const page = stylex.create({
 	column: { width: "100%", marginInline: "auto", boxSizing: "border-box" },
 	reading: { maxWidth: 820 },
 	narrow: { maxWidth: 720 },
-	scrolls: { overflow: "auto" },
+	// the whole width scrolls, not the column alone: a wheel beside the column moves the page too
+	scroller: {
+		display: "flex",
+		flexDirection: "column",
+		flexGrow: 1,
+		minHeight: 0,
+		overflow: "auto",
+	},
+	scrolled: { flexShrink: 0 },
 	fills: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0 },
 })
 
@@ -1032,14 +1040,16 @@ export const PageColumn = <M, const C extends ReadonlyArray<View.Input<M, unknow
 		readonly style?: stylex.StyleXStyles | undefined
 	},
 	...children: C
-) =>
-	h.div
+) => {
+	const column = h.div
 		.attrs(
 			sx(
 				page.column,
 				options.width === "narrow" ? page.narrow : page.reading,
-				options.fills === true ? page.fills : page.scrolls,
+				options.fills === true ? page.fills : page.scrolled,
 				options.style,
 			),
 		)
 		.children(...children)
+	return options.fills === true ? column : h.div.attrs(sx(page.scroller)).children(column)
+}

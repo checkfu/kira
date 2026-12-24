@@ -821,11 +821,8 @@ const BotHomeShown = Html.component({
 		const whenSays =
 			!teammate &&
 			h.section
-				.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
-					h.children.watches(),
-				)
+				.attrs({ "aria-label": "Watches", ...sx(styles.section) })
+				.children(h.h2.attrs(sx(styles.sectionTitle)).children("Watches"), h.children.watches())
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },

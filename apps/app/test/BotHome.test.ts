@@ -477,7 +477,7 @@ describe("a bot with no conversation yet, but something set", () => {
 				},
 				person(BEA, 5),
 			),
-		"When someone says",
+		"Watches",
 	)
 	seen("a pause", (made) => made.bots.set(MAX, "paused", true, person(BEA, 5)), "What it may do")
 	seen(

@@ -30,6 +30,19 @@ describe("a file picked in the page", () => {
 		assert.strictEqual(addresses.mock.calls.length, 0)
 	})
 
+	it("is not stored when a cover is no picture, and says so", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.change(HtmlLocator.label("Add cover"), {
+				files: [new File(["four"], "notes.json", { type: "application/json" })],
+			})
+			yield* page.expect(Locator.text("notes.json isn't a picture a cover can show.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/doc/d1", { board })), Effect.runPromise)
+		assert.isNull(board.docs.get("d1")?.cover)
+		assert.deepEqual(board.files.of("doc", "d1"), [])
+	})
+
 	it("says it couldn't be read when the browser no longer has it", async () => {
 		const gone = new File(["four"], "sea.png", { type: "image/png" })
 		const deleted = new DOMException("The file was deleted", "NotFoundError")

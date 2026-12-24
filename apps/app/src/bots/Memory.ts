@@ -110,6 +110,8 @@ const styles = stylex.create({
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
 	said: { marginBlock: 0, marginBlockEnd: 12 },
 	buttons: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 },
+	// the field has its label over it: the buttons sit beside the field, not beside both
+	find: { alignItems: "flex-end" },
 	// the Add and History under the list of notes: room between them
 	addRow: { marginBlockStart: 8 },
 	proposed: {
@@ -312,7 +314,7 @@ export const Memory = Html.component({
 					),
 				),
 			h.form
-				.attrs(sx(styles.buttons, styles.said))
+				.attrs(sx(styles.buttons, styles.find, styles.said))
 				.on("submit", MemoryMessage.Searched())
 				.children(
 					FormField(h, { id: `find-note-${h.props.bot}`, label: "Search notes" }, (attrs) =>
