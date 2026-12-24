@@ -1,4 +1,4 @@
-import { AgentOptions } from "@kira/wire/MachineApi"
+import { AgentOptions, ContextUse, PlanLimit, TurnTokens } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
@@ -37,8 +37,13 @@ class AcpRefused extends Schema.TaggedError<AcpRefused, { readonly brand: unique
 	{
 		message: Schema.String,
 		tail: Schema.String,
+		/** the protocol's number for why, where it gave one */
+		code: Schema.optionalKey(Schema.Finite),
 	},
 ) {}
+
+/** The protocol's number for a turn its person's plan has nothing left for. */
+export const PLAN_USED_UP = -32_003
 
 /** The agent's process is gone, or never started: `exit` is how it ended, where it did. */
 class AcpGone extends Schema.TaggedError<AcpGone, { readonly brand: unique symbol }>()("AcpGone", {
@@ -94,6 +99,8 @@ export const Update = Schema.Union([
 	Schema.TaggedStruct("plan", { entries: Schema.Array(Schema.String) }),
 	Schema.TaggedStruct("command", { commands: Schema.Array(Schema.String) }),
 	Schema.TaggedStruct("mode", { mode: Schema.String }),
+	Schema.TaggedStruct("context", { use: ContextUse }),
+	Schema.TaggedStruct("limits", { limits: Schema.Array(PlanLimit) }),
 ])
 export type Update = typeof Update.Type
 
@@ -122,6 +129,8 @@ interface AgentAbout {
 	readonly loadSession: boolean
 	/** whether it takes an MCP server over HTTP, as kira's tools are */
 	readonly mcpHttp: boolean
+	/** whether it says what is used of the plan it runs on */
+	readonly saysLimits: boolean
 }
 
 /** kira's door for one session: where it is, and the key made for that session. */
@@ -173,7 +182,12 @@ const WireMessage = Schema.Struct({
 	method: Schema.optionalKey(Schema.String),
 	params: Schema.optionalKey(Schema.Unknown),
 	result: Schema.optionalKey(Schema.Unknown),
-	error: Schema.optionalKey(Schema.Struct({ message: Schema.optionalKey(Schema.String) })),
+	error: Schema.optionalKey(
+		Schema.Struct({
+			code: Schema.optionalKey(Schema.Finite),
+			message: Schema.optionalKey(Schema.String),
+		}),
+	),
 })
 const readWire = Schema.decodeUnknownOption(Schema.fromJsonString(WireMessage))
 
@@ -230,10 +244,17 @@ const WireUpdate = Schema.Union([
 		sessionUpdate: Schema.Literal("current_mode_update"),
 		currentModeId: Schema.String,
 	}),
+	Schema.Struct({
+		sessionUpdate: Schema.Literal("usage_update"),
+		used: Schema.Int,
+		size: Schema.Int,
+	}),
 ])
 type WireUpdate = typeof WireUpdate.Type
 const readUpdate = Schema.decodeUnknownOption(WireUpdate)
 
+const isContextUse = Schema.is(ContextUse)
+const isTurnTokens = Schema.is(TurnTokens)
 const isToolKind = Schema.is(ToolKind)
 const isToolStatus = Schema.is(ToolStatus)
 
@@ -295,8 +316,65 @@ const updateOf = (wire: WireUpdate): Update | null => {
 			}
 		case "current_mode_update":
 			return { _tag: "mode", mode: wire.currentModeId }
+		case "usage_update": {
+			const use = { used: wire.used, size: wire.size > 0 ? wire.size : null }
+			return isContextUse(use) ? { _tag: "context", use } : null
+		}
 	}
 }
+
+const QuotaNumber = Schema.optionalKey(Schema.NullOr(Schema.Finite))
+/** The limits of its person's plan, as the protocol's draft says them: pools, each of some meters. */
+const SaidLimits = Schema.Struct({
+	pools: Schema.Array(
+		Schema.Struct({
+			label: NullableString,
+			state: NullableString,
+			meters: Schema.optionalKey(
+				Schema.NullOr(
+					Schema.Array(
+						Schema.Struct({
+							label: NullableString,
+							usedPercent: QuotaNumber,
+							used: QuotaNumber,
+							limit: QuotaNumber,
+							resetsAt: NullableString,
+							status: NullableString,
+						}),
+					),
+				),
+			),
+		}),
+	),
+})
+const readLimits = Schema.decodeUnknownOption(SaidLimits)
+const LIMITS_MOST = 20
+
+/** One line a limit; one that says neither how much nor when nor that it is reached says nothing. */
+const limitsOf = (said: typeof SaidLimits.Type): ReadonlyArray<PlanLimit> =>
+	said.pools
+		.flatMap((pool) =>
+			(pool.meters ?? []).flatMap((meter) => {
+				const percent =
+					meter.usedPercent ??
+					(typeof meter.used === "number" && typeof meter.limit === "number" && meter.limit > 0
+						? (meter.used / meter.limit) * 100
+						: null)
+				const resets = Date.parse(meter.resetsAt ?? "")
+				const reached = meter.status === "exceeded"
+				return percent === null && !reached && Number.isNaN(resets)
+					? []
+					: [
+							{
+								name: (meter.label ?? pool.label ?? "Plan").slice(0, 100),
+								percent,
+								resets: Number.isNaN(resets) ? null : resets,
+								reached,
+							},
+						]
+			}),
+		)
+		.slice(0, LIMITS_MOST)
 
 /** What the agent asks when it wants leave to run something. */
 const PermissionParams = Schema.Struct({
@@ -342,6 +420,7 @@ const InitializeAnswer = Schema.Struct({
 		Schema.NullOr(
 			Schema.Struct({
 				loadSession: Schema.optionalKey(Schema.Boolean),
+				quota: Schema.optionalKey(Schema.Unknown),
 				mcpCapabilities: Schema.optionalKey(
 					Schema.NullOr(Schema.Struct({ http: Schema.optionalKey(Schema.Boolean) })),
 				),
@@ -393,7 +472,62 @@ interface Opened {
 }
 
 const NewSessionAnswer = Schema.Struct({ sessionId: Schema.String })
-const PromptAnswer = Schema.Struct({ stopReason: Schema.optionalKey(Schema.String) })
+const readPromptAnswer = Schema.decodeUnknownOption(
+	Schema.Struct({ stopReason: Schema.optionalKey(Schema.String) }),
+)
+
+/**
+ * What a turn used, as its answer says it. SEEN in the two agents offered by name: both send `usage`
+ * and, beside it, what each model used. One counts what it read from the cache in `inputTokens` and
+ * the other beside it, so what was read in full is what the total leaves.
+ */
+const SaidUsage = Schema.Struct({
+	usage: Schema.Struct({
+		totalTokens: Schema.Int,
+		outputTokens: Schema.Int,
+		cachedReadTokens: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+	}),
+	_meta: Schema.optionalKey(Schema.Unknown),
+})
+const readUsage = Schema.decodeUnknownOption(SaidUsage)
+const readModelUsage = Schema.decodeUnknownOption(
+	Schema.Struct({
+		quota: Schema.Struct({
+			model_usage: Schema.Array(
+				Schema.Struct({
+					model: Schema.String,
+					token_count: Schema.Struct({ totalTokens: Schema.Finite }),
+				}),
+			),
+		}),
+	}),
+)
+
+const spentOf = (answer: unknown): TurnTokens | null => {
+	const said = Option.getOrUndefined(readUsage(answer))
+	if (said === undefined || said.usage.totalTokens <= 0) {
+		return null
+	}
+	const { totalTokens, outputTokens, cachedReadTokens } = said.usage
+	const models = Option.getOrUndefined(readModelUsage(said._meta))?.quota.model_usage ?? []
+	const most = models.toSorted(
+		(one, other) => other.token_count.totalTokens - one.token_count.totalTokens,
+	)[0]
+	const cached = cachedReadTokens ?? 0
+	const spent = {
+		input: totalTokens - outputTokens - cached,
+		output: outputTokens,
+		cached,
+		model: most?.model ?? null,
+	}
+	return isTurnTokens(spent) ? spent : null
+}
+
+/** How a turn ended, and what it used where the agent says it. */
+interface TurnEnd {
+	readonly why: string
+	readonly spent: TurnTokens | null
+}
 
 /** A spoken line with the agent: a connection, for as long as its scope lasts. */
 interface AcpConnection {
@@ -415,7 +549,9 @@ interface AcpConnection {
 		sessionId: string,
 		text: string,
 		attached?: ReadonlyArray<AttachedItem>,
-	) => Effect.Effect<string, AcpError>
+	) => Effect.Effect<TurnEnd, AcpError>
+	/** Asks what is used of the plan it runs on: the answer comes with `updates`. An agent that will not say is no failure. */
+	readonly askLimits: Effect.Effect<void>
 	/** Stops the turn under way; every ask it left open is answered as taken back. */
 	readonly cancel: (sessionId: string) => Effect.Effect<void>
 	/** All it said since this was last read, in order, at once: by a turn's answer, all of the turn. */
@@ -669,6 +805,13 @@ export const makeAcp = Effect.gen(function* () {
 					})
 				})
 
+			const limitsSaid = (said: unknown) =>
+				Option.match(readLimits(said), {
+					onNone: () => Effect.void,
+					onSome: (limits) =>
+						Effect.asVoid(Queue.offer(updates, { _tag: "limits", limits: limitsOf(limits) })),
+				})
+
 			const onLine = (line: string): Effect.Effect<void> =>
 				Effect.gen(function* () {
 					yield* note(line, true)
@@ -687,7 +830,11 @@ export const makeAcp = Effect.gen(function* () {
 							const tail = yield* Ref.get(conn).pipe(Effect.map((state) => state.tail))
 							yield* Deferred.fail(
 								wait,
-								new AcpRefused({ message: message.error.message ?? "The agent refused.", tail }),
+								new AcpRefused({
+									message: message.error.message ?? "The agent refused.",
+									tail,
+									...(message.error.code === undefined ? {} : { code: message.error.code }),
+								}),
 							)
 							return
 						}
@@ -697,6 +844,11 @@ export const makeAcp = Effect.gen(function* () {
 					// it asks us for a thing
 					if (message.id !== undefined && message.method !== undefined) {
 						yield* onRequest(message.id, message.method, message.params)
+						return
+					}
+					// it says what is used of the plan it runs on
+					if (message.method === "quota/status_update") {
+						yield* limitsSaid(message.params)
 						return
 					}
 					// it says a thing of the session
@@ -811,6 +963,9 @@ export const makeAcp = Effect.gen(function* () {
 						),
 						loadSession: answer.agentCapabilities?.loadSession === true,
 						mcpHttp: answer.agentCapabilities?.mcpCapabilities?.http === true,
+						saysLimits:
+							answer.agentCapabilities?.quota !== undefined &&
+							answer.agentCapabilities.quota !== null,
 					})),
 				),
 				newSession: (cwd: string, tools: KiraTools | null = null) =>
@@ -857,10 +1012,19 @@ export const makeAcp = Effect.gen(function* () {
 								{ type: "text", text },
 							],
 						},
-						PromptAnswer,
+						Schema.Unknown,
 						// a turn takes as long as it takes
 						null,
-					).pipe(Effect.map((answer) => answer.stopReason ?? "end_turn")),
+					).pipe(
+						Effect.map((answer) => ({
+							why: Option.getOrUndefined(readPromptAnswer(answer))?.stopReason ?? "end_turn",
+							spent: spentOf(answer),
+						})),
+					),
+				askLimits: call("quota/status", {}, Schema.Unknown).pipe(
+					Effect.flatMap(limitsSaid),
+					Effect.ignore,
+				),
 				cancel: (sessionId: string) =>
 					// the asks it left open are answered as taken back: the spec asks that much
 					Effect.gen(function* () {

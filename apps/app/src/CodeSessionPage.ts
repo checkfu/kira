@@ -126,6 +126,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { AgentApproval } from "./AgentApproval.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { ContextMeter } from "./ui/uicontext/components/ContextMeter.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
 import {
@@ -1477,6 +1478,30 @@ export const CodeSessionPage = Html.component({
 		const leeway = card === undefined ? null : (card.nextLeeway ?? leewayOf(card))
 		// an agent on a machine has ways of its own, or none to choose
 		const agentModes = detail?.agentOptions?.modes ?? null
+		const context = detail?.context ?? null
+		// one that only answers does so for good, and an app's channel starts its own
+		const worksAs =
+			limitable &&
+			card.owner === me?.email &&
+			!card.fromApp &&
+			leeway !== null &&
+			leeway !== "only_asks"
+				? LeewayMenu(h, {
+						value: leeway,
+						offers: LeewayWhileGoing.literals,
+						later: card.nextLeeway !== null && card.nextLeeway !== leewayOf(card),
+						onPick: (to) => CodeSessionMessage.PickedLeeway({ to }),
+					})
+				: steers && !ended && agentModes !== null
+					? AgentModeMenu(h, {
+							modes: agentModes,
+							away: !machineUp,
+							onPick: (mode) => CodeSessionMessage.PickedMode({ mode }),
+						})
+					: steers &&
+						!ended &&
+						detail?.agentOptions === null &&
+						h.span.attrs(sx(styles.olderConnector)).children(OLDER_CONNECTOR(machineName))
 		const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
 		const spend =
 			cost === null
@@ -2439,36 +2464,7 @@ export const CodeSessionPage = Html.component({
 								},
 								outcome: model.sending,
 							},
-							// one that only answers does so for good, and an app's channel starts its own
-							slots:
-								limitable &&
-								card.owner === me?.email &&
-								!card.fromApp &&
-								leeway !== null &&
-								leeway !== "only_asks"
-									? {
-											tools: LeewayMenu(h, {
-												value: leeway,
-												offers: LeewayWhileGoing.literals,
-												later: card.nextLeeway !== null && card.nextLeeway !== leewayOf(card),
-												onPick: (to) => CodeSessionMessage.PickedLeeway({ to }),
-											}),
-										}
-									: steers && !ended && agentModes !== null
-										? {
-												tools: AgentModeMenu(h, {
-													modes: agentModes,
-													away: !machineUp,
-													onPick: (mode) => CodeSessionMessage.PickedMode({ mode }),
-												}),
-											}
-										: steers && !ended && detail?.agentOptions === null
-											? {
-													tools: h.span
-														.attrs(sx(styles.olderConnector))
-														.children(OLDER_CONNECTOR(machineName)),
-												}
-											: {},
+							slots: { tools: [worksAs, context !== null && ContextMeter(h, { props: context })] },
 							onEmit: (event) =>
 								event._tag === "Sent"
 									? CodeSessionMessage.SentMessage({

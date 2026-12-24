@@ -373,6 +373,7 @@ describe("A hosted session's page", () => {
 			endedWhy: null,
 			waitsForSlot: false,
 			agentOptions: null,
+			context: null,
 		}
 		// an agent on a machine still says how its machine last said it stood
 		assert.notStrictEqual(
@@ -786,7 +787,7 @@ describe("A hosted session's page", () => {
 		}).pipe(Effect.scoped, over(null, ADA), Effect.runPromise)
 	})
 
-	it("offers the ways of the agent on its owner's machine by the agent's names, and says when its connector can't", async () => {
+	describe("an agent on its owner's machine", () => {
 		const MINI = `machine_${"a".repeat(32)}`
 		const asked = Deferred.makeUnsafe<string>()
 		const http = HttpClient.make((request) =>
@@ -811,6 +812,7 @@ describe("A hosted session's page", () => {
 						board.code.told("code_one", "idle", person(BEA, 4), 4)
 						if (options !== null) {
 							board.code.offers("code_one", options, person(BEA, 5))
+							board.costs.fills("code_one", { used: 170_000, size: 200_000 })
 						}
 					},
 					[],
@@ -833,28 +835,53 @@ describe("A hosted session's page", () => {
 			},
 		}
 		const older = Locator.text(OLDER_CONNECTOR("Studio"))
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Accept edits" }))
-			yield* page.click(HtmlLocator.role("menuitemradio", { name: /Plan mode/u }))
-			assert.strictEqual(yield* Deferred.await(asked), '{"mode":"plan"}')
-			yield* page.expect(older).toBeAbsent()
-		}).pipe(Effect.scoped, over(options), Effect.runPromise)
-		// its machine away, how it works is still said, and nothing can be picked
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(HtmlLocator.role("button", { name: "Accept edits" })).toBeDisabled()
-		}).pipe(Effect.scoped, over(options, false), Effect.runPromise)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(older).toExist()
-		}).pipe(Effect.scoped, over(null), Effect.runPromise)
-		// an agent with nothing to choose is no old connector
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
-			yield* page.expect(older).toBeAbsent()
-		}).pipe(Effect.scoped, over({ modes: null }), Effect.runPromise)
+
+		it("offers its own ways by its own names, and says how full its context is", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Accept edits" }))
+				yield* page.click(HtmlLocator.role("menuitemradio", { name: /Plan mode/u }))
+				assert.strictEqual(yield* Deferred.await(asked), '{"mode":"plan"}')
+				yield* page.expect(older).toBeAbsent()
+				// how full its context is, by its numbers; and what that means once it is nearly full
+				const meter = HtmlLocator.role("button", {
+					name: "Context: 85% used, 170K of 200K tokens",
+				})
+				yield* page.click(meter)
+				yield* page.expect(meter).toExist()
+				yield* page
+					.expect(
+						Locator.text(
+							"It is nearly full. Soon the agent will leave out or shorten the oldest messages.",
+						),
+					)
+					.toExist()
+			}).pipe(Effect.scoped, over(options), Effect.runPromise)
+		})
+
+		it("says how it works while its machine is away, with nothing to pick", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Accept edits" })).toBeDisabled()
+			}).pipe(Effect.scoped, over(options, false), Effect.runPromise)
+		})
+
+		it("says how to update a connector that cannot say how it works", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(older).toExist()
+				// nothing said how full it is: no ring, and no number made up
+				yield* page.expect(HtmlLocator.role("button", { name: /^Context/u })).toBeAbsent()
+			}).pipe(Effect.scoped, over(null), Effect.runPromise)
+		})
+
+		it("with nothing to choose is no old connector", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+				yield* page.expect(older).toBeAbsent()
+			}).pipe(Effect.scoped, over({ modes: null }), Effect.runPromise)
+		})
 	})
 
 	// CODE-33: a question about the code says so in its header, and shows no landing; one that plans says Planning
@@ -1030,6 +1057,7 @@ describe("A hosted session's page", () => {
 								shown: null,
 								waitsForSlot: false,
 								agentOptions: null,
+								context: null,
 								cost: { _tag: "NotKnown" },
 								outside,
 							})
@@ -1078,6 +1106,7 @@ describe("A hosted session's page", () => {
 							shown: null,
 							waitsForSlot: false,
 							agentOptions: null,
+							context: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
@@ -1155,6 +1184,7 @@ describe("A hosted session's page", () => {
 							shown: null,
 							waitsForSlot: false,
 							agentOptions: null,
+							context: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
@@ -1218,6 +1248,7 @@ describe("A hosted session's page", () => {
 							],
 							waitsForSlot: false,
 							agentOptions: null,
+							context: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
@@ -2608,6 +2639,7 @@ const detailAt = (seed: (board: Board) => void) => {
 		shown: null,
 		waitsForSlot: false,
 		agentOptions: null,
+		context: null,
 		cost: { _tag: "NotKnown" as const },
 		outside: [],
 	}
@@ -2778,6 +2810,7 @@ describe("what its person is doing with a session", () => {
 				shown: null,
 				waitsForSlot: false,
 				agentOptions: null,
+				context: null,
 				cost: board.costs.of("code_one"),
 				outside: [],
 			}
@@ -2834,6 +2867,7 @@ describe("what its person is doing with a session", () => {
 					shown: null,
 					waitsForSlot: false,
 					agentOptions: null,
+					context: null,
 					cost: { _tag: "NotKnown" },
 					outside: [],
 				})
@@ -3244,6 +3278,7 @@ describe("a session the host cannot say more of", () => {
 					shown: null,
 					waitsForSlot: false,
 					agentOptions: null,
+					context: null,
 					cost: { _tag: "NotKnown" },
 					outside: [],
 				})

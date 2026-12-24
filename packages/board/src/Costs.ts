@@ -1,6 +1,8 @@
 import { Schema } from "effect"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { ContextUse } from "./CodeFeed.ts"
+import type { TurnTokens } from "./CodeFeed.ts"
 
 // What the agent service says a session's model requests cost, kept a turn at a time, for a coding
 // session and a bot's chat alike (both are rows of code_sessions). The service prices a request once
@@ -42,6 +44,10 @@ export const addCosts = (costs: ReadonlyArray<Cost>): Cost => {
 export interface TurnCost extends Priced {
 	readonly turn: number
 	readonly at: number
+	/** the tokens they came to; left out where the service gave none */
+	readonly spent?: TurnTokens
+	/** how full its context was at its end, on the newest turn read */
+	readonly context?: ContextUse
 }
 
 /** What kira itself asks a model for, beside its agents' turns. */
@@ -57,6 +63,20 @@ export type TaskSpent = typeof TaskSpent.Type
 
 const PricedRow = Schema.Struct({ micros: Schema.NullOr(Schema.Int), unpriced: Schema.Int })
 const TurnRow = Schema.Struct({ turn: Schema.Int, ...PricedRow.fields })
+const KeptRow = Schema.Struct({
+	...TurnRow.fields,
+	input: Schema.NullOr(Schema.Int),
+	output: Schema.NullOr(Schema.Int),
+	cached: Schema.NullOr(Schema.Int),
+})
+
+const contextIn = (sql: Sql, session: string): ContextUse | null =>
+	rows(
+		sql,
+		ContextUse,
+		"SELECT context_used AS used, context_size AS size FROM code_sessions WHERE id = ? AND context_used IS NOT NULL",
+		session,
+	)[0] ?? null
 
 export const makeCosts = (sql: Sql, beat: () => void) => ({
 	/**
@@ -70,8 +90,8 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			const before = new Map(
 				rows(
 					sql,
-					TurnRow,
-					"SELECT turn, micros, unpriced FROM code_turn_costs WHERE session = ?",
+					KeptRow,
+					"SELECT turn, micros, unpriced, input, output, cached FROM code_turn_costs WHERE session = ?",
 					session,
 				).map((row) => [row.turn, row]),
 			)
@@ -81,16 +101,28 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 					return true
 				}
 				const less = was.micros !== null && (turn.micros === null || turn.micros < was.micros)
-				return !less && (was.micros !== turn.micros || was.unpriced !== turn.unpriced)
+				return (
+					!less &&
+					(was.micros !== turn.micros ||
+						was.unpriced !== turn.unpriced ||
+						(turn.spent !== undefined &&
+							(was.input !== turn.spent.input ||
+								was.output !== turn.spent.output ||
+								was.cached !== turn.spent.cached)))
+				)
 			})
-			for (const { turn, micros, unpriced, at } of changed) {
+			for (const { turn, micros, unpriced, at, spent } of changed) {
 				sql.run(
-					"INSERT INTO code_turn_costs (session, turn, micros, unpriced, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (session, turn) DO UPDATE SET micros = excluded.micros, unpriced = excluded.unpriced, at = excluded.at",
+					"INSERT INTO code_turn_costs (session, turn, micros, unpriced, at, input, output, cached, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session, turn) DO UPDATE SET micros = excluded.micros, unpriced = excluded.unpriced, at = excluded.at, input = COALESCE(excluded.input, input), output = COALESCE(excluded.output, output), cached = COALESCE(excluded.cached, cached), model = COALESCE(excluded.model, model)",
 					session,
 					turn,
 					micros,
 					unpriced,
 					at,
+					spent?.input ?? null,
+					spent?.output ?? null,
+					spent?.cached ?? null,
+					spent?.model ?? null,
 				)
 			}
 			if (changed.length > 0) {
@@ -98,6 +130,42 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			}
 			return changed.length > 0
 		}),
+
+	/**
+	 * Keeps what a turn of an agent on its person's machine used. It ran on a plan of that person's, so
+	 * the workspace pays nothing and no price is missing. `turn` is the place of its end in the feed.
+	 */
+	ownPlan: (session: string, turn: number, at: number, spent: TurnTokens): void =>
+		sql.run(
+			"INSERT OR REPLACE INTO code_turn_costs (session, turn, micros, unpriced, at, input, output, cached, model, billed) VALUES (?, ?, NULL, 0, ?, ?, ?, ?, ?, 'own_plan')",
+			session,
+			turn,
+			at,
+			spent.input,
+			spent.output,
+			spent.cached,
+			spent.model,
+		),
+
+	/** Keeps how much of its model's context a session fills. Answers whether that is news. */
+	fills: (session: string, { used, size }: ContextUse): boolean =>
+		sql.atomically(() => {
+			const was = contextIn(sql, session)
+			if (was?.used === used && was.size === size) {
+				return false
+			}
+			sql.run(
+				"UPDATE code_sessions SET context_used = ?, context_size = ? WHERE id = ?",
+				used,
+				size,
+				session,
+			)
+			beat()
+			return true
+		}),
+
+	/** How much of its model's context a session fills; null until its agent, or the service, has said. */
+	context: (session: string): ContextUse | null => contextIn(sql, session),
 
 	/** What a question of kira's own to a model cost, asked for a session: it is part of what the session cost. */
 	keepSide: (

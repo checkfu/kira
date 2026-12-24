@@ -73,7 +73,64 @@ const modes =
 		: {}
 const modeFile = process.env.FAKE_ACP_MODE_FILE
 
-const endTurn = (id: number) => answer(id, { stopReason: "end_turn" })
+/**
+ * What a turn used, as the two agents offered by name say it, from their published sources: one counts
+ * what it read from the cache "within" its input, the other "beside" it. The total is the same.
+ */
+const usage = process.env.FAKE_ACP_USAGE
+const used =
+	usage === undefined
+		? {}
+		: {
+				usage: {
+					totalTokens: 1000,
+					inputTokens: usage === "within" ? 970 : 12,
+					outputTokens: 30,
+					cachedReadTokens: 900,
+					cachedWriteTokens: 58,
+				},
+				_meta: {
+					quota: {
+						token_count: { totalTokens: 1000 },
+						model_usage: [
+							{ model: "small", token_count: { totalTokens: 20 } },
+							{ model: "big", token_count: { totalTokens: 980 } },
+						],
+					},
+				},
+			}
+const limits = {
+	pools: [
+		{
+			poolId: "plan",
+			label: "Plan usage",
+			state: "available",
+			meters: [
+				{
+					meterId: "five_hour",
+					label: "5-hour limit",
+					usedPercent: 62,
+					resetsAt: "2026-12-24T21:00:00Z",
+					status: "ok",
+				},
+				{ meterId: "credits", label: "Credits", used: 5, limit: 20, status: "a word not known" },
+				// it says nothing of this one but that it is there
+				{ meterId: "silent" },
+			],
+		},
+	],
+}
+/** Said before every turn's end: how full its context is by then. */
+let full = 0
+
+const endTurn = (id: number) => {
+	if (usage !== undefined) {
+		full += 40_000
+		say("fake_session_1", { sessionUpdate: "usage_update", used: full, size: 200_000 })
+	}
+	answer(id, { stopReason: "end_turn", ...used })
+}
+let refusedOnce = false
 
 const outstanding = new Set<string | number>()
 const replies = process.env.FAKE_ACP_REPLIES
@@ -120,6 +177,7 @@ const onMessage = (message: Wire) => {
 				agentCapabilities: {
 					loadSession: mode.startsWith("load"),
 					mcpCapabilities: { http: takesHttp },
+					...(usage === undefined ? {} : { quota: {} }),
 				},
 			})
 			return
@@ -164,6 +222,10 @@ const onMessage = (message: Wire) => {
 			answer(id, modes)
 			return
 		}
+		case "quota/status": {
+			answer(id, limits)
+			return
+		}
 		case "session/set_mode": {
 			const to = message.params?.modeId ?? ""
 			if (modeFile !== undefined) {
@@ -186,6 +248,20 @@ const onMessage = (message: Wire) => {
 				// its plan was agreed to: it goes on in another of its ways, and says so
 				say(sessionId, { sessionUpdate: "current_mode_update", currentModeId: "edit" })
 				endTurn(id)
+				return
+			}
+			if (mode === "used-up" && !refusedOnce) {
+				refusedOnce = true
+				write({
+					jsonrpc: "2.0",
+					method: "quota/status_update",
+					params: {
+						pools: [
+							{ label: "Plan usage", meters: [{ label: "5-hour limit", status: "exceeded" }] },
+						],
+					},
+				})
+				fail(id, -32_003, "You have reached your limit. It begins again at 9 PM.")
 				return
 			}
 			if (mode === "refuse") {

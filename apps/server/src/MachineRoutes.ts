@@ -992,6 +992,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					asked(() => {
 						own(session, machine)
 						board.code.said(session, events, person(owner, at))
+						for (const { seq, at: ended, spent, context } of events) {
+							if (spent) {
+								board.costs.ownPlan(session, seq, Date.parse(ended) || at, spent)
+							}
+							if (context) {
+								board.costs.fills(session, context)
+							}
+						}
 						// what was said is the words themselves now: the reply being written is done
 						for (const event of events) {
 							previews.clear(session, event.id)

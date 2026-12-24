@@ -25,7 +25,7 @@ import {
 	planProgress,
 	RUN_GONE,
 } from "@kira/board/CodeFeed"
-import type { CodeEvent } from "@kira/board/CodeFeed"
+import type { CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import * as Cause from "effect/Cause"
@@ -930,6 +930,7 @@ const providerFromName = (model: string) => {
 const ModelEntry = Schema.Struct({
 	id: Schema.String,
 	provider: Schema.optional(Schema.String),
+	context_window: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** in dollars; one with no known price says why in place of its rates */
 	pricing: Schema.optional(
 		Schema.Struct({
@@ -1078,7 +1079,46 @@ const Receipt = Schema.Struct({
 	started_at: Schema.String,
 	settled_at: Schema.NullOr(Schema.String),
 	cost: Schema.Struct({ micro_usd: Schema.NullOr(Schema.Finite) }),
+	id: Schema.optional(Schema.String),
+	provider: Schema.optional(Schema.String),
+	model: Schema.optional(Schema.String),
+	usage: Schema.optional(
+		Schema.NullOr(
+			Schema.Struct({
+				input_tokens: Schema.Int,
+				output_tokens: Schema.Int,
+				cache_read_input_tokens: Schema.optional(Schema.Int),
+				cache_creation_input_tokens: Schema.optional(Schema.Int),
+			}),
+		),
+	),
 })
+type Receipt = typeof Receipt.Type
+
+/** What a request read and wrote; none while it goes. What it put in the cache it read in full. */
+const spentBy = ({ usage, model }: Receipt): TurnTokens | undefined =>
+	usage === undefined || usage === null
+		? undefined
+		: {
+				input: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0),
+				output: usage.output_tokens,
+				cached: usage.cache_read_input_tokens ?? 0,
+				model: model ?? null,
+			}
+
+/** The requests of a turn together, under the model of the newest. */
+const spentWith = (newer: TurnTokens | undefined, older: TurnTokens | undefined) =>
+	newer === undefined || older === undefined
+		? (newer ?? older)
+		: {
+				input: newer.input + older.input,
+				output: newer.output + older.output,
+				cached: newer.cached + older.cached,
+				model: newer.model ?? older.model,
+			}
+
+/** A request that shortened the conversation, not one of its turn's own. */
+const COMPACTS = "compact_"
 
 /** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
 /** A status that says the run rests on its person's yes: at rest, stopped for a tool to be allowed. */
@@ -1710,16 +1750,40 @@ export const makeCheckfu = (
 
 		/** Each model's provider, as the host last listed it: a model's never changes. */
 		const providers = new Map<string, string>()
+		/** And how many tokens it reads in one request, null where the host does not know. */
+		const windows = new Map<string, number | null>()
 		/** The models a harness can run here, as Checkfu lists them for the keys it has. */
 		const models = Effect.map(
 			all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }),
 			(entries) => {
-				for (const { id, provider } of entries) {
+				for (const { id, provider, context_window } of entries) {
 					providers.set(id, provider ?? providerFromName(id))
+					windows.set(id, context_window ?? null)
 				}
 				return entries.map((entry) => entry.id)
 			},
 		)
+		/**
+		 * The context window of the model a request was made to; null where the host can't be asked, or
+		 * lists no such model. It lists one of a provider of the workspace's own as "provider/model".
+		 */
+		const windowOf = ({ provider, model = "" }: Receipt): Effect.Effect<number | null> => {
+			const listed = () => windows.get(model) ?? windows.get(`${provider}/${model}`)
+			return Effect.suspend(() => {
+				const known = listed()
+				return known === undefined
+					? models.pipe(
+							Effect.map(() => {
+								const window = listed() ?? null
+								// one it does not list is not asked for again
+								windows.set(model, window)
+								return window
+							}),
+							Effect.orElseSucceed(() => null),
+						)
+					: Effect.succeed(known)
+			})
+		}
 		/** Whose key pays for a model: the host's word, or its name's where the host doesn't list it. */
 		const providerOf = (model: string) =>
 			Effect.suspend(() => {
@@ -2561,16 +2625,25 @@ export const makeCheckfu = (
 		): Effect.Effect<ReadonlyArray<TurnCost>, CheckfuError> =>
 			Effect.gen(function* () {
 				const turns = new Map<number, TurnCost>()
+				let last: { readonly spent: TurnTokens; readonly by: Receipt } | undefined
 				let older = false
 				const { more } = yield* pagesOf(`/v1/sessions/${session}/usage/requests`, Receipt, {
 					params: { order: "desc" },
 					onPage: (receipts, pages) => {
-						for (const { turn, started_at, settled_at, cost } of receipts) {
+						for (const receipt of receipts) {
+							const { turn, started_at, settled_at, cost } = receipt
+							const spent = spentBy(receipt)
+							// a turn ends on its own agent's request, so its helpers' are never the newest
+							if (last === undefined && spent !== undefined && !receipt.id?.startsWith(COMPACTS)) {
+								last = { spent, by: receipt }
+							}
 							if (from !== null && turn < from) {
 								older = true
 							} else {
 								const sum = turns.get(turn)
+								const together = spentWith(sum?.spent, spent)
 								turns.set(turn, {
+									...(together === undefined ? {} : { spent: together }),
 									turn,
 									micros:
 										cost.micro_usd === null
@@ -2585,7 +2658,18 @@ export const makeCheckfu = (
 						return !older && pages < PAGES_MOST
 					},
 				})
-				const read = [...turns.values()].toSorted((one, other) => one.turn - other.turn)
+				const context =
+					last === undefined
+						? undefined
+						: {
+								used: last.spent.input + last.spent.output + last.spent.cached,
+								size: yield* windowOf(last.by),
+							}
+				const read = [...turns.values()]
+					.toSorted((one, other) => one.turn - other.turn)
+					.map((turn, at, all) =>
+						context !== undefined && at === all.length - 1 ? { ...turn, context } : turn,
+					)
 				// more than is read at once: the oldest turn read came to at least this
 				return !more || older
 					? read

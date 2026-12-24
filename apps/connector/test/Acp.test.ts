@@ -45,7 +45,7 @@ describe("the ACP client", () => {
 					Effect.flatMap((connection) =>
 						Effect.gen(function* () {
 							const { sessionId } = yield* connection.newSession(process.cwd())
-							const why = yield* connection.prompt(sessionId, "fix it")
+							const { why } = yield* connection.prompt(sessionId, "fix it")
 							const seen = (yield* connection.updates).map((each) => each._tag)
 							assert.strictEqual(why, "end_turn")
 							assert.deepStrictEqual(seen, ["message", "tool_call", "message"])
@@ -140,7 +140,7 @@ describe("the ACP client", () => {
 								assert.strictEqual(ask?.title, "rm")
 								assert.strictEqual(ask?.rawInput, 'rm {"args":["-rf","/"]}')
 								yield* connection.answerPermission(ask?.id ?? 0, ask?.options[0]?.id ?? null)
-								const why = yield* Fiber.join(turn)
+								const { why } = yield* Fiber.join(turn)
 								assert.strictEqual(why, "end_turn")
 								yield* connection.kill
 							}),

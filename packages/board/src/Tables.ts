@@ -3238,4 +3238,15 @@ CREATE INDEX code_sessions_unread_words ON code_sessions (updated_at) WHERE upda
 	`
 ALTER TABLE code_sessions ADD COLUMN agent_options TEXT;
 `,
+	// how much of its model's context a session fills, and what a turn's requests read and wrote: null
+	// for what was kept before. A turn on a person's own plan has no price, and is not one that lacks it
+	`
+ALTER TABLE code_sessions ADD COLUMN context_used INTEGER;
+ALTER TABLE code_sessions ADD COLUMN context_size INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN input INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN output INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN cached INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN model TEXT;
+ALTER TABLE code_turn_costs ADD COLUMN billed TEXT NOT NULL DEFAULT 'workspace';
+`,
 ]

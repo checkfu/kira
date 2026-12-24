@@ -1,8 +1,8 @@
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { kiraOf } from "../src/Line.ts"
-import { make } from "../src/AcpFeed.ts"
-import type { AgentOptions, CodeEvent, SessionState } from "@kira/wire/MachineApi"
+import { FEED_TYPES, make } from "../src/AcpFeed.ts"
+import type { AgentOptions, CodeEvent, PlanLimit, SessionState } from "@kira/wire/MachineApi"
 import { NodeServices } from "@effect/platform-node"
 import * as Clock from "effect/Clock"
 import { Deferred, Effect, Fiber, Layer } from "effect"
@@ -47,6 +47,7 @@ const world = (
 	const told: Array<SessionState> = []
 	const written: Array<SessionKept> = []
 	const offers: Array<AgentOptions> = []
+	const limits: Array<ReadonlyArray<PlanLimit>> = []
 	const logged: Array<string> = []
 	const make = Effect.gen(function* () {
 		const acp = yield* makeAcp
@@ -78,6 +79,10 @@ const world = (
 				Effect.sync(() => {
 					offers.push(options)
 				}),
+			limits: (said) =>
+				Effect.sync(() => {
+					limits.push(said)
+				}),
 			keptWrite: (value) =>
 				Effect.sync(() => {
 					written.push(value)
@@ -90,7 +95,7 @@ const world = (
 		}
 		return options
 	})
-	return { events, previews, told, written, offers, logged, make }
+	return { events, previews, told, written, offers, limits, logged, make }
 }
 
 /** Waits, on the real clock, until the thing is so. */
@@ -109,6 +114,82 @@ const until = (check: () => boolean, what: string, takes = 8000) =>
 const run = <A, E>(
 	effect: Effect.Effect<A, E, Scope | ChildProcessSpawner | FileSystem.FileSystem>,
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(NodeServices.layer)))
+
+describe("what an agent's turn used", () => {
+	const using = (how: "within" | "beside", mode = "ok") =>
+		world(mode, null, 500, `FAKE_ACP_USAGE=${how} FAKE_ACP_MODE=${mode} bun ${FAKE}`)
+	const ends = (events: ReadonlyArray<CodeEvent>) =>
+		events.filter((each) => each.type === FEED_TYPES.idle)
+
+	for (const how of ["within", "beside"] as const) {
+		it(`is counted once by kind, whichever way it counts what came from the cache (${how})`, () =>
+			run(
+				Effect.gen(function* () {
+					const seen = using(how)
+					const runner = yield* runAcpSession(yield* seen.make)
+					yield* runner.say("go")
+					yield* until(() => ends(seen.events).length === 1, "the turn's end")
+					yield* runner.say("again")
+					yield* until(() => ends(seen.events).length === 2, "the next turn's end")
+					const spent = { input: 70, output: 30, cached: 900, model: "big" }
+					assert.deepStrictEqual(
+						ends(seen.events).map(({ tokens, spent: by, context }) => ({ tokens, by, context })),
+						[
+							{ tokens: 1000, by: spent, context: { used: 40_000, size: 200_000 } },
+							{ tokens: 1000, by: spent, context: { used: 80_000, size: 200_000 } },
+						],
+					)
+					// and what is used of its plan: asked once at the start; a limit it says nothing of is none
+					assert.deepStrictEqual(seen.limits, [
+						[
+							{
+								name: "5-hour limit",
+								percent: 62,
+								resets: Date.parse("2026-12-24T21:00:00Z"),
+								reached: false,
+							},
+							{ name: "Credits", percent: 25, resets: null, reached: false },
+						],
+					])
+				}),
+			))
+	}
+
+	it("is nothing for an agent that says nothing of it: no number is made up", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = world("ok")
+				const runner = yield* runAcpSession(yield* seen.make)
+				yield* runner.say("go")
+				yield* until(() => ends(seen.events).length === 1, "the turn's end")
+				const [end] = ends(seen.events)
+				assert.strictEqual(end?.tokens, 0)
+				assert.isUndefined(end?.spent)
+				assert.isUndefined(end?.context)
+				assert.deepStrictEqual(seen.limits, [])
+			}),
+		))
+
+	it("says when its plan has nothing left, and goes on once it has", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = using("within", "used-up")
+				const runner = yield* runAcpSession(yield* seen.make)
+				yield* runner.say("go")
+				yield* until(() => ends(seen.events).length === 1, "the turn's end")
+				const refused = seen.events.find((each) => each.type === FEED_TYPES.error)
+				assert.deepStrictEqual(
+					[refused?.kind, refused?.text],
+					["plan_limit", "You have reached your limit. It begins again at 9 PM."],
+				)
+				assert.isTrue(seen.limits.at(-1)?.[0]?.reached)
+				assert.strictEqual(seen.told.at(-1), "idle")
+				yield* runner.say("go now")
+				yield* until(() => ends(seen.events).length === 2, "the turn after")
+				assert.strictEqual(ends(seen.events).at(-1)?.tokens, 1000)
+			}),
+		))
+})
 
 describe("how an agent works", () => {
 	const modesOf = (options: AgentOptions | undefined) => options?.modes?.current ?? null

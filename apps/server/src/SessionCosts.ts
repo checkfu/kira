@@ -16,7 +16,11 @@ export const keepCosts = (
 	run: string,
 ): Effect.Effect<boolean> =>
 	Effect.suspend(() => checkfu.turnCosts(run, board.costs.lastTurn(session))).pipe(
-		Effect.map((turns) => board.costs.keep(session, turns)),
+		Effect.map((turns) => {
+			const kept = board.costs.keep(session, turns)
+			const context = turns.at(-1)?.context
+			return (context !== undefined && board.costs.fills(session, context)) || kept
+		}),
 		Effect.catch((error) =>
 			Effect.as(
 				Effect.logWarning("costs: what a session cost could not be read", {
