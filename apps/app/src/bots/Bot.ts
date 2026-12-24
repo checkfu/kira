@@ -77,6 +77,7 @@ import { BotEffort } from "./Effort.ts"
 import { Spend } from "./Spend.ts"
 import { BotConnections } from "./BotConnections.ts"
 import { ChatApp } from "./ChatApp.ts"
+import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
 import { BotSkills } from "./Skills.ts"
@@ -1258,6 +1259,10 @@ const BotHomeShown = Html.component({
 						!teammate &&
 							h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
 								h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
+								Learning(h, {
+									key: `learning:${bot.id}`,
+									props: { bot: bot.id, name: bot.name },
+								}),
 								Memory(h, {
 									key: `memory:${bot.id}`,
 									props: { bot: bot.id, name: bot.name, shared: bot.shared },

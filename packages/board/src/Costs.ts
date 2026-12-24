@@ -51,7 +51,7 @@ export interface TurnCost extends Priced {
 }
 
 /** What kira itself asks a model for, beside its agents' turns. */
-type SidePurpose = "title" | "pick"
+type SidePurpose = "title" | "pick" | "notes"
 
 /** What a turn cost, and when. */
 export const TurnSpent = Schema.Struct({ turn: Schema.Int, at: Schema.Int, cost: Cost })
@@ -185,6 +185,21 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			at,
 		)
 		beat()
+	},
+
+	/** What a bot's conversations cost in such questions, those last asked from a moment on; null for none. */
+	ofSide: (bot: string, purpose: SidePurpose, from: number): Cost | null => {
+		const [sum] = rows(
+			sql,
+			Schema.Struct({ ...PricedRow.fields, asked: Schema.Int }),
+			`SELECT SUM(c.micros) AS micros, COALESCE(SUM(c.unpriced), 0) AS unpriced, COUNT(*) AS asked
+			FROM side_costs AS c JOIN code_sessions AS s ON s.id = c.session
+			WHERE s.bot = ? AND c.purpose = ? AND c.at >= ?`,
+			bot,
+			purpose,
+			from,
+		)
+		return sum === undefined || sum.asked === 0 ? null : costOf(sum)
 	},
 
 	/** The last turn kept: the next reading goes back no further. Null before any. */

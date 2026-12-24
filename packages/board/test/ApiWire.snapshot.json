@@ -293,6 +293,18 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotLearning": {
+		"payload": "ccdd59766258beae",
+		"success": "7ace6c047fab14c6",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotLearningSet": {
+		"payload": "4d97e0a2ea2c2c35",
+		"success": "3eacb7e067800267",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotMute": {
 		"payload": "ab7887ae65a2750e",
 		"success": "3eacb7e067800267",
@@ -319,7 +331,7 @@
 	},
 	"BotNoteHistory": {
 		"payload": "20fd641fdf037f2d",
-		"success": "a1bc6ba5858042d0",
+		"success": "93ed560acd10237e",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

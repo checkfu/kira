@@ -610,6 +610,22 @@ export class SetBotCheckIn extends UiRpc.CommandService<SetBotCheckIn>()("kira/S
 	invalidates: () => [BotCheckIn],
 }) {}
 
+/** Whether a bot keeps what it learns in its person's conversations, and what that cost this month. */
+export class BotLearning extends UiRpc.QueryService<BotLearning>()("kira/BotLearning", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotLearning",
+	staleTime: "30 seconds",
+}) {}
+
+/** Turns that on, for what is said from then on, or off. */
+export class SetBotLearning extends UiRpc.CommandService<SetBotLearning>()("kira/SetBotLearning", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotLearningSet",
+	invalidates: () => [BotLearning],
+}) {}
+
 /** Saves a note as its person edited it, against what they read. */
 export class SaveBotNote extends UiRpc.CommandService<SaveBotNote>()("kira/SaveBotNote", {
 	group: Api,
@@ -652,6 +668,8 @@ export const HostedBotsData = together(
 		held(AnswerSuggestion),
 		refreshed(BotCheckIn, "BotCheckIn"),
 		held(SetBotCheckIn),
+		refreshed(BotLearning, "BotLearning"),
+		held(SetBotLearning),
 	),
 	refreshed(BotNoteGet, "BotNoteGet"),
 	refreshed(BotNoteHistory, "BotNoteHistory"),

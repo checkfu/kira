@@ -329,6 +329,8 @@ export const REACH = {
 	BotSuggestionAnswer: { person: "ChatWithBot" },
 	BotCheckIn: "read",
 	BotCheckInSet: { person: "ChatWithBot" },
+	BotLearning: "read",
+	BotLearningSet: { person: "ChangeBot" },
 	// the workspace's skills: anyone reads them; a person writes and saves one, a bot drafts one
 	// what every bot reads: written by who started the workspace, and proposed by anyone, bots at the door too
 	SharedNotesGet: "read",

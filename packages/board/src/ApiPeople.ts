@@ -6,6 +6,7 @@ import { BudgetStanding } from "./BotBudgets.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
+import { BotLearning as Learning } from "./BotLearning.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
@@ -192,6 +193,18 @@ export class BotCheckIn extends Rpc.make("BotCheckIn", {
 /** Makes a bot the caller's one main bot, or stops it checking in. */
 export class BotCheckInSet extends Rpc.make("BotCheckInSet", {
 	payload: { bot: BotId, on: Schema.Boolean, timezone: Schema.String },
+	error: Refused,
+}) {}
+
+/** Whether a bot of the caller's keeps what it learns in their conversations, and what that cost. */
+export class BotLearning extends Rpc.make("BotLearning", {
+	payload: { bot: BotId },
+	success: Learning,
+	error: Refused,
+}) {}
+
+export class BotLearningSet extends Rpc.make("BotLearningSet", {
+	payload: { bot: BotId, on: Schema.Boolean },
 	error: Refused,
 }) {}
 
@@ -939,6 +952,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotSuggestionAnswer,
 	BotCheckIn,
 	BotCheckInSet,
+	BotLearning,
+	BotLearningSet,
 	SkillList,
 	SkillGet,
 	SkillFileGet,

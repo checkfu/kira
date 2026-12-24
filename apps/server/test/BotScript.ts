@@ -269,6 +269,7 @@ export const conversation = (
 			},
 			runner: yield* makeAutomationRunner().pipe(Effect.provideService(Board, board)),
 			settle,
+			later: (work) => work,
 		}).pipe(
 			Effect.provide([
 				Layer.succeed(Board, board),

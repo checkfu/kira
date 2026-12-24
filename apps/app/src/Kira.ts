@@ -470,6 +470,8 @@ export {
 	BotCheckIn,
 	BotSuggestions,
 	SetBotCheckIn,
+	BotLearning,
+	SetBotLearning,
 	BotNoteSearch,
 	BotNoteGet,
 	BotNoteHistory,
