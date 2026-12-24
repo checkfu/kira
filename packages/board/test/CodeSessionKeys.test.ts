@@ -23,7 +23,6 @@ const started = (tools: boolean) => {
 	board.people.join(ADA, "Ada", ada(1))
 	board.machines.connect({ id: MINI, name: "Studio" }, ada(2))
 	board.machines.saidAcp(MINI, true)
-	board.machines.saidAcp(MINI, true)
 	board.issues.file({ id: "t", title: "Ship" }, ada(3), "f1")
 	board.code.start(
 		{
@@ -52,7 +51,7 @@ const tagOf = (work: () => void) => {
 }
 
 describe("kira's tools in a session on a machine", () => {
-	it("are given by its person alone, and only to an agent kira talks to", () => {
+	it("are given by its person alone, and never by an agent", () => {
 		const { board } = started(false)
 		const asked = { title: "More", machine: MINI, harness: "acp", tools: true } as const
 		assert.strictEqual(
@@ -60,10 +59,6 @@ describe("kira's tools in a session on a machine", () => {
 				board.code.start({ ...asked, id: "s2" }, { ...ada(5), kind: "agent", by: BOT }, "k2"),
 			),
 			"PeopleOnly",
-		)
-		assert.strictEqual(
-			refusedAs(() => board.code.start({ ...asked, id: "s3", harness: "acp" }, ada(5), "k3")),
-			"BadInput",
 		)
 		board.code.start({ ...asked, id: "s4" }, ada(5), "k4")
 		assert.isTrue(board.codeKeys.given("s4"))

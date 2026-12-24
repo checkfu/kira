@@ -82,7 +82,7 @@ describe("a session's other terminals", () => {
 		tools.forEach((tool, at) => terminals.add({ id: `x${at}`, tool }, "s1", ada(6), 6 + at))
 		assert.deepStrictEqual(
 			terminals.of("s1").map((each) => each.title),
-			["Terminal", "Terminal 2", "Claude Code 2", "Codex", "Codex 2"],
+			["Terminal", "Terminal 2", "Claude Code", "Codex", "Codex 2"],
 		)
 		for (let at = tools.length; at < TERMINALS_A_SESSION; at += 1) {
 			terminals.add({ id: `x${at}`, tool: null }, "s1", ada(20), 20 + at)

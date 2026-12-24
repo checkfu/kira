@@ -57,7 +57,7 @@ describe("a session carried on where its agent left it", () => {
 		assert.strictEqual(carry.shown("s1", ada(7)).offered, "ended")
 		assert.strictEqual(carry.ask("s1", AGAIN, ada(7), true), MINI)
 		// until then it is as it was
-		assert.deepStrictEqual(life(), { _tag: "Closed", terminal: "t1" })
+		assert.deepStrictEqual(life(), { _tag: "Closed", terminal: "s1" })
 		assert.deepStrictEqual(carry.wanted("s1"), AGAIN)
 		assert.isTrue(carry.started("s1", "c1", "t2", ada(8)))
 		assert.deepStrictEqual(life(), { _tag: "Terminal", terminal: "t2", standing: null })
@@ -116,7 +116,7 @@ describe("a session carried on where its agent left it", () => {
 		carry.ask("s1", { ...AGAIN, id: "c2" }, ada(8), true)
 		made.code.edit("s1", "archived", false, true, ada(9), "k3")
 		assert.isFalse(carry.started("s1", "c2", "t3", ada(9)))
-		assert.deepStrictEqual(life(), { _tag: "Closed", terminal: "t1" })
+		assert.deepStrictEqual(life(), { _tag: "Closed", terminal: "s1" })
 	})
 
 	it("is offered where work is kept, and where only a shell is left of its agent", () => {

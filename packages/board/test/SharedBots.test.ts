@@ -839,7 +839,11 @@ describe("a shared bot, on what it made in a teammate's chat", () => {
 		// its person's machine is never the teammate's
 		assert.strictEqual(
 			refusedAs(() =>
-				made.act("CodeStart", { prompt: "Fix it", machine: "Studio", harness: "acp" }, forBen),
+				made.act(
+					"CodeStart",
+					{ prompt: "Fix it", machine: "Studio", harness: "acp", agent: "codex" },
+					forBen,
+				),
 			),
 			"NotFound",
 		)

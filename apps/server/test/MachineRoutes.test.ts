@@ -178,6 +178,7 @@ describe("the gates in front of a machine", () => {
 	it("answers where a session's terminal is: its owner steers, another member watches", () => {
 		const { board, gate } = setUp()
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
+		board.machines.saidAcp(MINI, true)
 		board.code.start(
 			{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 			person(ADA, 6),
@@ -192,16 +193,15 @@ describe("the gates in front of a machine", () => {
 		assert.deepStrictEqual(gate.reach("s1", ADA, 9), {
 			ok: true,
 			machine: MINI,
-			terminal: "t7",
+			terminal: "s1",
 			steer: true,
 		})
 		assert.deepStrictEqual(gate.reach("s1", BEN, 9), {
 			ok: true,
 			machine: MINI,
-			terminal: "t7",
+			terminal: "s1",
 			steer: false,
 		})
-		assert.strictEqual(gate.reach("t7", ADA, 9).ok, false)
 		assert.strictEqual(gate.reach("s1", "eve@example.com", 9).ok, false)
 		// someone who may only look opens no shell, nor connects one of their own
 		board.setRole(BEN, "viewer", person(ADA, 10))
@@ -292,6 +292,7 @@ describe("a connector built before the calls were declared", () => {
 			assert.deepStrictEqual(read((yield* send("GET", "/machine/sessions")).text), {
 				sessions: [],
 			})
+			board.machines.saidAcp(MINI, true)
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp", prompt: "Fix it" },
 				person(ADA, 6),
@@ -312,7 +313,7 @@ describe("a connector built before the calls were declared", () => {
 			})
 			assert.deepStrictEqual(
 				yield* send("POST", "/machine/placed", { session: "s1", terminal: "t7" }),
-				{ status: 200, text: '{"terminal":"t7"}' },
+				{ status: 200, text: '{"terminal":"s1"}' },
 			)
 			// with no `why`, as a connector older still sends it
 			assert.deepStrictEqual(
@@ -338,14 +339,14 @@ describe("a connector built before the calls were declared", () => {
 				id: "s1",
 				title: "Fix login",
 				harness: "acp",
-				terminal: "t7",
+				terminal: "s1",
 				state: "working",
 				prompt: null,
 				project: null,
 			})
 			assert.deepStrictEqual(board.code.get("s1")?.life, {
 				_tag: "Terminal",
-				terminal: "t7",
+				terminal: "s1",
 				standing: "working",
 			})
 		}),
@@ -398,6 +399,7 @@ describe("a connector built before the calls were declared", () => {
 					["s2", "p2"],
 					["fork", "p1"],
 				] as const) {
+					board.machines.saidAcp(MINI, true)
 					board.code.start(
 						{
 							id,
@@ -455,6 +457,7 @@ describe("a connector built before the calls were declared", () => {
 					["s2", "p1"],
 					["s3", "p2"],
 				] as const) {
+					board.machines.saidAcp(MINI, true)
 					board.code.start(
 						{ id, title: id, machine: MINI, harness: "acp", project },
 						person(ADA, 6),
@@ -512,6 +515,7 @@ describe("a connector built before the calls were declared", () => {
 					},
 					5,
 				)
+				board.machines.saidAcp(MINI, true)
 				board.code.start(
 					{
 						id: "s1",
@@ -524,6 +528,7 @@ describe("a connector built before the calls were declared", () => {
 					person(ADA, 6),
 					"k1",
 				)
+				board.machines.saidAcp(MINI, true)
 				board.code.start(
 					{ id: "s2", title: "Plain", machine: MINI, harness: "acp" },
 					person(ADA, 6),
@@ -558,6 +563,7 @@ describe("a connector built before the calls were declared", () => {
 				const { board, gate, kept } = setUp()
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
+				board.machines.saidAcp(MINI, true)
 				board.code.start(
 					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp", prompt: "Fix it" },
 					person(ADA, 6),
@@ -584,7 +590,7 @@ describe("a connector built before the calls were declared", () => {
 				)
 				ok(yield* send("POST", "/machine/told", { session: "s1", state: "working" }))
 				ok(yield* send("POST", "/machine/told", { session: "s1", state: "ended" }))
-				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Closed", terminal: "t7" })
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Closed", terminal: "s1" })
 				// once it ended: still in what its machine reads, so its last readings are taken
 				assert.strictEqual(
 					read((yield* send("GET", "/machine/sessions")).text).sessions[0]?.state,
@@ -599,7 +605,7 @@ describe("a connector built before the calls were declared", () => {
 				assert.deepStrictEqual(board.code.get("s1")?.place, place)
 				assert.deepStrictEqual([...kept], [["terminals/s1", last]])
 				assert.strictEqual(board.code.shown("s1")?.size, last.length)
-				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Closed", terminal: "t7" })
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Closed", terminal: "s1" })
 			}),
 	)
 
@@ -695,6 +701,7 @@ describe("a connector built before the calls were declared", () => {
 			const { board, gate } = setUp()
 			const send = yield* sending(gate)
 			yield* send("GET", "/machine/sessions")
+			board.machines.saidAcp(MINI, true)
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 				person(ADA, 6),
@@ -785,6 +792,7 @@ describe("a connector built before the calls were declared", () => {
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
 				[
+					"lastSeq",
 					"id",
 					"title",
 					"harness",
@@ -812,6 +820,7 @@ describe("a connector built before the calls were declared", () => {
 				const { board, gate } = setUp()
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
+				board.machines.saidAcp(MINI, true)
 				board.code.start(
 					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 					person(ADA, 6),
@@ -831,6 +840,7 @@ describe("a connector built before the calls were declared", () => {
 				assert.deepStrictEqual(
 					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
 					[
+						"lastSeq",
 						"id",
 						"title",
 						"harness",
@@ -867,6 +877,7 @@ describe("a connector built before the calls were declared", () => {
 				const { board, gate, kept, bucket } = setUp()
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
+				board.machines.saidAcp(MINI, true)
 				board.code.start(
 					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 					person(ADA, 6),
@@ -894,6 +905,7 @@ describe("a connector built before the calls were declared", () => {
 				assert.deepStrictEqual(
 					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
 					[
+						"lastSeq",
 						"id",
 						"title",
 						"harness",
@@ -943,6 +955,7 @@ describe("a connector built before the calls were declared", () => {
 			const { board, gate, kept } = setUp()
 			const send = yield* sending(gate)
 			yield* send("GET", "/machine/sessions")
+			board.machines.saidAcp(MINI, true)
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 				person(ADA, 5),
@@ -963,6 +976,7 @@ describe("a connector built before the calls were declared", () => {
 				const { board, gate, kept, bucket } = setUp()
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
+				board.machines.saidAcp(MINI, true)
 				board.code.start(
 					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 					person(ADA, 6),
@@ -1023,6 +1037,7 @@ describe("a connector built before the calls were declared", () => {
 			const { board, gate } = setUp()
 			const send = yield* sending(gate)
 			yield* send("GET", "/machine/sessions")
+			board.machines.saidAcp(MINI, true)
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 				person(ADA, 6),
@@ -1112,6 +1127,7 @@ describe("one changed file, read from its machine for its person", () => {
 			hand,
 		)
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
+		board.machines.saidAcp(MINI, true)
 		board.code.start(
 			{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 			person(ADA, 6),
@@ -1542,7 +1558,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			assert.deepStrictEqual(heard, [`stop ${MINI} s1`])
 			assert.deepStrictEqual(board.code.get("s1")?.life, {
 				_tag: "Terminal",
-				terminal: "t1",
+				terminal: "s1",
 				standing: "idle",
 			})
 			// its machine says the same a moment later: still nothing to tell
@@ -2774,6 +2790,7 @@ describe("a deleted session, its machine told of it", () => {
 			["s1", "Old"],
 			["s2", "Older"],
 		] as const) {
+			board.machines.saidAcp(MINI, true)
 			board.code.start(
 				{ id, title, project: "p1", machine: MINI, harness: "acp" },
 				person(ADA, 4),

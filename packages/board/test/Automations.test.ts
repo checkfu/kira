@@ -2269,7 +2269,7 @@ describe("a queue", () => {
 				trigger: {
 					kind: "queue",
 					view: "lake_sessions",
-					filters: [{ column: "harness", op: "eq", value: "codex" }],
+					filters: [{ column: "harness", op: "eq", value: "acp" }],
 					on: ["code_session"],
 				},
 			},

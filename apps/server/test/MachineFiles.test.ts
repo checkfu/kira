@@ -244,7 +244,7 @@ describe("what a machine says it can do", () => {
 		() =>
 			Effect.gen(function* () {
 				const { board, asMachine } = setUp()
-				assert.isFalse(board.machines.saidAcpOf(MINI))
+				board.machines.saidAcp(MINI, false)
 				// a call that says nothing changes nothing
 				yield* (yield* asMachine(MINI)).sessions()
 				assert.isFalse(board.machines.saidAcpOf(MINI))

@@ -281,7 +281,7 @@ describe("another member's coding session", () => {
 				)
 				assert.deepStrictEqual(yield* api.CodeTerminal({ id: "code_m" }, AS_BOB), {
 					machine: MINI.id,
-					terminal: "t7",
+					terminal: "code_m",
 					steer: false,
 				})
 				assert.strictEqual(

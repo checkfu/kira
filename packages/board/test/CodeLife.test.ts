@@ -375,8 +375,8 @@ const afterOnMachine = (state: MachineState, move: MachineMove): string => {
 }
 
 /**
- * - A machine gives a session one terminal, once: again with the same it answers as it is,
- *   with another, IdTaken. One it said it could not start gets none.
+ * - A machine says once that a session started there: again, with whatever word, it answers as it
+ *   is. One it said it could not start stays so.
  * - Before its terminal, the one thing a machine can say is that it could not start it.
  * - In its terminal it stands as its machine says, until the machine says it ended: Closed is
  *   the end, and stays.
@@ -410,7 +410,7 @@ const MACHINE_TABLE = {
 		finished: "refused: BadInput",
 	},
 	Terminal: {
-		placed: "refused: IdTaken",
+		placed: "Terminal",
 		"placed the same terminal": "Terminal",
 		"told working": "Terminal",
 		"told waiting": "Terminal",
@@ -422,7 +422,7 @@ const MACHINE_TABLE = {
 		finished: "refused: BadInput",
 	},
 	Closed: {
-		placed: "refused: IdTaken",
+		placed: "Closed",
 		"placed the same terminal": "Closed",
 		"told working": "Closed",
 		"told waiting": "Closed",

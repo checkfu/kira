@@ -4010,7 +4010,7 @@ describe("the door", () => {
 					act(
 						{
 							command: "CodeStart",
-							input: { prompt: "Fix it", harness: "acp", leeway: "plans_first" },
+							input: { prompt: "Fix it", harness: "acp", agent: "codex", leeway: "plans_first" },
 							key: "m",
 						},
 						call,
@@ -4093,7 +4093,7 @@ describe("the door", () => {
 			act(
 				{
 					command: "CodeStart",
-					input: { prompt: "Go", harness: "acp", issue: "KIR-1" },
+					input: { prompt: "Go", harness: "acp", agent: "codex", issue: "KIR-1" },
 					key: "c",
 				},
 				call,
@@ -4160,10 +4160,16 @@ describe("the door", () => {
 				],
 				[
 					"BadInput",
-					"Harness pi runs on kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.",
+					"Harness pi runs on kira's host, not on a machine. Leave machine and agent out, or use harness acp.",
 				],
 			)
-			assert.strictEqual(said({ prompt: "Go", harness: "acp", model: "sonnet" })?.tag, "BadInput")
+			assert.strictEqual(
+				said({ prompt: "Go", harness: "acp", agent: "codex", model: "sonnet" })?.tag,
+				"BadInput",
+			)
+			// one of the tools that ran in a terminal once: said what to use instead, and nothing starts
+			assert.include(said({ prompt: "Go", harness: "codex" })?.message ?? "", "harness acp")
+			assert.include(said({ prompt: "Go", harness: "acp" })?.message ?? "", "as agent")
 			// a machine with no tool named: a start left to itself is for the host, so it is asked which
 			assert.deepStrictEqual(
 				[
@@ -4172,7 +4178,7 @@ describe("the door", () => {
 				],
 				[
 					"BadInput",
-					"A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on kira's host.",
+					"A session on a machine has harness acp, and names one of the machine's coding tools as agent. Or leave machine and agent out, for a session on kira's host.",
 				],
 			)
 			// no host: the same words a screen is given, and nothing waits for a yes
@@ -4190,7 +4196,7 @@ describe("the door", () => {
 		const BEA = "bea@example.com"
 		const MAC = `machine_${"a".repeat(32)}`
 		const HERS = `machine_${"b".repeat(32)}`
-		const start = { prompt: "Fix the flaky test", harness: "acp" }
+		const start = { prompt: "Fix the flaky test", harness: "acp", agent: "codex" }
 		const setup = () => {
 			const made = door()
 			const { board } = made
@@ -4210,7 +4216,7 @@ describe("the door", () => {
 			assert.strictEqual(sessions().length, 0)
 			const card = board.approvals.get(id)
 			assert.include(card?.shown ?? "", "Machine: Studio")
-			assert.include(card?.shown ?? "", "Tool: claude-code")
+			assert.include(card?.shown ?? "", "Tool: codex")
 			assert.include(card?.shown ?? "", "Fix the flaky test")
 			// the same key with other words is another question: nothing of it runs
 			approvalIn(() =>
@@ -4243,7 +4249,7 @@ describe("the door", () => {
 			const [session] = sessions()
 			assert.deepStrictEqual(
 				[session?.owner, session?.machine, session?.harness, session?.title],
-				[ADA, MAC, "claude-code", "Fix the flaky test"],
+				[ADA, MAC, "acp", "Fix the flaky test"],
 			)
 			assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the flaky test")
 			// the history says which agent asked
@@ -4677,7 +4683,7 @@ describe("the door", () => {
 /** A coding start that says which message asked for it. */
 const asking = (askedIn: string, key = "s") => ({
 	command: "CodeStart" as const,
-	input: { prompt: "Fix the login bug", harness: "acp", askedIn },
+	input: { prompt: "Fix the login bug", harness: "acp", agent: "codex", askedIn },
 	key,
 })
 
@@ -4838,7 +4844,7 @@ describe("the door: messages that name an agent", () => {
 			act(
 				{
 					command: "CodeStart",
-					input: { prompt: "Fix the login bug", harness: "acp" },
+					input: { prompt: "Fix the login bug", harness: "acp", agent: "codex" },
 					key: "s",
 				},
 				call,
@@ -4910,7 +4916,7 @@ describe("the door: messages that name an agent", () => {
 				act(
 					{
 						command: "CodeStart",
-						input: { prompt: "Another", harness: "acp" },
+						input: { prompt: "Another", harness: "acp", agent: "codex" },
 						key: "p",
 					},
 					call,
@@ -5235,7 +5241,7 @@ describe("saying something more to a hosted session", () => {
 		onMachine.board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 3))
 		onMachine.board.bots.set(CLAUDE, "trusted", true, person(ADA, 3))
 		onMachine.act(
-			{ command: "CodeStart", input: { prompt: "Go", harness: "acp" }, key: "m" },
+			{ command: "CodeStart", input: { prompt: "Go", harness: "acp", agent: "codex" }, key: "m" },
 			onMachine.call,
 		)
 		const [session] = sessionsOn(onMachine.board)

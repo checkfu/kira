@@ -22,7 +22,8 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
-import { BEA, StageMessage, world } from "./world.ts"
+import type { Sql } from "@kira/board/Sql"
+import { BEA, inTerminal, StageMessage, world } from "./world.ts"
 
 // A session on a person's machine, on the same page as one on the agents' host: the same
 // header, byline and words for how it stands. One that ran in a terminal, as sessions once did, is
@@ -58,9 +59,13 @@ const Page = Html.component({
 const row = (name: string) => HtmlLocator.role("listitem", { name })
 
 /** A session on Studio, owned by `owner`; Studio's line is up when `up` says so (offline by default). */
-const onStudio = (owner: string, then: (board: Board) => void = () => undefined, up = false) =>
+const onStudio = (
+	owner: string,
+	then: (board: Board, sql: Sql) => void = () => undefined,
+	up = false,
+) =>
 	world(
-		(board) => {
+		(board, sql) => {
 			const who = person(owner, 2)
 			if (owner !== BEA) {
 				board.people.invite(owner, person(BEA, 1))
@@ -73,7 +78,7 @@ const onStudio = (owner: string, then: (board: Board) => void = () => undefined,
 				who,
 				"s1",
 			)
-			then(board)
+			then(board, sql)
 		},
 		[],
 		{ environments: [], vaults: [] },
@@ -161,7 +166,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 			// before its terminal it is starting, as the list says of it
 			yield* page.expect(Locator.text(", starting")).toExist()
-			yield* page.expect(Locator.text("Codex")).toExist()
+			yield* page.expect(Locator.text("an agent")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Runs on Studio, offline" }))
 				.toHaveAttribute("href", machineHref(STUDIO))
@@ -170,7 +175,14 @@ describe("A session on a machine, on the session page", () => {
 
 	// KIR-744: kira draws no terminal; one that ran in a terminal is read only, with the one plain line
 	it("that ran in a terminal says so, and offers nothing to write in or to end: its work is in Changes", async () => {
-		const { layer } = onStudio(BEA, standing("working"), true)
+		const { layer } = onStudio(
+			BEA,
+			(board, sql) => {
+				standing("working")(board)
+				inTerminal(sql, "code_one")
+			},
+			true,
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
