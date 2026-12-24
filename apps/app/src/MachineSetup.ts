@@ -1,5 +1,5 @@
 import { ArrangeChange, Arranged, CommandLine, ProbeResult } from "@kira/board/MachineArranging"
-import type { ArrangedFolder } from "@kira/board/MachineArranging"
+import type { ArrangedFolder, PlanLimit } from "@kira/board/MachineArranging"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -8,6 +8,7 @@ import { Command, Query, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
+import { fullMoment } from "./Dates.ts"
 import { CodeProjects, liveProjectsOf, ProjectGet, Projects } from "./Kira.ts"
 import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -65,6 +66,13 @@ export class ArrangeMachine extends AppCommand.Service<ArrangeMachine>()("kira/A
 }
 
 export const MachineSetupLayers = Layer.mergeAll(MachineSetupOf.layer, ArrangeMachine.layer)
+
+/** "5-hour limit: 62% used, begins again Dec 24, 2026, 4:00 PM". */
+const planWords = ({ name, percent, resets, reached }: PlanLimit): string => {
+	const used = reached ? "reached" : percent === null ? null : `${Math.round(percent)}% used`
+	const again = resets === null ? null : `begins again ${fullMoment(resets)}`
+	return `${name}: ${[used, again].filter((each) => each !== null).join(", ")}`
+}
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
@@ -600,6 +608,13 @@ export const MachineSetup = Html.component({
 											.children(
 												agent.name,
 												h.span.attrs(sx(styles.path)).children(agent.command),
+												h.span
+													.attrs(sx(styles.note))
+													.children(
+														(arrangement.plans[agent.id] ?? []).length === 0
+															? "Plan use: not reported"
+															: (arrangement.plans[agent.id] ?? []).map(planWords).join(" · "),
+													),
 												testedWords(agent.command) !== null &&
 													h.span
 														.attrs({ role: "status", ...sx(styles.note) })

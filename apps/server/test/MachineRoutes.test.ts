@@ -547,12 +547,33 @@ describe("a connector built before the calls were declared", () => {
 				for (let i = 0; i < 2; i++) {
 					assert.strictEqual((yield* send("POST", "/machine/said", payload)).status, 200)
 				}
+				// a turn's end says what it used and how full its context is: kept once, however often it is said
+				const spent = { input: 70, output: 30, cached: 900, model: "big" }
+				const end = {
+					...payload.events[0],
+					seq: 2,
+					id: "s2-2",
+					type: "session.status_idle",
+					text: "end_turn",
+					tokens: 1000,
+					spent,
+					context: { used: 48_000, size: 200_000 },
+				}
+				for (let i = 0; i < 2; i++) {
+					const said = { session: "s2", events: [end] }
+					assert.strictEqual((yield* send("POST", "/machine/said", said)).status, 200)
+				}
+				assert.deepStrictEqual(board.costs.context("s2"), { used: 48_000, size: 200_000 })
+				assert.deepStrictEqual(board.costs.turns("s2"), [
+					{ turn: 2, at: Date.parse(end.at ?? ""), cost: { _tag: "NotKnown" } },
+				])
+				assert.isNull(board.costs.context("s1"))
 				const told = startsOf((yield* send("GET", "/machine/sessions")).text).sessions
 				assert.deepStrictEqual(
 					told.map((session) => [session.id, session.tools, session.lastSeq]),
 					[
 						["s1", true, 1],
-						["s2", undefined, 0],
+						["s2", undefined, 2],
 					],
 				)
 				const keyOf = (answer: { readonly text: string }) =>

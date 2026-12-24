@@ -77,6 +77,16 @@ export const MachineAgent = Schema.Struct({
 })
 export type MachineAgent = typeof MachineAgent.Type
 
+/** One limit of the plan an agent runs on, as the agent says it: how much is used, and when it begins again. */
+export const PlanLimit = Schema.Struct({
+	name: Schema.String.check(Schema.isMaxLength(100)),
+	/** of what the plan allows; null where the agent does not say */
+	percent: Schema.NullOr(Schema.Finite),
+	resets: Schema.NullOr(Schema.Int),
+	reached: Schema.Boolean,
+})
+export type PlanLimit = typeof PlanLimit.Type
+
 export const Arrangement = Schema.Struct({
 	/** where the sessions of every other project start */
 	start: Schema.String,
@@ -87,6 +97,10 @@ export const Arrangement = Schema.Struct({
 	tools: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** the agents this machine runs, each its own command (an agent session that is not a terminal) */
 	agents: Schema.Array(MachineAgent).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** by agent, the limits of its plan as a session of it here last read them. None for one that says none */
+	plans: Schema.Record(Schema.String, Schema.Array(PlanLimit).check(Schema.isMaxLength(20))).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed({})),
+	),
 })
 export type Arrangement = typeof Arrangement.Type
 

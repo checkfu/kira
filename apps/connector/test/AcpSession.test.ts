@@ -25,10 +25,10 @@ describe("a session on a fake agent, end to end", () => {
 							const feed = makeFeed({ seq: 1, id: "code_x" })
 							const { sessionId } = yield* connection.newSession(process.cwd())
 							const asked = [feed.userSaid("fix it"), feed.running()]
-							const why = yield* connection.prompt(sessionId, "fix it")
+							const { why, spent } = yield* connection.prompt(sessionId, "fix it")
 							const said = (yield* connection.updates).flatMap((each) => feed.update(each))
 							yield* connection.kill
-							return [...asked, ...said, ...feed.ended(why, 0)]
+							return [...asked, ...said, ...feed.ended(why, spent)]
 						}),
 					),
 				),

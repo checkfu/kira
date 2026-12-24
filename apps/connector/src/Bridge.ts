@@ -2,6 +2,7 @@ import { makeDeliveries } from "./Deliveries.ts"
 import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
 	AgentOptions,
+	Arrangement,
 	CodeEvent,
 	FolderFault,
 	MachineArchiving,
@@ -270,6 +271,8 @@ export const makeBridge = (
 		 * it ended, leaves the map; and when the bridge goes they all go, each taking its agent with it.
 		 */
 		const running = yield* FiberMap.make<string>()
+		/** by agent, what is used of the plan it runs on, as its sessions here last read it */
+		const plans = yield* Ref.make<Arrangement["plans"]>({})
 		/**
 		 * Each running session's runner once its agent has started, which is where the person's words, an
 		 * answer to an ask, a stop and an end go. A session whose agent never starts fails whoever waits.
@@ -524,6 +527,10 @@ export const makeBridge = (
 											Deferred.await(placed),
 											tell(kira.offers?.(session.id, choices) ?? Effect.void),
 										),
+									limits: (limits) =>
+										session.agent === undefined || session.agent === null
+											? Effect.void
+											: Ref.update(plans, (known) => ({ ...known, [session.agent ?? ""]: limits })),
 									keptWrite: (kept) =>
 										writeKept(session.id, kept).pipe(
 											Effect.provideService(FileSystem.FileSystem, files),
@@ -1235,13 +1242,23 @@ export const makeBridge = (
 						case "arrange": {
 							// read apart from the line, so a slow git never holds up words
 							return Effect.forkScoped(
-								Effect.flatMap(
-									(
+								Effect.gen(function* () {
+									const arranged = yield* (
 										options.arranging?.arrange(words.change, words.title) ??
 										Effect.succeed({ _tag: "Refused", why: "not_kept" } as const)
-									).pipe(Effect.provideService(FileSystem.FileSystem, files)),
-									(arranged) => say({ _tag: "arranged", ask: words.ask, arranged }),
-								),
+									).pipe(Effect.provideService(FileSystem.FileSystem, files))
+									yield* say({
+										_tag: "arranged",
+										ask: words.ask,
+										arranged:
+											arranged._tag === "Stands"
+												? {
+														...arranged,
+														arrangement: { ...arranged.arrangement, plans: yield* Ref.get(plans) },
+													}
+												: arranged,
+									})
+								}),
 							)
 						}
 						case "names":

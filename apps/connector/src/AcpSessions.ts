@@ -1,6 +1,6 @@
 import type { Attempt } from "./Deliveries.ts"
 import type { AttachedItem, ModeOutcome } from "@kira/wire/Machine"
-import type { AgentOptions, SessionState } from "@kira/wire/MachineApi"
+import type { AgentOptions, PlanLimit, SessionState } from "@kira/wire/MachineApi"
 import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -17,7 +17,7 @@ import * as Stream from "effect/Stream"
 import type { PlatformError } from "effect/PlatformError"
 import { dirname, join } from "node:path"
 import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
-import { wantsSignIn } from "./Acp.ts"
+import { PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { make as makeFeed } from "./AcpFeed.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
@@ -149,6 +149,8 @@ interface AcpRunnerOptions {
 	readonly told: (state: SessionState) => Effect.Effect<void>
 	/** what the agent lets its person choose changed; how it was as it began is the runner's `options` */
 	readonly offers: (options: AgentOptions) => Effect.Effect<void>
+	/** what is used of the plan its agent runs on, whenever the agent says it */
+	readonly limits: (limits: ReadonlyArray<PlanLimit>) => Effect.Effect<void>
 	/** writes the session's kept state in the connector's config dir */
 	readonly keptWrite: (kept: SessionKept) => Effect.Effect<void>
 	/** a line for this machine's own output */
@@ -360,6 +362,9 @@ export const runAcpSession = (
 			loaded ?? (yield* connection.newSession(options.cwd, tools).pipe(Effect.catch(failed)))
 		const { sessionId } = opened
 		const offered = yield* Ref.make(opened.options)
+		if (about.saysLimits) {
+			yield* Effect.forkScoped(connection.askLimits)
+		}
 		/** the agent works in another of its ways: true where that is news */
 		const modeIs = (mode: string) =>
 			Ref.modify(offered, (from): readonly [boolean, AgentOptions] =>
@@ -407,7 +412,7 @@ export const runAcpSession = (
 					)
 		}
 		if (wasTurning) {
-			yield* sendEvents(feed.ended("interrupted", 0))
+			yield* sendEvents(feed.ended("interrupted", null))
 		}
 		if (kept !== null && kept.sessionId !== null && loaded === null) {
 			yield* sendEvents(feed.startedOver())
@@ -433,6 +438,9 @@ export const runAcpSession = (
 				for (const update of batch) {
 					if (update._tag === "mode") {
 						yield* worksAs(update.mode)
+					}
+					if (update._tag === "limits") {
+						yield* options.limits(update.limits)
 					}
 				}
 				yield* Ref.update(writing, (text) => batch.reduce(writingAfter, text))
@@ -500,6 +508,23 @@ export const runAcpSession = (
 					return
 				}
 				const how = yield* connection.prompt(sessionId, prompt, attached).pipe(Effect.result)
+				// its person's plan has nothing left for now: the agent stays, for when it has again
+				if (
+					how._tag === "Failure" &&
+					how.failure._tag === "AcpRefused" &&
+					how.failure.code === PLAN_USED_UP
+				) {
+					const { message } = how.failure
+					if (attempt !== undefined) {
+						yield* attempt.confirm
+					}
+					yield* said(() => feed.usedUp(message))
+					yield* clearWriting
+					if (!refused && (yield* Ref.get(phase))._tag !== "Ended") {
+						yield* rest
+					}
+					return
+				}
 				if (how._tag === "Failure") {
 					// what the agent says it could not do is the person's to read, not a hidden state
 					if ((yield* markEnded(wordsOf(how.failure, agent))) && how.failure._tag !== "AcpGone") {
@@ -511,7 +536,7 @@ export const runAcpSession = (
 					yield* attempt.confirm
 				}
 				// everything the agent said in the turn is said before the end, never after
-				yield* said(() => feed.ended(how.success, 0))
+				yield* said(() => feed.ended(how.success.why, how.success.spent))
 				yield* clearWriting
 				if (refused) {
 					return
