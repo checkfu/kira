@@ -1,5 +1,6 @@
 import { EVENT_APPS, eventsIn } from "@kira/board/AutomationEvents"
 import type { BotWatch } from "@kira/board/BotWatches"
+import type { WatchedPage } from "@kira/board/WatchedPages"
 import { FILTERS_MOST } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { HookAddress } from "../HookAddress.ts"
@@ -26,13 +27,13 @@ import {
 	AddBotWatch,
 	MakeWatchAddress,
 	BotWatches,
+	CheckWatchedPage,
 	GetMe,
 	PauseBotWatch,
 	RemoveBotWatch,
 	SetWatchRunsIn,
 	settledAs,
 } from "../Kira.ts"
-import { CreateAutomation, SaveAutomationDraft } from "../kira/Automations.ts"
 import {
 	Kept,
 	KEPT,
@@ -47,7 +48,7 @@ import {
 	unsavedKey,
 	unsavedOf,
 } from "../UnsavedText.ts"
-import { automationHref, botChatHref } from "../routes.ts"
+import { botChatHref } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
@@ -56,6 +57,8 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { notRead, part } from "./parts.ts"
 import { plural } from "../Plural.ts"
+import { ago } from "../Dates.ts"
+import { nowOf, nowSource } from "../Now.ts"
 
 // What a bot does when someone says something: each time a person's message in a channel says
 // the phrase, a new chat starts with the watch's words and what was said, and its answer
@@ -69,9 +72,36 @@ const filtersOf = (text: string): ReadonlyArray<string> =>
 		.filter((line) => line !== "")
 		.slice(0, FILTERS_MOST)
 
-/** What a task that watches a page asks of its bot each time, with the note it keeps of what it saw. */
-export const pagePrompt = (address: string, about: string): string =>
-	`Open ${address} and tell me if ${about} changed since last time. Keep a note of what you saw in your memory (Remember, as watched/page.md) so the next time you can compare; say nothing if nothing changed.`
+/** How often a watched page may be read, in minutes, and what each is called. */
+const PAGE_EVERY: ReadonlyArray<readonly [minutes: number, words: string]> = [
+	[5, "Every 5 minutes"],
+	[15, "Every 15 minutes"],
+	[60, "Every hour"],
+	[360, "Every 6 hours"],
+	[1440, "Every day"],
+]
+
+/** How often a page is read, as its watch says it. */
+const everyWords = (minutes: number): string =>
+	(PAGE_EVERY.find(([each]) => each === minutes)?.[1] ?? `Every ${minutes} minutes`).toLowerCase()
+
+/** How a watched page stands: when it was read last, and when it last said something new. */
+const pageStanding = (page: WatchedPage, now: number | null): string =>
+	page.checkedAt === null
+		? "not checked yet"
+		: page.fault !== null
+			? `couldn't be read ${ago(page.checkedAt, now)}: ${page.fault}`
+			: `last checked ${ago(page.checkedAt, now)}, ${page.changedAt === null ? "no change yet" : `last changed ${ago(page.changedAt, now)}`}`
+
+/** Whether the form says what starts the watch: a phrase, a page's address, or a kind that needs neither. */
+const startsOn = (model: {
+	readonly when: "message" | "event" | "webhook" | "page"
+	readonly phrase: string
+	readonly page: string
+}): boolean =>
+	model.when === "message"
+		? model.phrase.trim().length >= 2
+		: model.when !== "page" || model.page.trim() !== ""
 
 /** What Discard let go of, until it is typed over, set, or brought back with Undo. */
 const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { prompt: Schema.String })])
@@ -96,11 +126,10 @@ const WatchesMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	TypedPage: { value: Schema.String },
-	TypedPageAbout: { value: Schema.String },
-	ClickedWatchPage: {},
-	PageWatched: { reason: Schema.NullOr(Schema.String) },
-	/** the automation that watches a page is made; its draft is saved next */
-	MadePage: { id: Schema.String },
+	TypedPick: { value: Schema.String },
+	PickedEvery: { value: Schema.String },
+	/** "Check now" on a watch of a page */
+	ClickedCheck: { id: Schema.String },
 	PickedRunsIn: { value: RunsIn },
 	ClickedAdd: {},
 	/** the one Add button: the form opens in place, with the caret in what starts the watch */
@@ -156,7 +185,8 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
-	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
+	// five of them are wider than a phone
+	buttons: { display: "flex", flexWrap: "wrap", alignItems: "center" },
 	// the one Add, under the list: room between them
 	addRow: { marginBlockStart: 8 },
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
@@ -175,6 +205,8 @@ const endsWith = (kind: BotWatch["kind"], name: string): string => {
 			return `when this happens, ${name} won't start again.`
 		case "hook":
 			return `what is sent to its address won't start ${name} again, and the address stops working.`
+		case "page":
+			return `kira won't read the page again, and a change on it won't start ${name}.`
 	}
 }
 
@@ -185,8 +217,8 @@ export const Watches = Html.component({
 	model: Schema.Struct({
 		prompt: Schema.String,
 		phrase: Schema.String,
-		/** what starts a new watch: a message, something that happens in kira, a webhook; or, the same form's
-		 * other kind, a page opened each morning */
+		/** what starts a new watch: a message, something that happens in kira, a webhook, a
+		 * page that changed */
 		when: Schema.Literals(["message", "event", "webhook", "page"]),
 		/** the form is open: Add opens it, and a watch set (or Cancel) closes it */
 		adding: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -195,13 +227,12 @@ export const Watches = Html.component({
 		filters: Schema.String,
 		/** a webhook address just made, shown this once, with the watch it is for */
 		address: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
-		/** "Watch a page": its address, and what to look for */
+		/** a page's address, the words its lines must say, and how often it is read, in minutes */
 		page: Schema.String,
-		pageAbout: Schema.String,
+		pick: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+		every: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(60))),
 		/** where a new watch runs */
 		runsIn: RunsIn,
-		/** the automation made for a page watch, said with a link until another watch begins */
-		made: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the add on its way, or the last thing asked here that did not happen */
 		asked: Asked,
 		/** the watch whose removal is being asked about, if any */
@@ -212,6 +243,7 @@ export const Watches = Html.component({
 		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: WatchesMessage,
+	reads: { now: nowSource },
 	// nothing is on its way after Back or a reload, and an address shown once is never written to
 	// the browser's history
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked), address: null }),
@@ -232,9 +264,9 @@ export const Watches = Html.component({
 		filters: "",
 		address: null,
 		page: "",
-		pageAbout: "",
+		pick: "",
+		every: 60,
 		runsIn: "conversation",
-		made: null,
 		removing: null,
 		leaving: STAYING,
 		letGo: KEPT,
@@ -259,7 +291,7 @@ export const Watches = Html.component({
 			PickedRunsIn: ({ value }) => $.evolve({ runsIn: value }),
 			PickedWhen: ({ value }) => $.evolve({ when: value }),
 			OpenedForm: () =>
-				$.evolve({ adding: true, made: null }).run(
+				$.evolve({ adding: true }).run(
 					HtmlCommand.Focus.make({ ref: WhenField }).pipe(Command.asNoop),
 				),
 			ClosedForm: () =>
@@ -267,17 +299,21 @@ export const Watches = Html.component({
 				$.model.prompt.trim() !== "" ||
 				$.model.phrase.trim() !== "" ||
 				$.model.page.trim() !== "" ||
-				$.model.pageAbout.trim() !== ""
+				$.model.pick.trim() !== ""
 					? $.model
 					: $.evolve({ adding: false, asked: withoutFailure($.model.asked), letGo: KEPT }),
 			PickedEvent: ({ value }) => $.evolve({ event: value }),
 			TypedFilters: ({ value }) => $.evolve({ filters: value }),
 			TypedPage: ({ value }) => $.evolve({ page: value }),
-			TypedPageAbout: ({ value }) => $.evolve({ pageAbout: value }),
+			TypedPick: ({ value }) => $.evolve({ pick: value }),
+			PickedEvery: ({ value }) =>
+				$.evolve({ every: PAGE_EVERY.find(([each]) => String(each) === value)?.[0] ?? 60 }),
+			ClickedCheck: ({ id }) =>
+				$.evolve({ asked: withoutFailure($.model.asked) }).run(
+					CheckWatchedPage.make({ id }).pipe(settled),
+				),
 			ClickedAdd: () =>
-				isBusy($.model.asked) ||
-				$.model.prompt.trim() === "" ||
-				($.model.when === "message" && $.model.phrase.trim().length < 2)
+				isBusy($.model.asked) || $.model.prompt.trim() === "" || !startsOn($.model)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							AddBotWatch.make({
@@ -292,7 +328,16 @@ export const Watches = Html.component({
 												event: $.model.event,
 												filters: filtersOf($.model.filters),
 											}
-										: { kind: "hook" as const }),
+										: $.model.when === "page"
+											? {
+													kind: "page" as const,
+													page: {
+														url: $.model.page.trim(),
+														every: $.model.every,
+														...($.model.pick.trim() === "" ? {} : { pick: $.model.pick.trim() }),
+													},
+												}
+											: { kind: "hook" as const }),
 							}).pipe(settledAs((reason) => WatchesMessage.Added({ reason }))),
 						),
 			Added: ({ reason }) =>
@@ -302,6 +347,8 @@ export const Watches = Html.component({
 							prompt: "",
 							phrase: "",
 							filters: "",
+							page: "",
+							pick: "",
 							adding: false,
 							letGo: KEPT,
 						})
@@ -327,58 +374,6 @@ export const Watches = Html.component({
 				address === null
 					? $.evolve({ asked: ended(reason) })
 					: $.evolve({ address: { id, text: address } }),
-			// "Watch a page": a task that opens it now and then, with a note kept in the bot's memory
-			ClickedWatchPage: () =>
-				isBusy($.model.asked) || $.model.page.trim() === "" || $.model.pageAbout.trim() === ""
-					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							// a page is watched by an automation now: made with its words for the bot's
-							// chat, its person turns it on from its page. Made by the bot, so it is
-							// listed as one of its ("From bots", its page's On its own)
-							CreateAutomation.make({
-								automation: {
-									title: `Watch ${$.model.page.trim()}`,
-									description: $.model.pageAbout.trim(),
-									madeByBot: $.props.bot,
-								},
-							}).pipe(
-								Command.match({
-									onSuccess: (made) => WatchesMessage.MadePage({ id: made.id }),
-									onFailure: (failure: typeof Failure.Type) =>
-										WatchesMessage.PageWatched({ reason: failureText(failure) }),
-								}),
-							),
-						),
-			MadePage: ({ id }) =>
-				$.evolve({ asked: BUSY, made: id }).run(
-					SaveAutomationDraft.make({
-						id,
-						was: 0,
-						definition: {
-							trigger: {
-								kind: "schedule",
-								cron: "0 9 * * *",
-								timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-							},
-							start: "chat",
-							steps: {
-								chat: {
-									kind: "chat",
-									prompt: pagePrompt($.model.page.trim(), $.model.pageAbout.trim()),
-									bot: $.props.bot,
-									next: null,
-								},
-							},
-							bot: "",
-							budget: 0,
-						},
-					}).pipe(settledAs((reason) => WatchesMessage.PageWatched({ reason }))),
-				),
-			PageWatched: ({ reason }) =>
-				reason === null
-					? $.evolve({ asked: IDLE, page: "", pageAbout: "", adding: false })
-					: // a failed draft save leaves nothing made: the link would point nowhere
-						$.evolve({ asked: ended(reason), made: null }),
 			ChangedRunsIn: ({ id, value }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
 					SetWatchRunsIn.make({ id, runsIn: value }).pipe(settled),
@@ -415,8 +410,7 @@ export const Watches = Html.component({
 			() => [],
 		)
 		const removing = watches.find((watch) => watch.id === model.removing)
-		const ready =
-			model.prompt.trim() !== "" && (model.when !== "message" || model.phrase.trim().length >= 2)
+		const ready = model.prompt.trim() !== "" && startsOn(model)
 		const unsaved = unsavedHere(model)
 		const unread = notRead(h, h.queries.watches)
 		// the form is open after Add, and while words typed before a reload wait in it
@@ -427,14 +421,14 @@ export const Watches = Html.component({
 			model.prompt.trim() !== "" ||
 			model.phrase.trim() !== "" ||
 			model.page.trim() !== "" ||
-			model.pageAbout.trim() !== ""
+			model.pick.trim() !== ""
 		// Cancel: closes a form with nothing typed in it; typed words are let go of by Discard
 		const closer =
 			!formOpen ||
 			model.prompt.trim() !== "" ||
 			model.phrase.trim() !== "" ||
 			model.page.trim() !== "" ||
-			model.pageAbout.trim() !== ""
+			model.pick.trim() !== ""
 				? false
 				: Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ type: "button", disabled: isBusy(model.asked) ? "" : undefined })
@@ -445,19 +439,8 @@ export const Watches = Html.component({
 			h.p
 				.attrs(sx(part.hint, styles.said))
 				.children(
-					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, or when a webhook is delivered to its address. What it answers waits under Bots, unread.`,
+					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, when a webhook is delivered to its address, or when a web page changes. What it answers waits under Bots, unread.`,
 				),
-			// what came of "Watch this page": the automation is made, off, for its person to turn on
-			model.made !== null &&
-				h.p
-					.attrs(sx(part.hint))
-					.children(
-						"Made. It is off: turn it on from ",
-						h.a
-							.attrs({ href: automationHref(model.made), ...sx(styles.link) })
-							.children("its page"),
-						".",
-					),
 			unread !== null
 				? unread
 				: watches.length === 0
@@ -479,8 +462,11 @@ export const Watches = Html.component({
 													.children(
 														watch.kind === "phrase"
 															? `When a message says "${watch.phrase}"`
-															: `When ${watch.phrase.charAt(0).toLowerCase()}${watch.phrase.slice(1)}${watch.filters.length > 0 ? ` (${watch.filters.join(", ")})` : ""}`,
+															: `When ${watch.kind === "page" ? watch.phrase : `${watch.phrase.charAt(0).toLowerCase()}${watch.phrase.slice(1)}`}${watch.filters.length > 0 ? ` (${watch.filters.join(", ")})` : ""}`,
 														watch.paused ? " · paused" : "",
+														watch.page === null
+															? ""
+															: ` · ${watch.page.pick === null ? "" : `lines that say "${watch.page.pick}", `}${everyWords(watch.page.every)}, ${pageStanding(watch.page, nowOf(h))}`,
 														watch.runs > 0 ? ` · ran ${plural(watch.runs, "time")}` : "",
 														watch.runsIn === "chat"
 															? " · in chats of its own"
@@ -506,6 +492,12 @@ export const Watches = Html.component({
 													})
 													.on("click", WatchesMessage.ClickedAddress({ id: watch.id }))
 													.children(watch.hook ? "Make a new address" : "Make its address"),
+											watch.kind === "page" &&
+												!watch.paused &&
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.attrs({ "aria-label": `Check now: ${watch.phrase}` })
+													.on("click", WatchesMessage.ClickedCheck({ id: watch.id }))
+													.children("Check now"),
 											watch.lastChat !== null &&
 												h.a
 													.attrs({ href: botChatHref(watch.lastChat), ...sx(part.hint) })
@@ -557,12 +549,7 @@ export const Watches = Html.component({
 						)
 				: h.form
 						.attrs({ "aria-label": "Set a watch", ...sx(styles.form) })
-						.on(
-							"submit",
-							model.when === "page"
-								? WatchesMessage.ClickedWatchPage()
-								: WatchesMessage.ClickedAdd(),
-						)
+						.on("submit", WatchesMessage.ClickedAdd())
 						.children(
 							FormField(h, { id: `watch-when-${h.props.bot}`, label: "Starts when" }, (attrs) =>
 								Select(h, { size: "sm" })
@@ -602,7 +589,7 @@ export const Watches = Html.component({
 										h.option
 											.key("page")
 											.attrs({ value: "page", selected: model.when === "page" ? "" : undefined })
-											.children("A page, each morning"),
+											.children("A page changes"),
 									),
 							),
 							model.when === "event" && [
@@ -663,76 +650,11 @@ export const Watches = Html.component({
 											.value(model.phrase)
 											.on("input", ({ value }) => WatchesMessage.TypedPhrase({ value })),
 								),
-							model.when !== "page" && [
-								FormField(h, { id: `watch-runs-in-${h.props.bot}`, label: "Runs in" }, (attrs) =>
-									Select(h, { size: "sm" })
-										.attrs(attrs)
-										.on("change", ({ value }) =>
-											WatchesMessage.PickedRunsIn({
-												value: value === "chat" ? "chat" : "conversation",
-											}),
-										)
-										.children(
-											h.option
-												.key("conversation")
-												.attrs({
-													value: "conversation",
-													selected: model.runsIn === "conversation" ? "" : undefined,
-												})
-												.children("Your conversation with it"),
-											h.option
-												.key("chat")
-												.attrs({
-													value: "chat",
-													selected: model.runsIn === "chat" ? "" : undefined,
-												})
-												.children("A chat of its own"),
-										),
-								),
-								FormField(h, { id: `watch-prompt-${h.props.bot}`, label: "What to do" }, (attrs) =>
-									Textarea(h, { size: "sm" })
-										.attrs({
-											...attrs,
-											rows: "2",
-											placeholder: "Look into what was reported and tell me what you find.",
-										})
-										.value(model.prompt)
-										.on("input", ({ value }) => WatchesMessage.TypedPrompt({ value })),
-								),
-								submitRow(h, {
-									// what to do, typed and not set: kept for a reload, asked about before leaving
-									before: UnsavedText(h, {
-										key: `unsaved:watch:${h.props.bot}`,
-										props: {
-											draftKey: unsavedKey(h.queries.me, `watch-prompt:${h.props.bot}`),
-											saved: "",
-											typed: model.prompt,
-											leaving: model.leaving,
-										},
-										onEmit: {
-											Restored: ({ text }) => WatchesMessage.RestoredPrompt({ text }),
-											KeptEditing: () => WatchesMessage.KeptEditing(),
-											Left: () => WatchesMessage.Left(),
-										},
-									}),
-									submit: Button(h, { size: "sm" })
-										.attrs({
-											type: "submit",
-											disabled: !ready || isBusy(model.asked) ? "" : undefined,
-										})
-										.children(isBusy(model.asked) ? "Setting…" : "Set watch"),
-									unsaved,
-									letGo: model.letGo,
-									discard: WatchesMessage.DiscardedPrompt(),
-									undo: WatchesMessage.UndidDiscard(),
-									after: closer,
-								}),
-							],
 							model.when === "page" && [
 								h.p
 									.attrs(sx(part.hint))
 									.children(
-										`Watch a page: ${h.props.name} opens it each morning and tells you if something changed, keeping a note of what it saw.`,
+										`kira reads the page on its own, and starts ${h.props.name} only when its words change. It reads what a page sends at first, not what it draws later.`,
 									),
 								FormField(h, { id: `watch-page-${h.props.bot}`, label: "Page address" }, (attrs) =>
 									Input(h, { size: "sm" })
@@ -742,29 +664,93 @@ export const Watches = Html.component({
 								),
 								FormField(
 									h,
-									{ id: `watch-page-about-${h.props.bot}`, label: "What to look for" },
+									{ id: `watch-pick-${h.props.bot}`, label: "Only lines that say (optional)" },
 									(attrs) =>
 										Input(h, { size: "sm" })
-											.attrs({ ...attrs, placeholder: "the prices" })
-											.value(model.pageAbout)
-											.on("input", ({ value }) => WatchesMessage.TypedPageAbout({ value })),
+											.attrs({ ...attrs, maxLength: "80", placeholder: "per month" })
+											.value(model.pick)
+											.on("input", ({ value }) => WatchesMessage.TypedPick({ value })),
 								),
-								// as wide as its words: the form is a column, and a button in one would stretch
-								h.div.attrs(sx(styles.buttons)).children(
-									Button(h, { size: "sm" })
-										.attrs({
-											type: "submit",
-											disabled:
-												model.page.trim() === "" ||
-												model.pageAbout.trim() === "" ||
-												isBusy(model.asked)
-													? ""
-													: undefined,
-										})
-										.children(isBusy(model.asked) ? "Setting…" : "Watch this page"),
-									closer,
+								FormField(h, { id: `watch-every-${h.props.bot}`, label: "Read it" }, (attrs) =>
+									Select(h, { size: "sm" })
+										.attrs(attrs)
+										.on("change", ({ value }) => WatchesMessage.PickedEvery({ value }))
+										.children(
+											PAGE_EVERY.map(([minutes, words]) =>
+												h.option
+													.key(String(minutes))
+													.attrs({
+														value: String(minutes),
+														selected: minutes === model.every ? "" : undefined,
+													})
+													.children(words),
+											),
+										),
 								),
 							],
+							FormField(h, { id: `watch-runs-in-${h.props.bot}`, label: "Runs in" }, (attrs) =>
+								Select(h, { size: "sm" })
+									.attrs(attrs)
+									.on("change", ({ value }) =>
+										WatchesMessage.PickedRunsIn({
+											value: value === "chat" ? "chat" : "conversation",
+										}),
+									)
+									.children(
+										h.option
+											.key("conversation")
+											.attrs({
+												value: "conversation",
+												selected: model.runsIn === "conversation" ? "" : undefined,
+											})
+											.children("Your conversation with it"),
+										h.option
+											.key("chat")
+											.attrs({
+												value: "chat",
+												selected: model.runsIn === "chat" ? "" : undefined,
+											})
+											.children("A chat of its own"),
+									),
+							),
+							FormField(h, { id: `watch-prompt-${h.props.bot}`, label: "What to do" }, (attrs) =>
+								Textarea(h, { size: "sm" })
+									.attrs({
+										...attrs,
+										rows: "2",
+										placeholder: "Look into what was reported and tell me what you find.",
+									})
+									.value(model.prompt)
+									.on("input", ({ value }) => WatchesMessage.TypedPrompt({ value })),
+							),
+							submitRow(h, {
+								// what to do, typed and not set: kept for a reload, asked about before leaving
+								before: UnsavedText(h, {
+									key: `unsaved:watch:${h.props.bot}`,
+									props: {
+										draftKey: unsavedKey(h.queries.me, `watch-prompt:${h.props.bot}`),
+										saved: "",
+										typed: model.prompt,
+										leaving: model.leaving,
+									},
+									onEmit: {
+										Restored: ({ text }) => WatchesMessage.RestoredPrompt({ text }),
+										KeptEditing: () => WatchesMessage.KeptEditing(),
+										Left: () => WatchesMessage.Left(),
+									},
+								}),
+								submit: Button(h, { size: "sm" })
+									.attrs({
+										type: "submit",
+										disabled: !ready || isBusy(model.asked) ? "" : undefined,
+									})
+									.children(isBusy(model.asked) ? "Setting…" : "Set watch"),
+								unsaved,
+								letGo: model.letGo,
+								discard: WatchesMessage.DiscardedPrompt(),
+								undo: WatchesMessage.UndidDiscard(),
+								after: closer,
+							}),
 						),
 			// under the button that was pressed: over the form it stood a screen away
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),

@@ -1198,6 +1198,15 @@ export const makeBotTasks = (
 				) {
 					return
 				}
+				// it ran by itself and had nothing to tell: its run is in the conversation, and nobody is told
+				if (
+					words === "" &&
+					(task !== null ||
+						ran?.source === "watch" ||
+						any(sql, "SELECT 1 FROM bot_watches WHERE last_chat = ?", chat))
+				) {
+					return
+				}
 				const said =
 					words === ""
 						? "It finished without saying anything."

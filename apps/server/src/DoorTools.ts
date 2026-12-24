@@ -1,3 +1,4 @@
+import { WatchKind } from "@kira/board/BotWatches"
 import {
 	ABOUT_RUNS_AS,
 	ActivityAnswer,
@@ -160,12 +161,12 @@ const Whoami = Tool.make("whoami", {
 					id: Schema.String,
 					prompt: Schema.String,
 					phrase: Schema.String,
-					kind: Schema.Literals(["phrase", "event", "hook"]),
+					kind: WatchKind,
 					paused: Schema.Boolean,
 				}),
 			).annotate({
 				description:
-					"Only for a bot that lives in kira: what it starts on for its person: a phrase said in a channel, something that happens in kira, or a delivery to a webhook address. WatchAdd and WatchRemove change them.",
+					"Only for a bot that lives in kira: what it starts on for its person: a phrase said in a channel, something that happens in kira, a delivery to a webhook address, or a page that changed. WatchAdd and WatchRemove change them.",
 			}),
 		),
 		instructions: Schema.optional(

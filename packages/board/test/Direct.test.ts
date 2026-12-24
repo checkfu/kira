@@ -306,6 +306,7 @@ const ROWS = {
 	BotWatches: { none: "bots' watches; what they hear is below, not an RPC" },
 	BotTemplates: { none: "bots' templates" },
 	BotWatchAdd: { none: "bots' watches" },
+	BotWatchCheck: { none: "bots' watches" },
 	BotWatchPause: { none: "bots' watches" },
 	BotWatchRunsIn: { none: "bots' watches" },
 	BotWatchAddress: { none: "bots' watches" },

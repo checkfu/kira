@@ -383,6 +383,11 @@ export const makeBoard = (
 		() => hearing.automations,
 		() => records.beat(),
 		botBudgets.stopped,
+		({ person, bot, watch, said }, at) =>
+			notices.fromBotTask(
+				{ person, bot, task: watch, said, key: `watch_stopped:${watch}:${at}` },
+				at,
+			),
 	)
 	// one bot hands work to another of its person's: the first is told in its chat when it stops
 	const handoffs = makeBotHandoffs(
@@ -2194,6 +2199,15 @@ export const makeBoard = (
 							kind: each.kind,
 							...(each.kind === "phrase" ? { phrase: each.phrase } : {}),
 							...(each.event === null ? {} : { event: each.event }),
+							...(each.page === null
+								? {}
+								: {
+										page: {
+											url: each.page.url,
+											every: each.page.every,
+											...(each.page.pick === null ? {} : { pick: each.page.pick }),
+										},
+									}),
 							...(each.filters.length === 0 ? {} : { filters: each.filters }),
 						},
 						actor,

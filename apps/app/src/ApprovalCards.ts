@@ -139,6 +139,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "InstructionsSet":
 		case "act_many":
 			return told()
+		case "WatchAdd":
+			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
 		case "SelfSet":
 			return told(
 				facts(

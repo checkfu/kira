@@ -276,6 +276,7 @@ export const REACH = {
 	BotWatches: "read",
 	BotTemplates: "read",
 	BotWatchAdd: { act: ["WatchAdd"] },
+	BotWatchCheck: { person: "ChatWithBot" },
 	BotWatchPause: { person: "ChatWithBot" },
 	BotWatchRunsIn: { person: "ChatWithBot" },
 	BotWatchAddress: { person: "ChatWithBot" },
