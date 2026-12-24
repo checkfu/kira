@@ -1,7 +1,8 @@
 import { Option } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { backup } from "../src/Backup.ts"
+import { backup, restore } from "../src/Backup.ts"
+import { backupLines, restoringLines } from "../src/BackupLines.ts"
 import { makePublicLinks } from "../src/PublicLinks.ts"
 import type { GuestKinds, NewPublicLink } from "../src/PublicLinks.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -168,5 +169,38 @@ describe("a public link", () => {
 		refusedWith("NotFound", () => {
 			board.publicLinks.make(link("link_a"), person(ADA, 10))
 		})
+	})
+
+	it("opens nothing in a restored workspace until a person turns links on there", () => {
+		const { sql, links } = setUp()
+		links.make(link("a"), person(ADA, 10))
+		const whole = memory()
+		makeBoard(whole)
+		restore(whole, backup(sql))
+		const inLines = memory()
+		makeBoard(inLines)
+		const into = restoringLines(inLines)
+		const lines = backupLines(sql)
+		let text = ""
+		for (let next = lines.next(); next !== undefined; next = lines.next()) {
+			text += next
+		}
+		lines.close()
+		for (const line of text.split("\n").slice(0, -1)) {
+			into.take(line)
+		}
+		into.done()
+		for (const to of [whole, inLines]) {
+			const there = makePublicLinks(to, {
+				design: {
+					title: () => "First",
+					view: () => ({ title: "First", body: "", style: "", script: null, files: [] }),
+				},
+			})
+			assert.isTrue(Option.isNone(there.view(digest("a"), 20, String)))
+			assert.lengthOf(there.list(20), 1)
+			there.turn(true)
+			assert.isTrue(Option.isSome(there.view(digest("a"), 20, String)))
+		}
 	})
 })

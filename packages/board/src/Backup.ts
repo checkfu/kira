@@ -1,3 +1,4 @@
+import { holdRestoredLinks } from "./PublicLinks.ts"
 import { Schema } from "effect"
 import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
@@ -533,9 +534,11 @@ export const restore = (sql: Sql, from: Backup): void =>
 					),
 				),
 			)
+			holdRestoredLinks(sql)
 			return
 		}
 		tablesAsOf(sql, step)
 		putIn(sql, tables)
 		migrate(sql, MIGRATIONS)
+		holdRestoredLinks(sql)
 	})

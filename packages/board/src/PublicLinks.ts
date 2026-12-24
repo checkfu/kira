@@ -96,6 +96,23 @@ const FileBytes = Schema.Struct({
 })
 type GuestFile = typeof FileBytes.Type
 
+const turnTo = (sql: Sql, to: "on" | "off"): void =>
+	sql.run(
+		"INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+		SWITCH,
+		to,
+	)
+
+/**
+ * After a restore no link opens until a person turns them on again: a backup brings back links that
+ * were turned off since it was taken, and a copy of a workspace would open them all as well.
+ */
+export const holdRestoredLinks = (sql: Sql): void => {
+	if (any(sql, "SELECT 1 FROM public_links WHERE revoked_at IS NULL")) {
+		turnTo(sql, "off")
+	}
+}
+
 export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 	/** Whether the workspace lets anything be shared so: it does until a person turns it off. */
 	const on = (): boolean =>
@@ -123,13 +140,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 	return {
 		on,
 		/** Turned off, every link stops opening at once; turned on again, those not ended open again. */
-		turn: (to: boolean): void => {
-			sql.run(
-				"INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-				SWITCH,
-				to ? "on" : "off",
-			)
-		},
+		turn: (to: boolean): void => turnTo(sql, to ? "on" : "off"),
 
 		/** The kinds that can be shared here. */
 		offers: (): ReadonlyArray<Kind> =>
