@@ -228,6 +228,26 @@ describe("writing to a group", () => {
 	const waiting = (b: ReturnType<typeof board>) =>
 		b.botGroups.view(GROUP, person(ADA, 99)).waiting.map((each) => [each.bot, each.text])
 
+	it("numbers the second bot of one name, so that a name says which", () => {
+		const b = board()
+		const [TWIN, THIRD, NUMBERED] = [bot("d"), bot("e"), bot("f")]
+		for (const [id, name] of [
+			[TWIN, "max"],
+			[THIRD, "Max"],
+			[NUMBERED, "Max 2"],
+		] as const) {
+			b.hosted.make({ id, name, emoji: "🦊", instructions: "Help." }, person(ADA, 2), DOOR)
+			b.hosted.made(id, { agent: `agent_${id}`, vault: `vlt_${id}`, keyDigest: `d-${id}` }, 3)
+		}
+		b.botGroups.create(
+			{ id: GROUP, title: "Planning", bots: [MAX, TWIN, NUMBERED, THIRD] },
+			person(ADA, 4),
+			"g1",
+		)
+		const names = b.botGroups.list(person(ADA, 5))[0]?.members.map((member) => member.name)
+		assert.deepStrictEqual(names, ["Max", "max 3", "Max 2", "Max 4"])
+	})
+
 	it("lists what a member said that its person has not read, from the member's own chat", () => {
 		const { b, chat } = atWork()
 		const unread = () =>

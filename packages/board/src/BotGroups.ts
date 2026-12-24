@@ -284,6 +284,26 @@ export const targetsOf = (
 	return bots.length === 0 ? { _tag: "Default" } : { _tag: "Named", bots }
 }
 
+/**
+ * The names a group's bots go by, in its order: from the second of one name on, a number after it
+ * ("Max", "Max 2"), so that words naming one with @ say which. A number that is another's own name
+ * is passed over.
+ */
+export const numbered = (names: ReadonlyArray<string>): ReadonlyArray<string> => {
+	const taken = new Set(names.map((name) => name.toLowerCase()))
+	const met = new Set<string>()
+	return names.map((name) => {
+		const first = !met.has(name.toLowerCase())
+		met.add(name.toLowerCase())
+		let called = name
+		for (let n = 2; !first && taken.has(called.toLowerCase()); n++) {
+			called = `${name} ${n}`
+		}
+		taken.add(called.toLowerCase())
+		return called
+	})
+}
+
 /** Someone the words may be given to, as the one who picks is told of them. */
 export interface GroupCandidate {
 	readonly bot: string
@@ -571,7 +591,15 @@ export const makeBotGroups = (
 			"SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM bot_group_turns WHERE grp = ?",
 			id,
 		)[0]?.next ?? 1
-	const hostedName = (bot: string) => hosted.nameOf(bot) ?? "A bot"
+	/** What a bot goes by in the group (`numbered`). */
+	const nameIn = (group: Pick<BotGroup, "members">, bot: string): string => {
+		const names = numbered(group.members.map((member) => hosted.nameOf(member.bot) ?? "A bot"))
+		return (
+			names[group.members.findIndex((member) => member.bot === bot)] ??
+			hosted.nameOf(bot) ??
+			"A bot"
+		)
+	}
 
 	/**
 	 * Who is answering now, if anyone: a member whose chat has not begun or is working or waiting for
@@ -608,10 +636,15 @@ export const makeBotGroups = (
 		}))
 
 	/** Why a bot of the group can't be written to now; null when it can. */
-	const cantAnswer = ({ bot, chat }: GroupMember, reader: string, at: number): string | null => {
+	const cantAnswer = (
+		group: BotGroup,
+		{ bot, chat }: GroupMember,
+		reader: string,
+		at: number,
+	): string | null => {
 		const target = hosted.get(bot)
 		if (target === undefined || target.state !== "ready" || target.paused) {
-			return `${hostedName(bot)} isn't ready to answer just now.`
+			return `${nameIn(group, bot)} isn't ready to answer just now.`
 		}
 		// at its monthly limit it would take the words and never answer: nothing is kept
 		const limit = atLimit(bot, reader, at)
@@ -620,7 +653,7 @@ export const makeBotGroups = (
 		}
 		const begun = chat === null ? undefined : hosted.chat(chat)
 		return begun !== undefined && begun.run === null && begun.failure !== null
-			? `${hostedName(bot)}'s conversation here could not start: ${begun.failure}`
+			? `${nameIn(group, bot)}'s conversation here could not start: ${begun.failure}`
 			: null
 	}
 
@@ -629,7 +662,7 @@ export const makeBotGroups = (
 		speaking(group.id) === undefined
 			? waitingIn(group.id).find((each) => {
 					const member = group.members.find(({ bot }) => bot === each.bot)
-					return member !== undefined && cantAnswer(member, group.person, at) === null
+					return member !== undefined && cantAnswer(group, member, group.person, at) === null
 				})
 			: undefined
 
@@ -678,8 +711,8 @@ export const makeBotGroups = (
 						: instructionsChanged(group)
 					: framing(
 							group,
-							hostedName(bot),
-							group.members.map((each) => hostedName(each.bot)),
+							nameIn(group, bot),
+							group.members.map((each) => nameIn(group, each.bot)),
 						),
 			}
 		}
@@ -688,8 +721,8 @@ export const makeBotGroups = (
 		keepWith(sql, chat, {
 			about: framing(
 				group,
-				hostedName(bot),
-				group.members.map((each) => hostedName(each.bot)),
+				nameIn(group, bot),
+				group.members.map((each) => nameIn(group, each.bot)),
 				told,
 			),
 			...(note === null ? {} : { kira: note }),
@@ -706,7 +739,7 @@ export const makeBotGroups = (
 
 	const mayAnswer = (group: BotGroup, bot: string, actor: Actor): GroupMember => {
 		const member = memberOf(group, bot)
-		const why = cantAnswer(member, actor.by, actor.at)
+		const why = cantAnswer(group, member, actor.by, actor.at)
 		if (why !== null) {
 			throw refusal("Unavailable", why)
 		}
@@ -769,7 +802,7 @@ export const makeBotGroups = (
 				"Unavailable",
 				busy === undefined
 					? "Messages are waiting to be sent in this conversation. Say yes again when they have gone."
-					: `${hostedName(busy.bot)} is still answering. Wait for it to finish, or stop it, and then say yes again.`,
+					: `${nameIn(group, busy.bot)} is still answering. Wait for it to finish, or stop it, and then say yes again.`,
 			)
 		}
 		const waits = busy !== undefined || ahead > 0
@@ -792,7 +825,7 @@ export const makeBotGroups = (
 						? null
 						: noteOf(
 								"group-turn",
-								`Asked to answer next, as ${hostedName(turn.fromBot)} suggested`,
+								`Asked to answer next, as ${nameIn(group, turn.fromBot)} suggested`,
 							),
 					actor,
 					told,
@@ -810,7 +843,7 @@ export const makeBotGroups = (
 			const chat = member.chat === null ? undefined : hosted.chat(member.chat)
 			return {
 				bot: member.bot,
-				name: bot?.name ?? hostedName(member.bot),
+				name: nameIn(group, member.bot),
 				emoji: bot?.emoji ?? "",
 				position: member.position,
 				chat: member.chat,
@@ -874,7 +907,9 @@ export const makeBotGroups = (
 
 	/** Those of a group that can answer now; the first one's reason where none can. */
 	const ableIn = (group: BotGroup, actor: Actor): ReadonlyArray<string> => {
-		const able = group.members.filter((each) => cantAnswer(each, actor.by, actor.at) === null)
+		const able = group.members.filter(
+			(each) => cantAnswer(group, each, actor.by, actor.at) === null,
+		)
 		const [first] = group.members
 		return able.length === 0 && first !== undefined
 			? [mayAnswer(group, first.bot, actor).bot]
@@ -916,7 +951,7 @@ export const makeBotGroups = (
 				? null
 				: able.map((bot) => ({
 						bot,
-						name: hostedName(bot),
+						name: nameIn(group, bot),
 						purpose: hosted.get(bot)?.purpose ?? "",
 					}))
 		},
@@ -945,7 +980,7 @@ export const makeBotGroups = (
 				),
 				others: group.members.flatMap((member) => {
 					const run = member.bot === bot ? null : runOf(member.chat)
-					return run === null ? [] : [{ bot: member.bot, name: hostedName(member.bot), run }]
+					return run === null ? [] : [{ bot: member.bot, name: nameIn(group, member.bot), run }]
 				}),
 			}
 		},
@@ -1313,7 +1348,7 @@ export const makeBotGroups = (
 				const named = group.members.find(
 					(member) =>
 						member.bot === target ||
-						hostedName(member.bot).toLowerCase() === target.trim().toLowerCase(),
+						nameIn(group, member.bot).toLowerCase() === target.trim().toLowerCase(),
 				)
 				if (named === undefined || named.bot === from) {
 					throw refusal("BadInput", "Pass to another bot of the group.")
@@ -1379,7 +1414,7 @@ export const makeBotGroups = (
 				const sent = keep(
 					group,
 					turn.to,
-					passedWords(hostedName(turn.from), emailOf(actor.by), turn.note, quoted),
+					passedWords(nameIn(group, turn.from), emailOf(actor.by), turn.note, quoted),
 					actor,
 					told,
 					// the turn that sends is the pass itself, now taken: no second line for it
