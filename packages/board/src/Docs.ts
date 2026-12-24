@@ -184,7 +184,7 @@ export const DocFilter = Schema.Struct({
 	project: Schema.optional(Id),
 	/** Docs on this issue, and the docs under them. */
 	issue: Schema.optional(Id),
-	/** Docs on this row of a table, and the docs under them: in no list that does not name the row. */
+	/** Docs on this row of a table, and the docs under them: only a search finds them without it. */
 	row: Schema.optional(Id),
 	/** Words of the title or the text. */
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
@@ -1350,7 +1350,6 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
 		},
 
-		/** Docs, oldest first: a workspace's tree is read whole. */
 		/** The row a doc is on, itself or with the docs above it; null for any other doc. */
 		rowOver: (id: string): string | null => {
 			const top = rows(
@@ -1362,6 +1361,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 			return top?.startsWith("row:") === true ? top.slice("row:".length) : null
 		},
 
+		/** Docs, oldest first: a workspace's tree is read whole. */
 		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
 			const where: Array<string> = []
 			const binds: Array<Bind> = []
@@ -1376,12 +1376,13 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				where.push("top.home = ?")
 				binds.push(`issue:${filter.issue}`)
 			}
-			// a row's docs are read with the row: a table of thousands is not thousands of docs in a list
-			if (filter.row === undefined) {
-				where.push("(top.home IS NULL OR top.home NOT LIKE 'row:%')")
-			} else {
+			if (filter.row !== undefined) {
 				where.push("top.home = ?")
 				binds.push(`row:${filter.row}`)
+			} else if (filter.text === undefined && filter.mentions === undefined) {
+				// a row's docs are found by their words and read with their row, never listed: a table of
+				// thousands of rows is not thousands of docs in the tree
+				where.push("(top.home IS NULL OR top.home NOT LIKE 'row:%')")
 			}
 			where.push("docs.kind = ?")
 			binds.push(filter.kind ?? "doc")

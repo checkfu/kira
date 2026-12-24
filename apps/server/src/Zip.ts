@@ -270,12 +270,14 @@ export const listZip = <E>(
 	from: KeptBytes<E>,
 	wanted: Wanted,
 	budget: { total: number; entries: number } = { total: MOST_TOTAL, entries: MOST_ENTRIES },
+	/** whether a zip inside is read as part of it, or is a file like any other */
+	parts = true,
 ): Effect.Effect<ReadonlyArray<ZipFile<E | ZipError>>, E | ZipError> =>
 	Effect.gen(function* () {
 		const found: Array<ZipFile<E | ZipError>> = []
 		let opened: { readonly part: Listed; readonly bytes: Uint8Array } | undefined
 		for (const file of yield* directoryOf(from)) {
-			const inside = file.path.toLowerCase().endsWith(".zip")
+			const inside = parts && file.path.toLowerCase().endsWith(".zip")
 			const asked = inside || wanted(file.path)
 			if (asked === false) {
 				continue

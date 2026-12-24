@@ -8,6 +8,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	LISTS_BRANCHES,
+	NAMES_FOLDER,
 	REVIEWS,
 	packView,
 	REASON_MOST,
@@ -469,6 +470,19 @@ describe("a changed file asked of a machine", () => {
 		} as const
 		relay.machineSaid(JSON.stringify({ _tag: "branched", ask: 1, told }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
+	})
+
+	it("asks for the names of a project's files only of a connector that says it names them", () => {
+		const heard: Array<ReadonlyArray<string>> = []
+		const of = { project: "p1", repo: "https://github.com/acme/web" }
+		const before = setUp({ online: true, can: [ARRANGES] })
+		before.relay.askFolderNames(of, "log", (paths) => void heard.push(paths))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [NAMES_FOLDER] })
+		relay.askFolderNames(of, "log", (paths) => void heard.push(paths))
+		assert.deepStrictEqual(words(), [{ _tag: "folderNames", ask: 1, ...of, query: "log" }])
+		relay.machineSaid(JSON.stringify({ _tag: "named", ask: 1, paths: ["app/login.ts"] }))
+		assert.deepStrictEqual(heard, [[], ["app/login.ts"]])
 	})
 
 	it("has it push onto a pull request's branch only when its connector says it can", () => {

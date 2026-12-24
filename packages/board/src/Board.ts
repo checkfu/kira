@@ -1,4 +1,5 @@
 import { lineHolding } from "./DocLine.ts"
+import { makeReadSources } from "./ReadSources.ts"
 import { makeActivity } from "./Activity.ts"
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
@@ -226,7 +227,7 @@ const IdRepoRow = Schema.Struct({ id: Schema.String, repo: Schema.String })
 const isEventOn = Schema.is(EventOn)
 
 export const makeBoard = (
-	sql: Sql,
+	database: Sql,
 	said: (line: string) => void = () => {},
 	/** whether this workspace has an agent service: without one, what needs it is refused, not queued */
 	{
@@ -242,9 +243,11 @@ export const makeBoard = (
 	} = {},
 ) => {
 	// a backup that was being read when the object ended goes on watching its tables until they are let go
-	dropLogs(sql)
+	dropLogs(database)
+	migrate(database, MIGRATIONS)
+	const sources = makeReadSources(database)
+	const { sql } = sources
 	const backupReads = makeBackupReads(sql)
-	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
 	const hearing: Hearing = {}
@@ -1384,6 +1387,8 @@ export const makeBoard = (
 		}
 	}
 
+	/** the pulse open pages were last told */
+	let told = records.pulse()
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
@@ -2435,8 +2440,27 @@ export const makeBoard = (
 		toShow: atWork.take,
 		/** The last change's number. A screen holding an older one reads again. */
 		pulse: records.pulse,
+		/** Answers a read, by its name (ReadSources.ts). */
+		reading: sources.reading,
+		/**
+		 * What open pages are told of the changes since this was last asked, or null for none: the
+		 * pulse now and then, and the reads that all of them left as they were (ReadSources.ts).
+		 */
+		moved: () => {
+			const pulse = records.pulse()
+			if (pulse === told) {
+				return null
+			}
+			const since = told
+			told = pulse
+			return { pulse, since, kept: sources.kept() }
+		},
 		/** Moves the pulse for a reading only (see `Records.beat`). */
-		beat: records.beat,
+		beat: () => {
+			// asked from outside the board, for what no table may say: a machine's line that came up
+			sources.unsaid()
+			records.beat()
+		},
 	}
 }
 export type Board = ReturnType<typeof makeBoard>

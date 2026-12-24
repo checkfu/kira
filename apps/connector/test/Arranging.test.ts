@@ -495,6 +495,25 @@ describe("The branches a session can start from", () => {
 	)
 
 	it.effect(
+		"names the files git tracks in the project's folder, and none of another repository's",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, web } = yield* cloned
+				mkdirSync(join(web, "app"))
+				writeFileSync(join(web, "app/login.ts"), "")
+				writeFileSync(join(web, "app/login-draft.ts"), "")
+				git(web, "add", "app/login.ts")
+				assert.deepStrictEqual(yield* arranging.names("p1", REPO, "LOGIN"), ["app/login.ts"])
+				assert.deepStrictEqual(yield* arranging.names("p2", REPO, "login"), [])
+				assert.deepStrictEqual(
+					yield* arranging.names("p1", "https://github.com/acme/other", "login"),
+					[],
+				)
+			}).pipe(Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	it.effect(
 		"are none where the project has no folder, or the folder is another project's",
 		() =>
 			Effect.gen(function* () {

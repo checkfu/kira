@@ -42,6 +42,7 @@ import { writeLarge } from "./LargeObject.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { NothingDone } from "./Scheduler.ts"
+import { TAKE_OUT_PATHS, takeOutRoute } from "./TakeOutRoute.ts"
 import { makeFileCopies, RESTORED_KEY } from "./FileCopies.ts"
 import type { CopyBucket } from "./FileCopies.ts"
 import { backupClock } from "./BackupClock.ts"
@@ -60,6 +61,7 @@ import { makeFileGate } from "./FileGate.ts"
 import type { Decided } from "./FileGate.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
+import { makeSkillImportRoutes } from "./SkillImportRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
 import { makeLogoRoutes } from "./LogoRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
@@ -320,6 +322,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							machines
 								.getByName(machine)
 								.names(session, query)
+								.pipe(Effect.orElseSucceed(() => [])),
+						folderNames: (machine, of, query) =>
+							machines
+								.getByName(machine)
+								.folderNames(of, query)
 								.pipe(Effect.orElseSucceed(() => [])),
 						stop: (machine, session) =>
 							machines
@@ -583,8 +590,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
+				const skillImports = yield* makeSkillImportRoutes(board)
 				const thumbRoute = yield* makeDesignThumbRoute(board)
-				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
 					// what changed may be who may read what: a seat on a record is held only while it may
@@ -600,14 +607,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					for (const said of board.toShow()) {
 						room.tell(said.here, JSON.stringify(said))
 					}
-					const pulse = board.pulse()
-					if (pulse === sent) {
+					const moved = board.moved()
+					if (moved === null) {
 						return
 					}
-					sent = pulse
+					const said = JSON.stringify(moved)
 					for (const socket of state.raw.getWebSockets()) {
 						try {
-							socket.send(String(pulse))
+							socket.send(said)
+							// a page from before it was said what a change left hears the number alone
+							socket.send(String(moved.pulse))
 						} catch {
 							// A page that has gone is told nothing; its socket closes on its own.
 						}
@@ -924,6 +933,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === BACKUP_PATH && request.method === "GET") {
 							return yield* backupRoute(board)
 						}
+						const takenOut = TAKE_OUT_PATHS.get(path)
+						if (takenOut !== undefined && request.method === "GET") {
+							return yield* takeOutRoute(board, bucketOf(bucket), takenOut)
+						}
 						if (path === REWIND_PATH && request.method === "POST") {
 							return yield* rewind
 						}
@@ -1120,6 +1133,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const drawn = yield* logos
 						if (Option.isSome(drawn)) {
 							return drawn.value
+						}
+						const skills = yield* skillImports
+						if (Option.isSome(skills)) {
+							yield* settledIfWritten
+							return skills.value
 						}
 						const titled = yield* pageTitles
 						if (Option.isSome(titled)) {

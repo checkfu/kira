@@ -268,6 +268,12 @@ export interface MachineHand {
 		session: string,
 		query: string,
 	) => Effect.Effect<ReadonlyArray<string>>
+	/** The files of a project's repository on the machine whose path holds some letters. */
+	readonly folderNames: (
+		machine: string,
+		of: BranchesOf,
+		query: string,
+	) => Effect.Effect<ReadonlyArray<string>>
 	/** Stops what a session's agent is doing. */
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
 	/** Has a session's agent work in one of its ways. */
@@ -331,6 +337,7 @@ export interface MachineHand {
 }
 const ARRANGE_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/setup$/u
 const BRANCHES_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/branches$/u
+const FOLDER_NAMES_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/names$/u
 const GIVE_ROUTE =
 	/^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/uploads\/(code_[0-9a-z]{8,64})$/u
 /** Said of a machine whose connector would start a session without its files. */
@@ -641,6 +648,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** how a machine is asked to stop and end; without it every one reads as not connected */
 	hand: MachineHand = {
 		names: () => Effect.succeed([]),
+		folderNames: () => Effect.succeed([]),
 		stop: () => Effect.succeed({ _tag: "Offline" }),
 		setting: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
@@ -1237,6 +1245,22 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			)
 		})
 
+	/** The project a machine's owner asks about there, and what else the address says. */
+	const folderAsked = (id: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			yield* askBoard(() => board.machines.arranged(id, actor()))
+			const params = new URL(request.url, "https://kira.invalid").searchParams
+			const project = board.projects.get(params.get("project") ?? "")
+			if (project === undefined || project.archived || project.repo === null) {
+				return yield* new Answered({
+					status: 404,
+					message: "That project has no repository here.",
+				})
+			}
+			return { params, of: { project: project.id, repo: project.repo } }
+		})
+
 	/**
 	 * The branches a session can start from on the asker's own machine, read from its clone now. What
 	 * the repository there holds is its owner's to see, so nobody else is told of them.
@@ -1244,18 +1268,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const branches = (id: string) =>
 		Effect.gen(function* () {
 			yield* personsPress("Only a person picks a branch from kira.")
-			const { request, actor } = yield* asking
-			yield* askBoard(() => board.machines.arranged(id, actor()))
-			const project = board.projects.get(
-				new URL(request.url, "https://kira.invalid").searchParams.get("project") ?? "",
-			)
-			if (project === undefined || project.archived || project.repo === null) {
-				return yield* new Answered({
-					status: 404,
-					message: "That project has no repository here.",
-				})
-			}
-			const asked = yield* hand.branches(id, { project: project.id, repo: project.repo })
+			const { of } = yield* folderAsked(id)
+			const asked = yield* hand.branches(id, of)
 			if (asked._tag !== "Answered") {
 				return yield* not(
 					asked._tag === "Offline"
@@ -1268,6 +1282,24 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.jsonUnsafe(asked.outcome, {
 				headers: { "cache-control": "private, no-store" },
 			})
+		})
+
+	/** The files a person can name in what a session of a project there is to begin with. */
+	const folderNames = (id: string) =>
+		Effect.gen(function* () {
+			yield* personsPress("Only a person names a file from kira.")
+			const { of, params } = yield* folderAsked(id)
+			const query = params.get("query") ?? ""
+			const paths = fileQuery(query) ? yield* hand.folderNames(id, of, query) : []
+			return HttpServerResponse.jsonUnsafe(
+				{
+					id: of.project,
+					machine: id,
+					query,
+					paths: paths.filter((path) => trackedName(path, query)),
+				},
+				{ headers: { "cache-control": "private, no-store" } },
+			)
 		})
 
 	/**
@@ -1902,6 +1934,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return Option.map(
 					Option.fromUndefinedOr(method === "GET" ? branches(branchesOf) : undefined),
 					(found) => answering({ method, path }, found, "kira couldn't read those branches."),
+				)
+			}
+			const [, folderNamesOf] = FOLDER_NAMES_ROUTE.exec(path) ?? []
+			if (folderNamesOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(method === "GET" ? folderNames(folderNamesOf) : undefined),
+					(found) => answering({ method, path }, found, "kira couldn't list those files."),
 				)
 			}
 			const [, giveTo, giveOf] = GIVE_ROUTE.exec(path) ?? []

@@ -55,6 +55,28 @@ export const Backup = Html.component({
 								.attrs({ download: "" })
 								.children("Download"),
 						),
+						row(
+							h,
+							"Download all docs",
+							h.span
+								.attrs(sx(part.hint, part.hintWrap))
+								.children("As Markdown, in folders as they are here, with the files they name."),
+							ButtonLink(h, "/api/export/docs", { size: "sm", emphasis: "outline" })
+								.attrs({ download: "", "aria-label": "Download all docs" })
+								.children("Download"),
+						),
+						row(
+							h,
+							"Export workspace",
+							h.span
+								.attrs(sx(part.hint, part.hintWrap))
+								.children(
+									"What you can read here, for other tools: docs and channels as Markdown, tables and issues as CSV, and the files they name.",
+								),
+							ButtonLink(h, "/api/export", { size: "sm", emphasis: "outline" })
+								.attrs({ download: "", "aria-label": "Export workspace" })
+								.children("Export"),
+						),
 						size !== undefined &&
 							row(
 								h,

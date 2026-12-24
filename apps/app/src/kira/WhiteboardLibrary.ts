@@ -59,7 +59,7 @@ export class ArchiveLibraryItem extends UiRpc.CommandService<ArchiveLibraryItem>
 /** This file's services, the whiteboard library. */
 export const WhiteboardLibraryData = together(
 	// read again by a refresh
-	refreshed(LibraryItems),
+	refreshed(LibraryItems, "WhiteboardItems"),
 	// the rest: commands
 	held(AddLibraryItem),
 	held(RenameLibraryItem),

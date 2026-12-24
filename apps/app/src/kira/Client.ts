@@ -1,3 +1,4 @@
+import type { Rpc } from "@kira/board/Gate"
 import { Api } from "@kira/board/Api"
 import { Refused } from "@kira/board/Refused"
 import type { Value } from "@kira/board/Sql"
@@ -366,24 +367,33 @@ export const changeOf = <S extends { readonly entries: ReadonlyArray<{ readonly 
 /**
  * One domain's services, listed once in its file: a service is in the app's
  * layer because it is listed, and a query listed with `refreshed` is read
- * again by RefreshAll (Kira.ts). So a new query is refreshed unless it is
- * listed with `held` on purpose.
+ * again by RefreshAll (Kira.ts), but for one whose calls all stand as they were
+ * (`kept`). So a new query is refreshed unless it is listed with `held` on purpose.
  */
 interface Domain<Provides, Fails, Needs> {
 	readonly layer: Layer.Layer<Provides, Fails, Needs>
-	readonly refresh: Effect.Effect<void, never, Query.Cache>
+	readonly refresh: (kept: ReadonlySet<string>) => Effect.Effect<void, never, Query.Cache>
 }
 
-/** A query a refresh reads again. */
-export const refreshed = <Provides, Fails, Needs>(query: {
-	readonly layer: Layer.Layer<Provides, Fails, Needs>
-	readonly invalidate: () => Effect.Effect<void, never, Query.Cache>
-}): Domain<Provides, Fails, Needs> => ({ layer: query.layer, refresh: query.invalidate() })
+/**
+ * A query a refresh reads again, with the calls to the board it is made of: every one of them, or a
+ * page shows what one it left out answered before (test/RefreshedReads.test.ts holds it to that).
+ */
+export const refreshed = <Provides, Fails, Needs>(
+	query: {
+		readonly layer: Layer.Layer<Provides, Fails, Needs>
+		readonly invalidate: () => Effect.Effect<void, never, Query.Cache>
+	},
+	...calls: readonly [Rpc, ...ReadonlyArray<Rpc>]
+): Domain<Provides, Fails, Needs> => ({
+	layer: query.layer,
+	refresh: (kept) => (calls.every((call) => kept.has(call)) ? Effect.void : query.invalidate()),
+})
 
 /** A command, or a query a refresh leaves alone. */
 export const held = <Provides, Fails, Needs>(service: {
 	readonly layer: Layer.Layer<Provides, Fails, Needs>
-}): Domain<Provides, Fails, Needs> => ({ layer: service.layer, refresh: Effect.void })
+}): Domain<Provides, Fails, Needs> => ({ layer: service.layer, refresh: () => Effect.void })
 
 /** A domain of any services: what `together` takes a list of. */
 type AnyDomain = Domain<never, unknown, unknown>
@@ -406,7 +416,8 @@ export function together<Fails, Needs>(
 ): Domain<never, Fails, Needs> {
 	return {
 		layer: Layer.mergeAll(first.layer, ...rest.map((each) => each.layer)),
-		refresh: Effect.forEach([first, ...rest], (each) => each.refresh, { discard: true }),
+		refresh: (kept) =>
+			Effect.forEach([first, ...rest], (each) => each.refresh(kept), { discard: true }),
 	}
 }
 

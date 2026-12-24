@@ -8,7 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, it } from "vitest"
 import { LabelsOf } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
-import { Pulses } from "../src/PulseLine.ts"
+import { heard, Pulses } from "../src/PulseLine.ts"
 import { BEA, world } from "./world.ts"
 
 const Stage = Html.component({
@@ -44,7 +44,7 @@ it("reads an edit between initial rendering and the first pulse once", async () 
 				}),
 			),
 		)
-		const line = Layer.succeed(Pulses, Stream.fromQueue(revisions).pipe(Stream.changes))
+		const line = Layer.succeed(Pulses, Stream.fromQueue(revisions).pipe(heard))
 		yield* Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(Locator.text("Bug")).toExist()

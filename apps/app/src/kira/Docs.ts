@@ -401,11 +401,11 @@ export class RejectHunk extends UiRpc.CommandService<RejectHunk>()("kira/RejectH
 /** This file's services, docs. */
 export const DocsData = together(
 	// read again by a refresh
-	refreshed(Docs),
-	refreshed(DocGet),
-	refreshed(DocEditsOf),
-	refreshed(DocMentionsOf),
-	refreshed(DocSuggestions),
+	refreshed(Docs, "DocList"),
+	refreshed(DocGet, "DocGet"),
+	refreshed(DocEditsOf, "DocEdits"),
+	refreshed(DocMentionsOf, "DocMentionedIn"),
+	refreshed(DocSuggestions, "DocSuggestions"),
 	// the rest: commands
 	held(RereadDoc),
 	held(CreateDoc),

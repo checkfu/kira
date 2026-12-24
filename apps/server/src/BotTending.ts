@@ -160,12 +160,14 @@ const tending = (
 	const keepSkill = (skill: SkillOnHost) =>
 		Effect.gen(function* () {
 			const file = skillFile(skill)
-			const digest = yield* digestOf(file)
+			const digest = yield* digestOf(
+				skill.files.length === 0 ? file : `${file}\n${JSON.stringify(skill.files)}`,
+			)
 			if (skill.kept?.held === digest) {
 				return skill.kept
 			}
 			const kept = yield* checkfu.putSkill(
-				{ id: skill.id, name: skill.name, file },
+				{ id: skill.id, name: skill.name, file, files: board.skills.filesOf(skill.files) },
 				digest,
 				skill.kept,
 			)

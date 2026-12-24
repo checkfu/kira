@@ -3528,6 +3528,27 @@ CREATE TRIGGER docs_removed_motions AFTER DELETE ON docs BEGIN
 	DELETE FROM design_motions WHERE file = old.id;
 END;
 `,
+	// a skill brought in from outside: the files beside its instructions (path, size and digest, as JSON)
+	// and where it came from. What a file holds is kept once by its digest, however many versions name it
+	`
+ALTER TABLE skills ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE skills ADD COLUMN origin TEXT;
+CREATE TABLE skill_files (
+	digest TEXT PRIMARY KEY,
+	size INTEGER NOT NULL,
+	encoding TEXT NOT NULL,
+	content TEXT NOT NULL
+) STRICT;
+`,
+	// the tables each read has asked, by its name (ReadSources.ts): what tells an open page which of
+	// its reads a change leaves as they were
+	`
+CREATE TABLE read_sources (
+	read TEXT NOT NULL,
+	source TEXT NOT NULL,
+	PRIMARY KEY (read, source)
+) WITHOUT ROWID;
+`,
 	// what an import left behind and why, the first so many, and how many in all (Imports.ts)
 	`
 ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';

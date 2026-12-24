@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -21,6 +21,14 @@ export const A_BOT_MOST = 16
 /** SKILL_TEXT_MOST: the longest a skill's instructions are, in characters. */
 export const SKILL_TEXT_MOST = 50_000
 
+/** SKILL_FILES_MOST: the most files a skill has beside its instructions, and the most they weigh together. */
+export const SKILL_FILES_MOST = 50
+export const SKILL_FILES_BYTES = 1024 * 1024
+/** ALL_FILES_BYTES: the most the files of every skill here weigh: a backup holds them. */
+const ALL_FILES_BYTES = 20 * 1024 * 1024
+/** SKILL_WHEN_MOST: the longest a skill says when to use it: what the agent service takes. */
+export const SKILL_WHEN_MOST = 1024
+
 /** A skill's name, as the agent service takes one: it names the folder a bot reads it from. */
 const nameWrong = (name: string) =>
 	name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name)
@@ -29,9 +37,9 @@ const nameWrong = (name: string) =>
 const SkillName = Schema.String.check(Schema.makeFilter(nameWrong))
 /** When to use it, in one line: all a bot sees of a skill until it reads it. */
 const whenWrong = (when: string) =>
-	when.trim() !== "" && when.length <= 300 && !/[\r\n]/u.test(when)
+	when.trim() !== "" && when.length <= SKILL_WHEN_MOST && !/[\r\n]/u.test(when)
 		? undefined
-		: "When to use a skill is one line of at most 300 characters"
+		: `When to use a skill is one line of at most ${SKILL_WHEN_MOST.toLocaleString("en")} characters`
 const SkillWhen = Schema.String.check(Schema.makeFilter(whenWrong))
 const textWrong = (text: string) =>
 	text.trim() !== "" && text.length <= SKILL_TEXT_MOST
@@ -49,6 +57,30 @@ export type SkillWords = typeof SkillWords.Type
 export const skillWrong = ({ name, when, text }: SkillWords): string | undefined =>
 	nameWrong(name) ?? whenWrong(when) ?? textWrong(text)
 
+/** A file of a skill, beside its instructions: its path in the skill's folder, and a SHA-256 of what it holds. */
+const SkillFile = Schema.Struct({
+	path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+	size: Schema.Int,
+	digest: Schema.String,
+})
+export type SkillFile = typeof SkillFile.Type
+/** What a file holds, as it is kept and sent: its text, or its bytes in base64. */
+export interface SkillFileHeld {
+	readonly digest: string
+	readonly size: number
+	readonly encoding: "utf8" | "base64"
+	readonly content: string
+}
+const SkillFilesText = Schema.fromJsonString(Schema.Array(SkillFile))
+/** Where an imported skill came from: the address asked for, the commit it was at, and its folder there. */
+const SkillOrigin = Schema.Struct({
+	address: Schema.String,
+	commit: Schema.NullOr(Schema.String),
+	folder: Schema.String,
+})
+export type SkillOrigin = typeof SkillOrigin.Type
+const SkillOriginText = Schema.fromJsonString(SkillOrigin)
+
 /** A skill as a list shows it. */
 export const SkillLine = Schema.Struct({
 	id: Id,
@@ -63,7 +95,13 @@ export const SkillLine = Schema.Struct({
 	updatedAt: Schema.Int,
 })
 export type SkillLine = typeof SkillLine.Type
-export const Skill = Schema.Struct({ ...SkillLine.fields, text: Schema.String })
+export const Skill = Schema.Struct({
+	...SkillLine.fields,
+	text: Schema.String,
+	files: Schema.Array(SkillFile).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** null for one written here */
+	origin: Schema.NullOr(SkillOrigin).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+})
 export type Skill = typeof Skill.Type
 
 export const NewSkill = Schema.Struct({ id: Id, ...Words })
@@ -99,6 +137,7 @@ export const SkillIdsText = Schema.String.check(
 /** A skill as the server gives it to the agent service, and what that holds of it already. */
 export interface SkillOnHost extends SkillWords {
 	readonly id: string
+	readonly files: ReadonlyArray<SkillFile>
 	readonly kept: {
 		readonly artifact: string
 		readonly version: number
@@ -129,6 +168,12 @@ export const skillType = (sql: Sql): RecordType => ({
 		use_when: SkillWhen,
 		text: SkillText,
 		saved: Schema.NullOr(Schema.String),
+		files: Schema.String.check(
+			Schema.makeFilter(
+				(text: string) => Schema.decodeOption(SkillFilesText)(text)._tag === "Some",
+			),
+		),
+		origin: Schema.NullOr(Schema.String),
 	},
 	// a bot neither saves a skill nor changes one: what it writes is a draft of its own, and a draft is
 	// its person's alone to change, by its id, by saving it, or by undoing a line of it
@@ -174,16 +219,23 @@ export const skillType = (sql: Sql): RecordType => ({
 })
 
 /**
- * Whom a draft is for: the person its bot wrote it for, whose private notes and conversations it may have come
+ * Whom a draft is for: the person who brought it in, or whose bot wrote it, whose private notes and conversations it may have come
  * from. Until that person saves it, nobody else reads it: not in a list, not by its id, not in a backup.
  */
-const DRAFT_FOR = `(SELECT on_behalf FROM changes WHERE type = 'skill' AND record = skills.id AND field = 'created')`
+const DRAFT_FOR = `(SELECT COALESCE(on_behalf, by) FROM changes WHERE type = 'skill' AND record = skills.id AND field = 'created')`
 /** The rule, for SQL over `skills`: a saved skill is the workspace's, a draft its person's alone. */
 export const SKILL_SEEN_BY = (reader: string): string =>
 	`(skills.saved IS NOT NULL OR lower(COALESCE(${DRAFT_FOR}, '')) = lower(${reader}))`
 
 const LineRow = Schema.Struct({ ...SkillLine.fields, archived: Flag })
-const Row = Schema.Struct({ ...LineRow.fields, text: Schema.String })
+const Row = Schema.Struct({
+	...LineRow.fields,
+	text: Schema.String,
+	files: SkillFilesText,
+	origin: Schema.NullOr(SkillOriginText),
+})
+/** A skill whole, beyond what a list shows of it. */
+const WHOLE = "text, files, origin"
 const LINE = `id, name, use_when AS "when", saved, source, archived, updated_at AS updatedAt,
 	COALESCE((SELECT by FROM changes WHERE type = 'skill' AND record = skills.id AND field = 'created'), '') AS by`
 const shown = <A extends { readonly archived: number }>(row: A) => ({
@@ -194,14 +246,28 @@ const shown = <A extends { readonly archived: number }>(row: A) => ({
 const HostRow = Schema.Struct({
 	id: Id,
 	...SkillWords.fields,
+	files: SkillFilesText,
 	artifact: Schema.NullOr(Schema.String),
 	version: Schema.NullOr(Schema.Int),
 	held: Schema.NullOr(Schema.String),
 })
 
+const HeldRow = Schema.Struct({
+	digest: Schema.String,
+	size: Schema.Int,
+	encoding: Schema.Literals(["utf8", "base64"]),
+	content: Schema.String,
+})
+const filesText = (files: ReadonlyArray<SkillFile>): string =>
+	JSON.stringify(files.map(({ path, size, digest }) => ({ path, size, digest })))
+const originText = (origin: SkillOrigin | null): string | null =>
+	origin === null
+		? null
+		: JSON.stringify({ address: origin.address, commit: origin.commit, folder: origin.folder })
+
 export const makeSkills = (sql: Sql, records: Records) => {
 	const get = (id: string): Skill | undefined =>
-		rows(sql, Row, `SELECT ${LINE}, text FROM skills WHERE id = ?`, id).map(shown)[0]
+		rows(sql, Row, `SELECT ${LINE}, ${WHOLE} FROM skills WHERE id = ?`, id).map(shown)[0]
 	const existing = (id: string): Skill => {
 		const found = get(id)
 		if (found === undefined) {
@@ -214,7 +280,7 @@ export const makeSkills = (sql: Sql, records: Records) => {
 		rows(
 			sql,
 			Row,
-			`SELECT ${LINE}, text FROM skills WHERE id = ?1 AND ${SKILL_SEEN_BY("?2")}`,
+			`SELECT ${LINE}, ${WHOLE} FROM skills WHERE id = ?1 AND ${SKILL_SEEN_BY("?2")}`,
 			id,
 			reader,
 		).map(shown)[0]
@@ -225,12 +291,17 @@ export const makeSkills = (sql: Sql, records: Records) => {
 			: rows(
 					sql,
 					Row,
-					`SELECT ${LINE}, text FROM skills WHERE name = ? AND archived = 0 AND saved IS NOT NULL`,
+					`SELECT ${LINE}, ${WHOLE} FROM skills WHERE name = ? AND archived = 0 AND saved IS NOT NULL`,
 					skill.name,
 				).map(shown)[0]
 	const add = (
 		given: NewSkill,
-		standing: { readonly saved: string | null; readonly source: string | null },
+		standing: {
+			readonly saved: string | null
+			readonly source: string | null
+			readonly files?: string
+			readonly origin?: string
+		},
 		actor: Actor,
 		key: string,
 	): Skill =>
@@ -267,14 +338,16 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					)
 				}
 				sql.run(
-					`INSERT INTO skills (id, name, use_when, text, saved, source, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO skills (id, name, use_when, text, saved, source, files, origin, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					given.id,
 					given.name,
 					given.when,
 					given.text,
 					standing.saved,
 					standing.source,
+					standing.files ?? "[]",
+					standing.origin ?? null,
 					actor.at,
 					actor.at,
 				)
@@ -336,6 +409,91 @@ export const makeSkills = (sql: Sql, records: Records) => {
 				key,
 			),
 
+		/**
+		 * Brings in a skill from outside, as a draft of the person who asked for it, with the files beside
+		 * it. One that says what the saved skill of its name says already is refused: nothing is new.
+		 */
+		bring: (
+			given: NewSkill,
+			from: {
+				readonly source: string
+				readonly origin: SkillOrigin | null
+				readonly files: ReadonlyArray<SkillFileHeld & { readonly path: string }>
+			},
+			actor: Actor,
+			key: string,
+		): Skill => {
+			personOnly("Skill", actor)
+			const files = from.files
+				.map(({ path, size, digest }) => ({ path, size, digest }))
+				.toSorted((a, b) => (a.path < b.path ? -1 : 1))
+			const now = rows(
+				sql,
+				Row,
+				`SELECT ${LINE}, ${WHOLE} FROM skills WHERE name = ? AND archived = 0 AND saved IS NOT NULL`,
+				given.name,
+			)[0]
+			if (
+				now !== undefined &&
+				now.when === given.when &&
+				now.text === given.text &&
+				filesText(now.files) === filesText(files)
+			) {
+				throw refusal("BadInput", `Nothing is new: ${given.name} says the same here already.`)
+			}
+			return sql.atomically(() => {
+				for (const { digest, size, encoding, content } of from.files) {
+					sql.run(
+						"INSERT OR IGNORE INTO skill_files (digest, size, encoding, content) VALUES (?, ?, ?, ?)",
+						digest,
+						size,
+						encoding,
+						content,
+					)
+				}
+				const kept = rows(sql, Count, "SELECT COALESCE(SUM(size), 0) AS n FROM skill_files")[0]?.n
+				if ((kept ?? 0) > ALL_FILES_BYTES) {
+					throw refusal("TooMany", "The skills here would keep more than 20 MB of files.")
+				}
+				return add(
+					given,
+					{
+						saved: null,
+						source: from.source,
+						files: filesText(files),
+						...(from.origin === null ? {} : { origin: originText(from.origin) ?? "" }),
+					},
+					actor,
+					key,
+				)
+			})
+		},
+
+		/** A skill's files with what each holds, for the agent service. */
+		filesOf: (files: ReadonlyArray<SkillFile>) => {
+			const held = new Map(
+				rows(
+					sql,
+					HeldRow,
+					"SELECT digest, size, encoding, content FROM skill_files WHERE digest IN (SELECT value FROM json_each(?))",
+					JSON.stringify(files.map(({ digest }) => digest)),
+				).map((file) => [file.digest, file]),
+			)
+			return files.flatMap(({ path, digest }) => {
+				const file = held.get(digest)
+				return file === undefined ? [] : [{ path, encoding: file.encoding, content: file.content }]
+			})
+		},
+
+		/** What files of skills hold, by their digests. */
+		filesHeld: (digests: ReadonlyArray<string>): ReadonlyArray<SkillFileHeld> =>
+			rows(
+				sql,
+				HeldRow,
+				"SELECT digest, size, encoding, content FROM skill_files WHERE digest IN (SELECT value FROM json_each(?))",
+				JSON.stringify(digests),
+			),
+
 		/** A person saves what they made of a skill, every part of it or none. Saving a draft makes it one. */
 		save: ({ id, was, to, over: read }: SkillChange, actor: Actor, key: string): Skill =>
 			existing(
@@ -361,10 +519,17 @@ export const makeSkills = (sql: Sql, records: Records) => {
 						if (read === undefined || read.when !== saved.when || read.text !== saved.text) {
 							throw refusal("Changed")
 						}
-						const lines = [
+						const lines: ReadonlyArray<readonly [string, Value, Value]> = [
 							["use_when", saved.when, to.when],
 							["text", saved.text, to.text],
-						] as const
+							// what was brought in has files of its own; a bot's words leave the skill's as they are
+							...(before.origin === null
+								? []
+								: ([
+										["files", filesText(saved.files), filesText(before.files)],
+										["origin", originText(saved.origin), originText(before.origin)],
+									] as const)),
+						]
 						const moved = lines.filter(([, from, now]) => from !== now)
 						moved.forEach(([field, from, now], index) =>
 							records.edit(
@@ -444,7 +609,7 @@ export const makeSkills = (sql: Sql, records: Records) => {
 			rows(
 				sql,
 				HostRow,
-				`SELECT id, name, use_when AS "when", text, artifact, version, held FROM skills
+				`SELECT id, name, use_when AS "when", text, files, artifact, version, held FROM skills
 				WHERE saved IS NOT NULL AND archived = 0 AND id IN (SELECT value FROM json_each(?)) ORDER BY name`,
 				skillIdsText(ids),
 			).map(({ artifact, version, held, ...skill }) => ({
