@@ -76,6 +76,7 @@ export {
 	Projects,
 	FileIssue,
 	CopyIssue,
+	DownloadIssues,
 	ReorderIssue,
 	Everything,
 	EditIssue,

@@ -72,7 +72,7 @@ export const unread = <E, R>(pulses: Stream.Stream<Pulse, E, R>) =>
 						owed: Option.some(
 							Option.match(owed, {
 								onNone: () => new Set(kept),
-								onSome: (before) => before.intersection(new Set(kept)),
+								onSome: (before) => new Set(kept.filter((read) => before.has(read))),
 							}),
 						),
 					})),

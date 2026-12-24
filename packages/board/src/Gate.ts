@@ -279,7 +279,8 @@ export const REACH = {
 	AboutMeSave: { person: "SharedNote" },
 	SkillList: "read",
 	SkillGet: "read",
-	SkillMake: { person: "Skill" },
+	// a bot's is a draft, which a person saves
+	SkillMake: { act: ["SkillPropose"] },
 	SkillEdit: { person: "Skill" },
 	SkillArchive: { person: "Skill" },
 	HostedBotSkills: { person: "ChangeBot" },
@@ -479,7 +480,10 @@ const stampFree = (input: unknown) => {
 	}
 }
 
-/** Check 6: a read-only agent reads everything and may post; it changes nothing else. */
+/**
+ * Check 6: a read-only agent reads everything and may post; it changes nothing else. `get`
+ * and `search` asked for csv are reads too: the same rows in another writing, and no file is made or kept.
+ */
 const writes = (
 	actor: Actor,
 	command: string,

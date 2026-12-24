@@ -97,6 +97,7 @@ export const scriptedHost = () => {
 				allowed.push({ run, mode, asks, before: heard.length })
 				return Effect.void
 			}),
+		runOn: () => Effect.void,
 		/** each time that was set, and how many messages it had heard by then */
 		allowed,
 		tellContext: () => Effect.void,

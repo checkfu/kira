@@ -1,3 +1,4 @@
+import type { Skill } from "./Skills.ts"
 import { Array as Arr, Effect, Schema } from "effect"
 import { BotTask, TaskId } from "./BotTasks.ts"
 import type { BotTasks } from "./BotTasks.ts"
@@ -115,6 +116,14 @@ export const Made = Schema.Union([
 		name: Schema.String,
 		lines: Schema.Array(Schema.Struct({ ...MadeLine.fields, field: Schema.String })),
 	}),
+	// a skill the bot drafted, or one its draft became
+	Schema.TaggedStruct("Skill", {
+		id: Id,
+		name: Schema.String,
+		saved: Schema.Boolean,
+		archived: Schema.Boolean,
+		lines: Schema.Array(MadeLine),
+	}),
 	// an automation a TaskAdd made: its glance, as the list shows it. It keeps no history to put back
 	Schema.TaggedStruct("Automation", {
 		glance: AutomationGlance,
@@ -168,6 +177,7 @@ interface Reads {
 		  }
 		| undefined
 	readonly bot: (id: string) => { readonly id: string; readonly name: string } | undefined
+	readonly skill: (id: string) => Pick<Skill, "id" | "name" | "saved" | "archived"> | undefined
 	readonly code: (
 		id: string,
 	) => { readonly id: string; readonly title: string; readonly life: CodeLife } | undefined
@@ -257,6 +267,21 @@ export const makeChatMade =
 										id: it.id,
 										name: it.name,
 										lines: lines.map((line, i) => ({ ...line, field: on[i]?.field ?? "" })),
+									},
+								]
+					}
+					case "skill": {
+						const it = reads.skill(first.record)
+						return it === undefined
+							? []
+							: [
+									{
+										_tag: "Skill",
+										id: it.id,
+										name: it.name,
+										saved: it.saved !== null,
+										archived: it.archived,
+										lines,
 									},
 								]
 					}

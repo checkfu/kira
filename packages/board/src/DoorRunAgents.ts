@@ -1,6 +1,6 @@
-import { shortOf } from "./BotTasks.ts"
+import { skillWrong } from "./Skills.ts"
 import { pageOf } from "./WatchedPages.ts"
-import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
+import { nextOf, onceCronOf, ONCE_WITHIN, shortOf, TASKS_MOST } from "./BotTasks.ts"
 import { suggestionId } from "./BotSuggestions.ts"
 import { isZone } from "./Cron.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -18,6 +18,7 @@ type AgentsCommand = Extract<
 	| "Remember"
 	| "Forget"
 	| "Recall"
+	| "SkillPropose"
 	| "ProposeShared"
 	| "TaskSuggest"
 	| "WorkOffer"
@@ -132,6 +133,22 @@ export const makeAgentsActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Proposed ${given.path}. It is not shared yet: ${sent ? "your person" : "your person sends it on, and then whoever started the workspace"} adds it under Bots, Shared notes.`,
+				}
+			}
+			case "SkillPropose": {
+				const { source, ...words } = decode(Acts.SkillPropose.input, input)
+				const wrong = skillWrong(words)
+				if (wrong !== undefined) {
+					throw refusal("BadInput", `${wrong}.`)
+				}
+				const skill = board.skills.propose(
+					{ id: `skill_${shortOf(key)}`, ...words },
+					source,
+					call.actor,
+					key,
+				)
+				return {
+					done: `Drafted the skill ${skill.name}${board.skills.over(skill) === undefined ? "" : ", a change to the saved one of that name"}. No bot is given it until your person reads and saves it.`,
 				}
 			}
 			case "TaskSuggest": {

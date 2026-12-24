@@ -1,6 +1,7 @@
 import { Faults } from "./Faults.ts"
 import { failureText } from "./Selectors.ts"
 import { ActivityPage, Api } from "@kira/board/Api"
+import { issuesCsv } from "@kira/board/Csv"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
@@ -30,6 +31,7 @@ import {
 	held,
 	refreshed,
 } from "./Client.ts"
+import { saveFile } from "../Download.ts"
 import { InOrder } from "./InOrder.ts"
 
 export class IssueCounts extends UiRpc.QueryService<IssueCounts>()("kira/IssueCounts", {
@@ -479,6 +481,60 @@ export class EditProject extends AppCommand.Service<EditProject>()("kira/EditPro
 	).pipe(Layer.provide(InOrder.layer))
 }
 
+/** Saves a list of issues as a sheet: every one the list holds, read here, however many the page has. */
+export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/DownloadIssues", {
+	args: {
+		name: Schema.String,
+		filter: IssueFilter,
+		order: Schema.optional(IssueOrder),
+		group: Schema.optional(IssueGroup),
+		/** the archived alone, which no filter of the board's asks for */
+		onlyArchived: Schema.Boolean,
+		/** the properties the list hides */
+		hidden: Schema.Array(Schema.String),
+	},
+	success: Schema.Void,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient((client) => ({ name, onlyArchived, hidden, ...asked }) => {
+			const names = UiRpc.wrap(
+				Effect.all(
+					{
+						me: client.Me(),
+						people: client.People(),
+						bots: client.BotNames(),
+						milestones: client.Milestones({}),
+						labels: client.Labels({ archived: true }),
+					},
+					{ concurrency: "unbounded" },
+				),
+			)
+			return Effect.gen(function* () {
+				const issues = yield* allPages((after) =>
+					client.IssueList({
+						...asked,
+						take: ALL_A_PAGE,
+						...(after === undefined ? {} : { after }),
+					}),
+				)
+				const { me, people, bots, milestones, labels } = yield* names
+				yield* saveFile(
+					`${name}.csv`,
+					"text/csv",
+					issuesCsv(onlyArchived ? issues.filter(({ archived }) => archived) : issues, hidden, {
+						prefix: me.prefix,
+						people: new Map(people.map((each) => [each.email, each.name])),
+						bots: new Map(bots.map((each) => [each.id, each.name])),
+						milestones: new Map(milestones.map((each) => [each.id, each.name])),
+						labels: new Map(labels.map((each) => [each.id, each.name])),
+					}),
+				)
+			})
+		}),
+	)
+}
+
 /** This file's services, issues and projects, and what hangs on them: stars, follows, links. */
 export const IssuesData = together(
 	// read again by a refresh
@@ -493,6 +549,7 @@ export const IssuesData = together(
 	refreshed(StarsOf, "Stars"),
 	refreshed(FollowingOf, "Following"),
 	// the rest: commands
+	held(DownloadIssues),
 	held(FileIssue),
 	held(CopyIssue),
 	held(ReorderIssue),

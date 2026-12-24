@@ -1,3 +1,4 @@
+import { settingsIn } from "@kira/board/SettingChanged"
 import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
@@ -644,6 +645,18 @@ describe("a connector built before the calls were declared", () => {
 			assert.isNull(board.code.agentOptions("s1"))
 			const options = {
 				modes: { current: "plan", offered: [{ id: "plan", name: "Plan" }] },
+				options: [
+					{
+						id: "model",
+						name: "Model",
+						kind: "model" as const,
+						current: "small",
+						choices: [
+							{ id: "small", name: "Small 5" },
+							{ id: "large", name: "Large 5" },
+						],
+					},
+				],
 			}
 			assert.strictEqual(
 				(yield* send("POST", "/machine/offers", { session: "s1", options })).status,
@@ -655,6 +668,17 @@ describe("a connector built before the calls were declared", () => {
 					.status,
 				400,
 			)
+			// moved to another model there, the session's history says which, and once
+			const large = { ...options, options: [{ ...options.options[0], current: "large" }] }
+			yield* send("POST", "/machine/offers", { session: "s1", options: large })
+			yield* send("POST", "/machine/offers", { session: "s1", options: large })
+			assert.deepStrictEqual(
+				settingsIn(board.history("code_session", "s1")).map(({ set }) => set),
+				[{ _tag: "Option", name: "Model", to: "Large 5" }],
+			)
+			// one built before it says what else can be set still says its ways of working
+			yield* send("POST", "/machine/offers", { session: "s1", options: { modes: options.modes } })
+			assert.deepStrictEqual(board.code.agentOptions("s1"), { modes: options.modes, options: [] })
 			// what the machine is told of its sessions is what it always was: nothing new to read
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
@@ -1232,9 +1256,11 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						heard.push(`stop ${machine} ${session}`)
 						return answer
 					}),
-				mode: (machine, session, mode) =>
+				setting: (machine, session, asked) =>
 					Effect.sync((): ModeAsked => {
-						heard.push(`mode ${machine} ${session} ${mode}`)
+						const what =
+							asked._tag === "mode" ? `mode ${asked.mode}` : `${asked.option} ${asked.value}`
+						heard.push(`${what} on ${machine} ${session}`)
 						return line.outdated ? { _tag: "Outdated" } : { _tag: "Answered", outcome: "set" }
 					}),
 				say: (machine, session, { text, pictures, mode, id, byItself, attached }) =>
@@ -1385,7 +1411,10 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			assert.strictEqual((yield* route("mode", BEN, "s1", { mode: "plan" })).status, 403)
 			assert.deepStrictEqual(heard, [])
 			assert.strictEqual((yield* route("mode", ADA, "s1", { mode: "plan" })).status, 204)
-			assert.deepStrictEqual(heard, [`mode ${MINI} s1 plan`])
+			const model = { option: "model", value: "large" }
+			assert.strictEqual((yield* route("option", BEN, "s1", model)).status, 403)
+			assert.strictEqual((yield* route("option", ADA, "s1", model)).status, 204)
+			assert.deepStrictEqual(heard, [`mode plan on ${MINI} s1`, `model large on ${MINI} s1`])
 			line.outdated = true
 			const old = yield* route("mode", ADA, "s1", { mode: "plan" })
 			assert.strictEqual(old.status, 409)

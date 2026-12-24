@@ -5,6 +5,7 @@ import {
 	CHECKS_PROGRAM,
 	CARRIES,
 	SETS_MODE,
+	SETS_OPTIONS,
 	TAKES_FILES,
 	KEEPS_TURNS,
 	LISTS_BRANCHES,
@@ -126,7 +127,12 @@ export type StopAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: StopOutcome }
 	| { readonly _tag: "Offline" }
 
-/** How having an agent work in another of its ways came out. */
+/** What a session's owner changes of its agent, by the agent's own ids: how it works, or one option. */
+export type AgentSetting =
+	| { readonly _tag: "mode"; readonly mode: string }
+	| { readonly _tag: "option"; readonly option: string; readonly value: string }
+
+/** How having an agent work in another of its ways, or set otherwise, came out. */
 export type ModeAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: ModeOutcome }
 	| { readonly _tag: "Offline" }
@@ -442,15 +448,16 @@ export const makeRelay = (lines: Lines, first: number) => {
 					}
 				},
 			),
-		/** Has a session's agent work in one of its ways (see `put`). */
-		askMode: (session: string, mode: string, answer: (answer: ModeAnswer) => void) => {
+		/** Has a session's agent work in one of its ways, or sets what else it lets be set (see `put`). */
+		askSetting: (session: string, asked: AgentSetting, answer: (answer: ModeAnswer) => void) => {
 			const machine = lines.machine()
-			if (machine === undefined || !machine.can.includes(SETS_MODE)) {
+			const can = asked._tag === "mode" ? SETS_MODE : SETS_OPTIONS
+			if (machine === undefined || !machine.can.includes(can)) {
 				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
 				return () => {}
 			}
 			return put(
-				(ask) => ({ _tag: "mode", ask, session, mode }),
+				(ask) => ({ ...asked, ask, session }),
 				(reply) => {
 					if (reply === null) {
 						answer({ _tag: "Offline" })

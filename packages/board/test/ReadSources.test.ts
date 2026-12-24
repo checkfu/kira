@@ -97,8 +97,7 @@ describe("the reads a change leaves as they were", () => {
 	it.effect("are not those that a view or a trigger carries the change to", () =>
 		Effect.gen(function* () {
 			const { board } = yield* setUp
-			const asks = (read: string, ask: () => unknown) =>
-				board.reading(read)(Effect.sync(() => void ask()))
+			const asks = <A>(read: string, ask: () => A) => board.reading(read)(Effect.sync(ask))
 			yield* asks("AChart", () =>
 				board.ask(
 					{

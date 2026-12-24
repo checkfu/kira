@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { heldTo, leewayOf, runIn } from "@kira/board/CodeSessions"
-import type { LeewayWhileGoing } from "@kira/board/CodeSessions"
+import type { CodeSession, LeewayWhileGoing } from "@kira/board/CodeSessions"
+import { person } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Semaphore from "effect/Semaphore"
@@ -9,11 +10,18 @@ import type { Checkfu } from "./Checkfu.ts"
 import { AFTER_A_YES } from "./CheckfuTools.ts"
 import { faultOf } from "./HostWhy.ts"
 
-// How much a session may do by itself, changed while it goes. The host takes a new list of tools only
-// between turns, so a change made in one is kept (`nextLeeway`) and made as it ends, before anything
-// that waits is sent: no turn begins with more than its person said.
+// How much a session may do by itself, and the model it runs on, changed while it goes. The host takes
+// either only between turns, so a change made in one is kept (`nextLeeway`, `nextModel`) and made as it
+// ends, before anything that waits is sent: no turn begins with more than its person said, or on
+// another model.
 
-type Told = Pick<Checkfu, "allow" | "tellContext">
+type Told = Pick<Checkfu, "allow" | "tellContext" | "runOn">
+
+/** Whether its person moved it to something the host does not have yet. */
+export const isMoving = ({
+	nextLeeway,
+	nextModel,
+}: Pick<CodeSession, "nextLeeway" | "nextModel">) => nextLeeway !== null || nextModel !== null
 
 /** What the agent is told of it, as context for its next turn. */
 const TOLD: Readonly<Record<LeewayWhileGoing, string>> = {
@@ -48,6 +56,32 @@ const settledBy = ({ status }: CheckfuError): Settled =>
 				? "refused"
 				: "unsure"
 
+const settlingBy = (session: string) => (error: CheckfuError) =>
+	Effect.as(
+		Effect.logWarning("Code: what a session's person moved it to was not changed yet", {
+			session,
+			...faultOf(error),
+		}),
+		settledBy(error),
+	)
+
+const settleModel = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled> =>
+	Effect.gen(function* () {
+		const session = board.code.get(id)
+		const run = session === undefined ? null : runIn(session.life)
+		if (session === undefined || session.nextModel === null || run === null) {
+			return "stands" as const
+		}
+		const settled = yield* checkfu
+			.runOn(run, session.nextModel)
+			.pipe(Effect.as("stands" as const), Effect.catch(settlingBy(id)))
+		if (settled === "stands" || settled === "refused") {
+			const at = yield* Clock.currentTimeMillis
+			board.code.modelMoved(id, session.nextModel, settled === "stands", person(session.owner, at))
+		}
+		return settled
+	})
+
 const settle = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled> =>
 	Effect.gen(function* () {
 		const session = board.code.get(id)
@@ -62,21 +96,22 @@ const settle = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled>
 		// the tools hold whether or not the agent was told of them
 		yield* Effect.ignore(checkfu.tellContext(run, TOLD[next], `kira-leeway-${id}-${at}`))
 		return "stands" as const
-	}).pipe(
-		Effect.catch((error) =>
-			Effect.as(
-				Effect.logWarning("Code: how much a session may do was not changed yet", {
-					session: id,
-					...faultOf(error),
-				}),
-				settledBy(error),
-			),
-		),
-	)
+	}).pipe(Effect.catch(settlingBy(id)))
+
+/** Both, how much it may do first. A model the host refuses holds nothing up: the one it had goes on. */
+const settleAll = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled> =>
+	Effect.gen(function* () {
+		const settled = yield* settle(board, checkfu, id)
+		if (settled !== "stands") {
+			return settled
+		}
+		const model = yield* settleModel(board, checkfu, id)
+		return model === "refused" ? "stands" : model
+	})
 
 /** Whether a session stands as its person last said: true also where there was nothing to change. */
-export const settleLeeway = (board: Board, checkfu: Told, id: string): Effect.Effect<boolean> =>
-	Effect.map(oneAtATime(board)(settle(board, checkfu, id)), (settled) => settled === "stands")
+export const settleMoves = (board: Board, checkfu: Told, id: string): Effect.Effect<boolean> =>
+	Effect.map(oneAtATime(board)(settleAll(board, checkfu, id)), (settled) => settled === "stands")
 
 /**
  * Its person says how much a session may do. At rest the host has it at once, and false says it was
@@ -112,10 +147,34 @@ export const moveLeeway = (
 		return false
 	}).pipe(oneAtATime(board))
 
+/**
+ * Its person moves a session to another model. At rest the host has it at once, and false says it would
+ * not take it. While a turn runs, or where the host did not say, it is kept, and holds from the next turn.
+ */
+export const moveModel = (
+	board: Board,
+	checkfu: Told,
+	id: string,
+	to: string,
+): Effect.Effect<boolean> =>
+	Effect.gen(function* () {
+		const session = board.code.get(id)
+		if (session === undefined) {
+			return false
+		}
+		board.code.modelNext(id, to === session.model ? null : to)
+		if (session.life._tag !== "Idle") {
+			return true
+		}
+		const settled = yield* settleModel(board, checkfu, id)
+		return settled !== "refused" && settled !== "gone"
+	}).pipe(oneAtATime(board))
+
 /** What kira says when the host did not take how much a session may do. */
 export const LEEWAY_NOT_SET = "The agent service did not change what it may do. Try again."
 const AFTER_THIS_TURN =
-	"What it may do changes once this turn is over, and this would start the next one. Send it then."
+	"What you changed holds once this turn is over, and this would start the next one. Send it then."
+const NOT_MOVED = "The agent service did not make the change you asked for. Try again."
 
 /** Nothing of the message was sent: a status every sender reads as turned away. */
 const notSent = (message: string) => new CheckfuError({ status: 424, message, unanswered: true })
@@ -135,13 +194,13 @@ export const withLeeway = <H extends Told & Pick<Checkfu, "message">>(
 			const session = board.code.onRun(run)
 			// one that waits on a yes takes no message, or goes on with the turn it is in; one that is
 			// gone is found to be so by the message itself
-			if (session !== undefined && session.nextLeeway !== null && session.life._tag !== "Waiting") {
-				const settled = yield* oneAtATime(board)(settle(board, host, session.id))
+			if (session !== undefined && isMoving(session) && session.life._tag !== "Waiting") {
+				const settled = yield* oneAtATime(board)(settleAll(board, host, session.id))
 				if (settled === "running" && whileRunning !== "steer") {
 					return yield* notSent(AFTER_THIS_TURN)
 				}
 				if (settled === "refused" || settled === "unsure") {
-					return yield* notSent(LEEWAY_NOT_SET)
+					return yield* notSent(NOT_MOVED)
 				}
 			}
 			return yield* host.message(...said)

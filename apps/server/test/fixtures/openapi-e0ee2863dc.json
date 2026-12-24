@@ -7739,6 +7739,30 @@
 			}
 		},
 		"/v1/webhooks/{webhook_id}": { "delete": {} },
+		"/v1/sessions/{session_id}/runtime": {
+			"post": {
+				"body": {
+					"type": "object",
+					"properties": {
+						"harness": { "type": "string", "enum": ["pi"] },
+						"model": {
+							"anyOf": [
+								{ "type": "string", "minLength": 1 },
+								{
+									"type": "object",
+									"properties": { "id": { "type": "string", "minLength": 1 } },
+									"required": ["id"],
+									"additionalProperties": false
+								}
+							]
+						}
+					},
+					"required": ["harness", "model"],
+					"additionalProperties": false
+				},
+				"required": true
+			}
+		},
 		"/v1/runs": {
 			"post": {
 				"body": {

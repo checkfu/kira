@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
@@ -131,10 +131,6 @@ describe("what a refresh reads again", () => {
 				yield* after(() => board.issues.edit("t", "title", "Fix 2", "Fix 3", person(BEA, 8), "3")),
 				all,
 			)
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layer, TestClock.layer())),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
 	})
 })

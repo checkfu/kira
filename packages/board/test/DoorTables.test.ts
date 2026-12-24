@@ -519,6 +519,102 @@ describe("a connected agent and tables", () => {
 })
 
 // KIR-1059: the door's search finds what the page's search finds, rows and automations among them
+describe("a table read as a sheet", () => {
+	it("answers the rows asked for as CSV, whose pages put together are one file", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: [...TEN, { Name: "=1+1, please" }] })
+		const asked = { format: "csv", sort: [{ column: "Name" }], limit: 6 } as const
+		const first = made.read(table, asked)
+		assert.deepStrictEqual(first.rows, [])
+		const last = made.read(table, { ...asked, after: first.cursor ?? assert.fail("one page") })
+		assert.isNull(last.cursor)
+		const file = `${first.csv?.text}${last.csv?.text}`
+		assert.strictEqual(
+			file,
+			`\uFEFF${[
+				"Name,Amount,Stage,Owner,Signed",
+				'"\'=1+1, please",,,,false',
+				...TEN.map(
+					(row) =>
+						`${row.Name},${row.Amount},${row.Stage},${row.Owner === "me" ? "Ada" : "Bea"},${row.Signed}`,
+				),
+			].join("\r\n")}\r\n`,
+		)
+		const won = made.read(table, {
+			format: "csv",
+			filter: [{ column: "Stage", op: "is", value: "Won" }],
+		})
+		assert.notInclude(won.csv?.text, "Lead")
+		assert.strictEqual(won.csv?.text.trim().split("\r\n").length, 5)
+	})
+
+	it("says when a row in it was written from outside, and marks the agent that read it", () => {
+		const made = door()
+		const table = leads(made)
+		const { actor } = made.call()
+		const rowBy = (id: string, given: { readonly outside?: true }) =>
+			made.board.tables.addRow({ id, table, cells: {} }, { ...actor, ...given }, `k-${id}`)
+		rowBy("row_ours", {})
+		assert.isUndefined(made.read(table, { format: "csv" }).csv?.outside)
+		assert.isUndefined(made.board.bots.marked(CLAUDE, made.call().actor.at))
+		rowBy("row_theirs", { outside: true })
+		assert.isTrue(made.read(table, { format: "csv" }).csv?.outside)
+		assert.strictEqual(made.board.bots.marked(CLAUDE, made.call().actor.at), "Leads")
+	})
+
+	it("is only for a table", () => {
+		const made = door()
+		assert.strictEqual(refusedBy(() => made.read("", { format: "csv" })).tag, "NotFound")
+		assert.strictEqual(
+			refusedBy(() => makeDoor(made.board).get({ mentions: true, format: "csv" }, made.call())).tag,
+			"BadInput",
+		)
+	})
+})
+
+describe("issues found as a sheet", () => {
+	it("answers the issues alone, a page at a time, by name, and only those asked for", () => {
+		const made = door()
+		for (let n = 0; n < 5; n += 1) {
+			made.act("IssueFile", {
+				title: `Fix ${n}`,
+				status: n === 4 ? "done" : "todo",
+				assignee: "Bea",
+			})
+		}
+		const first = made.search({ text: "Fix", status: "open", format: "csv", limit: 3 }, made.call())
+		assert.deepStrictEqual(first.issues, [])
+		const last = made.search(
+			{
+				text: "Fix",
+				status: "open",
+				format: "csv",
+				limit: 3,
+				after: first.cursor ?? assert.fail("one page"),
+			},
+			made.call(),
+		)
+		assert.isNull(last.cursor)
+		const lines = `${first.csv?.text}${last.csv?.text}`.trim().split("\r\n")
+		assert.lengthOf(lines, 5)
+		assert.match(lines[0] ?? "", /Key,Title,Status,Priority,Assignee/u)
+		assert.isTrue(lines.slice(1).every((line) => /^KIR-\d+,Fix [0-3],Todo,.*,Bea,/u.test(line)))
+		// words alone find everything else too; a sheet is of issues
+		leads(made)
+		assert.deepStrictEqual(made.search({ text: "Leads", format: "csv" }, made.call()).tables, [])
+	})
+
+	it("says when an issue in it was written from outside, and marks the agent that read it", () => {
+		const made = door()
+		const { actor } = made.call()
+		made.board.issues.file({ id: "theirs", title: "Theirs" }, { ...actor, outside: true }, "k-1")
+		assert.isUndefined(made.board.bots.marked(CLAUDE, made.call().actor.at))
+		assert.isTrue(made.search({ format: "csv" }, made.call()).csv?.outside)
+		assert.isDefined(made.board.bots.marked(CLAUDE, made.call().actor.at))
+	})
+})
+
 describe("the door's search and a table's rows", () => {
 	it("finds a row by its words with its table, and an automation by its name", () => {
 		const made = door()

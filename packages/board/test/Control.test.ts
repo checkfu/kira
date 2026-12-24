@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { applyAll, checkStyle, empty } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
-import { aloneHtml, fromHtml, layerHtml, picturesHtml } from "../src/CanvasHtml.ts"
+import { aloneHtml, fromHtml, layerHtml, picturesHtml, readStyles } from "../src/CanvasHtml.ts"
 import { layerReact } from "../src/CanvasReact.ts"
 import { layerTailwind } from "../src/CanvasTailwind.ts"
 import {
@@ -13,7 +13,6 @@ import {
 	wordsIn,
 } from "../src/Control.ts"
 import type { Control } from "../src/Control.ts"
-import { readStyles } from "../src/CanvasHtml.ts"
 import { changeOps } from "../src/DesignWrites.ts"
 import { filled } from "../src/LookDocument.ts"
 
@@ -60,7 +59,7 @@ const layerOf = (canvas: Canvas, id: string) => {
 	return layer
 }
 
-const ALL: Readonly<Record<string, Control>> = {
+const ALL = {
 	email: {
 		_tag: "Field",
 		type: "email",
@@ -80,7 +79,7 @@ const ALL: Readonly<Record<string, Control>> = {
 	alerts: { _tag: "Switch", checked: true, disabled: true },
 	plan: { _tag: "Select", options: ["Free", "Team & co"], value: "Team & co", disabled: false },
 	volume: { _tag: "Range", min: -10, max: 10, value: 2.5, disabled: false },
-}
+} satisfies Readonly<Record<string, Control>>
 
 describe("a control in a design", () => {
 	it("holds only settings a control takes", () => {

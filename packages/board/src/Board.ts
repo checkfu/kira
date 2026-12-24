@@ -1988,6 +1988,7 @@ export const makeBoard = (
 			doc: docs.get,
 			code: code.get,
 			bot: hosted.get,
+			skill: skills.get,
 		}),
 		/** What a bot was told to do, each text of it, the newest first: for whoever may change it. */
 		botVersions: (id: string, actor: Actor): ReadonlyArray<BotVersion> => {

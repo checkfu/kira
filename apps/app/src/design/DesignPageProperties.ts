@@ -323,17 +323,18 @@ export const propertiesUpdates = {
 			.evolve({ drag: released })
 			.run(...untold())
 	}),
-	Shaded: DesignPageSpec.update("Shaded", ($, { content, live }) => {
+	SetContent: DesignPageSpec.update("SetContent", ($, { content, live }) => {
 		const { selected, edit } = scopeOf($)
-		if (selected === undefined || selected.kind !== "shader") {
+		if (selected === undefined || (selected.kind !== "shader" && selected.kind !== "control")) {
 			return $.model
 		}
 		const written = { layer: selected.id, content, was: selected.content }
-		return live || content === selected.content
+		return live
 			? $.evolve({ written })
-			: edit([{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content }]).evolve({
-					written,
-				})
+			: (content === selected.content
+					? $.evolve({ written })
+					: edit(wordsTypedIn(selected, { content })).evolve({ written })
+				).evolve({ typing: null })
 	}),
 	PressedEyedropper: DesignPageSpec.update("PressedEyedropper", ($) => {
 		return $.model.mode._tag === "Typing"

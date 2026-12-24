@@ -221,6 +221,7 @@ describe("how an agent works", () => {
 							{ id: "plan", name: "Plan", description: "Reads and proposes" },
 						],
 					},
+					options: [],
 				})
 				assert.strictEqual(yield* runner.setMode("plan"), "set")
 				assert.deepStrictEqual(seen.asked(), ["plan"])
@@ -286,7 +287,108 @@ describe("how an agent works", () => {
 		run(
 			Effect.gen(function* () {
 				const runner = yield* runAcpSession(yield* world("ok").make)
-				assert.deepStrictEqual(yield* runner.options, { modes: null })
+				assert.deepStrictEqual(yield* runner.options, { modes: null, options: [] })
+			}),
+		))
+})
+
+describe("what an agent lets its person set", () => {
+	const standing = (options: AgentOptions | undefined) =>
+		(options?.options ?? []).map((each) => `${each.kind}:${each.current}`)
+	const settable = (mode: string, kept: SessionKept | null = null, has = "1") => {
+		const asked = join(realpathSync(mkdtempSync(join(tmpdir(), "kira-options-"))), "asked")
+		writeFileSync(asked, "")
+		return {
+			...world(
+				mode,
+				kept,
+				500,
+				`FAKE_ACP_OPTIONS=${has} FAKE_ACP_MODE_FILE=${asked} FAKE_ACP_MODE=${mode} bun ${FAKE}`,
+			),
+			asked: () => readFileSync(asked, "utf8").split("\n").filter(Boolean),
+		}
+	}
+	const SET = {
+		sessionId: "old",
+		loadSession: true,
+		lastSeq: 4,
+		set: { effort: "high", model: "large" },
+	}
+
+	it("is its model and how hard it thinks, by its own names, and what it takes no choice of is left out", () =>
+		run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* settable("ok").make)
+				assert.deepStrictEqual((yield* runner.options).options, [
+					{
+						id: "model",
+						name: "Model",
+						kind: "model",
+						current: "small",
+						choices: [
+							{ id: "small", name: "Small 5" },
+							{ id: "large", name: "Large 5" },
+						],
+					},
+					{
+						id: "effort",
+						name: "Reasoning effort",
+						kind: "effort",
+						current: "low",
+						choices: [{ id: "low", name: "Low" }],
+					},
+				])
+			}),
+		))
+
+	it("is set by its person, said back whole, and refused where the agent has no such value", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = settable("ok")
+				const runner = yield* runAcpSession(yield* seen.make)
+				assert.strictEqual(yield* runner.setOption("effort", "high"), "refused")
+				assert.deepStrictEqual(seen.offers, [])
+				assert.strictEqual(yield* runner.setOption("model", "large"), "set")
+				assert.strictEqual(yield* runner.setOption("effort", "high"), "set")
+				assert.deepStrictEqual(seen.offers.map(standing), [
+					["model:large", "effort:low"],
+					["model:large", "effort:high"],
+				])
+				// picking the smaller model moved how hard it thinks too, and that is what is kept
+				yield* runner.setOption("model", "small")
+				assert.deepStrictEqual(seen.written.at(-1)?.set, { model: "small", effort: "low" })
+			}),
+		))
+
+	it("holds again when the agent is started again, the model before what hangs on it", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = settable("load", SET)
+				const runner = yield* runAcpSession(yield* seen.make)
+				assert.deepStrictEqual(seen.asked(), ["model=large", "effort=high"])
+				assert.deepStrictEqual(standing(yield* runner.options), ["model:large", "effort:high"])
+			}),
+		))
+
+	it("still works where the agent no longer has the model it was set to", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = settable("load", SET, "one")
+				const runner = yield* runAcpSession(yield* seen.make)
+				assert.deepStrictEqual(standing(yield* runner.options), ["model:small", "effort:low"])
+			}),
+		))
+
+	it("is said when the agent moves it by itself", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = settable("falls-back")
+				const runner = yield* runAcpSession(yield* seen.make)
+				yield* runner.setOption("model", "large")
+				yield* runner.say("go on")
+				yield* until(() => seen.offers.length === 2, "the change being said")
+				assert.deepStrictEqual(standing(seen.offers.at(-1)), ["model:small", "effort:low"])
+				assert.deepStrictEqual(seen.written.at(-1)?.set, { model: "small" })
 			}),
 		))
 })

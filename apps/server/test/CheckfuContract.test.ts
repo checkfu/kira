@@ -567,6 +567,8 @@ const calls = (host: Checkfu) =>
 			host.allow(SESSION, { mode, asks: "never" }),
 			host.allow(SESSION, { mode, asks: "commands_and_files" }),
 		]),
+		runOn: [host.runOn(SESSION, "claude-sonnet-5")],
+		modelsBeside: [host.modelsBeside(null)],
 		approvePlan: [host.approvePlan(SESSION, "sevt_1", "Ada")],
 		answerQuestion: [host.answerQuestion(SESSION, "sevt_1", "Blue")],
 		runs: [host.runs(SESSION)],

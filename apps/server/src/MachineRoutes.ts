@@ -1,7 +1,8 @@
 import {
+	CONNECTOR,
 	CONNECTOR_OLDEST,
-	isBefore,
 	UPDATE_CONNECTOR,
+	isBefore,
 	versionIn,
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
@@ -40,7 +41,6 @@ import {
 	MACHINE_NAME_HEADER,
 	SAID_MOST,
 } from "@kira/wire/Machine"
-import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import {
 	Admitted,
 	CallingMachine,
@@ -79,6 +79,7 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import type { pullFromHost } from "./PullFromHost.ts"
 import { makePullMerging, personsPress } from "./PullMerging.ts"
 import type {
+	AgentSetting,
 	ArrangeAnswer,
 	Arranging,
 	BranchesOf,
@@ -148,6 +149,8 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   DELETE /api/code/sessions/:id/waiting/:message  takes it back
  *   POST /api/code/sessions/:id/comments    { ids, settle? } says those comments on its changes to its
  *                                           agent, once it rests: none is held for it
+ *   POST /api/code/sessions/:id/option      { option, value }: its agent's model, or what else it lets be
+ *                                           set, by its own ids, from now on; the feed says each change
  *   POST /api/code/sessions/:id/mode        { mode }: its agent works in one of its own ways from now on
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
@@ -268,7 +271,11 @@ export interface MachineHand {
 	/** Stops what a session's agent is doing. */
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
 	/** Has a session's agent work in one of its ways. */
-	readonly mode: (machine: string, session: string, mode: string) => Effect.Effect<ModeAsked>
+	readonly setting: (
+		machine: string,
+		session: string,
+		asked: AgentSetting,
+	) => Effect.Effect<ModeAsked>
 	/** Says something to a session's agent. */
 	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
 	/** Whether its line is up. */
@@ -342,9 +349,15 @@ const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]
 const CARRY_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/carry$/u
 const LAND_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
-const ModePicked = Schema.Struct({ mode: Schema.String.check(Schema.isMaxLength(200)) })
+const AgentWord = Schema.String.check(Schema.isMaxLength(200))
+const readSetting = Schema.decodeUnknownEffect(
+	Schema.Union([
+		Schema.Struct({ mode: AgentWord }),
+		Schema.Struct({ option: AgentWord, value: AgentWord }),
+	]),
+)
 const ACT_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|mode|end)$/u
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|mode|option|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
 	pictures: Schema.optional(MessagePictures),
@@ -629,7 +642,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	hand: MachineHand = {
 		names: () => Effect.succeed([]),
 		stop: () => Effect.succeed({ _tag: "Offline" }),
-		mode: () => Effect.succeed({ _tag: "Offline" }),
+		setting: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
 		forget: () => Effect.succeed({ _tag: "Offline" }),
 		online: () => Effect.succeed(false),
@@ -1320,22 +1333,27 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
-	/** Its owner picks one of its agent's own ways of working. The machine says how it stands after. */
-	const mode = (id: string) =>
+	/**
+	 * Its owner changes how its agent is set: one of its own ways of working, its model, or what else it
+	 * lets be set. The machine says how it stands after.
+	 */
+	const setting = (id: string) =>
 		Effect.gen(function* () {
 			const email = yield* signedInAs
 			const at = yield* Clock.currentTimeMillis
-			const { mode: wanted } = yield* Effect.mapError(
-				Effect.flatMap((yield* HttpServerRequest).json, Schema.decodeUnknownEffect(ModePicked)),
+			const said = yield* Effect.mapError(
+				Effect.flatMap((yield* HttpServerRequest).json, readSetting),
 				() => new Answered({ status: 400, message: "Say how it is to work." }),
 			)
+			const wanted: AgentSetting =
+				"mode" in said ? { _tag: "mode", ...said } : { _tag: "option", ...said }
 			const { machine, over } = yield* askBoard(() =>
 				board.code.steered(id, onScreen(board, email, at)),
 			)
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session is over." })
 			}
-			const why = modeRefused(yield* hand.mode(machine, id, wanted))
+			const why = modeRefused(yield* hand.setting(machine, id, wanted))
 			if (why !== null) {
 				return yield* new Answered({ status: 409, message: why })
 			}
@@ -1996,8 +2014,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								? comments(id)
 								: action === "interrupt" || action === "end"
 									? act(id, action)
-									: action === "mode"
-										? mode(id)
+									: action === "mode" || action === "option"
+										? setting(id)
 										: undefined,
 				),
 				(found) => answering({ method: "POST", path }, found, "kira couldn't do that."),

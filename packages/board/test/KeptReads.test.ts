@@ -165,28 +165,30 @@ describe("what a change is said to leave as it was", () => {
 				Effect.provide(served(Effect.sync(() => handlers(made, PLAIN_HEADERS, { hosted: true })))),
 			)
 			let answers = new Map<string, string>()
-			const heard = new Proxy(api, {
-				get: (all, name) => {
-					const call = Reflect.get(all, name)
-					return (...given: ReadonlyArray<unknown>) => {
-						const answer: Effect.Effect<unknown, unknown> = Reflect.apply(call, all, given)
-						const read = `${String(name)} ${JSON.stringify(given[0])}`
-						return Effect.onExit(answer, (exit) =>
-							Effect.sync(() => {
-								answers.set(read, JSON.stringify(exit))
-							}),
-						)
-					}
-				},
-			})
+			// each read is known by what it was made of, and by its place where that takes several
+			let of = ""
+			const { reading } = made
+			made.reading = (name) => (answer) =>
+				reading(name)(answer).pipe(
+					Effect.onExit((exit) =>
+						Effect.sync(() => {
+							answers.set(`${name} ${of} ${answers.size}`, JSON.stringify(exit))
+						}),
+					),
+				)
 			/** Every read there is, and what each answers now. */
 			const readAll = Effect.gen(function* () {
-				answers = new Map()
-				const reads = readsOf(heard, heldBy(sql), { headers: { [ACTOR_HEADER]: ADA } }, ADA)
-				for (const { call } of Object.values(reads).flat()) {
-					yield* Effect.exit(call)
+				const all = new Map<string, string>()
+				const reads = readsOf(api, heldBy(sql), { headers: { [ACTOR_HEADER]: ADA } }, ADA)
+				for (const read of Object.values(reads).flat()) {
+					answers = new Map()
+					;({ of } = read)
+					yield* Effect.exit(read.call)
+					for (const [name, answer] of answers) {
+						all.set(name, answer)
+					}
 				}
-				return answers
+				return all
 			})
 			let before = yield* readAll
 			const old: Array<string> = []
@@ -206,9 +208,9 @@ describe("what a change is said to leave as it was", () => {
 				}
 				assert.isNotEmpty(told.kept, what)
 				old.push(
-					...other
-						.filter((read) => told.kept.includes(read.slice(0, read.indexOf(" "))))
-						.map((read) => `${what}: ${read}`),
+					...other.flatMap((read) =>
+						told.kept.includes(read.slice(0, read.indexOf(" "))) ? [`${what}: ${read}`] : [],
+					),
 				)
 				before = after
 			}

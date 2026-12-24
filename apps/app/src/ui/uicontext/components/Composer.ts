@@ -434,7 +434,14 @@ const styles = stylex.create({
 	},
 	broadcastLabel: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	hint: { display: "inline-flex", alignItems: "center", gap: space.xs },
-	row: { display: "flex", alignItems: "center", gap: space.sm, minHeight: 32, minWidth: 0 },
+	row: {
+		display: "flex",
+		flexWrap: { default: "nowrap", [narrow]: "wrap" },
+		alignItems: "center",
+		gap: space.sm,
+		minHeight: 32,
+		minWidth: 0,
+	},
 	spacer: { flexGrow: 1 },
 	hints: {
 		display: { default: "inline-flex", [narrow]: "none", "@media (hover: none)": "none" },

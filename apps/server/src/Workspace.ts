@@ -326,10 +326,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.stop(session)
 								.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
 						// it may have been set before the way back failed
-						mode: (machine, session, mode) =>
+						setting: (machine, session, asked) =>
 							machines
 								.getByName(machine)
-								.mode(session, mode)
+								.setting(session, asked)
 								.pipe(Effect.orElseSucceed((): ModeAsked => ({ _tag: "Unanswered" }))),
 						// one that failed on the way may have reached the machine: never read as not handed over
 						say: (machine, session, said) =>

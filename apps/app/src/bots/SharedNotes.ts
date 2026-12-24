@@ -46,7 +46,7 @@ import {
 	unsavedOf,
 	UnsavedText,
 } from "../UnsavedText.ts"
-import { notRead, part } from "./parts.ts"
+import { ChangedUnder, notRead, part } from "./parts.ts"
 
 // Shared notes: what every bot here reads. Who started the workspace writes them; anyone else
 // proposes one, as a bot does. "About you" is what a person says of themselves to all of their bots.
@@ -55,6 +55,7 @@ const LEDE = `Every bot here reads these. ${RULES_NOTE} is given to each one who
 
 const Words = Schema.Struct({ path: Schema.String, text: Schema.String })
 type Words = typeof Words.Type
+const wordsOf = ({ path, text }: SharedNote): Words => ({ path, text })
 const textOf = (words: Words): string => JSON.stringify([words.path, words.text])
 const readKept = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String])),
@@ -245,6 +246,8 @@ const NotesMessage = UiSchema.TaggedEnum({
 	ClickedNote: { id: Schema.String },
 	ClickedNew: { path: Schema.String },
 	ClickedChange: { was: Words },
+	/** what the note says now is read: a save writes over it */
+	ClickedKeep: { now: Words },
 	Typed: { field: Schema.Literals(["path", "text"]), value: Schema.String },
 	ClickedSave: { writes: Schema.Boolean },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
@@ -319,6 +322,8 @@ export const SharedNotes = Html.component({
 				open._tag === "Reading"
 					? $.evolve({ open: { _tag: "Changing", id: open.id, was, words: was }, asked: IDLE })
 					: $.model,
+			ClickedKeep: ({ now }) =>
+				open._tag === "Changing" ? $.evolve({ open: { ...open, was: now }, asked: IDLE }) : $.model,
 			Typed: ({ field, value }) =>
 				open._tag === "Changing" || open._tag === "Writing"
 					? $.evolve({ open: { ...open, words: { ...open.words, [field]: value } } })
@@ -399,6 +404,14 @@ export const SharedNotes = Html.component({
 		const unsaved = unsavedIn(open)
 		const writes = page?.writes === true
 		const writer = page?.writer ?? ""
+		// what the note being changed says now, where that is neither what it said when this began nor
+		// what is typed: the words of one's own save arrive before its answer does
+		const now =
+			open._tag === "Changing" && read?.note.id === open.id ? wordsOf(read.note) : undefined
+		const movedOn =
+			open._tag === "Changing" &&
+			now !== undefined &&
+			![textOf(open.was), textOf(open.words)].includes(textOf(now))
 		const form = (words: Words, label: string) =>
 			h.form
 				.attrs({ "aria-label": label, ...sx(styles.open) })
@@ -446,10 +459,7 @@ export const SharedNotes = Html.component({
 				h.div.attrs(sx(styles.buttons)).children(
 					!note.archived &&
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.on(
-								"click",
-								NotesMessage.ClickedChange({ was: { path: note.path, text: note.text } }),
-							)
+							.on("click", NotesMessage.ClickedChange({ was: wordsOf(note) }))
 							.children(writes ? "Change" : "Propose a change"),
 					writes &&
 						Button(h, { size: "sm", emphasis: "ghost" })
@@ -606,6 +616,13 @@ export const SharedNotes = Html.component({
 								.children(writes ? "New note" : "Propose a note"),
 						),
 					open._tag === "Writing" && form(open.words, "New shared note"),
+					open._tag === "Changing" &&
+						movedOn &&
+						ChangedUnder(h, {
+							was: `${open.was.path}\n${open.was.text}`,
+							now: `${now.path}\n${now.text}`,
+							onKeep: NotesMessage.ClickedKeep({ now }),
+						}),
 					open._tag === "Changing" && form(open.words, `Change ${open.was.path}`),
 					open._tag === "Reading" &&
 						(read === null || read.note.id !== open.id

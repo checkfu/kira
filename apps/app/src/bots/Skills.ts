@@ -15,6 +15,7 @@ import {
 	Bots,
 	GetMe,
 	GiveSkills,
+	HostedBots,
 	MakeSkill,
 	People,
 	SaveSkill,
@@ -29,6 +30,7 @@ import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { InlineDiff } from "../ui/uicontext/components/Diff.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -45,7 +47,7 @@ import {
 	unsavedOf,
 	UnsavedText,
 } from "../UnsavedText.ts"
-import { notRead, part } from "./parts.ts"
+import { ChangedUnder, notRead, part } from "./parts.ts"
 
 // Skills: how a job is done, written once and given to any bot. The page lists them, drafts first;
 // one opened is read whole, changed, put away, and each of its changes undone. A bot's page has a
@@ -89,9 +91,18 @@ const SkillsMessage = UiSchema.TaggedEnum({
 	ClickedSkill: { id: Schema.String },
 	ClickedNew: {},
 	ClickedChange: { was: Words },
+	/** what the skill says now is read: a save writes over it */
+	ClickedKeep: { now: Words },
 	Typed: { field: Schema.Literals(["name", "when", "text"]), value: Schema.String },
 	ClickedSave: {},
-	ClickedSaveDraft: { id: Schema.String, words: Words },
+	ClickedSaveDraft: {
+		id: Schema.String,
+		words: Words,
+		/** the saved skill the draft proposes a change to, as it was read */
+		over: Schema.NullOr(Schema.Struct({ id: Schema.String, words: Words })),
+	},
+	/** a skill a bot drafted, once saved, given to that bot */
+	ClickedGive: { bot: Schema.String, has: Schema.Array(Schema.String), id: Schema.String },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	ClickedClose: {},
 	ClickedAway: {},
@@ -179,6 +190,7 @@ export const Skills = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ open: CLOSED, away: false, leaving: STAYING, asked: IDLE }),
@@ -209,6 +221,8 @@ export const Skills = Html.component({
 				open._tag === "Reading"
 					? $.evolve({ open: { _tag: "Changing", id: open.id, was, words: was }, asked: IDLE })
 					: $.model,
+			ClickedKeep: ({ now }) =>
+				open._tag === "Changing" ? $.evolve({ open: { ...open, was: now }, asked: IDLE }) : $.model,
 			Typed: ({ field, value }) =>
 				open._tag === "Changing" || open._tag === "Writing"
 					? typing({ ...open.words, [field]: value })
@@ -234,13 +248,24 @@ export const Skills = Html.component({
 							),
 				)
 			},
-			ClickedSaveDraft: ({ id, words }) =>
+			ClickedSaveDraft: ({ id, words, over }) =>
 				isBusy(asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							SaveSkill.make({ change: { id, was: words, to: words } }).pipe(
-								then({ _tag: "Reading", id }),
-							),
+							SaveSkill.make({
+								change: {
+									id,
+									was: words,
+									to: words,
+									...(over === null ? {} : { over: over.words }),
+								},
+							}).pipe(then({ _tag: "Reading", id: over?.id ?? id })),
+						),
+			ClickedGive: ({ bot, has, id }) =>
+				isBusy(asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							GiveSkills.make({ id: bot, was: has, to: [...has, id] }).pipe(then(open)),
 						),
 			ClickedArchive: ({ id, archived }) =>
 				isBusy(asked)
@@ -291,6 +316,14 @@ export const Skills = Html.component({
 		const failed = failureOf(model.asked)
 		const busy = isBusy(model.asked) ? "" : undefined
 		const unsaved = unsavedIn(open)
+		// what the skill being changed says now, where that is neither what it said when this began nor
+		// what is typed: the words of one's own save arrive before its answer does
+		const now =
+			open._tag === "Changing" && read?.skill.id === open.id ? wordsOf(read.skill) : undefined
+		const movedOn =
+			open._tag === "Changing" &&
+			now !== undefined &&
+			![textOf(open.was), textOf(open.words)].includes(textOf(now))
 		const form = (words: Words, label: string) =>
 			h.form
 				.attrs({ "aria-label": label, ...sx(styles.open) })
@@ -334,7 +367,13 @@ export const Skills = Html.component({
 							.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
 					}),
 				)
-		const reading = (skill: Skill, history: ReadonlyArray<Change>) => {
+		const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => [])
+		const reading = (skill: Skill, history: ReadonlyArray<Change>, over: Skill | null) => {
+			// the bot that drafted it, while it has not been given it
+			const writer = hosted.find(
+				(bot) =>
+					bot.id === skill.by && !bot.skills.includes(skill.id) && bot.skills.length < A_BOT_MOST,
+			)
 			const undone = new Set(history.flatMap((line) => line.undoes ?? []))
 			return h.section.attrs({ "aria-label": skill.name, ...sx(styles.open) }).children(
 				h.h2.attrs(sx(styles.title)).children(skill.name),
@@ -347,15 +386,51 @@ export const Skills = Html.component({
 							skill.source,
 						),
 					}),
-				h.p.attrs(sx(styles.text)).children(skill.text),
+				over === null
+					? h.p.attrs(sx(styles.text)).children(skill.text)
+					: h.p
+							.attrs(sx(part.hint))
+							.children("It proposes this in place of the saved skill of its name:"),
+				over !== null &&
+					over.when !== skill.when &&
+					InlineDiff(h, {
+						before: over.when,
+						after: skill.when,
+						label: "What would change in when to use it",
+					}),
+				over !== null &&
+					InlineDiff(h, {
+						before: over.text,
+						after: skill.text,
+						label: "What would change in its instructions",
+					}),
 				h.div.attrs(sx(styles.buttons)).children(
 					skill.saved === null &&
 						!skill.archived &&
 						Button(h, { size: "sm" })
 							.attrs({ disabled: busy })
-							.on("click", SkillsMessage.ClickedSaveDraft({ id: skill.id, words: wordsOf(skill) }))
-							.children("Save for bots to use"),
+							.on(
+								"click",
+								SkillsMessage.ClickedSaveDraft({
+									id: skill.id,
+									words: wordsOf(skill),
+									over: over === null ? null : { id: over.id, words: wordsOf(over) },
+								}),
+							)
+							.children(over === null ? "Save for bots to use" : "Save the change"),
+					skill.saved !== null &&
+						!skill.archived &&
+						writer !== undefined &&
+						Button(h, { size: "sm" })
+							.attrs({ disabled: busy })
+							.on(
+								"click",
+								SkillsMessage.ClickedGive({ bot: writer.id, has: writer.skills, id: skill.id }),
+							)
+							.children(`Give it to ${writer.name}`),
+					// a proposed change is saved or put away as it is: what it becomes is changed after
 					!skill.archived &&
+						over === null &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", SkillsMessage.ClickedChange({ was: wordsOf(skill) }))
 							.children("Change"),
@@ -428,11 +503,18 @@ export const Skills = Html.component({
 					),
 					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 					open._tag === "Writing" && form(open.words, "New skill"),
+					open._tag === "Changing" &&
+						movedOn &&
+						ChangedUnder(h, {
+							was: Object.values(open.was).join("\n"),
+							now: Object.values(now).join("\n"),
+							onKeep: SkillsMessage.ClickedKeep({ now }),
+						}),
 					open._tag === "Changing" && form(open.words, `Change ${open.was.name}`),
 					open._tag === "Reading" &&
 						(read === null || read.skill.id !== open.id
 							? notRead(h, h.queries.skill)
-							: reading(read.skill, read.history)),
+							: reading(read.skill, read.history, read.over)),
 					unread ??
 						(listed.length === 0
 							? model.away

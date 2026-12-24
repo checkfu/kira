@@ -108,10 +108,9 @@ describe("kira's door for an agent that only starts local programs", () => {
 			],
 		)
 		assert.strictEqual(code, 0)
-		assert.deepStrictEqual(
-			out.map((line): unknown => JSON.parse(line)),
-			[{ jsonrpc: "2.0", id: 1, result: { said: "ü\n" } }],
-		)
+		assert.deepStrictEqual(out, [
+			JSON.stringify({ jsonrpc: "2.0", id: 1, result: { said: "ü\n" } }),
+		])
 		assert.lengthOf(asked, 2)
 		const sent = asked.find(({ body }) => body.includes("tools/call"))
 		assert(sent !== undefined)

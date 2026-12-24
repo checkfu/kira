@@ -43,8 +43,13 @@ export const SessionKept = Schema.Struct({
 	turning: Schema.optionalKey(Schema.Boolean),
 	/** how the agent worked last, where it has ways: it works so again when it is started again */
 	mode: Schema.optionalKey(Schema.String),
+	/** what its person set, by the agent's own ids: it is set so again, as `mode` is */
+	set: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 })
 export type SessionKept = typeof SessionKept.Type
+
+const isModel = ({ options }: AgentOptions, id: string) =>
+	options.some((each) => each.id === id && each.kind === "model")
 
 /** Where a session's kept state is: `sessions/<id>.json`, beside the sign-in and never in the worktree. */
 const keptFile = (session: string) => join(dirname(keptPath()), "sessions", `${session}.json`)
@@ -110,6 +115,8 @@ export interface AcpRunner {
 	readonly stop: Effect.Effect<void>
 	/** Have the agent work in one of its ways from now on. */
 	readonly setMode: (mode: string) => Effect.Effect<ModeOutcome>
+	/** Sets one of the things the agent lets its person set: its model, how hard it thinks. */
+	readonly setOption: (option: string, value: string) => Effect.Effect<ModeOutcome>
 	/** What the agent lets its person choose, as it stands. */
 	readonly options: Effect.Effect<AgentOptions>
 	/** The session is asked to end: the agent is stopped, kindly first. */
@@ -314,7 +321,8 @@ export const runAcpSession = (
 				pick: () => Effect.void,
 				stop: Effect.void,
 				setMode: () => Effect.succeed("not_running"),
-				options: Effect.succeed({ modes: null }),
+				setOption: () => Effect.succeed("not_running"),
+				options: Effect.succeed({ modes: null, options: [] }),
 				end: Effect.void,
 				exited: Effect.succeed("ended" as const),
 			}
@@ -380,6 +388,34 @@ export const runAcpSession = (
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
 			yield* modeIs(before)
 		}
+		/** what its person set of the agent's options: what it stands at now, where the agent moved it since */
+		const set = new Map(Object.entries(kept?.set ?? {}))
+		const optionsAre = (settings: AgentOptions["options"]) => {
+			for (const { id, current } of settings) {
+				if (set.has(id)) {
+					set.set(id, current)
+				}
+			}
+			return Ref.update(offered, (from) => ({ ...from, options: settings }))
+		}
+		// what it was set to holds again too. The model goes first, as what else can be set hangs on it. One
+		// the agent no longer has leaves it as it is: it still does its work, unlike a mode that it lost
+		const toSet = [...set].toSorted(
+			([one], [other]) =>
+				Number(isModel(opened.options, other)) - Number(isModel(opened.options, one)),
+		)
+		for (const [option, value] of toSet) {
+			const { options: settings } = yield* Ref.get(offered)
+			if (settings.find((each) => each.id === option)?.current !== value) {
+				yield* connection.setOption(sessionId, option, value).pipe(
+					Effect.flatMap((after) => Ref.update(offered, (from) => ({ ...from, options: after }))),
+					Effect.catchTag("AcpRefused", (error) =>
+						log(`The agent was not set as it was before. ${error.message}`),
+					),
+					Effect.catch(failed),
+				)
+			}
+		}
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
 		const checkpoint = (seq: number) =>
@@ -391,6 +427,7 @@ export const runAcpSession = (
 					lastSeq: seq,
 					turning,
 					...(works === undefined ? {} : { mode: works }),
+					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
 				})
 			})
 		yield* checkpoint(seed)
@@ -425,6 +462,13 @@ export const runAcpSession = (
 					yield* options.offers(yield* Ref.get(offered))
 				}
 			})
+		/** What the agent lets be set stands so now: kept and said to kira, as `worksAs` is. */
+		const standsAt = (settings: AgentOptions["options"]) =>
+			Effect.gen(function* () {
+				yield* optionsAre(settings)
+				yield* checkpoint(feed.nextSeq() - 1)
+				yield* options.offers(yield* Ref.get(offered))
+			})
 		/**
 		 * Says what the agent said since the last time, then what `make` adds, in one batch and in the
 		 * order counted. It is taken from the connection here and nowhere else, so what the agent said
@@ -438,6 +482,9 @@ export const runAcpSession = (
 				for (const update of batch) {
 					if (update._tag === "mode") {
 						yield* worksAs(update.mode)
+					}
+					if (update._tag === "options") {
+						yield* standsAt(update.options)
 					}
 					if (update._tag === "limits") {
 						yield* options.limits(update.limits)
@@ -774,6 +821,24 @@ export const runAcpSession = (
 					Effect.catch((error) =>
 						Effect.as(
 							log(`The agent was not put in another mode. ${error.message}`),
+							error._tag === "AcpGone" ? ("not_running" as const) : ("refused" as const),
+						),
+					),
+				),
+			setOption: (option, value) =>
+				connection.setOption(sessionId, option, value).pipe(
+					Effect.flatMap((after) =>
+						ordered(
+							Effect.suspend(() => {
+								set.set(option, value)
+								return standsAt(after)
+							}),
+						),
+					),
+					Effect.as("set" as const),
+					Effect.catch((error) =>
+						Effect.as(
+							log(`The agent was not set otherwise. ${error.message}`),
 							error._tag === "AcpGone" ? ("not_running" as const) : ("refused" as const),
 						),
 					),

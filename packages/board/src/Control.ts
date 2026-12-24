@@ -65,7 +65,18 @@ export const Control = Schema.Union([
 	),
 ])
 export type Control = typeof Control.Type
-type ControlTag = Control["_tag"]
+export type ControlTag = Control["_tag"]
+
+/** Every control, in the order they are offered. */
+export const CONTROL_TAGS = [
+	"Field",
+	"Area",
+	"Select",
+	"Check",
+	"Radio",
+	"Switch",
+	"Range",
+] as const satisfies ReadonlyArray<ControlTag>
 
 const FromContent = Schema.fromJsonString(Control)
 const read = Schema.decodeUnknownOption(FromContent)

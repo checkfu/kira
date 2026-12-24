@@ -235,6 +235,16 @@ export const ToMachine = Schema.Union([
 		mode: Schema.String.check(Schema.isMaxLength(200)),
 	}),
 	/**
+	 * A session's owner sets one of the things its agent lets them (AgentOption), by the agent's own
+	 * ids. Answered `moded`. Sent only to a machine that has said it `sets_options`.
+	 */
+	Schema.TaggedStruct("option", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		option: Schema.String.check(Schema.isMaxLength(200)),
+		value: Schema.String.check(Schema.isMaxLength(200)),
+	}),
+	/**
 	 * A session's owner says something to its agent: typed into its terminal now, or turned away. The
 	 * machine holds nothing. `steer` types it at work or at rest; `rest`, and none, only to an agent
 	 * at rest, and is answered `busy` otherwise. Sent only to a machine that has said it can
@@ -364,6 +374,9 @@ export type ModeOutcome = typeof ModeOutcome.Type
 
 /** What a connector says it can do: tell its agent how to work, and say what the agent offers. */
 export const SETS_MODE = "sets_mode"
+
+/** What a connector says it can do: set its agent's model, and what else the agent lets be set. */
+export const SETS_OPTIONS = "sets_options"
 
 /**
  * What saying something to an agent came to: it was typed in to one at rest; it was typed in to one
@@ -513,7 +526,7 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("patched", { ask: Ask, patch: FilePatch }),
 	/** What a `stop` came to. */
 	Schema.TaggedStruct("stopped", { ask: Ask, outcome: StopOutcome }),
-	/** What a `mode` came to. */
+	/** What a `mode` or an `option` came to. */
 	Schema.TaggedStruct("moded", { ask: Ask, outcome: ModeOutcome }),
 	/** What a `say` came to. */
 	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),

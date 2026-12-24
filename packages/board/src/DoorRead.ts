@@ -37,7 +37,8 @@ import type {
 import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
-import { THREAD_SHOWN, dayText, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
+import { dayText } from "./FieldWords.ts"
+import { THREAD_SHOWN, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
 import { makeDoorRuns } from "./DoorRuns.ts"
@@ -870,11 +871,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.filter !== undefined ||
 			given.sort !== undefined ||
 			given.limit !== undefined ||
-			given.after !== undefined
+			given.after !== undefined ||
+			given.format !== undefined
 		) {
 			throw refusal(
 				"BadInput",
-				"filter, sort, limit and after are for a table: send its id as table.",
+				"filter, sort, limit, after and format are for a table: send its id as table.",
 			)
 		}
 		if (given.read !== undefined) {

@@ -37,6 +37,7 @@ import { Other } from "./InspectorOther.ts"
 import { FontsFrom } from "../kira/DesignFonts.ts"
 import { FontField } from "./FontField.ts"
 import { featuresOpen, FontSettings } from "./InspectorFont.ts"
+import { ControlFields } from "./InspectorControl.ts"
 import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
@@ -58,6 +59,7 @@ import {
 	RADIUS,
 	TEXT_STROKE,
 	UNDERLINE,
+	TRANSITION,
 } from "./Owned.ts"
 import type { ShadowProp } from "./Shadow.ts"
 import { isFillsLeast } from "./Layers.ts"
@@ -128,6 +130,8 @@ const captionOf = (label: string): string =>
  * designer knows it, and someone who does not reads this.
  */
 export const INSPECTOR_SAYS = {
+	transition:
+		"What eases into a state, such as hover, and back. It plays where the design is presented; the canvas stays still.",
 	grow: "Takes a share of the room left over in its frame; 0 takes none.",
 	minWidth: "It never gets narrower than this.",
 	minHeight: "It never gets shorter than this.",
@@ -155,6 +159,12 @@ const FIRST_TEXT_STROKE = [
 ] as const
 
 /** What "+" on a bare section gives the layer: enough to be seen, and changed from there. */
+const FIRST_TRANSITION = [
+	["transition-property", "all"],
+	["transition-duration", "150ms"],
+	["transition-timing-function", "ease-out"],
+] as const
+
 const FIRST_OUTLINE = [
 	["outline-width", "1px"],
 	["outline-style", "solid"],
@@ -319,8 +329,8 @@ interface InspectorTo<M> {
 	readonly aligned: (how: Alignment | Spread | typeof TIDY) => M
 	/** a drawing's stroke width set: the drawing grows to hold it */
 	readonly stroked: (width: string) => M
-	/** a shader's settings, shown while something is dragged (live), or kept */
-	readonly shaded: (content: string, live: boolean) => M
+	/** a shader's or a control's settings, shown while something is dragged (live), or kept */
+	readonly contentSet: (content: string, live: boolean) => M
 	/** a picture was picked to fill the selected layer */
 	readonly fillPicked: (file: File) => M
 }
@@ -970,6 +980,43 @@ export const Inspector = <M, R>(
 			}),
 		)
 	}
+	/** How words are drawn: a text's, and those in a control. */
+	const lettered = () =>
+		[
+			h.div.attrs(sx(styles.field, styles.wide)).children(
+				h.span.children("Font"),
+				tokened(
+					{ name: "Font", caption: "", props: ["font-family"] },
+					FontField(h, {
+						key: `${layer.id}:font`,
+						props: {
+							value: shared(layer, ["font-family"]),
+							drawn: mixedOf(layer, options.mixed, ["font-family"]) || drawnAs(["font-family"]),
+							carried: options.fonts.map((each) => each.family),
+							locked,
+						},
+						onEmit: only({
+							Used: ({ stack }) => to.styled(["font-family"], stack),
+							WantedGoogle: ({ family }) => to.fontWanted(FontsFrom.Google({ family })),
+							WantedComputer: ({ family }) => to.fontWanted(FontsFrom.Computer({ family })),
+						}),
+					}),
+				),
+			),
+			field("Font size", ["font-size"]),
+			choice("Weight", "font-weight", weightsOf(font)),
+			choice("Italic", "font-style", ["normal", "italic"]),
+			...FontSettings(h, {
+				layer,
+				font,
+				locked,
+				open: featuresOpen(options.eachSide),
+				to,
+			}),
+			field("Line height", ["line-height"]),
+			field("Letter spacing", ["letter-spacing"]),
+			choice("Align", "text-align", ["left", "center", "right", "justify"]),
+		] as const
 	// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
 	return h.aside
 		.attrs({
@@ -1595,6 +1642,16 @@ export const Inspector = <M, R>(
 						],
 						to,
 					}),
+			layer.kind === "control" &&
+				ControlFields(h, {
+					layer,
+					locked,
+					typing: options.typing,
+					tint,
+					to,
+				}),
+			layer.kind === "control" &&
+				group("Text", false, tint("Text color", ["color"]), ...lettered()),
 			// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
 			layer.kind === "vector" &&
 				lookOf(layer.content) !== undefined &&
@@ -1675,39 +1732,7 @@ export const Inspector = <M, R>(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", to.textStyleMade())
 							.children("Make a text style"),
-					h.div.attrs(sx(styles.field, styles.wide)).children(
-						h.span.children("Font"),
-						tokened(
-							{ name: "Font", caption: "", props: ["font-family"] },
-							FontField(h, {
-								key: `${layer.id}:font`,
-								props: {
-									value: shared(layer, ["font-family"]),
-									drawn: mixedOf(layer, options.mixed, ["font-family"]) || drawnAs(["font-family"]),
-									carried: options.fonts.map((each) => each.family),
-									locked,
-								},
-								onEmit: only({
-									Used: ({ stack }) => to.styled(["font-family"], stack),
-									WantedGoogle: ({ family }) => to.fontWanted(FontsFrom.Google({ family })),
-									WantedComputer: ({ family }) => to.fontWanted(FontsFrom.Computer({ family })),
-								}),
-							}),
-						),
-					),
-					field("Font size", ["font-size"]),
-					choice("Weight", "font-weight", weightsOf(font)),
-					choice("Italic", "font-style", ["normal", "italic"]),
-					...FontSettings(h, {
-						layer,
-						font,
-						locked,
-						open: featuresOpen(options.eachSide),
-						to,
-					}),
-					field("Line height", ["line-height"]),
-					field("Letter spacing", ["letter-spacing"]),
-					choice("Align", "text-align", ["left", "center", "right", "justify"]),
+					...lettered(),
 					choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
 					// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
 					choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
@@ -1730,6 +1755,26 @@ export const Inspector = <M, R>(
 						"Whether the line breaks where a letter crosses it: auto breaks, none goes through.",
 					),
 				),
+			gained(
+				"Transition",
+				TRANSITION,
+				FIRST_TRANSITION,
+				choice(
+					"What",
+					"transition-property",
+					["all", "color, background-color, border-color", "opacity", "box-shadow", "none"],
+					INSPECTOR_SAYS.transition,
+				),
+				field("Duration", ["transition-duration"], { rest: "0s" }),
+				field("Delay", ["transition-delay"], { rest: "0s" }),
+				choice("Easing", "transition-timing-function", [
+					"ease",
+					"linear",
+					"ease-in",
+					"ease-out",
+					"ease-in-out",
+				]),
+			),
 			gained(
 				"Outline",
 				OUTLINE,

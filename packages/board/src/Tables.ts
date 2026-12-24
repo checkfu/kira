@@ -3512,6 +3512,8 @@ CREATE TABLE about_people (
 ) STRICT;
 CREATE INDEX about_people_person ON about_people (person, seq);
 `,
+	// the model a session's person moved it to while a turn ran, until that turn is over (CodeLeeway.ts)
+	`ALTER TABLE code_sessions ADD COLUMN model_next TEXT;`,
 	// the tables each read has asked, by its name (ReadSources.ts): what tells an open page which of
 	// its reads a change leaves as they were
 	`

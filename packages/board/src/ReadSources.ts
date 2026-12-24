@@ -139,7 +139,7 @@ export const makeReadSources = (given: Sql) => {
 		}
 		const touches = {
 			asks: [
-				...closed(schema.within(statement.replace(OF_ONE_TYPE, ")")), schema.asks),
+				...closed(schema.within(statement.replaceAll(OF_ONE_TYPE, ")")), schema.asks),
 				...[...statement.matchAll(OF_ONE_TYPE)].flatMap(([, type]) =>
 					type === undefined ? [] : [historyAt(type)],
 				),

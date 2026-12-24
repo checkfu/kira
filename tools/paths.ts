@@ -38,6 +38,7 @@ const Counts = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.
 type Counts = typeof Counts.Type
 
 const BOT = `agent_${"9".repeat(32)}`
+const CHAT = `chat_${"9".repeat(32)}`
 /** The key of the seeded bot, made up here; the board holds only its digest. */
 const BOT_KEY = `kbt_${"9".repeat(64)}`
 
@@ -73,6 +74,8 @@ const extra: Scene = {
 			},
 			2,
 		)
+		board.hosted.startChat({ id: CHAT, bot: BOT, text: "Which day?", main: true }, bea(2))
+		board.hosted.attach(CHAT, "paths-session", 3)
 		// not trusted: a change to what it does waits for a yes
 		board.bots.set(BOT, "trusted", false, bea(3))
 	},
@@ -188,6 +191,19 @@ const PATHS: ReadonlyArray<Path> = [
 			const text = readFileSync(await file.path(), "utf8")
 			must(text.includes("Name,City\r\n"), "The file does not begin with its columns")
 			must(text.includes("Katherine,Hampton\r\n"), "A row is missing from the file")
+		},
+	},
+	{
+		name: "downloads a list of issues as a sheet",
+		walk: async ({ page, open }) => {
+			await open("/issues", page.getByText("Write the announcement"))
+			await page.getByRole("button", { name: "Display", exact: true }).click()
+			const saved = page.waitForEvent("download")
+			await page.getByRole("button", { name: "Download as CSV" }).click()
+			const file = await saved
+			must(file.suggestedFilename() === "Issues.csv", "The file has another name")
+			const text = readFileSync(await file.path(), "utf8")
+			must(text.includes("Write the announcement"), "An issue is missing from the file")
 		},
 	},
 	{
@@ -311,6 +327,36 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a control is put on a design, and typed in where the design is presented",
+		walk: async ({ page, open }) => {
+			const words = page.locator("[data-plane] [data-kind=text]").first()
+			await open(basic.path, words)
+			await words.click()
+			await seen(page.locator("[role=application][data-selected]"))
+			// picked twice, the tool puts one in the frame at once
+			for (const _ of ["in hand", "added"]) {
+				await page.getByRole("button", { name: "Add control", exact: true }).click()
+				await page.getByRole("menuitem", { name: "Text field", exact: true }).click()
+			}
+			const control = page.locator("[data-plane] [data-kind=control]")
+			await seen(control)
+			await control.click()
+			await page.keyboard.press("Escape")
+			await page.getByRole("button", { name: "Present", exact: true }).click()
+			const field = page
+				.frameLocator("iframe[title='Card']")
+				.getByRole("textbox", { name: "Text field" })
+			await field.click()
+			// a space and an arrow would step to the next frame
+			await page.keyboard.type("Ann L")
+			await page.keyboard.press("ArrowLeft")
+			await page.keyboard.type("x")
+			must((await field.inputValue()) === "Ann xL", "The keys did not go to the field")
+			await page.keyboard.press("Escape")
+			await gone(page.locator("iframe[title='Card']"))
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })
@@ -344,6 +390,55 @@ const PATHS: ReadonlyArray<Path> = [
 			await form.getByRole("button", { name: "Save note" }).click()
 			await open("/bots/shared-notes", page.getByRole("button", { name: "rules.md" }))
 			await checked("shared notes")
+		},
+	},
+	{
+		// a triple click, which ends past the reply, offered no Quote, and Q was kept by the scroller
+		name: "a bot's reply picked by a triple click is quoted by the button and by Q",
+		walk: async ({ page, open }) => {
+			const said = (seq: number, type: string, text: string) =>
+				`id: ${seq}\nevent: Event\ndata: ${JSON.stringify({
+					_tag: "Event",
+					event: {
+						seq,
+						id: `evt_${seq}`,
+						type,
+						at: "2026-12-24T10:00:00.000Z",
+						text,
+						tool: null,
+						toolId: null,
+						kind: null,
+						isError: false,
+						tokens: 0,
+					},
+				})}\n\n`
+			await page.route("**/api/bots/chats/*/feed*", (route) =>
+				route.fulfill({
+					contentType: "text/event-stream",
+					body:
+						said(1, "user.message", "Which day?") +
+						said(2, "agent.message", "Friday suits everyone.") +
+						said(3, "session.status_idle", "end_turn"),
+				}),
+			)
+			const reply = page.locator("[data-quotable]")
+			await open(`/bots/chats/${CHAT}`, reply)
+			const box = page.locator("main textarea")
+			const quoted = () =>
+				page.waitForFunction(
+					() =>
+						document.querySelector<HTMLTextAreaElement>("main textarea")?.value ===
+						"> Friday suits everyone.\n\n",
+				)
+			const words = reply.getByText("Friday suits everyone.")
+			await words.click({ clickCount: 3 })
+			await page.getByRole("button", { name: "Quote", exact: true }).click()
+			await quoted()
+			await box.fill("")
+			await words.click({ clickCount: 3 })
+			await seen(page.getByRole("button", { name: "Quote", exact: true }))
+			await page.keyboard.press("q")
+			await quoted()
 		},
 	},
 	{
