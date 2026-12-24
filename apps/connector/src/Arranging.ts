@@ -48,7 +48,7 @@ const CLONE_NO_ACCESS =
 const whole = (path: string) =>
 	resolve(path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path)
 
-export interface ArrangingOptions {
+interface ArrangingOptions {
 	/** the folder every other session starts in */
 	readonly start: string
 	readonly run?: Git
