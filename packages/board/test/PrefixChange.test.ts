@@ -17,12 +17,13 @@ import { memory } from "./sqlite.ts"
 const ADA = { headers: { [ACTOR_HEADER]: "ada@example.com" } }
 const BEN = { headers: { [ACTOR_HEADER]: "ben@example.com" } }
 
-/** A workspace Ada started under ACME, with Ben a member, and issue 12 filed. */
+/** A workspace Ada started under ACME, with Ben an admin, and issue 12 filed. */
 const started = (sql = memory()) => {
 	const board = makeBoard(sql)
 	board.claim("ACME", "ada@example.com", "Ada", person("ada@example.com", 1))
 	board.people.invite("ben@example.com", person("ada@example.com", 2))
 	board.people.join("ben@example.com", "Ben", person("ben@example.com", 3))
+	board.people.setRole("ben@example.com", "admin", person("ada@example.com", 3))
 	return board
 }
 
@@ -72,7 +73,7 @@ describe("the issue prefix can be changed after the workspace is started", () =>
 			const api = yield* clientOf(board)
 			const before = yield* api.WorkspacePrefix(undefined, ADA)
 			assert.deepStrictEqual(before, { prefix: "ACME", next: 13, former: [] })
-			// any member changes it, and the answer says what the next issue will be called
+			// an admin changes it, and the answer says what the next issue will be called
 			const after = yield* api.WorkspacePrefixSet({ to: "KIRA", was: "ACME", key: "p1" }, BEN)
 			assert.deepStrictEqual(after, { prefix: "KIRA", next: 13, former: ["ACME"] })
 			assert.strictEqual((yield* api.Me(undefined, ADA)).prefix, "KIRA")

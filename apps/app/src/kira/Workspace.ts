@@ -181,6 +181,14 @@ export class InvitePerson extends UiRpc.CommandService<InvitePerson>()("kira/Inv
 	invalidates: () => [People],
 }) {}
 
+/** Gives a member another role. */
+export class SetPersonRole extends UiRpc.CommandService<SetPersonRole>()("kira/SetPersonRole", {
+	group: Api,
+	client: KiraClient,
+	tag: "PersonSetRole",
+	invalidates: () => [People],
+}) {}
+
 /** Takes an invitation back before its person signs in. */
 export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira/WithdrawInvite", {
 	group: Api,
@@ -242,6 +250,7 @@ export const WorkspaceData = together(
 	held(RenameMe),
 	held(SetPrefix),
 	held(InvitePerson),
+	held(SetPersonRole),
 	held(WithdrawInvite),
 	held(RemovePerson),
 	held(SetBot),

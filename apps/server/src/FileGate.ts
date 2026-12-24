@@ -80,7 +80,10 @@ export const makeFileGate = <E, R>(
 		writing: (file: typeof NewFile.Encoded, blob: string, caller: string) =>
 			decided(
 				Effect.flatMap(admitted(caller), (actor) =>
-					askBoard(() => ({ key: board.files.begin(file, `files/${blob}`, actor) })),
+					askBoard(() => {
+						board.people.needs("member", actor)
+						return { key: board.files.begin(file, `files/${blob}`, actor) }
+					}),
 				),
 			),
 		arrived: (id: string, whole: boolean) =>

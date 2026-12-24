@@ -18,6 +18,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { ConnectionSignInApi } from "@kira/wire/ConnectionSignInApi"
 import { SIGN_IN_RETURN_PATH } from "@kira/board/ScreensDoor"
+import type { Actor } from "@kira/board/Values"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { readUpTo } from "./FromWeb.ts"
@@ -162,6 +163,15 @@ export const makeConnectionSignInRoutes = (
 			}
 			return { connection, vault: on.vault, bot: bot.id, name: bot.name }
 		})
+	/** The same, for a sign-in: the workspace's own connection is an admin's. */
+	const toChange = (actor: Actor, id: string) =>
+		Effect.gen(function* () {
+			const found = yield* mineFor(actor.by, id)
+			if (found.bot === null) {
+				yield* askBoard(() => board.people.needs("admin", actor))
+			}
+			return found
+		})
 
 	/** Asks an app's server for a document, small, as JSON: nothing of it is kept when it is not what was asked. */
 	const asked = <A, I>(
@@ -220,7 +230,7 @@ export const makeConnectionSignInRoutes = (
 	const begin = (id: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
-			const found = yield* mineFor(actor.by, id)
+			const found = yield* toChange(actor, id)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
@@ -368,7 +378,7 @@ export const makeConnectionSignInRoutes = (
 		if (tokens === undefined || !/^[!-~]{8,16384}$/u.test(tokens.access_token)) {
 			return yield* refused(WORDS.given)
 		}
-		const found = yield* Effect.result(mineFor(actor.by, attempt.connection))
+		const found = yield* Effect.result(toChange(actor, attempt.connection))
 		if (found._tag === "Failure" || checkfu === undefined) {
 			return yield* refused(WORDS.unreached)
 		}

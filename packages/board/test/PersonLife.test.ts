@@ -66,6 +66,8 @@ const NOT_MOVES = {
 	life: "a read: where a person is",
 	has: "a read: whether an address is a member",
 	list: "a read: the members",
+	needs: "a read: whether a person's role reaches this far",
+	setRole: "what a member may do: they are one before and after (Roles.test.ts)",
 	rename: "a person's name: who they are named, not whether they are a member",
 } as const
 type Unplaced = Exclude<keyof Board["people"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>

@@ -1,5 +1,5 @@
 import type { Command } from "./DoorSchemas.ts"
-import type { PersonOnly } from "./People.ts"
+import type { PersonOnly, Role } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
 
@@ -25,7 +25,7 @@ export type Reach =
 	| "read"
 	| { readonly act: ReadonlyArray<Command> }
 	| { readonly person: PersonOnly }
-	| { readonly notYet: string }
+	| { readonly notYet: string; readonly role: Role }
 
 /**
  * Door commands whose screen does the same through one of the server's own
@@ -69,6 +69,65 @@ const ISSUE_EDITS: ReadonlyArray<Command> = [
 	"IssueMarkDuplicate",
 	"IssueUnmarkDuplicate",
 ]
+
+/** The least role each person-only operation needs. One without a role here does not compile. */
+const PERSON_ROLES = {
+	// one's own: settings, marks, name, and copy of what one may read
+	Join: "viewer",
+	Rename: "viewer",
+	TakeBackup: "viewer",
+	Star: "viewer",
+	Notice: "viewer",
+	Follow: "viewer",
+	Notifications: "viewer",
+	// anyone may leave: who may take another out is said at the record
+	RemovePerson: "viewer",
+	View: "member",
+	ConnectBot: "member",
+	DisconnectBot: "member",
+	UndoLast: "member",
+	DocDiscard: "member",
+	TableDiscard: "member",
+	Emoji: "member",
+	UndoSession: "member",
+	UndoGroup: "member",
+	GoBack: "member",
+	ReviewSession: "member",
+	AnswerApproval: "member",
+	ChangeBot: "member",
+	Machine: "member",
+	Channel: "member",
+	AcceptHunk: "member",
+	Dashboard: "member",
+	TurnOnAutomation: "member",
+	MakeAutomationHook: "member",
+	AutomationSecret: "member",
+	PauseAutomations: "member",
+	SetBuiltInRule: "member",
+	RetryRun: "member",
+	StopRun: "member",
+	RunDry: "member",
+	MakeBot: "member",
+	ChatWithBot: "member",
+	// the workspace's own connection is an admin's: said at the record (Connections.ts)
+	Connection: "member",
+	Standing: "member",
+	DesignAgentEditsSeen: "member",
+	Label: "member",
+	LibraryItem: "member",
+	Skill: "member",
+	// a member answers what their own agents propose: writing a note is an admin's, at the record
+	SharedNote: "member",
+	ManagePeople: "admin",
+	ImportIssue: "admin",
+	Import: "admin",
+	PurgeProject: "admin",
+	PurgeSession: "admin",
+	PurgeDoc: "admin",
+	PurgeIssue: "admin",
+	PurgeContact: "admin",
+	PurgeChannel: "admin",
+} satisfies { readonly [operation in PersonOnly]: Role }
 
 export const REACH = {
 	Me: "read",
@@ -184,6 +243,7 @@ export const REACH = {
 	DesignRestore: {
 		notYet:
 			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",
+		role: "member",
 	},
 	DesignNameVersion: { act: ["DesignNameVersion"] },
 	WhiteboardGet: "read",
@@ -318,7 +378,8 @@ export const REACH = {
 	PersonRename: { person: "Rename" },
 	PersonInvite: { person: "ManagePeople" },
 	PersonWithdraw: { person: "ManagePeople" },
-	PersonRemove: { person: "ManagePeople" },
+	PersonRemove: { person: "RemovePerson" },
+	PersonSetRole: { person: "ManagePeople" },
 	ApprovalAnswer: { person: "AnswerApproval" },
 	MachineRename: { person: "Machine" },
 	MachineRevoke: { person: "Machine" },
@@ -326,14 +387,17 @@ export const REACH = {
 	CodeTerminal: { person: "Machine" },
 	// a screen starts a session for its person; a bot asks the door, which may hold it for a yes
 	CodeHost: { act: ["CodeStart"] },
-	CodeRetry: { notYet: "trying a failed start again is its owner's, on the session's page" },
+	CodeRetry: {
+		notYet: "trying a failed start again is its owner's, on the session's page",
+		role: "member",
+	},
 	ChannelCreate: { person: "Channel" },
 	PrivateChannelCreate: { person: "Channel" },
 	ChannelMemberAdd: { person: "Channel" },
 	ChannelLeave: { person: "Channel" },
 	DirectStart: { person: "Channel" },
 	ChannelEdit: { person: "Channel" },
-	ChannelPurge: { person: "Channel" },
+	ChannelPurge: { person: "PurgeChannel" },
 	ChannelMute: { person: "Channel" },
 	Labels: "read",
 	LabelCreate: { act: ["LabelCreate"] },
@@ -437,20 +501,34 @@ export const REACH = {
 	AutomationNoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },
 
-	CodeCommentAdd: { notYet: "comments on a session's lines are written on its changes page" },
-	CodeCommentEdit: { notYet: "comments on a session's lines are changed on its changes page" },
+	CodeCommentAdd: {
+		notYet: "comments on a session's lines are written on its changes page",
+		role: "member",
+	},
+	CodeCommentEdit: {
+		notYet: "comments on a session's lines are changed on its changes page",
+		role: "member",
+	},
 	CodeViewed: {
 		notYet: "which files a person has looked at is theirs to say, on the changes page",
+		role: "member",
 	},
-	CodeEdit: { notYet: "a coding session is its person's own; bots start none in phase 1" },
+	CodeEdit: {
+		notYet: "a coding session is its person's own; bots start none in phase 1",
+		role: "member",
+	},
 	FileAttach: { act: ["AttachFile"] },
-	FileEdit: { notYet: "comes with files through the door" },
+	FileEdit: { notYet: "comes with files through the door", role: "member" },
 	WorkspacePrefix: "read",
 	WorkspacePrefixSet: {
 		notYet:
 			"a bot has no use to rename the workspace's issue keys: a member changes them in Settings",
+		role: "admin",
 	},
-	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },
+	ContactEdit: {
+		notYet: "contacts come from imports, which are people's; no bot use yet",
+		role: "member",
+	},
 	Connections: "read",
 	ConversationsOpened: "read",
 	ConversationOpen: { person: "ChatWithBot" },
@@ -486,33 +564,45 @@ const stampFree = (input: unknown) => {
  * Check 6: a read-only agent reads everything and may post; it changes nothing else. `get`
  * and `search` asked for csv are reads too: the same rows in another writing, and no file is made or kept.
  */
-const writes = (
-	actor: Actor,
-	command: string,
-	mayWrite: (agent: string) => boolean | undefined,
-) => {
-	if (actor.kind === "agent" && command !== "MessagePost" && mayWrite(actor.by) === false) {
+const writes = (actor: Actor, command: string, board: Known) => {
+	if (
+		actor.kind === "agent" &&
+		command !== "MessagePost" &&
+		board.bots.get(actor.by)?.mayWrite === false
+	) {
 		throw refusal("ReadOnlyAgent")
 	}
 }
 
+/** What the gate reads of the board, on each call: the caller's role, and whether their agent may write. */
+interface Known {
+	readonly people: { readonly needs: (role: Role, actor: Actor) => void }
+	readonly bots: { readonly get: (agent: string) => { readonly mayWrite: boolean } | undefined }
+}
+
+/** The least role a call needs: reading is a viewer's, and what an agent may do too, a member's. */
+export const roleFor = (reach: Reach): Role =>
+	reach === "read"
+		? "viewer"
+		: "act" in reach
+			? "member"
+			: "person" in reach
+				? PERSON_ROLES[reach.person]
+				: reach.role
+
 /**
- * The gate for a screen's RPC, by its name: checks 3 and 6. `mayWrite` says whether an agent's
- * person lets it change things. Check 2 is its schema's: a payload is decoded before it gets
- * here, which drops any field it doesn't declare, and none declares one of the stamp's
- * (Gate.test.ts).
+ * The gate for a screen's RPC, by its name: checks 3 and 6, and its person's role.
+ * Check 2 is its schema's: a payload is decoded before it gets here, which drops any field it
+ * doesn't declare, and none declares one of the stamp's (Gate.test.ts).
  */
-export const admitRpc = (
-	rpc: Rpc,
-	actor: Actor,
-	mayWrite: (agent: string) => boolean | undefined,
-): void => {
+export const admitRpc = (rpc: Rpc, actor: Actor, board: Known): void => {
 	const reach: Reach = REACH[rpc]
 	if (typeof reach === "object" && "person" in reach && actor.kind !== "person") {
 		throw refusal("PeopleOnly")
 	}
+	board.people.needs(roleFor(reach), actor)
 	if (reach !== "read") {
-		writes(actor, rpc, mayWrite)
+		writes(actor, rpc, board)
 	}
 }
 
@@ -525,8 +615,9 @@ export const admitCommand = (
 	command: Command,
 	actor: Actor,
 	input: unknown,
-	mayWrite: (agent: string) => boolean | undefined,
+	board: Known,
 ): void => {
 	stampFree(input)
-	writes(actor, command, mayWrite)
+	board.people.needs("member", actor)
+	writes(actor, command, board)
 }

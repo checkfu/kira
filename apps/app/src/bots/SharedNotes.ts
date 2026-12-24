@@ -49,7 +49,7 @@ import {
 import { ChangedUnder } from "./ChangedUnder.ts"
 import { notRead, part } from "./parts.ts"
 
-// Shared notes: what every bot here reads. Who started the workspace writes them; anyone else
+// Shared notes: what every bot here reads. An admin writes them; anyone else
 // proposes one, as a bot does. "About you" is what a person says of themselves to all of their bots.
 
 const LEDE = `Every bot here reads these. ${RULES_NOTE} is given to each one whole when a conversation begins; of the others it sees the first line, and reads the rest when it needs it. A person's own instructions to a bot come first.`
@@ -575,9 +575,7 @@ export const SharedNotes = Html.component({
 						!writes &&
 						h.p
 							.attrs(sx(part.hint))
-							.children(
-								`${writer} started this workspace and adds them. Propose one, or ask a bot to.`,
-							),
+							.children(`An admin adds them: ask ${writer}. Or propose one, or ask a bot to.`),
 					// typed and not saved: kept for a reload while new, and asked about before leaving
 					UnsavedText(h, {
 						key: "unsaved:shared-note",

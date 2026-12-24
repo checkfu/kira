@@ -368,6 +368,7 @@ const ROWS = {
 	PersonInvite: { none: "people" },
 	PersonWithdraw: { none: "people" },
 	PersonRemove: { none: "people" },
+	PersonSetRole: { none: "people" },
 	ApprovalAnswer: { none: "held commands" },
 	MachineRename: { none: "machines" },
 	MachineRevoke: { none: "machines" },

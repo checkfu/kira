@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
-import { personOnly } from "./People.ts"
+import { personOnly, roleOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -207,6 +207,13 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 const attachedNames = (value: unknown): ReadonlyArray<string> =>
 	Schema.decodeUnknownSync(Attached)(value) ?? []
 
+/** The workspace's own connection is an admin's to change; a bot's own stays its person's. */
+const workspaces = (sql: Sql, owner: unknown, actor: Actor) => {
+	if (owner === WORKSPACE) {
+		roleOnly(sql, "admin", actor)
+	}
+}
+
 export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
 	table: "connections",
@@ -229,8 +236,12 @@ export const connectionType = (sql: Sql): RecordType => ({
 			)
 		}
 	},
-	mayChange: (record, actor) => {
+	mayChange: (record, actor, field) => {
 		personOnly("Connection", actor)
+		// which bots take it is each bot's person's (attach)
+		if (field !== "attached") {
+			workspaces(sql, record["owner"], actor)
+		}
 		yoursAlone(sql, record["own_account"], actor)
 	},
 	// the bots that take it, as rows beside the recorded field, in the same write: the field is the
@@ -276,16 +287,14 @@ export const toolType = (sql: Sql): RecordType => ({
 	},
 	mayChange: (record, actor) => {
 		personOnly("Connection", actor)
-		yoursAlone(
+		const its = rows(
 			sql,
-			rows(
-				sql,
-				Schema.Struct({ own: Schema.NullOr(Schema.String) }),
-				"SELECT own_account AS own FROM connections WHERE id = ?",
-				String(record["connection"]),
-			)[0]?.own,
-			actor,
-		)
+			Schema.Struct({ own: Schema.NullOr(Schema.String), owner: Schema.String }),
+			"SELECT own_account AS own, owner FROM connections WHERE id = ?",
+			String(record["connection"]),
+		)[0]
+		workspaces(sql, its?.owner, actor)
+		yoursAlone(sql, its?.own, actor)
 	},
 })
 
@@ -347,6 +356,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 	/** One a person may change: open, and theirs if it is someone's own account. */
 	const mine = (id: string, actor: Actor) => {
 		const stored = open(id)
+		workspaces(sql, stored.owner, actor)
 		yoursAlone(sql, stored.ownAccount, actor)
 		return stored
 	}
@@ -369,6 +379,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 	/** A person may give a connection to the workspace, or to an agent of their own. */
 	const mayGive = (owner: string, actor: Actor) => {
 		if (owner === WORKSPACE) {
+			workspaces(sql, owner, actor)
 			return
 		}
 		if (!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", owner, personFor(actor))) {
