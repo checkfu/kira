@@ -7,7 +7,7 @@ import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { failureText, GoBackPlanOf, GoBackTo } from "./Kira.ts"
 import { Badge } from "./ui/uicontext/components/Badge.ts"
-import { ConfirmDialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failedToast } from "./Toasts.ts"
@@ -152,31 +152,27 @@ export const GoBackDialog = Html.component({
 				preview === undefined
 					? GoBackMessage.Canceled()
 					: GoBackMessage.Confirmed({ reviewed: preview.reviewed }),
-			body:
-				plan === undefined || plan.length === 0
-					? []
-					: [
-							DialogBody(
-								h,
-								h.ul.attrs({ "aria-label": "What would change", ...sx(styles.list) }).children(
-									plan.map((line) =>
-										h.li
-											.key(line.field)
-											.attrs(sx(styles.line))
-											.children(
-												fieldName(line.field),
-												line.outcome === "reverted"
-													? Badge(h, { size: "sm", tone: "success", emphasis: "soft" }).children(
-															"Goes back",
-														)
-													: Badge(h, { size: "sm", tone: "neutral", emphasis: "outline" })
-															.attrs({ title: line.why ?? undefined })
-															.children(line.why ?? "Can't be set back"),
-											),
+			...(plan === undefined || plan.length === 0
+				? {}
+				: {
+						body: h.ul.attrs({ "aria-label": "What would change", ...sx(styles.list) }).children(
+							plan.map((line) =>
+								h.li
+									.key(line.field)
+									.attrs(sx(styles.line))
+									.children(
+										fieldName(line.field),
+										line.outcome === "reverted"
+											? Badge(h, { size: "sm", tone: "success", emphasis: "soft" }).children(
+													"Goes back",
+												)
+											: Badge(h, { size: "sm", tone: "neutral", emphasis: "outline" })
+													.attrs({ title: line.why ?? undefined })
+													.children(line.why ?? "Can't be set back"),
 									),
-								),
 							),
-						],
+						),
+					}),
 		})
 	},
 })

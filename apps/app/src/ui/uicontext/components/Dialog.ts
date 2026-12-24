@@ -485,7 +485,7 @@ export const DialogBody = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, ch
 	h.div.attrs(sx(styles.body)).children(children)
 
 /**
- * The person confirms a destructive action in a native modal <dialog>. It names exactly what goes.
+ * The person confirms an action in a native modal <dialog>. It names exactly what goes or happens.
  * Escape and Cancel send `onCancel`; the confirm button sends `onConfirm`.
  */
 export const ConfirmDialog = <M, C extends View.Input<M, unknown> = []>(
@@ -505,10 +505,13 @@ export const ConfirmDialog = <M, C extends View.Input<M, unknown> = []>(
 		readonly cancelLabel?: string
 		/** Sent by the confirm button. */
 		readonly onConfirm: M
+		/** "accent" when nothing is lost by it, such as turning something on; "danger" by default */
+		readonly confirmTone?: "accent" | "danger"
 		/** keeps the confirm button disabled, as until a name is typed */
 		readonly confirmDisabled?: boolean
 		/**
-		 * More content between the description and the buttons, such as a field to type the name. Its
+		 * More content between the description and the buttons, such as a field to type the name,
+		 * padded to line up with them. Its
 		 * type is its own: with none, the dialog asks for nothing, whatever it is placed in.
 		 */
 		readonly body?: C
@@ -523,12 +526,12 @@ export const ConfirmDialog = <M, C extends View.Input<M, unknown> = []>(
 		description: options.description,
 		onOpenChange: () => options.onCancel,
 		size: "sm",
-		children: options.body ?? [],
+		children: options.body === undefined ? [] : DialogBody(h, options.body),
 		footer: [
 			Button(h, {})
 				.on("click", options.onCancel)
 				.children(options.cancelLabel ?? t(h, "dialog.cancel")),
-			Button(h, { tone: "danger" })
+			Button(h, { tone: options.confirmTone ?? "danger" })
 				.disabled(options.confirmDisabled === true)
 				.on("click", options.onConfirm)
 				.children(options.confirmLabel),

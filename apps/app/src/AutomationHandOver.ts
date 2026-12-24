@@ -154,6 +154,7 @@ export const AutomationHandOver = Html.component({
 				],
 				confirmDisabled: isBusy(model.asked),
 				confirmLabel: "Ask them",
+				confirmTone: "accent",
 				onCancel: HandOverMessage.Canceled(),
 				onConfirm: HandOverMessage.Confirmed(),
 			}),

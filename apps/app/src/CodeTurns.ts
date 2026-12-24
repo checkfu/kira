@@ -13,7 +13,7 @@ import { call } from "./CodeRun.ts"
 import { WorkFiles } from "./CodeWork.ts"
 import { readFailed } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { ConfirmDialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -320,17 +320,13 @@ export const CodeTurns = Html.component({
 					look === undefined
 						? TurnsMessage.CanceledBack()
 						: TurnsMessage.ConfirmedBack({ now: look.now }),
-				body:
-					look === undefined || changes === 0
-						? []
-						: [
-								DialogBody(
-									h,
-									h.div
-										.attrs(sx(styles.files))
-										.children(WorkFiles(h, look.work, undefined, "Files that change back")),
-								),
-							],
+				...(look === undefined || changes === 0
+					? {}
+					: {
+							body: h.div
+								.attrs(sx(styles.files))
+								.children(WorkFiles(h, look.work, undefined, "Files that change back")),
+						}),
 			}),
 		)
 	},

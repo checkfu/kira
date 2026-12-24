@@ -6,7 +6,7 @@ import { BranchReview, ReviewKey, canCommitFile } from "@kira/wire/Machine"
 import { FormField, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { CommitFiles, ReadBranch } from "./CodeRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { ConfirmDialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -148,49 +148,46 @@ export const BranchReviewDialog = Html.component({
 					saving ||
 					Boolean(committing && (!text.trim() || text.length > 500)) ||
 					(publish && incomplete),
+				confirmTone: "accent",
 				onCancel: Message.Close(),
 				onConfirm: Message.Confirm(),
-				body:
-					review === null
-						? []
-						: [
-								DialogBody(
-									h,
-									h.div.attrs(sx(styles.body)).children(
-										reviewDetails(h, review),
-										choices.length > 0 &&
-											h.section.attrs(sx(styles.section)).children(
-												h.h3.children("Commit whole files"),
-												h.p.children(
-													"Partially staged files, renames and unavailable patches must be handled on your machine.",
-												),
-												choices.map((path) =>
-													Button(h, {
-														size: "sm",
-														emphasis: selected.includes(path) ? "solid" : "ghost",
-													})
-														.key(path)
-														.attrs({ "aria-pressed": selected.includes(path) ? "true" : "false" })
-														.disabled(saving || review.more > 0 || !canCommitFile(review, path))
-														.on("click", Message.Toggle({ path }))
-														.children(path),
-												),
-												committing && [
-													FormField(h, { id: "commit-message", label: "Commit message" }, (attrs) =>
-														Textarea(h)
-															.attrs({ ...attrs, rows: "2", maxlength: "500" })
-															.value(text)
-															.disabled(saving)
-															.on("input", ({ value }) => Message.Typed({ text: value })),
-													),
-													h.p.children(
-														"Git will run this repository’s hooks on your computer. Only the selected files will be committed. Nothing will be pushed.",
-													),
-												],
+				...(review === null
+					? {}
+					: {
+							body: h.div.attrs(sx(styles.body)).children(
+								reviewDetails(h, review),
+								choices.length > 0 &&
+									h.section.attrs(sx(styles.section)).children(
+										h.h3.children("Commit whole files"),
+										h.p.children(
+											"Partially staged files, renames and unavailable patches must be handled on your machine.",
+										),
+										choices.map((path) =>
+											Button(h, {
+												size: "sm",
+												emphasis: selected.includes(path) ? "solid" : "ghost",
+											})
+												.key(path)
+												.attrs({ "aria-pressed": selected.includes(path) ? "true" : "false" })
+												.disabled(saving || review.more > 0 || !canCommitFile(review, path))
+												.on("click", Message.Toggle({ path }))
+												.children(path),
+										),
+										committing && [
+											FormField(h, { id: "commit-message", label: "Commit message" }, (attrs) =>
+												Textarea(h)
+													.attrs({ ...attrs, rows: "2", maxlength: "500" })
+													.value(text)
+													.disabled(saving)
+													.on("input", ({ value }) => Message.Typed({ text: value })),
 											),
+											h.p.children(
+												"Git will run this repository’s hooks on your computer. Only the selected files will be committed. Nothing will be pushed.",
+											),
+										],
 									),
-								),
-							],
+							),
+						}),
 			}),
 		)
 	},

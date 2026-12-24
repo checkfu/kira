@@ -2695,7 +2695,9 @@ export const AutomationPage = Html.component({
 									.attrs(sx(styles.note))
 									.children(turnedOn === null ? "No version is on" : `Version ${turnedOn} is on`),
 								writes &&
-									Button(h, { size: "sm" }).on("click", opened).children("Change in a new draft"),
+									h.div.children(
+										Button(h, { size: "sm" }).on("click", opened).children("Change in a new draft"),
+									),
 							],
 				),
 				// the writer's own keys
@@ -2919,6 +2921,7 @@ export const AutomationPage = Html.component({
 								title: `Turn on version ${turnOn.number} and run it now?`,
 								description: STAYS_ON,
 								confirmLabel: "Turn on and run",
+								confirmTone: "accent",
 								onCancel: AutomationPageMessage.CanceledTurnOnAndRun(),
 								onConfirm: AutomationPageMessage.ConfirmedTurnOnAndRun(),
 							}),
@@ -2935,6 +2938,7 @@ export const AutomationPage = Html.component({
 							].join(" "),
 							confirmLabel:
 								model.taking?.thenRun === true ? "Turn on and run" : "Turn it on as mine",
+							confirmTone: "accent",
 							onCancel: AutomationPageMessage.CanceledTakeOver(),
 							onConfirm: AutomationPageMessage.ConfirmedTakeOver(),
 						}),
