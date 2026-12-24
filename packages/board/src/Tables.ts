@@ -3549,4 +3549,9 @@ CREATE TABLE read_sources (
 	PRIMARY KEY (read, source)
 ) WITHOUT ROWID;
 `,
+	// what an import left behind and why, the first so many, and how many in all (Imports.ts)
+	`
+ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE imports ADD COLUMN left_in_all INTEGER NOT NULL DEFAULT 0;
+`,
 ]

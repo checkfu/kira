@@ -53,9 +53,9 @@ export const SITTING = 10 * 60_000
  */
 const sittingFrom = (actor: Actor): "last" | "began" => (actor.kind === "agent" ? "last" : "began")
 
-/** Where a doc sits when not at the top: "issue:<id>" or "doc:<id>". */
+/** Where a doc sits when not at the top: "issue:<id>", "row:<id>" or "doc:<id>". */
 const DocHome = Schema.String.check(
-	Schema.isPattern(/^(?:issue|doc):.+$/u),
+	Schema.isPattern(/^(?:issue|row|doc):.+$/u),
 	Schema.isMaxLength(210),
 )
 /** A body's digest: what a save names as the text it changes. */
@@ -184,6 +184,8 @@ export const DocFilter = Schema.Struct({
 	project: Schema.optional(Id),
 	/** Docs on this issue, and the docs under them. */
 	issue: Schema.optional(Id),
+	/** Docs on this row of a table, and the docs under them: only a search finds them without it. */
+	row: Schema.optional(Id),
 	/** Words of the title or the text. */
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
 	/** Docs unless it says design files: a list is of one kind. */
@@ -458,6 +460,19 @@ export const docType = (sql: Sql): RecordType => ({
 				}
 				return
 			}
+			if (kind === "row") {
+				if (
+					!any(
+						sql,
+						`SELECT 1 FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
+						WHERE r.id = ? AND r.archived = 0 AND t.archived = 0`,
+						target,
+					)
+				) {
+					throw refusal("NotFound", "There's no such row.")
+				}
+				return
+			}
 			if (!any(sql, "SELECT 1 FROM docs WHERE id = ? AND archived = 0", target)) {
 				throw refusal("NotFound", "There's no such doc.")
 			}
@@ -561,17 +576,21 @@ export const docType = (sql: Sql): RecordType => ({
 			makeDocBody(sql).close(id)
 		}
 	},
-	// an issue's docs, and the docs under them, go when the issue is erased
+	// an issue's docs, a row's and those of a table's rows, and the docs under them, go with it
 	belongingTo: (typeName, id) =>
-		typeName === "issue"
+		typeName === "issue" || typeName === "row" || typeName === "table"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
 					`WITH RECURSIVE within(id) AS (
-						SELECT id FROM docs WHERE home = ?
+						SELECT id FROM docs WHERE ${
+							typeName === "table"
+								? "home IN (SELECT 'row:' || id FROM data_rows WHERE table_id = ?)"
+								: "home = ?"
+						}
 						UNION SELECT d.id FROM docs AS d JOIN within ON d.home = 'doc:' || within.id
 					) SELECT id FROM within`,
-					`issue:${id}`,
+					typeName === "table" ? id : `${typeName}:${id}`,
 				).map((row) => row.id)
 			: [],
 	heldBy: (id) =>
@@ -1331,6 +1350,17 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
 		},
 
+		/** The row a doc is on, itself or with the docs above it; null for any other doc. */
+		rowOver: (id: string): string | null => {
+			const top = rows(
+				sql,
+				Home,
+				`${TREE} SELECT top.home FROM up JOIN docs AS top ON top.id = up.top WHERE up.id = ?`,
+				id,
+			)[0]?.home
+			return top?.startsWith("row:") === true ? top.slice("row:".length) : null
+		},
+
 		/** Docs, oldest first: a workspace's tree is read whole. */
 		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
 			const where: Array<string> = []
@@ -1345,6 +1375,14 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 			if (filter.issue !== undefined) {
 				where.push("top.home = ?")
 				binds.push(`issue:${filter.issue}`)
+			}
+			if (filter.row !== undefined) {
+				where.push("top.home = ?")
+				binds.push(`row:${filter.row}`)
+			} else if (filter.text === undefined && filter.mentions === undefined) {
+				// a row's docs are found by their words and read with their row, never listed: a table of
+				// thousands of rows is not thousands of docs in the tree
+				where.push("(top.home IS NULL OR top.home NOT LIKE 'row:%')")
 			}
 			where.push("docs.kind = ?")
 			binds.push(filter.kind ?? "doc")

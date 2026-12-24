@@ -663,10 +663,12 @@ export const DocBody = Html.component({
 		top: Schema.Boolean,
 		/** what it sits under, by name, and where that opens */
 		under: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
-		/** the issue it was made on, by key and title, and where that opens: named under its title */
-		issue: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
+		/** the issue or the row of a table it is on, and where that opens: named under its title */
+		on: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
 		/** what it sits under, as the board names it; null at the top */
 		home: Schema.NullOr(Schema.String),
+		/** the row of a table it is on, itself or with the docs above it */
+		row: Schema.optional(Schema.NullOr(Schema.String)),
 		/** this site's address: a line that is a link to one of its issues or docs draws as a card */
 		site: Schema.String,
 		/**
@@ -2052,11 +2054,9 @@ export const DocBody = Html.component({
 				.onMount(ReadDetailsOpen().pipe(Mount.map((open) => DocBodyMessage.ReadDetails({ open }))))
 				.children(
 					props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`,
-					props.issue !== null && " · ",
-					props.issue !== null &&
-						h.a
-							.attrs({ href: props.issue.href, ...sx(styles.metaLink) })
-							.children(props.issue.label),
+					props.on !== null && " · ",
+					props.on !== null &&
+						h.a.attrs({ href: props.on.href, ...sx(styles.metaLink) }).children(props.on.label),
 				),
 			visitNoted(h, props.id),
 			h.span
@@ -2360,6 +2360,7 @@ export const DocBody = Html.component({
 				props: {
 					homeType: "doc",
 					home: props.id,
+					row: props.row,
 					readOnly: props.archived,
 					shown: model.blocks.flatMap((block) => {
 						const only = soleLink(block)

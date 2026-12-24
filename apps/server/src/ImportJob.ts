@@ -1,5 +1,5 @@
 import { IMPORT_KEY_GONE } from "@kira/board/Imports"
-import type { Import } from "@kira/board/Imports"
+import type { Import, LeftBehind } from "@kira/board/Imports"
 import type { Board } from "@kira/board/Board"
 import { makeTrackerImport, PAGED } from "@kira/board/TrackerImport"
 import type { Paged, TrackerPerson, TrackerTeam } from "@kira/board/TrackerImport"
@@ -49,6 +49,8 @@ export const inTime =
 export interface SourcePage {
 	readonly items: ReadonlyArray<unknown>
 	readonly next: string | null
+	/** what the source itself left behind on the way to this page */
+	readonly left?: ReadonlyArray<LeftBehind>
 }
 
 /** Where an import reads from. The real one talks to a tracker; tests script one. */
@@ -230,7 +232,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 				if (state.failures > 0) {
 					board.imports.waiting(id, null)
 				}
-				const tracker = makeTrackerImport(board, id)
+				const tracker = makeTrackerImport(board, id, at)
 				if (read.value._tag === "Offer") {
 					const { people, teams } = read.value
 					tracker.offer(people, teams)
@@ -242,7 +244,11 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 				}
 				const { phase, page } = read.value
 				const wrote = tracker.page(phase, page.items)
-				const counts = { ...state.counts, [phase]: (state.counts[phase] ?? 0) + wrote.added }
+				const counts = { ...state.counts }
+				for (const [kind, added] of Object.entries(wrote.counts)) {
+					counts[kind] = (counts[kind] ?? 0) + added
+				}
+				board.imports.leave(id, [...(page.left ?? []), ...wrote.left])
 				const done = state.done + page.items.length
 				const following = PAGED[PAGED.indexOf(phase) + 1]
 				board.imports.progress(id, done, done)

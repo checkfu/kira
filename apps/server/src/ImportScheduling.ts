@@ -7,6 +7,7 @@ import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
 import type { JobStore, SourceFor } from "./ImportJob.ts"
+import { carrying } from "./CarriedFiles.ts"
 import { chatSource } from "./ChatExport.ts"
 import { CHAT, makeImportRoutes, WORKSPACE } from "./ImportRoutes.ts"
 import { workspaceSource } from "./WorkspaceExport.ts"
@@ -65,6 +66,8 @@ export const makeImportScheduling = (
 	tell: Effect.Effect<void>,
 	/** the files people upload to be imported */
 	uploads: Uploads,
+	/** keeps the bytes of a file an export carries, under a key of its own */
+	put: Parameters<typeof carrying>[2],
 	/** reads a repository the workspace's app on GitHub is on */
 	appToken?: Parameters<typeof githubApi>[1],
 ) =>
@@ -75,10 +78,11 @@ export const makeImportScheduling = (
 		)
 		// a docs export: the person's own upload, which the import holds while it runs
 		const held = { blobOf: board.imports.heldBlob, ...uploads }
-		const workspace = workspaceSource(held)
+		const workspace = workspaceSource({ ...held, ...carrying(board, WORKSPACE, put) })
 		// a chat export: the same, and an email offered only when it is a member's already
 		const chat = chatSource({
 			...held,
+			...carrying(board, CHAT, put),
 			isMember: (email) => board.people.get(email)?.state === "active",
 		})
 		// GitHub's issues: public repositories with no token, a private one with the person's own

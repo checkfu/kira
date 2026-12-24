@@ -12,7 +12,8 @@ const MB = 1024 * 1024
 /** How long uploaded bytes wait to be attached before they are deleted. */
 export const UPLOAD_LASTS = 3_600_000
 /** How many files one message, issue or project may carry. */
-const FILES_A_HOME = { message: 10, issue: 100, project: 100, doc: 200 } as const
+/** The most files each carries. */
+export const FILES_A_HOME = { message: 10, issue: 100, project: 100, doc: 200 } as const
 
 /** What a file may be attached to. */
 export const FileHome = Schema.Literals(["issue", "project", "message", "doc"])

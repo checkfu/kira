@@ -1,24 +1,38 @@
+import { CELL_TEXT } from "@kira/board/DataTables"
+import type { Cells, NewField } from "@kira/board/DataTables"
 import { DEPTH } from "@kira/board/Docs"
-import type { Paged, TrackerDocument } from "@kira/board/TrackerImport"
+import { SHOWN_PICTURES } from "@kira/board/Files"
+import type { LeftBehind } from "@kira/board/Imports"
+import type {
+	Paged,
+	TrackerDocument,
+	TrackerRow,
+	TrackerTable,
+	TrackerWritten,
+} from "@kira/board/TrackerImport"
 import * as Clock from "effect/Clock"
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
+import { kindOf, unfit } from "./CarriedFiles.ts"
+import type { CarriedFile, Carrying } from "./CarriedFiles.ts"
+import { columnOf } from "./ColumnKinds.ts"
 import { SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 import { listZip } from "./Zip.ts"
-import type { KeptBytes, ZipError, ZipFile } from "./Zip.ts"
+import type { KeptBytes, Wanted, ZipError, ZipFile } from "./Zip.ts"
 
-// A document workspace's export, as docs: each Markdown page a doc, nested as its folders are,
-// and each table of rows (a .csv) a doc holding the rows as a table, with each row's own page
-// under it. A page sits under the page whose folder it is in. Five levels at most: a deeper
-// page goes under its nearest ancestor at the fifth, and says where it was. Pages have no
-// author, so their words come in as outside. What isn't a page or a table stays behind.
+// A document workspace's export: each Markdown page a doc, nested as its folders are, and each
+// table of rows (a .csv) a table, with each row's own page on that row. A page sits under the page
+// whose folder it is in. Five levels at most: a deeper page goes under its nearest ancestor at the
+// fifth, and says where it was. Pages have no author, so their words come in as outside. The
+// pictures and files a page shows, or has in its folder, come in on its doc. What stays behind is
+// named, with why.
 
 /** A page's id there: the 32-letter id its name ends with, or one made from its path. */
 const ID_AT_END = / ([0-9a-f]{32})$/u
 
 /** A stable short id for a path with no id of its own: two FNV-1a hashes, 16 hex letters. */
-const hashOf = (text: string) => {
+export const hashOf = (text: string) => {
 	let a = 0x81_1c_9d_c5
 	let b = 0x01_00_01_93
 	for (let index = 0; index < text.length; index += 1) {
@@ -52,18 +66,14 @@ const resolved = (folder: ReadonlyArray<string>, target: string) => {
 	return parts.join("/")
 }
 
-/** A page's links to other pages of the export, each to that page's doc here; any other kept as written. */
-const linkedHere = (content: string, stem: string, pages: ReadonlySet<string>) => {
-	const folder = stem.split("/").slice(0, -1)
-	return content.replaceAll(/\]\(([^()\s]+\.md)\)/giu, (link, target: string) => {
-		if (/^[a-z][a-z0-9+.-]*:|^\/|^#/iu.test(target)) {
-			return link
-		}
-		const path = resolved(folder, safeDecode(target))
-		const page = path === undefined ? undefined : stemOf(path)
-		return page !== undefined && pages.has(page) ? `](/doc/workspace:${idOf(page)})` : link
-	})
-}
+/** A Markdown link or picture: its mark, its words, and where it leads, brackets in the address too. */
+const LINK = /(!?)\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/gu
+
+/** Where a link leads in the export, as a path; undefined for one that leads out of it. */
+const pathOf = (stem: string, target: string) =>
+	/^[a-z][a-z0-9+.-]*:|^\/|^#/iu.test(target)
+		? undefined
+		: resolved(stem.split("/").slice(0, -1), safeDecode(target))
 
 /** A link's address with its escapes read; as written when one is not an escape. */
 const safeDecode = (target: string) => {
@@ -82,17 +92,37 @@ const titleOf = (stem: string) => nameOf(stem).replace(ID_AT_END, "").trim() || 
 
 const text = new TextDecoder("utf-8")
 
-/** The most rows of a table that come in; the rest stay behind. */
-export const MOST_ROWS = 5000
+/** The most rows of a table that come in, past its heading; the rest stay behind. */
+export const MOST_ROWS = 50_000
 /** The most fields of a row that come in. */
 export const MOST_COLUMNS = 100
 
+/** A CSV file read: its rows within the caps, and how many rows and fields were past them. */
+interface Sheet {
+	readonly rows: ReadonlyArray<ReadonlyArray<string>>
+	readonly rowsLeft: number
+	readonly fieldsLeft: number
+}
+
 /** The rows of a CSV file: fields split at commas, quoted fields kept whole, within the caps. */
-export const rowsOf = (csv: string): ReadonlyArray<ReadonlyArray<string>> => {
+export const rowsOf = (csv: string): Sheet => {
 	const rows: Array<Array<string>> = []
 	let row: Array<string> = []
 	let field = ""
 	let quoted = false
+	let rowsLeft = 0
+	let fieldsLeft = 0
+	const ended = () => {
+		row.push(field)
+		field = ""
+		if (rows.length > MOST_ROWS) {
+			rowsLeft += 1
+		} else {
+			fieldsLeft = Math.max(fieldsLeft, row.length - MOST_COLUMNS)
+			rows.push(row.slice(0, MOST_COLUMNS))
+		}
+		row = []
+	}
 	const source = csv.replace(/^﻿/u, "")
 	for (let index = 0; index < source.length; index += 1) {
 		const char = source[index]
@@ -114,41 +144,135 @@ export const rowsOf = (csv: string): ReadonlyArray<ReadonlyArray<string>> => {
 			if (char === "\r" && source[index + 1] === "\n") {
 				index += 1
 			}
-			row.push(field)
-			rows.push(row.slice(0, MOST_COLUMNS))
-			row = []
-			field = ""
-			if (rows.length >= MOST_ROWS) {
-				return rows
-			}
+			ended()
 		} else {
 			field += char
 		}
 	}
 	if (field !== "" || row.length > 0) {
-		row.push(field)
-		rows.push(row.slice(0, MOST_COLUMNS))
+		ended()
 	}
-	return rows
+	return { rows, rowsLeft, fieldsLeft }
 }
 
-/** A cell as Markdown table text: one line, with its bars escaped. */
-const cellOf = (value: string) =>
-	value
-		.replaceAll("\\", String.raw`\\`)
-		.replaceAll("|", String.raw`\|`)
-		.replaceAll(/\s+/gu, " ")
-		.trim()
+/** Words as they are compared: a file's name and a cell say the same thing with other spaces. */
+const plain = (words: string) => words.replaceAll(/\s+/gu, " ").trim()
 
-/** Rows as a Markdown table: the first row is its heading. */
-export const tableOf = (rows: ReadonlyArray<ReadonlyArray<string>>) => {
-	const [head, ...body] = rows
-	if (head === undefined || head.length === 0) {
-		return ""
+/** A table of the export as it comes in: its columns, and its rows each with an id of its own. */
+interface TableRead {
+	readonly fields: ReadonlyArray<NewField>
+	readonly rows: ReadonlyArray<{
+		readonly id: string
+		readonly name: string
+		/** what each column says, by its name, as it is written there */
+		readonly said: ReadonlyMap<string, string>
+		readonly cells: Cells
+	}>
+	readonly left: ReadonlyArray<LeftBehind>
+}
+
+/** Column names as a table takes them: each there, short enough, and unlike the others. */
+const columnNames = (heading: ReadonlyArray<string>): ReadonlyArray<string> => {
+	const taken = new Set<string>()
+	return heading.map((given, at) => {
+		const name = plain(given).slice(0, 90).trim() || `Column ${at + 1}`
+		let free = name
+		for (let next = 2; taken.has(free.toLowerCase()); next += 1) {
+			free = `${name} ${next}`
+		}
+		taken.add(free.toLowerCase())
+		return free
+	})
+}
+
+/**
+ * A table's rows read. A row there has no id in a .csv: it is known by its name and which of that
+ * name it is, so the same export, or a later one with rows added, brings none in twice.
+ */
+export const tableIn = (stem: string, csv: string): TableRead => {
+	const { rows, rowsLeft, fieldsLeft } = rowsOf(csv)
+	const [heading = [], ...body] = rows
+	const title = titleOf(stem)
+	const names = columnNames(heading)
+	const columns = names.map((name, at) =>
+		columnOf(
+			{ id: `c${hashOf(name.toLowerCase())}`, name },
+			body.map((row) => row[at] ?? ""),
+			at === 0,
+		),
+	)
+	const seen = new Map<string, number>()
+	let cut = 0
+	const read = body.map((row) => {
+		const name = plain(row[0] ?? "") || "Untitled"
+		const before = seen.get(name) ?? 0
+		seen.set(name, before + 1)
+		return {
+			id: `${idOf(stem)}-${hashOf(`${before}\n${name}`)}`,
+			name,
+			said: new Map(names.map((column, at) => [column, plain(row[at] ?? "")])),
+			cells: Object.fromEntries(
+				columns.flatMap(({ field, cellOf }, at) => {
+					const value = cellOf(row[at] ?? "")
+					if (typeof value === "string" && value.length > CELL_TEXT) {
+						cut += 1
+						return [[field.id, value.slice(0, CELL_TEXT)]]
+					}
+					return value === null ? [] : [[field.id, value]]
+				}),
+			),
+		}
+	})
+	const left = [
+		[rowsLeft, `${rowsLeft} rows`, `A table brings in ${MOST_ROWS.toLocaleString("en")} at most.`],
+		[fieldsLeft, `${fieldsLeft} columns`, `A table brings in ${MOST_COLUMNS} at most.`],
+		[
+			cut,
+			`the end of ${cut} long cells`,
+			`A cell holds ${CELL_TEXT.toLocaleString("en")} characters at most.`,
+		],
+	] as const
+	return {
+		fields: columns.map(({ field }) => field),
+		rows: read,
+		left: left.flatMap(([count, what, why]) =>
+			count > 0 ? [{ what: `${title}: ${what}`, why }] : [],
+		),
 	}
-	const line = (cells: ReadonlyArray<string>) =>
-		`| ${head.map((_, index) => cellOf(cells[index] ?? "")).join(" | ")} |`
-	return [line(head), `| ${head.map(() => "---").join(" | ")} |`, ...body.map(line)].join("\n")
+}
+
+/** The rows a page of a table's folder may be of: those of its name, whose cells it repeats. */
+const rowsFor = (table: TableRead, title: string, content: string) => {
+	const named = table.rows.filter((row) => row.name === (plain(title) || "Untitled"))
+	const lines = content.split("\n")
+	const alike = named.filter((row) => {
+		for (const line of lines) {
+			const [, column = "", value = ""] = /^([^:]+): (.*)$/u.exec(line) ?? []
+			const cell = row.said.get(column.trim())
+			if (cell === undefined) {
+				return true
+			}
+			if (cell !== plain(value)) {
+				return false
+			}
+		}
+		return true
+	})
+	return alike.length > 0 ? alike : named
+}
+
+/** A row's page without the lines at its top that say again what the row's cells hold. */
+const withoutCells = (row: TableRead["rows"][number] | undefined, content: string) => {
+	const lines = content.split("\n")
+	let from = 0
+	for (const line of lines) {
+		const [, column = "", value = ""] = /^([^:]+): (.*)$/u.exec(line) ?? []
+		if (row?.said.get(column.trim()) !== plain(value) || column === "") {
+			break
+		}
+		from += 1
+	}
+	return lines.slice(from).join("\n").trim()
 }
 
 /** A page's title and words: a first line that is a heading is its title, not its words. */
@@ -160,70 +284,151 @@ const pageOf = (stem: string, markdown: string) => {
 		: { title: first.trim(), content: lines.slice(1).join("\n").trim() }
 }
 
-/** A file that comes in: a page, or a table's rows. Everything else in an export stays behind. */
-const comesIn = (path: string) => /\.(?:md|csv)$/iu.test(path)
+/** Every file of an export is asked for: pages and tables to be read, all else to be passed on. */
+const comesIn: Wanted = (path) => (/\.(?:md|csv)$/iu.test(path) ? true : "carried")
 
-/** A doc to come, as the export's paths alone place it: which files hold its words, and its parent. */
+/** What the export's paths alone say of a page or a table: which file it is, and where it goes. */
 interface Placed<E> {
+	readonly kind: "page" | "table"
 	readonly stem: string
-	readonly page: ZipFile<E> | undefined
-	readonly table: ZipFile<E> | undefined
-	/** the doc it goes under */
+	readonly file: ZipFile<E> | undefined
+	/** the page it goes under, or for a table the page it goes in */
 	readonly parent: string | undefined
-	/** where it was, for one too deep to go there */
+	/** the table whose row it is the page of */
+	readonly rowOf: string | undefined
+	/** where it was, for a page too deep to go there */
 	readonly was: string | undefined
+	/** whether pages or tables go under it */
+	readonly holds: boolean
 }
 
-/** The docs in an export, parents before their children, each naming its parent. Reads no file. */
-const placed = <E>(files: ReadonlyArray<ZipFile<E>>): ReadonlyArray<Placed<E>> => {
+/** An export as its paths lay it out. */
+interface Layout<E> {
+	/** pages and tables, each after what it goes under */
+	readonly all: ReadonlyArray<Placed<E>>
+	readonly tables: ReadonlyMap<string, ZipFile<E>>
+	readonly pages: ReadonlyMap<string, Placed<E>>
+	/** every other file, by its path */
+	readonly others: ReadonlyMap<string, ZipFile<E>>
+	/** those in a page's own folder, by the page */
+	readonly beside: ReadonlyMap<string, ReadonlyArray<string>>
+	/** those in no page's folder */
+	readonly loose: ReadonlyArray<string>
+}
+
+/** The nearest folder up that `is` one of the export's own here. */
+const aboveOf = (stem: string, is: ReadonlyMap<string, unknown> | ReadonlySet<string>) => {
+	const parts = stem.split("/")
+	for (let depth = parts.length - 1; depth > 0; depth -= 1) {
+		const above = parts.slice(0, depth).join("/")
+		if (is.has(above)) {
+			return above
+		}
+	}
+	return undefined
+}
+
+/** The pages above a page, from the highest down, and the table whose row that one is on, if it is. */
+interface Chain {
+	readonly pages: ReadonlyArray<string>
+	readonly rowOf: string | undefined
+}
+
+/** The pages and tables in an export, each after what it goes under. Reads no file. */
+const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 	const pages = new Map<string, ZipFile<E>>()
-	const tables = new Map<string, { readonly every: boolean; readonly file: ZipFile<E> }>()
+	const sheets = new Map<string, { readonly every: boolean; readonly file: ZipFile<E> }>()
+	const others = new Map<string, ZipFile<E>>()
 	for (const file of files) {
 		const path = file.path.replaceAll("\\", "/")
 		const lower = path.toLowerCase()
 		const stem = stemOf(path)
 		if (lower.endsWith(".md")) {
 			pages.set(stem, file)
-			continue
-		}
-		// of a table's two files, the one with every row wins
-		const every = lower.endsWith("_all.csv")
-		if (every || tables.get(stem)?.every !== true) {
-			tables.set(stem, { every, file })
-		}
-	}
-	const stems = new Set([...pages.keys(), ...tables.keys()])
-	/** The page a stem's folder belongs to: the nearest folder up that is a page here. */
-	const parentOf = (stem: string): string | null => {
-		const parts = stem.split("/")
-		for (let depth = parts.length - 1; depth > 0; depth -= 1) {
-			const above = parts.slice(0, depth).join("/")
-			if (stems.has(above)) {
-				return above
+		} else if (lower.endsWith(".csv")) {
+			// of a table's two files, the one with every row wins
+			const every = lower.endsWith("_all.csv")
+			if (every || sheets.get(stem)?.every !== true) {
+				sheets.set(stem, { every, file })
 			}
+		} else {
+			others.set(path, file)
 		}
-		return null
 	}
-	const chainOf = (stem: string): ReadonlyArray<string> => {
+	const stems = new Set([...pages.keys(), ...sheets.keys()])
+	/** The pages above a page, down from the top or from the row whose page is the highest of them. */
+	const chainOf = (stem: string): Chain => {
 		const chain: Array<string> = []
-		for (let at: string | null = parentOf(stem); at !== null; at = parentOf(at)) {
-			chain.unshift(at)
+		let above = aboveOf(stem, stems)
+		while (above !== undefined && !sheets.has(above)) {
+			chain.unshift(above)
+			above = aboveOf(above, stems)
 		}
-		return chain
+		return { pages: chain, rowOf: above }
 	}
-	return Array.from(stems, (stem) => ({ stem, chain: chainOf(stem) }))
-		.toSorted((a, b) => a.chain.length - b.chain.length || a.stem.localeCompare(b.stem))
-		.map(({ stem, chain }) => {
+	const held = new Set(Array.from(stems, (stem) => aboveOf(stem, stems)))
+	const all = Array.from(stems)
+		.toSorted((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))
+		.flatMap((stem): ReadonlyArray<Placed<E>> => {
+			const { pages: chain, rowOf } = chainOf(stem)
 			// too deep: under the ancestor at the last level a doc may sit
 			const deep = chain.length >= DEPTH
-			return {
-				stem,
-				page: pages.get(stem),
-				table: tables.get(stem)?.file,
-				parent: deep ? chain[DEPTH - 2] : chain.at(-1),
-				was: deep ? chain.at(-1) : undefined,
-			}
+			const sheet = sheets.get(stem)?.file
+			const page = pages.get(stem)
+			return [
+				...(page === undefined
+					? []
+					: [
+							{
+								kind: "page" as const,
+								stem,
+								file: page,
+								parent: deep
+									? chain[DEPTH - 2]
+									: // a row's page whose row isn't found goes where its table is
+										(chain.at(-1) ??
+										(rowOf === undefined || pages.has(rowOf) ? rowOf : aboveOf(rowOf, pages))),
+								rowOf: chain.length === 0 ? rowOf : undefined,
+								was: deep ? chain.at(-1) : undefined,
+								holds: sheet !== undefined || held.has(stem),
+							},
+						]),
+				...(sheet === undefined
+					? []
+					: [
+							{
+								kind: "table" as const,
+								stem,
+								file: sheet,
+								// in its own page, or the one it is in the folder of
+								parent: page === undefined ? aboveOf(stem, pages) : stem,
+								rowOf: undefined,
+								was: undefined,
+								holds: held.has(stem),
+							},
+						]),
+			]
 		})
+	const beside = new Map<string, Array<string>>()
+	const loose: Array<string> = []
+	for (const path of others.keys()) {
+		const owner = aboveOf(path, stems)
+		if (owner === undefined || !pages.has(owner)) {
+			loose.push(path)
+		} else {
+			beside.set(owner, [...(beside.get(owner) ?? []), path])
+		}
+	}
+	return {
+		all,
+		tables: new Map(Array.from(sheets, ([stem, { file }]) => [stem, file])),
+		pages: new Map(
+			all.flatMap((each) => (each.kind === "page" ? [[each.stem, each] as const] : [])),
+		),
+		others,
+		beside,
+		loose,
+	}
 }
 
 /** A page file's title and words; a doc with no page of its own has its name and none. */
@@ -239,18 +444,13 @@ export const MOST_STEP = 8 * 1024 * 1024
 /** An upload's id, as the files routes name it. */
 const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/u
 
-/** The docs one step brings in, from where `all` was left: so many, or so many bytes. */
-const stepFrom = <E>(all: ReadonlyArray<Placed<E>>, from: number) => {
-	const docs: Array<Placed<E>> = []
-	let held = 0
-	for (const doc of all.slice(from, from + PAGE)) {
-		held += (doc.page?.size ?? 0) + (doc.table?.size ?? 0)
-		if (docs.length > 0 && held > MOST_STEP) {
-			break
-		}
-		docs.push(doc)
-	}
-	return docs
+/** How many rows of a table one step brings in. */
+const ROWS = 500
+
+/** Where a step begins: the page or table, and how many of its files or rows came before. */
+const placeOf = (after: string | null) => {
+	const [, at, files, rows] = /^(\d+)(?::f(\d+))?(?::r(\d+))?$/u.exec(after ?? "") ?? []
+	return { at: Number(at ?? 0), files: Number(files ?? 0), rows: Number(rows ?? 0) }
 }
 
 /** The upload's bytes couldn't be read from where they are kept. */
@@ -266,6 +466,9 @@ export interface HeldUpload {
 	readonly open: (blob: string) => Effect.Effect<KeptBytes<UploadUnread> | null, UploadUnread>
 }
 
+/** An upload with files in it, and what brings them in. */
+export interface CarryingUpload extends HeldUpload, Carrying {}
+
 /** Why an upload was not read, in a person's words: for now, or for good. */
 export const uploadError = (error: UploadUnread | ZipError) =>
 	error._tag === "ZipError"
@@ -273,7 +476,7 @@ export const uploadError = (error: UploadUnread | ZipError) =>
 		: new SourceError({ why: "The upload couldn't be read." })
 
 /** The files of the upload `key` that are `wanted`, listed again at each step: nothing is kept between. */
-export const uploadedFiles = (held: HeldUpload, key: string, wanted: (path: string) => boolean) =>
+export const uploadedFiles = (held: HeldUpload, key: string, wanted: Wanted) =>
 	Effect.gen(function* () {
 		const blob = held.blobOf(key)
 		const kept = blob === undefined ? null : yield* Effect.mapError(held.open(blob), uploadError)
@@ -282,50 +485,249 @@ export const uploadedFiles = (held: HeldUpload, key: string, wanted: (path: stri
 			: yield* Effect.mapError(listZip(kept, wanted), uploadError)
 	})
 
+/** What one step reads of an export, each file once however many pages ask for it. */
+const reading = <E>(layout: Layout<E>) => {
+	const pages = new Map<string, Effect.Success<ReturnType<typeof pageIn<E>>>>()
+	const tables = new Map<string, TableRead>()
+	const pageAt = (stem: string) =>
+		Effect.gen(function* () {
+			const read = pages.get(stem) ?? (yield* pageIn(stem, layout.pages.get(stem)?.file))
+			pages.set(stem, read)
+			return read
+		})
+	const tableAt = (stem: string) =>
+		Effect.gen(function* () {
+			const file = layout.tables.get(stem)
+			const read =
+				tables.get(stem) ?? tableIn(stem, file === undefined ? "" : text.decode(yield* file.bytes))
+			tables.set(stem, read)
+			return read
+		})
+	/** A page of the export: its words, and the rows it may be the page of. */
+	const pageFor = (page: Placed<E>) =>
+		Effect.gen(function* () {
+			const { title, content } = yield* pageAt(page.stem)
+			if (page.rowOf === undefined) {
+				return { title, content, rows: [], bare: false }
+			}
+			const rows = rowsFor(yield* tableAt(page.rowOf), title, content)
+			const own = withoutCells(rows[0], content)
+			return {
+				title,
+				content: own,
+				rows,
+				// a row's page that says nothing the row doesn't is no doc of its own
+				bare:
+					rows.length > 0 &&
+					own === "" &&
+					!page.holds &&
+					(layout.beside.get(page.stem) ?? []).length === 0,
+			}
+		})
+	return { pageAt, tableAt, pageFor }
+}
+
+/** Words as a link in Markdown holds them. */
+const linkTo = (name: string, id: string) =>
+	`${SHOWN_PICTURES.has(kindOf(name)) ? "!" : ""}[${linkText(name)}](/api/files/${id})`
+
+/**
+ * A page's words with each link to another page leading to its doc here, or to its row, and
+ * each picture and file it shows or has in its folder leading to that file here.
+ */
+const linkedHere = <E>(
+	layout: Layout<E>,
+	read: ReturnType<typeof reading<E>>,
+	stem: string,
+	content: string,
+) =>
+	Effect.gen(function* () {
+		const files = new Map<string, CarriedFile<E>>()
+		const left: Array<LeftBehind> = []
+		/** The file here for one of the export's; undefined, and said, for one that can't come. */
+		const carried = (path: string, file: ZipFile<E>) => {
+			const name = nameOf(path).slice(-255)
+			const why = unfit(name, file.size)
+			if (why !== undefined) {
+				left.push({ what: name, why })
+				return undefined
+			}
+			const found = files.get(path) ?? {
+				// its own for each page that shows it, as a file here is on one record; and of the shape a
+				// doc draws a picture for (DescriptionBlocks.ts)
+				id: `file_${hashOf(stem)}${hashOf(path)}`,
+				name,
+				file,
+			}
+			files.set(path, found)
+			return found
+		}
+		const parts: Array<string> = []
+		let from = 0
+		for (const link of content.matchAll(LINK)) {
+			const [whole, mark = "", words = "", target = ""] = link
+			const path = pathOf(stem, target)
+			if (path === undefined) {
+				continue
+			}
+			const page = /\.md$/iu.test(path) ? layout.pages.get(stemOf(path)) : undefined
+			const table = /\.csv$/iu.test(path) && layout.tables.has(stemOf(path))
+			const file = layout.others.get(path)
+			let leads: string | undefined
+			if (page !== undefined) {
+				const { rows, bare } = yield* read.pageFor(page)
+				leads =
+					bare && rows[0] !== undefined
+						? `/row/workspace:${rows[0].id}`
+						: `/doc/workspace:${idOf(page.stem)}`
+			} else if (table) {
+				leads = `/table/workspace:${idOf(stemOf(path))}`
+			} else if (file !== undefined) {
+				const here = carried(path, file)
+				leads = here === undefined ? undefined : `/api/files/${here.id}`
+			} else if (/\.[a-z0-9]{1,5}$/iu.test(path)) {
+				left.push({
+					what: nameOf(path),
+					why: "A page links to it, and the export doesn't hold it.",
+				})
+			}
+			if (leads !== undefined) {
+				parts.push(content.slice(from, link.index), `${mark}[${words}](${leads})`)
+				from = link.index + whole.length
+			}
+		}
+		parts.push(content.slice(from))
+		const beside = (layout.beside.get(stem) ?? []).flatMap((path) => {
+			const file = layout.others.get(path)
+			const here = file === undefined || files.has(path) ? undefined : carried(path, file)
+			return here === undefined ? [] : [linkTo(here.name, here.id)]
+		})
+		return {
+			content: [parts.join(""), ...beside].filter((part) => part !== "").join("\n\n"),
+			files: Array.from(files.values()),
+			left: Array.from(new Map(left.map((each) => [each.what, each])).values()),
+		}
+	})
+
 /** A source over an export the person uploaded; none unless the key is an upload's id. */
 export const workspaceSource =
-	(held: HeldUpload) =>
+	(held: CarryingUpload) =>
 	(key: string): TrackerSource | undefined => {
 		if (!FILE_ID.test(key)) {
 			return undefined
 		}
 		const documents = (after: string | null): Effect.Effect<SourcePage, SourceError> =>
 			Effect.gen(function* () {
-				const all = placed(yield* uploadedFiles(held, key, comesIn))
-				const byStem = new Map(all.map((doc) => [doc.stem, doc]))
-				const pages = new Set(byStem.keys())
+				const layout = placed(yield* uploadedFiles(held, key, comesIn))
+				const read = reading(layout)
 				// a page there keeps no time of its own: when it was read
 				const at = yield* Clock.currentTimeMillis
-				const from = Number(after ?? "0")
-				const step = stepFrom(all, from)
-				// the titles of pages that others were under, each read once a step
-				const titles = new Map<string, string>()
-				const items: Array<TrackerDocument> = []
-				for (const { stem, page, table, parent, was } of step) {
-					const { title, content } = yield* pageIn(stem, page)
-					const rows = table === undefined ? "" : tableOf(rowsOf(text.decode(yield* table.bytes)))
-					if (was !== undefined && !titles.has(was)) {
-						titles.set(was, (yield* pageIn(was, byStem.get(was)?.page)).title)
+				const from = placeOf(after)
+				const items: Array<TrackerWritten> = []
+				const left: Array<LeftBehind> = []
+				let weighed = 0
+				let sent = 0
+				/** Whether something of this size is one too many for this step, once it has done anything. */
+				const tooMuch = (size: number) => {
+					const over = items.length + sent > 0 && weighed + size > MOST_STEP
+					weighed += over ? 0 : size
+					return over
+				}
+				for (let index = from.at; index < layout.all.length; index += 1) {
+					const each = layout.all[index]
+					const until = (next: string): SourcePage => ({ items, next, left })
+					if (each === undefined || items.length >= PAGE || tooMuch(each.file?.size ?? 0)) {
+						return until(String(index))
 					}
+					const id = idOf(each.stem)
+					if (each.kind === "table") {
+						const start = index === from.at ? from.rows : 0
+						const table = yield* read.tableAt(each.stem)
+						if (start === 0) {
+							left.push(...table.left)
+							items.push({
+								_tag: "Table",
+								id,
+								title: titleOf(each.stem),
+								documentId: each.parent === undefined ? null : idOf(each.parent),
+								fields: table.fields,
+								createdAt: at,
+							} satisfies TrackerTable)
+						}
+						items.push(
+							...table.rows.slice(start, start + ROWS).map((row): TrackerRow => ({
+								_tag: "Row",
+								id: row.id,
+								tableId: id,
+								name: row.name,
+								cells: row.cells,
+								createdAt: at,
+							})),
+						)
+						if (start + ROWS < table.rows.length) {
+							return until(`${index}:r${start + ROWS}`)
+						}
+						continue
+					}
+					const { title, content, rows, bare } = yield* read.pageFor(each)
+					if (bare) {
+						continue
+					}
+					const linked = yield* linkedHere(layout, read, each.stem, content)
+					const missing = new Set<string>()
+					if (!held.isHere("doc", id)) {
+						for (const [nth, carried] of linked.files.entries()) {
+							if (index === from.at && nth < from.files) {
+								continue
+							}
+							if (tooMuch(carried.file.size)) {
+								return until(`${index}:f${nth}`)
+							}
+							const behind = yield* held.carry(key, carried)
+							sent += 1
+							if (behind !== null) {
+								left.push(behind)
+								missing.add(carried.id)
+							}
+						}
+						left.push(...linked.left)
+					}
+					const was = each.was === undefined ? undefined : yield* read.pageAt(each.was)
 					const moved =
-						was === undefined
+						was === undefined || each.was === undefined
 							? ""
-							: `Moved up from under [${linkText(titles.get(was) ?? "its page")}](/doc/workspace:${idOf(was)}).\n\n`
+							: `Moved up from under [${linkText(was.title)}](/doc/workspace:${idOf(each.was)}).\n\n`
 					items.push({
-						id: idOf(stem),
+						id,
 						title,
-						// a table's own page, if it has one, goes above its rows
-						content: `${moved}${[linkedHere(content, stem, pages), rows].filter((part) => part !== "").join("\n\n")}`,
+						content: `${moved}${linked.content}`,
 						createdAt: at,
 						creatorId: null,
 						projectId: null,
 						issueId: null,
 						teamId: null,
-						parentId: parent === undefined ? null : idOf(parent),
-					})
+						parentId: each.parent === undefined ? null : idOf(each.parent),
+						...(rows.length === 0 ? {} : { rowIds: rows.map((row) => row.id) }),
+						...(linked.files.length === 0
+							? {}
+							: {
+									files: linked.files.flatMap(({ id: file, name }) =>
+										missing.has(file) ? [] : [{ id: file, name }],
+									),
+								}),
+					} satisfies TrackerDocument)
 				}
-				const next = from + step.length
-				return { items, next: next < all.length ? String(next) : null }
+				return {
+					items,
+					next: null,
+					left: [
+						...left,
+						...layout.loose.map((path) => ({
+							what: path,
+							why: "It is in no page's folder: it came in only where a page shows it.",
+						})),
+					],
+				}
 			}).pipe(
 				Effect.mapError((error) => (error._tag === "SourceError" ? error : uploadError(error))),
 			)

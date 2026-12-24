@@ -77,11 +77,20 @@ export const zipOf = async (
 /** An upload kept in hand, as an import opens one, and the stretches of it that were read. */
 export const uploadOf = (bytes: Uint8Array) => {
 	const read: Array<number> = []
+	const carried: Array<string> = []
 	const kept = inHand(bytes)
 	return {
 		read,
+		/** the files it passed on, by the ids they have here */
+		carried,
 		held: {
 			blobOf: () => "blob",
+			carry: (_key: string, { id }: { readonly id: string }) =>
+				Effect.sync(() => {
+					carried.push(id)
+					return null
+				}),
+			isHere: (type: string) => type === "channel",
 			open: () =>
 				Effect.succeed({
 					size: kept.size,
