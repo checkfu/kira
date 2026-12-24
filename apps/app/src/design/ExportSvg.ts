@@ -276,7 +276,6 @@ const paddingOf = (styles: Computed): Four => [
 	px(styles["padding-left"]),
 ]
 
-const NO_SIDES: Four = [0, 0, 0, 0]
 const added = (one: Four, other: Four): Four => [
 	one[0] + other[0],
 	one[1] + other[1],
@@ -313,12 +312,13 @@ const cornersOf = (styles: Computed, box: Size): Corners => {
 	return [fit(tl), fit(tr), fit(br), fit(bl)]
 }
 
+/** A corner brought in: a square one stays square as a shadow grows past it. */
+const less = (corner: Corner, x: number, y: number): Corner =>
+	corner.x === 0 || corner.y === 0
+		? { x: 0, y: 0 }
+		: { x: Math.max(0, corner.x - x), y: Math.max(0, corner.y - y) }
+
 const insetCorners = ([tl, tr, br, bl]: Corners, [top, right, bottom, left]: Four): Corners => {
-	// a square corner stays square as a shadow grows past it
-	const less = (corner: Corner, x: number, y: number): Corner =>
-		corner.x === 0 || corner.y === 0
-			? { x: 0, y: 0 }
-			: { x: Math.max(0, corner.x - x), y: Math.max(0, corner.y - y) }
 	return [
 		less(tl, left, top),
 		less(tr, right, top),
@@ -556,10 +556,11 @@ const standInOf = (layer: Laid, sizes: Exported["sizes"]): "whole" | "box" | und
 	return plain ? undefined : holds._tag === "Layers" ? "box" : "whole"
 }
 
+const reach = ({ x, y, blur, spread }: Shadow) =>
+	Math.max(Math.abs(x), Math.abs(y)) + 1.5 * blur + Math.max(0, spread)
+
 /** How far outside its box a layer's shadows and blurs are seen. */
 const spillOf = ({ styles }: Laid): number => {
-	const reach = ({ x, y, blur, spread }: Shadow) =>
-		Math.max(Math.abs(x), Math.abs(y)) + 1.5 * blur + Math.max(0, spread)
 	const steps = (filterOf(styles) ?? []).map((each) =>
 		"blur" in each ? each.blur * 3 : reach({ ...each.shadow, blur: each.shadow.blur * 2 }),
 	)
@@ -1220,8 +1221,7 @@ const inlined = (markup: string, at: Rect, mark: string): string | undefined => 
 	const own = { width: px(attrs.get("width")), height: px(attrs.get("height")) }
 	const boxed = attrs.has("viewbox")
 	const said = [...(open[1] ?? "").matchAll(ATTRIBUTE)]
-		.filter((each) => !/^(?:x|y|width|height|xmlns)$/iu.test(each[1] ?? ""))
-		.map((each) => each[0])
+		.flatMap((each) => (/^(?:x|y|width|height|xmlns)$/iu.test(each[1] ?? "") ? [] : [each[0]]))
 		.join("")
 	const view =
 		boxed || own.width === 0 || own.height === 0
@@ -1351,10 +1351,10 @@ export const svgOf = (
 				: [tag("g", group, ...parts)]
 	}
 
-	const shapes = around.reduceRight<ReadonlyArray<Tag | string>>(
-		(inside, transform) => [tag("g", { transform }, ...inside)],
-		drawn(layer),
-	)
+	let shapes: ReadonlyArray<Tag | string> = drawn(layer)
+	for (const transform of around.toReversed()) {
+		shapes = [tag("g", { transform }, ...shapes)]
+	}
 	const defs = [...(faces === "" ? [] : [faces]), ...sheet.defs]
 	return written(
 		tag(
