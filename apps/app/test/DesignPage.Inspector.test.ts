@@ -233,18 +233,16 @@ describe("a design file's page", () => {
 		})
 	})
 
-	it("offers the selected layer as a page of HTML beside its pictures, and no SVG of a text", async () => {
+	it("offers the selected layer as a page of HTML or an SVG beside its pictures", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			const format = HtmlLocator.role("combobox", { name: "Format" })
 			const offered = (name: string) => Locator.inside(format, HtmlLocator.role("option", { name }))
-			for (const name of ["PNG", "JPG", "PDF", "HTML"]) {
+			for (const name of ["PNG", "JPG", "SVG", "PDF", "HTML"]) {
 				yield* page.expect(offered(name)).toExist()
 			}
-			// a text in an SVG would show in a browser and nowhere else
-			yield* page.expect(offered("SVG")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -282,7 +280,7 @@ describe("a design file's page", () => {
 			Effect.succeed(({ files }) =>
 				Effect.sync(() => {
 					asked.push(...files.map(({ as, scale }) => ({ as, scale })))
-					return true
+					return { pictures: [], behind: [] }
 				}),
 			),
 		)
@@ -317,7 +315,7 @@ describe("a design file's page", () => {
 					for (const { width, height } of files.flatMap((file) => file.pages)) {
 						asked.push({ name, width, height })
 					}
-					return true
+					return { pictures: [], behind: [] }
 				}),
 			),
 		)
@@ -347,7 +345,7 @@ describe("a design file's page", () => {
 			Effect.succeed(({ files }) =>
 				Effect.sync(() => {
 					asked.push(...files)
-					return true
+					return { pictures: [], behind: [] }
 				}),
 			),
 		)
@@ -458,7 +456,7 @@ describe("a design file's page", () => {
 				Effect.succeed(({ files }) =>
 					Effect.sync(() => {
 						saved.push(...files.flatMap((file) => file.pages))
-						return true
+						return { pictures: [], behind: [] }
 					}),
 				),
 			),
@@ -488,7 +486,7 @@ describe("a design file's page", () => {
 			Effect.succeed(({ files }) =>
 				Effect.sync(() => {
 					saved.push(...files.flatMap((file) => file.pages.map((page) => page.html)))
-					return true
+					return { pictures: [], behind: [] }
 				}),
 			),
 		)
@@ -511,7 +509,36 @@ describe("a design file's page", () => {
 		assert.match(saved[0] ?? "", /font-family: Inter, system-ui, sans-serif/u)
 	})
 
-	it("offers the selected layer as code, and as an SVG only when it is a drawing", async () => {
+	it("saves any layer as an SVG, and says what of it is a picture there", async () => {
+		const { layer } = seeded()
+		const saving = ExportLayers.toLayer(
+			Effect.succeed(({ files }) =>
+				Effect.sync(() => {
+					const [file] = files
+					return {
+						pictures: file?.as === "svg" && file.markup === null ? ["Dial"] : [],
+						behind: [],
+					}
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 320, height: 200 },
+				lie: { width: 320, height: 200, turn: 0 },
+			})
+			yield* page.change(HtmlLocator.role("combobox", { name: "Format" }), "svg")
+			yield* page.click(HtmlLocator.role("button", { name: "Export" }))
+			yield* page
+				.expect(Locator.text("Dial is a picture in the SVG, which can't draw it as shapes."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
+	})
+
+	it("offers the selected layer as code, and as an SVG once it is drawn", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
@@ -519,7 +546,7 @@ describe("a design file's page", () => {
 			// what each copies is the board's layerReact and layerTailwind, tested there
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy as React" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy as Tailwind" })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Copy as SVG" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy as SVG" })).toBeDisabled()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

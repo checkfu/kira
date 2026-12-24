@@ -139,7 +139,14 @@ export {
 	PasteCanvas,
 	RestoreCanvas,
 } from "./kira/Designs.ts"
-export { CopyLayerPng, ExportLayers, formatsMade, PictureCopied } from "./kira/DesignExport.ts"
+export {
+	CopyLayerPng,
+	CopyLayerSvg,
+	ExportLayers,
+	formatsMade,
+	PictureCopied,
+	SvgNotes,
+} from "./kira/DesignExport.ts"
 export { DrawLook } from "./kira/Looks.ts"
 export {
 	CodeGet,

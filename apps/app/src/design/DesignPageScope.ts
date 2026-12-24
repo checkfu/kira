@@ -65,7 +65,14 @@ import { placeIn, laysOut, movedAlong, isAbsolute, intoFlow, outOfFlow } from ".
 import { DRAWN_APART, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "@kira/board/Canvas"
 import { pickedOf, restyled } from "./Picked.ts"
 import type { CanvasOutcome } from "@kira/board/Designs"
-import { failureText, EditCanvas, PasteCanvas, ExportLayers, CopyLayerPng } from "../Kira.ts"
+import {
+	failureText,
+	EditCanvas,
+	PasteCanvas,
+	ExportLayers,
+	CopyLayerPng,
+	CopyLayerSvg,
+} from "../Kira.ts"
 import { typedIn, divided, DrawText, marked, wordsTypedIn } from "./TextParts.ts"
 import { notAColour, NOT_A_COLOUR } from "@kira/board/ColourText"
 import { refusedModes, refusedToken, refusedValue } from "@kira/board/StyleValues"
@@ -124,7 +131,7 @@ import { CopyText, linkCopied } from "../Clipboard.ts"
 import { designHref } from "../routes.ts"
 import { LINK_OF } from "./LinkTo.ts"
 import type { Code } from "./CopyAs.ts"
-import { codeOf, CODE_COPIED } from "./CopyAs.ts"
+import { codeOf, CODE_COPIED, svgSaid } from "./CopyAs.ts"
 import { siteOrigin } from "../SiteOrigin.ts"
 import type { DesignPageSpec } from "./DesignPageSpec.ts"
 import {
@@ -1603,7 +1610,7 @@ export const scopeOf = ($: PageUpdate) => {
 						name: baseName(name),
 						files: namedApart(files),
 						fonts: carriedFonts(),
-					}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
+					}).pipe(Command.map((notes) => DesignPageMessage.Exported({ notes }))),
 				)
 	// its size as the browser laid it out, which the one picked is read with; the box the stage
 	// measured is in whole pixels of the screen, so words given it could break a line early
@@ -1613,14 +1620,14 @@ export const scopeOf = ($: PageUpdate) => {
 		const [width, height] = [read("width"), read("height")]
 		return width > 0 && height > 0 ? { width, height } : box
 	}
-	// each layer picked, each way asked: an SVG only of a drawing, which is its own markup
+	// each layer picked, each way asked: a drawing's SVG is its own markup
 	const saveAs = (quick?: ReadonlyArray<ExportSetting>) => {
 		const drawn = drawnNow().map((each) => ({
 			...each,
 			settings: quick ?? settingsFor(each.layer, $.model.exports),
 		}))
 		for (const { layer, settings } of drawn) {
-			const offered = formatsFor(layer.kind, $.model.formats ?? [])
+			const offered = formatsFor($.model.formats ?? [])
 			const unsupported = settings.find(({ as }) => !offered.includes(as))
 			if (unsupported) {
 				return said(
@@ -1641,14 +1648,24 @@ export const scopeOf = ($: PageUpdate) => {
 								scale: scaleOf(setting.size, { width, height }),
 							}
 							const page = { layer: layer.id, width, height }
-							if (as !== "svg" && as !== "html") {
-								return [{ ...file, as, pages: [{ ...page, html: framesHtml(layer.id) }] }]
+							if (as === "html") {
+								const html = aloneHtml(engineCanvas(canvas), layer.id, laidOut(layer.id, page))
+								return [{ ...file, as, pages: [{ ...page, html }] }]
 							}
-							const html =
-								as === "svg"
-									? standing(layer.content, { width, height })
-									: aloneHtml(engineCanvas(canvas), layer.id, laidOut(layer.id, page))
-							return html === undefined ? [] : [{ ...file, as, pages: [{ ...page, html }] }]
+							const pages = [{ ...page, html: framesHtml(layer.id) }]
+							return as === "svg"
+								? [
+										{
+											...file,
+											as,
+											markup:
+												layer.kind === "vector"
+													? (standing(layer.content, { width, height }) ?? null)
+													: null,
+											pages,
+										},
+									]
+								: [{ ...file, as, pages }]
 						})
 					}),
 				)
@@ -1686,6 +1703,21 @@ export const scopeOf = ($: PageUpdate) => {
 	const copyCode = (as: Code) => {
 		const drawn = engineCanvas(canvas)
 		const layer = selected === undefined ? undefined : drawn.layers.get(selected.id)
+		const picture = takenPicture()
+		if (as === "svg" && layer?.kind !== "vector") {
+			return picture === undefined
+				? $.model
+				: $.run(
+						CopyLayerSvg.make(picture).pipe(
+							Command.map(({ how, notes }) =>
+								DesignPageMessage.CopySettled({
+									title: how === "copied" ? (svgSaid(notes) ?? CODE_COPIED.svg) : PNG_COPIED[how],
+									copied: how === "copied",
+								}),
+							),
+						),
+					)
+		}
 		const text = layer === undefined ? undefined : codeOf(drawn, layer, as, siteOrigin())
 		return text === undefined ? $.model : $.run(CopyText.make({ text, title: CODE_COPIED[as] }))
 	}
