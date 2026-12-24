@@ -6,11 +6,15 @@ import * as Stream from "effect/Stream"
 import { memberCalling } from "./Callers.ts"
 import type { CopyBucket } from "./FileCopies.ts"
 import { takeOut } from "./TakeOut.ts"
+import type { Asked } from "./TakeOut.ts"
 import { zipped } from "./ZipWrite.ts"
 import type { ZipEntry } from "./ZipWrite.ts"
 
-/** Where a member downloads the docs as files other tools read, in one zip. */
-export const TAKE_OUT_PATH = "/api/export/docs"
+/** Where a member downloads what they may read here as files other tools read, in one zip. */
+export const TAKE_OUT_PATHS: ReadonlyMap<string, Asked> = new Map([
+	["/api/export", "everything"],
+	["/api/export/docs", "docs"],
+])
 
 /** What the zip says of files whose bytes could not be found, in place of them. */
 const MISSING = "Missing files.txt"
@@ -19,14 +23,14 @@ const MISSING = "Missing files.txt"
  * Read as fast as they take it, like their backup, and kept nowhere. One that cannot go on breaks
  * the download off, so a browser never keeps half of one as if it were whole.
  */
-export const takeOutRoute = <E>(board: Board, bucket: Pick<CopyBucket<E>, "get">) =>
+export const takeOutRoute = <E>(board: Board, bucket: Pick<CopyBucket<E>, "get">, asked: Asked) =>
 	Effect.gen(function* () {
 		const actor = yield* memberCalling(board)
 		const missing: Array<string> = []
 		const encoder = new TextEncoder()
 		const wordsOf = (words: Iterable<string>) =>
 			Stream.map(Stream.fromIterable(words, { chunkSize: 1 }), (each) => encoder.encode(each))
-		const entries = Stream.fromIterable(takeOut(board, actor), { chunkSize: 1 }).pipe(
+		const entries = Stream.fromIterable(takeOut(board, actor, asked), { chunkSize: 1 }).pipe(
 			Stream.flatMap((each): Stream.Stream<ZipEntry<E>, E> =>
 				"words" in each
 					? Stream.succeed({ ...each, bytes: wordsOf(each.words()) })
@@ -56,7 +60,7 @@ export const takeOutRoute = <E>(board: Board, bucket: Pick<CopyBucket<E>, "get">
 		return HttpServerResponse.stream(zipped(entries), {
 			contentType: "application/zip",
 			headers: {
-				"content-disposition": `attachment; filename="kira-docs-${day}.zip"`,
+				"content-disposition": `attachment; filename="kira-${asked === "docs" ? "docs" : "export"}-${day}.zip"`,
 				"cache-control": "private, no-store",
 				"x-content-type-options": "nosniff",
 			},

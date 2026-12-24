@@ -42,7 +42,7 @@ import { writeLarge } from "./LargeObject.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { NothingDone } from "./Scheduler.ts"
-import { TAKE_OUT_PATH, takeOutRoute } from "./TakeOutRoute.ts"
+import { TAKE_OUT_PATHS, takeOutRoute } from "./TakeOutRoute.ts"
 import { makeFileCopies, RESTORED_KEY } from "./FileCopies.ts"
 import type { CopyBucket } from "./FileCopies.ts"
 import { backupClock } from "./BackupClock.ts"
@@ -925,8 +925,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === BACKUP_PATH && request.method === "GET") {
 							return yield* backupRoute(board)
 						}
-						if (path === TAKE_OUT_PATH && request.method === "GET") {
-							return yield* takeOutRoute(board, bucketOf(bucket))
+						const takenOut = TAKE_OUT_PATHS.get(path)
+						if (takenOut !== undefined && request.method === "GET") {
+							return yield* takeOutRoute(board, bucketOf(bucket), takenOut)
 						}
 						if (path === REWIND_PATH && request.method === "POST") {
 							return yield* rewind

@@ -225,17 +225,23 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
-		name: "downloads all docs as one zip",
+		name: "downloads all docs, and the workspace, each as one zip",
 		walk: async ({ page, open, checked }) => {
-			const docs = page.getByRole("link", { name: "Download all docs" })
-			await open("/settings/backup", docs)
+			const everything = page.getByRole("link", { name: "Export workspace" })
+			// the size is the workspace's own answer: it is awake, and the downloads need not wait for it
+			await open("/settings/backup", page.getByText("Last daily backup"))
 			await checked("settings: backup")
-			const saved = page.waitForEvent("download")
-			await docs.click()
-			const file = await saved
-			must(/^kira-docs-.*\.zip$/u.test(file.suggestedFilename()), "The file has another name")
-			const zip = readFileSync(await file.path())
-			must(zip.includes(".md") && zip.includes("PK\u0005\u0006"), "The zip is not whole")
+			for (const [link, named, holds] of [
+				[page.getByRole("link", { name: "Download all docs" }), /^kira-docs-.*\.zip$/u, ".md"],
+				[everything, /^kira-export-.*\.zip$/u, "Issues.csv"],
+			] as const) {
+				const saved = page.waitForEvent("download")
+				await link.click()
+				const file = await saved
+				must(named.test(file.suggestedFilename()), "The file has another name")
+				const zip = readFileSync(await file.path())
+				must(zip.includes(holds) && zip.includes("PK\u0005\u0006"), "The zip is not whole")
+			}
 		},
 	},
 	{
