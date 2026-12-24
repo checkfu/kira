@@ -105,6 +105,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	DesignNameVersion: ["Labelling a design's version", "Labelled a design's version"],
 	DesignDone: ["Finishing a design", "Finished with a design"],
 	DesignSetFont: ["Setting a design's font", "Set a design's font"],
+	DesignSetMotion: ["Setting a motion", "Set a motion"],
 	DesignSetTextStyle: ["Setting a text style", "Set a text style"],
 	WhiteboardCreate: ["Making a whiteboard", "Made a whiteboard"],
 	WhiteboardDraw: ["Drawing on a whiteboard", "Drew on a whiteboard"],

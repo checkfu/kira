@@ -550,6 +550,14 @@ const ROWS = {
 		input: (made) => ({ design: made.design, token: "brand", value: "#336699" }),
 		expect: "answered",
 	},
+	DesignSetMotion: {
+		input: (made) => ({
+			design: made.design,
+			motion: "fade-in",
+			steps: [{ at: 0, styles: { opacity: "0" } }],
+		}),
+		expect: "answered",
+	},
 	DesignSetTextStyle: {
 		input: (made) => ({
 			design: made.design,

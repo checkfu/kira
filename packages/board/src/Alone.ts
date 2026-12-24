@@ -76,7 +76,7 @@ const PLACING: ReadonlySet<string> = new Set([
 ])
 
 /** A layer and all that is in it. */
-const within = (canvas: Canvas, layer: Layer): ReadonlyArray<Layer> => [
+export const within = (canvas: Canvas, layer: Layer): ReadonlyArray<Layer> => [
 	layer,
 	...layersIn(canvas, { parent: layer.id }).flatMap((each) => within(canvas, each)),
 ]

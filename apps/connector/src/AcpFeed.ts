@@ -65,8 +65,6 @@ interface AskSaid {
 export interface AcpFeed {
 	/** the next place any event will take */
 	readonly nextSeq: () => number
-	/** what the agent may run without asking, as it has said: kept, not said in chat */
-	readonly commands: () => ReadonlyArray<string>
 	/** the person's words: where every turn opens */
 	readonly userSaid: (text: string, attached?: ReadonlyArray<AttachedItem>) => FeedEvent
 	/** the turn under way */
@@ -165,7 +163,6 @@ export const make = (
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
 	const asks = new Map<number | string, AskSaid>()
-	let commands: ReadonlyArray<string> = []
 	/** how full its context is, as the agent last said: a turn's end carries it */
 	let context: ContextUse | null = null
 
@@ -231,7 +228,6 @@ export const make = (
 
 	return {
 		nextSeq: () => seq,
-		commands: () => commands,
 		userSaid: (text, attached = []) =>
 			event({
 				type: FEED_TYPES.userMessage,
@@ -345,14 +341,11 @@ export const make = (
 					})
 					return spoken === null ? [card] : [spoken, card]
 				}
-				case "command":
-					// kept as data for the composer's later use; nothing says them in chat
-					commands = update.commands
-					return []
 				case "context":
 					context = update.use
 					return []
 				case "mode":
+				case "commands":
 				case "options":
 				case "limits":
 					return []

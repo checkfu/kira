@@ -35,6 +35,7 @@ const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
 	tokens: new Map([["brand", { name: "brand", value: "#112233", deleted: false }]]),
 	fonts: new Map(),
 	textStyles: new Map(),
+	motions: new Map(),
 	seen: new Set(),
 })
 

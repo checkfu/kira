@@ -46,7 +46,8 @@ import {
 	unsavedOf,
 	UnsavedText,
 } from "../UnsavedText.ts"
-import { ChangedUnder, notRead, part } from "./parts.ts"
+import { ChangedUnder } from "./ChangedUnder.ts"
+import { notRead, part } from "./parts.ts"
 
 // Shared notes: what every bot here reads. Who started the workspace writes them; anyone else
 // proposes one, as a bot does. "About you" is what a person says of themselves to all of their bots.
@@ -548,11 +549,7 @@ export const SharedNotes = Html.component({
 				notes.map((note) =>
 					h.li.key(note.id).children(
 						h.button
-							.attrs({
-								type: "button",
-								"aria-label": note.path,
-								...sx(part.row, part.listRow, styles.plain),
-							})
+							.attrs({ type: "button", ...sx(part.row, part.listRow, styles.plain) })
 							.on("click", NotesMessage.ClickedNote({ id: note.id }))
 							.children(
 								h.span.attrs(sx(part.listName)).children(note.path),

@@ -399,6 +399,11 @@ export const zoomPivot = (
 }
 
 /** The file's text styles, by name, without the deleted. */
+export const motionsOf = (canvas: CanvasEdited | undefined) =>
+	(canvas?.motions ?? [])
+		.filter((motion) => !motion.deleted)
+		.toSorted((one, other) => one.name.localeCompare(other.name))
+
 export const textStylesOf = (canvas: CanvasEdited | undefined) =>
 	(canvas?.textStyles ?? [])
 		.filter((style) => !style.deleted)
@@ -762,6 +767,8 @@ export const REFUSED: ReadonlyMap<string, string> = new Map([
 	["BadStyle", "That value can't be used there."],
 	["BadValue", "That value can't be used there."],
 	["NotAColour", NOT_A_COLOUR],
+	["NoMotion", "The design has no motion of that name."],
+	["MotionInUse", "A layer plays that motion: take it off the layer first."],
 	["NotThere", "That layer is gone."],
 	["NotAFrame", "Layers go in a frame: that layer is not one."],
 	["TopNotAFrame", "Only a frame sits straight on a page. Draw it inside a frame."],

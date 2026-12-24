@@ -904,14 +904,15 @@ describe("A hosted session's page", () => {
 	describe("an agent on its owner's machine", () => {
 		const MINI = `machine_${"a".repeat(32)}`
 		const asked: Array<string> = []
-		const http = HttpClient.make((request) =>
-			/\/(mode|option)$/u.test(request.url) && request.body._tag === "Uint8Array"
+		const http = HttpClient.make((request) => {
+			const { body } = request
+			return /\/(mode|option)$/u.test(request.url) && body._tag === "Uint8Array"
 				? Effect.sync(() => {
-						asked.push(new TextDecoder().decode(request.body.body))
+						asked.push(new TextDecoder().decode(body.body))
 						return HttpClientResponse.fromWeb(request, Response.json({}))
 					})
-				: Effect.never,
-		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+				: Effect.never
+		}).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
 		const over = (options: AgentOptions | null, up = true, begun = true) =>
 			Effect.provide([
 				world(
@@ -972,8 +973,29 @@ describe("A hosted session's page", () => {
 					],
 				},
 			],
+			commands: [
+				{ name: "compact", description: "Shorten the conversation so far" },
+				{ name: "team:review", description: "Review the changes", hint: "[what to look at]" },
+			],
 		}
 		const older = Locator.text(OLDER_CONNECTOR("Studio"))
+
+		it("offers the commands its agent takes, found by any part of their name, and writes the one picked", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+				yield* page.type(box, "/")
+				yield* page.expect(Locator.text("The agent's own")).toExist()
+				yield* page.expect(HtmlLocator.role("option", { name: /\/compact/u })).toExist()
+				yield* page.type(box, "/rev")
+				yield* page.expect(HtmlLocator.role("option", { name: /\/compact/u })).toBeAbsent()
+				yield* page
+					.expect(HtmlLocator.role("option", { name: /\/team:review.*what to look at/u }))
+					.toExist()
+				yield* page.keydown(box, "Enter")
+				yield* page.expect(box).toHaveValue("/team:review ")
+			}).pipe(Effect.scoped, over(options), Effect.runPromise)
+		})
 
 		it("offers its own ways by its own names, and says how full its context is", async () => {
 			await Effect.gen(function* () {
@@ -1035,7 +1057,7 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
 				yield* page.expect(older).toBeAbsent()
-			}).pipe(Effect.scoped, over({ modes: null, options: [] }), Effect.runPromise)
+			}).pipe(Effect.scoped, over({ modes: null, options: [], commands: [] }), Effect.runPromise)
 		})
 
 		it("still starting has not had the time to say, so its connector is not called old", async () => {

@@ -79,6 +79,10 @@ export const ComposerCommand = Schema.Struct({
 	name: Schema.String,
 	/** what it does, in a few words: "Summarize this thread" */
 	description: Schema.optional(Schema.String),
+	/** what may be written after it: "[what to look at]" */
+	hint: Schema.optional(Schema.String),
+	/** the group it stands in, under that name: those of a group come one after another */
+	group: Schema.optional(Schema.String),
 	/** words it stands for: picked, they take its place in the box, to change before they are sent */
 	text: Schema.optional(Schema.String),
 })
@@ -127,7 +131,7 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	PickedEmoji: { emoji: Schema.String },
 	PressedEditLastKey: {},
 	ToggledBroadcast: { checked: Schema.Boolean },
-	PickedCommand: { name: Schema.String },
+	PickedCommand: { index: Schema.Int },
 	ClickedStop: {},
 	/** Escape in an empty field while the agent runs */
 	PressedStopKey: {},
@@ -289,6 +293,14 @@ const styles = stylex.create({
 		fontFamily: font.mono,
 		fontVariantLigatures: "none",
 		fontWeight: 500,
+		whiteSpace: "nowrap",
+	},
+	commandHint: {
+		flexShrink: 1000,
+		minWidth: 0,
+		color: color.faint,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
 	commandText: {
@@ -1289,6 +1301,9 @@ const pickChoice = (model: ComposerModel, choices: Typeahead, index: number) => 
 	}
 }
 
+/** The most of one group's commands offered at once: typing finds the rest. */
+const COMMANDS_SHOWN = 8
+
 /** The slash commands that match what's typed, while the caret is still in a leading "/word". */
 const commandChoices = (
 	model: ComposerModel,
@@ -1304,7 +1319,16 @@ const commandChoices = (
 		return []
 	}
 	const query = (typed[1] ?? "").toLowerCase()
-	return commands.filter((c) => c.name.toLowerCase().startsWith(query)).slice(0, 8)
+	const shown = new Map<string | undefined, number>()
+	return commands.filter(({ name, group }) => {
+		const among = shown.get(group) ?? 0
+		// a name in parts, "team:review", is found by any of them
+		if (among === COMMANDS_SHOWN || !`:${name.toLowerCase()}`.includes(`:${query}`)) {
+			return false
+		}
+		shown.set(group, among + 1)
+		return true
+	})
 }
 
 /** The command a message starts with, when it names one of `commands`. */
@@ -1849,8 +1873,8 @@ const ComposerShown = Html.component({
 			})
 			return query === undefined ? picked : picked.emit(ComposerEvents.Named({ query }))
 		},
-		PickedCommand: ($, { name }) => {
-			const command = ($.props.commands ?? []).find((c) => c.name === name)
+		PickedCommand: ($, { index }) => {
+			const command = commandChoices($.model, $.props)[index]
 			if (command === undefined) {
 				return $.model
 			}
@@ -2525,6 +2549,7 @@ const ComposerShown = Html.component({
 					.children(
 						// names stand under their own groups
 						ahead?.kind !== "mention" &&
+							commands[0]?.group === undefined &&
 							h.div.attrs({ "aria-hidden": "true", ...sx(styles.mentionHead) }).children(heading),
 						h.div
 							.attrs({
@@ -2535,17 +2560,24 @@ const ComposerShown = Html.component({
 							})
 							.onMount(LitInSight({ active }))
 							.children(
-								...commands.map((c, i) =>
-									option(`/${c.name}`, i)
-										.on("mousedown", ComposerMessage.PickedCommand({ name: c.name }), {
+								...commands.flatMap((c, i) => [
+									c.group !== undefined &&
+										c.group !== commands[i - 1]?.group &&
+										h.div
+											.key(`group:${c.group}`)
+											.attrs({ role: "presentation", ...sx(styles.mentionHead) })
+											.children(c.group),
+									option(`${c.group ?? ""}/${c.name}`, i)
+										.on("mousedown", ComposerMessage.PickedCommand({ index: i }), {
 											preventDefault: true,
 										})
 										.children(
 											h.span.attrs(sx(styles.commandName)).children(`/${c.name}`),
+											c.hint !== undefined && h.span.attrs(sx(styles.commandHint)).children(c.hint),
 											c.description !== undefined &&
 												h.span.attrs(sx(styles.commandText)).children(c.description),
 										),
-								),
+								]),
 								...nameRows(h, {
 									id: listId,
 									items: mentions,

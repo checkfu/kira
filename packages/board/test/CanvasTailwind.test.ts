@@ -41,6 +41,7 @@ const canvas = (
 	),
 	fonts: new Map(),
 	textStyles: new Map(),
+	motions: new Map(),
 	seen: new Set(),
 })
 

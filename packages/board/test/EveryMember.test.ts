@@ -269,6 +269,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	DesignNameVersion: CANVAS,
 	DesignDone: CANVAS,
 	DesignSetTextStyle: CANVAS,
+	DesignSetMotion: CANVAS,
 	DesignPushToComponent: CANVAS,
 	DesignDetach: CANVAS,
 	DesignResetSlots: CANVAS,

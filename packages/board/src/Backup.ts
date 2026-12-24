@@ -72,6 +72,7 @@ export const TABLES = [
 	"design_tokens",
 	"design_fonts",
 	"design_text_styles",
+	"design_motions",
 	"design_heads",
 	"design_versions",
 	"whiteboard_shapes",
@@ -298,8 +299,17 @@ const columnsOf = (sql: Sql, table: string) =>
  * gone or was asked to carry on.
  */
 export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyArray<string>>> = {
-	// and the digest of the key a session holds on its machine, which opens kira for that run alone
-	code_sessions: ["standing_detail", "setup", "setup_answer", "carry", "agent_lost", "key_digest"],
+	// and the digest of the key a session holds on its machine, which opens kira for that run alone, and
+	// what its agent there takes, whose commands name skills on that person's computer
+	code_sessions: [
+		"standing_detail",
+		"setup",
+		"setup_answer",
+		"carry",
+		"agent_lost",
+		"key_digest",
+		"agent_options",
+	],
 	// the proof of a sign-in that is not finished: nothing to take back out of a backup
 	connection_signins: ["verifier", "redirect"],
 }

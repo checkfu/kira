@@ -119,6 +119,24 @@ const sizeOf = (app: string) =>
 		Effect.runPromise,
 	)
 
+/** One line of a bot's feed, as the agent service sends it. */
+const said = (seq: number, type: string, text: string) =>
+	`id: ${seq}\nevent: Event\ndata: ${JSON.stringify({
+		_tag: "Event",
+		event: {
+			seq,
+			id: `evt_${seq}`,
+			type,
+			at: "2026-12-24T10:00:00.000Z",
+			text,
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+		},
+	})}\n\n`
+
 const PATHS: ReadonlyArray<Path> = [
 	{
 		name: "files an issue, and it is there after a reload",
@@ -357,6 +375,43 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a layer is given a motion, played once on the still canvas, and moves where it is presented",
+		walk: async ({ page, open }) => {
+			// the paths ask for less motion, as the pictures do; this one is of what moves
+			await page.emulateMedia({ reducedMotion: "no-preference" })
+			const words = page.locator("[data-plane] [data-kind=text]").first()
+			await open(basic.path, words)
+			await words.click()
+			await seen(page.locator("[role=application][data-selected]"))
+			const layer = await page.locator("[role=application]").getAttribute("data-selected")
+			const picked = page.locator(`[data-plane] [data-layer="${layer}"]`)
+			await page.getByRole("button", { name: "Add animation", exact: true }).click()
+			await page.getByRole("menuitem", { name: "Spin", exact: true }).click()
+			const play = page.getByRole("button", { name: "Play", exact: true })
+			await seen(play)
+			const moving = () => picked.evaluate((node) => node.getAnimations().length)
+			must((await moving()) === 0, "The canvas moves before it is asked to")
+			await play.click()
+			must((await moving()) === 1, "Play moved nothing")
+			await page.waitForFunction(
+				(id) =>
+					document.querySelector(`[data-plane] [data-layer="${id}"]`)?.getAnimations().length === 0,
+				layer,
+			)
+			await page.keyboard.press("Escape")
+			await page.getByRole("button", { name: "Present", exact: true }).click()
+			const shown = page.frameLocator("iframe[title='Card']").locator(`[data-layer="${layer}"]`)
+			await seen(shown)
+			must(
+				(await shown.evaluate((node) => getComputedStyle(node).animationName)) === "spin" &&
+					(await shown.evaluate((node) => node.getAnimations().length)) === 1,
+				"It does not move where it is presented",
+			)
+			await page.keyboard.press("Escape")
+			await gone(page.locator("iframe[title='Card']"))
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })
@@ -396,22 +451,6 @@ const PATHS: ReadonlyArray<Path> = [
 		// a triple click, which ends past the reply, offered no Quote, and Q was kept by the scroller
 		name: "a bot's reply picked by a triple click is quoted by the button and by Q",
 		walk: async ({ page, open }) => {
-			const said = (seq: number, type: string, text: string) =>
-				`id: ${seq}\nevent: Event\ndata: ${JSON.stringify({
-					_tag: "Event",
-					event: {
-						seq,
-						id: `evt_${seq}`,
-						type,
-						at: "2026-12-24T10:00:00.000Z",
-						text,
-						tool: null,
-						toolId: null,
-						kind: null,
-						isError: false,
-						tokens: 0,
-					},
-				})}\n\n`
 			await page.route("**/api/bots/chats/*/feed*", (route) =>
 				route.fulfill({
 					contentType: "text/event-stream",

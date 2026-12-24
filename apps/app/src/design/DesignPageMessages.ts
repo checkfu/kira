@@ -17,6 +17,7 @@ import { Places } from "./ViewKept.ts"
 import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
+import { MotionStep } from "@kira/board/Motion"
 import { TOKEN_KINDS } from "@kira/board/TokenKinds"
 import { Picked as PickedIcon } from "./IconPicker.ts"
 import { SIDE_TABS } from "./SidePanel.ts"
@@ -296,6 +297,14 @@ export const pageMessages = {
 	SearchedTheme: { query: Schema.String },
 	PressedFindTheme: {},
 	UsedTextStyle: { style: Schema.String },
+	/** the picked layers play a motion: one of the design's, a preset, or a new one */
+	UsedMotion: { name: Schema.String },
+	SetMotion: { name: Schema.String, steps: Schema.Array(MotionStep) },
+	RenamedMotion: { from: Schema.String, to: Schema.String },
+	/** the picked layer's motions are played once on the canvas */
+	PressedPlayMotion: {},
+	/** what a play came to: why nothing moved, or null */
+	PlayedMotion: { reason: Schema.NullOr(Schema.String) },
 	SetTextStyle: { name: Schema.String, value: Schema.NullOr(TextStyleValue) },
 	AddedTextStyle: {},
 	MadeTextStyle: {},

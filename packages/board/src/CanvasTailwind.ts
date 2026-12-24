@@ -1,4 +1,6 @@
-import { alone } from "./Alone.ts"
+import { alone, within } from "./Alone.ts"
+import { motionRules } from "./CanvasHtml.ts"
+import { motionsIn } from "./Motion.ts"
 import { layersIn, ownMode, tokensFor } from "./Canvas.ts"
 import { bareOf, controlIn } from "./Control.ts"
 import { drawnOf } from "./Instances.ts"
@@ -715,6 +717,7 @@ export const classesOf = (
 	})
 	word("isolation")
 	moving(left)
+	playing(left)
 	one(left, "rotate", (value) => {
 		const degrees = /^(-?)([0-9]+)deg$/u.exec(value)
 		return degrees === null ? undefined : `${degrees[1]}rotate-${degrees[2]}`
@@ -826,6 +829,52 @@ const moving = (left: Left): void => {
 	one(left, "transition-delay", time("delay"))
 }
 
+/** The motion it plays, as one class once it says which and for how long; what is as CSS has it is left out. */
+const playing = (left: Left): void => {
+	const props = ANIMATED.filter(([prop]) => left.styles.has(prop))
+	const lists = props.map(([prop, rest]) => ({
+		prop,
+		rest,
+		each: (left.styles.get(prop) ?? "").split(/,(?![^(]*\))/u).map((value) => value.trim()),
+	}))
+	const names = lists.find(({ prop }) => prop === "animation-name")?.each ?? []
+	if (names.length === 0 || !left.styles.has("animation-duration")) {
+		return
+	}
+	if (names.every((name) => name === "none")) {
+		left.classes.push("animate-none")
+	} else {
+		const value = names
+			.map((_, index) =>
+				lists
+					.flatMap(({ prop, rest, each }) => {
+						const said = each[index % each.length] ?? rest
+						return said === rest && prop !== "animation-duration" ? [] : [said]
+					})
+					.join(" "),
+			)
+			.join(", ")
+		const name = other("animate", value)
+		if (name === undefined) {
+			return
+		}
+		left.classes.push(name)
+	}
+	for (const { prop } of lists) {
+		left.styles.delete(prop)
+	}
+}
+/** What an animation says, in the order its shorthand reads best, and each as CSS has it unsaid. */
+const ANIMATED = [
+	["animation-name", ""],
+	["animation-duration", "0s"],
+	["animation-timing-function", "ease"],
+	["animation-delay", "0s"],
+	["animation-iteration-count", "1"],
+	["animation-direction", "normal"],
+	["animation-fill-mode", "none"],
+] as const
+
 /** The tokens a layer and what is in it are drawn with, and those their values name. */
 const tokensIn = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => {
 	const all = new Map(tokensFor(canvas, layer).map((token) => [token.name, token.value]))
@@ -842,6 +891,9 @@ const tokensIn = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => 
 	const visit = (each: Layer): void => {
 		for (const value of each.styles.values()) {
 			read(value)
+		}
+		for (const { steps } of motionsIn([each.styles], canvas.motions)) {
+			steps.forEach(({ styles }) => Object.values(styles).forEach(read))
 		}
 		for (const run of each.runs ?? []) {
 			Object.values(run.styles).forEach(read)
@@ -964,13 +1016,15 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 		},
 		root.props ?? [],
 	)
-	return theme.size === 0
+	const motions = motionRules(drawn, within(drawn, root))
+	return theme.size === 0 && motions === ""
 		? component
 		: [
 				'/* Add to your CSS, after @import "tailwindcss":',
-				"@theme {",
-				...[...theme].map(([name, value]) => `  --${name}: ${value};`),
-				"}",
+				...(theme.size === 0
+					? []
+					: ["@theme {", ...[...theme].map(([name, value]) => `  --${name}: ${value};`), "}"]),
+				...(motions === "" ? [] : [motions]),
 				"*/",
 				component,
 			].join("\n")

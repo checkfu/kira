@@ -174,6 +174,20 @@ export type AgentOption = typeof AgentOption.Type
 export const AGENT_OPTIONS_MOST = 20
 
 /**
+ * A command an agent takes in a message, typed as "/name": its own, its project's, or a skill it has.
+ * `hint` is what may be written after it.
+ */
+export const AgentCommand = Schema.Struct({
+	name: Schema.String.check(Schema.isPattern(/^[^\s/][^\s]{0,199}$/u)),
+	description: Described,
+	hint: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+})
+export type AgentCommand = typeof AgentCommand.Type
+
+/** The most commands an agent is heard to have. */
+export const AGENT_COMMANDS_MOST = 100
+
+/**
  * What an agent on a machine lets its person choose, as it said when its session began and after
  * each change. Its ways of working are its own, by its own names: how far it goes by itself is
  * its to say, and is never read as one of kira's.
@@ -195,6 +209,10 @@ export const AgentOptions = Schema.Struct({
 	/** what else it lets its person set, in its own order; none from a connector built before this */
 	options: Schema.Array(AgentOption)
 		.check(Schema.isMaxLength(AGENT_OPTIONS_MOST))
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** the commands it takes, once it has said them; only its own person is answered them (Handlers.ts) */
+	commands: Schema.Array(AgentCommand)
+		.check(Schema.isMaxLength(AGENT_COMMANDS_MOST))
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type AgentOptions = typeof AgentOptions.Type

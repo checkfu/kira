@@ -642,7 +642,7 @@ describe("a connector built before the calls were declared", () => {
 			)
 			yield* send("POST", "/machine/housed", { session: "s1", place })
 			// what its agent lets its person choose is the page's to read, and none of a list's
-			assert.isNull(board.code.agentOptions("s1"))
+			assert.isNull(board.code.agentOptions("s1", ADA))
 			const options = {
 				modes: { current: "plan", offered: [{ id: "plan", name: "Plan" }] },
 				options: [
@@ -657,12 +657,18 @@ describe("a connector built before the calls were declared", () => {
 						],
 					},
 				],
+				commands: [{ name: "team:review", description: "Review the changes", hint: "[what]" }],
 			}
 			assert.strictEqual(
 				(yield* send("POST", "/machine/offers", { session: "s1", options })).status,
 				200,
 			)
-			assert.deepStrictEqual(board.code.agentOptions("s1"), options)
+			assert.deepStrictEqual(board.code.agentOptions("s1", ADA), options)
+			// the commands may name what is on its person's own computer
+			assert.deepStrictEqual(board.code.agentOptions("s1", "someone@example.com"), {
+				...options,
+				commands: [],
+			})
 			assert.strictEqual(
 				(yield* send("POST", "/machine/offers", { session: "s1", options: { modes: "plan" } }))
 					.status,
@@ -678,7 +684,11 @@ describe("a connector built before the calls were declared", () => {
 			)
 			// one built before it says what else can be set still says its ways of working
 			yield* send("POST", "/machine/offers", { session: "s1", options: { modes: options.modes } })
-			assert.deepStrictEqual(board.code.agentOptions("s1"), { modes: options.modes, options: [] })
+			assert.deepStrictEqual(board.code.agentOptions("s1", ADA), {
+				modes: options.modes,
+				options: [],
+				commands: [],
+			})
 			// what the machine is told of its sessions is what it always was: nothing new to read
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),

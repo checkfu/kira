@@ -222,6 +222,7 @@ describe("how an agent works", () => {
 						],
 					},
 					options: [],
+					commands: [],
 				})
 				assert.strictEqual(yield* runner.setMode("plan"), "set")
 				assert.deepStrictEqual(seen.asked(), ["plan"])
@@ -287,9 +288,32 @@ describe("how an agent works", () => {
 		run(
 			Effect.gen(function* () {
 				const runner = yield* runAcpSession(yield* world("ok").make)
-				assert.deepStrictEqual(yield* runner.options, { modes: null, options: [] })
+				assert.deepStrictEqual(yield* runner.options, {
+					modes: null,
+					options: [],
+					commands: [],
+				})
 			}),
 		))
+})
+
+describe("the commands an agent takes", () => {
+	it.each([
+		["a new session", null],
+		["one loaded again", { sessionId: "old", loadSession: true, lastSeq: 4 }],
+	])("are said to kira as the agent lists them, in %s", (_name, kept) =>
+		run(
+			Effect.gen(function* () {
+				const seen = world("ok", kept, 500, `FAKE_ACP_COMMANDS=1 FAKE_ACP_MODE=ok bun ${FAKE}`)
+				yield* runAcpSession(yield* seen.make)
+				yield* until(() => seen.offers.length > 0, "the commands being said")
+				assert.deepStrictEqual(seen.offers.at(-1)?.commands, [
+					{ name: "compact", description: "Shorten the conversation so far" },
+					{ name: "team:review", description: "Review the changes", hint: "[what to look at]" },
+				])
+			}),
+		),
+	)
 })
 
 describe("what an agent lets its person set", () => {
