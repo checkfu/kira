@@ -107,9 +107,7 @@ export const UndoKey = Html.component({
 					}),
 				}).send(
 					ToastProvider,
-					showToast(
-						redid === null ? undoToast(reason, left, undefined, what) : redoToast(reason, left),
-					),
+					showToast((redid === null ? undoToast : redoToast)(reason, left, undefined, what)),
 				),
 		})
 	},

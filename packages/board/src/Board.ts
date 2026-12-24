@@ -710,42 +710,55 @@ export const makeBoard = (
 		}
 		return mayReadHome(sql, homeType, home, reader)
 	}
-	/**
-	 * Puts back one change; see `Records.undo`. A doc's body that has moved on since the line
-	 * is undone block by block (`Docs.revert`): what the line did is put back where it still
-	 * stands, and `left` counts the blocks someone has changed since, left as they are.
-	 */
-	const undo = (
-		seq: number,
-		actor: Actor,
-		key: string,
-	): {
+	/** What an undo says it did. */
+	interface PutBack {
 		readonly type: string
 		readonly record: string
 		readonly left?: number
 		/** a whiteboard's: how many shapes went back to how they were */
 		readonly putBack?: number
-		/** the line the undo wrote under its key, if one: undoing it puts the change back again */
+		/** the first line the undo wrote under its key, if any: undoing it puts all of it back again */
 		readonly line?: number
-	} => sql.atomically(() => withLine(putBack(seq, actor, key), key))
-	/** An undo's answer with the line it wrote under its key, sent again or not, when it wrote one. */
-	const withLine = <A extends object>(
-		done: A,
-		key: string,
-	): A | (A & { readonly line: number }) => {
-		const [written] = rows(sql, SeqRow, "SELECT seq FROM changes WHERE key = ?", key)
-		return written === undefined ? done : { ...done, line: written.seq }
+		readonly what?: string
 	}
-	const putBack = (
-		seq: number,
-		actor: Actor,
-		key: string,
-	): {
-		readonly type: string
-		readonly record: string
-		readonly left?: number
-		readonly putBack?: number
-	} =>
+	/** An undo's answer with the first line it wrote under its key, when it wrote one. */
+	const withLine = (done: PutBack, key: string): PutBack => {
+		const line = records.firstUnder(key)?.seq
+		return line === undefined ? done : { ...done, line }
+	}
+	/** What an undo sent before under this key did, when there was one: it does nothing more. */
+	const undidUnder = (key: string): PutBack | undefined => {
+		const did = records.ran(key) ?? records.firstUnder(key)
+		return did === undefined ? undefined : withLine({ type: did.type, record: did.record }, key)
+	}
+	/**
+	 * Puts back one change, with what only goes back with it (`Records.wholeOf`): a doc's move whole
+	 * or not at all, and all that the undo a redo names put back and that still stands.
+	 */
+	const undo = (seq: number, actor: Actor, key: string): PutBack =>
+		sql.atomically(() => {
+			const before = undidUnder(key)
+			if (before !== undefined) {
+				return before
+			}
+			const whole = records.wholeOf(seq)
+			const [first, ...rest] = whole.standing
+			if (whole.all < 2 || first === undefined) {
+				return withLine(putBack(seq, actor, key), key)
+			}
+			if (rest.some(({ record }) => record !== first.record)) {
+				return undoRowsTogether(first, whole.standing, actor, key)
+			}
+			const done = putBack(first.seq, actor, key)
+			rest.forEach((each, at) => putBack(each.seq, actor, `${key}${ADDED_WITH}${at + 1}`))
+			return withLine(done, key)
+		})
+	/**
+	 * Puts back one line; see `Records.undo`. A doc's body that has moved on since the line
+	 * is undone block by block (`Docs.revert`): what the line did is put back where it still
+	 * stands, and `left` counts the blocks someone has changed since, left as they are.
+	 */
+	const putBack = (seq: number, actor: Actor, key: string): PutBack =>
 		sql.atomically(() => {
 			const before = records.ran(key)
 			if (before !== undefined) {
@@ -1270,7 +1283,7 @@ export const makeBoard = (
 			ran.left === 0
 				? `your ${things}`
 				: `${ran.undone} of your ${things}; ${ran.left} changed since, so ${ran.left === 1 ? "it stays" : "they stay"}`
-		return { type: line.type, record: line.record, what }
+		return withLine({ type: line.type, record: line.record, what }, key)
 	}
 	const why: Partial<Record<RefusalTag, string>> = {
 		Changed: "it changed since",
@@ -2230,21 +2243,12 @@ export const makeBoard = (
 		 * back, the refusal names it, so they can look at it. With `inside` it
 		 * walks that one thing's own changes only.
 		 */
-		undoLast: (
-			actor: Actor,
-			since: number,
-			key: string,
-			inside?: Inside,
-		): ReturnType<typeof undo> & { readonly what?: string } => {
+		undoLast: (actor: Actor, since: number, key: string, inside?: Inside): PutBack => {
 			personOnly("UndoLast", actor)
 			return sql.atomically(() => {
-				const before = records.ran(key)
+				const before = undidUnder(key)
 				if (before !== undefined) {
-					return withLine(before, key)
-				}
-				const [rowBefore] = records.rowsUnder(key)
-				if (rowBefore !== undefined) {
-					return { type: "row", record: rowBefore }
+					return before
 				}
 				const line = records.lastOwn(actor.by, since, inside)
 				if (line === undefined) {
@@ -2255,11 +2259,7 @@ export const makeBoard = (
 					return undoRowsTogether(line, together, actor, key)
 				}
 				try {
-					// a move is one change to the person who made it: back whole, or not at all
-					const [newest = line, ...rest] = records.movedWith(line.seq).standing
-					const undone = undo(newest.seq, actor, key)
-					rest.forEach((each, at) => undo(each.seq, actor, `${key}${ADDED_WITH}${at + 1}`))
-					return { ...undone, what: yourChange(line) }
+					return { ...undo(line.seq, actor, key), what: yourChange(line) }
 				} catch (error) {
 					if (isRefused(error)) {
 						throw refusal(
