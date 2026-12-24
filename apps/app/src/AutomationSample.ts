@@ -127,7 +127,9 @@ const GIVEN: ReadonlyMap<CatalogAppKey, ReadonlyMap<string, string>> = new Map([
 ])
 
 /** The parts of what an action gives back, each with its name; undefined where only the whole is offered. */
-export const actionGives = (command: string): ReadonlyMap<string, string> | undefined => {
+export const actionGives = (
+	command: string | undefined,
+): ReadonlyMap<string, string> | undefined => {
 	const app = CATALOG.find((each) => each.command === command)?.app
 	return app === undefined ? undefined : GIVEN.get(app)
 }

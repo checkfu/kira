@@ -253,6 +253,7 @@ describe("files given to a session before it begins", () => {
 			const { scheduler } = yield* makeWorkspaceClocks({
 				backups: NO_BACKUPS,
 				pushes: NO_PUSHES,
+				pulls: NO_PUSHES,
 				thumbs: NO_THUMBS,
 				storage,
 				runner,

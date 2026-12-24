@@ -5,6 +5,12 @@ import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 // properties a row can show. The panel is the issues' (DisplayPanel.ts); these are the choices it
 // is given. The projects are all in the page, so the list groups and sorts them itself.
 
+/** The projects as rows, or over time (ProjectTimeline.ts). */
+export const PROJECT_LAYOUTS = [
+	{ value: "list", label: "List" },
+	{ value: "timeline", label: "Timeline" },
+] as const
+
 export const PROJECT_GROUPINGS: ReadonlyArray<{ readonly value: string; readonly label: string }> =
 	[
 		{ value: "none", label: "No grouping" },

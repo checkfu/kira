@@ -6,7 +6,7 @@ import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
-import type { Arranged } from "@kira/board/MachineArranging"
+import type { Arranged, StartBranches } from "@kira/board/MachineArranging"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
@@ -71,7 +71,14 @@ import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import type { pullFromHost } from "./PullFromHost.ts"
 import { makePullMerging, personsPress } from "./PullMerging.ts"
-import type { ArrangeAnswer, Arranging, ForgetAnswer, LandAnswer, Said } from "./Relay.ts"
+import type {
+	ArrangeAnswer,
+	Arranging,
+	BranchesOf,
+	ForgetAnswer,
+	LandAnswer,
+	Said,
+} from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionTurns } from "./SessionTurnRoutes.ts"
 import { givenFile } from "./UploadedFiles.ts"
@@ -118,6 +125,8 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /api/code/machines/:id/setup   { change } changes one thing of it, its owner's alone → Arranged
  *   POST /api/code/machines/:id/uploads/:session   a file (name in x-file-name) for a session that is
  *                                      to begin on that machine, its owner's alone → { name }
+ *   GET /api/code/machines/:id/branches?project=…   the branches a session of a project can start from
+ *                                      there, read from it now, for its owner alone → StartBranches
  *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
@@ -298,12 +307,15 @@ export interface MachineHand {
 		session: string,
 		want: TurnWant,
 	) => Effect.Effect<LandAnswer<TurnTold>>
+	/** The branches a session of a project can start from on a machine. */
+	readonly branches: (machine: string, of: BranchesOf) => Effect.Effect<LandAnswer<StartBranches>>
 	/** Reads or changes how a machine is set up. */
 	readonly arrange: (machine: string, asked: Arranging) => Effect.Effect<ArrangeAnswer>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
 const ARRANGE_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/setup$/u
+const BRANCHES_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/branches$/u
 const GIVE_ROUTE =
 	/^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/uploads\/(code_[0-9a-z]{8,64})$/u
 /** Said of a machine whose connector would start a session without its files. */
@@ -623,6 +635,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
 		turns: () => Effect.succeed({ _tag: "Offline" }),
+		branches: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
 	},
@@ -1189,6 +1202,39 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				yield* arrangedOf(yield* hand.arrange(id, { change, title })),
 				{ headers: { "cache-control": "private, no-store" } },
 			)
+		})
+
+	/**
+	 * The branches a session can start from on the asker's own machine, read from its clone now. What
+	 * the repository there holds is its owner's to see, so nobody else is told of them.
+	 */
+	const branches = (id: string) =>
+		Effect.gen(function* () {
+			yield* personsPress("Only a person picks a branch from kira.")
+			const { request, actor } = yield* asking
+			yield* askBoard(() => board.machines.arranged(id, actor()))
+			const project = board.projects.get(
+				new URL(request.url, "https://kira.invalid").searchParams.get("project") ?? "",
+			)
+			if (project === undefined || project.archived || project.repo === null) {
+				return yield* new Answered({
+					status: 404,
+					message: "That project has no repository here.",
+				})
+			}
+			const asked = yield* hand.branches(id, { project: project.id, repo: project.repo })
+			if (asked._tag !== "Answered") {
+				return yield* not(
+					asked._tag === "Offline"
+						? "This machine is not connected right now."
+						: asked._tag === "Outdated"
+							? "Update the connector on this machine to pick from its branches."
+							: "This machine did not answer in time.",
+				)
+			}
+			return HttpServerResponse.jsonUnsafe(asked.outcome, {
+				headers: { "cache-control": "private, no-store" },
+			})
 		})
 
 	/**
@@ -1811,6 +1857,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					method === "GET" ? ("GET" as const) : method === "POST" ? ("POST" as const) : undefined
 				return Option.map(Option.fromUndefinedOr(asked), (found) =>
 					answering({ method, path }, arrange(arrangeOf, found), "kira couldn't do that."),
+				)
+			}
+			const [, branchesOf] = BRANCHES_ROUTE.exec(path) ?? []
+			if (branchesOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(method === "GET" ? branches(branchesOf) : undefined),
+					(found) => answering({ method, path }, found, "kira couldn't read those branches."),
 				)
 			}
 			const [, giveTo, giveOf] = GIVE_ROUTE.exec(path) ?? []

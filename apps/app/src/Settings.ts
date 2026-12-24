@@ -21,6 +21,7 @@ import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts
 const Backup = lazyPage("Backup", () =>
 	import("./settings/Backup.ts").then((module) => module.Backup),
 )
+const GitHub = lazyPage("GitHub", () => import("./settings/GitHub.ts").then((m) => m.GitHub))
 const Mcp = lazyPage("Mcp", () => import("./settings/Mcp.ts").then((module) => module.Mcp))
 const Models = lazyPage("Models", () => import("./settings/Models.ts").then((m) => m.Models))
 const Labels = lazyPage("Labels", () =>
@@ -50,6 +51,7 @@ const Section = Schema.Literals([
 	"workspace",
 	"members",
 	"labels",
+	"github",
 	"import",
 	"backup",
 	"mcp",
@@ -80,6 +82,7 @@ const groups: ReadonlyArray<{
 			{ id: "workspace", label: "General", icon: "building" },
 			{ id: "members", label: "Members", icon: "people" },
 			{ id: "labels", label: "Labels", icon: "tag" },
+			{ id: "github", label: "GitHub", icon: "branch" },
 			{ id: "import", label: "Import", icon: "upload" },
 			{ id: "backup", label: "Backup", icon: "archive" },
 		],
@@ -247,6 +250,8 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 			return Members(h, { key: "members", fallback })
 		case "labels":
 			return Labels(h, { key: "labels", fallback })
+		case "github":
+			return GitHub(h, { key: "github", fallback })
 		case "import":
 			return Import(h)
 		case "backup":

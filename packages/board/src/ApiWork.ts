@@ -50,7 +50,7 @@ import { MessageFound } from "./Messages.ts"
 import { PrefixShown } from "./Prefixes.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
-import { PullRequest, SessionPull } from "./PullRequests.ts"
+import { PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
 import { SaidFound } from "./Said.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
@@ -296,6 +296,13 @@ export class SessionPulls extends Rpc.make("SessionPulls", {
 		pulls: Schema.Array(SessionPull),
 		seen: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
+	error: Refused,
+}) {}
+
+/** The open pull requests on a project's repository that a session can start from, newest first. */
+export class PullsToStart extends Rpc.make("PullsToStart", {
+	payload: { project: Id },
+	success: Schema.Array(PullToStart),
 	error: Refused,
 }) {}
 
@@ -764,6 +771,7 @@ export const WorkCalls = RpcGroup.make(
 	CodePurge,
 	CodeGet,
 	SessionPulls,
+	PullsToStart,
 	CodeStart,
 	CodeHost,
 	CodeRetry,

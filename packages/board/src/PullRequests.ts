@@ -94,6 +94,23 @@ export const SessionPull = Schema.Struct({
 })
 export type SessionPull = typeof SessionPull.Type
 
+/** The most pull requests a start is offered: the newest. */
+const STARTS_SHOWN = 100
+
+/** An open pull request a session can start from. Its title, author and branch are the code host's words: from outside. */
+export const PullToStart = Schema.Struct({
+	number: Schema.Int,
+	title: Schema.String,
+	/** who opened it, by the code host's name for them; null where it has not said */
+	author: Schema.NullOr(Schema.String),
+	branch: Schema.String,
+	/** its head is in another repository, or may be: the session is given nothing of the project */
+	fork: Schema.Boolean,
+	/** how the checks on its head stand; null before the code host told of any */
+	checks: Schema.NullOr(ChecksState),
+})
+export type PullToStart = typeof PullToStart.Type
+
 /** What the code host said of one check run. Its name is outside text. */
 export interface CheckSeen {
 	/** owner/name, as the host spells it */
@@ -107,6 +124,8 @@ export interface CheckSeen {
 	readonly conclusion: string | null
 	/** where the code host shows it */
 	readonly url: string | null
+	/** read as it stands, not told of as it happened: it starts no automation */
+	readonly found?: boolean
 }
 
 /** How a check stands from what the code host said of it. */
@@ -132,6 +151,8 @@ export interface PullRequestSeen {
 	readonly body: string
 	/** the branch it is from */
 	readonly branch: string
+	/** who opened it, when the host said */
+	readonly author?: string
 	/** the commit at its head, when the host said */
 	readonly head?: string
 	/** whether its head is in another repository, when the host said: left out, it is not known */
@@ -140,6 +161,8 @@ export interface PullRequestSeen {
 	readonly told?: number
 	/** the host is telling that it was a draft and now asks for a review */
 	readonly ready?: boolean
+	/** read as it stands, not told of as it happened: it starts no automation and moves no issue */
+	readonly found?: boolean
 }
 
 /** What happened to a pull request that now stands this way. */
@@ -199,6 +222,8 @@ export const makePullRequests = (
 	board: {
 		/** the standing projects' repositories, as owner/name */
 		readonly projectsOn: (repo: string) => ReadonlyArray<string>
+		/** a standing project's repository, as owner/name; nothing where it has none */
+		readonly repoOf: (project: string) => string | undefined
 		/** Whether letters are a prefix the workspace has or had. */
 		readonly hasPrefix: (letters: string) => boolean
 		readonly issueByNumber: (number: number) => Issue | undefined
@@ -323,13 +348,13 @@ export const makePullRequests = (
 				const head =
 					given.head !== undefined && /^[0-9a-f]{40}$/u.test(given.head) ? given.head : null
 				sql.run(
-					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at, head_branch, fork, told_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END, ?, ?, ?)
+					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at, head_branch, fork, told_at, author)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END, ?, ?, ?, ?)
 					ON CONFLICT (id) DO UPDATE SET title = excluded.title, url = excluded.url,
 						state = excluded.state, session = excluded.session, at = excluded.at,
 						head = coalesce(excluded.head, head), merged_at = coalesce(merged_at, excluded.merged_at),
 						head_branch = coalesce(excluded.head_branch, head_branch), fork = coalesce(excluded.fork, fork),
-						told_at = coalesce(excluded.told_at, told_at)`,
+						told_at = coalesce(excluded.told_at, told_at), author = coalesce(excluded.author, author)`,
 					id,
 					repo,
 					given.number,
@@ -346,6 +371,7 @@ export const makePullRequests = (
 					isRefName(given.branch) ? given.branch : null,
 					given.fork === undefined ? null : given.fork ? 1 : 0,
 					given.told ?? null,
+					given.author?.slice(0, 100) ?? null,
 				)
 				// a new head: checks on the old one are not its checks
 				if (head !== null) {
@@ -367,6 +393,9 @@ export const makePullRequests = (
 				}
 				board.beat()
 				// told as it comes to stand another way, so one the host sends again starts nothing
+				if (given.found === true) {
+					return []
+				}
 				if (before?.state !== given.state) {
 					happened(id, STANDS_AS[given.state], String(at), at)
 				}
@@ -464,7 +493,7 @@ export const makePullRequests = (
 						last !== undefined &&
 						(last.at > at ||
 							(last.sha === given.sha && checkState(last.status, last.conclusion) === state))
-					if (state !== "running" && !same) {
+					if (state !== "running" && !same && given.found !== true) {
 						happened(
 							change.id,
 							state === "failed" ? "check_failed" : "check_passed",
@@ -525,6 +554,33 @@ export const makePullRequests = (
 				fixes.set(change, [...(fixes.get(change) ?? []), issue])
 			}
 			return open.map((row) => ({ pullRequest: shown(row), fixes: fixes.get(row.id) ?? [] }))
+		},
+
+		/** The open pull requests on a project's repository that a session can start from, newest first (StartFrom.ts). */
+		toStartFrom: (project: string): ReadonlyArray<PullToStart> => {
+			const repo = board.repoOf(project)
+			return repo === undefined
+				? []
+				: rows(
+						sql,
+						Schema.Struct({
+							id: Schema.String,
+							number: Schema.Int,
+							title: Schema.String,
+							author: Schema.NullOr(Schema.String),
+							branch: Schema.String,
+							fork: Schema.NullOr(Schema.Int),
+						}),
+						`SELECT id, number, title, author, head_branch AS branch, fork FROM code_changes
+						WHERE repo = ? AND state = 'open' AND head_branch IS NOT NULL
+						ORDER BY opened_at DESC, number DESC LIMIT ${STARTS_SHOWN}`,
+						repo.toLowerCase(),
+					).map(({ id, fork, ...pull }) => ({
+						...pull,
+						// not told is not "from this repository", as the start itself takes it
+						fork: fork !== 0,
+						checks: checksOf(id)?.state ?? null,
+					}))
 		},
 
 		/** How many pull requests the code host has told of, open or not. */

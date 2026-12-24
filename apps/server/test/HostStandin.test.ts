@@ -71,6 +71,8 @@ describe("the stand-in agent service", () => {
 				const latest = yield* checkfu.latest(session)
 				assert.strictEqual(latest?.turn, "ready")
 				assert.include(latest?.said ?? "", "notes.txt")
+				// what its turn cost, from a receipt the contract reads
+				assert.isAbove((yield* checkfu.turnCosts(session, null)).length, 0)
 				// a question of its own is answered in words
 				yield* checkfu.message(session, "question: when?", [])
 				yield* Effect.sleep("1200 millis")

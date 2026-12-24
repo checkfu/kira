@@ -48,12 +48,13 @@ import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
+import { makeGitHubApps } from "./GitHubApps.ts"
 import { makeSealedSecrets } from "./SealedSecrets.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
-import { makeHookEvents } from "./HookEvents.ts"
+import { HookEvent, makeHookEvents } from "./HookEvents.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
 import { makeSlas } from "./Slas.ts"
@@ -580,6 +581,9 @@ export const makeBoard = (
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)
 	const sealed = makeSealedSecrets(sql)
+	const github = makeGitHubApps(sql, (repo) => {
+		hookEvents.listed(repo, HookEvent.literals)
+	})
 	// what webhooks have delivered while nobody watched, and the signing secrets their checks read
 	const webhookSamples = makeWebhookSamples(sql)
 	const webhookVerifySecrets = makeWebhookVerifySecrets(sql)
@@ -1229,6 +1233,12 @@ export const makeBoard = (
 			rows(sql, IdRepoRow, "SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL")
 				.filter((project) => repoName(project.repo).toLowerCase() === repo)
 				.map((project) => project.id),
+		repoOf: (project) => {
+			const held = projects.get(project)
+			return held === undefined || held.archived || held.repo === null
+				? undefined
+				: repoName(held.repo)
+		},
 		hasPrefix: (letters) => prefixes.has(letters),
 		issueByNumber: (number) => issues.byNumber(number),
 		issueHistory: (id) => records.history("issue", id),
@@ -1731,6 +1741,8 @@ export const makeBoard = (
 		hostHook,
 		/** Secrets the server reads back, as sealed text: see SealedSecrets.ts. */
 		sealed,
+		/** The workspace's own app on GitHub: see GitHubApps.ts. */
+		github,
 		/** What each person's devices are to be told while kira is closed: see Push.ts. */
 		push,
 		/** Links that open one thing without a sign-in: see PublicLinks.ts. */

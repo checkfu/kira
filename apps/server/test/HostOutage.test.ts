@@ -42,6 +42,7 @@ const workspace = (host: Partial<Checkfu>, erase: () => Effect.Effect<boolean>) 
 		const { scheduler } = yield* makeWorkspaceClocks({
 			backups: NO_BACKUPS,
 			pushes: NO_PUSHES,
+			pulls: NO_PUSHES,
 			thumbs: NO_THUMBS,
 			erase,
 			storage: {

@@ -68,7 +68,8 @@ describe("the screens door", () => {
 		assert.deepStrictEqual(policy.get("script-src"), ["'self'", `'${BOOT_SCRIPT}'`])
 		assert.deepStrictEqual(policy.get("object-src"), ["'none'"])
 		assert.deepStrictEqual(policy.get("base-uri"), ["'none'"])
-		assert.deepStrictEqual(policy.get("form-action"), ["'self'"])
+		// GitHub is shown the app a member makes there
+		assert.deepStrictEqual(policy.get("form-action"), ["'self'", "https://github.com"])
 		assert.deepStrictEqual(policy.get("connect-src"), [
 			"'self'",
 			"data:",
