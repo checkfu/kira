@@ -14,7 +14,7 @@ describe("why a machine could not use a folder or a repository", () => {
 				"This machine could not open that repository. The address may be wrong, or the repository is private and git here has no sign-in for it.",
 			other_repo: "That folder is for another repo.",
 			not_kept:
-				"This machine could not read or write the file it keeps this in (folders.json or models.json, beside its sign-in). Nothing was changed.",
+				"This machine could not read or write the file it keeps this in (folders.json or agents.json, beside its sign-in). Nothing was changed.",
 		})
 		assert.strictEqual(PATH_WORDS, "A folder starts with / or ~/.")
 	})

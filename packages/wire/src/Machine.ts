@@ -381,7 +381,7 @@ export const attachedBlock = (items: ReadonlyArray<AttachedItem>): string =>
 /** What a connector says it can do: push a session's branch, open its pull request, and merge it. */
 export const LANDS = "lands"
 
-/** What a connector says it can do: read and change the folders and models it keeps, for its owner. */
+/** What a connector says it can do: read and change the folders and agents it keeps, for its owner. */
 export const ARRANGES = "arranges"
 
 /** What a connector says it can do: run an agent session that is not in a terminal, and carry

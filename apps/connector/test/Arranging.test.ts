@@ -25,15 +25,13 @@ import { makeArranging } from "../src/Arranging.ts"
 import { makeGit } from "../src/Machine.ts"
 import type { Git } from "../src/Places.ts"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import { commandPath } from "../src/Command.ts"
 import { foldersPath, folderOf } from "../src/Folders.ts"
-import { modelsPath } from "../src/Models.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
 
 // How a machine is set up, over its own files and git itself.
 
 /** A folder of two repositories and one that is none, with this machine's kept things beside it. */
-const setUp = (usual: { readonly codex?: string } = {}) =>
+const setUp = () =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-arrange-")))
 		vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
@@ -44,10 +42,7 @@ const setUp = (usual: { readonly codex?: string } = {}) =>
 		}
 		mkdirSync(join(work, "letters"))
 		writeFileSync(join(work, "letters", "diary.txt"), "dear")
-		const bin = join(root, "bin")
-		mkdirSync(bin)
-		writeFileSync(join(bin, "codex"), "")
-		const arranging = yield* makeArranging({ start: work, usual, path: bin })
+		const arranging = yield* makeArranging({ start: work })
 		return { arranging, root, work }
 	})
 
@@ -161,23 +156,6 @@ describe("A machine's setup", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("starts a tool on the model set here, else on the one it was started with", () =>
-		Effect.gen(function* () {
-			const { arranging } = yield* setUp({ codex: "small" })
-			assert.deepStrictEqual(stands(yield* arranging.arrange(null, null)).tools, [
-				{ tool: "claude-code", installed: false, model: null, usual: null, command: null },
-				{ tool: "codex", installed: true, model: null, usual: "small", command: null },
-				{ tool: "other", installed: false, model: null, usual: null, command: null },
-			])
-			assert.strictEqual(yield* arranging.modelOf("codex"), "small")
-			yield* arranging.arrange({ _tag: "Model", tool: "codex", model: "large" }, null)
-			assert.strictEqual(yield* arranging.modelOf("codex"), "large")
-			assert.isUndefined(yield* arranging.modelOf("claude-code"))
-			yield* arranging.arrange({ _tag: "Model", tool: "codex", model: null }, null)
-			assert.strictEqual(yield* arranging.modelOf("codex"), "small")
-		}).pipe(Effect.provide(NodeServices.layer)),
-	)
-
 	it.effect("distinguishes absent folders from unreadable mappings and rereads repairs", () =>
 		Effect.gen(function* () {
 			const { arranging, root, work } = yield* setUp()
@@ -212,7 +190,7 @@ describe("A machine's setup", () => {
 			assert.strictEqual(yield* arranging.folderOf("p1"), work)
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
-	it.effect("never writes over a file it can't read, nor takes an option for a model", () =>
+	it.effect("never writes over a file it can't read", () =>
 		Effect.gen(function* () {
 			const { arranging, root, work } = yield* setUp()
 			mkdirSync(join(root, "config"))
@@ -225,8 +203,6 @@ describe("A machine's setup", () => {
 				{ _tag: "Refused", why: "not_kept" },
 			)
 			assert.strictEqual(readFileSync(foldersPath(), "utf8"), "{ half")
-			writeFileSync(modelsPath(), JSON.stringify({ codex: "--yolo" }))
-			assert.isUndefined(yield* arranging.modelOf("codex"))
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 
@@ -246,59 +222,8 @@ describe("A machine's setup", () => {
 					answer._tag === "arranged" ? answer.arranged._tag : answer._tag,
 					"Stands",
 				)
-				yield* saying(bridge, {
-					_tag: "arrange",
-					ask: 2,
-					change: { _tag: "Model", tool: "codex", model: "large" },
-					title: null,
-				})
 				assert.strictEqual(yield* arranging.folderOf("p1"), join(work, "web"))
-				assert.strictEqual(yield* arranging.modelOf("codex"), "large")
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-	)
-
-	it.effect(
-		"keeps the command line of a tool of its owner's own in a file of its own, and offers the tool once it is set",
-		() =>
-			Effect.gen(function* () {
-				const { arranging } = yield* setUp()
-				const before = stands(yield* arranging.arrange(null, null)).tools.find(
-					({ tool }) => tool === "other",
-				)
-				assert.deepStrictEqual(before, {
-					tool: "other",
-					installed: false,
-					model: null,
-					usual: null,
-					command: null,
-				})
-				assert.isNull(yield* arranging.commandOf)
-				const set = yield* arranging.arrange(
-					{ _tag: "Command", command: 'aider --message "$KIRA_PROMPT"' },
-					null,
-				)
-				assert.strictEqual(stands(set).tools.find(({ tool }) => tool === "other")?.installed, true)
-				assert.strictEqual(yield* arranging.commandOf, 'aider --message "$KIRA_PROMPT"')
-				yield* arranging.arrange({ _tag: "Command", command: null }, null)
-				assert.isNull(yield* arranging.commandOf)
-			}).pipe(Effect.provide(NodeServices.layer)),
-	)
-
-	it.effect(
-		"never writes over a command file it can't read, nor runs a line with a control character in it",
-		() =>
-			Effect.gen(function* () {
-				const { arranging, root } = yield* setUp()
-				mkdirSync(join(root, "config"))
-				writeFileSync(commandPath(), "{ half")
-				assert.deepStrictEqual(
-					yield* arranging.arrange({ _tag: "Command", command: "tool" }, null),
-					{ _tag: "Refused", why: "not_kept" },
-				)
-				assert.strictEqual(readFileSync(commandPath(), "utf8"), "{ half")
-				writeFileSync(commandPath(), JSON.stringify({ command: "run\u0007it" }))
-				assert.isNull(yield* arranging.commandOf)
-			}).pipe(Effect.provide(NodeServices.layer)),
 	)
 })
 
@@ -348,7 +273,7 @@ describe("a workspace's folder on this machine", () => {
 		Effect.gen(function* () {
 			const { root, work } = yield* setUp()
 			const { run, asked } = yield* cloning("ok")
-			const arranging = yield* makeArranging({ start: work, usual: {}, run })
+			const arranging = yield* makeArranging({ start: work, run })
 			const done = yield* arranging.arrange({ _tag: "Clone", project: "p1", repo: WEB }, "acme/web")
 			const path = join(root, "kira-code", "acme", "web")
 			assert.deepStrictEqual(stands(done).folders, [
@@ -367,7 +292,7 @@ describe("a workspace's folder on this machine", () => {
 				["fails", "clone_failed"],
 			] as const) {
 				const { run } = yield* cloning(how)
-				const arranging = yield* makeArranging({ start: work, usual: {}, run })
+				const arranging = yield* makeArranging({ start: work, run })
 				assert.deepStrictEqual(
 					yield* arranging.arrange({ _tag: "Clone", project: "p1", repo: WEB }, "acme/web"),
 					{ _tag: "Refused", why },
@@ -383,7 +308,7 @@ describe("a workspace's folder on this machine", () => {
 			Effect.gen(function* () {
 				const { root, work } = yield* setUp()
 				const { run, asked } = yield* cloning("ok")
-				const arranging = yield* makeArranging({ start: work, usual: {}, run })
+				const arranging = yield* makeArranging({ start: work, run })
 				const path = join(root, "kira-code", "acme", "web")
 				mkdirSync(dirname(path), { recursive: true })
 				repoWithOrigin(path, "git@github.com:acme/web.git")
@@ -408,7 +333,7 @@ describe("a workspace's folder on this machine", () => {
 		() =>
 			Effect.gen(function* () {
 				const { work } = yield* setUp()
-				const arranging = yield* makeArranging({ start: work, usual: {} })
+				const arranging = yield* makeArranging({ start: work })
 				const have = (name: string, origin: string | null) => {
 					repoWithOrigin(join(work, name), origin)
 					return arranging.arrange(
@@ -458,7 +383,7 @@ describe("a workspace's folder on this machine", () => {
 		Effect.gen(function* () {
 			const { work } = yield* setUp()
 			const { run, asked } = yield* cloning("ok")
-			const arranging = yield* makeArranging({ start: work, usual: {}, run })
+			const arranging = yield* makeArranging({ start: work, run })
 			for (const repo of [
 				"--upload-pack=touch /tmp/x",
 				"https://github.com/acme/../../x",
@@ -481,7 +406,7 @@ describe("a workspace's folder on this machine", () => {
 			Effect.gen(function* () {
 				const { root, work } = yield* setUp()
 				const { run, asked } = yield* cloning("ok")
-				const arranging = yield* makeArranging({ start: work, usual: {}, run })
+				const arranging = yield* makeArranging({ start: work, run })
 				yield* arranging.arrange({ _tag: "Clone", project: "p1", repo: WEB }, "acme/web")
 				assert.deepStrictEqual(asked, [
 					["clone", "--", WEB, join(root, "kira-code", "acme", "web")],

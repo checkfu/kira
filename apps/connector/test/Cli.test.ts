@@ -27,16 +27,13 @@ const typed = (...words: ReadonlyArray<string>) =>
 describe("what is typed after bun connector", () => {
 	it.effect("takes the flags before or after the address", () =>
 		Effect.gen(function* () {
-			const going = { dir: DIR, models: { "claude-code": "small", codex: "tiny" } }
-			const flags = ["--dir", DIR, "--name", "Studio", "--claude-model", "small"]
+			const going = { dir: DIR }
+			const flags = ["--dir", DIR, "--name", "Studio"]
 			const wanted = { asked: [["connect", DOOR, "Studio", going]], taken: true }
-			assert.deepStrictEqual(
-				yield* typed("connect", DOOR, ...flags, "--codex-model", "tiny"),
-				wanted,
-			)
-			assert.deepStrictEqual(yield* typed("connect", ...flags, "--codex-model=tiny", DOOR), wanted)
+			assert.deepStrictEqual(yield* typed("connect", DOOR, ...flags), wanted)
+			assert.deepStrictEqual(yield* typed("connect", ...flags, DOOR), wanted)
 			assert.deepStrictEqual(yield* typed("run"), {
-				asked: [["run", { dir: null, models: {} }]],
+				asked: [["run", { dir: null }]],
 				taken: true,
 			})
 			assert.deepStrictEqual(yield* typed("folder", "Web app", "~/code/web"), {
