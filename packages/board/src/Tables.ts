@@ -3363,6 +3363,7 @@ CREATE TABLE github_errands (
 	person TEXT NOT NULL,
 	errand TEXT NOT NULL,
 	at INTEGER NOT NULL
+) STRICT;
 `,
 	// a small picture of each design's first frame, in base64, and the mark of the canvas it is of
 	`
