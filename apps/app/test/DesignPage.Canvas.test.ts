@@ -1,3 +1,5 @@
+// the page asks for the set when the tab opens: here already, it answers before the next press
+import "@kira/board/IconSet"
 import { iconOf } from "@kira/board/Icons"
 import { iconHtml } from "../src/design/IconPicker.ts"
 import { FIRST_PAGE } from "@kira/board/Designs"
