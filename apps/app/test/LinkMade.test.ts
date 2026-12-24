@@ -2,10 +2,10 @@ import { dayOf, person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { Locator, TestHost } from "effect/ui/testing"
+import { afterEach, assert, describe, it, vi } from "vitest"
 import { ApprovalCards } from "../src/ApprovalCards.ts"
-import { CopySettled, CopyText } from "../src/Clipboard.ts"
+import { NOT_COPIED } from "../src/Clipboard.ts"
 import { AnswerApproval } from "../src/Kira.ts"
 import { LinkMade } from "../src/LinkMade.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -51,6 +51,10 @@ const asked = () =>
 		)
 	})
 
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
+
 describe("a public link made by a yes", () => {
 	it("says what it opens before the yes, then gives the link to copy", async () => {
 		const { board, layer } = asked()
@@ -63,14 +67,14 @@ describe("a public link made by a yes", () => {
 				}),
 			),
 		)
-		const copies = CopyText.toLayer(
-			Effect.succeed(({ text, title }) =>
-				Effect.sync(() => {
+		vi.stubGlobal("navigator", {
+			clipboard: {
+				writeText: (text: string) => {
 					copied.push(text)
-					return CopySettled.make({ title, copied: copied.length > 1 })
-				}),
-			),
-		)
+					return copied.length > 1 ? Promise.resolve() : Promise.reject(new Error("not allowed"))
+				},
+			},
+		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text("Make a public link to Home screen")).toExist()
@@ -82,9 +86,12 @@ describe("a public link made by a yes", () => {
 			yield* page.expect(Locator.text("Public link made")).toExist()
 			// a browser that refuses the clipboard doesn't cost the link
 			yield* page.click(HtmlLocator.role("button", { name: "Copy link" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(NOT_COPIED)).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Copy link" }))
+			yield* TestHost.settle
 			yield* page.expect(Locator.text("Copied the public link")).toExist()
 			assert.deepStrictEqual(copied, [LINK, LINK])
-		}).pipe(Effect.scoped, Effect.provide([layer, answers, copies]), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide([layer, answers]), Effect.runPromise)
 	})
 })

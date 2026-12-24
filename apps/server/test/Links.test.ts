@@ -1,6 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
-import { makePublicLinks } from "@kira/board/PublicLinks"
+import { GUEST_MARK_HEADER, makePublicLinks } from "@kira/board/PublicLinks"
 import { person } from "@kira/board/Values"
 import { GUEST_HEADER, GUEST_ROUTE, guestAsked, LinksListed } from "@kira/wire/LinksApi"
 import { assert, describe, it } from "@effect/vitest"
@@ -23,16 +23,23 @@ const Made = Schema.fromJsonString(Schema.Struct({ id: Schema.String, address: S
 const setUp = () => {
 	const sql = memory()
 	const kira = makeBoard(sql)
+	let edits = 0
+	/** each time a design's page was drawn whole */
+	const drawn: Array<string> = []
 	kira.people.join(ADA, "Ada", person(ADA, 1))
 	const publicLinks = makePublicLinks(sql, {
 		design: {
 			title: (id) => (id === "gone" ? undefined : `<b>${id}</b>`),
-			view: ({ id }, at) => ({
-				title: `<b>${id}</b>`,
-				body: `<img src="${at(`picture_${id}`)}">`,
-				style: "p{color:red}</style><script>steal()</script>",
-				script: id === "still" ? null : "document.title",
-			}),
+			view: ({ id }, at) => {
+				drawn.push(id)
+				return {
+					title: `<b>${id}</b>`,
+					body: `<img src="${at(`picture_${id}`)}">`,
+					style: "p{color:red}</style><script>steal()</script>",
+					script: id === "still" ? null : "document.title",
+				}
+			},
+			mark: ({ id }) => `${id} ${edits}`,
 			files: ({ id }) => [`picture_${id}`],
 		},
 	})
@@ -66,6 +73,10 @@ const setUp = () => {
 	return {
 		sql,
 		sent,
+		drawn,
+		edit: () => {
+			edits += 1
+		},
 		guests: asGuest,
 		member: (method: string, path: string, body?: Schema.Json, who: string | null = ADA) =>
 			Effect.map(
@@ -198,16 +209,23 @@ describe("a public link", () => {
 				const kira = setUp()
 				const { address, id } = yield* shared(kira, "one")
 				const page = yield* kira.opened(address)
-				const mark = page.headers.get("etag") ?? "none"
+				const mark = page.headers.get(GUEST_MARK_HEADER) ?? "none"
+				assert.match(mark, /^[0-9a-f]{32}$/u)
 				assert.include(yield* textOf(page), `<html lang="en" data-mark="${mark}">`)
+				const markNow = (at: string) =>
+					Effect.map(kira.opened(at, { method: "HEAD" }), ({ headers }) =>
+						headers.get(GUEST_MARK_HEADER),
+					)
 				const asked = yield* kira.opened(address, { method: "HEAD" })
-				assert.strictEqual(asked.headers.get("etag"), mark)
-				assert.strictEqual(asked.headers.get("access-control-expose-headers"), "ETag")
+				assert.strictEqual(asked.headers.get(GUEST_MARK_HEADER), mark)
+				assert.strictEqual(asked.headers.get("access-control-expose-headers"), GUEST_MARK_HEADER)
 				assert.strictEqual(yield* textOf(asked), "")
-				assert.notStrictEqual(
-					(yield* kira.opened((yield* shared(kira, "two")).address)).headers.get("etag"),
-					mark,
-				)
+				// two links to one design say nothing to each other's guests of being that
+				assert.notStrictEqual(yield* markNow((yield* shared(kira, "one")).address), mark)
+				kira.edit()
+				assert.notStrictEqual(yield* markNow(address), mark)
+				// the page was drawn as it was opened, and for none of those
+				assert.deepStrictEqual(kira.drawn, ["one"])
 				yield* kira.member("DELETE", `/api/links/${id}`)
 				assert.strictEqual((yield* kira.opened(address, { method: "HEAD" })).status, 404)
 				assert.strictEqual(
@@ -216,6 +234,21 @@ describe("a public link", () => {
 				)
 			}),
 	)
+
+	it.effect("is still open to a page that asks while the workspace can't answer", () =>
+		Effect.promise(async () => {
+			const down = { fetch: () => Promise.resolve(new Response("", { status: 500 })) }
+			const asked = { secret: "a".repeat(64), file: null }
+			const address = `${DOOR}/s/${asked.secret}`
+			const answer = await guest(new Request(address, { method: "HEAD" }), asked, down)
+			assert.strictEqual(answer.status, 503)
+		}),
+	)
+
+	it("is handed to the server in a header whose value a deployed Worker's log leaves out", () => {
+		// what Cloudflare redacts by: https://developers.cloudflare.com/workers/observability/logs/workers-logs/
+		assert.match(GUEST_HEADER, /auth|jwt|key|secret|token/u)
+	})
 
 	it.effect("is nothing to one who asks the server without the door's word", () =>
 		Effect.gen(function* () {

@@ -661,6 +661,13 @@ export const makeBoard = (
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined ? undefined : guestPage(docs.get(id)?.title ?? "", canvas, at)
 			},
+			mark: ({ id, version }) => {
+				const file = openDesign(id)
+				const mark = file === undefined ? undefined : designs.sharedMark(id, version)
+				return file === undefined || mark === undefined
+					? undefined
+					: JSON.stringify([file.title, version, mark])
+			},
 			files: ({ id, version }) => {
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined ? [] : guestFiles(canvas)

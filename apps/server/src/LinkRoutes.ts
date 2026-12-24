@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
-import { GUEST_PATH } from "@kira/board/PublicLinks"
+import { GUEST_MARK_HEADER, GUEST_PATH } from "@kira/board/PublicLinks"
 import { GUEST_HEADER, GUEST_ROUTE, LinksApi } from "@kira/wire/LinksApi"
 import type { LinkGiven } from "@kira/wire/LinksApi"
 import * as Clock from "effect/Clock"
@@ -100,12 +100,23 @@ const asked = <A>(secret: string, read: (digest: string, now: number) => Option.
 		return Option.getOrNull(read(digest, now))
 	})
 
+/** A mark as a guest may have it: whether it moved, and nothing of what moved. */
+const hidden = (mark: string) => Effect.map(digestOf(mark), (digest) => digest.slice(0, 32))
+
 /** What the server's Worker asks of the workspace for a guest. The link's secret is all a guest has. */
 export const makeGuestGate = ({ publicLinks }: Pick<Linked, "publicLinks">) => ({
 	page: (secret: string) =>
-		asked(secret, (digest, now) =>
-			publicLinks.view(digest, now, (file) => `${GUEST_PATH}${secret}/files/${file}`),
-		),
+		Effect.gen(function* () {
+			const page = yield* asked(secret, (digest, now) =>
+				publicLinks.view(digest, now, (file) => `${GUEST_PATH}${secret}/files/${file}`),
+			)
+			return page === null ? null : { ...page, mark: yield* hidden(page.mark) }
+		}),
+	mark: (secret: string) =>
+		Effect.gen(function* () {
+			const mark = yield* asked(secret, publicLinks.mark)
+			return mark === null ? null : yield* hidden(mark)
+		}),
 	file: (secret: string, id: string) =>
 		asked(secret, (digest, now) => publicLinks.file(digest, id, now)),
 })
@@ -124,6 +135,9 @@ export const makeGuestRoutes = <E, R, E2, R2, BodyE>(
 		readonly page: (
 			secret: string,
 		) => Effect.Effect<Effect.Success<ReturnType<GuestGate["page"]>>, E, R>
+		readonly mark: (
+			secret: string,
+		) => Effect.Effect<Effect.Success<ReturnType<GuestGate["mark"]>>, E, R>
 		readonly file: (
 			secret: string,
 			id: string,
@@ -140,6 +154,13 @@ export const makeGuestRoutes = <E, R, E2, R2, BodyE>(
 		const secret = yield* secretOf
 		const found = Option.isNone(secret) ? null : yield* gate.page(secret.value)
 		return found === null ? nothing : HttpServerResponse.jsonUnsafe(found)
+	})
+	const mark = Effect.gen(function* () {
+		const secret = yield* secretOf
+		const found = Option.isNone(secret) ? null : yield* gate.mark(secret.value)
+		return found === null
+			? HttpServerResponse.empty({ status: 404 })
+			: HttpServerResponse.empty({ status: 200, headers: { [GUEST_MARK_HEADER]: found } })
 	})
 	const file = (id: string) =>
 		Effect.gen(function* () {
@@ -158,7 +179,9 @@ export const makeGuestRoutes = <E, R, E2, R2, BodyE>(
 		route: (path: string, method: string) => {
 			const [, id] = GUEST_FILE.exec(path) ?? []
 			return method !== "GET"
-				? Option.none()
+				? method === "HEAD" && path === GUEST_ROUTE
+					? Option.some(mark)
+					: Option.none()
 				: path === GUEST_ROUTE
 					? Option.some(page)
 					: id === undefined

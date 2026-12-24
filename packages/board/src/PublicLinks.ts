@@ -14,6 +14,11 @@ import type { Actor } from "./Values.ts"
 
 /** Where a link opens at the door: `/s/<secret>`, and its files under that. */
 export const GUEST_PATH = "/s/"
+/**
+ * The header an open page is told its mark in. One of kira's own: an ETag is changed on its way by what
+ * packs an answer smaller, and a page that saw it move would load itself again every time it asked.
+ */
+export const GUEST_MARK_HEADER = "x-kira-mark"
 
 /** What a link can open. Each kind says below what a guest sees of it. */
 export const LinkItem = Schema.Struct({ kind: Schema.Literals(["design"]), id: Id })
@@ -43,6 +48,11 @@ interface GuestKind {
 	readonly title: (id: string) => string | undefined
 	/** What a guest sees now; undefined once it is put away. `at` is a file's address in the page. */
 	readonly view: (shared: SharedItem, at: (file: string) => string) => GuestView | undefined
+	/**
+	 * A few words that change whenever that view would, read without drawing it: an open page asks for
+	 * them once a minute. Undefined whenever the view is.
+	 */
+	readonly mark: (shared: SharedItem) => string | undefined
 	/** The files that view shows, by id: the link reads these, and no other. */
 	readonly files: (shared: SharedItem) => ReadonlyArray<string>
 	/** Whether a link can show this version alone. A kind without it is shared only as it is now. */
@@ -168,6 +178,19 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 		}
 	}
 
+	/** Notes that a link is looked at: once a minute at most, however many look. */
+	const seen = ({ id, openedAt }: typeof Row.Type, now: number): void => {
+		if (openedAt === null || now - openedAt >= OPENED_EVERY) {
+			sql.run("UPDATE public_links SET opened_at = ? WHERE id = ?", now, id)
+		}
+	}
+
+	/** A link's mark, with the link's own id, which no guest is told: undefined when it shows nothing. */
+	const markOf = ({ row, kind, shared }: NonNullable<ReturnType<typeof opened>>) => {
+		const mark = kind.mark(shared)
+		return mark === undefined ? undefined : JSON.stringify([row.id, mark])
+	}
+
 	return {
 		on,
 		sharable,
@@ -266,17 +289,31 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 			)
 		},
 
-		/** What a guest who opens the link sees. */
-		view: (digest: string, now: number, at: (file: string) => string): Option.Option<GuestView> => {
+		/** What a guest who opens the link sees, and the mark of it as it is now. */
+		view: (
+			digest: string,
+			now: number,
+			at: (file: string) => string,
+		): Option.Option<GuestView & { readonly mark: string }> => {
 			const found = opened(digest, now)
+			const mark = found === undefined ? undefined : markOf(found)
 			const view = found?.kind.view(found.shared, at)
-			if (found === undefined || view === undefined) {
+			if (found === undefined || mark === undefined || view === undefined) {
 				return Option.none()
 			}
-			if (found.row.openedAt === null || now - found.row.openedAt >= OPENED_EVERY) {
-				sql.run("UPDATE public_links SET opened_at = ? WHERE id = ?", now, found.row.id)
+			seen(found.row, now)
+			return Option.some({ ...view, mark })
+		},
+
+		/** The mark alone, for a page that is open and asks whether it has changed. */
+		mark: (digest: string, now: number): Option.Option<string> => {
+			const found = opened(digest, now)
+			const mark = found === undefined ? undefined : markOf(found)
+			if (found === undefined || mark === undefined) {
+				return Option.none()
 			}
-			return Option.some(view)
+			seen(found.row, now)
+			return Option.some(mark)
 		},
 
 		/**

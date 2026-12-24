@@ -412,15 +412,16 @@ export const ApprovalCards = Html.component({
 				)
 			},
 			Answered: ({ id, text, failed, tell, link }) => {
-				const said = $.evolve({ outcome: failed ? refused(id, text) : accepted(id) }).send(
+				const answered = $.evolve({ outcome: failed ? refused(id, text) : accepted(id) }).send(
 					ToastProvider,
-					showToast({
-						id: `approval:${id}`,
-						title: text,
-						variant: failed ? "danger" : "success",
-					}),
+					link === undefined
+						? showToast({
+								id: `approval:${id}`,
+								title: text,
+								variant: failed ? "danger" : "success",
+							})
+						: linksMade([link]),
 				)
-				const answered = link === undefined ? said : said.send(ToastProvider, linksMade([link]))
 				// a yes can file, change or archive records: every screen reads again; in a chat its
 				// bot hears the answer too, said in the chat
 				return tell === null

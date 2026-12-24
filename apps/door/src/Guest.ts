@@ -1,3 +1,4 @@
+import { GUEST_MARK_HEADER } from "@kira/board/PublicLinks"
 import { GUEST_HEADER, GUEST_ROUTE, GuestPage } from "@kira/wire/LinksApi"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -19,6 +20,13 @@ const GUEST_HEADERS = {
 /** The page has an origin of its own, so a font, or its own page, is read only where its site says so. */
 const ANY_ORIGIN = { "Access-Control-Allow-Origin": "*" }
 
+/** The page's mark, for the page itself to read: it asks from an origin of its own. */
+const marked = (mark: string) => ({
+	[GUEST_MARK_HEADER]: mark,
+	...ANY_ORIGIN,
+	"Access-Control-Expose-Headers": GUEST_MARK_HEADER,
+})
+
 const escaped = (words: string) =>
 	words
 		.replaceAll("&", "&amp;")
@@ -35,14 +43,13 @@ const hashOf = async (text: string) =>
 	)
 
 const shell = async (
-	{ title, body, style, script }: GuestPage,
+	{ title, body, style, script, mark }: GuestPage,
 	/** where this link opens: its files are under it, and nothing else is */
 	link: string,
 	status = 200,
 ) => {
 	const files = `${link}/files/`
 	const runs = script === null ? undefined : await hashOf(script)
-	const mark = await hashOf(JSON.stringify([title, body, style, script]))
 	const policy = [
 		"default-src 'none'",
 		`img-src data: ${files}`,
@@ -64,9 +71,7 @@ const shell = async (
 				"Content-Type": "text/html; charset=utf-8",
 				"Content-Security-Policy": policy,
 				"X-Frame-Options": "DENY",
-				ETag: mark,
-				...ANY_ORIGIN,
-				"Access-Control-Expose-Headers": "ETag",
+				...marked(mark),
 			},
 		},
 	)
@@ -79,6 +84,7 @@ const NOTHING: GuestPage = {
 	style:
 		"body{margin:0;font:16px/1.5 ui-sans-serif,system-ui,sans-serif;color-scheme:light dark;background:light-dark(#fafafa,#09090b);color:light-dark(#18181b,#fafafa)}main{max-width:32rem;margin:20vh auto 0;padding:0 24px}h1{font-size:20px}",
 	script: null,
+	mark: "",
 }
 
 const pageRead = Schema.decodeUnknownOption(Schema.fromJsonString(GuestPage))
@@ -100,9 +106,16 @@ export const guest = async (
 	const answer = await server.fetch(
 		new Request(
 			`https://kira.internal${GUEST_ROUTE}${asked.file === null ? "" : `/files/${asked.file}`}`,
-			{ headers: { [GUEST_HEADER]: asked.secret } },
+			{ method: asking ? "HEAD" : "GET", headers: { [GUEST_HEADER]: asked.secret } },
 		),
 	)
+	if (asking) {
+		// what it cannot answer now is said as that: only a link that opens nothing sends the page away
+		return new Response(null, {
+			status: answer.ok || answer.status === 404 ? answer.status : 503,
+			headers: { ...GUEST_HEADERS, ...marked(answer.headers.get(GUEST_MARK_HEADER) ?? "") },
+		})
+	}
 	if (asked.file !== null) {
 		return answer.ok
 			? new Response(answer.body, {
@@ -116,8 +129,5 @@ export const guest = async (
 			: new Response("Not Found", { status: 404, headers: GUEST_HEADERS })
 	}
 	const page = answer.ok ? pageRead(await answer.text()) : Option.none()
-	const shown = Option.isSome(page)
-		? await shell(page.value, link)
-		: await shell(NOTHING, link, 404)
-	return asking ? new Response(null, shown) : shown
+	return Option.isSome(page) ? await shell(page.value, link) : await shell(NOTHING, link, 404)
 }

@@ -33,6 +33,8 @@ export type Reach =
  * host goes to the host, not into the board.
  */
 export const BY_ROUTE: Partial<Record<Command, string>> = {
+	// an agent asks for a public link and a person's yes makes it; a person makes one themselves
+	DesignShare: "POST /api/links",
 	CodeSay: "POST /api/code/sessions/:id/messages",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
@@ -386,7 +388,6 @@ export const REACH = {
 	PersonWithdraw: { person: "ManagePeople" },
 	PersonRemove: { person: "RemovePerson" },
 	PersonSetRole: { person: "ManagePeople" },
-	// a design's public link is asked for at the door and made by the yes
 	ApprovalAnswer: { person: "AnswerApproval" },
 	MachineRename: { person: "Machine" },
 	MachineRevoke: { person: "Machine" },

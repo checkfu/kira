@@ -1,14 +1,17 @@
+import { inspect } from "node:util"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Option } from "effect"
+import { Clock, Effect, Logger, Option } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
+import { backup } from "../src/Backup.ts"
+import { backupLines } from "../src/BackupLines.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, DOOR_URL_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { FIRST_PAGE } from "../src/Designs.ts"
 import { digestOf } from "../src/HookSecret.ts"
-import { person } from "../src/Values.ts"
+import { dayOf, person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 // An agent asks to show a design to people outside. A person says yes, and the link is theirs: the
@@ -18,8 +21,15 @@ const ADA = "ada@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
 const AT = "https://door.example"
 
+interface Given {
+	readonly days?: number
+	readonly version?: number | undefined
+	readonly label?: string
+}
+
 const setUp = () => {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.bots.connect(CLAUDE, "Claude", person(ADA, 1), { trusted: true })
 	board.docs.create({ id: "home", kind: "design", title: "Home screen" }, person(ADA, 2), "k")
@@ -34,9 +44,9 @@ const setUp = () => {
 			newId: (type) => `${type}_${seed}`,
 		}
 	}
-	const act = (command: "DesignShare" | "DesignUnshare" | "DesignNameVersion", input: object) =>
+	const act = (command: "DesignShare" | "DesignUnshare" | "DesignNameVersion", input: Given) =>
 		answering(() => door.act({ command, input: { design: "home", ...input } }, call()))
-	const why = (command: "DesignShare" | "DesignUnshare", input: object = {}) => {
+	const why = (command: "DesignShare" | "DesignUnshare", input: Given = {}) => {
 		const said = act(command, input)
 		return said._tag === "Failure" ? said.failure.refused : said.success.done
 	}
@@ -54,64 +64,106 @@ const setUp = () => {
 			Option.isSome(board.publicLinks.view(digest, Date.now(), (file) => file)),
 		)
 	const links = () => board.publicLinks.list(Date.now())
-	return { board, door, call, act, why, waiting, answered, opens, links }
+	return { sql, board, door, call, act, why, waiting, answered, opens, links }
 }
 
 describe("a public link an agent asks for", () => {
-	it.effect(
-		"waits for a yes though it is trusted, and only the person's answer holds the link",
-		() =>
-			Effect.gen(function* () {
-				const { board, door, call, act, why, waiting, answered, opens, links } = setUp()
-				board.designs.edit(
-					"home",
-					0,
-					[
-						{
-							id: "o",
-							_tag: "AddLayer",
-							layer: "card",
-							kind: "frame",
-							home: { page: FIRST_PAGE },
-							place: "i",
-							name: "Card",
-						},
-					],
-					person(ADA, 3),
-				)
-				const named = act("DesignNameVersion", { label: "For the client" })
-				assert.strictEqual(named._tag, "Success")
-				const mark = board.designs.history("home").find(({ label }) => label !== null)?.mark
-				assert.strictEqual(why("DesignShare", { days: 7, version: mark }), "NeedsApproval")
-				assert.deepStrictEqual(links(), [])
-				const [ask] = waiting()
-				assert.deepStrictEqual(ask?.shown.split("\n"), [
-					"Design: Home screen",
-					"Shows: Only the version “For the client”",
-					"Stops working: In 7 days",
-				])
-				const settled = yield* answered(true)
-				assert.strictEqual(settled.state, "used", settled.result ?? "")
-				assert.match(settled.link ?? "", /^https:\/\/door\.example\/s\/[0-9a-f]{64}$/u)
-				assert.isTrue(yield* opens(settled.link ?? ""))
-				const [link] = links()
-				assert.strictEqual(link?.madeBy, ADA)
-				assert.strictEqual(link?.version, String(mark))
-				assert.isAbove(link?.expiresAt ?? 0, Date.now())
-				// what the agent can read of it afterwards
-				const told = JSON.stringify([
-					door.approvals(call()),
-					board.approvals.list(Date.now(), 50),
-					links(),
-				])
-				assert.notInclude(told, (settled.link ?? "").slice(-64))
-				assert.strictEqual(why("DesignUnshare"), "Turned off the public link to Home screen")
-				assert.isFalse(yield* opens(settled.link ?? ""))
-				assert.strictEqual(why("DesignUnshare"), "No public link to Home screen was open")
-			}),
+	it.live("waits for a yes though it is trusted, and only the person's answer holds the link", () =>
+		Effect.gen(function* () {
+			const { board, door, call, act, why, waiting, answered, opens, links } = setUp()
+			board.designs.edit(
+				"home",
+				0,
+				[
+					{
+						id: "o",
+						_tag: "AddLayer",
+						layer: "card",
+						kind: "frame",
+						home: { page: FIRST_PAGE },
+						place: "i",
+						name: "Card",
+					},
+				],
+				person(ADA, 3),
+			)
+			const named = act("DesignNameVersion", { label: "For the client" })
+			assert.strictEqual(named._tag, "Success")
+			const mark = board.designs.history("home").find(({ label }) => label !== null)?.mark
+			assert.strictEqual(why("DesignShare", { days: 7, version: mark }), "NeedsApproval")
+			assert.deepStrictEqual(links(), [])
+			const [ask] = waiting()
+			assert.deepStrictEqual(ask?.shown.split("\n"), [
+				"Design: Home screen",
+				"Shows: Only the version “For the client”",
+				"Stops working: In 7 days",
+			])
+			const settled = yield* answered(true)
+			assert.strictEqual(settled.state, "used", settled.result ?? "")
+			assert.match(settled.link ?? "", /^https:\/\/door\.example\/s\/[0-9a-f]{64}$/u)
+			assert.isTrue(yield* opens(settled.link ?? ""))
+			const [link] = links()
+			assert.strictEqual(link?.madeBy, ADA)
+			assert.strictEqual(link?.version, String(mark))
+			assert.isAbove(link?.expiresAt ?? 0, yield* Clock.currentTimeMillis)
+			// what the agent can read of it afterwards
+			const told = JSON.stringify([
+				door.approvals(call()),
+				board.approvals.list(yield* Clock.currentTimeMillis, 50),
+				links(),
+			])
+			assert.notInclude(told, (settled.link ?? "").slice(-64))
+			assert.strictEqual(why("DesignUnshare"), "Turned off the public link to Home screen")
+			assert.isFalse(yield* opens(settled.link ?? ""))
+			assert.strictEqual(why("DesignUnshare"), "No public link to Home screen was open")
+		}),
 	)
 
-	it.effect("makes none on a no, in a batch, or where links are off, and then asks nobody", () =>
+	it.live("is kept nowhere: no table, backup, session, or log holds what opens it", () =>
+		Effect.gen(function* () {
+			const { sql, board, door, call, why, answered, opens } = setUp()
+			assert.strictEqual(why("DesignShare"), "NeedsApproval")
+			const logged: Array<unknown> = []
+			const settled = yield* answered(true).pipe(
+				Effect.provide(
+					Logger.layer([Logger.make(({ message, cause }) => logged.push(message, cause))]),
+				),
+			)
+			const link = settled.link ?? ""
+			assert.isTrue(yield* opens(link))
+			const tables = sql
+				.all("SELECT name FROM sqlite_master WHERE type = 'table'")
+				.map(({ name }) => JSON.stringify([name, sql.all(`SELECT * FROM "${String(name)}"`)]))
+			const lines = backupLines(sql)
+			let backedUp = ""
+			for (let next = lines.next(); next !== undefined; next = lines.next()) {
+				backedUp += next
+			}
+			lines.close()
+			const now = yield* Clock.currentTimeMillis
+			const kept = {
+				tables: tables.join("\n"),
+				backup: JSON.stringify(backup(sql)) + backedUp,
+				agent: JSON.stringify([door.approvals(call()), why("DesignShare")]),
+				session: JSON.stringify([
+					board.sessions.list(50),
+					board.sessions.changes(CLAUDE, dayOf(now), person(ADA, now)),
+				]),
+				result: settled.result ?? "",
+				log: inspect(logged, { depth: null }),
+			}
+			for (const [where, text] of Object.entries(kept)) {
+				assert.notInclude(text, link.slice(-64), where)
+				assert.notInclude(text, "/s/", where)
+			}
+			// the places looked in are where it would be: each holds the rest of what happened
+			assert.include(kept.tables, yield* digestOf(link.slice(-64)))
+			assert.include(kept.backup, yield* digestOf(link.slice(-64)))
+			assert.include(kept.agent, "Made a public link to Home screen")
+		}),
+	)
+
+	it.live("makes none on a no, in a batch, or where links are off, and then asks nobody", () =>
 		Effect.gen(function* () {
 			const { board, door, call, why, waiting, answered, links } = setUp()
 			assert.strictEqual(why("DesignShare"), "NeedsApproval")
@@ -130,7 +182,7 @@ describe("a public link an agent asks for", () => {
 		}),
 	)
 
-	it.effect("still waits when this deployment has no address to open links at", () =>
+	it.live("still waits when this deployment has no address to open links at", () =>
 		Effect.gen(function* () {
 			const { why, waiting, answered, links } = setUp()
 			assert.strictEqual(why("DesignShare"), "NeedsApproval")
