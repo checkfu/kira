@@ -29,6 +29,7 @@ import type {
 	PatchAnswer,
 	Said,
 	SayAnswer,
+	ModeAnswer,
 	StopAnswer,
 } from "./Relay.ts"
 
@@ -94,6 +95,9 @@ const FORGET_WAIT = "60 seconds"
 
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
+
+/** What having an agent work in another of its ways came to. */
+export type ModeAsked = ModeAnswer | { readonly _tag: "Unanswered" }
 
 /** What having a machine say something to an agent came to. */
 export type SayAsked = SayAnswer | { readonly _tag: "Unanswered" }
@@ -308,6 +312,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(STOP_WAIT),
 						Effect.map(Option.getOrElse((): StopAsked => ({ _tag: "Unanswered" }))),
+					),
+				/** Has a session's agent work in one of its ways, and answers what came of it. */
+				mode: (session: string, mode: string): Effect.Effect<ModeAsked> =>
+					asking<ModeAnswer>((resume) => {
+						const giveUp = relay.askMode(session, mode, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(STOP_WAIT),
+						Effect.map(Option.getOrElse((): ModeAsked => ({ _tag: "Unanswered" }))),
 					),
 				/** Says something to a session's agent, and answers what the machine made of it. */
 				say: (session: string, said: Said): Effect.Effect<SayAsked> =>

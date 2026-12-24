@@ -1,6 +1,12 @@
 import { makeDeliveries } from "../src/Deliveries.ts"
 import { FoldersError } from "../src/Folders.ts"
-import type { CodeEvent, MachineAgent, SessionState, SetupState } from "@kira/wire/MachineApi"
+import type {
+	AgentOptions,
+	CodeEvent,
+	MachineAgent,
+	SessionState,
+	SetupState,
+} from "@kira/wire/MachineApi"
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import { NodeServices } from "@effect/platform-node"
@@ -252,6 +258,38 @@ const answered = (line: Effect.Success<ReturnType<typeof overLine>>, ask: number
 		const found = answer()
 		return found?._tag === "said" ? found.outcome : undefined
 	})
+describe("how an agent works, from kira", () => {
+	it("is said as it begins, and set when its owner picks another", () =>
+		run(
+			Effect.gen(function* () {
+				const offers: Array<AgentOptions> = []
+				const seen = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{ ...FAKE_AGENT, command: `FAKE_ACP_MODES=1 ${FAKE_AGENT.command}` },
+						]),
+					},
+					() => ({ offers: (_, options) => Effect.sync(() => void offers.push(options)) }),
+				)
+				const line = yield* overLine(seen.bridge)
+				yield* until(() => offers.length === 1, "what the agent offers")
+				assert.strictEqual(offers[0]?.modes?.current, "edit")
+				yield* line.send({ _tag: "mode", ask: 7, session: "s1", mode: "plan" })
+				yield* until(() => line.said.some((each) => each._tag === "moded"), "the answer")
+				assert.deepStrictEqual(
+					line.said.filter((each) => each._tag === "moded"),
+					[{ _tag: "moded", ask: 7, outcome: "set" }],
+				)
+				assert.strictEqual(offers.at(-1)?.modes?.current, "plan")
+				yield* line.send({ _tag: "mode", ask: 8, session: "none", mode: "plan" })
+				yield* until(
+					() => line.said.some((each) => each._tag === "moded" && each.outcome === "not_running"),
+					"no such session",
+				)
+			}),
+		))
+})
+
 describe("the bridge over agent sessions", () => {
 	it("answers a named retry without dispatching twice, even when a new name has identical text", async () => {
 		await run(

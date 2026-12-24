@@ -2,7 +2,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { kiraOf } from "../src/Line.ts"
 import { make } from "../src/AcpFeed.ts"
-import type { CodeEvent, SessionState } from "@kira/wire/MachineApi"
+import type { AgentOptions, CodeEvent, SessionState } from "@kira/wire/MachineApi"
 import { NodeServices } from "@effect/platform-node"
 import * as Clock from "effect/Clock"
 import { Deferred, Effect, Fiber, Layer } from "effect"
@@ -46,6 +46,7 @@ const world = (
 	const previews: Array<string | null> = []
 	const told: Array<SessionState> = []
 	const written: Array<SessionKept> = []
+	const offers: Array<AgentOptions> = []
 	const logged: Array<string> = []
 	const make = Effect.gen(function* () {
 		const acp = yield* makeAcp
@@ -73,6 +74,10 @@ const world = (
 				Effect.sync(() => {
 					told.push(state)
 				}),
+			offers: (options) =>
+				Effect.sync(() => {
+					offers.push(options)
+				}),
 			keptWrite: (value) =>
 				Effect.sync(() => {
 					written.push(value)
@@ -85,7 +90,7 @@ const world = (
 		}
 		return options
 	})
-	return { events, previews, told, written, logged, make }
+	return { events, previews, told, written, offers, logged, make }
 }
 
 /** Waits, on the real clock, until the thing is so. */
@@ -104,6 +109,80 @@ const until = (check: () => boolean, what: string, takes = 8000) =>
 const run = <A, E>(
 	effect: Effect.Effect<A, E, Scope | ChildProcessSpawner | FileSystem.FileSystem>,
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(NodeServices.layer)))
+
+describe("how an agent works", () => {
+	const modesOf = (options: AgentOptions | undefined) => options?.modes?.current ?? null
+	/** An agent that has ways of working, and where it writes each one it is asked for. */
+	const withModes = (mode: string, kept: SessionKept | null = null) => {
+		const asked = join(realpathSync(mkdtempSync(join(tmpdir(), "kira-modes-"))), "asked")
+		writeFileSync(asked, "")
+		return {
+			...world(
+				mode,
+				kept,
+				500,
+				`FAKE_ACP_MODES=1 FAKE_ACP_MODE_FILE=${asked} FAKE_ACP_MODE=${mode} bun ${FAKE}`,
+			),
+			asked: () => readFileSync(asked, "utf8").split("\n").filter(Boolean),
+		}
+	}
+
+	it("is what its person picks, by the agent's own name, and is said back", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = withModes("ok")
+				const runner = yield* runAcpSession(yield* seen.make)
+				assert.deepStrictEqual(yield* runner.options, {
+					modes: {
+						current: "edit",
+						offered: [
+							{ id: "edit", name: "Accept edits" },
+							{ id: "plan", name: "Plan", description: "Reads and proposes" },
+						],
+					},
+				})
+				assert.strictEqual(yield* runner.setMode("plan"), "set")
+				assert.deepStrictEqual(seen.asked(), ["plan"])
+				assert.deepStrictEqual(seen.offers.map(modesOf), ["plan"])
+				// one it does not have is the agent's to refuse, and nothing is said to have changed
+				assert.strictEqual(yield* runner.setMode("nope"), "refused")
+				assert.strictEqual(modesOf(yield* runner.options), "plan")
+				assert.strictEqual(seen.written.at(-1)?.mode, "plan")
+			}),
+		))
+
+	it("is put back when the agent is started again: one that was planning still plans", () =>
+		run(
+			Effect.gen(function* () {
+				const kept = { sessionId: "old", loadSession: true, lastSeq: 4, mode: "plan" }
+				const seen = withModes("load", kept)
+				const runner = yield* runAcpSession(yield* seen.make)
+				assert.deepStrictEqual(seen.asked(), ["plan"])
+				assert.strictEqual(modesOf(yield* runner.options), "plan")
+			}),
+		))
+
+	it("is said when the agent changes it by itself", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = withModes("leaves-plan")
+				const runner = yield* runAcpSession(yield* seen.make)
+				yield* runner.setMode("plan")
+				yield* runner.say("go on")
+				yield* until(() => seen.offers.length === 2, "the change being said")
+				assert.deepStrictEqual(seen.offers.map(modesOf), ["plan", "edit"])
+				assert.strictEqual(seen.written.at(-1)?.mode, "edit")
+			}),
+		))
+
+	it("is no choice of an agent that offers none", () =>
+		run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* world("ok").make)
+				assert.deepStrictEqual(yield* runner.options, { modes: null })
+			}),
+		))
+})
 
 describe("what a run keeps of a session", () => {
 	it("keeps complete private checkpoints through failed writes, cancellation and replacement", () =>

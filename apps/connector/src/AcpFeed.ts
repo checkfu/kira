@@ -59,8 +59,6 @@ export interface AcpFeed {
 	readonly nextSeq: () => number
 	/** what the agent may run without asking, as it has said: kept, not said in chat */
 	readonly commands: () => ReadonlyArray<string>
-	/** the mode it is working in, as last said */
-	readonly mode: () => string | null
 	/** the person's words: where every turn opens */
 	readonly userSaid: (text: string, attached?: ReadonlyArray<AttachedItem>) => FeedEvent
 	/** the turn under way */
@@ -158,7 +156,6 @@ export const make = (
 	const tools = new Map<string, ToolSaid>()
 	const asks = new Map<number | string, AskSaid>()
 	let commands: ReadonlyArray<string> = []
-	let mode: string | null = null
 
 	/** one place for one event, named by it: a restart goes on from the last, so no name comes twice */
 	const next = (): FeedPlace => {
@@ -205,7 +202,6 @@ export const make = (
 	return {
 		nextSeq: () => seq,
 		commands: () => commands,
-		mode: () => mode,
 		userSaid: (text, attached = []) =>
 			event({
 				type: FEED_TYPES.userMessage,
@@ -324,7 +320,6 @@ export const make = (
 					commands = update.commands
 					return []
 				case "mode":
-					mode = update.mode
 					return []
 			}
 		},

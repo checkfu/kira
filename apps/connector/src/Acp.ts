@@ -1,3 +1,4 @@
+import { AgentOptions } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
@@ -348,6 +349,49 @@ const InitializeAnswer = Schema.Struct({
 		),
 	),
 })
+/** How an agent may work, as a session's answer says it: an agent with no such thing leaves it out. */
+const SaidModes = Schema.Struct({
+	modes: Schema.optionalKey(
+		Schema.NullOr(
+			Schema.Struct({
+				currentModeId: Schema.String,
+				availableModes: Schema.Array(
+					Schema.Struct({ id: Schema.String, name: Schema.String, description: NullableString }),
+				),
+			}),
+		),
+	),
+})
+const readModes = Schema.decodeUnknownOption(SaidModes)
+const isOptions = Schema.is(AgentOptions)
+
+/** What it lets its person choose; modes in a shape or of a size kira does not take are none. */
+const optionsOf = (answer: unknown): AgentOptions => {
+	const said = Option.getOrUndefined(readModes(answer))?.modes ?? null
+	const options: AgentOptions = {
+		modes:
+			said === null
+				? null
+				: {
+						current: said.currentModeId,
+						offered: said.availableModes.map(({ id, name, description }) => ({
+							id,
+							name,
+							...(typeof description === "string"
+								? { description: description.slice(0, 500) }
+								: {}),
+						})),
+					},
+	}
+	return isOptions(options) ? options : { modes: null }
+}
+
+/** A session as it was opened: its id with the agent, and what the agent lets its person choose. */
+interface Opened {
+	readonly sessionId: string
+	readonly options: AgentOptions
+}
+
 const NewSessionAnswer = Schema.Struct({ sessionId: Schema.String })
 const PromptAnswer = Schema.Struct({ stopReason: Schema.optionalKey(Schema.String) })
 
@@ -356,14 +400,16 @@ interface AcpConnection {
 	/** Says hello. The agent's answer, or why there was none. */
 	readonly initialize: Effect.Effect<AgentAbout, AcpError>
 	/** A session in a folder, with kira's tools when it was given them. */
-	readonly newSession: (cwd: string, tools?: KiraTools | null) => Effect.Effect<string, AcpError>
+	readonly newSession: (cwd: string, tools?: KiraTools | null) => Effect.Effect<Opened, AcpError>
 	/** A session again, with what it kept: what the agent replays of its history is not said again.
-	 * False where the agent refused to; any other failure is the agent's own. */
+	 * Null where the agent refused to; any other failure is the agent's own. */
 	readonly loadSession: (
 		sessionId: string,
 		cwd: string,
 		tools?: KiraTools | null,
-	) => Effect.Effect<boolean, AcpError>
+	) => Effect.Effect<Opened | null, AcpError>
+	/** Has the session work in one of the ways the agent offers, from now on, also in a turn. */
+	readonly setMode: (sessionId: string, mode: string) => Effect.Effect<void, AcpError>
 	/** One turn: what is asked, as text. Answers how the turn ended. */
 	readonly prompt: (
 		sessionId: string,
@@ -768,8 +814,20 @@ export const makeAcp = Effect.gen(function* () {
 					})),
 				),
 				newSession: (cwd: string, tools: KiraTools | null = null) =>
-					call("session/new", { cwd, mcpServers: mcpServersOf(tools) }, NewSessionAnswer).pipe(
-						Effect.map((answer) => answer.sessionId),
+					call("session/new", { cwd, mcpServers: mcpServersOf(tools) }, Schema.Unknown).pipe(
+						Effect.flatMap((answer) =>
+							Schema.decodeUnknownEffect(NewSessionAnswer)(answer).pipe(
+								Effect.mapBoth({
+									onSuccess: ({ sessionId }) => ({ sessionId, options: optionsOf(answer) }),
+									onFailure: () =>
+										new AcpRefused({
+											message:
+												"The agent answered session/new in a shape this build does not know.",
+											tail: "",
+										}),
+								}),
+							),
+						),
 					),
 				loadSession: (sessionId: string, cwd: string, tools: KiraTools | null = null) =>
 					Ref.update(conn, (state) => ({ ...state, replaying: true })).pipe(
@@ -779,13 +837,15 @@ export const makeAcp = Effect.gen(function* () {
 								{ sessionId, cwd, mcpServers: mcpServersOf(tools) },
 								Schema.Unknown,
 							).pipe(
-								Effect.as(true),
+								Effect.map((answer) => ({ sessionId, options: optionsOf(answer) })),
 								// only the agent's own refusal is "it cannot": a lost or dead agent is not
-								Effect.catchTag("AcpRefused", () => Effect.succeed(false)),
+								Effect.catchTag("AcpRefused", () => Effect.succeed(null)),
 							),
 						),
 						Effect.ensuring(Ref.update(conn, (state) => ({ ...state, replaying: false }))),
 					),
+				setMode: (sessionId: string, mode: string) =>
+					Effect.asVoid(call("session/set_mode", { sessionId, modeId: mode }, Schema.Unknown)),
 				prompt: (sessionId: string, text: string, attached: ReadonlyArray<AttachedItem> = []) =>
 					call(
 						"session/prompt",

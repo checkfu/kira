@@ -10,7 +10,7 @@ import { CodeEvent } from "./CodeFeed.ts"
 import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
-import type { SessionShown } from "./MachineWords.ts"
+import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
 import { personOnly } from "./People.ts"
@@ -72,6 +72,7 @@ import {
 	WAITS_TO_START,
 	codeSessionType,
 	detailIn,
+	optionsIn,
 	ownedBy,
 	readShown,
 	readWork,
@@ -80,6 +81,7 @@ import {
 	shownKey,
 	writeBase,
 	writeDetail,
+	writeOptions,
 	writePlace,
 	writeShown,
 	writeWork,
@@ -1347,6 +1349,28 @@ export const makeCodeSessions = (
 			}
 			return existing(id)
 		},
+
+		/** Its machine says what its agent lets its person choose. A reading, as `housed` is. */
+		offers: (id: string, options: AgentOptions, actor: Actor): void => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.machine === null) {
+				throw refusal("BadInput")
+			}
+			records.beat()
+			sql.run("UPDATE code_sessions SET agent_options = ? WHERE id = ?", writeOptions(options), id)
+		},
+
+		/** What its agent on a machine lets its person choose; null until its machine has said. */
+		agentOptions: (id: string): AgentOptions | null =>
+			optionsIn(
+				rows(
+					sql,
+					Schema.Struct({ options: Schema.NullOr(Schema.String) }),
+					"SELECT agent_options AS options FROM code_sessions WHERE id = ?",
+					id,
+				)[0]?.options ?? null,
+			),
 
 		/**
 		 * Its machine says what its work changed in its worktree: files and line counts, never

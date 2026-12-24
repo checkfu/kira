@@ -1,6 +1,6 @@
 import type { Attempt } from "./Deliveries.ts"
-import type { AttachedItem } from "@kira/wire/Machine"
-import type { SessionState } from "@kira/wire/MachineApi"
+import type { AttachedItem, ModeOutcome } from "@kira/wire/Machine"
+import type { AgentOptions, SessionState } from "@kira/wire/MachineApi"
 import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -41,6 +41,8 @@ export const SessionKept = Schema.Struct({
 	lastSeq: Schema.NullOr(Schema.Finite),
 	/** a turn was under way: one still kept so when the session is picked back up was cut off */
 	turning: Schema.optionalKey(Schema.Boolean),
+	/** how the agent worked last, where it has ways: it works so again when it is started again */
+	mode: Schema.optionalKey(Schema.String),
 })
 export type SessionKept = typeof SessionKept.Type
 
@@ -106,6 +108,10 @@ export interface AcpRunner {
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
 	/** Stop the turn under way: the agent stays for the next words. */
 	readonly stop: Effect.Effect<void>
+	/** Have the agent work in one of its ways from now on. */
+	readonly setMode: (mode: string) => Effect.Effect<ModeOutcome>
+	/** What the agent lets its person choose, as it stands. */
+	readonly options: Effect.Effect<AgentOptions>
 	/** The session is asked to end: the agent is stopped, kindly first. */
 	readonly end: Effect.Effect<void>
 	/** When the runner is over, and why it stopped. */
@@ -141,6 +147,8 @@ interface AcpRunnerOptions {
 	readonly previewClear: () => Effect.Effect<void>
 	/** says how the session stands, as the machine always has */
 	readonly told: (state: SessionState) => Effect.Effect<void>
+	/** what the agent lets its person choose changed; how it was as it began is the runner's `options` */
+	readonly offers: (options: AgentOptions) => Effect.Effect<void>
 	/** writes the session's kept state in the connector's config dir */
 	readonly keptWrite: (kept: SessionKept) => Effect.Effect<void>
 	/** a line for this machine's own output */
@@ -302,6 +310,8 @@ export const runAcpSession = (
 				say: () => Effect.succeed(false),
 				pick: () => Effect.void,
 				stop: Effect.void,
+				setMode: () => Effect.succeed("not_running"),
+				options: Effect.succeed({ modes: null }),
 				end: Effect.void,
 				exited: Effect.succeed("ended" as const),
 			}
@@ -343,16 +353,43 @@ export const runAcpSession = (
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null
-				? false
+				? null
 				: yield* connection.loadSession(keptId, options.cwd, tools).pipe(Effect.catch(failed))
-		const sessionId =
-			loaded && keptId !== null
-				? keptId
-				: yield* connection.newSession(options.cwd, tools).pipe(Effect.catch(failed))
+		const opened =
+			loaded ?? (yield* connection.newSession(options.cwd, tools).pipe(Effect.catch(failed)))
+		const { sessionId } = opened
+		const offered = yield* Ref.make(opened.options)
+		/** the agent works in another of its ways: true where that is news */
+		const modeIs = (mode: string) =>
+			Ref.modify(offered, (from): readonly [boolean, AgentOptions] =>
+				from.modes === null || from.modes.current === mode
+					? [false, from]
+					: [true, { ...from, modes: { ...from.modes, current: mode } }],
+			)
+		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
+		// that was only planning would go on to change files
+		const before = kept?.mode
+		if (
+			before !== undefined &&
+			opened.options.modes !== null &&
+			opened.options.modes.current !== before &&
+			opened.options.modes.offered.some((each) => each.id === before)
+		) {
+			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
+			yield* modeIs(before)
+		}
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
 		const checkpoint = (seq: number) =>
-			options.keptWrite({ sessionId, loadSession: about.loadSession, lastSeq: seq, turning })
+			Effect.flatMap(Ref.get(offered), ({ modes }) =>
+				options.keptWrite({
+					sessionId,
+					loadSession: about.loadSession,
+					lastSeq: seq,
+					turning,
+					...(modes === null ? {} : { mode: modes.current }),
+				}),
+			)
 		yield* checkpoint(seed)
 		let refused = false
 		const sendEvents = (events: ReadonlyArray<CodeEvent>) => {
@@ -374,9 +411,17 @@ export const runAcpSession = (
 		if (wasTurning) {
 			yield* sendEvents(feed.ended("interrupted", 0))
 		}
-		if (kept !== null && kept.sessionId !== null && !loaded) {
+		if (kept !== null && kept.sessionId !== null && loaded === null) {
 			yield* sendEvents(feed.startedOver())
 		}
+		/** The agent works in another of its ways: kept for when it is started again, and said to kira. */
+		const worksAs = (mode: string) =>
+			Effect.gen(function* () {
+				if (yield* modeIs(mode)) {
+					yield* checkpoint(feed.nextSeq() - 1)
+					yield* options.offers(yield* Ref.get(offered))
+				}
+			})
 		/**
 		 * Says what the agent said since the last time, then what `make` adds, in one batch and in the
 		 * order counted. It is taken from the connection here and nowhere else, so what the agent said
@@ -387,6 +432,11 @@ export const runAcpSession = (
 		const publish = (make: () => ReadonlyArray<CodeEvent> = () => []) =>
 			Effect.gen(function* () {
 				const batch = yield* connection.updates
+				for (const update of batch) {
+					if (update._tag === "mode") {
+						yield* worksAs(update.mode)
+					}
+				}
 				yield* Ref.update(writing, (text) => batch.reduce(writingAfter, text))
 				const events = [...batch.flatMap((update) => feed.update(update)), ...make()]
 				yield* sendEvents(events)
@@ -694,6 +744,18 @@ export const runAcpSession = (
 				}),
 			pick: (key, option) => Effect.asVoid(answer({ key, option })),
 			stop: cancel(false),
+			setMode: (mode) =>
+				connection.setMode(sessionId, mode).pipe(
+					Effect.andThen(ordered(worksAs(mode))),
+					Effect.as("set" as const),
+					Effect.catch((error) =>
+						Effect.as(
+							log(`The agent was not put in another mode. ${error.message}`),
+							error._tag === "AcpGone" ? ("not_running" as const) : ("refused" as const),
+						),
+					),
+				),
+			options: Ref.get(offered),
 			end: cancel(true),
 			exited: Deferred.await(exited),
 		}

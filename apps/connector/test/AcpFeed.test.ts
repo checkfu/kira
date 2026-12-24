@@ -242,12 +242,11 @@ describe("the ACP feed mapping", () => {
 		expect(feed.userSaid("go").seq).toBe(2)
 	})
 
-	it("commands and the mode are kept, and nothing says them in chat", () => {
+	it("commands are kept, and neither they nor a mode is said in chat", () => {
 		const feed = make(at)
 		expect(feed.update({ _tag: "command", commands: ["lint", "test"] })).toEqual([])
 		expect(feed.update({ _tag: "mode", mode: "code" })).toEqual([])
 		expect(feed.commands()).toEqual(["lint", "test"])
-		expect(feed.mode()).toBe("code")
 	})
 
 	it("says all of what an ask would allow: its own input, else the call's last, never cut unseen", () => {

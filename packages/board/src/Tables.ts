@@ -3234,4 +3234,8 @@ END;
 ALTER TABLE code_sessions ADD COLUMN said_at INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX code_sessions_unread_words ON code_sessions (updated_at) WHERE updated_at > said_at;
 `,
+	// what a session's agent on a machine lets its person choose, as JSON; null until it has said
+	`
+ALTER TABLE code_sessions ADD COLUMN agent_options TEXT;
+`,
 ]

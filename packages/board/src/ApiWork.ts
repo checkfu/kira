@@ -45,7 +45,7 @@ import {
 } from "./Issues.ts"
 import { Label, LabelField, NewLabel } from "./Labels.ts"
 import { LinkShown, NewLink } from "./Links.ts"
-import { SessionShown, SessionWork } from "./MachineWords.ts"
+import { AgentOptions, SessionShown, SessionWork } from "./MachineWords.ts"
 import { MessageFound } from "./Messages.ts"
 import { PrefixShown } from "./Prefixes.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
@@ -267,6 +267,10 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		 * For everyone who can open it: the money is the workspace's. Null from a server that does not say yet.
 		 */
 		cost: Schema.NullOr(Cost).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** What its agent on a machine lets its person choose; null until its machine has said, and on the host. */
+		agentOptions: Schema.NullOr(AgentOptions).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** The terminals it has on its machine besides its agent's; left out by a kira before them. */
 		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
 		/** Whether it may be carried on where its agent left it on its machine; left out by a kira before that, and on the host. */
