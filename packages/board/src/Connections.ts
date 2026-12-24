@@ -207,9 +207,16 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 const attachedNames = (value: unknown): ReadonlyArray<string> =>
 	Schema.decodeUnknownSync(Attached)(value) ?? []
 
-/** The workspace's own connection is an admin's to change; a bot's own stays its person's. */
-const workspaces = (sql: Sql, owner: unknown, actor: Actor) => {
-	if (owner === WORKSPACE) {
+/**
+ * The workspace's own connection is an admin's to change; a bot's own stays its person's, and one on
+ * a person's own account theirs, whatever their role: nobody else could end it.
+ */
+const workspacesOwn = (
+	sql: Sql,
+	{ owner, ownAccount }: { readonly owner: unknown; readonly ownAccount: unknown },
+	actor: Actor,
+) => {
+	if (owner === WORKSPACE && ownAccount !== personFor(actor)) {
 		roleOnly(sql, "admin", actor)
 	}
 }
@@ -240,7 +247,7 @@ export const connectionType = (sql: Sql): RecordType => ({
 		personOnly("Connection", actor)
 		// which bots take it is each bot's person's (attach)
 		if (field !== "attached") {
-			workspaces(sql, record["owner"], actor)
+			workspacesOwn(sql, { owner: record["owner"], ownAccount: record["own_account"] }, actor)
 		}
 		yoursAlone(sql, record["own_account"], actor)
 	},
@@ -293,7 +300,7 @@ export const toolType = (sql: Sql): RecordType => ({
 			"SELECT own_account AS own, owner FROM connections WHERE id = ?",
 			String(record["connection"]),
 		)[0]
-		workspaces(sql, its?.owner, actor)
+		workspacesOwn(sql, { owner: its?.owner, ownAccount: its?.own }, actor)
 		yoursAlone(sql, its?.own, actor)
 	},
 })
@@ -356,7 +363,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 	/** One a person may change: open, and theirs if it is someone's own account. */
 	const mine = (id: string, actor: Actor) => {
 		const stored = open(id)
-		workspaces(sql, stored.owner, actor)
+		workspacesOwn(sql, stored, actor)
 		yoursAlone(sql, stored.ownAccount, actor)
 		return stored
 	}
@@ -379,7 +386,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 	/** A person may give a connection to the workspace, or to an agent of their own. */
 	const mayGive = (owner: string, actor: Actor) => {
 		if (owner === WORKSPACE) {
-			workspaces(sql, owner, actor)
+			roleOnly(sql, "admin", actor)
 			return
 		}
 		if (!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", owner, personFor(actor))) {

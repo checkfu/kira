@@ -167,7 +167,7 @@ export const makeConnectionSignInRoutes = (
 	const toChange = (actor: Actor, id: string) =>
 		Effect.gen(function* () {
 			const found = yield* mineFor(actor.by, id)
-			if (found.bot === null) {
+			if (found.bot === null && found.connection.ownAccount !== emailOf(actor.by)) {
 				yield* askBoard(() => board.people.needs("admin", actor))
 			}
 			return found
