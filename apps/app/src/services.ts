@@ -57,6 +57,7 @@ import { CodeClient } from "./CodeClient.ts"
 import { SendCode } from "./CodeSend.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
+import { MachineBranches } from "./MachineBranches.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
 import { ShowThinking, ThinkingShown } from "./bots/Thinking.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
@@ -127,6 +128,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// making a new worktree ready on a person's machine, and its owner's yes to it
 		// how a person's own machine is set up: read from it and changed there
 		MachineSetupLayers,
+		MachineBranches.layer,
 		// the turns of a session on a person's machine, and putting its files back to before one
 		TurnLayers,
 		// running a project's run script in a session on a person's machine

@@ -70,6 +70,14 @@ export class SessionPulls extends UiRpc.QueryService<SessionPulls>()("kira/Sessi
 	staleTime: "1 minute",
 }) {}
 
+/** The open pull requests a project's session can start from, newest first. */
+export class PullsToStart extends UiRpc.QueryService<PullsToStart>()("kira/PullsToStart", {
+	group: Api,
+	client: KiraClient,
+	tag: "PullsToStart",
+	staleTime: "30 seconds",
+}) {}
+
 /** Every machine people connected to run Code sessions on: everyone sees them all. */
 export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
 	group: Api,
@@ -175,6 +183,7 @@ export const CodeData = together(
 	refreshed(CodeListed),
 	held(CodePromptSearch),
 	refreshed(SessionPulls),
+	refreshed(PullsToStart),
 	refreshed(CodeProjects),
 	// the rest: commands
 	held(EditCode),

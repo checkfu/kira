@@ -9,7 +9,7 @@ type AgentStep = typeof AgentStep.Type
 const AGENT_STEPS: ReadonlyArray<AgentStep> = ["key", "connect", "machine"]
 
 export const Step = Schema.Literals(["import", "key", "connect", "machine"])
-type Step = typeof Step.Type
+export type Step = typeof Step.Type
 
 /** What whoever starts a workspace is offered: the steps about agents only where bots can run. */
 export const started = (agentService: boolean): Onboarding => ({

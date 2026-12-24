@@ -50,6 +50,7 @@ afterEach(() => {
 const gitHub = () => {
 	const there = {
 		app: true,
+		busy: false,
 		repos: ["acme/Web"],
 		code: "a-code",
 		asked: [] as Array<string>,
@@ -85,6 +86,9 @@ const gitHub = () => {
 			)
 		}
 		if (pathname === "/app" || pathname.startsWith("/app/")) {
+			if (there.busy) {
+				return new Response("{}", { status: 403, headers: { "retry-after": "60" } })
+			}
 			if (!there.app || !signedByApp(as)) {
 				return new Response("{}", { status: 401 })
 			}
@@ -381,6 +385,18 @@ describe("connecting GitHub from Settings", () => {
 			yield* kira.call("DELETE", "/api/github")
 			assert.isNull((yield* kira.shown).app)
 			assert.strictEqual(yield* kira.deliver("ping", "d", {}), 401)
+		}),
+	)
+
+	it.effect("keeps the app and its repositories while GitHub asks to be asked later", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			yield* kira.connected
+			yield* kira.shown
+			kira.there.busy = true
+			const { app } = yield* kira.shown
+			assert.strictEqual(app?.lost, false)
+			assert.lengthOf(app?.repos ?? [], 1)
 		}),
 	)
 

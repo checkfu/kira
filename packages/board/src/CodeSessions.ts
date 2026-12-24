@@ -19,6 +19,7 @@ import { refusal } from "./Refused.ts"
 import type { LimitStop } from "./SpendLimits.ts"
 import { CodeEffort, limitStopAfter, LIMIT_STOPPED, SpendLimit } from "./SpendLimits.ts"
 import { startFrom } from "./StartFrom.ts"
+import type { StartFrom } from "./StartFrom.ts"
 import { keepWith, withAttached } from "./SentWith.ts"
 import type { AttachedItem } from "./Attached.ts"
 import { allOf, any, rows } from "./Sql.ts"
@@ -369,6 +370,9 @@ export const makeCodeSessions = (
 		lastSeq,
 		/** The session a bot asked in this message's thread for its person already holds, if any. */
 		seated,
+		/** Where a start would begin, read as the start itself reads it; refused where it can't. */
+		startsFrom: (project: string | null, picked: StartFrom | undefined) =>
+			startFrom(sql, project, picked),
 		/**
 		 * Starts a session in a terminal on one of the person's own machines.
 		 * Only a person, and only on a machine that is theirs and still stands.

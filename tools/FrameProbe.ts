@@ -6,8 +6,8 @@ import { PNG } from "pngjs"
 import { applyAll, empty } from "@kira/board/Canvas"
 import { lookedAt, LOOK_BYTES, LOOK_SIDE } from "@kira/board/Looks"
 import { readVersion, versionText } from "@kira/board/CanvasStore"
-import { groundOf, lookPicture } from "../apps/app/src/design/Look.ts"
-import { facesOf, storedIn } from "../apps/app/src/design/Export.ts"
+import { facesOf, groundOf, storedIn } from "@kira/board/LookDocument"
+import { lookPicture } from "../apps/app/src/design/Look.ts"
 
 const file = "/api/files/file_fixture"
 const { canvas, outcomes } = applyAll(

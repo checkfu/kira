@@ -220,13 +220,15 @@ const answered = Effect.fn("GitHub.ask")(
 		const response = yield* asked
 		if (response.status === 403 || response.status === 429) {
 			// out of reads for the hour: worth trying again later, unless the token itself was refused
-			const left = response.headers["x-ratelimit-remaining"]
+			const later =
+				response.status === 429 ||
+				response.headers["x-ratelimit-remaining"] === "0" ||
+				response.headers["retry-after"] !== undefined
 			return yield* new SourceError({
-				why:
-					left === "0"
-						? "GitHub has no more reads for now. A token gives more; or it goes on later."
-						: "GitHub refused the token.",
-				refused: left !== "0",
+				why: later
+					? "GitHub has no more reads for now. A token gives more; or it goes on later."
+					: "GitHub refused the token.",
+				refused: !later,
 			})
 		}
 		if (response.status === 401) {
