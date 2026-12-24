@@ -13,6 +13,7 @@ import type {
 	FolderFault,
 	StartBranches,
 } from "@kira/wire/MachineApi"
+import { fileQuery } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
@@ -29,6 +30,7 @@ import { makeGit } from "./Machine.ts"
 import { repoOfAddress } from "./Origin.ts"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Git } from "./Places.ts"
+import { namesIn } from "./TrackedNames.ts"
 
 const { join, resolve } = paths
 
@@ -125,6 +127,17 @@ export const makeArranging = (options: ArrangingOptions) =>
 				const origin = yield* run(path, ["remote", "get-url", "origin"])
 				const there = origin.code === 0 ? repoOfAddress(origin.out) : null
 				return there !== null && there === repoOfAddress(repo)
+			})
+
+		/** The folder kept for a project, where it is a clone of the project's repository. */
+		const cloneOf = (project: string, repo: string) =>
+			Effect.gen(function* () {
+				const folder = yield* here(folderOf(project)).pipe(Effect.orElseSucceed(() => undefined))
+				return folder !== undefined &&
+					(yield* faultOf(folder)) === null &&
+					(yield* isCloneOf(folder, repo))
+					? folder
+					: undefined
 			})
 
 		/** The repositories right inside a folder: a folder of its own with a `.git` in it. */
@@ -297,12 +310,8 @@ export const makeArranging = (options: ArrangingOptions) =>
 			 */
 			branches: (project: string, repo: string): Effect.Effect<StartBranches> =>
 				Effect.gen(function* () {
-					const folder = yield* here(folderOf(project)).pipe(Effect.orElseSucceed(() => undefined))
-					if (
-						folder === undefined ||
-						(yield* faultOf(folder)) !== null ||
-						!(yield* isCloneOf(folder, repo))
-					) {
+					const folder = yield* cloneOf(project, repo)
+					if (folder === undefined) {
 						return { _tag: "NoFolder" } as const
 					}
 					const asked = yield* Effect.forkDetach(
@@ -335,6 +344,13 @@ export const makeArranging = (options: ArrangingOptions) =>
 						fresh,
 					} as const
 				}),
+			/** The files of a project's repository here whose path holds some letters; none where it has no folder. */
+			names: (project: string, repo: string, query: string) =>
+				Effect.flatMap(cloneOf(project, repo), (folder) =>
+					folder === undefined || !fileQuery(query)
+						? Effect.succeed([])
+						: namesIn(run, files, folder, query),
+				),
 			/** The folder kept for a project. Read each time, so one set while this runs is used. */
 			folderOf: (project: string) => here(folderOf(project)),
 			/** The agents this machine runs: presets the first time, then what its owner set. */

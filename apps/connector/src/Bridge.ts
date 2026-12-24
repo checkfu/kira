@@ -27,6 +27,7 @@ import {
 	REVIEWS,
 	FOLLOW_UP_PICTURES,
 	NAMES,
+	NAMES_FOLDER,
 	COMMITS,
 	SETS_MODE,
 	SETS_OPTIONS,
@@ -1074,7 +1075,7 @@ export const makeBridge = (
 						SETS_OPTIONS,
 						...(places === undefined ? [] : [NAMES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
-						...(options.arranging === undefined ? [] : [ARRANGES, LISTS_BRANCHES]),
+						...(options.arranging === undefined ? [] : [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER]),
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS, COMMITS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 					],
@@ -1285,6 +1286,14 @@ export const makeBridge = (
 							return Effect.forkScoped(
 								Effect.flatMap(
 									places?.names(words.session, words.query) ?? Effect.succeed([]),
+									(paths) => say({ _tag: "named", ask: words.ask, paths }),
+								),
+							)
+						case "folderNames":
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.arranging?.names(words.project, words.repo, words.query) ??
+										Effect.succeed([]),
 									(paths) => say({ _tag: "named", ask: words.ask, paths }),
 								),
 							)
