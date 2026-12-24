@@ -86,6 +86,12 @@ const setUp = () => {
 	const forgotten = new Set<string>()
 	const lookup = new Map<string, CheckfuError>()
 	const duringLookup: Array<() => void> = []
+	const unknownRun = (run: string) =>
+		new CheckfuError({
+			status: 404,
+			message: `Session ${run} not found.`,
+			note: { type: "not_found_error" },
+		})
 	const checkfu: Checkfu = {
 		workspaceFolder: (run, path) =>
 			Effect.sync(() => {
@@ -143,7 +149,10 @@ const setUp = () => {
 					: Option.none(),
 			),
 		message: (run, text, pictures = [], once, mode, withIt) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
+				if (forgotten.has(run)) {
+					return Effect.fail(unknownRun(run))
+				}
 				sent.push({
 					run,
 					text,
@@ -152,7 +161,7 @@ const setUp = () => {
 					...(mode === undefined ? {} : { mode }),
 					...(withIt === undefined ? {} : { with: withIt }),
 				})
-				return "asked" as const
+				return Effect.succeed("asked" as const)
 			}),
 		interrupt: (run) =>
 			Effect.suspend(() => {
@@ -171,13 +180,7 @@ const setUp = () => {
 				return Effect.fail(failure)
 			}
 			return forgotten.has(run)
-				? Effect.fail(
-						new CheckfuError({
-							status: 404,
-							message: `Session ${run} not found.`,
-							note: { type: "not_found_error" },
-						}),
-					)
+				? Effect.fail(unknownRun(run))
 				: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" })))
 		},
 		confirm: (run, ask, allow, why) =>
@@ -508,6 +511,18 @@ describe("a bot's library", () => {
 })
 
 describe("a chat's messages", () => {
+	it.effect("says a conversation the agent service forgot is gone, and how to go on", () =>
+		Effect.gen(function* () {
+			const { answer, forgotten, sent } = setUp()
+			forgotten.add("sesn_1")
+			const said = yield* answer(ADA, PATH, { text: "Are you there?" })
+			assert.strictEqual(said.status, 410)
+			assert.include(JSON.stringify(said.body), "no longer has this conversation")
+			assert.include(JSON.stringify(said.body), "start a new conversation")
+			assert.deepStrictEqual(sent, [])
+		}),
+	)
+
 	it.effect("go to the bot's run with their pictures, its person's alone", () =>
 		Effect.gen(function* () {
 			const { sent, ask } = setUp()

@@ -159,9 +159,10 @@ const check = (method: string, path: string, body: Json): void => {
 // ---- the replies -----------------------------------------------------------------------------------
 
 const page = (data: ReadonlyArray<Json>): Json => ({ data, next_page: null })
+/** `what`: in the service's own words, since kira reads from them which thing it no longer knows. */
 const missing = (what: string) => ({
 	status: 404,
-	body: { type: "error", error: { type: "not_found_error", message: `${what} was not found.` } },
+	body: { type: "error", error: { type: "not_found_error", message: what } },
 })
 
 const log = (
@@ -446,7 +447,7 @@ const route = async (
 	if (environment !== null && method === "POST") {
 		const held = environments.get(environment[1] ?? "")
 		if (held === undefined) {
-			return missing("The environment")
+			return missing(`Environment ${environment[1]} not found.`)
 		}
 		const next = { ...held, config: (body["config"] ?? held.config) as Json }
 		environments.set(held.id, next)
@@ -483,7 +484,7 @@ const route = async (
 		}
 		const held = vaults.get(vault[1] ?? "")
 		if (held === undefined) {
-			return missing("The vault")
+			return missing(`Vault ${vault[1]} not found.`)
 		}
 		if (vault[2] === undefined && method === "DELETE") {
 			vaults.delete(held.id)
@@ -518,7 +519,7 @@ const route = async (
 			if (found !== undefined && vault[4] !== undefined && method === "POST") {
 				held.credentials = held.credentials.filter((each) => each !== found)
 			}
-			return found === undefined ? missing("The credential") : ok(found)
+			return found === undefined ? missing("Credential not found.") : ok(found)
 		}
 	}
 	if (path === "/v1/agents" && method === "GET") {
@@ -546,7 +547,7 @@ const route = async (
 	if (agent !== null) {
 		const held = agents.get(agent[1] ?? "")
 		if (held === undefined) {
-			return missing("The agent")
+			return missing(`Agent ${agent[1]} not found.`)
 		}
 		if (agent[2] !== undefined) {
 			held.archived_at = now()
@@ -592,7 +593,7 @@ const route = async (
 			)
 		}
 		const found = CATALOG.find((each) => each["id"] === entry[1])
-		return found === undefined ? missing("The entry") : ok(found)
+		return found === undefined ? missing("Entry not found.") : ok(found)
 	}
 	if (path === "/v1/automations/test_tools" && method === "POST") {
 		return ok({ checked: 0, problems: [] })
@@ -606,7 +607,7 @@ const route = async (
 	if (automation !== null) {
 		const held = automations.get(automation[1] ?? "")
 		if (held === undefined) {
-			return missing("The automation")
+			return missing(`Automation ${automation[1]} not found.`)
 		}
 		if (automation[2] === "/archive") {
 			held.archived = true
@@ -671,7 +672,7 @@ const route = async (
 	if (automationRun !== null) {
 		const held = runs.get(automationRun[1] ?? "")
 		if (held === undefined) {
-			return missing("The run")
+			return missing("Run not found.")
 		}
 		const nodesOf = (): Record<string, never> => {
 			const owner = automations.get(held.automation)
@@ -745,7 +746,7 @@ const route = async (
 	if (session !== null) {
 		const held = sessions.get(decodeURIComponent(session[1] ?? ""))
 		if (held === undefined) {
-			return missing("The session")
+			return missing(`Session ${session[1]} not found.`)
 		}
 		const sub = session[2]
 		if (process.env["STANDIN_RELEASE"] === "newest") {
@@ -764,7 +765,7 @@ const route = async (
 			const diff = sub?.match(/^runs\/([^/]+)\/diff$/u)
 			if (diff !== undefined && diff !== null && method === "GET") {
 				const run = completed(held).find((each) => each.id === diff[1])
-				return run === undefined ? missing("The run") : ok(savedDiff(run))
+				return run === undefined ? missing("Run not found.") : ok(savedDiff(run))
 			}
 			if (sub === "fork" && method === "POST") {
 				const at = body["at_seq"]
@@ -851,7 +852,7 @@ const route = async (
 				names.set(rest.split("/")[0] ?? "", rest.includes("/") ? "directory" : "file")
 			}
 			if (names.size === 0) {
-				return missing("The folder")
+				return missing(`No saved directory at ${folder}.`)
 			}
 			return ok({
 				data: [...names.entries()]
@@ -869,7 +870,7 @@ const route = async (
 			const path = url.searchParams.get("path") ?? ""
 			const content = WORKSPACE.get(path)
 			return content === undefined
-				? missing("The file")
+				? missing(`No saved file at ${path}.`)
 				: ok({
 						...(process.env["STANDIN_RELEASE"] === "newest"
 							? { type: "session_workspace_file", path, size: Buffer.byteLength(content) }
@@ -975,7 +976,7 @@ const route = async (
 	if (credential !== null) {
 		const held = providerCredentials.get(credential[1] ?? "")
 		if (held === undefined) {
-			return missing("The credential")
+			return missing("Credential not found.")
 		}
 		if (method === "GET") {
 			return ok(held.body)
@@ -1231,7 +1232,7 @@ const serve = async (req: http.IncomingMessage, res: http.ServerResponse): Promi
 	if (reply === "streamed") {
 		return
 	}
-	if (reply.status === 404 && !/not found/iu.test(JSON.stringify(reply.body))) {
+	if (reply.status === 404 && !/not found|No saved/iu.test(JSON.stringify(reply.body))) {
 		process.stdout.write(`UNSCRIPTED ${method} ${url.pathname}\n`)
 	}
 	if (reply.status < 300) {

@@ -24,7 +24,7 @@ import { BotApi } from "@kira/wire/BotApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
-import { hostSaid, passedOn } from "./Checkfu.ts"
+import { forgets, hostSaid, passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { sentFile } from "./SentFiles.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
@@ -166,6 +166,13 @@ const ofAgent = (answer: (agent: string) => Answer) =>
 /** How long the host may take to stop a turn of a bot being retired. */
 const STOP_FOR = Duration.seconds(10)
 
+/**
+ * The agent service was replaced or emptied, so no try again reaches this conversation. One begun
+ * after it makes the bot there again.
+ */
+const goneWords = (main: boolean) =>
+	`The agent service no longer has this conversation, so the message was not sent. To go on, ${main ? "choose Reset conversation in the ⋯ menu above" : "start a new conversation"}.`
+
 const runOf = (chat: BotChat) =>
 	chat.run === null
 		? Effect.fail(new Answered({ status: 409, message: "The chat is still starting" }))
@@ -272,15 +279,24 @@ export const makeBotRoutes = (
 				}
 			}
 			const instructions = instructionsNote(board, id)
-			const taken = yield* checkfu.message(
-				run,
-				text,
-				pictures,
-				undefined,
-				body.mode,
-				files.length === 0 ? undefined : { files },
-				instructions.notes,
-			)
+			const agent = board.hosted.onHost(chat.bot)?.agent
+			const taken = yield* checkfu
+				.message(
+					run,
+					text,
+					pictures,
+					undefined,
+					body.mode,
+					files.length === 0 ? undefined : { files },
+					instructions.notes,
+				)
+				.pipe(
+					Effect.catchIf(
+						(error) => forgets(error, agent === undefined ? [run] : [run, agent]),
+						() =>
+							Effect.fail(new Answered({ status: 410, message: goneWords(chat.main === true) })),
+					),
+				)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				instructions.told()
