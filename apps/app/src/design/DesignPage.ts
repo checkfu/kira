@@ -185,6 +185,7 @@ import { cameraUpdates } from "./DesignPageCamera.ts"
 import { penUpdates } from "./DesignPagePen.ts"
 import { textUpdates } from "./DesignPageText.ts"
 import { presentUpdates } from "./DesignPagePresent.ts"
+import { threadOf } from "../thread/ChannelRead.ts"
 
 /** One control of the instance's props, as the inspector draws it. */
 type PropRow =
@@ -745,7 +746,7 @@ const DesignPageMade = DesignPageSpec.make({
 		)
 
 		// the open comments on layers, with the layer each is about while it is still there
-		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const thread = threadOf(h.queries.thread)
 		const commented = thread.flatMap((message) => {
 			if (
 				message.parent !== null ||

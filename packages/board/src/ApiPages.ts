@@ -1,3 +1,4 @@
+import { ChangeListed } from "./Activity.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import {
@@ -81,7 +82,10 @@ export class DocGet extends Rpc.make("DocGet", {
 	payload: { id: Id },
 	success: Schema.Struct({
 		doc: Doc,
-		history: Schema.Array(Change),
+		/** its newest lines, oldest first */
+		history: Schema.Array(ChangeListed),
+		/** who it was made by, and through which bot: its first line may be long past the newest */
+		made: Schema.NullOr(ChangeListed).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** The fields whose current words an untrusted bot wrote: "body" for the text. */
 		outside: Schema.Array(Schema.String),
 		versions: Schema.Array(DocVersion),

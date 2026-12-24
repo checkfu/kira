@@ -1,4 +1,5 @@
-import type { Change, Day, Priority } from "@kira/board/Values"
+import type { ChangeListed } from "@kira/board/Activity"
+import type { Day, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
 import { PRIORITY_WORDS, STATUS_WORDS } from "@kira/board/FieldWords"
 import { OPEN, Status } from "@kira/board/Issues"
@@ -53,7 +54,7 @@ export interface Actor {
 }
 
 /** One line of a record's history. */
-export type ActivityLine = Change
+export type ActivityLine = ChangeListed
 
 /** An issue as lists show it. */
 export type Issue = IssueListed

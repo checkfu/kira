@@ -1,4 +1,5 @@
 import { lineHolding } from "./DocLine.ts"
+import { makeActivity } from "./Activity.ts"
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { makeCodeCarry } from "./CodeCarry.ts"
@@ -177,22 +178,6 @@ import { person, personFor } from "./Values.ts"
 /** A sentence as the clause after a colon: lower-case first letter, no closing period. */
 const asClause = (sentence: string) =>
 	`${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`.replace(/\.$/u, "")
-
-/**
- * What an import brought in shows as one line: the first it wrote of the
- * record, and none of the rest. What anyone did after stays as it was.
- */
-const collapseImports = <A extends { readonly door: string }>(lines: ReadonlyArray<A>) => {
-	let imported = false
-	return lines.filter((line) => {
-		if (line.door !== "import") {
-			return true
-		}
-		const first = !imported
-		imported = true
-		return first
-	})
-}
 
 /**
  * `said` hears what the board has no one to refuse to: a stored row it had to
@@ -573,6 +558,7 @@ export const makeBoard = (
 	const botGroups = makeBotGroups(sql, records, hosted, atLimit, openedEarly)
 	const pins = makePins(sql, records, channels, (id) => messages.get(id))
 	const links = makeLinks(sql, records)
+	const activity = makeActivity(records, links, suggestions, milestones)
 	const stars = makeStars(sql)
 	const whiteboardItems = makeWhiteboardItems(sql, () => records.beat())
 	const views = makeViews(sql, records)
@@ -2015,34 +2001,12 @@ export const makeBoard = (
 			reader: string,
 			of?: { readonly by: string; readonly from: number; readonly until: number },
 		) => records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
-		/**
-		 * What an issue or project shows as its activity: its own lines, and those
-		 * of the links it is an end of, in the order they were made.
-		 */
-		activity: (type: "issue" | "project" | "doc", id: string) =>
-			collapseImports(
-				[
-					...records.history(type, id),
-					// what was suggested for a doc is part of what happened to it
-					...(type === "doc"
-						? suggestions.forDoc(id).flatMap((each) => records.history("suggestion", each.id))
-						: []),
-					// links join issues and projects; a doc has none
-					...(type === "doc" ? [] : links.historyOf(type, id)),
-				].toSorted((a, b) => a.seq - b.seq),
-			),
-		/**
-		 * A project's activity as its page shows it: `activity`, and the lines of its milestones,
-		 * deleted ones too, so a delete is there to undo.
-		 */
-		projectActivity: (id: string) =>
-			collapseImports(
-				[
-					...records.history("project", id),
-					...milestones.everOf(id).flatMap((milestone) => records.history("milestone", milestone)),
-					...links.historyOf("project", id),
-				].toSorted((a, b) => a.seq - b.seq),
-			),
+		/** What an issue, a project or a doc shows as its activity, whole (Activity.ts). */
+		activity: activity.whole,
+		/** The same a page at a time, as pages and agents read it. */
+		activityPage: activity.page,
+		/** The line that says who made a record; null for one from before lines were kept. */
+		madeLine: activity.made,
 		/** Posts a message and attaches the files it names, or does neither. */
 		postMessage: (message: NewMessage, actor: Actor, key: string): Message =>
 			sql.atomically(() => {

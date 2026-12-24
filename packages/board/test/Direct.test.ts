@@ -120,6 +120,7 @@ const ROWS = {
 	IssuePlace: { none: "issues' titles and numbers" },
 	IssueCounts: { none: "counts of issues" },
 	IssueGet: { none: "an issue and its own thread" },
+	ActivityPage: { none: "what happened to an issue or a project" },
 	IssueDelegation: {
 		none: "which bot works on an issue, and how far it has got: an issue is no conversation",
 	},
@@ -162,6 +163,10 @@ const ROWS = {
 	Following: { ask: (api, as) => api.Following({ type: "channel", id: "dm1" }, as) },
 	Thread: {
 		ask: (api, as) => api.Thread({ homeType: "channel", home: "dm1" }, as),
+		bobSees: true,
+	},
+	ThreadPage: {
+		ask: (api, as) => api.ThreadPage({ homeType: "channel", home: "dm1" }, as),
 		bobSees: true,
 	},
 	ChannelPage: {

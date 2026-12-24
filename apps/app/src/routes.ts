@@ -381,6 +381,9 @@ export const chatHref = () => AppRoute.Chat.href()
 export const threadsHref = () => AppRoute.Threads.href()
 /** A message's anchor on its page, for a link that lands on it. */
 export const messageAnchor = (id: string) => `message-${id}`
+/** The message an address's #hash opens its page at; null for none, or for another place in it. */
+export const messageAt = (hash: string): string | null => /^#message-(.+)$/u.exec(hash)?.[1] ?? null
+
 /** The #hash that opens a page at a message, or nothing when there is none to open at. */
 export const atMessage = (message: string | null) =>
 	message === null ? "" : `#${messageAnchor(message)}`

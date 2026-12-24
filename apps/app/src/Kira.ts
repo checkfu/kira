@@ -68,6 +68,7 @@ export {
 export {
 	IssueCounts,
 	IssuePlace,
+	ActivityPages,
 	IssueGet,
 	ProjectGet,
 	Issues,

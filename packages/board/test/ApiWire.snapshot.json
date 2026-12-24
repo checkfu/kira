@@ -1,4 +1,10 @@
 {
+	"ActivityPage": {
+		"payload": "cfe3b202440669ab",
+		"success": "2cdf6566f1a95f17",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"ApprovalAnswer": {
 		"payload": "79812eb1c97d5c73",
 		"success": "bf47b60c3ba85db5",
@@ -841,7 +847,7 @@
 	},
 	"DocGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "2abb0ab198644e25",
+		"success": "fc9855d5f0a27845",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1123,7 +1129,7 @@
 	},
 	"IssueGet": {
 		"payload": "0d0019f764ebf72b",
-		"success": "7e2577bbebd0ebef",
+		"success": "6f9bf32c91497e44",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1351,7 +1357,7 @@
 	},
 	"ProjectGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "a71921f0e90a2432",
+		"success": "a4e31a08dd5a5556",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1646,6 +1652,12 @@
 	"Thread": {
 		"payload": "56052e4a5411c784",
 		"success": "ea18ed9a4643dbd5",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"ThreadPage": {
+		"payload": "306c0ea6d5125e80",
+		"success": "27fada823fee6e73",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

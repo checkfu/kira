@@ -509,6 +509,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		type: "issue" | "project",
 		id: string,
 		words: "Said" | "Left" = "Left",
+		history: ReadonlyArray<Change> = board.activity(type, id),
 	): ReadonlyArray<ActivityLine> => {
 		const who = actors()
 		const said = (line: Change): string =>
@@ -536,7 +537,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				? `unlinked: ${what}`
 				: `linked: ${what}`
 		}
-		return board.activity(type, id).map((line) => {
+		return history.map((line) => {
 			const did = line.type === "link" ? linkSaid(line) : said(line)
 			const bare = line.type === "link" || line.field === "created" || line.field === "archived"
 			return {
@@ -548,6 +549,15 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				at: new Date(line.at).toISOString(),
 			}
 		})
+	}
+
+	/** What get shows of what happened: the newest lines, and whether there were more. */
+	const newestOf = (type: "issue" | "project", id: string) => {
+		const { history, earlier } = board.activityPage(type, id, null)
+		return {
+			activity: activityOf(type, id, "Left", history),
+			...(earlier === null ? {} : { moreActivity: true as const }),
+		}
 	}
 
 	/** A record's links that are on, named as IssueLink names them. */
@@ -1005,7 +1015,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					...summaryOf(listed, call),
 					description: issue?.description ?? "",
 					filedAt: new Date(listed.createdAt).toISOString(),
-					activity: activityOf("issue", listed.id),
+					...newestOf("issue", listed.id),
 					subIssues: board.issues.subIssuesOf(listed.id).map((sub) => ({
 						key: keyOf(sub.number),
 						title: sub.title,
@@ -1032,7 +1042,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					})),
 					issues: page.entries.map((issue) => summaryOf(issue, call)),
 					moreIssues: page.cursor !== null,
-					activity: activityOf("project", listed.id),
+					...newestOf("project", listed.id),
 					...outsideOf("project", listed.id),
 					links: linksOf("project", listed.id),
 					...onIt("project", listed.id),

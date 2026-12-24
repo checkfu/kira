@@ -1,3 +1,4 @@
+import { threadOf } from "../thread/ChannelRead.ts"
 import {
 	readCanvas,
 	withComing,
@@ -1487,7 +1488,7 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	// a comment opened: its layer selected and its page shown; opened again, it is let go
 	const opened = (id: string) => {
-		const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
+		const thread = threadOf($.queries.thread)
 		const spot = thread.find((message) => message.id === id)?.spot
 		const layer = layers.find((each) => each.id === spot?.item && !each.deleted)
 		// its layer is gone: the page it was pinned on is shown, where its pin still is

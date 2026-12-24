@@ -272,8 +272,6 @@ export const makeLinks = (sql: Sql, records: Records) => {
 			return row === undefined ? undefined : linkOfRow(row)
 		},
 		/** The history lines of every link a record is an end of. */
-		historyOf: (type: LinkEndType, id: string): ReadonlyArray<Change> =>
-			of(type, id).flatMap((link) => records.history("link", link.id)),
 	}
 }
 export type Links = ReturnType<typeof makeLinks>
