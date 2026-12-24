@@ -10,8 +10,9 @@ import {
 	SignInToGitHub,
 	SignOutOfGitHub,
 } from "../src/GitHubConnection.ts"
+import type { Board } from "@kira/board/Board"
 import { GitHub } from "../src/settings/GitHub.ts"
-import { BEA, world } from "./world.ts"
+import { BEA, beaIsMember, world } from "./world.ts"
 
 const NONE: GitHubConnection = { app: null, cannot: null, you: null, byHand: false }
 const app = {
@@ -26,7 +27,7 @@ const app = {
 		{ name: "acme/api", private: true, used: false },
 	],
 }
-const kira = (connection: GitHubConnection) => {
+const kira = (connection: GitHubConnection, seed: (board: Board) => void = () => undefined) => {
 	const asked: Array<string> = []
 	let there = connection
 	const layer = Layer.mergeAll(
@@ -61,13 +62,30 @@ const kira = (connection: GitHubConnection) => {
 				}),
 			),
 		),
-	).pipe(Layer.provideMerge(world(() => undefined).layer))
+	).pipe(Layer.provideMerge(world(seed).layer))
 	return { asked, layer }
 }
 const button = (name: string) => HtmlLocator.role("button", { name })
 const says = (words: string) => Locator.text(words, { exact: false })
 
 describe("GitHub in Settings", () => {
+	it.each([
+		["not connected", NONE],
+		["connected", { ...NONE, app }],
+	])("tells a member who can change it, with no control that would refuse them: %s", (_, at) =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(GitHub, {})
+			yield* page.expect(button("Connect GitHub")).toBeAbsent()
+			yield* page.expect(button("Disconnect")).toBeAbsent()
+			if (at.app === null) {
+				yield* page.expect(says("Not connected. Only an admin can do that. Ask Ada.")).toExist()
+			} else {
+				// signing in as oneself is anyone's
+				yield* page.expect(button("Sign in")).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(kira(at, beaIsMember).layer), Effect.runPromise),
+	)
+
 	it("takes a person to GitHub for their account or an organization, never a made-up name", async () => {
 		const { asked, layer } = kira(NONE)
 		await Effect.gen(function* () {

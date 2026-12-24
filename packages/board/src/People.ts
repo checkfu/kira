@@ -144,6 +144,17 @@ export const personOnly = (operation: PersonOnly, actor: Actor): void => {
 	}
 }
 
+/** Says that a thing is for this role, and which of these people to ask. */
+export const askWords = (
+	needs: "admin" | "owner",
+	people: ReadonlyArray<{ readonly name: string; readonly role: Role }>,
+): string =>
+	`Only ${needs === "owner" ? "an owner" : "an admin"} can do that. Ask ${people
+		.filter((each) => hasRole(each.role, needs))
+		.slice(0, 3)
+		.map(({ name }) => name)
+		.join(" or ")}.`
+
 /** Refuses someone whose role is less than this, and says who can: the one check of a role at a record. */
 export const roleOnly = (sql: Sql, needs: Role, actor: Actor): void => {
 	if (actor.kind === "system") {
@@ -158,19 +169,16 @@ export const roleOnly = (sql: Sql, needs: Role, actor: Actor): void => {
 	if (role !== undefined && hasRole(role, needs)) {
 		return
 	}
-	const able = rows(
+	const everyone = rows(
 		sql,
 		Schema.Struct({ name: Schema.String, role: Role }),
 		"SELECT name, role FROM people WHERE state = 'active' ORDER BY name, email",
-	).filter((each) => hasRole(each.role, needs))
+	)
 	throw refusal(
 		"NotYours",
 		needs === "member"
 			? "You can look at this workspace, not change it. Ask an admin for more."
-			: `Only ${needs === "owner" ? "an owner" : "an admin"} can do that. Ask ${able
-					.slice(0, 3)
-					.map(({ name }) => name)
-					.join(" or ")}.`,
+			: askWords(needs, everyone),
 	)
 }
 

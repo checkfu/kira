@@ -14,6 +14,8 @@ import {
 	peopleOf,
 	Projects,
 	liveProjectsOf,
+	refusalWords,
+	refusedAs,
 	isOpenImport,
 	StartExportImport,
 	StartImport,
@@ -340,9 +342,12 @@ export const ImportTracker = Html.component({
 			// one may be running that is not known of yet: nothing offers to start another
 			if (imports === undefined) {
 				return [
-					AsyncResult.isFailure(h.queries.imports)
-						? NotLoaded(h, { key: "not-loaded", props: { what: "the imports" } })
-						: h.p.attrs(sx(styles.hint)).children("Loading…"),
+					// for an admin alone: the refusal says who to ask, where trying again never helps
+					refusedAs(h.queries.imports, "NotYours")
+						? h.p.attrs(sx(styles.hint)).children(refusalWords(h.queries.imports))
+						: AsyncResult.isFailure(h.queries.imports)
+							? NotLoaded(h, { key: "not-loaded", props: { what: "the imports" } })
+							: h.p.attrs(sx(styles.hint)).children("Loading…"),
 				]
 			}
 			if (open === undefined) {

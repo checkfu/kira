@@ -9,7 +9,8 @@ import { ModelKeysOf, RemoveModelKey, SetModelKey } from "../src/ModelKeys.ts"
 import { Models } from "../src/settings/Models.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { StageMessage, world } from "./world.ts"
+import { beaIsMember, StageMessage, world } from "./world.ts"
+import type { Board } from "@kira/board/Board"
 
 // The AI models section of Settings, driven as a member drives it: every state of a provider's
 // row, and a key typed once and not kept by the page after it is sent.
@@ -54,9 +55,14 @@ const Stage = Html.component({
 		}),
 })
 
-const serving = (state: ModelKeysListed, sent: Array<string>, failRemove = false) =>
+const serving = (
+	state: ModelKeysListed,
+	sent: Array<string>,
+	failRemove = false,
+	seed: (board: Board) => void = () => undefined,
+) =>
 	Layer.mergeAll(
-		world().layer,
+		world(seed).layer,
 		ModelKeysOf.toLayer(Effect.succeed(() => Effect.succeed(state))),
 		SetModelKey.toLayer(
 			Effect.succeed(
@@ -105,6 +111,18 @@ describe("settings: AI models", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(serving(listed, []), delayed)),
+			Effect.runPromise,
+		)
+	})
+	it("tells a member who can change a key, with no control that would refuse them", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("Connected · 182 models", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Only an admin can do that. Ask Ada.")).toExist()
+			yield* page.expect(HtmlLocator.role("button")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(serving(listed, [], false, beaIsMember)),
 			Effect.runPromise,
 		)
 	})

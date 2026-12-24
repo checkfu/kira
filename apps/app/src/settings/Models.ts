@@ -9,6 +9,7 @@ import { MODEL_PROVIDERS, labelOf } from "@kira/board/ModelProviders"
 import { ModelProviderDefinition, NOT_KEPT_HERE } from "@kira/wire/ModelKeysApi"
 import type { ModelProviderShown } from "@kira/wire/ModelKeysApi"
 import { AppCommand } from "../AppCommand.ts"
+import { askAnAdmin, GetMe, People } from "../Kira.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "../ModelKeys.ts"
 import { setBy, valueFrom } from "../ProjectSecretsForm.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -193,7 +194,11 @@ export const Models = Html.component({
 	events: ModelsEvents,
 	// a key being typed is never written to the browser's history: Back finds the sheet shut
 	restore: false,
-	queries: { keys: { query: ModelKeysOf, args: () => ({}) } },
+	queries: {
+		keys: { query: ModelKeysOf, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+	},
 }).make({
 	init: () => ({
 		open: null,
@@ -316,6 +321,8 @@ export const Models = Html.component({
 				)
 		}
 		const { service } = listed
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
+		const canChange = service.canKeepKeys && ask === null
 		const rowOf = (id: string) => listed.providers.find((each) => each.id === id)
 		const removalProvider = model.removing?.split(":")[0]
 		const removalRow = removalProvider === undefined ? undefined : rowOf(removalProvider)
@@ -537,7 +544,7 @@ export const Models = Html.component({
 			],
 		})
 		const removesOf = (row: ModelProviderShown): ReadonlyArray<string> =>
-			service.canKeepKeys
+			canChange
 				? [...row.others.map((other) => other.id), ...(row.key === undefined ? [] : [row.key.id])]
 				: []
 		const rowView = (row: ModelProviderShown) => {
@@ -563,7 +570,7 @@ export const Models = Html.component({
 						),
 					),
 					h.div.attrs(sx(styles.ends)).children(
-						service.canKeepKeys && (provider !== undefined || row.state === "key")
+						canChange && (provider !== undefined || row.state === "key")
 							? Button(h, { size: "sm", emphasis: "outline" })
 									.on(
 										"click",
@@ -596,11 +603,12 @@ export const Models = Html.component({
 			service.connected && !service.canKeepKeys
 				? h.p.attrs({ role: "alert", ...sx(part.empty) }).children(NOT_KEPT_HERE)
 				: null,
+			service.canKeepKeys && ask !== null && h.p.attrs(sx(part.lede)).children(ask),
 			model.removingError !== null
 				? InlineNotice(h, { tone: "danger", text: model.removingError })
 				: null,
 			h.div.attrs(sx(part.card)).children(listed.providers.map(rowView)),
-			service.connected && service.canKeepKeys
+			service.connected && canChange
 				? h.div.attrs(sx(styles.adding)).children(
 						Button(h, { size: "sm", emphasis: "outline" })
 							.attrs({ "aria-label": "Describe a provider of your own" })
