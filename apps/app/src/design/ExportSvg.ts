@@ -1351,10 +1351,10 @@ export const svgOf = (
 				: [tag("g", group, ...parts)]
 	}
 
-	const shapes = around.reduceRight<ReadonlyArray<Tag | string>>(
-		(inside, transform) => [tag("g", { transform }, ...inside)],
-		drawn(layer),
-	)
+	/** The layer, inside the turns of what holds it: the outermost first. */
+	const turned = ([transform, ...inner]: ReadonlyArray<string>): ReadonlyArray<Tag | string> =>
+		transform === undefined ? drawn(layer) : [tag("g", { transform }, ...turned(inner))]
+	const shapes = turned(around)
 	const defs = [...(faces === "" ? [] : [faces]), ...sheet.defs]
 	return written(
 		tag(
