@@ -26,11 +26,12 @@ const asked = () => {
 	made.people.invite(BEN, ada(1))
 	made.people.join(BEN, "Ben", ben(1))
 	made.machines.connect({ id: MINI, name: "Studio" }, ada(2))
+	made.machines.saidAcp(MINI, true)
 	made.projects.create({ id: "p1", title: "Launch" }, ada(2), "p1")
 	made.projects.edit("p1", "setup_script", null, PLAN.script, ben(3), "p2")
 	made.projects.edit("p1", "copy_files", null, PLAN.copy, ben(3), "p3")
 	made.code.start(
-		{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code", project: "p1" },
+		{ id: "s1", title: "Fix login", machine: MINI, harness: "acp", project: "p1" },
 		ada(4),
 		"k1",
 	)

@@ -611,7 +611,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 										? []
 										: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
 								]
-							: [`Machine: ${machine.name}`, `Tool: ${tool ?? ""}`, `Folder: the machine's own`]),
+							: [`Machine: ${machine.name}`, `Tool: ${tool}`, `Folder: the machine's own`]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
 						...(base === null ? [] : [`Starts from: ${baseWords(base)}`]),
 						...(issue === undefined ? [] : [`Issue: ${keyOf(issue.number)} ${issue.title}`]),

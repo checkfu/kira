@@ -33,6 +33,7 @@ import {
 import { NoSuchPage } from "../NoSuchPage.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPickers.ts"
+import { capitalized } from "../ScheduleWords.ts"
 import {
 	AppRoute,
 	automationHref,
@@ -157,16 +158,24 @@ const ARCHIVED_WHAT = {
 	row: () => "row",
 	channel: () => "channel",
 	automation: () => "automation",
+	dashboard: () => "dashboard",
+	label: () => "label",
+	skill: () => "skill",
+	shared_note: () => "shared note",
+	template: () => "template",
 } satisfies Readonly<Record<string, (line: SessionLine) => string>>
 
 /** A line's type is one of the records archived and restored. */
 const isArchivedType = (type: string): type is keyof typeof ARCHIVED_WHAT =>
 	Object.hasOwn(ARCHIVED_WHAT, type)
 
+/** A record's type as a person says it: "automation", "code session". */
+const typeWord = (type: string): string =>
+	type === "hosted_bot" ? "bot" : type.replaceAll("_", " ")
+
 /** A line on something other than an issue or project itself, in words. */
 export const otherSaid = (line: SessionLine): string => {
-	// "an automation", "a code session": the type's own name, with its article
-	const what = an(line.type === "hosted_bot" ? "bot" : line.type.replaceAll("_", " "))
+	const what = an(typeWord(line.type))
 	const archived = isArchivedType(line.type) ? ARCHIVED_WHAT[line.type] : undefined
 	switch (line.field) {
 		case "created":
@@ -220,8 +229,8 @@ export const homeName = (home: NonNullable<SessionLine["home"]>, prefix: string)
 			: home.title
 
 /**
- * A group's heading: its record's name, a link to the record's own page when it has one. With
- * no record, it is erased since only when it really is; otherwise this page can't show where.
+ * A group's heading: its record's name, a link to the record's own page when it has one. One that
+ * is erased says so; one with no name a reader is told (a connection) is said by what it is.
  */
 const homeHeading = <M>(
 	h: Html.H<M>,
@@ -232,7 +241,11 @@ const homeHeading = <M>(
 	if (home === null) {
 		return h.span
 			.attrs(sx(part.home))
-			.children(group.lines.some((line) => line.gone) ? "Erased since" : "Can't be shown here")
+			.children(
+				group.lines.some((line) => line.gone)
+					? "Erased since"
+					: capitalized(typeWord(group.lines[0]?.type ?? "")),
+			)
 	}
 	const name = homeName(home, prefix)
 	const href = placeHref(prefix, home)

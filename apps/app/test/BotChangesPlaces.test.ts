@@ -9,6 +9,7 @@ import { describe, it } from "vitest"
 import { Changes } from "../src/bots/Changes.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import {
+	AppRoute,
 	automationHref,
 	channelHref,
 	cycleHref,
@@ -153,8 +154,24 @@ describe("a list of changes, by record", () => {
 					.toHaveCount(1)
 					.expect(Locator.text("made a file", { exact: false }))
 					.toExist()
-					.expect(Locator.text("Can't be shown here"))
-					.toBeAbsent()
+			},
+		)
+	})
+
+	it("names what has no page of its own, and leads to what has one", () => {
+		scene(
+			(board) => {
+				board.labels.create({ id: "l1", name: "Bug" }, person(BEA, 2), "l1")
+				board.labels.edit("l1", "archived", false, true, person(BEA, 3), "l1a")
+				board.dashboards.create({ id: "s1", title: "Health" }, person(BEA, 4), "s1")
+			},
+			(s) => {
+				s.expect(Locator.text("Bug", { exact: true }))
+					.toExist()
+					.expect(Locator.text("archived the label", { exact: false }))
+					.toExist()
+					.expect(heading("Health"))
+					.toHaveAttribute("href", AppRoute.Dashboard.href({ params: { id: "s1" } }))
 			},
 		)
 	})
@@ -170,9 +187,9 @@ describe("a list of changes, by record", () => {
 			(s) => {
 				s.expect(Locator.text("Erased since"))
 					.toHaveCount(1)
-					// a label is still here, with no page of its own: not erased, not a wrong link
-					.expect(Locator.text("Can't be shown here"))
-					.toHaveCount(1)
+					// a label is still here, with no page of its own: named, not erased, not a wrong link
+					.expect(Locator.text("Bug", { exact: true }))
+					.toExist()
 					.expect(HtmlLocator.role("link", { name: /Bug|Login fails/u }))
 					.toBeAbsent()
 			},
