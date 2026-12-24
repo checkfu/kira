@@ -250,7 +250,14 @@ export type Cells = typeof Cells.Type
 const Fields = Schema.Array(TableField).check(Schema.isMaxLength(FIELDS_A_TABLE))
 const readFields = Schema.decodeUnknownOption(Schema.fromJsonString(Fields))
 /** A table's fields as their column keeps them. */
-const fieldsText = Schema.encodeSync(Schema.fromJsonString(Fields))
+const encodeFields = Schema.encodeSync(Schema.fromJsonString(Fields))
+/** A table's fields as they are stored. */
+const fieldsText = (fields: ReadonlyArray<TableField>): string => {
+	if (fields.length > FIELDS_A_TABLE) {
+		throw refusal("BadInput", `A table has at most ${FIELDS_A_TABLE} fields.`)
+	}
+	return encodeFields(fields)
+}
 /** A history line's fields: stored as their text, written again as JSON. */
 const readStored = (text: string): string | null =>
 	Schema.decodeOption(Schema.fromJsonString(Schema.String))(text).pipe((read) =>
@@ -709,6 +716,17 @@ const checkCells = (sql: Sql, fields: ReadonlyArray<TableField>, before: Cells, 
 	}
 }
 
+/** Fields asked for, as a table holds them. */
+const asFields = (
+	asked: ReadonlyArray<NewField & { readonly retired?: boolean }>,
+): ReadonlyArray<TableField> =>
+	asked.map((field) => {
+		if (!Schema.is(NewField)(field)) {
+			throw refusal("BadInput", "A field needs an id, a name of 100 characters at most and a kind.")
+		}
+		return { ...field, choices: field.choices ?? [], retired: field.retired ?? false }
+	})
+
 /**
  * Checks a table's fields as they are about to be: no two with one id or name, a status
  * field's every choice with its group, no field's kind changed, and none gone that a row
@@ -1015,16 +1033,12 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		table(
 			records.once(key, () => {
 				const before = table(id)
-				const after = change(before.fields)
-				if (after.length > FIELDS_A_TABLE) {
-					throw refusal("BadInput", `A table has at most ${FIELDS_A_TABLE} fields.`)
-				}
 				records.edit(
 					"table",
 					id,
 					"fields",
 					fieldsText(before.fields),
-					fieldsText(after),
+					fieldsText(change(before.fields)),
 					actor,
 					key,
 				)
@@ -1061,12 +1075,23 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			).map(shownTable),
 
 		/** Makes a table, with no fields yet: at the top, where it may name a project, or in a doc. */
-		create: (made: NewTable, actor: Actor, key: string): DataTable =>
+		create: (
+			made: NewTable,
+			actor: Actor,
+			key: string,
+			/**
+			 * The fields it is made with. They are its making's own and no change after it: undone, the
+			 * making takes them with it, where a field added later stays while a row holds a value in it.
+			 */
+			fields: Parameters<typeof asFields>[0] = [],
+		): DataTable =>
 			table(
 				records.once(key, () => {
 					if (!Schema.is(NewTable)(made)) {
 						throw refusal("BadInput", "A table needs a title of 256 characters at most.")
 					}
+					const own = asFields(fields)
+					checkFields(sql, made.id, [], own)
 					if (readTable(made.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
@@ -1081,17 +1106,26 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 						openProject(sql, project, "There is no project like that.")
 					}
 					sql.run(
-						`INSERT INTO data_tables (id, title, home, project, created_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO data_tables (id, title, fields, home, project, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 						made.id,
 						made.title,
+						fieldsText(own),
 						made.doc === undefined ? null : `doc:${made.doc}`,
 						project,
 						actor.by,
 						actor.at,
 						actor.at,
 					)
-					records.created("table", made.id, { title: made.title }, actor, key)
+					records.created(
+						"table",
+						made.id,
+						own.length === 0
+							? { title: made.title }
+							: { title: made.title, fields: fieldsText(own) },
+						actor,
+						key,
+					)
 					return made.id
 				}),
 			),
@@ -1108,10 +1142,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					return
 				}
 				const source = table(from)
-				made.create({ id: to, title: source.title, doc }, actor, key)
-				if (source.fields.length > 0) {
-					setFields(to, () => source.fields, actor, `${key}:fields`)
-				}
+				made.create({ id: to, title: source.title, doc }, actor, key, source.fields)
 				const [kept] = rows(
 					sql,
 					Schema.Struct({ views: Schema.NullOr(Schema.String) }),
@@ -1204,12 +1235,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 
 		/** Adds a field. Its id is new to the table: one used before, even by a field taken back, is refused. */
 		addField: (id: string, field: NewField, actor: Actor, key: string): DataTable => {
-			if (!Schema.is(NewField)(field)) {
-				throw refusal(
-					"BadInput",
-					"A field needs an id, a name of 100 characters at most and a kind.",
-				)
-			}
+			const added = asFields([field])
 			// every id the table's fields have had, in any line of its history
 			const used = rows(
 				sql,
@@ -1227,7 +1253,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					if (used || fields.some((each) => each.id === field.id)) {
 						throw refusal("IdTaken", "That field id has been used in this table.")
 					}
-					return [...fields, { ...field, choices: field.choices ?? [], retired: false }]
+					return [...fields, ...added]
 				},
 				actor,
 				key,

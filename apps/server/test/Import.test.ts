@@ -1004,6 +1004,8 @@ describe("an export's tables and files", () => {
 				"k-undo",
 			)
 			assert.deepStrictEqual(live().slice(0, 3), [0, 0, 0])
+			// a table's columns went with it: nothing of it is said to be left
+			assert.deepStrictEqual(board.undoGroups.changes(undo, person(ADA, 300)), [])
 			const back = yield* bring("i3")
 			assert.deepStrictEqual(
 				[back.import?.state, cameIn(back.import)],
