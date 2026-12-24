@@ -111,3 +111,35 @@ it("offers issue fields and labels existing whole-result messages as JSON", () =
 	assert.include(inWords(definition, "{{nodes.file.output.issue.url}}"), "Issue link")
 	assert.include(JSON.stringify(definitionOf(draft.form)), text)
 })
+
+it("offers a later step the row, doc or project an action made, by what names it", () => {
+	const offered = (command: string) => {
+		const draft = formOf({
+			trigger: { kind: "manual" },
+			start: "make",
+			bot: "bot",
+			budget: 100,
+			steps: {
+				make: { kind: "act", command, input: {}, next: "post" },
+				post: {
+					kind: "act",
+					command: "MessagePost",
+					input: { channel: "launch", body: "Hi" },
+					next: null,
+				},
+			},
+		})
+		if (!("form" in draft)) {
+			throw new Error("Expected an editable action")
+		}
+		const [first] = stepsBefore(draft.form, 1)
+		return [first?.text, saidBy(draft.form)(first?.text ?? "")]
+	}
+	assert.deepStrictEqual(offered("RowAdd"), ["{{nodes.make.output.rows.0}}", "Make · Row"])
+	assert.deepStrictEqual(offered("RowSet"), ["{{nodes.make.output.rows.0}}", "Make · Row"])
+	assert.deepStrictEqual(offered("DocCreate"), ["{{nodes.make.output.doc.id}}", "Make · Doc"])
+	assert.deepStrictEqual(offered("ProjectCreate"), [
+		"{{nodes.make.output.project.name}}",
+		"Make · Project name",
+	])
+})

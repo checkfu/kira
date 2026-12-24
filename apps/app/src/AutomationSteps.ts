@@ -11,7 +11,7 @@ import { isRecord } from "@kira/board/JsonValues"
 import { RECORD_VIEWS } from "@kira/board/Questions"
 import { comparisonsOf } from "@kira/board/RuleTests"
 import { nameWords, unnamed } from "./AutomationForm.ts"
-import { issueOutputs } from "./AutomationSample.ts"
+import { actionGives } from "./AutomationSample.ts"
 import { waitWords } from "./AutomationWait.ts"
 import { listed } from "./ScheduleWords.ts"
 import { plural } from "./Plural.ts"
@@ -131,7 +131,8 @@ export const FILLED_WHEN_IT_RUNS = "a value filled in when it runs"
 export interface NamedStep {
 	readonly called: string
 	readonly writes: boolean
-	readonly filesIssue?: boolean
+	/** the parts of what it gives back, each with its name */
+	readonly gives?: ReadonlyMap<string, string> | undefined
 }
 
 /**
@@ -147,11 +148,9 @@ export const pathWords = (
 	const [root, id, ...rest] = path.split(".")
 	if (root === "nodes" && id !== undefined) {
 		const step = stepNamed(id)
-		if (step?.filesIssue) {
-			const label = issueOutputs.get(rest.join("."))
-			if (label !== undefined) {
-				return label + " from " + step.called
-			}
+		const label = step?.gives?.get(rest.join("."))
+		if (step !== undefined && label !== undefined) {
+			return label + " from " + step.called
 		}
 		return step === undefined
 			? FILLED_WHEN_IT_RUNS
@@ -203,7 +202,7 @@ const filledWords = (definition: Definition, path: string): string =>
 				: {
 						called: stepCalled(definition, id),
 						writes: step.kind === "agent",
-						filesIssue: step.kind === "act" && step.command === "IssueFile",
+						gives: step.kind === "act" ? actionGives(step.command) : undefined,
 					}
 		},
 		recordStarting(definition.trigger),
