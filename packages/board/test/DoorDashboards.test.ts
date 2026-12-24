@@ -151,7 +151,7 @@ describe("dashboards at the door", () => {
 
 	it("refuses a column that isn't there and a dashboard that isn't, and lets no agent make one", () => {
 		const { board, door, call } = setUp()
-		const why = (work: () => unknown) =>
+		const why = (work: () => void) =>
 			Result.match(answering(work), {
 				onFailure: ({ refused, reason }) => `${refused}: ${reason}`,
 				onSuccess: () => "answered",
