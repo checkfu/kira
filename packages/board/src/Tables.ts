@@ -3209,4 +3209,29 @@ ALTER TABLE design_versions ADD COLUMN labelled_at INTEGER;
 	`
 ALTER TABLE code_sessions ADD COLUMN leeway_next TEXT;
 `,
+	// what was said in coding sessions and in chats with bots, and the index a search reads it by:
+	// the index holds no copy of the words, and they are never changed, so it has no trigger for that.
+	// `said_at` is when a conversation's row had last moved as its words were read (Said.ts)
+	`
+CREATE TABLE said (
+	id INTEGER PRIMARY KEY,
+	session TEXT NOT NULL,
+	run TEXT NOT NULL,
+	seq INTEGER NOT NULL,
+	"by" TEXT NOT NULL,
+	turn TEXT,
+	text TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	UNIQUE (session, run, seq)
+) STRICT;
+CREATE VIRTUAL TABLE said_words USING fts5(text, content='said', content_rowid='id', tokenize='trigram');
+CREATE TRIGGER said_words_added AFTER INSERT ON said BEGIN
+	INSERT INTO said_words (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER said_words_removed AFTER DELETE ON said BEGIN
+	INSERT INTO said_words (said_words, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+ALTER TABLE code_sessions ADD COLUMN said_at INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX code_sessions_unread_words ON code_sessions (updated_at) WHERE updated_at > said_at;
+`,
 ]

@@ -260,6 +260,10 @@ describe("a step that messages a bot", () => {
 				board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: true }, person(ADA, 4))
 				board.hosted.attach(CHAT, "sesn_1", 5)
 				board.hosted.stood(CHAT, "idle", 6)
+				// what they said so far is kept for search: no clock has that left to do
+				for (const due of board.said.due(1)) {
+					board.said.keep(due, [])
+				}
 				const words: Array<string> = []
 				const { alarm, held, storage } = stored()
 				const { scheduler } = yield* makeWorkspaceClocks({
@@ -286,6 +290,7 @@ describe("a step that messages a bot", () => {
 									said: "Three cards are due.",
 									asks: false,
 								} satisfies HostTurn),
+							wordsSaid: () => Effect.succeed([]),
 							used: () => Effect.succeed(0),
 							turnCosts: () => Effect.succeed([]),
 							capRead: () => Effect.succeed({ capped: false, carried: 0 }),

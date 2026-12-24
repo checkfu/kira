@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { SKILL_SEEN_BY } from "./Skills.ts"
+import { mayReadConversation } from "./Said.ts"
 import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
@@ -38,6 +39,7 @@ export const TABLES = [
 	"side_costs",
 	"code_viewed",
 	"session_events",
+	"said",
 	"channels",
 	"channel_mutes",
 	"bot_mutes",
@@ -131,6 +133,8 @@ export const TABLES = [
 const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_words"].flatMap(
 	(index) => ["", "_config", "_content", "_data", "_docsize", "_idx"].map((part) => index + part),
 )
+/** The index of what was said in conversations: it reads the words in `said`, and keeps none itself. */
+const SAID_INDEX = ["", "_config", "_data", "_docsize", "_idx"].map((part) => `said_words${part}`)
 
 /** Tables kira no longer has: a backup from before still carries them, and they go in nowhere. */
 const RETIRED_TABLES: ReadonlySet<string> = new Set([
@@ -150,7 +154,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		table: "webhook_samples",
 		why: "deliveries of a webhook, kept a few only for a draft to take its fields from; they say nothing a backup should carry",
 	},
-	...WORD_INDEXES.map((table) => ({
+	...[...WORD_INDEXES, ...SAID_INDEX].map((table) => ({
 		table,
 		why: "a search index: the database rebuilds it as the rows it reads go in",
 	})),
@@ -288,6 +292,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	emoji: `message NOT IN ${HIDDEN_MESSAGES}`,
 	links: `NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES}) AND NOT (target_type = 'message' AND target IN ${HIDDEN_MESSAGES})`,
 	bot_reply_pins: "person = ?1",
+	// what was said in a chat with a bot is its person's alone; in a coding session, everyone's
+	said: `session IN (SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`,
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,

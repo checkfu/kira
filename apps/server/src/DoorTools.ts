@@ -34,6 +34,7 @@ import {
 	RowsMade,
 	TableHit,
 	RowHit,
+	SessionHit,
 	AutomationHit,
 	TemplateHit,
 	TableInFull,
@@ -181,7 +182,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables and the automations whose names match, the table rows that say them, and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. For issues, pass cursor as after. Channels come in pages of up to 50. Pass channelCursor as channelAfter with the same text for the next page of channels alone.`,
+	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables and the automations whose names match, the table rows that say them, and the messages in threads that say them. With said: true, the coding sessions in which they were said too. Leave text out to list every issue the filters allow, the newest projects and the channels. For issues, pass cursor as after. Channels come in pages of up to 50. Pass channelCursor as channelAfter with the same text for the next page of channels alone.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -203,6 +204,12 @@ const Search = Tool.make("search", {
 		),
 		archived: Schema.optional(
 			Schema.Boolean.annotate({ description: "Include archived issues. Default false." }),
+		),
+		said: Schema.optional(
+			Schema.Boolean.annotate({
+				description:
+					"Also find coding sessions by what people and agents said in them. Agents' words count as outside text. Default false.",
+			}),
 		),
 		limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
 		channelAfter: Schema.optional(
@@ -262,6 +269,12 @@ const Search = Tool.make("search", {
 			.annotate({
 				description:
 					"Automations whose names hold the words, 20 at most, on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		sessions: Schema.Array(SessionHit)
+			.annotate({
+				description:
+					"Coding sessions in which the words were said, by a person or an agent, with the newest line that holds them, 20 at most, with said: true on a first page that asks only for words",
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		waiting: Waiting,

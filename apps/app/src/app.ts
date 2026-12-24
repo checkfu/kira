@@ -612,7 +612,7 @@ export const app = createApp({
 				return CodeSessionPage(h, {
 					fallback: arriving(h, LoadingShape.Generic()),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id },
+					props: { id: route.params.id, turn: route.search.turn },
 				})
 			case "Bots":
 				// the landing opens the person's newest conversation, or makes them a bot of their own

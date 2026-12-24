@@ -265,6 +265,59 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	it("finds a conversation by what was said in it, opening at the turn, and a bot chat with its bot", async () => {
+		const MAX = `agent_${"a".repeat(32)}`
+		const { layer } = world((board) => {
+			board.code.host(
+				{ id: "s1", title: "Fix the cart", prompt: "Fix it", model: "m" },
+				person(BEA, 2),
+				"k-s1",
+			)
+			board.code.attach("s1", "run_1", person(BEA, 3), "k-a1")
+			board.code.stood("s1", "idle", 4)
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 2),
+				"https://door.example",
+			)
+			board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+			board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(BEA, 4))
+			board.hosted.attach("chat_00000001", "run_2", 5)
+			board.hosted.stood("chat_00000001", "idle", 6)
+			const said = (seq: number, type: string, text: string) => ({
+				seq,
+				id: `e${seq}`,
+				type,
+				at: "2026-12-24T00:00:00Z",
+				text,
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: false,
+				tokens: 0,
+			})
+			for (const due of board.said.due(5)) {
+				board.said.keep(due, [
+					said(1, "user.message", "Go"),
+					said(2, "agent.message", "The tangerine helper rounds twice."),
+				])
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "tangerine helper")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Fix the cart.*rounds twice/ }))
+				.toHaveAttribute("href", "/code/s1?turn=e1")
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /with Max/ }))
+				.toHaveAttribute("href", "/bots/chats/chat_00000001?turn=e1")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// SEEN: "walk row" said Nothing matches for a table's row of that name, and an automation's
 	// name found nothing either
 	it("finds a table's row and an automation by their names, each opening its own page", async () => {

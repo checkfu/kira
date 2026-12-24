@@ -56,7 +56,7 @@ export const Backup = Html.component({
 				...header(
 					h,
 					"Backup",
-					"Your personal backup excludes direct conversations you’re not part of. Uploaded files stay in R2. Keep the JSON file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
+					"Your personal backup excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in your chats with bots is in it. Uploaded files stay in R2. Keep the JSON file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
 				),
 				h.div
 					.attrs(sx(part.card))
