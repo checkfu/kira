@@ -1,5 +1,7 @@
 import {
+	AGENT_COMMANDS_MOST,
 	AGENT_OPTIONS_MOST,
+	AgentCommand,
 	AgentOption,
 	AgentOptions,
 	ContextUse,
@@ -104,7 +106,7 @@ export const Update = Schema.Union([
 		rawInput: Schema.optional(Schema.String),
 	}),
 	Schema.TaggedStruct("plan", { entries: Schema.Array(Schema.String) }),
-	Schema.TaggedStruct("command", { commands: Schema.Array(Schema.String) }),
+	Schema.TaggedStruct("commands", { commands: Schema.Array(AgentCommand) }),
 	Schema.TaggedStruct("mode", { mode: Schema.String }),
 	Schema.TaggedStruct("options", { options: Schema.Array(AgentOption) }),
 	Schema.TaggedStruct("context", { use: ContextUse }),
@@ -246,7 +248,7 @@ const WireUpdate = Schema.Union([
 	}),
 	Schema.Struct({
 		sessionUpdate: Schema.Literal("available_commands_update"),
-		availableCommands: Schema.Array(Schema.Struct({ name: Schema.optionalKey(Schema.String) })),
+		availableCommands: Schema.Array(Schema.Unknown),
 	}),
 	Schema.Struct({
 		sessionUpdate: Schema.Literal("current_mode_update"),
@@ -263,6 +265,35 @@ const WireUpdate = Schema.Union([
 	}),
 ])
 type WireUpdate = typeof WireUpdate.Type
+
+const readCommand = Schema.decodeUnknownOption(
+	Schema.Struct({
+		name: Schema.String,
+		description: NullableString,
+		input: Schema.optionalKey(Schema.NullOr(Schema.Struct({ hint: NullableString }))),
+	}),
+)
+const isCommand = Schema.is(AgentCommand)
+
+/** The commands it takes, as it says them; one whose name can't be typed as a word is left out. */
+const commandsOf = (said: ReadonlyArray<unknown>): ReadonlyArray<AgentCommand> =>
+	said
+		.flatMap((given) => {
+			const each = Option.getOrUndefined(readCommand(given))
+			if (each === undefined) {
+				return []
+			}
+			const hint = each.input?.hint
+			const command: AgentCommand = {
+				name: each.name,
+				...(typeof each.description === "string"
+					? { description: each.description.slice(0, 500) }
+					: {}),
+				...(typeof hint === "string" ? { hint: hint.slice(0, 200) } : {}),
+			}
+			return isCommand(command) ? [command] : []
+		})
+		.slice(0, AGENT_COMMANDS_MOST)
 
 const SaidChoice = Schema.Struct({
 	value: Schema.String,
@@ -373,12 +404,7 @@ const updateOf = (wire: WireUpdate): Update | null => {
 				entries: wire.entries.flatMap((each) => (each.content === undefined ? [] : [each.content])),
 			}
 		case "available_commands_update":
-			return {
-				_tag: "command",
-				commands: wire.availableCommands.flatMap((each) =>
-					each.name === undefined ? [] : [each.name],
-				),
-			}
+			return { _tag: "commands", commands: commandsOf(wire.availableCommands) }
 		case "current_mode_update":
 			return { _tag: "mode", mode: wire.currentModeId }
 		case "config_option_update":
@@ -532,7 +558,7 @@ const optionsOf = (answer: unknown): AgentOptions => {
 						...(typeof description === "string" ? { description: description.slice(0, 500) } : {}),
 					})),
 				}
-	return { modes: isModes(modes) ? modes : null, options: settingsIn(answer) }
+	return { modes: isModes(modes) ? modes : null, options: settingsIn(answer), commands: [] }
 }
 
 /** A session as it was opened: its id with the agent, and what the agent lets its person choose. */
@@ -929,15 +955,13 @@ export const makeAcp = Effect.gen(function* () {
 					}
 					// it says a thing of the session
 					if (message.method === "session/update") {
-						const replaying = yield* Ref.get(conn).pipe(Effect.map((state) => state.replaying))
-						if (replaying) {
-							return
-						}
+						const { replaying } = yield* Ref.get(conn)
 						const update = readUpdateParams(message.params).pipe(
 							Option.flatMap((params) => readUpdate(params.update)),
 							Option.flatMap((wire) => Option.fromNullishOr(updateOf(wire))),
 						)
-						if (Option.isSome(update)) {
+						// the commands it takes are what stands now, not its history
+						if (Option.isSome(update) && (!replaying || update.value._tag === "commands")) {
 							yield* Queue.offer(updates, update.value)
 						}
 					}

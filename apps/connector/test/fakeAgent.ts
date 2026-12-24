@@ -133,6 +133,24 @@ const settings = () =>
 				],
 			}
 
+/** The commands it takes, as it lists them just after a session begins and while one is loaded. */
+const sayCommands = (sessionId: string) => {
+	if (process.env.FAKE_ACP_COMMANDS !== undefined) {
+		say(sessionId, {
+			sessionUpdate: "available_commands_update",
+			availableCommands: [
+				{ name: "compact", description: "Shorten the conversation so far", input: null },
+				{
+					name: "team:review",
+					description: "Review the changes",
+					input: { hint: "[what to look at]" },
+				},
+				{ name: "two words", description: "Can't be typed as one", input: null },
+			],
+		})
+	}
+}
+
 /**
  * What a turn used, as the two agents offered by name say it, from their published sources: one counts
  * what it read from the cache "within" its input, the other "beside" it. The total is the same.
@@ -260,6 +278,7 @@ const onMessage = (message: Wire) => {
 				return
 			}
 			answer(id, { sessionId: "fake_session_1", ...modes, ...settings() })
+			sayCommands("fake_session_1")
 			return
 		}
 		case "session/load": {
@@ -279,6 +298,7 @@ const onMessage = (message: Wire) => {
 					},
 				})
 			}
+			sayCommands(message.params?.sessionId ?? "old_session")
 			answer(id, { ...(ways === "new" ? {} : modes), ...settings() })
 			return
 		}

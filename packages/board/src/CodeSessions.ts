@@ -1431,8 +1431,14 @@ export const makeCodeSessions = (
 			})
 		},
 
-		/** What its agent on a machine lets its person choose; null until its machine has said. */
-		agentOptions: keptOptions,
+		/**
+		 * What its agent on a machine lets its person choose; null until its machine has said. The
+		 * commands it takes name skills on its person's own computer: nobody else is answered them.
+		 */
+		agentOptions: (id: string, reader: string): AgentOptions | null => {
+			const kept = keptOptions(id)
+			return kept === null || existing(id).owner === reader ? kept : { ...kept, commands: [] }
+		},
 
 		/**
 		 * Its machine says what its work changed in its worktree: files and line counts, never

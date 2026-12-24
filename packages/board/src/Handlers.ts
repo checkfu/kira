@@ -886,7 +886,7 @@ export const handlers = (
 					shown: board.code.shown(id),
 					cost: board.costs.of(id),
 					context: board.costs.context(id),
-					agentOptions: board.code.agentOptions(id),
+					agentOptions: board.code.agentOptions(id, personFor(actor)),
 					terminals: board.codeTerminals.of(id),
 					...(session.machine === null ? {} : { carry: board.codeCarry.shown(id, actor) }),
 					asked: door.asked(session.askedIn),

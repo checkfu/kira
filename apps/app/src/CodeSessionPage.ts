@@ -156,7 +156,7 @@ import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { fileQuery } from "@kira/board/MachineWords"
 import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
-import { promptsNamed, promptsOf } from "./CodePrompts.ts"
+import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
@@ -2552,7 +2552,10 @@ export const CodeSessionPage = Html.component({
 								hints: false,
 								// pictures go with a message to its running agent: its first words went as text
 								attachments: true,
-								commands: promptsNamed(h.queries.prompts),
+								commands: [
+									...promptsNamed(h.queries.prompts),
+									...agentCommands(detail?.agentOptions),
+								],
 								names: {
 									query: model.naming,
 									items:
