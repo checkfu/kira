@@ -134,7 +134,10 @@ const setUp = () => {
 			}),
 		used: () => Effect.succeed(0),
 		turnCosts: () => Effect.succeed(costs),
-		outputs: () => Effect.succeed(left),
+		outputs: (run) =>
+			Effect.suspend(() =>
+				forgotten.has(run) ? Effect.fail(unknownRun(run)) : Effect.succeed(left),
+			),
 		outputHistory: (run, page) =>
 			Effect.suspend(() => {
 				const saves = history.get(`${run}${page === null ? "" : `@${page}`}`)
@@ -645,6 +648,15 @@ describe("a chat's messages", () => {
 			assert.include(JSON.stringify(said.body), "no longer has this conversation")
 			assert.include(JSON.stringify(said.body), "start a new conversation")
 			assert.deepStrictEqual(sent, [])
+		}),
+	)
+
+	it.effect("have no files where the agent service forgot the conversation, and no failure", () =>
+		Effect.gen(function* () {
+			const { forgotten, read } = setUp()
+			forgotten.add("sesn_1")
+			const { status, body } = yield* read(ADA, `/api/bots/chats/${CHAT}/files`)
+			assert.deepStrictEqual([status, body], [200, { files: [] }])
 		}),
 	)
 
