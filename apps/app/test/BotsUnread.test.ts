@@ -62,6 +62,7 @@ const max = () => {
 	return made
 }
 const dot = HtmlLocator.role("img", { name: "Unread" })
+const railDot = Locator.attr("data-dot", "bots")
 
 const OWL = `agent_${"e".repeat(32)}`
 const PLAN = "group_planning1"
@@ -101,6 +102,22 @@ describe("what a bot said that its person has not read", () => {
 			yield* page.expect(dot).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isNull(board.hosted.chatsOf(BEA).find((chat) => chat.id === TALK)?.unreadAt ?? null)
+	})
+
+	// SEEN: a watch answered while its person was in Docs, and nothing outside Bots said so
+	it("is a dot on the rail's Bots, unless its person muted the bot", async () => {
+		const { board, layer } = max()
+		const shows = (count: number) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage(null), {})
+				yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toExist()
+				yield* page.expect(railDot).toHaveCount(count)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await shows(0)
+		board.hosted.stood(TALK, "idle", 20)
+		await shows(1)
+		board.hosted.mute(MAX, true, person(BEA, 21))
+		await shows(0)
 	})
 
 	it("is a way in under the row when it is in another chat than the row opens", async () => {
@@ -205,6 +222,8 @@ describe("the browser notice when a bot waits", () => {
 			s
 				.loaded("bots", bots)
 				.loaded("shared", [])
+				.loaded("muted", [])
+				.loaded("groups", { groups: [] })
 				.loaded("notify", { browser: over.browser, sound: false })
 				.loaded("chats", at(over.first))
 				.subscription(

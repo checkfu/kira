@@ -112,8 +112,8 @@ const codeStoppedNote = (
 
 /**
  * The clocks of bots that live in kira: one that starts each task's chat when its time comes,
- * one that asks the host after those chats until each bot has answered, then tells its
- * person in their inbox, one for the coding sessions bots started, and one that wakes a bot
+ * one that asks the host after those chats until each bot has answered, then leaves
+ * the answer unread for its person, one for the coding sessions bots started, and one that wakes a bot
  * that messages name. `started` runs after chats were started: the server starts their runs
  * as it does any chat's. With no host, there is nothing to start or ask after.
  */

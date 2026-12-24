@@ -79,7 +79,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					const said = Locator.text(
-						"A watch starts Max when someone writes words you choose in a channel Max can read, when something you pick happens in kira, or when a webhook is delivered to its address. You hear its answer in your inbox.",
+						"A watch starts Max when someone writes words you choose in a channel Max can read, when something you pick happens in kira, or when a webhook is delivered to its address. What it answers waits under Bots, unread.",
 					)
 					s.loaded("me", SCENE_ME)
 						.loaded("door", { url: DOOR })
