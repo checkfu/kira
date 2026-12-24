@@ -67,8 +67,7 @@ export const NameFirst = Mount.make(
  * issue's description) step down from it. The editor's own scale is a document's with no title
  * above it, where its first heading would be larger than the title here.
  */
-export const TITLE_PX = 24
-export const BODY_HEADINGS = { h1: "1.375em", h2: "1.2em", h3: "1.075em" } as const
+const BODY_HEADINGS = { h1: "1.375em", h2: "1.2em", h3: "1.075em" } as const
 const underTitle = stylex.createTheme(editor, BODY_HEADINGS)
 /** a doc set to Small text: its body a size down, the headings stepping from it */
 const smallUnderTitle = stylex.createTheme(editor, { ...BODY_HEADINGS, body: "14px" })

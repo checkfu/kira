@@ -108,15 +108,15 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 					const scrolls = (node: Element | null): boolean =>
 						node !== null &&
 						(/auto|scroll/u.test(getComputedStyle(node).overflowX) || scrolls(node.parentElement))
-					return [...document.querySelectorAll("a, button, input, textarea")]
-						.filter(
-							(node) =>
-								node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
-								node.getBoundingClientRect().right > innerWidth + 0.5 &&
-								node.getBoundingClientRect().left < innerWidth &&
-								!scrolls(node.parentElement),
-						)
-						.map((node) => node.getAttribute("aria-label") ?? node.textContent)
+					return [...document.querySelectorAll("a, button, input, textarea")].flatMap((node) => {
+						const { left, right } = node.getBoundingClientRect()
+						return right > innerWidth + 0.5 &&
+							left < innerWidth &&
+							node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+							!scrolls(node.parentElement)
+							? [node.getAttribute("aria-label") ?? node.textContent]
+							: []
+					})
 				})
 				must(past.length === 0, `${address} has past its edge: ${past.join(", ")}`)
 			}
@@ -218,8 +218,10 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 		walk: async ({ page, open }) => {
 			await open("/chat/layout_channel", page.getByText("And the candles?"))
 			const second = page.locator("#message-layout_second, [id$=layout_second]").first()
-			await second.hover()
 			const bar = second.getByRole("toolbar", { name: "Message actions" })
+			// unseen, it takes no pointer: it does not hover its message in place of the one under it
+			must((await styleOf(bar, "pointer-events")) === "none", "The unseen bar takes the pointer")
+			await second.hover()
 			const [message, actions] = [await boxOf(second), await boxOf(bar)]
 			must(actions.y >= message.y - 0.5, `The bar is ${message.y - actions.y}px above its message`)
 			await bar.getByRole("button", { name: "Add a reaction" }).click()
@@ -256,7 +258,13 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 		// SEEN: star, follow and copy wore a ring at rest and More did not, and More was 24px beside 28
 		name: "the round buttons of a record's bar are one size, with no ring at rest",
 		walk: async ({ page, open }) => {
-			for (const address of ["/doc/layout_doc", "/table/look_table", "/chat/layout_channel"]) {
+			for (const address of [
+				"/issue/KIR-1",
+				"/project/look_launch",
+				"/doc/layout_doc",
+				"/table/look_table",
+				"/chat/layout_channel",
+			]) {
 				const more = page.getByRole("main").getByRole("button", { name: /^More/u })
 				await open(address, more)
 				const star = page.getByRole("main").getByRole("button", { name: /^(Star|Pinned|Copy)/u })
