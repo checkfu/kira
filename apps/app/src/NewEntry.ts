@@ -150,9 +150,9 @@ export const NewEntry = Html.component({
 			},
 		}),
 	view: (h, model) =>
-		lookingOf(h)
-			? h.span
-			: KitMenu(h, {
+		h.div.children(
+			!lookingOf(h) &&
+				KitMenu(h, {
 					props: {
 						open: model.open,
 						items: itemsOf(ENTRIES),
@@ -233,4 +233,5 @@ export const NewEntry = Html.component({
 								),
 						),
 				}),
+		),
 })

@@ -507,9 +507,7 @@ export const IssuePage = Html.component({
 									? [{ key, message: IssuePageMessage.Stepped({ by: act.by }) }]
 									: []
 								: $.model.picker !== null ||
-									  (edits &&
-											(lookingOf($) ||
-												Option.getOrUndefined(issueOf($.queries.detail))?.archived === true))
+									  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
 									? []
 									: [
 											{

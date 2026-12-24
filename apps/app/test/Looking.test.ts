@@ -8,6 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { LookingLine, LookingProvider } from "../src/Looking.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, world } from "./world.ts"
 
 // What a viewer is shown: the line above every page, and no way to start what the board would refuse.
@@ -22,13 +23,17 @@ const Shell = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
-		LookingProvider(h, {
-			key: "looking",
+		ToastProvider(h, {
+			props: {},
 			view: () =>
-				h.div.children(
-					LookingLine(h, { key: "line" }),
-					ProjectsPage(h, { key: "projects", props: { layout: "list", zoom: "month" } }),
-				),
+				LookingProvider(h, {
+					key: "looking",
+					view: () =>
+						h.div.children(
+							LookingLine(h, { key: "line" }),
+							ProjectsPage(h, { key: "projects", props: { layout: "list", zoom: "month" } }),
+						),
+				}),
 		}),
 })
 
