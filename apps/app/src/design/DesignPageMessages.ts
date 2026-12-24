@@ -94,6 +94,8 @@ export const pageMessages = {
 	ShowedPanels: {},
 	/** someone else here is followed, or no longer: their page and what they see of it */
 	PressedPerson: { person: Schema.String },
+	/** a bot at work is followed, or no longer: the frame it is in */
+	PressedBot: { bot: Schema.String },
 	StoppedFollowing: {},
 	/** Escape with the focus off the canvas, as on the tool just pressed */
 	PutToolAway: {},

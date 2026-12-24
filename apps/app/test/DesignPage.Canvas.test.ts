@@ -619,7 +619,7 @@ describe("a design file's page", () => {
 		const { layer, work } = seeded()
 		const bot = { here: "f", bot: "agent_1", name: "Claude", mark: "blob-orange" }
 		const onFrame = HtmlLocator.role("img", { name: "Claude is working here" })
-		const beside = HtmlLocator.role("img", { name: "Claude, working" })
+		const beside = HtmlLocator.role("button", { name: "Follow Claude, working" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()

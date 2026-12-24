@@ -114,6 +114,8 @@ export const stageMessages = {
 	MeasuredLone: { box: Schema.NullOr(Box) },
 	/** where the frame whose layout guides are shown is, in the stage's own pixels */
 	MeasuredGuided: { box: Schema.NullOr(Box) },
+	/** where the frame a followed bot is in is, in the stage's own pixels */
+	MeasuredLed: { frame: Schema.String, box: Box },
 	/** where each layer with open comments has its top right corner, in the stage's own pixels */
 	Pinned: {
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),

@@ -85,6 +85,12 @@ export const inFrames = (
 	return found
 }
 
+/** The top frame a bot is in: that of the layer it changed last, of those read here. */
+export const workingIn = (bot: AtWork, layers: ReadonlyArray<Layer>): Layer | undefined => {
+	const top = bot.layers.flatMap((layer) => topOf(layers, layer) ?? []).at(-1)
+	return layers.find((layer) => layer.id === top)
+}
+
 /** The top frame a layer is in, or itself when it is one; none for a layer not read yet. */
 const topOf = (layers: ReadonlyArray<Layer>, id: string): string | undefined => {
 	const byId = new Map(layers.map((layer) => [layer.id, layer]))
