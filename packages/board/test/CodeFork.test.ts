@@ -93,6 +93,21 @@ describe("a fork of a session", () => {
 		assert.isNotNull(board.code.get("s1")?.base)
 	})
 
+	it("may do what its person last chose for the first one, though a turn there still runs", () => {
+		const stands = ({ mode, asks }: CodeSession) => [mode, asks]
+		for (const [next, as] of [
+			["plans_first", ["plans_first", "never"]],
+			["asks_first", ["works", "commands_and_files"]],
+		] as const) {
+			const { code } = started()
+			code.moveNext("s1", next)
+			assert.deepStrictEqual(stands(code.fork(forkOf("s1"), ada(), "k3")), as)
+		}
+		const { code } = started({ planFirst: true })
+		code.moveNext("s1", "works")
+		assert.deepStrictEqual(stands(code.fork(forkOf("s1"), ada(), "k3")), ["works", "never"])
+	})
+
 	it("waits for a slot as every session of its person does", () => {
 		const { code } = started()
 		for (const id of ["s2", "s3"]) {
