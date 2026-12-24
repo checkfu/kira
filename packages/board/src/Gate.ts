@@ -156,6 +156,7 @@ export const REACH = {
 	CodeGet: "read",
 	CodePurge: { person: "PurgeSession" },
 	SessionPulls: "read",
+	PullsOpen: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
 	Search: "read",

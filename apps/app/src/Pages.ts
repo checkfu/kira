@@ -85,6 +85,9 @@ export const ChatPage = lazyPage("ChatPage", () =>
 export const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
 	import("./CodeMachinesPage.ts").then((module) => module.CodeMachinesPage),
 )
+export const CodePullsPage = lazyPage("CodePullsPage", () =>
+	import("./CodePullsPage.ts").then((module) => module.CodePullsPage),
+)
 export const CodeChangesPage = lazyPage("CodeChangesPage", () =>
 	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
 )

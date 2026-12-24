@@ -1224,6 +1224,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			given: {
 				readonly mentions?: boolean | undefined
 				readonly cycles?: boolean | undefined
+				readonly pulls?: boolean | undefined
 				readonly library?: boolean | undefined
 				readonly icons?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
@@ -1264,6 +1265,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
 					(given_.cycles === true ? "the workspace's cycles" : undefined) ??
+					(given_.pulls === true ? "the open pull requests" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					(given_.icons === undefined ? undefined : "icons") ??
 					given_.key?.toUpperCase() ??

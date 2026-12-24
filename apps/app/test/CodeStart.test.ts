@@ -892,6 +892,7 @@ describe("starting a session from a branch or a pull request", () => {
 			ready(s)
 			// one kira has not heard of, then a fork's, then the repository's own
 			pick(null)
+			s.loaded("pulls", [])
 			s.expect(said).toHaveText(
 				/^If this.*from a fork.*someone else's code.*none of the project's secrets/u,
 			)
@@ -911,6 +912,35 @@ describe("starting a session from a branch or a pull request", () => {
 				)
 				.resolve(HostCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("a pull request the page came with is where it starts, and is read for whether it is a fork's", () => {
+		const listed = (fork: boolean) => [
+			{ number: 12, title: "Limit", author: null, branch: "limit", fork, checks: null },
+		]
+		const said = HtmlLocator.role("status", { name: "Starting from a pull request" })
+		const from = (work: (s: Effect.Success<ReturnType<typeof begun>>) => void) =>
+			Effect.runSync(
+				Effect.scoped(Effect.map(opened({ project: "p1", from: null, startFrom: "#12" }), work)),
+			)
+		from((s) => {
+			ready(s).loaded("pulls", listed(true))
+			s.expect(said).toHaveText(/is from a fork/u)
+		})
+		from((s) => {
+			ready(s).loaded("pulls", listed(false))
+			s.expect(said).toBeAbsent()
+			s.childEmit(Composer, "start", sent).expectExact(
+				HostCode.make({
+					prompt: "Fix the login bug",
+					project: "p1",
+					model: "sonnet",
+					askedIn: null,
+					base: { kind: "pull", number: 12 },
+				}).pipe(answered),
+			)
+			s.resolve(HostCode, { id: "code_1" }).emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
 	})
 })

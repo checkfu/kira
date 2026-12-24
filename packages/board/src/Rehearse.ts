@@ -563,6 +563,7 @@ export const readsOf = (
 			(id) => api.CodeGet({ id }, who),
 		),
 		SessionPulls: [one("", api.SessionPulls(undefined, who))],
+		PullsOpen: [one("", api.PullsOpen(undefined, who))],
 		PullsToStart: each(
 			held.projects,
 			(id) => `projects ${id}`,

@@ -963,6 +963,8 @@ export const handlers = (
 				pulls: board.pullRequests.sessionPulls(),
 				seen: board.pullRequests.told(),
 			})),
+		PullsOpen: (_) =>
+			acting(() => ({ ...board.pullRequests.listed(), seen: board.pullRequests.told() })),
 		PullsToStart: ({ project }) => acting(() => board.pullRequests.toStartFrom(project)),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>
 			acting((actor) => {
