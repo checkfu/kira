@@ -109,6 +109,9 @@ export const BotChatPage = lazyPage("BotChatPage", () =>
 export const Skills = lazyPage("Skills", () =>
 	import("./bots/Skills.ts").then((module) => module.Skills),
 )
+export const SharedNotes = lazyPage("SharedNotes", () =>
+	import("./bots/SharedNotes.ts").then((module) => module.SharedNotes),
+)
 export const Yours = lazyPage("Yours", () =>
 	import("./bots/Yours.ts").then((module) => module.Yours),
 )

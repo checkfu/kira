@@ -48,6 +48,8 @@ const INHERITED: ReadonlySet<string> = new Set([
 	"-webkit-text-stroke-width",
 	"-webkit-text-stroke-color",
 	"paint-order",
+	"accent-color",
+	"caret-color",
 ])
 
 /** What places a layer in the one that holds it, and means nothing out of it. */
@@ -106,7 +108,7 @@ const given = (canvas: Canvas, layer: Layer, inside: ReadonlyArray<Layer>) => {
 	return [...from].filter(([prop]) =>
 		inside.some(
 			(each) =>
-				(each.kind === "text" && !each.styles.has(prop)) ||
+				((each.kind === "text" || each.kind === "control") && !each.styles.has(prop)) ||
 				(prop === "color" && each.kind === "vector" && /currentcolor/iu.test(each.content)),
 		),
 	)

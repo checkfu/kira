@@ -14,6 +14,7 @@ import { Canvas, CanvasAgentEdits, CanvasVersions } from "./Designs.ts"
 import { DocEditsOf, DocGet, Docs } from "./Docs.ts"
 import { ImportsOf } from "./Imports.ts"
 import { HostedBots } from "./HostedBots.ts"
+import { SharedNoteOf, SharedNotesOf } from "./SharedNotes.ts"
 import { SkillOf, SkillsOf } from "./Skills.ts"
 import { RowOf, RowsOf, TableOf, TablesOf } from "./Tables.ts"
 
@@ -68,6 +69,8 @@ export class UndoChange extends AppCommand.Service<UndoChange>()("kira/UndoChang
 		RowsOf,
 		RowOf,
 		CanvasAgentEdits,
+		SharedNotesOf,
+		SharedNoteOf,
 		SkillsOf,
 		SkillOf,
 		HostedBots,

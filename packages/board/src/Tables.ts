@@ -3480,6 +3480,38 @@ CREATE TRIGGER files_copy_gone AFTER DELETE ON files BEGIN
 	UPDATE blob_copies SET state = 'gone', due = NULL WHERE blob = old.blob;
 END;
 `,
+	// what every bot here reads, what is proposed for it, and what a person says of themselves to their
+	// own bots: the texts they had, the newest last
+	`
+CREATE TABLE shared_notes (
+	id TEXT PRIMARY KEY,
+	path TEXT NOT NULL,
+	text TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE shared_note_proposals (
+	id TEXT PRIMARY KEY,
+	path TEXT NOT NULL,
+	text TEXT NOT NULL,
+	was TEXT,
+	"by" TEXT NOT NULL,
+	person TEXT NOT NULL,
+	outside INTEGER NOT NULL,
+	sent INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	state TEXT NOT NULL,
+	ended_at INTEGER
+) STRICT;
+CREATE TABLE about_people (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	person TEXT NOT NULL,
+	text TEXT NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX about_people_person ON about_people (person, seq);
+`,
 	// the tables each read has asked, by its name (ReadSources.ts): what tells an open page which of
 	// its reads a change leaves as they were
 	`

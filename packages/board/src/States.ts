@@ -1,7 +1,8 @@
 import { Predicate } from "effect"
 
 /**
- * How a layer looks while it is pointed at, focused, pressed or disabled.
+ * How a layer looks while it is pointed at, focused, pressed or disabled, and a control while it is
+ * checked or shows its placeholder.
  *
  * A state's look is more of the layer's own styles, each named with its state before it:
  * `hover:background-color`. So a component's instances, its choices, undo, versions and copies carry
@@ -13,8 +14,11 @@ import { Predicate } from "effect"
  * pointed at.
  */
 
-/** In the order they win: disabled over pressed, over focus, over hover. */
-export const STATES = ["hover", "focus", "pressed", "disabled"] as const
+/**
+ * In the order they win: disabled over pressed, over focus, over hover. The first two are a control's
+ * (Control.ts): how its placeholder looks, and how it looks while it is checked.
+ */
+export const STATES = ["placeholder", "checked", "hover", "focus", "pressed", "disabled"] as const
 export type State = (typeof STATES)[number]
 
 type Styles = Iterable<readonly [string, string]>
@@ -111,6 +115,8 @@ export const buttonsIn =
 
 /** When a browser shows each state: a disabled button is only ever disabled. */
 const WHEN = {
+	placeholder: "::placeholder",
+	checked: ":checked",
 	hover: ":hover:not(:disabled)",
 	focus: ":focus-visible",
 	pressed: ":active:not(:disabled)",
@@ -141,9 +147,12 @@ export const stateRules = <L extends Pressable & { readonly styles: ReadonlyMap<
 					return []
 				}
 				const at =
-					from === layer
-						? `${named(layer)}:where(${WHEN[state]})`
-						: `:where(${named(from)}${WHEN[state]}) ${named(layer)}`
+					state === "placeholder"
+						? // a part of the element, which :where can't hold
+							`${named(layer)}${WHEN[state]}`
+						: from === layer
+							? `${named(layer)}:where(${WHEN[state]})`
+							: `:where(${named(from)}${WHEN[state]}) ${named(layer)}`
 				const said = [...changed].map(([prop, value]) => `${prop}: ${value} !important;`)
 				return [`${at} { ${said.join(" ")} }`]
 			}),
