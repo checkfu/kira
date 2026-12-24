@@ -320,7 +320,11 @@ export const cardOf = (
 				icon: "bell",
 				key: null,
 				title: made.watch.prompt,
-				detail: made.watch.paused ? "Paused" : `When someone says “${made.watch.phrase}”`,
+				detail: made.watch.paused
+					? "Paused"
+					: made.watch.kind === "phrase"
+						? `When someone says “${made.watch.phrase}”`
+						: `When ${made.watch.phrase}`,
 				href: hostedBotHref(made.watch.bot),
 			}
 	}

@@ -4,6 +4,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
@@ -104,66 +105,67 @@ const setUp = (
 		readonly why: string | null
 	}> = []
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
-	const [tasks, heard, code, named, said, rest, delegated, checks, delivering] = Effect.runSync(
-		makeBotClocks(Effect.sync(() => void starts++)).pipe(
-			Effect.provide([
-				Layer.succeed(Board, board),
-				Layer.succeed(HostMoved, heardFrom.moved),
-				Layer.mock(Host)({
-					latest: (run: string) => {
-						asked.push(run)
-						return Effect.map(answer(run), (turn): HostTurn => ({
-							...turn,
-							asks: turn.asks ?? false,
-						}))
-					},
-					// the host's running total for every session: what the chat is found to have used
-					used: () => Effect.succeed(USED),
-					turnCosts: () => Effect.succeed([{ turn: 1, micros: 12_000, unpriced: 0, at: 1 }]),
-					capRead: () => Effect.succeed(cap.read),
-					// the host takes one carry-on for each turn, however often it is sent
-					carryOn: (run: string, turn: number) =>
-						Effect.sync(() => {
-							if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
-								carriedOn.push({ run, turn })
-							}
-						}),
-					wanted: () => Effect.succeed("send_channel_message"),
-					asks: () =>
-						failures.has("asks")
-							? Effect.fail(down)
-							: Effect.succeed(held.map((each) => ({ ...each }))),
-					confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
-						failures.has(ask)
-							? Effect.fail(down)
-							: Effect.sync(() => {
-									const index = held.findIndex((item) => item.id === ask)
-									assert.isAtLeast(index, 0)
-									held.splice(index, 1)
-									answered.push({ run, ask, allow, why })
-									afterDenial.shift()?.()
-								}),
-					interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
-					message: (
-						run: string,
-						text: string,
-						_pictures?: unknown,
-						once?: string,
-						_mode?: unknown,
-						sent?: SentWith,
-					) =>
-						Effect.andThen(
-							telling(run),
+	const [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages] =
+		Effect.runSync(
+			makeBotClocks(Effect.sync(() => void starts++)).pipe(
+				Effect.provide([
+					Layer.succeed(Board, board),
+					Layer.succeed(HostMoved, heardFrom.moved),
+					Layer.mock(Host)({
+						latest: (run: string) => {
+							asked.push(run)
+							return Effect.map(answer(run), (turn): HostTurn => ({
+								...turn,
+								asks: turn.asks ?? false,
+							}))
+						},
+						// the host's running total for every session: what the chat is found to have used
+						used: () => Effect.succeed(USED),
+						turnCosts: () => Effect.succeed([{ turn: 1, micros: 12_000, unpriced: 0, at: 1 }]),
+						capRead: () => Effect.succeed(cap.read),
+						// the host takes one carry-on for each turn, however often it is sent
+						carryOn: (run: string, turn: number) =>
 							Effect.sync(() => {
-								notes.push(sent?.kira)
-								told.push({ run, text, ...(once === undefined ? {} : { once }) })
-								return "asked" as const
+								if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
+									carriedOn.push({ run, turn })
+								}
 							}),
-						),
-				}),
-			]),
-		),
-	)
+						wanted: () => Effect.succeed("send_channel_message"),
+						asks: () =>
+							failures.has("asks")
+								? Effect.fail(down)
+								: Effect.succeed(held.map((each) => ({ ...each }))),
+						confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
+							failures.has(ask)
+								? Effect.fail(down)
+								: Effect.sync(() => {
+										const index = held.findIndex((item) => item.id === ask)
+										assert.isAtLeast(index, 0)
+										held.splice(index, 1)
+										answered.push({ run, ask, allow, why })
+										afterDenial.shift()?.()
+									}),
+						interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
+						message: (
+							run: string,
+							text: string,
+							_pictures?: unknown,
+							once?: string,
+							_mode?: unknown,
+							sent?: SentWith,
+						) =>
+							Effect.andThen(
+								telling(run),
+								Effect.sync(() => {
+									notes.push(sent?.kira)
+									told.push({ run, text, ...(once === undefined ? {} : { once }) })
+									return "asked" as const
+								}),
+							),
+					}),
+				]),
+			),
+		)
 	if (
 		tasks === undefined ||
 		heard === undefined ||
@@ -173,7 +175,8 @@ const setUp = (
 		rest === undefined ||
 		delegated === undefined ||
 		checks === undefined ||
-		delivering === undefined
+		delivering === undefined ||
+		pages === undefined
 	) {
 		throw new Error("no clocks")
 	}
@@ -188,6 +191,7 @@ const setUp = (
 		delegated,
 		checks,
 		delivering,
+		pages,
 		heardFrom,
 		asked,
 		told,
@@ -622,7 +626,8 @@ describe("the clocks of bots that live in kira", () => {
 			yield* tasks.tend(NINE)
 			board.hosted.attach(board.tasks.of(MAX, ADA)[0]?.lastChat ?? "", "sesn_1", NINE + 1000)
 			yield* heard.tend(NINE + ASK_WAIT + ASK_EVERY)
-			assert.deepStrictEqual(toldOf(board), ["It finished without saying anything."])
+			// it had nothing to tell, and its person is told nothing
+			assert.deepStrictEqual(toldOf(board), [])
 			assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "answered")
 		}),
 	)
@@ -1073,6 +1078,63 @@ describe("a connection being checked", () => {
 	)
 })
 
+describe("the pages bots watch", () => {
+	it.effect("are read when their time comes, and only a change starts the bot", () =>
+		Effect.gen(function* () {
+			const { board, pages, said, starts } = setUp()
+			const watch = `watch_${"1".repeat(32)}`
+			board.watches.add(
+				{
+					id: watch,
+					bot: MAX,
+					prompt: "Tell me the new price.",
+					kind: "page",
+					page: { url: "https://shop.example.com/pro", every: 60 },
+				},
+				person(ADA, NINE),
+			)
+			const read: Array<string> = []
+			let site = (address: string) =>
+				address.endsWith("/pro")
+					? new Response(null, { status: 302, headers: { location: "/pricing" } })
+					: new Response("<p>$20</p>", { headers: { "content-type": "text/html" } })
+			const tend = (at: number) =>
+				pages.tend(at).pipe(
+					Effect.provideService(FetchHttpClient.Fetch, (async (input: URL | string | Request) => {
+						const address =
+							typeof input === "string" ? input : "url" in input ? input.url : input.href
+						read.push(address)
+						return site(address)
+					}) as typeof globalThis.fetch),
+				)
+			assert.strictEqual(yield* pages.nextDue(NINE), NINE)
+			yield* tend(NINE)
+			assert.deepStrictEqual(read, [
+				"https://shop.example.com/pro",
+				"https://shop.example.com/pricing",
+			])
+			// not due again for an hour
+			yield* tend(NINE + 1000)
+			assert.strictEqual(read.length, 2)
+			yield* tend(NINE + 3_600_000)
+			assert.isNull(yield* said.nextDue(NINE + 3_600_000))
+			assert.strictEqual(starts(), 0)
+
+			site = () => new Response("<p>$25</p>", { headers: { "content-type": "text/html" } })
+			yield* tend(NINE + 2 * 3_600_000)
+			yield* said.tend(NINE + 2 * 3_600_000)
+			assert.strictEqual(starts(), 1)
+
+			// one that sends kira on to a private address is never followed there
+			read.length = 0
+			site = () => new Response(null, { status: 302, headers: { location: "https://10.0.0.1/" } })
+			yield* tend(NINE + 3 * 3_600_000)
+			assert.deepStrictEqual(read, ["https://shop.example.com/pro"])
+			assert.isNotNull(board.watches.of(MAX, ADA)[0]?.page?.fault)
+		}),
+	)
+})
+
 describe("a task or a watch that runs in its person's conversation", () => {
 	const MAIN = "chat_000000c1"
 	/** Ada's one conversation with Max, with its run on the host. */
@@ -1103,7 +1165,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				yield* tasks.tend(NINE)
 
 				yield* heard.tend(NINE + ASK_WAIT + ASK_EVERY)
-				assert.deepStrictEqual(toldOf(board), [current ?? "It finished without saying anything."])
+				assert.deepStrictEqual(toldOf(board), current === null ? [] : [current])
 				assert.deepStrictEqual(
 					databases
 						.get(board)

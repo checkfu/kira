@@ -119,6 +119,7 @@ export const TABLES = [
 	"main_bots",
 	"skills",
 	"bot_watch_hits",
+	"bot_watch_pages",
 	"bot_code",
 	"connections",
 	"connection_tools",
@@ -349,6 +350,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	main_bots: "person = ?1",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
+	// what a page said when a watch last read it: its person's alone, as the watch is
+	bot_watch_pages: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	bot_note_history: "person = ?1",
 	// a group of bots, and what was said in it, are its person's alone
 	bot_groups: "person = ?1",

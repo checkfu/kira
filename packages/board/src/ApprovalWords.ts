@@ -28,6 +28,7 @@ export const HELD_WORDS: Readonly<
 		does: "change what it should do",
 		many: () => "change what it should do",
 	},
+	WatchAdd: { does: "watch a page", many: (n) => `watch ${n} pages` },
 	SelfSet: { does: "change its own settings", many: () => "change its own settings" },
 	TableRemoveColumn: {
 		does: "take a column off a table",
@@ -184,6 +185,7 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 			return sentence(`${does}${askedQuote(said)}`)
 		case "InstructionsSet":
 		case "SelfSet":
+		case "WatchAdd":
 			return sentence(does)
 		case "act_many":
 			return sentence(batchWords(shown))
