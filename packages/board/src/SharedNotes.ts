@@ -117,12 +117,11 @@ const asked = (row: typeof ProposalRow.Type): SharedProposal => ({
 	sent: row.sent === 1,
 })
 
-/** Whether a person writes the workspace's shared notes: who started it, or anyone once they have left. */
+/** Whether a person writes the workspace's shared notes: an admin, or an owner. */
 const writesShared = (sql: Sql, email: string): boolean =>
 	any(
 		sql,
-		`SELECT 1 FROM people WHERE email = ? AND state = 'active' AND (owner = 1 OR NOT EXISTS (
-			SELECT 1 FROM people WHERE state = 'active' AND owner = 1))`,
+		"SELECT 1 FROM people WHERE email = ? AND state = 'active' AND role IN ('admin', 'owner')",
 		emailOf(email),
 	)
 const writerOnly = (sql: Sql, actor: Actor): void => {
@@ -130,7 +129,7 @@ const writerOnly = (sql: Sql, actor: Actor): void => {
 	if (!writesShared(sql, actor.by)) {
 		throw refusal(
 			"NotYours",
-			"Every bot here reads the shared notes, so only the person who started the workspace changes them. Propose yours instead.",
+			"Every bot here reads the shared notes, so only an admin changes them. Propose yours instead.",
 		)
 	}
 }
@@ -281,7 +280,7 @@ export const makeSharedNotes = (sql: Sql, records: Records) => {
 				rows(
 					sql,
 					Schema.Struct({ name: Schema.String }),
-					"SELECT name FROM people WHERE owner = 1 AND state = 'active'",
+					"SELECT name FROM people WHERE role IN ('owner', 'admin') AND state = 'active' ORDER BY role DESC, joined_at LIMIT 1",
 				)[0]?.name ?? "",
 			notes: [
 				...inUse(),
