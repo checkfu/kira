@@ -13,7 +13,7 @@ import { orNotOurs } from "./RouteCalls.ts"
 import type { PushTending } from "./PushTending.ts"
 
 /** A device's id, made from its address: the same browser turned on twice is one device. */
-export const pushDeviceId = (endpoint: string): Effect.Effect<string> =>
+const pushDeviceId = (endpoint: string): Effect.Effect<string> =>
 	Effect.map(
 		Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint))),
 		(hash) =>
