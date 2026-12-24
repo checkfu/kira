@@ -83,7 +83,7 @@ export const NoteChange = Schema.Struct({
 	was: Schema.NullOr(Schema.String),
 	now: Schema.NullOr(Schema.String),
 	by: Schema.String,
-	kind: Schema.Literals(["bot", "person", "undo", "moved"]),
+	kind: Schema.Literals(["bot", "person", "undo", "moved", "capture"]),
 	at: Schema.Int,
 	/** the change this one undid */
 	undoes: Schema.NullOr(Schema.Int),
@@ -109,7 +109,7 @@ const ChangeRow = Schema.Struct({
 	was: Schema.NullOr(Schema.String),
 	now: Schema.NullOr(Schema.String),
 	by: Schema.String,
-	kind: Schema.Literals(["bot", "person", "undo", "moved"]),
+	kind: Schema.Literals(["bot", "person", "undo", "moved", "capture"]),
 	at: Schema.Int,
 	undoes: Schema.NullOr(Schema.Int),
 })
@@ -472,6 +472,38 @@ export const makeBotNotes = (
 				set(bot, person, MEMORY_NOTE, text, bot, "bot", actor.at)
 			})
 		},
+
+		/**
+		 * What was learned from a conversation (BotLearning.ts), kept as notes of the bot's. Nothing
+		 * there is lost: at the path of a note there is, the text is added at its end. One that can't
+		 * be kept, or says what its note does already, is passed over. Answers how many were kept.
+		 */
+		capture: (
+			bot: string,
+			person: string,
+			learned: ReadonlyArray<{ readonly path: string; readonly text: string }>,
+			at: number,
+		): number =>
+			sql.atomically(() => {
+				let many = 0
+				for (const { path, text: given } of learned) {
+					const text = given.trim()
+					const had = liveOf({ bot, person }, path, at)
+					const now = had === undefined ? text : `${had.text}\n\n${text}`
+					if (
+						text === "" ||
+						!Schema.is(NotePath)(path) ||
+						had?.text.includes(text) === true ||
+						now.length > NOTE_TEXT_MOST ||
+						(rowOf(bot, person, path) === undefined && count(bot, person) >= NOTES_MOST)
+					) {
+						continue
+					}
+					set(bot, person, path, now, bot, "capture", at, null, had?.until ?? null)
+					many += 1
+				}
+				return many
+			}),
 
 		/** The bot drops a note of its owner's. Refused while it is outside, or for a teammate. */
 		forget: (path: string, actor: Actor): void => {

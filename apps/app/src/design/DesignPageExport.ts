@@ -27,8 +27,9 @@ export const exportUpdates = {
 	}),
 	BroughtForPaste: DesignPageSpec.update("BroughtForPaste", ($, { html, home, brought }) => {
 		const { paste } = scopeOf($)
-		const pasted = paste(home, withKept(html, brought))
-		const left = leftBehind(brought)
+		const kept = withKept(html, brought)
+		const pasted = paste(home, kept)
+		const left = leftBehind(kept, brought)
 		return left === undefined
 			? pasted
 			: pasted.send(

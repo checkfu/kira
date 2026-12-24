@@ -9,6 +9,7 @@ import { makeCodeDeadlines } from "./CodeDeadlines.ts"
 import { makeCodeLateStarts } from "./CodeLateStarts.ts"
 import { makeCodeStandings } from "./CodeStandings.ts"
 import { makeGroupClock } from "./GroupClock.ts"
+import { makeLearningClock } from "./LearningClock.ts"
 import { makeLimitClock } from "./LimitClock.ts"
 import { makeScheduler, NothingDone } from "./Scheduler.ts"
 import { Board, Host, Pulse } from "./Services.ts"
@@ -50,6 +51,8 @@ interface WorkspaceClocksGiven {
 	readonly thumbs: Timed
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
+	/** runs work behind the ring that is too slow for the other clocks to wait for */
+	readonly later: (work: Effect.Effect<void>) => Effect.Effect<void>
 }
 
 /**
@@ -71,6 +74,7 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 			...(yield* makeLimitClock(given.settle)),
 			...(yield* makeGroupClock(given.settle)),
 			...(yield* makeWordsClock),
+			...(yield* makeLearningClock(given.later, tell)),
 		]
 		return clocksOf({ ...given, board, checkfu, tell, made })
 	})
@@ -90,7 +94,7 @@ const clocksOf = ({
 	gitHub,
 	thumbs,
 	made,
-}: WorkspaceClocksGiven & {
+}: Omit<WorkspaceClocksGiven, "later"> & {
 	readonly board: TheBoard
 	readonly checkfu: Checkfu | undefined
 	/** clocks already made from the services */

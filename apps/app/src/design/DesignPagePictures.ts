@@ -59,6 +59,9 @@ export const picturesUpdates = {
 	PressedImportHtml: DesignPageSpec.update("PressedImportHtml", ($) =>
 		$.set($.model).run(HtmlCommand.showPicker(PageInput, () => DesignPageMessage.Pointed())),
 	),
+	ShownImportWeb: DesignPageSpec.update("ShownImportWeb", ($, { open }) =>
+		$.evolve({ importingWeb: open }),
+	),
 	PickedHtml: DesignPageSpec.update("PickedHtml", ($, { files }) => opened($, files, null)),
 	DroppedHtml: DesignPageSpec.update("DroppedHtml", ($, { files, x, y }) => {
 		const { camera } = $.model

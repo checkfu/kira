@@ -64,6 +64,7 @@ import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
 import { makeSkillImportRoutes } from "./SkillImportRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
+import { makeWebPageRoutes } from "./WebPageRoutes.ts"
 import { makeLogoRoutes } from "./LogoRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
@@ -592,6 +593,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
+				const webPages = yield* makeWebPageRoutes(board)
 				const skillImports = yield* makeSkillImportRoutes(board)
 				const thumbRoute = yield* makeDesignThumbRoute(board)
 				/** Tells every open page the pulse, if it moved since they were last told. */
@@ -781,6 +783,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
 					settle,
+					later: behind("workspace: learning from a conversation behind a ring died"),
 					alarm: clocksAlarm,
 				}).pipe(
 					Effect.provide([
@@ -1148,6 +1151,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const titled = yield* pageTitles
 						if (Option.isSome(titled)) {
 							return titled.value
+						}
+						const webbed = yield* webPages
+						if (Option.isSome(webbed)) {
+							return webbed.value
 						}
 						const pictured = yield* thumbRoute
 						if (Option.isSome(pictured)) {

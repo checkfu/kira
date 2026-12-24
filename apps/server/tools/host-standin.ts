@@ -676,6 +676,18 @@ const route = async (
 	if (method === "POST" && path === "/v1/runs") {
 		// one question, answered at once: the first words of what was asked, as a name would be
 		const asked = String(body["prompt"] ?? "")
+		const [, talk] = /<conversation>\n([^]*)\n<\/conversation>/u.exec(asked) ?? []
+		if (talk !== undefined) {
+			// what a bot learned: the first thing its person said
+			const [, first = ""] = /Person: (.*)/u.exec(talk) ?? []
+			return ok({
+				type: "session_run",
+				id: idOf("run"),
+				session_id: idOf("ses"),
+				status: "completed",
+				text: JSON.stringify({ notes: [{ path: "learned.md", text: first }] }),
+			})
+		}
 		const words = asked
 			.replaceAll(/<[^>]*>/gu, " ")
 			.trim()
@@ -1204,6 +1216,8 @@ const route = async (
 		if (sub === "events/stream" && method === "GET") {
 			const after = Number(url.searchParams.get("after") ?? 0)
 			res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+			// told at once that it is open, though there may be nothing new to say
+			res.flushHeaders()
 			const send = (event: Json) => res.write(`data: ${JSON.stringify(event)}\n\n`)
 			for (const event of held.events.filter((each) => each.seq > after)) {
 				send(event)

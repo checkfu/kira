@@ -1243,6 +1243,7 @@ const ThreadPanelShown = Html.component({
 			prefixes: keyPrefixes(h.queries.me),
 			picking: model.picking,
 			homeArchived: h.props.archived,
+			looking: lookingOf(h),
 			// a channel's messages are pinned to it and marked unread from; no other thread has either
 			inChannel: h.props.homeType === "channel",
 			offersCode:

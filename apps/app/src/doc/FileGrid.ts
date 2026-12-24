@@ -62,6 +62,8 @@ export const FileGrid = <M>(
 		readonly docs: ReadonlyArray<DocListed>
 		readonly hrefOf: (doc: DocListed) => string
 		readonly now: number | null
+		/** the reader may only look: a card has no menu */
+		readonly looking: boolean
 		readonly onDuplicate: (id: string) => M
 		readonly onArchive: (id: string) => M
 	},
@@ -97,12 +99,13 @@ export const FileGrid = <M>(
 								h.a.attrs({ href: given.hrefOf(doc), ...sx(styles.title) }).children(doc.title),
 								h.span.attrs(sx(styles.edited)).children(`Edited ${ago(doc.updatedAt, given.now)}`),
 							),
-						FileRowActions(h, {
-							key: `actions:${doc.id}`,
-							props: { id: doc.id, title: doc.title, noun: "design" },
-							onEmit: ({ _tag }) =>
-								_tag === "AskedDuplicate" ? given.onDuplicate(doc.id) : given.onArchive(doc.id),
-						}),
+						!given.looking &&
+							FileRowActions(h, {
+								key: `actions:${doc.id}`,
+								props: { id: doc.id, title: doc.title, noun: "design" },
+								onEmit: ({ _tag }) =>
+									_tag === "AskedDuplicate" ? given.onDuplicate(doc.id) : given.onArchive(doc.id),
+							}),
 					),
 				),
 		),
