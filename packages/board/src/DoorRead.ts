@@ -871,11 +871,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.filter !== undefined ||
 			given.sort !== undefined ||
 			given.limit !== undefined ||
-			given.after !== undefined
+			given.after !== undefined ||
+			given.format !== undefined
 		) {
 			throw refusal(
 				"BadInput",
-				"filter, sort, limit and after are for a table: send its id as table.",
+				"filter, sort, limit, after and format are for a table: send its id as table.",
 			)
 		}
 		if (given.read !== undefined) {

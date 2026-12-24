@@ -51,6 +51,7 @@ import {
 	saidOf,
 } from "./DoorSchemas.ts"
 
+import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
@@ -293,6 +294,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 		read,
 		dashboardsFound,
 	} = makeDoorRead(board, finders, tables)
+	/** What an issue's people, bots, milestones and labels are called, for a sheet of issues. */
+	const issueNames = () => ({
+		prefix: board.settings.prefix(),
+		people: new Map(board.people.list().map((each) => [each.email, each.name])),
+		bots: new Map(board.bots.names().map((each) => [each.id, each.name])),
+		milestones: new Map(board.milestones.of(null).map((each) => [each.id, each.name])),
+		labels: new Map(board.labels.list(true).map((each) => [each.id, each.name])),
+	})
 	/** The live templates whose names hold the words, or every one with no words, as get reads them. */
 	const templatesFound = (words: string): ReadonlyArray<TemplateHit> =>
 		board.issueTemplates
@@ -1011,6 +1020,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly said?: boolean | undefined
 				readonly limit?: number | undefined
 				readonly after?: string | undefined
+				/** the issues alone, as a sheet */
+				readonly format?: "csv" | undefined
 				readonly channelAfter?: string | undefined
 			},
 			call: DoorCall,
@@ -1018,6 +1029,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const words = (given.text ?? "").trim()
 			const includeChannels =
 				given.after === undefined &&
+				given.format === undefined &&
 				given.view === undefined &&
 				given.status === undefined &&
 				given.project === undefined &&
@@ -1027,7 +1039,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (channelAfter !== undefined && !includeChannels) {
 				throw refusal(
 					"BadInput",
-					"Pass channelAfter with the same search text, without after or issue filters.",
+					"Pass channelAfter with the same search text, without after, format or issue filters.",
 				)
 			}
 			const onlyWords = includeChannels && channelAfter === undefined
@@ -1072,7 +1084,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							{ ...filter, ...(words === "" ? {} : { text: words }) },
 							{
 								namedFirst: true,
-								take: given.limit ?? 50,
+								take: given.limit ?? (given.format === "csv" ? ROWS_IN_A_SHEET : 50),
 								...(given.after === undefined ? {} : { after: given.after }),
 							},
 						)
@@ -1092,10 +1104,18 @@ export const makeDoor = (board: Board, hosted = false) => {
 				given.said === true && onlyWords && words !== ""
 					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), { of: "code" })
 					: []
+			const kept = saved === undefined ? entries : keptBy(saved.chosen.archived, entries)
+			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const answer = {
-				issues: (saved === undefined ? entries : keptBy(saved.chosen.archived, entries)).map(
-					(issue) => summaryOf(issue, call),
-				),
+				issues: given.format === "csv" ? [] : kept.map((issue) => summaryOf(issue, call)),
+				...(given.format === "csv"
+					? {
+							csv: {
+								text: csvPage(issuesSheet(kept, [], issueNames()), given.after === undefined),
+								...(outsideIssue === undefined ? {} : { outside: true as const }),
+							},
+						}
+					: {}),
 				more: cursor !== null,
 				cursor,
 				projects: onlyWords
@@ -1159,7 +1179,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 					})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
-			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
 			const outsideDoc = docs.find((doc) => shownOutside("doc", doc.id, "title"))
 			const outsideTable = answer.tables.find((table) => table.outside !== undefined)

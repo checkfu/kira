@@ -33,6 +33,7 @@ import {
 	PictureShown,
 	RowFilters,
 	RowSorts,
+	SheetPage,
 	RowsMade,
 	TableHit,
 	DashboardHit,
@@ -237,6 +238,12 @@ const Search = Tool.make("search", {
 			}),
 		),
 		limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+		format: Schema.optional(
+			Schema.Literal("csv").annotate({
+				description:
+					"The issues alone, as the text of a CSV file, to hand a person as a sheet: 200 a page unless limit says",
+			}),
+		),
 		channelAfter: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -251,6 +258,9 @@ const Search = Tool.make("search", {
 	}),
 	success: Schema.Struct({
 		issues: Schema.Array(IssueSummary),
+		csv: Schema.optional(SheetPage).annotate({
+			description: "With format csv, in place of issues: this page of them",
+		}),
 		more: Schema.Boolean.annotate({ description: "Whether more issues match" }),
 		cursor: Schema.NullOr(Schema.String).annotate({
 			description: "Pass as after for the next issue page. Null on the last.",
@@ -385,13 +395,19 @@ const Get = Tool.make("get", {
 		),
 		limit: Schema.optional(
 			Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })).annotate({
-				description: "With table: how many rows, 1 to 200; 50 by default",
+				description: "With table: how many rows, 1 to 200; 50 by default, 200 with format csv",
 			}),
 		),
 		after: Schema.optional(
 			Schema.String.annotate({
 				description:
 					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort",
+			}),
+		),
+		format: Schema.optional(
+			Schema.Literal("csv").annotate({
+				description:
+					"With table: its rows as the text of a CSV file, to hand a person as a sheet, people and links by name",
 			}),
 		),
 		code: Schema.optional(
