@@ -270,6 +270,24 @@ describe("the chat view on an ACP session's events", () => {
 		expect(drawn(long, long)?.at(-1)).toEqual({ allows: long })
 	})
 
+	// SEEN: a session ended with its machine still offered Deny and Allow once
+	it("asks for no answer once the session itself is over", () => {
+		const drawn = (over: boolean) =>
+			turnsOf(
+				[
+					ev(1, "user.message", { text: "go" }),
+					ev(2, "agent.tool_use", { tool: "Run", toolId: "t9", gate: "asked", ask: asked }),
+					ev(3, "session.status_idle", { text: "requires_action" }),
+				],
+				null,
+				undefined,
+				"a coding session",
+				over,
+			)[0]?.items.flatMap((each) => (each._tag === "Approval" ? [each.standing] : []))
+		expect(drawn(false)).toEqual(["Waiting"])
+		expect(drawn(true)).toEqual(["Unanswered"])
+	})
+
 	it("says an ask that its turn left behind was not answered", () => {
 		const turns = turnsOf(
 			[
