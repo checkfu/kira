@@ -13,7 +13,6 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { ActivityLine } from "./Issue.ts"
 import { Day } from "@kira/board/Values"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { otherSide, record, RecordLayout, sideKey, SideField, sideToggle } from "./RecordPage.ts"
@@ -25,7 +24,7 @@ import { touch } from "./ui/uicontext/components/Touch.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
-import type { Actor, Person } from "./Issue.ts"
+import type { ActivityLine, Actor, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
 import { percentOf, progressOf } from "./Project.ts"
@@ -36,6 +35,7 @@ import {
 	projectFields,
 } from "./ProjectPickers.ts"
 import { activityLines, historyRead } from "./ActivityFeed.ts"
+import type { HistoryRead } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
@@ -913,7 +913,7 @@ const projectView = (
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
-	past: ReturnType<typeof historyRead>,
+	past: HistoryRead,
 	links: ReadonlyArray<LinkShown>,
 	/** what its repository's webhook doesn't send, in words; null for nothing to say */
 	hook: string | null,

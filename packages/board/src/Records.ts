@@ -10,6 +10,12 @@ import { Change, ViaRun } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import type { Line } from "./Notices.ts"
 
+/** Some lines of history, oldest first, and whether there are more before them. */
+interface Lines {
+	readonly lines: ReadonlyArray<Change>
+	readonly more: boolean
+}
+
 /**
  * What every record type shares: a row in its own table, fields changed one
  * at a time, and one line in `changes` for each change. History, undo, safe
@@ -1276,7 +1282,7 @@ export const makeRecords = (
 			of: ReadonlyArray<{ readonly type: string; readonly record: string }>,
 			before: number | null,
 			take: number,
-		): { readonly lines: ReadonlyArray<Change>; readonly more: boolean } => {
+		): Lines => {
 			const found = rows(
 				sql,
 				ChangeRow,
@@ -1296,13 +1302,13 @@ export const makeRecords = (
 			return { lines: found.slice(-take), more: found.length > take }
 		},
 
-		/** The newest line before one that changed any of these fields of a record; none, or one. */
-		linesBefore: (
+		/** The newest line before one that changed any of these fields of a record, if one did. */
+		lineBefore: (
 			typeName: string,
 			id: string,
 			fields: ReadonlyArray<string>,
 			before: number,
-		): ReadonlyArray<Change> =>
+		): Change | undefined =>
 			rows(
 				sql,
 				ChangeRow,
@@ -1312,7 +1318,7 @@ export const makeRecords = (
 				id,
 				before,
 				JSON.stringify(fields),
-			),
+			)[0],
 
 		/**
 		 * Erases an archived record: its row, and what its history lines held.

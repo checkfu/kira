@@ -498,15 +498,19 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 	})
 }
 
+export interface HistoryRead {
+	readonly history: ReadonlyArray<ActivityLine>
+	/** what is left before its first line */
+	readonly earlier: Left
+	/** the issues its older lines name */
+	readonly named: ReadonlyArray<IssueRef>
+}
+
 /** The history a page holds: the newest lines its own read gave, and those before them once asked for. */
 export const historyRead = <A extends ActivityLine>(
 	newest: { readonly history: ReadonlyArray<A>; readonly earlier: number | null } | undefined,
 	pages: AsyncResult.AsyncResult<Component.InfiniteData<typeof ActivityPages>, unknown>,
-): {
-	readonly history: ReadonlyArray<ActivityLine>
-	readonly earlier: Left
-	readonly named: ReadonlyArray<IssueRef>
-} => {
+): HistoryRead => {
 	const history = newest?.history ?? []
 	const read = Option.getOrUndefined(AsyncResult.value(pages))
 	if (read === undefined) {

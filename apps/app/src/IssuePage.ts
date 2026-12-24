@@ -114,6 +114,7 @@ import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { IssueStop } from "@kira/board/IssuePlace"
 import type { PlaceInList } from "@kira/board/IssuePlace"
 import { activityLines, historyRead } from "./ActivityFeed.ts"
+import type { HistoryRead } from "./ActivityFeed.ts"
 import { repeatsWords } from "./RepeatForm.ts"
 import { AppRoute, automationHref, issueHref, issueRoute, projectIssuesHref } from "./routes.ts"
 import { RecordActivity } from "./RecordActivity.ts"
@@ -1070,7 +1071,7 @@ const issueView = (
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
-	past: ReturnType<typeof historyRead>,
+	past: HistoryRead,
 	projects: ReadonlyArray<Project>,
 	links: Links,
 	candidates: ReadonlyArray<IssueRef>,

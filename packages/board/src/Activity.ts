@@ -103,20 +103,21 @@ export const makeActivity = (
 			if (line.type !== "milestone") {
 				return { ...line, was, now, cut, called: null }
 			}
+			const earlier = records.lineBefore("milestone", line.record, ["name", "created"], line.seq)
 			const called =
 				nameGiven(line) ??
 				names.get(line.record) ??
-				records
-					.linesBefore("milestone", line.record, ["name", "created"], line.seq)
-					.map(nameGiven)[0] ??
-				null
+				(earlier === undefined ? null : nameGiven(earlier))
 			names.set(line.record, called)
 			return { ...line, was, now, cut, called }
 		})
 	}
 	return {
-		made: (type: Subject, id: string): ChangeListed | null =>
-			withNames(records.linesBefore(type, id, ["created"], Number.MAX_SAFE_INTEGER))[0] ?? null,
+		/** The line that says who made a record, if one was kept. */
+		made: (type: Subject, id: string): ChangeListed | null => {
+			const line = records.lineBefore(type, id, ["created"], Number.MAX_SAFE_INTEGER)
+			return line === undefined ? null : (withNames([line])[0] ?? null)
+		},
 		/** All that happened to a record, whole. */
 		whole: (type: Subject, id: string): ReadonlyArray<Change> =>
 			collapseImports(

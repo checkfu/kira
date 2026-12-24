@@ -5,7 +5,7 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
-import type { Actor, Change } from "./Values.ts"
+import type { Actor } from "./Values.ts"
 
 /**
  * What a link says. `blocks`: an issue that must be done before another.
