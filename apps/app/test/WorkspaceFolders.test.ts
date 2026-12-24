@@ -57,6 +57,7 @@ const machine = (kept: { path: string; fault: "missing" | null } | null = null) 
 		offered: [],
 		tools: [],
 		agents: [],
+		plans: {},
 	})
 	const change = (asked: ArrangeChange): Arranged => {
 		asks.push(asked)

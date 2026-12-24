@@ -10,8 +10,8 @@ import { memory } from "./sqlite.ts"
 const ADA = "ada@example.com"
 const ada = (at: number) => person(ADA, at)
 
-const board = () => {
-	const made = makeBoard(memory())
+const board = (sql = memory()) => {
+	const made = makeBoard(sql)
 	made.people.join(ADA, "Ada", ada(1))
 	made.code.host({ id: "code_1", title: "Fix it", prompt: "Fix it", model: "m" }, ada(2), "s1")
 	made.code.host({ id: "code_2", title: "Other", prompt: "Other", model: "m" }, ada(3), "s2")
@@ -62,6 +62,37 @@ describe("what a session's turns cost", () => {
 		])
 		// another session's is its own
 		assert.deepStrictEqual(made.costs.of("code_2"), { _tag: "NotKnown" })
+	})
+
+	it("keeps what a turn on its person's own plan used, with no price and none missing", () => {
+		const sql = memory()
+		const made = board(sql)
+		const spent = { input: 70, output: 30, cached: 900, model: "big" }
+		made.costs.ownPlan("code_1", 7, 10, spent)
+		// said twice, it is one turn
+		made.costs.ownPlan("code_1", 7, 10, spent)
+		assert.deepStrictEqual(
+			sql.all(
+				"SELECT turn, micros, unpriced, input, output, cached, model, billed FROM code_turn_costs",
+			),
+			[{ turn: 7, micros: null, unpriced: 0, ...spent, billed: "own_plan" }],
+		)
+		assert.deepStrictEqual(made.costs.of("code_1"), { _tag: "NotKnown" })
+	})
+
+	it("keeps the tokens of a turn the service prices, and keeps them where a later reading has none", () => {
+		const sql = memory()
+		const made = board(sql)
+		const row = { turn: 1, micros: 90, unpriced: 0, at: 10 }
+		const spent = { input: 70, output: 30, cached: 900, model: "big" }
+		made.costs.keep("code_1", [row])
+		assert.isTrue(made.costs.keep("code_1", [{ ...row, spent }]))
+		assert.isFalse(made.costs.keep("code_1", [row]))
+		assert.isTrue(made.costs.keep("code_1", [{ ...row, micros: 95 }]))
+		assert.deepStrictEqual(
+			sql.all("SELECT micros, input, output, cached, model, billed FROM code_turn_costs"),
+			[{ micros: 95, ...spent, billed: "workspace" }],
+		)
 	})
 
 	it("read again keeps one row a turn, and never less than was known of it", () => {

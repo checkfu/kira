@@ -726,7 +726,7 @@ const RESTRICTED = {
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSessions.ts": {
-		count: 25,
+		count: 26,
 		why: "only a person can search their own original prompts. The session owner controls machine reads, pins, reviews, forks, spending, tool access and permanent deletion. See CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSetup.ts": {
@@ -820,10 +820,6 @@ const RESTRICTED = {
 	"packages/board/src/Projects.ts": {
 		count: 4,
 		why: "Only a person imports reviewed scripts from their machine. What wakes a session by itself, how work is merged, and where sessions run and what secrets they get are set by a person. Once a project gives its sessions anything, its lead (or its maker, with no lead) decides that",
-	},
-	"packages/board/src/Push.ts": {
-		count: 2,
-		why: "a person turns notices on and off for their own devices; Push.test.ts",
 	},
 	"packages/board/src/SecretAsks.ts": {
 		count: 1,

@@ -1,5 +1,5 @@
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
-import { TOKEN_KINDS } from "@kira/board/TokenKinds"
+import { sameModes, TOKEN_KINDS, valuesAfter } from "@kira/board/TokenKinds"
 import type { TokenKind } from "@kira/board/TokenKinds"
 import type { Themed, ThemedText } from "@kira/board/ThemeCss"
 import type { Change } from "./DesignPageRead.ts"
@@ -34,6 +34,7 @@ export const tokenCopied = (
 					token: nextToken(taken, name.replace(/-\d+$/u, "")),
 					value: token.value,
 					...(token.dark !== undefined && { dark: token.dark }),
+					...(token.modes !== undefined && { modes: token.modes }),
 					description: token.description ?? "",
 				},
 			]
@@ -45,10 +46,11 @@ export const themePasted = (
 	theme: ReadonlyArray<Themed>,
 ): ReadonlyArray<Change> => {
 	const had = new Map(tokens.map((token) => [token.name, token]))
-	return theme.flatMap(({ name, value, dark, description }): ReadonlyArray<Change> => {
+	return theme.flatMap(({ name, value, dark, modes, description }): ReadonlyArray<Change> => {
 		const was = had.get(name)
 		return was?.value === value &&
 			(dark ?? was.dark) === was.dark &&
+			sameModes(valuesAfter(was, { modes }).modes, was.modes) &&
 			(description ?? was.description) === was.description
 			? []
 			: [
@@ -58,6 +60,7 @@ export const themePasted = (
 						value,
 						// a theme that says nothing of a token leaves what is said of it here
 						...(dark !== undefined && { dark }),
+						...(modes !== undefined && { modes }),
 						...(description !== undefined && { description }),
 					},
 				]

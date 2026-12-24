@@ -20,7 +20,7 @@ import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import { digestOf } from "@kira/board/HookSecret"
-import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
+import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "../src/Machine.ts"
 import type { Arranging, ForgetAnswer, LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import {
@@ -547,12 +547,33 @@ describe("a connector built before the calls were declared", () => {
 				for (let i = 0; i < 2; i++) {
 					assert.strictEqual((yield* send("POST", "/machine/said", payload)).status, 200)
 				}
+				// a turn's end says what it used and how full its context is: kept once, however often it is said
+				const spent = { input: 70, output: 30, cached: 900, model: "big" }
+				const end = {
+					...payload.events[0],
+					seq: 2,
+					id: "s2-2",
+					type: "session.status_idle",
+					text: "end_turn",
+					tokens: 1000,
+					spent,
+					context: { used: 48_000, size: 200_000 },
+				}
+				for (let i = 0; i < 2; i++) {
+					const said = { session: "s2", events: [end] }
+					assert.strictEqual((yield* send("POST", "/machine/said", said)).status, 200)
+				}
+				assert.deepStrictEqual(board.costs.context("s2"), { used: 48_000, size: 200_000 })
+				assert.deepStrictEqual(board.costs.turns("s2"), [
+					{ turn: 2, at: Date.parse(end.at ?? ""), cost: { _tag: "NotKnown" } },
+				])
+				assert.isNull(board.costs.context("s1"))
 				const told = startsOf((yield* send("GET", "/machine/sessions")).text).sessions
 				assert.deepStrictEqual(
 					told.map((session) => [session.id, session.tools, session.lastSeq]),
 					[
 						["s1", true, 1],
-						["s2", undefined, 0],
+						["s2", undefined, 2],
 					],
 				)
 				const keyOf = (answer: { readonly text: string }) =>
@@ -618,6 +639,21 @@ describe("a connector built before the calls were declared", () => {
 				400,
 			)
 			yield* send("POST", "/machine/housed", { session: "s1", place })
+			// what its agent lets its person choose is the page's to read, and none of a list's
+			assert.isNull(board.code.agentOptions("s1"))
+			const options = {
+				modes: { current: "plan", offered: [{ id: "plan", name: "Plan" }] },
+			}
+			assert.strictEqual(
+				(yield* send("POST", "/machine/offers", { session: "s1", options })).status,
+				200,
+			)
+			assert.deepStrictEqual(board.code.agentOptions("s1"), options)
+			assert.strictEqual(
+				(yield* send("POST", "/machine/offers", { session: "s1", options: { modes: "plan" } }))
+					.status,
+				400,
+			)
 			// what the machine is told of its sessions is what it always was: nothing new to read
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
@@ -1195,6 +1231,11 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						heard.push(`stop ${machine} ${session}`)
 						return answer
 					}),
+				mode: (machine, session, mode) =>
+					Effect.sync((): ModeAsked => {
+						heard.push(`mode ${machine} ${session} ${mode}`)
+						return line.outdated ? { _tag: "Outdated" } : { _tag: "Answered", outcome: "set" }
+					}),
 				say: (machine, session, { text, pictures, mode, id, byItself, attached }) =>
 					Effect.sync(() => {
 						names.push(id)
@@ -1230,7 +1271,12 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			board.code.placed("s1", "t1", person(ADA, 4), "k2")
 			board.code.told("s1", "working", person(ADA, 5), 5)
 		}
-		const route = (action: string, as: string, id = "s1", body?: Said) => {
+		const route = (
+			action: string,
+			as: string,
+			id = "s1",
+			body?: Said | { readonly mode: string },
+		) => {
 			const path = `/api/code/sessions/${id}/${action}`
 			return Option.getOrThrow(gate.act(path, "POST")).pipe(
 				Effect.provideService(
@@ -1330,6 +1376,23 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			)
 		return { board, gate, heard, line, names, placed, read, route, settled, stands, waits }
 	}
+
+	it.effect("works as its owner picks, and nobody else's pick reaches its machine", () =>
+		Effect.gen(function* () {
+			const { board, heard, line, placed, route } = working()
+			placed()
+			assert.strictEqual((yield* route("mode", BEN, "s1", { mode: "plan" })).status, 403)
+			assert.deepStrictEqual(heard, [])
+			assert.strictEqual((yield* route("mode", ADA, "s1", { mode: "plan" })).status, 204)
+			assert.deepStrictEqual(heard, [`mode ${MINI} s1 plan`])
+			line.outdated = true
+			const old = yield* route("mode", ADA, "s1", { mode: "plan" })
+			assert.strictEqual(old.status, 409)
+			assert.match(old.said, /Run the connect command there again/u)
+			board.code.told("s1", "ended", person(ADA, 6), 6)
+			assert.strictEqual((yield* route("mode", ADA, "s1", { mode: "plan" })).status, 409)
+		}),
+	)
 
 	it.effect("is stopped by its owner alone, and nobody is told of what they did themselves", () =>
 		Effect.gen(function* () {

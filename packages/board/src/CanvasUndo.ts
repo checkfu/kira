@@ -1,3 +1,4 @@
+import { sameModes } from "./TokenKinds.ts"
 import { apply, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "./Canvas.ts"
 import { sameFaces } from "./FontFile.ts"
 import { sameRuns } from "./Runs.ts"
@@ -419,15 +420,31 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		const said = before?.description ?? ""
 		if (
 			value !== held ||
-			(value !== null && (said !== (after?.description ?? "") || before?.dark !== after?.dark))
+			(value !== null &&
+				(said !== (after?.description ?? "") ||
+					before?.dark !== after?.dark ||
+					!sameModes(before?.modes, after?.modes)))
 		) {
 			sets.push({
 				id: id("token"),
 				_tag: "SetToken",
 				token: name,
 				value,
-				...(value !== null && { description: said, dark: before?.dark ?? null }),
+				...(value !== null && {
+					description: said,
+					dark: before?.dark ?? null,
+					modes: {
+						...Object.fromEntries(
+							Object.keys((held === null ? undefined : after?.modes) ?? {}).map((mode) => [
+								mode,
+								null,
+							]),
+						),
+						...before?.modes,
+					},
+				}),
 				beforeDark: held === null ? null : (after?.dark ?? null),
+				beforeModes: (held === null ? undefined : after?.modes) ?? {},
 				strict: true,
 				before: held,
 			})

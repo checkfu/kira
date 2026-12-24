@@ -182,6 +182,9 @@ const CHANGES = {
 		value: Schema.NullOr(Schema.String),
 		dark: Schema.optional(Schema.NullOr(Schema.String)),
 		beforeDark: Schema.optional(Schema.NullOr(Schema.String)),
+		/** its values in other modes, null taking one away; a mode left out keeps what it had */
+		modes: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+		beforeModes: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 		/** what it is for; "" says nothing, and left out, what was said stays */
 		description: Schema.optional(Schema.String.check(Schema.isMaxLength(DESCRIPTION_LIMIT))),
 		before: Schema.optional(Schema.NullOr(Schema.String)),
@@ -407,6 +410,7 @@ const TokenTold = Schema.Struct({
 	name: Schema.String,
 	value: Schema.String,
 	dark: Schema.optional(Schema.String),
+	modes: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	description: Schema.optional(Schema.String),
 	deleted: Schema.Boolean,
 })

@@ -134,6 +134,16 @@ it("updates a dark color alone, preserves it on default edits and clears it sepa
 	assert.isUndefined(read()?.dark)
 	assert.strictEqual(read()?.value, "#333333")
 	assert.isFalse(read()?.deleted)
+	run("DesignSetToken", { design, token, modes: { "brand-b": "#ff0000", dark: "#000000" } })
+	assert.deepStrictEqual([read()?.modes, read()?.dark], [{ "brand-b": "#ff0000" }, "#000000"])
+	assert.throws(
+		() => run("DesignSetToken", { design, token, modes: { "Brand B": "#ff0000" } }),
+		/lower case words/u,
+	)
+	assert.throws(() => run("DesignSetToken", { design, token, modes: { compact: "8px" } }), /color/u)
+	run("DesignSetToken", { design, token, modes: { "brand-b": null } })
+	assert.isUndefined(read()?.modes)
+	assert.isFalse(read()?.deleted)
 })
 
 const themed = (rich: boolean, choice = false) => {

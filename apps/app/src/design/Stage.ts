@@ -1,4 +1,4 @@
-import { tokensInMode } from "@kira/board/TokenKinds"
+import { DARK, DEFAULT_MODE, modesOf, tokensInMode } from "@kira/board/TokenKinds"
 import type { Tokened } from "@kira/board/TokenKinds"
 import { DRAWN_STYLE } from "@kira/board/Alone"
 import { drawingSrc } from "@kira/board/CanvasHtml"
@@ -546,6 +546,16 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				? text
 				: h.span.attrs(runAttrs(own)).style(Object.fromEntries(own)).children(text),
 		)
+	const modes = new Set([DEFAULT_MODE, ...modesOf(options.tokens)])
+	/** The mode a frame is drawn in when it is not its frame's, as the engine reads it (ownMode, frameMode). */
+	const ownModeOf = (layer: Layer): string | undefined => {
+		const mode = layer.styles["mode"]
+		return mode !== undefined && modes.has(mode)
+			? mode
+			: layer.parent === null && layer.styles["color-scheme"] === DARK
+				? DARK
+				: undefined
+	}
 	/** A layer as it is drawn where it is: with its frame's tokens, and the color words have there. */
 	const draw = (
 		layer: Layer,
@@ -573,9 +583,15 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			),
 		})
 		switch (layer.kind) {
-			case "frame":
+			case "frame": {
+				const mode = ownModeOf(layer)
+				const within = mode === undefined ? tokens : tokensInMode(options.tokens, mode)
+				const defined =
+					mode === undefined
+						? {}
+						: Object.fromEntries(within.map((token) => [`--${token.name}`, token.value]))
 				// an empty slot says so on the stage: a dashed well with the slot's name, editor only
-				return element.style(styled(layer)).children(
+				return element.style({ ...defined, ...styled(layer) }).children(
 					layer.opening === true && options.inside(layer.id).length === 0
 						? [
 								h.div
@@ -587,8 +603,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 									})
 									.children(layer.name === "" ? "Slot" : layer.name),
 							]
-						: shown(options.inside(layer.id)).map((each) => draw(each, tokens, color)),
+						: shown(options.inside(layer.id)).map((each) => draw(each, within, color)),
 				)
+			}
 			case "text":
 				return layer.id === options.typing
 					? // an element of its own while it is typed in, so the caret is given on its making
@@ -740,16 +757,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								.key(layer.id)
 								.attrs(sx(styles.artboard))
 								// a frame that has been put somewhere is there; one never moved waits in the row
-								.style({
-									...onCanvas(layer.styles),
-									...(layer.styles["color-scheme"] === "dark" &&
-										Object.fromEntries(
-											tokensInMode(options.tokens, "dark").map((token) => [
-												`--${token.name}`,
-												token.value,
-											]),
-										)),
-								})
+								.style(onCanvas(layer.styles))
 								.children(
 									h.p
 										.attrs({
@@ -778,7 +786,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 										),
 									// its left and top are its board's: on the frame too they would move it twice
 									// once it is made the origin of what is placed in it
-									draw(unplaced(layer), tokensInMode(options.tokens, layer.styles["color-scheme"])),
+									draw(unplaced(layer), options.tokens),
 								),
 						),
 					),

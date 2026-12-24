@@ -1,5 +1,4 @@
-import { tokensInMode } from "@kira/board/TokenKinds"
-import { fontsOf, layersIn, pagesOf, tokensOf } from "@kira/board/Canvas"
+import { fontsOf, layersIn, pagesOf, tokensFor, tokensOf } from "@kira/board/Canvas"
 import type { Canvas, Layer } from "@kira/board/Canvas"
 import { layerHtml } from "@kira/board/CanvasHtml"
 import { Schema } from "effect"
@@ -23,14 +22,20 @@ const tops = (canvas: Canvas) =>
 			.map((layer) => [layer.id, layer]),
 	)
 const values = (canvas: Canvas) =>
-	new Map(tokensOf(canvas).map((token) => [token.name, JSON.stringify([token.value, token.dark])]))
+	new Map(
+		tokensOf(canvas).map((token) => [
+			token.name,
+			JSON.stringify([token.value, token.dark, token.modes]),
+		]),
+	)
 
 // Compare the expanded instance and only the definitions its styles transitively reference.
 const appearance = (canvas: Canvas, layer: Layer) => {
 	const values = new Map(
-		tokensInMode(tokensOf(canvas), layer.styles.get("color-scheme")).map((token) => [
+		tokensFor(canvas, layer).map((token) => [
 			token.name,
-			token.value,
+			// a frame within it may be drawn in any of the modes
+			JSON.stringify([token.value, token.dark, token.modes]),
 		]),
 	)
 	const html = layerHtml(canvas, layer, { pictures: true })

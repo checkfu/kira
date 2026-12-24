@@ -34,6 +34,20 @@ const withValue = (canvas: Canvas, trial: Trial): Canvas => {
 	return { ...canvas, layers }
 }
 
+/** A canvas with one of its frames drawn in a mode, whichever it is in; as it is with none. */
+export const inMode = (canvas: Canvas, frame: string, mode: string | undefined): Canvas => {
+	const layer = canvas.layers.get(frame)
+	return mode === undefined || layer === undefined
+		? canvas
+		: {
+				...canvas,
+				layers: new Map(canvas.layers).set(frame, {
+					...layer,
+					styles: new Map(layer.styles).set("mode", mode),
+				}),
+			}
+}
+
 export const tryChoices = (canvas: Canvas, frame: string, trial?: Trial) => {
 	const drawn = drawnOf(canvas, frame)
 	const children = childrenIndex(drawn.layers.values())

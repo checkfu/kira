@@ -1,5 +1,5 @@
 import { namedColors } from "./NamedColors.ts"
-import { isPlain, readKey } from "./States.ts"
+import { isPlain, plain, readKey } from "./States.ts"
 
 // What a style that is a color may be set to. A design's fill, its text and its borders are colors:
 // a gradient, a url or a stray word written there draws nothing, so the field and the door both
@@ -52,10 +52,10 @@ export const isColourText = (value: string): boolean => {
 export const drawnStyles = (
 	styles: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> => {
-	const drawn = Object.entries(styles).filter(
-		([prop, value]) => isPlain(prop) && !notAColour(prop, value),
-	)
-	return drawn.length === Object.keys(styles).length ? styles : Object.fromEntries(drawn)
+	const said = Object.entries(styles)
+	return said.every(([prop, value]) => isPlain(prop) && !notAColour(prop, value))
+		? styles
+		: Object.fromEntries([...plain(said)].filter(([prop, value]) => !notAColour(prop, value)))
 }
 
 /** Whether a property takes a color and this is not one. */
