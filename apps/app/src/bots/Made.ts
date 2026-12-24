@@ -12,6 +12,7 @@ import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { failureText, GetMe, nameOf, People, peopleOf, prefixShown } from "../Kira.ts"
 import {
+	AppRoute,
 	automationHref,
 	codeSessionHref,
 	designHref,
@@ -314,6 +315,14 @@ export const cardOf = (
 				title: made.name,
 				detail: `Changed its ${listed(made.lines.map(({ field }) => BOT_FIELDS.get(field) ?? "settings"))}`,
 				href: hostedBotHref(made.id),
+			}
+		case "Skill":
+			return {
+				icon: "doc",
+				key: null,
+				title: made.name,
+				detail: archivedOr(made.archived, made.saved ? "Skill" : "Skill, a draft to read"),
+				href: AppRoute.BotsSkills.href(),
 			}
 		case "Watch":
 			return {

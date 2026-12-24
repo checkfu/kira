@@ -577,7 +577,11 @@ export const handlers = (
 				if (skill === undefined) {
 					throw refusal("NotFound")
 				}
-				return { skill, history: board.history("skill", id) }
+				return {
+					skill,
+					history: board.history("skill", id),
+					over: board.skills.over(skill) ?? null,
+				}
 			}),
 		SharedNotesGet: () => acting((actor) => board.sharedNotes.page(personFor(actor))),
 		SharedNoteGet: ({ id }) =>
