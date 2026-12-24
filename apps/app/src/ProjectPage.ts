@@ -317,7 +317,7 @@ type Detail = AsyncResult.AsyncResult<
 	unknown
 >
 
-/** what coding sessions need (their repository, base branch, setup, spend, saved prompts) is for a Code workspace, or a project that already has a repository */
+/** what coding sessions need (base branch, setup, spend, saved prompts) is for a Code workspace, or a project that already has a repository */
 const codes = (project: DetailedProject): boolean => project.code || project.repo !== null
 
 const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
@@ -1031,12 +1031,78 @@ const projectView = (
 				look: "rows",
 				parts: "properties",
 			}),
+			// where its code is kept: a pull request there moves the issues of this project that it fixes,
+			// and coding sessions of the project work on it. A row like the others; pressed, its
+			// address is edited in its place
+			h.div.attrs(sx(styles.repo)).children(
+				model.repoRow === "editing" || model.typing.repo !== undefined
+					? Input(h, { size: "sm" })
+							.ref(RepoField)
+							.attrs({
+								type: "url",
+								inputmode: "url",
+								autocomplete: "off",
+								spellcheck: "false",
+								"aria-label": "Repository",
+								placeholder: "https://github.com/owner/name",
+								...(project.archived ? { disabled: "" } : {}),
+							})
+							.value(model.typing.repo?.words ?? project.repo ?? "")
+							.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
+							.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value }))
+							.on("blur", ProjectPageMessage.LeftRepo())
+							.on("keydown", ({ key }) =>
+								key === "Escape" ? ProjectPageMessage.CanceledRepo() : undefined,
+							)
+					: h.button
+							.attrs({
+								type: "button",
+								// the words shown say an empty one already: "Repository", not "Repository: Repository"
+								"aria-label":
+									project.repo === null ? "Repository" : `Repository: ${repoWords(project.repo)}`,
+								title:
+									project.repo ??
+									"Where this project's code is kept. Pull requests there can move its issues.",
+								...(project.archived ? { disabled: "" } : {}),
+								...pickerTrigger("rows"),
+							})
+							.on("click", ProjectPageMessage.ClickedRepo())
+							.children(
+								h.span
+									.attrs(pickerIcon(project.repo === null))
+									.children(FrameIcon(h, "branch", 14)),
+								h.span
+									.attrs(sx(styles.repoWords))
+									.children(
+										project.repo === null
+											? h.span.attrs(pickerEmpty(true)).children("Repository")
+											: repoWords(project.repo),
+									),
+							),
+			),
 		],
 		// where its coding sessions run and the keys they get: there only with a host to pick from and
 		// a repository for those sessions to work on. A narrow page keeps them under everything else
 		...(coding
 			? {
 					setup: [
+						// what never comes from the repository is neither sent to a session nor shown
+						host !== undefined &&
+							project.repo !== null &&
+							hook !== null &&
+							h.p.attrs(sx(styles.limitNote)).children(
+								hook,
+								" ",
+								h.a
+									.attrs({
+										href: `${project.repo}/settings/hooks`,
+										target: "_blank",
+										rel: "noopener noreferrer",
+										"data-outside": "",
+										...sx(touch.target),
+									})
+									.children("Open its webhooks"),
+							),
 						host !== undefined &&
 							project.repo !== null &&
 							ProjectPickers(h, {
@@ -1058,71 +1124,6 @@ const projectView = (
 						host !== undefined &&
 							project.repo !== null &&
 							h.p.attrs(sx(styles.limitNote)).children(TIME_LIMIT_NOTE),
-						// where its code is kept: coding sessions of the project work on it. A row like the
-						// others; pressed, its address is edited in its place
-						h.div.attrs(sx(styles.repo)).children(
-							model.repoRow === "editing" || model.typing.repo !== undefined
-								? Input(h, { size: "sm" })
-										.ref(RepoField)
-										.attrs({
-											type: "url",
-											inputmode: "url",
-											autocomplete: "off",
-											spellcheck: "false",
-											"aria-label": "Repository",
-											placeholder: "https://github.com/owner/name",
-											...(project.archived ? { disabled: "" } : {}),
-										})
-										.value(model.typing.repo?.words ?? project.repo ?? "")
-										.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
-										.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value }))
-										.on("blur", ProjectPageMessage.LeftRepo())
-										.on("keydown", ({ key }) =>
-											key === "Escape" ? ProjectPageMessage.CanceledRepo() : undefined,
-										)
-								: h.button
-										.attrs({
-											type: "button",
-											// the words shown say an empty one already: "Repository", not "Repository: Repository"
-											"aria-label":
-												project.repo === null
-													? "Repository"
-													: `Repository: ${repoWords(project.repo)}`,
-											title: project.repo ?? "Where this project's code is kept",
-											...(project.archived ? { disabled: "" } : {}),
-											...pickerTrigger("rows"),
-										})
-										.on("click", ProjectPageMessage.ClickedRepo())
-										.children(
-											h.span
-												.attrs(pickerIcon(project.repo === null))
-												.children(FrameIcon(h, "branch", 14)),
-											h.span
-												.attrs(sx(styles.repoWords))
-												.children(
-													project.repo === null
-														? h.span.attrs(pickerEmpty(true)).children("Repository")
-														: repoWords(project.repo),
-												),
-										),
-						),
-						// under the repository it is about, whichever it does: what never comes is neither sent nor shown
-						host !== undefined &&
-							project.repo !== null &&
-							hook !== null &&
-							h.p.attrs(sx(styles.limitNote)).children(
-								hook,
-								" ",
-								h.a
-									.attrs({
-										href: `${project.repo}/settings/hooks`,
-										target: "_blank",
-										rel: "noopener noreferrer",
-										"data-outside": "",
-										...sx(touch.target),
-									})
-									.children("Open its webhooks"),
-							),
 						// what each of its sessions' machines has, and how it reaches out: its lead's to set
 						ProjectCloud(h, {
 							key: `cloud:${project.id}`,

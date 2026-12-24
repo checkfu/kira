@@ -178,7 +178,7 @@ const styles = stylex.create({
 	setupApart: {
 		gridArea: { default: null, [NARROW_PAGE]: "setup" },
 		paddingInline: { default: null, [NARROW_PAGE]: 16 },
-		paddingBlock: { default: null, [NARROW_PAGE]: "0 32px" },
+		paddingBlock: { default: "16px 0", [NARROW_PAGE]: "0 32px" },
 	},
 	// a page with a head: on a narrow page the properties sit between it and the rest
 	split: {
