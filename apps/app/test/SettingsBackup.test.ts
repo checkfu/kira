@@ -24,6 +24,9 @@ const seen = (
 					.toExist()
 					.expect(Locator.text("Everything the workspace holds", { exact: false }))
 					.toBeAbsent()
+					// marked as a download, or the app's router takes the click for one of its own pages
+					.expect(Locator.role("link", { name: "Download" }))
+					.toHaveAttr("download", "")
 					.expect(Locator.text(there, { exact: false }))
 					.toExist()
 					.expect(Locator.text(absent, { exact: false }))

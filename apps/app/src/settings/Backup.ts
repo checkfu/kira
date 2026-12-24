@@ -51,9 +51,9 @@ export const Backup = Html.component({
 							h,
 							"Download a backup",
 							null,
-							ButtonLink(h, "/api/backup", { size: "sm", emphasis: "outline" }).children(
-								"Download",
-							),
+							ButtonLink(h, "/api/backup", { size: "sm", emphasis: "outline" })
+								.attrs({ download: "" })
+								.children("Download"),
 						),
 						size !== undefined &&
 							row(
