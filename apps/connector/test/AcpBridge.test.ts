@@ -404,10 +404,12 @@ describe("the bridge over agent sessions", () => {
 				yield* until(() => times("idle") === 1, "the first explicit pick")
 				yield* line.send(follow(3, "w1", "Allow once"))
 				yield* until(() => times("waiting") === 2, "the retry reached the agent")
-				yield* line.send(follow(4, "w1", "Allow once"))
-				assert.strictEqual(yield* answered(line, 4), "failed")
-				yield* pick(5)
+				// its ask is an answer to the message: that it came is known before it is done
 				assert.strictEqual(yield* answered(line, 3), "sent")
+				yield* line.send(follow(4, "w1", "Allow once"))
+				assert.strictEqual(yield* answered(line, 4), "sent")
+				yield* pick(5)
+				yield* until(() => times("idle") === 2, "the second explicit pick")
 				assert.deepStrictEqual(promptsAt(path), ["hello", "Allow once"])
 			}),
 		)
