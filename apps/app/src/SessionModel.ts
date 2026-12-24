@@ -71,6 +71,24 @@ export class PickAgentOption extends AppCommand.Service<PickAgentOption>()("kira
 	)
 }
 
+/** A session's owner has the older messages of one on the host made shorter. */
+export class CompactSession extends AppCommand.Service<CompactSession>()("kira/CompactSession", {
+	args: { id: Schema.String },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			picked,
+			(send) =>
+				({ id }) =>
+					send(`/api/code/sessions/${id}/compact`, {}),
+		),
+	)
+}
+
 /** What a model picked now goes on from: the host gives it the conversation, and not the agent's calls. */
 const READS_ON = "A new model reads the messages, not what was run"
 
@@ -164,6 +182,8 @@ export const settingWords = (set: SettingChanged): string => {
 			return `The agent service did not take ${modelLabel(set.model)}, so the session goes on with the model it had.`
 		case "Option":
 			return `${set.name} changed to ${set.to}.`
+		case "Compacted":
+			return "Conversation compacted. The agent now reads a summary of the older messages above."
 	}
 }
 

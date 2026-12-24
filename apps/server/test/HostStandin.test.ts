@@ -59,12 +59,15 @@ describe("the stand-in agent service", () => {
 					text: "Hello",
 				})
 				yield* Effect.sleep("1500 millis")
+				assert.isFalse(yield* checkfu.compact(run))
 				yield* checkfu.runOn(run, second)
 				yield* checkfu.message(run, "Again")
 				yield* Effect.sleep("300 millis")
 				// a turn runs: not until it is over
 				assert.strictEqual((yield* Effect.flip(checkfu.runOn(run, first))).status, 409)
+				assert.strictEqual((yield* Effect.flip(checkfu.compact(run))).status, 409)
 				yield* Effect.sleep("1500 millis")
+				assert.isTrue(yield* checkfu.compact(run))
 				assert.deepStrictEqual(
 					(yield* checkfu.turnCosts(run, null)).map(({ spent }) => spent?.model),
 					[first, second].map((id) => id.split("/").at(-1)),

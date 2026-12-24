@@ -98,6 +98,7 @@ export const scriptedHost = () => {
 				return Effect.void
 			}),
 		runOn: () => Effect.void,
+		compact: () => Effect.succeed(true),
 		/** each time that was set, and how many messages it had heard by then */
 		allowed,
 		tellContext: () => Effect.void,

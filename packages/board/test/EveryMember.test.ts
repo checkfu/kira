@@ -886,8 +886,8 @@ const RESTRICTED = {
 		why: "every bot reads a shared note: who started the workspace writes them, anyone proposes; SharedNotes.test.ts",
 	},
 	"packages/board/src/Skills.ts": {
-		count: 5,
-		why: "a skill is saved by a person; an agent's is a draft, its person's alone; Skills.test.ts",
+		count: 6,
+		why: "a skill is saved, and brought in from outside, by a person; an agent's is a draft, its person's alone; Skills.test.ts",
 	},
 	"packages/board/src/Slas.ts": {
 		count: 2,
