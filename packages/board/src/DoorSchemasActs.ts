@@ -898,7 +898,7 @@ export const Acts = {
 		}),
 	},
 	AutomationRun: {
-		does: "Run an automation that is on, now, by hand. The run is for your person. Sent again with the same key, it starts nothing new. Answers with the run's id, or why none started.",
+		does: "Run an automation that is on, now, by hand. The run is for your person. Sent again with the same key, it starts nothing new. Answers with the run's id, or why none started. get with run and that id reads how it goes.",
 		input: Schema.Struct({
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 			record: Schema.optional(Schema.String).annotate({

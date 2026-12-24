@@ -38,6 +38,8 @@ import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { THREAD_SHOWN, dayText, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
+import { makeDoorRuns } from "./DoorRuns.ts"
+import type { StepsRead } from "./DoorRuns.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { ON_TRIAGE } from "./TriageOrder.ts"
@@ -130,7 +132,7 @@ const viaRun = (by: string, line: Change): { readonly by: string; readonly run?:
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), template (an issue template's name or id), mentions: true (the messages that name you) or library: true (the whiteboard library)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), mentions: true (the messages that name you) or library: true (the whiteboard library)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -147,6 +149,7 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 
 /** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
+	const runs = makeDoorRuns(board)
 	const {
 		keyOf,
 		keyOfIssue,
@@ -789,12 +792,16 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly table?: string | undefined
 			readonly code?: string | undefined
 			readonly automation?: string | undefined
+			readonly run?: string | undefined
+			readonly runs?: boolean | undefined
 			readonly error?: string | undefined
 			readonly template?: string | undefined
 			readonly picture?: PictureAsked | undefined
 			readonly read?: DesignAsked | undefined
 		} & RowsWanted,
 		call: DoorCall,
+		/** For a run on the agent service: its steps, or why they couldn't be read there. */
+		steps?: StepsRead,
 	) => {
 		const subjects = [
 			given.template,
@@ -805,6 +812,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.doc,
 			given.code,
 			given.automation,
+			given.run,
 			given.mentions === true ? "mentions" : undefined,
 			given.library === true ? "library" : undefined,
 		].filter((subject) => subject !== undefined)
@@ -893,6 +901,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				},
 			}
 		}
+		if (given.run !== undefined) {
+			return { run: runs.inFull(given.run, call, steps) }
+		}
+		if (given.runs === true && given.automation === undefined) {
+			throw refusal("BadInput", "runs lists an automation's runs: send its id as automation.")
+		}
 		if (given.automation !== undefined) {
 			const automation = board.automations.get(given.automation)
 			if (automation === undefined) {
@@ -906,6 +920,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					on: automation.on,
 					latest: automation.latest,
 					live: automation.live,
+					...(given.runs === true ? { runs: runs.newest(automation.id, call) } : {}),
 					...(latest === undefined
 						? {}
 						: {

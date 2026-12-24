@@ -453,3 +453,18 @@ export type Done = {
 	/** after MessagePost: the message's id */
 	readonly message?: string
 }
+
+/** Whether an answer carries anything flagged as from outside: `outside: true`, or the fields that are. */
+export const carriesOutside = (value: unknown): boolean => {
+	if (Array.isArray(value)) {
+		return value.some(carriesOutside)
+	}
+	if (typeof value !== "object" || value === null) {
+		return false
+	}
+	return Object.entries(value).some(([name, inner]) =>
+		name === "outside"
+			? inner === true || (Array.isArray(inner) && inner.length > 0)
+			: carriesOutside(inner),
+	)
+}
