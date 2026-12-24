@@ -228,8 +228,8 @@ export const Labels = Html.component({
 								key: `color:${label.id}`,
 								props: {
 									label: COLOR_NAMES[label.color],
-									title: `Colour of ${label.name}`,
-									names: `Colour of ${label.name}`,
+									title: `Color of ${label.name}`,
+									names: `Color of ${label.name}`,
 									emphasis: "ghost",
 									size: "sm",
 									closeOnPick: true,
@@ -237,7 +237,7 @@ export const Labels = Html.component({
 										{
 											_tag: "Radio",
 											group: "color",
-											label: "Colour",
+											label: "Color",
 											value: label.color,
 											options: LabelColor.literals.map((color) => ({
 												value: color,
@@ -268,7 +268,7 @@ export const Labels = Html.component({
 			...header(
 				h,
 				"Labels",
-				"The labels issues can carry. A rename or a new colour shows on every issue that has the label. An archived label stays on its issues, and no picker offers it.",
+				"The labels issues can carry. A rename or a new color shows on every issue that has the label. An archived label stays on its issues, and no picker offers it.",
 			),
 			h.form
 				.attrs(sx(part.inviteForm))
