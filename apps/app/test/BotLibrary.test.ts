@@ -133,7 +133,7 @@ describe("a bot's Library", () => {
 			yield* page.expect(sum).toHaveAttribute("href", `/api/bots/${MAX}/kept/mem_1`)
 			yield* page.click(HtmlLocator.role("button", { name: "Delete tools/sum.py" }))
 			assert.deepStrictEqual(dropped, [])
-			yield* page.click(HtmlLocator.role("button", { name: "Delete", exact: true }))
+			yield* page.click(HtmlLocator.role("button", { name: "Delete" }))
 			yield* page.expect(sum).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("link", { name: "Download budget.csv, 2 KB" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
