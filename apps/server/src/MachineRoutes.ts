@@ -814,10 +814,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		})
 	}
 	/** The tool servers a project gives sessions on a machine. */
-	const serversOf = (project: { readonly tool_servers?: string | null | undefined }) =>
-		machineServers(toolServersIn(project.tool_servers), board.connections.list())
+	const serversOf = (
+		project: { readonly tool_servers?: string | null | undefined },
+		without: ReadonlyArray<string> = [],
+	) => machineServers(toolServersIn(project.tool_servers), board.connections.list(), without)
 	/** Those a session is given: none for someone else's code, as in the cloud, since they come with secrets. */
 	const toolsOf = (session: {
+		readonly id: string
 		readonly base: SessionBase | null
 		readonly project: string | null
 	}) => {
@@ -825,7 +828,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			session.project === null || trustOf(session.base) === "foreign"
 				? undefined
 				: board.projects.get(session.project)
-		const servers = project === undefined ? [] : serversOf(project)
+		const servers =
+			project === undefined ? [] : serversOf(project, board.code.leftOutOf(session.id))
 		return servers.length === 0 ? {} : { servers }
 	}
 	/** Where a session about to start begins: its pick and its project's base branch; nothing to say of the default. */

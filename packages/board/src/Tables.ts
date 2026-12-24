@@ -3770,6 +3770,17 @@ CREATE TABLE bot_voices (
 CREATE TABLE bot_learning (bot TEXT PRIMARY KEY, since INTEGER NOT NULL) STRICT;
 CREATE TABLE bot_learned (session TEXT PRIMARY KEY, upto INTEGER NOT NULL) STRICT;
 `,
+	// what the first request to start a bot's conversation carried (ChatStart), until its session is
+	// known: a start whose answer was lost is asked for again in the same words
+	`
+ALTER TABLE code_sessions ADD COLUMN starting TEXT;
+`,
+	// which connections a project's hosted sessions may use, and who said yes (ProjectTools.ts); and the
+	// project's tool servers a session was started without
+	`
+ALTER TABLE projects ADD COLUMN tools_allowed TEXT;
+ALTER TABLE code_sessions ADD COLUMN servers_off TEXT;
+`,
 	// how much a bot does without asking (BotMode in Outward.ts). One its person had stopped trusting
 	// asks as it did; every other goes on as it was. bots.trusted follows it from here on
 	`

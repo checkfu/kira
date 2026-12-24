@@ -36,6 +36,7 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import { answeringFault, recovering } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
+import { hostedToolsOf, NO_TOOLS } from "./HostedTools.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import { skipQuestions } from "./SkippedQuestions.ts"
 import {
@@ -96,6 +97,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 export type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
 	| "models"
+	| "credentials"
 	| "environments"
 	| "vaultsToPick"
 	| "follow"
@@ -838,7 +840,7 @@ export const makeCodeRoutes = (
 				if (body.decision === "reject") {
 					// turned down: it plans again with the reading tools alone, whatever it was left with (an
 					// approval whose answer did not go leaves it with its tools and no approval), before it is told
-					yield* checkfu.allow(run, { mode: "plans_first", asks: session.asks }).pipe(
+					yield* checkfu.allow(run, { mode: "plans_first", asks: session.asks }, NO_TOOLS).pipe(
 						Effect.mapError(
 							() =>
 								new Answered({
@@ -860,7 +862,9 @@ export const makeCodeRoutes = (
 						return yield* new Answered({ status: 400, message: "Say what to change." })
 					}
 					if (session.mode === "plans_first") {
-						yield* checkfu.allow(run, { mode: "works", asks: session.asks }).pipe(
+						yield* Effect.flatMap(hostedToolsOf(board, checkfu, session, "works"), (hosted) =>
+							checkfu.allow(run, { mode: "works", asks: session.asks }, hosted),
+						).pipe(
 							Effect.mapError(
 								() =>
 									new Answered({

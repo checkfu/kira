@@ -1,9 +1,8 @@
 import { DOOR_SETUP } from "./DoorSetup.ts"
 import type { Board as TheBoard } from "@kira/board/Board"
-import type { Recalled } from "@kira/board/BotRecall"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { appliedOf } from "@kira/board/HostedBots"
-import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/HostedBots"
+import type { ChatStart, HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/HostedBots"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -51,6 +50,14 @@ const failureOf = (error: {
 		: error._tag === "TimeoutError"
 			? "The agent service didn't answer in time."
 			: "The agent service couldn't be reached."
+
+/**
+ * What the host answers a request it did nothing of. After any other failure a session may be there
+ * all the same: a full workspace (429) keeps it, to be asked for again in the same words.
+ */
+const REFUSED_WHOLE: ReadonlySet<number> = new Set([400, 403, 404, 413, 422])
+const madeNothing = (error: { readonly _tag: string; readonly status?: number }) =>
+	error.status !== undefined && REFUSED_WHOLE.has(error.status)
 
 /** What a bot, or a teammate's key to one, says when kira can't tell where its door is. */
 const NO_DOOR = `${DOOR_SETUP} Once the local door is reachable, select Try again on the existing bot.`
@@ -336,7 +343,7 @@ const tending = (
 			),
 		)
 
-	/** The kept files of a bot deleted for good: deleted on the host, then let go here. */
+	/** A bot's folder the board let go: deleted on the host, then let go here. */
 	const dropFolder = (folder: string): Effect.Effect<boolean> =>
 		Effect.suspend(() => checkfu.dropFolder(folder)).pipe(
 			Effect.timeout(ASK_FOR),
@@ -622,72 +629,93 @@ const tending = (
 			),
 		)
 
-	/** The file a bot keeps that the host says it no longer has. */
-	const keptMissing = (chat: UnstartedChat["chat"], error: Parameters<typeof forgets>[0]) =>
-		board.hosted.keptOf(chat.bot, chat.person).find(({ file }) => forgets(error, [file]))?.file
-
-	/** Starts a conversation's own session, with what its bot keeps for its person. */
-	const freshSession = (
-		waiting: UnstartedChat,
-		folder: string | null,
-		recalled: ReadonlyArray<Recalled>,
-	) =>
+	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
+	const startOf = ({ chat, files, first, agent, vault, mode, teammate, door }: UnstartedChat) =>
 		Effect.gen(function* () {
-			const { chat, files } = waiting
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
-			return yield* checkfu.startChat({
-				folder: folder ?? (yield* newFolder(chat)),
-				kiraId: chat.id,
-				// a chat's run is asked for once: the same attempt again is the same session
-				attempt: `kira-chat-${chat.id}`,
-				agent: waiting.agent,
-				vault: waiting.vault,
+			const folder = board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat))
+			const start: ChatStart = {
+				agent,
+				vault,
 				title: chat.title,
-				text: waiting.first,
-				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
-				...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
+				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
-				...(waiting.teammate && waiting.door !== null
-					? { teammate: { door: waiting.door, mode: waiting.mode } }
-					: {}),
-			})
+				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
+				teammate: teammate && door !== null ? { door, mode } : null,
+			}
+			board.hosted.starting(chat.id, start)
+			return start
 		})
 
+	/**
+	 * Starts a conversation's own session. It is asked for once: the same attempt again, in the same
+	 * words, is the same session.
+	 */
+	const freshSession = (waiting: UnstartedChat) =>
+		Effect.gen(function* () {
+			const { chat, first, sentWith } = waiting
+			const { recalled, teammate, ...start } = waiting.starting ?? (yield* startOf(waiting))
+			const run = yield* checkfu.startChat({
+				...start,
+				kiraId: chat.id,
+				attempt: `kira-chat-${chat.id}`,
+				text: first,
+				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
+				...(sentWith === null ? {} : keptOpening(sentWith)),
+				...(teammate === null ? {} : { teammate }),
+			})
+			return { run, after: 0, recalled }
+		}).pipe(
+			Effect.tapError((error) =>
+				Effect.sync(() => {
+					if (madeNothing(error)) {
+						board.hosted.startRefused(waiting.chat.id)
+					}
+				}),
+			),
+		)
+
 	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> => {
-		const folder = board.hosted.folderOf(waiting.chat.bot, waiting.chat.person)
+		const { chat, starting } = waiting
+		const folder =
+			starting === null ? board.hosted.folderOf(chat.bot, chat.person) : starting.folder
+		/** The file a bot keeps that the host says it no longer has. */
+		const missing = (error: Parameters<typeof forgets>[0]) =>
+			(starting?.files ?? board.hosted.keptOf(chat.bot, chat.person)).find(({ file }) =>
+				forgets(error, [file]),
+			)?.file
 		return Effect.gen(function* () {
 			// a teammate's session holds the door alone: with no door known it is not started on the
 			// bot's agent, which may hold its owner's connections
 			if (waiting.teammate && waiting.door === null) {
 				const at = yield* Clock.currentTimeMillis
-				board.hosted.failChat(waiting.chat.id, NO_DOOR, at)
+				board.hosted.failChat(chat.id, NO_DOOR, at)
 				return
 			}
 			const { from } = waiting
-			if (waiting.chat.asideOf !== null && (from === null || !(yield* checkfu.forks))) {
+			if (chat.asideOf !== null && (from === null || !(yield* checkfu.forks))) {
 				const at = yield* Clock.currentTimeMillis
-				board.hosted.failChat(waiting.chat.id, NO_ASIDES, at)
+				board.hosted.failChat(chat.id, NO_ASIDES, at)
 				return
 			}
-			// a side question goes on from a conversation that was told already
-			const recalled =
+			const { run, after, recalled } = yield* (
 				from === null
-					? board.botRecall.toTell(waiting.chat.id, waiting.first, yield* Clock.currentTimeMillis)
-					: []
-			const { run, after } = yield* (
-				from === null
-					? Effect.map(freshSession(waiting, folder, recalled), (made) => ({ run: made, after: 0 }))
-					: checkfu.askAside({
-							kiraId: waiting.chat.id,
-							attempt: `kira-chat-${waiting.chat.id}`,
-							from,
-							title: waiting.chat.title,
-							text: waiting.first,
-						})
+					? freshSession(waiting)
+					: // a side question goes on from a conversation that was told its notes already
+						Effect.map(
+							checkfu.askAside({
+								kiraId: chat.id,
+								attempt: `kira-chat-${chat.id}`,
+								from,
+								title: chat.title,
+								text: waiting.first,
+							}),
+							(made) => ({ ...made, recalled: [] }),
+						)
 			).pipe(Effect.timeout(ASK_FOR))
 			const at = yield* Clock.currentTimeMillis
-			board.hosted.attach(waiting.chat.id, run, at, after)
-			board.botRecall.told(waiting.chat.id, recalled, at)
+			board.hosted.attach(chat.id, run, at, after)
+			board.botRecall.told(chat.id, recalled, at)
 		}).pipe(
 			// the host no longer knows its bot's agent or vault: the bot is made again, and the chat
 			// waits for it, unfailed. Forgotten again soon after, the bot fails and says so
@@ -696,9 +724,14 @@ const tending = (
 				() =>
 					Effect.flatMap(Clock.currentTimeMillis, (at) =>
 						Effect.sync(() => {
-							board.hosted.hostLost(waiting.chat.bot, waiting.agent, at)
+							board.hosted.hostLost(chat.bot, waiting.agent, at)
 						}),
 					),
+			),
+			// nor those it had when the conversation was first asked for: it is asked for anew, with those it has
+			Effect.catchIf(
+				(error) => starting !== null && forgets(error, [starting.agent, starting.vault]),
+				() => Effect.void,
 			),
 			// nor a folder it had: the conversation waits, and has a new one made. One made just now
 			// and not known is the host's fault, and said as that
@@ -708,21 +741,20 @@ const tending = (
 			),
 			// nor a file it kept: it starts without that one
 			Effect.catchIf(
-				(error) => keptMissing(waiting.chat, error) !== undefined,
-				(error) =>
-					Effect.sync(() => board.hosted.keptGone(keptMissing(waiting.chat, error) ?? "", 0)),
+				(error) => missing(error) !== undefined,
+				(error) => Effect.sync(() => board.hosted.keptGone(missing(error) ?? "", 0)),
 			),
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>
-					Effect.sync(() => board.hosted.failChat(waiting.chat.id, failureOf(error), at)),
+					Effect.sync(() => board.hosted.failChat(chat.id, failureOf(error), at)),
 				),
 			),
 			orRecorded("bots: starting a chat died", (why, at) =>
-				board.hosted.failChat(waiting.chat.id, why, at),
+				board.hosted.failChat(chat.id, why, at),
 			),
-			Effect.annotateLogs({ conversation: waiting.chat.id }),
+			Effect.annotateLogs({ conversation: chat.id }),
 			Effect.withSpan("BotTending.startChat", {
-				attributes: { "kira.conversation": waiting.chat.id },
+				attributes: { "kira.conversation": chat.id },
 			}),
 		)
 	}
@@ -740,6 +772,7 @@ const tending = (
 	}).pipe(Effect.orElseSucceed(() => false))
 
 	const tend: Effect.Effect<void> = Effect.gen(function* () {
+		board.hosted.foldersLeft(yield* Clock.currentTimeMillis)
 		const jobs = [
 			["workspace:vault", tendWorkspaceVault] as const,
 			...board.hosted.work().map((work) => [`bot:${work.bot.id}`, tendBot(work)] as const),

@@ -53,14 +53,16 @@ export const ProjectServer = Schema.Union([
 ])
 export type ProjectServer = typeof ProjectServer.Type
 
-const idOf = (server: ProjectServer): string =>
+/** What names an entry in its list, and in what a session was started without. */
+export const serverKey = (server: ProjectServer): string =>
 	server._tag === "Program" ? `program:${server.name}` : `connection:${server.connection}`
 
 export const ProjectServers = Schema.Array(ProjectServer).check(
 	Schema.isMaxLength(SERVERS_MOST),
 	Schema.makeFilter(
 		(servers) =>
-			new Set(servers.map(idOf)).size === servers.length || "A tool server is in the list twice.",
+			new Set(servers.map(serverKey)).size === servers.length ||
+			"A tool server is in the list twice.",
 	),
 )
 
@@ -126,10 +128,27 @@ const nameFrom = (address: string): string =>
 		.slice(0, 36)
 		.replaceAll(/^_+|_+$/gu, "")
 
-/** The servers a machine's sessions of a project may be given: the ones that are on and of use there. */
+/** The entries a session's person left out of it when starting it, by `serverKey`. */
+export const LeftOut = Schema.Array(Schema.String.check(Schema.isMaxLength(120))).check(
+	Schema.isMaxLength(SERVERS_MOST),
+)
+
+const readLeftOut = Schema.decodeUnknownOption(Schema.fromJsonString(LeftOut))
+export const leftOutText = (without: ReadonlyArray<string> | undefined): string | null =>
+	without === undefined || without.length === 0 ? null : JSON.stringify(without)
+export const leftOutIn = (text: string | null | undefined): ReadonlyArray<string> => {
+	const found = text === null || text === undefined ? undefined : readLeftOut(text)
+	return found?._tag === "Some" ? found.value : []
+}
+
+/**
+ * The servers a machine's sessions of a project may be given: the ones that are on and of use there,
+ * less those left out of one. Each has the name the whole list gives it, which its owner said yes to.
+ */
 export const machineServers = (
 	servers: ReadonlyArray<ProjectServer>,
 	connections: ReadonlyArray<Connected>,
+	without: ReadonlyArray<string> = [],
 ): ReadonlyArray<MachineServer> => {
 	const taken = new Set([
 		"kira",
@@ -141,7 +160,9 @@ export const machineServers = (
 		}
 		if (server._tag === "Program") {
 			const { name, command, args, values } = server
-			return [{ _tag: "Program", name, command, args, values }]
+			return without.includes(serverKey(server))
+				? []
+				: [{ _tag: "Program", name, command, args, values }]
 		}
 		const url = connections.find(({ id }) => id === server.connection)?.server ?? ""
 		const first = nameFrom(url)
@@ -150,7 +171,9 @@ export const machineServers = (
 			name = `${first}_${next}`
 		}
 		taken.add(name)
-		return [{ _tag: "Http", name, url, values: server.values }]
+		return without.includes(serverKey(server))
+			? []
+			: [{ _tag: "Http", name, url, values: server.values }]
 	})
 }
 

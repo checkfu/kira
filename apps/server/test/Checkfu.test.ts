@@ -1,3 +1,4 @@
+import { NO_TOOLS } from "../src/HostedTools.ts"
 import { askingCodeTools, codeTools, DOOR_ACTS } from "../src/CheckfuTools.ts"
 import { DoorTools } from "../src/DoorTools.ts"
 import { OLDER_HOST } from "@kira/board/MachineWords"
@@ -726,15 +727,67 @@ describe("a coding session started to plan first", () => {
 					}),
 				),
 			)
-			yield* checkfu.allow("sesn_1", { mode: "works", asks: "never" })
-			yield* checkfu.allow("sesn_1", { mode: "works", asks: "commands_and_files" })
-			yield* checkfu.allow("sesn_1", { mode: "plans_first", asks: "never" })
+			yield* checkfu.allow("sesn_1", { mode: "works", asks: "never" }, NO_TOOLS)
+			yield* checkfu.allow("sesn_1", { mode: "works", asks: "commands_and_files" }, NO_TOOLS)
+			yield* checkfu.allow("sesn_1", { mode: "plans_first", asks: "never" }, NO_TOOLS)
 			assert.deepStrictEqual(sent, [
-				["/v1/sessions/sesn_1", { tools: [...codeTools, browser] }],
-				["/v1/sessions/sesn_1", { tools: [...askingCodeTools, browser] }],
-				["/v1/sessions/sesn_1", { tools: [...readOnlyTools] }],
+				["/v1/sessions/sesn_1", { tools: [...codeTools, browser], mcp_servers: [] }],
+				["/v1/sessions/sesn_1", { tools: [...askingCodeTools, browser], mcp_servers: [] }],
+				["/v1/sessions/sesn_1", { tools: [...readOnlyTools], mcp_servers: [] }],
 			])
 		}),
+	)
+
+	it.effect(
+		"has its project's tool servers beside its own tools, each with its sign-in and not the vault it is in",
+		() =>
+			Effect.gen(function* () {
+				const servers = [{ type: "url", name: "errors", url: "https://mcp.errors.example/v1" }]
+				const toolset = {
+					type: "mcp_toolset",
+					mcp_server_name: "errors",
+					default_config: { enabled: false },
+					configs: [
+						{ name: "find_errors", enabled: true, permission_policy: { type: "always_allow" } },
+					],
+				}
+				const credentials = [{ mcp_server_name: "errors", credential_id: "vcrd_1" }]
+				const hosted = { servers, toolsets: [toolset], credentials }
+				const sent: Array<Readonly<Record<string, Schema.Json>>> = []
+				let refuses = false
+				const checkfu = yield* client(
+					slow((path, request) =>
+						Effect.sync(() => {
+							if (request.body._tag === "Uint8Array" && path === "/v1/sessions/sesn_1") {
+								sent.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+								if (refuses && sent.at(-1)?.["mcp_server_credentials"] !== undefined) {
+									return Response.json({ error: { message: "not allowed" } }, { status: 400 })
+								}
+							}
+							return Response.json(
+								path === "/v1/agents/agent_1"
+									? { version: 1, tools: codeTools }
+									: { agent: { id: "agent_1" } },
+							)
+						}),
+					),
+				)
+				const works = { mode: "works", asks: "never" } as const
+				yield* checkfu.allow("sesn_1", works, hosted)
+				const given = {
+					tools: [...codeTools, toolset],
+					mcp_servers: servers,
+					mcp_server_credentials: credentials,
+				}
+				assert.deepStrictEqual(sent, [given])
+				// a server its environment does not let it reach holds nothing else up
+				refuses = true
+				yield* checkfu.allow("sesn_1", works, hosted)
+				assert.deepStrictEqual(sent.slice(1), [given, { tools: codeTools, mcp_servers: [] }])
+				// one that only reads has none of their tools, whatever it is handed
+				yield* checkfu.allow("sesn_1", { mode: "plans_first", asks: "never" }, NO_TOOLS)
+				assert.deepStrictEqual(sent.at(-1), { tools: [...readOnlyTools], mcp_servers: [] })
+			}),
 	)
 
 	it.effect("is started with the agent's own tools when it is not asked to plan first", () =>
@@ -791,6 +844,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 		context: "You are on a new branch.",
 		text: "Try tabs instead",
 		asks: "never",
+		hosted: NO_TOOLS,
 	} as const
 
 	it.effect(
@@ -812,7 +866,11 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 						{
 							path: "/v1/sessions/sesn_fork",
 							key: undefined,
-							body: { tools: [...codeTools], metadata: { kira_session: "code_fork" } },
+							body: {
+								tools: [...codeTools],
+								mcp_servers: [],
+								metadata: { kira_session: "code_fork" },
+							},
 						},
 						{
 							path: "/v1/sessions/sesn_fork/events",
@@ -842,6 +900,8 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				yield* (yield* client(layer)).fork({ ...options, mode })
 				assert.deepStrictEqual(sent[1]?.body, {
 					tools: [...tools],
+					// none, whatever the first had: what it may use is asked again
+					mcp_servers: [],
 					metadata: { kira_session: "code_fork" },
 				})
 			}

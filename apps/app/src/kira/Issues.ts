@@ -481,6 +481,27 @@ export class EditProject extends AppCommand.Service<EditProject>()("kira/EditPro
 	).pipe(Layer.provide(InOrder.layer))
 }
 
+/** Says yes to a connection's use by a project's cloud sessions, as the person saw it, or takes it back. */
+export class AllowProjectTools extends AppCommand.Service<AllowProjectTools>()(
+	"kira/AllowProjectTools",
+	{
+		args: { id: Id, connection: Id, digest: Schema.NullOr(Schema.String) },
+		success: Schema.Void,
+		error: Failure,
+		invalidates: ({ id }) => [ProjectGet.entry({ id })],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, connection, digest }) =>
+					Effect.asVoid(
+						UiRpc.wrap(keyed((key) => client.ProjectAllowTools({ id, connection, digest, key }))),
+					),
+		),
+	)
+}
+
 /** Saves a list of issues as a sheet: every one the list holds, read here, however many the page has. */
 export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/DownloadIssues", {
 	args: {
@@ -563,4 +584,5 @@ export const IssuesData = together(
 	held(SetLink),
 	held(CreateProject),
 	held(EditProject),
+	held(AllowProjectTools),
 )

@@ -455,7 +455,46 @@ export interface ChatAtWork {
 	readonly over: boolean
 }
 
+/** A note told with a message: the whole of a short one, a part of a long one. */
+export const Recalled = Schema.Struct({
+	path: Schema.String,
+	shared: Schema.Boolean,
+	text: Schema.String,
+	/** when the note was last saved, which says whether what was told is what it says now */
+	saved: Schema.Int,
+})
+export type Recalled = typeof Recalled.Type
+
+/**
+ * What a conversation's first request to the agent service carried, beside its first message. The
+ * service makes one session for one conversation and refuses a second request that carries anything
+ * else, so each later try carries this and not what the bot keeps or knows by then.
+ */
+export const ChatStart = Schema.Struct({
+	agent: Schema.String,
+	vault: Schema.String,
+	title: Schema.String,
+	folder: Schema.NullOr(Schema.String),
+	files: Schema.Array(Schema.Struct({ file: Schema.String, path: Schema.String })),
+	recalled: Schema.Array(Recalled),
+	/** a teammate's conversation: the door its session holds alone, and how its bot asks */
+	teammate: Schema.NullOr(
+		Schema.Struct({
+			door: Schema.String,
+			mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
+		}),
+	),
+})
+export type ChatStart = typeof ChatStart.Type
+
+const ChatStartText = Schema.fromJsonString(ChatStart)
+export const startText = Schema.encodeSync(ChatStartText)
+/** One kept by a release that wrote it otherwise reads as none: it is asked for anew. */
+export const startIn = Schema.decodeUnknownOption(ChatStartText)
+
 export interface UnstartedChat {
+	/** what it was asked for with before, when no answer to that settled it; null when it is to be asked for anew */
+	readonly starting: ChatStart | null
 	readonly chat: BotChat
 	/** what its person gave it before it started, to place in its session */
 	readonly files: ReadonlyArray<HeldFile>

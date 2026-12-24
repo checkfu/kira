@@ -1,5 +1,5 @@
 import type { Opened } from "./Opened.ts"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -29,11 +29,14 @@ import {
 	RetiredBot,
 	appliedOf,
 	readApplied,
+	startIn,
+	startText,
 	titleOf,
 } from "./HostedBotTypes.ts"
 import type {
 	BotSelf,
 	ChatAtWork,
+	ChatStart,
 	HostedBotWork,
 	UnstartedChat,
 	BotChat,
@@ -69,6 +72,14 @@ export * from "./HostedBotRows.ts"
  */
 const notALane = (chat: string) =>
 	`${chat} NOT IN (SELECT m.chat FROM bot_group_members m JOIN bot_groups g ON g.id = m.grp WHERE m.chat IS NOT NULL AND g.archived = 0)`
+
+/** Whether the person of a row of what bots keep, or the bot's own, was removed by ?1. */
+const leftBy = (table: "bot_folders" | "bot_kept_files") =>
+	`EXISTS (SELECT 1 FROM people AS p WHERE p.state = 'removed' AND p.removed_at <= ?1
+		AND p.email IN (${table}.person, (SELECT owner FROM bots WHERE id = ${table}.bot)))`
+
+/** How long what a bot keeps for someone outlives their removal, or its own person's. */
+const FOLDER_RESTS = 30 * 24 * 60 * 60_000
 
 /**
  * Bots that live in kira. A member makes one with a name and instructions; its brain runs on the
@@ -910,7 +921,25 @@ export const makeHostedBots = (
 			sql.run("UPDATE bot_kept_files SET file = NULL, at = max(at, ?) WHERE file = ?", at, file)
 		},
 
-		/** Folders of deleted bots, for the server to drop on the host; `folderDropped` when done. */
+		/**
+		 * Lets go of what bots kept for people who are gone: a folder goes FOLDER_RESTS after its person,
+		 * or its bot's, was removed, as no conversation can begin with it again. One removed by mistake
+		 * and asked back by then finds it. A bot no longer shared keeps a teammate's, as it does their
+		 * conversations, which both come back when it is shared again.
+		 */
+		foldersLeft: (now: number) => {
+			sql.atomically(() => {
+				const before = now - FOLDER_RESTS
+				sql.run(
+					`INSERT OR IGNORE INTO host_folders_gone (store) SELECT store FROM bot_folders WHERE ${leftBy("bot_folders")}`,
+					before,
+				)
+				sql.run(`DELETE FROM bot_folders WHERE ${leftBy("bot_folders")}`, before)
+				sql.run(`DELETE FROM bot_kept_files WHERE ${leftBy("bot_kept_files")}`, before)
+			})
+		},
+
+		/** Folders let go, for the server to drop on the host; `folderDropped` when done. */
 		foldersGone: (take: number): ReadonlyArray<string> =>
 			rows(
 				sql,
@@ -1170,6 +1199,7 @@ export const makeHostedBots = (
 			rows(
 				sql,
 				Schema.Struct({
+					starting: Schema.NullOr(Schema.String),
 					...ChatRow.fields,
 					first: Schema.String,
 					sentWith: KeptWithColumn,
@@ -1183,7 +1213,7 @@ export const makeHostedBots = (
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					NULL AS madeWith, NULL AS applied, c.created_at AS createdAt,
-					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, h.agent,
+					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, h.mode,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
@@ -1194,33 +1224,61 @@ export const makeHostedBots = (
 					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
-			).map(({ first, sentWith, agent, vault, model, mode, teammate, door, from, ...found }) => ({
-				from,
-				teammate: teammate === 1,
-				door,
-				chat: shownChat(found),
-				files: rows(
-					sql,
-					Schema.Struct({ file: Schema.String, path: Schema.String }),
-					"SELECT file, path FROM bot_chat_files WHERE chat = ? AND person = ? ORDER BY created_at, file",
-					found.id,
-					found.person,
-				),
-				first,
-				sentWith,
-				agent,
-				vault,
-				model,
-				mode,
-			})),
+			).map(
+				({
+					starting,
+					first,
+					sentWith,
+					agent,
+					vault,
+					model,
+					mode,
+					teammate,
+					door,
+					from,
+					...found
+				}) => ({
+					starting: Option.getOrNull(startIn(starting)),
+					from,
+					teammate: teammate === 1,
+					door,
+					chat: shownChat(found),
+					files: rows(
+						sql,
+						Schema.Struct({ file: Schema.String, path: Schema.String }),
+						"SELECT file, path FROM bot_chat_files WHERE chat = ? AND person = ? ORDER BY created_at, file",
+						found.id,
+						found.person,
+					),
+					first,
+					sentWith,
+					agent,
+					vault,
+					model,
+					mode,
+				}),
+			),
 
+		/** What a conversation is about to be asked for with, kept until its session is known. */
+		starting: (id: string, start: ChatStart) => {
+			sql.run(
+				"UPDATE code_sessions SET starting = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
+				startText(start),
+				id,
+			)
+		},
+		/** The host refused what it was asked for with and made nothing: it is asked for anew. */
+		startRefused: (id: string) => {
+			sql.run("UPDATE code_sessions SET starting = NULL WHERE id = ?", id)
+			beat()
+		},
 		/**
 		 * Its run started on the host: one run, never another. A run outranks an older "wouldn't
 		 * start", so the failure goes: no move leaves a chat with both. `after`: see `feedAfter`.
 		 */
 		attach: (id: string, run: string, at: number, after = 0) => {
 			sql.run(
-				`UPDATE code_sessions SET checkfu = ?, feed_after = ?, failure = NULL, standing = 'working', updated_at = ?,
+				`UPDATE code_sessions SET checkfu = ?, starting = NULL, feed_after = ?, failure = NULL, standing = 'working', updated_at = ?,
 					made_with = (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot)
 				WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL`,
 				run,

@@ -529,11 +529,11 @@ export const Acts = {
 		}),
 	},
 	DocWrite: {
-		does: "Replace a doc's whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write. Every write is a line of the doc's history, which can put an earlier version back.",
+		does: 'Replace a doc\'s whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write. Every write is a line of the doc\'s history, which can put an earlier version back. A fenced code block whose language is kira-chart is drawn as a live chart, counted again whenever the doc is read: it holds JSON, {"title", "shape": bar, line, number or table, and what question takes in get}, such as {"title": "Open by status", "shape": "bar", "view": "lake_issues", "group": "status"}. Ask the question with get first: one that can\'t be read stays code.',
 		input: Schema.Struct({ doc: DocId, base: Schema.String, markdown: Schema.String }),
 	},
 	DocEditBlocks: {
-		does: "Change a doc block by block, leaving the rest alone. get gives each block's id. Replacing one block with the same kind keeps its layout note unless you supply another note or end with <!-- block: clear -->. Every edit applies or none does. Answers with the blocks the edits made, to go on from.",
+		does: "Change a doc block by block, leaving the rest alone. get gives each block's id. Replacing one block with the same kind keeps its layout note unless you supply another note or end with <!-- block: clear -->. Every edit applies or none does. A live chart is a kira-chart code block, as DocWrite says. Answers with the blocks the edits made, to go on from.",
 		input: Schema.Struct({
 			doc: DocId,
 			edits: Schema.Array(

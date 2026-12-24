@@ -21,6 +21,7 @@ const AGENT = "agent_host_1"
 const OWN = "sesn_own"
 const THEIRS = "sesn_theirs"
 const ASIDE = "sesn_aside"
+const CODING = "sesn_coding"
 
 /** Ada's bot Max, made on the host, with a chat of Ada's and one of Ben's on host sessions. */
 const setUp = (
@@ -105,6 +106,21 @@ describe("a bot's conversations and a change to its agent", () => {
 				yield* guarded.message(THEIRS, "Hi")
 				assert.deepStrictEqual(log, [`sync ${THEIRS} as a teammate's`, `message ${THEIRS}`])
 			}),
+	)
+
+	it.effect("leaves a coding session the tool servers it was given, whatever agent changes", () =>
+		Effect.gen(function* () {
+			const { board, log, guarded, ended, bot } = setUp()
+			const now = yield* Clock.currentTimeMillis
+			board.code.host({ id: "code_1", title: "Fix it", prompt: "Go" }, person(ADA, now), "code_1")
+			board.code.attach("code_1", CODING, person(ADA, now), "code_1:run")
+			// after its first turn, after an agent was changed, and before its next message
+			yield* ended(CODING)
+			yield* guarded.updateBot(AGENT, bot)
+			yield* guarded.message(CODING, "And that?")
+			yield* ended(CODING)
+			assert.deepStrictEqual(log, ["update", `sync ${OWN}`, `message ${CODING}`])
+		}),
 	)
 
 	it.effect("never gives a side question the bot's tools: it only reads to its end", () =>

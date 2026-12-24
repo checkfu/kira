@@ -8,6 +8,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
+import { isDeepStrictEqual } from "node:util"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
@@ -633,6 +634,145 @@ describe("tending a bot its person shares", () => {
 				assert.deepStrictEqual(started.at(-1)?.files, [
 					{ file: "file_2", path: "kept/budget.xlsx" },
 				])
+			}),
+	)
+
+	/** A host that makes one session for an attempt, as Checkfu does: the same words are answered with it, others refused. */
+	const onceEach = (first: CheckfuError) => {
+		const made = new Map<string, Parameters<Checkfu["startChat"]>[0]>()
+		const answers: Array<string> = []
+		return {
+			made,
+			answers,
+			start: (chat: Parameters<Checkfu["startChat"]>[0]) =>
+				Effect.suspend(() => {
+					const before = made.get(chat.attempt)
+					if (before === undefined) {
+						made.set(chat.attempt, chat)
+						return Effect.fail(first)
+					}
+					if (!isDeepStrictEqual(before, chat)) {
+						return Effect.fail(
+							new CheckfuError({
+								status: 409,
+								message: "This key was used before.",
+								note: { type: "conflict_error", code: "idempotency_key_reused" },
+							}),
+						)
+					}
+					answers.push(chat.attempt)
+					return Effect.succeed("sesn_first")
+				}),
+		}
+	}
+
+	for (const [what, first] of [
+		[
+			"whose answer was lost",
+			new CheckfuError({ status: 503, message: "No answer came.", unanswered: true }),
+		],
+		[
+			"made in a full workspace",
+			new CheckfuError({ status: 429, message: "The first turn did not start." }),
+		],
+	] as const) {
+		it.effect(`has the session of a start ${what}, whatever its bot kept or noted since`, () =>
+			Effect.gen(function* () {
+				const host = onceEach(first)
+				const book = { path: "budget.xlsx", size: 9 }
+				let file = { ...book, file: "file_1", at: 1 }
+				const { board, started, tend, land } = yield* setUp({
+					start: (chat) =>
+						chat.kiraId === "chat_00000001" ? Effect.succeed("sesn_before") : host.start(chat),
+					kept: () => [file],
+				})
+				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 3))
+				yield* tend
+				yield* land
+				board.botNotes.save(MAX, "acme.md", "Acme pays late.", "", person(ADA, 4))
+				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Bill Acme" }, person(ADA, 5))
+				yield* tend
+				yield* land
+				assert.isNotNull(board.hosted.chat("chat_00000002")?.failure)
+				file = { ...book, file: "file_2", at: 2 }
+				board.botNotes.save(
+					MAX,
+					"acme.md",
+					"Acme pays on time.",
+					board.botNotes.get(MAX, ADA, "acme.md")?.base ?? "",
+					person(ADA, 6),
+				)
+				board.hosted.retryChat("chat_00000002", person(ADA, 7))
+				yield* tend
+				yield* land
+				const { run, failure } = board.hosted.chat("chat_00000002") ?? {}
+				assert.deepStrictEqual([run, failure], ["sesn_first", null])
+				assert.strictEqual(host.made.size, 1)
+				assert.deepStrictEqual(started.at(-1)?.files, [
+					{ file: "file_1", path: "kept/budget.xlsx" },
+				])
+				// it was told the note as it was: what it says now is still to be told
+				assert.deepStrictEqual(
+					board.botRecall.toTell("chat_00000002", "Acme?", 8).map(({ text }) => text),
+					["Acme pays on time."],
+				)
+			}),
+		)
+	}
+
+	it.effect("asks anew after a refusal that made nothing, with what its bot keeps by then", () =>
+		Effect.gen(function* () {
+			let refuses = true
+			const { board, started, tend, land } = yield* setUp({
+				start: () =>
+					refuses
+						? Effect.fail(new CheckfuError({ status: 400, message: "Too much was sent." }))
+						: Effect.succeed("sesn_1"),
+			})
+			board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Bill Acme" }, person(ADA, 3))
+			yield* tend
+			yield* land
+			refuses = false
+			board.botNotes.save(MAX, "acme.md", "Acme pays late.", "", person(ADA, 4))
+			board.hosted.retryChat("chat_00000001", person(ADA, 5))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				started.map((chat) => chat.notes?.length ?? 0),
+				[0, 1],
+			)
+			assert.strictEqual(board.hosted.chat("chat_00000001")?.run, "sesn_1")
+		}),
+	)
+
+	it.effect(
+		"keeps a teammate's folder while a bot is not shared, and lets it go 30 days after they leave",
+		() =>
+			Effect.gen(function* () {
+				const { board, dropped, tend, land } = yield* sharedWithBen()
+				const folder = "store_kira-folder-chat_0123456789ab"
+				yield* tend
+				yield* land
+				const days = (count: number) => count * 24 * 60 * 60_000
+				const { edit, folderOf, keptOf, keptSeen } = board.hosted
+				keptSeen(MAX, BEN, [{ path: "plan.xlsx", file: "file_1", size: 9, at: 6 }])
+				edit(MAX, { shared: false }, person(ADA, 7))
+				yield* TestClock.adjust("90 days")
+				yield* tend
+				yield* land
+				assert.strictEqual(folderOf(MAX, BEN), folder)
+				board.removePerson(BEN, person(ADA, days(90)), "ben-leaves")
+				yield* TestClock.adjust("29 days")
+				yield* tend
+				yield* land
+				assert.strictEqual(folderOf(MAX, BEN), folder)
+				assert.notInclude(dropped, folder)
+				yield* TestClock.adjust("1 day")
+				yield* tend
+				yield* land
+				assert.isNull(folderOf(MAX, BEN))
+				assert.deepStrictEqual(keptOf(MAX, BEN), [])
+				assert.include(dropped, folder)
 			}),
 	)
 
