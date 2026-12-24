@@ -916,8 +916,12 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Stop carrying Brand" }))
-			yield* page.expect(Locator.inside(fonts, Locator.text("Brand"))).toBeAbsent()
+			const stop = HtmlLocator.role("button", { name: "Stop carrying Brand" })
+			yield* page.click(stop)
+			yield* page.expect(stop).toBeAbsent()
+			// a text is still set in it: it is among the missing ones now
+			const missing = HtmlLocator.role("group", { name: "Missing fonts" })
+			yield* page.expect(Locator.inside(missing, Locator.text("Brand"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.notInclude(board.designs.html("f")[0]?.html ?? "", "@font-face")
 	})
