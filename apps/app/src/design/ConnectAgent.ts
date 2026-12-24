@@ -95,39 +95,46 @@ export const ConnectAgent = Html.component({
 				Button(h, { size: "sm", emphasis: "outline" })
 					.on("click", ConnectAgentMessage.ClickedCopy({ text, title }))
 					.children(label)
-			return h.section
-				.attrs({ "aria-label": "Connect your agent", ...sx(styles.group) })
-				.children(
-					h.h3.attrs(sx(styles.heading)).children("Connect your agent"),
-					h.p
-						.attrs(sx(styles.none))
-						.children("It can read this design and draw on it, and you see it work here."),
-					address._tag === "Known"
+			return h.section.attrs({ "aria-label": "Connect your agent", ...sx(styles.group) }).children(
+				h.h3.attrs(sx(styles.heading)).children("Connect your agent"),
+				h.p
+					.attrs(sx(styles.none))
+					.children("It can read this design and draw on it, and you see it work here."),
+				address._tag === "Known"
+					? [
+							h.p.attrs(sx(styles.none, own.address)).children(address.mcp),
+							h.div
+								.attrs(sx(styles.actions))
+								.children(
+									copied("Copy address", address.mcp, "Server URL copied"),
+									copied("Copy for Claude Code", connectCommand(address.mcp), "Command copied"),
+								),
+							h.p.attrs(sx(styles.none)).children(
+								"Give it the ",
+								h.a
+									.attrs({
+										href: AppRoute.SettingsSection.href({ params: { section: "mcp" } }),
+									})
+									.children("design skill"),
+								", and it works by the design guide without being told to.",
+							),
+						]
+					: address._tag === "Local"
 						? [
-								h.p.attrs(sx(styles.none, own.address)).children(address.mcp),
-								h.div
-									.attrs(sx(styles.actions))
-									.children(
-										copied("Copy address", address.mcp, "Server URL copied"),
-										copied("Copy for Claude Code", connectCommand(address.mcp), "Command copied"),
-									),
+								h.p.attrs({ role: "status", ...sx(styles.none) }).children(DOOR_LOCAL_PRINTED),
+								h.p.attrs(sx(styles.none, own.address)).children(DOOR_LOCAL_COMMAND),
+								h.p.attrs(sx(styles.none)).children(DOOR_LOCAL_SETS),
 							]
-						: address._tag === "Local"
-							? [
-									h.p.attrs({ role: "status", ...sx(styles.none) }).children(DOOR_LOCAL_PRINTED),
-									h.p.attrs(sx(styles.none, own.address)).children(DOOR_LOCAL_COMMAND),
-									h.p.attrs(sx(styles.none)).children(DOOR_LOCAL_SETS),
-								]
-							: h.p
-									.attrs({ role: "status", ...sx(styles.none) })
-									.children(
-										address._tag === "Reading"
-											? "Reading this workspace's address…"
-											: address._tag === "Unread"
-												? DOOR_UNREAD
-												: DOOR_UNKNOWN,
-									),
-				)
+						: h.p
+								.attrs({ role: "status", ...sx(styles.none) })
+								.children(
+									address._tag === "Reading"
+										? "Reading this workspace's address…"
+										: address._tag === "Unread"
+											? DOOR_UNREAD
+											: DOOR_UNKNOWN,
+								),
+			)
 		},
 	})
 	.pipe(Component.provide(CopyText.layer))

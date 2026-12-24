@@ -1198,6 +1198,7 @@ export const BotChatPage = Html.component({
 									chat.id,
 									index === turns.length - 1,
 									keyPrefixes(h.queries.me),
+									ended === undefined,
 									TURN_MOVES,
 									sending,
 									limitSays,

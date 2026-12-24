@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { Approval } from "./Approvals.ts"
 import { askedFor } from "./ApprovalWords.ts"
 import { mayReadHome } from "./Channels.ts"
+import { TOLD_WORDS } from "./CodeTold.ts"
 import { inboxKeepsSql } from "./InboxRules.ts"
 import { SubjectType } from "./Notices.ts"
 import { personOnly } from "./People.ts"
@@ -228,11 +229,13 @@ const noticeWaits = (told: ToldRow): Waits => ({
 	asks: false,
 	words: (details) => {
 		const plain = plainWords(told)
-		// a session's words are kira's own sentence for how it stands: they give nothing away
 		if (told.reason === "session") {
+			// how it stands is kira's own sentence; what can follow it is a tool's or a machine's words
+			const words = told.words ?? ""
+			const stands = Object.values(TOLD_WORDS).find((each) => words.startsWith(each)) ?? ""
 			return {
 				title: details && told.named !== null ? cut(told.named) : plain,
-				body: told.words ?? "",
+				body: details ? cut(words) : stands,
 				answers: null,
 			}
 		}

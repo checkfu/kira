@@ -391,6 +391,10 @@ describe("a sealed secret", () => {
 				yield* on(kira, ADA, phone.given)
 				const first = yield* kira.pushes.keys
 				const moved = setUp(kira.sql, OTHER_KEY)
+				// nothing can be sent under a pair that does not open, so the alarm is not kept for it
+				ask(moved, "appr_1")
+				assert.isTrue(moved.board.push.due(0, () => []).length > 0)
+				assert.isNull(yield* moved.pushes.clock.nextDue(0))
 				const second = yield* moved.pushes.keys
 				assert.isDefined(second)
 				assert.notStrictEqual(second?.publicKey, first?.publicKey)

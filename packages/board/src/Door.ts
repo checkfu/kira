@@ -51,6 +51,8 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import type { StepsRead } from "./DoorRuns.ts"
+import type { QuestionAsked } from "./Questions.ts"
+import type { IconsRead } from "./DoorSchemasReads.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
@@ -235,6 +237,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		blocksOfDoc,
 		askedOf,
 		read,
+		dashboardsFound,
 	} = makeDoorRead(board, finders, tables)
 	/** The live templates whose names hold the words, or every one with no words, as get reads them. */
 	const templatesFound = (words: string): ReadonlyArray<TemplateHit> =>
@@ -967,6 +970,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				tables: onlyWords ? tables.found(words, given.archived === true, call) : [],
 				// the workspace's issue templates whose names hold the words, or all with none
 				templates: onlyWords ? templatesFound(words) : [],
+				dashboards: onlyWords ? dashboardsFound(words, given.archived === true, call) : [],
 				rows: elsewhere.rows
 					.filter((row) => given.archived === true || !row.archived)
 					.map((row) => ({
@@ -1035,6 +1039,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			given: {
 				readonly mentions?: boolean | undefined
 				readonly library?: boolean | undefined
+				readonly icons?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
 				readonly key?: string | undefined
@@ -1048,6 +1053,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly runs?: boolean | undefined
 				readonly error?: string | undefined
 				readonly template?: string | undefined
+				/** A dashboard's title or id. */
+				readonly dashboard?: string | undefined
+				/** What to count, as a dashboard's chart asks it. */
+				readonly question?: QuestionAsked | undefined
 				readonly picture?: PictureAsked | undefined
 				readonly read?: DesignAsked | undefined
 			} & RowsWanted,
@@ -1056,16 +1065,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 			host?: HostReading,
 			/** For a run on the agent service: its steps, or why they couldn't be read there. */
 			steps?: StepsRead,
+			/** The icons its words find, from the set whoever holds the board has loaded. */
+			icons?: IconsRead,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call, steps)
+			const found = read(given_, call, steps, icons)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
+					(given_.icons === undefined ? undefined : "icons") ??
 					given_.key?.toUpperCase() ??
 					given_.project ??
 					given_.doc ??
@@ -1075,6 +1087,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					(given_.run === undefined ? undefined : `automation run ${given_.run}`) ??
 					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
 					found.template?.name ??
+					found.dashboard?.title ??
+					(given_.question === undefined ? undefined : "a question of the workspace's records") ??
 					(given_.channel === undefined ? "a record" : `# ${given_.channel.replace(/^#\s*/u, "")}`),
 				found.code === undefined || host === undefined
 					? found

@@ -6,7 +6,7 @@ import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { actWords } from "@kira/board/ActCatalog"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
 import type { Automation, RunFrom } from "@kira/board/Automations"
-import { isRecord } from "@kira/board/JsonValues"
+import { isList, isRecord } from "@kira/board/JsonValues"
 import { Schema } from "effect"
 
 /**
@@ -73,6 +73,13 @@ export const TRY_THINKS =
 export const standingRing = (automation: Automation): Glyph =>
 	ringOf(standing(automation)._tag, standingWords(automation))
 
+/** What the rows or the cells an action writes hold, in a line. */
+const cellsSaid = (value: Schema.Json): string =>
+	(isList(value) ? value : [value])
+		.flatMap((row) => (isRecord(row) ? Object.values(row) : []))
+		.map((cell) => (typeof cell === "string" ? cell : JSON.stringify(cell)))
+		.join(", ")
+
 /**
  * What an action would have done, in a line: what it does, then each field its words leave out.
  * SEEN: a try said {"command":"MessagePost","input":{"channel":"general","body":"Hello"}}
@@ -81,6 +88,14 @@ const wouldAct = (command: string, input: Schema.Json): string => {
 	const said = actWords(command, input)
 	const rest = isRecord(input)
 		? Object.entries(input).flatMap(([field, value]) => {
+				// a row's cells by what they hold: a table and its columns are ids here
+				const cells = field === "rows" || field === "set" ? cellsSaid(value) : undefined
+				if (field === "table" || cells === "") {
+					return []
+				}
+				if (cells !== undefined) {
+					return [cells]
+				}
 				const text = typeof value === "string" ? value : JSON.stringify(value)
 				return said.includes(text) ? [] : [`${field} ${text}`]
 			})

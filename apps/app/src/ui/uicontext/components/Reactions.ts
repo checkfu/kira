@@ -20,6 +20,23 @@ export { Reaction, toggleReaction, compactCount } from "./domain/Comment.ts"
 const listOf = (names: ReadonlyArray<string>) =>
 	names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
+// on a phone the grid is nearly as wide as the page: with no room on either side of its trigger it
+// keeps to the page's own edge, above it or below
+const aboveAtEdge = stylex.positionTry({
+	bottom: "anchor(top)",
+	top: "auto",
+	insetInlineStart: space.xl,
+	insetInlineEnd: "auto",
+	marginBottom: space.xs,
+})
+const belowAtEdge = stylex.positionTry({
+	top: "anchor(bottom)",
+	bottom: "auto",
+	insetInlineStart: space.xl,
+	insetInlineEnd: "auto",
+	marginTop: space.xs,
+})
+
 const styles = stylex.create({
 	bar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xs, minWidth: 0 },
 	chip: {
@@ -74,7 +91,11 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	popover: { minWidth: 0, padding: space.xs },
+	popover: {
+		minWidth: 0,
+		padding: space.xs,
+		positionTryFallbacks: `flip-block, flip-inline, flip-block flip-inline, ${aboveAtEdge}, ${belowAtEdge}`,
+	},
 })
 
 /** The smiley-with-a-plus that opens the picker. */

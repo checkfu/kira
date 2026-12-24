@@ -110,6 +110,7 @@ const NOT_MOVES = {
 	of: "a read: a person's bots",
 	templates: "a read: the bots teammates offer to copy",
 	work: "a read: the bots the host is behind on",
+	unread: "its person marked a chat to come back to: nothing of the bot",
 	seen: "its person read a chat up to an answer: nothing of the bot",
 	mute: "a person hears less of a bot: their own choice, nothing of its life",
 	muted: "a read: the bots a person muted",

@@ -184,8 +184,9 @@ export const makePushTending = (
 	const clock: Timed = {
 		name: "notices on devices",
 		nextDue: (now) =>
-			Effect.sync(() => {
-				if (!board.push.any()) {
+			Effect.gen(function* () {
+				// with no pair that opens, no pass can send: the next one waits for a device to subscribe
+				if (!board.push.any() || (yield* kept) === undefined) {
 					return null
 				}
 				const retry = board.push.nextRetry()

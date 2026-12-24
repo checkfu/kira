@@ -3,6 +3,7 @@ import * as Headers from "effect/http/Headers"
 import type { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import { Answered } from "./Answered.ts"
+import { sentBytes } from "./BodyCap.ts"
 
 // What a file a person gives a chat or a session is held to, on the server: the same words for both.
 
@@ -70,27 +71,12 @@ export const givenFile = (request: HttpServerRequest) =>
 		if (name === undefined) {
 			return yield* new Answered({ status: 400, message: "Send the file's name with it." })
 		}
-		const tooBig = new Answered({
-			status: 413,
-			message: `${name} is too big: a session takes files up to 20 MB.`,
+		const bytes = yield* sentBytes(request, FILE_BYTES_MOST, {
+			tooBig: `${name} is too big: a session takes files up to 20 MB.`,
+			unread: `${name} couldn't be read.`,
 		})
-		if (
-			Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
-			FILE_BYTES_MOST
-		) {
-			return yield* tooBig
-		}
-		const bytes = new Uint8Array(
-			yield* Effect.mapError(
-				request.arrayBuffer,
-				() => new Answered({ status: 400, message: `${name} couldn't be read.` }),
-			),
-		)
 		if (bytes.length === 0) {
 			return yield* new Answered({ status: 400, message: `${name} is empty.` })
-		}
-		if (bytes.length > FILE_BYTES_MOST) {
-			return yield* tooBig
 		}
 		return { name, bytes }
 	})

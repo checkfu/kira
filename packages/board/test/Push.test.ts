@@ -146,6 +146,30 @@ describe("what a person's devices are to be told", () => {
 		)
 	})
 
+	it("says how a session stands, but not the words of the tool that failed, unless asked to", () => {
+		const { board } = opened()
+		board.push.turnOn(device("quiet"), person(ADA, START))
+		board.push.turnOn(device("said", true), person(ADA, START))
+		board.code.host(
+			{ id: "s1", title: "Move the payroll", prompt: "Move it", model: "m" },
+			person(ADA, START),
+			"s1",
+		)
+		board.notices.fromCode(
+			{ person: ADA, session: "s1", said: "Didn't start. It said: no key payroll-7", key: "k1" },
+			START + 1,
+		)
+		const words = Object.fromEntries(
+			board.push
+				.due(START + 2, NOWHERE)
+				.map(({ device: { id }, show }) => [id, show.map(({ title, body }) => [title, body])]),
+		)
+		assert.deepStrictEqual(words, {
+			quiet: [["A coding session has news for you", "Didn't start."]],
+			said: [["Move the payroll", "Didn't start. It said: no key payroll-7"]],
+		})
+	})
+
 	it("is each new message of a conversation, taken down once it is read there", () => {
 		const { board } = opened()
 		board.push.turnOn(device("phone"), person(ADA, START))

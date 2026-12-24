@@ -370,12 +370,12 @@ export const droppedTogether = (
 	return moves
 }
 
-/** The frames a layer could go into: every frame but itself and those in it, named by their path. */
-export const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
+/** The frames these could all go into: every frame but them and those in them, named by path. */
+export const framesFor = (going: ReadonlySet<string>, layers: ReadonlyArray<Layer>) => {
 	const byId = new Map(layers.map((each) => [each.id, each]))
 	const within = (each: Layer): boolean => {
 		for (let at: Layer | undefined = each; at !== undefined;) {
-			if (at.id === layer.id) {
+			if (going.has(at.id)) {
 				return true
 			}
 			at = at.parent === null ? undefined : byId.get(at.parent)

@@ -1,5 +1,13 @@
 import { momentOf } from "./OnceMoment.ts"
-import { actFieldsOf, inputForCommand, withFieldText, withPlace } from "./AutomationActForm.ts"
+import {
+	actFieldsOf,
+	Cell,
+	cellField,
+	inputForCommand,
+	withFieldText,
+	withPlace,
+	withTable,
+} from "./AutomationActForm.ts"
 import { actionOfText, actionSchemaOf, toolFieldsOf, withToolInput } from "./AutomationToolForms.ts"
 import { pickInChat } from "./AutomationChatPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
@@ -233,9 +241,17 @@ export const FormEdit = Schema.Union([
 		index: Schema.Int,
 		within: Schema.optional(Within),
 		name: Schema.String,
+		/** the column, when it is a cell of the row the step writes */
+		cell: Schema.optional(Cell),
 		value: Schema.String,
 		/** where the caret goes in the whole text, when a key or a chip moved it */
 		caret: Schema.optional(Schema.Int),
+	}),
+	/** the table a row step writes in: the cells of the one before go */
+	Schema.TaggedStruct("ChoseTable", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		table: Schema.String,
 	}),
 	/** where a message step posts: its other places' words go, the chosen one's field comes */
 	Schema.TaggedStruct("ChoseWhere", {
@@ -820,12 +836,31 @@ const applied = (form: Form, edit: FormEdit): Form => {
 				form,
 				edit.within,
 				replaced(stepsIn(form, edit.within), edit.index, (step) => {
-					const field = actFieldsOf(step.command ?? "").find((each) => each.name === edit.name)
+					const field =
+						edit.cell === undefined
+							? actFieldsOf(step.command ?? "").find((each) => each.name === edit.name)
+							: cellField(edit.cell)
 					const input =
 						field === undefined ? undefined : withFieldText(step.input, field, edit.value)
 					return input === undefined ? step : { ...step, input }
 				}),
 			)
+		case "ChoseTable": {
+			const step = stepsIn(form, edit.within).at(edit.index)
+			return step === undefined
+				? form
+				: {
+						...withSteps(
+							form,
+							edit.within,
+							replaced(stepsIn(form, edit.within), edit.index, (held) => ({
+								...held,
+								input: withTable(held.input, held.command ?? "", edit.table) ?? held.input,
+							})),
+						),
+						places: { ...form.places, [step.id]: edit.table },
+					}
+		}
 		case "ChoseWhere": {
 			const step = stepsIn(form, edit.within).at(edit.index)
 			return step === undefined

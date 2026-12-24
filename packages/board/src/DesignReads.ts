@@ -421,8 +421,14 @@ const find = (
 					(uses === undefined || uses.test(its)),
 			)
 			const byStyle = style !== undefined || value !== undefined || uses !== undefined
+			// a drawing names a token in its markup
+			const drawn =
+				layer.kind === "vector" &&
+				uses?.test(layer.content) === true &&
+				style === undefined &&
+				value === undefined
 			if (
-				(byStyle && styles.length === 0) ||
+				(byStyle && styles.length === 0 && !drawn) ||
 				(words !== undefined &&
 					!layer.name.toLowerCase().includes(words) &&
 					!(layer.kind === "text" && layer.content.toLowerCase().includes(words)))
