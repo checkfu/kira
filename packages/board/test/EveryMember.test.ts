@@ -702,8 +702,8 @@ const RESTRICTED = {
 	"packages/board/src/BotTasks.ts": { count: 1, why: "a bot's tasks are its person's" },
 	"packages/board/src/BotWatches.ts": { count: 1, why: "a watch's hook is made by a person" },
 	"packages/board/src/Board.ts": {
-		count: 3,
-		why: "a chat with a bot, disconnecting a connected bot and 'undo my last' are a person's",
+		count: 4,
+		why: "a chat with a bot, disconnecting a connected bot, 'undo my last' and downloading a backup are a person's",
 	},
 	"packages/board/src/Bots.ts": {
 		count: 6,
@@ -780,7 +780,7 @@ const RESTRICTED = {
 		why: "only a person can preview or apply an earlier version (PERSON_ONLY GoBack)",
 	},
 	"packages/board/src/Handlers.ts": {
-		count: 6,
+		count: 5,
 		why: "making a bot, chatting with one and importing are a person's (PERSON_ONLY)",
 	},
 	"packages/board/src/HostedBotRows.ts": {

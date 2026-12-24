@@ -130,7 +130,7 @@ import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
-import { backupLines, dropLogs, restoringLines } from "./BackupLines.ts"
+import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -252,6 +252,7 @@ export const makeBoard = (
 ) => {
 	// a backup that was being read when the object ended goes on watching its tables until they are let go
 	dropLogs(sql)
+	const backupReads = makeBackupReads(sql)
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
@@ -1903,7 +1904,12 @@ export const makeBoard = (
 				seeded(at)
 			}),
 		/** The whole workspace as it stands now, read a stretch at a time while people go on working. */
-		backupLines: () => backupLines(sql),
+		backupLines: backupReads.whole,
+		/** A person's own copy, read the same way: what they may not read is left out. */
+		ownBackup: (actor: Actor) => {
+			personOnly("TakeBackup", actor)
+			return backupReads.own(actor.by, actor.at)
+		},
 		/** A seed taken line by line. The caller runs all of it in one transaction. */
 		seeding: () => {
 			const { take, done } = restoringLines(sql)
