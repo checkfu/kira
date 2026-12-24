@@ -12,9 +12,7 @@ const { join } = paths
  * and taken back.
  *
  * A checkpoint is a commit of every file git does not ignore, under a ref of kira's own in the
- * worktree's repository. The branch and the index are never written. Besides one for each turn there
- * is `rest`: the files as the last turn left them. It stands in for a turn whose start this program
- * saw too late, when its agent may have changed something already.
+ * worktree's repository. The branch and the index are never written.
  *
  * Files git ignores are in no checkpoint, and putting files back leaves them alone.
  */
@@ -38,18 +36,25 @@ interface Checkpoint {
 	/** when it was made, in milliseconds */
 	readonly at: number
 	readonly why: Why
+	/** of a turn: the place in the session's events of the message it began with */
+	readonly said?: number
 }
 
 /**
  * What putting files back came to. `changed`: the files are not what its person was shown any more;
- * `in_the_way`: a file git ignores now stands where one would go. Nothing was touched but by `done`.
+ * `in_the_way`: a file git ignores now stands where one would go. Nothing was touched but by `Done`,
+ * which names the checkpoint that takes it back, and the files as they are after it.
  */
-export type PutBack = "done" | "changed" | "in_the_way" | "gone" | "failed"
+export type PutBack =
+	| { readonly _tag: "Done"; readonly kept: number; readonly now: string }
+	| { readonly _tag: "Not"; readonly why: "changed" | "in_the_way" | "gone" | "failed" }
 
-const WORDS: Readonly<Record<Why, string>> = {
-	turn: "Before a turn",
-	put_back: "Before files were put back",
-}
+const not = (why: Extract<PutBack, { _tag: "Not" }>["why"]): PutBack => ({ _tag: "Not", why })
+
+// a checkpoint's commit says what it is of, so nothing about it is kept anywhere else
+const PUT_BACK = "Before files were put back"
+const turnWords = (said: number) => `Before the turn of message ${said}`
+const TURN = /^Before the turn of message (\d+)$/u
 
 const line = (answer: GitAnswer) => answer.out.trim()
 
@@ -57,7 +62,6 @@ const refsOf = (session: string) => `refs/kira/turns/${session}`
 // as many digits each, so their names sort as their numbers do
 const turnRef = (session: string, number: number) =>
 	`${refsOf(session)}/${String(number).padStart(8, "0")}`
-const restRef = (session: string) => `${refsOf(session)}/rest`
 
 export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 	/**
@@ -87,16 +91,67 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 			return added.code === 0 && tree.code === 0 ? line(tree) : undefined
 		})
 	const treeNow = ({ path }: Tree) => withIndex(files, (env) => treeIn(path, env))
-
-	/** Keeps a tree under a ref. Answers whether it is kept. */
-	const keep = ({ path }: Tree, ref: string, tree: string, why: Why) =>
+	/**
+	 * Whether something no checkpoint holds, as git ignores it, stands where a file of `target` would
+	 * go: git writes over it without a word. It may be the file itself, a file where the folder it is
+	 * in goes, or what is in a folder that it takes the place of. `env` has the index of `now`.
+	 */
+	const standsInTheWay = (
+		{ path: root }: Tree,
+		now: string,
+		target: string,
+		env: Readonly<Record<string, string>>,
+	) =>
 		Effect.gen(function* () {
-			const commit = yield* run(
-				path,
-				["commit-tree", tree, "-p", "HEAD", "-m", WORDS[why]],
-				BY_KIRA,
+			const differing = yield* run(root, [
+				"diff-tree",
+				"-r",
+				"-z",
+				"--no-renames",
+				"--name-status",
+				"--diff-filter=AD",
+				now,
+				target,
+			])
+			if (differing.code !== 0) {
+				return undefined
+			}
+			const said = differing.out.split("\0")
+			const named = (how: string) =>
+				said.flatMap((path, at) => (at % 2 === 1 && said[at - 1] === how ? [path] : []))
+			const going = new Set(named("D"))
+			const coming = named("A")
+			const kindAt = (path: string) =>
+				files.lstat(join(root, path)).pipe(
+					Effect.map(({ type }) => type),
+					Effect.orElseSucceed(() => undefined),
+				)
+			const folders = new Set(
+				coming.flatMap((path) => {
+					const steps = path.split("/")
+					return steps.slice(1).map((_, at) => steps.slice(0, at + 1).join("/"))
+				}),
 			)
-			return commit.code === 0 && (yield* run(path, ["update-ref", ref, line(commit)])).code === 0
+			for (const folder of folders) {
+				const kind = yield* kindAt(folder)
+				if (kind !== undefined && kind !== "Directory" && !going.has(folder)) {
+					return true
+				}
+			}
+			for (const path of coming) {
+				const kind = yield* kindAt(path)
+				if (kind === undefined) {
+					continue
+				}
+				const others =
+					kind === "Directory"
+						? yield* run(root, ["ls-files", "--others", "-z", "--", `:(literal)${path}`], env)
+						: undefined
+				if (others === undefined || others.code !== 0 || others.out !== "") {
+					return true
+				}
+			}
+			return false
 		})
 
 	/** The checkpoints kept, the last first. */
@@ -112,27 +167,36 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 				out.split("\n").flatMap((each) => {
 					const [ref = "", at = "", words = ""] = each.split("\t")
 					const number = /\/(\d{8})$/u.exec(ref)?.[1]
+					const said = TURN.exec(words)?.[1]
 					return number === undefined
 						? []
 						: [
 								{
 									number: Number(number),
 									at: Number(at) * 1000,
-									why: words === WORDS.put_back ? "put_back" : "turn",
+									why: words === PUT_BACK ? "put_back" : "turn",
+									...(said === undefined ? {} : { said: Number(said) }),
 								},
 							]
 				}),
 		)
 
-	/** Keeps a tree as the next checkpoint, and lets the oldest go. */
-	const keepNext = (at: Tree, session: string, tree: string, why: Why) =>
+	/** Keeps a tree as the next checkpoint, and lets the oldest go. Answers its number, where it is kept. */
+	const keepNext = (at: Tree, session: string, tree: string, words: string) =>
 		Effect.gen(function* () {
 			const before = yield* list(at, session)
-			const kept = yield* keep(at, turnRef(session, (before[0]?.number ?? 0) + 1), tree, why)
-			for (const { number } of before.slice(TURNS_KEPT - 1)) {
-				yield* run(at.top, ["update-ref", "-d", turnRef(session, number)])
+			const number = (before[0]?.number ?? 0) + 1
+			const commit = yield* run(at.path, ["commit-tree", tree, "-p", "HEAD", "-m", words], BY_KIRA)
+			if (
+				commit.code !== 0 ||
+				(yield* run(at.path, ["update-ref", turnRef(session, number), line(commit)])).code !== 0
+			) {
+				return undefined
 			}
-			return kept
+			for (const old of before.slice(TURNS_KEPT - 1)) {
+				yield* run(at.top, ["update-ref", "-d", turnRef(session, old.number)])
+			}
+			return number
 		})
 
 	const treeAt = ({ top }: Tree, ref: string) =>
@@ -157,32 +221,25 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 		/** The files of a checkpoint, by their tree. */
 		treeOf: (at: Tree, session: string, number: number) => treeAt(at, turnRef(session, number)),
 
-		/** The agent came to rest: its files as they are. Answers whether they are kept. */
-		rests: (at: Tree, session: string) =>
-			Effect.gen(function* () {
-				// what a filter takes out of a file would not come back
-				if (yield* isFiltered(run, at.path)) {
-					return false
-				}
-				const tree = yield* treeNow(at)
-				return tree !== undefined && (yield* keep(at, restRef(session), tree, "turn"))
-			}),
-
 		/**
-		 * A turn begins. Seen at once, the files as they are now are kept, with what its person changed
-		 * since the last one. Seen late, the files as the last turn left them are; and when there are
-		 * none, this turn was seen before and has its checkpoint.
+		 * A turn begins, with the message at `said`: the files as they are now are kept, with what its
+		 * person changed since the last one. Answers whether files were put back since the last turn, and
+		 * are not again as that turn left them: its agent has to be told.
 		 */
-		begins: (at: Tree, session: string, seen: "at_once" | "late") =>
+		begins: (at: Tree, session: string, said: number) =>
 			Effect.gen(function* () {
-				// the files first: the agent is at work already
-				const tree = yield* seen === "late" ? treeAt(at, restRef(session)) : treeNow(at)
+				const tree = yield* treeNow(at)
+				// what a filter takes out of a file would not come back
 				if (tree === undefined || (yield* isFiltered(run, at.path))) {
 					return false
 				}
-				const kept = yield* keepNext(at, session, tree, "turn")
-				yield* run(at.top, ["update-ref", "-d", restRef(session)])
-				return kept
+				const before = yield* list(at, session)
+				const turn = before.findIndex(({ why }) => why === "turn")
+				const left = before.slice(0, turn === -1 ? before.length : turn).at(-1)
+				const putBack =
+					left !== undefined && (yield* treeAt(at, turnRef(session, left.number))) !== tree
+				yield* keepNext(at, session, tree, turnWords(said))
+				return putBack
 			}),
 
 		/**
@@ -195,46 +252,29 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 				Effect.gen(function* () {
 					const target = yield* treeAt(at, turnRef(session, number))
 					if (target === undefined) {
-						return "gone"
+						return not("gone")
 					}
 					const now = yield* treeIn(at.path, env)
 					if (now === undefined || (yield* isFiltered(run, at.path))) {
-						return "failed"
+						return not("failed")
 					}
 					if (now !== shown) {
-						return "changed"
+						return not("changed")
 					}
-					const coming = yield* run(at.path, [
-						"diff-tree",
-						"-r",
-						"-z",
-						"--no-renames",
-						"--name-only",
-						"--diff-filter=A",
-						now,
-						target,
-					])
-					if (coming.code !== 0) {
-						return "failed"
+					const inTheWay = yield* standsInTheWay(at, now, target, env)
+					if (inTheWay !== false) {
+						return not(inTheWay === undefined ? "failed" : "in_the_way")
 					}
-					// git would write over a file it ignores: one is there that no checkpoint holds
-					for (const path of coming.out.split("\0")) {
-						if (
-							path !== "" &&
-							Option.isSome(yield* Effect.option(files.lstat(join(at.path, path))))
-						) {
-							return "in_the_way"
-						}
-					}
-					if (!(yield* keepNext(at, session, now, "put_back"))) {
-						return "failed"
+					const kept = yield* keepNext(at, session, now, PUT_BACK)
+					if (kept === undefined) {
+						return not("failed")
 					}
 					const put = yield* run(at.path, ["read-tree", "-m", "-u", now, target], env)
 					if (put.code !== 0) {
-						return "failed"
+						return not("failed")
 					}
-					yield* keep(at, restRef(session), target, "turn")
-					return "done"
+					// read again: another .gitignore came back with them, it may leave out other files
+					return { _tag: "Done", kept, now: (yield* treeNow(at)) ?? target }
 				}),
 			),
 

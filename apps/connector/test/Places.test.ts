@@ -346,8 +346,7 @@ describe("a session its person deleted, forgotten on this machine", () => {
 				writeFileSync(join(at, "ignored", "build.o"), "x")
 			})
 			// a checkpoint of its turns is kept under a name of kira's own
-			yield* places.turnBegins("code_a", "at_once")
-			yield* places.turnEnds("code_a")
+			yield* places.turnBegins("code_a", 1)
 			expect(sh(repo, "for-each-ref", "--format=%(refname)", "refs/kira/")).not.toBe("")
 			expect(yield* places.forget("code_a")).toEqual([])
 			expect(existsSync(cwd)).toBe(false)

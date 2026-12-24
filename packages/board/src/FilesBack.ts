@@ -1,10 +1,12 @@
 import { Effect, Schema } from "effect"
 import { SessionWork } from "./MachineWords.ts"
+import { FilesName } from "./SessionTurns.ts"
 import type { Change } from "./Values.ts"
 
-// Putting a hosted session's files back to how they were before one of its turns (CODE-25). The
-// agents' host holds the saves and does it; the session's history keeps that its person did, where
-// in the conversation, and the save the files stood at before, so it can itself be undone.
+// Putting a session's files back to how they were before one of its turns (CODE-25). The agents' host
+// holds the saves of a hosted one and does it, and its person's machine those of one that runs there;
+// the session's history keeps that its person did, where in the conversation, and the save the files
+// stood at before, so it can itself be undone.
 
 /** The history line's field: noted there alone, and no column of the session. */
 export const FILES_BACK = "files_back"
@@ -16,9 +18,12 @@ export const FilesBack = Schema.Struct({
 	turn: Schema.Int,
 	/** where its events stood as it was done: it shows after the last turn that had ended by then */
 	after: Schema.Int,
-	/** the newest run then: while it still is, nothing has been built on these files, and it can be undone */
+	/**
+	 * the newest run then, or on a machine the files as they were left (`FilesName`): while it still is
+	 * so, nothing has been built on these files, and it can be undone
+	 */
 	run: Schema.String,
-	/** the save the files stood at before; null where the host named none, and then it can't be undone */
+	/** the save the files stood at before, on a machine its checkpoint's number; null where there is none, and then it can't be undone */
 	was: Schema.NullOr(Schema.String),
 })
 export type FilesBack = typeof FilesBack.Type
@@ -45,7 +50,11 @@ export const filesBackIn = (history: ReadonlyArray<Change>): ReadonlyArray<Files
 /** What putting the files back to before a turn would do, as the host has them now. */
 export const FilesBackOffer = Schema.Union([
 	/** the files it changes: one it takes away reads as removed, one it brings back as added */
-	Schema.TaggedStruct("Offered", { work: SessionWork }),
+	Schema.TaggedStruct("Offered", {
+		work: SessionWork,
+		/** on a machine, the files this was read from: said back, so a yes is to what was shown */
+		now: Schema.optionalKey(FilesName),
+	}),
 	Schema.TaggedStruct("Cannot", { why: Schema.String }),
 ])
 export type FilesBackOffer = typeof FilesBackOffer.Type
