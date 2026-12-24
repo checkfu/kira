@@ -493,3 +493,15 @@ export const KeptOnHost = Schema.Struct({
 	at: Schema.Int,
 })
 export type KeptOnHost = typeof KeptOnHost.Type
+
+/** How a person hears a bot's answers read aloud, on whatever device they are at. */
+export const BotVoice = Schema.Struct({
+	bot: BotId,
+	/** the device's name for a voice; null for the device's own choice, as on one without it */
+	voice: Schema.NullOr(Schema.String.check(Schema.isMaxLength(300))),
+	/** how many times as fast as the voice speaks by itself */
+	speed: Schema.Finite.check(Schema.isBetween({ minimum: 0.5, maximum: 2 })),
+	/** each answer is read as it is finished, with its conversation open */
+	aloud: Schema.Boolean,
+})
+export type BotVoice = typeof BotVoice.Type

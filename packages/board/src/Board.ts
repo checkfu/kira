@@ -1511,7 +1511,7 @@ export const makeBoard = (
 			// their bots use no tool without asking
 			standing.revokeFor({ bot: bot.id }, actor.at)
 			// whoever muted theirs
-			hosted.unmuteAllOf({ bot: bot.id })
+			hosted.dropChoicesOf({ bot: bot.id })
 			for (const { id } of rows(
 				sql,
 				IdRow,
@@ -2456,7 +2456,7 @@ export const makeBoard = (
 				if (hosted.life(id) === undefined) {
 					endAccess(id, actor)
 					// nor is it muted by anyone: it is gone
-					hosted.unmuteAllOf({ bot: id })
+					hosted.dropChoicesOf({ bot: id })
 				} else if (bots.get(id)?.connected === true) {
 					personOnly("DisconnectBot", actor)
 					records.edit(
@@ -2532,7 +2532,7 @@ export const makeBoard = (
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}
 				conversations.forgetBot(id)
-				hosted.unmuteAllOf({ bot: id })
+				hosted.dropChoicesOf({ bot: id })
 				botPlaces.gone({ bot: id })
 				records.noted("hosted_bot", id, "deleted", false, true, actor, `${id}:deleted`)
 			}),
@@ -2565,7 +2565,7 @@ export const makeBoard = (
 				endWork(gone, "was removed", automationsTo, actor, key)
 				endAbove(gone, null, actor.at)
 				// the bots they muted
-				hosted.unmuteAllOf({ person: gone })
+				hosted.dropChoicesOf({ person: gone })
 				botPlaces.gone({ person: gone })
 				for (const { id } of rows(
 					sql,

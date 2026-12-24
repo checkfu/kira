@@ -449,6 +449,8 @@ export {
 	EditBotChat,
 	BotsMuted,
 	MuteBot,
+	BotVoicesOf,
+	SetBotVoice,
 	BotPlacesOf,
 	SetBotPlaces,
 	MakeBotSection,

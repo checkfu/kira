@@ -312,6 +312,8 @@ export const REACH = {
 	BotPlacesSet: { person: "ChangeBot" },
 	BotsMuted: "read",
 	BotMute: { person: "ChangeBot" },
+	BotVoices: "read",
+	BotVoiceSet: { person: "ChangeBot" },
 	BotChatRetry: { person: "ChatWithBot" },
 	// a bot's notes: read and changed by its person on a screen (the board refuses anyone else); the bot
 	// itself keeps them at the door, with Remember and Forget

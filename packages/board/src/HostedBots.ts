@@ -15,6 +15,7 @@ import type { Actor } from "./Values.ts"
 import {
 	ASIDE_KEPT_MS,
 	BOT_INSTRUCTIONS_MOST,
+	BotVoice,
 	CHATS_LISTED,
 	HELD_FILES_MOST,
 	HeldFileInput,
@@ -94,6 +95,13 @@ export const makeHostedBots = (
 	const live = (id: string) => {
 		const found = row(id)
 		return found?.stay === "live" ? found : undefined
+	}
+	/** Refuses a bot the person cannot reach: it is theirs, or one shared with them. */
+	const reached = (id: string, person: string): void => {
+		const bot = live(id)
+		if (bot === undefined || (bot.owner !== person && bot.shared !== 1)) {
+			throw refusal("NotFound")
+		}
 	}
 	/** The door address a request through the door last said, from the workspace's settings. */
 	const doorSeen = (): string | null =>
@@ -1417,10 +1425,7 @@ export const makeHostedBots = (
 		mute: (id: string, on: boolean, actor: Actor): void => {
 			personOnly("ChangeBot", actor)
 			const person = emailOf(actor.by)
-			const bot = live(id)
-			if (bot === undefined || (bot.owner !== person && bot.shared !== 1)) {
-				throw refusal("NotFound")
-			}
+			reached(id, person)
 			if (on) {
 				sql.run(
 					"INSERT OR IGNORE INTO bot_mutes (person, bot, at) VALUES (?, ?, ?)",
@@ -1440,12 +1445,37 @@ export const makeHostedBots = (
 				"SELECT bot FROM bot_mutes WHERE person = ? ORDER BY bot",
 				emailOf(person),
 			).map((row) => row.bot),
-		/** A bot that is removed, or a person who left, leaves no mute behind. */
-		unmuteAllOf: (gone: { readonly bot: string } | { readonly person: string }): void => {
+		/** Sets how the person hears a bot's answers: theirs, or one shared with them. No history. */
+		setVoice: (set: BotVoice, actor: Actor): void => {
+			personOnly("ChangeBot", actor)
+			const person = emailOf(actor.by)
+			reached(set.bot, person)
+			sql.run(
+				`INSERT INTO bot_voices (person, bot, voice, speed, aloud) VALUES (?, ?, ?, ?, ?)
+				ON CONFLICT (person, bot) DO UPDATE SET voice = excluded.voice, speed = excluded.speed, aloud = excluded.aloud`,
+				person,
+				set.bot,
+				set.voice,
+				set.speed,
+				set.aloud ? 1 : 0,
+			)
+		},
+		/** The voices a person chose, one a bot. */
+		voices: (person: string): ReadonlyArray<BotVoice> =>
+			rows(
+				sql,
+				Schema.Struct({ ...BotVoice.fields, aloud: Flag }),
+				"SELECT bot, voice, speed, aloud FROM bot_voices WHERE person = ? ORDER BY bot",
+				emailOf(person),
+			).map((row) => ({ ...row, aloud: row.aloud === 1 })),
+		/** A bot that is removed, or a person who left, leaves no mute and no voice behind. */
+		dropChoicesOf: (gone: { readonly bot: string } | { readonly person: string }): void => {
 			if ("bot" in gone) {
 				sql.run("DELETE FROM bot_mutes WHERE bot = ?", gone.bot)
+				sql.run("DELETE FROM bot_voices WHERE bot = ?", gone.bot)
 			} else {
 				sql.run("DELETE FROM bot_mutes WHERE person = ?", emailOf(gone.person))
+				sql.run("DELETE FROM bot_voices WHERE person = ?", emailOf(gone.person))
 			}
 		},
 		/**

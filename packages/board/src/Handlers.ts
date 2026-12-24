@@ -700,6 +700,8 @@ export const handlers = (
 		BotPlacesSet: ({ change }) => acting((actor) => board.botPlaces.change(change, actor)),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
+		BotVoices: (_) => acting((actor) => board.hosted.voices(personFor(actor))),
+		BotVoiceSet: (set) => acting((actor) => board.hosted.setVoice(set, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
 
 		IssueList: ({ filter, order, group, after, take }) =>

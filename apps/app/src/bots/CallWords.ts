@@ -249,6 +249,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["HostedBotSkills", "Changing a bot's skills"],
 	["BotChatStart", "Starting a chat with a bot"],
 	["BotMute", "Muting a bot"],
+	["BotVoiceSet", "Choosing a bot's voice"],
 	["BotChatRetry", "Retrying a chat"],
 	["BotSuggestionAnswer", "Answering a suggestion"],
 	["BotCheckInSet", "Changing a check-in"],
