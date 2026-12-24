@@ -3679,7 +3679,7 @@ describe("a webhook's trigger card", () => {
 				const check = HtmlLocator.label("How a delivery must be signed")
 				// saved as it came: the trigger holds no check at all, for none is what it decodes to
 				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-				yield* TestHost.settle
+				yield* digested(() => board.automations.version("a1", 2) !== undefined)
 				// none is written none; the board's own decode of the write reads it back in
 				assert.deepStrictEqual(board.automations.version("a1", 2)?.definition.trigger, {
 					kind: "webhook",
@@ -3696,7 +3696,7 @@ describe("a webhook's trigger card", () => {
 				yield* page.click(HtmlLocator.role("button", { name: "Which secret signs it" }))
 				yield* page.click(HtmlLocator.role("menuitem", { name: "Secret: SIGN_KEY" }))
 				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-				yield* TestHost.settle
+				yield* digested(() => board.automations.version("a1", 3) !== undefined)
 				assert.deepStrictEqual(board.automations.version("a1", 3)?.definition.trigger, {
 					kind: "webhook",
 					verification: { _tag: "GitHub", secretRef: "{{secrets.SIGN_KEY}}" },
@@ -3706,7 +3706,7 @@ describe("a webhook's trigger card", () => {
 				yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 				yield* page.change(check, "None")
 				yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-				yield* TestHost.settle
+				yield* digested(() => board.automations.version("a1", 4) !== undefined)
 				assert.deepStrictEqual(board.automations.version("a1", 4)?.definition.trigger, {
 					kind: "webhook",
 					verification: { _tag: "None" },
