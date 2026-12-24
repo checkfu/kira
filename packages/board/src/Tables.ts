@@ -3775,6 +3775,22 @@ CREATE TABLE bot_learned (session TEXT PRIMARY KEY, upto INTEGER NOT NULL) STRIC
 	`
 ALTER TABLE code_sessions ADD COLUMN starting TEXT;
 `,
+	// which connections a project's hosted sessions may use, and who said yes (ProjectTools.ts); and the
+	// project's tool servers a session was started without
+	`
+ALTER TABLE projects ADD COLUMN tools_allowed TEXT;
+ALTER TABLE code_sessions ADD COLUMN servers_off TEXT;
+`,
+	`
+-- the shortcuts a person changed, by id, as JSON: only what differs from the app's own
+ALTER TABLE person_settings ADD COLUMN keys TEXT NOT NULL DEFAULT '{}';
+`,
+	// how much a bot does without asking (BotMode in Outward.ts). One its person had stopped trusting
+	// asks as it did; every other goes on as it was. bots.trusted follows it from here on
+	`
+ALTER TABLE hosted_bots ADD COLUMN mode TEXT NOT NULL DEFAULT 'free';
+UPDATE hosted_bots SET mode = 'usual' WHERE bot IN (SELECT id FROM bots WHERE trusted = 2);
+`,
 	// when the copy a public link's guests see was made; null for a link that shows its item as it is
 	`
 ALTER TABLE public_links ADD COLUMN kept_at INTEGER;

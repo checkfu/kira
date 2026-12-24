@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import * as stylex from "@stylexjs/stylex"
 import { UsageBy, UsagePeriod } from "@kira/board/Usage"
 import type { UsageLine } from "@kira/board/Usage"
@@ -81,6 +82,7 @@ export const UsagePage = Html.component({
 	model: Schema.Struct({}),
 	message: UsageMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		usage: {
 			query: UsageOf,
 			args: ({ props: { period, by } }) => ({ period, by, offset: offsetHere() }),
@@ -215,6 +217,7 @@ export const UsagePage = Html.component({
 					RecordList(h, {
 						key: "lines",
 						props: {
+							ownKeys: ownKeysOf(h),
 							pageKeys: true,
 							rowHeight: LIST_ROW,
 							label: "Usage",

@@ -1,3 +1,4 @@
+import { NEW_ISSUE_KEY } from "./issue/Keys.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { RUN_AUTOMATION } from "./AutomationsOnAsked.ts"
 import type { OnRecord } from "./AutomationsOnAsked.ts"
@@ -39,6 +40,8 @@ export interface ShellCommand {
 	readonly icon: FrameIconName
 	/** the key that does the same outside Search, shown at the row's end */
 	readonly key?: string
+	/** the shortcut the key is, when a person can change it (OwnKeys.ts) */
+	readonly keyId?: string | undefined
 	readonly does: ShellDoes
 }
 
@@ -63,7 +66,14 @@ const go = (id: string, label: string, icon: FrameIconName, href: string): Shell
 
 /** Every command Search offers anywhere, in the order it lists them. */
 const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
-	{ id: "new:issue", label: "New issue", icon: "issues", key: "c", does: { _tag: "NewIssue" } },
+	{
+		id: "new:issue",
+		label: "New issue",
+		icon: "issues",
+		key: NEW_ISSUE_KEY.key,
+		keyId: NEW_ISSUE_KEY.id,
+		does: { _tag: "NewIssue" },
+	},
 	{ id: "new:doc", label: "New doc", icon: "doc", does: { _tag: "NewDoc" } },
 	{ id: "new:design", label: "New design", icon: "palette", does: { _tag: "NewDesign" } },
 	{
@@ -131,7 +141,7 @@ const actsOf = (here: ActsHere | null): ReadonlyArray<ShellCommand> => {
 		here.section === "Code"
 			? CODE_ACTS.map((row) => ({ ...row, act: { _tag: "Code", act: row.id } as const }))
 			: BOT_ACTS.map((row) => ({ ...row, act: { _tag: "Bots", act: row.id } as const }))
-	return acts.flatMap(({ act, keys, offered, onOpen }) =>
+	return acts.flatMap(({ act, keys, shortcut, offered, onOpen }) =>
 		offered === undefined || (onOpen && !here.open)
 			? []
 			: [
@@ -140,7 +150,7 @@ const actsOf = (here: ActsHere | null): ReadonlyArray<ShellCommand> => {
 						label: offered.label,
 						icon: offered.icon,
 						// one press is shown as its key; Escape twice is in the keys sheet
-						...(keys.length === 1 ? { key: keys.join("") } : {}),
+						...(keys.length === 1 ? { key: keys.join(""), keyId: shortcut } : {}),
 						does: { _tag: "Act", act } as const,
 					},
 				],

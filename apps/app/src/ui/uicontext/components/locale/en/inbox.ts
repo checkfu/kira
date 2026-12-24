@@ -1,7 +1,7 @@
 export const inboxLabels = {
 	"inbox.answerTitle": "Answer: {title}",
 	"inbox.done": "Done",
-	"inbox.doneE": "Done (e)",
+	"inbox.doneE": "Done ({key})",
 	"inbox.doneTitle": "Done: {title}",
 	"inbox.needsYou2": "Needs you",
 	"inbox.recordNeedsYou": "{record}. Needs you",

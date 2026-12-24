@@ -27,6 +27,18 @@ export const doingOf = (tool: string): Doing => {
 		case "copy_file": {
 			return { wants: "copy a file", label: "Copies" }
 		}
+		case "browser": {
+			return { wants: "take a step in its browser", label: "Does" }
+		}
+		case "process_start": {
+			return { wants: "start a program", label: "Runs" }
+		}
+		case "process_write": {
+			return { wants: "type into a program it runs", label: "Types" }
+		}
+		case "codemode": {
+			return { wants: "run code", label: "Runs" }
+		}
 		default: {
 			return { wants: `use ${tool}`, label: "With" }
 		}

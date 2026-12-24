@@ -92,10 +92,11 @@ export const ROUTE_ROLES = {
 	"GET /api/chat-apps": "viewer",
 	"GET /api/bots/:bot/chat-app": "viewer",
 	"POST /api/bots/:bot/chat-app": "admin",
-	"DELETE /api/bots/:bot/chat-app": "admin",
+	// one's own link, which nobody else can end
+	"DELETE /api/bots/:bot/chat-app": "member",
 	"GET /api/projects/:id/chat-app": "viewer",
 	"POST /api/projects/:id/chat-app": "admin",
-	"DELETE /api/projects/:id/chat-app": "admin",
+	"DELETE /api/projects/:id/chat-app": "member",
 	"GET /api/projects/:project/repo-access": "viewer",
 	"PUT /api/projects/:project/repo-access": "member",
 	"DELETE /api/projects/:project/repo-access": "member",

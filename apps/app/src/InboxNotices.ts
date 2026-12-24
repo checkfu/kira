@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -176,6 +177,7 @@ export const InboxNotices = Html.component({
 	}),
 	message: InboxNoticesMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		inbox: { query: InboxOf, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -370,6 +372,7 @@ export const InboxNotices = Html.component({
 		return Inbox(h, {
 			key: "inbox",
 			props: {
+				ownKeys: ownKeysOf(h),
 				...INBOX_SETUP,
 				// the page's list: j and k reach it from anywhere on the page
 				pageKeys: true,

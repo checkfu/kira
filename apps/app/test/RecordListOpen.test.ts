@@ -30,6 +30,7 @@ const Stage = Html.component({
 				h.div.children(
 					RecordList(h, {
 						props: {
+							ownKeys: undefined,
 							label: "Things",
 							fields: [],
 							records: [

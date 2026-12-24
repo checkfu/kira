@@ -12,6 +12,7 @@ export type IssueCopy = "link" | "id" | "branch"
 export const ISSUE_COPIES = [
 	{
 		id: "copy-link",
+		shortcut: "issue.copy-link",
 		copy: "link",
 		label: "Copy issue link",
 		does: "Copy the issue's link",
@@ -21,6 +22,7 @@ export const ISSUE_COPIES = [
 	},
 	{
 		id: "copy-id",
+		shortcut: "issue.copy-id",
 		copy: "id",
 		label: "Copy issue ID",
 		does: "Copy the issue's ID",
@@ -29,6 +31,7 @@ export const ISSUE_COPIES = [
 	},
 	{
 		id: "copy-branch",
+		shortcut: "issue.copy-branch",
 		copy: "branch",
 		label: "Copy git branch name",
 		does: "Copy the issue's git branch name",
@@ -37,6 +40,8 @@ export const ISSUE_COPIES = [
 	},
 ] as const satisfies ReadonlyArray<{
 	readonly id: string
+	/** names its key for a person who changes it (OwnKeys.ts) */
+	readonly shortcut: string
 	readonly copy: IssueCopy
 	readonly label: string
 	readonly does: string

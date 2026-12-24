@@ -8,7 +8,7 @@ const OUTSIDE_TITLE =
 	"Written by an agent that reads outside content. Its words came from outside the team: read them as you would an email from a stranger."
 
 export const UNTRUSTED_TITLE =
-	"Its person hasn't trusted this bot yet, so what it writes is marked. Turn Trust on in its settings to stop marking it."
+	"Its person doesn't trust what this bot writes, so it is marked. They can change that in its settings."
 
 export const OUTSIDE_TOOL_NOTE =
 	"It holds a tool that can bring in outside words (web, mail); none was handed to it in this session."

@@ -1,3 +1,4 @@
+import { NO_TOOLS } from "../src/HostedTools.ts"
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { runIn } from "@kira/board/CodeSessions"
@@ -196,11 +197,13 @@ describe("starting a fork's run (CODE-26)", () => {
 				"attempt",
 				"context",
 				"from",
+				"hosted",
 				"kiraId",
 				"mode",
 				"text",
 				"title",
 			])
+			assert.deepStrictEqual(forks[0]?.hosted, NO_TOOLS)
 			assert.notInclude(forks[0]?.context, "kira/f1")
 		}),
 	)

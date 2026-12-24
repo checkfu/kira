@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { filledColumns } from "./FilledColumns.ts"
@@ -401,6 +402,7 @@ export const AutomationsPage = Html.component({
 	}),
 	message: AutomationsMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		automations: {
 			query: AutomationsOf,
 			args: ({ props }) => ({ archived: props.view._tag === "Archived" }),
@@ -563,6 +565,7 @@ export const AutomationsPage = Html.component({
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
+						ownKeys: ownKeysOf(h),
 						pageKeys: true,
 						rowHeight: LIST_ROW,
 						label: "Automations",
