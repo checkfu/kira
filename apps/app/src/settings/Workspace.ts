@@ -19,6 +19,7 @@ import {
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { PublicLinks } from "./PublicLinks.ts"
 import { HearFromHost } from "./HostHook.ts"
 import { failed, header, part, row } from "./parts.ts"
 import { plural } from "../Plural.ts"
@@ -212,6 +213,7 @@ export const Workspace = Html.component({
 			),
 			failed(h, model.error),
 			h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
+			PublicLinks(h, { key: "public-links" }),
 		)
 	},
 })

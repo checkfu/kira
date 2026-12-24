@@ -1,0 +1,193 @@
+import { LinkItem } from "@kira/board/PublicLinks"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { HookAddress } from "./HookAddress.ts"
+import { People, peopleOf } from "./Kira.ts"
+import { nowOf, nowSource } from "./Now.ts"
+import {
+	KIND_WORDS,
+	linkRow,
+	MakePublicLink,
+	PublicLinksOf,
+	TurnOffPublicLink,
+} from "./PublicLinks.ts"
+import { failed, part } from "./settings/parts.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// "Anyone with the link can view", opened from Share: makes a link to what is open here for someone
+// who isn't a member, shows it the once, and turns off those made before.
+
+const ENDS = [
+	{ value: "never", label: "Never", days: null },
+	{ value: "week", label: "In a week", days: 7 },
+	{ value: "month", label: "In a month", days: 30 },
+] as const
+const Ends = Schema.Literals(["never", "week", "month"])
+const readEnds = Schema.decodeUnknownOption(Ends)
+
+const Message = UiSchema.TaggedEnum({
+	ChangedOpen: { open: Schema.Boolean },
+	PickedEnd: { value: Schema.String },
+	PressedMake: {},
+	Made: { address: Schema.String },
+	PressedTurnOff: { id: Schema.String },
+	TurnedOff: {},
+	Failed: { reason: Schema.String },
+})
+const ShareOutsideEvents = UiSchema.TaggedEnum({ Closed: {} })
+
+const styles = stylex.create({
+	parts: { display: "flex", flexDirection: "column", gap: space.md },
+	words: { margin: 0, lineHeight: 1.5 },
+	ends: { display: "flex", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+	card: { marginBlockStart: 0 },
+})
+
+export const ShareOutside = Html.component({
+	name: "ShareOutside",
+	reads: { now: nowSource },
+	props: Schema.Struct({
+		item: LinkItem,
+		open: Schema.Boolean,
+		/** what someone sharing this should know of what a guest sees, if anything */
+		warning: Schema.NullOr(Schema.String),
+	}),
+	events: ShareOutsideEvents,
+	model: Schema.Struct({
+		ends: Ends,
+		/** the address just made: kira keeps none, so it is gone once this closes */
+		address: Schema.NullOr(Schema.String),
+		making: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: Message,
+	queries: {
+		links: { query: PublicLinksOf, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+	},
+	// an address is never kept in the browser's history
+	restore: (model) => ({ ...model, address: null, making: false }),
+}).make({
+	init: () => ({ ends: "never" as const, address: null, making: false, error: null }),
+	update: ($, message) =>
+		Message.match(message, {
+			ChangedOpen: ({ open }) =>
+				open
+					? $.model
+					: $.set({ ends: "never", address: null, making: false, error: null }).emit(
+							ShareOutsideEvents.Closed(),
+						),
+			PickedEnd: ({ value }) =>
+				Option.match(readEnds(value), {
+					onNone: () => $.model,
+					onSome: (ends) => $.evolve({ ends }),
+				}),
+			PressedMake: () =>
+				$.evolve({ making: true, error: null }).run(
+					MakePublicLink.make({
+						item: $.props.item,
+						days: ENDS.find(({ value }) => value === $.model.ends)?.days ?? null,
+					}).pipe(
+						Command.match({
+							onSuccess: (address) => Message.Made({ address }),
+							onFailure: (reason) => Message.Failed({ reason }),
+						}),
+					),
+				),
+			Made: ({ address }) => $.evolve({ address, making: false }),
+			PressedTurnOff: ({ id }) =>
+				$.evolve({ error: null }).run(
+					TurnOffPublicLink.make({ id }).pipe(
+						Command.match({
+							onSuccess: () => Message.TurnedOff(),
+							onFailure: (reason) => Message.Failed({ reason }),
+						}),
+					),
+				),
+			TurnedOff: () => $.model,
+			Failed: ({ reason }) => $.evolve({ error: reason, making: false }),
+		}),
+	view: (h, model) => {
+		const { item, open, warning } = h.props
+		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
+		const links =
+			listed?.links.filter((each) => each.item.kind === item.kind && each.item.id === item.id) ?? []
+		const people = peopleOf(h.queries.people)
+		const allowed = listed?.on !== false
+		const kind = KIND_WORDS[item.kind]
+		return Dialog(h, {
+			key: "share-outside",
+			size: "sm",
+			open,
+			onOpenChange: (to) => Message.ChangedOpen({ open: to }),
+			title: "Anyone with the link can view",
+			children:
+				open &&
+				DialogBody(
+					h,
+					h.div.attrs(sx(styles.parts)).children(
+						h.p
+							.attrs(sx(styles.words))
+							.children(
+								`Whoever has the link sees this ${kind} and nothing else here, without signing in. They can’t change it.`,
+							),
+						warning !== null && h.p.attrs(sx(styles.words)).children(warning),
+						!allowed &&
+							h.p
+								.attrs(sx(styles.words))
+								.children("Public links are turned off for this workspace, in Settings, General."),
+						links.length > 0 &&
+							h.div.attrs(sx(part.card, styles.card)).children(
+								links.map((link, at) =>
+									linkRow(h, link, {
+										label: links.length === 1 ? "Public link" : `Public link ${links.length - at}`,
+										people,
+										now: nowOf(h),
+										turnOff: Message.PressedTurnOff({ id: link.id }),
+									}),
+								),
+							),
+						model.address !== null
+							? h.div
+									.attrs(sx(styles.parts))
+									.children(
+										HookAddress(h, "Public link", model.address),
+										h.p
+											.attrs(sx(styles.words))
+											.children("Copy it now: kira doesn’t keep it, so it can’t be shown again."),
+									)
+							: allowed &&
+									h.div.attrs(sx(styles.ends)).children(
+										h.span.children("Stops working"),
+										SegmentedControl(h, {
+											key: "ends",
+											label: "Stops working",
+											value: model.ends,
+											options: ENDS.map(({ value, label }) => ({ value, label })),
+											onChange: (value) => Message.PickedEnd({ value }),
+										}),
+									),
+						failed(h, model.error),
+					),
+				),
+			footer: [
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", Message.ChangedOpen({ open: false }))
+					.children(model.address === null ? "Cancel" : "Done"),
+				model.address === null &&
+					allowed &&
+					Button(h, { size: "sm", tone: "primary" })
+						.disabled(model.making || listed === undefined)
+						.on("click", Message.PressedMake())
+						.children(links.length === 0 ? "Make a link" : "Make another link"),
+			],
+		})
+	},
+})
