@@ -320,6 +320,19 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a shared note is written for every bot, and still there when its page is opened again",
+		walk: async ({ page, open, checked }) => {
+			const add = page.getByRole("button", { name: "New note" })
+			await open("/bots/shared-notes", add)
+			await add.click()
+			const form = page.getByRole("form", { name: "New shared note" })
+			await form.getByLabel("What every bot should know").fill("Answer in one line.")
+			await form.getByRole("button", { name: "Save note" }).click()
+			await open("/bots/shared-notes", page.getByRole("button", { name: "rules.md" }))
+			await checked("shared notes")
+		},
+	},
+	{
 		// SEEN (#3776): Escape did nothing in a confirmation opened over a dialog
 		name: "Escape closes a confirmation, and then the dialog under it",
 		walk: async ({ page, open, checked }) => {

@@ -564,6 +564,25 @@ export const handlers = (
 				}
 				return { skill, history: board.history("skill", id) }
 			}),
+		SharedNotesGet: () => acting((actor) => board.sharedNotes.page(personFor(actor))),
+		SharedNoteGet: ({ id }) =>
+			acting(() => {
+				const note = board.sharedNotes.get(id)
+				if (note === undefined) {
+					throw refusal("NotFound")
+				}
+				return { note, history: board.history("shared_note", id) }
+			}),
+		SharedNoteMake: ({ note, key }) => acting((actor) => board.sharedNotes.make(note, actor, key)),
+		SharedNoteEdit: ({ change: edit, key }) =>
+			acting((actor) => board.sharedNotes.save(edit, actor, key)),
+		SharedNoteArchive: ({ id, archived, key }) =>
+			acting((actor) => board.sharedNotes.archive(id, archived, actor, key)),
+		SharedNotePropose: ({ note }) => acting((actor) => board.sharedNotes.propose(note, actor)),
+		SharedNoteAnswer: ({ id, yes, key }) =>
+			acting((actor) => board.sharedNotes.answer(id, yes, actor, key)),
+		AboutMeSave: ({ text, was }) =>
+			acting((actor) => board.sharedNotes.aboutSave(text, was, actor)),
 		SkillMake: ({ skill, key }) => acting((actor) => board.skills.make(skill, actor, key)),
 		SkillEdit: ({ change: edit, key }) => acting((actor) => board.skills.save(edit, actor, key)),
 		SkillArchive: ({ id, archived, key }) =>

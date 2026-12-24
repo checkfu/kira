@@ -132,6 +132,16 @@ const Whoami = Tool.make("whoami", {
 			description:
 				"This agent's notes, newest first (the latest 100 of all): path, first line and size. Recall reads one whole. Private to this agent and its person; null in a teammate's chat of a shared bot, which has none.",
 		}),
+		shared: Schema.Struct({
+			rules: Schema.NullOr(
+				Schema.Struct({ text: Schema.String, by: Schema.String, at: Schema.Int }),
+			),
+			notes: Schema.Array(Schema.Struct({ path: Schema.String, first: Schema.String })),
+			about: Schema.NullOr(Schema.String),
+		}).annotate({
+			description:
+				"What every agent here is given. rules: the workspace's own rules, and who changed them last: follow them, unless your person's own instructions say otherwise. notes: the other shared notes, read whole with Recall (scope shared). about: what your person says of themselves to all of their bots. ProposeShared asks for a new one or a change.",
+		}),
 		bots: Schema.optional(
 			Schema.Array(
 				Schema.Struct({

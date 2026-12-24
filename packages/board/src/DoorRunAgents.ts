@@ -1,3 +1,4 @@
+import { shortOf } from "./BotTasks.ts"
 import { pageOf } from "./WatchedPages.ts"
 import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
 import { suggestionId } from "./BotSuggestions.ts"
@@ -17,6 +18,7 @@ type AgentsCommand = Extract<
 	| "Remember"
 	| "Forget"
 	| "Recall"
+	| "ProposeShared"
 	| "TaskSuggest"
 	| "WorkOffer"
 	| "TaskAdd"
@@ -100,6 +102,16 @@ export const makeAgentsActs = (core: DoorCore) => {
 			}
 			case "Recall": {
 				const given = decode(Acts.Recall.input, input)
+				if (given.scope === "shared") {
+					const text = given.path === undefined ? undefined : board.sharedNotes.recall(given.path)
+					if (text === undefined) {
+						throw refusal(
+							"NotFound",
+							"There is no shared note at that path: whoami lists them under shared.",
+						)
+					}
+					return { done: text }
+				}
 				if (given.query !== undefined && given.path === undefined) {
 					return { done: JSON.stringify(board.botNotes.searchForBot(given.query, call.actor)) }
 				}
@@ -111,6 +123,16 @@ export const makeAgentsActs = (core: DoorCore) => {
 					throw refusal("NotFound", "You have no note at that path: whoami lists them.")
 				}
 				return { done: note.text }
+			}
+			case "ProposeShared": {
+				const given = decode(Acts.ProposeShared.input, input)
+				const { sent } = board.sharedNotes.propose(
+					{ id: `shared_${shortOf(key)}`, path: given.path, text: given.text },
+					call.actor,
+				)
+				return {
+					done: `Proposed ${given.path}. It is not shared yet: ${sent ? "your person" : "your person sends it on, and then whoever started the workspace"} adds it under Bots, Shared notes.`,
+				}
 			}
 			case "TaskSuggest": {
 				const given = decode(Acts.TaskSuggest.input, input)

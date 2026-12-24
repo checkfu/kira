@@ -482,6 +482,8 @@ const YoursShown = Html.component({
 						.children(
 							"A skill says how a job is done, for any bot: ",
 							h.a.attrs({ href: AppRoute.BotsSkills.href() }).children("Skills"),
+							". What every bot should know is written once too: ",
+							h.a.attrs({ href: AppRoute.BotsSharedNotes.href() }).children("Shared notes"),
 							".",
 						),
 				// once the dialog's Discard let a new bot go: "Discarded." and Undo, which opens it again

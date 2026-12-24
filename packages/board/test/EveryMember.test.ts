@@ -301,6 +301,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	Remember: OF_THE_AGENT,
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,
+	ProposeShared: OF_THE_AGENT,
 	Propose: OF_THE_AGENT,
 }
 
@@ -698,6 +699,10 @@ const PERSON_ONLY_WHY: Readonly<
 		ask: true,
 	},
 	LibraryItem: { why: "the whiteboard's library of shapes is a person's", ask: true },
+	SharedNote: {
+		why: "a shared note is read by every bot of every member: a person adds it; an agent proposes one",
+		ask: true,
+	},
 	Skill: {
 		why: "a skill is read by every bot: a person saves it; an agent writes a draft, its person's alone",
 	},
@@ -874,6 +879,10 @@ const RESTRICTED = {
 		count: 6,
 		why: "putting back or reviewing a bot's day is a person's",
 	},
+	"packages/board/src/SharedNotes.ts": {
+		count: 3,
+		why: "every bot reads a shared note: who started the workspace writes them, anyone proposes; SharedNotes.test.ts",
+	},
 	"packages/board/src/Skills.ts": {
 		count: 5,
 		why: "a skill is saved by a person; an agent's is a draft, its person's alone; Skills.test.ts",
@@ -1019,6 +1028,7 @@ describe("what is different today", () => {
 			"Direct",
 			"DirectEnds",
 			"Skills",
+			"SharedNotes",
 			"Connections",
 			"Machines",
 			"CodeSessions",

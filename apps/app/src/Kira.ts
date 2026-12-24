@@ -21,6 +21,7 @@ import { ViewsData } from "./kira/Views.ts"
 import { TablesData } from "./kira/Tables.ts"
 import { ConnectionsData } from "./kira/Connections.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
+import { SharedNotesData } from "./kira/SharedNotes.ts"
 import { SkillsData } from "./kira/Skills.ts"
 import { AutomationsData } from "./kira/Automations.ts"
 import { TriageData } from "./kira/Triage.ts"
@@ -337,6 +338,16 @@ export {
 	SkillsOf,
 } from "./kira/Skills.ts"
 export {
+	AnswerSharedNote,
+	ArchiveSharedNote,
+	MakeSharedNote,
+	ProposeSharedNote,
+	SaveAboutMe,
+	SaveSharedNote,
+	SharedNoteOf,
+	SharedNotesOf,
+} from "./kira/SharedNotes.ts"
+export {
 	DashboardsOf,
 	DashboardOf,
 	offsetHere,
@@ -481,6 +492,7 @@ const everything = together(
 	ViewsData,
 	IssueTemplatesData,
 	TablesData,
+	SharedNotesData,
 	SkillsData,
 	DashboardsData,
 	AutomationsData,

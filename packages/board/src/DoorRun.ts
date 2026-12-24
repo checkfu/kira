@@ -138,6 +138,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "Remember":
 			case "Forget":
 			case "Recall":
+			case "ProposeShared":
 			case "TaskSuggest":
 			case "WorkOffer":
 			case "TaskAdd":

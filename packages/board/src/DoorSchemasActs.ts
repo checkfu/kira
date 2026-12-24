@@ -1,3 +1,4 @@
+import { RULES_NOTE, SHARED_TEXT_MOST } from "./SharedNotes.ts"
 import { Definition } from "./Automations.ts"
 import { EDITS_LIMIT } from "./Body.ts"
 import { NOTES_MOST, NOTE_TEXT_MOST, NotePath, NoteQuery } from "./BotNotes.ts"
@@ -1276,6 +1277,21 @@ export const Acts = {
 			}),
 			query: Schema.optional(NoteQuery).annotate({
 				description: "Words in the path or text, up to 80 characters",
+			}),
+			scope: Schema.optional(Schema.Literals(["own", "shared"])).annotate({
+				description:
+					"own, your private notes, if left out; shared, with a path, for one of the notes every bot here reads (whoami lists them under shared)",
+			}),
+		}),
+	},
+	ProposeShared: {
+		does: `Propose a shared note: what every bot of every member here reads, such as a rule the whole team follows or a fact they all need. ${RULES_NOTE} is the rules every bot is given whole; of any other path they see the first line. Nothing is shared by this: your person reads the whole text and sends it on, and only the person who started the workspace adds it. At a path that is there already, text takes the place of the whole note, so read it first with Recall (scope shared) and keep what still holds. For what concerns only you and your person, use Remember. Never propose what someone told you in confidence.`,
+		input: Schema.Struct({
+			path: NotePath.annotate({
+				description: 'Where it goes, such as "rules.md" or "glossary.md"',
+			}),
+			text: Schema.String.annotate({
+				description: `The whole note, in markdown, at most ${SHARED_TEXT_MOST} characters: its first line says what it is`,
 			}),
 		}),
 	},

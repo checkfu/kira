@@ -210,6 +210,7 @@ export const AppRoute = Route.union(
 		BotsConnectors: Route.make("/bots/connectors"),
 		// how jobs are done, written once for any bot
 		BotsSkills: Route.make("/bots/skills"),
+		BotsSharedNotes: Route.make("/bots/shared-notes"),
 		// the bots that live in kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
