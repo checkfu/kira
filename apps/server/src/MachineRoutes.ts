@@ -1086,8 +1086,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								() =>
 									new Answered({
 										status: 400,
-										message:
-											"A folder starts with / or ~/, and a model's name has no spaces and doesn't start with a dash.",
+										message: "A folder starts with / or ~/.",
 									}),
 							),
 						)).change
@@ -1384,7 +1383,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				}
 				return yield* new Answered({
 					status: 409,
-					message: "The machine is offline. It answers when it is back.",
+					message: "Your answer did not reach the machine. It may be offline.",
 				})
 			}
 			const words = text.trim()

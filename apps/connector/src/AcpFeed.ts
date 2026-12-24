@@ -37,6 +37,8 @@ interface FeedPlace {
 interface ToolSaid {
 	readonly title: string
 	readonly kind: string
+	/** what it runs or opens, as the agent last said it */
+	readonly input: string
 	/** the diffs already said, by their file */
 	readonly saidPaths: Set<string>
 	/** the result is said: nothing says it twice */
@@ -84,8 +86,13 @@ export interface AcpFeed {
 /** A text with what looks like a secret taken out, before anything leaves the machine. */
 const said = (text: string): string => withoutSecrets(text)
 
-/** One line of it, for a call's input: what it actually ran or opened. */
-const oneLine = (text: string): string => said(text).replaceAll(/\s+/gu, " ").trim().slice(0, 400)
+/** The most of a call's input the feed carries: a person allows it by this, so a cut one says so. */
+const INPUT_MOST = 4000
+/** A call's input as it was given, its lines kept: joined, a script would read as another one. */
+const inputOf = (text: string): string => {
+	const input = said(text).trim()
+	return input.length > INPUT_MOST ? `${input.slice(0, INPUT_MOST - 1)}…` : input
+}
 
 /** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
 const isWay = Schema.is(
@@ -147,17 +154,17 @@ export const make = (
 	now: () => string = () => new Date().toISOString(),
 ): AcpFeed => {
 	let seq = place.seq
-	let count = 0
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
 	const asks = new Map<number | string, AskSaid>()
 	let commands: ReadonlyArray<string> = []
 	let mode: string | null = null
 
-	/** one place for one event: a fresh seq and a fresh id each time */
+	/** one place for one event, named by it: a restart goes on from the last, so no name comes twice */
 	const next = (): FeedPlace => {
-		count += 1
-		return { seq: seq++, id: `${place.id}-${count}` }
+		const at = { seq, id: `${place.id}-${seq}` }
+		seq += 1
+		return at
 	}
 
 	const event = (parts: Omit<FeedEvent, "seq" | "id" | "at">): FeedEvent => {
@@ -230,7 +237,7 @@ export const make = (
 					const known = tools.get(update.id)
 					const title = said(update.title ?? known?.title ?? "")
 					const kind = KIND_OF.get(update.kind ?? known?.kind ?? "other") ?? "other"
-					const input = update.rawInput !== undefined ? oneLine(update.rawInput) : ""
+					const input = inputOf(update.rawInput ?? "") || (known?.input ?? "")
 					// the call is said once, at its first word; a later word only changes it
 					const output = update.output ?? known?.output ?? null
 					const finished = update.status === "completed" || update.status === "failed"
@@ -238,6 +245,7 @@ export const make = (
 					const held: ToolSaid = {
 						title: title || known?.title || "",
 						kind: known?.kind ?? kind,
+						input,
 						saidPaths: known?.saidPaths ?? new Set(),
 						resultSaid,
 						output: resultSaid ? null : output,
@@ -323,15 +331,17 @@ export const make = (
 		ask: (ask) => {
 			// the gathered words are said before the ask: the reply comes before what it waits on
 			const spoken = flush()
+			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
 			const meta = {
 				toolCallId: ask.toolCallId,
 				title: said(ask.title),
-				kind: ask.toolCallId !== null ? (tools.get(ask.toolCallId)?.kind ?? "execute") : "execute",
+				kind: call?.kind ?? "execute",
 			}
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
-				text: meta.title,
+				// all that a yes would run: what the ask says, else what its call last said
+				text: inputOf(ask.rawInput ?? "") || call?.input || meta.title,
 				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,

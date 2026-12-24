@@ -172,6 +172,7 @@ const onMessage = (message: Wire) => {
 					toolCallId: "t1",
 					title: "Edit client.ts",
 					status: "completed",
+					rawInput: { command: "patch", args: ["-f", "client.ts"], cwd: "/work" },
 					content: [{ type: "diff", path: "src/client.ts", oldText: "a\nb\n", newText: "a\nc\n" }],
 				})
 				say(sessionId, {
@@ -252,7 +253,7 @@ const onMessage = (message: Wire) => {
 							sessionId,
 							...(mode === "two-asks"
 								? { toolCall: { toolCallId: `call_${index}`, title: "Tool" } }
-								: {}),
+								: { toolCall: { title: "rm", rawInput: { command: "rm", args: ["-rf", "/"] } } }),
 							options: [
 								{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
 								{ optionId: "reject_once", name: "Deny", kind: "reject_once" },

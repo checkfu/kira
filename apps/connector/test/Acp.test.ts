@@ -71,6 +71,8 @@ describe("the ACP client", () => {
 							if (one?._tag !== "tool_call") {
 								throw new Error("the second update was not the tool call")
 							}
+							// the command it runs with all it was given, not the JSON around it
+							assert.strictEqual(one.rawInput, 'patch {"args":["-f","client.ts"]}')
 							assert.strictEqual(one.diffs?.[0]?.path, "src/client.ts")
 							assert.strictEqual(one.diffs?.[0]?.oldText, "a\nb\n")
 							assert.strictEqual(one.diffs?.[0]?.newText, "a\nc\n")
@@ -134,6 +136,9 @@ describe("the ACP client", () => {
 								const ask = asks[0]
 								assert.isDefined(ask)
 								assert.strictEqual(ask?.options[0]?.name, "Allow once")
+								// allowed by what it would run, not by the name the agent gives it
+								assert.strictEqual(ask?.title, "rm")
+								assert.strictEqual(ask?.rawInput, 'rm {"args":["-rf","/"]}')
 								yield* connection.answerPermission(ask?.id ?? 0, ask?.options[0]?.id ?? null)
 								const why = yield* Fiber.join(turn)
 								assert.strictEqual(why, "end_turn")

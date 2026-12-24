@@ -2643,6 +2643,7 @@ const turnView = <M, R = never>(
 								session,
 								ask: item.ask,
 								title: item.title,
+								input: item.input,
 								standing: item.standing,
 								owner: theirs,
 							},

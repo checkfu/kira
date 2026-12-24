@@ -39,6 +39,8 @@ export const SessionKept = Schema.Struct({
 	sessionId: Schema.NullOr(Schema.String),
 	loadSession: Schema.Boolean,
 	lastSeq: Schema.NullOr(Schema.Finite),
+	/** a turn was under way: one still kept so when the session is picked back up was cut off */
+	turning: Schema.optionalKey(Schema.Boolean),
 })
 export type SessionKept = typeof SessionKept.Type
 
@@ -207,6 +209,13 @@ const previewOf = (text: string): string => {
 	return visible.slice(0, end)
 }
 
+/** Whether a turn is under way after an event: one that rests on an ask still is. */
+const turningAfter = (turning: boolean, { type, text }: CodeEvent): boolean =>
+	type === "session.status_running" ||
+	(turning &&
+		type !== "session.status_terminated" &&
+		(type !== "session.status_idle" || text === "requires_action"))
+
 /** The reply being written, after one more thing the agent said: a call or a plan ends it. */
 const writingAfter = (text: string, update: Update): string =>
 	update._tag === "message"
@@ -340,12 +349,15 @@ export const runAcpSession = (
 			loaded && keptId !== null
 				? keptId
 				: yield* connection.newSession(options.cwd, tools).pipe(Effect.catch(failed))
+		const wasTurning = kept?.turning === true
+		let turning = wasTurning
 		const checkpoint = (seq: number) =>
-			options.keptWrite({ sessionId, loadSession: about.loadSession, lastSeq: seq })
+			options.keptWrite({ sessionId, loadSession: about.loadSession, lastSeq: seq, turning })
 		yield* checkpoint(seed)
 		let refused = false
-		const sendEvents = (events: ReadonlyArray<CodeEvent>) =>
-			refused || events.length === 0
+		const sendEvents = (events: ReadonlyArray<CodeEvent>) => {
+			turning = events.reduce(turningAfter, turning)
+			return refused || events.length === 0
 				? Effect.void
 				: uploadFeed(options.session, events, options.said, checkpoint).pipe(
 						Effect.catch((error) =>
@@ -358,6 +370,10 @@ export const runAcpSession = (
 							}),
 						),
 					)
+		}
+		if (wasTurning) {
+			yield* sendEvents(feed.ended("interrupted", 0))
+		}
 		if (kept !== null && kept.sessionId !== null && !loaded) {
 			yield* sendEvents(feed.startedOver())
 		}
@@ -457,9 +473,21 @@ export const runAcpSession = (
 				}
 			})
 
-		const turning = yield* Effect.forkScoped(
-			Stream.runForEach(Stream.fromEffectRepeat(Queue.take(waiting)), (message) =>
-				turn(message).pipe(Effect.ensuring(message.attempt?.ended ?? Effect.void)),
+		// the words the session was started with are its first turn
+		const first =
+			options.prompt !== null &&
+			options.prompt.trim() !== "" &&
+			(kept === null || kept.sessionId === null)
+				? options.prompt
+				: null
+		const turns = yield* Effect.forkScoped(
+			// with no turn to begin on it waits for its person, and kira is told so
+			(first === null ? options.told("idle") : Effect.void).pipe(
+				Effect.andThen(
+					Stream.runForEach(Stream.fromEffectRepeat(Queue.take(waiting)), (message) =>
+						turn(message).pipe(Effect.ensuring(message.attempt?.ended ?? Effect.void)),
+					),
+				),
 			),
 		)
 
@@ -507,7 +535,7 @@ export const runAcpSession = (
 				Effect.flatMap((how) =>
 					Effect.gen(function* () {
 						yield* Queue.shutdown(waiting)
-						yield* Fiber.await(turning)
+						yield* Fiber.await(turns)
 						if (how === "died") {
 							const tail = (yield* connection.whatItSaid).trim().slice(-300)
 							yield* markEnded(
@@ -621,14 +649,9 @@ export const runAcpSession = (
 					}
 				}),
 			)
-		// the words the session was started with are its first turn
-		if (
-			options.prompt !== null &&
-			options.prompt.trim() !== "" &&
-			(kept === null || kept.sessionId === null)
-		) {
+		if (first !== null) {
 			yield* move(() => ({ _tag: "Turning" }))
-			yield* Queue.offer(waiting, { text: options.prompt, attached: options.attached ?? [] })
+			yield* Queue.offer(waiting, { text: first, attached: options.attached ?? [] })
 		}
 
 		const runner: AcpRunner = {

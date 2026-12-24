@@ -1,0 +1,40 @@
+import { assert, describe, it } from "vitest"
+import { inputSaid } from "@kira/wire/ToolInput"
+
+// what a person reads when a coding agent asks to run a call on their machine
+
+describe("a tool call's input, said whole", () => {
+	it("is the command or the path alone where that is all there is to it", () => {
+		assert.strictEqual(inputSaid({ command: "ls -la", cwd: "/w", timeout: 5 }), "ls -la")
+		assert.strictEqual(inputSaid({ file_path: "/a/b.ts" }), "/a/b.ts")
+		assert.strictEqual(inputSaid("npm test"), "npm test")
+		assert.strictEqual(inputSaid({}), "")
+		assert.strictEqual(inputSaid(undefined), "")
+	})
+
+	it("keeps whatever else the call was given", () => {
+		assert.strictEqual(inputSaid({ command: "rm", args: ["-rf", "/"] }), 'rm {"args":["-rf","/"]}')
+		assert.strictEqual(inputSaid({ path: "a.ts", content: "x" }), 'a.ts {"content":"x"}')
+		assert.strictEqual(
+			inputSaid({ url: "https://example.com", method: "DELETE" }),
+			'https://example.com {"method":"DELETE"}',
+		)
+		// what a tool would post, not a word about the call
+		assert.strictEqual(
+			inputSaid({ url: "https://example.com", description: "Hi" }),
+			'https://example.com {"description":"Hi"}',
+		)
+		assert.strictEqual(inputSaid({ command: "ls", path: "/etc" }), 'ls {"path":"/etc"}')
+		assert.strictEqual(inputSaid({ command: 7, cwd: "/w" }), '{"command":7,"cwd":"/w"}')
+		assert.strictEqual(inputSaid([1, 2]), "[1,2]")
+	})
+
+	it("shows where each part of a command given in parts ends", () => {
+		assert.strictEqual(inputSaid({ command: ["git", "status"] }), "git status")
+		assert.strictEqual(inputSaid({ command: ["sh", "-c", "a b"] }), "sh -c 'a b'")
+		assert.strictEqual(
+			inputSaid({ cmd: ["echo", "it's", "", "$(x)"] }),
+			String.raw`echo 'it'\''s' '' '$(x)'`,
+		)
+	})
+})

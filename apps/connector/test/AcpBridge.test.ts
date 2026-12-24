@@ -465,6 +465,32 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("asks again for a session's place and standing that kira did not take, the place first", async () => {
+		await run(
+			Effect.gen(function* () {
+				const lost = { _tag: "KiraError", message: "kira answered 500", status: 500 } as const
+				const taken: Array<string> = []
+				const missed = new Set<string>()
+				const once = (what: string) =>
+					Effect.suspend(() => {
+						if (missed.has(what)) {
+							taken.push(what)
+							return Effect.void
+						}
+						missed.add(what)
+						return Effect.fail(lost)
+					})
+				const seen = yield* setUpWith({ arranging: agentsOf(() => [FAKE_AGENT]) }, () => ({
+					placed: () => once("placed"),
+					told: (_id, state) => once(state),
+				}))
+				yield* seen.bridge.reconcile
+				yield* until(() => taken.includes("idle"), "its rest was taken", 20_000)
+				assert.deepStrictEqual(taken, ["placed", "working", "idle"])
+			}),
+		)
+	}, 60_000)
+
 	it("a kept state of another shape is none too, and the run keeps its own whole", async () => {
 		await run(
 			Effect.gen(function* () {

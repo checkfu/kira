@@ -353,7 +353,7 @@ describe("a session's runner", () => {
 				assert.strictEqual(yield* runner.exited.pipe(Effect.timeout("2 seconds")), "died")
 			}),
 		)
-		assert.deepStrictEqual(seen.told, ["working", "ended"])
+		assert.deepStrictEqual(seen.told, ["idle", "working", "ended"])
 		assert.strictEqual(
 			seen.events.filter((each) => each.type === "session.status_terminated").length,
 			1,
@@ -406,6 +406,45 @@ describe("a session's runner", () => {
 		assert.strictEqual(error._tag, "AcpRefused")
 		assert.isDefined(seen.events.find((each) => each.type === "session.status_terminated"))
 		assert.strictEqual(seen.told.at(-1), "ended")
+	}, 60_000)
+
+	it("a session picked back up says it is ready for its person, with nothing asked of it", async () => {
+		const seen = world("load", { sessionId: "old_session", loadSession: true, lastSeq: 7 })
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* seen.make)
+				yield* until(() => seen.told.length > 0, "how it stands was said")
+				yield* runner.end
+			}),
+		)
+		assert.strictEqual(seen.told[0], "idle")
+	}, 60_000)
+
+	// SEEN: a turn cut by the connector's own end went on "Working" for ever once it was back
+	it("a turn cut off as the connector stopped is said to be over when it is back, once", async () => {
+		const cut = world("load", null, 500, `FAKE_ACP_MODE=ask bun ${FAKE}`)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* cut.make)
+				yield* runner.say("go")
+				yield* until(() => cut.told.includes("waiting"), "it asked")
+			}),
+		)
+		const kept = cut.written.at(-1)
+		assert.isTrue(kept?.turning)
+		const back = world("load", { ...(kept ?? assert.fail("nothing kept")), loadSession: true })
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* back.make)
+				yield* until(() => back.told.includes("idle"), "it is ready")
+				yield* runner.end
+			}),
+		)
+		assert.deepStrictEqual(
+			back.events.map((event) => [event.type, event.text]),
+			[["session.status_idle", "interrupted"]],
+		)
+		assert.isFalse(back.written.at(-1)?.turning)
 	}, 60_000)
 
 	it("a kept session the agent will not load is begun again", async () => {
@@ -557,7 +596,7 @@ it("stops at a refused upload without checkpointing the refused turn", async () 
 	assert.strictEqual(calls, 1)
 	assert.strictEqual(seen.written.at(-1)?.lastSeq, 0)
 	assert.include(seen.logged.join(" "), "403")
-	assert.deepStrictEqual(seen.told, ["ended"])
+	assert.deepStrictEqual(seen.told, ["idle", "ended"])
 })
 
 it("sends ordered chunks through the machine client and checkpoints only the accepted prefix", async () => {
