@@ -44,6 +44,15 @@ export interface Archive {
 
 const unslashed = (path: string) => path.replace(/^\/+|\/+$/gu, "")
 
+/** A path as an address writes it, or undefined where a % in it stands for nothing. */
+const decodedPath = (path: string): string | undefined => {
+	try {
+		return decodeURIComponent(path)
+	} catch {
+		return undefined
+	}
+}
+
 /**
  * The archive of the repository a page's address names, at the branch or commit it names or else its
  * newest: a branch with a slash in its name is not told from a folder. An address that ends in .zip
@@ -62,13 +71,17 @@ export const archiveOf = (address: string): Archive | undefined => {
 	if (!repository.includes("/")) {
 		return undefined
 	}
-	const [ref = "", ...folder] = inside.split("/")
+	const [ref = "", ...parts] = inside.split("/")
+	const folder = decodedPath(parts.join("/"))
+	if (folder === undefined) {
+		return undefined
+	}
 	const at = ref === "" ? "HEAD" : ref
 	const archive = url.hostname.startsWith("gitlab.") ? "-/archive" : "archive"
 	const file = url.hostname.startsWith("gitlab.") ? `${at}/skills.zip` : `${at}.zip`
 	return {
 		url: `${url.origin}/${repository}/${archive}/${file}`,
-		folder: decodeURIComponent(folder.join("/")),
+		folder,
 	}
 }
 

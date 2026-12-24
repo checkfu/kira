@@ -21,6 +21,7 @@ describe("a repository's address", () => {
 			"https://git.example.com/team/skills/archive/HEAD.zip",
 			"",
 		])
+		assert.isUndefined(at("https://git.example.com/team/skills/tree/main/100%"))
 		assert.deepStrictEqual(at("https://git.example.com/team/skills/tree/main/docs/pdf"), [
 			"https://git.example.com/team/skills/archive/main.zip",
 			"docs/pdf",
