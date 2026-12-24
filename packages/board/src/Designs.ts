@@ -514,7 +514,7 @@ export const SavedPair = Schema.Struct({
 })
 
 /** How many versions of one design may have a label: each is a canvas whole, kept for good. */
-export const LABELS_MOST = 100
+const LABELS_MOST = 100
 
 /** The most characters a version's label holds. */
 export const VERSION_LABEL_MOST = 100
