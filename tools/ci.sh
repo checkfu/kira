@@ -85,12 +85,12 @@ lane_tests_lint() {
 # about a second for the format, so it runs first: an unformatted file is named even when the
 # exports below fail
 lane_lint_rest() {
-	lane "bun run format:check" "bun tools/exports.ts" "bun run lint --except app tests --budget"
+	lane "bun run format:check" "bun tools/exports.ts" "bun run --cwd apps/www build" "bun run lint --except app tests --budget"
 }
 
 # a branch on its way to a merge: the files it changes, whose lines are its own to mend
 lane_lint_changed() {
-	lane "bun run format:check" "bun tools/exports.ts" "bash tools/changed.test.sh" "bash tools/changed-tests.test.sh" "bash tools/changed-lint.test.sh" "bash tools/changed-lint.sh"
+	lane "bun run format:check" "bun tools/exports.ts" "bun run --cwd apps/www build" "bash tools/changed.test.sh" "bash tools/changed-tests.test.sh" "bash tools/changed-lint.test.sh" "bash tools/changed-lint.sh"
 }
 
 # The official MCP conformance suite against the door on a local address (KIR-128): every server

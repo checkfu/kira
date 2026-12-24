@@ -1,0 +1,39 @@
+name: Something is wrong
+description: Something in kira does not work, or does not work as it says.
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out keys, tokens, email addresses and anything private from your workspace.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did, step by step, what you expected, and what you saw instead. The exact words of any message help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you deployed, or the commit you ran.
+      placeholder: v0.0.2
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it runs
+      options:
+        - Deployed to Cloudflare
+        - On my computer, with bun run dev
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: For something you can see.
+  - type: textarea
+    id: more
+    attributes:
+      label: Logs or pictures
