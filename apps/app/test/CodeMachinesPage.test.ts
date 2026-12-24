@@ -413,7 +413,15 @@ describe("The Machines screen", () => {
 			yield* page.expect(Locator.text("A folder starts with / or ~/.")).toExist()
 			yield* page.type(path, "/gone")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page.expect(Locator.text("There is no such folder on this machine.")).toExist()
+			// in the form it is about, not under the agents that follow it
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("form", { name: "A project's folder" }),
+						Locator.text("There is no such folder on this machine."),
+					),
+				)
+				.toExist()
 			assert.strictEqual(machine.folders.size, 0)
 			// picked from what the machine offers
 			yield* page.fire(HtmlLocator.role("combobox", { name: "A repository there" }), "change", {

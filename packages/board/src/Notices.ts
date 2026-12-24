@@ -17,6 +17,7 @@ export const SubjectType = Schema.Literals([
 	"channel",
 	"doc",
 	"row",
+	// no longer made: kept to read what was written on one before
 	"error",
 	"automation",
 	// a bot that lives in kira, telling its person what it did on its own
@@ -221,9 +222,6 @@ export type Inbox = typeof Inbox.Type
 /** Whether a subject's notices are what a bot or a coding session told its person. */
 const toldByBots = (subjectType: string) => subjectType === "bot" || subjectType === "code_session"
 
-/** The errors clock's actor: the one part of kira itself whose lines tell people. */
-const ERRORS_CLOCK = "errors"
-
 /** One line of history as it is written: what `tell` reads to know who hears of it. */
 export interface Line {
 	readonly key: string
@@ -405,7 +403,7 @@ const linesNaming = (text: string, members: ReadonlyArray<Member>): ReadonlyMap<
 /** The rows the inbox holds, newest first: past the take, the newest are the ones that stay. */
 const inboxRowsSql = (take: number): string => {
 	return `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
-		COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
+		COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 		MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
 		EXISTS (SELECT 1 FROM notice_causes AS ask_c
 			WHERE ask_c.notice = n.id AND ask_c.live = 1 AND ${inboxAsksSql("n", "ask_c")}) AS asks,
@@ -442,7 +440,6 @@ const inboxRowsSql = (take: number): string => {
 	LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
 	LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
 	LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
-	LEFT JOIN error_groups ON n.subject_type = 'error' AND error_groups.id = n.subject
 	LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
 	LEFT JOIN hosted_bots AS told_by ON n.subject_type = 'bot' AND told_by.bot = n.subject
 	LEFT JOIN bots AS subject_bots ON n.subject_type = 'bot' AND subject_bots.id = n.subject
@@ -462,7 +459,7 @@ const inboxRowsSql = (take: number): string => {
 			WHERE kept.notice = n.id AND kept.live = 1 AND ${inboxKeepsSql("n", "kept")})
 		-- a direct conversation's notices only while the person may read it
 		AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
-		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0
+		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0
 		GROUP BY n.id
 		ORDER BY at DESC, n.id DESC
 		LIMIT ${take}`
@@ -680,27 +677,6 @@ export const makeNotices = (sql: Sql) => {
 				source: ["issue", record],
 				hear: [{ person: assignee.assignee, reason: "assigned" }],
 			}
-		}
-		// an error resolved by hand came back: whoever has it hears so
-		if (
-			type === "error" &&
-			field === "state" &&
-			line.was === "resolved" &&
-			line.now === "open" &&
-			line.actor.by === "errors"
-		) {
-			const group = one(
-				Schema.Struct({ assignee: Schema.NullOr(Schema.String) }),
-				"SELECT assignee FROM error_groups WHERE id = ?",
-				record,
-			)
-			return typeof group?.assignee === "string"
-				? {
-						subject: ["error", record],
-						source: ["error", record],
-						hear: [{ person: group.assignee, reason: "regressed" }],
-					}
-				: undefined
 		}
 		if (type === "issue" && field === "assignee") {
 			// taken off it by another: they hear it, unless they were removed from the workspace (said below)
@@ -922,13 +898,6 @@ export const makeNotices = (sql: Sql) => {
 		if (type === "project" && field === "lead" && typeof line.now === "string") {
 			taken("project", record)
 		}
-		// an error that came back was put right, or is another's now
-		if (type === "error" && (field === "assignee" || (field === "state" && line.now !== "open"))) {
-			sql.run(
-				"UPDATE notice_causes SET live = 0 WHERE reason = 'regressed' AND source_type = 'error' AND source = ?",
-				record,
-			)
-		}
 		if (type === "suggestion" && field === "archived") {
 			suggestionStands(
 				record,
@@ -948,12 +917,8 @@ export const makeNotices = (sql: Sql) => {
 
 	const tell = (line: Line) => {
 		pastBy(line)
-		// history brought in or written by kira itself tells nobody, but for the errors clock:
-		// the issue it files and an error that came back tell whoever has them
-		if (
-			line.actor.door === "import" ||
-			(line.actor.door === "system" && line.actor.by !== ERRORS_CLOCK)
-		) {
+		// history brought in or written by kira itself tells nobody
+		if (line.actor.door === "import" || line.actor.door === "system") {
 			return
 		}
 		for (const found of concerns(line)) {

@@ -375,16 +375,20 @@ export const makeAutomationsCore = (
 	}
 
 	/** A record's whole row, as its conditions and its run's body read it. */
-	const rowOf = (on: EventOn, id: string): EventRow | undefined =>
-		withFacts(
-			on,
-			rows(
-				sql,
-				Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-				`SELECT * FROM ${EVENT_RECORDS[on].table} WHERE id = ?`,
-				id,
-			),
-		)[0]
+	const rowOf = (on: EventOn, id: string): EventRow | undefined => {
+		const { table } = EVENT_RECORDS[on]
+		return table === null
+			? undefined
+			: withFacts(
+					on,
+					rows(
+						sql,
+						Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
+						`SELECT * FROM ${table} WHERE id = ?`,
+						id,
+					),
+				)[0]
+	}
 
 	/** The project a record is part of: its own, its home's for a message, itself for a project. */
 	const projectOf = (type: string, id: string, depth = 0): string | null => {
@@ -408,8 +412,6 @@ export const makeAutomationsCore = (
 				return one("SELECT project FROM updates WHERE id = ?")
 			case "code_session":
 				return one("SELECT project FROM code_sessions WHERE id = ?")
-			case "error":
-				return one("SELECT project FROM error_groups WHERE id = ?")
 			case "channel":
 				return one("SELECT project FROM channels WHERE id = ?")
 			case "file": {
@@ -841,7 +843,7 @@ export const makeAutomationsCore = (
 				sql,
 				Schema.Struct({ dflt: Schema.NullOr(Schema.String), type: Schema.String }),
 				"SELECT dflt_value AS dflt, type FROM pragma_table_info(?) WHERE name = ?",
-				Schema.is(EventOn)(type) ? EVENT_RECORDS[type].table : "",
+				(Schema.is(EventOn)(type) ? EVENT_RECORDS[type].table : null) ?? "",
 				field,
 			)[0]
 			// what a happening says beside its record is a value too
@@ -1036,12 +1038,9 @@ export const makeAutomationsCore = (
 			case "project":
 			case "table":
 			case "row":
-			case "error":
 				return `/${type}/${id}`
 			case "code_session":
 				return `/code/${id}`
-			case "deploy":
-				return "/deploys"
 			case "bot":
 				return "/bots"
 			// where its code host shows it: kira has no page of one
@@ -1387,6 +1386,9 @@ export const makeAutomationsCore = (
 		if (trigger.kind === "manual" && trigger.on !== undefined) {
 			const { on } = trigger
 			const { table, type } = EVENT_RECORDS[on]
+			if (table === null) {
+				return null
+			}
 			const newest = rows(
 				sql,
 				Schema.Struct({ id: Schema.String }),
@@ -1400,6 +1402,9 @@ export const makeAutomationsCore = (
 			return null
 		}
 		const { table, type, came, about } = EVENT_RECORDS[trigger.on]
+		if (table === null) {
+			return null
+		}
 		// a record in its table cannot say what it was, who changed it or what happened to it: those
 		// are left to a real run
 		const asked = ofRecordOnly(

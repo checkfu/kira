@@ -448,16 +448,11 @@ describe("a backup", () => {
 		const fresh = memory()
 		migrate(fresh, MIGRATIONS)
 		restore(fresh, withErrorsAndDeploys)
-		// the tables of before stay, and their rows stay only in the backup
-		const groups = rows(
-			fresh,
-			Schema.Struct({ id: Schema.String }),
-			"SELECT id FROM error_groups",
-		).map((row) => row.id)
-		assert.deepStrictEqual(groups, [])
-		assert.strictEqual(
-			rows(fresh, Schema.Struct({ n: Schema.Int }), "SELECT count(*) AS n FROM deploys")[0]?.n,
-			0,
-		)
+		assert.deepStrictEqual(backup(fresh).tables, made.tables)
+		// and one that says how old it is, from when those tables stood
+		const older = memory()
+		migrate(older, MIGRATIONS)
+		restore(older, { ...withErrorsAndDeploys, step: MIGRATIONS.length - 1 })
+		assert.deepStrictEqual(backup(older).tables, made.tables)
 	})
 })

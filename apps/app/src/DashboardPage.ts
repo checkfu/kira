@@ -579,6 +579,12 @@ export const DashboardPage = Html.component({
 										.value(question.view)
 										.on("change", ({ value }) => DashboardMessage.PickedView({ value }))
 										.children(
+											// one saved on a source that is gone says so, until another is picked
+											!VIEWS.some(({ view }) => view === question.view) &&
+												h.option
+													.key("gone")
+													.attrs({ value: question.view })
+													.children("No longer available"),
 											VIEWS.map((each) =>
 												h.option.key(each.view).attrs({ value: each.view }).children(each.label),
 											),
