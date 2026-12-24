@@ -309,14 +309,16 @@ export class AddRow extends AppCommand.Service<AddRow>()("kira/AddRow", {
 	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table })],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed, newId) =>
-				({ table, cells }) =>
-					Effect.tap(newId("row"), (id) =>
-						UiRpc.wrap(keyed((key) => client.RowAdd({ row: { id, table, cells }, key }))),
-					),
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, keyed, newId) =>
+					({ table, cells }) =>
+						Effect.tap(newId("row"), (id) =>
+							keyed((key) => landing([table], client.RowAdd({ row: { id, table, cells }, key }))),
+						),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 export const GridAttempt = Schema.Struct({ rows: Schema.Array(Cells), once: Schema.optional(Id) })
@@ -333,31 +335,33 @@ export class AddRows extends AppCommand.Service<AddRows>()("kira/AddRows", {
 	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table }), RowsOpenOf],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, _keyed, newId) =>
-				({ table, rows, once }) =>
-					Effect.gen(function* () {
-						const key = once ?? (yield* newId("paste"))
-						const paste = {
-							table,
-							key,
-							rows: rows.map((cells, at) => ({ id: `row_${key}_${at}`, cells })),
-						}
-						if (!Schema.is(GridPaste)(paste)) {
-							return { ids: [], reason: PASTE_LIMIT, again: null }
-						}
-						return yield* UiRpc.wrap(client.RowsPaste({ paste })).pipe(
-							Effect.match({
-								onSuccess: (ids) => ({ ids, reason: null, again: null }),
-								onFailure: (failure) =>
-									failure._tag === "Refused" && failure.tag !== "Unavailable"
-										? { ids: [], reason: failure.message, again: null }
-										: { ids: [], reason: null, again: { rows, once: key } },
-							}),
-						)
-					}),
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, _keyed, newId) =>
+					({ table, rows, once }) =>
+						Effect.gen(function* () {
+							const key = once ?? (yield* newId("paste"))
+							const paste = {
+								table,
+								key,
+								rows: rows.map((cells, at) => ({ id: `row_${key}_${at}`, cells })),
+							}
+							if (!Schema.is(GridPaste)(paste)) {
+								return { ids: [], reason: PASTE_LIMIT, again: null }
+							}
+							return yield* landing([table], client.RowsPaste({ paste })).pipe(
+								Effect.match({
+									onSuccess: (ids) => ({ ids, reason: null, again: null }),
+									onFailure: (failure) =>
+										failure._tag === "Refused" && failure.tag !== "Unavailable"
+											? { ids: [], reason: failure.message, again: null }
+											: { ids: [], reason: null, again: { rows, once: key } },
+								}),
+							)
+						}),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 /** How many writes of cells are on their way to the board at once, whatever rows they are for. */
