@@ -29,14 +29,25 @@ export const readKey = (key: string): { readonly state?: State; readonly prop: s
 export const inKey = (state: State, prop: string): string => `${state}:${prop}`
 
 /** What a layer is, not how it looks: the same in every state. */
-export const SAME_IN_ALL: ReadonlySet<string> = new Set(["press", "color-scheme"])
+export const SAME_IN_ALL: ReadonlySet<string> = new Set(["press", "mode", "color-scheme"])
 
 /** Whether a style is CSS as it is named: not a state's, nor what only the canvas reads. */
-export const isPlain = (key: string): boolean => key !== "press" && !key.includes(":")
+export const isPlain = (key: string): boolean =>
+	key !== "press" && key !== "mode" && !key.includes(":")
 
-/** A layer's styles as CSS. */
-export const plain = (styles: Styles): Map<string, string> =>
-	new Map([...styles].filter(([key]) => isPlain(key)))
+/** A layer's styles as CSS. A frame that names its mode is dark or light by it, unless it says which. */
+export const plain = (styles: Styles): Map<string, string> => {
+	const all = new Map(styles)
+	const mode = all.get("mode")
+	return new Map(
+		[
+			...(mode === undefined
+				? []
+				: [["color-scheme", mode === "dark" ? "dark" : "light"] as const]),
+			...all,
+		].filter(([key]) => isPlain(key)),
+	)
+}
 
 /** What a state changes, by property. */
 export const changedIn = (styles: Styles, state: State): Map<string, string> =>

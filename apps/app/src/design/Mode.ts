@@ -115,7 +115,13 @@ export const Mode = UiSchema.TaggedEnum({
 	 * The frame of the page shown being presented, by its place among them, and the frames links
 	 * went to, the one shown last: Escape goes back one.
 	 */
-	Presenting: { trial: Schema.optional(Trial), at: Schema.Int, trail: Schema.Array(Schema.String) },
+	Presenting: {
+		trial: Schema.optional(Trial),
+		/** the set of token values its frames are shown in, in place of their own */
+		mode: Schema.optional(Schema.String),
+		at: Schema.Int,
+		trail: Schema.Array(Schema.String),
+	},
 })
 export type Mode = typeof Mode.Type
 

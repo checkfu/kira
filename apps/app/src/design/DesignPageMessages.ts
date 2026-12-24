@@ -250,9 +250,17 @@ export const pageMessages = {
 	Linked: { frame: Schema.String },
 	SetToken: {
 		name: Schema.String,
-		dark: Schema.optional(Schema.NullOr(Schema.String)),
 		value: Schema.NullOr(Schema.String),
 	},
+	/** a token's value in the mode the theme shows; "" keeps its default there */
+	SetTokenInMode: { name: Schema.String, value: Schema.String },
+	/** the theme shows the values of a mode; null, the default ones */
+	PickedThemeMode: { mode: Schema.NullOr(Schema.String) },
+	AddedMode: {},
+	/** the mode the theme shows takes another name, or with null goes */
+	RenamedMode: { to: Schema.NullOr(Schema.String) },
+	/** the presented frame is drawn in a mode; undefined, as it is */
+	TriedMode: { mode: Schema.optional(Schema.String) },
 	AddedToken: { kind: Schema.Literals(TOKEN_KINDS.map((each) => each.kind)) },
 	/** a token given another name, everything that names it following */
 	RenamedToken: { from: Schema.String, to: Schema.String },

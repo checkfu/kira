@@ -1,6 +1,14 @@
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
-import { kindOf, resolved, TOKEN_KINDS } from "@kira/board/TokenKinds"
+import {
+	DARK,
+	kindOf,
+	modesOf,
+	resolved,
+	TOKEN_KINDS,
+	tokensInMode,
+	valueIn,
+} from "@kira/board/TokenKinds"
 import type { TokenKind } from "@kira/board/TokenKinds"
 import { DESCRIPTION_LIMIT } from "@kira/board/ThemeCss"
 import type { Themed } from "@kira/board/ThemeCss"
@@ -12,7 +20,8 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
-import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { Input, InputGroup, Select } from "../ui/uicontext/components/FormControls.ts"
+import { modeName } from "./TokensFor.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FONT_FILES, fontStack } from "./Fonts.ts"
@@ -46,14 +55,8 @@ const theme = stylex.create({
 		},
 	},
 	token: { display: "flex", flexDirection: "column", gap: 2 },
-	dark: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		paddingInlineStart: 34,
-		paddingInlineEnd: 28,
-		color: color.muted,
-	},
+	mode: { display: "flex", alignItems: "center", gap: 4 },
+	fill: { flexGrow: 1, minWidth: 0 },
 	// in from the token it is about, and as quiet as a caption
 	words: { marginInlineStart: 8, width: "auto", color: color.muted },
 	top: { display: "flex", alignItems: "center", gap: 4 },
@@ -75,7 +78,14 @@ const PART_WORDS = {
 interface ThemeTo<M> {
 	readonly searched: (query: string) => M
 	/** a token takes a value; null deletes it */
-	readonly tokenSet: (name: string, value: string | null, dark?: string | null) => M
+	readonly tokenSet: (name: string, value: string | null) => M
+	/** a token takes a value in the mode shown; "" keeps its default there */
+	readonly tokenSetInMode: (name: string, value: string) => M
+	/** the values of a mode are shown; null, the default ones */
+	readonly modePicked: (mode: string | null) => M
+	readonly modeAdded: () => M
+	/** the mode shown takes another name, or with null goes */
+	readonly modeRenamed: (to: string | null) => M
 	readonly tokenAdded: (kind: TokenKind) => M
 	readonly tokenRenamed: (from: string, to: string) => M
 	readonly tokenCopied: (name: string) => M
@@ -114,6 +124,8 @@ export const Theme = <M, R = never>(
 		readonly locked: boolean
 		readonly query: string
 		readonly tokens: ReadonlyArray<Themed>
+		/** the mode whose values are shown; null for the default ones */
+		readonly mode: string | null
 		/** the token whose description is being written, though it has none yet */
 		readonly describing: string | null
 		readonly textStyles: ReadonlyArray<TextStyleValue & { readonly name: string }>
@@ -123,7 +135,8 @@ export const Theme = <M, R = never>(
 		readonly to: ThemeTo<M>
 	},
 ): ReadonlyArray<View.Content<M, R>> => {
-	const { locked, query, tokens, to } = options
+	const { locked, query, tokens, mode, to } = options
+	const palette = tokensInMode(tokens, mode ?? undefined)
 	const searching = query.trim() !== ""
 
 	/** A heading with how many there are, and its "+". */
@@ -165,7 +178,7 @@ export const Theme = <M, R = never>(
 			kind === "color" &&
 				h.span.attrs({
 					"aria-hidden": "true",
-					...sx(styles.swatch, styles.shade(resolved(token.value, tokens))),
+					...sx(styles.swatch, styles.shade(resolved(`var(--${token.name})`, palette))),
 				}),
 			Input(h, { size: "sm", style: [styles.control, theme.name] })
 				.key(`name:${token.name}`)
@@ -177,18 +190,31 @@ export const Theme = <M, R = never>(
 					spellcheck: "false",
 				})
 				.on("change", ({ value }) => to.tokenRenamed(token.name, value)),
-			Input(h, { size: "sm", style: [styles.control, theme.value] })
-				.key(`token:${token.name}:${token.value}`)
-				.attrs({
-					"aria-label": `Token ${token.name}`,
-					title: token.value,
-					value: token.value,
-					disabled: locked ? "" : undefined,
-					spellcheck: "false",
-				})
-				.on("change", ({ value }) =>
-					to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
-				),
+			mode !== null &&
+				Input(h, { size: "sm", style: [styles.control, theme.value] })
+					.key(`token:${token.name}:${mode}:${valueIn(token, mode) ?? ""}`)
+					.attrs({
+						"aria-label": `Token ${token.name} in ${modeName(mode)}`,
+						title: valueIn(token, mode) ?? `${token.value}, as by default`,
+						placeholder: token.value,
+						value: valueIn(token, mode) ?? "",
+						disabled: locked ? "" : undefined,
+						spellcheck: "false",
+					})
+					.on("change", ({ value }) => to.tokenSetInMode(token.name, value.trim())),
+			mode === null &&
+				Input(h, { size: "sm", style: [styles.control, theme.value] })
+					.key(`token:${token.name}:${token.value}`)
+					.attrs({
+						"aria-label": `Token ${token.name}`,
+						title: token.value,
+						value: token.value,
+						disabled: locked ? "" : undefined,
+						spellcheck: "false",
+					})
+					.on("change", ({ value }) =>
+						to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
+					),
 			!locked &&
 				h.div.attrs(sx(theme.asked)).children(
 					Menu(h, {
@@ -222,29 +248,7 @@ export const Theme = <M, R = never>(
 		)
 
 	const row = (token: Themed, kind: TokenKind | undefined) =>
-		h.div
-			.key(token.name)
-			.attrs(sx(theme.token))
-			.children(
-				line(token, kind),
-				kind === "color" &&
-					h.label.attrs(sx(theme.dark)).children(
-						"Dark",
-						Input(h, { size: "sm", style: [styles.control, theme.value] })
-							.key(`dark:${token.name}:${token.dark ?? ""}`)
-							.attrs({
-								"aria-label": `Dark color for ${token.name}`,
-								placeholder: "Use default",
-								value: token.dark ?? "",
-								disabled: locked ? "" : undefined,
-								spellcheck: "false",
-							})
-							.on("change", ({ value }) =>
-								to.tokenSet(token.name, token.value, value.trim() || null),
-							),
-					),
-				describing(token),
-			)
+		h.div.key(token.name).attrs(sx(theme.token)).children(line(token, kind), describing(token))
 
 	const kinds = new Map(tokens.map((token) => [token.name, kindOf(token, tokens)]))
 	const group = (
@@ -407,6 +411,55 @@ export const Theme = <M, R = never>(
 						RequestedPick: ({ value }) => (value === "copy" ? to.themeCopied() : to.themePasted()),
 					}),
 				}),
+			),
+		h.div
+			.key("theme-mode")
+			.attrs(sx(theme.group))
+			.children(
+				h.div.attrs(sx(theme.mode)).children(
+					InputGroup(
+						h,
+						{ quiet: true, start: "Mode", style: [styles.frame, theme.fill] },
+						Select(h, { size: "sm", style: styles.control })
+							.key(`mode:${mode ?? ""}`)
+							.attrs({ "aria-label": "Mode shown" })
+							.on("change", ({ value }) => to.modePicked(value === "" ? null : value))
+							.children(
+								[...new Set(["", ...modesOf(tokens), mode ?? ""])].map((each) =>
+									h.option
+										.key(each)
+										.attrs({ value: each, selected: each === (mode ?? "") ? "" : undefined })
+										.children(each === "" ? "Default" : modeName(each)),
+								),
+							),
+					),
+					!locked && plus("New mode", to.modeAdded()),
+				),
+				// dark is every design's: only a mode someone made has a name to change
+				mode !== null &&
+					mode !== DARK &&
+					!locked &&
+					h.div.attrs(sx(theme.mode)).children(
+						InputGroup(
+							h,
+							{ quiet: true, start: "Name", style: [styles.frame, theme.fill] },
+							Input(h, { size: "sm", style: styles.control })
+								.key(`mode-name:${mode}`)
+								.attrs({ "aria-label": "Name of the mode", value: mode, spellcheck: "false" })
+								.on("change", ({ value }) => to.modeRenamed(value)),
+						),
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+							.attrs({ "aria-label": `Delete the mode ${mode}`, title: "Delete this mode" })
+							.on("click", to.modeRenamed(null))
+							.children("×"),
+					),
+				mode !== null &&
+					tokens.every((token) => valueIn(token, mode) === undefined) &&
+					h.p
+						.attrs(sx(theme.none))
+						.children(
+							"No token differs in this mode yet. Give one a value here, then pick the mode on a frame.",
+						),
 			),
 		...(searching && sections.every((each) => each === false)
 			? [h.p.key("none").attrs(sx(theme.none)).children("Nothing in the theme by that name.")]

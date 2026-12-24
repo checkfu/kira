@@ -1,3 +1,4 @@
+import { sameModes } from "./TokenKinds.ts"
 import { Effect, Option, Schema } from "effect"
 import { noGiven, noParts, PropDefJson } from "./Canvas.ts"
 import type {
@@ -174,6 +175,7 @@ const TokenRow = Schema.Struct({
 	name: Schema.String,
 	value: Schema.String,
 	dark: Schema.NullOr(Schema.String),
+	modes: Schema.NullOr(Schema.fromJsonString(Schema.Record(Schema.String, Schema.String))),
 	description: Schema.NullOr(Schema.String),
 	deleted: Flag,
 	seq: Schema.Int,
@@ -230,12 +232,13 @@ export const tokensOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		TokenRow,
-		"SELECT token AS name, value, dark, description, deleted, seq FROM design_tokens WHERE file = ? AND seq > ?",
+		"SELECT token AS name, value, dark, modes, description, deleted, seq FROM design_tokens WHERE file = ? AND seq > ?",
 		file,
 		after,
-	).map(({ description, dark, ...token }) => ({
+	).map(({ description, dark, modes, ...token }) => ({
 		...token,
 		...(dark !== null && { dark }),
+		...(modes !== null && { modes }),
 		...(description !== null && { description }),
 	}))
 
@@ -329,13 +332,14 @@ const writePage = (sql: Sql, file: string, page: Page, seq: number) =>
 
 const writeToken = (sql: Sql, file: string, token: Token, seq: number) =>
 	sql.run(
-		`INSERT INTO design_tokens (file, token, value, dark, description, deleted, seq) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (file, token) DO UPDATE SET value = excluded.value, dark=excluded.dark, description = excluded.description, deleted = excluded.deleted,
+		`INSERT INTO design_tokens (file, token, value, dark, modes, description, deleted, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (file, token) DO UPDATE SET value = excluded.value, dark = excluded.dark, modes = excluded.modes, description = excluded.description, deleted = excluded.deleted,
 			seq = excluded.seq`,
 		file,
 		token.name,
 		token.value,
 		token.dark ?? null,
+		token.modes === undefined ? null : JSON.stringify(token.modes),
 		token.description ?? null,
 		token.deleted ? 1 : 0,
 		seq,
@@ -511,6 +515,7 @@ const Version = Schema.fromJsonString(
 				name: Schema.String,
 				value: Schema.String,
 				dark: Schema.optional(Schema.String),
+				modes: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 				description: Schema.optional(Schema.String),
 				deleted: Schema.Boolean,
 			}),
@@ -820,6 +825,7 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 			held === undefined ||
 			held.value !== token.value ||
 			held.dark !== token.dark ||
+			!sameModes(held.modes, token.modes) ||
 			held.description !== token.description ||
 			held.deleted !== token.deleted
 		) {

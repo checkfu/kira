@@ -3295,4 +3295,8 @@ CREATE TABLE push_shown (
 	PRIMARY KEY (device, tag)
 ) STRICT;
 `,
+	// a design token's values in modes other than dark, by the mode's name
+	`
+ALTER TABLE design_tokens ADD COLUMN modes TEXT;
+`,
 ]

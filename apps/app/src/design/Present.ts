@@ -1,3 +1,4 @@
+import { modeName } from "./TokensFor.ts"
 import * as stylex from "@stylexjs/stylex"
 import { scheme } from "../ui/uicontext/components/themes.stylex.ts"
 import type { PresentationChoices, Trial } from "./PresentChoices.ts"
@@ -36,7 +37,7 @@ const styles = stylex.create({
 		borderBottom: "1px solid rgb(255 255 255 / 0.08)",
 	},
 	name: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
-	picker: { maxWidth: "38vw", minWidth: 0 },
+	picker: { width: "auto", maxWidth: "38vw", minWidth: 0 },
 	frame: { flex: 1, width: "100%", borderWidth: 0 },
 })
 
@@ -267,6 +268,9 @@ export const Present = <M>(
 		/** the design's title, which names the dialog */
 		readonly choices: PresentationChoices
 		readonly expired: boolean
+		/** the design's modes, when its tokens have any, and the one the frame is shown in */
+		readonly modes: ReadonlyArray<string>
+		readonly mode?: string | undefined
 		readonly title: string
 		readonly frame: { readonly id: string; readonly label: string }
 		/** the frame's place among the page's top frames, from 0; null for one a link went to */
@@ -280,6 +284,7 @@ export const Present = <M>(
 		readonly page?: PresentedPage
 		readonly to: {
 			readonly tried: (trial?: Trial) => M
+			readonly moded: (mode?: string) => M
 			readonly closed: () => M
 			readonly pressed: (key: string) => M
 			/** a linked layer was pressed: the frame it goes to */
@@ -335,6 +340,22 @@ export const Present = <M>(
 												.children(`${i + 1}. ${item.label}`),
 										),
 									),
+							options.modes.length > 0 &&
+								Select(h, { style: styles.picker })
+									.key(`mode:${options.mode ?? ""}`)
+									.attrs({ "aria-label": "Mode" })
+									.on("change", ({ value }) => options.to.moded(value === "" ? undefined : value))
+									.children(
+										[
+											["", "Its own mode"] as const,
+											...options.modes.map((mode) => [mode, modeName(mode)] as const),
+										].map(([value, name]) =>
+											h.option
+												.key(value)
+												.attrs({ value, selected: value === (options.mode ?? "") ? "" : undefined })
+												.children(name),
+										),
+									),
 							active &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ "aria-label": `Toggle ${label} · ${option}` })
@@ -364,7 +385,7 @@ export const Present = <M>(
 								.children("Done"),
 						),
 						h.iframe
-							.key(JSON.stringify([options.frame.id, active, label, option]))
+							.key(JSON.stringify([options.frame.id, active, label, option, options.mode]))
 							.attrs({
 								title: options.frame.label,
 								sandbox: "allow-same-origin",

@@ -41,6 +41,9 @@ import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
+import { DEFAULT_MODE, modesOf } from "@kira/board/TokenKinds"
+import type { Tokened } from "@kira/board/TokenKinds"
+import { modeName } from "./TokensFor.ts"
 import { States } from "./InspectorStates.ts"
 import type { State } from "@kira/board/States"
 import { styles } from "./InspectorStyles.ts"
@@ -139,6 +142,7 @@ export const INSPECTOR_SAYS = {
 	padding: "The space between its edge and the layers inside it.",
 	outline: "A line around the layer, outside its edge: it takes no room and moves nothing.",
 	makeComponent: "Turn it into a part you can copy, whose copies follow its changes.",
+	mode: "Which of the design's token values this frame and what is in it are drawn with. Give tokens a value for a mode in Theme.",
 	linkTo: "The frame that opens when this is clicked while you present the design.",
 } as const
 
@@ -353,7 +357,7 @@ export const Inspector = <M, R>(
 		/** the colors the design already uses, the most used first: offered in every picker */
 		readonly colors: ReadonlyArray<string>
 		/** the file's tokens, by name */
-		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+		readonly tokens: ReadonlyArray<Tokened>
 		/** how many typed colors were turned away: a color field is made anew by each, to show what is kept */
 		readonly refusals: number
 		/** what an instance's change at a path of its component calls that part: its name or words */
@@ -592,6 +596,9 @@ export const Inspector = <M, R>(
 	}
 	// a field over a box's sides: one value for them all ("8px", "8px 16px"), or, split, one for each
 	// each side's caption, and what it is called aloud
+	const mode =
+		layer.styles["mode"] ??
+		(layer.parent === null && layer.styles["color-scheme"] === "dark" ? "dark" : "")
 	const sides = (
 		label: string,
 		props: ReadonlyArray<string>,
@@ -1521,16 +1528,35 @@ export const Inspector = <M, R>(
 						}),
 					),
 				layer.kind === "frame" &&
-					options.parent === undefined &&
-					h.div.attrs(sx(styles.wide)).children(
-						Switch(h, {
-							key: `${layer.id}:dark`,
-							checked: layer.styles["color-scheme"] === "dark",
-							disabled: locked,
-							size: "sm",
-							label: "Dark colors",
-							onToggle: (on) => to.styled(["color-scheme"], on ? "dark" : ""),
-						}),
+					h.div.attrs({ title: INSPECTOR_SAYS.mode, ...sx(styles.field, styles.wide) }).children(
+						InputGroup(
+							h,
+							{ quiet: true, start: "Mode", style: styles.frame },
+							Select(h, { size: "sm", style: styles.control })
+								.key(`${layer.id}:mode:${mode}`)
+								.attrs({ "aria-label": "Mode", disabled: locked ? "" : undefined })
+								// a dark color scheme is how a top frame was put in dark before it had a mode
+								.on("change", ({ value }) =>
+									to.dressed([
+										["mode", value],
+										["color-scheme", ""],
+									]),
+								)
+								.children(
+									[
+										["", layer.parent === null ? "Default" : "As its frame"] as const,
+										...(layer.parent === null ? [] : [[DEFAULT_MODE, "Default"] as const]),
+										...[...new Set([...modesOf(options.tokens), mode])].flatMap((each) =>
+											each === "" || each === DEFAULT_MODE ? [] : [[each, modeName(each)] as const],
+										),
+									].map(([value, name]) =>
+										h.option
+											.key(value)
+											.attrs({ value, selected: value === mode ? "" : undefined })
+											.children(name),
+									),
+								),
+						),
 					),
 				// a text cut after so many lines is cut by its overflow: its Max lines says so; a frame
 				// is cut or not by the switch above, and a third way it was given elsewhere is shown

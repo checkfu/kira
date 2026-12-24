@@ -20,7 +20,8 @@ import { refusal } from "./Refused.ts"
 import { describedAs } from "./ThemeCss.ts"
 import { tokenDeleted } from "./TokenEdits.ts"
 import { tokensNamed } from "./TokenKinds.ts"
-import { refusedToken, refusedValue } from "./StyleValues.ts"
+import { DARK, saidByMode, valuesAfter } from "./TokenKinds.ts"
+import { refusedModes, refusedToken, refusedValue } from "./StyleValues.ts"
 import {
 	endsLetGo,
 	holdsLabel,
@@ -591,12 +592,23 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				if (value === undefined) {
 					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
 				}
+				const said = {
+					...given.modes,
+					...(given.dark !== undefined && { [DARK]: given.dark }),
+				}
+				const wrongIn = refusedModes([
+					...edited.tokens.filter((each) => !each.deleted && each.name !== given.token),
+					{ name: given.token, value, ...valuesAfter(held, saidByMode(said)) },
+				])
+				if (wrongIn !== undefined) {
+					throw refusal("BadInput", wrongIn)
+				}
 				// SEEN (KIR-1268): deleted here, the layers that used it drew nothing. As the Theme
 				// tab's Delete does, what named it says its value first, in the same edit
 				if (
 					given.value === undefined &&
 					given.description === undefined &&
-					given.dark === undefined
+					Object.keys(said).length === 0
 				) {
 					const changes = tokenDeleted(edited, given.token)
 					if (typeof changes === "string") {
@@ -624,7 +636,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 							id: `${stemOf(key)}token`,
 							token: given.token,
 							value,
-							...(given.dark !== undefined && { dark: given.dark }),
+							...saidByMode(said),
 							...(given.description !== undefined && {
 								description: describedAs(given.description),
 							}),
@@ -635,11 +647,11 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				)
 				return {
 					done:
-						given.dark !== undefined
-							? `Updated the dark color of ${given.token} in ${design.title}`
-							: given.value === undefined
-								? `Described the token ${given.token} of ${design.title}`
-								: `Set the token ${given.token} of ${design.title} to ${value}`,
+						given.value !== undefined
+							? `Set the token ${given.token} of ${design.title} to ${value}`
+							: Object.keys(said).length > 0
+								? `Set ${given.token} in the ${Object.keys(said).join(", ")} mode of ${design.title}`
+								: `Described the token ${given.token} of ${design.title}`,
 					doc: design.id,
 				}
 			}
