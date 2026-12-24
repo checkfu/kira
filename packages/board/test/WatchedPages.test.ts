@@ -51,6 +51,14 @@ const refusedTag = (work: () => void): string => {
 }
 
 describe("a page a bot watches", () => {
+	it("reads the words alone where a letter grows when it is made small", () => {
+		// "İ" is one letter, and two once in lower case
+		const page = (nonce: string) =>
+			`<h1>İSTANBUL İLÇELERİ</h1><SCRIPT>var n = "${nonce}"</SCRIPT><p class="x">20 ₺</p>`
+		assert.strictEqual(comparedText(page("a"), true, null), "İSTANBUL İLÇELERİ\n20 ₺")
+		assert.strictEqual(comparedText(page("b"), true, null), comparedText(page("a"), true, null))
+	})
+
 	it("starts nothing when it says the same twice, and one run when it says something new", () => {
 		const { b, add, watch } = setUp()
 		add()
