@@ -19,6 +19,7 @@ const typed = (...words: ReadonlyArray<string>) =>
 				run: (going) => did("run", going),
 				folder: (project, folder) => did("folder", project, folder),
 				setup: did("setup"),
+				mcp: (address, name) => did("mcp", address, name),
 			})(words),
 		)
 		return { asked, taken: Exit.isSuccess(exit) }
@@ -38,6 +39,10 @@ describe("what is typed after bun connector", () => {
 			})
 			assert.deepStrictEqual(yield* typed("folder", "Web app", "~/code/web"), {
 				asked: [["folder", "Web app", "~/code/web"]],
+				taken: true,
+			})
+			assert.deepStrictEqual(yield* typed("mcp", DOOR), {
+				asked: [["mcp", DOOR, null]],
 				taken: true,
 			})
 			assert.deepStrictEqual(yield* typed("setup"), { asked: [["setup"]], taken: true })

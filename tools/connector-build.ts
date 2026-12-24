@@ -6,18 +6,19 @@
 //	 bun tools/connector-build.ts linux-x64 --tag refs/tags/connector/v0.1.0
 //
 // Given the tag it is released by, it builds only when the tag names the version the
-// binary says of itself (apps/connector/src/Version.ts).
+// binary says of itself (packages/wire/src/ConnectorInstall.ts).
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import process from "node:process"
 import { parseArgs } from "node:util"
-import { VERSION } from "../apps/connector/src/Version.ts"
+import { CONNECTOR_VERSION as VERSION } from "../packages/wire/src/ConnectorInstall.ts"
 
 const TARGETS: ReadonlyArray<readonly [string, string]> = [
 	["darwin-arm64", "kira-connector-darwin-arm64"],
 	["darwin-x64", "kira-connector-darwin-x64"],
 	["linux-x64", "kira-connector-linux-x64"],
+	["linux-arm64", "kira-connector-linux-arm64"],
 ]
 
 const stop = (line: string): never => {
@@ -29,7 +30,7 @@ const {
 	values: { tag },
 	positionals: [only],
 } = parseArgs({ allowPositionals: true, options: { tag: { type: "string" } } })
-const platform = process.platform === "darwin" ? `darwin-${process.arch}` : "linux-x64"
+const platform = `${process.platform}-${process.arch}`
 const chosen = TARGETS.filter(([target]) => target === (only ?? platform))
 
 if (chosen.length === 0) {
@@ -38,7 +39,7 @@ if (chosen.length === 0) {
 const released = `refs/tags/connector/v${VERSION}`
 if (tag !== undefined && tag !== released) {
 	stop(
-		`This connector is ${VERSION} (apps/connector/src/Version.ts), so it is released by ${released}, not ${tag}.`,
+		`This connector is ${VERSION} (packages/wire/src/ConnectorInstall.ts), so it is released by ${released}, not ${tag}.`,
 	)
 }
 

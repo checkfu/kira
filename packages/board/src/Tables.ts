@@ -3458,4 +3458,6 @@ CREATE TABLE bot_watch_pages (
 	fault TEXT
 ) STRICT;
 `,
+	// the version of the connector a machine last called with (Machines.ts)
+	`ALTER TABLE machines ADD COLUMN connector TEXT;`,
 ]
