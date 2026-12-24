@@ -789,7 +789,12 @@ export const makeBoard = (
 					...whiteboards.undo(line.record, seq, line.now, actor, key),
 				}
 			}
-			return records.undo(seq, actor, key)
+			// a doc's move is one change, whichever of its lines is named: back whole, or not at all
+			const moved = records.movedWith(seq).standing
+			const [newest, ...rest] = moved.some((each) => each.seq === seq) ? moved : []
+			const undone = records.undo(newest?.seq ?? seq, actor, key)
+			rest.forEach((each, at) => records.undo(each.seq, actor, `${key}${ADDED_WITH}${at + 1}`))
+			return undone
 		})
 	type ScheduleOrigin =
 		| { readonly kind: "suggestion" }
