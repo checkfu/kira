@@ -8,7 +8,7 @@ import {
 	TEXT_STYLE_PROPS,
 	tokensOf as tokensInCanvas,
 } from "./Canvas.ts"
-import type { Canvas, Home, Op } from "./Canvas.ts"
+import type { Canvas, Home, Op, PropDef } from "./Canvas.ts"
 import type { Drawn } from "./CanvasHtml.ts"
 import { flagged, partOps, stepsTo } from "./DrawnInstances.ts"
 import { drawnMoving, motionsBrought } from "./DrawnMotions.ts"
@@ -23,6 +23,28 @@ interface DrawnOps {
 	/** the layers added straight in a home */
 	readonly tops: ReadonlyArray<string>
 }
+
+/** What an instance is given for its component's props, each said by its id or its name. */
+const givenOps = (
+	layer: string,
+	defs: ReadonlyArray<PropDef>,
+	given: Readonly<Record<string, string>> = {},
+): ReadonlyArray<Op> =>
+	Object.entries(given).flatMap(([named, value]): ReadonlyArray<Op> => {
+		const prop = defs.find((each) => each.id === named || each.name === named)
+		return prop === undefined
+			? []
+			: [
+					{
+						_tag: "SetGiven",
+						id: `given:${layer}:${prop.id}`,
+						layer,
+						part: "",
+						prop: prop.id,
+						value,
+					},
+				]
+	})
 
 /**
  * Drawn layers (CanvasHtml) as the ops that add them, each at the end of its home. Pure: the board
@@ -110,9 +132,15 @@ export const drawnOps = (
 	layers.forEach(finding)
 	/** the ids the layers of this drawing are given, by the layer */
 	const ids = new Map<Drawn, string>()
+	/** what is a component */
+	const flags: Array<() => void> = []
+	/** what each component takes, and where its instances hold layers, once it is one */
+	const setups: Array<() => void> = []
 	const later: Array<() => void> = []
 	/** what instances change, once every instance there is one */
 	const changes: Array<() => void> = []
+	/** what instances hold, once every instance says what it draws */
+	const holding: Array<() => void> = []
 	const masterNamed = (of: string): string => {
 		const drawnHere = own.get(of)
 		return (drawnHere === undefined ? undefined : ids.get(drawnHere)) ?? of
@@ -143,7 +171,30 @@ export const drawnOps = (
 			})
 			.join(DRAWN_APART)
 	}
-	const add = (layer: Drawn, into: Home, place: string): string => {
+	/** What a component takes, its layers by the ids they are given. */
+	const propsIn = (component: Drawn): ReadonlyArray<PropDef> =>
+		(component.defs ?? []).map((def) => {
+			switch (def._tag) {
+				case "Toggle":
+					return { ...def, layers: def.layers.map((path) => partIn(component, path, {})) }
+				case "Choice":
+					return {
+						...def,
+						options: def.options.map((option) => ({
+							...option,
+							parts: Object.fromEntries(
+								Object.entries(option.parts).map(([path, change]) => [
+									path === "" ? "" : partIn(component, path, {}),
+									change,
+								]),
+							),
+						})),
+					}
+				default:
+					return { ...def, layer: partIn(component, def.layer, {}) }
+			}
+		})
+	const add = (layer: Drawn, into: Home, place: string, component?: Drawn): string => {
 		made += 1
 		const name = `${stem}${made}`
 		ids.set(layer, name)
@@ -152,7 +203,7 @@ export const drawnOps = (
 		}
 		const drawnAs = layer.instance === undefined ? undefined : own.get(layer.instance.of)
 		if (layer.instance !== undefined && drawnAs !== undefined) {
-			const { overrides, given } = layer.instance
+			const { overrides, given, slots } = layer.instance
 			ops.push({
 				_tag: "AddLayer",
 				id: `add:${name}`,
@@ -198,18 +249,29 @@ export const drawnOps = (
 						),
 					),
 				)
-				if (given !== undefined && Object.keys(given).length > 0) {
+				const defs = drawnAs.defs ?? []
+				if (defs.length === 0 && given !== undefined && Object.keys(given).length > 0) {
 					throw refusal(
 						"BadInput",
 						`${layer.instance?.of ?? ""} is made in this drawing and has no props yet: say what an instance changes with data-overrides, by the layer's name.`,
 					)
 				}
+				ops.push(...givenOps(name, defs, given))
+				for (const { slot, inside } of slots ?? []) {
+					holding.push(() => {
+						const frame = `${name}${DRAWN_APART}${partIn(drawnAs, slot, {})}`
+						let last = ""
+						for (const kid of inside) {
+							last = placeBetween(last, null)
+							add(kid, { parent: frame }, last)
+						}
+					})
+				}
 			})
 			return name
 		}
-		const component =
-			layer.instance === undefined ? undefined : canvas.layers.get(layer.instance.of)
-		if (layer.instance !== undefined && component?.component === true && !component.deleted) {
+		const master = layer.instance === undefined ? undefined : canvas.layers.get(layer.instance.of)
+		if (layer.instance !== undefined && master?.component === true && !master.deleted) {
 			const instance = layer.instance
 			const overrides = instance.overrides ?? {}
 			// an instance of a component this design has is one again: its own styles are those
@@ -233,7 +295,7 @@ export const drawnOps = (
 						"",
 					),
 					styles: Object.fromEntries(
-						[...layer.styles].filter(([prop, value]) => component.styles.get(prop) !== value),
+						[...layer.styles].filter(([prop, value]) => master.styles.get(prop) !== value),
 					),
 				},
 				{
@@ -241,28 +303,15 @@ export const drawnOps = (
 					id: `master:${name}`,
 					layer: name,
 					slot: "master",
-					value: component.id,
+					value: master.id,
 				},
 				// what the HTML says it changed of what its component draws, each its own op
 				...partOps(name, Object.entries(overrides)),
+				// what the HTML gave the component's props, by the prop's id or its name
+				...givenOps(name, master.props ?? [], instance.given),
 			)
-			// what the HTML gave the component's props, by the prop's id or its name, and
-			// what it drew into the component's slots, at the drawn paths those frames have
-			const defs = component.props ?? []
-			for (const [named, value] of Object.entries(instance.given ?? {})) {
-				const prop = defs.find((each) => each.id === named || each.name === named)
-				if (prop !== undefined) {
-					ops.push({
-						_tag: "SetGiven",
-						id: `given:${name}:${prop.id}`,
-						layer: name,
-						part: "",
-						prop: prop.id,
-						value,
-					})
-				}
-			}
-			const openings = layersIn(canvas, { parent: component.id }).filter(
+			// what it drew into the component's slots goes at the drawn paths those frames have
+			const openings = layersIn(canvas, { parent: master.id }).filter(
 				(each) => each.opening && !each.deleted,
 			)
 			const addSlot = (kid: Drawn, drawnParent: string, place: string): void => {
@@ -313,7 +362,20 @@ export const drawnOps = (
 			styles: Object.fromEntries(layer.styles),
 		})
 		if (layer.component !== undefined && own.get(layer.component) === layer) {
-			later.unshift(() => ops.push(flagged(name, "component")))
+			flags.unshift(() => ops.push(flagged(name, "component")))
+			if (layer.defs !== undefined) {
+				setups.push(() =>
+					ops.push({
+						_tag: "SetLayer",
+						id: `props:${name}`,
+						layer: name,
+						slot: "props",
+						value: JSON.stringify(propsIn(layer)),
+					}),
+				)
+			}
+		} else if (layer.opening === true && component !== undefined) {
+			setups.push(() => ops.push(flagged(name, "opening")))
 		}
 		// a text drawn with a style this design has uses it again, while its type is that style's
 		const style = layer.textStyle === undefined ? undefined : canvas.textStyles.get(layer.textStyle)
@@ -349,7 +411,7 @@ export const drawnOps = (
 		let last = ""
 		for (const each of layer.inside) {
 			last = placeBetween(last, null)
-			add(each, { parent: name }, last)
+			add(each, { parent: name }, last, own.get(layer.component ?? "") ?? component)
 		}
 		return name
 	}
@@ -363,7 +425,14 @@ export const drawnOps = (
 		lasts.set(where, place)
 		return add(layer, home, place)
 	})
-	later.forEach((each) => each())
-	changes.forEach((each) => each())
+	// what an instance holds may be instances itself, that hold more
+	for (;;) {
+		const now = [flags, setups, later, changes].flatMap((each) => each.splice(0))
+		if (now.length === 0 && holding.length === 0) {
+			break
+		}
+		now.forEach((each) => each())
+		holding.splice(0, changes.length > 0 ? 0 : holding.length).forEach((each) => each())
+	}
 	return { ops, tops }
 }

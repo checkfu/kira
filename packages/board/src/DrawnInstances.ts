@@ -4,7 +4,7 @@ import type { Drawn } from "./CanvasHtml.ts"
 // What a drawing says of its components and their instances, as edits (Designs.ts `draw`).
 
 /** The edit that puts a flag on a layer. */
-export const flagged = (layer: string, slot: "hidden" | "component"): Op => ({
+export const flagged = (layer: string, slot: "hidden" | "component" | "opening"): Op => ({
 	_tag: "SetLayer",
 	id: `${slot}:${layer}`,
 	layer,

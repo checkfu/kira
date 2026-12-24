@@ -97,6 +97,7 @@ import { BringPictures } from "../kira/DesignPictures.ts"
 import { mayHoldLayers, ReadLayers } from "./ReadLayers.ts"
 import { FEW_WORDS, inParts } from "./InParts.ts"
 import { hasSheets, ResolvePasted } from "./StyledPage.ts"
+import { isCode, ReadCode } from "./ReadCode.ts"
 import type { PasteWay } from "./PasteOn.ts"
 import { ReadClipboard } from "./ReadClipboard.ts"
 import { copiedHere, onTop, instead } from "./PasteOn.ts"
@@ -1071,6 +1072,13 @@ export const scopeOf = ($: PageUpdate) => {
 	const pasted = (html: string, near: string | null) => {
 		const picked = frameOf()
 		const page = shownPage()
+		if (isCode(html) && readFile($.queries)?.archived !== true) {
+			return $.evolve({ error: null }).run(
+				ReadCode.make({ code: html, tokens: [...engineCanvas(canvas).tokens.keys()] }).pipe(
+					Command.map((read) => DesignPageMessage.ReadHtml({ read, near })),
+				),
+			)
+		}
 		if (hasSheets(html) && !mayHoldLayers(html) && readFile($.queries)?.archived !== true) {
 			return $.evolve({ error: null }).run(
 				ResolvePasted.make({ html }).pipe(

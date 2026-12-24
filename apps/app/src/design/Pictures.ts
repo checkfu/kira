@@ -7,6 +7,7 @@ import { UiSchema } from "effect/ui"
 import type { Brought } from "../kira/DesignPictures.ts"
 import { viewBoxOf } from "./Drawing.ts"
 import type { Change } from "./DesignPageRead.ts"
+import { isCode } from "./ReadCode.ts"
 import { mayHoldLayers } from "./ReadLayers.ts"
 
 // Pictures brought onto a design: pasted, dropped or chosen, and those a pasted page names on
@@ -38,10 +39,11 @@ const escaped = (text: string) =>
 
 /**
  * What a paste holds, as HTML: markup copied as text (a layer's Copy) is that markup, a rich copy
- * is its HTML, and plain words are a paragraph of them. "" when it holds none of these.
+ * is its HTML, and plain words are a paragraph of them. A component's source is that source,
+ * whatever colors its editor copied with it. "" when it holds none of these.
  */
 export const pastedHtml = (held: { readonly plain: string; readonly rich: string }): string =>
-	held.plain.trimStart().startsWith("<")
+	held.plain.trimStart().startsWith("<") || isCode(held.plain)
 		? held.plain
 		: held.rich !== ""
 			? held.rich

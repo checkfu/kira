@@ -110,6 +110,7 @@
     "packages/board": {
       "name": "@kira/board",
       "dependencies": {
+        "@babel/parser": "7.29.18",
         "effect": "catalog:",
       },
       "devDependencies": {

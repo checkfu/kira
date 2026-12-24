@@ -15,6 +15,7 @@ import {
 	NAME_LIMIT,
 	OptionChange,
 	PROPERTIES,
+	PropDefJson,
 	fontsOf,
 	ownMode,
 	tokensFor,
@@ -46,7 +47,7 @@ import { tagLooks } from "./TagLooks.ts"
 import { resolved } from "./TokenKinds.ts"
 import type { Tokened } from "./TokenKinds.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
-import type { Canvas, Kind, Layer, MayLoad, PartOverride } from "./Canvas.ts"
+import type { Canvas, Kind, Layer, MayLoad, PartOverride, PropDef } from "./Canvas.ts"
 
 /**
  * A canvas as HTML, and HTML as layers.
@@ -1099,6 +1100,10 @@ export interface Drawn {
 	readonly was?: string
 	/** a frame that is to be a component (data-component), by the name its instances call it */
 	readonly component?: string
+	/** what such a component takes (data-prop-defs), its layers said by their data-layer */
+	readonly defs?: ReadonlyArray<PropDef>
+	/** a frame an instance of that component holds its own layers in (data-slot) */
+	readonly opening?: true
 	/**
 	 * A frame written as an instance (data-instance-of): the component it was drawn as, and its
 	 * words for each of the component's texts, by the text's id. Drawn where that component is,
@@ -1122,6 +1127,9 @@ const Overrides = Schema.fromJsonString(Schema.Record(Schema.String, OptionChang
 
 /** What an instance's HTML says it was given for its component's props (data-props). */
 const Given = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String))
+
+/** What a component's HTML says it takes (data-prop-defs). */
+const Defs = Schema.fromJsonString(Schema.Array(PropDefJson))
 
 /** What one of those attributes holds, read with its schema; absent or of another shape, none. */
 const attribute = <A>(schema: Schema.Codec<A, string>, text: string | undefined): A | undefined =>
@@ -1557,7 +1565,7 @@ export const fromHtml = (
 		]
 	}
 	const draw = (node: Node): ReadonlyArray<Drawn> =>
-		node._tag === "Words" ? loose(node.text) : marked(node, linked(node, layer(node)))
+		node._tag === "Words" ? loose(node.text) : marked(node, linked(node, layer(node)), mayLoad)
 	const layers = nodes.flatMap(draw)
 	const themes = [...html.matchAll(STYLE_ELEMENT)].flatMap(([, css = ""]) =>
 		css.includes("@theme") ? [css] : [],
@@ -1660,8 +1668,38 @@ const linked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Dr
 	return link === "" || only === undefined || drawn.length !== 1 ? drawn : [{ ...only, link }]
 }
 
+/** A prop whose options change only what a layer's own styles may say. */
+const lookable = (def: PropDef, mayLoad: MayLoad): PropDef =>
+	def._tag === "Choice"
+		? {
+				...def,
+				options: def.options.map((option) => ({
+					...option,
+					parts: Object.fromEntries(
+						Object.entries(option.parts).map(([path, { styles, ...change }]) => [
+							path,
+							{
+								...change,
+								...(styles !== undefined && {
+									styles: Object.fromEntries(
+										Object.entries(styles).filter(([prop, value]) =>
+											checkStyle(prop, value, mayLoad),
+										),
+									),
+								}),
+							},
+						]),
+					),
+				})),
+			}
+		: def
+
 /** What an element says of the one layer it became, besides its look. */
-const marked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Drawn> => {
+const marked = (
+	element: Element,
+	drawn: ReadonlyArray<Drawn>,
+	mayLoad: MayLoad,
+): ReadonlyArray<Drawn> => {
 	const [only] = drawn
 	if (only === undefined || drawn.length !== 1) {
 		return drawn
@@ -1669,6 +1707,10 @@ const marked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Dr
 	const was = element.attrs.get("data-layer") ?? ""
 	const component = element.attrs.get("data-component") ?? ""
 	const frame = only.kind === "frame"
+	const named = frame && component !== "" && only.instance === undefined
+	const defs = named
+		? attribute(Defs, element.attrs.get("data-prop-defs"))?.map((def) => lookable(def, mayLoad))
+		: undefined
 	return [
 		{
 			...only,
@@ -1676,7 +1718,9 @@ const marked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Dr
 			...(element.attrs.has("hidden") && { hidden: true }),
 			...(frame && element.attrs.has("data-around") && { around: true }),
 			// the canvas writes a component with no name here, and one copied is a frame like any other
-			...(frame && component !== "" && only.instance === undefined && { component }),
+			...(named && { component }),
+			...(defs !== undefined && { defs }),
+			...(frame && element.attrs.has("data-slot") && { opening: true }),
 		},
 	]
 }
