@@ -456,6 +456,19 @@ describe("a run's steps as rows", () => {
 		assert.strictEqual(said({ reached: false }, true), "Approval · Not done yet")
 	})
 
+	// SEEN: a run a person said no to read "Approval · 4s", the answer only in the step's raw words
+	it("says what a person answered an approval, whichever ran it, and not for a try nobody was asked in", () => {
+		const row = (more: Partial<Parameters<typeof ranStep>[0]>) =>
+			stepRows([ranStep({ step: "ask", kind: "approve", tookMs: 4000, ...more })], false)[0]
+		assert.strictEqual(row({ output: { answer: "approved" } })?.summary, "Approved · 4s")
+		assert.strictEqual(row({ output: { answer: "declined" } })?.summary, "Denied · 4s")
+		assert.isUndefined(row({ output: { answer: "declined" } })?.result)
+		assert.strictEqual(row({ went: "declined" })?.summary, "Denied · 4s")
+		// the yes kira asks for before an outward step has no kind of its own
+		assert.strictEqual(row({ kind: null, went: "approved" })?.summary, "Approved · 4s")
+		assert.strictEqual(row({ output: { dry: true, answer: "approved" } })?.summary, "Approval · 4s")
+	})
+
 	it("says no time for a bot step: what the host timed there is not the bot's work", () => {
 		// as seen on a real try: the bot answered after eight seconds and the step read "0.1s",
 		// with its way out named (the run had waited for it)
