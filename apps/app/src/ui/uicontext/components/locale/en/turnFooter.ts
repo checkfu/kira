@@ -13,6 +13,8 @@ export const turnFooterLabels = {
 	"turnFooter.badTurn": "Bad turn",
 	"turnFooter.branch": "Branch from here",
 	"turnFooter.revert": "Put files back to before this turn",
+	"turnFooter.pin": "Pin reply",
+	"turnFooter.unpin": "Unpin reply",
 	"turnFooter.quote": "Quote in a reply",
 	"turnFooter.again": "Ask again",
 	"turnFooter.edit": "Edit and send again",

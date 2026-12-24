@@ -163,7 +163,8 @@ const styles = stylex.create({
 	// what follows sits at the rail's foot: Search, Settings and the account
 	railGap: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	// the shell's main region is the page's card already: this only fills it
-	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "hidden" },
+	// clipped, not hidden, as the card is: nothing brought into view can scroll the page's bar away
+	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "clip" },
 })
 
 const homeIcon = <M>(h: Html.H<M>) =>

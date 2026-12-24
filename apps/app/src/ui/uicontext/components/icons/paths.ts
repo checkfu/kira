@@ -124,6 +124,7 @@ export const iconPaths = {
 	refresh: "M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8m0-5v5h-5",
 	/** an arrow turning back: put something back to how it was */
 	undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+	pin: "M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2v.8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1v3.8Z",
 	quote: "M10 7H5v5h5V7Zm0 5v1a4 4 0 0 1-4 4m13-10h-5v5h5V7Zm0 5v1a4 4 0 0 1-4 4",
 	/** four diamonds: a component, which others are drawn as */
 	type: "M5 7V4h14v3M12 4v16M9 20h6",

@@ -1,4 +1,3 @@
-import { Button } from "../ui/uicontext/components/Button.ts"
 import type { Hit } from "./Find.ts"
 import type { Made } from "@kira/board/ChatMade"
 import type { CodeEvent } from "@kira/board/CodeFeed"
@@ -328,15 +327,6 @@ export const turnView = <M>(
 				limitWords !== undefined &&
 				limitFixView(h, { words: limitWords, href: limitHref ?? null }),
 			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
-			moves?.pin !== undefined &&
-				pinned !== undefined &&
-				turn.state === "done" &&
-				answer?._tag === "Text" &&
-				answer.body.trim() !== "" &&
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.attrs({ "aria-pressed": pinned ? "true" : "false", title: "Only you can see your pins" })
-					.on("click", moves.pin(turn.id, !pinned))
-					.children(pinned ? "Unpin reply" : "Pin reply"),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				TurnFooter(h, {
@@ -353,6 +343,13 @@ export const turnView = <M>(
 					// any finished answer may be quoted in the next message
 					...(moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
 						? { quoted: moves.quote(answer.body) }
+						: {}),
+					...(moves?.pin !== undefined &&
+					pinned !== undefined &&
+					turn.state === "done" &&
+					answer?._tag === "Text" &&
+					answer.body.trim() !== ""
+						? { pin: { on: pinned, pressed: moves.pin(turn.id, !pinned) } }
 						: {}),
 					// the last turn, begun by a person: its words go again as they were, or are changed first
 					...(moves !== undefined && again !== undefined

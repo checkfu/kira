@@ -990,6 +990,8 @@ const page = stylex.create({
 	narrow: { maxWidth: 720 },
 	// the whole width scrolls, not the column alone: a wheel beside the column moves the page too
 	scroller: {
+		// what is placed in it, such as words for a screen reader alone, scrolls with it
+		position: "relative",
 		display: "flex",
 		flexDirection: "column",
 		flexGrow: 1,

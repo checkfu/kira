@@ -965,7 +965,9 @@ const styles = stylex.create({
 		minHeight: 0,
 		marginBlock: { default: space.md, [narrowQuery]: 0 },
 		marginInlineEnd: { default: space.md, [narrowQuery]: 0 },
-		overflow: "hidden",
+		// SEEN: hidden, it still scrolled when something in it was focused or brought into view, and
+		// the page's bar went off the top with no way back. Clipped, it cannot
+		overflow: "clip",
 		borderRadius: { default: `calc(${corner.card} + 4px)`, [narrowQuery]: 0 },
 		borderWidth: { default: 1, [narrowQuery]: 0 },
 		borderStyle: "solid",
