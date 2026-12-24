@@ -714,7 +714,7 @@ export const CodeSessionPage = Html.component({
 	name: "CodeSession",
 	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({ id: Schema.String, turn: Schema.optional(Schema.String) }),
 	model: Schema.Struct({
 		/** the words a session started from an Ask answer begins with, while its box is open; null otherwise */
 		fromAnswer: Schema.NullOr(Schema.String).pipe(
@@ -1887,6 +1887,9 @@ export const CodeSessionPage = Html.component({
 								key: h.props.id,
 								props: {
 									label: "Conversation with the agent",
+									...(turns.some((turn) => turn.id === h.props.turn)
+										? { openAt: `turn-${h.props.turn}` }
+										: {}),
 									...(model.latest === "" ? {} : { latest: model.latest }),
 								},
 								slots: {
@@ -2587,7 +2590,7 @@ const turnView = <M, R = never>(
 	return h.article
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
-		.attrs({ "aria-label": openedLabel(opening), ...sx(styles.turn) })
+		.attrs({ id: `turn-${turn.id}`, "aria-label": openedLabel(opening), ...sx(styles.turn) })
 		.children(
 			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
 			opening._tag === "kira"

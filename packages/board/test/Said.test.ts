@@ -1,8 +1,10 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { CodeEvent } from "../src/CodeFeed.ts"
+import { makeDoor } from "../src/Door.ts"
 import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST } from "../src/Said.ts"
 import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
@@ -184,5 +186,30 @@ describe("what was said in conversations", () => {
 		board.deleteBot(MAX, person(ADA, 8))
 		board.said.keep(due, [asked(1, "Remind me of the surprise party")])
 		assert.deepStrictEqual(found("surprise party"), [])
+	})
+
+	it("tells an agent of coding sessions when it asks, as outside words, and never of a bot chat", () => {
+		const { board, read } = setUp()
+		read(CHAT, [asked(1, "The tangerine party")])
+		read("s", [asked(1, "Go"), answered(2, "The tangerine helper.")])
+		const CLAUDE = `agent_${"c".repeat(32)}`
+		board.bots.connect(CLAUDE, "Claude", person(ADA, 7))
+		const caller = {
+			actor: actorOf(ADA, CLAUDE, "mcp", 8),
+			link: (path: string) => `https://kira.example${path}`,
+			newId: (type: string) => `${type}_1`,
+		}
+		const door = makeDoor(board)
+		assert.deepStrictEqual(door.search({ text: "tangerine" }, caller).sessions, [])
+		assert.deepStrictEqual(door.search({ text: "tangerine", said: true }, caller).sessions, [
+			{
+				id: "s",
+				title: "Fix the cart",
+				by: "agent",
+				line: "The tangerine helper.",
+				url: "https://kira.example/code/s?turn=e1",
+				outside: true,
+			},
+		])
 	})
 })

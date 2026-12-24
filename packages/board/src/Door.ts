@@ -27,6 +27,7 @@ import type {
 	Done,
 	HostReading,
 	PictureAsked,
+	SessionHit,
 	RowsWanted,
 	TemplateHit,
 	WhereItIs,
@@ -851,6 +852,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly assignee?: string | undefined
 				readonly delegate?: string | undefined
 				readonly archived?: boolean | undefined
+				/** also find coding sessions by what was said in them */
+				readonly said?: boolean | undefined
 				readonly limit?: number | undefined
 				readonly after?: string | undefined
 				readonly channelAfter?: string | undefined
@@ -923,6 +926,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 				onlyWords && words !== ""
 					? board.search(words, FOUND_ELSEWHERE, board.readerOf(call.actor))
 					: { rows: [], automations: [] }
+			// a chat with a bot is its person's: an agent is told only of coding sessions. Asked for by
+			// name, as an agent's words count as outside ones and mark whoever reads them
+			const sessions =
+				given.said === true && onlyWords && words !== ""
+					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), { of: "code" })
+					: []
 			const answer = {
 				issues: entries.map((issue) => summaryOf(issue, call)),
 				more: cursor !== null,
@@ -972,6 +981,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 						title: automation.title,
 						url: call.link(`/automation/${automation.id}`),
 					})),
+				sessions: sessions
+					.filter((session) => given.archived === true || !session.archived)
+					.map(({ session, title, by, line, turn }): SessionHit => ({
+						id: session,
+						title,
+						by,
+						line,
+						url: call.link(
+							`/code/${session}${turn === null ? "" : `?turn=${encodeURIComponent(turn)}`}`,
+						),
+						// an agent's words are of what it read, which nobody here wrote
+						...(by === "agent" ? { outside: true as const } : {}),
+					})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
@@ -981,6 +1003,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const outsideRow = answer.rows.find((row) =>
 				board.outside("row", row.id).some((field) => field !== "archived"),
 			)
+			const outsideSession = answer.sessions.find((session) => session.outside !== undefined)
 			const outsideTemplate = answer.templates.find((template) => template.outside !== undefined)
 			return handing(
 				call,
@@ -990,6 +1013,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							outsideTable?.title ??
 							outsideRow?.tableTitle ??
 							outsideTemplate?.name ??
+							outsideSession?.title ??
 							"a search")
 					: keyOf(outsideIssue.number),
 				answer,
@@ -999,7 +1023,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					outsideDoc !== undefined ||
 					outsideTable !== undefined ||
 					outsideRow !== undefined ||
-					outsideTemplate !== undefined,
+					outsideTemplate !== undefined ||
+					outsideSession !== undefined,
 			)
 		},
 
