@@ -60,6 +60,7 @@ import { makeFileGate } from "./FileGate.ts"
 import type { Decided } from "./FileGate.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
+import { makeSkillImportRoutes } from "./SkillImportRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
 import { makeLogoRoutes } from "./LogoRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
@@ -587,6 +588,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
+				const skillImports = yield* makeSkillImportRoutes(board)
 				const thumbRoute = yield* makeDesignThumbRoute(board)
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
@@ -1118,6 +1120,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const drawn = yield* logos
 						if (Option.isSome(drawn)) {
 							return drawn.value
+						}
+						const skills = yield* skillImports
+						if (Option.isSome(skills)) {
+							yield* settledIfWritten
+							return skills.value
 						}
 						const titled = yield* pageTitles
 						if (Option.isSome(titled)) {

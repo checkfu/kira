@@ -119,6 +119,7 @@ export const TABLES = [
 	"bot_suggestions",
 	"main_bots",
 	"skills",
+	"skill_files",
 	"shared_notes",
 	"shared_note_proposals",
 	"about_people",
@@ -347,6 +348,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
 	// a skill is the workspace's once a person saved it; a draft is its person's alone
 	skills: SKILL_SEEN_BY("?1"),
+	skill_files: `digest IN (SELECT json_extract(file.value, '$.digest') FROM skills, json_each(skills.files) AS file WHERE ${SKILL_SEEN_BY("?1")})`,
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
 	bot_notes: "person = ?1",
 	// a run in a conversation holds what a watch heard in channels: its person's alone, as the conversation is

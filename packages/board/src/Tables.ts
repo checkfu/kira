@@ -3528,4 +3528,16 @@ CREATE TRIGGER docs_removed_motions AFTER DELETE ON docs BEGIN
 	DELETE FROM design_motions WHERE file = old.id;
 END;
 `,
+	// a skill brought in from outside: the files beside its instructions (path, size and digest, as JSON)
+	// and where it came from. What a file holds is kept once by its digest, however many versions name it
+	`
+ALTER TABLE skills ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE skills ADD COLUMN origin TEXT;
+CREATE TABLE skill_files (
+	digest TEXT PRIMARY KEY,
+	size INTEGER NOT NULL,
+	encoding TEXT NOT NULL,
+	content TEXT NOT NULL
+) STRICT;
+`,
 ]

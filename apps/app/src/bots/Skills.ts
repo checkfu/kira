@@ -1,10 +1,12 @@
-import { A_BOT_MOST, SKILL_TEXT_MOST, skillWrong } from "@kira/board/Skills"
+import { A_BOT_MOST, SKILL_TEXT_MOST, SKILL_WHEN_MOST, skillWrong } from "@kira/board/Skills"
 import type { Skill, SkillLine } from "@kira/board/Skills"
+import type { SkillImportAsked } from "@kira/board/SkillImport"
+import { SkillsImported } from "@kira/board/SkillImport"
 import type { Change } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Component, Router, UiSchema } from "effect/ui"
+import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import {
@@ -16,24 +18,27 @@ import {
 	GetMe,
 	GiveSkills,
 	HostedBots,
+	ImportSkills,
 	MakeSkill,
 	People,
 	SaveSkill,
 	settledAs,
+	SkillFileOf,
 	SkillOf,
 	SkillsOf,
 	UndoChange,
 } from "../Kira.ts"
 import { AppRoute } from "../routes.ts"
+import { bytesWords } from "../SizeWords.ts"
 import { part as settings, row } from "../settings/parts.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineDiff } from "../ui/uicontext/components/Diff.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
-import { sx } from "../ui/uicontext/components/Sx.ts"
+import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import {
 	KEPT,
@@ -57,8 +62,8 @@ import { notRead, part } from "./parts.ts"
 const SKILLS_LEDE =
 	"How a job is done, written once for any bot. Turn one on from a bot's page, and it reads it when the job comes up. Anyone here can write and change one."
 /** What a draft says before it is saved. */
-export const draftWords = (by: string, source: string | null) =>
-	`${by} wrote this${source === null ? "" : `, from ${source}`}. No bot is given it until you save it. Read all of it first: a bot with this skill does what it says.`
+export const draftWords = (by: string, source: string | null, brought = false) =>
+	`${by} ${brought ? "brought this in" : "wrote this"}${source === null ? "" : `, from ${source}`}. No bot is given it until you save it. Read all of it first: a bot with this skill does what it says.`
 
 const Words = Schema.Struct({ name: Schema.String, when: Schema.String, text: Schema.String })
 type Words = typeof Words.Type
@@ -74,6 +79,9 @@ const Open = Schema.Union([
 	Schema.TaggedStruct("Reading", { id: Schema.String }),
 	Schema.TaggedStruct("Changing", { id: Schema.String, was: Words, words: Words }),
 	Schema.TaggedStruct("Writing", { words: Words }),
+	Schema.TaggedStruct("Importing", { address: Schema.String }),
+	/** what an import found: drafts to read, and what could be none */
+	Schema.TaggedStruct("Imported", { found: SkillsImported }),
 ])
 type Open = typeof Open.Type
 const CLOSED: Open = { _tag: "Closed" }
@@ -86,11 +94,20 @@ const unsavedIn = (open: Open) =>
 			? unsavedOf(textOf(NONE), typedWords(textOf(open.words)))
 			: unsavedOf("", typedWords(null))
 
+const AddressField = Html.ref("Skills.address", "input")
 const NameField = Html.ref("Skills.name", "input")
 
 const SkillsMessage = UiSchema.TaggedEnum({
 	ClickedSkill: { id: Schema.String },
 	ClickedNew: {},
+	ClickedImport: {},
+	TypedAddress: { address: Schema.String },
+	SentAddress: {},
+	PickedZip: { file: Schema.instanceOf(File) },
+	ClickedNewer: { address: Schema.String, folder: Schema.String },
+	Imported: { found: Schema.NullOr(SkillsImported), error: Schema.NullOr(Schema.String) },
+	/** a file of the skill that is read, shown or put away */
+	ClickedFile: { digest: Schema.String },
 	ClickedChange: { was: Words },
 	/** what the skill says now is read: a save writes over it */
 	ClickedKeep: { now: Words },
@@ -135,6 +152,17 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 	},
+	file: {
+		margin: 0,
+		maxBlockSize: 320,
+		overflow: "auto",
+		fontSize: font.sm,
+		fontFamily: font.mono,
+		color: color.fg,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
+	picks: { position: "relative", cursor: "pointer" },
 	buttons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
 	change: { display: "flex", alignItems: "center", gap: 8 },
 	// a job takes more than a few lines to say
@@ -153,17 +181,21 @@ const CHANGED: ReadonlyMap<string, string> = new Map([
 	["name", "changed its name"],
 	["use_when", "changed when to use it"],
 	["text", "changed its instructions"],
+	["files", "changed its files"],
+	["origin", "took it from its source again"],
 	["saved", "saved it for bots to use"],
 ])
 /** What a line of a skill's history did, in words. */
-const didWords = (line: Change): string =>
-	line.undoes !== null
-		? "undid a change"
-		: line.field === "archived"
-			? line.now === true
-				? "put it away"
-				: "brought it back"
-			: (CHANGED.get(line.field) ?? "changed it")
+const didWords = (line: Change, brought: boolean): string =>
+	brought && line.field === "created"
+		? "brought it in"
+		: line.undoes !== null
+			? "undid a change"
+			: line.field === "archived"
+				? line.now === true
+					? "put it away"
+					: "brought it back"
+				: (CHANGED.get(line.field) ?? "changed it")
 
 /** The workspace's skills: each to read, change and put away, and a new one to write. */
 export const Skills = Html.component({
@@ -175,6 +207,8 @@ export const Skills = Html.component({
 		away: Schema.Boolean,
 		leaving: Leaving,
 		asked: Asked,
+		/** the file of the open skill whose text is shown, by its digest */
+		file: Schema.NullOr(Schema.String),
 	}),
 	message: SkillsMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked), leaving: STAYING }),
@@ -187,6 +221,13 @@ export const Skills = Html.component({
 					? { id: model.open.id }
 					: undefined,
 		},
+		file: {
+			query: SkillFileOf,
+			args: ({ model }) =>
+				model.open._tag === "Reading" && model.file !== null
+					? { id: model.open.id, digest: model.file }
+					: undefined,
+		},
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -194,7 +235,7 @@ export const Skills = Html.component({
 		hosted: { query: HostedBots, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ open: CLOSED, away: false, leaving: STAYING, asked: IDLE }),
+	init: () => ({ open: CLOSED, away: false, leaving: STAYING, asked: IDLE, file: null }),
 	subscriptions: ($) =>
 		unsavedGuard("skill", unsavedIn($.model.open), $.model.leaving, (attempt) =>
 			SkillsMessage.Leaving({ attempt }),
@@ -209,9 +250,43 @@ export const Skills = Html.component({
 				: $.model
 		// a press on another skill never drops words typed here: they are saved or let go first
 		const free = unsavedIn(open)._tag === "Clean" && !isBusy(asked)
+		const bringing = (
+			from:
+				| { readonly _tag: "Repository"; readonly asked: SkillImportAsked }
+				| { readonly _tag: "Zip"; readonly file: File },
+		) =>
+			isBusy(asked)
+				? $.model
+				: $.evolve({ asked: BUSY }).run(
+						ImportSkills.make({ from }).pipe(
+							Command.map(({ found, error }) => SkillsMessage.Imported({ found, error })),
+						),
+					)
 		return SkillsMessage.match(message, {
+			ClickedImport: () =>
+				free
+					? $.evolve({ open: { _tag: "Importing", address: "" }, asked: IDLE }).run(
+							HtmlCommand.focus(AddressField, () => Component.noop),
+						)
+					: $.model,
+			TypedAddress: ({ address }) =>
+				open._tag === "Importing" ? $.evolve({ open: { ...open, address } }) : $.model,
+			SentAddress: () =>
+				open._tag !== "Importing"
+					? $.model
+					: open.address.trim() === ""
+						? $.evolve({ asked: ended("Give the repository's address first.") })
+						: bringing({ _tag: "Repository", asked: { address: open.address.trim() } }),
+			PickedZip: ({ file }) => bringing({ _tag: "Zip", file }),
+			ClickedNewer: ({ address, folder }) =>
+				bringing({ _tag: "Repository", asked: { address, folder } }),
+			Imported: ({ found, error }) =>
+				found === null
+					? $.evolve({ asked: ended(error ?? "Nothing was brought in.") })
+					: $.evolve({ asked: IDLE, open: { _tag: "Imported", found }, away: false }),
+			ClickedFile: ({ digest }) => $.evolve({ file: $.model.file === digest ? null : digest }),
 			ClickedSkill: ({ id }) =>
-				free ? $.evolve({ open: { _tag: "Reading", id }, asked: IDLE }) : $.model,
+				free ? $.evolve({ open: { _tag: "Reading", id }, asked: IDLE, file: null }) : $.model,
 			ClickedNew: () =>
 				free
 					? $.evolve({ open: { _tag: "Writing", words: NONE }, asked: IDLE }).run(
@@ -341,7 +416,7 @@ export const Skills = Html.component({
 						Input(h, { size: "sm" })
 							.attrs({
 								...attrs,
-								maxLength: "300",
+								maxLength: String(SKILL_WHEN_MOST),
 								placeholder: "When someone asks for the weekly report",
 							})
 							.value(words.when)
@@ -369,12 +444,131 @@ export const Skills = Html.component({
 					}),
 				)
 		const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => [])
-		const reading = (skill: Skill, history: ReadonlyArray<Change>, over: Skill | null) => {
+		const importing = (address: string) =>
+			h.form
+				.attrs({ "aria-label": "Import skills", ...sx(styles.open) })
+				.on("submit", SkillsMessage.SentAddress())
+				.children(
+					FormField(
+						h,
+						{
+							id: "skills-address",
+							label: "Public repository",
+							hint: "Every folder with a SKILL.md comes in as a draft for you to read. Add /tree/, a branch and a folder to bring in only what is there.",
+						},
+						(attrs) =>
+							Input(h, { size: "sm" })
+								.ref(AddressField)
+								.attrs({ ...attrs, placeholder: "https://git.example.com/team/skills" })
+								.value(address)
+								.on("input", ({ value }) => SkillsMessage.TypedAddress({ address: value })),
+					),
+					h.div.attrs(sx(styles.buttons)).children(
+						Button(h, { size: "sm" })
+							.attrs({ type: "submit", disabled: busy })
+							.children(busy === undefined ? "Import" : "Reading…"),
+						h.label.attrs(sx(...buttonStyle({ size: "sm" }), styles.picks)).children(
+							h.input
+								.attrs({
+									type: "file",
+									accept: ".zip",
+									disabled: busy,
+									"aria-label": "Import a zip",
+									...sx(visuallyHidden),
+								})
+								.value("")
+								.on("change", ({ files }) =>
+									files[0] ? SkillsMessage.PickedZip({ file: files[0] }) : undefined,
+								),
+							h.span.attrs({ "aria-hidden": "true" }).children("Choose a zip"),
+						),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ type: "button" })
+							.on("click", SkillsMessage.ClickedClose())
+							.children("Cancel"),
+					),
+				)
+		const imported = (found: SkillsImported) => {
+			const made = found.skills.filter((each) => each._tag === "Drafted").length
+			return h.section.attrs({ "aria-label": "What was imported", ...sx(styles.open) }).children(
+				h.p
+					.attrs(sx(styles.text))
+					.children(
+						`${made === 0 ? "No drafts were made." : made === 1 ? "One draft to read and save." : `${made} drafts to read and save.`}${found.more ? " More skills are there than one import reads: name a folder to bring in the others." : ""}`,
+					),
+				h.ul.attrs({ "aria-label": "Skills found", ...sx(part.list) }).children(
+					found.skills.map((each) =>
+						h.li.key(each.folder).children(
+							each._tag === "Drafted"
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", SkillsMessage.ClickedSkill({ id: each.id }))
+										.children(`Read ${each.name}`)
+								: h.span
+										.attrs(sx(part.hint))
+										.children(
+											`${each.folder === "" ? "The top folder" : each.folder}: ${each.why}`,
+										),
+						),
+					),
+				),
+				h.div
+					.attrs(sx(styles.buttons))
+					.children(
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", SkillsMessage.ClickedClose())
+							.children("Close"),
+					),
+			)
+		}
+		const shownFile = h.queries.file
+		/** A skill's files, each with its text a press away; for a change, what each is against those it has. */
+		const filesOf = (skill: Skill, over: Skill | null) => {
+			const had = new Map((over?.files ?? []).map((file) => [file.path, file.digest]))
+			const goes = (over?.files ?? []).filter(
+				(file) => skill.origin !== null && !skill.files.some(({ path }) => path === file.path),
+			)
+			const text = Option.getOrUndefined(AsyncResult.value(shownFile))
+			return (
+				skill.files.length + goes.length > 0 &&
+				h.ul.attrs({ "aria-label": "Its files", ...sx(part.list) }).children(
+					skill.files.map((file) => {
+						const on = model.file === file.digest
+						const now = had.get(file.path)
+						const note =
+							over === null || now === file.digest ? "" : now === undefined ? ", new" : ", changed"
+						return h.li.key(file.path).children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-expanded": on ? "true" : "false" })
+								.on("click", SkillsMessage.ClickedFile({ digest: file.digest }))
+								.children(`${file.path} (${bytesWords(file.size)}${note})`),
+							on &&
+								(text === undefined
+									? notRead(h, shownFile)
+									: text === null
+										? h.p.attrs(sx(part.hint)).children("It is not text, so it can't be shown.")
+										: h.pre.attrs(sx(styles.file)).children(text)),
+						)
+					}),
+					goes.map((file) =>
+						h.li.key(`gone ${file.path}`).attrs(sx(part.hint)).children(`${file.path} would go`),
+					),
+				)
+			)
+		}
+		const reading = (
+			skill: Skill,
+			history: ReadonlyArray<Change>,
+			over: Skill | null,
+			cautions: ReadonlyArray<{ readonly path: string; readonly what: string }>,
+		) => {
+			const { origin } = skill
 			// the bot that drafted it, while it has not been given it
 			const writer = hosted.find(
 				(bot) =>
 					bot.id === skill.by && !bot.skills.includes(skill.id) && bot.skills.length < A_BOT_MOST,
 			)
+			// a person's own words are saved as they are made: one with a source was brought in
+			const brought = skill.source !== null && !skill.by.startsWith("agent_")
 			const undone = new Set(history.flatMap((line) => line.undoes ?? []))
 			return h.section.attrs({ "aria-label": skill.name, ...sx(styles.open) }).children(
 				h.h2.attrs(sx(styles.title)).children(skill.name),
@@ -385,7 +579,14 @@ export const Skills = Html.component({
 						text: draftWords(
 							actorName(actors, history.find((line) => line.field === "created") ?? skill),
 							skill.source,
+							brought,
 						),
+					}),
+				skill.saved === null &&
+					cautions.length > 0 &&
+					InlineNotice(h, {
+						tone: "danger",
+						text: `Look at these first: ${cautions.map(({ path, what }) => `${path} ${what}`).join("; ")}.`,
 					}),
 				over === null
 					? h.p.attrs(sx(styles.text)).children(skill.text)
@@ -405,6 +606,14 @@ export const Skills = Html.component({
 						after: skill.text,
 						label: "What would change in its instructions",
 					}),
+				filesOf(skill, over),
+				skill.saved !== null &&
+					origin !== null &&
+					h.p
+						.attrs(sx(part.hint))
+						.children(
+							`From ${skill.source ?? origin.address}${origin.commit === null ? "" : `, at ${origin.commit.slice(0, 7)}`}`,
+						),
 				h.div.attrs(sx(styles.buttons)).children(
 					skill.saved === null &&
 						!skill.archived &&
@@ -435,6 +644,16 @@ export const Skills = Html.component({
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", SkillsMessage.ClickedChange({ was: wordsOf(skill) }))
 							.children("Change"),
+					skill.saved !== null &&
+						!skill.archived &&
+						origin !== null &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ disabled: busy })
+							.on(
+								"click",
+								SkillsMessage.ClickedNewer({ address: origin.address, folder: origin.folder }),
+							)
+							.children("Check for a newer version"),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ disabled: busy })
 						.on("click", SkillsMessage.ClickedArchive({ id: skill.id, archived: !skill.archived }))
@@ -453,13 +672,13 @@ export const Skills = Html.component({
 								.children(
 									h.span
 										.attrs(sx(part.hint))
-										.children(`${actorName(actors, line)} ${didWords(line)}`),
+										.children(`${actorName(actors, line)} ${didWords(line, brought)}`),
 									line.field !== "created" &&
 										line.undoes === null &&
 										!undone.has(line.seq) &&
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.attrs({
-												"aria-label": `Undo: ${actorName(actors, line)} ${didWords(line)}`,
+												"aria-label": `Undo: ${actorName(actors, line)} ${didWords(line, brought)}`,
 												disabled: busy,
 											})
 											.on("click", SkillsMessage.ClickedUndo({ seq: line.seq }))
@@ -498,6 +717,9 @@ export const Skills = Html.component({
 					h.div.attrs(sx(styles.buttons)).children(
 						Button(h, { size: "sm" }).on("click", SkillsMessage.ClickedNew()).children("New skill"),
 						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", SkillsMessage.ClickedImport())
+							.children("Import"),
+						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": model.away ? "true" : "false" })
 							.on("click", SkillsMessage.ClickedAway())
 							.children(model.away ? "Show those in use" : "Show those put away"),
@@ -512,10 +734,12 @@ export const Skills = Html.component({
 							onKeep: SkillsMessage.ClickedKeep({ now }),
 						}),
 					open._tag === "Changing" && form(open.words, `Change ${open.was.name}`),
+					open._tag === "Importing" && importing(open.address),
+					open._tag === "Imported" && imported(open.found),
 					open._tag === "Reading" &&
 						(read === null || read.skill.id !== open.id
 							? notRead(h, h.queries.skill)
-							: reading(read.skill, read.history, read.over)),
+							: reading(read.skill, read.history, read.over, read.cautions)),
 					unread ??
 						(listed.length === 0
 							? model.away
