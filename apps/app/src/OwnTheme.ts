@@ -136,15 +136,18 @@ export const colorsOf = ({ background, text, accent }: Picked) => {
 	const scheme = dark ? "dark" : "light"
 	const reads = readsOn(grounds, WORDS)
 	// a tone is also drawn on a wash of itself: a chip, a banner
-	const tone = (start: string) =>
+	const tone = (name: (typeof TONES)[number]) =>
 		until(
-			start,
+			colorValues[name][scheme],
 			end,
 			(ink) => reads(ink) && grounds.every((g) => contrastRatio(ink, mix(g, ink, 0.14)) >= WORDS),
 		)
-	const [danger, warning, caution, info, success, done, neutral, agent] = TONES.map((name) =>
-		tone(colorValues[name][scheme]),
-	) as [string, string, string, string, string, string, string, string]
+	const danger = tone("danger")
+	const success = tone("success")
+	const warning = tone("warning")
+	const caution = tone("caution")
+	const info = tone("info")
+	const agent = tone("agent")
 	const inked = inkOn(accent)
 	const accentFg =
 		contrastRatio(inked, accent) >= WORDS ? inked : isDark(accent) ? "#ffffff" : "#000000"
@@ -163,8 +166,8 @@ export const colorsOf = ({ background, text, accent }: Picked) => {
 		caution,
 		info,
 		success,
-		done,
-		neutral,
+		done: tone("done"),
+		neutral: tone("neutral"),
 		agent,
 	}
 	// code is also read on a diff's lines and the words marked in them (Diff.ts)
