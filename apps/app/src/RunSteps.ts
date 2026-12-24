@@ -143,6 +143,26 @@ const waitsForYes = (step: TraceStep, going: boolean): boolean =>
 	step.output === null &&
 	step.failed === null &&
 	step.tookMs === null
+/** What a person answered, by the way out it is kept as. */
+const ANSWERS = new Map<string, string>([
+	["approved", "Approved"],
+	["declined", "Denied"],
+])
+/**
+ * What a person answered an approval, in the words of its buttons: kira keeps it in what the step
+ * gave back, the agent service as its way out. Undefined with none, and for a try, which asks nobody.
+ */
+const answeredBy = (step: TraceStep): string | undefined => {
+	const kept =
+		step.kind === "approve" &&
+		typeof step.output === "object" &&
+		step.output !== null &&
+		!("dry" in step.output) &&
+		"answer" in step.output
+			? step.output.answer
+			: step.went
+	return typeof kept === "string" ? ANSWERS.get(kept) : undefined
+}
 /** The mark a kind of step takes among the tool-call marks. */
 const MARKS = new Map<string, string>(Object.entries({ web: "web", code: "code", agent: "read" }))
 
@@ -340,11 +360,10 @@ export const stepRows = (
 	inKira = false,
 ): ReadonlyArray<ToolCall> =>
 	steps.map((step, at): ToolCall => {
+		const answered = answeredBy(step)
 		const kind = waitsForYes(step, going)
 			? "Waits for approval"
-			: step.kind === null
-				? undefined
-				: (KINDS.get(step.kind) ?? step.kind)
+			: (answered ?? (step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)))
 		const notes = [
 			kind,
 			step.reached ? undefined : going ? "Not done yet" : "Didn't run",
@@ -367,7 +386,7 @@ export const stepRows = (
 					? {}
 					: { input: step.written, inputLabel: "As written" }),
 			// what it gave back, or else the raw line it failed with: plain words say why, below
-			...(step.output !== null
+			...(step.output !== null && answered === undefined
 				? { result: saidBy(step) ?? shownText(step.output), resultLabel: "It gave back" }
 				: step.failed === null || inKira
 					? {}
