@@ -1,5 +1,5 @@
 import { CODE_CARRY_ON_MOST } from "@kira/board/CarryOn"
-import { ASK_WAITS, branchOf, hostWordsOf, runIn } from "@kira/board/CodeSessions"
+import { ASK_WAITS, branchOf, hostWordsOf, runIn, titleOfPrompt } from "@kira/board/CodeSessions"
 import { cloudOf } from "@kira/board/CloudEnvironment"
 import { isRefName, trustOf } from "@kira/board/SessionBase"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
@@ -255,12 +255,6 @@ type Checkfu = Pick<
 > &
 	ChangesHost
 
-/** A title from the first line of the prompt. */
-const titleOf = (prompt: string) => {
-	const line = prompt.trim().split("\n")[0]?.trim() ?? ""
-	return line.length > 80 ? `${line.slice(0, 77).trimEnd()}…` : line || "New session"
-}
-
 /**
  * What the agent should know about the project it works for: its description,
  * its issues, and for a session with a repository where that is and which
@@ -442,7 +436,7 @@ const forkRun = (
 			attempt,
 			from,
 			at: forked.at,
-			title: titleOf(prompt),
+			title: titleOfPrompt(prompt),
 			mode: session.mode,
 			context: forkedContext(session, forked.session, (project?.repo ?? null) !== null),
 			text: prompt,
@@ -525,7 +519,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				kiraId: session.id,
 				attempt,
 				model,
-				title: titleOf(prompt),
+				title: titleOfPrompt(prompt),
 				...(repo === null ? {} : { repo }),
 				...(project === undefined || foreign ? {} : { project: project.id }),
 				...(foreign ? { bare: true as const } : {}),

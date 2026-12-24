@@ -11,12 +11,6 @@ import { inkOf, labelFor, labelHand, labelId, labelSize } from "./WhiteboardDoor
 import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
 import type { Shape, WhiteboardChange } from "./Whiteboards.ts"
 
-/** A session's title when the agent gave none: the prompt's first line. */
-export const titleOfPrompt = (prompt: string): string => {
-	const line = (prompt.trim().split("\n")[0] ?? "").trim()
-	return line === "" ? "Coding session" : line.length > 80 ? `${line.slice(0, 79)}…` : line
-}
-
 /** The door's commands: what `act` runs, one case a command. */
 /**
  * What a comment about a whiteboard's shape quotes: its words (a box's are the label inside it),

@@ -3166,4 +3166,19 @@ DROP TABLE deploys;
 DELETE FROM notice_causes WHERE notice IN (SELECT id FROM notices WHERE subject_type = 'error');
 DELETE FROM notices WHERE subject_type = 'error';
 `,
+	// who chose a session's title: 'prompt', its prompt's first line; 'asked', the same, once a model was
+	// asked for a better one; 'model', what that answered; 'person', somebody chose it, as is taken
+	// of every session from before. And what kira's own questions to a model cost, by what they were for
+	`
+ALTER TABLE code_sessions ADD COLUMN title_by TEXT NOT NULL DEFAULT 'person';
+CREATE INDEX code_sessions_unnamed ON code_sessions (updated_at) WHERE title_by = 'prompt';
+CREATE TABLE side_costs (
+	session TEXT NOT NULL,
+	purpose TEXT NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL DEFAULT 0,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, purpose)
+) STRICT;
+`,
 ]

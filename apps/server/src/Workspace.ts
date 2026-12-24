@@ -97,6 +97,7 @@ import { makeConnectionSignInRoutes } from "./ConnectionSignInRoutes.ts"
 import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
 import { makeHostMoved } from "./HostMoved.ts"
 import { makeRunTending } from "./RunTending.ts"
+import { makeNameTending } from "./NameTending.ts"
 import * as Services from "./Services.ts"
 import { makeClocksAlarm } from "./ClocksAlarm.ts"
 import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
@@ -561,6 +562,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Layer.succeed(Services.Pulse, { tell }),
 					]),
 				)
+				const tendNames = makeNameTending(
+					board,
+					checkfu,
+					behind("workspace: naming a session behind an answer died"),
+					Effect.suspend(() => tell),
+				)
 				// automations' runs on the agent service: sent, started and followed while any is going
 				const runner = yield* makeAutomationRunner(actKey).pipe(
 					Effect.provide([
@@ -582,7 +589,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const settle = Effect.andThen(
 					tell,
-					Effect.andThen(tendMachines, Effect.andThen(tendRuns, tendBots)),
+					Effect.andThen(
+						tendMachines,
+						Effect.andThen(tendRuns, Effect.andThen(tendBots, tendNames)),
+					),
 				)
 				const keepBackup = makeBackupKeeping(
 					board,
@@ -991,7 +1001,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					eventsOf: (id: string, after: number) =>
 						Effect.sync(() => board.code.eventsOf(id, after)),
 					feedSaw: (id: string, item: CodeFeedItem) =>
-						codeFeed === undefined ? Effect.void : codeFeed.saw(id, item),
+						codeFeed === undefined
+							? Effect.void
+							: Effect.andThen(codeFeed.saw(id, item), tendNames),
 					feedGone: (id: string) => (codeFeed === undefined ? Effect.void : codeFeed.gone(id)),
 					botFeedOpening: (id: string, caller: string) =>
 						botFeed === undefined

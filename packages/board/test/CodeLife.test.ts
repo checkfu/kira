@@ -101,6 +101,9 @@ const NOT_MOVES = {
 	shownGone: "a read: what archived sessions' terminals showed, still to be deleted",
 	shownSwept: "forgets what was deleted of an archived session: never its life",
 	unstarted: "a read",
+	unnamed: "a read: the sessions at rest that a model is to name",
+	naming: "a model is asked for its name: never its life",
+	named: "its title, as a model gave it: never its life",
 	live: "a read: the sessions whose run is going",
 	onRun: "a read: the session whose run on the host is this one",
 	adopted:

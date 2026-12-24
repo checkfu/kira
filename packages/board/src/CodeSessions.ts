@@ -42,6 +42,7 @@ import {
 	runIn,
 	standingIn,
 	terminalIn,
+	titleOfPrompt,
 } from "./CodeSessionTypes.ts"
 import type {
 	PatchOf,
@@ -102,9 +103,14 @@ const PURGED_WITH = [
 	"code_terminals",
 	"code_change_tells",
 	"code_turn_costs",
+	"side_costs",
 	"code_script_runs",
 	"chat_app_sessions",
 ] as const
+
+/** Who chose the title a session starts with: nobody yet, where it is its prompt's first line. */
+const titledBy = (title: string, prompt: string | null): "prompt" | "person" =>
+	prompt !== null && title === titleOfPrompt(prompt) ? "prompt" : "person"
 
 /** The most a machine may say stayed of one deleted session. */
 export const LEFT_BEHIND_MOST = 8
@@ -430,8 +436,8 @@ export const makeCodeSessions = (
 					type.check?.("project", project)
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, title_by, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -448,6 +454,7 @@ export const makeCodeSessions = (
 						session.agent ?? null,
 						session.agentName ?? null,
 						session.tools === true ? 1 : 0,
+						titledBy(session.title, prompt),
 						actor.at,
 						actor.at,
 					)
@@ -520,8 +527,8 @@ export const makeCodeSessions = (
 					const effort = session.effort === undefined ? given.effort : session.effort
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, spend_limit, effort, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, spend_limit, effort, title_by, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personFor(actor),
 						session.title,
@@ -539,6 +546,7 @@ export const makeCodeSessions = (
 						session.askOnly === true ? 1 : 0,
 						limit,
 						effort,
+						titledBy(session.title, session.prompt),
 						actor.at,
 						actor.at,
 					)
@@ -601,8 +609,8 @@ export const makeCodeSessions = (
 					}
 					type.check?.("project", first.project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, title_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						fork.id,
 						first.owner,
 						fork.title,
@@ -621,6 +629,7 @@ export const makeCodeSessions = (
 						first.spend_limit,
 						first.limitSent,
 						first.effort,
+						titledBy(fork.title, fork.prompt),
 						actor.at,
 						actor.at,
 					)
@@ -974,6 +983,41 @@ export const makeCodeSessions = (
 				)
 			}
 			return existing(id)
+		},
+
+		/**
+		 * The hosted sessions at rest after a turn that are still called by their prompt's first line,
+		 * the oldest first: what whoever holds the board asks a model to name.
+		 */
+		unnamed: (take: number): ReadonlyArray<CodeSession> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions
+				WHERE title_by = 'prompt' AND ${RUNS_ON_THE_HOST} AND state = 'idle' AND archived = 0
+				ORDER BY updated_at, id LIMIT ?`,
+				take,
+			).flatMap(sessionOf),
+
+		/** A model is about to be asked for a session's name: that is done once, whatever comes of it. */
+		naming: (id: string): void => {
+			sql.run(
+				"UPDATE code_sessions SET title_by = 'asked' WHERE id = ? AND title_by = 'prompt'",
+				id,
+			)
+		},
+
+		/**
+		 * The name a model gave a session, unless somebody named it since. It is no change of anyone's:
+		 * it has no line for Undo to take back, and the session has not moved.
+		 */
+		named: (id: string, title: string): void => {
+			sql.run(
+				"UPDATE code_sessions SET title = ?, title_by = 'model' WHERE id = ? AND title_by = 'asked'",
+				title,
+				id,
+			)
+			records.beat()
 		},
 
 		/**

@@ -89,4 +89,14 @@ describe("what a session's turns cost", () => {
 		assert.isTrue(made.costs.keep("code_1", [{ turn: 2, micros: 30, unpriced: 0, at: 20 }]))
 		assert.deepStrictEqual(made.costs.of("code_1"), { _tag: "AtLeast", micros: 30 })
 	})
+
+	it("hold what kira asked a model for it, and no turn of its own", () => {
+		const made = board()
+		made.costs.keep("code_1", [{ turn: 1, micros: 90, unpriced: 0, at: 10 }])
+		made.costs.keepSide("code_1", "title", { micros: 7, unpriced: 0, at: 11 })
+		assert.deepStrictEqual(made.costs.of("code_1"), { _tag: "Known", micros: 97 })
+		assert.strictEqual(made.costs.turns("code_1").length, 1)
+		made.costs.keepSide("code_2", "title", { micros: null, unpriced: 1, at: 11 })
+		assert.deepStrictEqual(made.costs.of("code_2"), { _tag: "NotKnown" })
+	})
 })

@@ -255,6 +255,12 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 			throw refusal("BadInput", "A session is looked over once it has ended.")
 		}
 	},
+	// a title somebody chose, or put back, stays: no model names the session after that
+	follow: (before, field) => {
+		if (field === "title") {
+			sql.run("UPDATE code_sessions SET title_by = 'person' WHERE id = ?", before["id"] ?? null)
+		}
+	},
 })
 
 /** An archived session that still has something on its machine to end: its agent, a terminal, a run, its setup. */

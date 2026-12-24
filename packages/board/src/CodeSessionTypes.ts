@@ -22,6 +22,12 @@ export const CodeTitle = Schema.String.check(
 	Schema.isMaxLength(200),
 )
 
+/** The title of a session nobody named: its prompt's first line. */
+export const titleOfPrompt = (prompt: string): string => {
+	const line = prompt.trim().split("\n")[0]?.trim() ?? ""
+	return line.length > 80 ? `${line.slice(0, 77).trimEnd()}…` : line || "New session"
+}
+
 /** The most files a person gives a session before it begins. */
 export const START_FILES_MOST = 20
 
