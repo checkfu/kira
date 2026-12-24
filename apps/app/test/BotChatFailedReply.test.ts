@@ -67,6 +67,7 @@ const failed = (
 	const hears = hearing()
 	return s
 		.loaded("pins", [])
+		.loaded("thinking", false)
 		.loaded("chat", made.hosted.ownChat(CHAT, person(BEA, 9)))
 		.loaded("costs", [])
 		.loaded("bots", made.hosted.of(BEA))

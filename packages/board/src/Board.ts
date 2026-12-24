@@ -2103,6 +2103,7 @@ export const makeBoard = (
 						emoji: template.emoji,
 						instructions: template.instructions,
 						model: template.model,
+						effort: hosted.get(from)?.effort ?? null,
 					},
 					actor,
 					door,

@@ -39,7 +39,7 @@ const start = (
 ) =>
 	Effect.map(HtmlScene.make(HearFromHost, {}), (s) =>
 		s
-			.loaded("hook", { lacks: [], machines: null, budgets: null, ...hook })
+			.loaded("hook", { lacks: [], machines: null, budgets: null, efforts: null, ...hook })
 			.loaded("door", { url: door }),
 	)
 

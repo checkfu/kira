@@ -42,6 +42,7 @@ const bot = (id: string, name: string): HostedBot => ({
 	remadeAt: null,
 	purpose: "",
 	draft: null,
+	effort: null,
 	skills: [],
 })
 

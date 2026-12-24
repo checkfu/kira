@@ -3295,4 +3295,8 @@ CREATE TABLE push_shown (
 	PRIMARY KEY (device, tag)
 ) STRICT;
 `,
+	// how hard a bot thinks, as its person set it; null for the model's own
+	`
+ALTER TABLE hosted_bots ADD COLUMN effort TEXT;
+`,
 ]

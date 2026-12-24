@@ -50,6 +50,7 @@ const page = (archived: boolean, main = false) => {
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		s
 			.loaded("pins", [])
+			.loaded("thinking", false)
 			.loaded("chat", chat)
 			.loaded("costs", [])
 			.loaded("bots", bots)
