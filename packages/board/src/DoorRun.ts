@@ -34,6 +34,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "IssueSetDue":
 			case "IssueSetEstimate":
 			case "IssueSetMilestone":
+			case "IssueSetCycle":
+			case "CycleCreate":
+			case "CycleEdit":
 			case "MilestoneCreate":
 			case "MilestoneEdit":
 			case "MilestoneRemove":

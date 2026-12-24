@@ -12,12 +12,13 @@ import type { Estimate } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
 import type { Day } from "@kira/board/Values"
 import type { DueStanding, IssueChange, Person } from "./Issue.ts"
-import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
+import type { BotChoice, CycleListed, Label, MilestoneListed } from "./Kira.ts"
 import { nextLabelColor } from "./Kira.ts"
 import { LabelColor } from "@kira/board/Labels"
 import { menuPick, NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import {
 	changeOf,
+	cycleField,
 	estimateField,
 	milestoneField,
 	assigneeField,
@@ -39,6 +40,7 @@ export const PickerKey = Schema.Literals([
 	"project",
 	"estimate",
 	"milestone",
+	"cycle",
 	"original",
 	"parent",
 	// a link to add: what the other issue is to this one
@@ -127,6 +129,9 @@ export const pickedChange = (picking: PickerKey | null, value: string): IssueCha
 	}
 	if (picking === "milestone") {
 		return changeOf("milestone", value === NONE ? null : value)
+	}
+	if (picking === "cycle") {
+		return changeOf("cycle", value === NONE ? null : value)
 	}
 	if (picking === "original") {
 		return { original: value === NONE ? null : value }
@@ -237,6 +242,11 @@ export const IssuePickers = <M>(
 		readonly milestones?: {
 			readonly milestone: string | null
 			readonly of: ReadonlyArray<MilestoneListed>
+		}
+		/** The cycle the issue is in, and the workspace's cycles: nothing is drawn where it has none. */
+		readonly cycles?: {
+			readonly cycle: string | null
+			readonly of: ReadonlyArray<CycleListed>
 		}
 		/**
 		 * The bots the Assign menu offers after the people, and the one doing the issue now, which
@@ -358,6 +368,16 @@ export const IssuePickers = <M>(
 					empty: "Milestone",
 					unset: { _tag: "Icon", name: "flag" },
 					addLabel: "Milestone",
+				},
+		options.cycles === undefined || options.cycles.of.length === 0
+			? undefined
+			: {
+					key: "cycle",
+					field: cycleField(options.cycles.of),
+					value: options.cycles.cycle ?? "",
+					empty: "Cycle",
+					unset: { _tag: "Icon", name: "refresh" },
+					addLabel: "Cycle",
 				},
 		options.labelling && {
 			key: "labels",

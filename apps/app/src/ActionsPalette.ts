@@ -10,7 +10,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { BotChoice, Label } from "./Kira.ts"
+import type { BotChoice, CycleListed, Label } from "./Kira.ts"
 import { CopyText } from "./Clipboard.ts"
 import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
 import type { IssueCopy } from "./IssueCopyKeys.ts"
@@ -31,6 +31,7 @@ export const PaletteStep = Schema.Literals([
 	"priority",
 	"assignee",
 	"project",
+	"cycle",
 	"labels",
 ])
 export type PaletteStep = typeof PaletteStep.Type
@@ -94,7 +95,10 @@ export const paletteEntries = (
 	projects: ReadonlyArray<Project>,
 	labels: ReadonlyArray<Label> = [],
 	bots: ReadonlyArray<BotChoice> = [],
+	/** the workspace's cycles: with none open, no command of theirs is offered */
+	cycles: ReadonlyArray<CycleListed> = [],
 ): ReadonlyArray<PaletteEntry> => {
+	const open = cycles.filter((cycle) => !cycle.closed)
 	const one = selected.length === 1
 	const noun = one ? "issue" : `${selected.length} issues`
 	switch (state.step) {
@@ -140,6 +144,18 @@ export const paletteEntries = (
 					key: issueKeyFor("project"),
 					does: { step: "project" },
 				},
+				...(open.length === 0
+					? []
+					: [
+							{
+								id: "cycle",
+								label: "Put in cycle…",
+								glyph: undefined,
+								icon: "refresh",
+								key: undefined,
+								does: { step: "cycle" },
+							} satisfies PaletteEntry,
+						]),
 				{
 					id: "labels",
 					label: "Add label…",
@@ -215,6 +231,27 @@ export const paletteEntries = (
 					key: undefined,
 					does: { change: { project: project.id } },
 				})),
+			]
+		case "cycle":
+			return [
+				{
+					id: ":none",
+					label: "No cycle",
+					glyph: "none",
+					key: undefined,
+					does: { change: { cycle: null } },
+				},
+				...open.map(
+					(cycle) =>
+						({
+							id: cycle.id,
+							label: cycle.name,
+							glyph: undefined,
+							icon: "refresh",
+							key: undefined,
+							does: { change: { cycle: cycle.id } },
+						}) satisfies PaletteEntry,
+				),
 			]
 		case "status":
 			return STATUSES.filter((status) => status !== "duplicate").map((status, index) => ({
@@ -362,6 +399,7 @@ export const paletteHint: Record<PaletteStep, string> = {
 	priority: "Set priority…",
 	assignee: "Assign to…",
 	project: "Move to project…",
+	cycle: "Put in cycle…",
 	labels: "Add label…",
 }
 

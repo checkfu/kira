@@ -300,6 +300,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		people: new Map(board.people.list().map((each) => [each.email, each.name])),
 		bots: new Map(board.bots.names().map((each) => [each.id, each.name])),
 		milestones: new Map(board.milestones.of(null).map((each) => [each.id, each.name])),
+		cycles: new Map(board.cycles.list().map((each) => [each.id, each.name])),
 		labels: new Map(board.labels.list(true).map((each) => [each.id, each.name])),
 	})
 	/** The live templates whose names hold the words, or every one with no words, as get reads them. */
@@ -1206,6 +1207,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		get: (
 			given: {
 				readonly mentions?: boolean | undefined
+				readonly cycles?: boolean | undefined
 				readonly library?: boolean | undefined
 				readonly icons?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
@@ -1244,6 +1246,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
+					(given_.cycles === true ? "the workspace's cycles" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					(given_.icons === undefined ? undefined : "icons") ??
 					given_.key?.toUpperCase() ??

@@ -15,6 +15,8 @@ import { makeCosts } from "./Costs.ts"
 import { makeRunSpends } from "./RunSpends.ts"
 import { rowStepProblem } from "./RowSteps.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
+import { cycleType, makeCycles } from "./Cycles.ts"
+import type { CycleMove } from "./Cycles.ts"
 import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
@@ -458,6 +460,7 @@ export const makeBoard = (
 			channelType(sql),
 			labelType(sql),
 			milestoneType(sql),
+			cycleType(sql),
 			hostedBotType(sql, { end: endAccess, giveBack: giveAccessBack }),
 			skillType(sql),
 			sharedNoteType(sql),
@@ -567,6 +570,7 @@ export const makeBoard = (
 	const channels = makeChannels(sql, records)
 	const labels = makeLabels(sql, records)
 	const milestones = makeMilestones(sql, records)
+	const cycles = makeCycles(sql, records)
 	/** The limit a bot is stopped at, as this reader is told of it; null when it is not. */
 	const atLimit = (bot: string, reader: string, now: number): AtLimit | null => {
 		const at = botBudgets.stoppedAt(bot, now)
@@ -1316,6 +1320,9 @@ export const makeBoard = (
 			const edited = records.editedWith(line.seq)
 			return edited.all > 1 ? edited.standing : []
 		}
+		if (line.type === "cycle" && line.field === "closed") {
+			return records.closedWith(line.seq).standing
+		}
 		if (line.type !== "row" || line.field !== "created") {
 			return []
 		}
@@ -1341,8 +1348,13 @@ export const makeBoard = (
 			at === 0 ? key : `${key}${ADDED_WITH}${at}`,
 		)
 		const all = together.length
-		// the rows a paste added, or the issues one press changed
-		const things = line.type === "issue" ? `changes to ${all} issues` : `${all} new rows`
+		// the rows a paste added, the issues one press changed, or a cycle closed with the issues it moved
+		const things =
+			line.type === "issue"
+				? `changes to ${all} issues`
+				: line.type === "cycle"
+					? `closing of a cycle, with ${all - 1} ${all === 2 ? "issue" : "issues"} moved`
+					: `${all} new rows`
 		if (ran.undone === 0) {
 			throw refusal("Changed", `Can't undo your ${things}: every one of them has changed since.`)
 		}
@@ -1440,9 +1452,13 @@ export const makeBoard = (
 						issue.milestone === undefined
 							? filed
 							: editIssue(filed.id, "milestone", null, issue.milestone, actor, `${key}:milestone`)
+					const planned =
+						issue.cycle === undefined
+							? placed
+							: editIssue(filed.id, "cycle", null, issue.cycle, actor, `${key}:cycle`)
 					const { delegate = null } = issue
 					return delegate === null
-						? placed
+						? planned
 						: editIssue(filed.id, "delegate", null, delegate, actor, `${key}:delegate`)
 				}),
 			edit: editIssue,
@@ -1583,6 +1599,18 @@ export const makeBoard = (
 		channels,
 		labels,
 		milestones,
+		cycles: {
+			...cycles,
+			/** Closes a cycle, and moves its unfinished issues where the person says. */
+			close: (id: string, move: CycleMove, actor: Actor, key: string) =>
+				cycles.close(
+					id,
+					move,
+					(issue, was, to, each) => editIssue(issue, "cycle", was, to, actor, each),
+					actor,
+					key,
+				),
+		},
 		codeComments,
 		hookEvents,
 		codeWaiting: {

@@ -30,7 +30,7 @@ import type { NamingReads } from "./Naming.ts"
 import { prefixShown, valueOr } from "./kira/Selectors.ts"
 import type { IssuePages, Loaded } from "./kira/Selectors.ts"
 import { issueKey, Priority, Status, Email, ProjectId } from "./Issue.ts"
-import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
+import type { BotChoice, CycleListed, Label, MilestoneListed } from "./Kira.ts"
 import {
 	CreateLabel,
 	ArchiveIssueTemplate,
@@ -80,6 +80,8 @@ const Form = {
 	delegate: Schema.NullOr(BotId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	project: Schema.NullOr(ProjectId),
 	milestone: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the cycle it is planned in, if any; none in a draft from before */
+	cycle: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the labels it is filed with, by id */
 	labels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** the day it is due, if any; none in a draft from before */
@@ -310,6 +312,7 @@ export const writing = (
 	delegate: null,
 	project,
 	milestone: null,
+	cycle: null,
 	labels: [],
 	due: null,
 	estimate: null,
@@ -372,6 +375,7 @@ export const afterFiled = (draft: Draft): Draft =>
 		? {
 				...writing(draft.status, draft.project, "more"),
 				milestone: draft.milestone,
+				cycle: draft.cycle,
 				priority: draft.priority,
 				assignee: draft.assignee,
 				delegate: draft.delegate,
@@ -420,6 +424,7 @@ export const newIssueOf = (draft: Writing) => ({
 	assignee: draft.assignee,
 	project: draft.project,
 	...(draft.milestone === null ? {} : { milestone: draft.milestone }),
+	...(draft.cycle === null ? {} : { cycle: draft.cycle }),
 	...(draft.delegate === null ? {} : { delegate: draft.delegate }),
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
 	...(draft.due === null ? {} : { due: draft.due }),
@@ -450,6 +455,7 @@ interface NewIssueReads extends NamingReads {
 	/** the workspace's templates, read while the dialog is open */
 	readonly templates: Loaded<ReadonlyArray<IssueTemplate>>
 	readonly milestones: Loaded<ReadonlyArray<MilestoneListed>>
+	readonly cycles: Loaded<ReadonlyArray<CycleListed>>
 }
 
 /**
@@ -555,6 +561,7 @@ export const pick = (
 			assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
 			delegate: change?.delegate === undefined ? draft.delegate : change.delegate,
 			...projectChoice(draft, change?.project, change?.milestone),
+			cycle: change?.cycle === undefined ? draft.cycle : change.cycle,
 			estimate: change?.estimate === undefined ? draft.estimate : change.estimate,
 			parent:
 				change?.parent === undefined
@@ -973,6 +980,7 @@ export const NewIssueDialog = <M>(
 								all.filter((item) => item.project === form.project),
 							),
 						},
+						cycles: { cycle: form.cycle, of: valueOr(reads.cycles, [], (all) => all) },
 						estimate: form.estimate,
 						due: { day: form.due, standing: "none", picked: messages.pickedDue },
 						related: {

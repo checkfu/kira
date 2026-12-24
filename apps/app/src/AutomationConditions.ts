@@ -69,6 +69,7 @@ const KIND_OF = {
 	doc: "a doc",
 	automation: "an automation",
 	place: "a place",
+	cycle: "a cycle",
 } as const
 
 /** What a value is picked from by name, and how none picked reads; undefined for one that is typed. */
@@ -237,7 +238,11 @@ export const ConditionsPart = <M>(
 	const offered = [
 		// a row's table is picked in its own picker, never on a line
 		...[...columns, ...FIELDS[trigger.on]].flatMap((each) =>
-			each.offered && each.field !== "table_id" && !leaving.includes(each.field)
+			each.offered &&
+			each.field !== "table_id" &&
+			// a workspace that plans in no cycles isn't asked about them
+			(each.field !== "cycle" || (names.cycle ?? []).length > 0) &&
+			!leaving.includes(each.field)
 				? [each.field]
 				: [],
 		),

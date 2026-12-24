@@ -1,4 +1,5 @@
-import { Acts, dayOf, decode } from "./DoorSchemas.ts"
+import { daysText } from "./Cycles.ts"
+import { Acts, dayOf, dayRead, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { labelIdsText } from "./Labels.ts"
 import { refusal } from "./Refused.ts"
@@ -15,6 +16,9 @@ type IssuesCommand = Extract<
 	| "IssueSetDue"
 	| "IssueSetEstimate"
 	| "IssueSetMilestone"
+	| "IssueSetCycle"
+	| "CycleCreate"
+	| "CycleEdit"
 	| "MilestoneCreate"
 	| "MilestoneEdit"
 	| "MilestoneRemove"
@@ -52,6 +56,7 @@ export const makeIssuesActs = (core: DoorCore) => {
 		labelsNamed,
 		linkOf,
 		milestoneNamed,
+		cycleNamed,
 		personOrNone,
 		projectOrNone,
 	} = core
@@ -165,6 +170,56 @@ export const makeIssuesActs = (core: DoorCore) => {
 							? `Took ${keyOf(number)} out of its milestone`
 							: `Put ${keyOf(number)} in the milestone ${to.name}`,
 				}
+			}
+			case "IssueSetCycle": {
+				const given = decode(Acts.IssueSetCycle.input, input)
+				const to = given.cycle === null ? null : cycleNamed(given.cycle)
+				const number = editIssue(given.issue, "cycle", to?.id ?? null, undefined, call, key)
+				return {
+					...issue(number, ""),
+					done:
+						to === null
+							? `Took ${keyOf(number)} out of its cycle`
+							: `Put ${keyOf(number)} in the cycle ${to.name}`,
+				}
+			}
+			case "CycleCreate": {
+				const given = decode(Acts.CycleCreate.input, input)
+				const made = board.cycles.create(
+					{
+						id: call.newId("cycle"),
+						name: given.name,
+						start: dayRead(given.start),
+						end: dayRead(given.end),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Made the cycle ${made.name}` }
+			}
+			case "CycleEdit": {
+				const given = decode(Acts.CycleEdit.input, input)
+				if (given.name === undefined && given.start === undefined && given.end === undefined) {
+					throw refusal("BadInput", "Give name, start or end.")
+				}
+				const found = cycleNamed(given.cycle)
+				if (given.name !== undefined) {
+					board.cycles.edit(found.id, "name", found.name, given.name, call.actor, `${key}:name`)
+				}
+				if (given.start !== undefined || given.end !== undefined) {
+					board.cycles.edit(
+						found.id,
+						"days",
+						daysText(found.start, found.end),
+						daysText(
+							given.start === undefined ? found.start : dayRead(given.start),
+							given.end === undefined ? found.end : dayRead(given.end),
+						),
+						call.actor,
+						`${key}:days`,
+					)
+				}
+				return { done: `Changed the cycle ${given.cycle}` }
 			}
 			case "MilestoneCreate": {
 				const given = decode(Acts.MilestoneCreate.input, input)

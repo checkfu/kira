@@ -749,6 +749,36 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"CycleAdded": {
+		"payload": "e81634ac3ed283ed",
+		"success": "0915a9af05973374",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"CycleClose": {
+		"payload": "615f368e1d8c39b1",
+		"success": "31fadbc8b5cee390",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"CycleCreate": {
+		"payload": "6c1659a60dbd1559",
+		"success": "31fadbc8b5cee390",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"CycleEdit": {
+		"payload": "30c2718a1fa24909",
+		"success": "31fadbc8b5cee390",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"Cycles": {
+		"payload": "3eacb7e067800267",
+		"success": "690ccaafca4a611a",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"DashboardCreate": {
 		"payload": "9fe07754536c331c",
 		"success": "98d3d2a28fdb7721",
@@ -1105,12 +1135,12 @@
 	},
 	"IssueCopy": {
 		"payload": "9cace548b648284b",
-		"success": "7902a19b60247ba8",
+		"success": "c60ad29db9824cef",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueCounts": {
-		"payload": "ea9323bc5d7a5967",
+		"payload": "cd7654b844540120",
 		"success": "f14dfdfcd6c130c3",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -1122,37 +1152,37 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueEdit": {
-		"payload": "6216964395ad435f",
-		"success": "7902a19b60247ba8",
+		"payload": "0fcb59af51b9935a",
+		"success": "c60ad29db9824cef",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueEditMany": {
-		"payload": "2bce0c57fa932cff",
+		"payload": "d18edd64b52be2cd",
 		"success": "7c99060f67fc49a5",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueFile": {
-		"payload": "fe47f9680a38cfe0",
-		"success": "7902a19b60247ba8",
+		"payload": "82690127aea6fb2b",
+		"success": "c60ad29db9824cef",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueGet": {
 		"payload": "0d0019f764ebf72b",
-		"success": "6f9bf32c91497e44",
+		"success": "685384bf6d38e6c8",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssueList": {
-		"payload": "9baba8123f30f84e",
-		"success": "8d0419ebd7a0aa93",
+		"payload": "82f932ec4da06af2",
+		"success": "9e5c1a8357bd5b17",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"IssuePlace": {
-		"payload": "7760ef7136058980",
+		"payload": "302db46b2c05fdf8",
 		"success": "59f74c77f1347799",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -1165,7 +1195,7 @@
 	},
 	"IssueReorder": {
 		"payload": "f5f4be99452863da",
-		"success": "7902a19b60247ba8",
+		"success": "c60ad29db9824cef",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1477,7 +1507,7 @@
 	},
 	"Search": {
 		"payload": "913d596dc9b83453",
-		"success": "2bf62000f67ee384",
+		"success": "f1ba00fd6af1b608",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1818,7 +1848,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"ViewSave": {
-		"payload": "e03f34dcb433b13b",
+		"payload": "6555c04c4dfa365c",
 		"success": "3eacb7e067800267",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -1831,7 +1861,7 @@
 	},
 	"Views": {
 		"payload": "3eacb7e067800267",
-		"success": "3b371b5707eac68c",
+		"success": "aaf819a7a32ffa16",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
