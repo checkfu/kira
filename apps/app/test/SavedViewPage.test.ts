@@ -54,6 +54,7 @@ const NOTHING = {
 	creator: [],
 	member: [],
 	milestone: [],
+	cycle: [],
 	due: [],
 	created: [],
 	updated: [],
