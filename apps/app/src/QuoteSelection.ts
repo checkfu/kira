@@ -93,8 +93,20 @@ export const FollowPicked = Mount.makeStream(
 	"QuoteSelection.FollowPicked",
 	{},
 	(node: HTMLElement) =>
-		Stream.callback<typeof QuoteMessage.Type>((queue) =>
-			Effect.acquireRelease(
+		Stream.callback<typeof QuoteMessage.Type>((queue) => {
+			// picking with a pointer puts focus on the scroller, which keeps letters from the page's keys
+			const onKey = (event: KeyboardEvent) => {
+				if (
+					event.key === "q" &&
+					!event.ctrlKey &&
+					!event.metaKey &&
+					!event.altKey &&
+					isQuietRegion(event.target)
+				) {
+					Queue.offerUnsafe(queue, QuoteMessage.PressedQuote())
+				}
+			}
+			return Effect.acquireRelease(
 				Effect.sync(() => {
 					const page = node.ownerDocument
 					let none = true
@@ -104,18 +116,6 @@ export const FollowPicked = Mount.makeStream(
 							Queue.offerUnsafe(queue, QuoteMessage.Picked({ words }))
 						}
 						none = words === null
-					}
-					// picking with a pointer puts focus on the scroller, which keeps letters from the page's keys
-					const onKey = (event: KeyboardEvent) => {
-						if (
-							event.key === "q" &&
-							!event.ctrlKey &&
-							!event.metaKey &&
-							!event.altKey &&
-							isQuietRegion(event.target)
-						) {
-							Queue.offerUnsafe(queue, QuoteMessage.PressedQuote())
-						}
 					}
 					const conversation = node.parentElement
 					page.addEventListener("selectionchange", say)
@@ -128,8 +128,8 @@ export const FollowPicked = Mount.makeStream(
 					}
 				}),
 				(stop) => Effect.sync(stop),
-			),
-		),
+			)
+		}),
 )
 
 export const QuoteSelection = Html.component({

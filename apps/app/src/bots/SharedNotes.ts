@@ -46,7 +46,8 @@ import {
 	unsavedOf,
 	UnsavedText,
 } from "../UnsavedText.ts"
-import { ChangedUnder, notRead, part } from "./parts.ts"
+import { ChangedUnder } from "./ChangedUnder.ts"
+import { notRead, part } from "./parts.ts"
 
 // Shared notes: what every bot here reads. Who started the workspace writes them; anyone else
 // proposes one, as a bot does. "About you" is what a person says of themselves to all of their bots.
