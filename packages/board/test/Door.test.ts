@@ -1,3 +1,4 @@
+import type { StartFrom } from "../src/StartFrom.ts"
 import { Result } from "effect"
 import type { DoorShape, DoorShapeEdit } from "../src/WhiteboardDoor.ts"
 import type { Schema } from "effect"
@@ -4198,7 +4199,7 @@ describe("the door", () => {
 					6,
 				)
 			}
-			const from = (base: object, key: string) => () =>
+			const from = (base: StartFrom, key: string) => () =>
 				act({ command: "CodeStart", input: { ...start, project: "Web", base }, key }, call)
 			const id = approvalIn(from({ kind: "branch", name: "release/2.1" }, "a"))
 			assert.include(board.approvals.get(id)?.shown ?? "", "Starts from: release/2.1")

@@ -33,7 +33,15 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	words: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	positioner: { zIndex: 50 },
+	positioner: {
+		zIndex: 60,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		overflow: "visible",
+		color: "inherit",
+	},
 	popup: { width: "min(24rem, calc(100vw - 16px))" },
 	note: {
 		margin: 0,
@@ -54,7 +62,7 @@ const StartFromMessage = UiSchema.TaggedEnum({
 	Picked: { place: Schema.String },
 })
 
-export const StartFromEvents = UiSchema.TaggedEnum({
+const StartFromEvents = UiSchema.TaggedEnum({
 	/** a branch's name, `#12`, or nothing for the project's base: as a person would type it */
 	Picked: {
 		place: Schema.String,
@@ -118,19 +126,27 @@ export const StartFromPicker = Html.component({
 			nowOf(h),
 		)
 		const typed = startFromOf(model.query)
-		const reading = pulls.waiting || (machine !== null && branches.waiting)
+		// said, so a name typed before they come is not taken for one that is not there
+		const reading =
+			!AsyncResult.isSuccess(pulls) && pulls.waiting
+				? "Reading pull requests…"
+				: machine !== null && !AsyncResult.isSuccess(branches) && branches.waiting
+					? "Reading this machine's branches…"
+					: undefined
 		// what the list leaves out, and why: the search takes any name all the same
-		const note = AsyncResult.isFailure(pulls)
-			? "The pull requests couldn't be read. Type #12 for one."
-			: machine === null
-				? "Type the name of any branch."
-				: AsyncResult.isFailure(branches)
-					? "This machine's branches couldn't be read. Type the name of any branch."
-					: told?._tag === "NoFolder"
-						? "Branches are listed once the repository is on this machine. Type the name of any."
-						: told?._tag === "Listed" && !told.fresh
-							? "The repository's host didn't answer: these are the branches this machine last heard of."
-							: undefined
+		const note =
+			reading ??
+			(AsyncResult.isFailure(pulls)
+				? "The pull requests couldn't be read. Type #12 for one."
+				: machine === null
+					? "Type the name of any branch."
+					: AsyncResult.isFailure(branches)
+						? "This machine's branches couldn't be read. Type the name of any branch."
+						: told?._tag === "NoFolder"
+							? "Branches are listed once the repository is on this machine. Type the name of any."
+							: told?._tag === "Listed" && !told.fresh
+								? "The repository's host didn't answer: these are the branches this machine last heard of."
+								: undefined)
 		const words = place === DEFAULT_BASE ? "Default branch" : place
 		const id = h.id("start-from")
 		return Menu(h, {
@@ -156,9 +172,9 @@ export const StartFromPicker = Html.component({
 			view: (menu) =>
 				h.span.children(
 					menu
-						.trigger({ element: h.button })
+						// the menu finds its button by the id it had before it was the trigger
+						.trigger({ element: h.button.attrs({ id }) })
 						.attrs({
-							id,
 							type: "button",
 							"aria-label": `Start from: ${words}`,
 							title: "The branch or pull request it starts from",
@@ -180,8 +196,7 @@ export const StartFromPicker = Html.component({
 										none: DEFAULT_BASE,
 										// a number typed is a pull request's
 										digits: false,
-										empty:
-											typed._tag === "Refused" ? typed.why : reading ? "Reading…" : "No matches",
+										empty: typed._tag === "Refused" ? typed.why : "No matches",
 									}),
 									note !== undefined &&
 										h.p.attrs({ role: "note", ...sx(styles.note) }).children(note),

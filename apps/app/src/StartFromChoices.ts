@@ -11,7 +11,7 @@ import type { ChoicePickerItem } from "./ui/uicontext/components/ChoicePicker.ts
 /** The project's own base branch: nothing typed. */
 export const DEFAULT_BASE = ""
 
-export interface StartPlaces {
+interface StartPlaces {
 	readonly pulls: ReadonlyArray<PullToStart>
 	/** none where the session runs on the agent service, which can't be asked for them */
 	readonly branches: ReadonlyArray<

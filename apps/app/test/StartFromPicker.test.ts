@@ -96,6 +96,9 @@ const Form = Html.component({
 		),
 })
 
+const formOn = (machine: string | null) => HtmlPlay.make(Form, { machine })
+type Page = Effect.Success<ReturnType<typeof formOn>>
+
 describe("the picker of where a session starts", () => {
 	const button = (words: string) => HtmlLocator.role("button", { name: `Start from: ${words}` })
 	const note = HtmlLocator.role("note")
@@ -105,9 +108,9 @@ describe("the picker of where a session starts", () => {
 	const play = (
 		machine: string | null,
 		branches: Effect.Effect<StartBranches, string>,
-		work: (page: HtmlPlay.HtmlPlay) => Effect.Effect<void, unknown>,
+		work: (page: Page) => ReturnType<Page["click"]>,
 	) =>
-		HtmlPlay.make(Form, { machine }).pipe(
+		formOn(machine).pipe(
 			Effect.flatMap(work),
 			Effect.scoped,
 			Effect.provide([
@@ -143,6 +146,14 @@ describe("the picker of where a session starts", () => {
 				yield* page.type(search, "hotfix")
 				yield* page.click(row(/Start from/u))
 				yield* page.expect(told).toHaveText("hotfix null")
+			}),
+		))
+
+	it("says it is still reading until the machine has answered", () =>
+		play("machine_a", Effect.never, (page) =>
+			Effect.gen(function* () {
+				yield* page.click(button("Default branch"))
+				yield* page.expect(note).toHaveText("Reading this machine's branches…")
 			}),
 		))
 
