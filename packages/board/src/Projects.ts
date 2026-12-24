@@ -238,6 +238,8 @@ export const Project = Schema.Struct({
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
 	/** absent from a server from before it could be set: none. As it is stored, readable or not */
 	tool_servers: Schema.optional(Schema.NullOr(Schema.String)),
+	/** the yeses to its connections' use by its hosted sessions (ProjectTools.ts), which no edit sets */
+	tools_allowed: Schema.optional(Schema.NullOr(Schema.String)),
 	/** whether this project is a Code workspace: absent from a server from before they were, none */
 	code: Schema.optional(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	archived: Schema.Boolean,
@@ -261,6 +263,7 @@ export const ProjectListed = Schema.Struct({
 			review_looks: ________,
 			run_script: _________,
 			tool_servers: __________,
+			tools_allowed: ___________,
 			...fields
 		}) => fields,
 	).fields,
@@ -324,6 +327,7 @@ export const projectType = (sql: Sql): RecordType => ({
 	name: "project",
 	table: "projects",
 	fields: ProjectFields,
+	facts: ["tools_allowed"],
 	check: (field, value) => {
 		if (
 			field === "lead" &&
@@ -442,7 +446,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, tool_servers, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, tool_servers, tools_allowed, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined

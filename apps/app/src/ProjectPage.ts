@@ -1,8 +1,10 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { dayLabel } from "./Dates.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
@@ -373,6 +375,7 @@ export const ProjectPage = Html.component({
 	}),
 	message: ProjectPageMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		projects: { query: Projects, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
@@ -422,7 +425,7 @@ export const ProjectPage = Html.component({
 	subscriptions: ($) => {
 		const title = $.model.typing.title
 		return [
-			pageKeys([sideKey(ProjectPageMessage.ToggledSide())]),
+			pageKeys(ownPresses(ownKeysOf($), [sideKey(ProjectPageMessage.ToggledSide())])),
 			// a name typed in is saved when typing pauses, not only when its field is left
 			title?._tag === "Typing" &&
 				saveAfterPause("project-title", title.words, () => ProjectPageMessage.TitlePaused()),
@@ -704,6 +707,7 @@ export const ProjectPage = Html.component({
 						// a viewer reads it as an archived one is read, without being told it is
 						{ ...loaded, archived: loaded.archived || lookingOf(h) },
 						loaded.archived,
+						lookingOf(h),
 						model,
 						peopleOf(h.queries.people),
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
@@ -906,6 +910,7 @@ const projectView = (
 	/** archived here too when the reader may only look */
 	project: DetailedProject,
 	archived: boolean,
+	looking: boolean,
 	model: {
 		readonly picker: OpenPicker
 		readonly error: string | null
@@ -1056,8 +1061,8 @@ const projectView = (
 						record: { what: "project", fields: projectFields(people) },
 						links,
 						prefix,
-						undo: true,
-						goBack: true,
+						undo: !looking,
+						goBack: !looking,
 					}),
 				},
 				onEmit: { AskedEarlier: () => ProjectPageMessage.AskedEarlier() },

@@ -121,7 +121,7 @@ describe("a shortcut looked for", () => {
 		const projects = keysFor("Projects")
 		assert.deepStrictEqual(
 			keysFound(projects, "lead").flatMap((part) => part.entries),
-			[{ keys: ["l"], does: "Set project lead" }],
+			[{ id: "project.lead", keys: ["l"], does: "Set project lead" }],
 		)
 		for (const key of ["x", "shift+j", "shift+k", "a"]) {
 			assert.isFalse(

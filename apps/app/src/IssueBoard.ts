@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { IssueFilter, IssueOrder } from "@kira/board/Issues"
 import type { IssueListed } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
@@ -184,6 +185,7 @@ export const IssueBoard = Html.component({
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: IssueBoardMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		backlog: column("backlog"),
 		todo: column("todo"),
 		in_progress: column("in_progress"),
@@ -280,6 +282,7 @@ export const IssueBoard = Html.component({
 				InlineNotice(h, { tone: "danger", text: model.error, style: styles.error }),
 			RecordBoard(h, {
 				props: {
+					ownKeys: ownKeysOf(h),
 					label: "Board",
 					// the list's keys: the page's main board hears the moves from anywhere, and a field's
 					// letter opens the list's picker on the focused card

@@ -62,6 +62,8 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		base: Schema.optionalKey(StartPick),
 		/** it is given kira's tools: it reads kira and comments, on a key of its own until it ends */
 		tools: Schema.optionalKey(Schema.Boolean),
+		/** the project's tool servers left out of it, by their keys */
+		without: Schema.optionalKey(Schema.Array(Schema.String)),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -91,6 +93,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 				issue,
 				base,
 				tools,
+				without = [],
 			}) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
@@ -110,6 +113,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							...(issue === undefined ? {} : { issue }),
 							...(base === undefined ? {} : { base }),
 							...(tools === true ? { tools: true } : {}),
+							...(without.length === 0 ? {} : { without }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),

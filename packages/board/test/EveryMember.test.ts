@@ -668,6 +668,7 @@ const PERSON_ONLY_WHY: Readonly<
 	Notice: { why: "a person's own inbox: what they read" },
 	Follow: { why: "a person's own follows and what they have seen" },
 	Notifications: { why: "a person's own notification settings" },
+	Preferences: { why: "how the app is for one person: the keys they changed" },
 	UndoSession: { why: "putting back a bot's day is a person's, after reading what it holds" },
 	PurgeSession: { why: "erasing a session for good cannot be undone: a person, not an agent" },
 	UndoGroup: {
@@ -800,6 +801,10 @@ const RESTRICTED = {
 		count: 7,
 		why: "the session owner can read, send and take back queued messages and can edit only their own instructions. See CodeWaiting.test.ts",
 	},
+	"packages/board/src/ProjectTools.ts": {
+		count: 3,
+		why: "a yes to a connection's use by a project's cloud sessions lends someone's sign-in: whoever signed in to it says it, or an admin; one on a person's own account is theirs alone (yoursAlone); ProjectTools.test.ts",
+	},
 	"packages/board/src/Connections.ts": {
 		count: 14,
 		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); the workspace's own is an admin's to change; taking it for a bot is the person's (attach); Connections.test.ts, Roles.test.ts",
@@ -875,6 +880,10 @@ const RESTRICTED = {
 	"packages/board/src/People.ts": {
 		count: 13,
 		why: "joining and renaming are as yourself; the person-only list itself; roles, and who gives them; Roles.test.ts",
+	},
+	"packages/board/src/Preferences.ts": {
+		count: 1,
+		why: "how the app is for one person",
 	},
 	"packages/board/src/Push.ts": {
 		count: 2,

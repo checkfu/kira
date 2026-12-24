@@ -80,6 +80,22 @@ export class SetNotifySettings extends UiRpc.CommandService<SetNotifySettings>()
 	},
 ) {}
 
+/** How the app is for the signed-in person, on every device: the keys they changed. */
+export class PreferencesOf extends UiRpc.QueryService<PreferencesOf>()("kira/Preferences", {
+	group: Api,
+	client: KiraClient,
+	tag: "PreferencesGet",
+	staleTime: "1 hour",
+}) {}
+
+/** Changes how the app is for the signed-in person. */
+export class SetPreferences extends UiRpc.CommandService<SetPreferences>()("kira/SetPreferences", {
+	group: Api,
+	client: KiraClient,
+	tag: "PreferencesSet",
+	invalidates: () => [PreferencesOf],
+}) {}
+
 /** What this browser allows: "granted", "denied", "default", or "unsupported" where it has no notices. */
 export const notifyPermission = (): string =>
 	typeof Notification === "undefined" ? "unsupported" : Notification.permission
@@ -335,12 +351,14 @@ export const NoticesData = together(
 	// read again by a refresh
 	refreshed(InboxOf, "InboxRead"),
 	refreshed(NotifySettingsOf, "NotificationsGet"),
+	refreshed(PreferencesOf, "PreferencesGet"),
 	refreshed(ApprovalsOf, "Approvals"),
 	refreshed(ApprovalsPastOf, "ApprovalsPast"),
 	// the rest: commands
 	held(MarkNotice),
 	held(MarkAutomationNotice),
 	held(SetNotifySettings),
+	held(SetPreferences),
 	held(AskNotifyPermission),
 	held(ShowBrowserNotice),
 	held(PlaySessionSound),

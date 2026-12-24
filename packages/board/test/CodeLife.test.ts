@@ -144,6 +144,7 @@ const NOT_MOVES = {
 	archivedOn: "a read: the archived sessions with a worktree still on a machine",
 	asksTo: "a read: the session with what its agent asks, for its owner",
 	list: "a read",
+	leftOutOf: "a read: which of its project's tool servers its person left out of it",
 	agentOf: "a read: which of its machine's agents runs it, said when it began",
 	lastSeq: "reads the highest stored feed sequence without changing session state",
 	eventsOf: "a read: the events its agent said, after a place",

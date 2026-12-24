@@ -10,6 +10,7 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, CodeSession, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { BotMode } from "@kira/board/Outward"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
 import { isList, isRecord } from "@kira/board/JsonValues"
 import { methodEffectOf } from "@kira/board/AutomationTools"
@@ -94,7 +95,7 @@ import {
 	askOnlyTools,
 	askingCodeTools,
 	botSystem,
-	botTools,
+	botToolsFor,
 	browserTool,
 	codeTools,
 	doorTools,
@@ -103,6 +104,8 @@ import {
 	toolsFor,
 } from "./CheckfuTools.ts"
 import type { AgentMake, BotOnHost, SkillKept } from "./CheckfuTools.ts"
+import { NO_TOOLS } from "./HostedTools.ts"
+import type { HostedTools } from "./HostedTools.ts"
 // what moved out of this file stays reachable from it, so no caller changes
 export { DENY_REASON_SHOWN, StoredEvent, changeOf, codeEventOf } from "./CheckfuEvents.ts"
 export type { SessionWords } from "./CheckfuEvents.ts"
@@ -1378,6 +1381,10 @@ const answer = <R>(
 		Effect.filterOrElse((response) => response.status < 300, failed),
 	)
 
+/** Whether a tool an agent holds is the bot's own, not one of an app connected to it. */
+const isBots = (tool: { readonly [setting: string]: Schema.Json }) =>
+	tool["type"] !== "mcp_toolset" || tool["mcp_server_name"] === DOOR_SERVER
+
 export const makeCheckfu = (
 	settings: HostSettings,
 	client: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
@@ -2176,6 +2183,12 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.map(({ id }) => id))
 
+		const toolsOfAgent = (agent: string) =>
+			Effect.map(
+				json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`)),
+				({ tools }) => tools ?? [],
+			)
+
 		/**
 		 * Starts a session with its first message. `attempt` is the idempotency key: the same attempt sent
 		 * again returns the same session, and a new attempt starts afresh after a failed one.
@@ -2217,6 +2230,8 @@ export const makeCheckfu = (
 			readonly spendLimit?: number | undefined
 			/** How hard its model thinks; the host gives a model without that level its nearest. */
 			readonly effort?: CodeEffort | undefined
+			/** The tool servers it is given; none when left out. Never one that only reads. */
+			readonly hosted?: HostedTools | undefined
 		}) =>
 			Effect.gen(function* () {
 				const [agent, environment_id, access] = yield* Effect.all(
@@ -2232,6 +2247,16 @@ export const makeCheckfu = (
 				const vaultIds = [
 					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
 				]
+				const hosted = options.hosted ?? NO_TOOLS
+				// the host keeps one list of tools for a session in place of its agent's: the agent's own are named again
+				const tools =
+					hosted.servers.length === 0
+						? undefined
+						: toolsFor(
+								{ mode: "works", asks: options.asks ?? "never" },
+								yield* toolsOfAgent(agent),
+								hosted.toolsets,
+							)
 				const session = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/sessions").pipe(
@@ -2247,7 +2272,9 @@ export const makeCheckfu = (
 										? { tools: askOnlyTools }
 										: options.plan === true
 											? { tools: readOnlyTools }
-											: {}),
+											: tools === undefined
+												? {}
+												: { mcp_servers: hosted.servers, tools }),
 								},
 							},
 							environment_id,
@@ -2280,6 +2307,10 @@ export const makeCheckfu = (
 										],
 									}),
 							...(vaultIds.length === 0 ? {} : { vault_ids: vaultIds }),
+							// named one by one: the vault they are in is not the session's
+							...(tools === undefined || hosted.credentials.length === 0
+								? {}
+								: { mcp_server_credentials: hosted.credentials }),
 							...(access === undefined
 								? {}
 								: { machine_credentials: [{ credential_id: access.credential }] }),
@@ -2293,12 +2324,13 @@ export const makeCheckfu = (
 			}).pipe(Effect.withSpan("Checkfu.start", { attributes: { "kira.session": options.kiraId } }))
 
 		/**
-		 * Sets what a session's agent may do by itself, from its next turn. The host takes it only between
-		 * turns: a session resting on a held call is idle, and a running one answers 409.
+		 * Sets what a session's agent may do by itself, and the tool servers it has, from its next turn. The
+		 * host takes it only between turns: a session resting on a held call is idle, and a running one answers 409.
 		 */
 		const allow = (
 			session: string,
 			may: Pick<CodeSession, "mode" | "asks">,
+			hosted: HostedTools,
 			metadata?: Readonly<Record<string, string>>,
 		) =>
 			Effect.gen(function* () {
@@ -2306,18 +2338,35 @@ export const makeCheckfu = (
 				const own =
 					may.mode === "works"
 						? yield* json(SessionAgent, HttpClientRequest.get(`/v1/sessions/${session}`)).pipe(
-								Effect.flatMap(({ agent }) =>
-									json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent.id}`)),
-								),
-								Effect.map(({ tools }) => tools ?? []),
+								Effect.flatMap(({ agent }) => toolsOfAgent(agent.id)),
 							)
 						: []
-				yield* send(
-					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							tools: toolsFor(may, own),
-							...(metadata === undefined ? {} : { metadata }),
-						}),
+				const set = (given: HostedTools) =>
+					send(
+						HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								tools: toolsFor(may, own, given.toolsets),
+								// the whole list, so one it had and may no longer use is gone
+								mcp_servers: given.servers,
+								...(given.credentials.length === 0
+									? {}
+									: { mcp_server_credentials: given.credentials }),
+								...(metadata === undefined ? {} : { metadata }),
+							}),
+						),
+					)
+				yield* set(hosted).pipe(
+					// a server its environment does not let it reach holds nothing else up: it goes on without them
+					Effect.catchIf(
+						(error) => error.status === 400 && hosted.servers.length > 0,
+						(error) =>
+							Effect.andThen(
+								Effect.logWarning("checkfu: a session's tool servers were refused", {
+									session,
+									why: error.message,
+								}),
+								set(NO_TOOLS),
+							),
 					),
 				)
 			})
@@ -2382,6 +2431,8 @@ export const makeCheckfu = (
 			/** What its agent is told of where it is now, as context and not as its person's words. */
 			readonly context: string
 			readonly text: string
+			/** the tool servers it is given now, whatever the first had */
+			readonly hosted: HostedTools
 		}) =>
 			Effect.gen(function* () {
 				const made = yield* json(
@@ -2391,7 +2442,7 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({ at_seq: options.at, title: options.title }),
 					),
 				)
-				yield* allow(made.id, options, { kira_session: options.kiraId })
+				yield* allow(made.id, options, options.hosted, { kira_session: options.kiraId })
 				yield* say(made.id, options.text, {
 					before: [{ type: "system.message", content: [{ type: "text", text: options.context }] }],
 					once: `kira-fork-${options.attempt}`,
@@ -3264,9 +3315,10 @@ export const makeCheckfu = (
 			})
 
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
-		const botToolsHere = Effect.map(hostCan, ({ botTools: web }) =>
-			web ? { tools: botTools, doorOnly: false } : { tools: doorTools, doorOnly: true },
-		)
+		const botToolsHere = (mode: BotMode = "free") =>
+			Effect.map(hostCan, ({ botTools: web }) =>
+				web ? { tools: botToolsFor(mode), doorOnly: false } : { tools: doorTools, doorOnly: true },
+			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
 			Effect.gen(function* () {
 				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
@@ -3281,7 +3333,7 @@ export const makeCheckfu = (
 					url,
 					key,
 				})
-				const { tools, doorOnly } = yield* botToolsHere
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
 				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
@@ -3757,7 +3809,7 @@ export const makeCheckfu = (
 			)
 		}
 
-		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
+		/** Tells the host a bot's new name, instructions, model or mode: a new version of its agent. */
 		const updateBot = (
 			agent: string,
 			bot: BotOnHost,
@@ -3770,7 +3822,7 @@ export const makeCheckfu = (
 			apps?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
 		) =>
 			Effect.gen(function* () {
-				const { tools, doorOnly } = yield* botToolsHere
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
 				const change = (version: number, body: AgentChange) =>
 					send(
 						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
@@ -3830,13 +3882,7 @@ export const makeCheckfu = (
 										})),
 									}),
 							// its connections' tools are told with its connections: they stay as they are
-							tools: [
-								...tools,
-								...(held.tools ?? []).filter(
-									(tool) =>
-										tool["type"] === "mcp_toolset" && tool["mcp_server_name"] !== DOOR_SERVER,
-								),
-							],
+							tools: [...tools, ...(held.tools ?? []).filter((tool) => !isBots(tool))],
 						})
 					}),
 				)
@@ -3868,7 +3914,7 @@ export const makeCheckfu = (
 			 * the bot's agent holds of its owner's connections. Its vault is theirs, and has no keys of
 			 * the owner's either.
 			 */
-			readonly teammate?: { readonly door: string }
+			readonly teammate?: { readonly door: string; readonly mode: BotMode }
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
@@ -3921,7 +3967,7 @@ export const makeCheckfu = (
 														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 													},
 												],
-												tools: botTools,
+												tools: botToolsFor(options.teammate.mode),
 											},
 										},
 							environment_id,
@@ -3952,7 +3998,7 @@ export const makeCheckfu = (
 			readonly text: string
 		}) =>
 			Effect.gen(function* () {
-				const { doorOnly } = yield* botToolsHere
+				const { doorOnly } = yield* botToolsHere()
 				const made = yield* json(
 					Created,
 					HttpClientRequest.post(`/v1/sessions/${options.from}/fork`).pipe(
@@ -4547,16 +4593,21 @@ export const makeCheckfu = (
 			 * the agent version it began on, so a tool turned off, made stricter or newly connected reaches
 			 * it only this way. The host takes it between turns: while a turn runs it answers 409, and this
 			 * answers "busy", for the caller to try again after the turn. Only names, urls and policies are
-			 * sent: no credential passes through here.
+			 * sent: no credential passes through here. A teammate's session is given none of the servers but
+			 * the door, and none of their tools: those are the bot's person's.
 			 */
-			syncSession: (session: string, agent: string) =>
+			syncSession: (session: string, agent: string, teammate = false) =>
 				Effect.gen(function* () {
 					const held = yield* json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`))
 					// what the host did not say is left as the session has it: an agent read without its
 					// tools never empties a session's
 					const body = {
-						...(held.mcp_servers === undefined ? {} : { mcp_servers: held.mcp_servers }),
-						...(held.tools === undefined ? {} : { tools: held.tools }),
+						...(held.mcp_servers === undefined || teammate
+							? {}
+							: { mcp_servers: held.mcp_servers }),
+						...(held.tools === undefined
+							? {}
+							: { tools: teammate ? held.tools.filter(isBots) : held.tools }),
 					}
 					if (Object.keys(body).length === 0) {
 						return "synced"

@@ -1,3 +1,5 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CycleName, cycleStands } from "@kira/board/Cycles"
 import { Day } from "@kira/board/Values"
@@ -92,12 +94,12 @@ const isName = Schema.is(CycleName)
 
 export const CyclesPage = Html.component({
 	name: "CyclesPage",
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	model: Schema.Struct({ draft: Schema.NullOr(Draft) }),
 	message: CyclesMessage,
 	// one that was on its way is not sent again by Back or a reload
 	restore: ({ draft }) => ({ draft: draft === null ? null : { ...draft, sending: false } }),
-	queries: { cycles: { query: CyclesOf, args: () => ({}) } },
+	queries: { cycles: { query: CyclesOf, args: () => ({}) }, preferences: ownKeysQuery },
 }).make({
 	init: () => ({ draft: null }),
 	update: ($, message) => {
@@ -164,40 +166,43 @@ export const CyclesPage = Html.component({
 			h,
 			{
 				trail: [{ label: "Cycles" }],
-				actions: Dialog(h, {
-					key: "new-cycle",
-					open: draft !== null,
-					onOpenChange: (open) => CyclesMessage.ToggledNew({ open }),
-					title: "New cycle",
-					trigger: (dialog) =>
-						dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New cycle")),
-					onSubmit: CyclesMessage.Submitted(),
-					children: h.div.attrs(sx(styles.form)).children(
-						draft !== null && [
-							FormField(h, { id: "cycle-name", label: "Name" }, (attrs) =>
-								Input(h, { size: "sm" })
-									.attrs({ ...attrs, maxlength: "80", autofocus: "" })
-									.value(draft.name)
-									.on("input", ({ value }) => CyclesMessage.TypedName({ name: value })),
-							),
-							h.div
-								.attrs(sx(styles.days))
-								.children(
-									dayField("start", "First day", draft.start),
-									dayField("end", "Last day", draft.end),
+				actions:
+					!lookingOf(h) &&
+					Dialog(h, {
+						key: "new-cycle",
+						open: draft !== null,
+						onOpenChange: (open) => CyclesMessage.ToggledNew({ open }),
+						title: "New cycle",
+						trigger: (dialog) =>
+							dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New cycle")),
+						onSubmit: CyclesMessage.Submitted(),
+						children: h.div.attrs(sx(styles.form)).children(
+							draft !== null && [
+								FormField(h, { id: "cycle-name", label: "Name" }, (attrs) =>
+									Input(h, { size: "sm" })
+										.attrs({ ...attrs, maxlength: "80", autofocus: "" })
+										.value(draft.name)
+										.on("input", ({ value }) => CyclesMessage.TypedName({ name: value })),
 								),
-							draft.error !== null && InlineNotice(h, { tone: "danger", text: draft.error }),
-							Button(h, { tone: "primary", type: "submit", style: styles.create })
-								.disabled(draft.sending || draft.name.trim() === "")
-								.children(draft.sending ? "Making…" : "Make cycle"),
-						],
-					),
-				}),
+								h.div
+									.attrs(sx(styles.days))
+									.children(
+										dayField("start", "First day", draft.start),
+										dayField("end", "Last day", draft.end),
+									),
+								draft.error !== null && InlineNotice(h, { tone: "danger", text: draft.error }),
+								Button(h, { tone: "primary", type: "submit", style: styles.create })
+									.disabled(draft.sending || draft.name.trim() === "")
+									.children(draft.sending ? "Making…" : "Make cycle"),
+							],
+						),
+					}),
 			},
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					key: "cycles",
 					props: {
+						ownKeys: ownKeysOf(h),
 						pageKeys: true,
 						rowHeight: LIST_ROW,
 						label: "Cycles",

@@ -128,6 +128,12 @@ export const DocPage = Html.component({
 			const projectId = under?.type === "issue" ? under.project : doc.project
 			const project = projectsOf(h.queries.projects).find((p) => p.id === projectId)
 			const prefix = prefixShown(h.queries.me)
+			const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+			// its text's last line, or the one it was made with: none when that is past the newest
+			const wrote = detail?.history.findLast(
+				(line) => line.type === "doc" && (line.field === "body" || line.field === "created"),
+			)
 			// what holds it that is no doc: named under its title, as no list of docs leads back to it
 			const on =
 				under?.type === "issue"
@@ -152,11 +158,13 @@ export const DocPage = Html.component({
 					restorable: doc.archived,
 					// who made it, as its edit lines say who changed it: "Ada via Rex" for a bot's
 					by: actorName(
-						actorsOf(h.queries.people, h.queries.bots, h.queries.named),
-						Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.made ?? {
+						actors,
+						detail?.made ?? {
 							by: doc.createdBy,
 						},
 					),
+					kept: wrote?.kind === "agent" ? { name: actorName(actors, wrote), at: wrote.at } : null,
+					outside: wrote?.outside === true || detail?.outside.includes("body") === true,
 					project: project?.title ?? null,
 					projectHref: project === undefined ? null : projectHref(project.id),
 					projectId: doc.home === null ? doc.project : null,

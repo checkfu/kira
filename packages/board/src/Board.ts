@@ -137,6 +137,7 @@ import {
 	readerOf,
 } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
+import { makePreferences } from "./Preferences.ts"
 import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
@@ -148,6 +149,7 @@ import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
+import { makeProjectTools } from "./ProjectTools.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesignThumbs } from "./DesignThumbs.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -362,6 +364,7 @@ export const makeBoard = (
 		sql.run("UPDATE bot_watches SET seen_at = MAX(seen_at, ?) WHERE bot = ?", actor.at, id)
 	}
 	const notices = makeNotices(sql)
+	const preferences = makePreferences(sql)
 	const conversationRuns = makeConversationRuns(sql, () => records.beat())
 	const tasks = makeBotTasks(
 		sql,
@@ -748,6 +751,7 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
@@ -1518,6 +1522,15 @@ export const makeBoard = (
 			"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE person = ?)",
 			gone,
 		)
+		// their own account, connected for everyone: only they could end it, and now they can't
+		for (const { id } of rows(
+			sql,
+			IdRow,
+			"SELECT id FROM connections WHERE own_account = ? AND owner = 'workspace' AND state != 'disconnected'",
+			gone,
+		)) {
+			connections.disconnect(id, person(gone, actor.at), `${key}:account:${id}`)
+		}
 		// a machine is a shell on their computer: none stays connected
 		for (const machine of machines.of(gone)) {
 			revokeMachine(machine.id, person(gone, actor.at))
@@ -2005,12 +2018,14 @@ export const makeBoard = (
 		contacts,
 		bridge,
 		connections,
+		projectTools,
 		standing,
 		goBack,
 		attachments,
 		imports,
 		approvals,
 		notices,
+		preferences,
 		sessions,
 		atomically,
 		undoGroups,
@@ -2382,6 +2397,7 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
+					hosted.edit(id, { mode: mine.mode }, actor)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}

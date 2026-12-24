@@ -40,6 +40,7 @@ describe("Settings' close button", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Settings, { at: null }), (s) => {
 					s.loaded("me", ME)
+						.loaded("preferences", { keys: {} })
 						.expectMount(DialogFrame({}))
 						.expectMount(InView({ section: "appearance" }))
 						.props({ at: "members" })
@@ -58,6 +59,7 @@ describe("Settings' close button", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Settings, { at: "members" }), (s) => {
 					s.loaded("me", ME)
+						.loaded("preferences", { keys: {} })
 						.expectMount(DialogFrame({}))
 						.expectMount(InView({ section: "members" }))
 						.click(close)
@@ -74,6 +76,7 @@ describe("Settings' close button", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Settings, { at: null, page: "/" }), (s) => {
 					s.loaded("me", ME)
+						.loaded("preferences", { keys: {} })
 						.expectMount(DialogFrame({}))
 						.expectMount(InView({ section: "appearance" }))
 						.props({ at: "labels", page: "/settings/labels" })
@@ -92,6 +95,7 @@ describe("Settings' close button", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Settings, { at: "import", page: "/settings/import" }), (s) => {
 					s.loaded("me", ME)
+						.loaded("preferences", { keys: {} })
 						.expectMount(DialogFrame({}))
 						.expectMount(InView({ section: "import" }))
 						.props({ at: null, page: "/bots/import/x" })
@@ -108,6 +112,7 @@ describe("Settings' close button", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Settings, { at: "members" }), (s) => {
 					s.loaded("me", ME)
+						.loaded("preferences", { keys: {} })
 						.expectMount(DialogFrame({}))
 						.expectMount(InView({ section: "members" }))
 						.expect(clearOfClose)

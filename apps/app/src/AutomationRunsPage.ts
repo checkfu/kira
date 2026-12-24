@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import type { RunListed } from "@kira/board/Automations"
 import { keptDrawn } from "./Drawn.ts"
 import { lifeOf, lifeWords } from "./AutomationWords.ts"
@@ -144,6 +145,7 @@ export const AutomationRunsPage = Html.component({
 	model: Schema.Struct({ menu: RunFilterMenu }),
 	message: RunsMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		runs: {
 			query: AutomationRunsOf,
 			args: ({ props }) => ({ filter: runFilterOf(props.chosen) }),
@@ -233,6 +235,7 @@ export const AutomationRunsPage = Html.component({
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
+						ownKeys: ownKeysOf(h),
 						pageKeys: true,
 						rowHeight: LIST_ROW,
 						label: view.title,

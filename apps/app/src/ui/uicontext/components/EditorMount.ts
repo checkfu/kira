@@ -6235,6 +6235,23 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 						write(caret)
 					}
 				}
+				// a view shown as its text by a button that went with it: the caret goes to that text
+				const opened = doc.find(
+					(block) =>
+						block.type === "code" &&
+						was.some(
+							(before) =>
+								before.id === block.id &&
+								before.type === "database" &&
+								JSON.stringify(asWritten(before).content) === JSON.stringify(block.content),
+						),
+				)
+				if (
+					opened !== undefined &&
+					(document.activeElement === null || document.activeElement === document.body)
+				) {
+					caretAtEnd(opened.id)
+				}
 				if (pressedCard && arrival === "own") {
 					pressedCard = false
 					// the pressed button went with its card: the text has the keys now, so Cmd+Z takes the press back

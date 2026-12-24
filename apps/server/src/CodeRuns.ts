@@ -16,6 +16,7 @@ import { carryOn } from "./CarryOnLook.ts"
 import type { ChangesHost } from "./HostChanges.ts"
 import { AFTER_A_YES, CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
+import { hostedToolsOf } from "./HostedTools.ts"
 import { keptOpening } from "./HostMessages.ts"
 import type { HostNote } from "./HostWhy.ts"
 import { faultOf } from "./HostWhy.ts"
@@ -251,7 +252,7 @@ export const PLAN_FIRST_BRIEF = `You were started to plan first. You can only re
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"start" | "fork" | "end" | "models" | "environments" | "vaults"
+	"start" | "fork" | "end" | "models" | "environments" | "vaults" | "credentials"
 > &
 	ChangesHost
 
@@ -415,7 +416,7 @@ const forkedContext = (session: CodeSession, first: string, repo: boolean): stri
  */
 const forkRun = (
 	board: Board,
-	checkfu: Pick<Checkfu, "fork">,
+	checkfu: Pick<Checkfu, "fork" | "credentials">,
 	session: CodeSession,
 	forked: ForkedFrom,
 	prompt: string,
@@ -441,6 +442,7 @@ const forkRun = (
 			asks: session.asks,
 			context: forkedContext(session, forked.session, (project?.repo ?? null) !== null),
 			text: prompt,
+			hosted: yield* hostedToolsOf(board, checkfu, session, session.mode),
 		})
 	})
 
@@ -516,6 +518,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				.join("\n\n")
 			// kept before it is asked for: whatever comes of the start, a limit changed since is told again
 			board.spendLimits.told(session.id, session.spend_limit, actor.at)
+			const hosted = yield* hostedToolsOf(board, checkfu, session, session.mode)
 			return yield* checkfu.start({
 				kiraId: session.id,
 				attempt,
@@ -542,6 +545,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(session.mode === "only_asks" ? { askOnly: true } : {}),
 				...(session.spend_limit === null ? {} : { spendLimit: session.spend_limit }),
 				...(session.effort === null ? {} : { effort: session.effort }),
+				...(hosted.servers.length === 0 ? {} : { hosted }),
 				text: prompt,
 				...(session.sentWith === undefined || session.sentWith === null
 					? {}

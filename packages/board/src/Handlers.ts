@@ -814,6 +814,8 @@ export const handlers = (
 		ProjectEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.projects.edit(id, field, was, to, actor, key)),
 		IssuePurge: ({ id, key }) => acting((actor) => board.issues.purge(id, actor, key)),
+		ProjectAllowTools: ({ id, connection, digest, key }) =>
+			acting((actor) => board.projectTools.allow(id, connection, digest, actor, key)),
 		ProjectPurge: ({ id, key }) => acting((actor) => board.projects.purge(id, actor, key)),
 
 		DocList: ({ filter }) => acting(() => board.docs.list(filter)),
@@ -1450,6 +1452,8 @@ export const handlers = (
 		MachineRename: ({ id, name }) => acting((actor) => board.machines.rename(id, name, actor)),
 		MachineRevoke: ({ id }) => acting((actor) => board.machines.revoke(id, actor)),
 		NotificationsGet: (_) => acting((actor) => board.notices.settings(personFor(actor))),
+		PreferencesGet: (_) => acting((actor) => board.preferences.of(personFor(actor))),
+		PreferencesSet: (change) => acting((actor) => board.preferences.set(change, actor)),
 		NotificationsSet: (settings) => acting((actor) => board.notices.setSettings(settings, actor)),
 		InboxRead: (_) =>
 			acting((actor) => board.notices.inbox(personFor(actor), board.readerOf(actor))),

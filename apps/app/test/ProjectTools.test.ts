@@ -130,6 +130,40 @@ describe("a project's tool servers", () => {
 		assert.strictEqual(toolServersIn(board.projects.get("p1")?.tool_servers)[0]?.on, false)
 	}, 30_000)
 
+	it("are given to cloud sessions once an admin allows the connection, and no more once taken back", async () => {
+		const { board, layers } = setUp({ _tag: "NotAllowed" })
+		board.connections.checked(
+			"c1",
+			{ attempt: 1, ok: true, tools: [{ name: "find", description: "", readOnly: true }] },
+			5,
+		)
+		board.connections.confirm(
+			"c1",
+			board.connections.get("c1")?.foundDigest ?? "",
+			["find"],
+			person(BEA, 6),
+			"ok",
+		)
+		board.projects.edit(
+			"p1",
+			"tool_servers",
+			null,
+			JSON.stringify([{ _tag: "Connection", connection: "c1", values: [], on: true }]),
+			person(BEA, 7),
+			"k3",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Not given to cloud sessions until you allow it.")).toExist()
+			yield* page.click(button("Allow mcp.errors.example in cloud sessions"))
+			yield* page.expect(Locator.text("Given to cloud sessions.")).toExist()
+			assert.strictEqual(board.projectTools.given("p1", []).length, 1)
+			yield* page.click(button("Stop giving mcp.errors.example to cloud sessions"))
+			yield* page.expect(button("Allow mcp.errors.example in cloud sessions")).toExist()
+			assert.strictEqual(board.projectTools.given("p1", []).length, 0)
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	}, 30_000)
+
 	it("say what to do where the machine's owner has not allowed one", async () => {
 		const { board, layers } = setUp({ _tag: "NotAllowed" })
 		board.projects.edit(

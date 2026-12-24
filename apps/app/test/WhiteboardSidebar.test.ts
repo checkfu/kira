@@ -36,7 +36,7 @@ const Framed = Html.component({
 							children: [
 								AppShell(h, {
 									key: "shell",
-									props: { label: "Whiteboards", ...SHELL_FRAME },
+									props: { ownKeys: undefined, label: "Whiteboards", ...SHELL_FRAME },
 									onEmit: {},
 									slots: {
 										rail: h.div.children(
