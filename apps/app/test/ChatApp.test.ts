@@ -15,7 +15,7 @@ import {
 	WRONG_TOKEN,
 } from "../src/bots/ChatApp.ts"
 import type { LinkState } from "../src/bots/ChatApp.ts"
-import { StageMessage, world } from "./world.ts"
+import { beaIsMember, StageMessage, world } from "./world.ts"
 
 // A member's own private conversation in the team's chat app, linked to a bot: said as linked or not;
 // given in fields that keep nothing; sent by the bot's id; taken away. A group is never linked.
@@ -230,6 +230,23 @@ describe("a member's chat app linked to a bot", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
+	})
+
+	it("has a member take their own link away, and says who can link one instead of offering it", async () => {
+		const { layer, removed } = server({ state: linked })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.click(button("Take my link away"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(removed, [`/api/bots/${BOT}`])
+			yield* page.expect(Locator.text("Only an admin can do that. Ask Ada.")).toExist()
+			yield* page.expect(button("Link my chat")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(layer, world(beaIsMember).layer)),
 			Effect.runPromise,
 		)
 	})

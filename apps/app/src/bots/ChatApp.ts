@@ -11,6 +11,7 @@ import { Html } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { ChatAppClient, ProjectChatAppClient } from "../ChatAppClient.ts"
+import { askAnAdmin, GetMe, People } from "../Kira.ts"
 import { problemOf } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -206,6 +207,8 @@ export const ChatApp = Html.component({
 	queries: {
 		state: { query: ChatAppOf, args: ({ props }) => ({ where: props.where }) },
 		apps: { query: ChatAppsOf, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ open: false, app: "", asked: IDLE }),
@@ -268,6 +271,7 @@ export const ChatApp = Html.component({
 		if (state === null) {
 			return h.div.attrs({ hidden: "" })
 		}
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const apps = Option.match(AsyncResult.value(h.queries.apps), {
@@ -360,15 +364,17 @@ export const ChatApp = Html.component({
 								),
 							)
 					: h.div.attrs(sx(styles.row)).children(
-							state.link === null
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ disabled: busy ? "" : undefined })
-										.on("click", ChatAppMessage.ClickedOpen())
-										.children("Link my chat")
-								: Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ disabled: busy ? "" : undefined })
-										.on("click", ChatAppMessage.ClickedRemove())
-										.children("Take my link away"),
+							state.link === null && ask !== null
+								? h.p.attrs(sx(part.hint)).children(ask)
+								: state.link === null
+									? Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ disabled: busy ? "" : undefined })
+											.on("click", ChatAppMessage.ClickedOpen())
+											.children("Link my chat")
+									: Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ disabled: busy ? "" : undefined })
+											.on("click", ChatAppMessage.ClickedRemove())
+											.children("Take my link away"),
 							failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 						),
 		)

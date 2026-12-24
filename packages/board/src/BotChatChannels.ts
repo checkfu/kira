@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { emailOf } from "./People.ts"
+import { DOES_WORK, emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -27,6 +27,19 @@ export const ChatLink = Schema.Struct({
 export type ChatLink = typeof ChatLink.Type
 
 const COLUMNS = "id, bot, person, type, space, path, created_at AS createdAt"
+
+/** The standing links in a table whose person does no work here now, by their channels. */
+export const linksOver = (
+	sql: Sql,
+	table: "bot_chat_channels" | "project_chat_channels",
+	take: number,
+): ReadonlyArray<string> =>
+	rows(
+		sql,
+		Schema.Struct({ id: Schema.String }),
+		`SELECT id FROM ${table} WHERE revoked_at IS NULL AND NOT ${DOES_WORK(`${table}.person`)} ORDER BY id LIMIT ?`,
+		take,
+	).map(({ id }) => id)
 
 export const makeBotChatChannels = (sql: Sql) => ({
 	/** A person's link to a bot's chat app, if they have one standing. */
@@ -88,6 +101,9 @@ export const makeBotChatChannels = (sql: Sql) => ({
 			at,
 		)
 	},
+
+	/** Links still standing whose person was removed or only looks now: the server revokes each. */
+	over: (take: number): ReadonlyArray<string> => linksOver(sql, "bot_chat_channels", take),
 
 	/** A link was taken away. */
 	revoked: (id: string, at: number): void => {

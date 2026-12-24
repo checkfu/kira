@@ -204,6 +204,33 @@ describe("signing in to an app with an account", () => {
 		}),
 	)
 
+	it.effect(
+		"to the workspace's own connection takes an admin, but to a person's own account that person, whatever their role",
+		() =>
+			Effect.gen(function* () {
+				const { board, call } = yield* setUp()
+				board.settings.sayWorkspaceVaultId("vlt_workspace")
+				board.people.setRole(BEN, "admin", person(ADA, 5))
+				for (const [id, own] of [
+					["c_ws", {}],
+					["c_own", { ownAccount: BEN }],
+				] as const) {
+					board.connections.start(
+						{ id, owner: "workspace", server: SERVER, ...own },
+						person(BEN, 6),
+						`k-${id}`,
+					)
+				}
+				board.people.setRole(BEN, "member", person(ADA, 7))
+				const signIn = (id: string) =>
+					call(BEN, "POST", `/api/connections/${id}/sign-in`, { returnTo: "/bots/x" })
+				const refused = yield* signIn("c_ws")
+				assert.strictEqual(refused.status, 403)
+				assert.include(refused.said, "Only an admin can do that. Ask Ada.")
+				assert.strictEqual((yield* signIn("c_own")).status, 200)
+			}),
+	)
+
 	it.effect("is not used up by a HEAD, which is none of its own: a link checker's look", () =>
 		Effect.gen(function* () {
 			const { board, kept, call, begin } = yield* setUp()
