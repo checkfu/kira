@@ -76,6 +76,36 @@ describe("the Skills page", () => {
 		assert.deepStrictEqual([made?.name, made?.when, made?.saved], [REPORT.name, REPORT.when, BEA])
 	})
 
+	it("opens with the caret in its name, and says what is wrong with a skill before it is sent", async () => {
+		const { layer, board } = seeded(() => undefined)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("New skill"))
+			yield* page.expect(field("Name")).toBeFocused()
+			yield* page.type(field("Name"), "Weekly Report!")
+			yield* page.click(button("Save skill"))
+			yield* page
+				.expect(
+					Locator.text(
+						"A skill's name is at most 64 small letters, digits and single hyphens, such as weekly-report",
+					),
+				)
+				.toExist()
+			yield* page.type(field("Name"), REPORT.name)
+			yield* page.click(button("Save skill"))
+			yield* page
+				.expect(Locator.text("When to use a skill is one line of at most 300 characters"))
+				.toExist()
+			yield* page.type(field("When to use it"), REPORT.when)
+			yield* page.click(button("Save skill"))
+			yield* page
+				.expect(Locator.text("A skill's instructions are one to 50,000 characters"))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.skills.list(false, BEA), [])
+	})
+
 	it("shows a bot's draft whole, with where it came from, and saves it on a person's press", async () => {
 		const source = "https://example.com/how"
 		const { layer, board } = seeded((made) => {
