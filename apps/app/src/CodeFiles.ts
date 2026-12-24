@@ -22,10 +22,10 @@ import { color, family, font, space } from "./ui/uicontext/components/tokens.sty
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { plural } from "./Plural.ts"
 
-// The files of a session on the agents' host, as the host last saved them: a folder at a time, one
-// file to read, and a search. What is saved follows each command, so a sleeping session reads
-// without waking. A file whose name looks like a secret is never listed or read: the server leaves
-// it out, and the panel says how many.
+// The files of a session: a folder at a time, one file to read, and a search. On the agents' host they
+// are as it last saved them, after each command, so a sleeping session reads without waking; on a
+// machine they are read there as they are now, for its person alone. A file whose name looks like a
+// secret is never listed or read: it is left out before it gets here, and the panel says how many.
 
 /** What the panel says under its name: where the files are from, and what it leaves out. */
 const FILES_NOTE =
@@ -35,20 +35,56 @@ const FILES_NOTE =
 const BOT_FILES_NOTE =
 	"As of its last save: the agent service saves this conversation's files after each command, so reading them doesn't wake the bot. Files whose names look like secrets are not shown."
 
+/** The same of a session on a machine, for its person. */
+const MACHINE_FILES_NOTE =
+	"As they are on your machine now. kira passes them to this page and keeps none of them. Files whose names look like secrets are not shown."
+
+/** What is said to anyone else. */
+export const NOT_YOUR_MACHINE =
+	"Only its person reads the files here: they are on their machine, and kira keeps no copy."
+
+const NOTES: Readonly<Record<SavedKind, string>> = {
+	code: FILES_NOTE,
+	bot: BOT_FILES_NOTE,
+	machine: MACHINE_FILES_NOTE,
+}
+/** What is said of a folder that is not there, at the top and below it. */
+const NO_FOLDER: Readonly<Record<SavedKind, { readonly top: string; readonly below: string }>> = {
+	code: {
+		top: "Nothing is saved yet: its agent has not run a command.",
+		below: "Nothing is saved here.",
+	},
+	bot: {
+		top: "Nothing is saved yet: the bot has not run a command in this conversation.",
+		below: "Nothing is saved here.",
+	},
+	machine: { top: "Its folder is gone.", below: "This folder is not there now." },
+}
+
+/** What is said under a search that did not read everything. */
+const stoppedWords = (kind: SavedKind): string =>
+	`The search stopped before it read every file. ${
+		kind === "machine"
+			? "Search for something longer to see fewer lines."
+			: "Search in a folder to read the rest."
+	}`
+
 /** What is said in place of a file's text when there is none to draw. */
-export const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>): string => {
+const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>, kind: SavedKind): string => {
 	switch (read._tag) {
 		case "Binary": {
 			return `It is not text (${bytesWords(read.size)}), so there is nothing to show.`
 		}
 		case "TooLarge": {
-			return `It is larger than ${bytesWords(FILE_READ_MOST)}, so it is not shown here. Ask its agent for the part you need.`
+			return `It is larger than ${bytesWords(read.most ?? FILE_READ_MOST)}, so it is not shown here. Ask its agent for the part you need.`
 		}
 		case "Hidden": {
 			return "Its name says it holds a secret, so kira never reads it."
 		}
 		case "Gone": {
-			return "It is not in the last save: it was removed, or never saved."
+			return kind === "machine"
+				? "It is not there now, or it is not a file."
+				: "It is not in the last save: it was removed, or never saved."
 		}
 	}
 }
@@ -185,11 +221,7 @@ const FolderPage = Html.component({
 			return h.p
 				.attrs(sx(styles.note))
 				.children(
-					h.props.path === "/"
-						? h.props.kind === "bot"
-							? "Nothing is saved yet: the bot has not run a command in this conversation."
-							: "Nothing is saved yet: its agent has not run a command."
-						: "Nothing is saved here.",
+					h.props.path === "/" ? NO_FOLDER[h.props.kind].top : NO_FOLDER[h.props.kind].below,
 				)
 		}
 		return h.div.children(
@@ -289,7 +321,7 @@ const FileView = Html.component({
 							language === null ? [] : coloured(read.text, language).tokens,
 						),
 					)
-			: h.p.attrs(sx(styles.note)).children(fileWords(read))
+			: h.p.attrs(sx(styles.note)).children(fileWords(read, h.props.kind))
 	},
 })
 
@@ -330,8 +362,10 @@ const SearchResults = Html.component({
 			? EmptyState(h, {
 					title: "No lines like that",
 					hint: found.truncated
-						? "The search stopped before it read every file. Search in a folder to read the rest."
-						: "Search is exact, and reads the saved text files.",
+						? stoppedWords(h.props.kind)
+						: h.props.kind === "machine"
+							? "Search is exact, and reads the text files git does not ignore."
+							: "Search is exact, and reads the saved text files.",
 					density: "compact",
 				})
 			: h.div.children(
@@ -348,12 +382,7 @@ const SearchResults = Html.component({
 							),
 						),
 					),
-					found.truncated &&
-						h.p
-							.attrs(sx(styles.note))
-							.children(
-								"The search stopped before it read every file. Search in a folder to read the rest.",
-							),
+					found.truncated && h.p.attrs(sx(styles.note)).children(stoppedWords(h.props.kind)),
 				)
 	},
 })
@@ -370,7 +399,7 @@ const PanelMessage = UiSchema.TaggedEnum({
 })
 
 /**
- * The Files panel of a session on the agents' host: one folder at a time with its path above it, a
+ * The Files panel of a session: one folder at a time with its path above it, a
  * file read in place of the list with a way back, and a search over the saved text files.
  */
 export const FilesPanel = Html.component({
@@ -420,6 +449,9 @@ export const FilesPanel = Html.component({
 		}),
 	view: (h, model) => {
 		const { kind, session } = h.props
+		const refused = Option.map(AsyncResult.error(h.queries.top), refusalWords)
+		const unreadable =
+			Option.isSome(refused) && (kind === "machine" || refused.value === OLDER_HOST)
 		const here = model.file !== null ? model.file : model.path
 		const page = (cursor: string | null) =>
 			FolderPage(h, {
@@ -440,9 +472,9 @@ export const FilesPanel = Html.component({
 							: PanelMessage.ShowedMore({ cursor: event.cursor }),
 			})
 		return h.section.attrs({ "aria-label": "Files", ...sx(styles.panel) }).children(
-			h.p.attrs(sx(styles.note)).children(kind === "bot" ? BOT_FILES_NOTE : FILES_NOTE),
-			// an older agent service can't search either: no box that could find nothing
-			Option.getOrNull(Option.map(AsyncResult.error(h.queries.top), refusalWords)) !== OLDER_HOST &&
+			h.p.attrs(sx(styles.note)).children(NOTES[kind]),
+			// an older agent service, or a machine that can't be read now, can't search either
+			!unreadable &&
 				h.form
 					.attrs({ role: "search", "aria-label": "Search the files", ...sx(styles.search) })
 					.on("submit", PanelMessage.SubmittedSearch(), { preventDefault: true })
