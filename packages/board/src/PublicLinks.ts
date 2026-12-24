@@ -18,7 +18,7 @@ export type LinkItem = typeof LinkItem.Type
 type Kind = LinkItem["kind"]
 
 /** Everything a guest is given of an item. What is not here cannot be reached through the link. */
-export interface GuestView {
+interface GuestView {
 	readonly title: string
 	/** HTML the kind wrote, with whatever a member wrote in it escaped */
 	readonly body: string
@@ -30,7 +30,7 @@ export interface GuestView {
 }
 
 /** How one kind is shown to a guest. A kind with none cannot be shared. */
-export interface GuestKind {
+interface GuestKind {
 	/** What it is called, or undefined when there is no such item to share. */
 	readonly title: (id: string) => string | undefined
 	/** What a guest sees now; undefined once it is put away. `at` is a file's address in the page. */
@@ -68,7 +68,7 @@ export interface NewPublicLink {
 }
 
 /** The most links that are open at once: past it, some are to be turned off. */
-export const LINKS_AT_MOST = 500
+const LINKS_AT_MOST = 500
 /** How often a link that is being looked at writes that it was opened. */
 const OPENED_EVERY = 60_000
 const SWITCH = "public_links"
@@ -94,7 +94,7 @@ const FileBytes = Schema.Struct({
 	kind: Schema.String,
 	size: Schema.Int,
 })
-export type GuestFile = typeof FileBytes.Type
+type GuestFile = typeof FileBytes.Type
 
 export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 	/** Whether the workspace lets anything be shared so: it does until a person turns it off. */

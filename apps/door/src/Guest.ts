@@ -50,7 +50,7 @@ const shell = async (
 		`sandbox${runs === undefined ? "" : " allow-scripts"}`,
 	].join("; ")
 	return new Response(
-		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escaped(title)}</title><style>${style.replaceAll("</", "<\\/")}</style></head><body>${body}${script === null ? "" : `<script>${script}</script>`}</body></html>`,
+		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escaped(title)}</title><style>${style.replaceAll("</", String.raw`<\/`)}</style></head><body>${body}${script === null ? "" : `<script>${script}</script>`}</body></html>`,
 		{
 			status,
 			headers: {

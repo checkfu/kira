@@ -62,7 +62,7 @@ const setUp = (more: Partial<GuestKinds["design"]> = {}) => {
 	file("paper", "application/pdf", "doc")
 	return { sql, board, links, names }
 }
-const refusedWith = (tag: string, work: () => unknown) => {
+const refusedWith = (tag: string, work: () => void) => {
 	try {
 		work()
 	} catch (error) {

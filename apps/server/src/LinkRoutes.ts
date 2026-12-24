@@ -91,30 +91,26 @@ export const makeLinkRoutes = (board: Linked) => {
 	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
 
+/** What a read of the board answers for a link's secret, now. */
+const asked = <A>(secret: string, read: (digest: string, now: number) => Option.Option<A>) =>
+	Effect.gen(function* () {
+		const digest = yield* digestOf(secret)
+		const now = yield* Clock.currentTimeMillis
+		return Option.getOrNull(read(digest, now))
+	})
+
 /** What the server's Worker asks of the workspace for a guest. The link's secret is all a guest has. */
-export const makeGuestGate = (board: Pick<Linked, "publicLinks">) => {
-	const asked =
-		<A>(read: (digest: string, now: number) => A) =>
-		(secret: string) =>
-			Effect.gen(function* () {
-				const digest = yield* digestOf(secret)
-				const now = yield* Clock.currentTimeMillis
-				return read(digest, now)
-			})
-	return {
-		page: (secret: string) =>
-			asked((digest, now) =>
-				Option.getOrNull(
-					Option.map(
-						board.publicLinks.view(digest, now, (file) => `${GUEST_PATH}${secret}/files/${file}`),
-						({ files: _files, ...page }): GuestPage => page,
-					),
-				),
-			)(secret),
-		file: (secret: string, id: string) =>
-			asked((digest, now) => Option.getOrNull(board.publicLinks.file(digest, id, now)))(secret),
-	}
-}
+export const makeGuestGate = ({ publicLinks }: Pick<Linked, "publicLinks">) => ({
+	page: (secret: string) =>
+		asked(secret, (digest, now) =>
+			Option.map(
+				publicLinks.view(digest, now, (file) => `${GUEST_PATH}${secret}/files/${file}`),
+				({ files: _files, ...page }): GuestPage => page,
+			),
+		),
+	file: (secret: string, id: string) =>
+		asked(secret, (digest, now) => publicLinks.file(digest, id, now)),
+})
 type GuestGate = ReturnType<typeof makeGuestGate>
 
 const nothing = HttpServerResponse.jsonUnsafe({ error: "Not Found" }, { status: 404 })
