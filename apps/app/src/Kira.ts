@@ -260,6 +260,8 @@ export {
 	nothingRead,
 	emptyWords,
 	refusedAs,
+	refusalWords,
+	askAnAdmin,
 	failureText,
 } from "./kira/Selectors.ts"
 export type { BotChoice } from "./kira/Selectors.ts"

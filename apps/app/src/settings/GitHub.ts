@@ -11,7 +11,7 @@ import {
 	SignInToGitHub,
 	SignOutOfGitHub,
 } from "../GitHubConnection.ts"
-import { nameOf, People, peopleOf } from "../Kira.ts"
+import { askAnAdmin, GetMe, nameOf, People, peopleOf } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
@@ -59,6 +59,7 @@ export const GitHub = Html.component({
 	queries: {
 		connection: { query: GitHubConnectionOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 	// come back to by the browser's Back, the page is not on its way to GitHub any more
 	restore: (model) => ({ ...model, leaving: false, forgetting: false }),
@@ -132,6 +133,7 @@ export const GitHub = Html.component({
 				)
 		}
 		const { app, cannot, you, byHand } = found
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		const hint = (text: string) => h.span.attrs(sx(part.hint, part.hintWrap)).children(text)
 		const connect = h.form
 			.attrs(sx(part.sections))
@@ -164,9 +166,11 @@ export const GitHub = Html.component({
 		return h.div.attrs(sx(part.section)).children(
 			...words,
 			app === null
-				? cannot === null
-					? connect
-					: h.p.attrs(sx(part.empty)).children(cannot)
+				? cannot !== null
+					? h.p.attrs(sx(part.empty)).children(cannot)
+					: ask === null
+						? connect
+						: h.p.attrs(sx(part.empty)).children(`Not connected. ${ask}`)
 				: h.div
 						.attrs(sx(part.card))
 						.children(
@@ -185,9 +189,10 @@ export const GitHub = Html.component({
 							ButtonLink(h, app.install, { size: "sm", emphasis: "outline" })
 								.attrs({ target: "_blank", rel: "noreferrer" })
 								.children("Choose repositories"),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", Message.PressedForget())
-							.children("Disconnect"),
+						ask === null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", Message.PressedForget())
+								.children("Disconnect"),
 					),
 			app !== null &&
 				!app.lost &&
