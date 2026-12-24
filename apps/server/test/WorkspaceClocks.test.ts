@@ -72,7 +72,7 @@ const workspace = (empty = false) => {
 		makeWorkspaceClocks({
 			backups: NO_BACKUPS,
 			pushes: NO_PUSHES,
-			pulls: NO_PUSHES,
+			gitHub: [],
 			erase: () => Effect.succeed(true),
 			storage,
 			alarm: held,
@@ -271,7 +271,7 @@ describe("a step that messages a bot", () => {
 				const { scheduler } = yield* makeWorkspaceClocks({
 					backups: NO_BACKUPS,
 					pushes: NO_PUSHES,
-					pulls: NO_PUSHES,
+					gitHub: [],
 					erase: () => Effect.succeed(true),
 					storage,
 					alarm: held,

@@ -42,8 +42,8 @@ interface WorkspaceClocksGiven {
 	readonly backups: Timed
 	/** what a pass of notices to devices left unsent */
 	readonly pushes: Timed
-	/** what connected repositories had open before their webhooks told of anything */
-	readonly pulls: Timed
+	/** what the workspace's app on GitHub does on time */
+	readonly gitHub: ReadonlyArray<Timed>
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
 }
@@ -82,7 +82,7 @@ const clocksOf = ({
 	alarm,
 	backups,
 	pushes,
-	pulls,
+	gitHub,
 	made,
 }: WorkspaceClocksGiven & {
 	readonly board: TheBoard
@@ -211,7 +211,7 @@ const clocksOf = ({
 		localClock,
 		backups,
 		pushes,
-		pulls,
+		...gitHub,
 		...made,
 	])
 	return { scheduler }

@@ -252,6 +252,7 @@ describe("connecting GitHub from Settings", () => {
 					contents: "write",
 					pull_requests: "write",
 					checks: "read",
+					statuses: "read",
 					issues: "read",
 					metadata: "read",
 				},
@@ -348,7 +349,7 @@ describe("connecting GitHub from Settings", () => {
 			yield* kira.connected
 			yield* kira.shown
 			const token = yield* kira.calls.tokenFor("acme/web", { contents: "read" })
-			assert.strictEqual(token === undefined ? "" : Redacted.value(token), "ghs_made")
+			assert.strictEqual(token === undefined ? "" : Redacted.value(token.token), "ghs_made")
 			assert.deepStrictEqual(kira.there.scopes.at(-1), {
 				repositories: ["web"],
 				permissions: { contents: "read" },

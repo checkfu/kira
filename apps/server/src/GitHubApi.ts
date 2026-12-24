@@ -252,14 +252,25 @@ const answered = Effect.fn("GitHub.ask")(
 	inTime("GitHub"),
 )
 
-/** A source over GitHub with an import's key; none unless the key names repositories rightly. */
-export const githubApi = (key: string): TrackerSource | undefined => {
+/**
+ * A source over GitHub with an import's key; none unless the key names repositories rightly. With no
+ * token of the person's, a repository the workspace's own app is on is read as that app.
+ */
+export const githubApi = (
+	key: string,
+	appToken: (repo: string) => Effect.Effect<Redacted.Redacted | undefined, SourceError> = () =>
+		Effect.undefined,
+): TrackerSource | undefined => {
 	const read = readKey(key)
 	if (read === undefined) {
 		return undefined
 	}
 	const { repos, token } = read
-	const get = getWith(token === null ? null : Redacted.make(token))
+	const given = token === null ? null : Redacted.make(token)
+	const get = (repo: string, path: string) =>
+		Effect.flatMap(given === null ? appToken(repo) : Effect.succeed(given), (as) =>
+			getWith(as ?? null)(`/repos/${repo}${path}`),
+		)
 
 	/** One page of what a repository lists, and where the next starts. */
 	const pageOf = <A>(
@@ -277,7 +288,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 			if (repo === undefined) {
 				return { items: [], next: null }
 			}
-			const got = yield* shaped(decode(yield* get(path(repo, start.page))))
+			const got = yield* shaped(decode(yield* get(repo, path(repo, start.page))))
 			const full = got.length === PAGE
 			const next = full
 				? `${start.repo}:${start.page + 1}`
@@ -291,7 +302,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 		// the people to match: each repository's assignees, one page of them
 		people: Effect.map(
 			Effect.forEach(repos, (repo) =>
-				Effect.flatMap(get(`/repos/${repo}/assignees?per_page=${PAGE}`), (body) =>
+				Effect.flatMap(get(repo, `/assignees?per_page=${PAGE}`), (body) =>
 					shaped(decodeUsers(body)),
 				),
 			),
@@ -302,7 +313,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 		),
 		teams: Effect.forEach(repos, (repo) =>
 			Effect.map(
-				Effect.flatMap(get(`/repos/${repo}`), (body) => shaped(decodeRepo(body))),
+				Effect.flatMap(get(repo, ""), (body) => shaped(decodeRepo(body))),
 				(found): TrackerTeam => ({
 					id: repo,
 					name: found.full_name,
@@ -315,14 +326,14 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 			switch (kind) {
 				case "labels":
 					return pageOf(
-						(repo, page) => `/repos/${repo}/labels?per_page=${PAGE}&page=${page}`,
+						(repo, page) => `/labels?per_page=${PAGE}&page=${page}`,
 						decodeLabels,
 						trackerLabelOf,
 						after,
 					)
 				case "milestones":
 					return pageOf(
-						(repo, page) => `/repos/${repo}/milestones?state=all&per_page=${PAGE}&page=${page}`,
+						(repo, page) => `/milestones?state=all&per_page=${PAGE}&page=${page}`,
 						decodeMilestones,
 						trackerMilestoneOf,
 						after,
@@ -331,7 +342,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 					// the oldest first, so issues are numbered in the order they were filed
 					return pageOf(
 						(repo, page) =>
-							`/repos/${repo}/issues?state=all&sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
+							`/issues?state=all&sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
 						decodeIssues,
 						trackerIssueOf,
 						after,
@@ -339,7 +350,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 				case "comments":
 					return pageOf(
 						(repo, page) =>
-							`/repos/${repo}/issues/comments?sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
+							`/issues/comments?sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
 						decodeComments,
 						trackerCommentOf,
 						after,

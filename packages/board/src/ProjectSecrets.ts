@@ -69,8 +69,11 @@ export const GivenSecret = Schema.Struct({
 })
 export type GivenSecret = typeof GivenSecret.Type
 
-/** What a person gives for a repository's access: only the token. */
-export const GivenRepoAccess = Schema.Struct({ value: SentSecret })
+/** What a person gives for a repository's access: a token, or their yes to the workspace's app on GitHub. */
+export const GivenRepoAccess = Schema.Union([
+	Schema.Struct({ value: SentSecret }),
+	Schema.Struct({ app: Schema.Literal(true) }),
+])
 
 /** A secret as a page shows it: never its value. */
 export const ProjectSecretShown = Schema.Struct({
@@ -86,14 +89,20 @@ export type ProjectSecretShown = typeof ProjectSecretShown.Type
  * or for another, the one the project had before its address was changed (so it is not used, and
  * the page asks again).
  */
+/** Whether the workspace's app on GitHub is on the repository, so it can be asked in place of a token. */
+const canApp = Schema.optional(Schema.Boolean)
 export const RepoAccessShown = Schema.Union([
-	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("None", { canApp }),
 	Schema.TaggedStruct("Set", {
+		canApp,
+		/** the app gives it, and no pasted token */
+		byApp: Schema.optional(Schema.Boolean),
 		repo: Schema.String,
 		by: Schema.NullOr(Schema.String),
 		at: Schema.NullOr(Schema.String),
 	}),
 	Schema.TaggedStruct("ForAnother", {
+		canApp,
 		was: Schema.String,
 		by: Schema.NullOr(Schema.String),
 		at: Schema.NullOr(Schema.String),

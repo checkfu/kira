@@ -82,6 +82,30 @@ export class SetRepoAccess extends AppCommand.Service<SetRepoAccess>()("kira/Set
 	)
 }
 
+/** Has the workspace's app on GitHub give a project its repository, in place of a pasted token. */
+export class UseGitHubApp extends AppCommand.Service<UseGitHubApp>()("kira/UseGitHubApp", {
+	args: { id: Schema.String },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: ({ id }) => [RepoAccessOf.entry({ id }), ProjectGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(
+						http,
+						HttpClientRequest.put(`/api/projects/${encodeURIComponent(id)}/repo-access`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ app: true }),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
 /** Takes a project's repository access away. */
 export class RemoveRepoAccess extends AppCommand.Service<RemoveRepoAccess>()(
 	"kira/RemoveRepoAccess",
@@ -182,6 +206,8 @@ const RepoMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	TypedToken: { value: Schema.Redacted(Schema.String) },
 	ClickedSave: {},
+	/** the workspace's app on GitHub, in place of a token */
+	ClickedApp: {},
 	ClickedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
@@ -228,6 +254,17 @@ export const ProjectRepoAccess = Html.component({
 					),
 				)
 			},
+			ClickedApp: () =>
+				isSaving($.model.save)
+					? $.model
+					: $.evolve({ save: SAVING, token: NOTHING }).run(
+							UseGitHubApp.make({ id: $.props.id }).pipe(
+								Command.match({
+									onSuccess: () => RepoMessage.Settled({ error: null }),
+									onFailure: (error: string) => RepoMessage.Settled({ error }),
+								}),
+							),
+						),
 			ClickedRemove: () =>
 				isSaving($.model.save)
 					? $.model
@@ -286,6 +323,22 @@ export const ProjectRepoAccess = Html.component({
 					onOpenChange: (open) => RepoMessage.ChangedOpen({ open }),
 					children: [
 						form.children(
+							shown?.canApp === true &&
+								!(shown._tag === "Set" && shown.byApp === true) &&
+								h.div.attrs(sx(styles.form)).children(
+									h.p
+										.attrs(sx(styles.note))
+										.children(
+											"The workspace's app on GitHub is on this repository, so no token has to be made. Sessions get one for its code alone, to read and to push, and it is replaced every hour.",
+										),
+									h.div.children(
+										Button(h, { size: "sm", emphasis: "outline" })
+											.attrs({ "aria-disabled": locked ? "true" : "false" })
+											.on("click", RepoMessage.ClickedApp())
+											.children("Use the GitHub app"),
+									),
+									h.p.attrs(sx(styles.note)).children("Or give a token of your own."),
+								),
 							h.p
 								.attrs(sx(styles.note))
 								.children(

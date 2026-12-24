@@ -58,7 +58,7 @@ const Runs = Schema.Struct({
 
 /** What a token may be used for: asked for each time, and never more than the app was given. */
 type GitHubRights = Readonly<
-	Partial<Record<"contents" | "pull_requests" | "checks" | "issues", "read" | "write">>
+	Partial<Record<"contents" | "pull_requests" | "checks" | "statuses" | "issues", "read" | "write">>
 >
 
 /** GitHub's most for a page, and the most pages of repositories kira reads. */
@@ -104,14 +104,14 @@ export const makeGitHubApp = (
 	})
 
 	const tokens = new Map<string, { readonly token: Redacted.Redacted; readonly until: number }>()
-	const tokenOf = (installation: number, asked: Schema.Json) =>
+	const tokenOf = (installation: number, asked: Schema.Json, lasting = 0) =>
 		Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis
 			// for this app alone: one made after it has installations of its own
 			const key = JSON.stringify([board.github.app()?.id, installation, asked])
 			const held = tokens.get(key)
-			if (held !== undefined && held.until > now) {
-				return held.token
+			if (held !== undefined && held.until > now + lasting) {
+				return held
 			}
 			const body = yield* postWith(yield* asApp)(
 				`/app/installations/${installation}/access_tokens`,
@@ -128,22 +128,25 @@ export const makeGitHubApp = (
 			if (until > now) {
 				tokens.set(key, { token, until })
 			}
-			return token
+			return { token, until }
 		})
 
-	/** A token for this repository (owner/name) alone, with these rights; undefined where the app is not on it. */
-	const tokenFor = (repo: string, permissions: GitHubRights) =>
+	/**
+	 * A token for this repository (owner/name) alone, with these rights, good for `lasting` longer at
+	 * least; undefined where the app is not on it.
+	 */
+	const tokenFor = (repo: string, permissions: GitHubRights, lasting = 0) =>
 		Effect.suspend(() => {
 			const installation = board.github.installationOf(repo)
 			const [, name] = repo.split("/")
 			return installation === undefined || name === undefined
 				? Effect.undefined
-				: tokenOf(installation, { repositories: [name], permissions })
+				: tokenOf(installation, { repositories: [name], permissions }, lasting)
 		})
 
 	const reposOf = (installation: number) =>
 		Effect.gen(function* () {
-			const token = yield* tokenOf(installation, { permissions: { metadata: "read" } })
+			const { token } = yield* tokenOf(installation, { permissions: { metadata: "read" } })
 			const all: Array<GitHubRepo> = []
 			for (let page = 1; page <= PAGES_MOST; page += 1) {
 				const { repositories } = yield* read(
@@ -200,11 +203,11 @@ export const makeGitHubApp = (
 	/** Reads a repository's open pull requests as they stand, and how the checks on each went. */
 	const readPulls = (repo: string) =>
 		Effect.gen(function* () {
-			const token = yield* tokenFor(repo, { pull_requests: "read", checks: "read" })
-			if (token === undefined) {
+			const given = yield* tokenFor(repo, { pull_requests: "read", checks: "read" })
+			if (given === undefined) {
 				return
 			}
-			const get = getWith(token)
+			const get = getWith(given.token)
 			const pulls = yield* read(
 				Schema.Array(PullSeen),
 				yield* get(
@@ -301,6 +304,17 @@ export const makeGitHubApp = (
 		/** whether the app's key opens here */
 		opens: Effect.map(secrets, (kept) => kept !== undefined),
 		tokenFor,
+		/** to read a repository with, wherever kira would go with no token */
+		readToken: (rights: "issues" | "pull_requests") => (repo: string) =>
+			Effect.map(
+				tokenFor(
+					repo,
+					rights === "issues"
+						? { issues: "read" }
+						: { pull_requests: "read", checks: "read", statuses: "read" },
+				),
+				(given) => given?.token,
+			),
 		look,
 		clock,
 		make,

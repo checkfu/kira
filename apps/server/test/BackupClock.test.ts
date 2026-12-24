@@ -82,7 +82,7 @@ const makeWorkspace = Effect.fnUntraced(function* () {
 			settle: Effect.void,
 			backups: backupClock(board, record, keep, Effect.void),
 			pushes: NO_PUSHES,
-			pulls: NO_PUSHES,
+			gitHub: [],
 		})
 		yield* scheduler.wake
 		return { keep, scheduler, record }

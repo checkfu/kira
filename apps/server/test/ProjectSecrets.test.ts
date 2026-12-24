@@ -53,7 +53,9 @@ interface Credential {
 }
 
 /** The agent service: vaults (each its own credentials), and what it was sent. */
-const setUp = () =>
+const setUp = (
+	lends: Parameters<typeof makeProjectSecretRoutes>[2] = { tokenFor: () => Effect.undefined },
+) =>
 	Effect.gen(function* () {
 		const sql = memory()
 		const board = makeBoard(sql)
@@ -134,7 +136,7 @@ const setUp = () =>
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = builtOf(makeProjectSecretRoutes(board, checkfu))
+		const routes = builtOf(makeProjectSecretRoutes(board, checkfu, lends))
 		const call = (who: string | null, method: string, path: string, body?: unknown) =>
 			Effect.flatMap(
 				answeredBy(
@@ -172,6 +174,48 @@ const REPO_PATH = "/api/projects/pa/repo-access"
 const SECRETS = "/api/projects/pa/secrets"
 
 describe("a project's repository access", () => {
+	it.effect(
+		"is given by the workspace's GitHub app at the lead's yes, until a token replaces it",
+		() =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const kira = yield* setUp({
+					tokenFor: (repo) =>
+						Effect.sync(() => {
+							asked.push(repo)
+							return { token: Redacted.make("ghs_lent"), until: 3_600_000 }
+						}),
+				})
+				kira.board.github.added(70, [{ name: "Acme/API", private: true }])
+				const before = yield* kira.call(BEN, "GET", REPO_PATH)
+				assert.deepStrictEqual(JSON.parse(before.said), { _tag: "None", canApp: true })
+				// a project's lead decides, and nothing is asked of GitHub for anyone else
+				kira.board.projects.edit("pa", "lead", null, ADA, person(ADA, 5), "k4")
+				assert.strictEqual((yield* kira.call(BEN, "PUT", REPO_PATH, { app: true })).status, 403)
+				assert.isEmpty(asked)
+				const set = yield* kira.call(ADA, "PUT", REPO_PATH, { app: true })
+				assert.deepInclude(JSON.parse(set.said), { _tag: "Set", byApp: true })
+				assert.deepStrictEqual(asked, [REPO])
+				const made = kira.sent.find((each) => each.line === "POST /v1/vaults/vlt_1/credentials")
+				assert.strictEqual(JSON.parse(made?.body ?? "{}").auth.token, "ghs_lent")
+				assert.notInclude([kira.everything(), set.said].join(), "ghs_lent")
+				assert.deepInclude(kira.board.github.lent("pa"), { repo: REPO, until: 3_600_000 })
+				const pasted = yield* kira.call(ADA, "PUT", REPO_PATH, { value: TOKEN })
+				assert.notProperty(JSON.parse(pasted.said), "byApp")
+				assert.isUndefined(kira.board.github.lent("pa"))
+			}),
+	)
+
+	it.effect("is refused in words where the app is not on the repository", () =>
+		Effect.gen(function* () {
+			const { call, sent } = yield* setUp()
+			const refused = yield* call(ADA, "PUT", REPO_PATH, { app: true })
+			assert.strictEqual(refused.status, 409)
+			assert.include(refused.said, "isn't on this repository")
+			assert.isEmpty(sent.filter(({ line }) => line.startsWith("POST")))
+		}),
+	)
+
 	it.effect(
 		"goes to the project's own vault, scoped to its repository, and is kept nowhere in kira",
 		() =>

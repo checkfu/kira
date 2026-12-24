@@ -44,6 +44,16 @@ const RepoRow = Schema.Struct({
 	installation: Schema.Int,
 })
 
+const Lent = Schema.Struct({
+	project: Schema.String,
+	/** the repository's whole address, as its project had it */
+	repo: Schema.String,
+	vault: Schema.String,
+	credential: Schema.String,
+	until: Schema.Int,
+})
+type Lent = typeof Lent.Type
+
 export const makeGitHubApps = (
 	sql: Sql,
 	/** the app is on this repository, and tells of every event kira reads */
@@ -141,6 +151,7 @@ export const makeGitHubApps = (
 			sql.atomically(() => {
 				sql.run("DELETE FROM github_app")
 				sql.run("DELETE FROM github_repos")
+				sql.run("DELETE FROM github_lent")
 			}),
 		/** GitHub says there is no such app, or there is again. With none, no repository is connected. */
 		stands: (is: boolean, at: number): void =>
@@ -214,6 +225,28 @@ export const makeGitHubApps = (
 			const due = unread().map(({ retryAt }) => retryAt ?? 0)
 			return due.length === 0 ? null : Math.min(...due)
 		},
+		/** The token the app gave a project's hosted sessions: where the agent service holds it, and until when. */
+		lent: (project: string): Lent | undefined =>
+			rows(
+				sql,
+				Lent,
+				"SELECT project, repo, vault, credential, until FROM github_lent WHERE project = ?",
+				project,
+			)[0],
+		lend: ({ project, repo, vault, credential, until }: Lent): void =>
+			sql.run(
+				`INSERT INTO github_lent (project, repo, vault, credential, until) VALUES (?, ?, ?, ?, ?)
+				ON CONFLICT (project) DO UPDATE SET repo = excluded.repo, vault = excluded.vault,
+					credential = excluded.credential, until = excluded.until`,
+				project,
+				repo,
+				vault,
+				credential,
+				until,
+			),
+		/** It is no longer kept fresh: a pasted token took its place, or it was taken away. */
+		unlend: (project: string): void =>
+			sql.run("DELETE FROM github_lent WHERE project = ?", project),
 		/** A repository's pull requests were read, or could not be and are tried again later. */
 		read: (repo: string, well: boolean, at: number): void =>
 			sql.run(

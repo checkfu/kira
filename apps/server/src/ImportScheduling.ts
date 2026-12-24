@@ -65,6 +65,8 @@ export const makeImportScheduling = (
 	tell: Effect.Effect<void>,
 	/** the files people upload to be imported */
 	uploads: Uploads,
+	/** reads a repository the workspace's app on GitHub is on */
+	appToken?: Parameters<typeof githubApi>[1],
 ) =>
 	Effect.gen(function* () {
 		// where imports from the tracker read; with no address, this workspace imports none
@@ -84,7 +86,7 @@ export const makeImportScheduling = (
 			source === "tracker"
 				? Option.flatMap(tracker, (api) => Option.fromNullishOr(api(key)))
 				: source === "github"
-					? Option.fromNullishOr(githubApi(key))
+					? Option.fromNullishOr(githubApi(key, appToken))
 					: source === WORKSPACE
 						? Option.fromNullishOr(workspace(key))
 						: source === CHAT

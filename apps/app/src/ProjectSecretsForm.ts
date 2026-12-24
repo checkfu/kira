@@ -113,6 +113,9 @@ export const accessSummary = (shown: RepoAccessShown | undefined): string => {
 export const accessWords = (shown: RepoAccessShown | undefined, repo: string): string => {
 	switch (shown?._tag) {
 		case "Set": {
+			if (shown.byApp === true) {
+				return `The workspace's app on GitHub gives sessions access to ${repo}. Its token is kept on the agent service and replaced every hour. Give a token to use that instead.`
+			}
 			return `Access to ${repo} was set ${setBy(shown.by, shown.at)}. Its token is kept on the agent service and cannot be shown again: give a new one to replace it.`
 		}
 		case "ForAnother": {

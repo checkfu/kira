@@ -222,6 +222,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "the workspace's app on GitHub, whose key is a sealed secret: a restored workspace makes its own",
 	},
 	{ table: "github_repos", why: "the repositories that app is on: gone with it" },
+	{ table: "github_lent", why: "tokens of that app the agent service holds, each for an hour" },
 	{ table: "github_errands", why: "who is on GitHub's pages to make it, for an hour" },
 	{
 		table: "push_devices",
