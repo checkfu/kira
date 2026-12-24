@@ -965,11 +965,23 @@ export const makeBoard = (
 		askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)
 			? { ...actor, outside: true }
 			: actor
-	/**
-	 * Starts a session in a terminal on one of the person's machines. One started from an issue is
-	 * told the issue before what its person wrote (the same words a hosted one gets), and moves the
-	 * issue on as `host` does.
-	 */
+	/** The issue a new session works on is one that stands; a start sent again is the session there is. */
+	const worksOnStanding = (session: {
+		readonly id: string
+		readonly issue?: string | null | undefined
+	}) => {
+		if (
+			session.issue === undefined ||
+			session.issue === null ||
+			code.get(session.id) !== undefined
+		) {
+			return
+		}
+		if (issues.get(session.issue)?.archived !== false) {
+			throw refusal("NotFound", "The issue to work on is archived or gone.")
+		}
+	}
+	/** Starts a session on one of the person's machines. */
 	const start = (
 		session: NewCodeSession,
 		actor: Actor,
@@ -977,15 +989,12 @@ export const makeBoard = (
 		askedIn: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
-			// an issue id of before is kept on the session, and nothing is built from it
+			worksOnStanding(session)
 			return code.start(session, asking(actor, askedIn), key, askedIn)
 		})
 	/**
-	 * Starts a session on the agents' host. One started from an issue works on a
-	 * standing issue, in its project; it is told the issue (outside, if any of
-	 * that is), and the issue moves on to in progress if it had not started: the
-	 * starter's own change, so one undo puts it back. Its assignee and delegate
-	 * stay as they are.
+	 * Starts a session on the agents' host. The issue it works on, if one is named, is only
+	 * linked: its status, assignee and delegate stay as they are.
 	 */
 	const host = (
 		session: NewHostedSession,
@@ -994,7 +1003,7 @@ export const makeBoard = (
 		askedIn: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
-			// an issue id of before is kept on the session, and nothing is built from it
+			worksOnStanding(session)
 			return code.host(session, asking(actor, askedIn), key, askedIn)
 		})
 	/**
@@ -1016,14 +1025,18 @@ export const makeBoard = (
 	// issue, the bot no longer has it and its assignee is told. A bot signed in from outside
 	// is only named on the issue, as before: it acts when it next calls.
 
-	/** The sessions on an issue that are not over: started by hand or by a delegation. */
-	const sessionsOn = (issue: string): ReadonlyArray<string> =>
+	/**
+	 * Whether a delegation's session on an issue is still going. One a person started from the issue
+	 * is their own work beside it: it holds no bot back, and its end takes the issue from none.
+	 */
+	const delegateAtWork = (issue: string): boolean =>
 		rows(
 			sql,
 			IdRow,
-			"SELECT id FROM code_sessions WHERE issue = ? AND bot IS NULL AND archived = 0 AND COALESCE(state, '') != 'ended'",
+			`SELECT id FROM code_sessions WHERE issue = ? AND bot IS NULL AND archived = 0
+				AND COALESCE(state, '') != 'ended' AND json_extract(sent_with, '$.kira.kind') = 'delegated' LIMIT 1`,
 			issue,
-		).map((row) => row.id)
+		).length > 0
 	/** Whether a bot lives in kira and may be given work now: made on the host, not paused. */
 	const livesHere = (bot: string): boolean => {
 		const life = hosted.life(bot)
@@ -1032,11 +1045,11 @@ export const makeBoard = (
 	/**
 	 * After a person delegated an issue to a bot that lives in kira: its session, in the same
 	 * write. Only a person's delegation starts one; a bot's at the door does not. An issue that
-	 * already has a session going gets no second. With no repository to work in none is started:
+	 * already has a bot's session going gets no second. With no repository to work in none is started:
 	 * the bot is woken in a chat instead.
 	 */
 	const delegated = (issue: Issue, bot: string, actor: Actor, key: string): void => {
-		if (actor.kind !== "person" || !livesHere(bot) || sessionsOn(issue.id).length > 0) {
+		if (actor.kind !== "person" || !livesHere(bot) || delegateAtWork(issue.id)) {
 			return
 		}
 		// the delegation moves the issue on, as its starter's own change
@@ -1069,8 +1082,8 @@ export const makeBoard = (
 		})
 	}
 	/**
-	 * A session ended: if it worked on an issue whose delegate lives in kira, opened no pull
-	 * request that fixes the issue, and no other session on the issue is going, the bot no
+	 * A delegation's session ended: if the issue's delegate lives in kira, it opened no pull
+	 * request that fixes the issue, and no other of a delegation is going, the bot no
 	 * longer has it. The clear is a line of history of its own, so it can be put back, and the
 	 * assignee is told. A person who delegated it to another bot meanwhile keeps that. Answers
 	 * whom it told on the issue, null for nobody.
@@ -1079,10 +1092,11 @@ export const makeBoard = (
 		const issue = session.issue === null ? undefined : issues.get(session.issue)
 		if (
 			issue === undefined ||
+			session.sentWith?.kira?.kind !== "delegated" ||
 			issue.archived ||
 			issue.delegate === null ||
 			hosted.get(issue.delegate) === undefined ||
-			sessionsOn(issue.id).length > 0 ||
+			delegateAtWork(issue.id) ||
 			// given to this bot after the session began: that is a newer word, and stays
 			records
 				.history("issue", issue.id)

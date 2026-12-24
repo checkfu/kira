@@ -188,7 +188,11 @@ export const makeTalkActs = (core: DoorCore) => {
 			case "CodeStart": {
 				// from the agent, or from what a person said yes to (there the machine is named by its id)
 				const given = decode(Acts.CodeStart.input, input)
-				const project = given.project === undefined ? null : findProject(given.project).id
+				const issue = given.issue === undefined ? undefined : findIssue(given.issue)
+				// the project named, or the one its issue is in: as the person's card says it
+				const project =
+					given.project === undefined ? (issue?.project ?? null) : findProject(given.project).id
+				const worksOn = issue === undefined ? {} : { issue: issue.id }
 				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
 				const askedIn =
 					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined
@@ -214,7 +218,7 @@ export const makeTalkActs = (core: DoorCore) => {
 							...(given.base === undefined ? {} : { base: given.base }),
 							...(given.model === undefined ? {} : { model: given.model }),
 							...startsWith(given.leeway ?? "works"),
-							...(given.issue === undefined ? {} : { issue: findIssue(given.issue).id }),
+							...worksOn,
 						},
 						call.actor,
 						key,
@@ -238,6 +242,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						harness: tool,
 						prompt: given.prompt,
 						...(given.base === undefined ? {} : { base: given.base }),
+						...worksOn,
 					},
 					call.actor,
 					key,

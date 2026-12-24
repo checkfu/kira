@@ -172,6 +172,8 @@ export const AppRoute = Route.union(
 		CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
 		/** Code's start, with a message's words to begin from. */
 		CodeFromMessage: Route.make("/code/from/:message", { params: { message: Schema.String } }),
+		/** Code's start, for an issue: the session works on it. Named by the issue's key. */
+		CodeFromIssue: Route.make("/code/issue/:key", { params: { key: Schema.String } }),
 		/** Code's start, carrying on a session that is over: named by that session's id. */
 		CodeAfter: Route.make("/code/after/:id", { params: { id: Schema.String } }),
 		Chat: Route.make("/chat"),
@@ -555,6 +557,9 @@ export const messageHref = (
 
 export const codeFromMessageHref = (message: string) =>
 	AppRoute.CodeFromMessage.href({ params: { message } })
+
+/** Code's start, for the issue with this key. */
+export const codeFromIssueHref = (key: string) => AppRoute.CodeFromIssue.href({ params: { key } })
 
 /** Code's start, carrying on the session with this id. */
 export const codeAfterHref = (id: string) => AppRoute.CodeAfter.href({ params: { id } })

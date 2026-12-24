@@ -996,7 +996,8 @@ export const Acts = {
 			),
 			issue: Schema.optional(
 				Key.annotate({
-					description: `On kira's host only: the issue it works on, such as KIR-12. It is told the issue and the latest of its thread, works in the issue's project, and the issue moves on to in progress if it had not started.`,
+					description:
+						"The issue it works on, such as KIR-12: the issue then lists the session. It works in the issue's project unless you name another. It is not told the issue, so say in the prompt what it needs of it. The issue's status, assignee and delegate stay as they are.",
 				}),
 			),
 			askedIn: Schema.optional(
