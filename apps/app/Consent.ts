@@ -29,7 +29,7 @@ const shell = (title: string, body: string) => `<!doctype html>
 <style>
 	:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 	body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: light-dark(#f7f7f8, #111113); color: light-dark(#1b1b1f, #ececf0); }
-	main { width: min(420px, calc(100vw - 32px)); background: light-dark(#fff, #1b1b1f); border: 1px solid light-dark(#e4e4e8, #2c2c32); border-radius: 12px; padding: 24px; }
+	main { box-sizing: border-box; width: min(420px, calc(100vw - 32px)); background: light-dark(#fff, #1b1b1f); border: 1px solid light-dark(#e4e4e8, #2c2c32); border-radius: 12px; padding: 24px; }
 	h1 { font-size: 17px; font-weight: 600; margin: 0 0 12px; }
 	p { font-size: 14px; line-height: 1.5; margin: 0 0 12px; color: light-dark(#4a4a55, #b4b4bf); }
 	strong { color: light-dark(#1b1b1f, #ececf0); font-weight: 600; }
