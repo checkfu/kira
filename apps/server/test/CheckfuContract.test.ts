@@ -328,6 +328,7 @@ const chatted = {
 	files: [{ file: "file_1", path: "chat/notes.txt" }],
 }
 const apps = {
+	signIns: [],
 	door: DOOR,
 	connections: [
 		{
