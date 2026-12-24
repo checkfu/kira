@@ -64,6 +64,7 @@ const HISTORY = "changes"
 const historyAt = (type: string) => `${HISTORY}:${type}`
 
 const TypeRow = Schema.Struct({ type: Schema.String })
+const ChangedRow = Schema.Struct({ n: Schema.Int })
 const LastRow = Schema.Struct({ last: Schema.NullOr(Schema.Int) })
 
 const wordsOf = (statement: string) => new Set(statement.match(/\w+/gu))
@@ -127,10 +128,8 @@ export const makeReadSources = (given: Sql) => {
 	let last = lastLine()
 	/** the types of record whose history alone is being read */
 	let only: ReadonlyArray<string> | undefined
-	/** something moved that no table says: a beat with nothing written before it, a changed schema */
+	/** something moved that no table says: what the server holds in memory, or the schema itself */
 	let unsaid = false
-	/** whether a table was written since the last beat */
-	let wrote = false
 
 	const touchesOf = (statement: string): Touches => {
 		const known = seen.get(statement)
@@ -162,48 +161,52 @@ export const makeReadSources = (given: Sql) => {
 			}
 		}
 	}
-	const note = (statement: string) => {
-		if (SCHEMA.test(statement)) {
-			schema = schemaOf(given)
-			seen.clear()
-			unsaid = true
-			return
-		}
-		const { asks, writes } = touchesOf(statement)
+	/** What the read a fiber answers has asked: only what gives rows can be in its answer. */
+	const asked = (statement: string) => {
 		const reading = Option.flatMap(Option.fromNullishOr(Fiber.getCurrent()), (fiber) =>
 			Context.getOption(fiber.context, Reading),
 		)
 		if (Option.isSome(reading)) {
 			learn(
 				reading.value,
-				asks.flatMap((table) =>
+				touchesOf(statement).asks.flatMap((table) =>
 					table === HISTORY && only !== undefined ? only.map(historyAt) : [table],
 				),
 			)
 		}
-		if (writes.includes(BEATS)) {
-			unsaid ||= !wrote
-			wrote = false
+	}
+	/** What a statement moved: nothing where it met no row, as most of what tidies up does. */
+	const written = (statement: string) => {
+		if (SCHEMA.test(statement)) {
+			schema = schemaOf(given)
+			seen.clear()
+			unsaid = true
+			return
+		}
+		const { writes } = touchesOf(statement)
+		if (writes.length === 0 || rows(given, ChangedRow, "SELECT changes() AS n")[0]?.n === 0) {
+			return
 		}
 		for (const table of writes) {
-			wrote ||= table !== BEATS
 			if (table !== HISTORY || !ADDS_HISTORY.test(statement)) {
 				moved.add(table)
 			}
 		}
 	}
+
 	return {
 		/** The database, with what each statement asks and writes seen as it runs. */
 		sql: {
 			...given,
 			all: (query: string, ...binds: ReadonlyArray<Bind>) => {
 				const found = given.all(query, ...binds)
-				note(query)
+				written(query)
+				asked(query)
 				return found
 			},
 			run: (query: string, ...binds: ReadonlyArray<Bind>) => {
 				given.run(query, ...binds)
-				note(query)
+				written(query)
 			},
 			historyOf: <A>(types: ReadonlyArray<string>, work: () => A): A => {
 				const before = only
@@ -246,7 +249,6 @@ export const makeReadSources = (given: Sql) => {
 				!hit.has(source) && !(whole && source.startsWith(historyAt("")))
 			moved = new Set()
 			unsaid = false
-			wrote = false
 			return unknown
 				? []
 				: [...learned].flatMap(([read, sources]) =>
