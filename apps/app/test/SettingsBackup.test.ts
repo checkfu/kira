@@ -17,7 +17,7 @@ const seen = (
 	Effect.runSync(
 		Effect.scoped(
 			Effect.map(HtmlScene.make(Backup, {}), (s) => {
-				s.loaded("size", { bytes, backup })
+				s.loaded("size", { bytes, backup, files: null })
 					.expect(Locator.text("direct conversations you’re not part of", { exact: false }))
 					.toExist()
 					.expect(Locator.text("Uploaded files stay in R2", { exact: false }))
