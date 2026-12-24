@@ -286,7 +286,7 @@ export const KeymapLegend = <M>(
 	label = "Keyboard shortcuts",
 	style?: Style,
 	/** draws an entry's keys itself, for a sheet where they can be changed; null leaves them as they are */
-	drawKeys?: (entry: KeymapEntry) => View.Input<M, unknown> | null,
+	drawKeys?: (entry: KeymapEntry) => View.Input<M> | null,
 ) =>
 	h.dl.attrs({ "aria-label": label, ...sx(styles.keymap, style) }).children(
 		...entries.flatMap((entry) => [

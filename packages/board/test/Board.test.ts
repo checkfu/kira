@@ -1773,13 +1773,14 @@ describe("backup", () => {
 		made.issues.edit("a", "status", "backlog", "todo", claude, "k3")
 		made.bots.connect(CLAUDE_ID, "Claude", ada())
 		made.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, ada())
+		made.machines.saidAcp(`machine_${"a".repeat(32)}`, true)
 		made.code.start(
 			{
 				id: "s1",
 				title: "Fix it",
 				prompt: "Fix the login page",
 				machine: `machine_${"a".repeat(32)}`,
-				harness: "claude-code",
+				harness: "acp",
 			},
 			ada(),
 			"k5",
@@ -1874,13 +1875,14 @@ describe("a bot's session", () => {
 		made.tables.create({ id: "t", title: "Hires" }, next(), "t")
 		made.automations.create({ id: "a", title: "Weekly notes" }, next(), "a")
 		made.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, next())
+		made.machines.saidAcp(`machine_${"a".repeat(32)}`, true)
 		made.code.start(
 			{
 				id: "s1",
 				title: "Fix it",
 				prompt: "Fix the login page",
 				machine: `machine_${"a".repeat(32)}`,
-				harness: "claude-code",
+				harness: "acp",
 			},
 			next(),
 			"s1",

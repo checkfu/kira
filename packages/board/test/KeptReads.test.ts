@@ -49,8 +49,9 @@ const workspace = () => {
 		ada(15),
 	)
 	made.machines.connect({ id: MACHINE, name: "Studio" }, ada(16))
+	made.machines.saidAcp(MACHINE, true)
 	made.code.start(
-		{ id: "s", title: "Fix", prompt: "Fix it", harness: "codex", machine: MACHINE },
+		{ id: "s", title: "Fix", prompt: "Fix it", harness: "acp", machine: MACHINE },
 		ada(16),
 		"s",
 	)

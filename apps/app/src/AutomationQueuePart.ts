@@ -93,7 +93,7 @@ const choicesFor = (
 					.map(({ id, title }) => [id, title] as const)
 			: column === "cycle"
 				? cycles.map(({ id, name }) => [id, name] as const)
-				: fixedValues(column)
+				: fixedValues(column, chosen)
 
 /** How many records the filters match now: asked again as they change. */
 const QueueCount = Html.component({

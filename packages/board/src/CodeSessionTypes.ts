@@ -59,18 +59,35 @@ export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMa
  * sends cannot drift from what the board keeps.
  */
 
-/** The coding agents a person runs on their own machine, with their own login. */
-export const MachineHarness = MachineTool
-
-export type MachineHarness = typeof MachineHarness.Type
-
 /** The agent that runs a session on the agents' host, on the workspace's model keys. */
 export const HOSTED_HARNESS = "pi"
 
 /** Which coding agent runs a session: the host's, or a person's own tool on their machine. */
-export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineHarness.literals])
+export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineTool.literals])
 
 export type CodeHarness = typeof CodeHarness.Type
+
+/**
+ * What a session is started on: the host's agent, or one of a machine's agents. The rest of
+ * `CodeHarness` ran sessions in a terminal, and are only read.
+ */
+export const StartedOn = Schema.Literals([HOSTED_HARNESS, "acp"]).annotate({
+	message: `A session starts on kira's host (leave harness out) or on one of a machine's coding tools: harness acp, with the tool as agent, such as claude or codex.`,
+})
+export type StartedOn = typeof StartedOn.Type
+
+/**
+ * Where a session runs: on the agents' host, as an agent on a machine, or, as sessions once did, in
+ * a terminal there. kira no longer shows terminals, so one of those is over, and only read.
+ */
+export const whereRuns = ({
+	machine,
+	harness,
+}: {
+	readonly machine: string | null
+	readonly harness: CodeHarness
+}): "host" | "agent" | "terminal" =>
+	machine === null ? "host" : harness === "acp" ? "agent" : "terminal"
 
 /** A coding agent's name as people know it. */
 export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
@@ -751,20 +768,20 @@ export const CodeSessionListed = CodeSession.mapFields(
 
 export type CodeSessionListed = typeof CodeSessionListed.Type
 
-/** A session to run in a terminal on one of the caller's own machines. */
+/** A session to run on one of the caller's own machines, by one of its agents. */
 export const NewCodeSession = Schema.Struct({
 	id: Id,
 	title: CodeTitle,
 	project: Schema.optional(Schema.NullOr(Id)),
 	machine: MachineId,
-	harness: MachineHarness,
-	/** What to ask its coding agent first, when the person wrote it in kira. Left out, the terminal opens bare. */
+	harness: Schema.Literal("acp"),
+	/** What to ask its coding agent first, when the person wrote it in kira. */
 	prompt: Schema.optional(CodePrompt),
 	/** The issue it works on: the issue lists it, and its pull request says it fixes it. */
 	issue: Schema.optional(Schema.NullOr(Id)).pipe(Schema.withDecodingDefaultKey(Effect.undefined)),
 	/** Where it starts from; left out, its project's base branch. */
 	base: Schema.optional(StartFrom),
-	/** Which of its machine's agents runs it: only for an agent that is not in a terminal (harness acp). */
+	/** Which of its machine's agents runs it. */
 	agent: Schema.optionalKey(CodeModel),
 	/** The name of that agent, as its person knew it when starting the session; an older page sends none. */
 	agentName: Schema.optionalKey(CodeModel),

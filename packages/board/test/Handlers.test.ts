@@ -677,7 +677,8 @@ describe("the server's answers", () => {
 				const BOB = { headers: { [ACTOR_HEADER]: "bob@example.com" } }
 				const machine = `machine_${"a".repeat(32)}`
 				board.machines.connect({ id: machine, name: "Studio" }, ada)
-				board.code.start({ id: "s1", title: "Fix", machine, harness: "codex" }, ada, "k1")
+				board.machines.saidAcp(machine, true)
+				board.code.start({ id: "s1", title: "Fix", machine, harness: "acp" }, ada, "k1")
 				board.code.placed("s1", "t7", ada, "k2")
 				const asked = { kind: "permission", since: 4, message: "npm test" } as const
 				board.code.told("s1", "waiting", ada, 4, undefined, "host", asked)
@@ -701,11 +702,12 @@ describe("the server's answers", () => {
 			const ada = person("ada@example.com", 3)
 			const machine = `machine_${"a".repeat(32)}`
 			board.machines.connect({ id: machine, name: "Studio" }, ada)
-			board.code.start({ id: "s1", title: "Fix", machine, harness: "codex" }, ada, "k1")
+			board.machines.saidAcp(machine, true)
+			board.code.start({ id: "s1", title: "Fix", machine, harness: "acp" }, ada, "k1")
 			board.code.placed("s1", "t7", ada, "k2")
 			const api = yield* clientOf(board)
 			assert.isTrue((yield* api.CodeGet({ id: "s1" }, ADA)).carry?.yours)
-			board.code.start({ id: "s2", title: "Next", machine, harness: "codex" }, ada, "k3")
+			board.code.start({ id: "s2", title: "Next", machine, harness: "acp" }, ada, "k3")
 			board.code.told("s1", "waiting", ada, 4)
 			yield* api.MachineRevoke({ id: machine }, ADA)
 			const after = yield* api.CodeGet({ id: "s1" }, ADA)
@@ -769,7 +771,8 @@ describe("the server's answers", () => {
 			const api = yield* clientOf(board)
 			const machine = `machine_${"a".repeat(32)}`
 			board.machines.connect({ id: machine, name: "Studio" }, person("ada@example.com", 4))
-			const session = { id: "s1", title: "Fix login", machine, harness: "claude-code" } as const
+			board.machines.saidAcp(machine, true)
+			const session = { id: "s1", title: "Fix login", machine, harness: "acp" } as const
 			const started = yield* api.CodeStart({ session, key: "k1" }, ADA)
 			assert.deepStrictEqual(
 				[started.owner, started.machine, started.life],
@@ -786,8 +789,9 @@ describe("the server's answers", () => {
 			const api = yield* hostedClientOf(board)
 			const machine = `machine_${"a".repeat(32)}`
 			board.machines.connect({ id: machine, name: "Studio" }, person("ada@example.com", 4))
+			board.machines.saidAcp(machine, true)
 			yield* api.IssueFile({ issue: { id: "i1", title: "Login breaks" }, key: "i1" }, ADA)
-			const on = { title: "Fix", machine, harness: "claude-code" } as const
+			const on = { title: "Fix", machine, harness: "acp" } as const
 			yield* api.CodeStart(
 				{ session: { ...on, id: "s1", prompt: "Fix KIR-1 first" }, key: "k1" },
 				ADA,
@@ -847,6 +851,7 @@ describe("the server's answers", () => {
 			const ada = person("ada@example.com", 4)
 			const machine = `machine_${"a".repeat(32)}`
 			board.machines.connect({ id: machine, name: "Studio" }, ada)
+			board.machines.saidAcp(machine, true)
 			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "p1" }, ADA)
 			yield* api.ProjectCreate({ project: { id: "q", title: "Other" }, key: "p2" }, ADA)
 			const session = {
@@ -854,7 +859,7 @@ describe("the server's answers", () => {
 				title: "Fix login",
 				project: "p",
 				machine,
-				harness: "claude-code",
+				harness: "acp",
 			} as const
 			yield* api.CodeStart({ session, key: "k1" }, ADA)
 			yield* api.CodeEdit({ id: "s1", field: "archived", was: false, to: true, key: "k2" }, ADA)
@@ -1242,7 +1247,7 @@ describe("the server's answers", () => {
 					id: `s_${askedIn}`,
 					title: "Go",
 					machine: `machine_${"e".repeat(32)}`,
-					harness: "claude-code" as const,
+					harness: "acp" as const,
 				}
 				assert.strictEqual(
 					yield* refusedTag(

@@ -15,7 +15,7 @@ const ON_MINI = {
 	id: "m1",
 	title: "Tidy the tests",
 	machine: MINI.id,
-	harness: "claude-code",
+	harness: "acp",
 } as const
 
 const board = () => {
@@ -24,6 +24,7 @@ const board = () => {
 	made.people.invite(BOB, person(ADA, 1))
 	made.people.join(BOB, "Bob", person(BOB, 1))
 	made.machines.connect(MINI, person(ADA, 2))
+	made.machines.saidAcp(MINI.id, true)
 	return made
 }
 /** A hosted session of Ada's with its run, not yet seen to stand any way. */

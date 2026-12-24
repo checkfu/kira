@@ -1,6 +1,5 @@
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
-import { MachineHarness } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
@@ -75,12 +74,13 @@ export const seeded = () => {
 	board.hosted.made(BOT, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 18)
 	board.hosted.startChat({ id: CHAT, bot: BOT, text: "What is stuck?" }, bea(19))
 	board.machines.connect({ id: MACHINE, name: "Studio" }, bea(20))
+	board.machines.saidAcp(MACHINE, true)
 	board.code.start(
 		{
 			id: "code_one",
 			title: "Fix the login",
 			machine: MACHINE,
-			harness: MachineHarness.literals[0],
+			harness: "acp",
 		},
 		bea(21),
 		"k-s1",

@@ -33,6 +33,7 @@ const board = () => {
 	made.people.invite(BOB, person(ADA, 1))
 	made.people.join(BOB, "Bob", person(BOB, 1))
 	made.machines.connect(MINI, ada(2))
+	made.machines.saidAcp(MINI.id, true)
 	return made
 }
 
@@ -71,7 +72,7 @@ describe("files given to a session before it begins", () => {
 	it("are not taken for an id that belongs to a session already", () => {
 		const { code } = board()
 		code.start(
-			{ id: "code_s1", title: "Fix", prompt: "Go", machine: MINI.id, harness: "claude-code" },
+			{ id: "code_s1", title: "Fix", prompt: "Go", machine: MINI.id, harness: "acp" },
 			ada(5),
 			"k1",
 		)
@@ -84,7 +85,7 @@ describe("files given to a session before it begins", () => {
 		code.holdFile(held("f1"), ada(1000))
 		code.holdFile({ ...held("f2"), session: "code_s2" }, ada(2000))
 		code.start(
-			{ id: "code_s2", title: "Fix", prompt: "Go", machine: MINI.id, harness: "claude-code" },
+			{ id: "code_s2", title: "Fix", prompt: "Go", machine: MINI.id, harness: "acp" },
 			ada(3000),
 			"k1",
 		)
@@ -106,7 +107,7 @@ describe("files given to a session before it begins", () => {
 		const { code } = board()
 		const start = (id: string) =>
 			code.start(
-				{ id, title: "Fix", prompt: "Go", machine: MINI.id, harness: "claude-code" },
+				{ id, title: "Fix", prompt: "Go", machine: MINI.id, harness: "acp" },
 				ada(3000),
 				id,
 			)
