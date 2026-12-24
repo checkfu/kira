@@ -305,10 +305,10 @@ describe("connections", () => {
 			),
 			"NotAllowedHere",
 		)
-		// the workspace holds a bridge's, given by any person
+		// the workspace holds a bridge's, given by an admin
 		board.connections.start(
 			{ id: "bridge", owner: WORKSPACE, server: SERVER },
-			person(BEA, 41),
+			person(ADA, 41),
 			"k-bridge",
 		)
 		assert.strictEqual(board.connections.list(WORKSPACE).length, 1)
@@ -316,7 +316,7 @@ describe("connections", () => {
 
 	it("a bot takes a workspace connection's tools, its person's alone, at the agent's limit", () => {
 		const board = setUp()
-		// the workspace's connection: any person gives it, and a bot of theirs takes it
+		// the workspace's connection: an admin gives it, and a bot of theirs takes it
 		board.connections.start(
 			{ id: "c-ws", owner: WORKSPACE, server: SERVER },
 			person(ADA, 10),

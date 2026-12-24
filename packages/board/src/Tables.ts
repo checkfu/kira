@@ -3554,4 +3554,16 @@ CREATE TABLE read_sources (
 ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE imports ADD COLUMN left_in_all INTEGER NOT NULL DEFAULT 0;
 `,
+	// what each person may do here (People.ts, Role), in place of who started the workspace. A workspace
+	// always has an owner: with none left, whoever is here longest
+	`
+ALTER TABLE people ADD COLUMN role TEXT NOT NULL DEFAULT 'member';
+-- what everyone who is no owner becomes: this one line decides it
+UPDATE people SET role = 'member';
+UPDATE people SET role = 'owner' WHERE owner = 1 AND state = 'active';
+UPDATE people SET role = 'owner' WHERE NOT EXISTS (
+	SELECT 1 FROM people WHERE role = 'owner'
+) AND email = (SELECT email FROM people WHERE state = 'active' ORDER BY joined_at, email LIMIT 1);
+ALTER TABLE people DROP COLUMN owner;
+`,
 ]

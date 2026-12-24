@@ -278,7 +278,7 @@ export const handlers = (
 	const gate = (name: Rpc, headers: Headers.Headers) =>
 		Effect.tap(member(headers), (actor) =>
 			Effect.tapError(
-				asking(() => admitRpc(name, actor, (bot) => board.bots.get(bot)?.mayWrite)),
+				asking(() => admitRpc(name, actor, board)),
 				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
 			),
 		)
@@ -447,6 +447,7 @@ export const handlers = (
 		PersonRename: ({ name }) => acting((actor) => board.people.rename(actor.by, name, actor)),
 		PersonInvite: ({ email }) => acting((actor) => board.people.invite(email, actor)),
 		PersonWithdraw: ({ email }) => acting((actor) => board.people.withdraw(email, actor)),
+		PersonSetRole: ({ email, role }) => acting((actor) => board.people.setRole(email, role, actor)),
 		PersonRemove: ({ email, key, automationsTo }) =>
 			acting((actor) => board.removePerson(email, actor, key, automationsTo)),
 		Bots: (_) =>

@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { Email, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** A person's name as the workspace shows it. */
@@ -19,6 +19,14 @@ const PersonName = Schema.String.check(
 const PersonState = Schema.Literals(["active", "invited", "removed"])
 type PersonState = typeof PersonState.Type
 
+/** What a person may do here, each more than the one before it. */
+export const Role = Schema.Literals(["viewer", "member", "admin", "owner"])
+export type Role = typeof Role.Type
+/** The roles a person can be given. */
+export const GivenRole = Schema.Literals(["member", "admin", "owner"])
+export const hasRole = (role: Role, needs: Role): boolean =>
+	Role.literals.indexOf(role) >= Role.literals.indexOf(needs)
+
 /** How long an invitation waits for its person to sign in. */
 export const INVITE_LASTS = 7 * 86_400_000
 
@@ -30,12 +38,14 @@ export const Person = Schema.Struct({
 	/** Who invited them and when, while they are invited. */
 	invitedBy: Schema.NullOr(Email),
 	invitedAt: Schema.NullOr(Schema.Int),
-	/** They started the workspace: nobody else removes them. */
+	/** From before it was answered, a member; `owner` says the rest. */
+	role: Role.pipe(Schema.withDecodingDefaultKey(Effect.succeed("member" as const))),
+	/** Whether their role is owner, for a page from before roles. */
 	owner: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type Person = typeof Person.Type
 
-const PersonRow = Schema.Struct({ ...Person.fields, owner: Flag })
+const PersonRow = Person.mapFields(({ owner: _, ...fields }) => ({ ...fields, role: Role }))
 
 /**
  * Where a person is at a moment, each state its own variant, read off their row here and nowhere
@@ -88,6 +98,7 @@ export const PERSON_ONLY = [
 	"TableDiscard",
 	"PurgeIssue",
 	"PurgeContact",
+	"PurgeChannel",
 	"Star",
 	"View",
 	"Emoji",
@@ -100,6 +111,7 @@ export const PERSON_ONLY = [
 	"AnswerApproval",
 	"ChangeBot",
 	"ManagePeople",
+	"RemovePerson",
 	"Notifications",
 	"Machine",
 	"Channel",
@@ -132,15 +144,53 @@ export const personOnly = (operation: PersonOnly, actor: Actor): void => {
 	}
 }
 
+/** Refuses someone whose role is less than this, and says who can: the one check of a role at a record. */
+export const roleOnly = (sql: Sql, needs: Role, actor: Actor): void => {
+	if (actor.kind === "system") {
+		return
+	}
+	const role = rows(
+		sql,
+		Schema.Struct({ role: Role }),
+		"SELECT role FROM people WHERE email = ? AND state = 'active'",
+		emailOf(personFor(actor)),
+	)[0]?.role
+	if (role !== undefined && hasRole(role, needs)) {
+		return
+	}
+	const able = rows(
+		sql,
+		Schema.Struct({ name: Schema.String, role: Role }),
+		"SELECT name, role FROM people WHERE state = 'active' ORDER BY name, email",
+	).filter((each) => hasRole(each.role, needs))
+	throw refusal(
+		"NotYours",
+		needs === "member"
+			? "You can look at this workspace, not change it. Ask an admin for more."
+			: `Only ${needs === "owner" ? "an owner" : "an admin"} can do that. Ask ${able
+					.slice(0, 3)
+					.map(({ name }) => name)
+					.join(" or ")}.`,
+	)
+}
+
+/** A workspace always has an owner: with none, the one here longest is. */
+export const keepOwner = (sql: Sql): void =>
+	sql.run(
+		`UPDATE people SET role = 'owner' WHERE NOT EXISTS (
+			SELECT 1 FROM people WHERE state = 'active' AND role = 'owner'
+		) AND email = (SELECT email FROM people WHERE state = 'active' ORDER BY joined_at, email LIMIT 1)`,
+	)
+
 const SELECT =
-	"SELECT email, name, joined_at AS joinedAt, state, invited_by AS invitedBy, invited_at AS invitedAt, owner FROM people"
+	"SELECT email, name, joined_at AS joinedAt, state, invited_by AS invitedBy, invited_at AS invitedAt, role FROM people"
 
 const peopleIn = (
 	sql: Sql,
 	query: string,
 	...values: ReadonlyArray<string>
 ): ReadonlyArray<Person> =>
-	rows(sql, PersonRow, query, ...values).map((row) => ({ ...row, owner: row.owner === 1 }))
+	rows(sql, PersonRow, query, ...values).map((row) => ({ ...row, owner: row.role === "owner" }))
 
 export const makePeople = (sql: Sql, beat: () => void) => {
 	const change = (statement: string, ...values: ReadonlyArray<Bind>) =>
@@ -162,6 +212,19 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 			at - INVITE_LASTS,
 		)
 
+	/** Refuses to take away the only owner: there would be nobody to make another. */
+	const anotherOwner = (email: string) => {
+		if (
+			!any(
+				sql,
+				"SELECT 1 FROM people WHERE state = 'active' AND role = 'owner' AND email != ?",
+				emailOf(email),
+			)
+		) {
+			throw refusal("NotAllowedHere", "A workspace needs an owner: make someone else one first.")
+		}
+	}
+
 	return {
 		/**
 		 * Whether this address may join now, by the rule `join` keeps: a
@@ -169,6 +232,9 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 		 * workspace nobody has joined. Reads only.
 		 */
 		/** Nobody has joined: the next to join claims the workspace. Reads only. */
+		/** Refuses a caller whose role is less than this, read now: for what is asked outside the gate. */
+		needs: (role: Role, actor: Actor): void => roleOnly(sql, role, actor),
+
 		/** Whether this address is a member now. Reads only. */
 		member: (email: string): boolean => active(email),
 
@@ -221,11 +287,11 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 				// nobody is here yet, so the first to sign in starts the workspace and owns it; or the
 				// deployment vouches for them, which is how the people of its account join without an invitation
 				change(
-					"INSERT INTO people (email, name, joined_at, owner) VALUES (?, ?, ?, ?)",
+					"INSERT INTO people (email, name, joined_at, role) VALUES (?, ?, ?, ?)",
 					address,
 					name,
 					actor.at,
-					any(sql, "SELECT 1 FROM people WHERE state = 'active'") ? 0 : 1,
+					any(sql, "SELECT 1 FROM people WHERE state = 'active'") ? "member" : "owner",
 				)
 			} else {
 				throw refusal("NotInvited")
@@ -292,7 +358,7 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 			change(
 				`INSERT INTO people (email, name, joined_at, state, invited_by, invited_at) VALUES (?, ?, ?, 'invited', ?, ?)
 				ON CONFLICT (email) DO UPDATE SET state = 'invited', invited_by = excluded.invited_by,
-					invited_at = excluded.invited_at, removed_at = NULL
+					invited_at = excluded.invited_at, removed_at = NULL, role = 'member'
 					WHERE state != 'invited' OR invited_by IS NOT excluded.invited_by OR invited_at IS NOT excluded.invited_at`,
 				address,
 				address,
@@ -326,33 +392,52 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 
 		/**
 		 * Marks a member removed: they can no longer sign in to this workspace.
-		 * Refused for the last member, and for the one who started it unless they
-		 * leave themselves. What follows from it (their work, their bots) is the
+		 * Refused for the last member, and for the last owner. What follows from it (their work, their bots) is the
 		 * board's `removePerson`.
 		 */
 		remove: (email: string, actor: Actor): void => {
-			personOnly("ManagePeople", actor)
+			personOnly("RemovePerson", actor)
 			if (!active(actor.by)) {
 				throw refusal("NotAMember")
 			}
 			if (!active(email)) {
 				throw refusal("NotFound", "They aren't a member.")
 			}
-			const removed = get(email)
-			if (removed?.owner === true && emailOf(actor.by) !== emailOf(email)) {
-				throw refusal(
-					"NotYours",
-					`${removed.name} started this workspace, so only they can leave it.`,
-				)
+			// anyone may leave; taking another out is an admin's, and an owner out an owner's
+			const owner = get(email)?.role === "owner"
+			if (emailOf(actor.by) !== emailOf(email)) {
+				roleOnly(sql, owner ? "owner" : "admin", actor)
 			}
 			if (!any(sql, "SELECT 1 FROM people WHERE state = 'active' AND email != ?", emailOf(email))) {
 				throw refusal("LastPerson")
 			}
+			if (owner) {
+				anotherOwner(email)
+			}
 			change(
-				"UPDATE people SET state = 'removed', removed_at = ?, owner = 0 WHERE email = ?",
+				"UPDATE people SET state = 'removed', removed_at = ?, role = 'member' WHERE email = ?",
 				actor.at,
 				emailOf(email),
 			)
+		},
+
+		/** Gives a member another role: an admin's to do, but making or lowering an owner is an owner's. */
+		setRole: (email: string, role: typeof GivenRole.Type, actor: Actor): Person => {
+			personOnly("ManagePeople", actor)
+			const address = emailOf(email)
+			const before = get(address)
+			if (before?.state !== "active") {
+				throw refusal("NotFound", "They aren't a member.")
+			}
+			roleOnly(sql, role === "owner" || before.role === "owner" ? "owner" : "admin", actor)
+			if (before.role === role) {
+				return before
+			}
+			if (before.role === "owner") {
+				anotherOwner(address)
+			}
+			change("UPDATE people SET role = ? WHERE email = ?", role, address)
+			return { ...before, role, owner: role === "owner" }
 		},
 
 		get,

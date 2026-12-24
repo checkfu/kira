@@ -1,3 +1,4 @@
+import { GivenRole, hasRole } from "@kira/board/People"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
@@ -14,6 +15,7 @@ import {
 	People,
 	peopleOf,
 	RemovePerson,
+	SetPersonRole,
 	WithdrawInvite,
 	nothingRead,
 } from "../Kira.ts"
@@ -22,7 +24,7 @@ import { nowOf, nowSource } from "../Now.ts"
 import { changesSinceHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
-import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -33,6 +35,7 @@ const MembersMessage = UiSchema.TaggedEnum({
 	TypedInvite: { email: Schema.String },
 	SubmittedInvite: {},
 	ClickedWithdraw: { email: Schema.String },
+	PickedRole: { email: Schema.String, role: GivenRole },
 	ClickedRemove: { email: Schema.String },
 	/** who is asked to take over the automations that run as the one being removed */
 	PickedHeir: { email: Schema.String },
@@ -60,7 +63,13 @@ export const MEMBERS_LEDE = "Invite people to this workspace and see who is in i
 
 /** By the invite field: what an invitation gives the person who takes it up. */
 export const JOINED_CAN =
-	"Whoever joins can do all a member can, inviting and removing people too; only the one who started the workspace is removed by nobody else."
+	"Whoever joins is a member: they do all the work there is, and an admin runs the workspace."
+
+/** To an owner who has made nobody an admin yet: what no one else here can do. */
+export const ONLY_OWNERS =
+	"Members can't invite or remove people, connect an app for the workspace, import, or delete for good. Make someone an admin below to share that."
+
+const ROLE_NAMES = { viewer: "Viewer", member: "Member", admin: "Admin", owner: "Owner" }
 
 /** Under the invite field: who needs no invitation, and so who does. */
 export const JOIN_WITHOUT_INVITE =
@@ -122,6 +131,8 @@ const MembersShown = Html.component({
 						),
 			ClickedWithdraw: ({ email }) =>
 				$.evolve({ error: null }).run(WithdrawInvite.make({ email }).pipe(changed)),
+			PickedRole: ({ email, role }) =>
+				$.evolve({ error: null }).run(SetPersonRole.make({ email, role }).pipe(changed)),
 			ClickedRemove: ({ email }) => $.evolve({ removing: email, heir: null, error: null }),
 			PickedHeir: ({ email }) => $.evolve({ heir: email }),
 			CanceledRemove: () => $.evolve({ removing: null }),
@@ -152,6 +163,8 @@ const MembersShown = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const everyone = peopleOf(h.queries.directory)
 		const members = everyone.filter((person) => person.state === "active")
+		const mine = members.find((person) => person.email === me?.email)?.role ?? "member"
+		const runs = hasRole(mine, "admin")
 		const invited = everyone.filter((person) => person.state === "invited")
 		const inviterOf = (email: string | null) =>
 			email === null ? "someone" : nameOf(everyone, email)
@@ -165,7 +178,7 @@ const MembersShown = Html.component({
 		const heirs = members.filter((person) => person.email !== removing?.email)
 		const personRow = (
 			person: (typeof everyone)[number],
-			end: ReturnType<typeof Button<MembersMessage>> | null,
+			end: ReturnType<typeof Button<MembersMessage>> | null | false,
 			hint: string,
 		) =>
 			h.div
@@ -190,32 +203,57 @@ const MembersShown = Html.component({
 									title: `What ${person.name} changed in the last day, to look over or put back`,
 								})
 								.children("What they changed"),
+						person.state === "active" && roleMenu(person),
 						end,
 					),
 				)
+		/** What someone may be made, by the reader: an owner makes and lowers an owner, an admin the rest. */
+		const roleMenu = (person: (typeof everyone)[number]) =>
+			!runs || (person.role === "owner" && mine !== "owner")
+				? h.span.attrs(sx(part.hint)).children(ROLE_NAMES[person.role])
+				: Select(h, { size: "sm" })
+						.attrs({ "aria-label": `Role of ${person.name}` })
+						.value(person.role)
+						.on("change", ({ value }) =>
+							MembersMessage.PickedRole({
+								email: person.email,
+								role: Schema.is(GivenRole)(value) ? value : "member",
+							}),
+						)
+						.children(
+							GivenRole.literals
+								.filter((role) => role !== "owner" || mine === "owner")
+								.map((role) =>
+									h.option
+										.key(role)
+										.attrs({ value: role, selected: role === person.role ? "" : undefined })
+										.children(ROLE_NAMES[role]),
+								),
+						)
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, "Members", MEMBERS_LEDE),
 			// the board checks an address and says why in the page's words: the browser's own bubble
 			// is not this page's look, and says less
-			h.form
-				.attrs({ "aria-label": "Invite someone", novalidate: "", ...sx(part.inviteForm) })
-				.on("submit", MembersMessage.SubmittedInvite(), { preventDefault: true })
-				.children(
-					Input(h, { size: "sm" })
-						.attrs({
-							type: "email",
-							"aria-label": "Email to invite",
-							placeholder: "name@example.com",
-							autocomplete: "off",
-						})
-						.value(model.invite)
-						.on("input", ({ value }) => MembersMessage.TypedInvite({ email: value })),
-					Button(h, { size: "sm", tone: "accent", type: "submit" })
-						.disabled(model.invite.trim() === "")
-						.children("Invite"),
-				),
+			runs &&
+				h.form
+					.attrs({ "aria-label": "Invite someone", novalidate: "", ...sx(part.inviteForm) })
+					.on("submit", MembersMessage.SubmittedInvite(), { preventDefault: true })
+					.children(
+						Input(h, { size: "sm" })
+							.attrs({
+								type: "email",
+								"aria-label": "Email to invite",
+								placeholder: "name@example.com",
+								autocomplete: "off",
+							})
+							.value(model.invite)
+							.on("input", ({ value }) => MembersMessage.TypedInvite({ email: value })),
+						Button(h, { size: "sm", tone: "accent", type: "submit" })
+							.disabled(model.invite.trim() === "")
+							.children("Invite"),
+					),
 			// said where it matters: by the field an invitation starts from
-			h.p.attrs(sx(part.formHint)).children(JOINED_CAN, " ", JOIN_WITHOUT_INVITE),
+			runs && h.p.attrs(sx(part.formHint)).children(JOINED_CAN, " ", JOIN_WITHOUT_INVITE),
 			model.error === null
 				? null
 				: h.p.attrs({ role: "alert", ...sx(part.empty) }).children(model.error),
@@ -226,10 +264,11 @@ const MembersShown = Html.component({
 						invited.map((person) =>
 							personRow(
 								person,
-								Button(h, { size: "sm", emphasis: "outline" })
-									.attrs({ "aria-label": `Withdraw the invite for ${person.email}` })
-									.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
-									.children("Withdraw"),
+								runs &&
+									Button(h, { size: "sm", emphasis: "outline" })
+										.attrs({ "aria-label": `Withdraw the invite for ${person.email}` })
+										.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
+										.children("Withdraw"),
 								`Invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
 							),
 						),
@@ -248,6 +287,10 @@ const MembersShown = Html.component({
 			h.h3
 				.attrs(sx(part.heading))
 				.children(members.length === 1 ? "1 person" : `${members.length} people`),
+			mine === "owner" &&
+				members.length > 1 &&
+				!members.some((person) => person.email !== me?.email && person.role !== "member") &&
+				h.p.attrs(sx(part.formHint)).children(ONLY_OWNERS),
 			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				nothingRead(h.queries.directory)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "the people" } })
@@ -256,18 +299,16 @@ const MembersShown = Html.component({
 						: members.map((person) =>
 								personRow(
 									person,
-									// the one who started the workspace is removed by nobody else
-									person.email === me?.email || person.owner === true
+									// an owner is removed by an owner
+									person.email === me?.email ||
+										!runs ||
+										(person.role === "owner" && mine !== "owner")
 										? null
 										: Button(h, { size: "sm", emphasis: "outline" })
 												.attrs({ "aria-label": `Remove ${person.name}` })
 												.on("click", MembersMessage.ClickedRemove({ email: person.email }))
 												.children("Remove"),
-									[
-										person.email,
-										...(person.owner === true ? ["started the workspace"] : []),
-										...(person.email === me?.email ? ["you"] : []),
-									].join(" · "),
+									[person.email, ...(person.email === me?.email ? ["you"] : [])].join(" · "),
 								),
 							),
 			),

@@ -172,6 +172,7 @@ describe("what was said in conversations", () => {
 		const { board, read, found } = setUp()
 		read(CHAT, [asked(1, "Remind me of the surprise party")])
 		read("s", [asked(1, "Fix the surprise cart")])
+		board.people.setRole(BOB, "owner", person(ADA, 7))
 		board.removePerson(ADA, person(ADA, 8), "remove")
 		assert.deepStrictEqual(found("surprise party"), [])
 		assert.strictEqual(found("surprise cart", BOB).length, 1)

@@ -1077,6 +1077,8 @@ describe("the server's answers", () => {
 				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
 				Notifications: refusedTag(api.NotificationsSet({ browser: false }, CLAUDE)),
 				Machine: refusedTag(api.Machines(undefined, CLAUDE)),
+				PurgeChannel: refusedTag(api.ChannelPurge({ id: "none", key: "z" }, CLAUDE)),
+				RemovePerson: refusedTag(api.PersonRemove({ email: "ben@example.com", key: "rp" }, CLAUDE)),
 				Channel: refusedTag(
 					api.ChannelCreate({ channel: { id: "ch", title: "general" }, key: "ch" }, CLAUDE),
 				),

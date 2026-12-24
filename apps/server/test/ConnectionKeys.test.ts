@@ -118,11 +118,11 @@ const setUp = () =>
 				}),
 			)
 		}
-		const call = (who: string, method: string, body?: unknown) =>
+		const call = (who: string, method: string, body?: unknown, path = PATH) =>
 			Effect.flatMap(
 				answeredBy(
 					routes,
-					new Request(`http://kira${PATH}`, {
+					new Request(`http://kira${path}`, {
 						method,
 						headers: { [ACTOR_HEADER]: who },
 						...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -152,6 +152,29 @@ const setUp = () =>
 	})
 
 describe("a connection's key", () => {
+	it.effect(
+		"of the workspace's own connection is an admin's to give and remove, a member's to see",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, call } = yield* setUp()
+				board.settings.sayWorkspaceVaultId("vlt_max")
+				board.connections.start(
+					{ id: "c_ws", owner: "workspace", server: SERVER },
+					person(ADA, 5),
+					"k-ws",
+				)
+				const path = "/api/connections/c_ws/key"
+				assert.strictEqual((yield* call(BEN, "GET", undefined, path)).status, 200)
+				for (const [method, body] of [["POST", { value: TOKEN }], ["DELETE"]] as const) {
+					const refused = yield* call(BEN, method, body, path)
+					assert.strictEqual(refused.status, 403)
+					assert.include(refused.said, "Only an admin can do that. Ask Ada.")
+				}
+				assert.isTrue(sent.every((each) => each.line.startsWith("GET ")))
+				assert.strictEqual((yield* call(ADA, "POST", { value: TOKEN }, path)).status, 200)
+			}),
+	)
+
 	it.effect(
 		"goes to the bot's own vault for that server's address alone, and is kept nowhere in kira",
 		() =>

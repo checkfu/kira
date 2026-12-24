@@ -1828,7 +1828,7 @@ export const makeBoard = (
 		 * Joins as the workspace's first person and picks its issue prefix, as one
 		 * change: a refused join leaves the prefix as it was. Only the claimer picks it here;
 		 * from anyone else it is refused, so a screen bug shows. Later it is changed with
-		 * `prefixes.set`, by any member.
+		 * `prefixes.set`, by an admin.
 		 */
 		claim: (prefix: string, email: string, name: string, actor: Actor) =>
 			sql.atomically(() => {
