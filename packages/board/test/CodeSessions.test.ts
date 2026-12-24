@@ -31,7 +31,7 @@ const NEW = {
 	title: "Fix login",
 	prompt: "Fix the login page",
 	machine: MINI.id,
-	harness: "claude-code",
+	harness: "acp",
 } as const
 
 const refused = (tag: RefusalTag, work: () => void) => {
@@ -49,7 +49,9 @@ const board = () => {
 	made.people.invite(BOB, person("ada@example.com", 1))
 	made.people.join(BOB, "Bob", person(BOB, 1))
 	made.machines.connect(MINI, person(ADA, 2))
+	made.machines.saidAcp(MINI.id, true)
 	made.machines.connect(LAPTOP, person(BOB, 2))
+	made.machines.saidAcp(LAPTOP.id, true)
 	return made
 }
 
@@ -99,6 +101,7 @@ describe("code sessions", () => {
 			const made = makeBoard(sql)
 			made.people.join(ADA, "Ada", person(ADA, 1))
 			made.machines.connect(MINI, person(ADA, 2))
+			made.machines.saidAcp(MINI.id, true)
 			return made
 		})()
 		code.start(NEW, ada(), "k1")
@@ -124,6 +127,7 @@ describe("code sessions", () => {
 		const made = makeBoard(sql)
 		made.people.join(ADA, "Ada", person(ADA, 1))
 		made.machines.connect(MINI, person(ADA, 2))
+		made.machines.saidAcp(MINI.id, true)
 		made.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p0")
 		made.code.start({ ...NEW, project: "p1" }, person(ADA, 4), "k1")
 		made.code.edit("s1", "archived", false, true, person(ADA, 5), "k3")
@@ -715,7 +719,7 @@ describe("code sessions", () => {
 			id: "m1",
 			title: "Fix login",
 			machine: MINI.id,
-			harness: "claude-code",
+			harness: "acp",
 		} as const
 		const withMachines = board
 
@@ -1155,7 +1159,7 @@ describe("code sessions", () => {
 			const { code, machines } = withMachines()
 			code.start(ON_MINI, ada(), "k1")
 			code.start({ ...ON_MINI, id: "m2", title: "Second" }, ada(), "k2")
-			code.start({ id: "m3", title: "Bob's", machine: LAPTOP.id, harness: "codex" }, bob, "k3")
+			code.start({ id: "m3", title: "Bob's", machine: LAPTOP.id, harness: "acp" }, bob, "k3")
 			code.placed("m1", "t7", ada(), "k4")
 			code.edit("m2", "archived", false, true, ada(), "k5")
 			assert.deepStrictEqual(
@@ -1180,7 +1184,7 @@ describe("code sessions", () => {
 		it("lists everyone's sessions when asked, and a person's own otherwise", () => {
 			const { code } = withMachines()
 			code.start(ON_MINI, ada(), "k1")
-			code.start({ id: "m2", title: "Bob's", machine: LAPTOP.id, harness: "codex" }, bob, "k2")
+			code.start({ id: "m2", title: "Bob's", machine: LAPTOP.id, harness: "acp" }, bob, "k2")
 			assert.deepStrictEqual(
 				code.list(ADA, {}, { take: 10 }).entries.map((each) => each.id),
 				["m1"],

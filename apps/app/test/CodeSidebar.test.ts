@@ -60,7 +60,8 @@ describe("Code's sidebar", () => {
 		const { board, layer } = world((board) => {
 			const bea = person(BEA, 3)
 			board.machines.connect({ id: machine, name: "Studio" }, bea)
-			board.code.start({ id: "s1", title: "Fix login", machine, harness: "codex" }, bea, "k1")
+			board.machines.saidAcp(machine, true)
+			board.code.start({ id: "s1", title: "Fix login", machine, harness: "acp" }, bea, "k1")
 			board.code.placed("s1", "t1", bea, "k2")
 			board.codeTerminals.add({ id: "x1", tool: null }, "s1", bea, 4)
 		})
@@ -83,6 +84,7 @@ describe("Code's sidebar", () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 3)
 			board.machines.connect({ id: machine, name: "Studio" }, bea)
+			board.machines.saidAcp(machine, true)
 			board.machines.saidAcp(machine, true)
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine, harness: "acp", agent: "codex" },

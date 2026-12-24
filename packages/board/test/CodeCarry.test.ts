@@ -27,11 +27,8 @@ const board = () => {
 	made.people.invite(BEN, ada(1))
 	made.people.join(BEN, "Ben", ben(1))
 	made.machines.connect({ id: MINI, name: "Studio" }, ada(2))
-	made.code.start(
-		{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code" },
-		ada(3),
-		"k1",
-	)
+	made.machines.saidAcp(MINI, true)
+	made.code.start({ id: "s1", title: "Fix login", machine: MINI, harness: "acp" }, ada(3), "k1")
 	made.code.placed("s1", "t1", ada(4), "k2")
 	made.code.housed("s1", PLACE, ada(4))
 	made.code.told("s1", "working", ada(5), 5)

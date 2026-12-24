@@ -386,11 +386,11 @@ describe("A hosted session's page", () => {
 		)
 		// one that ran in a terminal is over, whatever its machine last said, to its person and to others
 		assert.strictEqual(
-			stateWord({ ...terminal, harness: "codex", machine }, false, false, false),
+			stateWord({ ...terminal, harness: "acp", machine }, false, false, false),
 			"ended",
 		)
 		assert.strictEqual(
-			stateWord({ ...terminal, harness: "codex", machine }, true, false, false),
+			stateWord({ ...terminal, harness: "acp", machine }, true, false, false),
 			"ended",
 		)
 	})
@@ -971,6 +971,7 @@ describe("A hosted session's page", () => {
 				world(
 					(board) => {
 						board.machines.connect({ id: MINI, name: "Studio" }, person(BEA, 1))
+						board.machines.saidAcp(MINI, true)
 						board.machines.saidAcp(MINI, true)
 						board.code.start(
 							{ id: "code_one", title: "Fix it", machine: MINI, harness: "acp", agent: "helper" },
@@ -3237,6 +3238,7 @@ describe("a session the host cannot say more of", () => {
 		machine.people.join(BEA, "Bea", person(BEA, 1))
 		const studio = `machine_${"a".repeat(32)}`
 		machine.machines.connect({ id: studio, name: "Studio" }, person(BEA, 1))
+		machine.machines.saidAcp(studio, true)
 		machine.machines.saidAcp(studio, true)
 		const onMachine = (id: string, harness: "codex" | "acp", placed = false, over = false) => {
 			machine.code.start({ id, title: "Go", machine: studio, harness }, person(BEA, 2), `s-${id}`)

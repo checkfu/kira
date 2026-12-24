@@ -51,8 +51,9 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 	board.people.invite(BEN, person(ADA, 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
 	board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+	board.machines.saidAcp(MINI, true)
 	board.code.start(
-		{ id: ID, title: "Fix login", machine: MINI, harness: "codex" },
+		{ id: ID, title: "Fix login", machine: MINI, harness: "acp" },
 		person(ADA, 3),
 		"k1",
 	)

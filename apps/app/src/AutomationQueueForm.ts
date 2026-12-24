@@ -1,5 +1,5 @@
 import type { Trigger } from "@kira/board/Automations"
-import { CodeHarness, HARNESS_LABELS } from "@kira/board/CodeSessions"
+import { CodeHarness, HARNESS_LABELS, StartedOn } from "@kira/board/CodeSessions"
 import { columnsIn, RecordView, timesIn } from "@kira/board/Questions"
 import type { Filter } from "@kira/board/Questions"
 import { Schema } from "effect"
@@ -114,14 +114,22 @@ export const opsFor = (view: RecordView, { column, op }: FormFilter): ReadonlyAr
 	return all.includes(op) ? all : [...all, op]
 }
 
-/** A column's values with their names, where kira has a fixed few; null where it doesn't. */
-export const fixedValues = (column: string): ReadonlyArray<readonly [string, string]> | null =>
+/**
+ * A column's values with their names, where kira has a fixed few; null where it doesn't. What ran
+ * sessions once and starts none now is among them only where it is `chosen` already.
+ */
+export const fixedValues = (
+	column: string,
+	chosen: ReadonlyArray<string> = [],
+): ReadonlyArray<readonly [string, string]> | null =>
 	column === "status"
 		? STATUSES.map((each) => [each, statusLabel[each]] as const)
 		: column === "priority"
 			? PRIORITIES.map((each) => [each, priorityLabel[each]] as const)
 			: column === "harness"
-				? CodeHarness.literals.map((each) => [each, HARNESS_LABELS[each]] as const)
+				? CodeHarness.literals
+						.filter((each) => Schema.is(StartedOn)(each) || chosen.includes(each))
+						.map((each) => [each, HARNESS_LABELS[each]] as const)
 				: null
 
 /** A value that takes several, apart. */
@@ -321,7 +329,7 @@ interface QueueNames {
 }
 
 const valueName = (column: string, value: string, names: QueueNames): string =>
-	fixedValues(column)?.find(([each]) => each === value)?.[1] ??
+	fixedValues(column, [value])?.find(([each]) => each === value)?.[1] ??
 	(column === "assignee" || column === "owner"
 		? names.person(value)
 		: column === "project"

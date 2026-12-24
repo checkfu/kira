@@ -390,8 +390,8 @@ export class CodeRetry extends Rpc.make("CodeRetry", {
 }) {}
 
 /**
- * Starts a session in a terminal on one of the caller's own machines. A
- * person's to do, never a bot's. The machine then starts its terminal.
+ * Starts a session on one of the caller's own machines, by one of its
+ * agents. A person's to do, never a bot's.
  */
 export class CodeStart extends Rpc.make("CodeStart", {
 	payload: {

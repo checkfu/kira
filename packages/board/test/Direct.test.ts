@@ -389,7 +389,7 @@ const ROWS = {
 						id: "s1",
 						title: "x",
 						machine: `machine_${"e".repeat(32)}`,
-						harness: "claude-code",
+						harness: "acp",
 					},
 					key: "s1",
 					askedIn: "said1",

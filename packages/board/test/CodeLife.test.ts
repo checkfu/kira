@@ -358,11 +358,8 @@ const afterOnMachine = (state: MachineState, move: MachineMove): string => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", ada(1))
 	board.machines.connect(MINI, ada(2))
-	board.code.start(
-		{ id: "m", title: "Fix it", machine: MINI.id, harness: "claude-code" },
-		ada(10),
-		"start",
-	)
+	board.machines.saidAcp(MINI.id, true)
+	board.code.start({ id: "m", title: "Fix it", machine: MINI.id, harness: "acp" }, ada(10), "start")
 	MACHINE_REACH[state](board)
 	assert.strictEqual(board.code.get("m")?.life._tag, state, `reaching ${state}`)
 	try {

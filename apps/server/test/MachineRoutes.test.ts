@@ -179,7 +179,7 @@ describe("the gates in front of a machine", () => {
 		const { board, gate } = setUp()
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
 		board.code.start(
-			{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code" },
+			{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 			person(ADA, 6),
 			"k1",
 		)
@@ -215,6 +215,7 @@ describe("the gates in front of a machine", () => {
 			Effect.gen(function* () {
 				const { board, gate } = setUp()
 				board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+				board.machines.saidAcp(MINI, true)
 				board.projects.create(
 					{ id: "p1", title: "Billing", repo: "https://github.com/acme/billing" },
 					person(ADA, 3),
@@ -222,12 +223,12 @@ describe("the gates in front of a machine", () => {
 				)
 				board.projects.create({ id: "p2", title: "Billing v2" }, person(ADA, 3), "p2")
 				board.code.start(
-					{ id: "m1", title: "Fix login", machine: MINI, harness: "claude-code", project: "p1" },
+					{ id: "m1", title: "Fix login", machine: MINI, harness: "acp", project: "p1" },
 					person(ADA, 4),
 					"k1",
 				)
 				board.code.start(
-					{ id: "m2", title: "No project", machine: MINI, harness: "claude-code" },
+					{ id: "m2", title: "No project", machine: MINI, harness: "acp" },
 					person(ADA, 5),
 					"k2",
 				)
@@ -292,7 +293,7 @@ describe("a connector built before the calls were declared", () => {
 				sessions: [],
 			})
 			board.code.start(
-				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex", prompt: "Fix it" },
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp", prompt: "Fix it" },
 				person(ADA, 6),
 				"k1",
 			)
@@ -301,7 +302,7 @@ describe("a connector built before the calls were declared", () => {
 					{
 						id: "s1",
 						title: "Fix login",
-						harness: "codex",
+						harness: "acp",
 						terminal: null,
 						state: null,
 						prompt: "Fix it",
@@ -336,7 +337,7 @@ describe("a connector built before the calls were declared", () => {
 			assert.deepStrictEqual(read((yield* send("GET", "/machine/sessions")).text).sessions[0], {
 				id: "s1",
 				title: "Fix login",
-				harness: "codex",
+				harness: "acp",
 				terminal: "t7",
 				state: "working",
 				prompt: null,
@@ -402,7 +403,7 @@ describe("a connector built before the calls were declared", () => {
 							id,
 							title: id,
 							machine: MINI,
-							harness: "codex",
+							harness: "acp",
 							project,
 							...(id === "fork" ? { base: { kind: "pull", number: 7 } as const } : {}),
 						},
@@ -455,7 +456,7 @@ describe("a connector built before the calls were declared", () => {
 					["s3", "p2"],
 				] as const) {
 					board.code.start(
-						{ id, title: id, machine: MINI, harness: "codex", project },
+						{ id, title: id, machine: MINI, harness: "acp", project },
 						person(ADA, 6),
 						`k-${id}`,
 					)
@@ -516,7 +517,7 @@ describe("a connector built before the calls were declared", () => {
 						id: "s1",
 						title: "Fix login",
 						machine: MINI,
-						harness: "codex",
+						harness: "acp",
 						project: "p1",
 						base: { kind: "pull", number: 7 },
 					},
@@ -524,7 +525,7 @@ describe("a connector built before the calls were declared", () => {
 					"k1",
 				)
 				board.code.start(
-					{ id: "s2", title: "Plain", machine: MINI, harness: "codex" },
+					{ id: "s2", title: "Plain", machine: MINI, harness: "acp" },
 					person(ADA, 6),
 					"k2",
 				)
@@ -558,7 +559,7 @@ describe("a connector built before the calls were declared", () => {
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
 				board.code.start(
-					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex", prompt: "Fix it" },
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp", prompt: "Fix it" },
 					person(ADA, 6),
 					"k1",
 				)
@@ -695,7 +696,7 @@ describe("a connector built before the calls were declared", () => {
 			const send = yield* sending(gate)
 			yield* send("GET", "/machine/sessions")
 			board.code.start(
-				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 				person(ADA, 6),
 				"k1",
 			)
@@ -812,7 +813,7 @@ describe("a connector built before the calls were declared", () => {
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
 				board.code.start(
-					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 					person(ADA, 6),
 					"k1",
 				)
@@ -867,7 +868,7 @@ describe("a connector built before the calls were declared", () => {
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
 				board.code.start(
-					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 					person(ADA, 6),
 					"k1",
 				)
@@ -943,7 +944,7 @@ describe("a connector built before the calls were declared", () => {
 			const send = yield* sending(gate)
 			yield* send("GET", "/machine/sessions")
 			board.code.start(
-				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 				person(ADA, 5),
 				"k1",
 			)
@@ -963,7 +964,7 @@ describe("a connector built before the calls were declared", () => {
 				const send = yield* sending(gate)
 				yield* send("GET", "/machine/sessions")
 				board.code.start(
-					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 					person(ADA, 6),
 					"k1",
 				)
@@ -1023,7 +1024,7 @@ describe("a connector built before the calls were declared", () => {
 			const send = yield* sending(gate)
 			yield* send("GET", "/machine/sessions")
 			board.code.start(
-				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 				person(ADA, 6),
 				"k1",
 			)
@@ -1048,8 +1049,9 @@ describe("a connector built before the calls were declared", () => {
 			const send = yield* sending(gate)
 			yield* send("GET", "/machine/sessions")
 			board.machines.connect({ id: OTHER, name: "Laptop" }, person(ADA, 3))
+			board.machines.saidAcp(OTHER, true)
 			board.code.start(
-				{ id: "s2", title: "Elsewhere", machine: OTHER, harness: "codex" },
+				{ id: "s2", title: "Elsewhere", machine: OTHER, harness: "acp" },
 				person(ADA, 6),
 				"k1",
 			)
@@ -1111,7 +1113,7 @@ describe("one changed file, read from its machine for its person", () => {
 		)
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
 		board.code.start(
-			{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+			{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 			person(ADA, 6),
 			"k1",
 		)
@@ -1390,8 +1392,9 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			(work) => Effect.sync(() => void behind.push(work)),
 		)
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.machines.saidAcp(MINI, true)
 		board.code.start(
-			{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code" },
+			{ id: "s1", title: "Fix login", machine: MINI, harness: "acp" },
 			person(ADA, 3),
 			"k1",
 		)
@@ -2319,11 +2322,12 @@ describe("landing a session's work from its machine", () => {
 				),
 		)
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.machines.saidAcp(MINI, true)
 		board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
 		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
 		const issue = board.issues.file({ id: "i1", title: "Login loops" }, person(ADA, 3), "i1")
 		board.code.start(
-			{ id: ID, title: "Fix login", machine: MINI, harness: "codex", project: "p1", issue: "i1" },
+			{ id: ID, title: "Fix login", machine: MINI, harness: "acp", project: "p1", issue: "i1" },
 			person(ADA, 3),
 			"k1",
 		)
@@ -2517,7 +2521,7 @@ describe("landing a session's work from its machine", () => {
 					id,
 					title: "From it",
 					machine: MINI,
-					harness: "codex",
+					harness: "acp",
 					project: "p1",
 					base: { kind: "pull", number: 8 },
 				},
@@ -2650,6 +2654,7 @@ describe("setting a machine up", () => {
 	const setUpArranging = () => {
 		const { board } = setUp()
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.machines.saidAcp(MINI, true)
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 3), "p1")
 		const asked: Array<Arranging> = []
 		const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
@@ -2747,6 +2752,7 @@ describe("a deleted session, its machine told of it", () => {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.machines.saidAcp(MINI, true)
 		board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
 		const heard: Array<string> = []
 		const behind: Array<Effect.Effect<void>> = []
@@ -2769,7 +2775,7 @@ describe("a deleted session, its machine told of it", () => {
 			["s2", "Older"],
 		] as const) {
 			board.code.start(
-				{ id, title, project: "p1", machine: MINI, harness: "claude-code" },
+				{ id, title, project: "p1", machine: MINI, harness: "acp" },
 				person(ADA, 4),
 				id,
 			)
@@ -2858,6 +2864,7 @@ describe("the files a session's first words can name", () => {
 		Effect.gen(function* () {
 			const { board } = setUp()
 			board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+			board.machines.saidAcp(MINI, true)
 			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
 			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
 			const asked: Array<string> = []
@@ -2903,6 +2910,7 @@ describe("the branches a session can start from", () => {
 		Effect.gen(function* () {
 			const { board } = setUp()
 			board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+			board.machines.saidAcp(MINI, true)
 			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
 			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
 			board.projects.create({ id: "p2", title: "Bare" }, person(ADA, 3), "p2")

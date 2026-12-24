@@ -104,7 +104,8 @@ describe("comments on a session's lines", () => {
 		const { made } = board()
 		const machine = `machine_${"a".repeat(32)}`
 		made.machines.connect({ id: machine, name: "Studio" }, ada(3))
-		made.code.start({ id: "code_2", title: "Mine", machine, harness: "codex" }, ada(4), "s2")
+		made.machines.saidAcp(machine, true)
+		made.code.start({ id: "code_2", title: "Mine", machine, harness: "acp" }, ada(4), "s2")
 		assert.strictEqual(
 			refusedAs(() => made.codeComments.add(comment("c1", { session: "code_2" }), ben(5), "k1")),
 			"NotYours",

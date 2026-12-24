@@ -4,7 +4,7 @@ import { Definition } from "./Automations.ts"
 import { EDITS_LIMIT } from "./Body.ts"
 import { NOTES_MOST, NOTE_TEXT_MOST, NotePath, NoteQuery } from "./BotNotes.ts"
 import {
-	CodeHarness,
+	StartedOn,
 	CodeModel,
 	CodePrompt,
 	CodeTitle,
@@ -994,12 +994,18 @@ export const Acts = {
 		input: Schema.Struct({}),
 	},
 	CodeStart: {
-		does: `Start a coding session for the person you act for, on kira's host: an agent there with a copy of the project's repository, asked your prompt first, on the workspace's model keys. What you ask is sent to the host, and with a project its description and issue titles. It waits for that person's yes in kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. get with code reads how the session stands, and CodeSay says more to it. It is refused in words where the workspace has no host. With a machine's coding tool as the harness it runs on a machine of that person's own instead: their tool, in a terminal there, asked your prompt first; only their machines, and you cannot type in the terminal or read it afterwards. At most ${CODE_STARTS} a day run without a yes.`,
+		does: `Start a coding session for the person you act for, on kira's host: an agent there with a copy of the project's repository, asked your prompt first, on the workspace's model keys. What you ask is sent to the host, and with a project its description and issue titles. It waits for that person's yes in kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. get with code reads how the session stands, and CodeSay says more to it. It is refused in words where the workspace has no host. With harness acp it runs on a machine of that person's own instead: one of their coding tools there, named as agent, asked your prompt first; only their machines, and CodeSay does not reach it. At most ${CODE_STARTS} a day run without a yes.`,
 		input: Schema.Struct({
 			prompt: CodePrompt.annotate({ description: "What its coding tool is asked first" }),
 			harness: Schema.optional(
-				CodeHarness.annotate({
-					description: `Leave out for a session on kira's host (harness ${HOSTED_HARNESS}). For one on the person's machine, the coding tool to start there.`,
+				StartedOn.annotate({
+					description: `Leave out for a session on kira's host (harness ${HOSTED_HARNESS}). acp for one on the person's machine.`,
+				}),
+			),
+			agent: Schema.optional(
+				CodeModel.annotate({
+					description:
+						"Only with harness acp, and needed there: the coding tool to start, by its id on that machine, such as claude or codex.",
 				}),
 			),
 			model: Schema.optional(
@@ -1020,7 +1026,7 @@ export const Acts = {
 			machine: Schema.optional(
 				Schema.String.annotate({
 					description:
-						"Only with a machine's coding tool as the harness: the machine's name. Left out, the person's only machine.",
+						"Only with harness acp: the machine's name. Left out, the person's only machine.",
 				}),
 			),
 			project: Schema.optional(ProjectName),

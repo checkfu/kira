@@ -67,8 +67,9 @@ const onStudio = (owner: string, then: (board: Board) => void = () => undefined,
 				board.people.join(owner, "Ada", person(owner, 1))
 			}
 			board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+			board.machines.saidAcp(STUDIO, true)
 			board.code.start(
-				{ id: "code_one", title: "Fix the login bug", machine: STUDIO, harness: "codex" },
+				{ id: "code_one", title: "Fix the login bug", machine: STUDIO, harness: "acp" },
 				who,
 				"s1",
 			)
@@ -568,6 +569,7 @@ describe("A session on a machine, on the session page", () => {
 				(board) => {
 					const who = person(BEA, 2)
 					board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+					board.machines.saidAcp(STUDIO, true)
 					board.projects.create({ id: "p1", title: "Shop", code: true }, who, "p1")
 					board.projects.edit("p1", "repo", null, "https://github.com/acme/shop", who, "p1r")
 					board.pullRequests.seen(
@@ -588,7 +590,7 @@ describe("A session on a machine, on the session page", () => {
 							id: "code_one",
 							title: "Fix the login bug",
 							machine: STUDIO,
-							harness: "codex",
+							harness: "acp",
 							project: "p1",
 							base: { kind: "pull", number: 8 },
 						},

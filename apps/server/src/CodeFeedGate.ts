@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
-import { runIn } from "@kira/board/CodeSessions"
+import { runIn, whereRuns } from "@kira/board/CodeSessions"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { Answered, askBoard } from "./Answered.ts"
@@ -29,7 +29,7 @@ export const makeFeedOpening = (board: Board) => (id: string, caller: string) =>
 			}
 			// an agent that is not in a terminal says its own feed: the route follows the session,
 			// not a run on the host
-			const said = session.machine !== null && session.harness === "acp" ? `machine:${id}` : null
+			const said = whereRuns(session) === "agent" ? `machine:${id}` : null
 			const run = runIn(session.life)
 			const place = said ?? run
 			return { run: place === null || session.endedWhy === "failed" ? null : place }

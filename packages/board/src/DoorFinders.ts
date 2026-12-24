@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { BotId, connectionName } from "./Bots.ts"
 import type { Board } from "./Board.ts"
 import { HOSTED_HARNESS, NO_HOST } from "./CodeSessions.ts"
-import type { CodeHarness, MachineHarness } from "./CodeSessions.ts"
+import type { StartedOn } from "./CodeSessions.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
 import { refusal } from "./Refused.ts"
@@ -103,20 +103,27 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		return found
 	}
 	/**
-	 * Where a start runs: on the agents' host (null), or on a machine, with the coding tool
-	 * to start there. Left to itself a start is for the host, as it has been: only one that
-	 * names a machine, or a machine's tool, runs on one. What does not go together is refused
-	 * in words, never guessed: a machine with the host's harness or with no tool, a model with
-	 * a machine's tool, the host where there is none.
+	 * Where a start runs: on the agents' host (null), or on a machine, by the coding tool there
+	 * that it names. Left to itself a start is for the host, as it has been: only one with a
+	 * machine's harness runs on one. What does not go together is refused in words, never guessed:
+	 * a machine with the host's harness or with none, a machine's without its tool, a model with a
+	 * machine's tool, the host where there is none.
 	 */
 	const onHost = (given: {
-		readonly harness?: CodeHarness | undefined
+		readonly harness?: StartedOn | undefined
+		readonly agent?: string | undefined
 		readonly machine?: string | undefined
 		readonly model?: string | undefined
 		readonly leeway?: string | undefined
-	}): MachineHarness | null => {
+	}): string | null => {
 		const harness = given.harness
-		if (harness !== undefined && harness !== HOSTED_HARNESS) {
+		if (harness === "acp") {
+			if (given.agent === undefined) {
+				throw refusal(
+					"BadInput",
+					"Name the coding tool to start on the machine as agent, by its id there: claude, codex, or another its person set up.",
+				)
+			}
 			if (given.model !== undefined) {
 				throw refusal(
 					"BadInput",
@@ -129,14 +136,14 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 					`How much a session may do by itself is for one on kira's host (leave harness out). On a machine its coding tool has its own settings: leave leeway out.`,
 				)
 			}
-			return harness
+			return given.agent
 		}
-		if (given.machine !== undefined) {
+		if (given.machine !== undefined || given.agent !== undefined) {
 			throw refusal(
 				"BadInput",
 				harness === undefined
-					? "A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on kira's host."
-					: `Harness ${HOSTED_HARNESS} runs on kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.`,
+					? "A session on a machine has harness acp, and names one of the machine's coding tools as agent. Or leave machine and agent out, for a session on kira's host."
+					: `Harness ${HOSTED_HARNESS} runs on kira's host, not on a machine. Leave machine and agent out, or use harness acp.`,
 			)
 		}
 		if (!hosted) {

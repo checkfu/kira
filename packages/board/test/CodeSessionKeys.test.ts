@@ -23,6 +23,7 @@ const started = (tools: boolean) => {
 	board.people.join(ADA, "Ada", ada(1))
 	board.machines.connect({ id: MINI, name: "Studio" }, ada(2))
 	board.machines.saidAcp(MINI, true)
+	board.machines.saidAcp(MINI, true)
 	board.issues.file({ id: "t", title: "Ship" }, ada(3), "f1")
 	board.code.start(
 		{
@@ -61,9 +62,7 @@ describe("kira's tools in a session on a machine", () => {
 			"PeopleOnly",
 		)
 		assert.strictEqual(
-			refusedAs(() =>
-				board.code.start({ ...asked, id: "s3", harness: "claude-code" }, ada(5), "k3"),
-			),
+			refusedAs(() => board.code.start({ ...asked, id: "s3", harness: "acp" }, ada(5), "k3")),
 			"BadInput",
 		)
 		board.code.start({ ...asked, id: "s4" }, ada(5), "k4")
