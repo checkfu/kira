@@ -3335,6 +3335,10 @@ CREATE TABLE public_links (
 	revoked_by TEXT
 ) STRICT;
 `,
+	// who opened a pull request, by the name the code host gives them; null where it has not said
+	`
+ALTER TABLE code_changes ADD COLUMN author TEXT;
+`,
 	// what a chart may ask of: finished work, automations' runs, and what models cost (Questions.ts).
 	// A finish is the last move to done that kira itself saw, read from the history while the issue is
 	// done: an import knows no finish. A test of an automation is no run of it.

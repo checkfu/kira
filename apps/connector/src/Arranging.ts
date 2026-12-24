@@ -1,12 +1,15 @@
-import { OFFERED_MOST, Repo, WorktreeScripts } from "@kira/wire/MachineApi"
+import { BRANCHES_MOST, OFFERED_MOST, Repo, WorktreeScripts } from "@kira/wire/MachineApi"
 import type {
 	ArrangeChange,
 	Arranged,
 	ArrangedFolder,
 	Arrangement,
 	FolderFault,
+	StartBranches,
 } from "@kira/wire/MachineApi"
+import { isRefName } from "@kira/board/SessionBase"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -47,6 +50,38 @@ const CLONE_NO_ACCESS =
 /** A folder as its owner wrote it, whole: "~" is their home. */
 const whole = (path: string) =>
 	resolve(path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path)
+
+/** Where kira keeps what origin said its branches are, in the person's repository. */
+const HEARD = "refs/kira/origin/"
+/** The person's own branches. */
+const OWN = "refs/heads/"
+/** What the person's own git last heard of origin's. */
+const REMOTE = "refs/remotes/origin/"
+/** How long origin is waited for before the branches are listed as last heard. */
+const ORIGIN_WAIT = "8 seconds"
+
+/** The branches git printed, newest first, each once: a session's own, only on this machine, is no place to start. */
+const branchesIn = (printed: string) => {
+	const found = new Map<string, { readonly name: string; readonly at: number; here: boolean }>()
+	for (const said of printed.split("\n")) {
+		const space = said.indexOf(" ")
+		const ref = said.slice(space + 1)
+		const kept = [HEARD, OWN, REMOTE].find((prefix) => ref.startsWith(prefix))
+		const name = kept === undefined ? "" : ref.slice(kept.length)
+		const at = Number(said.slice(0, space))
+		if (!isRefName(name) || name === "HEAD" || !Number.isSafeInteger(at)) {
+			continue
+		}
+		const here = kept === OWN
+		const before = found.get(name)
+		if (before === undefined) {
+			found.set(name, { name, at, here })
+		} else if (!here) {
+			before.here = false
+		}
+	}
+	return [...found.values()].filter(({ name, here }) => !here || !name.startsWith("kira/"))
+}
 
 interface ArrangingOptions {
 	/** the folder every other session starts in */
@@ -248,6 +283,52 @@ export const makeArranging = (options: ArrangingOptions) =>
 						: (yield* isCloneOf(path, repo))
 							? null
 							: ("other_repo" as const)
+				}),
+			/**
+			 * The branches a session of a project can start from here. Origin is asked into refs of
+			 * kira's own: what this person's git last heard of origin, and FETCH_HEAD, which a session
+			 * starting now reads, stay as they are. A slow origin goes on being asked behind the
+			 * answer, so the next one is fresh.
+			 */
+			branches: (project: string, repo: string): Effect.Effect<StartBranches> =>
+				Effect.gen(function* () {
+					const folder = yield* here(folderOf(project)).pipe(Effect.orElseSucceed(() => undefined))
+					if (
+						folder === undefined ||
+						(yield* faultOf(folder)) !== null ||
+						!(yield* isCloneOf(folder, repo))
+					) {
+						return { _tag: "NoFolder" } as const
+					}
+					const asked = yield* Effect.forkDetach(
+						run(folder, [
+							"fetch",
+							"--no-tags",
+							"--no-write-fetch-head",
+							"--prune",
+							"--refmap=",
+							"origin",
+							`+refs/heads/*:${HEARD}*`,
+						]),
+					)
+					const fresh = yield* Fiber.join(asked).pipe(
+						Effect.timeoutOption(ORIGIN_WAIT),
+						Effect.map(Option.exists(({ code }) => code === 0)),
+					)
+					const listed = yield* run(folder, [
+						"for-each-ref",
+						"--sort=-committerdate",
+						"--format=%(committerdate:unix) %(refname)",
+						HEARD,
+						OWN,
+						// never asked before, or not reached: what this person's git last heard
+						...(fresh ? [] : [REMOTE]),
+					])
+					return {
+						_tag: "Listed",
+						branches: branchesIn(listed.code === 0 ? listed.out : "").slice(0, BRANCHES_MOST),
+						fresh,
+					} as const
 				}),
 			/** The folder kept for a project. Read each time, so one set while this runs is used. */
 			folderOf: (project: string) => here(folderOf(project)),

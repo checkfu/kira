@@ -383,7 +383,10 @@ export const app = createApp({
 					props: { project: null, list: "triage", layout: "list" },
 				})
 			case "Projects":
-				return ProjectsPage(h, { key: "projects" })
+				return ProjectsPage(h, {
+					key: "projects",
+					props: { layout: route.search.view ?? "list", zoom: route.search.zoom ?? "month" },
+				})
 			case "Project":
 			case "OldProjectUpdates":
 				return ProjectPage(h, {

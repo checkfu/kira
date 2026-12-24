@@ -51,25 +51,27 @@ const COLUMN_WORDS = new Map<string, string>(
 )
 
 /** The words of a column's own values, where they are kira's: by the column, then the value. */
-const VALUE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-	state: {
-		...ENDED,
-		queued: "Queued",
-		running: "Running",
-		waiting: "Waiting",
-		filtered: "Filtered out",
-	},
-	kind: {
-		session: "Coding sessions",
-		bot: "Chats with bots",
-		automation: "Automations",
-		kira: "kira itself",
-	},
-	purpose: { title: "Naming sessions" },
-	billed: { workspace: "The workspace", own_plan: "A person's own plan" },
-}
+const VALUE_WORDS = new Map<string, ReadonlyMap<string, string>>(
+	Object.entries({
+		state: {
+			...ENDED,
+			queued: "Queued",
+			running: "Running",
+			waiting: "Waiting",
+			filtered: "Filtered out",
+		},
+		kind: {
+			session: "Coding sessions",
+			bot: "Chats with bots",
+			automation: "Automations",
+			kira: "kira itself",
+		},
+		purpose: { title: "Naming sessions" },
+		billed: { workspace: "The workspace", own_plan: "A person's own plan" },
+	}).map(([column, words]) => [column, new Map(Object.entries(words))]),
+)
 export const valueWords = (column: string | undefined, value: string): string | undefined =>
-	column === undefined ? undefined : VALUE_WORDS[column]?.[value]
+	column === undefined ? undefined : VALUE_WORDS.get(column)?.get(value)
 
 /** A column's name as the editor shows it. */
 export const columnWords = (column: string, view?: Question["view"]): string =>

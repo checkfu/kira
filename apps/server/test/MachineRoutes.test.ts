@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import { MachineArchiving, MachineSession } from "@kira/wire/MachineApi"
+import type { StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -21,7 +22,7 @@ import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import { digestOf } from "@kira/board/HookSecret"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "../src/Machine.ts"
-import type { Arranging, ForgetAnswer, LandAnswer } from "../src/Relay.ts"
+import type { Arranging, BranchesOf, ForgetAnswer, LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import {
 	makeMachineRoutes,
@@ -2682,5 +2683,67 @@ describe("a deleted session, its machine told of it", () => {
 				yield* look(send)
 				assert.lengthOf(heard, 2)
 			}),
+	)
+})
+
+describe("the branches a session can start from", () => {
+	it.effect("are read for the machine's owner alone, of a project with a repository", () =>
+		Effect.gen(function* () {
+			const { board } = setUp()
+			board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
+			board.projects.create({ id: "p2", title: "Bare" }, person(ADA, 3), "p2")
+			const asked: Array<BranchesOf> = []
+			const told: StartBranches = {
+				_tag: "Listed",
+				branches: [{ name: "release/2.1", at: 100, here: false }],
+				fresh: true,
+			}
+			const gateOver = (answer: LandAnswer<StartBranches>) =>
+				makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
+					...NOT_CONNECTED,
+					branches: (_, of) =>
+						Effect.sync(() => {
+							asked.push(of)
+							return answer
+						}),
+				})
+			const read = (
+				as: string,
+				project: string,
+				answer: LandAnswer<StartBranches> = { _tag: "Answered", outcome: told },
+			) => {
+				const path = `/api/code/machines/${MINI}/branches`
+				return Option.getOrThrow(gateOver(answer).act(path, "GET")).pipe(
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}?project=${project}`, {
+								headers: { [ACTOR_HEADER]: as },
+							}),
+						),
+					),
+					Effect.provide(SecureRandom.layerWebCrypto),
+					Effect.map(HttpServerResponse.toWeb),
+				)
+			}
+			assert.strictEqual((yield* read(BEN, "p1")).status, 403)
+			assert.strictEqual((yield* read(ADA, "p2")).status, 404)
+			assert.strictEqual((yield* read(ADA, "nosuch")).status, 404)
+			assert.deepStrictEqual(asked, [])
+			const answered = yield* read(ADA, "p1")
+			assert.strictEqual(answered.status, 200)
+			assert.deepStrictEqual(yield* Effect.promise(() => answered.json()), told)
+			assert.deepStrictEqual(asked, [{ project: "p1", repo: "https://github.com/acme/web" }])
+			// one that can't say is said, never an empty list
+			assert.strictEqual((yield* read(ADA, "p1", { _tag: "Outdated" })).status, 409)
+			assert.strictEqual((yield* read(ADA, "p1", { _tag: "Offline" })).status, 409)
+			assert.isTrue(
+				Option.isNone(
+					gateOver({ _tag: "Offline" }).act(`/api/code/machines/${MINI}/branches`, "POST"),
+				),
+			)
+		}),
 	)
 })

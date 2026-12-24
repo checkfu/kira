@@ -5,7 +5,7 @@ import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { LIST_ROW } from "./Density.ts"
 import { dayLabel } from "./Dates.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
@@ -18,7 +18,7 @@ import { Value } from "./ui/uicontext/components/domain/Record.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core.ts"
-import { isEmpty } from "./ui/uicontext/components/domain/RecordQuery.ts"
+import { filterItems, isEmpty, sortItems } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Person } from "./Issue.ts"
 import { Priority } from "./Issue.ts"
@@ -45,7 +45,9 @@ import {
 	writingProject,
 	toProjectDescription,
 } from "./NewProject.ts"
-import { projectHref } from "./routes.ts"
+import { ProjectTimeline } from "./ProjectTimeline.ts"
+import { AppRoute, projectHref } from "./routes.ts"
+import { Zoom } from "./Timeline.ts"
 import {
 	progressByProject,
 	editProject,
@@ -75,6 +77,7 @@ import {
 } from "./ProjectFilter.ts"
 import {
 	PROJECT_GROUPINGS,
+	PROJECT_LAYOUTS,
 	PROJECT_ORDERINGS,
 	PROJECT_PROPERTIES,
 	projectViewOf,
@@ -82,6 +85,8 @@ import {
 } from "./ProjectDisplay.ts"
 import { onNarrow } from "./Narrow.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+
+const Layout = Schema.Literals(["list", "timeline"])
 
 type Tab = "all" | "active" | "backlog" | "closed" | "archived"
 const TabSchema = Schema.Literals(["all", "active", "backlog", "closed", "archived"])
@@ -142,6 +147,8 @@ const ProjectsPageMessage = UiSchema.TaggedEnum({
 	ChoseSubGrouping: { value: Schema.String },
 	ChoseOrdering: { value: Schema.String },
 	ToggledEmptyGroups: {},
+	ChoseLayout: { layout: Layout },
+	ChoseZoom: { zoom: Zoom },
 	ToggledProperty: { key: Schema.String },
 })
 
@@ -249,6 +256,11 @@ export const ProjectsPage = Html.component({
 	name: "ProjectsPage",
 	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource },
+	props: Schema.Struct({
+		/** both from the address (`?view=timeline&zoom=week`), so a link and a reload keep them */
+		layout: Layout,
+		zoom: Zoom,
+	}),
 	model: Schema.Struct({
 		tab: TabSchema,
 		draft: ProjectDraftSchema,
@@ -304,8 +316,20 @@ export const ProjectsPage = Html.component({
 	update: ($, message) => {
 		const draft = (change: (d: ProjectWriting) => ProjectWriting) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
+		const readdress = (layout: typeof Layout.Type, zoom: Zoom) =>
+			$.run(
+				Router.replace(
+					AppRoute,
+					AppRoute.Projects({
+						search:
+							layout === "list" ? {} : { view: layout, ...(zoom === "month" ? {} : { zoom }) },
+					}),
+				).pipe(Command.asNoop),
+			)
 		return ProjectsPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			ChoseLayout: ({ layout }) => readdress(layout, $.props.zoom),
+			ChoseZoom: ({ zoom }) => readdress($.props.layout, zoom),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			OpenedFilterField: ({ field }) => $.evolve({ filterMenu: { step: field, query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
@@ -421,6 +445,18 @@ export const ProjectsPage = Html.component({
 		const records = projects.map((project) =>
 			toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
 		)
+		const fields = projectListFields(people)
+		const timeline = h.props.layout === "timeline"
+		// the timeline has no list to filter and order its rows: they are the list's, one under another
+		const byId = new Map(projects.map((project) => [project.id, project]))
+		const onTimeline = timeline
+			? sortItems(
+					filterItems(records, projectFilterOf(model.chosen), fields),
+					fields,
+					projectViewOf(model).sort,
+					undefined,
+				).flatMap(({ id }) => byId.get(id) ?? [])
+			: []
 		return Page(
 			h,
 			{
@@ -475,7 +511,8 @@ export const ProjectsPage = Html.component({
 					DisplayPanel(h, {
 						key: "display",
 						props: {
-							layout: "list",
+							layouts: PROJECT_LAYOUTS,
+							layout: h.props.layout,
 							groupings: PROJECT_GROUPINGS,
 							orderings: PROJECT_ORDERINGS,
 							groupingStarts: "status",
@@ -483,22 +520,33 @@ export const ProjectsPage = Html.component({
 							grouping: model.grouping,
 							ordering: model.ordering,
 							subGrouping: model.subGrouping,
-							shows: [
-								{ key: "emptyGroups", label: "Empty groups", on: model.emptyGroups, starts: false },
-							],
-							groups: true,
-							properties: PROJECT_PROPERTIES,
+							shows: timeline
+								? []
+								: [
+										{
+											key: "emptyGroups",
+											label: "Empty groups",
+											on: model.emptyGroups,
+											starts: false,
+										},
+									],
+							groups: !timeline,
+							properties: timeline ? [] : PROJECT_PROPERTIES,
 							hidden: model.hidden,
 						},
 						onEmit: only({
 							ChoseDisplay: ({ choice, value }) =>
-								choice === "grouping"
-									? ProjectsPageMessage.ChoseGrouping({ value })
-									: choice === "subGrouping"
-										? ProjectsPageMessage.ChoseSubGrouping({ value })
-										: choice === "ordering"
-											? ProjectsPageMessage.ChoseOrdering({ value })
-											: undefined,
+								choice === "layout"
+									? ProjectsPageMessage.ChoseLayout({
+											layout: value === "timeline" ? "timeline" : "list",
+										})
+									: choice === "grouping"
+										? ProjectsPageMessage.ChoseGrouping({ value })
+										: choice === "subGrouping"
+											? ProjectsPageMessage.ChoseSubGrouping({ value })
+											: choice === "ordering"
+												? ProjectsPageMessage.ChoseOrdering({ value })
+												: undefined,
 							ToggledProperty: ({ key }) => ProjectsPageMessage.ToggledProperty({ key }),
 							ToggledShown: () => ProjectsPageMessage.ToggledEmptyGroups(),
 						}),
@@ -515,54 +563,64 @@ export const ProjectsPage = Html.component({
 				cleared: ProjectsPageMessage.ClearedFilters(),
 			}),
 			h.div.attrs(sx(styles.list)).children(
-				RecordList(h, {
-					props: {
-						pageKeys: true,
-						rowHeight: LIST_ROW,
-						label: "Projects",
-						heads: "Name",
-						records,
-						loading: AsyncResult.isInitial(h.queries.projects),
-						fields: projectListFields(people),
-						view: {
-							...projectViewOf(model),
-							...(anyProjectChosen(model.chosen) ? { filter: projectFilterOf(model.chosen) } : {}),
-						},
-						columns: projectColumns(records).filter((column) => !model.hidden.includes(column.key)),
-						shortcuts: PROJECT_FIELDS,
-						barFields: false,
-						noPeekButton: true,
-						selectable: false,
-						create: "New project",
-						noun: { one: "project", other: "projects" },
-						empty: readFailed(h.queries.projects)
-							? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
-							: model.tab === "archived"
-								? {
-										title: "No archived projects",
-										hint: "A project archived from its page is kept here, to open and restore.",
-										art: "statuses",
-									}
-								: {
-										title: "No projects yet",
-										hint: "A project groups issues toward a goal.",
-										create: "New project",
-										art: "statuses",
-									},
-						fresh: model.fresh,
-						outcomes: model.outcomes,
-					},
-					slots: {
-						empty: readFailed(h.queries.projects)
-							? NotLoaded(h, { key: "not-loaded", props: { what: "the projects" } })
-							: null,
-					},
-					onEmit: only({
-						RequestedEdits: ({ edits }) => ProjectsPageMessage.RequestedEdits({ edits }),
-						RequestedCreate: ({ group }) =>
-							ProjectsPageMessage.ComposedInGroup({ group: group ?? "" }),
-					}),
-				}),
+				onTimeline.length > 0
+					? ProjectTimeline(h, {
+							key: "timeline",
+							props: { projects: onTimeline, zoom: h.props.zoom },
+							onEmit: only({ ChoseZoom: ({ zoom }) => ProjectsPageMessage.ChoseZoom({ zoom }) }),
+						})
+					: RecordList(h, {
+							props: {
+								pageKeys: true,
+								rowHeight: LIST_ROW,
+								label: "Projects",
+								heads: "Name",
+								records,
+								loading: AsyncResult.isInitial(h.queries.projects),
+								fields,
+								view: {
+									...projectViewOf(model),
+									...(anyProjectChosen(model.chosen)
+										? { filter: projectFilterOf(model.chosen) }
+										: {}),
+								},
+								columns: projectColumns(records).filter(
+									(column) => !model.hidden.includes(column.key),
+								),
+								shortcuts: PROJECT_FIELDS,
+								barFields: false,
+								noPeekButton: true,
+								selectable: false,
+								create: "New project",
+								noun: { one: "project", other: "projects" },
+								empty: readFailed(h.queries.projects)
+									? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
+									: model.tab === "archived"
+										? {
+												title: "No archived projects",
+												hint: "A project archived from its page is kept here, to open and restore.",
+												art: "statuses",
+											}
+										: {
+												title: "No projects yet",
+												hint: "A project groups issues toward a goal.",
+												create: "New project",
+												art: "statuses",
+											},
+								fresh: model.fresh,
+								outcomes: model.outcomes,
+							},
+							slots: {
+								empty: readFailed(h.queries.projects)
+									? NotLoaded(h, { key: "not-loaded", props: { what: "the projects" } })
+									: null,
+							},
+							onEmit: only({
+								RequestedEdits: ({ edits }) => ProjectsPageMessage.RequestedEdits({ edits }),
+								RequestedCreate: ({ group }) =>
+									ProjectsPageMessage.ComposedInGroup({ group: group ?? "" }),
+							}),
+						}),
 			),
 		)
 	}),

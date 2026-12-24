@@ -19,6 +19,7 @@ import { LabelColor, LabelName } from "./Labels.ts"
 import { LookScale } from "./Looks.ts"
 import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
+import { StartFrom } from "./StartFrom.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
 import { DayText, givenOnOneLine, Priority, TitleGiven } from "./Values.ts"
 import { CLICK_SIZES, DRAW_SHAPES, DoorShape, DoorShapeEdit, Place } from "./WhiteboardDoor.ts"
@@ -984,6 +985,12 @@ export const Acts = {
 				}),
 			),
 			project: Schema.optional(ProjectName),
+			base: Schema.optional(
+				StartFrom.annotate({
+					description:
+						"Where it starts from, in the project's repository, when that is not the project's own base: a branch by its name, or an open pull request by its number. One from a fork always waits for the person's yes.",
+				}),
+			),
 			issue: Schema.optional(
 				Key.annotate({
 					description: `On kira's host only: the issue it works on, such as KIR-12. It is told the issue and the latest of its thread, works in the issue's project, and the issue moves on to in progress if it had not started.`,

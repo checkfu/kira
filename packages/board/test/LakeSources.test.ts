@@ -143,7 +143,7 @@ describe("automations' runs", () => {
 			ask({ view: "lake_runs", group: "state", measure: { avg: "seconds" }, order: "label" }),
 			[
 				{ label: "done", value: 60 },
-				{ label: "failed", value: 10.333_333 },
+				{ label: "failed", value: 10.333333 },
 				// one still going has no length yet: not zero
 				{ label: "running", value: null },
 			],
@@ -202,10 +202,8 @@ describe("what models cost", () => {
 			2_171_000,
 		)
 		// the index a turn's run is found by is used: this is asked of every turn there is
-		const plan = sql
-			.all("EXPLAIN QUERY PLAN SELECT SUM(amount) FROM lake_spend")
-			.map((row) => String(row["detail"]))
-		assert.isTrue(plan.some((line) => line.includes("automation_run_spends_session")))
+		const plan = JSON.stringify(sql.all("EXPLAIN QUERY PLAN SELECT SUM(amount) FROM lake_spend"))
+		assert.include(plan, "automation_run_spends_session")
 	})
 
 	it("is not zero where no price was given, and says how many requests had none", () => {

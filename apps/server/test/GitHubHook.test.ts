@@ -72,6 +72,7 @@ const delivery = (
 			merged: over.merged ?? false,
 			...(over.updated === undefined ? {} : { updated_at: over.updated }),
 			body: over.body ?? "Fixes KIR-1",
+			user: { login: "bea" },
 			head: {
 				ref: "feature",
 				sha: HEAD,
@@ -263,6 +264,10 @@ describe("the code host's webhook", () => {
 					`k${starts}`,
 				).base
 			yield* pullRequest(delivery())
+			assert.deepStrictEqual(
+				board.pullRequests.toStartFrom("p1").map(({ number, author }) => [number, author]),
+				[[7, "bea"]],
+			)
 			assert.deepStrictEqual(startedFrom(7), {
 				kind: "pull",
 				number: 7,

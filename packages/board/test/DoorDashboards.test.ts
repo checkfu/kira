@@ -83,7 +83,7 @@ describe("dashboards at the door", () => {
 			value,
 		}))
 		assert.strictEqual(
-			onScreen.reduce((sum, { value }) => sum + value, 0),
+			onScreen.reduce((sum, { value }) => sum + (value ?? 0), 0),
 			4,
 		)
 		const { dashboard } = door.get({ dashboard: "weekly digest" }, call)
