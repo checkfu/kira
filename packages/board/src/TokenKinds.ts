@@ -35,6 +35,71 @@ export interface Tokened {
 	readonly name: string
 	readonly value: string
 	readonly dark?: string | undefined
+	/** its values in the design's other modes, by the mode's name */
+	readonly modes?: Readonly<Record<string, string>> | undefined
+}
+
+// A mode is a name some tokens have a value of their own for: `dark`, which every design has, and
+// any a design gives one, such as `compact` or `brand-b`. It is there while a token has a value in
+// it, so there is no list of modes to fall out of step. A frame is drawn in the mode its `mode`
+// style names, and a token with no value in it keeps its default.
+
+export const DARK = "dark"
+/** What a frame in another mode's frame says to be drawn with the tokens' default values. */
+export const DEFAULT_MODE = "default"
+/** The most modes a design has, `dark` among them. */
+export const MODE_LIMIT = 12
+
+const MODE_NAME = /^[a-z][a-z0-9-]{0,39}$/u
+export const isModeName = (name: string): boolean => MODE_NAME.test(name) && name !== DEFAULT_MODE
+
+/** A token's own value in a mode; undefined when it keeps its default there. */
+export const valueIn = (token: Tokened, mode: string): string | undefined =>
+	mode === DARK
+		? token.dark
+		: token.modes !== undefined && Object.hasOwn(token.modes, mode)
+			? token.modes[mode]
+			: undefined
+
+/** The design's modes, dark first. */
+export const modesOf = (tokens: ReadonlyArray<Tokened>): ReadonlyArray<string> => [
+	DARK,
+	...[...new Set(tokens.flatMap((token) => Object.keys(token.modes ?? {})))].toSorted(),
+]
+
+/** Values by mode, null taking one away, as an edit of a token says them. */
+export const saidByMode = (values: Readonly<Record<string, string | null>>) => {
+	const { [DARK]: dark, ...modes } = values
+	return {
+		...(dark !== undefined && { dark }),
+		...(Object.keys(modes).length > 0 && { modes }),
+	}
+}
+
+/** A token's values by mode once an edit has set some: what it says nothing of stays. */
+export const valuesAfter = (
+	held: Tokened | undefined,
+	said: {
+		readonly dark?: string | null | undefined
+		readonly modes?: Readonly<Record<string, string | null>> | undefined
+	},
+): Pick<Tokened, "dark" | "modes"> => {
+	const dark = said.dark === undefined ? held?.dark : (said.dark ?? undefined)
+	const modes = Object.entries({ ...held?.modes, ...said.modes })
+		.flatMap(([mode, value]) => (value === null ? [] : [[mode, value] as const]))
+		.toSorted(([one], [other]) => (one < other ? -1 : 1))
+	return {
+		...(dark !== undefined && { dark }),
+		...(modes.length > 0 && { modes: Object.fromEntries(modes) }),
+	}
+}
+
+export const sameModes = (one: Tokened["modes"], other: Tokened["modes"]): boolean => {
+	const names = Object.keys(one ?? {})
+	return (
+		names.length === Object.keys(other ?? {}).length &&
+		names.every((name) => one?.[name] === other?.[name])
+	)
 }
 
 // Rebind aliases alongside their targets. CSS resolves each variable where it is defined.
@@ -42,9 +107,12 @@ export const tokensInMode = (
 	tokens: ReadonlyArray<Tokened>,
 	mode: string | undefined,
 ): ReadonlyArray<Tokened> =>
-	mode === "dark"
-		? tokens.map((token) => (token.dark === undefined ? token : { ...token, value: token.dark }))
-		: tokens
+	mode === undefined || mode === DEFAULT_MODE
+		? tokens
+		: tokens.map((token) => {
+				const value = valueIn(token, mode)
+				return value === undefined ? token : { ...token, value }
+			})
 
 // `font-weight-bold` starts as a font's does too: the longest start says it
 const BY_LENGTH = TOKEN_KINDS.toSorted((one, other) => other.prefix.length - one.prefix.length)

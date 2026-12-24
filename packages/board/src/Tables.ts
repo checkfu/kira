@@ -3303,4 +3303,8 @@ ALTER TABLE hosted_bots ADD COLUMN effort TEXT;
 	`
 ALTER TABLE code_sessions ADD COLUMN agent_options TEXT;
 `,
+	// a design token's values in modes other than dark, by the mode's name
+	`
+ALTER TABLE design_tokens ADD COLUMN modes TEXT;
+`,
 ]
