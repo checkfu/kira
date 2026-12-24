@@ -554,6 +554,8 @@ export const placeRoute = (prefix: string, record: Placed) => {
 			return AppRoute.CodeSession({ params: { id: record.id } })
 		case "cycle":
 			return AppRoute.Cycle({ params: { id: record.id } })
+		case "dashboard":
+			return AppRoute.Dashboard({ params: { id: record.id } })
 		default:
 			return undefined
 	}

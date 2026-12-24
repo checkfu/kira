@@ -20,7 +20,7 @@ describe("how a bot asks", () => {
 			)
 		})
 		await Effect.gen(function* () {
-			const first = yield* HtmlPlay.make(BotChoices, { bot: MAX })
+			const first = yield* HtmlPlay.make(BotChoices, { bot: MAX, name: "Max" })
 			yield* first.expect(picker).toHaveValue("free")
 			yield* first.expect(words("What it writes counts as yours.")).toExist()
 			yield* first.expect(HtmlLocator.role("switch", { name: "Trust" })).toBeAbsent()
@@ -28,7 +28,7 @@ describe("how a bot asks", () => {
 			assert.strictEqual(board.hosted.get(MAX)?.mode, "careful")
 			assert.strictEqual(board.bots.get(MAX)?.trusted, false)
 
-			const again = yield* HtmlPlay.make(BotChoices, { bot: MAX })
+			const again = yield* HtmlPlay.make(BotChoices, { bot: MAX, name: "Max" })
 			yield* again.expect(picker).toHaveValue("careful")
 			yield* again.expect(words("every command on its computer")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
