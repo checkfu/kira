@@ -7,6 +7,7 @@ import type { HttpApiClientError } from "effect/http-api"
 import { refusalWords } from "./CodeClient.ts"
 import { FileOf, FolderOf, FoundIn, HostOffers, SavedKind } from "./SavedFiles.ts"
 import { bytesWords } from "./SizeWords.ts"
+import { parentOf } from "./CodeNames.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -61,12 +62,6 @@ const unread = (
 		`Couldn't read ${what} just now.`,
 		...Option.toArray(Option.map(AsyncResult.error(read), refusalWords)),
 	].join(" ")
-
-/** The place of a path's parent folder: "/src/a.ts" is "/src", "/a.ts" is "/". */
-export const parentOf = (path: string): string => {
-	const cut = path.lastIndexOf("/")
-	return cut <= 0 ? "/" : path.slice(0, cut)
-}
 
 const styles = stylex.create({
 	panel: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
