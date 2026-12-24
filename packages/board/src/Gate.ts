@@ -192,6 +192,7 @@ export const REACH = {
 		],
 	},
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
+	DocMove: { act: ["DocMove", "DocSetProject"] },
 	DocSave: { act: ["DocWrite"] },
 	// a bot writes the text whole or block by block; the board turns either into ops on the same items
 	DocBodyEdit: { act: ["DocWrite", "DocEditBlocks"] },

@@ -213,10 +213,22 @@ export const makeDocsActs = (core: DoorCore) => {
 				if (places.length !== 1) {
 					throw refusal("BadInput", "Name one place: an issue, a doc to go under, or top: true.")
 				}
+				if (given.project !== undefined && given.top === undefined) {
+					throw refusal(
+						"BadInput",
+						"Only a doc at the top names a project: give it with top: true.",
+					)
+				}
 				const doc = findDoc(given.doc)
-				const to = homeOfDoc(given)
-				if (to !== doc.home) {
-					board.docs.edit(doc.id, "home", doc.home, to, call.actor, key)
+				const home = homeOfDoc(given)
+				const project =
+					given.project !== undefined
+						? findProject(given.project).id
+						: home === null && doc.home === null
+							? doc.project
+							: null
+				if (home !== doc.home || (home === null && project !== doc.project)) {
+					board.docs.move(doc.id, doc, { home, project }, call.actor, key)
 				}
 				return { done: `Moved ${doc.title}`, doc: doc.id }
 			}

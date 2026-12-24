@@ -1168,6 +1168,17 @@ export const makeRecords = (
 				"issue",
 				rows(sql, KeyRow, "SELECT key FROM changes WHERE seq = ? AND type = 'issue'", seq)[0]?.key,
 			),
+		/** The lines of one move of a doc, its place and its project, with the line given. */
+		movedWith: (seq: number): AddedWith =>
+			madeWith(
+				"doc",
+				rows(
+					sql,
+					KeyRow,
+					"SELECT key FROM changes WHERE seq = ? AND type = 'doc' AND field IN ('home', 'project')",
+					seq,
+				)[0]?.key,
+			),
 
 		/** The import a line came in with, a batch of rows at a time; undefined for any other line. */
 		importOf: (seq: number): string | undefined => {
