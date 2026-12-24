@@ -8,6 +8,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { actKeyOf, actProofOf, ACT_PATH, makeAutomationAct } from "../src/AutomationAct.ts"
+import { whyOf } from "../src/AutomationRunner.ts"
 
 // An automation's act step reaches the door as a request: its proof in a header, its run and step in
 // others, and a body of nothing but the values it fills in. The command and the shape of its input
@@ -121,6 +122,40 @@ describe("an automation's act step, called by the agent service", () => {
 			// a retry with the same key answers what the first did, and files nothing more
 			assert.strictEqual((yield* asked(["Card declined"])).status, 200)
 			assert.strictEqual(board.issues.byNumber(2), undefined)
+		}),
+	)
+
+	it.effect("says why kira refused it, where the agent service says only that it failed", () =>
+		Effect.gen(function* () {
+			// one action on its own, and the same one done for each item of a loop
+			const looped: Definition = {
+				...filing,
+				start: "each",
+				steps: {
+					...filing.steps,
+					each: { kind: "loop", items: "{{trigger.body.items}}", max: 5, each: "file", next: null },
+				},
+			}
+			for (const [definition, node] of [
+				[filing, "file"],
+				[looped, "each"],
+			] as const) {
+				const { board, run, asked } = yield* setUp(definition)
+				assert.strictEqual((yield* asked([""])).status, 422)
+				const refusals = board.automations.refusalsOf(run)
+				const failed = {
+					id: "cr_1",
+					status: "failed" as const,
+					error: { message: "The server returned HTTP 422." },
+					steps: [{ node, error: { message: "The server returned HTTP 422." } }],
+				}
+				assert.match(whyOf(failed, refusals) ?? "", /title/iu)
+				// a step kira refused nothing of keeps the service's words
+				assert.strictEqual(
+					whyOf({ ...failed, steps: [{ ...failed.steps[0], node: "page" }] }, refusals),
+					"page: The server returned HTTP 422.",
+				)
+			}
 		}),
 	)
 
