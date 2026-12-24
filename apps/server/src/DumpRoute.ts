@@ -16,7 +16,7 @@ import { recovering } from "./Recover.ts"
  */
 export const DUMP_PATH = "/api/dump"
 /** Where backups are left, and nothing else is. */
-const DUMP_PREFIX = "dump/backup-"
+export const DUMP_PREFIX = "dump/backup-"
 /** Where a backup is left: one object for each time it was asked, a line of JSON to each stretch of rows. */
 const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.ndjson`
 const APART = 60_000
@@ -38,7 +38,7 @@ const leftAt = (key: string): number | undefined => {
 }
 
 /** When the newest backup among these keys was left; before all time when there is none. */
-const newestLeftAt = (keys: ReadonlyArray<string>): number =>
+export const newestLeftAt = (keys: ReadonlyArray<string>): number =>
 	keys.reduce((newest, key) => Math.max(newest, leftAt(key) ?? newest), Number.NEGATIVE_INFINITY)
 
 const TOO_SOON = HttpServerResponse.text("A backup was kept a moment ago", { status: 429 })

@@ -7,43 +7,10 @@
 // and exits 1 if there was anything, 2 if the file is not a backup. It writes nothing, and the
 // file is read where it is: no workspace's rows belong in this repository.
 import { readFileSync } from "node:fs"
-import { DatabaseSync } from "node:sqlite"
 import { Effect, Option, Schema } from "effect"
 import { Backup } from "../src/Backup.ts"
 import { rehearse } from "../src/Rehearse.ts"
-import type { Sql } from "../src/Sql.ts"
-
-/** A database in memory, as a workspace's would be. */
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	let depth = 0
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => {
-			// a block inside another is a savepoint, as it is in the object's own database
-			const block = `nested_${depth}`
-			const [begin, keep, takeBack] =
-				depth === 0
-					? ["BEGIN", "COMMIT", "ROLLBACK"]
-					: [`SAVEPOINT ${block}`, `RELEASE ${block}`, `ROLLBACK TO ${block}; RELEASE ${block}`]
-			database.exec(begin)
-			depth += 1
-			try {
-				const result = work()
-				database.exec(keep)
-				return result
-			} catch (error) {
-				database.exec(takeBack)
-				throw error
-			} finally {
-				depth -= 1
-			}
-		},
-	}
-}
+import { databaseAt } from "./DatabaseAt.ts"
 
 const [path] = process.argv.slice(2)
 if (path === undefined) {
@@ -59,7 +26,9 @@ if (backup === undefined) {
 	process.stderr.write("That file is not a backup.\n")
 	process.exit(2)
 }
-const { reads, findings } = await Effect.runPromise(rehearse(memory(), backup, Date.now()))
+const { reads, findings } = await Effect.runPromise(
+	rehearse(databaseAt(":memory:"), backup, Date.now()),
+)
 for (const finding of findings) {
 	process.stderr.write(
 		`${[finding.read, finding.of, finding.why].filter((part) => part !== "").join(" — ")}\n`,
