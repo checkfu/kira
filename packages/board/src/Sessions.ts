@@ -44,6 +44,7 @@ export const Home = Schema.Struct({
 		"table",
 		"automation",
 		"code_session",
+		"cycle",
 	]),
 	id: Schema.String,
 	/** the issue's number, as in KIR-12; null for a project or a channel */
@@ -294,6 +295,11 @@ const HOMES: ReadonlyArray<{ readonly type: string; readonly select: string }> =
 		select:
 			"SELECT 'code_session' AS type, id, NULL AS number, title, 'code_session' AS kind FROM code_sessions WHERE id IN",
 	},
+	{
+		type: "cycle",
+		select:
+			"SELECT 'cycle' AS type, id, NULL AS number, name AS title, 'cycle' AS kind FROM cycles WHERE id IN",
+	},
 ]
 
 /** The records that are their own place: a change on one is under it. */
@@ -306,6 +312,7 @@ const OWN_PLACE = new Set([
 	"table",
 	"automation",
 	"code_session",
+	"cycle",
 ])
 
 /** The ids of one type among `of`, each once. */
