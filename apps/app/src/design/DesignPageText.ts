@@ -3,7 +3,8 @@ import { wordedAt, drawn } from "./Components.ts"
 import { DRAWN_APART } from "@kira/board/Canvas"
 import { typed, wordsTyped, partPicked, wordsKept, Mode } from "./Mode.ts"
 import { withComing, textsPicked } from "./DesignPageRead.ts"
-import { writtenBy } from "./Layers.ts"
+import { engineCanvas, pageOf, writtenBy } from "./Layers.ts"
+import { fontReplaced } from "@kira/board/FontsUsed"
 import { sameRuns } from "@kira/board/Runs"
 import { wordsTypedIn } from "./TextParts.ts"
 import { boldToggled } from "./Keys.ts"
@@ -137,11 +138,11 @@ export const textUpdates = {
 			? $.evolve({ error: "A font is a .woff2, .woff, .ttf or .otf file." })
 			: $.evolve({ error: null }).run(bringingFonts(FontsFrom.Files({ files: fonts }), []))
 	}),
-	WantedFont: DesignPageSpec.update("WantedFont", ($, { from, texts }) => {
+	WantedFont: DesignPageSpec.update("WantedFont", ($, { from, texts, replaces }) => {
 		const { bringingFonts } = scopeOf($)
 		return (
 			$.evolve({ error: null })
-				.run(bringingFonts(from, texts))
+				.run(bringingFonts(from, texts, replaces))
 				// it goes by kira's server and back: said at once, and gone when the font is there
 				.send(
 					ToastProvider,
@@ -153,8 +154,8 @@ export const textUpdates = {
 				)
 		)
 	}),
-	BroughtFonts: DesignPageSpec.update("BroughtFonts", ($, { brought, texts }) => {
-		const { canvas, edit } = scopeOf($)
+	BroughtFonts: DesignPageSpec.update("BroughtFonts", ($, { brought, texts, replaces }) => {
+		const { canvas, atOnce } = scopeOf($)
 		const missed = brought.flatMap((font) =>
 			font._tag === "Missed" ? [`${font.name}: ${font.reason}`] : [],
 		)
@@ -170,7 +171,15 @@ export const textUpdates = {
 						value: fontStack(family),
 					}))
 		const put = (
-			changes.length === 0 ? $.evolve({ error: null }) : edit([...changes, ...worn])
+			changes.length === 0
+				? $.evolve({ error: null })
+				: atOnce([
+						...changes,
+						...worn,
+						...(family === undefined || replaces === undefined
+							? []
+							: fontReplaced(engineCanvas(canvas), replaces, fontStack(family))),
+					])
 		).send(ToastProvider, closeToast(FONTS_COMING))
 		// in a toast: the page's own line of what went wrong goes as the ones kept are carried
 		return missed.length === 0
@@ -179,6 +188,22 @@ export const textUpdates = {
 					ToastProvider,
 					showToast({ id: "fonts:missed", title: missed.join("\n"), variant: "danger" }),
 				)
+	}),
+	ReplacedFont: DesignPageSpec.update("ReplacedFont", ($, { family, stack }) => {
+		const { canvas, atOnce } = scopeOf($)
+		const changes = fontReplaced(engineCanvas(canvas), family, stack)
+		return changes.length === 0 ? $.model : atOnce(changes)
+	}),
+	PickedFontLayers: DesignPageSpec.update("PickedFontLayers", ($, { layers: named }) => {
+		const { layers, shownPage, pickAll } = scopeOf($)
+		const placed = layers.flatMap((layer) =>
+			named.includes(layer.id) ? [{ id: layer.id, page: pageOf(layers, layer) }] : [],
+		)
+		const here = shownPage()?.id
+		const page = placed.some((each) => each.page === here) ? here : placed[0]?.page
+		const on = placed.filter((each) => each.page === page).map(({ id }) => id)
+		const [first] = on
+		return pickAll(on).evolve({ page: page ?? $.model.page, seeking: first ?? null })
 	}),
 	RemovedFont: DesignPageSpec.update("RemovedFont", ($, { family }) => {
 		const { edit } = scopeOf($)

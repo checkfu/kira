@@ -298,6 +298,12 @@ describe("a part picked inside an instance", () => {
 		])
 		assert.isTrue(naming.refused)
 		assert.deepStrictEqual(naming.changes, [])
+		// SEEN: a token renamed while a part was picked was not renamed, and what named it went on the part
+		const theme = [
+			{ _tag: "SetToken" as const, token: "brand", value: "red" },
+			{ _tag: "SetStyle" as const, layer: "frame", prop: "color", value: "var(--brand)" },
+		]
+		assert.deepStrictEqual(restyled(picked!, theme), { changes: theme, refused: false })
 	})
 })
 

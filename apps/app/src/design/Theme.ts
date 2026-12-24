@@ -118,6 +118,8 @@ export const Theme = <M>(
 		readonly describing: string | null
 		readonly textStyles: ReadonlyArray<TextStyleValue & { readonly name: string }>
 		readonly fonts: ReadonlyArray<{ readonly family: string }>
+		/** the fonts it names and nobody brought, over those it carries */
+		readonly missing: View.Content<M>
 		readonly to: ThemeTo<M>
 	},
 ): ReadonlyArray<View.Content<M>> => {
@@ -346,6 +348,7 @@ export const Theme = <M>(
 					.attrs({ "aria-label": "Fonts", ...sx(theme.group) })
 					.children(
 						headed("Fonts", options.fonts.length, addFont),
+						!searching && options.missing,
 						...carried.map((each) =>
 							h.div
 								.key(each.family)

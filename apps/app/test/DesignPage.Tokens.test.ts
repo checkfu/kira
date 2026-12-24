@@ -702,6 +702,50 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("shows a font nobody brought, picks what is set in it, and replaces it everywhere at once", async () => {
+		const { board, layer } = seeded()
+		const now = () => board.designs.edit("f", 0, [], person(BEA, 40))
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "m1", _tag: "SetToken", token: "font-body", value: "Sohne, sans-serif" },
+				{
+					id: "m2",
+					_tag: "SetLayer",
+					layer: "title",
+					slot: "content",
+					value: "Hello there",
+					runs: [{ from: 0, to: 5, styles: { "font-family": '"Sohne"' } }],
+				},
+			],
+			person(BEA, 5),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.expect(Locator.text("1 font is missing on this computer")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Select the 1 layer in Sohne" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Replace Sohne everywhere" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Georgia/ }))
+			yield* page.expect(Locator.text("1 font is missing on this computer")).toBeAbsent()
+			assert.strictEqual(
+				now().tokens.find((token) => token.name === "font-body")?.value,
+				"Georgia, serif",
+			)
+			assert.deepStrictEqual(now().layers.find((each) => each.id === "title")?.runs, [
+				{ from: 0, to: 5, styles: { "font-family": "Georgia, serif" } },
+			])
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(Locator.text("1 font is missing on this computer")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer]), Effect.runPromise)
+		assert.strictEqual(
+			now().tokens.find((token) => token.name === "font-body")?.value,
+			"Sohne, sans-serif",
+		)
+	})
+
 	it("says what sharing a font of this computer means before it is brought in", async () => {
 		const { layer } = seeded()
 		const lists = ListComputerFonts.toLayer(

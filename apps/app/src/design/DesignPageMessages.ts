@@ -365,9 +365,22 @@ export const pageMessages = {
 	/** font files were picked, to be read, stored and carried */
 	PickedFonts: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	/** a font was chosen that the design doesn't have: it is brought in, and these texts use it */
-	WantedFont: { from: FontsFrom, texts: Schema.Array(Schema.String) },
+	WantedFont: {
+		from: FontsFrom,
+		texts: Schema.Array(Schema.String),
+		/** a font it takes the place of everywhere, once it is here */
+		replaces: Schema.optional(Schema.String),
+	},
 	/** what came of each file, and the texts waiting for the font */
-	BroughtFonts: { brought: Schema.Array(BroughtFont), texts: Schema.Array(Schema.String) },
+	BroughtFonts: {
+		brought: Schema.Array(BroughtFont),
+		texts: Schema.Array(Schema.String),
+		replaces: Schema.optional(Schema.String),
+	},
+	/** everything set in one font is to be set in another, given as a stack */
+	ReplacedFont: { family: Schema.String, stack: Schema.String },
+	/** the layers set in a font are to be picked: those of one page, the one shown when it has any */
+	PickedFontLayers: { layers: Schema.Array(Schema.String) },
 	RemovedFont: { family: Schema.String },
 	/** a picture was picked to fill the selected layer, to be stored first */
 	PickedFill: { file: Schema.instanceOf(globalThis.File) },
