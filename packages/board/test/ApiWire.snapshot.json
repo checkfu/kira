@@ -755,6 +755,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"DesignNameVersion": {
+		"payload": "434bd0d6edb59d03",
+		"success": "c8c117a9b5e04d54",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"DesignPaste": {
 		"payload": "18b140e475a9682e",
 		"success": "32b63562cc3acc34",
@@ -769,7 +775,7 @@
 	},
 	"DesignVersions": {
 		"payload": "eeb724f98ae24fca",
-		"success": "183c3cebc6025a9d",
+		"success": "1df589a1e41d08d7",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

@@ -2047,6 +2047,38 @@ describe("a design file's page", () => {
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
 	})
 
+	it("saves the version shown under a label, lists it by that, alone if asked, and takes it off", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Second words" }],
+			person(BEA, 6),
+		)
+		const labels = () => board.designs.history("f").map(({ label }) => label)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save a version" }))
+			yield* page.type(HtmlLocator.label("Label"), "Shown on Tuesday")
+			yield* page.submit(HtmlLocator.label("Label"))
+			yield* page.expect(HtmlLocator.label("Label")).toBeAbsent()
+			assert.deepStrictEqual(labels(), ["Shown on Tuesday", null])
+			const versions = HtmlLocator.role("dialog", { name: "Versions" })
+			yield* page.click(HtmlLocator.role("button", { name: "Versions 2" }))
+			yield* page.expect(Locator.inside(versions, Locator.text("Shown on Tuesday"))).toExist()
+			const back = Locator.inside(versions, HtmlLocator.role("button", { name: /^Bring back/ }))
+			yield* page.expect(back).toExist()
+			yield* page.click(HtmlLocator.role("checkbox", { name: "Labelled only" }))
+			yield* page.expect(back).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Change the label Shown on Tuesday" }))
+			yield* page.type(HtmlLocator.label("Label"), " ")
+			yield* page.submit(HtmlLocator.label("Label"))
+			yield* page.expect(HtmlLocator.label("Label")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(labels(), [null, null])
+	})
+
 	it("lists every version kept, down to the first", async () => {
 		const { board, layer } = seeded()
 		for (let n = 1; n <= 30; n++) {

@@ -207,6 +207,24 @@ export class RestoreCanvas extends AppCommand.Service<RestoreCanvas>()("kira/Res
 	).pipe(Layer.provide(InOrder.layer))
 }
 
+/** Gives a version of a canvas a label, the one shown when no mark says which: it is then kept. */
+export class NameVersion extends AppCommand.Service<NameVersion>()("kira/NameVersion", {
+	args: { id: Id, label: Schema.String, mark: Schema.optional(Schema.Int) },
+	error: Failure,
+	invalidates: ({ id }) => [CanvasVersions.entry({ id })],
+}) {
+	// after the edits on their way: the version shown is the one the person sees
+	static readonly layer = this.toLayer(
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client) =>
+					({ id, label, mark }) =>
+						landing([id], Effect.asVoid(client.DesignNameVersion({ id, label, mark }))),
+			),
+		),
+	).pipe(Layer.provide(InOrder.layer))
+}
+
 /**
  * Reads a design's canvas again, now: for a page nudged because someone else changed it, so
  * their layers show without waiting for the pulse's paced reading of everything.
@@ -234,6 +252,7 @@ export const DesignsData = together(
 	held(RereadCanvas),
 	held(AddPage),
 	held(RestoreCanvas),
+	held(NameVersion),
 	together(held(SeeAgentEdits), held(CompareCanvas), held(DrawComparison)),
 	held(PasteCanvas),
 	held(BringPictures),
