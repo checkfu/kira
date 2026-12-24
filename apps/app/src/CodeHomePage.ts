@@ -11,7 +11,7 @@ import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./Cod
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
-import { StartAfter, startDrawn, StartFrom, StartSession } from "./CodeStart.ts"
+import { StartAfter, startDrawn, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
 import {
 	CodeGet,
 	CodeProjects,
@@ -19,12 +19,16 @@ import {
 	CodeSessions,
 	GetMe,
 	GetMessage,
+	IssueGet,
 	liveProjectsOf,
 	Machines,
+	prefixShown,
+	Projects,
 	projectsOf,
 } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { AppRoute, codeNewHref, codeSessionHref } from "./routes.ts"
+import { issueKey } from "./Issue.ts"
+import { AppRoute, codeNewHref, codeSessionHref, issueHref, numberOfKey } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Select } from "./ui/uicontext/components/FormControls.ts"
@@ -107,6 +111,8 @@ export const CodeHome = Html.component({
 		gone: Schema.optional(Schema.Boolean),
 		/** What is gone, when it is not a message. */
 		goneWhat: Schema.optional(Schema.Literals(["issue", "session"])),
+		/** The issue it works on, when it is started from one. */
+		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** The session it carries on, when it does. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
 	}),
@@ -147,6 +153,9 @@ export const CodeHome = Html.component({
 	head: () => [Head.title("Code")],
 	view: keptDrawn((h, rendered) => {
 		const live = liveProjectsOf(h.queries.projects)
+		const issue = h.props.issue ?? null
+		// where the page itself says the workspace, there is nothing to pick; one an issue led to is a guess
+		const picks = h.props.project === null || issue !== null
 		const archivedWorkspaces = projectsOf(h.queries.projects).filter((p) => p.archived)
 		const now = nowOf(h)
 		// your latest sessions, in this project when one is picked
@@ -239,7 +248,7 @@ export const CodeHome = Html.component({
 							}),
 						),
 				// with no workspace to start in, said once: a session would have no repository and no branch
-				h.props.project === null &&
+				picks &&
 					live.length === 0 &&
 					!firstRun &&
 					AsyncResult.isSuccess(h.queries.projects) &&
@@ -253,7 +262,7 @@ export const CodeHome = Html.component({
 						),
 				// Code's own page names no workspace: a session started here with none has no repository
 				// and no branch, so the person says which one it is for
-				h.props.project === null &&
+				picks &&
 					live.length > 0 &&
 					h.div
 						.key("workspace")
@@ -302,6 +311,7 @@ export const CodeHome = Html.component({
 								project: model.project,
 								from: h.props.from,
 								after: h.props.after ?? null,
+								...(issue === null ? {} : { issue, draft: `Work on ${issue.key}.` }),
 								toldWhere: firstRun,
 							},
 							onEmit: only({
@@ -421,6 +431,90 @@ export const CodeFromMessage = Html.component({
 						},
 					},
 				})
+	}),
+})
+
+/**
+ * The Code workspace an issue is worked on in: its project, where that is one; else the workspace
+ * of its project's repository. Null for neither, and the person picks.
+ */
+const workspaceFor = (
+	project: string | null,
+	workspaces: ReadonlyArray<{ readonly id: string; readonly repo: string | null }>,
+	projects: ReadonlyArray<{ readonly id: string; readonly repo: string | null }>,
+): string | null => {
+	const repo = projects.find((each) => each.id === project)?.repo ?? null
+	return (
+		workspaces.find((each) => each.id === project || (repo !== null && each.repo === repo))?.id ??
+		null
+	)
+}
+
+/**
+ * Code's start, for an issue: the issue is read first, so the field and the workspace are its own
+ * when it appears. The words name the issue, and what a message names of kira goes with it, so the
+ * session reads the issue. One that is archived or gone starts from nothing, and says so.
+ */
+export const CodeFromIssue = Html.component({
+	name: "CodeFromIssue",
+	props: Schema.Struct({ key: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		detail: {
+			query: IssueGet,
+			args: ({ props }) => {
+				const number = numberOfKey(props.key)
+				return number === undefined ? undefined : { number }
+			},
+		},
+		workspaces: { query: CodeProjects, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
+	},
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: keptDrawn((h) => {
+		const read = h.queries.detail
+		const found = Option.getOrUndefined(AsyncResult.value(read))?.issue
+		if (
+			AsyncResult.isFailure(read) ||
+			numberOfKey(h.props.key) === undefined ||
+			found?.archived === true
+		) {
+			return CodeHome(h, {
+				key: "home",
+				props: { project: null, from: null, gone: true, goneWhat: "issue" },
+			})
+		}
+		// nothing until the issue and the workspaces are read: the field takes its first words once
+		if (
+			found === undefined ||
+			AsyncResult.isInitial(h.queries.me) ||
+			AsyncResult.isInitial(h.queries.workspaces) ||
+			AsyncResult.isInitial(h.queries.projects)
+		) {
+			return h.div
+		}
+		const prefix = prefixShown(h.queries.me)
+		return CodeHome(h, {
+			key: "home",
+			props: {
+				project: workspaceFor(
+					found.project,
+					liveProjectsOf(h.queries.workspaces),
+					projectsOf(h.queries.projects),
+				),
+				from: null,
+				issue: {
+					id: found.id,
+					key: issueKey(prefix, found),
+					title: found.title,
+					path: issueHref(prefix, found),
+				},
+			},
+		})
 	}),
 })
 

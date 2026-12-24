@@ -106,24 +106,17 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	 * Where a start runs: on the agents' host (null), or on a machine, with the coding tool
 	 * to start there. Left to itself a start is for the host, as it has been: only one that
 	 * names a machine, or a machine's tool, runs on one. What does not go together is refused
-	 * in words, never guessed: a machine with the host's harness or with no tool, a model or
-	 * an issue with a machine's tool, the host where there is none.
+	 * in words, never guessed: a machine with the host's harness or with no tool, a model with
+	 * a machine's tool, the host where there is none.
 	 */
 	const onHost = (given: {
 		readonly harness?: CodeHarness | undefined
 		readonly machine?: string | undefined
 		readonly model?: string | undefined
-		readonly issue?: string | undefined
 		readonly leeway?: string | undefined
 	}): MachineHarness | null => {
 		const harness = given.harness
 		if (harness !== undefined && harness !== HOSTED_HARNESS) {
-			if (given.issue !== undefined) {
-				throw refusal(
-					"BadInput",
-					`An issue is for a session on kira's host (leave harness out). On a machine, say what to do in the prompt.`,
-				)
-			}
 			if (given.model !== undefined) {
 				throw refusal(
 					"BadInput",

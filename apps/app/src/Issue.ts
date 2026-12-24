@@ -15,6 +15,9 @@ export type ProjectId = string
 export const CodeSessionId = Id
 export type CodeSessionId = string
 
+/** What starts a coding session on an issue, wherever it is offered. */
+export const START_SESSION = { value: "session", label: "Start coding session" } as const
+
 const CLOSED: ReadonlySet<string> = new Set(["done", "canceled", "duplicate"])
 /** Whether an issue of this status is over: done, canceled, or another one's duplicate. */
 export const isClosed = (status: string): boolean => CLOSED.has(status)

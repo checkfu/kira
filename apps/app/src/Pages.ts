@@ -52,6 +52,9 @@ export const AutomationCopyPage = lazyPage("AutomationCopyPage", () =>
 export const RowPage = lazyPage("RowPage", () =>
 	import("./RowPage.ts").then((module) => module.RowPage),
 )
+export const CodeFromIssue = lazyPage("CodeFromIssue", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeFromIssue),
+)
 export const CodeAfter = lazyPage("CodeAfter", () =>
 	import("./CodeHomePage.ts").then((module) => module.CodeAfter),
 )

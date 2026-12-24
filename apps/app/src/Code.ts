@@ -9,6 +9,7 @@ import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
 import {
+	CodeListed,
 	CodeSessions,
 	KiraClient,
 	Machines,
@@ -55,8 +56,8 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		agentName: Schema.optionalKey(Schema.String),
 		/** the message it is started from, when it is: that message then shows the session */
 		askedIn: Schema.NullOr(Schema.String),
-		/** the issue it works on, when it is started from one: it is told the issue, and the issue moves on */
-		issue: Schema.optional(Schema.NullOr(Schema.String)),
+		/** the issue it works on, when it is started from one */
+		issue: Schema.optionalKey(Schema.String),
 		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
 		base: Schema.optionalKey(StartPick),
 		/** it is given kira's tools: it reads kira and comments, on a key of its own until it ends */
@@ -65,7 +66,14 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 	success: CodeStarted,
 	error: Failure,
 	// a session started from a message shows under it: the threads read again
-	invalidates: () => [CodeSessions, TeamCodeSessions, Thread, ChannelPages, ChannelThreadOf],
+	invalidates: () => [
+		CodeSessions,
+		TeamCodeSessions,
+		CodeListed,
+		Thread,
+		ChannelPages,
+		ChannelThreadOf,
+	],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
@@ -99,7 +107,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							...(agent === undefined ? {} : { agent }),
 							...(agentName === undefined ? {} : { agentName }),
 							...(asked === "" ? {} : { prompt: asked }),
-							...(issue === undefined || issue === null ? {} : { issue }),
+							...(issue === undefined ? {} : { issue }),
 							...(base === undefined ? {} : { base }),
 							...(tools === true ? { tools: true } : {}),
 						},
