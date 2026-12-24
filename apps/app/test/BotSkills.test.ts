@@ -180,6 +180,35 @@ describe("the Skills page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.skills.get("s1")?.text, REPORT.text)
 	})
+
+	it("shows what one says now when it changed under who is writing, and lets them write over it", async () => {
+		const { layer, board } = seeded((made) => {
+			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")
+		})
+		const theirs = HtmlLocator.role("group", { name: "What it says now" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("weekly-report"))
+			yield* TestHost.settle
+			yield* page.click(button("Change"))
+			yield* page.type(field("Instructions"), "Mine.")
+			board.skills.save(
+				{ id: "s1", was: REPORT, to: { ...REPORT, text: "Theirs." } },
+				person(BEA, 6),
+				"k2",
+			)
+			yield* page.click(button("Save skill"))
+			yield* TestHost.settle
+			assert.strictEqual(board.skills.get("s1")?.text, "Theirs.")
+			yield* page.expect(theirs).toExist()
+			yield* page.click(button("Keep mine"))
+			yield* page.expect(theirs).toBeAbsent()
+			yield* page.click(button("Save skill"))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.skills.get("s1")?.text, "Mine.")
+	})
 })
 
 describe("a bot's skills on its page", () => {
