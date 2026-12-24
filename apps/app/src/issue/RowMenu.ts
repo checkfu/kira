@@ -72,45 +72,59 @@ const commands = (issues: ReadonlyArray<Acted>) =>
 	paletteEntries(openPalette(issues.map((issue) => issue.id)), issues, [], undefined, [])
 
 /** The entries for the issues the menu is open on: one, or every selected one. */
-export const rowMenu = (issues: ReadonlyArray<Acted>, starred: ReadonlySet<string>): RecordMenu => {
+export const rowMenu = (
+	issues: ReadonlyArray<Acted>,
+	starred: ReadonlySet<string>,
+	/** the reader may only look: what changes an issue is left out */
+	looking = false,
+): RecordMenu => {
 	const one = issues.length === 1
 	const due = issues[0]?.due ?? null
 	const shared = issues.every((issue) => issue.due === due)
 	const archives = commands(issues).find((each) => each.id === "archive" || each.id === "restore")
 	return {
-		fields: ["status", "priority", "assignee", "labels", "project"],
+		fields: looking ? [] : ["status", "priority", "assignee", "labels", "project"],
 		glyphs,
 		entries: [
-			{
-				_tag: "Submenu",
-				value: "due-date",
-				label: "Due date",
-				glyph: icon("calendar"),
-				entries: [
-					{
-						_tag: "Radio",
-						group: DUE,
-						value: issues.length === 0 || !shared ? null : due === null ? NO_DAY : String(due),
-						options: [
-							{ value: NO_DAY, label: "No due date" },
-							...DUE_DAYS.flatMap(({ label, days }) => {
-								const day = dayAfter(days)
-								return day === null
-									? []
-									: [{ value: String(day), label, description: dayLabel(day) ?? "" }]
-							}),
-						],
-					},
-				],
-			},
-			{ _tag: "Separator" },
+			...(looking
+				? []
+				: ([
+						{
+							_tag: "Submenu",
+							value: "due-date",
+							label: "Due date",
+							glyph: icon("calendar"),
+							entries: [
+								{
+									_tag: "Radio",
+									group: DUE,
+									value:
+										issues.length === 0 || !shared ? null : due === null ? NO_DAY : String(due),
+									options: [
+										{ value: NO_DAY, label: "No due date" },
+										...DUE_DAYS.flatMap(({ label, days }) => {
+											const day = dayAfter(days)
+											return day === null
+												? []
+												: [{ value: String(day), label, description: dayLabel(day) ?? "" }]
+										}),
+									],
+								},
+							],
+						},
+						{ _tag: "Separator" },
+					] as const)),
 			// a link, a key and a tab are one issue's
 			...(one
 				? ([
 						{ _tag: "Item", value: "copy-link", label: "Copy link", glyph: icon("link") },
 						{ _tag: "Item", value: "copy-id", label: "Copy key", glyph: icon("copy") },
 						{ _tag: "Item", value: OPEN_TAB, label: "Open in new tab", glyph: icon("open") },
-						{ _tag: "Item", value: MAKE_COPY, label: "Make a copy", glyph: icon("copy") },
+						...(looking
+							? []
+							: ([
+									{ _tag: "Item", value: MAKE_COPY, label: "Make a copy", glyph: icon("copy") },
+								] as const)),
 						{ _tag: "Separator" },
 					] as const)
 				: []),
@@ -120,7 +134,7 @@ export const rowMenu = (issues: ReadonlyArray<Acted>, starred: ReadonlySet<strin
 				label: allStarred(issues, starred) ? "Remove from favorites" : "Favorite",
 				glyph: icon("star"),
 			},
-			...(archives === undefined
+			...(looking || archives === undefined
 				? []
 				: ([
 						{

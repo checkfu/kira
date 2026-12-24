@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
 import { PRIORITY_WORDS, STATUS_WORDS } from "@kira/board/FieldWords"
 import { ON_TRIAGE } from "@kira/board/TriageOrder"
@@ -138,6 +139,7 @@ const PICK_LABELS = {
 
 export const TriageRules = Html.component({
 	name: "TriageRules",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({ shown: Shown, asked: Asked }),
 	message: Message,
@@ -281,7 +283,9 @@ export const TriageRules = Html.component({
 		const { shown } = model
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.rules))
 		const failed = failureOf(model.asked)
-		const busy = isBusy(model.asked)
+		// a viewer reads the rules: nothing here takes a change from them
+		const looking = lookingOf(h)
+		const busy = looking || isBusy(model.asked)
 		const people = peopleOf(h.queries.people)
 		const names = namesFrom({
 			people,
@@ -347,16 +351,19 @@ export const TriageRules = Html.component({
 									.children(words),
 							),
 						),
-					at > 0 &&
+					!looking &&
+						at > 0 &&
 						tool(
 							"Move up",
 							"chevronDown",
 							Message.Moved({ automation: rule.automation, by: -1 }),
 							true,
 						),
-					at < all.length - 1 &&
+					!looking &&
+						at < all.length - 1 &&
 						tool("Move down", "chevronDown", Message.Moved({ automation: rule.automation, by: 1 })),
-					tool("Remove", "trash", Message.ClickedRemove({ automation: rule.automation })),
+					!looking &&
+						tool("Remove", "trash", Message.ClickedRemove({ automation: rule.automation })),
 				)
 		}
 
@@ -377,9 +384,10 @@ export const TriageRules = Html.component({
 								"When a new issue enters Triage, kira checks the rules from top to bottom. If no rule moves it out of Triage, it stays here for review.",
 							),
 						read.rules.length > 0 && h.ul.attrs(sx(styles.list)).children(read.rules.map(row)),
-						h.div.children(
-							Button(h, { size: "sm" }).on("click", Message.ClickedAdd()).children("Add a rule"),
-						),
+						!looking &&
+							h.div.children(
+								Button(h, { size: "sm" }).on("click", Message.ClickedAdd()).children("Add a rule"),
+							),
 					),
 				h.section
 					.key("turns")
