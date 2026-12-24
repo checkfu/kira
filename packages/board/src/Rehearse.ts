@@ -330,6 +330,11 @@ export const readsOf = (
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotCheckIn({ bot }, who),
 		),
+		BotLearning: each(
+			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
+			(bot) => `hosted_bots ${bot.id}`,
+			(bot) => api.BotLearning({ bot: bot.id }, who),
+		),
 		BotNoteHistory: each(
 			held.botOwners.filter((bot) => bot.owner === me),
 			(bot) => `bots ${bot.id}`,

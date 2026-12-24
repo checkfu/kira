@@ -102,6 +102,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	BotNoteProposals: { none: "waits for its person" },
 	BotSuggestions: { none: "waits for its person" },
 	BotCheckIn: { none: "a person's settings for a bot" },
+	BotLearning: { none: "a person's settings for a bot" },
 	SharedNotesGet: { none: "whoami's shared; its proposals wait for people" },
 	SharedNoteGet: { none: "a bot reads one with Recall, scope shared" },
 	SkillList: { none: "a bot is given its skills" },

@@ -25,6 +25,7 @@ import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
 import { makeBotReactions } from "./BotReactions.ts"
 import { makeBotRecall } from "./BotRecall.ts"
+import { makeBotLearning } from "./BotLearning.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
@@ -570,6 +571,13 @@ export const makeBoard = (
 	})
 	const costs = makeCosts(sql, () => records.beat())
 	const conversations = makeSaid(sql)
+	const botLearning = makeBotLearning(sql, {
+		bots,
+		botNotes,
+		costs,
+		stopped: botBudgets.stopped,
+		beat: () => records.beat(),
+	})
 	const runSpends = makeRunSpends(sql)
 	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
@@ -2009,6 +2017,7 @@ export const makeBoard = (
 		botNotes,
 		botReactions,
 		botRecall,
+		botLearning,
 		botPlaces,
 		noteProposals,
 		botSuggestions,
@@ -2528,6 +2537,7 @@ export const makeBoard = (
 					"bot_note_proposals",
 					"bot_suggestions",
 					"main_bots",
+					"bot_learning",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}

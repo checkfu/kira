@@ -781,6 +781,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
 					settle,
+					later: behind("workspace: learning from a conversation behind a ring died"),
 					alarm: clocksAlarm,
 				}).pipe(
 					Effect.provide([

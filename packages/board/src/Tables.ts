@@ -3764,4 +3764,10 @@ CREATE TABLE bot_voices (
 	PRIMARY KEY (person, bot)
 ) STRICT, WITHOUT ROWID;
 `,
+	// which bots keep what they learn, and since when; and up to which of a conversation's words
+	// (said.id) was read for it (BotLearning.ts)
+	`
+CREATE TABLE bot_learning (bot TEXT PRIMARY KEY, since INTEGER NOT NULL) STRICT;
+CREATE TABLE bot_learned (session TEXT PRIMARY KEY, upto INTEGER NOT NULL) STRICT;
+`,
 ]

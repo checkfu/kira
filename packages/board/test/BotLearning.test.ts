@@ -1,0 +1,124 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { QUIET_FOR } from "../src/BotLearning.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A bot that keeps what it learns: which of what was said is read for it, and when.
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const HERS = "chat_00000001"
+const HIS = "chat_00000002"
+const ON = 1000
+const LATER = 60_000
+
+const start = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BOB, person(ADA, 1))
+	board.people.join(BOB, "Bob", person(BOB, 1))
+	board.hosted.make(
+		{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+		person(ADA, 2),
+		"https://d",
+	)
+	board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+	board.hosted.edit(MAX, { shared: true }, person(ADA, 4))
+	for (const [id, who, run] of [
+		[HERS, ADA, "run_1"],
+		[HIS, BOB, "run_2"],
+	] as const) {
+		board.hosted.startChat({ id, bot: MAX, text: "Hi" }, person(who, 5))
+		board.hosted.attach(id, run, 6)
+	}
+	let seq = 0
+	/** Words said in a conversation that is then at rest. */
+	const say = (chat: string, type: "user.message" | "agent.message", text: string, at: number) => {
+		board.hosted.stood(chat, "working", at - 1)
+		board.hosted.stood(chat, "idle", at)
+		seq += 1
+		for (const due of board.said.due(9)) {
+			board.said.keep(
+				due,
+				due.session === chat
+					? [{ id: `e${seq}`, seq, type, text, at: new Date(at).toISOString() }]
+					: [],
+			)
+		}
+	}
+	return { board, say }
+}
+
+describe("a bot that keeps what it learns", () => {
+	it("reads nothing until its person turns it on, and then what is said from then", () => {
+		const { board, say } = start()
+		say(HERS, "user.message", "Before", 500)
+		assert.isNull(board.botLearning.nextDue())
+		assert.throws(() => board.botLearning.set(MAX, true, person(BOB, ON)), /no such bot/u)
+		board.botLearning.set(MAX, true, person(ADA, ON))
+		assert.deepStrictEqual(board.botLearning.get(MAX, person(ADA, ON)), { on: true, month: null })
+		assert.isNull(board.botLearning.nextDue())
+		say(HERS, "user.message", "Jo runs invoicing", LATER)
+		assert.strictEqual(board.botLearning.nextDue(), LATER + QUIET_FOR)
+		assert.isUndefined(board.botLearning.take(LATER + QUIET_FOR - 1))
+		const taken = board.botLearning.take(LATER + QUIET_FOR)
+		assert.deepStrictEqual(taken?.words, [{ by: "person", text: "Jo runs invoicing" }])
+		assert.strictEqual(taken?.agent, "agent_1")
+		// once
+		assert.isNull(board.botLearning.nextDue())
+		assert.isUndefined(board.botLearning.take(LATER + 2 * QUIET_FOR))
+		board.botLearning.set(MAX, false, person(ADA, 3 * LATER))
+		say(HERS, "user.message", "More", 4 * LATER)
+		assert.isNull(board.botLearning.nextDue())
+	})
+
+	it("reads no teammate's conversation, and none its person said nothing in", () => {
+		const { board, say } = start()
+		board.botLearning.set(MAX, true, person(ADA, ON))
+		say(HIS, "user.message", "I moved to Berlin", LATER)
+		say(HERS, "agent.message", "Your report is ready", LATER)
+		assert.isNull(board.botLearning.nextDue())
+	})
+
+	it("passes over words said since a day the bot read words from outside", () => {
+		const { board, say } = start()
+		const day = 24 * 60 * 60_000
+		board.botLearning.set(MAX, true, person(ADA, ON))
+		say(HERS, "user.message", "Read this page", day - 1000)
+		board.bots.mark(MAX, day - 500, "a page")
+		// read the next day, when the bot is marked no more
+		assert.isUndefined(board.botLearning.take(day + QUIET_FOR))
+		assert.isNull(board.botLearning.nextDue())
+		say(HERS, "user.message", "Jo runs invoicing", day + LATER)
+		assert.isDefined(board.botLearning.take(day + LATER + QUIET_FOR))
+	})
+
+	it("keeps notes that its person can undo, and loses nothing of those there are", () => {
+		const { board } = start()
+		const { base } = board.botNotes.save(MAX, "jo.md", "Jo runs invoicing.", "", person(ADA, 7))
+		assert.isNotEmpty(base)
+		const kept = board.botNotes.capture(
+			MAX,
+			ADA,
+			[
+				{ path: "jo.md", text: "Jo is off on Fridays." },
+				{ path: "jo.md", text: "Jo runs invoicing." },
+				{ path: "../no.md", text: "x" },
+				{ path: "ada.md", text: "  " },
+				{ path: "ada.md", text: "Ada likes tea." },
+			],
+			8,
+		)
+		assert.strictEqual(kept, 2)
+		assert.strictEqual(
+			board.botNotes.get(MAX, ADA, "jo.md")?.text,
+			"Jo runs invoicing.\n\nJo is off on Fridays.",
+		)
+		const [change] = board.botNotes.history(MAX, "jo.md", person(ADA, 9))
+		assert.strictEqual(change?.kind, "capture")
+		board.botNotes.undo(MAX, change?.seq ?? 0, person(ADA, 9))
+		assert.strictEqual(board.botNotes.get(MAX, ADA, "jo.md")?.text, "Jo runs invoicing.")
+	})
+})

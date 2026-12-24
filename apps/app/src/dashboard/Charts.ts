@@ -69,7 +69,11 @@ const VALUE_WORDS = new Map<string, ReadonlyMap<string, string>>(
 			automation: "Automations",
 			kira: "kira itself",
 		},
-		purpose: { title: "Naming sessions", pick: "Choosing which bot answers a group" },
+		purpose: {
+			title: "Naming sessions",
+			pick: "Choosing which bot answers a group",
+			notes: "Keeping what bots learn",
+		},
 		billed: { workspace: "The workspace", own_plan: "A person's own plan" },
 	}).map(([column, words]) => [column, new Map(Object.entries(words))]),
 )

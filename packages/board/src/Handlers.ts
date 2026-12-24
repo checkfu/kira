@@ -583,6 +583,8 @@ export const handlers = (
 		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
 		BotCheckInSet: ({ bot, on, timezone }) =>
 			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),
+		BotLearning: ({ bot }) => acting((actor) => board.botLearning.get(bot, actor)),
+		BotLearningSet: ({ bot, on }) => acting((actor) => board.botLearning.set(bot, on, actor)),
 		SkillList: ({ archived }) => acting((actor) => board.skills.list(archived, personFor(actor))),
 		SkillGet: ({ id }) =>
 			acting((actor) => {
