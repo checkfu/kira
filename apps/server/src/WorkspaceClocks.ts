@@ -37,6 +37,8 @@ interface WorkspaceClocksGiven {
 	readonly runner: AutomationRunner
 	/** deletes what is kept in kira's bucket under a key: whether it is gone */
 	readonly erase: (key: string) => Effect.Effect<boolean>
+	/** leaves a backup of the workspace every day */
+	readonly backups: Timed
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
 }
@@ -72,6 +74,7 @@ const clocksOf = ({
 	tell,
 	settle,
 	alarm,
+	backups,
 	made,
 }: WorkspaceClocksGiven & {
 	readonly board: TheBoard
@@ -198,6 +201,7 @@ const clocksOf = ({
 		startFilesClock,
 		runsClock,
 		localClock,
+		backups,
 		...made,
 	])
 	return { scheduler }

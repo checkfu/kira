@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Semaphore from "effect/Semaphore"
+import type { BackupRecord } from "./BackupRecord.ts"
 import { recovering } from "./Recover.ts"
 
 /**
@@ -108,13 +109,25 @@ export const keysUnder = <E, R>(
 
 /** What leaving a backup needs of the bucket: to keep text under a key, and to tidy the old ones. */
 interface DumpBucket<E, R> {
-	readonly put: (key: string, text: string) => Effect.Effect<void, E, R>
+	/** Keeps text under a key: how many bytes it came to. */
+	readonly put: (key: string, text: string) => Effect.Effect<number, E, R>
 	/** Every key that starts with `prefix`. */
 	readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, E, R>
 	readonly delete: (keys: ReadonlyArray<string>) => Effect.Effect<void, E, R>
 }
 
-export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
+/** What came of trying to leave a backup. */
+type Kept = "Kept" | "TooSoon" | "Failed"
+
+/**
+ * Leaves a backup of the workspace in its bucket, for whoever asks and for the nightly clock alike,
+ * and says in the workspace's record that it was tried and what came of it. One a minute at most.
+ */
+export const makeBackupKeeping = <E, R>(
+	board: Board,
+	bucket: DumpBucket<E, R>,
+	record: BackupRecord,
+): Effect.Effect<Kept, never, R> => {
 	// what this workspace remembers since it last woke: enough to turn most askers away unread
 	let last = Number.NEGATIVE_INFINITY
 	// The bucket is waited for, and others ask meanwhile: one backup is built at a time, since each
@@ -123,7 +136,7 @@ export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 	return Effect.gen(function* () {
 		const at = yield* Clock.currentTimeMillis
 		if (at - last < APART) {
-			return TOO_SOON
+			return "TooSoon"
 		}
 		// a workspace just woken remembers nothing, so the bucket says when the newest was left:
 		// waking it again and again keeps no more than one a minute
@@ -132,26 +145,36 @@ export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 			.pipe(recovering("backup: the backups kept could not be listed", [], "Warn"))
 		last = Math.max(last, newestLeftAt(keys))
 		if (at - last < APART) {
-			return TOO_SOON
+			return "TooSoon"
 		}
 		// counted before it is kept, so one that fails waits its minute too: a workspace whose
 		// backup cannot be kept is not built again for every asker
 		last = at
-		yield* bucket.put(dumpKey(at), JSON.stringify(board.backup()))
+		yield* record.began(at)
+		const bytes = yield* Effect.suspend(() =>
+			bucket.put(dumpKey(at), JSON.stringify(board.backup())),
+		).pipe(Effect.tapCause(() => record.failed))
+		yield* record.kept({ at, bytes })
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
 		// was still kept: the next one tidies again
 		const drop = dumpsToDrop([...keys, dumpKey(at)], at)
 		yield* (drop.length === 0 ? Effect.void : bucket.delete(drop)).pipe(
 			recovering("backup: the old backups could not be tidied away", undefined, "Warn"),
 		)
-		return HttpServerResponse.text("Kept", { status: 200 })
+		return "Kept" as const
 	}).pipe(
 		one.withPermitsIfAvailable(1),
-		Effect.map(Option.getOrElse(() => TOO_SOON)),
-		// the caller is told only that it failed; why is said where the operator reads
-		recovering(
-			"backup: it could not be kept in the bucket",
-			HttpServerResponse.text("The backup couldn't be kept", { status: 502 }),
-		),
+		Effect.map(Option.getOrElse(() => "TooSoon" as const)),
+		recovering("backup: it could not be kept in the bucket", "Failed" as const),
 	)
 }
+
+/** Answers whoever asks for a backup. That it failed is all they are told; why is said where the operator reads. */
+export const dumpRoute = <R>(keep: Effect.Effect<Kept, never, R>) =>
+	Effect.map(keep, (came) =>
+		came === "Kept"
+			? HttpServerResponse.text("Kept", { status: 200 })
+			: came === "TooSoon"
+				? TOO_SOON
+				: HttpServerResponse.text("The backup couldn't be kept", { status: 502 }),
+	)

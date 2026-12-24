@@ -140,6 +140,7 @@ import { makeSpendLimits } from "./SpendLimits.ts"
 import type { LimitStop } from "./SpendLimits.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
 import { any, migrate, rows } from "./Sql.ts"
+import type { BackupKept } from "./WorkspaceSize.ts"
 import { makeTriageRules } from "./TriageRules.ts"
 import { makeRepeats } from "./Repeats.ts"
 import type { Sql, Value } from "./Sql.ts"
@@ -232,10 +233,13 @@ export const makeBoard = (
 	{
 		agentService = true,
 		bytes = () => null,
+		backedUp = () => null,
 	}: {
 		readonly agentService?: boolean
 		/** how large the database is, where it says */
 		readonly bytes?: () => number | null
+		/** the last backup kept in the bucket; without it, none is known */
+		readonly backedUp?: () => BackupKept | null
 	} = {},
 ) => {
 	migrate(sql, MIGRATIONS)
@@ -1840,7 +1844,7 @@ export const makeBoard = (
 		},
 
 		/** How much its database holds. */
-		size: () => ({ bytes: bytes() }),
+		size: () => ({ bytes: bytes(), backup: backedUp() }),
 
 		/** The whole workspace; for a person, what they may read of it. */
 		backup: (reader?: string) => backup(sql, reader),

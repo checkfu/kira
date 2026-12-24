@@ -72,6 +72,7 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 				? `${who}${via} removed its assignee from the workspace`
 				: `${who}${via} removed its lead from the workspace`,
 		reply: `${who}${via} replied`,
+		not_backed_up: "It hasn't been backed up for a day",
 	}
 	// a reason added since this page was loaded: said in general words
 	// the words go with who did the latest; a server from before says only the strongest reason
@@ -92,7 +93,7 @@ const actorOf = (notice: InboxNotice, actors: ReadonlyArray<Actor>): InboxActor 
 			? "routine"
 			: notice.subjectType === "bot"
 				? "agent"
-				: notice.subjectType === "code_session"
+				: notice.subjectType === "code_session" || notice.subjectType === "workspace"
 					? "system"
 					: "person"
 	return { id: notice.by, name: nameOf(actors, notice.by), kind }
@@ -115,6 +116,7 @@ export const rowOf = (
 	const told =
 		(notice.subjectType === "automation" ||
 			notice.subjectType === "bot" ||
+			notice.subjectType === "workspace" ||
 			notice.subjectType === "code_session") &&
 		notice.excerpt !== null
 	return {
@@ -143,7 +145,8 @@ export const rowOf = (
 					? codeSessionHref(notice.subject)
 					: notice.subjectType === "bot" && notice.path !== null
 						? notice.path
-						: !isSubjectType(notice.subjectType) && notice.path !== null
+						: (notice.subjectType === "workspace" || !isSubjectType(notice.subjectType)) &&
+							  notice.path !== null
 							? notice.path
 							: `${noticeHref(String(notice.id))}${atMessage(notice.message)}`,
 		at: new Date(notice.at).toISOString(),
