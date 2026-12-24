@@ -51,6 +51,13 @@ describe("the automation catalog", () => {
 		}
 	})
 
+	it("has the steps that write a table's rows", () => {
+		assert.deepStrictEqual(
+			actionsOf("tables").map((each) => each.command),
+			["RowAdd", "RowSet", "RowArchive"],
+		)
+	})
+
 	it("finds an action by its command", () => {
 		assert.strictEqual(catalogAction("IssueFile")?.name, "Create issue")
 		assert.isUndefined(catalogAction("Undo"))

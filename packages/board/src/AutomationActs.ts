@@ -70,7 +70,9 @@ const hasTemplate = (value: unknown): boolean =>
 
 /** A field's name inside a sentence: "replyTo" is "reply to". */
 const inWords = (name: string): string =>
-	name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
+	name === "rows" || name === "set"
+		? "cells"
+		: name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
 
 /**
  * Why a step's input does not fit its command, in words; null when it does, or when all that is

@@ -2,7 +2,7 @@ import { Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
-import { columnsKept, mustBeEmpty, placing, TABLES, tablesAsOf } from "./Backup.ts"
+import { columnsKept, HELD_BACK, mustBeEmpty, placing, TABLES, tablesAsOf } from "./Backup.ts"
 import { MIGRATIONS } from "./Tables.ts"
 
 /**
@@ -14,6 +14,10 @@ import { MIGRATIONS } from "./Tables.ts"
  * It is the workspace as it stood when the first line was read, though people go on working between
  * stretches. A table still to be read is watched: the first time a row of it changes, a trigger puts
  * the row as it was in a log beside it, and the row is read from there.
+ *
+ * A person's own leaves out what they may not read (HELD_BACK), and that too is as it stood: which
+ * rows are held back is written down before anything changes. Asked later, a private message whose
+ * conversation was just erased would no longer look private.
  */
 
 const Head = Schema.Struct({
@@ -102,8 +106,26 @@ const watch = (sql: Sql, shape: Shape) => {
 	}
 }
 
+/** Where the keys of the rows a reader may not have are written down. */
+const heldOf = (table: string) => `${LOG}held_${table}`
+
+/** Writes down which rows of a table still to be read are held back from its reader. */
+const holdBack = (sql: Sql, shape: Shape, reader: string) => {
+	const { table, key } = shape
+	const clause = HELD_BACK[table]
+	if (clause !== undefined) {
+		const keys = keysOf(shape)
+		sql.run(`CREATE TABLE ${heldOf(table)} (${list(keys)}, PRIMARY KEY (${list(keys)}))`)
+		sql.run(
+			`INSERT INTO ${heldOf(table)} SELECT ${list(key.map((name) => `${table}.${name}`))} FROM ${table} WHERE (${clause}) IS NOT TRUE`,
+			reader,
+		)
+	}
+}
+
 const unwatch = (sql: Sql, { table }: Shape) => {
 	const log = logOf(table)
+	sql.run(`DROP TABLE IF EXISTS ${heldOf(table)}`)
 	for (const act of ACTS) {
 		sql.run(`DROP TRIGGER ${log}_${act}`)
 	}
@@ -126,8 +148,10 @@ const stretchOf = (
 	from: ReadonlyArray<Bind> | undefined,
 	watched: boolean,
 	most: number,
+	reader: string | undefined,
 ) => {
 	const { table, key, columns } = shape
+	const clause = reader === undefined ? undefined : HELD_BACK[table]
 	const keys = keysOf(shape)
 	const marks = list(key.map(() => "?"))
 	/** The rows as they stood: the table's, but for those logged, which are read from the log. */
@@ -140,20 +164,35 @@ const stretchOf = (
 			`SELECT * FROM (SELECT ${list([...names.map((name, at) => `${name} AS ${keys[at] ?? ""}`), ...what])}
 			FROM ${source}${where.length === 0 ? "" : ` WHERE ${where.join(" AND ")}`}
 			ORDER BY ${list(names)} LIMIT ${ROWS_MOST})`
+		/** Only what the reader may have: by the rule itself until the table is watched, then by what was written down. */
+		const theirs = (names: ReadonlyArray<string>) =>
+			clause === undefined
+				? []
+				: watched
+					? [
+							`NOT EXISTS (SELECT 1 FROM ${heldOf(table)} AS held_row WHERE ${keys.map((name, at) => `held_row.${name} = ${names[at] ?? ""}`).join(" AND ")})`,
+						]
+					: [`(${clause})`]
 		const live = `${table}.`
 		const names = key.map((name) => live + name)
+		const logged = keys.map((name) => `${logOf(table)}.${name}`)
 		const halves = watched
 			? [
 					half(names, table, [
 						...between(names),
+						...theirs(names),
 						`NOT EXISTS (SELECT 1 FROM ${logOf(table)} AS logged WHERE ${keys.map((name, at) => `logged.${name} = ${names[at] ?? ""}`).join(" AND ")})`,
 					]),
-					half(keys, logOf(table), [...between(keys), "backup_was = 1"]),
+					half(logged, logOf(table), [...between(logged), ...theirs(logged), "backup_was = 1"]),
 				]
-			: [half(names, table, between(names))]
+			: [half(names, table, [...theirs(names), ...between(names)])]
 		return {
 			query: `SELECT * FROM (${halves.join(" UNION ALL ")}) ORDER BY ${list(keys)} LIMIT ${ROWS_MOST}`,
-			binds: halves.flatMap(() => [...(from ?? []), ...(until ?? [])]),
+			binds: [
+				// the rule names its reader as the first bind, so it comes before the rest
+				...(watched || clause === undefined ? [] : [reader ?? ""]),
+				...halves.flatMap(() => [...(from ?? []), ...(until ?? [])]),
+			],
 		}
 	}
 	// their keys and sizes first: one row may weigh megabytes, so how many fit is not known before
@@ -190,7 +229,8 @@ export interface BackupLines {
 	readonly close: () => void
 }
 
-export const backupLines = (sql: Sql, most: number = TURN_MOST): BackupLines => {
+/** The whole workspace, or what `reader` may read of it. */
+export const backupLines = (sql: Sql, reader?: string, most: number = TURN_MOST): BackupLines => {
 	/** the tables still to be read, the first perhaps in part */
 	let left: ReadonlyArray<Shape> | undefined
 	let from: ReadonlyArray<Bind> | undefined
@@ -210,7 +250,7 @@ export const backupLines = (sql: Sql, most: number = TURN_MOST): BackupLines => 
 			left = TABLES.map((table) => shapeOf(sql, table))
 		}
 		for (let shape = left[0]; shape !== undefined && room > 0; shape = left[0]) {
-			const stretch = stretchOf(sql, shape, from, watched, room)
+			const stretch = stretchOf(sql, shape, from, watched, room, reader)
 			if (stretch === undefined) {
 				if (watched) {
 					unwatch(sql, shape)
@@ -230,6 +270,9 @@ export const backupLines = (sql: Sql, most: number = TURN_MOST): BackupLines => 
 			// nothing has come between since the first line: what is still to be read is kept as it is
 			left = left.filter(({ table }) => any(sql, `SELECT 1 FROM ${table} LIMIT 1`))
 			for (const shape of left) {
+				if (reader !== undefined) {
+					holdBack(sql, shape, reader)
+				}
 				watch(sql, shape)
 			}
 			watched = true
@@ -247,6 +290,51 @@ export const backupLines = (sql: Sql, most: number = TURN_MOST): BackupLines => 
 					dropLogs(sql)
 				})
 			}
+		},
+	}
+}
+
+/** A person's download that has asked for nothing this long has stalled, and another may begin. */
+const STALLED = 60_000
+
+/**
+ * The backups read of one workspace, one at a time as each watches its tables. The workspace's own
+ * comes first: it ends a person's download, which then fails, so nobody can hold it up by reading
+ * slowly.
+ */
+export const makeBackupReads = (sql: Sql) => {
+	let reading: { readonly lines: BackupLines; readonly whole: boolean; at: number } | undefined
+	const begin = (whole: boolean, at: number, reader?: string) => {
+		reading?.lines.close()
+		const lines = backupLines(sql, reader)
+		const own = { lines, whole, at }
+		reading = own
+		const mine = () => reading === own
+		return {
+			next: (now: number): string | undefined => {
+				if (!mine()) {
+					throw refusal("Unavailable", "Another backup began. Download yours again.")
+				}
+				own.at = now
+				return lines.next()
+			},
+			close: (): void => {
+				if (mine()) {
+					reading = undefined
+					lines.close()
+				}
+			},
+		}
+	}
+	return {
+		/** The whole workspace, for its bucket. */
+		whole: (at: number) => begin(true, at),
+		/** What a person may read of it, for them. */
+		own: (reader: string, at: number) => {
+			if (reading !== undefined && (reading.whole || at - reading.at < STALLED)) {
+				throw refusal("Unavailable", "A backup is being made just now. Try again in a minute.")
+			}
+			return begin(false, at, reader)
 		},
 	}
 }

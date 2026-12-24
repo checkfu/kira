@@ -3248,4 +3248,55 @@ CREATE TABLE bot_reply_reactions (
 );
 CREATE INDEX bot_reply_reactions_untold ON bot_reply_reactions (chat) WHERE told = 0;
 `,
+	// where a person keeps their conversations in the Bots sidebar (BotPlaces.ts): in a section of
+	// theirs, or pinned where a place has none
+	`
+CREATE TABLE bot_sections (
+	person TEXT NOT NULL,
+	id TEXT NOT NULL,
+	name TEXT NOT NULL,
+	place INTEGER NOT NULL,
+	folded INTEGER NOT NULL,
+	PRIMARY KEY (person, id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE bot_places (
+	person TEXT NOT NULL,
+	item TEXT NOT NULL,
+	section TEXT,
+	PRIMARY KEY (person, item)
+) STRICT, WITHOUT ROWID;
+`,
+	// secrets the server reads back, sealed with a key the database does not hold; the devices people
+	// turned notices on for, and what each was told
+	`
+CREATE TABLE workspace_secrets (
+	name TEXT PRIMARY KEY,
+	sealed TEXT NOT NULL,
+	made_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE push_devices (
+	id TEXT PRIMARY KEY,
+	person TEXT NOT NULL,
+	endpoint TEXT NOT NULL,
+	p256dh TEXT NOT NULL,
+	auth TEXT NOT NULL,
+	label TEXT NOT NULL,
+	details INTEGER NOT NULL,
+	made_at INTEGER NOT NULL,
+	tries INTEGER NOT NULL DEFAULT 0,
+	retry_at INTEGER
+) STRICT;
+CREATE TABLE push_shown (
+	device TEXT NOT NULL,
+	tag TEXT NOT NULL,
+	mark INTEGER NOT NULL,
+	showing INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (device, tag)
+) STRICT;
+`,
+	// how hard a bot thinks, as its person set it; null for the model's own
+	`
+ALTER TABLE hosted_bots ADD COLUMN effort TEXT;
+`,
 ]

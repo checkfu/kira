@@ -1042,7 +1042,14 @@ export const FeedHeard = Schema.Struct({
 	/** what was said, oldest first, each once */
 	events: Schema.Array(CodeEvent),
 	/** the reply so far, while the agent writes it */
-	preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+	preview: Schema.NullOr(
+		Schema.Struct({
+			id: Schema.String,
+			text: Schema.String,
+			/** what it thinks, not what it says */
+			thinking: Schema.optionalKey(Schema.Literal(true)),
+		}),
+	),
 	/** it is broken, and asked for again: what came since is not here */
 	lost: Schema.Boolean,
 	/** the agents' host no longer has the run: this is all there will be */
@@ -1068,14 +1075,22 @@ export const heardAlso = (from: FeedHeard, news: ReadonlyArray<CodeFeedNews>): F
 				// asked again from where it broke, a feed can say an event twice
 				if (!seen.has(item.event.seq)) {
 					seen.add(item.event.seq)
-					added.push(item.event)
+					// the service keeps that it thought, not the words: those heard as they came stay
+					added.push(
+						item.event.type === "agent.thinking" &&
+							item.event.text.trim() === "" &&
+							preview?.id === item.event.id
+							? { ...item.event, text: preview.text }
+							: item.event,
+					)
 				}
 				preview = preview?.id === item.event.id ? null : preview
 				lost = false
 				break
 			}
 			case "Preview": {
-				preview = { id: item.id, text: item.text }
+				const { _tag, ...writing } = item
+				preview = writing
 				break
 			}
 			case "Broken": {
@@ -1190,6 +1205,8 @@ export interface Turn {
 	readonly kira?: KiraNote
 	/** the files its person sent with it */
 	readonly files?: ReadonlyArray<SentFile>
+	/** it thought, and the words are not here: the agent service did not keep them */
+	readonly thought?: true
 	/** how many pictures it was sent that were not kept, so none can be shown */
 	readonly pictures?: number
 	/** what kira read for the message and sent with it: what named each, and its title */
@@ -1529,7 +1546,7 @@ const cappedWords = (kind: string | null, wentOn: boolean) =>
 /** A session's events, as turns: each message the person sent and what the agent did with it. */
 export const turnsOf = (
 	events: ReadonlyArray<CodeEvent>,
-	preview: { readonly id: string; readonly text: string } | null,
+	preview: FeedHeard["preview"],
 	/** where the repository is cloned on the host: a file's path under it is shown from its top */
 	root?: string,
 	/** what the turns are drawn for: a coding session or a bot's chat */
@@ -1570,6 +1587,7 @@ export const turnsOf = (
 		failure?: { readonly said: string; readonly raw: string }
 		limit?: true
 		restsOn?: string
+		thought?: true
 	}> = []
 	/** the error that ended each turn at the service's limit, by the turn's id */
 	const caps = new Map<string, CodeEvent>()
@@ -1717,7 +1735,9 @@ export const turnsOf = (
 				}
 				break
 			case "agent.thinking":
-				if (event.text.trim() !== "") {
+				if (event.text.trim() === "") {
+					turn.thought = true
+				} else {
 					turn.items.push({ _tag: "Thinking", id: event.id, body: event.text })
 				}
 				break
@@ -1826,7 +1846,11 @@ export const turnsOf = (
 	}
 	const last = turns.at(-1)
 	if (last !== undefined && preview !== null && preview.text !== "" && last.state === "running") {
-		last.items.push({ _tag: "Text", id: preview.id, body: preview.text })
+		last.items.push({
+			_tag: preview.thinking === true ? "Thinking" : "Text",
+			id: preview.id,
+			body: preview.text,
+		})
 	}
 	return turns
 }

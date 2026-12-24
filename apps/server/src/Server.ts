@@ -1,6 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import type * as Output from "alchemy/Output"
 import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
+import type * as Redacted from "effect/Redacted"
 import type { Mail, MailAnswer } from "./AutomationMail.ts"
 
 /**
@@ -26,6 +28,15 @@ export class KiraServer extends Cloudflare.Worker<
 export class VouchingText extends Context.Service<VouchingText, string>()(
 	"@kira/server/Server/VouchingText",
 ) {}
+
+/**
+ * The deployment's own key, which seals the secrets its workspace keeps (`SEALING_KEY`). The stack
+ * makes it once and keeps it in its state, so no person sets it or sees it.
+ */
+export class SealingKeyText extends Context.Service<
+	SealingKeyText,
+	{ readonly key: Output.Output<Redacted.Redacted<string>> }
+>()("@kira/server/Server/SealingKeyText") {}
 
 /**
  * The backup a local run's workspace starts from (`STARTING_BACKUP_KEY`): said by the stack for a

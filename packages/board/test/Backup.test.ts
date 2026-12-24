@@ -42,6 +42,8 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			told: 0,
 		},
 	],
+	["bot_sections", { person: "ada@example.com", id: "s1", name: "Work", place: 1, folded: 0 }],
+	["bot_places", { person: "ada@example.com", item: "agent_1", section: "s1" }],
 	["design_versions", { file: "f", mark: 3, canvas: "{}" }],
 	[
 		"connections",
@@ -355,7 +357,7 @@ describe("a backup", () => {
 			standing_uses: "standing, at, digest, summary",
 			// a bot's door keys are in vaults on the host: here only their digests
 			hosted_bots:
-				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied",
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",

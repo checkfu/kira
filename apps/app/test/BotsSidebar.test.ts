@@ -132,6 +132,7 @@ describe("the Bots sidebar's conversations", () => {
 							.keepPending("chats")
 							.keepPending("people")
 							.keepPending("muted")
+							.keepPending("places")
 							.keepPending("groups")
 							.expect(Locator.text("Reading your conversations", { exact: false }))
 							.toExist()
@@ -290,6 +291,7 @@ describe("what a conversation's row says", () => {
 		remadeAt: null,
 		purpose: "",
 		draft: null,
+		effort: null,
 		skills: [],
 	}
 	const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({

@@ -43,6 +43,7 @@ import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { backupClock } from "./BackupClock.ts"
 import { readBackupRecord, readGoing } from "./BackupRecord.ts"
+import { BACKUP_PATH, backupRoute } from "./BackupRoute.ts"
 import { DUMP_PATH, dumpRoute, keysUnder, makeBackupKeeping } from "./DumpRoute.ts"
 import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
@@ -84,6 +85,9 @@ import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
+import { makePushRoutes } from "./PushRoutes.ts"
+import { makePushTending } from "./PushTending.ts"
+import { makeSealing, SEALING_KEY } from "./Sealing.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { withLeeway } from "./CodeLeeway.ts"
@@ -150,8 +154,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.orDie(Config.option(Config.String(VOUCH_KEY))),
 			// a local run's starting backup; a deployment has none
 			Effect.orDie(Config.option(Config.String(STARTING_BACKUP_KEY))),
+			// what seals the secrets the workspace keeps; unset, it keeps none, and says so where one is needed
+			Effect.orDie(Config.option(Config.Redacted(SEALING_KEY))),
 		]),
-		([state, bucket, trackerUrl, machines, host, secret, vouch, starting]) =>
+		([state, bucket, trackerUrl, machines, host, secret, vouch, starting, sealingKey]) =>
 			Effect.gen(function* () {
 				const hostChecked = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -590,8 +596,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Layer.succeed(Services.Pulse, { tell }),
 					]),
 				)
+				const pushes = makePushTending(
+					board,
+					makeSealing(board, Option.getOrUndefined(sealingKey)),
+					web,
+					room.inFront,
+					behind("workspace: telling a device behind an answer died"),
+				)
+				const pushRoutes = yield* makePushRoutes(board, pushes.keys)
 				const settle = Effect.andThen(
-					tell,
+					Effect.andThen(tell, pushes.tend),
 					Effect.andThen(
 						tendMachines,
 						Effect.andThen(tendRuns, Effect.andThen(tendBots, tendNames)),
@@ -624,6 +638,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.as(true),
 							Effect.orElseSucceed(() => false),
 						),
+					pushes: pushes.clock,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					settle,
 					alarm: clocksAlarm,
@@ -774,6 +789,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === DUMP_PATH && request.method === "POST") {
 							return yield* dumpRoute(keepBackup)
 						}
+						if (path === BACKUP_PATH && request.method === "GET") {
+							return yield* backupRoute(board)
+						}
 						if (path === REWIND_PATH && request.method === "POST") {
 							return yield* rewind
 						}
@@ -923,6 +941,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(projectKept)) {
 							return projectKept.value
 						}
+						const pushed = yield* pushRoutes
+						if (Option.isSome(pushed)) {
+							return pushed.value
+						}
 						const modelKeyed = yield* modelKeyRoutes
 						if (Option.isSome(modelKeyed)) {
 							return modelKeyed.value
@@ -1023,11 +1045,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
 					// A page says only where it is; anything else is dropped unread.
 					webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
-						Effect.sync(() => {
+						Effect.suspend(() => {
 							const sitter = sitterOf(socket.ws)
-							if (sitter !== undefined) {
-								room.said(sitter, message)
+							if (sitter === undefined) {
+								return Effect.void
 							}
+							room.said(sitter, message)
+							// what came in front of its person need not stand on their other devices
+							return sitterOf(socket.ws)?.seat.front === sitter.seat.front
+								? Effect.void
+								: pushes.tend
 						}),
 					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
 						gone(socket).pipe(

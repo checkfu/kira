@@ -61,6 +61,7 @@ const page = () => {
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		s
 			.loaded("pins", [])
+			.loaded("thinking", false)
 			.loaded("chat", chat)
 			.loaded("costs", [])
 			.loaded("bots", bots)
@@ -78,6 +79,7 @@ describe("the files a chat's bot made", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", chat)
 						.loaded("costs", [])
 						.loaded("bots", bots)

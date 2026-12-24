@@ -99,8 +99,8 @@ describe("a session's feed, followed by the server's Worker", () => {
 			const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
 			const followed: Array<string> = []
 			const routes = sessionsOf(gate, {
-				follow: (run, after) => {
-					followed.push(`${run} after ${after}`)
+				follow: (run, after, thoughts) => {
+					followed.push(`${run} after ${after}${thoughts ? " with thoughts" : ""}`)
 					return Stream.fromIterable([
 						event(1, "agent.message"),
 						preview("e2"),
@@ -112,10 +112,14 @@ describe("a session's feed, followed by the server's Worker", () => {
 					])
 				},
 			})
-			const answer = yield* get(routes, `/api/code/sessions/${SESSION}/feed?after=7`, ADA)
+			const answer = yield* get(
+				routes,
+				`/api/code/sessions/${SESSION}/feed?thoughts=1&after=7`,
+				ADA,
+			)
 			assert.strictEqual(answer.status, 200)
 			assert.include(answer.text, "e51")
-			assert.deepStrictEqual(followed, ["cf_1 after 7"])
+			assert.deepStrictEqual(followed, ["cf_1 after 7 with thoughts"])
 			// one asking, then only the three that say something the board keeps
 			assert.deepStrictEqual(asked, [
 				`opening ${SESSION} ${ADA}`,

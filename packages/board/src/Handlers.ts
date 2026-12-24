@@ -612,6 +612,9 @@ export const handlers = (
 			acting((actor) =>
 				id.startsWith("group_") ? board.botGroups.open(id, actor) : board.hosted.open(id, actor),
 			),
+		BotUnread: ({ item }) => acting((actor) => board.hosted.unread(item, actor)),
+		BotPlacesGet: (_) => acting((actor) => board.botPlaces.of(personFor(actor))),
+		BotPlacesSet: ({ change }) => acting((actor) => board.botPlaces.change(change, actor)),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
@@ -797,12 +800,6 @@ export const handlers = (
 		TableDiscard: ({ id, key }) => acting((actor) => board.tables.discard(id, actor, key)),
 
 		WorkspaceSizeGet: () => acting(() => board.size()),
-		BackupTake: (_) =>
-			acting((actor) => {
-				personOnly("TakeBackup", actor)
-				// a person's own copy: the direct conversations they are not in are left out
-				return board.backup(actor.by)
-			}),
 		CodePurge: ({ id, key }) =>
 			Effect.flatMap(
 				acting((actor) => {
@@ -1172,7 +1169,14 @@ export const handlers = (
 						// a run kira ran itself has its steps in its own table, none on the agent service
 						traced.ran !== null || traced.checkfuRun === null
 							? Effect.succeed(traced.ran ?? [])
-							: stepsOf(traced.checkfuRun),
+							: Effect.map(stepsOf(traced.checkfuRun), (steps) => {
+									const refusals = board.automations.refusalsOf(id)
+									return steps.map((step) =>
+										step.failed === null
+											? step
+											: { ...step, failed: refusals.get(step.step) ?? step.failed },
+									)
+								}),
 						(ran) => traceShown(traced, ran),
 					),
 			),

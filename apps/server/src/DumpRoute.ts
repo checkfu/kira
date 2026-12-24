@@ -155,8 +155,12 @@ export const makeBackupKeeping = <E, R>(
 		last = at
 		yield* record.began(at)
 		const bytes = yield* Effect.acquireUseRelease(
-			Effect.sync(board.backupLines),
-			(lines) => bucket.write(dumpKey(at), Effect.sync(lines.next)),
+			Effect.sync(() => board.backupLines(at)),
+			(lines) =>
+				bucket.write(
+					dumpKey(at),
+					Effect.sync(() => lines.next(at)),
+				),
 			(lines) => Effect.sync(lines.close),
 		).pipe(Effect.tapCause(() => record.failed))
 		yield* record.kept({ at, bytes })

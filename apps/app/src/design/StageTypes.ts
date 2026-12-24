@@ -254,6 +254,8 @@ export const stageMessages = {
 		y: Schema.Finite,
 		frame: Schema.NullOr(Schema.String),
 	},
+	/** An icon was dragged from the panel and let go on the canvas: its HTML, and the frame there. */
+	DroppedIcon: { html: Schema.String, frame: Schema.NullOr(Schema.String) },
 	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
 	DraggedHandle: {
 		edge: Edge,

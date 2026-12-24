@@ -250,7 +250,7 @@ const boardColumns = (
 }
 
 /** A column menu's way to the colours of its choices. */
-const CHOICE_COLORS = { id: "choice-colors", label: "Choice colours" }
+const CHOICE_COLORS = { id: "choice-colors", label: "Choice colors" }
 
 /** A column menu's sorts, by the action's id: each orders the rows of the view, for everyone. */
 const SORT_ASCENDING = { id: "sort-ascending", label: "Sort ascending" }
@@ -2036,7 +2036,7 @@ export const TablePage = Html.component({
 				key: "colors",
 				open: coloring !== null && colored !== undefined,
 				onOpenChange: () => TablePageMessage.ClosedField(),
-				title: `Colours of ${colored?.name ?? "the choices"}`,
+				title: `Colors of ${colored?.name ?? "the choices"}`,
 				size: "sm",
 				onSubmit: TablePageMessage.SubmittedField(),
 				children: DialogBody(

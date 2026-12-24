@@ -23,6 +23,8 @@ import {
 	recolorChanges,
 	pickedWithin,
 } from "./SelectionColors.ts"
+import { DRAWN_APART } from "@kira/board/Canvas"
+import { iconOf, iconSwapped } from "@kira/board/Icons"
 import { RUN_PROPS, reworded } from "@kira/board/Runs"
 import { shared } from "./Inspector.ts"
 import { PickScreenColor, coloredBy } from "./ScreenColor.ts"
@@ -39,6 +41,7 @@ import { keptSize, looseSize } from "./FixedSize.ts"
 import { spacedTo } from "./Spacing.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
+import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { changesOf } from "./DesignPageParts.ts"
 
@@ -220,6 +223,16 @@ export const propertiesUpdates = {
 		const { sizedTo } = scopeOf($)
 		return sizedTo([axis], as)
 	}),
+	ShowedState: DesignPageSpec.update("ShowedState", ($, { state }) => {
+		const { selected } = scopeOf($)
+		return selected === undefined
+			? $.model
+			: $.evolve({
+					showing: state === null ? null : { layer: selected.id, state },
+					picking: null,
+					tint: null,
+				})
+	}),
 	PickedBorderSide: DesignPageSpec.update("PickedBorderSide", ($, { side }) => {
 		const { selected } = scopeOf($)
 		return selected === undefined ? $.model : $.evolve({ borderSide: { layer: selected.id, side } })
@@ -364,6 +377,27 @@ export const propertiesUpdates = {
 			? $.evolve({ typing: null })
 			: edit(wordsTypedIn(selected, reworded(selected, content))).evolve({ typing: null })
 	}),
+	SwappedIcon: DesignPageSpec.update("SwappedIcon", ($, { icon }) => {
+		const { selected, edit } = scopeOf($)
+		if (selected === undefined) {
+			return $.model
+		}
+		const now = iconSwapped(selected.content, icon)
+		return edit([
+			...wordsTypedIn(selected, { content: now }),
+			// one called after its icon is called after the new one; a part of an instance has no name of its own
+			...(selected.name === iconOf(selected.content) && !selected.id.includes(DRAWN_APART)
+				? [
+						{
+							_tag: "SetLayer" as const,
+							layer: selected.id,
+							slot: "name" as const,
+							value: icon.name,
+						},
+					]
+				: []),
+		])
+	}),
 	Stroked: DesignPageSpec.update("Stroked", ($, { width }) => {
 		const { selected, edit } = scopeOf($)
 		const box = selected === undefined ? undefined : viewBoxOf(selected.content)
@@ -460,8 +494,12 @@ export const propertiesUpdates = {
 				: picked.flatMap((id) => {
 						const styles = layers.find((each) => each.id === id)?.styles ?? {}
 						return props.flatMap((prop) => {
-							const side = /^border-(top|right|bottom|left)-(?:width|color)$/u.exec(prop)?.[1]
-							const style = `border-${side}-style`
+							const [, state = "", side] =
+								/^(\w+:)?border-(top|right|bottom|left)-(?:width|color)$/u.exec(prop) ?? []
+							const style = `${state}border-${side}-style`
+							if ((styles[`border-${side}-style`] ?? "") !== "") {
+								return []
+							}
 							return side === undefined || (styles[style] ?? "") !== ""
 								? []
 								: [{ _tag: "SetStyle" as const, layer: id, prop: style, value: "solid" }]
@@ -521,17 +559,18 @@ export const propertiesUpdates = {
 	}),
 	StoredFill: DesignPageSpec.update("StoredFill", ($, { layer, file, reason }) => {
 		const { layers, edit } = scopeOf($)
+		const state = stateOf($.model.showing, layer)
 		if (file === null) {
 			return $.evolve({ error: reason ?? "That picture could not be stored." })
 		}
-		const held = drawn(layers).find((each) => each.id === layer)
+		const held = drawnIn(drawn(layers), $.model.showing).find((each) => each.id === layer)
 		const text = held?.kind === "text"
 		const fills = [pictured(`/api/files/${file}`), ...readFills(held?.styles ?? {}, text)]
 		return edit(
 			writeFills(fills, text).map(([prop, value]) => ({
 				_tag: "SetStyle" as const,
 				layer,
-				prop,
+				prop: keyedIn(state, [prop])[0] ?? prop,
 				value: value === "" ? null : value,
 			})),
 		)

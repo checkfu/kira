@@ -67,7 +67,7 @@ const UNDID = "Undid that undo: 2 changes as they were again."
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 const preview = HtmlLocator.role("dialog", { name: /^Undo all from / })
 const within = (name: string | RegExp) => Locator.inside(preview, button(name))
-const undoAll = button(/^Undo all \d+$/u)
+const undoAll = button(/^Undo (it|all \d+)$/u)
 
 describe("Undo all on a list of changes", () => {
 	it("opens a preview that works out its plan, says it, and closes on cancel with nothing asked", () => {

@@ -598,6 +598,12 @@ export const LEEWAY_WORDS: Readonly<
 export const leewayOf = ({ mode, asks }: Pick<CodeSession, "mode" | "asks">): Leeway =>
 	mode !== "works" ? mode : asks === "never" ? "works" : "asks_first"
 
+/** How a session its person moved to this stands. */
+export const heldTo = (leeway: LeewayWhileGoing): Pick<CodeSession, "mode" | "asks"> => ({
+	mode: leeway === "plans_first" ? "plans_first" : "works",
+	asks: leeway === "asks_first" ? "commands_and_files" : "never",
+})
+
 /** A choice as a start carries it: nothing for a session that just works. */
 export const startsWith = (leeway: Leeway) => {
 	switch (leeway) {
