@@ -137,6 +137,20 @@ describe("an automation's row steps", () => {
 		assert.deepStrictEqual(cells(made), { f_name: "Desk", f_size: 7 })
 	})
 
+	it("name a column taken away since the step was saved", () => {
+		const made = board()
+		const door = makeDoor(made)
+		made.tables.editField("t1", "f_size", { retired: true }, ada(6), "e3")
+		assert.throws(
+			() =>
+				door.act(
+					{ command: "RowAdd", input: { table: "t1", rows: [{ f_size: 2 }] } },
+					{ actor: ada(7), link: (where: string) => where, newId: (type: string) => `${type}_x` },
+				),
+			/Orders has no column "Amount"/u,
+		)
+	})
+
 	it("say at save what the tables no longer have", () => {
 		const made = board()
 		const add = (row: Record<string, string | number>, table = "t1") =>
