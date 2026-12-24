@@ -117,7 +117,8 @@ const answered = (loaded: Detail, props: PageProps) =>
 			.loaded("hosted", [])
 			.loaded("labels", [])
 			.loaded("named", [])
-			.loaded("contacts", []),
+			.loaded("contacts", [])
+			.loaded("cycles", []),
 	)
 type PageProps = { readonly number: number; readonly prefix?: string }
 const start = (loaded: Detail, props: PageProps = { number: 9 }) =>
