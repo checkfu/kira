@@ -1,4 +1,4 @@
-import { issueOutputs } from "./AutomationSample.ts"
+import { actionGives } from "./AutomationSample.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Component } from "effect/ui"
 import type { View } from "effect/ui"
@@ -118,24 +118,27 @@ const RunRef = /* @__PURE__ */ Html.ref("Automation.pillRun", "textarea")
 const silent = () => Component.noop
 
 /** The tokens a draft knows: what started the run, and what any of its steps gave back, by name. */
-export const saidBy =
-	(form: Form): Said =>
-	(token) =>
+export const saidBy = (form: Form): Said => {
+	const steps = allSteps(form)
+	// a part an action is known to give back is said by its name, not by where it is in the answer
+	const parts = new Map(
+		steps.flatMap((step) =>
+			step.kind === "act"
+				? [...(actionGives(step.command) ?? [])].map(
+						([path, label]) =>
+							[`{{nodes.${step.id}.${path}}}`, `${nameWords(step.id)} · ${label}`] as const,
+					)
+				: [],
+		),
+	)
+	return (token) =>
+		parts.get(token) ??
 		tokenWords(
 			token,
-			(step) => {
-				const found = allSteps(form).find((each) => each.id === step)
-				if (!found) {
-					return undefined
-				}
-				return found.kind === "act" &&
-					found.command === "IssueFile" &&
-					token === `{{nodes.${step}.output}}`
-					? nameWords(step) + " · " + issueOutputs.get("output")
-					: nameWords(step)
-			},
+			(id) => (steps.some((step) => step.id === id) ? nameWords(id) : undefined),
 			recordOf(form.trigger),
 		)
+}
 
 interface PillFieldOptions<M> {
 	/** the field's key, from `caretKey` */

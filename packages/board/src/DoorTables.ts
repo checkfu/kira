@@ -153,9 +153,11 @@ const findColumn = (table: DataTable, name: string): TableField => {
 		columns.find((field) => onOneLineText(field.name).toLowerCase() === wanted) ??
 		columns.find((field) => field.id === name)
 	if (found === undefined) {
+		// one taken away since an automation's step was saved is still said by its name
+		const gone = table.fields.find((field) => field.id === name)?.name ?? name
 		throw refusal(
 			"BadInput",
-			`${table.title} has no column "${name}". Its columns: ${named(columns.map((field) => field.name))}.`,
+			`${table.title} has no column "${gone}". Its columns: ${named(columns.map((field) => field.name))}.`,
 		)
 	}
 	return found
