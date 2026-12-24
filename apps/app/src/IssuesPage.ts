@@ -1598,9 +1598,9 @@ const IssuesPageShown = Html.component({
 										// there is no due day
 										{ key: "created", trail: true, narrowYieldsTo: "due" },
 									]),
-									shortcuts: LIST_FIELD_KEYS,
+									...(lookingOf(h) ? { selectable: false } : { shortcuts: LIST_FIELD_KEYS }),
 									actions: [
-										{ id: "actions", label: "Actions" },
+										...(lookingOf(h) ? [] : [{ id: "actions", label: "Actions" }]),
 										// their keys act on the focused row; the Actions palette offers the same
 										...ISSUE_COPIES.map(({ id, shortcut, label, keys }) => ({
 											id,
@@ -1612,6 +1612,7 @@ const IssuesPageShown = Html.component({
 									menu: rowMenu(
 										issues.filter((issue) => model.menuFor.includes(issue.id)),
 										starredIssues(h.queries.stars),
+										lookingOf(h),
 									),
 									barFields: false,
 									prefixAt: 1,
@@ -1621,7 +1622,7 @@ const IssuesPageShown = Html.component({
 										? {}
 										: { sums: { key: "estimate", one: "pt", other: "pts" } }),
 									// by hand, a row is dragged to where it goes: one order for everyone
-									reorderable: model.ordering === "manual",
+									reorderable: model.ordering === "manual" && !lookingOf(h),
 									...(lookingOf(h) ? {} : { create: "New issue" }),
 									noun: { one: "issue", other: "issues" },
 									empty: readFailed(h.queries.issues)

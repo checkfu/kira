@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { canConnect, HOW_WORDS, whyNot } from "@kira/board/Catalog"
 import type { CatalogRow } from "@kira/board/Catalog"
 import * as stylex from "@stylexjs/stylex"
@@ -170,6 +171,7 @@ export const logo = <M>(
 
 export const AppWall = Html.component({
 	name: "AppWall",
+	reads: { looking: lookingSource },
 	model: Schema.Struct({
 		typed: Schema.String,
 		query: Schema.String,
@@ -227,9 +229,12 @@ export const AppWall = Html.component({
 					),
 			]
 			return h.li.key(app.id).children(
-				off
+				off || lookingOf(h)
 					? h.div
-							.attrs({ title: whyNot(app.how) ?? "", ...sx(styles.tile, styles.tileOff) })
+							.attrs({
+								title: app.how === null ? undefined : (whyNot(app.how) ?? undefined),
+								...sx(styles.tile, off && styles.tileOff),
+							})
 							.children(inside)
 					: h.button
 							.attrs({
@@ -263,15 +268,16 @@ export const AppWall = Html.component({
 							.value(model.typed)
 							.on("input", ({ value }) => WallMessage.TypedSearch({ value })),
 					),
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": "Add a server by its address",
-						"aria-haspopup": "dialog",
-						...sx(styles.custom),
-					})
-					.on("click", WallMessage.ClickedCustom())
-					.children("Add a server by address"),
+				!lookingOf(h) &&
+					h.button
+						.attrs({
+							type: "button",
+							"aria-label": "Add a server by its address",
+							"aria-haspopup": "dialog",
+							...sx(styles.custom),
+						})
+						.on("click", WallMessage.ClickedCustom())
+						.children("Add a server by address"),
 			),
 			kinds.length > 0 &&
 				h.div.attrs({ role: "group", "aria-label": "Kinds", ...sx(styles.chips) }).children(

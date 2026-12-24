@@ -707,6 +707,7 @@ export const ProjectPage = Html.component({
 						// a viewer reads it as an archived one is read, without being told it is
 						{ ...loaded, archived: loaded.archived || lookingOf(h) },
 						loaded.archived,
+						lookingOf(h),
 						model,
 						peopleOf(h.queries.people),
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
@@ -909,6 +910,7 @@ const projectView = (
 	/** archived here too when the reader may only look */
 	project: DetailedProject,
 	archived: boolean,
+	looking: boolean,
 	model: {
 		readonly picker: OpenPicker
 		readonly error: string | null
@@ -1059,8 +1061,8 @@ const projectView = (
 						record: { what: "project", fields: projectFields(people) },
 						links,
 						prefix,
-						undo: true,
-						goBack: true,
+						undo: !looking,
+						goBack: !looking,
 					}),
 				},
 				onEmit: { AskedEarlier: () => ProjectPageMessage.AskedEarlier() },

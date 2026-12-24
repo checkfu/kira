@@ -1,4 +1,5 @@
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Head, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -213,7 +214,7 @@ const Listed = Schema.Literals(["doc", "design", "whiteboard"])
 /** Docs (or design files) with none open: where to start. With none yet it says so, and starts the first. */
 export const DocsPage = Html.component({
 	name: "DocsPage",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({ kind: Listed }),
 	// a doc on its way: a second press makes nothing
 	model: Schema.Struct({
@@ -400,6 +401,7 @@ export const DocsPage = Html.component({
 											DocsPageMessage.PickedView({ view: value === "list" ? "list" : "grid" }),
 									}),
 								h.props.kind === "design" &&
+									!lookingOf(h) &&
 									h.label
 										.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picks))
 										.children(
@@ -416,9 +418,10 @@ export const DocsPage = Html.component({
 												),
 											h.span.attrs({ "aria-hidden": "true" }).children("Open file"),
 										),
-								Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
-									.on("click", DocsPageMessage.ClickedNew())
-									.children(FrameIcon(h, "plus"), kind.create),
+								!lookingOf(h) &&
+									Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
+										.on("click", DocsPageMessage.ClickedNew())
+										.children(FrameIcon(h, "plus"), kind.create),
 							)
 						: NewEntry(h, {
 								key: "new",
@@ -480,6 +483,7 @@ export const DocsPage = Html.component({
 					docs: shown.flatMap((entry) => (entry._tag === "Doc" ? [entry.doc] : [])),
 					hrefOf: (doc) => AppRoute.print(kind.route(doc.id)),
 					now,
+					looking: lookingOf(h),
 					onDuplicate: (id) => DocsPageMessage.RequestedAction({ action: DUPLICATE, items: [id] }),
 					onArchive: (id) => DocsPageMessage.RequestedAction({ action: ARCHIVE, items: [id] }),
 				}),
@@ -507,7 +511,7 @@ export const DocsPage = Html.component({
 							noPeekButton: true,
 							selectable: false,
 							// a design or a whiteboard: its row says what a file may be given without opening it
-							...(both ? {} : { menu: FILE_MENU }),
+							...(both || lookingOf(h) ? {} : { menu: FILE_MENU }),
 							noun: kind.noun,
 							// the list's empty state draws the docs picture; designs and whiteboards have none in it
 							empty: {
@@ -547,7 +551,7 @@ export const DocsPage = Html.component({
 						RenameEvents.match(event, { Closed: () => DocsPageMessage.ClosedRename() }),
 				}),
 		)
-		return h.props.kind === "design"
+		return h.props.kind === "design" && !lookingOf(h)
 			? page
 					.dropTarget({ accepts: ["Files"], dropEffect: "copy" })
 					.on("drop", ({ files }) =>

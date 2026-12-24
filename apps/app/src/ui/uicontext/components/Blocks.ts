@@ -2573,7 +2573,9 @@ export const toMarkdown = (
 	let previous: Block | undefined
 	// how wide the marker is of the latest list item at each level: an item nests by their sum
 	const markers: Array<number> = []
-	for (const block of blocks) {
+	for (const each of blocks) {
+		// a view drawn from a code block is copied as that code
+		const block = each.type === "database" && each.language !== undefined ? asWritten(each) : each
 		const pad = "  ".repeat(indentOf(block))
 		const marker =
 			block.type === "numbered"
@@ -3924,6 +3926,10 @@ export const asWritten = (block: Block): Block => {
 		return block
 	}
 	const { embed: _, ...rest } = block
+	// only code has a language: a view drawn from a code block is that code again
+	if (block.language !== undefined) {
+		return { ...rest, type: "code", content: [{ text: embed.id.slice(CARD.length) }] }
+	}
 	return {
 		...rest,
 		type: "paragraph",

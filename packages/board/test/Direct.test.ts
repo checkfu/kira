@@ -355,6 +355,7 @@ const ROWS = {
 	},
 	IssuePurge: { none: "issues" },
 	ProjectPurge: { none: "projects" },
+	ProjectAllowTools: { none: "a person's yes to a connection" },
 	DocPurge: { none: "docs" },
 	DocDiscard: { none: "docs" },
 	TableDiscard: { none: "tables" },

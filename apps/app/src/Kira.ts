@@ -91,6 +91,7 @@ export {
 	SetLink,
 	CreateProject,
 	EditProject,
+	AllowProjectTools,
 	IssuesData,
 } from "./kira/Issues.ts"
 export {

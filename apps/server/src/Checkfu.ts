@@ -103,6 +103,8 @@ import {
 	toolsFor,
 } from "./CheckfuTools.ts"
 import type { AgentMake, BotOnHost, SkillKept } from "./CheckfuTools.ts"
+import { NO_TOOLS } from "./HostedTools.ts"
+import type { HostedTools } from "./HostedTools.ts"
 // what moved out of this file stays reachable from it, so no caller changes
 export { DENY_REASON_SHOWN, StoredEvent, changeOf, codeEventOf } from "./CheckfuEvents.ts"
 export type { SessionWords } from "./CheckfuEvents.ts"
@@ -2176,6 +2178,12 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.map(({ id }) => id))
 
+		const toolsOfAgent = (agent: string) =>
+			Effect.map(
+				json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`)),
+				({ tools }) => tools ?? [],
+			)
+
 		/**
 		 * Starts a session with its first message. `attempt` is the idempotency key: the same attempt sent
 		 * again returns the same session, and a new attempt starts afresh after a failed one.
@@ -2217,6 +2225,8 @@ export const makeCheckfu = (
 			readonly spendLimit?: number | undefined
 			/** How hard its model thinks; the host gives a model without that level its nearest. */
 			readonly effort?: CodeEffort | undefined
+			/** The tool servers it is given; none when left out. Never one that only reads. */
+			readonly hosted?: HostedTools | undefined
 		}) =>
 			Effect.gen(function* () {
 				const [agent, environment_id, access] = yield* Effect.all(
@@ -2232,6 +2242,16 @@ export const makeCheckfu = (
 				const vaultIds = [
 					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
 				]
+				const hosted = options.hosted ?? NO_TOOLS
+				// the host keeps one list of tools for a session in place of its agent's: the agent's own are named again
+				const tools =
+					hosted.servers.length === 0
+						? undefined
+						: toolsFor(
+								{ mode: "works", asks: options.asks ?? "never" },
+								yield* toolsOfAgent(agent),
+								hosted.toolsets,
+							)
 				const session = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/sessions").pipe(
@@ -2247,7 +2267,9 @@ export const makeCheckfu = (
 										? { tools: askOnlyTools }
 										: options.plan === true
 											? { tools: readOnlyTools }
-											: {}),
+											: tools === undefined
+												? {}
+												: { mcp_servers: hosted.servers, tools }),
 								},
 							},
 							environment_id,
@@ -2280,6 +2302,10 @@ export const makeCheckfu = (
 										],
 									}),
 							...(vaultIds.length === 0 ? {} : { vault_ids: vaultIds }),
+							// named one by one: the vault they are in is not the session's
+							...(tools === undefined || hosted.credentials.length === 0
+								? {}
+								: { mcp_server_credentials: hosted.credentials }),
 							...(access === undefined
 								? {}
 								: { machine_credentials: [{ credential_id: access.credential }] }),
@@ -2293,12 +2319,13 @@ export const makeCheckfu = (
 			}).pipe(Effect.withSpan("Checkfu.start", { attributes: { "kira.session": options.kiraId } }))
 
 		/**
-		 * Sets what a session's agent may do by itself, from its next turn. The host takes it only between
-		 * turns: a session resting on a held call is idle, and a running one answers 409.
+		 * Sets what a session's agent may do by itself, and the tool servers it has, from its next turn. The
+		 * host takes it only between turns: a session resting on a held call is idle, and a running one answers 409.
 		 */
 		const allow = (
 			session: string,
 			may: Pick<CodeSession, "mode" | "asks">,
+			hosted: HostedTools,
 			metadata?: Readonly<Record<string, string>>,
 		) =>
 			Effect.gen(function* () {
@@ -2306,18 +2333,35 @@ export const makeCheckfu = (
 				const own =
 					may.mode === "works"
 						? yield* json(SessionAgent, HttpClientRequest.get(`/v1/sessions/${session}`)).pipe(
-								Effect.flatMap(({ agent }) =>
-									json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent.id}`)),
-								),
-								Effect.map(({ tools }) => tools ?? []),
+								Effect.flatMap(({ agent }) => toolsOfAgent(agent.id)),
 							)
 						: []
-				yield* send(
-					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							tools: toolsFor(may, own),
-							...(metadata === undefined ? {} : { metadata }),
-						}),
+				const set = (given: HostedTools) =>
+					send(
+						HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								tools: toolsFor(may, own, given.toolsets),
+								// the whole list, so one it had and may no longer use is gone
+								mcp_servers: given.servers,
+								...(given.credentials.length === 0
+									? {}
+									: { mcp_server_credentials: given.credentials }),
+								...(metadata === undefined ? {} : { metadata }),
+							}),
+						),
+					)
+				yield* set(hosted).pipe(
+					// a server its environment does not let it reach holds nothing else up: it goes on without them
+					Effect.catchIf(
+						(error) => error.status === 400 && hosted.servers.length > 0,
+						(error) =>
+							Effect.andThen(
+								Effect.logWarning("checkfu: a session's tool servers were refused", {
+									session,
+									why: error.message,
+								}),
+								set(NO_TOOLS),
+							),
 					),
 				)
 			})
@@ -2382,6 +2426,8 @@ export const makeCheckfu = (
 			/** What its agent is told of where it is now, as context and not as its person's words. */
 			readonly context: string
 			readonly text: string
+			/** the tool servers it is given now, whatever the first had */
+			readonly hosted: HostedTools
 		}) =>
 			Effect.gen(function* () {
 				const made = yield* json(
@@ -2391,7 +2437,7 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({ at_seq: options.at, title: options.title }),
 					),
 				)
-				yield* allow(made.id, options, { kira_session: options.kiraId })
+				yield* allow(made.id, options, options.hosted, { kira_session: options.kiraId })
 				yield* say(made.id, options.text, {
 					before: [{ type: "system.message", content: [{ type: "text", text: options.context }] }],
 					once: `kira-fork-${options.attempt}`,

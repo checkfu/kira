@@ -366,6 +366,7 @@ export const REACH = {
 	MessageImport: { person: "ImportIssue" },
 	IssuePurge: { person: "PurgeIssue" },
 	ProjectPurge: { person: "PurgeProject" },
+	ProjectAllowTools: { person: "Connection" },
 	DocPurge: { person: "PurgeDoc" },
 	DocDiscard: { person: "DocDiscard" },
 	TableDiscard: { person: "TableDiscard" },

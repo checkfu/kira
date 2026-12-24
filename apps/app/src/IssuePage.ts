@@ -937,6 +937,7 @@ export const IssuePage = Html.component({
 							// a viewer reads it as an archived one is read, without being told it is
 							{ ...loaded, archived: loaded.archived || lookingOf(h) },
 							loaded.archived,
+							lookingOf(h),
 							model,
 							peopleOf(h.queries.people),
 							actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
@@ -1092,6 +1093,7 @@ const issueView = (
 	/** archived here too when the reader may only look */
 	issue: DetailedIssue,
 	archived: boolean,
+	looking: boolean,
 	model: {
 		readonly picker: PickerState
 		readonly making: NewLabel
@@ -1273,8 +1275,8 @@ const issueView = (
 						},
 						links: links.links,
 						prefix,
-						undo: true,
-						goBack: true,
+						undo: !looking,
+						goBack: !looking,
 					}),
 				},
 				onEmit: { AskedEarlier: () => IssuePageMessage.AskedEarlier() },

@@ -1,4 +1,5 @@
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CycleName, cycleStands, daysText } from "@kira/board/Cycles"
 import type { CycleField, CycleMove } from "@kira/board/Cycles"
@@ -156,7 +157,7 @@ const percentOf = ({ points, pointsDone, issues, done }: CycleListed) =>
 
 export const CyclePage = Html.component({
 	name: "CyclePage",
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		/** the name as typed over the cycle's, until it is sent */
@@ -290,6 +291,7 @@ export const CyclePage = Html.component({
 					NotLoaded(h, { key: "not-loaded", props: { what: "the cycle" } }),
 			)
 		}
+		const looking = lookingOf(h)
 		const now = today()
 		const stands = cycleStands(cycle, now)
 		const later = AsyncResult.getOrElse(h.queries.added, () => [])
@@ -317,30 +319,32 @@ export const CyclePage = Html.component({
 				}).children("Open as a list"),
 			},
 			h.div.attrs(sx(styles.head)).children(
-				h.div.attrs(sx(styles.row)).children(
-					h.span.attrs(sx(styles.name)).children(
-						Input(h, { size: "sm" })
-							.attrs({ "aria-label": "Cycle name", maxlength: "80" })
-							.value(model.typed ?? cycle.name)
-							.on("input", ({ value }) => CycleMessage.TypedName({ name: value }))
-							.on("change", () => CycleMessage.LeftName()),
-					),
-					dayField("start", "First day"),
-					h.span.children("to"),
-					dayField("end", "Last day"),
-					(days.start !== cycle.start || days.end !== cycle.end) && [
-						Button(h, { size: "sm", tone: "accent" })
-							.on("click", CycleMessage.ClickedMove())
-							.children("Save days"),
+				looking && h.p.attrs(sx(styles.question)).children(daysWords(cycle)),
+				!looking &&
+					h.div.attrs(sx(styles.row)).children(
+						h.span.attrs(sx(styles.name)).children(
+							Input(h, { size: "sm" })
+								.attrs({ "aria-label": "Cycle name", maxlength: "80" })
+								.value(model.typed ?? cycle.name)
+								.on("input", ({ value }) => CycleMessage.TypedName({ name: value }))
+								.on("change", () => CycleMessage.LeftName()),
+						),
+						dayField("start", "First day"),
+						h.span.children("to"),
+						dayField("end", "Last day"),
+						(days.start !== cycle.start || days.end !== cycle.end) && [
+							Button(h, { size: "sm", tone: "accent" })
+								.on("click", CycleMessage.ClickedMove())
+								.children("Save days"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", CycleMessage.ClickedKeepDays())
+								.children("Cancel"),
+						],
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", CycleMessage.ClickedKeepDays())
-							.children("Cancel"),
-					],
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attr("aria-label", `Delete ${cycle.name}`)
-						.on("click", CycleMessage.ClickedDelete())
-						.children("Delete"),
-				),
+							.attr("aria-label", `Delete ${cycle.name}`)
+							.on("click", CycleMessage.ClickedDelete())
+							.children("Delete"),
+					),
 				h.span
 					.attrs({
 						role: "progressbar",
@@ -363,6 +367,7 @@ export const CyclePage = Html.component({
 							),
 					),
 				stands === "over" &&
+					!looking &&
 					h.section.attrs({ "aria-label": "Close this cycle", ...sx(styles.ask) }).children(
 						h.p
 							.attrs(sx(styles.question))
@@ -402,9 +407,10 @@ export const CyclePage = Html.component({
 						.attrs(sx(styles.row))
 						.children(
 							h.span.children("This cycle is closed: no issue is offered it."),
-							Button(h, { size: "sm", emphasis: "outline" })
-								.on("click", CycleMessage.ClickedReopen())
-								.children("Open it again"),
+							!looking &&
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", CycleMessage.ClickedReopen())
+									.children("Open it again"),
 						),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			),
@@ -468,7 +474,11 @@ export const CyclePage = Html.component({
 							? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
 							: {
 									title: "Nothing planned yet",
-									hint: "Put issues in this cycle from their pages, or select some in a list and choose Put in cycle.",
+									...(looking
+										? {}
+										: {
+												hint: "Put issues in this cycle from their pages, or select some in a list and choose Put in cycle.",
+											}),
 									art: "statuses",
 								},
 					},

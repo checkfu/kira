@@ -1,3 +1,5 @@
+import { CHART_BLOCK, chartAsked } from "@kira/board/Questions"
+import type { Question } from "@kira/board/Questions"
 import { Option } from "effect"
 import { soleLink } from "./DocCards.ts"
 import type { Chosen } from "./FilterBar.ts"
@@ -127,3 +129,53 @@ export const withViews = (blocks: ReadonlyArray<Block>, origin: string): Readonl
 				}
 	})
 }
+
+/** A live chart in a doc: its block, and what the block's text asks for. */
+interface DocChart {
+	readonly block: string
+	readonly title: string
+	readonly question: Question
+}
+
+const chartOf = (block: Block): DocChart | undefined => {
+	const [only, ...more] = block.content
+	return block.type === "code" &&
+		block.language === CHART_BLOCK &&
+		only !== undefined &&
+		more.length === 0
+		? Option.getOrUndefined(
+				Option.map(chartAsked(only.text), (chart) => ({ block: block.id, ...chart })),
+			)
+		: undefined
+}
+
+/**
+ * The live charts a doc's `kira-chart` code blocks ask for, but for the one being read or written as
+ * text. One that can't be read stays the code it is.
+ */
+export const chartsIn = (
+	blocks: ReadonlyArray<Block>,
+	asText: string | null,
+): ReadonlyArray<DocChart> =>
+	blocks.flatMap((block) => (block.id === asText ? [] : (chartOf(block) ?? [])))
+
+/** The blocks to draw, each such chart's a space the page draws it over; its text is kept as `withViews` keeps a line's. */
+export const withCharts = (
+	blocks: ReadonlyArray<Block>,
+	asText: string | null,
+): ReadonlyArray<Block> =>
+	blocks.map((block): Block => {
+		const chart = block.id === asText ? undefined : chartOf(block)
+		return chart === undefined
+			? block
+			: {
+					...block,
+					type: "database",
+					content: [],
+					embed: {
+						kind: "Chart",
+						id: `${CARD}${block.content.map((run) => run.text).join("")}`,
+						title: chart.title,
+					},
+				}
+	})

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { withoutCards } from "../src/DocCards.ts"
-import { listOf, viewsIn, withViews } from "../src/DocViews.ts"
+import { chartsIn, listOf, viewsIn, withCharts, withViews } from "../src/DocViews.ts"
+import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 
 // A live list in a doc: a line that is only a link to a filtered issue list.
@@ -55,5 +56,48 @@ describe("a live list in a doc", () => {
 			["database", "paragraph", "paragraph"],
 		)
 		assert.deepStrictEqual(withoutCards(drawn), blocks)
+	})
+})
+
+describe("a live chart in a doc", () => {
+	const chart = (text: string) => `Before.\n\n\`\`\`kira-chart\n${text}\n\`\`\`\n\nAfter.`
+	const good = '{"title": "By status", "view": "lake_issues", "group": "status"}'
+
+	it("is a kira-chart block, drawn over its place and kept as the text it is", () => {
+		const blocks = fromMarkdown(chart(good))
+		const [found] = chartsIn(blocks, null)
+		assert.strictEqual(found?.title, "By status")
+		assert.deepStrictEqual(
+			[found?.question.shape, found?.question.measure, found?.question.filters],
+			["bar", { count: true }, []],
+		)
+		const drawn = withCharts(blocks, null)
+		assert.deepStrictEqual(
+			drawn.map((block) => block.type),
+			["paragraph", "database", "paragraph"],
+		)
+		assert.deepStrictEqual(withoutCards(drawn), blocks)
+		// what is copied off the page is the chart's text, not its title
+		assert.strictEqual(toMarkdown(drawn), toMarkdown(blocks))
+	})
+
+	it("is text while it is being written", () => {
+		const blocks = fromMarkdown(chart(good))
+		const id = blocks[1]?.id ?? ""
+		assert.deepStrictEqual(chartsIn(blocks, id), [])
+		assert.deepStrictEqual(withCharts(blocks, id), blocks)
+	})
+
+	it("stays code when it can't be read, or says something a question has no word for", () => {
+		for (const bad of [
+			'{"title": "Half',
+			'{"view": "lake_issues"}',
+			'{"title": "Nowhere", "view": "secrets"}',
+			'{"title": "Mistyped", "view": "lake_issues", "filter": []}',
+		]) {
+			const blocks = fromMarkdown(chart(bad))
+			assert.deepStrictEqual(chartsIn(blocks, null), [], bad)
+			assert.deepStrictEqual(withCharts(blocks, null), blocks, bad)
+		}
 	})
 })
