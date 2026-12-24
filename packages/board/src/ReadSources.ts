@@ -151,13 +151,22 @@ export const makeReadSources = (given: Sql) => {
 		seen.set(statement, touches)
 		return touches
 	}
+	const keep = (read: string, source: string) =>
+		given.run("INSERT OR IGNORE INTO read_sources (read, source) VALUES (?, ?)", read, source)
+	/** what was learned in a transaction, which may be taken back: kept once it is over */
+	let within: Array<readonly [string, string]> = []
+	let depth = 0
 	const learn = (read: string, asked: ReadonlyArray<string>) => {
 		const known = learned.get(read) ?? new Set<string>()
 		learned.set(read, known)
 		for (const source of asked) {
 			if (!known.has(source)) {
 				known.add(source)
-				given.run("INSERT OR IGNORE INTO read_sources (read, source) VALUES (?, ?)", read, source)
+				if (depth === 0) {
+					keep(read, source)
+				} else {
+					within.push([read, source])
+				}
 			}
 		}
 	}
@@ -207,6 +216,20 @@ export const makeReadSources = (given: Sql) => {
 			run: (query: string, ...binds: ReadonlyArray<Bind>) => {
 				given.run(query, ...binds)
 				written(query)
+			},
+			atomically: <A>(work: () => A): A => {
+				depth += 1
+				try {
+					return given.atomically(work)
+				} finally {
+					depth -= 1
+					if (depth === 0) {
+						for (const [read, source] of within) {
+							keep(read, source)
+						}
+						within = []
+					}
+				}
 			},
 			historyOf: <A>(types: ReadonlyArray<string>, work: () => A): A => {
 				const before = only

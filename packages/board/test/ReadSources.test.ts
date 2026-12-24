@@ -4,6 +4,8 @@ import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
+import { makeReadSources } from "../src/ReadSources.ts"
+import { tryOut } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -116,6 +118,27 @@ describe("the reads a change leaves as they were", () => {
 			board.moved()
 			board.issues.edit("t", "title", "Fix the lamp", "Lamp", person(ADA, 10), "a")
 			assert.deepStrictEqual(board.moved()?.kept, ["AChannel"])
+		}),
+	)
+
+	it.effect("keep what a preview asked, though all it wrote is taken back", () =>
+		Effect.gen(function* () {
+			const { sql } = yield* setUp
+			const sources = makeReadSources(sql)
+			const ask = (table: string) => sources.sql.all(`SELECT id FROM ${table}`)
+			yield* sources.reading("APreview")(
+				Effect.sync(() => {
+					ask("channels")
+					tryOut(sources.sql, () => ask("issues"))
+				}),
+			)
+			// the workspace closed and opened again: what it knows is what it kept
+			const again = makeReadSources(sql)
+			again.sql.run("UPDATE issues SET title = 'Light'")
+			assert.notInclude(again.kept(), "APreview")
+			again.sql.run("UPDATE docs SET title = 'Plan'")
+			again.sql.run("UPDATE people SET name = 'Ada L'")
+			assert.include(again.kept(), "APreview")
 		}),
 	)
 
