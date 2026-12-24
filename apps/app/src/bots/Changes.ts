@@ -43,7 +43,7 @@ import {
 } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
-import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
+import { Button, ButtonLabel, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
@@ -251,12 +251,13 @@ type Ending = UndoRun["lines"][number]
 
 /**
  * Where Undo all stands, one at a time: not asked, its preview open while the plan is worked
- * out, the preview open with its plan, or run, with how each line ended.
+ * out, the preview open with its plan, running, or run, with how each line ended.
  */
 const UndoAll = Schema.Union([
 	Schema.TaggedStruct("Closed", {}),
 	Schema.TaggedStruct("Planning", {}),
 	Schema.TaggedStruct("Planned", { plan: GroupPreview }),
+	Schema.TaggedStruct("Running", {}),
 	Schema.TaggedStruct("Ran", {
 		run: UndoRun,
 		/** the key of a group undo just run, while it can still be undone from here */
@@ -272,6 +273,7 @@ const endingsOf = (undo: UndoAll): UndoRun["lines"] => {
 	switch (undo._tag) {
 		case "Closed":
 		case "Planning":
+		case "Running":
 			return []
 		case "Planned":
 			return undo.plan.run.lines
@@ -288,6 +290,7 @@ const endingOf = (undo: UndoAll, seq: number): Ending | undefined =>
 const previewOf = (undo: UndoAll) => {
 	switch (undo._tag) {
 		case "Closed":
+		case "Running":
 		case "Ran":
 			return { open: false, says: WORKING_OUT, confirm: "Undo all", can: false }
 		case "Planning":
@@ -458,7 +461,7 @@ export const Changes = Html.component({
 				if (undo._tag !== "Planned") {
 					return $.model
 				}
-				return $.evolve({ undo: CLOSED }).run(
+				return $.evolve({ undo: { _tag: "Running" } }).run(
 					UndoGroupRun.make({ action: { reviewed: undo.plan.reviewed } }).pipe(
 						Command.match({
 							onSuccess: ({ run, key }) => ChangesMessage.RanGroup({ request: active, run, key }),
@@ -504,6 +507,7 @@ export const Changes = Html.component({
 					? "What an import brought in"
 					: "What it changed"
 		const preview = previewOf(model.undo)
+		const running = model.undo._tag === "Running"
 		const lines = Option.getOrUndefined(AsyncResult.value(h.queries.group))
 		const prefix = prefixShown(h.queries.me)
 		const issueRecord: Described = {
@@ -573,8 +577,9 @@ export const Changes = Html.component({
 					lines !== undefined &&
 						lines.length > 0 &&
 						Button(h, { size: "sm", emphasis: "outline" })
+							.disabled(running)
 							.on("click", ChangesMessage.ClickedUndoAll())
-							.children(`Undo all ${lines.length}`),
+							.children(ButtonLabel(h, running, `Undo all ${lines.length}`, "Putting back…")),
 				),
 				lines === undefined
 					? loading(h, h.queries.group)
