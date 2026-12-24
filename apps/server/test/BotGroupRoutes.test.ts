@@ -2,15 +2,19 @@ import { makeBoard } from "@kira/board/Board"
 import { actorOf } from "@kira/board/Bots"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import type { SentWith } from "@kira/board/SentWith"
+import { CheckfuError } from "../src/Checkfu.ts"
 import type { SessionWords } from "../src/Checkfu.ts"
 import { toldWith } from "../src/ToldWith.ts"
 import type { Told } from "../src/ToldWith.ts"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { TestClock } from "effect/testing"
+import { COUNTED_AFTER } from "../src/NameTending.ts"
 import { GroupView } from "@kira/board/BotGroups"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeBotGroupRoutes } from "../src/BotGroupRoutes.ts"
@@ -26,7 +30,17 @@ const [MAX, SAM] = [bot("a"), bot("b")]
 const GROUP = "group_abcdefgh"
 const DOOR = "https://kira-door-x.example.workers.dev"
 
-const setUp = (options: { readonly host?: boolean } = {}) => {
+const setUp = (
+	options: {
+		readonly host?: boolean
+		/** what the one who picks a bot answers */
+		readonly pick?: Effect.Effect<string | null, CheckfuError>
+	} = {},
+) => {
+	/** what kira does behind its answers */
+	const behind: Array<Effect.Effect<void>> = []
+	/** what the one who picks was asked */
+	const asked: Array<string> = []
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person(ADA, 1))
@@ -67,6 +81,15 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 				return "without" as const
 			}),
 		words: (run: string) => Effect.succeed(words.get(run) ?? []),
+		askOnce: ({ text }: { readonly text: string }) =>
+			Effect.suspend(() => {
+				asked.push(text)
+				return Effect.map(options.pick ?? Effect.succeed(null), (said) => ({
+					session: "asked",
+					said,
+				}))
+			}),
+		costOfOne: () => Effect.succeed({ micros: 7, unpriced: 0 }),
 		latest: () =>
 			Effect.succeed({
 				said: "Draft: Monday is for planning.",
@@ -80,6 +103,7 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 		Effect.sync(() => {
 			told += 1
 		}),
+		(work) => Effect.sync(() => void behind.push(work)),
 	)
 	const routes = builtOf(made)
 	const call = (who: string | null, method: string, path: string, body?: unknown) =>
@@ -108,7 +132,7 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 			bots: [MAX, SAM],
 			key: "g1",
 		})
-	return { board, sent, notes, beside, words, told: () => told, call, make }
+	return { board, sent, notes, beside, asked, behind, words, told: () => told, call, make }
 }
 
 const say = (text: string) => ({ text })
@@ -193,6 +217,74 @@ describe("a group, over HTTP", () => {
 				// it is working: the page sees it
 				assert.strictEqual(board.hosted.chat(chat)?.standing, "working")
 			}),
+	)
+
+	const picking = (pick: Effect.Effect<string | null, CheckfuError>) =>
+		Effect.gen(function* () {
+			const all = setUp({ pick })
+			yield* all.make()
+			all.board.botGroups.edit(GROUP, "answers", "lead", "automatic", person(ADA, 5), "auto")
+			const going = yield* Effect.forkChild(
+				all.call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, say("Check the numbers")),
+			)
+			yield* TestClock.adjust("5 seconds")
+			const answered = yield* Fiber.join(going)
+			assert.strictEqual(answered.status, 202)
+			const turns = viewOf(answered.said).turns
+			return {
+				...all,
+				turns: turns.map((turn) => (turn._tag === "Said" ? [turn.bot, turn.picked] : [])),
+			}
+		})
+
+	it.effect("asks who fits where the group says kira picks, and keeps what that cost", () =>
+		Effect.gen(function* () {
+			const { turns, asked, behind, board } = yield* picking(Effect.succeed(` ${SAM}\n`))
+			assert.deepStrictEqual(turns, [[SAM, true]])
+			assert.include(asked[0], "Check the numbers")
+			const reading = yield* Effect.forkChild(Effect.all(behind, { discard: true }))
+			yield* TestClock.adjust(COUNTED_AFTER)
+			yield* Fiber.join(reading)
+			const chat = board.botGroups.get(GROUP)?.members[1]?.chat ?? ""
+			assert.deepStrictEqual(board.costs.of(chat), { _tag: "Known", micros: 7 })
+		}),
+	)
+
+	it.effect("goes to the lead where the pick is unsure, fails or takes too long", () =>
+		Effect.gen(function* () {
+			for (const pick of [
+				Effect.succeed("unsure"),
+				Effect.succeed(null),
+				Effect.fail(new CheckfuError({ status: 500, message: "down" })),
+				Effect.never,
+			]) {
+				assert.deepStrictEqual((yield* picking(pick)).turns, [[MAX, false]])
+			}
+		}),
+	)
+
+	it.effect("gives words nobody has to a bot, and sends to several chosen on the page", () =>
+		Effect.gen(function* () {
+			const { board, asked, call, make } = setUp()
+			yield* make()
+			board.botGroups.edit(GROUP, "answers", "lead", "mentions", person(ADA, 5), "named")
+			const path = `/api/bots/groups/${GROUP}`
+			const kept = yield* call(ADA, "POST", `${path}/messages`, say("Thinking aloud"))
+			assert.strictEqual(viewOf(kept.said).turns[0]?._tag, "Unheard")
+			assert.strictEqual((yield* call(BEN, "POST", `${path}/unheard/1`, { bot: SAM })).status, 404)
+			const given = yield* call(ADA, "POST", `${path}/unheard/1`, { bot: SAM })
+			assert.strictEqual(given.status, 202)
+			const both = yield* call(ADA, "POST", `${path}/messages`, { text: "You two", to: [SAM, MAX] })
+			assert.deepStrictEqual(
+				viewOf(both.said).waiting.map((each) => [each.bot, each.text]),
+				[
+					[SAM, "Thinking aloud"],
+					[MAX, "You two"],
+					[SAM, "You two"],
+				],
+			)
+			assert.deepStrictEqual(asked, [])
+		}),
 	)
 
 	it.effect("keeps a message written while a bot is answering, to be sent or taken back", () =>

@@ -18,6 +18,17 @@ export const sentTo = (turn: Sent): string => (turn._tag === "Said" ? turn.bot :
 /** The words its bot was sent: a suggestion taken keeps them as its note. */
 const wordsOf = (turn: Sent): string => (turn._tag === "Said" ? turn.text : turn.note)
 
+/** Whether a message is the one before it, said to another bot: one message for several. */
+export const saidAgain = (sent: ReadonlyArray<Sent>, turn: Sent): boolean => {
+	const before = sent[sent.findIndex((each) => each.seq === turn.seq) - 1]
+	return (
+		turn._tag === "Said" &&
+		before?._tag === "Said" &&
+		before.text === turn.text &&
+		before.bot !== turn.bot
+	)
+}
+
 /** How much earlier than kira's clock the agents' host may say a message came. */
 const CLOCKS_APART = 5000
 
@@ -55,6 +66,13 @@ export const roundsOf = (
 	})
 	return rounds
 }
+
+/**
+ * The turn a message began, among those of its round. A conversation a group grew from has turns from
+ * before the group: they are drawn over the first message, as they were, and are not what it began.
+ */
+export const begunBy = (sent: Sent, round: ReadonlyArray<Turn>): Turn | undefined =>
+	round.find((turn) => notBefore(turn, sent)) ?? round[0]
 
 /** How a bot of a group stands, in a few words. */
 export const standingWords = (member: GroupMemberView): string =>

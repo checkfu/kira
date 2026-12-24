@@ -20,7 +20,8 @@ import type { Actor } from "./Values.ts"
 // A group conversation: two to six of a person's own bots, talked to from one page. Each bot talks
 // in a chat of its own (one conversation of the person's with that bot, made on its first turn), so
 // its memory, files, key and limits stay its own; the group is only the order of what the person
-// said and to whom. A message goes to the bot it names with @, or to the lead; the others are
+// said and to whom. A message goes to each bot it names with @, in the roster's order, or to all of
+// them for @everyone; one that names nobody goes where the group says (`GroupAnswers`). The others are
 // told what was said when they are next written to (apps/server/src/GroupHeard.ts). One bot speaks
 // at a time: a message written while any member is still answering waits its turn, and goes once all
 // are at rest. A bot's answer never starts another bot: a bot may suggest the turn pass to another
@@ -46,6 +47,22 @@ const GroupTitle = Schema.String.check(
 	Schema.isMaxLength(GROUP_TITLE_MOST),
 )
 
+/** The most a group's own instructions may be. */
+export const GROUP_INSTRUCTIONS_MOST = 2000
+const GroupInstructions = Schema.String.check(Schema.isMaxLength(GROUP_INSTRUCTIONS_MOST))
+
+/** Who answers a message that names no bot: the lead, each in turn, nobody, or the one kira picks. */
+export const GroupAnswers = Schema.Literals(["lead", "everyone", "mentions", "automatic"])
+export type GroupAnswers = typeof GroupAnswers.Type
+
+/** Who a message is for, as its person chose on the page: a bot, several, or all of them. */
+export const GroupTo = Schema.Union([
+	BotId,
+	Schema.Literal("everyone"),
+	Schema.Array(BotId).check(Schema.isMinLength(1), Schema.isMaxLength(GROUP_MEMBERS_MOST)),
+])
+export type GroupTo = typeof GroupTo.Type
+
 /** What a person says when they make a group. */
 export const NewBotGroup = Schema.Struct({
 	id: GroupId,
@@ -67,7 +84,7 @@ export const NewBotGroup = Schema.Struct({
 export type NewBotGroup = typeof NewBotGroup.Type
 
 /** The fields of a group a caller edits one at a time; the roster changes through `addMember` and `removeMember`. */
-export const GroupField = Schema.Literals(["title", "lead", "archived"])
+export const GroupField = Schema.Literals(["title", "lead", "answers", "instructions", "archived"])
 export type GroupField = typeof GroupField.Type
 
 /**
@@ -94,6 +111,8 @@ const GroupMember = Schema.Struct({
 	bot: BotId,
 	position: Schema.Int,
 	chat: Schema.NullOr(Schema.String),
+	/** the group's instructions as this bot was last told them */
+	toldInstructions: Schema.String,
 })
 type GroupMember = typeof GroupMember.Type
 
@@ -102,6 +121,8 @@ export const BotGroup = Schema.Struct({
 	person: Schema.String,
 	title: GroupTitle,
 	lead: BotId,
+	answers: GroupAnswers,
+	instructions: GroupInstructions,
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -119,7 +140,11 @@ export const GroupTurn = Schema.Union([
 		bot: BotId,
 		text: Schema.String,
 		at: Schema.Int,
+		/** kira chose the bot: the words named nobody */
+		picked: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
+	/** Words that named nobody, where only a bot that is named answers: no bot has them. */
+	Schema.TaggedStruct("Unheard", { seq: Schema.Int, text: Schema.String, at: Schema.Int }),
 	Schema.TaggedStruct("PassOffered", {
 		seq: Schema.Int,
 		from: BotId,
@@ -188,6 +213,8 @@ export type GroupWaiting = typeof GroupWaiting.Type
 export const GroupView = Schema.Struct({
 	...GroupListed.fields,
 	archived: Schema.Boolean,
+	answers: GroupAnswers.pipe(Schema.withDecodingDefaultKey(Effect.succeed("lead" as const))),
+	instructions: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	turns: Schema.Array(GroupTurn),
 	/** what waits for its bots to finish, in the order it goes */
 	waiting: Schema.Array(GroupWaiting).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -204,7 +231,7 @@ type GroupClaimed =
 
 /**
  * What the server is to do after a message was kept: start the bot's chat, send to the one it has,
- * or nothing yet, for one that waits its turn. A chat that began outside the group (kept at its
+ * or nothing yet, for one that waits its turn, words for several bots, and words no bot has. A chat that began outside the group (kept at its
  * making) is told of the group beside the first words sent to it here (`about`), as a lane the
  * group made is told before its first words (SentWith.ts); never after.
  */
@@ -218,8 +245,10 @@ export type GroupSend =
 			readonly text: string
 			/** set when the words are kira's, for a suggestion its person took */
 			readonly note: KnownNote | null
-			/** what kira tells a chat never yet written to in this group of where it is; null for one told */
+			/** what kira tells a chat of the group it was not told yet: where it is, or new instructions */
 			readonly about: string | null
+			/** the group's instructions `about` leaves it knowing, kept once it has it (`told`) */
+			readonly instructions: string
 	  }
 
 /** What is needed to tell a bot of a group what was said there since it last spoke. */
@@ -237,16 +266,34 @@ export interface GroupListener {
 	}>
 }
 
-/** The bot a message goes to: the first one it names that is in the group, else the lead. */
-export const targetOf = (
+const EVERYONE = /(?<![\w@])@everyone(?!\w)/iu
+
+/** Who a message's words are for: the bots of the group they name, in its order, all, or nobody named. */
+export const targetsOf = (
 	text: string,
 	members: ReadonlyArray<{ readonly bot: string }>,
-	lead: string,
-): string => botsIn(text).find((bot) => members.some((member) => member.bot === bot)) ?? lead
+):
+	| { readonly _tag: "Named"; readonly bots: ReadonlyArray<string> }
+	| { readonly _tag: "Everyone" }
+	| { readonly _tag: "Default" } => {
+	if (EVERYONE.test(text)) {
+		return { _tag: "Everyone" }
+	}
+	const named = new Set(botsIn(text))
+	const bots = members.flatMap(({ bot }) => (named.has(bot) ? [bot] : []))
+	return bots.length === 0 ? { _tag: "Default" } : { _tag: "Named", bots }
+}
+
+/** Someone the words may be given to, as the one who picks is told of them. */
+export interface GroupCandidate {
+	readonly bot: string
+	readonly name: string
+	readonly purpose: string
+}
 
 /** What a bot's first message in a group says of where it is, before the person's words. */
 export const framing = (
-	group: { readonly id: string; readonly title: string },
+	group: { readonly id: string; readonly title: string; readonly instructions?: string },
 	bot: string,
 	names: ReadonlyArray<string>,
 	/** what was said in the group before it was first written to, as kira tells it */
@@ -256,10 +303,19 @@ export const framing = (
 		`kira here, not your person: you are ${bot} in the group conversation "${group.title}" with ${names.join(", ")}.`,
 		"Your person talks to the group from one page and chooses who answers. You speak when you are written to, and only to your person. It is one conversation: each time you are written to, kira first tells you what was said in the group since you last spoke, by whom, and the others are told what you said in the same way.",
 		`Your memory, notes and files are yours alone, as always. To suggest that another bot of the group answers next, call Handoff with group "${group.id}", the bot and a line on why: in a group that is only a suggestion, and nothing is sent until your person says yes.`,
+		...((group.instructions ?? "") === ""
+			? []
+			: ["", "Your person's instructions for every bot in this group:", group.instructions]),
 		...(told === null ? [] : ["", told]),
 		"",
 		"Your person says:",
 	].join("\n")
+
+/** What a bot already in the group is told once its instructions changed. */
+const instructionsChanged = (group: { readonly title: string; readonly instructions: string }) =>
+	group.instructions === ""
+		? `Your person took away the instructions for the group conversation "${group.title}": what they said no longer holds.`
+		: `Your person changed the instructions for every bot in the group conversation "${group.title}". They are now:\n${group.instructions}`
 
 /** What a bot is sent when the person takes a suggestion: the note and the last answer, as another bot's words. */
 export const passedWords = (from: string, person: string, note: string, quoted: string): string =>
@@ -282,6 +338,8 @@ const GroupRow = Schema.Struct({
 	person: Schema.String,
 	title: Schema.String,
 	lead: Schema.String,
+	answers: GroupAnswers,
+	instructions: Schema.String,
 	archived: Schema.Literals([0, 1]),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -291,6 +349,7 @@ const MemberRow = Schema.Struct({
 	bot: Schema.String,
 	position: Schema.Int,
 	chat: Schema.NullOr(Schema.String),
+	toldInstructions: Schema.String,
 })
 const TurnRow = Schema.Struct({
 	seq: Schema.Int,
@@ -298,19 +357,23 @@ const TurnRow = Schema.Struct({
 	bot: Schema.String,
 	fromBot: Schema.NullOr(Schema.String),
 	text: Schema.String,
-	// a message waits its turn, is on its way to its bot, and then is sent; a suggestion is the rest
-	state: Schema.Literals(["waiting", "sending", "sent", "offered", "taken", "declined"]),
+	// a message waits its turn, is on its way to its bot, and then is sent, or no bot has it; a suggestion is the rest
+	state: Schema.Literals(["waiting", "sending", "sent", "offered", "taken", "declined", "unheard"]),
 	at: Schema.Int,
+	picked: Schema.Literals([0, 1]),
 })
 const COLUMNS =
-	"id, person, title, lead, archived, created_at AS createdAt, updated_at AS updatedAt"
-const TURN_COLUMNS = "seq, kind, bot, from_bot AS fromBot, text, state, at"
+	"id, person, title, lead, answers, instructions, archived, created_at AS createdAt, updated_at AS updatedAt"
+const TURN_COLUMNS = "seq, kind, bot, from_bot AS fromBot, text, state, at, picked"
 
-/** A turn row as the tagged turn it is; a row that is not one of the four is left out. */
+/** A turn row as the tagged turn it is; a row that is none of them is left out. */
 export const turnOf = (row: typeof TurnRow.Type): GroupTurn | undefined => {
 	const { seq, at } = row
 	if (row.kind === "said" && row.state === "sent") {
-		return { _tag: "Said", seq, bot: row.bot, text: row.text, at }
+		return { _tag: "Said", seq, bot: row.bot, text: row.text, at, picked: row.picked === 1 }
+	}
+	if (row.state === "unheard") {
+		return { _tag: "Unheard", seq, text: row.text, at }
 	}
 	if (row.kind === "pass" && row.fromBot !== null) {
 		const pass = { seq, from: row.fromBot, to: row.bot, note: row.text, at }
@@ -331,6 +394,8 @@ export const botGroupType = (sql: Sql): RecordType => ({
 	fields: {
 		title: GroupTitle,
 		lead: BotId,
+		answers: GroupAnswers,
+		instructions: GroupInstructions,
 		archived: Schema.Boolean,
 		/**
 		 * the roster, as `Roster` writes it: read by `follow` alone, when a change of it or its undo
@@ -412,6 +477,14 @@ const groupOfChat = (sql: Sql, chat: string): string | undefined =>
 const chatIdOf = (id: string, bot: string) =>
 	`chat_g${id.slice("group_".length).slice(-16)}${bot.slice(-16)}`
 
+const memberOf = (group: BotGroup, bot: string): GroupMember => {
+	const member = group.members.find((each) => each.bot === bot)
+	if (member === undefined) {
+		throw refusal("BadInput", "That bot is not in this conversation.")
+	}
+	return member
+}
+
 export const makeBotGroups = (
 	sql: Sql,
 	records: Records,
@@ -424,9 +497,9 @@ export const makeBotGroups = (
 		rows(
 			sql,
 			MemberRow,
-			"SELECT grp, bot, position, chat FROM bot_group_members WHERE grp = ? ORDER BY position",
+			"SELECT grp, bot, position, chat, told_instructions AS toldInstructions FROM bot_group_members WHERE grp = ? ORDER BY position",
 			id,
-		).map((row) => ({ bot: row.bot, position: row.position, chat: row.chat }))
+		).map(({ grp: _, ...member }) => member)
 	const read = (id: string): BotGroup | undefined => {
 		const [row] = rows(sql, GroupRow, `SELECT ${COLUMNS} FROM bot_groups WHERE id = ?`, id)
 		return row === undefined
@@ -591,14 +664,18 @@ export const makeBotGroups = (
 		const { bot } = member
 		const existing = member.chat === null ? undefined : hosted.chat(member.chat)
 		if (existing !== undefined) {
+			const written = writtenIn(group.id, bot, turn)
 			return {
 				_tag: "Send",
 				chat: existing.id,
 				bot,
 				text,
 				note,
-				about: writtenIn(group.id, bot, turn)
-					? null
+				instructions: group.instructions,
+				about: written
+					? member.toldInstructions === group.instructions
+						? null
+						: instructionsChanged(group)
 					: framing(
 							group,
 							hostedName(bot),
@@ -617,8 +694,56 @@ export const makeBotGroups = (
 			),
 			...(note === null ? {} : { kira: note }),
 		})
-		sql.run("UPDATE bot_group_members SET chat = ? WHERE grp = ? AND bot = ?", chat, group.id, bot)
+		sql.run(
+			"UPDATE bot_group_members SET chat = ?, told_instructions = ? WHERE grp = ? AND bot = ?",
+			chat,
+			group.instructions,
+			group.id,
+			bot,
+		)
 		return { _tag: "Start", chat, bot, text }
+	}
+
+	const mayAnswer = (group: BotGroup, bot: string, actor: Actor): GroupMember => {
+		const member = memberOf(group, bot)
+		const why = cantAnswer(member, actor.by, actor.at)
+		if (why !== null) {
+			throw refusal("Unavailable", why)
+		}
+		return member
+	}
+	const roomFor = (id: string, more: number): void => {
+		if (waitingIn(id).length + more > GROUP_WAITING_MOST) {
+			throw refusal("TooMany", `${GROUP_WAITING_MOST} messages are waiting already: they go first.`)
+		}
+	}
+	const keepTurn = (
+		group: BotGroup,
+		turn: {
+			readonly kind: "said" | "pass"
+			readonly bot: string
+			readonly fromBot: string | null
+			readonly text: string
+			readonly state: string
+			readonly picked: boolean
+		},
+		at: number,
+	): number => {
+		const seq = nextSeq(group.id)
+		sql.run(
+			"INSERT INTO bot_group_turns (grp, seq, kind, bot, from_bot, text, state, at, picked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			group.id,
+			seq,
+			turn.kind,
+			turn.bot,
+			turn.fromBot,
+			turn.text,
+			turn.state,
+			at,
+			turn.picked ? 1 : 0,
+		)
+		sql.run("UPDATE bot_groups SET updated_at = ? WHERE id = ?", at, group.id)
+		return seq
 	}
 
 	/** Keeps a message for a bot of the group, and says what is to be done to deliver it. */
@@ -632,16 +757,10 @@ export const makeBotGroups = (
 			readonly kind: "said" | "pass"
 			readonly fromBot: string | null
 			readonly state: string
+			readonly picked: boolean
 		},
 	): GroupSend => {
-		const member = group.members.find((each) => each.bot === bot)
-		if (member === undefined) {
-			throw refusal("BadInput", "That bot is not in this conversation.")
-		}
-		const why = cantAnswer(member, actor.by, actor.at)
-		if (why !== null) {
-			throw refusal("Unavailable", why)
-		}
+		const member = mayAnswer(group, bot, actor)
 		const busy = speaking(group.id)
 		const ahead = waitingIn(group.id).length
 		// a suggestion its person takes answers what was just said: it does not wait behind other words
@@ -654,22 +773,14 @@ export const makeBotGroups = (
 			)
 		}
 		const waits = busy !== undefined || ahead > 0
-		if (waits && ahead >= GROUP_WAITING_MOST) {
-			throw refusal("TooMany", `${GROUP_WAITING_MOST} messages are waiting already: they go first.`)
+		if (waits) {
+			roomFor(group.id, 1)
 		}
-		const seq = nextSeq(group.id)
-		sql.run(
-			"INSERT INTO bot_group_turns (grp, seq, kind, bot, from_bot, text, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			group.id,
-			seq,
-			turn.kind,
-			bot,
-			turn.fromBot,
-			text,
-			waits ? "waiting" : turn.state,
+		const seq = keepTurn(
+			group,
+			{ ...turn, bot, text, state: waits ? "waiting" : turn.state },
 			actor.at,
 		)
-		sql.run("UPDATE bot_groups SET updated_at = ? WHERE id = ?", actor.at, group.id)
 		return waits
 			? { _tag: "Waits" }
 			: toChat(
@@ -713,7 +824,7 @@ export const makeBotGroups = (
 			rows(
 				sql,
 				Schema.Struct({ text: Schema.String }),
-				"SELECT text FROM bot_group_turns WHERE grp = ? AND kind = 'said' AND state = 'sent' ORDER BY seq DESC LIMIT 1",
+				"SELECT text FROM bot_group_turns WHERE grp = ? AND kind = 'said' AND state IN ('sent', 'unheard') ORDER BY seq DESC LIMIT 1",
 				group.id,
 			)[0]?.text ?? null,
 	})
@@ -721,18 +832,53 @@ export const makeBotGroups = (
 	/** The session a chat of a group runs in on the agent service, once it has begun. */
 	const runOf = (chat: string | null) => (chat === null ? null : (hosted.chat(chat)?.run ?? null))
 
-	/** A group a person may write to now, the bot their words go to, and the words. */
-	const addressed = (id: string, text: string, actor: Actor, to?: string) => {
+	/**
+	 * A group a person may write to now, the bots their words go to in the order they answer, and the
+	 * words. No bot at all is a message kept that nobody has (`mentions`).
+	 */
+	const addressed = (id: string, text: string, actor: Actor, to?: GroupTo) => {
 		const group = live(id, actor)
 		const said = text.trim()
 		if (said === "" || said.length > BOT_MESSAGE_MOST) {
 			throw refusal("BadInput", `A message is 1 to ${BOT_MESSAGE_MOST} characters.`)
 		}
-		// a bot chosen on the page, else the one the words name, else the lead
-		if (to !== undefined && !group.members.some((member) => member.bot === to)) {
-			throw refusal("BadInput", "That bot is not in this conversation.")
+		// who was chosen on the page, else those the words name, else as the group says
+		const target =
+			to === undefined
+				? targetsOf(said, group.members)
+				: to === "everyone"
+					? { _tag: "Everyone" as const }
+					: { _tag: "Named" as const, bots: typeof to === "string" ? [to] : to }
+		switch (target._tag) {
+			case "Named": {
+				const named = new Set(target.bots.map((bot) => memberOf(group, bot).bot))
+				const bots = group.members.flatMap(({ bot }) => (named.has(bot) ? [bot] : []))
+				return { group, said, bots, unnamed: false }
+			}
+			case "Everyone":
+				return { group, said, bots: ableIn(group, actor), unnamed: false }
+			case "Default":
+				return {
+					group,
+					said,
+					bots:
+						group.answers === "everyone"
+							? ableIn(group, actor)
+							: group.answers === "mentions"
+								? []
+								: [group.lead],
+					unnamed: true,
+				}
 		}
-		return { group, said, bot: to ?? targetOf(said, group.members, group.lead) }
+	}
+
+	/** Those of a group that can answer now; the first one's reason where none can. */
+	const ableIn = (group: BotGroup, actor: Actor): ReadonlyArray<string> => {
+		const able = group.members.filter((each) => cantAnswer(each, actor.by, actor.at) === null)
+		const [first] = group.members
+		return able.length === 0 && first !== undefined
+			? [mayAnswer(group, first.bot, actor).bot]
+			: able.map((each) => each.bot)
 	}
 
 	return {
@@ -743,9 +889,36 @@ export const makeBotGroups = (
 		 * The bot words said now would go to at once; null when they would wait their turn. Asked before
 		 * `say`, so the server can read what that bot is to be told with them.
 		 */
-		addressee: (id: string, text: string, actor: Actor, to?: string): string | null => {
-			const { group, bot } = addressed(id, text, actor, to)
-			return speaking(group.id) !== undefined || waitingIn(group.id).length > 0 ? null : bot
+		addressee: (id: string, text: string, actor: Actor, to?: GroupTo): string | null => {
+			const { group, bots } = addressed(id, text, actor, to)
+			const [bot] = bots
+			return bot === undefined ||
+				bots.length > 1 ||
+				speaking(group.id) !== undefined ||
+				waitingIn(group.id).length > 0
+				? null
+				: bot
+		},
+
+		/** Those kira picks one of for these words; null where the words, or the group, say who answers. */
+		candidates: (
+			id: string,
+			text: string,
+			actor: Actor,
+			to?: GroupTo,
+		): ReadonlyArray<GroupCandidate> | null => {
+			const { group, unnamed } = addressed(id, text, actor, to)
+			if (!unnamed || group.answers !== "automatic") {
+				return null
+			}
+			const able = ableIn(group, actor)
+			return able.length < 2
+				? null
+				: able.map((bot) => ({
+						bot,
+						name: hostedName(bot),
+						purpose: hosted.get(bot)?.purpose ?? "",
+					}))
 		},
 
 		/** The bot the next message that waits is for, when it can go now. Asked before `claim`. */
@@ -790,6 +963,8 @@ export const makeBotGroups = (
 			return {
 				...listed(group),
 				archived: group.archived,
+				answers: group.answers,
+				instructions: group.instructions,
 				turns: turnsOf(id),
 				waiting: waitingIn(id),
 			}
@@ -976,23 +1151,66 @@ export const makeBotGroups = (
 		},
 
 		/**
-		 * The person writes to the group: to the bot the words name with @, or to the lead. Kept as a
-		 * turn, and the server is told how to deliver it; while a member is still answering, or others
-		 * wait, it waits behind them. `told` is what kira tells a bot written to here for the first time.
+		 * The person writes to the group: to those the words name with @, or as the group says where
+		 * they name nobody. Kept as a turn for each bot, and the server is told how to deliver it; while
+		 * a member is still answering, or others wait, it waits behind them, and words for several bots
+		 * wait from the start, so that each hears the ones before it. `told` is what kira tells a bot
+		 * written to here for the first time; `picked`, that kira chose the bot.
 		 */
 		say: (
 			id: string,
 			text: string,
 			actor: Actor,
-			to?: string,
+			to?: GroupTo,
 			told: string | null = null,
+			picked = false,
 		): GroupSend =>
 			sql.atomically(() => {
-				const { group, said, bot } = addressed(id, text, actor, to)
+				const { group, said, bots } = addressed(id, text, actor, to)
 				// written in: the person was in this conversation (Opened.ts)
 				opened.mark(actor.by, id, actor.at)
-				return keep(group, bot, said, actor, told, { kind: "said", fromBot: null, state: "sent" })
+				const turn = { kind: "said", fromBot: null, picked } as const
+				const [bot] = bots
+				if (bot === undefined) {
+					keepTurn(group, { ...turn, bot: "", text: said, state: "unheard" }, actor.at)
+					return { _tag: "Waits" }
+				}
+				if (bots.length === 1) {
+					return keep(group, bot, said, actor, told, { ...turn, state: "sent" })
+				}
+				roomFor(id, bots.length)
+				for (const each of bots) {
+					mayAnswer(group, each, actor)
+					keepTurn(group, { ...turn, bot: each, text: said, state: "waiting" }, actor.at)
+				}
+				return { _tag: "Waits" }
 			}),
+
+		/** The person gives words nobody has to a bot of the group: they go as any that wait. */
+		give: (id: string, seq: number, bot: string, actor: Actor): void =>
+			sql.atomically(() => {
+				const group = live(id, actor)
+				if (!turnsOf(id).some((turn) => turn._tag === "Unheard" && turn.seq === seq)) {
+					throw refusal("NotFound", "That message has gone to a bot already.")
+				}
+				mayAnswer(group, bot, actor)
+				roomFor(id, 1)
+				sql.run(
+					"UPDATE bot_group_turns SET bot = ?, state = 'waiting' WHERE grp = ? AND seq = ?",
+					bot,
+					id,
+					seq,
+				)
+			}),
+
+		/** A bot of a group has what it was told of the group's instructions, in its chat there. */
+		told: (chat: string, instructions: string): void => {
+			sql.run(
+				"UPDATE bot_group_members SET told_instructions = ? WHERE chat = ?",
+				instructions,
+				chat,
+			)
+		},
 
 		/** The groups whose bots are all at rest and hold a message that can go now. */
 		ready: (at: number): ReadonlyArray<string> =>
@@ -1165,7 +1383,7 @@ export const makeBotGroups = (
 					actor,
 					told,
 					// the turn that sends is the pass itself, now taken: no second line for it
-					{ kind: "pass", fromBot: turn.from, state: "taken" },
+					{ kind: "pass", fromBot: turn.from, state: "taken", picked: false },
 				)
 				sql.run("DELETE FROM bot_group_turns WHERE grp = ? AND seq = ?", id, seq)
 				return sent
