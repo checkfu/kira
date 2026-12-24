@@ -1177,7 +1177,7 @@ export const Acts = {
 		}),
 	},
 	SelfSet: {
-		does: "Only for a bot that lives in kira: change what you are called, how you look, which model you run on, or how hard you think, when the person you act for asks for it in this chat. Give only what changes. It waits for their yes unless they trust you, and always when the model costs more than the one you have. A new model or effort is for conversations begun after it. Say what you changed in a line.",
+		does: "Only for a bot that lives in kira: change what you are called, how you look, which model you run on, or how hard you think, when the person you act for asks for it in this chat. Give only what changes. It waits for their yes unless they trust you, and always when the model costs more than the one you have, or its price is not known. A new model or effort is for conversations begun after it. Say what you changed in a line.",
 		input: Schema.Struct({
 			name: Schema.optional(ClientName),
 			look: Schema.optional(Schema.Literals(LOOKS)),
