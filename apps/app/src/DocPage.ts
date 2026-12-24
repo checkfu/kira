@@ -128,10 +128,13 @@ export const DocPage = Html.component({
 			const projectId = under?.type === "issue" ? under.project : doc.project
 			const project = projectsOf(h.queries.projects).find((p) => p.id === projectId)
 			const prefix = prefixShown(h.queries.me)
-			const issue =
+			// what holds it that is no doc: named under its title, as no list of docs leads back to it
+			const on =
 				under?.type === "issue"
 					? { label: `${issueKey(prefix, under)} ${under.title}`, href: issueHref(prefix, under) }
-					: null
+					: under?.type === "row"
+						? { label: under.title, href: rowHref(under.id) }
+						: null
 			return DocBody(h, {
 				key: `body:${doc.id}`,
 				props: {
@@ -165,10 +168,8 @@ export const DocPage = Html.component({
 							? null
 							: under.type === "doc"
 								? { label: under.title, href: docHref(under.id) }
-								: under.type === "row"
-									? { label: under.title, href: rowHref(under.id) }
-									: issue,
-					issue,
+								: on,
+					on,
 				},
 			})
 		}

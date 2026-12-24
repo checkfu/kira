@@ -934,6 +934,8 @@ describe("an export's tables and files", () => {
 				[`row:${rowSaying("007")}`, `Its own words ![shot](/api/files/${shot?.id})`],
 			)
 			assert.deepStrictEqual([shot?.name, shot?.kind], ["shot (1).png", "image/png"])
+			// a doc draws a picture only at an address of this shape
+			assert.match(shot?.id ?? "", /^file_[0-9a-f]{32}$/u)
 			const { blob } = board.files.bytesOf(shot?.id ?? "", person(BEN, 200))
 			assert.deepStrictEqual(uploads.get(blob), PICTURE)
 			const second = board.docs.get(`workspace:${HEX("f")}`)

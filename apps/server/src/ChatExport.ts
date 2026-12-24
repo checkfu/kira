@@ -344,7 +344,7 @@ const messagesOf = <E>(
 					left.push({ what: name, why: why ?? "" })
 					named.push(`[${name}]`)
 				} else {
-					files.push({ id: `in${hashOf(id)}${hashOf(`${at}`)}`, name, file })
+					files.push({ id: `file_${hashOf(id)}${hashOf(`${at}`)}`, name, file })
 				}
 			}
 			const words = [markdownOf(message.text ?? "", people, channels), ...named]

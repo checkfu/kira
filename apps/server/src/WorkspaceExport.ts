@@ -553,8 +553,9 @@ const linkedHere = <E>(
 				return undefined
 			}
 			const found = files.get(path) ?? {
-				// its own for each page that shows it: a file here is on one record
-				id: `in${hashOf(stem)}${hashOf(path)}`,
+				// its own for each page that shows it, as a file here is on one record; and of the shape a
+				// doc draws a picture for (DescriptionBlocks.ts)
+				id: `file_${hashOf(stem)}${hashOf(path)}`,
 				name,
 				file,
 			}

@@ -93,7 +93,7 @@ const styles = stylex.create({
 	},
 	// what stayed behind, folded away under the line that ended the import
 	behind: { flexBasis: "100%", color: color.muted },
-	behindList: { margin: 0, paddingInlineStart: space.lg, overflowWrap: "anywhere" },
+	behindList: { margin: 0, padding: 0, listStyle: "none", overflowWrap: "anywhere" },
 	pastWords: { fontSize: font.sm, flex: "1 1 16rem", minWidth: 0 },
 	heading: { margin: 0, fontSize: font.sm, fontWeight: 600 },
 })
