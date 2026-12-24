@@ -177,12 +177,19 @@ export const otherSaid = (line: SessionLine): string => {
 					? `posted ${what}`
 					: `made ${what}`
 		case "archived":
+			// a cycle's page has Delete, and its undo
+			if (line.type === "cycle") {
+				return line.now === true ? `deleted ${what}` : `restored ${what}`
+			}
 			// a record is archived and restored; what is said on one (a message) is taken back
 			return archived !== undefined
 				? archiveSaid(line.now, archived(line))
 				: line.now === true
 					? `took back ${what}`
 					: `put back ${what}`
+		case "closed":
+			// a cycle is closed once its last day has passed, and can be opened again
+			return line.now === true ? `closed ${what}` : `opened ${what} again`
 		default:
 			return `edited ${what}`
 	}

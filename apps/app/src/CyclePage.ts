@@ -457,7 +457,7 @@ export const CyclePage = Html.component({
 							{ key: "estimate", iconOnly: true },
 							{ key: "assignee", iconOnly: true, quiet: true },
 						],
-						sums: { key: "estimate", unit: "pts" },
+						sums: { key: "estimate", one: "pt", other: "pts" },
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,

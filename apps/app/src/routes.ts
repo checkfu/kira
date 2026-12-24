@@ -517,7 +517,7 @@ export interface Placed {
 /**
  * A record's own page, by its type: an issue by its key, a project, a channel, a doc (a design's
  * or a whiteboard's own page by its kind), a table's row, a table, an automation, a coding
- * session, an error. Undefined for a record with no page of its own: no link rather than a wrong one. The
+ * session, a cycle, an error. Undefined for a record with no page of its own: no link rather than a wrong one. The
  * one place a record's type says where it opens: `placeHref` prints it, a palette pushes it.
  */
 export const placeRoute = (prefix: string, record: Placed) => {
@@ -544,6 +544,8 @@ export const placeRoute = (prefix: string, record: Placed) => {
 			return AppRoute.Automation({ params: { id: record.id } })
 		case "code_session":
 			return AppRoute.CodeSession({ params: { id: record.id } })
+		case "cycle":
+			return AppRoute.Cycle({ params: { id: record.id } })
 		default:
 			return undefined
 	}
