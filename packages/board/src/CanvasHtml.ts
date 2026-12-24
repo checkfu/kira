@@ -424,6 +424,10 @@ export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => 
 	return rules === "" ? html : `<style>\n${rules}\n</style>\n${html}`
 }
 
+/** What finds a layer written as HTML, in a rule. */
+const selectorOf = (each: Layer) =>
+	`[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
+
 /** The rules that draw the states of a layer written as HTML, and of what is in it. */
 const rulesFor = (canvas: Canvas, root: Layer): string => {
 	const within = (at: Layer): ReadonlyArray<Layer> => [
@@ -431,10 +435,9 @@ const rulesFor = (canvas: Canvas, root: Layer): string => {
 		...layersIn(canvas, { parent: at.id }).flatMap(within),
 	]
 	const layers = within(root)
-	const named = (each: Layer) => `[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
 	return [
-		...layers.flatMap((each) => bareRules(each, named(each))),
-		stateRules(layers, buttonsIn(canvas.layers, root), named),
+		...layers.flatMap((each) => bareRules(each, selectorOf(each))),
+		stateRules(layers, buttonsIn(canvas.layers, root), selectorOf),
 	]
 		.filter((rule) => rule !== "")
 		.join("\n")
