@@ -6,7 +6,7 @@ import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { actWords } from "@kira/board/ActCatalog"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
 import type { Automation, RunFrom } from "@kira/board/Automations"
-import { isRecord } from "@kira/board/JsonValues"
+import { isList, isRecord } from "@kira/board/JsonValues"
 import { Schema } from "effect"
 
 /**
@@ -75,7 +75,7 @@ export const standingRing = (automation: Automation): Glyph =>
 
 /** What the rows or the cells an action writes hold, in a line. */
 const cellsSaid = (value: Schema.Json): string =>
-	(Array.isArray(value) ? value : [value])
+	(isList(value) ? value : [value])
 		.flatMap((row) => (isRecord(row) ? Object.values(row) : []))
 		.map((cell) => (typeof cell === "string" ? cell : JSON.stringify(cell)))
 		.join(", ")

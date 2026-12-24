@@ -6,6 +6,7 @@ import { LEEWAY_WORDS, Leeway } from "@kira/board/CodeSessionTypes"
 import { Acts } from "@kira/board/DoorSchemas"
 import { FIELDS } from "@kira/board/FieldWords"
 import { FieldKind } from "@kira/board/DataTables"
+import { isList, recordOf } from "@kira/board/JsonValues"
 import { columnIn } from "@kira/board/RowEvents"
 import type { ColumnWords } from "@kira/board/RowEvents"
 import { Option, Schema, SchemaAST } from "effect"
@@ -157,13 +158,10 @@ const listItems = (text: string): ReadonlyArray<string> =>
 				.map((item) => item.trim())
 				.filter((item) => item !== ""))
 
-const isCells = Schema.is(Schema.Record(Schema.String, Schema.Json))
-
 /** The cells a row step's input holds, by column. */
 const cellsIn = (held: Readonly<Record<string, Schema.Json>>, into: Cell["into"]) => {
 	const part = held[into]
-	const cells = Array.isArray(part) ? part[0] : part
-	return isCells(cells) ? cells : {}
+	return recordOf(isList(part) ? part[0] : part)
 }
 
 const sameName = (one: string, other: string) =>
@@ -426,7 +424,7 @@ export const cellsOfColumns = (
 /** Whether the form can show a row step's input: one that adds several rows is written as text. */
 export const oneRow = (input: string): boolean => {
 	const rows = objectOf(input)?.["rows"]
-	return !Array.isArray(rows) || rows.length < 2
+	return !isList(rows) || rows.length < 2
 }
 
 /**

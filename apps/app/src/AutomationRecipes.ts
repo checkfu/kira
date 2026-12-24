@@ -541,7 +541,7 @@ export const withBlank = (
 	filled: Filled,
 	key: string,
 	value: string,
-): Filled => ({
+) => ({
 	...Object.fromEntries(
 		Object.entries(filled).filter(
 			([each]) => !recipe?.blanks.some((blank) => blank.key === each && blank.in === key),
