@@ -53,7 +53,7 @@ export const ShaderFields = <M>(
 		readonly palette: Palette
 		readonly to: {
 			/** the shader's settings, shown while something is dragged (live), or kept */
-			readonly shaded: (content: string, live: boolean) => M
+			readonly contentSet: (content: string, live: boolean) => M
 			readonly picking: (key: string | null) => M
 		}
 	},
@@ -65,7 +65,7 @@ export const ShaderFields = <M>(
 	}
 	const { colors } = shader
 	const set = (change: Partial<Shader>, live = false) =>
-		to.shaded(shaderText({ ...shader, ...change }), live)
+		to.contentSet(shaderText({ ...shader, ...change }), live)
 	const recolored = (index: number, css: string, live: boolean) => {
 		const color = solidOf(css, palette.tokens)
 		return set(

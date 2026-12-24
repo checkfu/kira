@@ -103,7 +103,9 @@ const kindIcon = (kind: string) =>
 					? "pencil"
 					: kind === "shader"
 						? "sparkle"
-						: "square"
+						: kind === "control"
+							? "sliders"
+							: "square"
 
 /**
  * A layer's icon in the list. A rectangle and an ellipse are frames, but bare ones: nothing in
@@ -113,7 +115,7 @@ const kindIcon = (kind: string) =>
 export const iconOf = (
 	layer: Pick<Layer, "kind" | "styles" | "parent">,
 	holds: boolean,
-): "panel" | "type" | "image" | "pencil" | "sparkle" | "square" | "circle" =>
+): "panel" | "type" | "image" | "pencil" | "sparkle" | "sliders" | "square" | "circle" =>
 	layer.kind !== "frame" || layer.parent === null || holds || (layer.styles["display"] ?? "") !== ""
 		? kindIcon(layer.kind)
 		: layer.styles["border-top-left-radius"] === "50%"

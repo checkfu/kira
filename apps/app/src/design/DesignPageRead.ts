@@ -2,7 +2,9 @@ import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { shifted } from "./Constraints.ts"
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
 import { LayerTold } from "@kira/board/Designs"
-import { fromHtml } from "@kira/board/CanvasHtml"
+import { fromHtml, readStyles } from "@kira/board/CanvasHtml"
+import { controlLook, controlText, FIRST_CONTROLS } from "@kira/board/Control"
+import type { ControlTag } from "@kira/board/Control"
 import { FIRST_SHADER, shaderText } from "@kira/board/Shader"
 import type { Doc } from "@kira/board/Docs"
 import { Command } from "effect/ui"
@@ -103,6 +105,30 @@ export const SCREEN = {
 	"overflow-y": "hidden",
 }
 
+/** What a new control starts as: its first settings in its first look, and as wide as a form's field. */
+const control = (tag: ControlTag) => ({
+	kind: "control" as const,
+	name: FIRST_CONTROLS[tag].name,
+	content: controlText(FIRST_CONTROLS[tag].control),
+	styles: {
+		...Object.fromEntries(readStyles(controlLook(tag)).styles),
+		"flex-shrink": "0",
+		"box-sizing": "border-box",
+		...(FIELDS.has(tag) ? { width: "240px" } : {}),
+		...(tag === "Area" ? { height: "80px" } : {}),
+	},
+})
+const FIELDS: ReadonlySet<ControlTag> = new Set(["Field", "Area", "Select", "Range"])
+const FIRST = {
+	Field: control("Field"),
+	Area: control("Area"),
+	Check: control("Check"),
+	Radio: control("Radio"),
+	Switch: control("Switch"),
+	Select: control("Select"),
+	Range: control("Range"),
+} satisfies Record<ControlTag, ReturnType<typeof control>>
+
 /** What each kind starts as inside a frame. */
 export const STARTS = {
 	frame: {
@@ -159,6 +185,7 @@ export const STARTS = {
 		content: shaderText(FIRST_SHADER),
 		styles: { width: "120px", height: "120px", "flex-shrink": "0", "box-sizing": "border-box" },
 	},
+	...FIRST,
 } as const
 
 /**

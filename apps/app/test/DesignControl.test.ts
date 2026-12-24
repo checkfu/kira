@@ -1,12 +1,13 @@
-import { controlText, FIRST_CONTROLS } from "@kira/board/Control"
+import { controlIn, controlText, FIRST_CONTROLS } from "@kira/board/Control"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { optionNamed, ranged } from "../src/design/InspectorControl.ts"
 import { linkAt, takesKey } from "../src/design/Present.ts"
 import { Track } from "../src/design/StageTrack.ts"
-import { File, seeded } from "./designFile.ts"
+import { File, read, seeded } from "./designFile.ts"
 import { BEA } from "./world.ts"
 
 // A control on a design's canvas, and a control where the design is presented. That it can be typed
@@ -75,6 +76,54 @@ describe("a control on the canvas", () => {
 				.expect(HtmlLocator.role("application", { name: "Canvas" }))
 				.toHaveAttribute("data-selected", "email")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a control's settings", () => {
+	it("are set in the inspector, and a new one is added from the tool strip", async () => {
+		const { layer, board } = withField()
+		const held = (id: string) =>
+			controlIn(read(board).find((each) => each.id === id)?.content ?? "")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "email", shift: false })
+			yield* page.change(HtmlLocator.label("Placeholder"), "Work email")
+			assert.include(held("email"), { placeholder: "Work email", type: "password" })
+			yield* page.change(HtmlLocator.label("Type"), "email")
+			assert.include(held("email"), { placeholder: "Work email", type: "email" })
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "Select", shift: false })
+			yield* page.change(HtmlLocator.label("Option 1"), "Second")
+			assert.deepInclude(held("Select"), {
+				options: ["Second 2", "Second", "Third"],
+				value: "Second 2",
+			})
+			yield* page.click(HtmlLocator.role("button", { name: "Remove option 1" }))
+			assert.deepInclude(held("Select"), { options: ["Second", "Third"], value: "Second" })
+			yield* page.click(HtmlLocator.role("button", { name: "Add option" }))
+			assert.deepInclude(held("Select"), { options: ["Second", "Third", "Option"] })
+			// taken in hand from the menu, and added at once when picked again
+			const before = read(board).length
+			for (const _ of ["in hand", "added"]) {
+				yield* page.click(HtmlLocator.role("button", { name: "Add control" }))
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Checkbox" }))
+			}
+			assert.lengthOf(read(board), before + 1)
+			assert.include(controlIn(read(board).at(-1)?.content ?? ""), { _tag: "Check" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keep a slider's value within its ends, and options apart", () => {
+		assert.deepStrictEqual(ranged({ min: 0, max: 10, value: 5 }, "min", 20), {
+			min: 20,
+			max: 21,
+			value: 20,
+		})
+		assert.deepStrictEqual(ranged({ min: 0, max: 10, value: 5 }, "value", 50), {
+			min: 0,
+			max: 10,
+			value: 10,
+		})
+		assert.strictEqual(optionNamed(["A", "A 2"], "A"), "A 3")
 	})
 })
 
