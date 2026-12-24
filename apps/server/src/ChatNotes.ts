@@ -7,15 +7,17 @@ import type { Told } from "./ToldWith.ts"
 // emoji they put on an answer sends nothing by itself.
 
 /**
- * The notes to send with a message to a conversation: its bot's instructions and the tools of its
+ * The notes to send with a message to a conversation: its bot's name, its instructions and the tools of its
  * connected apps, when they changed since it last heard them, and the emoji its person put on its
  * answers. `told` is for once the host took the message, so that each is said once.
  */
 export const chatNotes = (board: Board, chat: string) => {
+	const name = board.hosted.nameToTell(chat)
 	const text = board.hosted.instructionsToTell(chat)
 	const tools = board.hosted.toolsToTell(chat)
 	const marks = board.botReactions.toTell(chat)
 	const notes: ReadonlyArray<Told> = [
+		...(name === null ? [] : [{ _tag: "NameChanged" as const, name }]),
 		...(text === null ? [] : [{ _tag: "InstructionsChanged" as const, text }]),
 		...(tools === null ? [] : [{ _tag: "ToolsChanged" as const, tools }]),
 		...(marks.length === 0 ? [] : [{ _tag: "Reacted" as const, marks }]),
@@ -23,6 +25,9 @@ export const chatNotes = (board: Board, chat: string) => {
 	return {
 		notes,
 		told: (): void => {
+			if (name !== null) {
+				board.hosted.nameTold(chat, name)
+			}
 			if (text !== null) {
 				board.hosted.instructionsTold(chat, text)
 			}

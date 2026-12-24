@@ -16,7 +16,7 @@ const messageIn = (body: string) =>
 
 export const doorCall = (url: string, token: string) => {
 	let ids = 0
-	return async (tool: "act" | "get", args: Fields): Promise<Answer> => {
+	return async (tool: string, args: Fields): Promise<Answer> => {
 		ids += 1
 		try {
 			const response = await fetch(url, {

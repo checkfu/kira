@@ -480,6 +480,7 @@ const calls = (host: Checkfu) =>
 			host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
 		],
 		models: [host.models],
+		prices: [host.prices],
 		keyFor: [host.keyFor("anthropic", null), host.keyFor("anthropic", "pcrd_1")],
 		workspaceVault: [
 			host.workspaceVault("https://door.example.com", "a-workspace-key-at-least-24"),

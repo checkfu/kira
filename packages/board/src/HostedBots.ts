@@ -28,6 +28,7 @@ import {
 	titleOf,
 } from "./HostedBotTypes.ts"
 import type {
+	BotSelf,
 	ChatAtWork,
 	HostedBotWork,
 	UnstartedChat,
@@ -190,6 +191,34 @@ export const makeHostedBots = (
 		return found
 	}
 
+	/** What a conversation was made with or last told of its bot, beside the bot as it is; none where that is not known. */
+	const toldOf = (chat: string) =>
+		rows(
+			sql,
+			Schema.Struct({
+				madeWith: Schema.NullOr(Schema.String),
+				instructions: Schema.String,
+				name: Schema.String,
+			}),
+			`SELECT c.made_with AS madeWith, h.instructions, h.name FROM code_sessions c
+			JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ?`,
+			chat,
+		).flatMap(({ madeWith, ...now }) => {
+			const made = madeWith === null ? undefined : readApplied(madeWith)
+			return made?._tag === "Some" ? [{ ...now, made: made.value }] : []
+		})
+	/** A live bot, if it is the bot itself that acts, for its person. */
+	const itself = (id: string, actor: Actor) => {
+		const found = live(id)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		if (actor.kind !== "agent" || actor.by !== id || actor.for !== found.owner) {
+			throw refusal(actor.kind === "agent" ? "NotYours" : "PeopleOnly")
+		}
+		return found
+	}
+
 	/** Makes a bot for the member who asks, on a screen. See `make` below for what it answers. */
 	const makeBot = (input: NewHostedBot, actor: Actor, door: string | null): HostedBot =>
 		sql.atomically(() => {
@@ -264,25 +293,20 @@ export const makeHostedBots = (
 				}
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
-				const next = {
-					name: edit.name ?? before.name,
-					emoji: edit.emoji ?? before.emoji,
-					instructions: before.instructions,
-					model: edit.model === undefined ? before.model : edit.model,
+				const set = (
+					field: "name" | "emoji" | "model" | "effort",
+					was: string | null,
+					to: string | null | undefined,
+				) => {
+					if (to !== undefined && to !== was) {
+						changed(id, field, was, to, actor, `${actor.by}:bot-${field}:${actor.at}:${id}`)
+					}
 				}
-				const told = next.model !== before.model || next.name !== before.name
-				sql.run(
-					`UPDATE hosted_bots SET name = ?, emoji = ?, instructions = ?, model = ?, behind = ?, updated_at = ?
-					WHERE bot = ?`,
-					next.name,
-					next.emoji,
-					next.instructions,
-					next.model,
-					told || before.behind === 1 ? 1 : 0,
-					actor.at,
-					id,
-				)
-				sql.run("UPDATE bots SET client = ? WHERE id = ?", next.name, id)
+				set("name", before.name, edit.name)
+				set("emoji", before.emoji, edit.emoji)
+				set("model", before.model, edit.model)
+				set("effort", before.effort, edit.effort)
+				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				// its instructions are a record of their own: a line says what they were and became. A bot that
 				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
 				if (edit.instructions !== undefined) {
@@ -330,16 +354,6 @@ export const makeHostedBots = (
 						`${actor.by}:bot-limit:${actor.at}:${id}`,
 					)
 				}
-				if (edit.effort !== undefined && edit.effort !== before.effort) {
-					changed(
-						id,
-						"effort",
-						before.effort,
-						edit.effort,
-						actor,
-						`${actor.by}:bot-effort:${actor.at}:${id}`,
-					)
-				}
 				if (edit.purpose !== undefined) {
 					sql.run("UPDATE hosted_bots SET purpose = ? WHERE bot = ?", edit.purpose.trim(), id)
 				}
@@ -360,13 +374,7 @@ export const makeHostedBots = (
 		 */
 		setInstructions: (id: string, text: string, actor: Actor, key: string): HostedBot =>
 			sql.atomically(() => {
-				const found = live(id)
-				if (found === undefined) {
-					throw refusal("NotFound")
-				}
-				if (actor.kind !== "agent" || actor.by !== id || actor.for !== found.owner) {
-					throw refusal(actor.kind === "agent" ? "NotYours" : "PeopleOnly")
-				}
+				const found = itself(id, actor)
 				const { length } = text
 				if (!Schema.is(Instructions)(text)) {
 					throw refusal(
@@ -379,6 +387,25 @@ export const makeHostedBots = (
 				}
 				return get(id) ?? shownBot(found)
 			}),
+
+		/**
+		 * A bot changes its own name, look, model or effort, as its person told it to in a chat: each a
+		 * line of history. Only the bot itself, acting for its person. Answers with the bot as it is.
+		 */
+		setSelf: (id: string, to: BotSelf, actor: Actor, key: string): HostedBot =>
+			sql.atomically(() => {
+				const found = itself(id, actor)
+				for (const field of ["name", "emoji", "model", "effort"] as const) {
+					const value = to[field]
+					if (value !== undefined && value !== found[field]) {
+						changed(id, field, found[field], value, actor, `${key}:${field}`)
+					}
+				}
+				return get(id) ?? shownBot(found)
+			}),
+
+		/** The bot, for whoever may change what it is told: its person, or any member once it is shared. */
+		mayTell: (id: string, actor: Actor) => mayEdit(id, actor, {}),
 
 		/** Where a bot is: see `BotLife`. Undefined for a bot that does not live in kira. */
 		life: (id: string): BotLife | undefined => {
@@ -575,7 +602,13 @@ export const makeHostedBots = (
 			// made with no skills to tell it, it holds its model and nothing else; with some, it is told them first
 			sql.run(
 				"UPDATE hosted_bots SET applied = ? WHERE bot = ? AND applied IS NULL AND behind = 0",
-				appliedOf([], row(id)?.model ?? null, row(id)?.instructions ?? "", row(id)?.effort ?? null),
+				appliedOf(
+					[],
+					row(id)?.model ?? null,
+					row(id)?.instructions ?? "",
+					row(id)?.effort ?? null,
+					row(id)?.name,
+				),
 				id,
 			)
 			beat()
@@ -1035,20 +1068,17 @@ export const makeHostedBots = (
 		 * message. None when they are as it has them, and for one whose instructions are not known.
 		 */
 		instructionsToTell: (chat: string): string | null => {
-			const [found] = rows(
-				sql,
-				Schema.Struct({ madeWith: Schema.NullOr(Schema.String), instructions: Schema.String }),
-				`SELECT c.made_with AS madeWith, h.instructions FROM code_sessions c
-				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ?`,
-				chat,
-			)
-			const made =
-				found === undefined || found.madeWith === null ? undefined : readApplied(found.madeWith)
-			if (found === undefined || made === undefined || made._tag === "None") {
-				return null
-			}
-			const held = made.value.instructions
-			return held === undefined || held === found.instructions ? null : found.instructions
+			const [found] = toldOf(chat)
+			return found === undefined || found.made.instructions === undefined
+				? null
+				: found.made.instructions === found.instructions
+					? null
+					: found.instructions
+		},
+		/** Its bot's name, when it is not what this conversation began with or last heard. */
+		nameToTell: (chat: string): string | null => {
+			const [found] = toldOf(chat)
+			return found?.made.name === undefined || found.made.name === found.name ? null : found.name
 		},
 		/** What its agent holds of its connected apps' tools now, by their full names: kept with what it holds of the rest. */
 		toolsHeld: (bot: string, names: ReadonlyArray<string>): void => {
@@ -1096,6 +1126,14 @@ export const makeHostedBots = (
 			sql.run(
 				"UPDATE code_sessions SET made_with = json_set(made_with, '$.tools', ?) WHERE id = ? AND made_with IS NOT NULL",
 				names.toSorted().join(","),
+				chat,
+			)
+		},
+		/** The conversation was told its bot's new name. */
+		nameTold: (chat: string, name: string): void => {
+			sql.run(
+				"UPDATE code_sessions SET made_with = json_set(made_with, '$.name', ?) WHERE id = ? AND made_with IS NOT NULL",
+				name,
 				chat,
 			)
 		},

@@ -244,6 +244,11 @@ describe("a bot's steps in its chat", () => {
 		assert.strictEqual(nameWords("DocWrite"), "Doc write")
 		assert.strictEqual(targetWords("src/main.ts"), "src/main.ts")
 		assert.strictEqual(targetWords('{"text":"login bug","status":"open"}'), "login bug")
+		// the agent service says a command with all it was given: only what was done is said
+		assert.strictEqual(
+			call("act", 'SelfSet {"input":{"name":"Scout"}}').label,
+			"Changed its own settings",
+		)
 		// a step that took a second or more keeps its time; one under a second shows none
 		assert.strictEqual(
 			spoken({ id: "c", kind: "run", target: "ls", status: "succeeded", duration: 0 }).duration,

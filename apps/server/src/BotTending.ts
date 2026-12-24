@@ -200,6 +200,7 @@ const tending = (
 											work.bot.model,
 											work.bot.instructions,
 											work.bot.effort,
+											work.bot.name,
 										),
 									),
 								),

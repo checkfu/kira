@@ -1768,6 +1768,17 @@ export const makeCheckfu = (
 				return entries.map((entry) => entry.id)
 			},
 		)
+		/** What a million tokens in and out of each model cost together, null where the host does not know. */
+		const prices = Effect.map(
+			all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }),
+			(entries): ReadonlyMap<string, number | null> =>
+				new Map(
+					entries.map(({ id, pricing }) => {
+						const rates = pricing?.per_million_tokens
+						return [id, rates === undefined ? null : rates.input + rates.output]
+					}),
+				),
+		)
 		/**
 		 * The context window of the model a request was made to; null where the host can't be asked, or
 		 * lists no such model. It lists one of a provider of the workspace's own as "provider/model".
@@ -4207,6 +4218,7 @@ export const makeCheckfu = (
 			resolveApproval,
 			start,
 			models,
+			prices,
 			keyFor,
 			modelKeys,
 			addModelKey,
