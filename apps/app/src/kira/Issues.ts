@@ -15,7 +15,7 @@ import {
 	IssueOrder,
 } from "@kira/board/Issues"
 import { Id } from "@kira/board/Values"
-import { Effect, Fiber, Option, Schema } from "effect"
+import { Effect, Fiber, Layer, Option, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import {
@@ -30,6 +30,7 @@ import {
 	held,
 	refreshed,
 } from "./Client.ts"
+import { InOrder } from "./InOrder.ts"
 
 export class IssueCounts extends UiRpc.QueryService<IssueCounts>()("kira/IssueCounts", {
 	group: Api,
@@ -189,6 +190,10 @@ export class Everything extends UiRpc.QueryService<Everything>()("kira/Search", 
 	staleTime: "30 seconds",
 }) {}
 
+/**
+ * Changes one field of an issue. A description is sent once: its editor sends it again itself, over
+ * what the board holds by then (DescriptionOn.ts).
+ */
 export class EditIssue extends AppCommand.Service<EditIssue>()("kira/EditIssue", {
 	args: { id: Id, number: Schema.Int, field: IssueField, was: Value, to: Value },
 	success: Issue,
@@ -209,12 +214,17 @@ export class EditIssue extends AppCommand.Service<EditIssue>()("kira/EditIssue",
 	],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, field, was, to }) =>
-					UiRpc.wrap(keyed((key) => client.IssueEdit({ id, field, was, to, key }))),
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ id, field, was, to }) =>
+						keyed((key) => {
+							const edit = client.IssueEdit({ id, field, was, to, key })
+							return field === "description" ? UiRpc.wrap(edit) : landing([id], edit)
+						}),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 /** One issue's change in a change to many at once: as EditIssue's args. */
@@ -254,68 +264,71 @@ export class EditIssues extends AppCommand.Service<EditIssues>()("kira/EditIssue
 	],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ edits }) =>
-					Effect.gen(function* () {
-						const report = (yield* Effect.service(Faults)).reporter()
-						const batch = yield* Effect.forkDetach(
-							UiRpc.wrap(
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ edits }) =>
+						Effect.gen(function* () {
+							const report = (yield* Effect.service(Faults)).reporter()
+							const batch = yield* Effect.forkDetach(
 								keyed((key) =>
-									client.IssueEditMany({
-										edits: edits.map(({ id, field, was, to }) => ({ id, field, was, to })),
-										key,
-									}),
+									landing(
+										edits.map(({ id }) => id),
+										client.IssueEditMany({
+											edits: edits.map(({ id, field, was, to }) => ({ id, field, was, to })),
+											key,
+										}),
+									),
 								),
-							),
-						)
-						const finishAway = Fiber.join(batch).pipe(
-							Effect.match({
-								onFailure: (failure) =>
-									edits.map(({ number }) => ({ number, reason: failureText(failure) })),
-								onSuccess: (answers) =>
-									edits.flatMap(({ number }, at) => {
-										const reason = answers[at]?.reason
-										return reason === null || reason === undefined ? [] : [{ number, reason }]
-									}),
-							}),
-							Effect.tap((failed) =>
-								Effect.sync(() => {
-									const [first] = failed
-									if (first === undefined) {
-										return
-									}
-									const numbers = failed.map(({ number }) => `#${number}`).join(", ")
-									report({
-										id: `issue-edits:${numbers}`,
-										title:
-											failed.length === 1
-												? `Issue ${numbers} was not changed`
-												: `Issues ${numbers} were not changed`,
-										description: first.reason,
-									})
+							)
+							const finishAway = Fiber.join(batch).pipe(
+								Effect.match({
+									onFailure: (failure) =>
+										edits.map(({ number }) => ({ number, reason: failureText(failure) })),
+									onSuccess: (answers) =>
+										edits.flatMap(({ number }, at) => {
+											const reason = answers[at]?.reason
+											return reason === null || reason === undefined ? [] : [{ number, reason }]
+										}),
 								}),
-							),
-							Effect.andThen(
-								Effect.all(
-									[
-										Issues.invalidate(),
-										IssueCounts.invalidate(),
-										IssuePlace.invalidate(),
-										Projects.invalidate(),
-										...edits.map(({ number }) => IssueGet.invalidate({ number })),
-									],
-									{ discard: true },
+								Effect.tap((failed) =>
+									Effect.sync(() => {
+										const [first] = failed
+										if (first === undefined) {
+											return
+										}
+										const numbers = failed.map(({ number }) => `#${number}`).join(", ")
+										report({
+											id: `issue-edits:${numbers}`,
+											title:
+												failed.length === 1
+													? `Issue ${numbers} was not changed`
+													: `Issues ${numbers} were not changed`,
+											description: first.reason,
+										})
+									}),
 								),
-							),
-						)
-						// An interrupted command skips invalidations and its page cannot show refusals.
-						return yield* Fiber.join(batch).pipe(
-							Effect.onInterrupt(() => Effect.asVoid(Effect.forkDetach(finishAway))),
-						)
-					}),
+								Effect.andThen(
+									Effect.all(
+										[
+											Issues.invalidate(),
+											IssueCounts.invalidate(),
+											IssuePlace.invalidate(),
+											Projects.invalidate(),
+											...edits.map(({ number }) => IssueGet.invalidate({ number })),
+										],
+										{ discard: true },
+									),
+								),
+							)
+							// An interrupted command skips invalidations and its page cannot show refusals.
+							return yield* Fiber.join(batch).pipe(
+								Effect.onInterrupt(() => Effect.asVoid(Effect.forkDetach(finishAway))),
+							)
+						}),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 /** Erases an archived issue for good: a person's choice, on the issue's page. It can't be undone. */
@@ -409,6 +422,7 @@ export class CreateProject extends AppCommand.Service<CreateProject>()("kira/Cre
 	)
 }
 
+/** Changes one field of a project; its description as an issue's is. */
 export class EditProject extends AppCommand.Service<EditProject>()("kira/EditProject", {
 	args: { id: Id, field: ProjectField, was: Value, to: Value },
 	success: Project,
@@ -425,12 +439,17 @@ export class EditProject extends AppCommand.Service<EditProject>()("kira/EditPro
 	invalidates: ({ id }) => [Projects, ProjectGet.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, field, was, to }) =>
-					UiRpc.wrap(keyed((key) => client.ProjectEdit({ id, field, was, to, key }))),
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ id, field, was, to }) =>
+						keyed((key) => {
+							const edit = client.ProjectEdit({ id, field, was, to, key })
+							return field === "description" ? UiRpc.wrap(edit) : landing([id], edit)
+						}),
+			),
 		),
-	)
+	).pipe(Layer.provide(InOrder.layer))
 }
 
 /** This file's services, issues and projects, and what hangs on them: stars, follows, links. */
