@@ -109,7 +109,6 @@ export const typing = (
 				details: false,
 				history: false,
 				opening: null,
-				chart: null,
 				unnamed: null,
 				stored: [],
 				card: null,

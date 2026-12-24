@@ -100,7 +100,7 @@ const groundsOf = (background: string) => {
 		selected: step(dark ? 0.12 : 0.05),
 		pressed: step(dark ? 0.14 : 0.07),
 	} satisfies Record<(typeof SURFACES)[number], string>
-	return { dark, end, away, step, surfaces, grounds: SURFACES.map((name) => surfaces[name]) }
+	return { dark, end, step, surfaces, grounds: SURFACES.map((name) => surfaces[name]) }
 }
 
 const readsOn = (grounds: ReadonlyArray<string>, least: number) => (ink: string) =>
@@ -132,7 +132,7 @@ export const readable = <T extends Picked>(picked: T): T => {
 
 /** Every color of the app, worked out from the three. */
 export const colorsOf = ({ background, text, accent }: Picked) => {
-	const { dark, end, away, step, surfaces, grounds } = groundsOf(background)
+	const { dark, end, step, surfaces, grounds } = groundsOf(background)
 	const scheme = dark ? "dark" : "light"
 	const reads = readsOn(grounds, WORDS)
 	// a tone is also drawn on a wash of itself: a chip, a banner
@@ -177,7 +177,6 @@ export const colorsOf = ({ background, text, accent }: Picked) => {
 	])
 	const written = (start: string) => until(start, end, readsOn(code, WORDS))
 	return {
-		away,
 		scheme,
 		accent,
 		accentFg,
