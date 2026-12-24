@@ -70,6 +70,8 @@ const delivery = (
 		state?: string
 		/** the repository its head is in: the same as the base's when left out; null once it is deleted */
 		headRepo?: string | null
+		/** when it last changed, by the host's clock */
+		updated?: string
 	} = {},
 ) =>
 	JSON.stringify({
@@ -80,6 +82,7 @@ const delivery = (
 			html_url: "https://github.com/acme/web/pull/7",
 			state: over.state ?? "open",
 			merged: over.merged ?? false,
+			...(over.updated === undefined ? {} : { updated_at: over.updated }),
 			body: over.body ?? "Fixes KIR-1",
 			head: {
 				ref: "feature",
@@ -237,6 +240,21 @@ describe("the code host's webhook", () => {
 			assert.strictEqual(merged.status, 202)
 			assert.strictEqual(status(), "done")
 			assert.strictEqual(board.pullRequests.fixing("i1")[0]?.state, "merged")
+		}),
+	)
+
+	it.effect("takes no older word of a pull request that comes after it merged", () =>
+		Effect.gen(function* () {
+			const { board, pullRequest } = setUp()
+			board.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, person(ADA, 4), "r1")
+			const merged = delivery({ state: "closed", merged: true, updated: "2026-12-24T10:00:02Z" })
+			yield* pullRequest(merged, "d1")
+			assert.strictEqual(board.issues.get("i1")?.status, "done")
+			// the edit just before the merge, signed and never seen, is delivered after it
+			const late = yield* pullRequest(delivery({ updated: "2026-12-24T10:00:01Z" }), "d2")
+			assert.strictEqual(late.status, 202)
+			assert.strictEqual(board.pullRequests.fixing("i1")[0]?.state, "merged")
+			assert.strictEqual(board.issues.get("i1")?.status, "done")
 		}),
 	)
 

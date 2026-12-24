@@ -59,6 +59,8 @@ const Delivery = Schema.Struct({
 		html_url: Schema.String,
 		state: Schema.String,
 		merged: Schema.optional(Schema.NullOr(Schema.Boolean)),
+		/** when it last changed, by the host's clock: what tells a delivery that comes late */
+		updated_at: Schema.optional(Schema.NullOr(Schema.String)),
 		body: Schema.optional(Schema.NullOr(Schema.String)),
 		head: Schema.Struct({
 			ref: Schema.String,
@@ -69,6 +71,11 @@ const Delivery = Schema.Struct({
 	}),
 	repository: Schema.Struct({ full_name: Schema.String }),
 })
+/** The host's time as the board takes it: a time that can't be read is no time, never a wrong one. */
+const toldAt = (said: string | null | undefined): { readonly told?: number } => {
+	const at = Date.parse(said ?? "")
+	return Number.isFinite(at) ? { told: at } : {}
+}
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(Delivery))
 
 /** The parts of a check_run delivery kira reads. */
@@ -212,6 +219,7 @@ export const makeGitHubHook = (
 								pull.head.repo.full_name.toLowerCase() !==
 									parsed.value.repository.full_name.toLowerCase(),
 						}),
+				...toldAt(pull.updated_at),
 				ready: parsed.value.action === "ready_for_review",
 			},
 			at,

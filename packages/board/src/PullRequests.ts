@@ -136,6 +136,8 @@ export interface PullRequestSeen {
 	readonly head?: string
 	/** whether its head is in another repository, when the host said: left out, it is not known */
 	readonly fork?: boolean
+	/** when the host last changed it, by the host's own clock, when it said: what tells a late delivery */
+	readonly told?: number
 	/** the host is telling that it was a draft and now asks for a review */
 	readonly ready?: boolean
 }
@@ -177,8 +179,20 @@ const Row = Schema.Struct({
 	state: PullRequestState,
 	session: Schema.NullOr(Schema.String),
 	openedAt: Schema.Int,
+	/** when the host had last changed it, as of the newest delivery taken; null before one said */
+	toldAt: Schema.NullOr(Schema.Int),
 })
-const COLUMNS = "id, repo, number, title, url, state, session, opened_at AS openedAt"
+const COLUMNS =
+	"id, repo, number, title, url, state, session, opened_at AS openedAt, told_at AS toldAt"
+
+/**
+ * Whether what the host says now is older than what is kept: deliveries come in no promised order.
+ * One that merged stays merged, whatever else is said of it.
+ */
+const isLate = (given: PullRequestSeen, before: typeof Row.Type | undefined): boolean =>
+	before !== undefined &&
+	((before.state === "merged" && given.state !== "merged") ||
+		(given.told !== undefined && before.toldAt !== null && given.told < before.toldAt))
 
 export const makePullRequests = (
 	sql: Sql,
@@ -245,7 +259,7 @@ export const makePullRequests = (
 			about,
 			actor: { ...githubActor(at), outside: true },
 		})
-	const shown = ({ openedAt: _, ...row }: typeof Row.Type): PullRequest => ({
+	const shown = ({ openedAt: _, toldAt: __, ...row }: typeof Row.Type): PullRequest => ({
 		...row,
 		checks: checksOf(row.id),
 		outside: true,
@@ -287,7 +301,7 @@ export const makePullRequests = (
 		 * What the code host said of a pull request. On a repository no
 		 * project has, it is not kept and moves nothing. Said again, nothing
 		 * moves twice: each move is keyed by the pull request, its state and
-		 * the issue. Answers the moves made.
+		 * the issue. One that comes late, after what was said since, is not taken. Answers the moves made.
 		 */
 		seen: (
 			given: PullRequestSeen,
@@ -301,17 +315,21 @@ export const makePullRequests = (
 				}
 				const id = `${repo}#${given.number}`
 				const before = read(id)
+				if (isLate(given, before)) {
+					return []
+				}
 				const session = sessionOf(given.branch, board.sessionExists)
 				const openedAt = before?.openedAt ?? at
 				const head =
 					given.head !== undefined && /^[0-9a-f]{40}$/u.test(given.head) ? given.head : null
 				sql.run(
-					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at, head_branch, fork)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END, ?, ?)
+					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at, head_branch, fork, told_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END, ?, ?, ?)
 					ON CONFLICT (id) DO UPDATE SET title = excluded.title, url = excluded.url,
 						state = excluded.state, session = excluded.session, at = excluded.at,
 						head = coalesce(excluded.head, head), merged_at = coalesce(merged_at, excluded.merged_at),
-						head_branch = coalesce(excluded.head_branch, head_branch), fork = coalesce(excluded.fork, fork)`,
+						head_branch = coalesce(excluded.head_branch, head_branch), fork = coalesce(excluded.fork, fork),
+						told_at = coalesce(excluded.told_at, told_at)`,
 					id,
 					repo,
 					given.number,
@@ -327,6 +345,7 @@ export const makePullRequests = (
 					// outside text: kept only as a name git can be given
 					isRefName(given.branch) ? given.branch : null,
 					given.fork === undefined ? null : given.fork ? 1 : 0,
+					given.told ?? null,
 				)
 				// a new head: checks on the old one are not its checks
 				if (head !== null) {
