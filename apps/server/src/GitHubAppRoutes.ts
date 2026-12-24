@@ -2,7 +2,11 @@ import type { Board } from "@kira/board/Board"
 import { DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { HOOK_EVENTS } from "@kira/board/HookEvents"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
-import { GITHUB_HOOK_PATH, GITHUB_RETURN_PATH } from "@kira/board/ScreensDoor"
+import {
+	GITHUB_HOOK_PATH,
+	GITHUB_RETURN_PATH,
+	GITHUB_SIGNED_IN_PATH,
+} from "@kira/board/ScreensDoor"
 import { GitHubAppApi } from "@kira/wire/GitHubAppApi"
 import type { GitHubConnection } from "@kira/wire/GitHubAppApi"
 import * as Clock from "effect/Clock"
@@ -19,6 +23,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import { memberCalling } from "./Callers.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { GitHubAppCalls } from "./GitHubApp.ts"
+import type { GitHubPeople } from "./GitHubPeople.ts"
 import { publicDoor } from "./HostHook.ts"
 import { answeringPageWith } from "./RouteAnswers.ts"
 import { orNotOurs, ownOrigin } from "./RouteCalls.ts"
@@ -30,6 +35,9 @@ import { orNotOurs, ownOrigin } from "./RouteCalls.ts"
  *   POST   /api/github/begin    the form that shows them, on GitHub, the app to be made
  *   GET    /api/github/return   where GitHub sends them back with a code, which works once
  *   DELETE /api/github          lets go of the app and its key
+ *   POST   /api/github/me       the page on GitHub where they sign in as themselves
+ *   GET    /api/github/signed-in  where GitHub sends them back from it
+ *   DELETE /api/github/me       forgets their own sign-in
  *
  * The app is the workspace's own, so no service of ours stands between it and GitHub. The person comes
  * back to the app's address, where they are signed in, and never to the public door: a code is taken
@@ -61,6 +69,7 @@ const answeringPage = answeringPageWith(
 export const makeGitHubAppRoutes = (
 	board: Pick<Board, "bots" | "github" | "sealed">,
 	calls: GitHubAppCalls,
+	people: GitHubPeople,
 	/** whether this deployment can seal a secret, and hears a webhook set up by hand */
 	has: { readonly sealing: boolean; readonly byHand: boolean },
 ) => {
@@ -78,7 +87,7 @@ export const makeGitHubAppRoutes = (
 	)
 
 	const shown = Effect.gen(function* () {
-		yield* member
+		const actor = yield* member
 		// asked of GitHub each time it is looked at: an app deleted there says nothing here by itself
 		yield* calls.look
 		const opens = yield* calls.opens
@@ -97,6 +106,7 @@ export const makeGitHubAppRoutes = (
 							repos: board.github.repos(),
 						},
 			cannot: yield* cannot,
+			you: (yield* people.of(actor.by)) ?? null,
 			byHand: has.byHand,
 		} satisfies GitHubConnection
 	})
@@ -133,6 +143,7 @@ export const makeGitHubAppRoutes = (
 					url: origin,
 					hook_attributes: { url: `${at.origin}${GITHUB_HOOK_PATH}`, active: true },
 					redirect_url: `${origin}${GITHUB_RETURN_PATH}`,
+					callback_urls: [`${origin}${GITHUB_SIGNED_IN_PATH}`],
 					setup_url: `${origin}${SETTINGS}`,
 					setup_on_update: true,
 					public: false,
@@ -147,6 +158,57 @@ export const makeGitHubAppRoutes = (
 		yield* askBoard(() => {
 			board.github.forget()
 			board.sealed.drop("github_app")
+		})
+	})
+
+	const signIn = Effect.gen(function* () {
+		const actor = yield* member
+		const client = yield* calls.client
+		const origin = ownOrigin(yield* HttpServerRequest)
+		if (client === undefined || origin === undefined) {
+			return yield* new Answered({
+				status: 409,
+				message:
+					client === undefined
+						? "Connect GitHub first."
+						: "Open this workspace by its own address, so GitHub can send you back to it.",
+			})
+		}
+		const { secret, digest } = yield* newHookSecret
+		const now = yield* Clock.currentTimeMillis
+		yield* askBoard(() => {
+			board.github.leave(digest, actor.by, "sign-in", now)
+		})
+		const asked = new URLSearchParams({
+			client_id: client.id,
+			redirect_uri: `${origin}${GITHUB_SIGNED_IN_PATH}`,
+			state: secret,
+		})
+		return { to: github(`/login/oauth/authorize?${asked}`) }
+	})
+
+	const signedIn = Effect.gen(function* () {
+		const actor = yield* member
+		const { searchParams } = new URL((yield* HttpServerRequest).url, "http://kira.local")
+		const now = yield* Clock.currentTimeMillis
+		const digest = yield* digestOf(searchParams.get("state") ?? "")
+		const code = searchParams.get("code")
+		const theirs = yield* askBoard(() => board.github.back(digest, actor.by, "sign-in", now))
+		if (!theirs || code === null) {
+			return yield* new Answered({
+				status: 400,
+				message: theirs
+					? "GitHub didn't sign you in, so nothing was kept."
+					: "kira isn't waiting for that sign-in any more. Sign in again from Settings.",
+			})
+		}
+		yield* Effect.mapError(
+			people.signIn(actor.by, code),
+			({ why }) => new Answered({ status: 502, message: `You aren't signed in: ${why}` }),
+		)
+		return HttpServerResponse.empty({
+			status: 302,
+			headers: { location: SETTINGS, "cache-control": "no-store" },
 		})
 	})
 
@@ -189,10 +251,20 @@ export const makeGitHubAppRoutes = (
 					declared(begin(payload.organization), "github: starting to connect failed"),
 				),
 			)
+			.handle("signIn", () =>
+				Effect.andThen(unkeptAnswer, declared(signIn, "github: starting a sign-in failed")),
+			)
+			.handle("signOut", () =>
+				declared(
+					Effect.flatMap(member, (actor) => people.signOut(actor.by)),
+					"github: forgetting a sign-in failed",
+				),
+			)
 			.handle("forget", () => declared(forget, "github: letting go of the app failed")),
 	)
 	const routes = Layer.mergeAll(
 		HttpRouter.add("GET", GITHUB_RETURN_PATH, answeringPage(back)),
+		HttpRouter.add("GET", GITHUB_SIGNED_IN_PATH, answeringPage(signedIn)),
 		HttpApiBuilder.layer(GitHubAppApi).pipe(
 			Layer.provide(group),
 			Layer.provide(HttpServer.layerServices),

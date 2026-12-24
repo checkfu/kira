@@ -81,7 +81,9 @@ export const SIGN_IN_RETURN_PATH = "/api/connections/oauth/callback"
  * above, and taken only from the member who left for it, with the word they left with.
  */
 export const GITHUB_RETURN_PATH = "/api/github/return"
-const RETURNS = new Set([SIGN_IN_RETURN_PATH, GITHUB_RETURN_PATH])
+/** Where GitHub sends a person who signed in there as themselves. */
+export const GITHUB_SIGNED_IN_PATH = "/api/github/signed-in"
+const RETURNS = new Set([SIGN_IN_RETURN_PATH, GITHUB_RETURN_PATH, GITHUB_SIGNED_IN_PATH])
 
 export const fromAnotherSite = (request: {
 	readonly method: string

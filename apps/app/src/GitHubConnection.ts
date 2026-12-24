@@ -56,6 +56,43 @@ export class LeaveForGitHub extends AppCommand.Service<LeaveForGitHub>()("kira/L
 	)
 }
 
+/** Takes the person to GitHub to sign in there as themselves. */
+export class SignInToGitHub extends AppCommand.Service<SignInToGitHub>()("kira/SignInToGitHub", {
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () =>
+				Effect.flatMap(
+					call(
+						http,
+						HttpClientRequest.post("/api/github/me"),
+						Schema.Struct({ to: Schema.String }),
+					),
+					({ to }) =>
+						Effect.sync(() => {
+							location.assign(to)
+						}),
+				),
+		),
+	)
+}
+
+/** Forgets the person's own sign-in to GitHub. */
+export class SignOutOfGitHub extends AppCommand.Service<SignOutOfGitHub>()("kira/SignOutOfGitHub", {
+	error: Schema.String,
+	success: Schema.Unknown,
+	invalidates: () => [GitHubConnectionOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () => call(http, HttpClientRequest.delete("/api/github/me"), Schema.Unknown),
+		),
+	)
+}
+
 /** Lets go of the app and its key here. On GitHub it stays until its owner deletes it. */
 export class ForgetGitHub extends AppCommand.Service<ForgetGitHub>()("kira/ForgetGitHub", {
 	error: Schema.String,
