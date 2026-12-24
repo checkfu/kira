@@ -394,9 +394,19 @@ export const makeBoard = (
 			[...hosted.of(who), ...hosted.sharedWith(who)].some((bot) => bot.id === item) ||
 			botGroups.get(item)?.person === who,
 	)
-	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner, bots.outsideWhy)
+	const botNotes = makeBotNotes(
+		sql,
+		(bot) => bots.get(bot)?.owner,
+		bots.outsideWhy,
+		() => records.beat(),
+	)
 	// notes a shared bot proposes from a teammate's conversation, for its person to add
-	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
+	const noteProposals = makeNoteProposals(
+		sql,
+		(bot) => bots.get(bot)?.owner,
+		botNotes,
+		() => records.beat(),
+	)
 	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
 	const chatChannels = makeBotChatChannels(sql)
 	// the same for a project's code agent, and the sessions kira took up by such a channel
