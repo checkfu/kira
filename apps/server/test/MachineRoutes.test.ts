@@ -2196,14 +2196,16 @@ describe("landing a session's work from its machine", () => {
 			{
 				...NOT_CONNECTED,
 				online: () => Effect.succeed(true),
-				commit: (_machine, session) =>
+				commit: (_machine, session, _request, atRest) =>
 					Effect.sync(() => {
-						asked.push("commit " + session)
+						asked.push(`commit ${session}${atRest ? " at rest" : ""}`)
 						return { _tag: "Answered", outcome: { _tag: "Committed", head: HEAD } } as const
 					}),
-				push: (machine, session, fixes) =>
+				push: (machine, session, fixes, _snapshot, as) =>
 					Effect.sync(() => {
-						asked.push(`push ${machine} ${session} ${fixes}`)
+						asked.push(
+							`push ${machine} ${session} ${fixes}${as === undefined ? "" : ` ${JSON.stringify(as)}`}`,
+						)
 						return answers.push
 					}),
 				pushTo: (machine, session, number, branch) =>
@@ -2317,6 +2319,40 @@ describe("landing a session's work from its machine", () => {
 		}
 	}
 	const AN_APP = { [AGENT_HEADER]: "agent_1" }
+
+	it.effect("commits between two turns of its agent, and never in one", () =>
+		Effect.gen(function* () {
+			const { ask, board, asked } = setUpLanding()
+			const request = { message: "selected", paths: ["a"], snapshot: "a".repeat(64) }
+			board.code.housed(
+				ID,
+				{ _tag: "Worktree", path: "/work", branch: "kira/" + ID, base: "a".repeat(40) },
+				person(ADA, 5),
+			)
+			for (const standing of ["working", "waiting"] as const) {
+				board.code.told(ID, standing, person(ADA, 6), 6)
+				assert.strictEqual((yield* ask("POST", "commit", ADA, request)).status, 409)
+			}
+			assert.deepStrictEqual(asked, [])
+			board.code.told(ID, "idle", person(ADA, 7), 7)
+			assert.strictEqual((yield* ask("POST", "commit", ADA, request)).status, 200)
+			assert.deepStrictEqual(asked, [`commit ${ID} at rest`])
+		}),
+	)
+
+	it.effect("opens a pull request in its owner's words, and as it would where they gave none", () =>
+		Effect.gen(function* () {
+			const { ask, asked, key } = setUpLanding()
+			const as = { title: "Stop the login loop", draft: true }
+			yield* ask("POST", "push", ADA, as)
+			yield* ask("POST", "push", ADA)
+			assert.deepStrictEqual(asked, [
+				`push ${MINI} ${ID} ${key} ${JSON.stringify(as)}`,
+				`push ${MINI} ${ID} ${key}`,
+			])
+			assert.strictEqual((yield* ask("POST", "push", ADA, { title: "two\nlines" })).status, 400)
+		}),
+	)
 
 	it.effect("commits only for the owner after End in a session worktree", () =>
 		Effect.gen(function* () {

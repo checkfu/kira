@@ -359,7 +359,7 @@ const onMessage = (message: Wire) => {
 				const text = message.params?.prompt?.map((each) => each.text ?? "").join("") ?? ""
 				wrote += 1
 				writeFileSync(`made-${wrote}.txt`, text)
-				setTimeout(() => endTurn(id), text.includes("slowly") ? 2000 : 0)
+				setTimeout(() => endTurn(id), text.includes("slowly") ? 6000 : 0)
 				return
 			}
 			if (mode === "falls-back") {

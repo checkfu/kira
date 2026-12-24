@@ -13,6 +13,7 @@ import type {
 	ReviewOutcome,
 	CommitOutcome,
 	LocalCommit,
+	PullWords,
 	MergeOutcome,
 	MergeWords,
 	PullPushOutcome,
@@ -340,10 +341,14 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(said.mode === undefined ? STOP_WAIT : SAY_WAIT),
 						Effect.map(Option.getOrElse((): SayAsked => ({ _tag: "Unanswered" }))),
 					),
-				commit: (session: string, request: LocalCommit): Effect.Effect<LandAnswer<CommitOutcome>> =>
+				commit: (
+					session: string,
+					request: LocalCommit,
+					atRest: boolean,
+				): Effect.Effect<LandAnswer<CommitOutcome>> =>
 					asking<LandAnswer<CommitOutcome>>((resume) =>
 						Effect.sync(
-							relay.askCommit(session, request, (answer) => resume(Effect.succeed(answer))),
+							relay.askCommit(session, request, atRest, (answer) => resume(Effect.succeed(answer))),
 						),
 					).pipe(
 						Effect.timeoutOption(LAND_WAIT),
@@ -360,6 +365,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					session: string,
 					fixes: string | null,
 					snapshot?: string,
+					as?: PullWords,
 				): Effect.Effect<LandAnswer<PushOutcome>> =>
 					asking<LandAnswer<PushOutcome>>((resume) => {
 						const giveUp = relay.askPush(
@@ -367,6 +373,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							fixes,
 							(answer) => resume(Effect.succeed(answer)),
 							snapshot,
+							as,
 						)
 						return Effect.sync(giveUp)
 					}).pipe(

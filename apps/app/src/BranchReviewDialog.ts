@@ -2,7 +2,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { BranchReview, ReviewKey, canCommitFile } from "@kira/wire/Machine"
+import { NO_DRAFT, PullDraft, pullFields, pullWords } from "./PullForm.ts"
+import { BranchReview, PullWords, ReviewKey, canCommitFile } from "@kira/wire/Machine"
 import { FormField, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { CommitFiles, ReadBranch } from "./CodeRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -19,8 +20,11 @@ const Message = UiSchema.TaggedEnum({
 	Failed: { error: Schema.String },
 	Close: {},
 	Confirm: {},
+	Said: { words: PullDraft },
 })
-const Events = UiSchema.TaggedEnum({ Publish: { snapshot: ReviewKey } })
+const Events = UiSchema.TaggedEnum({
+	Publish: { snapshot: ReviewKey, as: Schema.UndefinedOr(PullWords) },
+})
 const styles = stylex.create({
 	body: { maxBlockSize: "50vh", overflowY: "auto", fontSize: font.sm, overflowWrap: "anywhere" },
 	section: { marginBlock: space.md },
@@ -36,13 +40,21 @@ const closed = {
 	selected: [],
 	text: "",
 	head: null,
+	words: NO_DRAFT,
 }
+
+/** The title a pull request gets by itself: the first line of its first commit, without the commit's name. */
+const usualTitle = (review: BranchReview): string =>
+	(review.commits[0] ?? "").replace(/^\S+ /u, "").trim()
+
 export const BranchReviewDialog = Html.component({
 	name: "BranchReviewDialog",
 	props: Schema.Struct({
 		session: Schema.String,
 		label: Schema.String,
 		publish: Schema.Boolean,
+		/** what is published is a new pull request, which its person can word */
+		words: Schema.optionalKey(Schema.Boolean),
 		commit: Schema.optionalKey(Schema.Boolean),
 		disabled: Schema.Boolean,
 	}),
@@ -52,6 +64,7 @@ export const BranchReviewDialog = Html.component({
 		selected: Schema.Array(Schema.String),
 		text: Schema.String,
 		head: Schema.NullOr(Schema.String),
+		words: PullDraft,
 		review: Schema.NullOr(BranchReview),
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -71,7 +84,9 @@ export const BranchReviewDialog = Html.component({
 						}),
 					),
 				),
-			Read: ({ review }) => $.evolve({ review }),
+			Read: ({ review }) =>
+				$.evolve({ review, words: { ...NO_DRAFT, title: usualTitle(review).slice(0, 256) } }),
+			Said: ({ words }) => $.evolve({ words }),
 			Failed: ({ error }) => $.evolve({ error, saving: false }),
 			Committed: ({ head }) => $.evolve({ ...closed, head, open: true }),
 			Toggle: ({ path }) =>
@@ -101,11 +116,18 @@ export const BranchReviewDialog = Html.component({
 					)
 				}
 				return $.props.publish && $.model.review !== null
-					? $.evolve(closed).emit(Events.Publish({ snapshot: $.model.review.snapshot }))
+					? $.evolve(closed).emit(
+							Events.Publish({
+								snapshot: $.model.review.snapshot,
+								as: $.props.words
+									? pullWords($.model.words, usualTitle($.model.review).slice(0, 256))
+									: undefined,
+							}),
+						)
 					: closed
 			},
 		}),
-	view: (h, { open, review, error, saving, selected, text, head }) => {
+	view: (h, { open, review, error, saving, selected, text, head, words }) => {
 		const committing = selected.length > 0 && h.props.commit
 		const choices =
 			review && h.props.commit
@@ -155,6 +177,14 @@ export const BranchReviewDialog = Html.component({
 					? {}
 					: {
 							body: h.div.attrs(sx(styles.body)).children(
+								publish &&
+									h.props.words &&
+									!incomplete &&
+									pullFields(h, {
+										value: words,
+										otherwise: "Its commits say it if this is empty",
+										onChange: (next) => Message.Said({ words: next }),
+									}),
 								reviewDetails(h, review),
 								choices.length > 0 &&
 									h.section.attrs(sx(styles.section)).children(

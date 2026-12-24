@@ -164,7 +164,16 @@ import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
 import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
-import { LandingLine, landingOf, mergeQuestion, mergeWords, nextStep } from "./CodeLanding.ts"
+import { AskForPullDialog } from "./PullForm.ts"
+import { PullWords } from "@kira/wire/Machine"
+import {
+	askForPull,
+	LandingLine,
+	landingOf,
+	mergeQuestion,
+	mergeWords,
+	nextStep,
+} from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
 import { HostAsks } from "./HostAsks.ts"
 import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from "./CodeFilesBack.ts"
@@ -635,7 +644,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ClickedMerge: { pull: Schema.String },
 	/** the pull request as the code host says it stands now, or why it can't be said */
 	LookedToMerge: { now: Schema.NullOr(PullNow), reason: Schema.String },
-	ClickedPush: { snapshot: Schema.String },
+	ClickedPush: { snapshot: Schema.String, as: Schema.UndefinedOr(PullWords) },
 	/** its owner pressed to push its work onto the branch of the pull request it started from */
 	ClickedPushToPull: { snapshot: Schema.String },
 	/** what its machine did, or why not */
@@ -1171,9 +1180,9 @@ export const CodeSessionPage = Html.component({
 			ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
 			CanceledEnd: () =>
 				$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
-			ClickedPush: ({ snapshot }) =>
+			ClickedPush: ({ snapshot, as }) =>
 				$.evolve({ error: null, action: { _tag: "Landing", does: "push" } }).run(
-					PushWork.make({ id: $.props.id, snapshot }).pipe(
+					PushWork.make({ id: $.props.id, snapshot, as }).pipe(
 						Command.match({
 							onSuccess: ({ url, left }) =>
 								CodeSessionMessage.LandedOnMachine({
@@ -1713,9 +1722,15 @@ export const CodeSessionPage = Html.component({
 							.children(
 								// the one next step on its way to merged
 								step._tag === "Pull" &&
-									Button(h, { size: "sm", emphasis: "solid", style: styles.end })
-										.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
-										.children("Open a pull request"),
+									AskForPullDialog(h, {
+										key: "ask-for-pull",
+										onEmit: {
+											Asked: ({ as }) =>
+												CodeSessionMessage.AskedAgent({
+													text: askForPull(step.branch, step.fixes, as),
+												}),
+										},
+									}),
 								// its machine runs git and gh itself: said while it does, then gone
 								// a session that started from a pull request of its own repository pushes onto
 								// that one's branch: no second pull request is opened for what is open
@@ -1726,6 +1741,7 @@ export const CodeSessionPage = Html.component({
 										props: {
 											session: h.props.id,
 											publish: true,
+											words: toPull === null,
 											disabled: onItsMachine !== null,
 											label:
 												onItsMachine !== null
@@ -1735,9 +1751,9 @@ export const CodeSessionPage = Html.component({
 														: "Push to pull request #" + toPull.number,
 										},
 										onEmit: {
-											Publish: ({ snapshot }) =>
+											Publish: ({ snapshot, as }) =>
 												toPull === null
-													? CodeSessionMessage.ClickedPush({ snapshot })
+													? CodeSessionMessage.ClickedPush({ snapshot, as })
 													: CodeSessionMessage.ClickedPushToPull({ snapshot }),
 										},
 									}),
