@@ -166,7 +166,7 @@ const isArchivedType = (type: string): type is keyof typeof ARCHIVED_WHAT =>
 /** A line on something other than an issue or project itself, in words. */
 export const otherSaid = (line: SessionLine): string => {
 	// "an automation", "a code session": the type's own name, with its article
-	const what = an(line.type.replaceAll("_", " "))
+	const what = an(line.type === "hosted_bot" ? "bot" : line.type.replaceAll("_", " "))
 	const archived = isArchivedType(line.type) ? ARCHIVED_WHAT[line.type] : undefined
 	switch (line.field) {
 		case "created":
