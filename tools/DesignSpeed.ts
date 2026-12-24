@@ -14,16 +14,16 @@ const edited = (page: Page, percent: number) =>
 	page.evaluate(
 		async ({ picked, percent }) => {
 			const layer = document.querySelector(`[data-plane] [data-kind][data-layer="${picked}"]`)
-			const field = document.querySelector('input[aria-label="Opacity"]')
-			if (layer === null || !(field instanceof HTMLInputElement)) {
+			const field = document.querySelector<HTMLInputElement>('input[aria-label="Opacity"]')
+			const plane = document.querySelector("[data-plane]")
+			if (layer === null || field === null || plane === null) {
 				throw new Error("The layer to change is not picked.")
 			}
 			const canvas = new Set<Node>()
 			const beside = new Set<Node>()
 			const watch = new MutationObserver((records) => {
 				for (const { target } of records) {
-					const on = target instanceof Element && target.closest("[data-plane]") !== null
-					;(on ? canvas : beside).add(target)
+					;(plane.contains(target) ? canvas : beside).add(target)
 				}
 			})
 			watch.observe(document.body, { subtree: true, childList: true, attributes: true })
@@ -37,7 +37,9 @@ const edited = (page: Page, percent: number) =>
 			await new Promise(requestAnimationFrame)
 			const took = Math.round(performance.now() - began)
 			// the board's answer draws again
-			await new Promise((done) => setTimeout(done, 4_000))
+			await new Promise((done) => {
+				setTimeout(done, 4000)
+			})
 			watch.disconnect()
 			return { took, canvas: canvas.size, beside: beside.size }
 		},

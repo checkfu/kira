@@ -1,4 +1,3 @@
-import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
