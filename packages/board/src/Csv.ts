@@ -1,5 +1,8 @@
 import { CHECKED, choicesIn } from "./DataTables.ts"
 import type { DataRow, DataTable, TableField } from "./DataTables.ts"
+import { dayText } from "./DoorSchemasReads.ts"
+import { PRIORITY_WORDS, STATUS_WORDS } from "./FieldWords.ts"
+import type { IssueListed } from "./Issues.ts"
 import { linkSaid, passesFilters, rowOrder } from "./RowsAsked.ts"
 import type { Called } from "./RowsAsked.ts"
 import type { TableView } from "./TableViews.ts"
@@ -74,5 +77,56 @@ export const tableCsv = (
 	return csvOf([
 		columns.map((field) => field.name),
 		...inOrder.map((row) => columns.map((field) => said(field, row, called))),
+	])
+}
+
+/** What an issue is called where a sheet names it by id: people, bots, milestones and labels. */
+interface IssueNames {
+	readonly prefix: string
+	readonly people: ReadonlyMap<string, string>
+	readonly bots: ReadonlyMap<string, string>
+	readonly milestones: ReadonlyMap<string, string>
+	readonly labels: ReadonlyMap<string, string>
+}
+
+type IssueCell = (issue: IssueListed, names: IssueNames) => string | number
+const named = (names: ReadonlyMap<string, string>, id: string | null | undefined) =>
+	id === null || id === undefined ? "" : (names.get(id) ?? id)
+const keyOf = (number: number | null | undefined, { prefix }: IssueNames) =>
+	number === null || number === undefined ? "" : `${prefix}-${number}`
+
+/** An issue's columns in a sheet: each with the property a list shows or hides it by, where it has one. */
+const ISSUE_COLUMNS: ReadonlyArray<readonly [name: string, cell: IssueCell, property?: string]> = [
+	["Key", (issue, names) => keyOf(issue.number, names)],
+	["Title", (issue) => issue.title],
+	["Status", (issue) => STATUS_WORDS[issue.status], "status"],
+	["Priority", (issue) => PRIORITY_WORDS[issue.priority], "priority"],
+	["Assignee", (issue, { people }) => named(people, issue.assignee), "assignee"],
+	["Bot", (issue, { bots }) => named(bots, issue.delegate), "delegate"],
+	["Project", (issue) => issue.projectTitle ?? "", "project"],
+	["Milestone", (issue, { milestones }) => named(milestones, issue.milestone)],
+	[
+		"Labels",
+		(issue, { labels }) => issue.labels.map((id) => named(labels, id)).join(", "),
+		"labels",
+	],
+	["Due date", (issue) => dayText(issue.due) ?? "", "due"],
+	["Estimate", (issue) => issue.estimate ?? "", "estimate"],
+	["Parent", (issue, names) => keyOf(issue.parentNumber, names)],
+	["Created", (issue) => new Date(issue.createdAt).toISOString(), "created"],
+]
+
+/** Issues as a sheet, in the order given, without the properties the list hides. */
+export const issuesCsv = (
+	issues: ReadonlyArray<IssueListed>,
+	hidden: ReadonlyArray<string>,
+	names: IssueNames,
+): string => {
+	const columns = ISSUE_COLUMNS.filter(
+		([, , property]) => property === undefined || !hidden.includes(property),
+	)
+	return csvOf([
+		columns.map(([name]) => name),
+		...issues.map((issue) => columns.map(([, cellOf]) => cellOf(issue, names))),
 	])
 }

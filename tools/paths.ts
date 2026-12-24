@@ -194,6 +194,19 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "downloads a list of issues as a sheet",
+		walk: async ({ page, open }) => {
+			await open("/issues", page.getByText("Write the announcement"))
+			await page.getByRole("button", { name: "Display", exact: true }).click()
+			const saved = page.waitForEvent("download")
+			await page.getByRole("button", { name: "Download as CSV" }).click()
+			const file = await saved
+			must(file.suggestedFilename() === "Issues.csv", "The file has another name")
+			const text = readFileSync(await file.path(), "utf8")
+			must(text.includes("Write the announcement"), "An issue is missing from the file")
+		},
+	},
+	{
 		name: "answers what a bot asked at the door, and what it held is done",
 		walk: async ({ page, door, open, checked }) => {
 			const words = "Water the plants every Monday."

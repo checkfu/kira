@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
@@ -47,6 +48,7 @@ const DisplayPanelMessage = UiSchema.TaggedEnum({
 		value: Schema.String,
 	},
 	Pressed: { key: Schema.String },
+	AskedCsv: {},
 	/** one of the two things Display can show or leave out: sub-issues, groups with no rows */
 	Showed: { key: Schema.Literals(["subIssues", "emptyGroups"]) },
 })
@@ -58,6 +60,7 @@ const DisplayPanelEvents = UiSchema.TaggedEnum({
 		value: Schema.String,
 	},
 	ToggledProperty: { key: Schema.String },
+	AskedCsv: {},
 	ToggledShown: { key: Schema.Literals(["subIssues", "emptyGroups"]) },
 })
 
@@ -115,6 +118,8 @@ export const DisplayPanel = Html.component({
 		properties: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
 		/** the properties pressed off */
 		hidden: Schema.Array(Schema.String),
+		/** whether what is shown can be downloaded as a sheet */
+		csv: Schema.Boolean,
 	}),
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: DisplayPanelMessage,
@@ -126,6 +131,7 @@ export const DisplayPanel = Html.component({
 			Toggled: ({ open }) => $.evolve({ open }),
 			Chose: ({ choice, value }) => $.emit(DisplayPanelEvents.ChoseDisplay({ choice, value })),
 			Pressed: ({ key }) => $.emit(DisplayPanelEvents.ToggledProperty({ key })),
+			AskedCsv: () => $.emit(DisplayPanelEvents.AskedCsv()),
 			Showed: ({ key }) => $.emit(DisplayPanelEvents.ToggledShown({ key })),
 		}),
 	view: (h, model) => {
@@ -251,6 +257,10 @@ export const DisplayPanel = Html.component({
 											.children(property.label)
 									}),
 								),
+						h.props.csv &&
+							Button(h, { size: "sm", emphasis: "outline" })
+								.on("click", DisplayPanelMessage.AskedCsv())
+								.children("Download as CSV"),
 					),
 				],
 			}),
