@@ -31,7 +31,10 @@ import {
 	Key,
 	LinkWord,
 	ProjectName,
+	RowFilters,
+	RowSorts,
 } from "./DoorSchemasReads.ts"
+import { ViewLayout } from "./TableViews.ts"
 
 /**
  * An automation's definition as the door takes it: its `bot` may be left out, and is then the one
@@ -70,6 +73,34 @@ const RowId = Schema.String.annotate({ description: "A row's id, as get with its
 /** A milestone's or a label's name as a caller sends it, one line as the page draws it. */
 const MilestoneNameGiven = givenOnOneLine(MilestoneName)
 const LabelNameGiven = givenOnOneLine(LabelName)
+
+const ColumnNamed = Schema.String.annotate({ description: "A column's name, or its id" })
+const ViewNamed = Schema.String.annotate({
+	description: "A view's name, as get with table shows it",
+})
+
+/** How a table's view is shown, each part by itself. */
+const ViewParts = {
+	layout: Schema.optional(ViewLayout).annotate({
+		description: "grid, or board: a column for each choice of the status it is grouped by",
+	}),
+	columns: Schema.optional(Schema.Array(Schema.String)).annotate({
+		description: "Columns by name, in the order to show them; those left out come after",
+	}),
+	hidden: Schema.optional(Schema.Array(Schema.String)).annotate({
+		description: "The columns it hides, by name: the whole list, so [] shows every one",
+	}),
+	filter: Schema.optional(RowFilters).annotate({
+		description:
+			"What its rows pass, all of them, as get with table takes it: the whole list, so [] shows every row",
+	}),
+	sort: Schema.optional(RowSorts.check(Schema.isMaxLength(5))).annotate({
+		description: "Columns to sort by, the first deciding: the whole list; [] is the order added",
+	}),
+	group: Schema.optional(Schema.NullOr(Schema.String)).annotate({
+		description: "The column its rows are gathered under, or null",
+	}),
+}
 
 const ColumnParts = {
 	name: givenOnOneLine(Schema.String),
@@ -243,6 +274,18 @@ export const Acts = {
 			color: Schema.optional(LabelColor),
 		}),
 	},
+	LabelRename: {
+		does: "Rename a label, on every issue that carries it.",
+		input: Schema.Struct({ label: Schema.String, name: LabelNameGiven }),
+	},
+	LabelArchive: {
+		does: "Put a label away, by its name: it is offered no more. Undone by LabelRestore.",
+		input: Schema.Struct({ label: Schema.String }),
+	},
+	LabelRestore: {
+		does: "Bring an archived label back, by its name.",
+		input: Schema.Struct({ label: Schema.String }),
+	},
 	IssueArchive: {
 		does: "Put an issue away. Its number is never reused. Undone by IssueRestore.",
 		input: Schema.Struct({ issue: Key }),
@@ -306,6 +349,10 @@ export const Acts = {
 			body: Schema.String,
 			was: Schema.optional(Schema.String),
 		}),
+	},
+	MessagePin: {
+		does: "Pin a channel's message, so it stays in view there for everyone, or take its pin off with pinned: false. The message by its id, as get with channel shows it.",
+		input: Schema.Struct({ message: Schema.String, pinned: Schema.Boolean }),
 	},
 	IssueMarkDuplicate: {
 		does: "Mark an issue a duplicate of another, by key. Its status shows as duplicate until it is unmarked, which brings its status back.",
@@ -541,6 +588,45 @@ export const Acts = {
 	TableAddColumn: {
 		does: "Add a column to a table, after those it has. A column's kind never changes.",
 		input: Schema.Struct({ table: TableId, ...ColumnParts }),
+	},
+	TableChangeColumn: {
+		does: "Rename a column, or set its choices: the whole list in choices, in order, or in without those to take off. Taking off a choice that cells still hold waits for a person's yes, and is asked for in a call of its own. The column's kind never changes.",
+		input: Schema.Struct({
+			table: TableId,
+			column: ColumnNamed,
+			name: Schema.optional(ColumnParts.name),
+			choices: ColumnParts.choices,
+			without: Schema.optional(
+				Schema.Array(Schema.String)
+					.check(Schema.isMinLength(1))
+					.annotate({ description: "Choices to take off by name; the others stay as they are" }),
+			),
+		}),
+	},
+	TableRemoveColumn: {
+		does: "Take a column off a table. One whose cells hold something waits for a person's yes. Its cells are kept: TableRestoreColumn brings it back with them.",
+		input: Schema.Struct({ table: TableId, column: ColumnNamed }),
+	},
+	TableRestoreColumn: {
+		does: "Bring back a column that was taken off, with what its cells held.",
+		input: Schema.Struct({ table: TableId, column: ColumnNamed }),
+	},
+	TableAddView: {
+		does: "Save a view of a table: a tab everyone sees, with its own columns, filters and sort. Undo takes it off.",
+		input: Schema.Struct({ table: TableId, name: givenOnOneLine(Schema.String), ...ViewParts }),
+	},
+	TableSetView: {
+		does: "Change how a table's view is shown, for everyone. Only the parts given change, and one Undo puts them all back. With no view named, its first.",
+		input: Schema.Struct({
+			table: TableId,
+			view: Schema.optional(ViewNamed),
+			name: Schema.optional(givenOnOneLine(Schema.String)),
+			...ViewParts,
+		}),
+	},
+	TableRemoveView: {
+		does: "Take a view off a table. Its rows and columns stay. A table keeps at least one view.",
+		input: Schema.Struct({ table: TableId, view: ViewNamed }),
 	},
 	TableArchive: {
 		does: "Put a table away, with its rows: search and get leave it out. Undone by TableRestore.",

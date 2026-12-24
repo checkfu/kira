@@ -191,6 +191,12 @@ const Search = Tool.make("search", {
 	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels, the tables, the dashboards and the automations whose names match, the table rows that say them, and the messages in threads that say them. With said: true, the coding sessions in which they were said too. Leave text out to list every issue the filters allow, the newest projects and the channels. For issues, pass cursor as after. Channels come in pages of up to 50. Pass channelCursor as channelAfter with the same text for the next page of channels alone.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
+		view: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"A saved view by its name: the issues it shows, for one shared with everyone or your person's own. The other filters given take the place of its own; its days are UTC days",
+			}),
+		),
 		status: Schema.optional(
 			Schema.Union([Status, Schema.Literal("open")]).annotate({
 				description: 'One status, or "open" for every issue not done, canceled or a duplicate',

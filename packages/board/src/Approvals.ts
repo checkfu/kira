@@ -132,6 +132,8 @@ export const HOLDABLE = [
 	"CodeStart",
 	"CodeSay",
 	"InstructionsSet",
+	"TableRemoveColumn",
+	"TableChangeColumn",
 	MANY_HELD,
 	STEP_HELD,
 ] as const

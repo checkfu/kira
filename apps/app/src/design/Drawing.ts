@@ -1,6 +1,7 @@
 // A drawing's look: the stroke, its width and the fill set on its outermost svg element, which
 // every shape in it takes unless it sets its own. Only that one element's attributes are read and
 // written; the markup inside is left as it was.
+import { stillMarkup } from "@kira/board/CanvasHtml"
 import type { CanvasChange } from "@kira/board/Designs"
 
 /** The attributes the inspector shows for a drawing. */
@@ -78,7 +79,9 @@ export const standing = (
 	})
 	const sized =
 		size === undefined ? "" : ` width="${round(size.width)}" height="${round(size.height)}"`
-	return `${start.trimStart()} xmlns="http://www.w3.org/2000/svg"${sized}${kept.map((each) => each[0]).join("")}${end}${content.slice(whole.length)}`
+	return stillMarkup(
+		`${start.trimStart()} xmlns="http://www.w3.org/2000/svg"${sized}${kept.map((each) => each[0]).join("")}${end}${content.slice(whole.length)}`,
+	)
 }
 
 const VIEW_BOX = /\sviewBox\s*=\s*("[^"]*"|'[^']*')/u

@@ -1,7 +1,8 @@
 import { Schema } from "effect"
 import { Status } from "@kira/board/Issues"
 import { canBeNot, DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
-import { archivedChoice, archivedPicks, Chosen, FilterField } from "./FilterBar.ts"
+import { archivedChoice, archivedPicks } from "@kira/board/ChosenFilter"
+import { Chosen, FilterField } from "./FilterBar.ts"
 import { LABELS_ON_AN_ISSUE as LABELS_A_FILTER } from "@kira/board/Labels"
 import type { ListSearch } from "./routes.ts"
 

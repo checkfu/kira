@@ -30,7 +30,7 @@ const HONOURED = new Map<string, string>([
 	],
 	[
 		"bots/SectionName.ts",
-		"naming a section of the sidebar is a dialog the browser opens: the caret was in it three times running",
+		"naming a section is a dialog the browser opens: the caret was in it three times running",
 	],
 	["bots/Look.ts", "a bot's name and face are changed in the same dialog as it is made in"],
 	["doc/RowActions.ts", "renaming a doc from its row is a dialog the browser opens"],

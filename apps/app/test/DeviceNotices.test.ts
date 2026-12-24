@@ -194,7 +194,7 @@ const device = (answer: () => Response, openPage = false) => {
 	})
 	const fire = async (
 		name: string,
-		event: { readonly data: unknown } | { readonly notification: unknown },
+		event: { readonly data: unknown } | { readonly action: string; readonly notification: unknown },
 	) => {
 		let work: unknown
 		heard.get(name)?.({ ...event, waitUntil: (made: unknown) => (work = made) })

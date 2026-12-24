@@ -1171,18 +1171,19 @@ export const makeRecords = (
 			),
 		/**
 		 * The lines that go back with the line given whoever asks, as half of them would be a place
-		 * nobody chose: a doc's move, its place and its project; and every line one undo wrote, which
-		 * is what a redo undoes.
+		 * nobody chose: a doc's move, its place and its project; the parts of a table's view or column
+		 * one command changed; and every line one undo wrote, which is what a redo undoes.
 		 */
 		wholeOf: (seq: number): AddedWith => {
 			const [line] = rows(
 				sql,
-				Schema.Struct({ key: Schema.String, undid: Schema.Int }),
-				`SELECT key, undoes IS NOT NULL AS undid FROM changes
-				WHERE seq = ? AND (undoes IS NOT NULL OR (type = 'doc' AND field IN ('home', 'project')))`,
+				Schema.Struct({ key: Schema.String, type: Schema.String, undid: Schema.Int }),
+				`SELECT key, type, undoes IS NOT NULL AS undid FROM changes
+				WHERE seq = ? AND (undoes IS NOT NULL OR (type = 'doc' AND field IN ('home', 'project'))
+					OR (type = 'table' AND field IN ('fields', 'views')))`,
 				seq,
 			)
-			return madeWith(line?.undid === 1 ? null : "doc", line?.key)
+			return madeWith(line === undefined || line.undid === 1 ? null : line.type, line?.key)
 		},
 		/** The first line a command wrote under its key: the key's own, or, were that refused, the next. */
 		firstUnder: (key: string): Change | undefined =>

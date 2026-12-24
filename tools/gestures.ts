@@ -7,6 +7,7 @@ import type { Place, Scenario, SceneSeed } from "../apps/app/test/gestures/contr
 import type { Point } from "../packages/board/src/SketchGeometry.ts"
 import { known, listed } from "../apps/app/test/gestures/known.ts"
 import { Shape as BoardShape } from "@kira/board/Whiteboards"
+import { isRefused } from "./Camera.ts"
 import { LookFailed, staged } from "./Stage.ts"
 import { ZOOM_STEPS } from "../apps/app/src/ui/uicontext/components/canvas/Camera.ts"
 import { fromHtml } from "@kira/board/CanvasHtml"
@@ -784,6 +785,11 @@ const main = Effect.gen(function* () {
 		})
 		const broken: Array<string> = []
 		page.on("pageerror", (error) => broken.push(`the page threw: ${error.message}`))
+		page.on("console", (line) => {
+			if (isRefused(line.text())) {
+				broken.push(line.text())
+			}
+		})
 		// the page's own sayings — the DEBUG camera lines of readSnapshot — reach the run's output
 		if (GESTURE_DEBUG) {
 			page.on("console", (said) => process.stdout.write(`${said.text()}\n`))

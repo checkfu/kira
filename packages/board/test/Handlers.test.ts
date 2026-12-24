@@ -1081,7 +1081,7 @@ describe("the server's answers", () => {
 				),
 				Label: refusedTag(
 					api.LabelEdit(
-						{ id: "label_x", field: "name", was: "Bug", to: "Defect", key: "lc" },
+						{ id: "label_x", field: "color", was: "red", to: "blue", key: "lc" },
 						CLAUDE,
 					),
 				),
