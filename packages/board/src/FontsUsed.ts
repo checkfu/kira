@@ -27,7 +27,7 @@ const EVERYWHERE = new Set([
 ])
 
 /** The font a stack names first; undefined when it names none by itself. */
-export const familyIn = (stack: string): string | undefined => {
+const familyIn = (stack: string): string | undefined => {
 	const [first = ""] = stack.split(",")
 	const family = first.trim().replaceAll(/^["']|["']$/gu, "")
 	return family === "" || family.includes("(") ? undefined : family
@@ -200,7 +200,7 @@ const eachStack = (
 }
 
 /** A font the design is set in, and where it comes from. */
-export interface FontUse {
+interface FontUse {
 	readonly family: string
 	/** a file of the design's, what every computer has, or nowhere the design can say */
 	readonly from: "carried" | "builtIn" | "missing"
