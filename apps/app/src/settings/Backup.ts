@@ -26,7 +26,7 @@ export const sizeWords = (bytes: number): string =>
 	}`
 
 /** What a person reads of the backup kept every day: when the last was, how large, and that one may not fit. */
-export const backupWords = ({ backup, bytes }: WorkspaceSize, now: number | null): string =>
+const backupWords = ({ backup, bytes }: WorkspaceSize, now: number | null): string =>
 	`${backup === null ? "None yet" : `${ago(backup.at, now)}, ${bytesWords(backup.bytes)}`}${
 		bytes !== null && bytes >= BACKUP_WARNS
 			? ". A backup is made in memory, so one of a workspace this large may fail. Its owner is told in the inbox after a day without one."
@@ -77,9 +77,7 @@ export const Backup = Html.component({
 							row(
 								h,
 								"Last daily backup",
-								h.span
-									.attrs(sx(part.hint, part.hintWrap))
-									.children(backupWords(size, nowOf(h))),
+								h.span.attrs(sx(part.hint, part.hintWrap)).children(backupWords(size, nowOf(h))),
 								null,
 							),
 						bytes !== null &&

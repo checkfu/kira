@@ -65,3 +65,18 @@ describe("a coding session's notice in the inbox", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
+
+describe("the workspace's own notice in the inbox", () => {
+	it("says why there was no backup, and opens Settings where the last one is said", async () => {
+		const { layer } = world((made) => {
+			made.notices.fromBackup({ person: BEA, since: 3 }, 48 * 1024 ** 2, 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.expect(Locator.text("The database is 48 MB", { exact: false })).toExist()
+			const row = HtmlLocator.role("link", { name: /Backup/u })
+			yield* page.expect(row).toHaveAttribute("href", "/settings/backup")
+			assert.isTrue(Option.isSome(AppRoute.parse("/settings/backup")))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

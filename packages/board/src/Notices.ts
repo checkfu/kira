@@ -414,8 +414,8 @@ const inboxRowsSql = (take: number): string => {
 		SUM(COALESCE(c.at, caused.at, 0) > COALESCE(read_mark.at, -1)) AS count,
 		-- what an automation told them is by Automations, when it told them, in its own words
 		-- and what a bot said on its own is by the bot
-		CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
-		CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
+		CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' WHEN last.source_type = 'backup' THEN 'kira' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
+		CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', 'backup', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
 		COALESCE(last.at, latest.at) AS at,
 		-- a session's words are kira's own sentences, said whole; a person's words are cut
 		CASE WHEN last.source_type = '${CODE_STANDS}' THEN
@@ -462,7 +462,7 @@ const inboxRowsSql = (take: number): string => {
 			WHERE kept.notice = n.id AND kept.live = 1 AND ${inboxKeepsSql("n", "kept")})
 		-- a direct conversation's notices only while the person may read it
 		AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
-		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
+		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0
 		GROUP BY n.id
 		ORDER BY at DESC, n.id DESC
 		LIMIT ${take}`

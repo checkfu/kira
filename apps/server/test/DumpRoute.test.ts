@@ -7,8 +7,17 @@ import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { DAILY_FOR, DUMPS_NEWEST, HOURLY_FOR, dumpRoute, keysUnder, makeBackupKeeping } from "../src/DumpRoute.ts"
+import {
+	DAILY_FOR,
+	DUMPS_NEWEST,
+	HOURLY_FOR,
+	dumpRoute,
+	keysUnder,
+	makeBackupKeeping,
+} from "../src/DumpRoute.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { readBackupRecord } from "../src/BackupRecord.ts"
+import { recordStore } from "./Backups.ts"
 
 const ADA = "ada@example.com"
 /** Where a backup left at this moment is kept in the bucket. */
@@ -34,8 +43,10 @@ const bucketOf = (held: Map<string, string>) => ({
 })
 
 /** The route of a workspace that has just woken. */
-const makeDumpRoute = <E, R>(...[board, bucket]: Parameters<typeof makeBackupKeeping<E, R>>) =>
-	dumpRoute(makeBackupKeeping(board, bucket, Effect.runSync(readBackupRecord(recordStore()))))
+const makeDumpRoute = <E, R>(
+	board: Parameters<typeof makeBackupKeeping<E, R>>[0],
+	bucket: Parameters<typeof makeBackupKeeping<E, R>>[1],
+) => dumpRoute(makeBackupKeeping(board, bucket, Effect.runSync(readBackupRecord(recordStore()))))
 
 describe("the backups a workspace keeps", () => {
 	it.effect(
@@ -230,7 +241,7 @@ describe("leaving a backup in the workspace's own bucket", () => {
 				const dump = makeDumpRoute(makeBoard(memory()), {
 					...bucketOf(held),
 					put: (key, text) =>
-						full ? Effect.fail("the bucket is full") : Effect.sync(() => void held.set(key, text)),
+						full ? Effect.fail("the bucket is full") : bucketOf(held).put(key, text),
 				})
 				const logged: Array<string> = []
 				const answer = yield* dump.pipe(

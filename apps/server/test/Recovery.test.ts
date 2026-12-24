@@ -117,7 +117,8 @@ describe("the database's size, said when the workspace wakes", () => {
 	it("is read by the board as the platform gives it, null where it doesn't", () => {
 		assert.deepStrictEqual(makeBoard(memory(), undefined, { bytes: () => 4096 }).size(), {
 			bytes: 4096,
+			backup: null,
 		})
-		assert.deepStrictEqual(makeBoard(memory()).size(), { bytes: null })
+		assert.deepStrictEqual(makeBoard(memory()).size(), { bytes: null, backup: null })
 	})
 })

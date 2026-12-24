@@ -40,7 +40,7 @@ import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { backupClock } from "./BackupClock.ts"
-import { readBackupRecord } from "./BackupRecord.ts"
+import { readBackupRecord, readGoing } from "./BackupRecord.ts"
 import { DUMP_PATH, dumpRoute, keysUnder, makeBackupKeeping } from "./DumpRoute.ts"
 import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
@@ -208,7 +208,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				/** a reply being written on a machine, by session and then by the event it will become: transient */
 				const previews = new Map<string, Map<string, string>>()
 				const backupRecord = yield* readBackupRecord({
-					get: Effect.promise(() => storage.get("backups")),
+					get: Effect.map(
+						Effect.promise(() => storage.get("backups")),
+						readGoing,
+					),
 					put: (going) =>
 						Effect.promise(async () => {
 							await storage.put("backups", going)
@@ -220,7 +223,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					(line) => {
 						say(Effect.logError(line))
 					},
-					{ agentService: hostChecked !== undefined, bytes, backedUp: () => backupRecord.now().last },
+					{
+						agentService: hostChecked !== undefined,
+						bytes,
+						backedUp: () => backupRecord.now().last,
+					},
 				)
 				// a local run's stage: the backup it was started with goes in before anyone asks
 				yield* startFrom(board, Option.getOrUndefined(starting))

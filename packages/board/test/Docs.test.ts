@@ -872,11 +872,16 @@ describe("moving a doc", () => {
 				// sent again after a timeout, it is one move
 				made.docs.move("d", from, to, person(ADA, 11), "move")
 				assert.deepStrictEqual(placeOf(made), to, said)
-				made.undoLast(person(ADA, 12), 10, "undo")
+				const { line } = made.undoLast(person(ADA, 12), 10, "undo")
 				assert.deepStrictEqual(placeOf(made), from, said)
 				made.undoLast(person(ADA, 13), 10, "undo")
 				assert.deepStrictEqual(placeOf(made), from, said)
 				assert.throws(() => made.undoLast(person(ADA, 14), 10, "more"), /Nothing of yours/u)
+				// redone by the line its undo wrote, and undone again: whole each time
+				const redone = made.undo(line ?? 0, person(ADA, 15), "redo")
+				assert.deepStrictEqual(placeOf(made), to, said)
+				made.undo(redone.line ?? 0, person(ADA, 16), "again")
+				assert.deepStrictEqual(placeOf(made), from, said)
 			}
 		}
 	})
@@ -895,6 +900,16 @@ describe("moving a doc", () => {
 		)
 		assert.deepStrictEqual(placeOf(made), TOP_A)
 		assert.strictEqual(made.pulse(), before)
+	})
+
+	it("redone, it names no project of its own under the doc it went to", () => {
+		const made = placed()
+		made.docs.move("d", TOP_A, UNDER, person(ADA, 10), "move")
+		const { line } = made.undoLast(person(ADA, 11), 10, "undo")
+		made.undo(line ?? 0, person(ADA, 12), "redo")
+		// taken out to the top alone, it is in no project: the one it had did not come along
+		made.docs.edit("d", "home", "doc:over", null, person(ADA, 13), "out")
+		assert.deepStrictEqual(placeOf(made), { home: null, project: null })
 	})
 
 	it("is taken back whole or not at all", () => {

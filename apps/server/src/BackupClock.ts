@@ -40,7 +40,11 @@ export const backupClock = (
 			const owner = board.people.list().find((person) => person.owner)
 			// said before it is tried: a try that ends the object says nothing after
 			if (trying !== null && now - trying.since >= DAY && owner !== undefined) {
-				board.notices.fromBackup({ person: owner.email, since: trying.since }, board.size().bytes, now)
+				board.notices.fromBackup(
+					{ person: owner.email, since: trying.since },
+					board.size().bytes,
+					now,
+				)
 				board.beat()
 			}
 			if ((yield* keep) === "Kept") {

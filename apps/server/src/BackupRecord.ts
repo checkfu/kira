@@ -28,7 +28,8 @@ export type Going = typeof Going.Type
 
 /** What the record needs of the object's store. A `put` is on disk once it is done. */
 interface RecordStore {
-	readonly get: Effect.Effect<unknown>
+	/** what is stored, or none when there is nothing it can read */
+	readonly get: Effect.Effect<Going | undefined>
 	readonly put: (value: Going) => Effect.Effect<void>
 }
 
@@ -40,13 +41,14 @@ export interface BackupRecord {
 	readonly kept: (backup: BackupKept) => Effect.Effect<void>
 }
 
-/** The record as the store holds it; one that can't be read starts afresh, with a backup due at once. */
+/** What was stored, read; undefined for nothing, or for a record this version can't read. */
+export const readGoing = (stored: unknown): Going | undefined =>
+	Option.getOrUndefined(Schema.decodeUnknownOption(Going)(stored))
+
+/** The record as the store holds it; with none there it starts afresh, with a backup due at once. */
 export const readBackupRecord = (store: RecordStore): Effect.Effect<BackupRecord> =>
 	Effect.map(store.get, (stored) => {
-		let going: Going = Option.getOrElse(Schema.decodeUnknownOption(Going)(stored), () => ({
-			last: null,
-			trying: null,
-		}))
+		let going: Going = stored ?? { last: null, trying: null }
 		const set = (next: Going) =>
 			Effect.suspend(() => {
 				going = next
