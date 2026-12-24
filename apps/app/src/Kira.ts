@@ -296,6 +296,7 @@ export {
 	CreateTable,
 	RenameTable,
 	DiscardTable,
+	DownloadTable,
 	UNTITLED_TABLE,
 	AddField,
 	ChangeTableView,

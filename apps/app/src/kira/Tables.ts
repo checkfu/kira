@@ -1,4 +1,6 @@
 import { Api, RowPage } from "@kira/board/Api"
+import { tableCsv } from "@kira/board/Csv"
+import type { DataRow } from "@kira/board/DataTables"
 import { GridPaste, PASTE_LIMIT, Cells, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
 import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
@@ -6,6 +8,7 @@ import { Id, Title } from "@kira/board/Values"
 import { Effect, Layer, Option, RcMap, Schema, Semaphore } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
+import { saveFile } from "../Download.ts"
 import { heldRows } from "./HeldRows.ts"
 import {
 	KiraClient,
@@ -504,6 +507,51 @@ export class ArchiveTable extends AppCommand.Service<ArchiveTable>()("kira/Archi
 	)
 }
 
+/** Saves a table as a sheet: every row of it that the view shows, read here, however many the page has. */
+export class DownloadTable extends AppCommand.Service<DownloadTable>()("kira/DownloadTable", {
+	args: { id: Id, view: Schema.String },
+	success: Schema.Void,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, view }) =>
+					UiRpc.wrap(
+						Effect.gen(function* () {
+							const { table, people, me } = yield* Effect.all({
+								table: client.TableGet({ id }),
+								people: client.People(),
+								me: client.Me(),
+							})
+							const rows: Array<DataRow> = []
+							let after: string | null = null
+							do {
+								const page: typeof RowPage.Type = yield* client.RowList({
+									table: id,
+									take: ROWS_A_PAGE,
+									...(after === null ? {} : { after }),
+								})
+								rows.push(...page.rows)
+								after = page.next
+							} while (after !== null)
+							const shown = table.views.find((each) => each.id === view) ?? table.views[0]
+							const called = {
+								person: (email: string) =>
+									people.find((each) => each.email === email)?.name ?? email,
+								prefix: me.prefix,
+							}
+							yield* saveFile(
+								`${table.title}.csv`,
+								"text/csv",
+								tableCsv(table, shown, rows, called),
+							)
+						}),
+					),
+		),
+	)
+}
+
 /** Everything tables need, read and changed. */
 export const TablesData = together(
 	refreshed(TablesOf),
@@ -514,6 +562,7 @@ export const TablesData = together(
 	refreshed(ArchivedRowsOf),
 	refreshed(RowOf),
 	held(CreateTable),
+	held(DownloadTable),
 	held(RenameTable),
 	held(DiscardTable),
 	held(AddField),

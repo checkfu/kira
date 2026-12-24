@@ -27,6 +27,7 @@ import {
 	ChangeTableView,
 	DiscardTable,
 	Docs,
+	DownloadTable,
 	EditField,
 	Everything,
 	failureText,
@@ -541,6 +542,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	},
 	/** More's Show archived rows, or Hide archived rows */
 	ToggledArchivedRows: {},
+	ClickedCsv: {},
+	CsvSaved: { reason: Schema.NullOr(Schema.String) },
 	ChoseLayout: { layout: Layout },
 	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
 	/** Show more rows, or the page reading on by itself */
@@ -1073,6 +1076,19 @@ export const TablePage = Html.component({
 				first === null
 					? $.run(HtmlCommand.blur(TitleField, () => Component.noop))
 					: $.evolve({ focus: first, focusAsks: (n) => n + 1, focusEdit: false }),
+			ClickedCsv: () =>
+				$.run(
+					DownloadTable.make({
+						id: $.props.id,
+						view: table === undefined ? "" : shownView(table, $.props.view).id,
+					}).pipe(
+						Command.match({
+							onSuccess: () => TablePageMessage.CsvSaved({ reason: null }),
+							onFailure: (failure) => TablePageMessage.CsvSaved({ reason: failureText(failure) }),
+						}),
+					),
+				),
+			CsvSaved: ({ reason }) => $.evolve({ error: reason }),
 			ClickedArchive: () => archive(true),
 			ClickedRestore: () => archive(false),
 			// archived or restored at once, and the reader stays: the page says which, as an issue's does
@@ -1708,6 +1724,13 @@ export const TablePage = Html.component({
 							table.archived
 								? []
 								: [{ runsOn: { on: "table", record: table.id } }, { automates: rowIn(table.id) }],
+							[
+								{
+									value: "csv",
+									label: "Download as CSV",
+									does: TablePageMessage.ClickedCsv(),
+								},
+							],
 							// put away with its doc, it comes back with that doc alone
 							table.archivedWith !== null
 								? []
