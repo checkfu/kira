@@ -6,6 +6,7 @@ import { DesignAnswer } from "./DesignReads.ts"
 import { Estimate, Status } from "./Issues.ts"
 import { LookRegion, LookScale } from "./Looks.ts"
 import { ProjectStatus } from "./Projects.ts"
+import { Question } from "./Questions.ts"
 import { FilterOp } from "./TableFilters.ts"
 import { Priority } from "./Values.ts"
 import { READ_SHAPES } from "./WhiteboardDoor.ts"
@@ -852,6 +853,55 @@ export const RunInFull = Schema.Struct({
 	}),
 })
 export type RunInFull = typeof RunInFull.Type
+
+/** A dashboard as a search lists it. */
+export const DashboardHit = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	url: Schema.String,
+})
+export type DashboardHit = typeof DashboardHit.Type
+
+const QuestionRows = Schema.Array(
+	Schema.Struct({
+		label: Schema.NullOr(Schema.String),
+		series: Schema.optional(Schema.String),
+		value: Schema.Finite,
+	}),
+).annotate({
+	description:
+		"label is the day, the week or the group, null where the record has none or nothing splits it; series is the group within a day or a week. Days and weeks are UTC's",
+})
+
+/** What a question answers. */
+export const QuestionAnswered = Schema.Struct({
+	rows: QuestionRows,
+	full: Schema.optional(Schema.Literal(true)).annotate({
+		description: "It answered as many rows as its limit: there may be more",
+	}),
+})
+export type QuestionAnswered = typeof QuestionAnswered.Type
+
+/** A dashboard as get shows it: each chart's question, and what it answers now. */
+export const DashboardInFull = Schema.Struct({
+	...DashboardHit.fields,
+	description: Schema.String,
+	archived: Schema.optional(Schema.Literal(true)),
+	charts: Schema.Array(
+		Schema.Struct({
+			title: Schema.String,
+			question: Question,
+			rows: QuestionRows,
+			more: Schema.optional(Schema.Literal(true)).annotate({
+				description: "It has more rows than are shown: ask its question for all of them",
+			}),
+			failed: Schema.optional(Schema.String).annotate({
+				description: "Why its question couldn't be asked",
+			}),
+		}),
+	),
+})
+export type DashboardInFull = typeof DashboardInFull.Type
 
 /** An automation as get shows it: on or off, and its newest version, to save the next from. */
 export const AutomationInFull = Schema.Struct({
