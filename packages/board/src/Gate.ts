@@ -117,7 +117,7 @@ export const REACH = {
 	ChannelPins: "read",
 	ChannelUnseen: { person: "Follow" },
 	// the door has no pin command yet: people only, until a bot's pin is asked for
-	PinSet: { notYet: "pins come through the door later" },
+	PinSet: { act: ["MessagePin"] },
 	Attachments: "read",
 	Contacts: "read",
 	Files: "read",
@@ -314,7 +314,7 @@ export const REACH = {
 	ChannelMute: { person: "Channel" },
 	Labels: "read",
 	LabelCreate: { act: ["LabelCreate"] },
-	LabelEdit: { person: "Label" },
+	LabelEdit: { act: ["LabelRename", "LabelArchive", "LabelRestore"] },
 	Milestones: "read",
 	MilestoneCreate: { act: ["MilestoneCreate"] },
 	MilestoneEdit: { act: ["MilestoneEdit", "MilestoneRemove"] },
@@ -395,13 +395,11 @@ export const REACH = {
 	RowGet: "read",
 	RowCards: "read",
 	TableCreate: { act: ["TableCreate"] },
-	// archiving and restoring come through the door; renaming and naming a project come with the table screen (KIR-194)
+	// archiving and restoring come through the door; renaming one and naming its project are a page's
 	TableEdit: { act: ["TableArchive", "TableRestore"] },
 	FieldAdd: { act: ["TableAddColumn"] },
-	FieldEdit: { notYet: "a door act to change a field comes with the table screen (KIR-194)" },
-	TableViewChange: {
-		notYet: "a door act to arrange a table comes with the table screen (KIR-194)",
-	},
+	FieldEdit: { act: ["TableChangeColumn", "TableRemoveColumn", "TableRestoreColumn"] },
+	TableViewChange: { act: ["TableAddView", "TableSetView", "TableRemoveView"] },
 	RowAdd: { act: ["RowAdd"] },
 	RowsPaste: { act: ["RowAdd"] },
 	RowCells: { act: ["RowSet"] },

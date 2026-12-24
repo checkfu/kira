@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
-import { filterOf, nothingChosen, picked, withoutField } from "../src/FilterBar.ts"
-import { dueSpan, timeSpan } from "../src/FilterWhen.ts"
+import { dueSpan, filterOf, timeSpan } from "@kira/board/ChosenFilter"
+import { nothingChosen, picked, withoutField } from "../src/FilterBar.ts"
 
 // What a list's filter asks of the board: each field turned round, "is not", and the dates worked
 // from the clock. 2026-12-16 is a Wednesday.

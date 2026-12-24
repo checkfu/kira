@@ -2,7 +2,14 @@ import { digestOf } from "./TextDigest.ts"
 import { Schema } from "effect"
 import type { Board } from "./Board.ts"
 import { CELL_TEXT, CHECKED, choicesCell, choicesIn, Link, linkedCell } from "./DataTables.ts"
-import type { CellValue, Choice, DataRow, DataTable, TableField } from "./DataTables.ts"
+import type {
+	CellValue,
+	Choice,
+	DataRow,
+	DataTable,
+	FieldChange,
+	TableField,
+} from "./DataTables.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type {
 	Acts,
@@ -15,13 +22,16 @@ import type {
 	TableHit,
 	TableInFull,
 	TableSummary,
+	TableViewShown,
 } from "./DoorSchemas.ts"
+import { ADDED_WITH } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { passesFilters, rowOrdering } from "./RowsAsked.ts"
 import { isCalendarDay, onOneLineText } from "./Values.ts"
 import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
 import type { ViewFilter } from "./TableFilters.ts"
-import type { SortBy } from "./TableViews.ts"
+import { FIRST_VIEW } from "./TableViews.ts"
+import type { SortBy, TableView, ViewChange } from "./TableViews.ts"
 
 // Tables as an agent connected over MCP reads and writes them: a table and a row by its id, a column
 // by its name, and each cell as a plain value of its column's kind. What a value has to be is said
@@ -323,6 +333,53 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		...(outside.has(row.id) ? { outside: true as const } : {}),
 	})
 
+	/** What its page calls a view nobody has named. */
+	const viewName = (view: TableView): string => (view.name === "" ? "All rows" : view.name)
+	/** A view with its columns by name, as an agent would send it. */
+	const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableViewShown => {
+		const nameOf = (id: string) => columns.find((field) => field.id === id)?.name
+		const names = (ids: ReadonlyArray<string>) => ids.flatMap((id) => nameOf(id) ?? [])
+		const filter = view.filters.flatMap(({ field, op, value }) => {
+			const column = nameOf(field)
+			return column === undefined ? [] : [{ column, op, value }]
+		})
+		const sort = view.sort.flatMap(({ field, direction }) => {
+			const column = nameOf(field)
+			return column === undefined ? [] : [{ column, direction }]
+		})
+		const group = view.group === null ? undefined : nameOf(view.group)
+		const others = columns.flatMap(({ id }) => (view.order.includes(id) ? [] : [id]))
+		return {
+			name: viewName(view),
+			layout: view.layout,
+			columns: names([...view.order, ...others].filter((id) => !view.hidden.includes(id))),
+			...(view.hidden.length === 0 ? {} : { hidden: names(view.hidden) }),
+			...(filter.length === 0 ? {} : { filter }),
+			...(sort.length === 0 ? {} : { sort }),
+			...(group === undefined ? {} : { group }),
+		}
+	}
+	/** A table's view by its name, or its first with none given. */
+	const findView = (table: DataTable, name: string | undefined): TableView => {
+		if (name === undefined) {
+			return table.views[0]
+		}
+		const wanted = onOneLineText(name).toLowerCase()
+		const found = table.views.filter(
+			(view) => onOneLineText(viewName(view)).toLowerCase() === wanted || view.id === name,
+		)
+		const [one] = found
+		if (one === undefined || found.length > 1) {
+			throw refusal(
+				one === undefined ? "NotFound" : "BadInput",
+				one === undefined
+					? `${table.title} has no view "${name}". Its views: ${named(table.views.map(viewName))}.`
+					: `${table.title} has ${found.length} views named ${name}. Name one by its id: ${named(found.map((view) => view.id))}.`,
+			)
+		}
+		return one
+	}
+
 	const outsideOf = (table: DataTable) => {
 		const fields = board.outside("table", table.id).filter((field) => field !== "archived")
 		return fields.length === 0 ? {} : { outside: fields }
@@ -499,6 +556,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			columns: summary.columns.map((column) => ({ ...column, filters: FILTER_OPS[column.kind] })),
 			rows: shown.map((row) => shownRow(columns, row, outside, call)),
 			total,
+			views: table.views.map((view) => shownView(columns, view)),
 			cursor:
 				more && last !== undefined
 					? placeText({
@@ -538,6 +596,58 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		)
 
 	type Given<C extends keyof typeof Acts> = (typeof Acts)[C]["input"]["Type"]
+
+	/** The parts of a view an agent gave, as the view keeps them: columns by id. */
+	const viewParts = (
+		table: DataTable,
+		given: Omit<Given<"TableSetView">, "table" | "view" | "name">,
+		call: DoorCall,
+	) => {
+		const ids = (names: ReadonlyArray<string>) => names.map((name) => findColumn(table, name).id)
+		const seed = given.filter === undefined ? "" : call.newId("filter")
+		return {
+			...(given.layout === undefined ? {} : { layout: given.layout }),
+			...(given.columns === undefined ? {} : { order: ids(given.columns) }),
+			...(given.hidden === undefined ? {} : { hidden: ids(given.hidden) }),
+			...(given.filter === undefined
+				? {}
+				: {
+						filters: given.filter.map((each, at) => ({
+							...filterOf(table, each, at, call),
+							id: `${seed}_${at}`,
+						})),
+					}),
+			...(given.sort === undefined
+				? {}
+				: {
+						sort: given.sort.map(({ column, direction }): SortBy => ({
+							field: findColumn(table, column).id,
+							direction: direction ?? "asc",
+						})),
+					}),
+			...(given.group === undefined
+				? {}
+				: { group: given.group === null ? null : findColumn(table, given.group).id }),
+		}
+	}
+	/** The choices a column would have, one it has already keeping its colour and its group. */
+	const choicesAfter = (field: TableField, choices: NonNullable<ColumnAsked["choices"]>) =>
+		choicesFor({ name: field.name, kind: field.kind, choices }).map((choice, at) => {
+			const kept = field.choices.find((each) => each.name === choice.name)
+			return typeof choices[at] === "string" && kept !== undefined ? kept : choice
+		})
+	/** Runs one command's changes as one: their lines share its key, so one undo puts all back. */
+	const together = (
+		key: string,
+		changes: ReadonlyArray<(key: string) => unknown>,
+		nothing: string,
+	): void => {
+		if (changes.length === 0) {
+			throw refusal("BadInput", nothing)
+		}
+		changes.forEach((change, at) => change(at === 0 ? key : `${key}${ADDED_WITH}${at}`))
+	}
+	const cells = (count: number) => `${count} ${count === 1 ? "cell" : "cells"}`
 	return {
 		read,
 		findRow,
@@ -622,6 +732,147 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				table: table.id,
 				rows: [row.id],
 			}
+		},
+		/**
+		 * What taking a column off, or changing its choices, would take from sight: how many cells hold
+		 * it, in words, and the command with its table and column by id, so a rename while it waits
+		 * changes nothing. Undefined when no cell holds any.
+		 */
+		losing: (
+			command: "TableRemoveColumn" | "TableChangeColumn",
+			given: Given<"TableRemoveColumn"> & Pick<Given<"TableChangeColumn">, "choices">,
+		) => {
+			const table = findTable(given.table)
+			const field = findColumn(table, given.column)
+			const gone =
+				command === "TableRemoveColumn"
+					? undefined
+					: field.choices
+							.map(({ name }) => name)
+							.filter(
+								(name) =>
+									given.choices !== undefined &&
+									!choicesAfter(field, given.choices).some((choice) => choice.name === name),
+							)
+			const count = gone?.length === 0 ? 0 : board.tables.cellsHolding(table.id, field.id, gone)
+			return count === 0
+				? undefined
+				: {
+						input: { ...given, table: table.id, column: field.id },
+						table: table.title,
+						what:
+							gone === undefined
+								? `the column ${field.name}`
+								: `${named(gone)} from the choices of ${field.name}`,
+						cells: cells(count),
+					}
+		},
+		changeColumn: (given: Given<"TableChangeColumn">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			const field = findColumn(table, given.column)
+			const { name, choices } = given
+			const change = (to: FieldChange) => (under: string) =>
+				board.tables.editField(table.id, field.id, to, call.actor, under)
+			together(
+				key,
+				[
+					...(name === undefined ? [] : [change({ name: name.trim() })]),
+					...(choices === undefined ? [] : [change({ choices: choicesAfter(field, choices) })]),
+				],
+				"Give the column a new name, its choices, or both.",
+			)
+			return {
+				done: `Changed the column ${field.name}${name === undefined ? "" : ` to ${name.trim()}`} in ${table.title}`,
+				table: table.id,
+			}
+		},
+		removeColumn: (given: Given<"TableRemoveColumn">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			const field = findColumn(table, given.column)
+			board.tables.editField(table.id, field.id, { retired: true }, call.actor, key)
+			return { done: `Took the column ${field.name} off ${table.title}`, table: table.id }
+		},
+		restoreColumn: (given: Given<"TableRestoreColumn">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			const wanted = onOneLineText(given.column).toLowerCase()
+			const gone = table.fields.filter((field) => field.retired)
+			// two may have been taken off under one name: the last is the one meant
+			const field =
+				gone.findLast((each) => onOneLineText(each.name).toLowerCase() === wanted) ??
+				gone.find((each) => each.id === given.column)
+			if (field === undefined) {
+				throw refusal(
+					"NotFound",
+					gone.length === 0
+						? `No column was taken off ${table.title}.`
+						: `No column "${given.column}" was taken off ${table.title}. Those that were: ${named(gone.map((each) => each.name))}.`,
+				)
+			}
+			board.tables.editField(table.id, field.id, { retired: false }, call.actor, key)
+			return { done: `Brought the column ${field.name} back to ${table.title}`, table: table.id }
+		},
+		addView: (given: Given<"TableAddView">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			const { id: _, ...plain } = FIRST_VIEW
+			const as = { ...plain, ...viewParts(table, given, call), name: given.name.trim() }
+			board.tables.changeView(
+				table.id,
+				{ _tag: "Added", view: call.newId("view"), as },
+				call.actor,
+				key,
+			)
+			return { done: `Added the view ${as.name} to ${table.title}`, table: table.id }
+		},
+		setView: (given: Given<"TableSetView">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			const found = findView(table, given.view)
+			const view = found.id
+			const { layout, order, hidden, filters, sort, group } = viewParts(table, given, call)
+			const turned = (hidden ?? found.hidden).filter((field) => !found.hidden.includes(field))
+			const shown =
+				hidden === undefined ? [] : found.hidden.filter((each) => !hidden.includes(each))
+			const changes: ReadonlyArray<ViewChange> = [
+				...(given.name === undefined
+					? []
+					: [{ _tag: "Named" as const, view, name: given.name.trim() }]),
+				...(order === undefined ? [] : [{ _tag: "Ordered" as const, view, fields: order }]),
+				...turned.map((field) => ({ _tag: "Shown" as const, view, field, shown: false })),
+				...shown.map((field) => ({ _tag: "Shown" as const, view, field, shown: true })),
+				...(filters === undefined
+					? []
+					: [
+							...found.filters.map(({ id }) => ({ _tag: "Unfiltered" as const, view, filter: id })),
+							...filters.map((filter) => ({ _tag: "Filtered" as const, view, filter })),
+						]),
+				...(sort === undefined ? [] : [{ _tag: "Sorted" as const, view, sort }]),
+				...(group === undefined ? [] : [{ _tag: "Grouped" as const, view, group }]),
+				...(layout === undefined ? [] : [{ _tag: "LaidOut" as const, view, layout }]),
+			]
+			const done = `Changed the view ${viewName(found)} of ${table.title}`
+			const asked = Object.entries(given).some(
+				([part, value]) => part !== "table" && part !== "view" && value !== undefined,
+			)
+			// a list that is as it was asks for no change
+			if (asked && changes.length === 0) {
+				return { done: `The view ${viewName(found)} is already so`, table: table.id }
+			}
+			together(
+				key,
+				changes.map(
+					(change) => (under) => board.tables.changeView(table.id, change, call.actor, under),
+				),
+				"Say what changes: name, layout, columns, hidden, filter, sort or group.",
+			)
+			return { done, table: table.id }
+		},
+		removeView: (given: Given<"TableRemoveView">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			const view = findView(table, given.view)
+			if (table.views.length === 1) {
+				throw refusal("NotAllowedHere", "A table keeps at least one view.")
+			}
+			board.tables.changeView(table.id, { _tag: "Removed", view: view.id }, call.actor, key)
+			return { done: `Took the view ${viewName(view)} off ${table.title}`, table: table.id }
 		},
 		archiveTable: (id: string, archive: boolean, call: DoorCall, key: string): Done => {
 			const table = findTable(id)

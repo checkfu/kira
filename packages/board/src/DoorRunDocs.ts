@@ -15,6 +15,12 @@ type DocsCommand = Extract<
 	| "DocCreate"
 	| "TableCreate"
 	| "TableAddColumn"
+	| "TableChangeColumn"
+	| "TableRemoveColumn"
+	| "TableRestoreColumn"
+	| "TableAddView"
+	| "TableSetView"
+	| "TableRemoveView"
 	| "TableArchive"
 	| "TableRestore"
 	| "RowAdd"
@@ -77,6 +83,18 @@ export const makeDocsActs = (core: DoorCore) => {
 				return tables.create(decode(Acts.TableCreate.input, input), call, key)
 			case "TableAddColumn":
 				return tables.addColumn(decode(Acts.TableAddColumn.input, input), call, key)
+			case "TableChangeColumn":
+				return tables.changeColumn(decode(Acts.TableChangeColumn.input, input), call, key)
+			case "TableRemoveColumn":
+				return tables.removeColumn(decode(Acts.TableRemoveColumn.input, input), call, key)
+			case "TableRestoreColumn":
+				return tables.restoreColumn(decode(Acts.TableRestoreColumn.input, input), call, key)
+			case "TableAddView":
+				return tables.addView(decode(Acts.TableAddView.input, input), call, key)
+			case "TableSetView":
+				return tables.setView(decode(Acts.TableSetView.input, input), call, key)
+			case "TableRemoveView":
+				return tables.removeView(decode(Acts.TableRemoveView.input, input), call, key)
 			case "TableArchive":
 			case "TableRestore":
 				return tables.archiveTable(

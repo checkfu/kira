@@ -128,11 +128,10 @@ export const labelType = (sql: Sql): RecordType => ({
 			nameIsFree(sql, String(label["name"]), id)
 		}
 	},
-	// the workspace's list is kept by its people: a bot makes a label (LabelCreate at the door) and
-	// puts labels on issues, but renames, recolours and archives none; it takes back one it made, as
-	// an undo of its own change (KIR-1386)
-	mayChange: (_, actor, field, undoing) => {
-		if (!(undoing === true && field === "archived")) {
+	// an agent makes, renames, archives and restores a label for its person (the door); its colour is
+	// a person's to pick
+	mayChange: (_, actor, field) => {
+		if (field === "color") {
 			personOnly("Label", actor)
 		}
 	},

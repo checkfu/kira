@@ -29,9 +29,6 @@ import {
 	FilterChips,
 	FilterField,
 	FilterMenu,
-	filterOf,
-	archivedChoice,
-	keptBy,
 	nothingChosen,
 	withoutField,
 	picked,
@@ -177,7 +174,7 @@ import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
-import { statusesOf } from "./AutomateView.ts"
+import { archivedChoice, filterOf, keptBy, statusesOn } from "@kira/board/ChosenFilter"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
@@ -520,13 +517,10 @@ const readBy = (page: {
 	const { props, model } = page
 	const filter = filterShown(page)
 	// triage is one status, oldest first; the other lists take the tab's statuses
-	const tab = props.list === "triage" || props.list === "mine" ? undefined : statusesOf(model.tab)
 	const statuses =
-		tab === undefined
+		props.list === "triage" || props.list === "mine"
 			? filter?.statuses
-			: filter?.statuses === undefined
-				? tab
-				: tab.filter((status) => filter.statuses?.includes(status))
+			: statusesOn(model.tab, filter?.statuses)
 	return filter === undefined
 		? undefined
 		: {

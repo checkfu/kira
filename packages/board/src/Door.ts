@@ -16,6 +16,8 @@ import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { OPEN } from "./Issues.ts"
 import type { Status } from "./Issues.ts"
+import { keptBy, viewFilter } from "./ChosenFilter.ts"
+import type { View } from "./Views.ts"
 import type { Actor } from "./Values.ts"
 import type {
 	ActAnswer,
@@ -243,6 +245,28 @@ export const makeDoor = (board: Board, hosted = false) => {
 			.filter((template) => template.name.toLowerCase().includes(words.toLowerCase()))
 			.slice(0, TEMPLATES_FOUND)
 			.map(templateHitOf)
+	/** A saved view by its name or id: one shared with everyone, or the person's own. */
+	const viewNamed = (name: string, call: DoorCall): View => {
+		const views = board.views.of(personFor(call.actor))
+		const wanted = name.trim().toLowerCase()
+		const found = views.filter((view) => view.id === name || view.name.toLowerCase() === wanted)
+		const [one] = found
+		if (one === undefined) {
+			throw refusal(
+				"NotFound",
+				views.length === 0
+					? "There are no saved views."
+					: `There's no saved view named ${name}. There are: ${views.map((view) => view.name).join(", ")}.`,
+			)
+		}
+		if (found.length > 1) {
+			throw refusal(
+				"BadInput",
+				`${found.length} saved views are named ${name}. Name one by its id: ${found.map(({ id }) => id).join(", ")}.`,
+			)
+		}
+		return one
+	}
 	/**
 	 * Where a held command's yes is given, said to whoever asked. A bot that lives in kira has its
 	 * person's chat, where the card shows under its answer; any other agent sends its person to the
@@ -318,6 +342,29 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				`This waits for a person's approval: undoing ${standing} changes at once ${whereYes(call, approval.id, "a person")}`,
+			)
+		}
+		if (command === "TableRemoveColumn" || command === "TableChangeColumn") {
+			const losing = tables.losing(command, decode(Acts[command].input, input))
+			if (losing === undefined) {
+				return
+			}
+			const { what, cells } = losing
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${board.botName(actor.by) ?? "This agent"} asks to take ${what} in ${losing.table}, which ${cells} ${cells === "1 cell" ? "holds" : "hold"}.`,
+					held: { command, input: JSON.stringify(losing.input), key },
+					shown: [`Table: ${losing.table}`, `Takes: ${what}`, `Affects: ${cells}`].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for a person's approval: ${cells} ${cells === "1 cell" ? "holds" : "hold"} ${what} ${whereYes(call, approval.id, "a person")}`,
 			)
 		}
 		if (command === "Propose") {
@@ -855,6 +902,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly assignee?: string | undefined
 				readonly delegate?: string | undefined
 				readonly archived?: boolean | undefined
+				/** a saved view's name or id: only the issues it shows */
+				readonly view?: string | undefined
 				/** also find coding sessions by what was said in them */
 				readonly said?: boolean | undefined
 				readonly limit?: number | undefined
@@ -866,6 +915,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const words = (given.text ?? "").trim()
 			const includeChannels =
 				given.after === undefined &&
+				given.view === undefined &&
 				given.status === undefined &&
 				given.project === undefined &&
 				given.assignee === undefined &&
@@ -893,7 +943,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 				)
 			}
 			const channels = matches.slice(start, start + CHANNELS_FOUND)
+			const saved = given.view === undefined ? undefined : viewNamed(given.view, call)
 			const filter = {
+				...(saved === undefined
+					? {}
+					: viewFilter(saved, personFor(call.actor), new Date(call.actor.at))),
 				...(given.status === undefined
 					? {}
 					: { statuses: given.status === "open" ? OPEN : [given.status] }),
@@ -936,7 +990,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), { of: "code" })
 					: []
 			const answer = {
-				issues: entries.map((issue) => summaryOf(issue, call)),
+				issues: (saved === undefined ? entries : keptBy(saved.chosen.archived, entries)).map(
+					(issue) => summaryOf(issue, call),
+				),
 				more: cursor !== null,
 				cursor,
 				projects: onlyWords
