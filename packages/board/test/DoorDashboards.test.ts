@@ -5,7 +5,7 @@ import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import { CHART_ROWS_MOST } from "../src/DoorDashboards.ts"
 import { LakeView } from "../src/Questions.ts"
-import type { Question } from "../src/Questions.ts"
+import type { Question, QuestionAsked } from "../src/Questions.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -18,7 +18,7 @@ const DAY = 24 * 60 * 60_000
 const NOW = Date.UTC(2026, 11, 24)
 
 /** Issues done per week, by who they are assigned to. */
-const PER_WEEK: Question = {
+const PER_WEEK_ASKED = {
 	view: "lake_issues",
 	filters: [{ column: "status", op: "eq", value: "done" }],
 	group: "assignee",
@@ -26,8 +26,8 @@ const PER_WEEK: Question = {
 	measure: { count: true },
 	order: "label",
 	limit: 100,
-	shape: "bar",
-}
+} satisfies QuestionAsked
+const PER_WEEK: Question = { ...PER_WEEK_ASKED, shape: "bar" }
 
 const setUp = () => {
 	const board = makeBoard(memory())
@@ -79,7 +79,7 @@ describe("dashboards at the door", () => {
 
 		const onScreen = board.ask(PER_WEEK, NOW).map(({ label, series, value }) => ({
 			label,
-			series,
+			...(series === null ? {} : { series }),
 			value,
 		}))
 		assert.strictEqual(
@@ -92,12 +92,14 @@ describe("dashboards at the door", () => {
 		// a chart that can't be asked says why, and the others still answer
 		assert.include(dashboard?.charts[1]?.failed, "nobody")
 
-		const { shape: _, ...asked } = PER_WEEK
-		assert.deepStrictEqual(door.get({ question: asked }, call).question, { rows: onScreen })
+		assert.deepStrictEqual(door.get({ question: PER_WEEK_ASKED }, call).question, {
+			rows: onScreen,
+		})
 		// said in as few words as can be: a count
-		assert.deepStrictEqual(door.get({ question: { view: "lake_issues" } }, call).question?.rows, [
-			{ label: null, value: 5 },
-		])
+		assert.deepStrictEqual(
+			door.get({ question: { view: "lake_issues", limit: undefined } }, call).question?.rows,
+			[{ label: null, value: 5 }],
+		)
 	})
 
 	it("says when an answer is as long as its limit, and cuts a long chart", () => {

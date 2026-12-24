@@ -126,11 +126,11 @@ export type QuestionAsked = typeof QuestionAsked.Type
 
 /** The question an agent's asking stands for. */
 export const questionOf = (asked: QuestionAsked): Question => ({
-	filters: [],
-	measure: { count: true },
-	order: "value_desc",
-	limit: ASKED_ROWS,
 	...asked,
+	filters: asked.filters ?? [],
+	measure: asked.measure ?? { count: true },
+	order: asked.order ?? "value_desc",
+	limit: asked.limit ?? ASKED_ROWS,
 	shape: "table",
 })
 
