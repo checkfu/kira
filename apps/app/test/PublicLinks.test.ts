@@ -1,0 +1,139 @@
+import type { LinksListed } from "@kira/wire/LinksApi"
+import { Effect, Layer } from "effect"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, expect, it } from "vitest"
+import {
+	AllowPublicLinks,
+	MakePublicLink,
+	PublicLinksOf,
+	TurnOffPublicLink,
+} from "../src/PublicLinks.ts"
+import { ShareMenu } from "../src/ShareMenu.ts"
+import { PublicLinks } from "../src/settings/PublicLinks.ts"
+import { BEA, world } from "./world.ts"
+
+const ADDRESS = `https://door.example/s/${"a".repeat(64)}`
+const link = (id: string, item = "d1", title: string | null = "Landing") => ({
+	id,
+	item: { kind: "design" as const, id: item },
+	title,
+	version: null,
+	madeBy: BEA,
+	madeAt: 1,
+	expiresAt: null,
+	openedAt: null,
+})
+const kira = (listed: LinksListed) => {
+	const asked: Array<string> = []
+	let there = listed
+	const layer = Layer.mergeAll(
+		PublicLinksOf.toLayer(Effect.succeed(() => Effect.sync(() => there))),
+		MakePublicLink.toLayer(
+			Effect.succeed(({ item, days }) =>
+				Effect.sync(() => {
+					asked.push(`make ${item.id} ${days}`)
+					there = { ...there, links: [link("new", item.id), ...there.links] }
+					return ADDRESS
+				}),
+			),
+		),
+		TurnOffPublicLink.toLayer(
+			Effect.succeed(({ id }) =>
+				Effect.sync(() => {
+					asked.push(`off ${id}`)
+					there = { ...there, links: there.links.filter((each) => each.id !== id) }
+				}),
+			),
+		),
+		AllowPublicLinks.toLayer(
+			Effect.succeed(({ on }) =>
+				Effect.sync(() => {
+					asked.push(`allow ${on}`)
+					there = { ...there, on }
+				}),
+			),
+		),
+	).pipe(Layer.provideMerge(world(() => undefined).layer))
+	return { asked, layer }
+}
+const share = {
+	rows: [{ value: "file", label: "Copy link to file", disabled: false }],
+	outside: { kind: "design" as const, id: "d1" },
+}
+const button = (name: string) => HtmlLocator.role("button", { name })
+const OUTSIDE = HtmlLocator.role("menuitem", { name: "Anyone with the link can view…" })
+
+describe("sharing with people who aren't members", () => {
+	it("is offered only where the kind can be shared so", async () => {
+		const { layer } = kira({ on: true, offers: [], links: [] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, share)
+			yield* page.click(button("Share"))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy link to file" })).toExist()
+			yield* page.expect(OUTSIDE).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("makes a link that ends when it was told to, shows it once, and turns it off", async () => {
+		const { asked, layer } = kira({ on: true, offers: ["design"], links: [link("other", "d2")] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, share)
+			yield* page.click(button("Share"))
+			yield* page.click(OUTSIDE)
+			// a link to another design is not said here
+			yield* page.expect(button("Turn off Public link")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("radio", { name: "In a week" }))
+			yield* page.click(button("Make a link"))
+			const address = HtmlLocator.role("textbox", { name: "Public link" })
+			yield* page.expect(address).toHaveValue(ADDRESS)
+			yield* page.expect(Locator.text("Copy it now", { exact: false })).toExist()
+			yield* page.click(button("Done"))
+			yield* page.click(button("Share"))
+			yield* page.click(OUTSIDE)
+			yield* page.expect(address).toBeAbsent()
+			yield* page.click(button("Turn off Public link"))
+			yield* page.expect(button("Turn off Public link")).toBeAbsent()
+			expect(asked).toEqual(["make d1 7", "off new"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("can't be done where the workspace turned it off, which it says", async () => {
+		const { layer } = kira({ on: false, offers: ["design"], links: [] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, share)
+			yield* page.click(button("Share"))
+			yield* page.click(OUTSIDE)
+			yield* page.expect(Locator.text("turned off for this workspace", { exact: false })).toExist()
+			yield* page.expect(button("Make a link")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("public links in Settings", () => {
+	it("are all listed, each turned off from here, and all stopped by one switch", async () => {
+		const { asked, layer } = kira({
+			on: true,
+			offers: ["design"],
+			links: [link("one"), link("two", "d2", null)],
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PublicLinks, {})
+			yield* page.click(button("Turn off Landing"))
+			yield* page.expect(button("Turn off Landing")).toBeAbsent()
+			yield* page.expect(button("Turn off A design that is gone")).toExist()
+			const allow = HtmlLocator.role("switch", { name: "Allow public links" })
+			yield* page.click(allow)
+			yield* page.expect(allow).toHaveAttribute("aria-checked", "false")
+			expect(asked).toEqual(["off one", "allow false"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("are not mentioned where nothing can be shared", async () => {
+		const { layer } = kira({ on: true, offers: [], links: [] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PublicLinks, {})
+			yield* page.expect(Locator.text("Public links")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
