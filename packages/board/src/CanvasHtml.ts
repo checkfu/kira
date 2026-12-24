@@ -614,7 +614,7 @@ const TAG_END = /^\s*(\/?)>/u
 type ReadFailure = "TooMany" | "TooDeep" | "Unclosed"
 
 /** Reads markup into nodes. Forgiving of what browsers forgive; never runs or loads anything. */
-const read = (html: string): ReadonlyArray<Node> | ReadFailure => {
+const read = (html: string, most: number): ReadonlyArray<Node> | ReadFailure => {
 	const top: Array<Node> = []
 	const open: Array<Element> = []
 	let rest = html
@@ -675,7 +675,7 @@ const read = (html: string): ReadonlyArray<Node> | ReadFailure => {
 		}
 		if (DROPPED.has(tag) || tag === "svg") {
 			// taken whole, to its closing tag: nothing in it is read as layers
-			const close = selfClosed ? -1 : rest.toLowerCase().indexOf(`</${tag}`)
+			const close = selfClosed ? -1 : rest.search(new RegExp(`</${tag}`, "iu"))
 			const after = close === -1 ? -1 : rest.indexOf(">", close)
 			const inner = selfClosed ? "" : after === -1 ? rest : rest.slice(0, after + 1)
 			rest = rest.slice(inner.length)
@@ -692,7 +692,7 @@ const read = (html: string): ReadonlyArray<Node> | ReadFailure => {
 			continue
 		}
 		count += 1
-		if (count > NODE_LIMIT) {
+		if (count > most) {
 			return "TooMany"
 		}
 		const element: Element = { _tag: "Element", tag, attrs, children: [], raw: "" }
@@ -1307,7 +1307,7 @@ export const readWords = (written: string): Rich & Pick<WordsRead, "left"> => {
 		return { content: written, left: [] }
 	}
 	// its own line ends are kept: here they are the writer's, not the markup's
-	const nodes = read(`<p>${written.replaceAll("\n", "<br>")}</p>`)
+	const nodes = read(`<p>${written.replaceAll("\n", "<br>")}</p>`, NODE_LIMIT)
 	const [only, more] = typeof nodes === "string" ? [] : nodes
 	const words = only?._tag === "Element" && more === undefined ? onlyWords(only, true) : undefined
 	return words === undefined
@@ -1342,8 +1342,13 @@ const loose = (text: string): ReadonlyArray<Drawn> => {
  * HTML as layers to add. Refused whole only when the markup cannot be read or is too much;
  * a style that is not allowed is left out and named in `left`.
  */
-export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | ReadFailure => {
-	const nodes = read(html)
+export const fromHtml = (
+	html: string,
+	mayLoad: MayLoad = loadsNothing,
+	/** the most elements it is read with */
+	most = NODE_LIMIT,
+): Read | ReadFailure => {
+	const nodes = read(html, most)
 	if (typeof nodes === "string") {
 		return nodes
 	}
