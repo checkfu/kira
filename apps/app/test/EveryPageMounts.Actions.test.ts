@@ -403,3 +403,17 @@ describe("a page is read as its link is pointed at", () => {
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/inbox")), Effect.runPromise)
 	}, 120_000)
 })
+
+it("a design comes into the frame it loaded in: what is on that rail starts once", async () => {
+	await Effect.gen(function* () {
+		yield* wholeApp
+		yield* TestHost.settle
+		const { log } = yield* TestHost.TestHost
+		const started = log
+			.entries()
+			.filter(
+				(entry) => entry._tag === "Mounted" && /DesignPage\[.*DeviceNotices\[/u.test(entry.path),
+			)
+		assert.lengthOf(started, 1)
+	}).pipe(Effect.scoped, Effect.provide(appLayer("/design/f1")), Effect.runPromise)
+})

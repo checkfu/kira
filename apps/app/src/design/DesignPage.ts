@@ -2020,11 +2020,14 @@ const DesignPageMade = DesignPageSpec.make({
 			}
 		}
 		if (canvas === undefined) {
-			return frame({
-				rail: h.slots.rail,
-				sidebar: h.div.attrs(sx(sidebar.frame)).children(listed),
-				main: pageOf(notLoaded),
-			})
+			// in the menu already, as the loaded page is: the rail stays the one it was as the design comes
+			return inMenu(() =>
+				frame({
+					rail: h.slots.rail,
+					sidebar: h.div.attrs(sx(sidebar.frame)).children(listed),
+					main: pageOf(notLoaded),
+				}),
+			)
 		}
 		return inMenu((area) =>
 			frame({
