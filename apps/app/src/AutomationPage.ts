@@ -312,9 +312,10 @@ const styles = stylex.create({
 		display: "flex",
 		flexWrap: "wrap",
 		alignItems: "center",
-		justifyContent: "space-between",
 		gap: space.sm,
 	},
+	/** the version's name takes the row, so what is done with it stands together at its end */
+	versionName: { flexGrow: 1 },
 	backlog: {
 		display: "flex",
 		flexDirection: "column",
@@ -2280,7 +2281,7 @@ export const AutomationPage = Html.component({
 							h.section.attrs({ "aria-labelledby": "version", ...sx(styles.section) }).children(
 								h.div.attrs(sx(styles.versionHead)).children(
 									h.h2
-										.attrs({ id: "version", ...sx(quietList.heading) })
+										.attrs({ id: "version", ...sx(quietList.heading, styles.versionName) })
 										.children(
 											`Version ${latest.number}${turnedOn === latest.number ? " · on" : ""}`,
 										),
@@ -2975,16 +2976,12 @@ export const AutomationPage = Html.component({
 							look: "rows",
 							after: [
 								// what turning it on will do, quiet under the state that does it
-								...(written._tag === "Closed" && turnable
+								...(written._tag === "Closed" && turnable && outward.length === 0
 									? [
 											h.p
 												.key("turning-on")
 												.attrs(sx(styles.stateNote))
-												.children(
-													outward.length === 0
-														? "None of its steps reach outside kira."
-														: "Each step that reaches outside: let every run go ahead, or have each run wait for approval.",
-												),
+												.children("None of its steps reach outside kira."),
 										]
 									: []),
 								// off, with a version to turn on: no Run now until it is, and a step can be tried before
@@ -3004,6 +3001,12 @@ export const AutomationPage = Html.component({
 							turnable &&
 							(outward.length > 0 || asksBacklog) &&
 							h.section.attrs({ "aria-label": "Turning it on", ...sx(styles.side) }).children(
+								outward.length > 0 &&
+									h.p
+										.attrs(sx(styles.note))
+										.children(
+											"Each step that reaches outside: let every run go ahead, or have each run wait for approval.",
+										),
 								outward.map((each) =>
 									h.div
 										.key(each.step)

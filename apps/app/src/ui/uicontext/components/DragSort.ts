@@ -311,11 +311,13 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 
 					const targetAt = (d: Drag, middle: number): Target | null => {
 						const zones = [...node.querySelectorAll<HTMLElement>("[data-drag-zone]")]
-						const zone =
-							zones.find((z) => {
-								const r = z.getBoundingClientRect()
-								return d.x >= r.left && d.x <= r.right && d.y >= r.top && d.y <= r.bottom
-							}) ?? d.target?.zone
+						const under = (z: HTMLElement) => {
+							const r = z.getBoundingClientRect()
+							return d.x >= r.left && d.x <= r.right && d.y >= r.top && d.y <= r.bottom
+						}
+						// zones may nest (a path inside a path): over both, the item's own is meant
+						const over = zones.filter(under)
+						const zone = over.find((z) => z === d.from) ?? over[0] ?? d.target?.zone
 						if (zone === undefined) {
 							return null
 						}
