@@ -493,6 +493,12 @@ export class BotWatchAddress extends Rpc.make("BotWatchAddress", {
 }) {}
 
 /** Says where a watch runs: a chat of its own, or its person's conversation with the bot. */
+export class BotWatchCheck extends Rpc.make("BotWatchCheck", {
+	payload: { id: WatchId },
+	success: BotWatch,
+	error: Refused,
+}) {}
+
 export class BotWatchRunsIn extends Rpc.make("BotWatchRunsIn", {
 	payload: { id: WatchId, runsIn: RunsIn },
 	success: BotWatch,
@@ -848,6 +854,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotWatches,
 	BotWatchAdd,
 	BotWatchPause,
+	BotWatchCheck,
 	BotWatchRunsIn,
 	BotWatchAddress,
 	BotWatchRemove,

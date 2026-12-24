@@ -1,3 +1,4 @@
+import { pageOf, pageRefused } from "./WatchedPages.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
 import { batchRan } from "./ApprovalGroups.ts"
@@ -118,7 +119,7 @@ const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay"
 		? `Only ${whose} can answer this: it speaks in their coding session.`
-		: command === "InstructionsSet" || command === "SelfSet"
+		: command === "InstructionsSet" || command === "SelfSet" || command === "WatchAdd"
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "CodeStart"
 				? `Only ${whose} can answer this: it starts a coding session for them.`
@@ -127,25 +128,29 @@ const notYoursWords = (command: string, whose: string): string =>
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
 /** What a bot asks to change of itself, a line each, as its person's card shows it. */
-const selfShown = ({ name, look, model, effort }: SelfGiven, dearer: boolean): string =>
+const selfShown = ({ name, look, model, effort }: SelfGiven, price: string | null): string =>
 	[
 		name === undefined ? "" : `Name: ${name.replaceAll(/\s+/gu, " ")}`,
 		look === undefined ? "" : `Look: ${look}`,
 		model === undefined ? "" : `Model: ${model}`,
-		dearer ? "Price: Costs more than the model it has" : "",
+		price === null ? "" : `Price: ${price}`,
 		effort === undefined ? "" : `Thinking: ${effort}`,
 	]
 		.filter((line) => line !== "")
 		.join("\n")
 
-/** What a bot asks to change of itself: a model must be one the service lists, and may cost more. */
+/**
+ * What a bot asks to change of itself, and what its person is to be asked about the price: null for a
+ * model known to cost no more. One whose price is not known asks too, or it would be a step on the way
+ * to a dearer one that nobody was asked about.
+ */
 const selfAsked = (input: unknown, now: string | null, { models }: DoorCall) => {
 	const given = decode(Acts.SelfSet.input, input)
 	if (Object.values(given).every((value) => value === undefined)) {
 		throw refusal("BadInput", "Say what to change: name, look, model or effort.")
 	}
-	if (given.model === undefined) {
-		return { given, dearer: false }
+	if (given.model === undefined || given.model === now) {
+		return { given, price: null }
 	}
 	if (models === undefined) {
 		throw refusal("Unavailable", "The agent service couldn't say which models it has just now.")
@@ -161,7 +166,12 @@ const selfAsked = (input: unknown, now: string | null, { models }: DoorCall) => 
 	const costNow = now === null ? usual : models.get(now)
 	return {
 		given,
-		dearer: cost !== null && costNow !== undefined && costNow !== null && cost > costNow,
+		price:
+			cost === null || costNow === undefined || costNow === null
+				? "Not known, so it may cost more than the model it has"
+				: cost > costNow
+					? "Costs more than the model it has"
+					: null,
 	}
 }
 
@@ -510,8 +520,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			}
 			// read before anybody is asked, in the project the session will have, which an issue's is not:
 			// one it can't start from is refused now, not after a yes
-			const named = given.project === undefined ? null : findProject(given.project).id
-			const base = board.code.startsFrom(named, given.base) ?? null
+			const base = board.code.startsFrom(project?.id ?? null, given.base) ?? null
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
 				board.bots.get(actor.by)?.mayStartCode === true &&
@@ -617,18 +626,49 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
 			)
 		}
+		if (command === "WatchAdd" && (actor.untrusted === true || actor.outside === true)) {
+			const given = decode(Acts.WatchAdd.input, input)
+			// one that would be refused is refused by the board: nobody is asked about it
+			if (given.when !== "page" || pageRefused(pageOf(given)) !== undefined) {
+				return
+			}
+			const page = pageOf(given)
+			// a page's address, asked for over and over, can carry out what the bot was told
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${board.botName(actor.by) ?? "This bot"} asks to watch a page, and it has read words from outside. Only ${whose} can answer.`,
+					held: { command, input: JSON.stringify(given), key },
+					shown: [
+						`Page: ${page.url.replaceAll(/\s+/gu, " ")}`,
+						`Read: Every ${page.every} minutes`,
+						"",
+						given.prompt,
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in kira: you have read words from outside, and a page's address is sent out each time it is read ${whereYes(call, approval.id, "they")}`,
+			)
+		}
 		if (command === "InstructionsSet" || command === "SelfSet") {
 			// what it is and does is its person's to say: a bot they trust writes it itself, any other
-			// asks, and any asks for a model that costs them more
+			// asks, and any asks for a model that may cost them more
 			const held =
 				command === "InstructionsSet"
-					? { given: decode(Acts.InstructionsSet.input, input), dearer: false }
+					? { given: decode(Acts.InstructionsSet.input, input), price: null }
 					: selfAsked(input, board.hosted.get(actor.by)?.model ?? null, call)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
-				!held.dearer
+				held.price === null
 			) {
 				return
 			}
@@ -644,7 +684,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					why: `${name} asks to change ${what}. Only ${whose} can answer.`,
 					// what is held is what is written, whole
 					held: { command, input: JSON.stringify(held.given), key },
-					shown: "text" in held.given ? `\n${held.given.text}` : selfShown(held.given, held.dearer),
+					shown: "text" in held.given ? `\n${held.given.text}` : selfShown(held.given, held.price),
 				},
 				actor.at,
 			)

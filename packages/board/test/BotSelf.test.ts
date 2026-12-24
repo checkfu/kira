@@ -98,8 +98,20 @@ describe("a bot changing its own name, look and model", () => {
 		const [asked] = b.approvals.open(T0)
 		assert.include(asked?.shown ?? "", "house/large")
 		assert.include(asked?.shown ?? "", "Costs more")
-		// a price nobody knows is not said to be more
-		set({ model: "house/unpriced" })
+	})
+
+	it("waits for a yes where a price is not known, so no unpriced model is a step to a dearer one", () => {
+		const { b, door, set } = setUp()
+		assert.strictEqual(refusedAs(() => set({ model: "house/unpriced" })).tag, "NeedsApproval")
+		assert.isNull(b.hosted.get(MAX)?.model)
+		const [asked] = b.approvals.open(T0)
+		// it is not said to be more: only that nobody knows
+		assert.include(asked?.shown ?? "", "Price: Not known")
+		door.answer(asked?.id ?? "", true, person(ADA, T0 + 1))
+		assert.strictEqual(b.hosted.get(MAX)?.model, "house/unpriced")
+		// the one it has already is no change of price
+		set({ model: "house/unpriced", effort: "low" })
+		assert.strictEqual(refusedAs(() => set({ model: "house/large" })).tag, "NeedsApproval")
 		assert.strictEqual(b.hosted.get(MAX)?.model, "house/unpriced")
 	})
 

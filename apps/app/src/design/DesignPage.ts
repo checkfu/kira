@@ -58,7 +58,17 @@ import { pickedWithin, recoloredBy, usedColors } from "./SelectionColors.ts"
 import { copiesIn, Drag, shownBy } from "./Drag.ts"
 import { modesShown } from "./TokensFor.ts"
 import { inMode, tryChoices } from "./PresentChoices.ts"
-import { Mode, armedOf, inHand, penOf, pointsOf, presentingOf, typingOf } from "./Mode.ts"
+import {
+	Mode,
+	armedOf,
+	inHand,
+	penOf,
+	playingOf,
+	pointsOf,
+	presentingOf,
+	typingOf,
+} from "./Mode.ts"
+import { PlayBar, PlayedFrame, PlayLeft } from "./Play.ts"
 import { Side } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
 import { ContextMenu, contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
@@ -138,6 +148,7 @@ import {
 	framesFor,
 	partLabel,
 	aloneHtml,
+	topOf,
 	pickedHtml,
 	writtenBy,
 	gesturedBy,
@@ -546,6 +557,8 @@ const DesignPageMade = DesignPageSpec.make({
 				.map((each) => each.id),
 		)
 		const showing = presentingOf(model.mode)
+		const playing = playingOf(model.mode)
+		const played = tops.find((each) => each.id === playing?.frame)
 		const pen = penOf(model.mode)
 		const typing = typingOf(model.mode)
 		// where the last link followed went, while it is still a frame on a page; else the page's own
@@ -575,6 +588,7 @@ const DesignPageMade = DesignPageSpec.make({
 			selected?.id !== undefined && ownerOf(selected.id) !== selected.id
 				? layers.find((each) => each.id === ownerOf(selected.id))
 				: undefined
+		const playable = selected === undefined ? undefined : topOf(layers, selected)
 		const componentPicked = selected !== undefined && selected.component ? selected : undefined
 		const pickedComponent = componentPicked ?? { id: "" }
 		const variantChoices =
@@ -1394,7 +1408,7 @@ const DesignPageMade = DesignPageSpec.make({
 						tops: stage.tops,
 						inside: stage.inside,
 						selected: pickedId,
-						hovered: locked ? null : (model.hovered ?? null),
+						hovered: locked || playing !== null ? null : (model.hovered ?? null),
 						deep: model.deep === true,
 						panning: model.mode._tag === "Panning",
 						commenting: model.mode._tag === "Commenting",
@@ -1453,16 +1467,22 @@ const DesignPageMade = DesignPageSpec.make({
 							),
 						]),
 						handles:
-							handled !== null && pickedBoxes.length > 1
-								? { ...boxAround(pickedBoxes), turn: 0 }
-								: handled,
+							playing !== null
+								? null
+								: handled !== null && pickedBoxes.length > 1
+									? { ...boxAround(pickedBoxes), turn: 0 }
+									: handled,
 						turns: pickedBoxes.length < 2,
 						size:
-							selected === undefined || locked || typing !== null || model.box === null
+							selected === undefined ||
+							locked ||
+							typing !== null ||
+							playing !== null ||
+							model.box === null
 								? null
 								: sizeSaid(pickedBoxes, model.lie, model.camera.zoom),
-						talked: model.pinsHidden === true ? [] : talked,
-						strays,
+						talked: model.pinsHidden === true || playing !== null ? [] : talked,
+						strays: playing === null ? strays : [],
 						pins: model.pins,
 						tokens: tokensOf(canvas),
 						fonts: fontsOf(canvas),
@@ -1472,6 +1492,31 @@ const DesignPageMade = DesignPageSpec.make({
 						guides: model.guides,
 						measures: model.measures,
 						points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
+						playing:
+							played === undefined
+								? null
+								: {
+										frame: played.id,
+										page: PlayedFrame(h, {
+											frame: played.id,
+											label: labelOf(played, tops),
+											html: aloneHtml(engineCanvas(canvas), played.id),
+											faces: fontFaces(engineCanvas(canvas)),
+											heard: (heard) =>
+												heard._tag === "Placed"
+													? DesignPageMessage.PlayPlaced({ box: heard.box })
+													: heard._tag === "Followed"
+														? DesignPageMessage.PlayFollowed({ frame: heard.frame })
+														: DesignPageMessage.PlayStopped(),
+										}),
+									},
+						play:
+							playable === undefined || playing !== null
+								? null
+								: {
+										frame: playable.id,
+										pressed: DesignPageMessage.ClickedPlay({ frame: playable.id }),
+									},
 						to: (message) => message,
 					},
 					GuideOverlay(h, {
@@ -1558,6 +1603,13 @@ const DesignPageMade = DesignPageSpec.make({
 							.children(
 								"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
 							),
+					played !== undefined &&
+						PlayBar(h, {
+							label: labelOf(played, tops),
+							back: (playing?.trail.length ?? 0) > 0,
+							to: { back: DesignPageMessage.PlayBack(), ended: DesignPageMessage.PlayStopped() },
+						}),
+					playing !== null && played === undefined && PlayLeft(h, DesignPageMessage.PlayStopped()),
 					// a phone looks, presents and comments. Said while there is something to look at, or
 					// a person would press on a layer and take the page for broken
 					pen === null &&
@@ -1565,6 +1617,7 @@ const DesignPageMade = DesignPageSpec.make({
 						!earlierShown(versions) &&
 						!locked &&
 						tops.length > 0 &&
+						playing === null &&
 						h.p.key("look-only").attrs(sx(styles.hint, styles.phoneOnly)).children(PHONE_LOOKS),
 					model.error !== null &&
 						h.div

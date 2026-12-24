@@ -1,6 +1,8 @@
 import { arranged } from "./Stage.ts"
 import { topOf } from "./Layers.ts"
-import { Mode, presentingOf, presented } from "./Mode.ts"
+import { Mode, playEnded, presentingOf, presented } from "./Mode.ts"
+import { broughtIn } from "./DesignPageRead.ts"
+import { backToCanvas } from "./DesignPageParts.ts"
 import { presentKey } from "./Present.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
@@ -18,6 +20,31 @@ export const presentUpdates = {
 		const at = tops.findIndex((each) => each.id === top?.id)
 		return enter(Mode.Presenting({ at: Math.max(0, at), trail: [] }))
 	}),
+	ClickedPlay: DesignPageSpec.update("ClickedPlay", ($, { frame }) => scopeOf($).play(frame)),
+	PlayPlaced: DesignPageSpec.update("PlayPlaced", ($, { box }) => {
+		const { mode, view, camera } = $.model
+		return mode._tag !== "Playing" || !mode.arriving
+			? $.model
+			: $.evolve({
+					mode: Mode.Playing({ ...mode, arriving: false }),
+					camera: view === null ? camera : broughtIn(camera, box, view),
+				})
+	}),
+	PlayFollowed: DesignPageSpec.update("PlayFollowed", ($, { frame }) => {
+		const { mode } = $.model
+		return mode._tag !== "Playing" ? $.model : scopeOf($).playOn(frame, [...mode.trail, mode.frame])
+	}),
+	PlayBack: DesignPageSpec.update("PlayBack", ($) => {
+		const { mode } = $.model
+		const back = mode._tag === "Playing" ? mode.trail.at(-1) : undefined
+		return mode._tag !== "Playing" || back === undefined
+			? $.model
+			: scopeOf($).playOn(back, mode.trail.slice(0, -1))
+	}),
+	PlayStopped: DesignPageSpec.update("PlayStopped", ($) =>
+		$.evolve({ mode: playEnded }).run(backToCanvas()),
+	),
+	PressedOffPlay: DesignPageSpec.update("PressedOffPlay", ($) => $.evolve({ mode: playEnded })),
 	TriedChoice: DesignPageSpec.update("TriedChoice", ($, { trial }) => {
 		const showing = presentingOf($.model.mode)
 		return showing === null ? $.model : $.evolve({ mode: Mode.Presenting({ ...showing, trial }) })

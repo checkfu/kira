@@ -1355,6 +1355,39 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("plays the picked layer's frame in place, edits nothing by key meanwhile, and Escape goes back", async () => {
+		const { board, layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const playing = Locator.attr("title", "Playing Card")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "title", shift: false })
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...ENTER, mod: true })
+			yield* page.expect(playing).toHaveAttribute("sandbox", "allow-same-origin")
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				...ENTER,
+				key: "Backspace",
+				code: "Backspace",
+			})
+			assert.isFalse(read(board).find((each) => each.id === "title")?.deleted ?? true)
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				...ENTER,
+				key: "Escape",
+				code: "Escape",
+			})
+			yield* page.expect(playing).toBeAbsent()
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
+			// from its name tag, and ended by a press beside it
+			yield* page.click(HtmlLocator.role("button", { name: "Play Card" }))
+			yield* page.expect(playing).toExist()
+			yield* page.mounted(Track, { _tag: "PressedOffPlay" })
+			yield* page.expect(playing).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists every layer under the pointer, and picks the one chosen", async () => {
 		const { layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })

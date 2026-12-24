@@ -242,6 +242,11 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			outside: 0,
 		},
 	],
+	// what a page a bot watches said when it was last read (WatchedPages.ts)
+	[
+		"bot_watch_pages",
+		{ watch: "watch_1", url: "https://example.com/", every: 60, check_at: 5, text: "Hello" },
+	],
 	// a bot's notes and what changed in them, for its person alone (BotNotes.ts)
 	[
 		"bot_notes",

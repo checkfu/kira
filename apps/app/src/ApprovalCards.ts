@@ -139,6 +139,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "InstructionsSet":
 		case "act_many":
 			return told()
+		case "WatchAdd":
+			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
 		case "SelfSet":
 			return told(
 				facts(
@@ -245,10 +247,12 @@ const settledText = (approval: HeldCommand) =>
  * What a bot is told in its chat once its person answered there: what they said, and what came
  * of it, so it goes on from there or goes another way.
  */
-export const answerWords = (approval: HeldCommand, yes: boolean, settled: string) =>
-	yes
-		? `I approved ${approval.command}. ${settled} Carry on from there.`
-		: `I said no to ${approval.command}: nothing ran. Go another way, or ask me what I'd rather.`
+export const answerWords = (approval: HeldCommand, yes: boolean, settled: string) => {
+	const what = `your request (${askedFor(approval)})`
+	return yes
+		? `I approved ${what}. ${settled} Carry on from there.`
+		: `I said no to ${what}: nothing ran. Go another way, or ask me what I'd rather.`
+}
 
 /**
  * What came of one answer for requests read as one, in a line for its person; whether every one was

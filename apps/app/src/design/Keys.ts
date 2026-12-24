@@ -71,6 +71,7 @@ export type DesignAction =
 	| "fitAll"
 	| "fitSelected"
 	| "goIn"
+	| "play"
 	| "addFrame"
 	| "addText"
 	| "addBox"
@@ -660,6 +661,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => plain(pressed) && pressed.key === "Enter",
 	},
 	{
+		keys: "mod+enter",
+		label: "Play the frame in place: its states, links and controls. Escape goes back to editing",
+		action: "play",
+		matches: (pressed) => held(true, false, false)(pressed) && pressed.key === "Enter",
+	},
+	{
 		keys: "shift+enter",
 		label: "Select the frame the layer is in",
 		action: "goOut",
@@ -956,6 +963,7 @@ const NAMED = new Map(
 		"[": { key: "[", code: "BracketLeft" },
 		"=": { key: "=", code: "Equal" },
 		"-": { key: "-", code: "Minus" },
+		enter: { key: "Enter", code: "Enter" },
 		backspace: { key: "Backspace", code: "Backspace" },
 	}),
 )

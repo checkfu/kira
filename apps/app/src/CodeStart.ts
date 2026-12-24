@@ -28,7 +28,8 @@ import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
 import { ArrangeMachine, MachineSetupOf } from "./MachineSetup.ts"
 import type { ArrangeChange } from "@kira/board/MachineArranging"
 
-import { ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
@@ -209,6 +210,13 @@ const styles = stylex.create({
 		listStyleType: "disc",
 	},
 	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
+	worksOn: { display: "flex", alignItems: "center", gap: space.xs },
+	worksOnWords: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
@@ -458,6 +466,17 @@ export const StartFrom = Schema.Struct({
 })
 export type StartFrom = typeof StartFrom.Type
 
+/** The issue a session is started from. */
+export const StartIssue = Schema.Struct({
+	id: Schema.String,
+	/** KIR-12 */
+	key: Schema.String,
+	title: Schema.String,
+	/** the issue's page, for a link back to it */
+	path: Schema.String,
+})
+export type StartIssue = typeof StartIssue.Type
+
 /** The session a new one carries on: what was asked, on which model, and what the new one is told of it. */
 export const StartAfter = Schema.Struct({
 	id: Schema.String,
@@ -553,6 +572,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedStartFrom: { place: Schema.String, fork: Schema.NullOr(Schema.Boolean) },
 	/** whether a session on a machine is given kira's tools */
 	ToggledTools: { on: Schema.Boolean },
+	/** the issue it was started from is not to be linked */
+	LetIssueGo: {},
 	/** the words written after Send are kept for the session's box: the page may move there */
 	Carried: { id: Schema.String },
 })
@@ -622,6 +643,8 @@ export const StartSession = Html.component({
 		from: Schema.NullOr(StartFrom),
 		/** The session it carries on, when it does: it runs on the host, as that one did, told of it. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
+		/** The issue it works on, when it is started from one: linked, unless its person lets it go here. */
+		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** Words the box starts with, for its person to change: never sent by themselves. */
 		draft: Schema.optional(Schema.String),
 		/**
@@ -651,6 +674,8 @@ export const StartSession = Html.component({
 		startFrom: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		/** whether that is a pull request from a fork; null where kira has not heard of it */
 		fork: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the issue it was started from is let go: the session works on none */
+		offIssue: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the files that did not go with its first words, said once it starts */
 		notGiven: Schema.Array(NotGiven).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** where the workspace's repository is on the machine, when it is asked: cloned for them, or theirs */
@@ -695,6 +720,7 @@ export const StartSession = Html.component({
 				held: [],
 				startFrom: "",
 				fork: null,
+				offIssue: false,
 				notGiven: [],
 				folder: CLONED,
 				tools: false,
@@ -709,6 +735,8 @@ export const StartSession = Html.component({
 					: []),
 			),
 		update: ($, message) => {
+			const issue = $.model.offIssue ? null : ($.props.issue ?? null)
+			const worksOn = issue === null ? {} : { issue: issue.id }
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
 			const hostedStart = (
 				id: string | undefined,
@@ -726,6 +754,7 @@ export const StartSession = Html.component({
 					project: $.props.project,
 					model,
 					askedIn: $.props.from?.id ?? null,
+					...worksOn,
 					...startsWith($.model.leeway),
 				})
 			}
@@ -739,6 +768,7 @@ export const StartSession = Html.component({
 					machine,
 					...harnessOf(runsOf($.model.runs, offered), offered),
 					askedIn: $.props.from?.id ?? null,
+					...worksOn,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 					...($.model.tools ? { tools: true } : {}),
 				})
@@ -932,6 +962,7 @@ export const StartSession = Html.component({
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				PickedStartFrom: ({ place, fork }) => $.evolve({ startFrom: place, fork }),
 				ToggledTools: ({ on }) => $.evolve({ tools: on }),
+				LetIssueGo: () => $.evolve({ offIssue: true }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			})
 		},
@@ -1010,6 +1041,7 @@ export const StartSession = Html.component({
 				)
 			}
 			const from = h.props.from
+			const issue = model.offIssue ? null : (h.props.issue ?? null)
 			// one that must run on the host, where the host offers nothing to run it on: said before
 			// a word is typed, not after it is sent
 			if (after !== null && models.length === 0) {
@@ -1043,6 +1075,24 @@ export const StartSession = Html.component({
 								: h.a.attrs({ href: from.path, ...sx(styles.fromLink) }).children(from.words),
 							". The session will show under that message.",
 						),
+				issue !== null &&
+					h.div.attrs(sx(styles.note, styles.from, styles.worksOn)).children(
+						h.span
+							.attrs(sx(styles.worksOnWords))
+							.children(
+								"Works on ",
+								h.a
+									.attrs({ href: issue.path, ...sx(styles.fromLink) })
+									.children(`${issue.key} ${issue.title}`),
+							),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({
+								"aria-label": `Don't link ${issue.key}`,
+								title: `Don't link ${issue.key}`,
+							})
+							.on("click", () => StartSessionMessage.LetIssueGo())
+							.children(FrameIcon(h, "close")),
+					),
 				// which session it carries on, and what the new one is told
 				after !== null &&
 					h.p.attrs(sx(styles.note, styles.from)).children(

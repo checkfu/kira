@@ -3443,4 +3443,21 @@ CREATE VIEW lake_spend AS
 		)
 	);
 `,
+	// the web page a bot's watch looks at: how often, when it is read next, and its words as last read
+	`
+CREATE TABLE bot_watch_pages (
+	watch TEXT PRIMARY KEY,
+	url TEXT NOT NULL,
+	pick TEXT,
+	every INTEGER NOT NULL,
+	check_at INTEGER NOT NULL,
+	text TEXT,
+	checked_at INTEGER,
+	changed_at INTEGER,
+	fails INTEGER NOT NULL DEFAULT 0,
+	fault TEXT
+) STRICT;
+`,
+	// the version of the connector a machine last called with (Machines.ts)
+	`ALTER TABLE machines ADD COLUMN connector TEXT;`,
 ]

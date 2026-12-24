@@ -2,6 +2,7 @@ import { SentFiles } from "@kira/board/SentWith"
 import { Api, HostedBotCopied } from "@kira/board/Api"
 import { BotId } from "@kira/board/Bots"
 import { BotWatch, WatchKind } from "@kira/board/BotWatches"
+import { PageAsked } from "@kira/board/WatchedPages"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
 import { Value } from "@kira/board/Sql"
@@ -421,6 +422,7 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 		kind: Schema.optional(WatchKind),
 		event: Schema.optional(Schema.String),
 		filters: Schema.optional(Schema.Array(Schema.String)),
+		page: Schema.optional(PageAsked),
 	},
 	success: BotWatch,
 	error: Failure,
@@ -429,7 +431,7 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, prompt, phrase, runsIn, kind, event, filters }) =>
+				({ bot, prompt, phrase, runsIn, kind, event, filters, page }) =>
 					UiRpc.wrap(
 						Effect.flatMap(newId("watch"), (id) =>
 							client.BotWatchAdd({
@@ -442,6 +444,7 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 									...(kind === undefined ? {} : { kind }),
 									...(event === undefined ? {} : { event }),
 									...(filters === undefined ? {} : { filters }),
+									...(page === undefined ? {} : { page }),
 								},
 							}),
 						),
@@ -449,6 +452,17 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 		),
 	)
 }
+
+/** Has a watched page read now, whenever it was to be read next. */
+export class CheckWatchedPage extends UiRpc.CommandService<CheckWatchedPage>()(
+	"kira/CheckWatchedPage",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotWatchCheck",
+		invalidates: () => [BotWatches],
+	},
+) {}
 
 /** Pauses a watch, or turns it back on. */
 export class PauseBotWatch extends UiRpc.CommandService<PauseBotWatch>()("kira/PauseBotWatch", {
@@ -660,6 +674,7 @@ export const HostedBotsData = together(
 	// a pipe takes twenty steps: what a bot does when something is said, and templates, in their own
 	refreshed(BotWatches),
 	held(AddBotWatch),
+	held(CheckWatchedPage),
 	held(PauseBotWatch),
 	held(SetWatchRunsIn),
 	held(MakeWatchAddress),

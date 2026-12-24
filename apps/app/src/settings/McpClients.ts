@@ -1,3 +1,4 @@
+import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { Component, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -123,6 +124,12 @@ export const CLIENTS: ReadonlyArray<McpClient> = [
 		kind: "steps",
 		text: (mcp) =>
 			`Address: ${mcp}\nIt is a remote MCP server over streamable HTTP that signs in by OAuth: the app opens your browser to sign in as you.`,
+	},
+	{
+		name: "An app that only starts local programs",
+		how: "Run it in a clone of kira, as Machines in Code shows. It signs you in, then prints the command for the app to start.",
+		kind: "command",
+		text: (mcp) => `${CONNECTOR} mcp ${mcp}`,
 	},
 ]
 

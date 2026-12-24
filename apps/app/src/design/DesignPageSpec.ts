@@ -316,7 +316,7 @@ export const DesignPageSpec = Html.component({
 		...NOT_DRAGGED,
 		// a text typed in opens again with the board's words, and owes none kept
 		mode:
-			model.mode._tag === "Presenting"
+			model.mode._tag === "Presenting" || model.mode._tag === "Playing"
 				? Mode.Idle()
 				: model.mode._tag === "Typing"
 					? Mode.Typing({ layer: model.mode.layer })

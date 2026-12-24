@@ -47,7 +47,8 @@ const styles = stylex.create({
 		paddingBlock: space.sm,
 		paddingInline: space.lg,
 	},
-	spread: { flexGrow: 1 },
+	// kept on one line together: on a phone Later fell to a line of its own
+	moves: { display: "flex", gap: space.sm, marginInlineStart: "auto" },
 	scroller: { overflow: "auto", flexGrow: 1, minHeight: 0 },
 	sheet: { position: "relative", width: "max-content", minWidth: "100%" },
 	row: {
@@ -611,18 +612,19 @@ export const ProjectTimeline = Html.component({
 					options: ZOOM_CHOICES,
 					onChange: (value) => TimelineMessage.Chose({ zoom: value }),
 				}),
-				h.span.attrs(sx(styles.spread)),
-				Button(h, { size: "sm", emphasis: "outline", iconOnly: true })
-					.attrs({ "aria-label": EARLIER[zoom], title: EARLIER[zoom] })
-					.on("click", TimelineMessage.Moved({ by: -stepOf(zoom) }))
-					.children(FrameIcon(h, "back", 14)),
-				Button(h, { size: "sm", emphasis: "outline" })
-					.on("click", TimelineMessage.Today())
-					.children("Today"),
-				Button(h, { size: "sm", emphasis: "outline", iconOnly: true })
-					.attrs({ "aria-label": LATER[zoom], title: LATER[zoom] })
-					.on("click", TimelineMessage.Moved({ by: stepOf(zoom) }))
-					.children(FrameIcon(h, "forward", 14)),
+				h.div.attrs(sx(styles.moves)).children(
+					Button(h, { size: "sm", emphasis: "outline", iconOnly: true })
+						.attrs({ "aria-label": EARLIER[zoom], title: EARLIER[zoom] })
+						.on("click", TimelineMessage.Moved({ by: -stepOf(zoom) }))
+						.children(FrameIcon(h, "back", 14)),
+					Button(h, { size: "sm", emphasis: "outline" })
+						.on("click", TimelineMessage.Today())
+						.children("Today"),
+					Button(h, { size: "sm", emphasis: "outline", iconOnly: true })
+						.attrs({ "aria-label": LATER[zoom], title: LATER[zoom] })
+						.on("click", TimelineMessage.Moved({ by: stepOf(zoom) }))
+						.children(FrameIcon(h, "forward", 14)),
+				),
 			),
 			h.div.attrs(sx(styles.scroller)).children(
 				h.div.attrs(sx(styles.sheet)).children(

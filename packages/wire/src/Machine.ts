@@ -37,7 +37,7 @@ export const MACHINE_HEADER = "x-kira-machine"
 
 /**
  * The header on every call a connector makes, naming what it can do, comma by comma, as its hello
- * on the line does: the board learns from it that a machine runs agent sessions (ACP_SESSIONS).
+ * on the line does: the board learns from it that a machine runs agent sessions (ACP_SESSIONS), and which connector it runs (SAYS_VERSION).
  */
 export const MACHINE_CAN_HEADER = "x-kira-machine-can"
 

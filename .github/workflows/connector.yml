@@ -2,7 +2,7 @@ name: connector
 
 # A tag `connector/v<version>` tests the connector on each platform, builds it there and publishes
 # the binaries as release assets, each with its checksum. The version is the one in
-# apps/connector/src/Version.ts: a tag that names another is refused, and so is a run by hand that
+# packages/wire/src/ConnectorInstall.ts: a tag that names another is refused, and so is a run by hand that
 # is not on a tag (tools/connector-build.ts).
 on:
   push:
@@ -22,6 +22,7 @@ jobs:
           - { os: macos-15, target: darwin-arm64 }
           - { os: macos-15-intel, target: darwin-x64 }
           - { os: ubuntu-22.04, target: linux-x64 }
+          - { os: ubuntu-22.04-arm, target: linux-arm64 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

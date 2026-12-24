@@ -3,7 +3,7 @@ import type { DocListed } from "@kira/board/Docs"
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { ago } from "../Dates.ts"
-import { FileRowActions, FileRowActionsEvents } from "../FileRowActions.ts"
+import { FileRowActions } from "../FileRowActions.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -100,11 +100,8 @@ export const FileGrid = <M>(
 						FileRowActions(h, {
 							key: `actions:${doc.id}`,
 							props: { id: doc.id, title: doc.title, noun: "design" },
-							onEmit: (event) =>
-								FileRowActionsEvents.match(event, {
-									AskedDuplicate: () => given.onDuplicate(doc.id),
-									AskedArchive: () => given.onArchive(doc.id),
-								}),
+							onEmit: ({ _tag }) =>
+								_tag === "AskedDuplicate" ? given.onDuplicate(doc.id) : given.onArchive(doc.id),
 						}),
 					),
 				),

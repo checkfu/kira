@@ -4,7 +4,13 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { ForgetGitHub, GitHubConnectionOf, LeaveForGitHub } from "../GitHubConnection.ts"
+import {
+	ForgetGitHub,
+	GitHubConnectionOf,
+	LeaveForGitHub,
+	SignInToGitHub,
+	SignOutOfGitHub,
+} from "../GitHubConnection.ts"
 import { nameOf, People, peopleOf } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -24,6 +30,9 @@ const Message = UiSchema.TaggedEnum({
 	ClosedForget: {},
 	Forget: {},
 	Forgotten: {},
+	PressedSignIn: {},
+	PressedSignOut: {},
+	SignedOut: {},
 	Failed: { reason: Schema.String },
 })
 
@@ -85,6 +94,25 @@ export const GitHub = Html.component({
 					),
 				),
 			Forgotten: () => $.model,
+			PressedSignIn: () =>
+				$.evolve({ leaving: true, error: null }).run(
+					SignInToGitHub.make({}).pipe(
+						Command.match({
+							onSuccess: () => Message.Left(),
+							onFailure: (reason) => Message.Failed({ reason }),
+						}),
+					),
+				),
+			PressedSignOut: () =>
+				$.evolve({ error: null }).run(
+					SignOutOfGitHub.make({}).pipe(
+						Command.match({
+							onSuccess: () => Message.SignedOut(),
+							onFailure: (reason) => Message.Failed({ reason }),
+						}),
+					),
+				),
+			SignedOut: () => $.model,
 			Failed: ({ reason }) => $.evolve({ error: reason, leaving: false }),
 		}),
 	view: (h, model) => {
@@ -103,7 +131,7 @@ export const GitHub = Html.component({
 						NotLoaded(h, { key: "not-loaded", props: { what: "the GitHub connection" } }),
 				)
 		}
-		const { app, cannot, byHand } = found
+		const { app, cannot, you, byHand } = found
 		const hint = (text: string) => h.span.attrs(sx(part.hint, part.hintWrap)).children(text)
 		const connect = h.form
 			.attrs(sx(part.sections))
@@ -173,6 +201,27 @@ export const GitHub = Html.component({
 							.on("click", Message.PressedForget())
 							.children("Disconnect"),
 					),
+			app !== null &&
+				!app.lost &&
+				h.div.attrs(sx(part.card)).children(
+					row(
+						h,
+						"You on GitHub",
+						hint(
+							you === null
+								? "Sign in as yourself, so what you write on a pull request from kira is posted under your name and never the app's."
+								: `Signed in as ${you}. What you write on a pull request from kira is posted under this name.`,
+						),
+						you === null
+							? Button(h, { size: "sm", emphasis: "outline" })
+									.disabled(model.leaving)
+									.on("click", Message.PressedSignIn())
+									.children(model.leaving ? "Going to GitHub…" : "Sign in")
+							: Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", Message.PressedSignOut())
+									.children("Sign out"),
+					),
+				),
 			failed(h, model.error),
 			byHand &&
 				h.p
@@ -183,7 +232,7 @@ export const GitHub = Html.component({
 				open: model.forgetting,
 				title: "Disconnect GitHub?",
 				description:
-					"kira deletes the app's key and stops hearing from its repositories. Pull requests it knows stay as they are. The app itself stays on GitHub until its owner deletes it there.",
+					"kira deletes the app's key and everyone's own sign-in, and stops hearing from its repositories. Pull requests it knows stay as they are. The app itself stays on GitHub until its owner deletes it there.",
 				confirmLabel: "Disconnect",
 				onCancel: Message.ClosedForget(),
 				onConfirm: Message.Forget(),

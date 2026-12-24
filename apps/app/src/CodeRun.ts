@@ -128,6 +128,8 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 		model: Schema.String,
 		/** the message it is started from, when it is: that message then shows the session */
 		askedIn: Schema.NullOr(Schema.String),
+		/** the issue it works on, when it is started from one */
+		issue: Schema.optionalKey(Schema.String),
 		/** what it stops to ask its person before; nothing when left out */
 		asks: Schema.optionalKey(AskChoice),
 		/** plan first: it reads and proposes a plan, and changes nothing until its person approves it */
@@ -167,6 +169,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 				project,
 				model,
 				askedIn,
+				issue,
 				asks,
 				planFirst,
 				base,
@@ -186,6 +189,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 							prompt: asked,
 							project,
 							model,
+							...(issue === undefined ? {} : { issue }),
 							...(asks === undefined || asks === "never" ? {} : { asks }),
 							...(planFirst === true ? { planFirst: true } : {}),
 							...(base === undefined ? {} : { base }),

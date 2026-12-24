@@ -7,7 +7,9 @@ import { limitStopOf } from "@kira/board/SpendLimits"
 import { noteOf } from "@kira/board/SentWith"
 import type { KnownNote } from "@kira/board/SentWith"
 import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
 import * as Option from "effect/Option"
+import { bytesAt } from "./FromWeb.ts"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { chatNotes } from "./ChatNotes.ts"
@@ -21,6 +23,9 @@ import { askedAgainAt, NEVER_MOVED } from "./HostMoved.ts"
 import type { HostMoved } from "./HostMoved.ts"
 import { Board, Host, HostMoved as Moved } from "./Services.ts"
 
+/** How many watched pages one ring reads, and the most bytes of one. */
+const PAGES_A_RING = 5
+const PAGE_BYTES = 2 * 1024 * 1024
 /** How often a chat a task started is asked after, until its bot has answered. */
 export const ASK_EVERY = 30_000
 /** How long to wait for evidence of a result when the host has no current answer. */
@@ -574,6 +579,31 @@ const botClocksOf = (
 				return Effect.andThen(deliver(now), woken ? started : Effect.void)
 			}),
 	}
+	/** The pages bots watch: each read when its time comes, with no model, and a change is a hit of its watch. */
+	const pages: Clock = {
+		name: "watched pages",
+		nextDue: () => Effect.sync(() => board.watches.pagesDue(1)[0]?.due ?? null),
+		tend: (now) =>
+			Effect.forEach(
+				board.watches.pagesDue(PAGES_A_RING).filter(({ due }) => due <= now),
+				({ watch, url }) =>
+					bytesAt(url, PAGE_BYTES).pipe(
+						Effect.match({
+							onSuccess: ({ bytes, headers }) =>
+								board.watches.pageRead(
+									watch,
+									new TextDecoder().decode(bytes),
+									/html/iu.test(
+										Option.getOrElse(Headers.get(headers, "content-type"), () => "html"),
+									),
+									now,
+								),
+							onFailure: ({ why }) => board.watches.pageUnread(watch, why, now),
+						}),
+					),
+				{ discard: true, concurrency: PAGES_A_RING },
+			),
+	}
 	// an issue given to a bot starts it on the work; one taken from it while it works stops it
 	const delegated: Clock = {
 		name: "bot delegations",
@@ -613,5 +643,5 @@ const botClocksOf = (
 			}),
 		tend: (now) => Effect.sync(() => board.connections.expire(now)),
 	}
-	return [tasks, heard, code, named, said, rest, delegated, checks, delivering]
+	return [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages]
 }

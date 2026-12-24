@@ -71,6 +71,7 @@ describe("the gate", () => {
 			"TaskSuggest",
 			"WorkOffer",
 			"InstructionsSet",
+			"SelfSet",
 			"SecretAsk",
 			"Handoff",
 			"Recall",

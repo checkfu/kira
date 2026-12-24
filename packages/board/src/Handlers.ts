@@ -618,6 +618,7 @@ export const handlers = (
 				}),
 			),
 		BotWatchRunsIn: ({ id, runsIn }) => acting((actor) => board.watches.runsIn(id, runsIn, actor)),
+		BotWatchCheck: ({ id }) => acting((actor) => board.watches.check(id, actor)),
 		BotWatchPause: ({ id, paused }) => acting((actor) => board.watches.pause(id, paused, actor)),
 		BotWatchRemove: ({ id }) => acting((actor) => board.watches.remove(id, actor)),
 		BotChatEdit: ({ id, field, was, to, key }) =>

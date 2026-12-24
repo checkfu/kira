@@ -5,18 +5,17 @@ import { Command } from "effect/ui"
 import { HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import {
 	AddBotWatch,
-	CreateAutomation,
+	CheckWatchedPage,
 	MakeWatchAddress,
 	PauseBotWatch,
 	RemoveBotWatch,
-	SaveAutomationDraft,
 	SetWatchRunsIn,
 } from "../src/Kira.ts"
-import { pagePrompt, Watches } from "../src/bots/Watches.ts"
+import { Watches } from "../src/bots/Watches.ts"
 import { SCENE_ME } from "./scene.ts"
 
 // What a bot does when someone says something, on its page: set with a phrase and what to do.
@@ -37,6 +36,7 @@ const watch: BotWatch = {
 	event: null,
 	filters: [],
 	hook: false,
+	page: null,
 	lastChat: null,
 	runs: 0,
 	createdAt: 1,
@@ -79,7 +79,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					const said = Locator.text(
-						"A watch starts Max when someone writes words you choose in a channel Max can read, when something you pick happens in kira, or when a webhook is delivered to its address. What it answers waits under Bots, unread.",
+						"A watch starts Max when someone writes words you choose in a channel Max can read, when something you pick happens in kira, when a webhook is delivered to its address, or when a web page changes. What it answers waits under Bots, unread.",
 					)
 					s.loaded("me", SCENE_ME)
 						.loaded("door", { url: DOOR })
@@ -238,7 +238,20 @@ describe("a bot's watches on its page", () => {
 		)
 	})
 
-	it("watches a page by making an automation that keeps a note of what it saw", () => {
+	it("sets one on a page with what to do, what to look at and how often, and checks it when asked", () => {
+		const paged: BotWatch = {
+			...watch,
+			kind: "page",
+			phrase: "https://example.com/pricing changes",
+			page: {
+				url: "https://example.com/pricing",
+				pick: "per month",
+				every: 360,
+				checkedAt: null,
+				changedAt: null,
+				fault: null,
+			},
+		}
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
@@ -246,79 +259,42 @@ describe("a bot's watches on its page", () => {
 						.loaded("door", { url: DOOR })
 						.loaded("watches", [])
 						.expectMount(DialogFrame({}))
-						// the same form as the others: a page is one more thing a watch starts on
 						.click(add)
 						.resolve(HtmlCommand.Focus, { found: true })
 						.change(HtmlLocator.label("Starts when"), "page")
-						.expect(HtmlLocator.label("What to do"))
-						.toBeAbsent()
+						.type(HtmlLocator.label("What to do"), "Tell me the new price.")
+						// nothing to read yet: its address comes first
+						.expect(set)
+						.toBeDisabled()
 						.type(HtmlLocator.label("Page address"), "https://example.com/pricing")
-						.type(HtmlLocator.label("What to look for"), "the prices")
-						.click(HtmlLocator.role("button", { name: "Watch this page" }))
+						.type(HtmlLocator.label("Only lines that say (optional)"), "per month")
+						.change(HtmlLocator.label("Read it"), "360")
+						.click(set)
 						.expectExact(
-							CreateAutomation.make({
-								automation: {
-									title: "Watch https://example.com/pricing",
-									description: "the prices",
-									madeByBot: MAX,
-								},
+							AddBotWatch.make({
+								bot: MAX,
+								prompt: "Tell me the new price.",
+								runsIn: "conversation",
+								kind: "page",
+								page: { url: "https://example.com/pricing", every: 360, pick: "per month" },
 							}).pipe(asked),
 						)
-						.resolve(CreateAutomation, {
-							id: "a1",
-							title: "Watch https://example.com/pricing",
-							description: "the prices",
-							project: null,
-							latest: 0,
-							latestDigest: null,
-							latestProblems: 0,
-							live: null,
-							liveDigest: null,
-							on: false,
-							turnedOnBy: null,
-							standing: null,
-							errorLimit: 0,
-							errorsInRow: 0,
-							madeByBot: MAX,
-							runs: 0,
-							hookMadeAt: null,
-							archived: false,
-							createdBy: "bea@example.com",
-							createdAt: 1,
-							updatedAt: 1,
-						})
-						.expectExact(
-							SaveAutomationDraft.make({
-								id: "a1",
-								was: 0,
-								definition: {
-									trigger: {
-										kind: "schedule",
-										cron: "0 9 * * *",
-										timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-									},
-									start: "chat",
-									steps: {
-										chat: {
-											kind: "chat",
-											prompt: pagePrompt("https://example.com/pricing", "the prices"),
-											bot: MAX,
-											next: null,
-										},
-									},
-									bot: "",
-									budget: 0,
-								},
-							}).pipe(asked),
+						.resolve(AddBotWatch, paged)
+						.loaded("watches", [paged])
+						.expect(
+							Locator.text(
+								'When https://example.com/pricing changes · lines that say "per month", every 6 hours, not checked yet',
+								{ exact: false },
+							),
 						)
-						// what the server says when it can't is shown, and what was typed stays
-						.fail(SaveAutomationDraft, new Refused({ tag: "BadInput", message: "Not now." }))
+						.toExist()
+						.click(HtmlLocator.role("button", { name: `Check now: ${paged.phrase}` }))
+						.expectExact(CheckWatchedPage.make({ id: WATCH }).pipe(asked))
+						.fail(CheckWatchedPage, new Refused({ tag: "Unavailable", message: "Not now." }))
+						.expect(Locator.text("Not now."))
+						.toExist()
 				}),
 			),
-		)
-		assert.include(
-			pagePrompt("https://example.com/pricing", "the prices"),
-			"if the prices changed since last time",
 		)
 	})
 
@@ -355,6 +331,7 @@ describe("a bot's watches on its page", () => {
 		for (const [kind, ends] of [
 			["event", "when this happens, Max won't start again."],
 			["hook", "what is sent to its address won't start Max again, and the address stops working."],
+			["page", "kira won't read the page again, and a change on it won't start Max."],
 		] as const) {
 			Effect.runSync(
 				Effect.scoped(

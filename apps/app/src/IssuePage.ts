@@ -9,6 +9,7 @@ import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueDelegateState } from "./IssueDelegateState.ts"
+import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { Repeating } from "@kira/board/Repeats"
@@ -53,7 +54,7 @@ import { touch } from "./ui/uicontext/components/Touch.ts"
 import { color, corner, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { slaFact } from "./Dates.ts"
 import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
-import { Day, dueStanding, issueKey } from "./Issue.ts"
+import { Day, dueStanding, issueKey, START_SESSION } from "./Issue.ts"
 import {
 	closedPicker,
 	IssuePickers,
@@ -169,6 +170,8 @@ const IssuePageMessage = UiSchema.TaggedEnum({
 	TitleNotKept: { id: Schema.String, was: Schema.String, reason: Schema.String },
 	/** Enter in the title: a title has one line, and the description is next */
 	EnteredTitle: {},
+	/** a coding session is to be started on this issue: Code's start, with the issue in it */
+	ClickedStartSession: { key: Schema.String },
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -770,6 +773,10 @@ export const IssuePage = Html.component({
 								),
 							)
 				},
+				ClickedStartSession: ({ key }) =>
+					$.run(
+						Router.push(AppRoute, AppRoute.CodeFromIssue({ params: { key } })).pipe(Command.asNoop),
+					),
 				CopiedIssue: ({ id, number, title }) =>
 					$.send(
 						ToastProvider,
@@ -1020,6 +1027,7 @@ const issueActions = (
 				issue.archived
 					? []
 					: [
+							{ ...START_SESSION, does: IssuePageMessage.ClickedStartSession({ key }) },
 							// the way to link another issue, named here as well as by its icon
 							{
 								value: "relation",
@@ -1171,6 +1179,10 @@ const issueView = (
 				IssueDelegateState(h, {
 					key: `delegate:${issue.id}`,
 					props: { issue: issue.id, bot: issue.delegate },
+				}),
+				IssueCodeSessions(h, {
+					key: `code:${issue.id}`,
+					props: { issue: issue.id, issueKey: issueKey(prefix, issue), archived: issue.archived },
 				}),
 				IssuePullRequests(h, links.pullRequests),
 				LinksPanel(h, {

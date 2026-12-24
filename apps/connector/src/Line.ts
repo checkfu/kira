@@ -6,6 +6,7 @@ import {
 	MACHINE_PROTOCOL,
 	tokenProtocol,
 } from "@kira/wire/Machine"
+import { SAYS_VERSION } from "@kira/wire/ConnectorInstall"
 import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
 import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
@@ -74,6 +75,9 @@ const statusOf = (refused: MachineRefused): number => {
 		case "MachineConflict": {
 			return 409
 		}
+		case "MachineTooOld": {
+			return 426
+		}
 	}
 }
 
@@ -99,7 +103,7 @@ export const kiraOf = (
 					baseUrl: signedIn.door,
 					transformClient: HttpClient.mapRequest((request) =>
 						HttpClientRequest.bearerToken(access)(request).pipe(
-							HttpClientRequest.setHeader(MACHINE_CAN_HEADER, ACP_SESSIONS),
+							HttpClientRequest.setHeader(MACHINE_CAN_HEADER, `${ACP_SESSIONS},${SAYS_VERSION}`),
 						),
 					),
 				}),

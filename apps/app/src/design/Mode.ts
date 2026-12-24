@@ -6,8 +6,8 @@ import { UiSchema } from "effect/ui"
 import { PenPoint } from "./Pen.ts"
 
 // What a design's canvas is being used for, as one state: looked at and arranged (Idle), a
-// text's words typed, a path drawn with the pen, a drawing's points moved, or its frames
-// presented. Only one at a time: what happens to the one left when another starts is decided
+// text's words typed, a path drawn with the pen, a drawing's points moved, its frames
+// presented, or one of them played in place. Only one at a time: what happens to the one left when another starts is decided
 // here, in `leaving`.
 
 /** A box across and down, in pixels. */
@@ -122,8 +122,21 @@ export const Mode = UiSchema.TaggedEnum({
 		at: Schema.Int,
 		trail: Schema.Array(Schema.String),
 	},
+	/**
+	 * A frame on the canvas used where it stands: its states, links and controls are live, and no
+	 * press or key edits. `trail`: the frames links were followed from, the last one gone back to first
+	 */
+	Playing: {
+		frame: Schema.String,
+		trail: Schema.Array(Schema.String),
+		/** it was come to by a link or by Back, and has yet to be brought in view */
+		arriving: Schema.Boolean,
+	},
 })
 export type Mode = typeof Mode.Type
+
+/** The mode once a frame is no longer played: Idle, unless none was. */
+export const playEnded = (mode: Mode): Mode => (mode._tag === "Playing" ? Mode.Idle() : mode)
 
 /** A pen freshly taken up. */
 export const NEW_PEN: Pen = { points: [], frame: null, at: null, held: false }
@@ -134,6 +147,7 @@ export const penOf = (mode: Mode): Pen | null => (mode._tag === "Drawing" ? mode
 export const pointsOf = (mode: Mode): Points | null =>
 	mode._tag === "Editing" ? mode.points : null
 export const presentingOf = (mode: Mode) => (mode._tag === "Presenting" ? mode : null)
+export const playingOf = (mode: Mode) => (mode._tag === "Playing" ? mode : null)
 
 /**
  * What becomes of the mode being left when another starts, or when it is ended from outside:

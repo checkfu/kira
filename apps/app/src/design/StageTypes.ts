@@ -170,6 +170,8 @@ export const stageMessages = {
 	Guided: { lines: Schema.Array(GuideLine) },
 	/** a layer pressed and let go without moving: it alone is selected, not those picked with it */
 	TappedLayer: { layer: Schema.String },
+	/** a press on the canvas beside the frame being played */
+	PressedOffPlay: {},
 	/** ⌘-right-click: every layer drawn there, the front one first, to pick one from */
 	Listed: { layers: Schema.Array(Schema.String) },
 	/** a right click: the menu opens for this layer, or with none for the canvas */

@@ -428,6 +428,7 @@ export {
 	CopyBot,
 	BotWatches,
 	AddBotWatch,
+	CheckWatchedPage,
 	PauseBotWatch,
 	SetWatchRunsIn,
 	MakeWatchAddress,

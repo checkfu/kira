@@ -1,3 +1,4 @@
+import { pageOf } from "./WatchedPages.ts"
 import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
 import { suggestionId } from "./BotSuggestions.ts"
 import { isZone } from "./Cron.ts"
@@ -35,6 +36,9 @@ type AgentsCommand = Extract<
 /** The door's agents commands. */
 /** How an issue is named at the door: its workspace's prefix, a dash and its number. */
 const ISSUE_KEY = /^[a-z]{1,5}-\d{1,9}$/iu
+
+/** A watch's kind, by what the door calls what starts it. */
+const WATCH_KINDS = { message: "phrase", event: "event", webhook: "hook", page: "page" } as const
 
 export const makeAgentsActs = (core: DoorCore) => {
 	const { board, findIssue, findProject, issue, runsAsOf } = core
@@ -313,10 +317,11 @@ export const makeAgentsActs = (core: DoorCore) => {
 						id: call.newId("watch"),
 						bot: call.actor.by,
 						prompt: given.prompt,
-						kind: given.when === "event" ? "event" : given.when === "webhook" ? "hook" : "phrase",
+						kind: given.when === undefined ? "phrase" : WATCH_KINDS[given.when],
 						...(given.phrase === undefined ? {} : { phrase: given.phrase }),
 						...(given.event === undefined ? {} : { event: given.event }),
 						...(given.filters === undefined ? {} : { filters: given.filters }),
+						...(given.when === "page" ? { page: pageOf(given) } : {}),
 					},
 					call.actor,
 				)
@@ -324,8 +329,8 @@ export const makeAgentsActs = (core: DoorCore) => {
 					done:
 						watch.kind === "hook"
 							? `Set the watch ${watch.id} for a webhook. Ask your person to make its address on your page: it is never given to you.`
-							: watch.kind === "event"
-								? `Set the watch ${watch.id}: when ${watch.phrase.toLowerCase()}`
+							: watch.kind === "event" || watch.kind === "page"
+								? `Set the watch ${watch.id}: when ${watch.kind === "page" ? watch.phrase : watch.phrase.toLowerCase()}`
 								: `Set the watch ${watch.id}: when a message says "${watch.phrase}"`,
 				}
 			}

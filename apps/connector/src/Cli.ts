@@ -1,7 +1,7 @@
+import { CONNECTOR_VERSION } from "@kira/wire/ConnectorInstall"
 import type * as Effect from "effect/Effect"
 import { Argument, Command, Flag } from "effect/cli"
 import * as Option from "effect/Option"
-import { VERSION } from "./Version.ts"
 
 // What a person types after `bun connector`, and nothing of what each command does (main.ts): help,
 // the version, and a refusal of what is misspelled or missing come with it.
@@ -22,6 +22,7 @@ export interface Doing<E, R> {
 	readonly run: (going: Going) => Effect.Effect<void, E, R>
 	readonly folder: (project: string, folder: string) => Effect.Effect<void, E, R>
 	readonly setup: Effect.Effect<void, E, R>
+	readonly mcp: (address: string, name: string | null) => Effect.Effect<void, E, R>
 }
 
 const going = {
@@ -70,9 +71,26 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			"Read what your projects would run and copy on this machine, and say whether they may.",
 		),
 	)
+	const mcp = Command.make(
+		"mcp",
+		{
+			address: Argument.String("address").pipe(
+				Argument.withDescription("kira's door address, as Settings, Connect an AI app shows it."),
+			),
+			name: Flag.String("name").pipe(
+				Flag.withDescription("What the agent is called in kira. Left out, this machine's name."),
+				Flag.optional,
+			),
+		},
+		({ address, name }) => doing.mcp(address, Option.getOrNull(name)),
+	).pipe(
+		Command.withDescription(
+			"Give kira's tools to an agent that only starts local programs. Run it in a terminal once to sign in.",
+		),
+	)
 	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets kira show and steer the coding sessions on this computer."),
-		Command.withSubcommands([connect, run, folder, setup]),
+		Command.withSubcommands([connect, run, folder, setup, mcp]),
 	)
-	return Command.runWith(all, { version: VERSION })
+	return Command.runWith(all, { version: CONNECTOR_VERSION })
 }
