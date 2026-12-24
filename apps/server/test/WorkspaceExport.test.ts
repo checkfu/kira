@@ -135,9 +135,15 @@ describe("an export's pages as docs", () => {
 				{ path: `Export/Home ${ID(1)}/picture.png`, bytes: new Uint8Array([1, 2]) },
 			])
 			assert.deepStrictEqual(
-				docs.map((doc) => [doc.id, doc.title, doc.content, doc.parentId]),
+				docs.map((doc) => [
+					doc.id,
+					doc.title,
+					doc.content.replace(/\/api\/files\/\w+/u, "its file"),
+					doc.parentId,
+				]),
 				[
-					[ID(1), "Home", "Top words", null],
+					// a picture in its folder that it shows nowhere is under its words
+					[ID(1), "Home", "Top words\n\n![picture.png](its file)", null],
 					[idOf("Export/Loose notes"), "Loose notes", "No heading here", null],
 					[ID(2), "Child page", "Under home", ID(1)],
 				],

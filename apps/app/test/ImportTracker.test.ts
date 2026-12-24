@@ -282,6 +282,8 @@ const importIn = (state: Import["state"]): Import => ({
 	counts: state === "done" ? { issues: 3 } : {},
 	why: null,
 	target: null,
+	left: [],
+	leftInAll: 0,
 	startedAt: 1,
 	endedAt: state === "done" ? 2 : null,
 })

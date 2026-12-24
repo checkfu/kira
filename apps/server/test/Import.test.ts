@@ -3,6 +3,7 @@ import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { rows } from "@kira/board/Sql"
 import type { Sql } from "@kira/board/Sql"
+import type { Import } from "@kira/board/Imports"
 import type { Paged } from "@kira/board/TrackerImport"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -814,6 +815,10 @@ const PICTURE = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
 const HEX = (letter: string) => letter.repeat(32)
 const words = (path: string, text: string) => ({ path, bytes: new TextEncoder().encode(text) })
 
+/** What an import brought in, without the kinds it had none of. */
+const cameIn = (each: Import | undefined) =>
+	Object.fromEntries(Object.entries(each?.counts ?? {}).filter(([, count]) => count > 0))
+
 /** A docs export of these files, uploaded and imported as often as asked. */
 const exported = (files: Parameters<typeof zipOf>[0]) =>
 	Effect.gen(function* () {
@@ -880,7 +885,7 @@ describe("an export's tables and files", () => {
 			const { board, bring, uploads } = yield* exported(TASKS)
 			const { import: done } = yield* bring("i1")
 			assert.deepStrictEqual(
-				[done?.state, done?.counts, done?.left],
+				[done?.state, cameIn(done), done?.left],
 				[
 					"done",
 					{ documents: 3, tables: 1, rows: 4, files: 2 },
@@ -968,10 +973,7 @@ describe("an export's tables and files", () => {
 				)
 			const once = all()
 			const again = yield* bring("i2")
-			assert.deepStrictEqual(
-				[again.import?.state, again.import?.counts],
-				["done", { documents: 0, tables: 0, rows: 0 }],
-			)
+			assert.deepStrictEqual([again.import?.state, cameIn(again.import)], ["done", {}])
 			assert.deepStrictEqual(all(), once)
 			const undo = { import: "i1" }
 			board.undoGroups.run(
@@ -982,7 +984,7 @@ describe("an export's tables and files", () => {
 			assert.deepStrictEqual(live().slice(0, 3), [0, 0, 0])
 			const back = yield* bring("i3")
 			assert.deepStrictEqual(
-				[back.import?.state, back.import?.counts],
+				[back.import?.state, cameIn(back.import)],
 				["done", { documents: 3, tables: 1, rows: 4, files: 2 }],
 			)
 			assert.deepStrictEqual(all(), once)
@@ -1009,7 +1011,7 @@ describe("an export's tables and files", () => {
 					{ path: `Album ${HEX("2")}/huge.png`, bytes: new Uint8Array(21 * MB) },
 				])
 				const { steps, import: done } = yield* bring("i1")
-				assert.deepStrictEqual(done?.counts, { documents: 1, tables: 1, rows: count, files: 4 })
+				assert.deepStrictEqual(cameIn(done), { documents: 1, tables: 1, rows: count, files: 4 })
 				assert.deepStrictEqual(done?.left, [{ what: "huge.png", why: "It is over 20 MB." }])
 				assert.isAbove(steps, 4)
 				assert.strictEqual(board.tables.get(`workspace:${HEX("1")}`)?.rows, count)
@@ -1027,6 +1029,82 @@ const said = (path: string, value: unknown) => ({
 })
 
 describe("an import of a chat export", () => {
+	it.effect("puts a file the export holds on its message, and names one it only names", () =>
+		Effect.gen(function* () {
+			const uploads = new Map<string, Uint8Array>()
+			const { sql, board, start, run } = setUp({
+				chat: chatSource({
+					blobOf: (file) => board.imports.heldBlob(file),
+					open: (blob) => Effect.succeed(openIn(uploads, blob)),
+					...carryingIn(() => board, "chat", uploads),
+					isMember: () => false,
+				}),
+			})
+			const message = (ts: string, text: string, files: ReadonlyArray<object>) => ({
+				user: "U1",
+				ts,
+				text,
+				files,
+			})
+			const zip = yield* Effect.promise(() =>
+				zipOf([
+					said("users.json", [{ id: "U1", profile: { real_name: "Cy" } }]),
+					said("channels.json", [{ id: "C1", name: "general" }]),
+					said("groups.json", [{ id: "G1", name: "secret" }]),
+					said("general/2024-01-01.json", [
+						message("1.0", "Look", [
+							{ id: "F0AAAAAA1", name: "shot.png" },
+							{ id: "F0AAAAAA2", name: "gone.pdf" },
+						]),
+						message("2.0", "", [{ id: "F0AAAAAA3", name: "only.png" }]),
+					]),
+					said("secret/2024-01-01.json", [
+						message("3.0", "Hush", [{ id: "F0AAAAAA4", name: "secret.png" }]),
+					]),
+					{ path: "files/F0AAAAAA1/shot.png", bytes: PICTURE },
+					{ path: "files/F0AAAAAA3-only.png", bytes: PICTURE },
+				]),
+			)
+			board.files.begin(
+				{
+					id: "f1",
+					name: "chat.zip",
+					kind: "application/zip",
+					size: zip.length,
+					digest: "0".repeat(64),
+				},
+				"blob-f1",
+				person(ADA, 0),
+			)
+			uploads.set("blob-f1", zip)
+			assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, chatBody("i1", "f1")), 200)
+			yield* run("i1")
+			board.imports.confirm("i1", { U1: null }, [], person(ADA, 90))
+			yield* run("i1")
+			const done = board.imports.get("i1")
+			assert.deepStrictEqual(
+				[done?.state, cameIn(done), done?.left],
+				[
+					"done",
+					{ channels: 1, messages: 2, files: 2 },
+					// and no word of the private conversation that stayed out
+					[{ what: "gone.pdf", why: "The export holds only its name." }],
+				],
+			)
+			assert.deepStrictEqual(
+				rows(
+					sql,
+					Schema.Struct({ body: Schema.String, name: Schema.String }),
+					"SELECT m.body, f.name FROM messages AS m JOIN files AS f ON f.home = m.id ORDER BY m.created_at",
+				),
+				[
+					{ body: "Look\n\n[gone.pdf]", name: "shot.png" },
+					{ body: "[only.png]", name: "only.png" },
+				],
+			)
+		}),
+	)
+
 	it.effect(
 		"honors each archive's choices even when earlier imports made the channels",
 		() =>

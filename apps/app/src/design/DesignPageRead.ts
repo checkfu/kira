@@ -680,7 +680,7 @@ export const designTrail = (file: {
 	readonly title: string
 	readonly project: { readonly id: string; readonly title: string } | undefined
 	readonly under:
-		| { readonly type: "doc"; readonly id: string; readonly title: string }
+		| { readonly type: "doc" | "row"; readonly id: string; readonly title: string }
 		| { readonly type: "issue"; readonly number: number; readonly title: string }
 		| null
 	readonly prefix: string

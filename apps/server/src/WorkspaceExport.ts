@@ -316,6 +316,24 @@ interface Layout<E> {
 	readonly loose: ReadonlyArray<string>
 }
 
+/** The nearest folder up that `is` one of the export's own here. */
+const aboveOf = (stem: string, is: ReadonlyMap<string, unknown> | ReadonlySet<string>) => {
+	const parts = stem.split("/")
+	for (let depth = parts.length - 1; depth > 0; depth -= 1) {
+		const above = parts.slice(0, depth).join("/")
+		if (is.has(above)) {
+			return above
+		}
+	}
+	return undefined
+}
+
+/** The pages above a page, from the highest down, and the table whose row that one is on, if it is. */
+interface Chain {
+	readonly pages: ReadonlyArray<string>
+	readonly rowOf: string | undefined
+}
+
 /** The pages and tables in an export, each after what it goes under. Reads no file. */
 const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 	const pages = new Map<string, ZipFile<E>>()
@@ -338,37 +356,21 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 		}
 	}
 	const stems = new Set([...pages.keys(), ...sheets.keys()])
-	/** The nearest folder up that `is` one of the export's own here. */
-	const aboveOf = (stem: string, is: ReadonlyMap<string, unknown> | ReadonlySet<string>) => {
-		const parts = stem.split("/")
-		for (let depth = parts.length - 1; depth > 0; depth -= 1) {
-			const above = parts.slice(0, depth).join("/")
-			if (is.has(above)) {
-				return above
-			}
-		}
-		return undefined
-	}
 	/** The pages above a page, down from the top or from the row whose page is the highest of them. */
-	const chainOf = (
-		stem: string,
-	): { readonly chain: ReadonlyArray<string>; readonly rowOf?: string } => {
+	const chainOf = (stem: string): Chain => {
 		const chain: Array<string> = []
-		let at = stem
-		for (let above = aboveOf(at, stems); above !== undefined; above = aboveOf(at, stems)) {
-			if (sheets.has(above)) {
-				return { chain, rowOf: above }
-			}
+		let above = aboveOf(stem, stems)
+		while (above !== undefined && !sheets.has(above)) {
 			chain.unshift(above)
-			at = above
+			above = aboveOf(above, stems)
 		}
-		return { chain }
+		return { pages: chain, rowOf: above }
 	}
 	const held = new Set(Array.from(stems, (stem) => aboveOf(stem, stems)))
 	const all = Array.from(stems)
 		.toSorted((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))
 		.flatMap((stem): ReadonlyArray<Placed<E>> => {
-			const { chain, rowOf } = chainOf(stem)
+			const { pages: chain, rowOf } = chainOf(stem)
 			// too deep: under the ancestor at the last level a doc may sit
 			const deep = chain.length >= DEPTH
 			const sheet = sheets.get(stem)?.file
@@ -529,6 +531,83 @@ const reading = <E>(layout: Layout<E>) => {
 const linkTo = (name: string, id: string) =>
 	`${SHOWN_PICTURES.has(kindOf(name)) ? "!" : ""}[${linkText(name)}](/api/files/${id})`
 
+/**
+ * A page's words with each link to another page leading to its doc here, or to its row, and
+ * each picture and file it shows or has in its folder leading to that file here.
+ */
+const linkedHere = <E>(
+	layout: Layout<E>,
+	read: ReturnType<typeof reading<E>>,
+	stem: string,
+	content: string,
+) =>
+	Effect.gen(function* () {
+		const files = new Map<string, CarriedFile<E>>()
+		const left: Array<LeftBehind> = []
+		/** The file here for one of the export's; undefined, and said, for one that can't come. */
+		const carried = (path: string, file: ZipFile<E>) => {
+			const name = nameOf(path).slice(-255)
+			const why = unfit(name, file.size)
+			if (why !== undefined) {
+				left.push({ what: name, why })
+				return undefined
+			}
+			const found = files.get(path) ?? {
+				// its own for each page that shows it: a file here is on one record
+				id: `in${hashOf(stem)}${hashOf(path)}`,
+				name,
+				file,
+			}
+			files.set(path, found)
+			return found
+		}
+		const parts: Array<string> = []
+		let from = 0
+		for (const link of content.matchAll(LINK)) {
+			const [whole, mark = "", words = "", target = ""] = link
+			const path = pathOf(stem, target)
+			if (path === undefined) {
+				continue
+			}
+			const page = /\.md$/iu.test(path) ? layout.pages.get(stemOf(path)) : undefined
+			const table = /\.csv$/iu.test(path) && layout.tables.has(stemOf(path))
+			const file = layout.others.get(path)
+			let leads: string | undefined
+			if (page !== undefined) {
+				const { rows, bare } = yield* read.pageFor(page)
+				leads =
+					bare && rows[0] !== undefined
+						? `/row/workspace:${rows[0].id}`
+						: `/doc/workspace:${idOf(page.stem)}`
+			} else if (table) {
+				leads = `/table/workspace:${idOf(stemOf(path))}`
+			} else if (file !== undefined) {
+				const here = carried(path, file)
+				leads = here === undefined ? undefined : `/api/files/${here.id}`
+			} else if (/\.[a-z0-9]{1,5}$/iu.test(path)) {
+				left.push({
+					what: nameOf(path),
+					why: "A page links to it, and the export doesn't hold it.",
+				})
+			}
+			if (leads !== undefined) {
+				parts.push(content.slice(from, link.index), `${mark}[${words}](${leads})`)
+				from = link.index + whole.length
+			}
+		}
+		parts.push(content.slice(from))
+		const beside = (layout.beside.get(stem) ?? []).flatMap((path) => {
+			const file = layout.others.get(path)
+			const here = file === undefined || files.has(path) ? undefined : carried(path, file)
+			return here === undefined ? [] : [linkTo(here.name, here.id)]
+		})
+		return {
+			content: [parts.join(""), ...beside].filter((part) => part !== "").join("\n\n"),
+			files: Array.from(files.values()),
+			left: Array.from(new Map(left.map((each) => [each.what, each])).values()),
+		}
+	})
+
 /** A source over an export the person uploaded; none unless the key is an upload's id. */
 export const workspaceSource =
 	(held: CarryingUpload) =>
@@ -536,83 +615,6 @@ export const workspaceSource =
 		if (!FILE_ID.test(key)) {
 			return undefined
 		}
-		/**
-		 * A page's words with each link to another page leading to its doc here, or to its row, and
-		 * each picture and file it shows or has in its folder leading to that file here.
-		 */
-		const linkedHere = <E>(
-			layout: Layout<E>,
-			read: ReturnType<typeof reading<E>>,
-			stem: string,
-			content: string,
-		) =>
-			Effect.gen(function* () {
-				const files = new Map<string, CarriedFile<E>>()
-				const left: Array<LeftBehind> = []
-				/** The file here for one of the export's; undefined, and said, for one that can't come. */
-				const carried = (path: string, file: ZipFile<E>) => {
-					const name = nameOf(path).slice(-255)
-					const why = unfit(name, file.size)
-					if (why !== undefined) {
-						left.push({ what: name, why })
-						return undefined
-					}
-					const found = files.get(path) ?? {
-						// its own for each page that shows it: a file here is on one record
-						id: `in${hashOf(stem)}${hashOf(path)}`,
-						name,
-						file,
-					}
-					files.set(path, found)
-					return found
-				}
-				const parts: Array<string> = []
-				let from = 0
-				for (const link of content.matchAll(LINK)) {
-					const [whole, mark = "", words = "", target = ""] = link
-					const path = pathOf(stem, target)
-					if (path === undefined) {
-						continue
-					}
-					const page = /\.md$/iu.test(path) ? layout.pages.get(stemOf(path)) : undefined
-					const table = /\.csv$/iu.test(path) && layout.tables.has(stemOf(path))
-					const file = layout.others.get(path)
-					let leads: string | undefined
-					if (page !== undefined) {
-						const { rows, bare } = yield* read.pageFor(page)
-						leads =
-							bare && rows[0] !== undefined
-								? `/row/workspace:${rows[0].id}`
-								: `/doc/workspace:${idOf(page.stem)}`
-					} else if (table) {
-						leads = `/table/workspace:${idOf(stemOf(path))}`
-					} else if (file !== undefined) {
-						const here = carried(path, file)
-						leads = here === undefined ? undefined : `/api/files/${here.id}`
-					} else if (/\.[a-z0-9]{1,5}$/iu.test(path)) {
-						left.push({
-							what: nameOf(path),
-							why: "A page links to it, and the export doesn't hold it.",
-						})
-					}
-					if (leads !== undefined) {
-						parts.push(content.slice(from, link.index), `${mark}[${words}](${leads})`)
-						from = link.index + whole.length
-					}
-				}
-				parts.push(content.slice(from))
-				const beside = (layout.beside.get(stem) ?? []).flatMap((path) => {
-					const file = layout.others.get(path)
-					const here = file === undefined || files.has(path) ? undefined : carried(path, file)
-					return here === undefined ? [] : [linkTo(here.name, here.id)]
-				})
-				return {
-					content: [parts.join(""), ...beside].filter((part) => part !== "").join("\n\n"),
-					files: Array.from(files.values()),
-					left: Array.from(new Map(left.map((each) => [each.what, each])).values()),
-				}
-			})
-
 		const documents = (after: string | null): Effect.Effect<SourcePage, SourceError> =>
 			Effect.gen(function* () {
 				const layout = placed(yield* uploadedFiles(held, key, comesIn))

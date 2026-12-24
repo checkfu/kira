@@ -1,5 +1,7 @@
 import { checkIn, numberIn } from "@kira/board/CellText"
 import { CHECKED, choiceColors } from "@kira/board/DataTables"
+import * as Schema from "effect/Schema"
+import { DayText } from "@kira/board/Values"
 import type { CellValue, NewField } from "@kira/board/DataTables"
 
 // What kind a column of an export's table is. Its .csv says only words, so a column is text
@@ -21,24 +23,23 @@ const MONTHS = [
 	"december",
 ]
 
-const dayOf = (year: number, month: number, day: number): string | undefined => {
-	const date = new Date(Date.UTC(year, month - 1, day))
-	return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-		? date.toISOString().slice(0, 10)
-		: undefined
+const isDay = Schema.is(DayText)
+const dayOf = (year: string, month: number, day: string): string | undefined => {
+	const text = `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}`
+	return isDay(text) ? text : undefined
 }
 
 /** The day some words say, with its month named or the year first; one like 03/04/2024 says two. */
 export const dayIn = (words: string): string | undefined => {
-	const iso = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(words)
-	if (iso !== null) {
-		return dayOf(Number(iso[1]), Number(iso[2]), Number(iso[3]))
+	if (isDay(words)) {
+		return words
 	}
-	const [, month = "", day, year] = /^([A-Za-z]{3,9}) (\d{1,2}), (\d{4})$/u.exec(words) ?? []
+	const [, month = "", day = "", year = ""] =
+		/^([A-Za-z]{3,9}) (\d{1,2}), (\d{4})$/u.exec(words) ?? []
 	const named = MONTHS.findIndex(
 		(each) => each === month.toLowerCase() || each.slice(0, 3) === month.toLowerCase(),
 	)
-	return named < 0 ? undefined : dayOf(Number(year), named + 1, Number(day))
+	return named < 0 ? undefined : dayOf(year, named + 1, day)
 }
 
 /** A number a cell can keep as one: not a code that starts with nought, nor one it would round. */
@@ -80,7 +81,7 @@ export const columnOf = (
 	first: boolean,
 ): Column => {
 	const values = first ? [] : words.flatMap((each) => (each.trim() === "" ? [] : [each.trim()]))
-	const every = (reads: (value: string) => unknown) =>
+	const every = (reads: (value: string) => CellValue | boolean | undefined) =>
 		values.length > 0 && values.every((value) => reads(value) !== undefined)
 	if (every(tickIn)) {
 		return {
