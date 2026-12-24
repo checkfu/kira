@@ -1564,7 +1564,7 @@ describe("an import from GitHub", () => {
 				assert.deepStrictEqual(
 					board.milestones.of("p1").map(({ name, target, issues }) => [name, target, issues]),
 					[
-						["Beta", 20270331, 1],
+						["Beta", 20_270_331, 1],
 						["Later", null, 0],
 					],
 				)
