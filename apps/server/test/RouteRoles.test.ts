@@ -163,6 +163,13 @@ describe("the roles the server's routes need", () => {
 		}
 	})
 
+	it("lets a member end what is theirs alone, which an admin has no way to", () => {
+		for (const path of ["/api/bots/b/chat-app", "/api/projects/p/chat-app"]) {
+			assert.strictEqual(routeRole("POST", path), "admin", path)
+			assert.strictEqual(routeRole("DELETE", path), "member", path)
+		}
+	})
+
 	it("reaches every row: none is hidden behind an earlier one", () => {
 		for (const [route, role] of Object.entries(ROUTE_ROLES)) {
 			const [method = "", path = ""] = route.split(" ")

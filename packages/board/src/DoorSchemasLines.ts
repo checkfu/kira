@@ -178,6 +178,8 @@ export interface DoorCall {
 	 * where that is not known; the first is the usual one. Read only for a command that names a model.
 	 */
 	readonly models?: ReadonlyMap<string, number | null> | undefined
+	/** The yes that makes a public link: the digest of its secret, and who said it. Never an agent's. */
+	readonly guest?: { readonly digest: string; readonly by: string } | undefined
 	/** A new record's id. */
 	readonly newId: (
 		type:
@@ -202,7 +204,8 @@ export interface DoorCall {
 			| "column"
 			| "view"
 			| "filter"
-			| "row",
+			| "row"
+			| "link",
 	) => string
 }
 
@@ -383,6 +386,33 @@ const unkeptNumberAt = (value: unknown, path: ReadonlyArray<string> = []): strin
 	return undefined
 }
 
+/** A field in a refusal, as a path of its keys: `edits[0].text`. */
+const pathText = (path: ReadonlyArray<PropertyKey>) =>
+	path
+		.map((step, at) =>
+			typeof step === "number" ? `[${step}]` : at === 0 ? String(step) : `.${String(step)}`,
+		)
+		.join("")
+
+/** The faults a caller meets most, a field left blank or filled too full, in plain words. */
+const plainFault: SchemaIssue.CheckHook = (issue) => {
+	const { minLength, maxLength } = issue.filter.annotations?.arbitraryConstraint ?? {}
+	return minLength === 1
+		? "can't be empty"
+		: maxLength !== undefined
+			? `can't be longer than ${maxLength}`
+			: SchemaIssue.defaultCheckHook(issue)
+}
+
+/** What a schema found wrong, a line a fault, each naming its field first. */
+const faultText = (issue: SchemaIssue.Issue): string =>
+	SchemaIssue.makeFormatterStandardSchemaV1({ checkHook: plainFault })(issue)
+		.issues.map(({ path = [], message }) => {
+			const field = pathText(path.map((step) => (typeof step === "object" ? step.key : step)))
+			return `${field === "" ? "" : `${field}: `}${message}.`
+		})
+		.join("\n")
+
 /** Each command by its input schema, to name it in a refusal. */
 let commandOf: ReadonlyMap<Schema.Top, string> | undefined
 
@@ -424,7 +454,7 @@ export const decode = <S extends Schema.Codec<unknown, unknown>>(
 			: missing.length > 0
 				? `${command} is missing ${listed(missing.map((field) => field.name))}.`
 				: Result.isFailure(result)
-					? (wrongItem(schema, input) ?? result.failure.message)
+					? (wrongItem(schema, input) ?? faultText(result.failure.issue))
 					: ""
 	const needs = fields.filter((field) => !field.optional).map((field) => field.name)
 	const may = fields.filter((field) => field.optional).map((field) => field.name)

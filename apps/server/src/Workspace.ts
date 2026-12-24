@@ -1188,6 +1188,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileArrived: fileGate.arrived,
 					/** What someone with a public link is shown: see LinkRoutes.ts. */
 					guestPage: guestGate.page,
+					guestMark: guestGate.mark,
 					guestFile: guestGate.file,
 					/** What the server's Worker asks of a session's feed before it carries it: see CodeFeedGate.ts. */
 					feedOpening: openingOfFeed,

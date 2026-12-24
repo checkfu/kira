@@ -281,6 +281,36 @@ describe("the whole workspace taken out", () => {
 			}),
 	)
 
+	it.effect("names nothing that could be written outside the folder it is opened in", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const names = [
+				"..",
+				"../../etc/passwd",
+				"/root",
+				String.raw`C:\x`,
+				String.raw`..\..\x`,
+				".",
+				"a/../../b",
+				"\u0000..",
+			]
+			for (const [index, name] of names.entries()) {
+				const file = made.upload(`file_${index}`, name, "x", ADA)
+				doc(made, `d${index}`, name, `[it](/api/files/${file})`)
+				doc(made, `in${index}`, name, "", `d${index}`)
+			}
+			made.board.tables.create({ id: "t", title: "../t" }, at(ADA, 3), "k-t")
+			const { read } = yield* made.files(ADA, "everything")
+			assert.isAbove(read.size, 3 * names.length)
+			for (const path of read.keys()) {
+				assert.notMatch(path, /[\\:\p{Cc}]/u)
+				for (const part of path.split("/")) {
+					assert.notInclude(["", ".", ".."], part, path)
+				}
+			}
+		}),
+	)
+
 	it.effect("is refused to a stranger and to anyone signed out", () =>
 		Effect.gen(function* () {
 			const made = workspace()
