@@ -44,7 +44,7 @@ export interface TurnFooterFile {
 	readonly deletions: number
 }
 
-export interface TurnFooterOptions<M> {
+export interface TurnFooterOptions<M, Beside extends View.Input<M, unknown> = never> {
 	/** names the footer's Copy button among others on the page */
 	readonly key: string
 	/** milliseconds the turn ran, or has run so far */
@@ -86,7 +86,7 @@ export interface TurnFooterOptions<M> {
 	/** pressing Edit: the app puts what began this turn in its box, to change and send again. No such action when left out */
 	readonly edited?: M
 	/** what the app puts after the actions, in the same row: its reactions */
-	readonly beside?: View.Input<M, never>
+	readonly beside?: Beside
 }
 
 const styles = stylex.create({
@@ -212,7 +212,7 @@ const timeOf = (iso: string, timeZone: string | undefined, locale: string | unde
 const thumb = <M>(
 	h: Html.H<M>,
 	kind: TurnRating,
-	o: TurnFooterOptions<M>,
+	o: Omit<TurnFooterOptions<M>, "beside">,
 	rated: (rating: TurnRating | "none") => M,
 ) => {
 	const on = o.rating === kind
@@ -277,7 +277,10 @@ const action = <M>(
 				.children(h.path.attr("d", iconPaths[icon])),
 		)
 
-export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
+export const TurnFooter = <M, const Beside extends View.Input<M, unknown> = never>(
+	h: Html.H<M>,
+	o: TurnFooterOptions<M, Beside>,
+) => {
 	const state = o.state ?? "done"
 	const files = o.files ?? []
 	const limit = Math.max(0, o.limit ?? 2)
