@@ -1367,9 +1367,9 @@ const styles = stylex.create({
 		minHeight: 36,
 		paddingInline: space.lg,
 		paddingBlock: space.xs,
-		borderBottomWidth: stroke.hairline,
-		borderBottomStyle: "solid",
-		borderBottomColor: color.line,
+		borderTopWidth: stroke.hairline,
+		borderTopStyle: "solid",
+		borderTopColor: color.line,
 		fontSize: font.sm,
 		color: color.muted,
 	},
@@ -4779,7 +4779,6 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				.onMount(RestoreCollectionFocus())
 			return root.children(
 				actionBar,
-				noticeBar,
 				live,
 				Menu(h, {
 					props: {
@@ -5295,6 +5294,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						})
 					},
 				}),
+				// under the rows: above them, each message that came or went moved every row, and a click on
+				// one landed on the next
+				noticeBar,
 				h.div.attrs(sx(styles.footer)).children(
 					props.total !== undefined && props.total > props.records.length
 						? t(h, "table.countOfTotal", {

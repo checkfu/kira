@@ -75,6 +75,14 @@ const launch = () =>
 		)
 	})
 
+/** The words that were not kept, said after the grid's last cell: where they move no row. */
+const UNDER_THE_ROWS = Locator.make("the words not kept, under the rows", (root) => {
+	const all = Locator.elements(root)
+	const lastCell = all.findLastIndex((node) => node.tag === "td")
+	const dismiss = Locator.all(root, HtmlLocator.role("button", { name: "Dismiss" }))
+	return lastCell === -1 ? [] : dismiss.filter((node) => all.indexOf(node) > lastCell)
+})
+
 describe("a cell two people write", () => {
 	it("keeps the first one's words when the second saves after the page re-read them", async () => {
 		const { board, layer, pulse } = launch()
@@ -96,6 +104,9 @@ describe("a cell two people write", () => {
 			// with the words that were not kept: the editor is shut and the cell shows theirs
 			yield* page.expect(Locator.text(`${OVERTAKEN} Yours was: 5`)).toExist()
 			yield* page.expect(HtmlLocator.role("gridcell", { name: /^8$/u })).toExist()
+			// SEEN: said above the rows, it moved them as it came and went, and a double-click on one
+			// opened the row under it
+			yield* page.expect(UNDER_THE_ROWS).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
