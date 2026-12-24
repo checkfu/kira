@@ -18,6 +18,7 @@ import { Shade } from "./Shades.ts"
 import { unclamped } from "./Clamp.ts"
 import { PenTrack } from "./Pen.ts"
 import type { PenShown } from "./Pen.ts"
+import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { touch } from "../ui/uicontext/components/Touch.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -248,6 +249,23 @@ const styles = stylex.create({
 		gap: 80,
 		transformOrigin: "0 0",
 	},
+	// what waits while a frame is played, dimmed: the stage's own ground over it
+	aside: { position: "absolute", zIndex: 1, backgroundColor: color.app, opacity: 0.72 },
+	// the frame played is seen in its page alone; its name stays
+	played: { zIndex: 2, visibility: "hidden" },
+	play: {
+		position: "relative",
+		display: "inline-grid",
+		placeItems: "center",
+		marginInlineStart: 4,
+		padding: 2,
+		borderWidth: 0,
+		borderRadius: 4,
+		color: "inherit",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		cursor: "pointer",
+		verticalAlign: "middle",
+	},
 	artboard: { position: "relative", flexShrink: 0 },
 	label: {
 		position: "absolute",
@@ -257,6 +275,7 @@ const styles = stylex.create({
 		paddingBlockEnd: 6,
 		fontSize: font.base,
 		color: color.muted,
+		visibility: "visible",
 		whiteSpace: "nowrap",
 		transformOrigin: "0 100%",
 		scale: "calc(1 / var(--stage_zoom))",
@@ -511,6 +530,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly points: PointsShown | null
 		/** the path the pen is drawing; null when the pen is put away */
 		readonly pen: PenShown | null
+		/** the frame being played in place, and the page it is played in; null when none is */
+		readonly playing: { readonly frame: string; readonly page: View.Content<M, never> } | null
+		/** the frame whose name tag offers to play it, and what a press on that says */
+		readonly play: { readonly frame: string; readonly pressed: M } | null
 		readonly to: (message: StageMessage) => M
 	},
 	...overlay: C
@@ -696,6 +719,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-archived": options.archived === true ? "" : undefined,
 				"data-deep": options.deep === true ? "" : undefined,
 				"data-commenting": options.commenting === true ? "" : undefined,
+				"data-playing": options.playing === null ? undefined : "",
 				"data-panning": options.panning === true ? "" : undefined,
 				// a drag from where the pointer is would sweep a box: the marquee cursor says so
 				"data-sweep": sweeping ? "" : undefined,
@@ -752,10 +776,21 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
 					})
 					.children(
+						// over everything on the page but the frame being played
+						options.playing !== null &&
+							h.div
+								.key("aside")
+								.attrs(sx(styles.aside))
+								.style({
+									left: `${camera.x}px`,
+									top: `${camera.y}px`,
+									width: `${100 / camera.zoom}vw`,
+									height: `${100 / camera.zoom}vh`,
+								}),
 						shown(options.tops).map((layer) =>
 							h.div
 								.key(layer.id)
-								.attrs(sx(styles.artboard))
+								.attrs(sx(styles.artboard, options.playing?.frame === layer.id && styles.played))
 								// a frame that has been put somewhere is there; one never moved waits in the row
 								.style(onCanvas(layer.styles))
 								.children(
@@ -766,6 +801,17 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 										})
 										.children(
 											labelOf(layer, options.tops),
+											options.play?.frame === layer.id &&
+												h.button
+													.key("play")
+													.attrs({
+														type: "button",
+														"aria-label": `Play ${labelOf(layer, options.tops)}`,
+														title: "Play this frame in place",
+														...sx(touch.target, styles.play),
+													})
+													.on("click", options.play.pressed)
+													.children(Icon(h, "play", 12)),
 											(options.atWork?.get(layer.id) ?? []).map((each) =>
 												h.span
 													.key(`at-work:${each.bot}`)
@@ -784,6 +830,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 													),
 											),
 										),
+									options.playing?.frame === layer.id && options.playing.page,
 									// its left and top are its board's: on the frame too they would move it twice
 									// once it is made the origin of what is placed in it
 									draw(unplaced(layer), options.tokens),

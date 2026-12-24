@@ -262,6 +262,43 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a frame is played in place, follows an edit without starting over, and Escape goes back",
+		walk: async ({ page, open }) => {
+			const words = page.locator("[data-plane] [data-kind=text]").first()
+			await open(basic.path, words)
+			await words.click()
+			const canvas = page.getByRole("application", { name: "Canvas" })
+			const picked = await canvas.getAttribute("data-selected")
+			await page.keyboard.press("ControlOrMeta+Enter")
+			const played = page
+				.frameLocator("iframe[title='Playing Card']")
+				.getByText("Ship the launch", { exact: true })
+			await seen(played)
+			// a mark on the element itself, which one drawn anew would not have
+			await played.evaluate((node) => Object.assign(node, { kept: true }))
+			const opacity = page.getByLabel("Opacity", { exact: true })
+			await opacity.fill("50")
+			await opacity.press("Enter")
+			// (what the stage draws of a frame being played is under it, unseen)
+			await page
+				.locator("[data-plane] [data-kind=text][style*='opacity']")
+				.waitFor({ state: "attached" })
+			const after = await played.evaluate((node) => ({
+				kept: "kept" in node,
+				opacity: getComputedStyle(node).opacity,
+			}))
+			must(after.opacity === "0.5", `The edit was not played: opacity ${after.opacity}`)
+			must(after.kept, "The frame was drawn anew by an edit")
+			await played.click()
+			await page.keyboard.press("Escape")
+			await gone(page.locator("iframe[title='Playing Card']"))
+			must(
+				(await canvas.getAttribute("data-selected")) === picked,
+				"What was picked is not picked after playing",
+			)
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })

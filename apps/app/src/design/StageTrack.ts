@@ -79,6 +79,9 @@ interface Carry {
 	readonly over: HTMLElement | null
 }
 
+/** What the canvas is in the middle of while a double click opens nothing in it. */
+const WAITS = ["data-panning", "data-commenting", "data-playing"]
+
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	Stream.callback<StageMessage>((queue) => {
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
@@ -93,8 +96,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			deepKey(event) || node.hasAttribute("data-deep")
 		// a pointer press carries no count of presses: the double click does
 		const onDouble = (event: MouseEvent) => {
-			// with the hand or the comment tool, two quick clicks are two, and open nothing
-			if (node.hasAttribute("data-panning") || node.hasAttribute("data-commenting")) {
+			// with the hand or the comment tool, or beside a frame being played, two quick clicks are
+			// two, and open nothing
+			if (WAITS.some((attribute) => node.hasAttribute(attribute))) {
 				return
 			}
 			// what is drawn at that point, through the picked layer's resize handles: they cover a few
@@ -143,6 +147,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 		// it stops here, before the area around the stage that opens the menu
 		const onContext = (event: MouseEvent) => {
 			const target = isElement(event.target) ? event.target : null
+			if (node.hasAttribute("data-playing")) {
+				event.preventDefault()
+				event.stopPropagation()
+				return
+			}
 			if (target !== null && target.closest("[contenteditable]") !== null) {
 				event.stopPropagation()
 				return
@@ -175,7 +184,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 		const onPaste = (event: ClipboardEvent) => {
 			const target = event.target
 			const held = event.clipboardData
-			if (held === null || (isElement(target) && target.closest("[contenteditable]") !== null)) {
+			if (
+				held === null ||
+				node.hasAttribute("data-playing") ||
+				(isElement(target) && target.closest("[contenteditable]") !== null)
+			) {
 				return
 			}
 			const plain = held.getData("text/plain")
@@ -208,6 +221,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			}
 		}
 		const onFilesDropped = (event: DragEvent) => {
+			if (node.hasAttribute("data-playing")) {
+				event.preventDefault()
+				return
+			}
 			const carried = event.dataTransfer
 			const component = carried?.getData(COMPONENT_DRAG) ?? ""
 			const icon = carried?.getData(ICON_DRAG) ?? ""
@@ -317,6 +334,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// a tool is put down here: the page's own Escape, for a focus elsewhere, has nothing to do
 				(event.key === "Escape" &&
 					(node.hasAttribute("data-armed") ||
+						node.hasAttribute("data-playing") ||
 						node.hasAttribute("data-panning") ||
 						node.hasAttribute("data-commenting"))) ||
 				// an arrow moves the selected layer, or the view with none; never the page around it
@@ -431,6 +449,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						under.closest("[data-handle]") !== null ||
 						!(under === node || under.closest("[data-plane]") !== null)
 					) {
+						return
+					}
+					if (node.hasAttribute("data-playing")) {
+						offer(StageMessage.PressedOffPlay())
 						return
 					}
 					// a locked layer is not picked here: what holds it is, or nothing

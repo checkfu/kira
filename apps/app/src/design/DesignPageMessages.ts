@@ -20,7 +20,7 @@ import { ORIENTATIONS } from "./Orient.ts"
 import { TOKEN_KINDS } from "@kira/board/TokenKinds"
 import { Picked as PickedIcon } from "./IconPicker.ts"
 import { SIDE_TABS } from "./SidePanel.ts"
-import { stageMessages } from "./StageTypes.ts"
+import { Box, stageMessages } from "./StageTypes.ts"
 import { Brought } from "../kira/DesignPictures.ts"
 import { BroughtFont, FontsFrom } from "../kira/DesignFonts.ts"
 import { PictureSpot } from "./Pictures.ts"
@@ -244,6 +244,13 @@ export const pageMessages = {
 	DuplicatedPage: { page: Schema.String },
 	ClickedPresent: {},
 	ClosedPresent: {},
+	/** play this frame in place, or the one that holds what is picked */
+	ClickedPlay: { frame: Schema.optional(Schema.String) },
+	/** heard from the frame being played: where it is on the stage, a link followed, or its end */
+	PlayPlaced: { box: Box },
+	PlayFollowed: { frame: Schema.String },
+	PlayBack: {},
+	PlayStopped: {},
 	TriedChoice: { trial: Schema.optional(Trial) },
 	PressedPresentKey: { key: Schema.String },
 	FollowedLink: { frame: Schema.String },
