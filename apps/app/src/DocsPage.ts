@@ -35,15 +35,16 @@ import { EntryIcon } from "./doc/Icon.ts"
 import { FileGrid } from "./doc/FileGrid.ts"
 import { FileView, KeepFileView, ReadFileView } from "./doc/FileView.ts"
 import { ReadVisited, Visited, VISITS_SHOWN } from "./doc/Visits.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { OpenFile, OpenFileEvents } from "./design/OpenFile.ts"
+import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
-import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
@@ -82,12 +83,25 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	visitTitle: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	picks: {
+		position: "relative",
+		cursor: "pointer",
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: font.base,
+		fontWeight: 500,
+		outline: { default: "none", ":focus-within": `2px solid ${color.focusRing}` },
+		outlineOffset: -1,
+	},
 	actions: { display: "flex", alignItems: "center", gap: 8 },
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
 const DocsPageMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
+	/** a design file saved from another app, picked or dropped here */
+	PickedFile: { file: Schema.instanceOf(globalThis.File) },
+	ClosedFile: {},
+	OpenedFile: { ids: Schema.Array(Schema.String) },
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** a copy of a file was made: it opens, and a notice offers Undo */
 	Duplicated: { id: Schema.String, title: Schema.String },
@@ -103,6 +117,13 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	/** a file put away, or why it was not */
 	Archived: { reason: Schema.NullOr(Schema.String) },
 })
+
+const openedFileToast = (count: number) =>
+	showToast({
+		id: "design:opened",
+		title: `Opened as ${count} designs`,
+		variant: "success",
+	})
 
 const FILE_MENU = { fields: [], entries: FILE_ENTRIES }
 
@@ -202,6 +223,8 @@ export const DocsPage = Html.component({
 		view: FileView,
 		/** they chose here, so it is kept */
 		picked: Schema.Boolean,
+		/** the design file being opened */
+		opening: Schema.NullOr(Schema.instanceOf(globalThis.File)),
 		/** the file a row's Rename is asking a name for */
 		renaming: Schema.NullOr(Schema.Struct({ id: Schema.String, was: Schema.String })),
 	}),
@@ -221,6 +244,7 @@ export const DocsPage = Html.component({
 		visited: [],
 		view: "grid" as const,
 		picked: false,
+		opening: null,
 		renaming: null,
 	}),
 	update: ($, message) =>
@@ -243,6 +267,18 @@ export const DocsPage = Html.component({
 					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(Command.asNoop),
 						),
+			PickedFile: ({ file }) => $.evolve({ error: null, opening: file }),
+			ClosedFile: () => $.evolve({ opening: null }),
+			OpenedFile: ({ ids }) => {
+				const [only, ...more] = ids
+				const closed = $.evolve({ opening: null })
+				// one is opened; of several, each is at the top of the list
+				return only === undefined
+					? closed
+					: more.length > 0
+						? closed.send(ToastProvider, openedFileToast(ids.length))
+						: closed.run(Router.push(AppRoute, KINDS.design.route(only)).pipe(Command.asNoop))
+			},
 			Duplicated: ({ id, title }) =>
 				$.evolve({ making: "ready" })
 					.send(ToastProvider, copiedDocToast(id, title))
@@ -339,7 +375,7 @@ export const DocsPage = Html.component({
 			: []
 		// with none there is nothing to picture: the list says how to start
 		const asCards = h.props.kind === "design" && model.view === "grid" && shown.length > 0
-		return Page(
+		const page = Page(
 			h,
 			{
 				trail: [{ label: kind.heading }],
@@ -361,6 +397,23 @@ export const DocsPage = Html.component({
 										onChange: (value) =>
 											DocsPageMessage.PickedView({ view: value === "list" ? "list" : "grid" }),
 									}),
+								h.props.kind === "design" &&
+									h.label
+										.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picks))
+										.children(
+											h.input
+												.attrs({
+													type: "file",
+													"aria-label": "Open a file",
+													title: "Open a design file saved from another app",
+													...sx(visuallyHidden),
+												})
+												.value("")
+												.on("change", ({ files }) =>
+													files[0] ? DocsPageMessage.PickedFile({ file: files[0] }) : undefined,
+												),
+											h.span.attrs({ "aria-hidden": "true" }).children("Open file"),
+										),
 								Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
 									.on("click", DocsPageMessage.ClickedNew())
 									.children(FrameIcon(h, "plus"), kind.create),
@@ -473,6 +526,16 @@ export const DocsPage = Html.component({
 						}),
 					}),
 				),
+			model.opening !== null &&
+				OpenFile(h, {
+					key: "open-file",
+					props: { file: model.opening },
+					onEmit: (event) =>
+						OpenFileEvents.match(event, {
+							Closed: () => DocsPageMessage.ClosedFile(),
+							Opened: ({ ids }) => DocsPageMessage.OpenedFile({ ids }),
+						}),
+				}),
 			model.renaming !== null &&
 				RenameFileDialog(h, {
 					key: `rename:${model.renaming.id}`,
@@ -481,5 +544,12 @@ export const DocsPage = Html.component({
 						RenameEvents.match(event, { Closed: () => DocsPageMessage.ClosedRename() }),
 				}),
 		)
+		return h.props.kind === "design"
+			? page
+					.dropTarget({ accepts: ["Files"], dropEffect: "copy" })
+					.on("drop", ({ files }) =>
+						files[0] ? DocsPageMessage.PickedFile({ file: files[0] }) : undefined,
+					)
+			: page
 	}),
 })
