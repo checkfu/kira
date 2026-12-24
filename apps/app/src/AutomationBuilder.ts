@@ -100,7 +100,7 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { AppRoute } from "./routes.ts"
 
@@ -197,7 +197,7 @@ const styles = stylex.create({
 		color: { default: color.muted, ":hover": color.fg },
 		cursor: "pointer",
 	},
-	/** a card's title, which opens the step's settings */
+	/** a card's title, which opens the step's settings: pressed or dragged anywhere on the card */
 	openStep: {
 		appearance: "none",
 		padding: 0,
@@ -209,6 +209,7 @@ const styles = stylex.create({
 		cursor: "pointer",
 		textDecorationLine: { default: "none", ":hover": "underline" },
 		textUnderlineOffset: 3,
+		"::after": { content: '""', position: "absolute", inset: 0, borderRadius: corner.card },
 	},
 	/** a link inside the settings: said in the line's words, underlined as a link reads */
 	link: {

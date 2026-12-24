@@ -1327,8 +1327,11 @@ export const makeHostedBots = (
 			)[0]?.vault
 			return vault === undefined ? null : { agent, vault }
 		},
-		/** Where the door is, as the screens knew when the bot was made; null where they couldn't tell. */
-		doorOf: (bot: string): string | null => live(bot)?.door ?? doorSeen(),
+		/**
+		 * Where a run reaches the door: the address last seen, since a tunnel or a domain changes after
+		 * a bot is made; before any was, the bot's own. Null where neither is known.
+		 */
+		doorOf: (bot: string): string | null => doorSeen() ?? live(bot)?.door ?? null,
 		/**
 		 * The workspace's door address, as any request through the door last said: what an automation
 		 * with no bot of its own uses to reach kira. Null until a request has said.

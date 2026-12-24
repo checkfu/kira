@@ -133,6 +133,35 @@ describe("a run's steps on its page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: a run that was Done, its failure path having made an issue, said "Failed at" in red
+	it("says no failure of a run that ended well: the step its path saw to says its own", async () => {
+		const held = [
+			ranStep({ step: "read", output: { text: "A bug." } }),
+			ranStep({ step: "file", failed: "getaddrinfo ENOTFOUND unreachable.invalid" }),
+		]
+		for (const [end, lines] of [
+			["done", 0],
+			["failed", 1],
+		] as const) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheRun, {})
+				const steps = HtmlLocator.role("list", { name: "Steps run" })
+				yield* page.expect(Locator.inside(steps, Locator.text("File"))).toExist()
+				yield* page.expect(Locator.text("Failed at File.")).toHaveCount(lines)
+			}).pipe(Effect.scoped, Effect.provide(withRun(held, end).layer), Effect.runPromise)
+		}
+	})
+
+	it("says a step's raw line once behind Details, when the run's line is the same one", async () => {
+		const why = "fetch failed: getaddrinfo ENOTFOUND unreachable.invalid"
+		const { layer } = withRun([ranStep({ step: "file", failed: why })], "failed", `file: ${why}`)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.expect(Locator.text("Failed at File.")).toExist()
+			yield* page.expect(Locator.text(`file: ${why}`, { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows a run that succeeded: each step, what it is as written, and what it gave back", async () => {
 		const { layer } = withRun(
 			[

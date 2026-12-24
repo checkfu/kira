@@ -1740,7 +1740,6 @@ export const makeBoard = (
 			setPrefix,
 			/** The door address a request through the door last said; null before one has. */
 			doorUrl: () => setting("door_url") ?? null,
-			sayDoorUrl: (url: string) => setSetting("door_url", url),
 			/** The workspace's vault on the agent service, once it was made there; null before. */
 			workspaceVaultId: () => setting("workspace_vault") ?? null,
 			sayWorkspaceVaultId: (id: string) => setSetting("workspace_vault", id),

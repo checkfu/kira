@@ -33,6 +33,15 @@ const madeOnHost = (b: ReturnType<typeof board>) =>
 	b.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "digest-1" }, 5)
 
 describe("bots that live in kira", () => {
+	// SEEN: a run went on calling the address its bot was made with after the door had moved
+	it("a run reaches the door where it was last seen, not where it was when the bot was made", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		assert.strictEqual(b.hosted.doorOf(NEW.id), DOOR)
+		b.hosted.seenDoor("https://moved.example")
+		assert.strictEqual(b.hosted.doorOf(NEW.id), "https://moved.example")
+	})
+
 	it("is made by its person as a bot that may write and is trusted, waiting for the host", () => {
 		const b = board()
 		const bot = b.hosted.make(NEW, person(ADA, 2), DOOR)

@@ -390,6 +390,8 @@ export const RunSteps = Html.component({
 		run: Schema.String,
 		/** queued, running or waiting: its steps are read again while it goes */
 		going: Schema.Boolean,
+		/** it ended well: a step that failed was seen to by its own path, and only its row says so */
+		done: Schema.Boolean,
 		/** when it started, said while it is going and no step has run yet */
 		began: Schema.Int,
 		/** what it failed with, by its own line: said here once, with the step its steps failed at */
@@ -416,7 +418,8 @@ export const RunSteps = Html.component({
 		const depths = depthsOf(steps ?? [])
 		// "Failed at …" only once the run has failed: while it goes, a failed step is tried again. Once
 		// it has, one line says it: the step its steps failed at, else what its own line says
-		const failedLine = h.props.going ? null : runFailedWithSteps(h.props.failed, steps)
+		const failedLine =
+			h.props.going || h.props.done ? null : runFailedWithSteps(h.props.failed, steps)
 		const retrying = steps === undefined || !h.props.going ? undefined : tryingAgain(steps)
 		// SEEN: for about 30 seconds a new run said only "No step has run yet."
 		const none = h.props.going ? `Starting… It began at ${beganAt(h.props.began)}.` : "No step ran."

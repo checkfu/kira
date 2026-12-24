@@ -463,6 +463,7 @@ export const AutomationRunPage = Html.component({
 									props: {
 										run: run.id,
 										going: run.state !== "ended",
+										done: run.endedHow === "done",
 										began: run.startedAt,
 										failed,
 										inKira: run.inKira,
