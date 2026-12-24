@@ -1,0 +1,284 @@
+import type { Locator } from "playwright-core"
+import { person } from "@kira/board/Values"
+import { basic } from "../apps/app/scenes/designs.ts"
+import { BEA, bea } from "../apps/app/scenes/scene.ts"
+import type { Scene } from "../apps/app/scenes/scene.ts"
+import { gone, must, seen } from "./PathWalk.ts"
+import type { Path } from "./PathWalk.ts"
+
+// Where things are drawn, measured in the browser that draws them. Each was seen wrong once, by a
+// person, and a test that has no browser could only hold the words of the style that fixed it.
+
+const ADA = "ada@example.com"
+const LONG =
+	"The plan for the launch of the new page, with everything that is still left to do in it"
+
+/** What the layouts need: a doc with headings, a long name, a thread, and a notice from someone else. */
+export const layouts: Scene = {
+	path: "/doc/layout_doc",
+	seed: (board) => {
+		const ada = (minute: number) => person(ADA, bea(minute).at)
+		board.people.invite(ADA, bea(1))
+		board.people.join(ADA, "Ada", ada(2))
+		board.docs.create(
+			{ id: "layout_doc", title: LONG, text: "# One\n\n## Two\n\n### Three\n\nWords." },
+			bea(3),
+			"layout-doc",
+		)
+		board.channels.create({ id: "layout_channel", title: "plans" }, bea(3), "layout-channel")
+		for (const [id, body, parent] of [
+			["layout_first", "Who brings the cake?", null],
+			["layout_second", "And the candles?", null],
+			["layout_reply", "I do.", "layout_first"],
+		] as const) {
+			board.messages.post(
+				{ id, homeType: "channel", home: "layout_channel", body, parent },
+				bea(4),
+				id,
+			)
+		}
+		board.emoji.set("layout_first", "👍", true, bea(5))
+		board.issues.file({ id: "layout_issue", title: LONG }, bea(5), "layout-issue")
+		// given to Bea by someone else, which her inbox says
+		board.issues.edit("layout_issue", "assignee", null, BEA, ada(6), "layout-given")
+	},
+}
+
+const boxOf = async (what: Locator) => {
+	await seen(what)
+	const box = await what.first().boundingBox()
+	if (box === null) {
+		throw new Error(`${what.toString()} is not drawn`)
+	}
+	return { ...box, right: box.x + box.width, bottom: box.y + box.height }
+}
+type Box = Awaited<ReturnType<typeof boxOf>>
+
+const overlap = (one: Box, other: Box) =>
+	one.x < other.right && other.x < one.right && one.y < other.bottom && other.y < one.bottom
+
+const styleOf = (what: Locator, property: string) =>
+	what.first().evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property)
+const pixels = async (what: Locator, property: string) =>
+	Number.parseFloat(await styleOf(what, property))
+
+/** Whether no line is drawn around it: it has none, or one nobody can see. */
+const ringless = async (what: Locator) =>
+	(await styleOf(what, "border-top-width")) === "0px" ||
+	/, 0\)$|^transparent$|\/ 0\)$/u.test(await styleOf(what, "border-top-color"))
+
+/** How far across and down a finger may land and still press this, through its middle. */
+const reachOf = async (what: Locator) => {
+	await seen(what)
+	await what.first().scrollIntoViewIfNeeded()
+	return what.first().evaluate((node) => {
+		const box = node.getBoundingClientRect()
+		const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+		const pressed = (dx: number, dy: number) => {
+			const hit = document.elementFromPoint(x + dx, y + dy)
+			return hit !== null && (node.contains(hit) || hit.closest("label")?.contains(node) === true)
+		}
+		const run = (dx: number, dy: number) => {
+			let far = 0
+			while (far < 60 && pressed(dx * (far + 1), dy * (far + 1))) {
+				far += 1
+			}
+			return far
+		}
+		return { across: run(1, 0) + run(-1, 0) + 1, down: run(0, 1) + run(0, -1) + 1 }
+	})
+}
+
+export const LAYOUTS: ReadonlyArray<Path> = [
+	{
+		// SEEN: a design's header ran 17px past the edge, and approval cards past the list's
+		name: "phone: no page has a control past the screen's edge",
+		size: "phone",
+		walk: async ({ page, open }) => {
+			for (const [address, ready] of [
+				["/issues", "Write the announcement"],
+				["/inbox", LONG],
+				["/doc/layout_doc", "Words."],
+				["/chat/layout_channel", "And the candles?"],
+				["/table/look_table", "Ada"],
+				[basic.path, "Home screen"],
+			] as const) {
+				await open(address, page.getByText(ready).filter({ visible: true }))
+				const past = await page.evaluate(() => {
+					const scrolls = (node: Element | null): boolean =>
+						node !== null &&
+						(/auto|scroll/u.test(getComputedStyle(node).overflowX) || scrolls(node.parentElement))
+					return [...document.querySelectorAll("a, button, input, textarea")]
+						.filter(
+							(node) =>
+								node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+								node.getBoundingClientRect().right > innerWidth + 0.5 &&
+								node.getBoundingClientRect().left < innerWidth &&
+								!scrolls(node.parentElement),
+						)
+						.map((node) => node.getAttribute("aria-label") ?? node.textContent)
+				})
+				must(past.length === 0, `${address} has past its edge: ${past.join(", ")}`)
+			}
+		},
+	},
+	{
+		// SEEN: a new issue's notice lay over the bar at the bottom, and a tap on Chat did nothing; the
+		// notice that the app is offline lay over it too
+		name: "phone: a notice sits above the bar at the bottom, and so does the offline one",
+		size: "phone",
+		walk: async ({ page, open }) => {
+			await open("/issues", page.getByText("Write the announcement"))
+			await page.getByRole("button", { name: "New issue" }).first().click()
+			const dialog = page.locator("[role=dialog][data-open]")
+			await seen(dialog)
+			await page.keyboard.type("Buy the candles")
+			await page.keyboard.press("ControlOrMeta+Enter")
+			const chat = page.getByRole("link", { name: "Chat", exact: true })
+			const filed = page.getByText(/^Filed KIR-\d+$/u).filter({ visible: true })
+			must(!overlap(await boxOf(filed), await boxOf(chat)), "The notice lies over the bar")
+			await chat.click()
+			await page.waitForURL(/\/chat/u)
+			await page.context().setOffline(true)
+			const offline = page.getByText(/You.re offline/u)
+			must(
+				!overlap(await boxOf(offline), await boxOf(chat)),
+				"The offline notice lies over the bar",
+			)
+			await page.context().setOffline(false)
+		},
+	},
+	{
+		// SEEN: the drawer stayed open over the channel just made in it, and took every tap
+		name: "phone: a channel made in the drawer opens with the drawer shut",
+		size: "phone",
+		walk: async ({ page, open }) => {
+			await open("/chat/layout_channel", page.getByText("And the candles?"))
+			await page.getByRole("button", { name: "Show chat" }).click()
+			await page.getByRole("button", { name: "New channel" }).first().click()
+			await page.keyboard.type("cakes")
+			await page.keyboard.press("Enter")
+			await gone(page.getByText("And the candles?"))
+			await page.getByPlaceholder("Message the channel").click({ timeout: 5000 })
+			await page.keyboard.type("First")
+			const wrote = await page.getByPlaceholder("Message the channel").inputValue()
+			must(wrote === "First", `The composer holds "${wrote}"`)
+		},
+	},
+	{
+		// SEEN (KIR-226): rows, fields and round buttons a finger missed
+		name: "phone: a finger has 44px for a row, a field and a round button",
+		size: "phone",
+		walk: async ({ page, open }) => {
+			const small: Array<string> = []
+			const wants = async (name: string, what: Locator, across = 44) => {
+				const reach = await reachOf(what)
+				if (reach.across < across || reach.down < 44) {
+					small.push(`${name} ${reach.across}x${reach.down}`)
+				}
+			}
+			await open("/issues", page.getByText("Write the announcement"))
+			await wants("an issue's row", page.getByRole("link", { name: /Write the announcement/u }))
+			await wants("Filter", page.getByRole("button", { name: "Filter", exact: true }))
+			await wants("Display", page.getByRole("button", { name: "Display", exact: true }))
+			await open("/chat/layout_channel", page.getByText("And the candles?"))
+			await wants("the composer", page.getByPlaceholder("Message the channel"))
+			await wants("a thread's line", page.getByRole("button", { name: /1 reply/u }))
+			await open("/bots/yours", page.getByRole("link", { name: /^Ivy/u }).filter({ visible: true }))
+			await page.getByRole("button", { name: "New bot" }).filter({ visible: true }).click()
+			const dialog = page.locator("[role=dialog][data-open]")
+			await wants("a new bot's name", dialog.getByRole("textbox").first())
+			await wants("its switch", dialog.getByRole("switch"))
+			await wants("Cancel", dialog.getByRole("button", { name: "Cancel" }))
+			must(small.length === 0, `Too small: ${small.join(", ")}`)
+		},
+	},
+	{
+		// SEEN: the row's faded time lay over its tools and took their clicks. A click here is made at the
+		// point on the screen, and fails when something else is there
+		name: "an inbox row's Done is pressed where the time was, and leaves the words where they are",
+		walk: async ({ page, open }) => {
+			const row = page.getByRole("listitem").filter({ hasText: LONG })
+			await open("/inbox", row)
+			const words = row.getByText(LONG)
+			const before = await boxOf(words)
+			await row.hover()
+			const done = row.getByRole("button", { name: /^Done/u })
+			const after = await boxOf(words)
+			must(before.width === after.width, `The title went from ${before.width} to ${after.width}`)
+			must(before.height > 30, `The title is one line of ${before.height}px, cut`)
+			await done.click({ timeout: 5000 })
+			await gone(row)
+		},
+	},
+	{
+		// SEEN: a bar of actions floated over the message above it; and a popup opened from it took no
+		// click once the pointer had left the message
+		name: "a message's bar stays at its own message, and a popup of it can be pressed",
+		walk: async ({ page, open }) => {
+			await open("/chat/layout_channel", page.getByText("And the candles?"))
+			const second = page.locator("#message-layout_second, [id$=layout_second]").first()
+			await second.hover()
+			const bar = second.getByRole("toolbar", { name: "Message actions" })
+			const [message, actions] = [await boxOf(second), await boxOf(bar)]
+			must(actions.y >= message.y - 0.5, `The bar is ${message.y - actions.y}px above its message`)
+			await bar.getByRole("button", { name: "Add a reaction" }).click()
+			const plus = bar.getByRole("button", { name: "+1" })
+			await seen(plus)
+			await page.mouse.move(5, 5)
+			await plus.click({ timeout: 5000 })
+			await seen(second.getByRole("button", { name: /👍/u }))
+		},
+	},
+	{
+		// SEEN: a body's heading was larger than the title above it; a reply line larger than its message
+		name: "a doc's title is its largest text, and a reply line is no larger than its message",
+		walk: async ({ page, open }) => {
+			await open("/doc/layout_doc", page.getByText("Words."))
+			const sizes = [
+				await pixels(page.getByRole("textbox", { name: "Title" }), "font-size"),
+				await pixels(page.getByRole("heading", { name: "One", exact: true }), "font-size"),
+				await pixels(page.getByRole("heading", { name: "Two", exact: true }), "font-size"),
+				await pixels(page.getByRole("heading", { name: "Three", exact: true }), "font-size"),
+				await pixels(page.getByText("Words."), "font-size"),
+			]
+			must(
+				sizes.every((size, n) => n === 0 || size < (sizes[n - 1] ?? 0)),
+				`Title, headings and words are ${sizes.join(", ")}`,
+			)
+			await open("/chat/layout_channel", page.getByText("And the candles?"))
+			const line = await pixels(page.getByRole("button", { name: /1 reply/u }), "font-size")
+			const words = await pixels(page.getByText("And the candles?"), "font-size")
+			must(line <= words, `The reply line is ${line}px beside words of ${words}px`)
+		},
+	},
+	{
+		// SEEN: star, follow and copy wore a ring at rest and More did not, and More was 24px beside 28
+		name: "the round buttons of a record's bar are one size, with no ring at rest",
+		walk: async ({ page, open }) => {
+			for (const address of ["/doc/layout_doc", "/table/look_table", "/chat/layout_channel"]) {
+				const more = page.getByRole("main").getByRole("button", { name: /^More/u })
+				await open(address, more)
+				const star = page.getByRole("main").getByRole("button", { name: /^(Star|Pinned|Copy)/u })
+				for (const button of [more, star]) {
+					const { width, height } = await boxOf(button)
+					must(width === 28 && height === 28, `${address}: a button of ${width}x${height}`)
+					must(await ringless(button), `${address}: a button with a ring`)
+				}
+			}
+		},
+	},
+	{
+		// SEEN: Chat's search was an outlined box among quiet rows
+		name: "Chat's search is a quiet row until the caret is in it",
+		walk: async ({ page, open }) => {
+			const search = page.getByRole("searchbox", { name: "Search messages" })
+			await open("/chat/layout_channel", search)
+			must(await ringless(search), "It has a ring at rest")
+			await search.click()
+			// it fades in
+			await page.waitForTimeout(500)
+			must(!(await ringless(search)), "It has no ring with the caret in it")
+		},
+	},
+]
