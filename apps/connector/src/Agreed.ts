@@ -1,4 +1,4 @@
-import type { SetupPlan } from "@kira/wire/MachineApi"
+import type { MachineServer, SetupPlan } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
@@ -19,6 +19,7 @@ const { dirname, join } = paths
 export type ProjectText =
 	| { readonly _tag: "Setup"; readonly plan: SetupPlan }
 	| { readonly _tag: "Run" | "Archive"; readonly script: string }
+	| { readonly _tag: "Server"; readonly server: MachineServer }
 
 const Agreed = Schema.Record(Schema.String, Schema.String)
 
@@ -26,18 +27,51 @@ const agreedPath = () => join(dirname(keptPath()), "setups.json")
 
 /** What each kind's yes is kept under. A setup's is its project alone, as when it was the only one. */
 const KINDS = { Run: "run", Archive: "archive" } as const
-const keyOf = (project: string, text: ProjectText): string =>
-	text._tag === "Setup" ? project : `${KINDS[text._tag]}:${project}`
+const keyOf = (project: string, text: ProjectText): string => {
+	switch (text._tag) {
+		case "Setup":
+			return project
+		case "Server":
+			return `server:${project}:${text.server.name}`
+		default:
+			return `${KINDS[text._tag]}:${project}`
+	}
+}
+
+/** Everything a yes is to, in an order of its own: another word of any of it is another text. */
+const saidOf = (project: string, text: ProjectText): ReadonlyArray<unknown> => {
+	switch (text._tag) {
+		case "Setup":
+			return [project, text.plan.script, text.plan.copy]
+		case "Server": {
+			const { server } = text
+			return server._tag === "Http"
+				? [
+						"server",
+						project,
+						"http",
+						server.name,
+						server.url,
+						server.values.map(({ header, from }) => [header, from]),
+					]
+				: [
+						"server",
+						project,
+						"program",
+						server.name,
+						server.command,
+						server.args,
+						server.values.map(({ name, from }) => [name, from]),
+					]
+		}
+		default:
+			return [KINDS[text._tag], project, text.script]
+	}
+}
 
 const hashOf = (project: string, text: ProjectText): string =>
 	createHash("sha256")
-		.update(
-			JSON.stringify(
-				text._tag === "Setup"
-					? [project, text.plan.script, text.plan.copy]
-					: [KINDS[text._tag], project, text.script],
-			),
-		)
+		.update(JSON.stringify(saidOf(project, text)))
 		.digest("hex")
 
 /** What is kept. A file that can't be read agrees to nothing. */

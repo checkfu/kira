@@ -1,0 +1,154 @@
+import type { ArrangeChange } from "@kira/board/MachineArranging"
+import type { ServerTried } from "@kira/board/ToolServers"
+import { toolServersIn } from "@kira/board/ToolServers"
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ArrangeMachine } from "../src/MachineSetup.ts"
+import { ProjectTools } from "../src/ProjectTools.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// The tool servers a project gives its sessions, on the project's page: added, changed, turned off,
+// tried on the reader's own machine, and never with a secret in them.
+
+const STUDIO = `machine_${"a".repeat(32)}`
+
+const Page = Html.component({
+	name: "Page",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () => ProjectTools(h, { key: "tools", props: { project: "p1", archived: false } }),
+		}),
+})
+
+const setUp = (result: ServerTried) => {
+	const { board, layer } = world(
+		(made) => {
+			made.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			made.projects.create({ id: "p1", title: "Shop", code: true }, person(BEA, 3), "k1")
+			made.connections.start(
+				{ id: "c1", owner: "workspace", server: "https://mcp.errors.example/v1" },
+				person(BEA, 4),
+				"k2",
+			)
+		},
+		[],
+		undefined,
+		undefined,
+		[STUDIO],
+	)
+	const asked: Array<ArrangeChange> = []
+	const machine = ArrangeMachine.toLayer(
+		Effect.succeed(({ change }) =>
+			Effect.sync(() => {
+				asked.push(change)
+				return { _tag: "Tried", result } as const
+			}),
+		),
+	)
+	return { board, asked, layers: Layer.mergeAll(layer, machine) }
+}
+const button = (name: string) => HtmlLocator.role("button", { name })
+const textbox = (name: string) => HtmlLocator.role("textbox", { name })
+
+describe("a project's tool servers", () => {
+	it("take a program with the names of its variables, and never the secret itself", async () => {
+		const { board, layers } = setUp({ _tag: "NotAllowed" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(button("Add a program as a tool server"))
+			yield* page.type(textbox("Name"), "database")
+			yield* page.type(textbox("Program"), "npx")
+			yield* page.type(textbox("Arguments"), "db-mcp\n--read-only")
+			yield* page.type(textbox("Variables"), "db://user:secret@shop")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("Never the secret itself", { exact: false })).toExist()
+			assert.isNull(board.projects.get("p1")?.tool_servers ?? null)
+			yield* page.type(textbox("Variables"), "DATABASE_URL=SHOP_DB")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("npx db-mcp --read-only")).toExist()
+			yield* page
+				.expect(Locator.text("Read from the machine: DATABASE_URL from SHOP_DB."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+		assert.deepStrictEqual(toolServersIn(board.projects.get("p1")?.tool_servers), [
+			{
+				_tag: "Program",
+				name: "database",
+				command: "npx",
+				args: ["db-mcp", "--read-only"],
+				values: [{ name: "DATABASE_URL", from: "SHOP_DB" }],
+				on: true,
+			},
+		])
+	}, 30_000)
+
+	it("take one of the workspace's connections, try it on the reader's machine, and turn off", async () => {
+		const { board, asked, layers } = setUp({
+			_tag: "Lists",
+			tools: [
+				{ name: "find_errors", description: "" },
+				{ name: "read_error", description: "" },
+			],
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(button("Add a connection as a tool server"))
+			yield* page.change(HtmlLocator.role("combobox", { name: "Connection" }), "c1")
+			yield* page.type(textbox("Headers on a machine"), "X-Key: ERRORS_KEY")
+			yield* page.click(button("Save"))
+			yield* page.click(button("Test mcp.errors.example on Studio"))
+			yield* page
+				.expect(Locator.text("It answered on Studio, with 2 tools: find_errors, read_error."))
+				.toExist()
+			yield* page.click(HtmlLocator.role("switch", { name: "Give sessions mcp.errors.example" }))
+			yield* page.expect(button("Test mcp.errors.example on Studio")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+		assert.deepStrictEqual(asked, [
+			{
+				_tag: "TestServer",
+				project: "p1",
+				server: {
+					_tag: "Http",
+					name: "mcp_errors_example",
+					url: "https://mcp.errors.example/v1",
+					values: [{ header: "X-Key", from: "ERRORS_KEY" }],
+				},
+			},
+		])
+		assert.strictEqual(toolServersIn(board.projects.get("p1")?.tool_servers)[0]?.on, false)
+	}, 30_000)
+
+	it("say what to do where the machine's owner has not allowed one", async () => {
+		const { board, layers } = setUp({ _tag: "NotAllowed" })
+		board.projects.edit(
+			"p1",
+			"tool_servers",
+			null,
+			JSON.stringify([
+				{ _tag: "Program", name: "notes", command: "notes-mcp", args: [], values: [], on: true },
+			]),
+			person(BEA, 5),
+			"k3",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(button("Test notes on Studio"))
+			yield* page.expect(Locator.text("Not allowed on Studio yet.", { exact: false })).toExist()
+			yield* page.click(button("Remove notes"))
+			yield* page.expect(HtmlLocator.role("heading", { name: "Tool servers" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+		assert.isNull(board.projects.get("p1")?.tool_servers ?? null)
+	}, 30_000)
+})

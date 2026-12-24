@@ -27,6 +27,7 @@ export const ProjectStatus = Schema.Literals([
 ])
 export type ProjectStatus = typeof ProjectStatus.Type
 
+import { toolServersIn, ToolServersText } from "./ToolServers.ts"
 import { Repo } from "./RepoAddress.ts"
 export { Repo }
 
@@ -93,7 +94,12 @@ const CloudFieldText = Schema.String.check(
 const RunAlone = Schema.Literals(["yes"])
 
 /** When kira writes to a project's sessions by itself, and how their work is merged: people alone set these. */
-const PEOPLE_FIELDS: ReadonlySet<string> = new Set(["merge_method", "spend_limit", "effort"])
+const PEOPLE_FIELDS: ReadonlySet<string> = new Set([
+	"merge_method",
+	"spend_limit",
+	"effort",
+	"tool_servers",
+])
 
 /** How many hours a coding session of a project may work before it is ended: one unless set. */
 export const SESSION_HOURS_DEFAULT = 1
@@ -161,6 +167,8 @@ const ProjectFields = {
 	/** what its new sessions on the agent service may each spend, and how hard they think (SpendLimits.ts) */
 	spend_limit: Schema.NullOr(SpendLimit),
 	effort: Schema.NullOr(CodeEffort),
+	/** the tool servers its sessions are given, as JSON text (ToolServers.ts) */
+	tool_servers: Schema.NullOr(ToolServersText),
 }
 
 export const ProjectField = Schema.Literals([
@@ -189,6 +197,7 @@ export const ProjectField = Schema.Literals([
 	"review_looks",
 	"spend_limit",
 	"effort",
+	"tool_servers",
 	"archived",
 ])
 
@@ -227,6 +236,8 @@ export const Project = Schema.Struct({
 	/** absent from a server from before they could be set: no limit, and the model's own */
 	spend_limit: Schema.optional(Schema.NullOr(SpendLimit)),
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
+	/** absent from a server from before it could be set: none. As it is stored, readable or not */
+	tool_servers: Schema.optional(Schema.NullOr(Schema.String)),
 	/** whether this project is a Code workspace: absent from a server from before they were, none */
 	code: Schema.optional(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	archived: Schema.Boolean,
@@ -249,6 +260,7 @@ export const ProjectListed = Schema.Struct({
 			delete_branch: _______,
 			review_looks: ________,
 			run_script: _________,
+			tool_servers: __________,
 			...fields
 		}) => fields,
 	).fields,
@@ -328,6 +340,21 @@ export const projectType = (sql: Sql): RecordType => ({
 			)
 		) {
 			throw refusal("NotFound", "Nobody here has one of those emails.")
+		}
+		if (
+			field === "tool_servers" &&
+			typeof value === "string" &&
+			!toolServersIn(value).every(
+				(server) =>
+					server._tag === "Program" ||
+					any(
+						sql,
+						"SELECT 1 FROM connections WHERE id = ? AND owner = 'workspace' AND kind = 'mcp'",
+						server.connection,
+					),
+			)
+		) {
+			throw refusal("NotFound", "That connection isn't one of the workspace's.")
 		}
 	},
 	checkChange: (record, field, to) => {
@@ -415,7 +442,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, tool_servers, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined
@@ -609,6 +636,14 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		},
 
 		get: (id: string) => read(id),
+
+		/** The live projects with tool servers. */
+		withToolServers: () =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, title: Schema.String, tool_servers: Schema.String }),
+				"SELECT id, title, tool_servers FROM projects WHERE archived = 0 AND tool_servers IS NOT NULL ORDER BY created_at, id",
+			),
 
 		/** A page of projects, newest first, each with its issues counted. */
 		list: (

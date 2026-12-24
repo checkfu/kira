@@ -22,6 +22,7 @@ import * as Scope from "effect/Scope"
 import * as Exit from "effect/Exit"
 import * as Stream from "effect/Stream"
 import type { AttachedItem } from "@kira/wire/Machine"
+import type { AgentServer } from "./ToolServers.ts"
 import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
 import { inputSaid } from "@kira/wire/ToolInput"
@@ -149,9 +150,9 @@ export interface KiraTools {
 	readonly key: string
 }
 
-/** kira's tools, as a session is given an MCP server at its start. */
-const mcpServersOf = (tools: KiraTools | null) =>
-	tools === null
+/** The tool servers a session is given at its start: kira's own, and its project's. */
+const mcpServersOf = (tools: KiraTools | null, servers: ReadonlyArray<AgentServer>) => [
+	...(tools === null
 		? []
 		: [
 				{
@@ -160,7 +161,9 @@ const mcpServersOf = (tools: KiraTools | null) =>
 					url: tools.url,
 					headers: [{ name: "Authorization", value: `Bearer ${tools.key}` }],
 				},
-			]
+			]),
+	...servers,
+]
 
 /** How long hello or a session may take. A turn itself takes as long as it takes: its
  * person sees it move, and the agent's death ends a hung one. */
@@ -630,13 +633,18 @@ interface AcpConnection {
 	/** Says hello. The agent's answer, or why there was none. */
 	readonly initialize: Effect.Effect<AgentAbout, AcpError>
 	/** A session in a folder, with kira's tools when it was given them. */
-	readonly newSession: (cwd: string, tools?: KiraTools | null) => Effect.Effect<Opened, AcpError>
+	readonly newSession: (
+		cwd: string,
+		tools?: KiraTools | null,
+		servers?: ReadonlyArray<AgentServer>,
+	) => Effect.Effect<Opened, AcpError>
 	/** A session again, with what it kept: what the agent replays of its history is not said again.
 	 * Null where the agent refused to; any other failure is the agent's own. */
 	readonly loadSession: (
 		sessionId: string,
 		cwd: string,
 		tools?: KiraTools | null,
+		servers?: ReadonlyArray<AgentServer>,
 	) => Effect.Effect<Opened | null, AcpError>
 	/** Has the session work in one of the ways the agent offers, from now on, also in a turn. */
 	readonly setMode: (sessionId: string, mode: string) => Effect.Effect<void, AcpError>
@@ -1068,8 +1076,16 @@ export const makeAcp = Effect.gen(function* () {
 							answer.agentCapabilities.quota !== null,
 					})),
 				),
-				newSession: (cwd: string, tools: KiraTools | null = null) =>
-					call("session/new", { cwd, mcpServers: mcpServersOf(tools) }, Schema.Unknown).pipe(
+				newSession: (
+					cwd: string,
+					tools: KiraTools | null = null,
+					servers: ReadonlyArray<AgentServer> = [],
+				) =>
+					call(
+						"session/new",
+						{ cwd, mcpServers: mcpServersOf(tools, servers) },
+						Schema.Unknown,
+					).pipe(
 						Effect.flatMap((answer) =>
 							Schema.decodeUnknownEffect(NewSessionAnswer)(answer).pipe(
 								Effect.mapBoth({
@@ -1084,12 +1100,17 @@ export const makeAcp = Effect.gen(function* () {
 							),
 						),
 					),
-				loadSession: (sessionId: string, cwd: string, tools: KiraTools | null = null) =>
+				loadSession: (
+					sessionId: string,
+					cwd: string,
+					tools: KiraTools | null = null,
+					servers: ReadonlyArray<AgentServer> = [],
+				) =>
 					Ref.update(conn, (state) => ({ ...state, replaying: true })).pipe(
 						Effect.andThen(
 							call(
 								"session/load",
-								{ sessionId, cwd, mcpServers: mcpServersOf(tools) },
+								{ sessionId, cwd, mcpServers: mcpServersOf(tools, servers) },
 								Schema.Unknown,
 							).pipe(
 								Effect.map((answer) => ({ sessionId, options: optionsOf(answer) })),

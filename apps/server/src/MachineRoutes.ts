@@ -13,6 +13,7 @@ import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
+import { machineServers, toolServersIn } from "@kira/board/ToolServers"
 import type { Arranged, StartBranches } from "@kira/board/MachineArranging"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
@@ -812,6 +813,21 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				: [{ project: { id, title: project.title }, script, deleteBranch, sessions: here }]
 		})
 	}
+	/** The tool servers a project gives sessions on a machine. */
+	const serversOf = (project: { readonly tool_servers?: string | null | undefined }) =>
+		machineServers(toolServersIn(project.tool_servers), board.connections.list())
+	/** Those a session is given: none for someone else's code, as in the cloud, since they come with secrets. */
+	const toolsOf = (session: {
+		readonly base: SessionBase | null
+		readonly project: string | null
+	}) => {
+		const project =
+			session.project === null || trustOf(session.base) === "foreign"
+				? undefined
+				: board.projects.get(session.project)
+		const servers = project === undefined ? [] : serversOf(project)
+		return servers.length === 0 ? {} : { servers }
+	}
 	/** Where a session about to start begins: its pick and its project's base branch; nothing to say of the default. */
 	const startOf = (session: {
 		readonly base: SessionBase | null
@@ -872,6 +888,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											.map(({ title: _, ...terminal }) => terminal),
 										run: board.codeScriptRuns.wanted(session.id),
 										...carryOf(session.id),
+										...toolsOf(session),
 										...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
 										...(terminalIn(session.life) === null
 											? { setup: board.codeSetup.wanted(session.id) }
@@ -890,6 +907,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						...board.code.onMachine(machine).map(({ id }) => id),
 						...board.code.archivedOn(machine),
 					]),
+					servers: board.projects.withToolServers().flatMap((project) => {
+						const servers = serversOf(project)
+						return servers.length === 0
+							? []
+							: [{ project: { id: project.id, title: project.title }, servers }]
+					}),
 				})).pipe(
 					// it reads its sessions every so often: one whose agent rests with something still to
 					// read is sent it, however the word that it rests was lost

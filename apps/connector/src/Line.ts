@@ -8,7 +8,7 @@ import {
 } from "@kira/wire/Machine"
 import { SAYS_VERSION } from "@kira/wire/ConnectorInstall"
 import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
-import type { MachineArchiving } from "@kira/wire/MachineApi"
+import type { MachineArchiving, MachineProjectServers } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -122,17 +122,20 @@ export const kiraOf = (
 	/** Said beside the sessions, so it is kept from there and not asked for again. */
 	let archived: ReadonlyArray<string> = []
 	let archiving: ReadonlyArray<MachineArchiving> = []
+	let servers: ReadonlyArray<MachineProjectServers> = []
 	return {
 		refused: Effect.suspend(() => Deferred.await(next)),
 		sessions: asking((calls) => calls.sessions()).pipe(
 			Effect.map((said) => {
 				archived = said.archived ?? []
 				archiving = said.archiving ?? []
+				servers = said.servers ?? []
 				return said.sessions
 			}),
 		),
 		archived: Effect.sync(() => archived),
 		archiving: Effect.sync(() => archiving),
+		servers: Effect.sync(() => servers),
 		projects: (name) =>
 			asking((calls) => calls.projects({ query: { name } })).pipe(
 				Effect.map(({ projects }) => projects),

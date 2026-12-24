@@ -3,6 +3,7 @@ import {
 	FOLLOW_UP_PICTURES,
 	ACP_SESSIONS,
 	ARRANGES,
+	TAKES_SERVERS,
 	CHECKS_PROGRAM,
 	KEEPS_TURNS,
 	LANDS,
@@ -451,6 +452,19 @@ describe("a changed file asked of a machine", () => {
 		const arranged = { _tag: "Refused", why: "missing" } as const
 		relay.machineSaid(JSON.stringify({ _tag: "arranged", ask: 1, arranged }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", arranged }])
+	})
+
+	it("has a tool server tried only by a connector that says it can", () => {
+		const heard: Array<ArrangeAnswer> = []
+		const server = { _tag: "Program", name: "notes", command: "n", args: [], values: [] } as const
+		const asking = { change: { _tag: "TestServer", project: "p1", server }, title: null } as const
+		const before = setUp({ online: true, can: [ARRANGES] })
+		before.relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [ARRANGES, TAKES_SERVERS] })
+		relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "arrange", ask: 1, ...asking }])
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])
 	})
 
 	it("asks for a project's branches only of a connector that says it lists them", () => {

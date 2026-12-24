@@ -126,6 +126,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 	"archive_script",
 	"review_looks",
 	"run_script",
+	"tool_servers",
 ])
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** Who did it, then the automation and run it was made in, as the page and a thread's messages say them. */

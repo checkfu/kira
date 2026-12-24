@@ -4,7 +4,7 @@ export interface Agreements {
 	readonly is: (project: string, text: ProjectText) => Effect.Effect<boolean>
 }
 
-import type { MachineArchiving } from "@kira/wire/MachineApi"
+import type { MachineArchiving, MachineProjectServers } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import type { ProjectText } from "./Agreed.ts"
 import type { MachineSession } from "./Bridge.ts"
@@ -92,6 +92,29 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 				"are asked again.",
 			]
 		}
+		case "Server": {
+			const { server } = text
+			const values =
+				server._tag === "Http"
+					? server.values.map(({ header, from }) => `${header}: the value of ${from}`)
+					: server.values.map(({ name, from }) => `${name}: the value of ${from}`)
+			return [
+				...(server._tag === "Http"
+					? ["Tool server to send requests to:", quoted(server.url)]
+					: [
+							"Tool server to run, the program and then each of its arguments:",
+							quoted([server.command, ...server.args].join("\n")),
+						]),
+				...(values.length === 0
+					? []
+					: [
+							"It is given these, read from this machine's environment:",
+							quoted(values.join("\n")),
+						]),
+				"Agents of new sessions of this project use it, as you, and it sees what they send it. Anyone in",
+				"your kira workspace can change it. If one character changes, you are asked again.",
+			]
+		}
 	}
 }
 
@@ -117,6 +140,10 @@ const SAID = {
 		yes: "Allowed. It runs the next time a session of this project is archived.",
 		no: "Not allowed. Sessions are archived without it.",
 	},
+	Server: {
+		yes: "Allowed. Agents started from now on have it.",
+		no: "Not allowed. Agents start without it, and their sessions say so.",
+	},
 } as const satisfies Readonly<
 	Record<ProjectText["_tag"], { readonly yes: string; readonly no: string }>
 >
@@ -127,6 +154,7 @@ export const allowing = <E, R>({
 	is,
 	keep,
 	archiving = [],
+	servers = [],
 	say,
 	ask,
 }: {
@@ -135,6 +163,8 @@ export const allowing = <E, R>({
 	readonly keep: (project: string, text: ProjectText) => Effect.Effect<void, E, R>
 	/** the projects with an archive script, or none said */
 	readonly archiving?: ReadonlyArray<MachineArchiving>
+	/** the projects with tool servers, or none said */
+	readonly servers?: ReadonlyArray<MachineProjectServers>
 	readonly say: (line: string) => Effect.Effect<void>
 	/** says this and answers the line typed after it */
 	readonly ask: (line: string) => Effect.Effect<string>
@@ -143,8 +173,16 @@ export const allowing = <E, R>({
 		const scripts = archiving.flatMap(({ project, script }): ReadonlyArray<Waiting> =>
 			script === null ? [] : [{ project, text: { _tag: "Archive", script }, titles: [] }],
 		)
-		const left = yield* Effect.filter([...waitingIn(sessions), ...scripts], ({ project, text }) =>
-			Effect.map(is(project.id, text), (agreed) => !agreed),
+		const tools = servers.flatMap((each) =>
+			each.servers.map((server): Waiting => ({
+				project: each.project,
+				text: { _tag: "Server", server },
+				titles: [],
+			})),
+		)
+		const left = yield* Effect.filter(
+			[...waitingIn(sessions), ...scripts, ...tools],
+			({ project, text }) => Effect.map(is(project.id, text), (agreed) => !agreed),
 		)
 		if (left.length === 0) {
 			return yield* say("Nothing waits to be allowed on this machine.")

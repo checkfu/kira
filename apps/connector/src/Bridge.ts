@@ -6,6 +6,9 @@ import type {
 	CodeEvent,
 	FolderFault,
 	MachineArchiving,
+	MachineProjectServers,
+	MachineServer,
+	ServerTried,
 	MachineSession,
 	NoTurn,
 	RunState,
@@ -33,6 +36,7 @@ import {
 	NAMES_FOLDER,
 	COMMITS,
 	COMMITS_AT_REST,
+	TAKES_SERVERS,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	SETS_MODE,
@@ -66,6 +70,8 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
 import type { AcpError, KiraTools } from "./Acp.ts"
+import { serversFor } from "./ToolServers.ts"
+import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
@@ -127,6 +133,8 @@ export interface Kira {
 	readonly archived?: Effect.Effect<ReadonlyArray<string>>
 	/** What projects say is done as their worktrees are put away, as that reading said. */
 	readonly archiving?: Effect.Effect<ReadonlyArray<MachineArchiving>>
+	/** The projects with tool servers, as that reading said. */
+	readonly servers?: Effect.Effect<ReadonlyArray<MachineProjectServers>>
 	/** The bytes of a file given to a session before it began. Left out, this machine takes none. */
 	readonly file?: (session: string, file: string) => Effect.Effect<Uint8Array, KiraError>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
@@ -176,6 +184,10 @@ export interface BridgeOptions {
 	readonly landing?: Landing
 	/** What this machine's owner agreed may make a worktree ready. Left out, nothing is agreed to. */
 	readonly agreed?: Agreements
+	/** This machine's environment, for the tool servers whose secrets it holds. Left out, none is set. */
+	readonly variables?: Variables
+	/** Tries a tool server its owner allowed. Left out, none can be tried here. */
+	readonly tryServer?: (server: MachineServer) => Effect.Effect<ServerTried>
 	/** Runs projects' archive scripts, the ones this machine's owner allowed. Left out, none is run. */
 	readonly scripts?: ArchiveScripts
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
@@ -463,6 +475,23 @@ export const makeBridge = (
 			})
 		const makeAcps = yield* makeAcp
 
+		const variables = options.variables ?? (() => undefined)
+		/** Whether this machine's owner said yes to this very server for a project. */
+		const allowsServer = (project: string | null, server: MachineServer) =>
+			project === null
+				? Effect.succeed(false)
+				: (options.agreed?.is(project, { _tag: "Server", server }) ?? Effect.succeed(false))
+
+		const triedServer = (project: string, server: MachineServer) =>
+			Effect.gen(function* () {
+				const result: ServerTried = !(yield* allowsServer(project, server))
+					? { _tag: "NotAllowed" }
+					: options.tryServer === undefined
+						? { _tag: "Failed", detail: "This connector can't try a server." }
+						: yield* options.tryServer(server)
+				return { _tag: "Tried", result } as const
+			})
+
 		/** Does something to a session's files between two turns; none while one goes. */
 		const betweenTurns = <A>(session: string, work: Effect.Effect<A>) =>
 			Effect.flatMap(runnerOf(session), (ready) =>
@@ -522,6 +551,13 @@ export const makeBridge = (
 													),
 												)
 											: undefined,
+									servers: (http) =>
+										serversFor({
+											servers: session.servers ?? [],
+											allowed: (server) => allowsServer(session.project?.id ?? null, server),
+											variables,
+											http,
+										}),
 									said: (events) =>
 										(kira.said?.(session.id, events) ?? Effect.void).pipe(
 											Effect.retry({ while: unanswered, schedule: ASK_AGAIN }),
@@ -1109,7 +1145,9 @@ export const makeBridge = (
 						SETS_OPTIONS,
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
-						...(options.arranging === undefined ? [] : [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER]),
+						...(options.arranging === undefined
+							? []
+							: [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER, TAKES_SERVERS]),
 						...(options.landing === undefined
 							? []
 							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
@@ -1297,7 +1335,9 @@ export const makeBridge = (
 							return Effect.forkScoped(
 								Effect.gen(function* () {
 									const arranged = yield* (
-										options.arranging?.arrange(words.change, words.title) ??
+										(words.change?._tag === "TestServer"
+											? triedServer(words.change.project, words.change.server)
+											: options.arranging?.arrange(words.change, words.title)) ??
 										Effect.succeed({ _tag: "Refused", why: "not_kept" } as const)
 									).pipe(Effect.provideService(FileSystem.FileSystem, files))
 									yield* say({

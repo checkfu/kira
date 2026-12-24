@@ -6,7 +6,7 @@ import {
 	isRefName,
 } from "@kira/wire/MachineApi"
 import type {
-	ArrangeChange,
+	ArrangeChange as AnyChange,
 	Arranged,
 	ArrangedFolder,
 	Arrangement,
@@ -31,6 +31,9 @@ import { repoOfAddress } from "./Origin.ts"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Git } from "./Places.ts"
 import { namesIn } from "./TrackedNames.ts"
+
+/** A change of what is kept here; a tool server is tried by the bridge, which knows what was allowed. */
+type ArrangeChange = Exclude<AnyChange, { readonly _tag: "TestServer" }>
 
 const { join, resolve } = paths
 

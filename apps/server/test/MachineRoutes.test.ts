@@ -5,7 +5,12 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
-import { MachineArchiving, MachineSession } from "@kira/wire/MachineApi"
+import {
+	MachineArchiving,
+	MachineProjectServers,
+	MachineServer,
+	MachineSession,
+} from "@kira/wire/MachineApi"
 import type { StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
@@ -343,6 +348,88 @@ describe("a connector built before the calls were declared", () => {
 				standing: "working",
 			})
 		}),
+	)
+
+	it.effect(
+		"tells a machine every project's tool servers, and each session its own project's",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				const server = {
+					_tag: "Program",
+					name: "notes",
+					command: "notes-mcp",
+					args: [],
+					values: [],
+				} as const
+				for (const id of ["p1", "p2"]) {
+					board.projects.create(
+						{ id, title: `Project ${id}`, repo: `https://github.com/acme/${id}` },
+						person(ADA, 2),
+						id,
+					)
+				}
+				board.pullRequests.seen(
+					{
+						repo: "acme/p1",
+						number: 7,
+						title: "Fix it",
+						url: "https://github.com/acme/p1/pull/7",
+						state: "open",
+						body: "",
+						branch: "patch",
+						fork: true,
+					},
+					5,
+				)
+				board.projects.edit(
+					"p1",
+					"tool_servers",
+					null,
+					JSON.stringify([{ ...server, on: true }]),
+					person(ADA, 3),
+					"t1",
+				)
+				for (const [id, project] of [
+					["s1", "p1"],
+					["s2", "p2"],
+					["fork", "p1"],
+				] as const) {
+					board.code.start(
+						{
+							id,
+							title: id,
+							machine: MINI,
+							harness: "codex",
+							project,
+							...(id === "fork" ? { base: { kind: "pull", number: 7 } as const } : {}),
+						},
+						person(ADA, 6),
+						`k-${id}`,
+					)
+				}
+				const Told = Schema.Struct({
+					sessions: Schema.Array(
+						Schema.Struct({
+							id: Schema.String,
+							servers: Schema.optionalKey(Schema.Array(MachineServer)),
+						}),
+					),
+					servers: Schema.Array(MachineProjectServers),
+				})
+				const { text } = yield* send("GET", "/machine/sessions")
+				const told = yield* Schema.decodeEffect(Schema.fromJsonString(Told))(text)
+				const given = [server]
+				assert.deepStrictEqual(told.servers, [
+					{ project: { id: "p1", title: "Project p1" }, servers: given },
+				])
+				assert.deepStrictEqual(
+					Object.fromEntries(told.sessions.map(({ id, servers }) => [id, servers])),
+					{ s1: given, s2: undefined, fork: undefined },
+				)
+			}),
 	)
 
 	it.effect(

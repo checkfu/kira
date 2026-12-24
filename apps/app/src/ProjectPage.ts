@@ -55,6 +55,7 @@ import { ProjectMilestones } from "./ProjectMilestones.ts"
 import { ProjectPrompts } from "./ProjectPrompts.ts"
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
+import { ProjectTools } from "./ProjectTools.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
@@ -1022,6 +1023,11 @@ const projectView = (
 			coding &&
 				ProjectBase(h, {
 					key: `base:${project.id}`,
+					props: { project: project.id, archived: project.archived },
+				}),
+			coding &&
+				ProjectTools(h, {
+					key: `tools:${project.id}`,
 					props: { project: project.id, archived: project.archived },
 				}),
 			coding &&

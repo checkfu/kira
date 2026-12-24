@@ -448,6 +448,8 @@ export const LANDS = "lands"
 
 /** What a connector says it can do: read and change the folders and agents it keeps, for its owner. */
 export const ARRANGES = "arranges"
+/** What a connector says it can do: give its agents a project's tool servers, and try one. */
+export const TAKES_SERVERS = "takes_servers"
 
 /** What a connector says it can do: list the branches of a project's repository there, for a start. */
 export const LISTS_BRANCHES = "lists_branches"

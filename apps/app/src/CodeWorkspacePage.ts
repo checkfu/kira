@@ -19,6 +19,7 @@ import {
 import { NOT_A_REPO } from "./RepoCheck.ts"
 import { oneLine } from "./SaveAfterPause.ts"
 import { ProjectBase } from "./ProjectBase.ts"
+import { ProjectTools } from "./ProjectTools.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
 import { WorkspaceFolders } from "./WorkspaceFolders.ts"
@@ -216,6 +217,10 @@ const settings = (
 		}),
 		ProjectSpend(h, {
 			key: `spend:${project.id}`,
+			props: { project: project.id, archived: project.archived },
+		}),
+		ProjectTools(h, {
+			key: `tools:${project.id}`,
 			props: { project: project.id, archived: project.archived },
 		}),
 		ProjectSetup(h, {

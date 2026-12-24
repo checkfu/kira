@@ -4,6 +4,7 @@ import type {
 	AgentOptions,
 	CodeEvent,
 	MachineAgent,
+	MachineServer,
 	SessionState,
 	SetupState,
 	TurnWant,
@@ -47,6 +48,8 @@ import { SessionKept, writeKept } from "../src/AcpSessions.ts"
 import { committedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { makeLanding, runningHere } from "../src/Landing.ts"
 import { makePlaces } from "../src/Places.ts"
+import { isAgreed, keepAgreed } from "../src/Agreed.ts"
+import type { ProjectText } from "../src/Agreed.ts"
 import { here } from "./machine.ts"
 
 // The bridge over sessions of an agent that is not in a terminal, on a real fake agent: what it
@@ -503,6 +506,110 @@ describe("the bridge over agent sessions", () => {
 				yield* until(() => opened().length === 3, "the third session was opened")
 				assert.deepStrictEqual(opened()[2], [])
 				assert.deepStrictEqual(asked, ["s1"])
+			}),
+		)
+	}, 60_000)
+
+	it("gives an agent its project's tool servers, each only as its owner allowed it here, as it opens a session and as it loads one", async () => {
+		await run(
+			Effect.gen(function* () {
+				const servers = join(scratch(), "servers")
+				const agent = {
+					...FAKE_AGENT,
+					command: `FAKE_ACP_MODE=load FAKE_ACP_SERVERS=${servers} FAKE_ACP_HTTP=1 bun ${FAKE}`,
+				}
+				const opened = () =>
+					existsSync(servers)
+						? readFileSync(servers, "utf8")
+								.trim()
+								.split("\n")
+								.map((line) => JSON.parse(line) as unknown)
+						: []
+				const errors: MachineServer = {
+					_tag: "Http",
+					name: "errors",
+					url: "https://errors.example/mcp",
+					values: [{ header: "X-Key", from: "ERRORS_KEY" }],
+				}
+				const database: MachineServer = {
+					_tag: "Program",
+					name: "database",
+					command: "db-mcp",
+					args: ["--read-only"],
+					values: [{ name: "DATABASE_URL", from: "SHOP_DB" }],
+				}
+				const changed: MachineServer = { ...database, name: "changed", args: ["--write"] }
+				const secret: MachineServer = {
+					...database,
+					name: "unset",
+					values: [{ name: "TOKEN", from: "NOT_HERE" }],
+				}
+				const project = { id: "p1", title: "Shop" }
+				const allow = (server: MachineServer) =>
+					Effect.provide(keepAgreed("p1", { _tag: "Server", server }), NodeServices.layer)
+				const options = {
+					arranging: { ...agentsOf(() => [agent]), folderOf: () => Effect.undefined },
+					agreed: {
+						is: (id: string, text: ProjectText) =>
+							Effect.provide(isAgreed(id, text), NodeServices.layer),
+					},
+					variables: (name: string) => ({ ERRORS_KEY: "k-1", SHOP_DB: "db://shop" })[name],
+				}
+				const seen = yield* setUpWith(options)
+				yield* allow(errors)
+				yield* allow(database)
+				yield* allow({ ...changed, args: ["--read-only"] })
+				yield* allow(secret)
+				seen.change("s1", { project, servers: [errors, database, changed, secret] })
+				yield* seen.bridge.reconcile
+				yield* until(() => opened().length === 1, "the session was opened")
+				const given = [
+					{
+						type: "http",
+						name: "errors",
+						url: "https://errors.example/mcp",
+						headers: [{ name: "X-Key", value: "k-1" }],
+					},
+					{
+						name: "database",
+						command: "db-mcp",
+						args: ["--read-only"],
+						env: [{ name: "DATABASE_URL", value: "db://shop" }],
+					},
+				]
+				assert.deepStrictEqual(opened(), [given])
+				const left = () =>
+					seen.said
+						.filter(({ type }) => type === "session.servers_left_out")
+						.map(({ text }) => text)
+				yield* until(() => left().length === 1, "what was left out was said")
+				assert.match(
+					left()[0] ?? "",
+					/^changed: .*has not allowed it here.*\nunset: NOT_HERE is not set/u,
+				)
+				assert.notInclude(JSON.stringify(seen.said), "k-1")
+
+				// kira drops one numbered below the last it holds
+				const numbers = seen.said.map(({ seq }) => seq)
+				assert.deepStrictEqual(
+					numbers,
+					numbers.toSorted((one, other) => one - other),
+				)
+
+				// started again: the agent loads its session with them, and nothing is said twice
+				yield* until(() => words(seen.said).some((each) => each.includes("idle")), "it rests")
+				const again = yield* setUpWith(options)
+				yield* writeKept("s1", { sessionId: "fake_session_1", loadSession: true, lastSeq: 9 })
+				yield* allow(errors)
+				yield* allow(database)
+				again.change("s1", { project, servers: [errors, database, changed], terminal: "acp" })
+				yield* again.bridge.reconcile
+				yield* until(() => opened().length === 2, "the session was loaded")
+				assert.deepStrictEqual(opened()[1], given)
+				assert.deepStrictEqual(
+					again.said.filter(({ type }) => type === "session.servers_left_out"),
+					[],
+				)
 			}),
 		)
 	}, 60_000)
