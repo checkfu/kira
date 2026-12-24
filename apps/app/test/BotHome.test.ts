@@ -59,6 +59,34 @@ const TheBot = Html.component({
 const more = Locator.text("More about Max", { exact: false })
 
 describe("one of your bots", () => {
+	it("is asked for a skill with a slash in the first words to it", async () => {
+		const { layer, board } = world(
+			(made) => {
+				made.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(BEA, 3),
+					null,
+				)
+				made.hosted.made(MAX, { agent: "host", vault: "vlt", keyDigest: "d" }, 4)
+				made.skills.make(
+					{ id: "s1", name: "weekly-report", when: "When asked for the week", text: "Read it." },
+					person(BEA, 5),
+					"k1",
+				)
+			},
+			["anthropic/model-1"],
+		)
+		board.skills.give(MAX, [], ["s1"], person(BEA, 6), "k2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* TestHost.settle
+			const box = HtmlLocator.role("combobox", { name: "Message Max" })
+			yield* page.type(box, "/week")
+			yield* page.click(HtmlLocator.role("option", { name: /weekly-report/u }))
+			yield* page.expect(box).toHaveValue("Use the skill weekly-report: ")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("opens on its conversation once there is one, with the earlier chats under Earlier conversations", async () => {
 		const MAIN = `chat_${"2".repeat(32)}`
 		const { layer } = world((made) => {
