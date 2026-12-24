@@ -6,6 +6,7 @@ import type {
 	MergeWords,
 	NotLanded,
 	PullPushOutcome,
+	PullWords,
 	PushOutcome,
 } from "@kira/wire/Machine"
 import { isRefName } from "@kira/wire/MachineApi"
@@ -153,16 +154,22 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 				if (!at?.commit) {
 					return {
 						_tag: "Rejected",
-						reason: "A stopped session with a worktree is required.",
+						reason: "Only a session with a worktree of its own can have its files committed.",
 					} as const
 				}
 				return yield* at.commit(request, review(session))
 			}),
 		/**
 		 * Pushes a session's branch and opens its pull request; one that is open already is answered
-		 * as it is. `fixes` is the key of the issue it works on, for the description to name.
+		 * as it is. `fixes` is the key of the issue it works on, for the description to name. `as` is what
+		 * its person said of it; what they left out is taken from its commits.
 		 */
-		push: (session: string, fixes: string | null, snapshot?: string): Effect.Effect<PushOutcome> =>
+		push: (
+			session: string,
+			fixes: string | null,
+			snapshot?: string,
+			as: PullWords = {},
+		): Effect.Effect<PushOutcome> =>
 			Effect.gen(function* () {
 				const at = yield* places.landing(session, snapshot !== undefined)
 				if (at === undefined) {
@@ -238,19 +245,23 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 				if (standing !== undefined) {
 					return standing
 				}
+				const written = as.body?.trim() ?? ""
 				const what =
-					commits.length === 1
-						? (yield* git("log", "--format=%b", ...own)).out.trim()
-						: commits.map((subject) => `- ${subject}`).join("\n")
+					written !== ""
+						? written
+						: commits.length === 1
+							? (yield* git("log", "--format=%b", ...own)).out.trim()
+							: commits.map((subject) => `- ${subject}`).join("\n")
 				const made = yield* run("gh", path, [
 					"pr",
 					"create",
 					"--head",
 					branch,
+					...(as.draft === true ? ["--draft"] : []),
 					"--title",
-					title,
+					as.title?.trim() ?? title,
 					"--body",
-					[what, ...(fixes === null ? [] : [`Fixes ${fixes}`])]
+					[what, ...(fixes === null || what.includes(`Fixes ${fixes}`) ? [] : [`Fixes ${fixes}`])]
 						.filter((part) => part !== "")
 						.join("\n\n"),
 				])

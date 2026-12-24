@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import type { Machine } from "./Machine.ts"
 import { paths } from "./Paths.ts"
 import { withoutSecrets } from "./Secrets.ts"
+import type { PersonsCommit } from "./TurnNotes.ts"
 
 const { join } = paths
 interface Checkout {
@@ -19,6 +20,29 @@ const uncertain =
 	"Check the local branch and index before trying again. The commit may have completed."
 const rejected = (reason: string) =>
 	({ _tag: "Rejected", reason: withoutSecrets(reason).slice(-2000) }) as const
+
+/** Where the commits its person made from kira are kept, in the worktree's own git folder: a file each, named for the ask and holding the commit. */
+const RECEIPTS = "kira-commits"
+
+/** The commits its person made from kira on what a worktree has checked out, after a commit, the oldest first. */
+export const committedSince = ({ files, git }: Machine, path: string, since: string) =>
+	Effect.gen(function* () {
+		const dir = yield* git(path, ["rev-parse", "--absolute-git-dir"])
+		const receipts = join(dir.out.trim(), RECEIPTS)
+		if (dir.code !== 0 || !(yield* files.exists(receipts))) {
+			return []
+		}
+		const names = yield* files.readDirectory(receipts)
+		const theirs = new Set(
+			yield* Effect.forEach(names, (name) => files.readFileString(join(receipts, name))),
+		)
+		const log = yield* git(path, ["log", "--reverse", "--format=%H%x09%h%x09%s", `${since}..HEAD`])
+		return log.out.split("\n").flatMap((each): ReadonlyArray<PersonsCommit> => {
+			const [head = "", name = "", ...subject] = each.split("\t")
+			return theirs.has(head) ? [{ name, subject: subject.join("\t") }] : []
+		})
+		// a note its agent goes without, never a turn that can't begin
+	}).pipe(Effect.orElseSucceed((): ReadonlyArray<PersonsCommit> => []))
 
 /** A private HEAD and index let Git run its hooks before we advance the actual branch. */
 export const commitFiles =
@@ -40,7 +64,7 @@ export const commitFiles =
 				const key = createHash("sha256")
 					.update(JSON.stringify([session, snapshot, selected, message]))
 					.digest("hex")
-				const receipts = join(dir, "kira-commits")
+				const receipts = join(dir, RECEIPTS)
 				const receipt = join(receipts, key)
 				const index = join(dir, "index")
 				const lock = index + ".lock"

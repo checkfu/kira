@@ -4,6 +4,7 @@ import type { CodeSession } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { checksSentence } from "@kira/board/PullMerge"
 import type { MergeMethod, PullNow } from "@kira/board/PullMerge"
+import type { PullWords } from "@kira/wire/Machine"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -153,17 +154,34 @@ export const machineCommands = (path: string, branch: string): readonly [string,
 /**
  * What its person asks its agent with one press: to open the pull request for its branch.
  * `fixes` is the key of the issue it works on, which the description then names, so the
- * pull request moves the issue.
+ * pull request moves the issue. `as` is what its person wrote of it, used as written.
  */
-export const askForPull = (branch: string, fixes: string | null): string =>
-	[
-		`Open a pull request for your branch ${branch} against the repository's default branch.`,
+export const askForPull = (branch: string, fixes: string | null, as: PullWords = {}): string => {
+	const unsaid = [
+		...(as.title === undefined ? ["a title"] : []),
+		...(as.body === undefined ? ["a description"] : []),
+	]
+	const names = `"Fixes ${fixes}" in the description`
+	const naming = fixes === null || as.body?.includes(`Fixes ${fixes}`) === true
+	return [
+		`Open a ${as.draft === true ? "draft " : ""}pull request for your branch ${branch} against the repository's default branch.`,
 		"Commit and push what is left first.",
-		`Give it a title and a description that say what changed and why${
-			fixes === null ? "" : `, and write "Fixes ${fixes}" in the description`
-		}.`,
+		...(as.title === undefined ? [] : [`Use this title exactly: ${JSON.stringify(as.title)}.`]),
+		...(unsaid.length === 0
+			? naming
+				? []
+				: [`Write ${names}, after what is below.`]
+			: [
+					`Give it ${unsaid.join(" and ")} that ${unsaid.length === 2 ? "say" : "says"} what changed and why${
+						naming ? "" : `, and write ${names}`
+					}.`,
+				]),
 		"If you cannot (there is no `gh`, or it is not signed in), say exactly what is missing and stop.",
+		...(as.body === undefined
+			? []
+			: [`Use this as the description, exactly as it is written:\n\n${as.body}`]),
 	].join(" ")
+}
 
 /** The checks failing on a pull request, by the code host's names for them. */
 const failingChecks = (pull: PullRequest): ReadonlyArray<string> =>
@@ -189,7 +207,7 @@ const askToFixChecks = (pull: PullRequest, branch: string): string =>
  */
 export type NextStep =
 	| { readonly _tag: "None" }
-	| { readonly _tag: "Pull"; readonly text: string }
+	| { readonly _tag: "Pull"; readonly branch: string; readonly fixes: string | null }
 	| { readonly _tag: "Push" }
 	| { readonly _tag: "Checks"; readonly text: string }
 	| { readonly _tag: "Merge"; readonly pull: PullRequest }
@@ -224,7 +242,7 @@ export const nextStep = (landing: Landing, is: StepFacts, fixes: string | null):
 		}
 		case "BranchOnly": {
 			return is.listening
-				? { _tag: "Pull", text: askForPull(landing.branch, fixes) }
+				? { _tag: "Pull", branch: landing.branch, fixes }
 				: is.onMachine && is.over
 					? { _tag: "Push" }
 					: NO_STEP

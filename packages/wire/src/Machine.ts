@@ -177,6 +177,19 @@ export const canCommitFile = (review: BranchReview, path: string) => {
 export { fileQuery, trackedName, TRACKED_MOST } from "@kira/board/MachineWords"
 export const NAMES = "tracked_names_v1"
 export const COMMITS = "commits_v1"
+/** What a connector says it can do: commit chosen files between two turns, not only once a session is over. */
+export const COMMITS_AT_REST = "commits_at_rest"
+/** What a connector says it can do: open a pull request in its person's own words. */
+export const PULL_WORDS = "pull_words"
+/** What a person said of a pull request as they had it opened; what is left out is as it would be without. */
+export const PullWords = Schema.Struct({
+	title: Schema.optionalKey(
+		Schema.String.check(Schema.isMaxLength(256), Schema.isPattern(/^[^\r\n]*\S[^\r\n]*$/u)),
+	),
+	body: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20_000))),
+	draft: Schema.optionalKey(Schema.Boolean),
+})
+export type PullWords = typeof PullWords.Type
 export const LocalCommit = Schema.Struct({
 	snapshot: ReviewKey,
 	message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
@@ -305,6 +318,8 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		/** the key of the issue it works on, for the description to name */
 		fixes: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z]+-\d+$/u))),
+		/** sent only to a machine that has said it takes `pull_words` */
+		as: Schema.optionalKey(PullWords),
 	}),
 	/**
 	 * A session's owner pressed to have its work pushed onto the branch of the pull request it

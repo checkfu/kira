@@ -35,6 +35,7 @@ import type {
 import {
 	ReviewKey,
 	LocalCommit,
+	PullWords,
 	ACP_SESSIONS,
 	MACHINE_CAN_HEADER,
 	MACHINE_HEADER,
@@ -300,6 +301,8 @@ export interface MachineHand {
 		machine: string,
 		session: string,
 		request: LocalCommit,
+		/** its agent is still there, at rest: only a connector that commits between turns is asked */
+		atRest: boolean,
 	) => Effect.Effect<LandAnswer<CommitOutcome>>
 	readonly review: (machine: string, session: string) => Effect.Effect<LandAnswer<ReviewOutcome>>
 	readonly push: (
@@ -307,6 +310,7 @@ export interface MachineHand {
 		session: string,
 		fixes: string | null,
 		snapshot?: string,
+		as?: PullWords,
 	) => Effect.Effect<LandAnswer<PushOutcome>>
 	/** Pushes a session's work onto the branch of the pull request it started from, which is its own repository's. */
 	readonly pushTo: (
@@ -1771,23 +1775,22 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					() => new Answered({ status: 400, message: "Select whole files and enter a message." }),
 				),
 			)
-			const { machine, over } = yield* askBoard(() => board.code.steered(id, actor()))
+			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
 			const session = board.code.get(id)
-			const run = board.codeScriptRuns.wanted(id)
-			if (
-				!over ||
-				session?.life._tag !== "Closed" ||
-				session.place?._tag !== "Worktree" ||
-				(run !== null && run.state._tag !== "Over")
-			) {
-				return yield* not("Stop the session and its scripts before committing files.")
+			const atRest = session?.life._tag === "Terminal" && session.life.standing === "idle"
+			if (session?.place?._tag !== "Worktree" || !(atRest || session.life._tag === "Closed")) {
+				return yield* not("Wait until its agent is at rest before committing files.")
 			}
-			const result = yield* hand.commit(machine, id, wanted)
+			const result = yield* hand.commit(machine, id, wanted, atRest)
 			switch (result._tag) {
 				case "Offline":
 					return yield* not("Connect the machine to commit its files.")
 				case "Outdated":
-					return yield* not("Update the connector to commit local files.")
+					return yield* not(
+						atRest
+							? "Update the connector on that machine to commit while the session goes on, or end the session first."
+							: "Update the connector to commit local files.",
+					)
 				case "Unanswered":
 					return yield* not(
 						"Check the local branch before retrying. The commit may have completed.",
@@ -1818,10 +1821,26 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		}
 		return Schema.is(ReviewKey)(key) ? key : yield* not("Review the changes again before pushing.")
 	})
+	/** What its person says of the pull request; nothing where they left it as it would be. */
+	const pullWords = Effect.gen(function* () {
+		const said = yield* (yield* HttpServerRequest).text
+		return said.trim() === ""
+			? undefined
+			: yield* Schema.decodeEffect(Schema.fromJsonString(PullWords))(said)
+	}).pipe(
+		Effect.mapError(
+			() =>
+				new Answered({
+					status: 400,
+					message: "Give it a title on one line, of at most 256 characters.",
+				}),
+		),
+	)
 	const push = (id: string) =>
 		Effect.gen(function* () {
 			yield* personsPress("Only a person pushes from kira.")
 			const { machine, issue } = yield* landing(id)
+			const as = yield* pullWords
 			const number = yield* askBoard(() =>
 				issue === null ? undefined : board.issues.get(issue)?.number,
 			)
@@ -1831,6 +1850,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					id,
 					number === undefined ? null : `${board.settings.prefix()}-${number}`,
 					yield* snapshot,
+					as,
 				),
 				landed,
 			)

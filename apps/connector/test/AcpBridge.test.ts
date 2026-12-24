@@ -43,7 +43,9 @@ import { makeBridge } from "../src/Bridge.ts"
 import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
-import { FILES_PUT_BACK, SessionKept, writeKept } from "../src/AcpSessions.ts"
+import { SessionKept, writeKept } from "../src/AcpSessions.ts"
+import { committedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
+import { makeLanding, runningHere } from "../src/Landing.ts"
 import { makePlaces } from "../src/Places.ts"
 import { here } from "./machine.ts"
 
@@ -909,37 +911,50 @@ describe("the bridge over agent sessions", () => {
 	}, 60_000)
 })
 
+/** A session of an agent that writes a file each turn, in a worktree of its own, with a line to its bridge. */
+const writing = Effect.gen(function* () {
+	const repo = join(scratch(), "repo")
+	mkdirSync(repo)
+	const git = (cwd: string, ...args: ReadonlyArray<string>) =>
+		execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim()
+	git(repo, "init", "-q", "-b", "main")
+	git(repo, "config", "user.name", "t")
+	git(repo, "config", "user.email", "t@example.com")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "first")
+	const places = makePlaces(here)
+	const seen = yield* setUpWith({
+		places,
+		cwd: repo,
+		landing: makeLanding(places, yield* runningHere),
+		arranging: agentsOf(() => [{ ...FAKE_AGENT, command: `FAKE_ACP_MODE=write bun ${FAKE}` }]),
+	})
+	const turned = (count: number) =>
+		until(
+			() => seen.said.filter(({ type }) => type === "session.status_idle").length === count,
+			`turn ${count} ended`,
+		)
+	yield* seen.bridge.reconcile
+	yield* turned(1)
+	const cwd = (yield* places.landing("s1"))?.path ?? ""
+	const line = yield* overLine(seen.bridge)
+	const say = (text: string) => line.send({ _tag: "say", ask: 900, session: "s1", text })
+	const made = () => readdirSync(cwd).filter((name) => name.startsWith("made"))
+	return {
+		seen,
+		turned,
+		cwd,
+		line,
+		say,
+		made,
+		git: (...args: ReadonlyArray<string>) => git(cwd, ...args),
+	}
+})
+
 describe("a session's files between its turns", () => {
 	it("go back to before a turn and forward again, but not while its agent works", async () => {
 		await run(
 			Effect.gen(function* () {
-				const repo = join(scratch(), "repo")
-				mkdirSync(repo)
-				const git = (...args: ReadonlyArray<string>) =>
-					execFileSync(
-						"git",
-						["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
-						{ encoding: "utf8" },
-					)
-				git("init", "-q", "-b", "main")
-				git("commit", "-q", "--allow-empty", "-m", "first")
-				const places = makePlaces(here)
-				const command = `FAKE_ACP_MODE=write bun ${FAKE}`
-				const seen = yield* setUpWith({
-					places,
-					cwd: repo,
-					arranging: agentsOf(() => [{ ...FAKE_AGENT, command }]),
-				})
-				const turned = (count: number) =>
-					until(
-						() => seen.said.filter(({ type }) => type === "session.status_idle").length === count,
-						`turn ${count} ended`,
-					)
-				yield* seen.bridge.reconcile
-				yield* turned(1)
-				const cwd = (yield* places.landing("s1"))?.path ?? ""
-				const made = () => readdirSync(cwd).filter((name) => name.startsWith("made"))
-				const line = yield* overLine(seen.bridge)
+				const { seen, turned, cwd, line, say, made } = yield* writing
 				let asks = 0
 				const want = (asked: TurnWant) =>
 					Effect.gen(function* () {
@@ -952,8 +967,6 @@ describe("a session's files between its turns", () => {
 						const found = answer()
 						return found?._tag === "turned" ? found.told : assert.fail("no answer")
 					})
-				const say = (text: string) =>
-					line.send({ _tag: "say", ask: 100 + asks, session: "s1", text })
 				yield* say("again")
 				yield* turned(2)
 				assert.deepStrictEqual(made(), ["made-1.txt", "made-2.txt"])
@@ -1001,6 +1014,67 @@ describe("a session's files between its turns", () => {
 				)
 				assert.include(made(), "made-3.txt")
 				yield* turned(3)
+			}),
+		)
+	}, 60_000)
+
+	it("are committed by its person while its agent rests, never while it works, and it is told", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { seen, turned, cwd, line, say, git } = yield* writing
+				writeFileSync(join(cwd, "mine.txt"), "mine\n")
+				let asks = 0
+				const commit = (...paths: ReadonlyArray<string>) =>
+					Effect.gen(function* () {
+						asks += 2
+						const ask = asks
+						const heard = (tag: "reviewed" | "committed", of: number) =>
+							Effect.gen(function* () {
+								const answer = () => line.said.find((each) => each._tag === tag && each.ask === of)
+								yield* until(() => answer() !== undefined, tag)
+								return answer()
+							})
+						yield* line.send({ _tag: "review", ask, session: "s1" })
+						const read = yield* heard("reviewed", ask)
+						const snapshot =
+							read?._tag === "reviewed" && read.outcome._tag === "Reviewed"
+								? read.outcome.snapshot
+								: assert.fail("not reviewed")
+						yield* line.send({
+							_tag: "commit",
+							ask: ask + 1,
+							session: "s1",
+							request: { snapshot, paths, message: "Keep the first" },
+						})
+						const done = yield* heard("committed", ask + 1)
+						return done?._tag === "committed" ? done.outcome : assert.fail("no answer")
+					})
+
+				assert.strictEqual((yield* commit("made-1.txt"))._tag, "Committed")
+				assert.strictEqual(git("status", "--porcelain"), "?? mine.txt")
+
+				yield* say("slowly now")
+				yield* until(() => existsSync(join(cwd, "made-2.txt")), "the second turn wrote")
+				const kept = { name: git("rev-parse", "--short", "HEAD"), subject: "Keep the first" }
+				assert.strictEqual(
+					readFileSync(join(cwd, "made-2.txt"), "utf8"),
+					`${committedNote([kept])}\n\nslowly now`,
+				)
+				const during = yield* commit("mine.txt")
+				assert.include(during._tag === "Rejected" ? during.reason : "", "at rest")
+				assert.strictEqual(git("log", "-1", "--format=%s"), "Keep the first")
+
+				// told once, and never of a commit that is not its person's
+				yield* turned(2)
+				git("add", "made-2.txt")
+				git("commit", "-q", "-m", "By the agent")
+				yield* say("next")
+				yield* turned(3)
+				assert.strictEqual(readFileSync(join(cwd, "made-3.txt"), "utf8"), "next")
+				assert.deepStrictEqual(
+					words(seen.said).filter((each) => each.startsWith("user.message")),
+					["user.message:hello", "user.message:slowly now", "user.message:next"],
+				)
 			}),
 		)
 	}, 60_000)

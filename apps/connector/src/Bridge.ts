@@ -32,6 +32,8 @@ import {
 	NAMES,
 	NAMES_FOLDER,
 	COMMITS,
+	COMMITS_AT_REST,
+	PULL_WORDS,
 	KEEPS_TURNS,
 	SETS_MODE,
 	SETS_OPTIONS,
@@ -461,6 +463,13 @@ export const makeBridge = (
 			})
 		const makeAcps = yield* makeAcp
 
+		/** Does something to a session's files between two turns; none while one goes. */
+		const betweenTurns = <A>(session: string, work: Effect.Effect<A>) =>
+			Effect.flatMap(runnerOf(session), (ready) =>
+				// with no agent running here there is no turn to wait for
+				Option.isNone(ready) ? Effect.asSome(work) : ready.value.atRest(work),
+			)
+
 		const acpSessions = {
 			has: (session: string) => FiberMap.has(running, session),
 			/** Runs a session's agent on a fiber of its own, for the session's life. Words sent before the
@@ -541,8 +550,7 @@ export const makeBridge = (
 											? Effect.void
 											: Ref.update(plans, (known) => ({ ...known, [session.agent ?? ""]: limits })),
 									// one kept nowhere is a turn that can't be taken back, and never one that can't begin
-									turnBegins: (said) =>
-										places?.turnBegins(session.id, said) ?? Effect.succeed(false),
+									turnBegins: (said) => places?.turnBegins(session.id, said) ?? Effect.succeed([]),
 									keptWrite: (kept) =>
 										writeKept(session.id, kept).pipe(
 											Effect.provideService(FileSystem.FileSystem, files),
@@ -612,11 +620,9 @@ export const makeBridge = (
 					if (want._tag !== "PutBack") {
 						return yield* asked
 					}
-					const ready = yield* runnerOf(session)
-					const done = Option.isNone(ready)
-						? Option.some(yield* one.withPermits(1)(asked))
-						: yield* ready.value.atRest(one.withPermits(1)(asked))
-					return Option.getOrElse(done, () => noTurn("working"))
+					return Option.getOrElse(yield* betweenTurns(session, one.withPermits(1)(asked)), () =>
+						noTurn("working"),
+					)
 				}).pipe(Effect.orElseSucceed(() => noTurn("failed"))),
 			/** Has its agent changed while it goes; one that is not running here is said to be so. */
 			setting: (
@@ -1104,7 +1110,9 @@ export const makeBridge = (
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined ? [] : [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER]),
-						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS, COMMITS]),
+						...(options.landing === undefined
+							? []
+							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 					],
 				})
@@ -1215,26 +1223,31 @@ export const makeBridge = (
 						}
 						case "commit": {
 							return publish(
-								one.withPermits(1)(
-									Effect.gen(function* () {
-										const id = words.session
-										const sessions = yield* kira.sessions.pipe(Effect.orElseSucceed(() => []))
-										const ready =
-											sessions.some((s) => s.id === id && s.state === "ended") &&
-											!(yield* acpSessions.has(id)) &&
-											!setups.has(id) &&
-											!options.scripts?.has(id) &&
-											!runningOf(id)
-										const outcome =
-											ready && options.landing !== undefined
-												? yield* options.landing.commit(id, words.request)
-												: {
-														_tag: "Rejected" as const,
-														reason: "Wait until the session and its scripts have stopped.",
-													}
-										yield* say({ _tag: "committed", ask: words.ask, outcome })
-									}),
-								),
+								Effect.gen(function* () {
+									const id = words.session
+									const { landing } = options
+									const sessions = yield* kira.sessions.pipe(Effect.orElseSucceed(() => []))
+									// one with no agent here is over, or its agent is still to start
+									const known =
+										(yield* acpSessions.has(id)) ||
+										sessions.some((s) => s.id === id && s.state === "ended")
+									const outcome =
+										known && !setups.has(id) && !options.scripts?.has(id) && landing !== undefined
+											? yield* betweenTurns(
+													id,
+													one.withPermits(1)(landing.commit(id, words.request)),
+												).pipe(Effect.orElseSucceed(() => Option.none()))
+											: Option.none()
+									yield* say({
+										_tag: "committed",
+										ask: words.ask,
+										outcome: Option.getOrElse(outcome, () => ({
+											_tag: "Rejected" as const,
+											reason:
+												"Wait until its agent and its scripts are at rest, then commit again.",
+										})),
+									})
+								}),
 							)
 						}
 						case "push":
@@ -1253,7 +1266,7 @@ export const makeBridge = (
 							if (words._tag === "push") {
 								return publish(
 									Effect.flatMap(
-										options.landing?.push(words.session, words.fixes, words.snapshot) ??
+										options.landing?.push(words.session, words.fixes, words.snapshot, words.as) ??
 											Effect.succeed(NO_WORKTREES),
 										(outcome) => say({ _tag: "pushed", ask: words.ask, outcome }),
 									),

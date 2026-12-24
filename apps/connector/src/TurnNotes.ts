@@ -1,0 +1,22 @@
+/** A commit its person made from kira: its short name and its first line. */
+export interface PersonsCommit {
+	readonly name: string
+	readonly subject: string
+}
+
+// Said to an agent ahead of its person's next words, and never shown: what its person did to its files
+// from kira since its last turn, which nothing in its own conversation tells of.
+
+export const FILES_PUT_BACK =
+	"[From kira, not your person: they put files in this folder back to how they were earlier, after your last turn. What you wrote may be gone, though this conversation still tells of it. Commits were left alone. Read a file again before you change it, and don't redo that work unless they ask.]"
+
+/** The most commits named; the rest are counted. */
+const NAMED_MOST = 10
+
+export const committedNote = (commits: ReadonlyArray<PersonsCommit>): string => {
+	const named = commits
+		.slice(0, NAMED_MOST)
+		.map(({ name, subject }) => `${name} ${JSON.stringify(subject.slice(0, 120))}`)
+	const more = commits.length - named.length
+	return `[From kira, not your person: since your last turn they committed files on this branch themselves: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}. Those changes are committed already, so don't commit them again.]`
+}

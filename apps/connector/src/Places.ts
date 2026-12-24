@@ -1,4 +1,4 @@
-import { commitFiles } from "./CommitFiles.ts"
+import { commitFiles, committedSince } from "./CommitFiles.ts"
 import { fileQuery } from "@kira/wire/Machine"
 import type { LeftBehind } from "@kira/wire/Machine"
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
@@ -36,6 +36,7 @@ import {
 import type { Stays } from "./Archiving.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
+import { committedNote, FILES_PUT_BACK } from "./TurnNotes.ts"
 import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
@@ -1038,7 +1039,7 @@ export const makePlaces = (machine: Machine) => {
 							return found.type === "File" && (yield* machine.files.realPath(file)) === file
 						}).pipe(Effect.orElseSucceed(() => false))
 					const commit =
-						record.state === "kept" && record.script === undefined
+						record.script === undefined
 							? commitFiles(machine, { path, branch: record.branch, common, dir, session })
 							: undefined
 					return {
@@ -1194,12 +1195,20 @@ export const makePlaces = (machine: Machine) => {
 
 		/**
 		 * A turn of a session's agent begins with the message at `said`: its files are kept as they are
-		 * before it. Answers whether its agent has to be told that files were put back.
+		 * before it. Answers what its agent is to be told ahead of the message.
 		 */
-		turnBegins: (session: string, said: number) =>
+		turnBegins: (session: string, said: number): Effect.Effect<ReadonlyArray<string>> =>
 			Effect.gen(function* () {
 				const record = yield* read(session)
-				return record?.state === "open" && (yield* checkpoints.begins(record, session, said))
+				if (record?.state !== "open") {
+					return []
+				}
+				const { putBack, since } = yield* checkpoints.begins(record, session, said)
+				const commits = since === null ? [] : yield* committedSince(machine, record.path, since)
+				return [
+					...(putBack ? [FILES_PUT_BACK] : []),
+					...(commits.length === 0 ? [] : [committedNote(commits)]),
+				]
 			}),
 
 		/**

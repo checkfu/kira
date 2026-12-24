@@ -34,7 +34,9 @@ import {
 	unsent,
 } from "./CodeComments.ts"
 import { refusalWords } from "./CodeClient.ts"
-import { HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
+import { PullWords, ReviewKey } from "@kira/wire/Machine"
+import { HostWork, PushToPull, PushWork, SendComments, SessionPatch } from "./CodeRun.ts"
+import { openedOnMachine, pushableToPull, pushedToPull } from "./CodeSessionState.ts"
 import { CodeTurns, TurnWork } from "./CodeTurns.ts"
 import type { TurnWorked } from "./CodeTurns.ts"
 import {
@@ -184,12 +186,20 @@ const Message = UiSchema.TaggedEnum({
 	ClickedArrived: { arrived: Schema.Boolean },
 	/** what was asked of the board or the agent happened, or why it did not */
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** has its machine push what it committed: into a new pull request, or `onto` the one it started from */
+	ClickedPush: {
+		snapshot: ReviewKey,
+		as: Schema.UndefinedOr(PullWords),
+		onto: Schema.Boolean,
+	},
+	Pushed: { words: Schema.String, url: Schema.NullOr(Schema.String) },
 })
 
 /** The page is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW = "@container page (max-width: 639px)"
 
 const settled = settledAs((reason) => Message.Settled({ reason }))
+const notPushed = (reason: string) => Message.Settled({ reason })
 const sent = Command.match({
 	onSuccess: () => Message.Settled({ reason: null }),
 	onFailure: (reason: string) => Message.Settled({ reason }),
@@ -331,6 +341,7 @@ const styles = stylex.create({
 	// every file by name, however many: past a few lines they scroll
 	unseen: { flexBasis: "100%", maxBlockSize: "6em", overflowY: "auto", overflowWrap: "anywhere" },
 	said: { margin: 0, fontSize: font.sm, color: color.muted },
+	pushed: { paddingInline: space.xl, paddingBlockEnd: space.md },
 	link: { color: color.fg },
 	path: { fontFamily: family.mono, fontSize: font.sm, color: color.fg, overflowWrap: "anywhere" },
 })
@@ -356,6 +367,10 @@ export const CodeChangesPage = Html.component({
 		/** the list of every comment is open */
 		listing: Schema.Boolean,
 		asked: Asked,
+		/** what its machine's push came to, and the pull request's address where it gave one */
+		pushed: Schema.NullOr(
+			Schema.Struct({ words: Schema.String, url: Schema.NullOr(Schema.String) }),
+		),
 	}),
 	message: Message,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
@@ -440,6 +455,7 @@ export const CodeChangesPage = Html.component({
 		edits: {},
 		listing: false,
 		asked: IDLE,
+		pushed: null,
 	}),
 	update: ($, message) =>
 		Message.match(message, {
@@ -468,6 +484,30 @@ export const CodeChangesPage = Html.component({
 					: $.evolve({ reading: { _tag: "File", path }, asked: BUSY }).run(
 							SetCodeViewed.make({ session: $.props.id, path, mark }).pipe(settled),
 						),
+			ClickedPush: ({ snapshot, as, onto }) => {
+				if (isBusy($.model.asked)) {
+					return $.model
+				}
+				const { id } = $.props
+				return $.evolve({ asked: BUSY, pushed: null }).run(
+					onto
+						? PushToPull.make({ id, snapshot }).pipe(
+								Command.match({
+									onSuccess: ({ left }) => Message.Pushed({ words: pushedToPull(left), url: null }),
+									onFailure: notPushed,
+								}),
+							)
+						: PushWork.make({ id, snapshot, as }).pipe(
+								Command.match({
+									onSuccess: ({ left, url }) =>
+										Message.Pushed({ words: openedOnMachine(left), url }),
+									onFailure: notPushed,
+								}),
+							),
+				)
+			},
+			Pushed: (pushed) =>
+				$.evolve({ asked: IDLE, pushed: { words: pushed.words, url: pushed.url } }),
 			OpenedLines: ({ place }) => $.evolve({ talk: { _tag: "Open", place } }),
 			ClosedLines: () => $.evolve({ talk: { _tag: "Closed" } }),
 			Edited: ({ place, edit }) =>
@@ -609,6 +649,16 @@ export const CodeChangesPage = Html.component({
 		const over =
 			session !== undefined && (session.life._tag === "Ended" || session.life._tag === "Closed")
 		const sends = mine && !over
+		// between two turns, or once it is over: never under an agent at work
+		const atRest =
+			session !== undefined &&
+			(over || (session.life._tag === "Terminal" && session.life.standing === "idle"))
+		// the pull request its commits go to: the one it started from, or the one opened for its branch
+		const from = pushableToPull(session)
+		const pull = detail?.pullRequests[0]
+		const goesTo = from?.number ?? pull?.number
+		// its machine opened one, and the code host has not told of it yet
+		const justOpened = typeof model.pushed?.url === "string"
 		const editing = (id: string) => Object.values(model.edits).some((edit) => edit?.id === id)
 		const blocked = waiting.find((comment) => editing(comment.id))
 		/** One comment among all of them: where it is, who wrote what, and what became of it. */
@@ -908,17 +958,57 @@ export const CodeChangesPage = Html.component({
 				!hosted &&
 				session?.place?._tag === "Worktree" &&
 				!session.archived &&
-				BranchReviewDialog(h, {
-					key: "review",
-					props: {
-						session: h.props.id,
-						label: "Review branch changes",
-						commit: over,
-						publish: false,
-						disabled: false,
-					},
-					onEmit: () => undefined,
-				}),
+				h.div.attrs(sx(styles.bar)).children(
+					BranchReviewDialog(h, {
+						key: "review",
+						props: {
+							session: h.props.id,
+							label: "Review branch changes",
+							commit: atRest,
+							publish: false,
+							disabled: false,
+						},
+						onEmit: () => undefined,
+					}),
+					atRest &&
+						(pull === undefined || pull.state === "open") &&
+						BranchReviewDialog(h, {
+							key: "publish",
+							props: {
+								session: h.props.id,
+								label: isBusy(model.asked)
+									? "Working…"
+									: goesTo !== undefined
+										? `Push to pull request #${goesTo}`
+										: justOpened
+											? "Push to its pull request"
+											: "Open a pull request",
+								publish: true,
+								words: goesTo === undefined && !justOpened,
+								disabled: isBusy(model.asked),
+							},
+							onEmit: {
+								Publish: ({ snapshot, as }) =>
+									Message.ClickedPush({ snapshot, as, onto: from !== null }),
+							},
+						}),
+				),
+			model.pushed !== null &&
+				h.p.attrs({ role: "status", ...sx(styles.said, styles.pushed) }).children(
+					model.pushed.words,
+					model.pushed.url !== null && [
+						" ",
+						h.a
+							.attrs({
+								href: model.pushed.url,
+								target: "_blank",
+								rel: "noopener noreferrer",
+								"data-outside": "",
+								...sx(styles.link),
+							})
+							.children("Open it on GitHub"),
+					],
+				),
 			turn === null && commentsBar,
 			turnFailed &&
 				InlineNotice(h, {
