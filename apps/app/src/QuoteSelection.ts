@@ -1,7 +1,9 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
+import { keyFor, ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { isElement } from "./ui/uicontext/components/Nodes.ts"
 import { isQuietRegion, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -17,7 +19,11 @@ import { color, corner, elevation } from "./ui/uicontext/components/tokens.style
 export const QUOTABLE = { "data-quotable": "" } as const
 
 /** The key, as the keys sheet lists it. */
-export const QUOTE_KEY: KeymapEntry = { keys: ["q"], does: "Quote the words picked in a reply" }
+export const QUOTE_KEY = {
+	id: "code.quote",
+	keys: ["q"],
+	does: "Quote the words picked in a reply",
+} as const satisfies KeymapEntry
 
 /** Words as a message quotes them, each line after a mark, with room to write under them. */
 export const quoted = (text: string): string =>
@@ -136,6 +142,7 @@ export const QuoteSelection = Html.component({
 	name: "QuoteSelection",
 	model: Schema.Struct({ words: Schema.NullOr(Picked) }),
 	message: QuoteMessage,
+	queries: { preferences: ownKeysQuery },
 	events: UiSchema.TaggedEnum({
 		/** the words, as a message quotes them */
 		Quoted: { text: Schema.String },
@@ -143,7 +150,12 @@ export const QuoteSelection = Html.component({
 }).make({
 	init: () => ({ words: null }),
 	subscriptions: ($) => [
-		$.model.words !== null && pageKeys([{ key: "q", message: QuoteMessage.PressedQuote() }]),
+		$.model.words !== null &&
+			pageKeys(
+				ownPresses(ownKeysOf($), [
+					{ id: QUOTE_KEY.id, key: "q", message: QuoteMessage.PressedQuote() },
+				]),
+			),
 	],
 	update: ($, message) =>
 		QuoteMessage.match(message, {
@@ -165,7 +177,9 @@ export const QuoteSelection = Html.component({
 						emphasis: "outline",
 						style: [styles.button, styles.at(words.top, words.left)],
 					})
-						.attrs({ title: "Quote in your message (Q)" })
+						.attrs({
+							title: `Quote in your message (${keyFor(ownKeysOf(h), QUOTE_KEY.id, "q").toUpperCase()})`,
+						})
 						.on("mousedown", QuoteMessage.HeldSelection(), { preventDefault: true })
 						.on("click", QuoteMessage.PressedQuote())
 						.children("Quote"),

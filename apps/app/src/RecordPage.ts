@@ -5,7 +5,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AHEAD } from "./doc/TypedAhead.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
-import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
+import type { OwnPageKey } from "./ui/uicontext/components/OwnKeys.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -331,7 +331,8 @@ export const sideToggle = <M>(h: Html.H<M>, side: Side, message: M) =>
 export const SIDE_KEY = "."
 
 /** ⌘. ("Show or hide the side panel", in the keys sheet's Anywhere), as a record page answers it. */
-export const sideKey = <M>(message: M): PageKey<M> => ({
+export const sideKey = <M>(message: M): OwnPageKey<M> => ({
+	id: "app.panel",
 	key: SIDE_KEY,
 	mod: true,
 	shift: false,

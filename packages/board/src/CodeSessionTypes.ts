@@ -12,6 +12,7 @@ import { KeptWith, SentFiles } from "./SentWith.ts"
 import { SessionBase } from "./SessionBase.ts"
 import { CodeEffort, LimitStop, SpendLimit } from "./SpendLimits.ts"
 import { StartFrom } from "./StartFrom.ts"
+import { LeftOut } from "./ToolServers.ts"
 import { Email, Id } from "./Values.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 
@@ -791,6 +792,8 @@ export const NewCodeSession = Schema.Struct({
 	agentName: Schema.optionalKey(CodeModel),
 	/** Its person gives it kira's tools: a key of its own, to read kira and comment, until it ends. */
 	tools: Schema.optionalKey(Schema.Boolean),
+	/** The project's tool servers its person left out of it (serverKey); left out, none. */
+	without: Schema.optionalKey(LeftOut),
 })
 
 export type NewCodeSession = typeof NewCodeSession.Type
@@ -819,6 +822,8 @@ export const NewHostedSession = Schema.Struct({
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
 	/** The files sent ahead of it, which its prompt goes with. */
 	attached: Schema.optional(SentFiles),
+	/** The project's tool servers its person left out of it (serverKey); left out, none. */
+	without: Schema.optionalKey(LeftOut),
 })
 
 export type NewHostedSession = typeof NewHostedSession.Type

@@ -43,7 +43,8 @@ const setUp = (
 	/** the model changes answered so, in turn, and the model the host has it on */
 	const models: Array<Answer> = []
 	const on = { model: "m" }
-	const plain: Pick<Checkfu, "allow" | "runOn" | "tellContext" | "message"> = {
+	const plain: Pick<Checkfu, "allow" | "runOn" | "tellContext" | "message" | "credentials"> = {
+		credentials: () => Effect.succeed([]),
 		allow: (_run, may) =>
 			Effect.gen(function* () {
 				const gate = gates.shift()

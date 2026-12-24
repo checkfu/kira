@@ -33,6 +33,8 @@ type Press =
 
 interface Act<Id extends string> {
 	readonly id: Id
+	/** names its key for a person who changes it (OwnKeys.ts); Escape twice has none */
+	readonly shortcut?: string
 	/** the keys as a list of keys writes them */
 	readonly keys: ReadonlyArray<string>
 	readonly press: Press
@@ -48,11 +50,33 @@ interface Act<Id extends string> {
 const TWICE = { keys: ["Escape", "Escape"], whileTyping: true } as const
 
 export const CODE_ACTS: ReadonlyArray<Act<CodeAct>> = [
-	{ id: "new", keys: ["n"], press: { key: "n" }, does: "New session", onOpen: false },
-	{ id: "next", keys: ["j"], press: { key: "j" }, does: "Next session", onOpen: false },
-	{ id: "previous", keys: ["k"], press: { key: "k" }, does: "Previous session", onOpen: false },
+	{
+		id: "new",
+		shortcut: "code.new",
+		keys: ["n"],
+		press: { key: "n" },
+		does: "New session",
+		onOpen: false,
+	},
+	{
+		id: "next",
+		shortcut: "move.next",
+		keys: ["j"],
+		press: { key: "j" },
+		does: "Next session",
+		onOpen: false,
+	},
+	{
+		id: "previous",
+		shortcut: "move.previous",
+		keys: ["k"],
+		press: { key: "k" },
+		does: "Previous session",
+		onOpen: false,
+	},
 	{
 		id: "needs",
+		shortcut: "code.needs",
 		keys: ["u"],
 		press: { key: "u" },
 		does: "Next session that needs you",
@@ -69,6 +93,7 @@ export const CODE_ACTS: ReadonlyArray<Act<CodeAct>> = [
 	},
 	{
 		id: "reviewed",
+		shortcut: "code.reviewed",
 		keys: ["r"],
 		press: { key: "r" },
 		does: "Mark it reviewed, or not, once it has ended",
@@ -77,6 +102,7 @@ export const CODE_ACTS: ReadonlyArray<Act<CodeAct>> = [
 	},
 	{
 		id: "changes",
+		shortcut: "code.changes",
 		keys: ["d"],
 		press: { key: "d" },
 		does: "Open its changes",
@@ -85,6 +111,7 @@ export const CODE_ACTS: ReadonlyArray<Act<CodeAct>> = [
 	},
 	{
 		id: "pull",
+		shortcut: "code.pull",
 		keys: ["o"],
 		press: { key: "o" },
 		does: "Open its pull request",
@@ -93,6 +120,7 @@ export const CODE_ACTS: ReadonlyArray<Act<CodeAct>> = [
 	},
 	{
 		id: "archive",
+		shortcut: "code.archive",
 		keys: ["shift+a"],
 		press: { key: "A", shift: true },
 		does: "Archive it",
@@ -110,6 +138,7 @@ export const RECALL_KEY = {
 export const BOT_ACTS: ReadonlyArray<Act<BotAct>> = [
 	{
 		id: "needs",
+		shortcut: "bots.needs",
 		keys: ["u"],
 		press: { key: "u" },
 		does: "Next bot that needs you",
@@ -118,6 +147,7 @@ export const BOT_ACTS: ReadonlyArray<Act<BotAct>> = [
 	},
 	{
 		id: "write",
+		shortcut: "bots.write",
 		keys: ["m"],
 		press: { key: "m" },
 		does: "Write to the bot",

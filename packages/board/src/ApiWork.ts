@@ -243,6 +243,19 @@ export class ProjectEdit extends Rpc.make("ProjectEdit", {
 	error: Refused,
 }) {}
 
+/** Says yes to a connection's use by a project's hosted sessions, as its person saw it, or takes it back. */
+export class ProjectAllowTools extends Rpc.make("ProjectAllowTools", {
+	payload: {
+		id: Id,
+		connection: Id,
+		/** what is said yes to (`digestOfUse`); null takes the yes back */
+		digest: Schema.NullOr(Schema.String.check(Schema.isMaxLength(100))),
+		key: Key,
+	},
+	success: Project,
+	error: Refused,
+}) {}
+
 export class IssuePurge extends Rpc.make("IssuePurge", {
 	payload: { id: Id, key: Key },
 	error: Refused,
@@ -821,6 +834,7 @@ export const WorkCalls = RpcGroup.make(
 	ProjectCreate,
 	ProjectEdit,
 	ProjectPurge,
+	ProjectAllowTools,
 	IssuePurge,
 	Labels,
 	LabelCreate,

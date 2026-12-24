@@ -1,3 +1,4 @@
+import { leftOutIn, leftOutText } from "./ToolServers.ts"
 import {
 	SessionPlace,
 	SessionWork,
@@ -245,6 +246,15 @@ export const makeCodeSessions = (
 			// no time given: nothing is old enough to be asleep
 			now === undefined ? -1 : now - ASLEEP_AFTER,
 		)[0]?.taken ?? 0
+	const leftOutOf = (id: string): ReadonlyArray<string> =>
+		leftOutIn(
+			rows(
+				sql,
+				Schema.Struct({ off: Schema.NullOr(Schema.String) }),
+				"SELECT servers_off AS off FROM code_sessions WHERE id = ?",
+				id,
+			)[0]?.off,
+		)
 	/**
 	 * The session holding a seat now: not archived, not ended, not refused its start. A seat holds
 	 * one session at a time (OneSessionPerSeat): asked again there, the bot reaches that one.
@@ -458,8 +468,8 @@ export const makeCodeSessions = (
 					type.check?.("project", project)
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, title_by, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, servers_off, title_by, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -476,6 +486,7 @@ export const makeCodeSessions = (
 						session.agent ?? null,
 						session.agentName ?? null,
 						session.tools === true ? 1 : 0,
+						leftOutText(session.without),
 						titledBy(session.title, prompt),
 						actor.at,
 						actor.at,
@@ -549,8 +560,8 @@ export const makeCodeSessions = (
 					const effort = session.effort === undefined ? given.effort : session.effort
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, spend_limit, effort, title_by, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, spend_limit, effort, servers_off, title_by, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personFor(actor),
 						session.title,
@@ -568,6 +579,7 @@ export const makeCodeSessions = (
 						session.askOnly === true ? 1 : 0,
 						limit,
 						effort,
+						leftOutText(session.without),
 						titledBy(session.title, session.prompt),
 						actor.at,
 						actor.at,
@@ -633,8 +645,8 @@ export const makeCodeSessions = (
 					// what its person chose while a turn runs holds here from the first word
 					const { mode, asks } = first.nextLeeway === null ? first : heldTo(first.nextLeeway)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, title_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						fork.id,
 						first.owner,
 						fork.title,
@@ -653,6 +665,7 @@ export const makeCodeSessions = (
 						first.spend_limit,
 						first.limitSent,
 						first.effort,
+						leftOutText(leftOutOf(first.id)),
 						titledBy(fork.title, fork.prompt),
 						actor.at,
 						actor.at,
@@ -1931,6 +1944,8 @@ export const makeCodeSessions = (
 			),
 
 		get: (id: string) => read(id),
+		/** The project's tool servers its person left out of it, by `serverKey`. */
+		leftOutOf,
 		/** Which of its machine's agents runs a session that is not in a terminal; none for any other. */
 		agentOf: (id: string): string | null =>
 			rows(

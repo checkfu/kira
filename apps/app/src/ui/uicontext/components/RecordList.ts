@@ -50,6 +50,7 @@ import {
 import { collectionTouch, listRows } from "./collection.stylex.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
 import { RestoreCollectionFocus } from "./CollectionFocus.ts"
+import { keyFor, originalKey, ownPresses, SEARCH_KEY } from "./OwnKeys.ts"
 import { focusOpened, pageKeys } from "./PageKeys.ts"
 import { Peek } from "./Peek.ts"
 import { SelectionBar } from "./SelectionBar.ts"
@@ -104,6 +105,7 @@ import {
 	refusalToasts,
 	shortcutTargets,
 	extendsSelection,
+	LIST_KEYS,
 	someoneElses,
 	untoasted,
 	usableShortcuts,
@@ -1589,7 +1591,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 	model: RecordListModel,
 	message: RecordListMessage,
 	events: RecordListEvents,
-	reads: { locale: localeSource, toast: { provider: ToastProvider, optional: true }, direction },
+	reads: {
+		locale: localeSource,
+		toast: { provider: ToastProvider, optional: true },
+		direction,
+	},
 	slots: ["empty"],
 	restore: (model) => ({
 		...model,
@@ -1667,16 +1673,27 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		// pressed inside the list, its own keydown takes these and cancels them, so this never hears them
 		$.props.pageKeys === true &&
 			pageKeys(
-				[
-					...PAGE_KEYS,
-					// a selection is cleared from anywhere on the page, as the rule lets a key through: not
-					// while a field, menu or dialog has the key; no selection, no claim on Escape
-					...($.model.selected.length > 0 || $.model.peek !== null ? ["Escape"] : []),
-					// with the mouse on a row: Enter and the field keys act on it, as on a row focused by keys
-					...(pointedFree($.model) === null
-						? []
-						: ["Enter", ...usableShortcuts($.props.shortcuts, $.props.fields).map((sc) => sc.key)]),
-				].map((key) => ({ key, shift: false, message: RecordListMessage.PressedPageKey({ key }) })),
+				ownPresses(
+					$.props.ownKeys,
+					[
+						...PAGE_KEYS,
+						// a selection is cleared from anywhere on the page, as the rule lets a key through: not
+						// while a field, menu or dialog has the key; no selection, no claim on Escape
+						...($.model.selected.length > 0 || $.model.peek !== null ? ["Escape"] : []),
+						// with the mouse on a row: Enter and the field keys act on it, as on a row focused by keys
+						...(pointedFree($.model) === null
+							? []
+							: [
+									"Enter",
+									...usableShortcuts($.props.shortcuts, $.props.fields).map((sc) => sc.key),
+								]),
+					].map((key) => ({
+						id: listKeyRows($.props).find((row) => row.key === key)?.id,
+						key,
+						shift: false,
+						message: RecordListMessage.PressedPageKey({ key }),
+					})),
+				),
 			),
 		// where focus is, for the row under the mouse: every element's focus passes the window first
 		// (capture), losing it leaves the page itself, and a press starts over (a click on the page)
@@ -1685,15 +1702,13 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		$.props.pageKeys === true &&
 			$.model.selected.length > 0 &&
 			($.props.actions ?? []).length > 0 &&
-			HtmlSubscription.shortcuts(
-				[
+			HtmlSubscription.keySequences(
+				ownPresses($.props.ownKeys, [
 					{
-						key: "k",
-						mod: true,
-						whileTyping: true,
+						...SEARCH_KEY,
 						message: RecordListMessage.ClickedAction({ action: $.props.actions?.[0]?.id ?? "" }),
 					},
-				],
+				]),
 				{ capture: true },
 			),
 		$.props.pageKeys === true &&
@@ -2550,6 +2565,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		)
 		const focusItem = effectiveFocus(layout, model)
 		const shortcuts = usableShortcuts(props.shortcuts, props.fields)
+		/** the same, with the keys this person has for them, to show */
+		const shownShortcuts = shortcuts.map((each) => ({
+			...each,
+			key: keyFor(props.ownKeys, each.id, each.key),
+		}))
 		const handled = new Set([
 			...HANDLED,
 			...collectionKeys(shortcuts),
@@ -2578,10 +2598,17 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			readonly ctrl: boolean
 			readonly meta: boolean
 			readonly editable: boolean
-		}) =>
-			!editable && handled.has(key) && !someoneElses({ key, ctrl, meta }, modLetters)
-				? RecordListMessage.PressedKey({ key, shift, alt, mod: ctrl || meta })
+		}) => {
+			// a letter held with nothing is the shortcut this person has it for; from here on it goes by
+			// the key the list's own table gives that
+			const named = ctrl || meta || alt ? key : originalKey(props.ownKeys, listKeyRows(props), key)
+			return named !== null &&
+				!editable &&
+				handled.has(named) &&
+				!someoneElses({ key, ctrl, meta }, modLetters)
+				? RecordListMessage.PressedKey({ key: named, shift, alt, mod: ctrl || meta })
 				: undefined
+		}
 		const editingProperty =
 			model.editing === null ? undefined : propertyOf(props, model.editing.key)
 		const editingItem = model.editing === null ? undefined : layout.byId.get(model.editing.item)
@@ -2615,7 +2642,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				? []
 				: recordMenuEntries({
 						fields: props.fields,
-						shortcuts,
+						shortcuts: shownShortcuts,
 						menu: props.menu,
 						targets:
 							rowMenuItem === null
@@ -2644,7 +2671,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						fields:
 							props.barFields === false
 								? []
-								: shortcuts.flatMap((sc) => {
+								: shownShortcuts.flatMap((sc) => {
 										const field = propertyOf(props, sc.field)
 										return field === undefined
 											? []
@@ -2675,7 +2702,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 										label: t(h, "recordList.moreActions"),
 										entries: recordMenuEntries({
 											fields: props.fields,
-											shortcuts,
+											shortcuts: shownShortcuts,
 											menu: props.menu,
 											targets: selection,
 											shown: (row, key) => shownValue(model, props, row, key),
@@ -3519,8 +3546,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 																		: t(h, "recordList.changeLabel", {
 																				label: editingProperty.label.toLowerCase(),
 																			}),
-															shortcut: shortcuts.find((sc) => sc.field === editingProperty?.key)
-																?.key,
+															shortcut: shownShortcuts.find(
+																(sc) => sc.field === editingProperty?.key,
+															)?.key,
 															items: menuItems,
 															none: NONE,
 															multi,
@@ -3558,6 +3586,12 @@ export const RecordList = /* @__PURE__ */ Html.component({
 const MOD_LETTERS: ReadonlySet<string> = new Set(["a"])
 
 /** the list keys a page's main list hears from outside it: those that bring the reader in */
+/** The letters the list answers, each with its id: its own, then the fields'. */
+const listKeyRows = (props: Pick<RecordListProps, "shortcuts" | "fields">) => [
+	...LIST_KEYS,
+	...usableShortcuts(props.shortcuts, props.fields),
+]
+
 const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "x"] as const
 
 /**

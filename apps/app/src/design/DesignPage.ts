@@ -1,3 +1,4 @@
+import { ownKeysOf } from "../OwnKeysHere.ts"
 import { ImportWeb } from "./ImportWeb.ts"
 import { LabelVersion } from "./LabelVersion.ts"
 import { Compare } from "./Compare.ts"
@@ -2124,7 +2125,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const frame = <const S extends AppShellSlots<Msg>>(slots: S) =>
 			AppShell(h, {
 				key: "shell",
-				props: { label: "Designs", ...SHELL_FRAME },
+				props: { ownKeys: ownKeysOf(h), label: "Designs", ...SHELL_FRAME },
 				onEmit: {},
 				slots,
 			})

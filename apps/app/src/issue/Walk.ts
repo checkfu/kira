@@ -253,6 +253,8 @@ const styles = stylex.create({
 export const WalkSteps = <M>(
 	h: Html.H<M>,
 	at: WalkPlace & { readonly _tag: "InAList" },
+	/** the keys that step, as this person has them */
+	keys: { readonly next: string; readonly previous: string },
 	stepped: (by: 1 | -1) => M,
 ) => {
 	const of = `${at.of}${at.more ? "+" : ""}`
@@ -272,7 +274,7 @@ export const WalkSteps = <M>(
 			h.span
 				.attrs(sx(styles.place))
 				.children(`${at.place}`, h.span.attrs(sx(styles.of)).children(` / ${of}`)),
-			step(1, "Next issue", "J", at.next),
-			step(-1, "Previous issue", "K", at.previous),
+			step(1, "Next issue", keys.next.toUpperCase(), at.next),
+			step(-1, "Previous issue", keys.previous.toUpperCase(), at.previous),
 		)
 }

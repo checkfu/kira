@@ -25,6 +25,7 @@ export type CodeLooks = Pick<
 	| "answerPlans"
 	| "turnCosts"
 	| "allow"
+	| "credentials"
 	| "runOn"
 	| "tellContext"
 	| "end"

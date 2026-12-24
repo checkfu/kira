@@ -120,6 +120,7 @@ export const PERSON_ONLY = [
 	"ManagePeople",
 	"RemovePerson",
 	"Notifications",
+	"Preferences",
 	"Machine",
 	"Channel",
 	"AcceptHunk",

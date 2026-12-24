@@ -37,7 +37,11 @@ const Board = Html.component({
 			view: () =>
 				RecordBoard(h, {
 					key: "board",
-					props: { label: "Leads", columns: [{ value: "new", label: "New", cards, more: false }] },
+					props: {
+						ownKeys: undefined,
+						label: "Leads",
+						columns: [{ value: "new", label: "New", cards, more: false }],
+					},
 				}),
 		}),
 })

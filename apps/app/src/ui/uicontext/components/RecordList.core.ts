@@ -1,3 +1,4 @@
+import { OwnKeysProp } from "./OwnKeys.ts"
 import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { Outcome } from "./domain/Outcome.ts"
@@ -78,6 +79,8 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	columns: Schema.optional(Schema.Array(RecordListColumn)),
 	/** single keys that open a field's picker on the focused or selected rows: `{ key: "s", field: "status" }` */
 	shortcuts: Schema.optional(Schema.Array(FieldShortcut)),
+	/** the keys the person changed, by the shortcuts' ids (OwnKeys.ts) */
+	ownKeys: OwnKeysProp,
 	/** shows a checkbox per row and the action bar; true by default */
 	selectable: Schema.optional(Schema.Boolean),
 	/** what the action bar offers for the selected rows */

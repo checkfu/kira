@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Subscription } from "effect/ui"
+import type { View } from "effect/ui"
 import * as stylex from "@stylexjs/stylex"
 import { Stream } from "effect"
 import type { FieldShortcut, Item, Property } from "./domain/Record.ts"
@@ -30,6 +31,13 @@ export type CollectionIntent =
 	| { readonly _tag: "Select" }
 	| { readonly _tag: "Peek" }
 	| { readonly _tag: "Shortcut"; readonly field: string }
+
+/** The letters every record view shares, each with the id a person changes it by (OwnKeys.ts). */
+export const LIST_KEYS = [
+	{ id: "move.next", key: "j" },
+	{ id: "move.previous", key: "k" },
+	{ id: "list.select", key: "x" },
+] as const
 
 export interface KeyPress {
 	readonly key: string
@@ -200,6 +208,10 @@ export const refusalToasts = (
 export interface KeymapEntry {
 	readonly keys: ReadonlyArray<string>
 	readonly does: string
+	/** the shortcut the first of its keys is, when a person can change it (OwnKeys.ts) */
+	readonly id?: string | undefined
+	/** the shortcuts its keys are, in order, each held with Shift: they change with those */
+	readonly shifts?: ReadonlyArray<string>
 }
 
 /** The shared keymap, for a view's docs or a help panel. */
@@ -207,14 +219,19 @@ export const collectionKeymap = (
 	shortcuts: ReadonlyArray<FieldShortcut & { readonly label?: string }> = [],
 	/** what the rows are, as the keymap names them: "issue" and "issues" */
 	noun: { readonly one: string; readonly other: string } = { one: "record", other: "records" },
-) => [
-	{ keys: ["j", "↓"], does: `Next ${noun.one}` },
-	{ keys: ["k", "↑"], does: `Previous ${noun.one}` },
-	{ keys: ["shift+j", "shift+k"], does: "Extend the selection" },
-	{ keys: ["x"], does: "Select or unselect" },
+): ReadonlyArray<KeymapEntry> => [
+	{ id: "move.next", keys: ["j", "↓"], does: `Next ${noun.one}` },
+	{ id: "move.previous", keys: ["k", "↑"], does: `Previous ${noun.one}` },
+	{
+		keys: ["shift+j", "shift+k"],
+		does: "Extend the selection",
+		shifts: ["move.next", "move.previous"],
+	},
+	{ id: "list.select", keys: ["x"], does: "Select or unselect" },
 	{ keys: ["space"], does: `Peek at the ${noun.one}; Escape closes it` },
 	{ keys: ["enter"], does: `Open the ${noun.one}` },
 	...shortcuts.map((s) => ({
+		id: s.id,
 		keys: [s.key],
 		does: `Change ${s.label ?? s.field} on the focused or selected ${noun.other}`,
 	})),
@@ -268,6 +285,8 @@ export const KeymapLegend = <M>(
 	entries: ReadonlyArray<KeymapEntry>,
 	label = "Keyboard shortcuts",
 	style?: Style,
+	/** draws an entry's keys itself, for a sheet where they can be changed; null leaves them as they are */
+	drawKeys?: (entry: KeymapEntry) => View.Input<M, unknown> | null,
 ) =>
 	h.dl.attrs({ "aria-label": label, ...sx(styles.keymap, style) }).children(
 		...entries.flatMap((entry) => [
@@ -275,14 +294,15 @@ export const KeymapLegend = <M>(
 				.key(`k:${entry.does}`)
 				.attrs(sx(styles.keys))
 				.children(
-					...entry.keys.flatMap((keys, i) => [
-						i > 0 &&
-							h.span
-								.key(`or${i}`)
-								.attrs({ "aria-hidden": "true", ...sx(styles.or) })
-								.children("/"),
-						Kbd(h, keys),
-					]),
+					drawKeys?.(entry) ??
+						entry.keys.flatMap((keys, i) => [
+							i > 0 &&
+								h.span
+									.key(`or${i}`)
+									.attrs({ "aria-hidden": "true", ...sx(styles.or) })
+									.children("/"),
+							Kbd(h, keys),
+						]),
 				),
 			h.dd.key(`d:${entry.does}`).attrs(sx(styles.does)).children(entry.does),
 		]),

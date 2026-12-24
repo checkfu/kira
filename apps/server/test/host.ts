@@ -12,6 +12,7 @@ import type { HostRunDiff } from "../src/HostWork.ts"
 
 /** For a host in a test that reads no changes and forks nothing: a session of it changed nothing. */
 export const nothingChanged = {
+	credentials: () => Effect.succeed([]),
 	fork: () => Effect.die("no session is forked here"),
 	hasRoute: () => Effect.succeed(true),
 	runs: () => Effect.succeed([]),
@@ -64,6 +65,7 @@ export const scriptedHost = () => {
 		models: Effect.succeed(["first"]),
 		environments: Effect.succeed([]),
 		vaults: Effect.succeed([]),
+		credentials: () => Effect.succeed([]),
 		fork: () => Effect.die("no session is forked here"),
 		start: (options: StartAsked) =>
 			Effect.sync(() => {

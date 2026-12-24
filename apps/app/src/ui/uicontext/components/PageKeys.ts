@@ -17,7 +17,13 @@ import { isElement, isHtmlElement, isTag } from "./Nodes.ts"
 // Keys with Ctrl, Cmd or Alt aren't page keys unless a row asks for one with `mod: true`.
 
 /** One page shortcut: a key, or keys pressed in turn ("g" then "i"), and what it asks for. */
-export type PageKey<M> = {
+export type PageKey<M> = Press<M> & {
+	/** a row with an id is one a person can change: it goes through `ownPresses` (OwnKeys.ts) first */
+	readonly id?: never
+}
+
+/** What a row says of its key, with an id or without. */
+export type Press<M> = {
 	readonly message: M
 	/** when set, the key matches only with Shift down (true) or up (false); unset, either */
 	readonly shift?: boolean

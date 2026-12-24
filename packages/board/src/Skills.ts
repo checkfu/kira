@@ -258,6 +258,16 @@ const HeldRow = Schema.Struct({
 	encoding: Schema.Literals(["utf8", "base64"]),
 	content: Schema.String,
 })
+/**
+ * Files only drafts that were thrown away name: they go when room is needed. One a skill had once
+ * stays, since a line of its history puts it back; so do those being brought in (?1).
+ */
+const LET_GO_OF_THROWN_AWAY = `DELETE FROM skill_files WHERE digest NOT IN (SELECT value FROM json_each(?1))
+	AND NOT EXISTS (SELECT 1 FROM skills WHERE (saved IS NOT NULL OR archived = 0)
+		AND instr(skills.files, skill_files.digest) > 0)
+	AND NOT EXISTS (SELECT 1 FROM changes WHERE type = 'skill' AND field = 'files'
+		AND (instr(was, skill_files.digest) > 0 OR instr(now, skill_files.digest) > 0))`
+
 const filesText = (files: ReadonlyArray<SkillFile>): string =>
 	JSON.stringify(files.map(({ path, size, digest }) => ({ path, size, digest })))
 const originText = (origin: SkillOrigin | null): string | null =>
@@ -284,6 +294,27 @@ export const makeSkills = (sql: Sql, records: Records) => {
 			id,
 			reader,
 		).map(shown)[0]
+	/** Whether the skills here keep more files than they may. */
+	const filesFull = () =>
+		(rows(sql, Count, "SELECT COALESCE(SUM(size), 0) AS n FROM skill_files")[0]?.n ?? 0) >
+		ALL_FILES_BYTES
+	const filesHeld = (digests: ReadonlyArray<string>): ReadonlyArray<SkillFileHeld> =>
+		rows(
+			sql,
+			HeldRow,
+			"SELECT digest, size, encoding, content FROM skill_files WHERE digest IN (SELECT value FROM json_each(?))",
+			JSON.stringify(digests),
+		)
+	/** A skill's files with what each holds, but for those let go. */
+	const held = (files: ReadonlyArray<SkillFile>) => {
+		const contents = new Map(
+			filesHeld(files.map(({ digest }) => digest)).map((file) => [file.digest, file]),
+		)
+		return files.flatMap(({ path, digest }) => {
+			const file = contents.get(digest)
+			return file === undefined ? [] : [{ ...file, path }]
+		})
+	}
 	/** The saved skill a draft proposes a change to: the one in use of its name; undefined for a new one. */
 	const over = (skill: Skill): Skill | undefined =>
 		skill.saved !== null || skill.archived
@@ -451,8 +482,10 @@ export const makeSkills = (sql: Sql, records: Records) => {
 						content,
 					)
 				}
-				const kept = rows(sql, Count, "SELECT COALESCE(SUM(size), 0) AS n FROM skill_files")[0]?.n
-				if ((kept ?? 0) > ALL_FILES_BYTES) {
+				if (filesFull()) {
+					sql.run(LET_GO_OF_THROWN_AWAY, JSON.stringify(files.map(({ digest }) => digest)))
+				}
+				if (filesFull()) {
 					throw refusal("TooMany", "The skills here would keep more than 20 MB of files.")
 				}
 				return add(
@@ -470,29 +503,11 @@ export const makeSkills = (sql: Sql, records: Records) => {
 		},
 
 		/** A skill's files with what each holds, for the agent service. */
-		filesOf: (files: ReadonlyArray<SkillFile>) => {
-			const held = new Map(
-				rows(
-					sql,
-					HeldRow,
-					"SELECT digest, size, encoding, content FROM skill_files WHERE digest IN (SELECT value FROM json_each(?))",
-					JSON.stringify(files.map(({ digest }) => digest)),
-				).map((file) => [file.digest, file]),
-			)
-			return files.flatMap(({ path, digest }) => {
-				const file = held.get(digest)
-				return file === undefined ? [] : [{ path, encoding: file.encoding, content: file.content }]
-			})
-		},
+		filesOf: (files: ReadonlyArray<SkillFile>) =>
+			held(files).map(({ path, encoding, content }) => ({ path, encoding, content })),
 
 		/** What files of skills hold, by their digests. */
-		filesHeld: (digests: ReadonlyArray<string>): ReadonlyArray<SkillFileHeld> =>
-			rows(
-				sql,
-				HeldRow,
-				"SELECT digest, size, encoding, content FROM skill_files WHERE digest IN (SELECT value FROM json_each(?))",
-				JSON.stringify(digests),
-			),
+		filesHeld,
 
 		/** A person saves what they made of a skill, every part of it or none. Saving a draft makes it one. */
 		save: ({ id, was, to, over: read }: SkillChange, actor: Actor, key: string): Skill =>
@@ -512,6 +527,12 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					// a draft is saved as it was read: one that changed meanwhile is read again first
 					if (before.name !== was.name || before.when !== was.when || before.text !== was.text) {
 						throw refusal("Changed")
+					}
+					if (before.saved === null && held(before.files).length < before.files.length) {
+						throw refusal(
+							"BadInput",
+							"Its files were let go to make room while it was put away: bring it in again.",
+						)
 					}
 					// a change to a saved skill goes over it, as its reader read it, and the draft is put away
 					const saved = over(before)

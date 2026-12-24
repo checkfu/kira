@@ -34,7 +34,19 @@ import { ConnectMachineLink } from "./CodeConnect.ts"
 import { AppRoute, codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { CodeProjects, CodeSessions, failureText, GetMe, liveProjectsOf, Machines } from "./Kira.ts"
+import {
+	CodeProjects,
+	CodeSessions,
+	ConnectionsOf,
+	failureText,
+	GetMe,
+	liveProjectsOf,
+	Machines,
+	ProjectGet,
+} from "./Kira.ts"
+import { hostedUse } from "@kira/board/ProjectTools"
+import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
+import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
 import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
 import { ArrangeMachine, MachineSetupOf } from "./MachineSetup.ts"
@@ -200,6 +212,7 @@ const styles = stylex.create({
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	// asked of a workspace's repository on a machine: one question, its two ways, and where
 	folderAsk: { display: "flex", flexDirection: "column", gap: space.xs, alignItems: "flex-start" },
+	servers: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockStart: space.sm },
 	folderPath: { width: "100%", maxInlineSize: 420 },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	// the line to know is the handle of the rest, so nothing moves from under the pointer as it opens
@@ -588,6 +601,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedStartFrom: { place: Schema.String, fork: Schema.NullOr(Schema.Boolean) },
 	/** whether a session on a machine is given kira's tools */
 	ToggledTools: { on: Schema.Boolean },
+	/** one of its project's tool servers, given to it or left out */
+	ToggledServer: { key: Schema.String, on: Schema.Boolean },
 	/** the issue it was started from is not to be linked */
 	LetIssueGo: {},
 	/** the words written after Send are kept for the session's box: the page may move there */
@@ -690,6 +705,47 @@ const savedBefore = (
 	return repo === null || last === undefined ? undefined : { id: last.id, root: cloneRoot(repo) }
 }
 
+const projectIn = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>) =>
+	Option.getOrUndefined(AsyncResult.value(detail))?.project
+
+/**
+ * The project's tool servers a session started here could have, each with why it would not get it as
+ * things stand; null where it would. One nobody can give there (a program, in the cloud) is not offered.
+ */
+const offeredTools = (
+	queries: {
+		readonly detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>
+		readonly connections: AsyncResult.AsyncResult<ReadonlyArray<Connection>, unknown>
+	},
+	where: "cloud" | "machine",
+) => {
+	const project = projectIn(queries.detail)
+	const connections = Option.getOrElse(
+		AsyncResult.value(queries.connections),
+		(): ReadonlyArray<Connection> => [],
+	)
+	return toolServersIn(project?.tool_servers).flatMap((server) => {
+		const connection =
+			server._tag === "Connection"
+				? connections.find(({ id }) => id === server.connection)
+				: undefined
+		const name =
+			server._tag === "Program" ? server.name : URL.parse(connection?.server ?? "")?.hostname
+		if (!server.on || name === undefined || project === undefined) {
+			return []
+		}
+		if (where === "machine") {
+			return notOnMachines(server, connections) === null
+				? [{ key: serverKey(server), name, waits: false }]
+				: []
+		}
+		const use = server._tag === "Program" ? "gone" : hostedUse(project, connection)
+		return use === "given" || use === "waiting"
+			? [{ key: serverKey(server), name, waits: use === "waiting" }]
+			: []
+	})
+}
+
 export const StartSession = Html.component({
 	name: "StartSession",
 	props: Schema.Struct({
@@ -738,6 +794,10 @@ export const StartSession = Html.component({
 		folder: FolderPick.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLONED))),
 		/** a session on a machine is given kira's tools: it reads kira and comments, on a key of its own */
 		tools: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** the project's tool servers left out of it, by their keys */
+		without: Schema.Array(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
+		),
 		/** the letters after the "@" being written, for the files it can name; null while none is */
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
@@ -750,6 +810,16 @@ export const StartSession = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 		// what the workspace's keys pay for: said when the host has nothing to run a session on
 		keys: { query: ModelKeysOf, args: () => ({}) },
+		// the project's tool servers, and what each connection among them is
+		detail: {
+			query: ProjectGet,
+			args: ({ props }) => (props.project === null ? undefined : { id: props.project }),
+		},
+		connections: {
+			query: ConnectionsOf,
+			args: ({ queries }) =>
+				(projectIn(queries.detail)?.tool_servers ?? null) === null ? undefined : {},
+		},
 		// the tools installed on the machine it starts on, asked of the machine itself
 		setup: {
 			query: MachineSetupOf,
@@ -815,6 +885,7 @@ export const StartSession = Html.component({
 				notGiven: [],
 				folder: CLONED,
 				tools: false,
+				without: [],
 				naming: null,
 			}).run(
 				// an answer taken into work is not to be answered again: that start stands at doing the work
@@ -829,6 +900,13 @@ export const StartSession = Html.component({
 		update: ($, message) => {
 			const issue = $.model.offIssue ? null : ($.props.issue ?? null)
 			const worksOn = issue === null ? {} : { issue: issue.id }
+			// only what this project has now: a key left from another picked before says nothing here
+			const withoutOf = (where: "cloud" | "machine") => {
+				const without = offeredTools($.queries, where).flatMap(({ key }) =>
+					$.model.without.includes(key) ? [key] : [],
+				)
+				return without.length === 0 ? {} : { without }
+			}
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
 			const hostedStart = (
 				id: string | undefined,
@@ -848,6 +926,7 @@ export const StartSession = Html.component({
 					askedIn: $.props.from?.id ?? null,
 					...worksOn,
 					...startsWith($.model.leeway),
+					...withoutOf("cloud"),
 				})
 			}
 			// the session on a person's own machine, on the tool picked there
@@ -863,6 +942,7 @@ export const StartSession = Html.component({
 					...worksOn,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 					...($.model.tools ? { tools: true } : {}),
+					...withoutOf("machine"),
 				})
 			}
 			// the session on a machine that keeps no folder for the workspace's repository: the machine is
@@ -1055,6 +1135,12 @@ export const StartSession = Html.component({
 				NamedFile: ({ query }) => $.evolve({ naming: query }),
 				PickedStartFrom: ({ place, fork }) => $.evolve({ startFrom: place, fork }),
 				ToggledTools: ({ on }) => $.evolve({ tools: on }),
+				ToggledServer: ({ key, on }) =>
+					$.evolve({
+						without: on
+							? $.model.without.filter((each) => each !== key)
+							: [...$.model.without, key],
+					}),
 				LetIssueGo: () => $.evolve({ offIssue: true }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			})
@@ -1341,6 +1427,38 @@ export const StartSession = Html.component({
 						label: "Let it read kira and comment, on a key that ends with the session",
 						onToggle: (on) => StartSessionMessage.ToggledTools({ on }),
 					}),
+				// what its project gives it: each can be left out of this one session
+				...(() => {
+					const reads = onHost && model.leeway === "only_asks"
+					const offered =
+						machine === undefined || reads || (pullTyped(model.startFrom) && model.fork !== false)
+							? []
+							: offeredTools(h.queries, machine === null ? "cloud" : "machine")
+					return offered.length === 0
+						? []
+						: [
+								h.div
+									.key("tool-servers")
+									.attrs({ role: "group", "aria-label": "Tool servers", ...sx(styles.servers) })
+									.children(
+										offered.map(({ key, name, waits }) =>
+											waits
+												? h.p
+														.key(key)
+														.attrs(sx(styles.note))
+														.children(
+															`${name} isn't given to cloud sessions yet: it waits to be allowed in the project's settings.`,
+														)
+												: Checkbox(h, {
+														key,
+														checked: !model.without.includes(key),
+														label: `Give it ${name}`,
+														onToggle: (on) => StartSessionMessage.ToggledServer({ key, on }),
+													}),
+										),
+									),
+							]
+				})(),
 				// a pull request from a fork is someone else's code: said before the session starts
 				pullTyped(model.startFrom) &&
 					model.fork !== false &&
