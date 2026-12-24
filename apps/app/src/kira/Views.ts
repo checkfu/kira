@@ -94,7 +94,7 @@ export class DeleteView extends UiRpc.CommandService<DeleteView>()("kira/DeleteV
 /** This file's services, saved views. */
 export const ViewsData = together(
 	// read again by a refresh
-	refreshed(ViewsOf),
+	refreshed(ViewsOf, "Views"),
 	// the rest: commands
 	held(SaveView),
 	held(RenameView),

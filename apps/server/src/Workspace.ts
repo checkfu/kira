@@ -591,7 +591,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const pageTitles = yield* makePageTitleRoutes(board)
 				const skillImports = yield* makeSkillImportRoutes(board)
 				const thumbRoute = yield* makeDesignThumbRoute(board)
-				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
 					// what changed may be who may read what: a seat on a record is held only while it may
@@ -607,14 +606,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					for (const said of board.toShow()) {
 						room.tell(said.here, JSON.stringify(said))
 					}
-					const pulse = board.pulse()
-					if (pulse === sent) {
+					const moved = board.moved()
+					if (moved === null) {
 						return
 					}
-					sent = pulse
+					const said = JSON.stringify(moved)
 					for (const socket of state.raw.getWebSockets()) {
 						try {
-							socket.send(String(pulse))
+							socket.send(said)
+							// a page from before it was said what a change left hears the number alone
+							socket.send(String(moved.pulse))
 						} catch {
 							// A page that has gone is told nothing; its socket closes on its own.
 						}

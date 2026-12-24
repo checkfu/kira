@@ -176,15 +176,15 @@ export class CodePurge extends AppCommand.Service<CodePurge>()("kira/CodePurge",
 /** This file's services, coding sessions and the machines they run on. */
 export const CodeData = together(
 	// read again by a refresh
-	refreshed(CodeGet),
-	refreshed(Machines),
-	refreshed(CodeSessions),
-	refreshed(TeamCodeSessions),
-	refreshed(CodeListed),
+	refreshed(CodeGet, "CodeGet"),
+	refreshed(Machines, "Machines"),
+	refreshed(CodeSessions, "CodeList"),
+	refreshed(TeamCodeSessions, "CodeList"),
+	refreshed(CodeListed, "CodeList"),
 	held(CodePromptSearch),
-	refreshed(SessionPulls),
-	refreshed(PullsToStart),
-	refreshed(CodeProjects),
+	refreshed(SessionPulls, "SessionPulls"),
+	refreshed(PullsToStart, "PullsToStart"),
+	refreshed(CodeProjects, "ProjectList"),
 	// the rest: commands
 	held(EditCode),
 	held(CodePurge),

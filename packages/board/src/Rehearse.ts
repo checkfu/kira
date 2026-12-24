@@ -76,7 +76,7 @@ const toTheEnd = <Entry>(
 	})
 
 /** Everything a workspace holds that a read is named by. */
-const heldBy = (sql: Sql) => ({
+export const heldBy = (sql: Sql) => ({
 	issues: rows(sql, Numbered, "SELECT id, number FROM issues"),
 	projects: idsOf(sql, "projects"),
 	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc' AND memory_of IS NULL"),
@@ -169,7 +169,7 @@ const isHome = (type: string): type is (typeof HOMES)[number] => HOMES.some((hom
  * Every read the Api serves, and how it is made here: with its default arguments, and once for
  * each record it is named by. A new read RPC does not typecheck until it is given a line.
  */
-const readsOf = (
+export const readsOf = (
 	api: RpcClient.RpcClient<RpcGroup.Rpcs<typeof Api>>,
 	held: Held,
 	who: { readonly headers: { readonly [ACTOR_HEADER]: string } },

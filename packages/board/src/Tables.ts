@@ -3540,4 +3540,13 @@ CREATE TABLE skill_files (
 	content TEXT NOT NULL
 ) STRICT;
 `,
+	// the tables each read has asked, by its name (ReadSources.ts): what tells an open page which of
+	// its reads a change leaves as they were
+	`
+CREATE TABLE read_sources (
+	read TEXT NOT NULL,
+	source TEXT NOT NULL,
+	PRIMARY KEY (read, source)
+) WITHOUT ROWID;
+`,
 ]
