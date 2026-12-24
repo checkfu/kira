@@ -521,6 +521,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					board,
 					checkfu,
 					Effect.suspend(() => tell),
+					behind("workspace: reading what a pick cost behind an answer died"),
 				)
 				// what the code host says of pull requests: signed, or nothing is read
 				const hook = makeGitHubHook(board, secret, gitHubApp)

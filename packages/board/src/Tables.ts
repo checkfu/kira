@@ -3624,4 +3624,12 @@ CREATE VIEW lake_issues AS
 		) END AS finished_at
 	FROM issues WHERE archived = 0;
 `,
+	// who answers a message to a group that names nobody, what its person asks of every bot in it, the
+	// instructions each bot was last told, and whether kira chose who a message went to (BotGroups.ts)
+	`
+ALTER TABLE bot_groups ADD COLUMN answers TEXT NOT NULL DEFAULT 'lead';
+ALTER TABLE bot_groups ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+ALTER TABLE bot_group_members ADD COLUMN told_instructions TEXT NOT NULL DEFAULT '';
+ALTER TABLE bot_group_turns ADD COLUMN picked INTEGER NOT NULL DEFAULT 0;
+`,
 ]
