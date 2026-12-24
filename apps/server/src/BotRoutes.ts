@@ -1,4 +1,4 @@
-import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
+import { ASK_TOOL, HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import { heldWords, LEFT_OVER, monthOf } from "@kira/board/BotBudgets"
 import type { WaitingHeld } from "@kira/board/CodeWaiting"
 import { refusal } from "@kira/board/Refused"
@@ -26,6 +26,7 @@ import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { forgets, hostSaid, passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import { skipQuestions } from "./SkippedQuestions.ts"
 import { sentFile } from "./SentFiles.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoutes.ts"
@@ -61,7 +62,8 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
  *   DELETE /api/bots/chats/:id/waiting/:one   takes one back, until it has gone
  *   POST /api/bots/chats/:id/waiting/:one/send  sends one now: one that may have gone is sent again
  *   GET  /api/bots/chats/:id/asks        what the host holds its run for a yes on: { asks }
- *   POST /api/bots/chats/:id/asks/:ask   { allow, why? }: the chat's person answers one of them
+ *   POST /api/bots/chats/:id/asks/:ask   { allow, why? }, or { answer } to the bot's question: the chat's
+ *                                        person answers one of them
  *   POST /api/bots/chats/:id/asks-dropped   the chat's person drops a wait the host can no longer show
  *   POST /api/bots/:bot/retire           stops the bot's turns, then retires it: { unstopped }
  *
@@ -84,6 +86,7 @@ export type Checkfu = Pick<
 	| "turnCosts"
 	| "asks"
 	| "confirm"
+	| "answerQuestion"
 	| "workspaceFile"
 	| "workspaceFolder"
 	| "workspaceSearch"
@@ -99,11 +102,16 @@ const MessageRequest = Schema.Struct({
 })
 const DropRequest = Schema.Struct({ run: Schema.optional(Schema.String) })
 
-const AnswerRequest = Schema.Struct({
-	allow: Schema.Boolean,
-	/** for a no: what the bot is told, in its person's words */
-	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
-})
+const Words = Schema.String.check(Schema.isMaxLength(2000))
+const AnswerRequest = Schema.Union([
+	Schema.Struct({
+		allow: Schema.Boolean,
+		/** for a no: what the bot is told, in its person's words */
+		why: Schema.optional(Words),
+	}),
+	/** to the bot's own question: the words it is told */
+	Schema.Struct({ answer: Words }),
+])
 
 /** What the parts of a route's path must look like: one that does not is not this file's. */
 const ChatName = Schema.String.check(Schema.isPattern(/^chat_[0-9a-z]{8,64}$/u))
@@ -244,7 +252,7 @@ export const makeBotRoutes = (
 				pictures.length === 0 && files.length === 0 ? text.toLowerCase().replace(/[.!]+$/u, "") : ""
 			if (word === "yes" || word === "no") {
 				const waiting = (yield* Effect.orElseSucceed(checkfu.asks(run), () => [])).filter(
-					(each) => each.tool !== HANDOFF_TOOL,
+					(each) => each.tool !== HANDOFF_TOOL && each.tool !== ASK_TOOL,
 				)
 				const [only] = waiting
 				if (only !== undefined && waiting.length === 1) {
@@ -277,6 +285,9 @@ export const makeBotRoutes = (
 					}
 					return yield* keepWaiting(id, body)
 				}
+			}
+			if (chat.standing === "waiting") {
+				yield* skipQuestions(checkfu, run)
 			}
 			const instructions = instructionsNote(board, id)
 			const agent = board.hosted.onHost(chat.bot)?.agent
@@ -379,14 +390,26 @@ export const makeBotRoutes = (
 				() => new Answered({ status: 400, message: "Say allow or deny" }),
 			)
 			const waiting = yield* checkfu.asks(run)
-			if (!waiting.some((each) => each.id === ask)) {
+			const asked = waiting.find((each) => each.id === ask)
+			if (asked === undefined) {
 				return yield* new Answered({
 					status: 409,
 					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
 				})
 			}
-			const why = body.why?.trim() ?? ""
-			yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+			if (asked.tool === ASK_TOOL) {
+				const given = "answer" in body ? body.answer.trim() : ""
+				if (given === "") {
+					return yield* new Answered({ status: 400, message: "Say what you answer." })
+				}
+				yield* checkfu.answerQuestion(run, ask, given)
+			} else {
+				if (!("allow" in body)) {
+					return yield* new Answered({ status: 400, message: "Say allow or deny" })
+				}
+				const why = body.why?.trim() ?? ""
+				yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+			}
 			const at = yield* Clock.currentTimeMillis
 			board.tasks.goesOn(id, at)
 			yield* told

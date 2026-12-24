@@ -18,6 +18,7 @@ import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
 import { answeredBy, builtOf, withFeeds } from "./Calls.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
+import { QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { SentWith } from "@kira/board/SentWith"
 import type { TurnCost } from "@kira/board/Costs"
@@ -72,6 +73,8 @@ const setUp = () => {
 		readonly allow: boolean
 		readonly why: string | null
 	}> = []
+	const questions: Array<{ readonly run: string; readonly ask: string; readonly answer: string }> =
+		[]
 	/** what each run's turns saved, by the run and the page asked for: one not here can't be read */
 	const history = new Map<
 		string,
@@ -183,6 +186,14 @@ const setUp = () => {
 				? Effect.fail(unknownRun(run))
 				: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" })))
 		},
+		answerQuestion: (run, ask, answer) =>
+			Effect.sync(() => {
+				questions.push({ run, ask, answer })
+				held.splice(
+					held.findIndex((each) => each.id === ask),
+					1,
+				)
+			}),
 		confirm: (run, ask, allow, why) =>
 			Effect.sync(() => {
 				confirmed.push({ run, ask, allow, why })
@@ -260,6 +271,7 @@ const setUp = () => {
 		ask,
 		answer,
 		confirmed,
+		questions,
 		held,
 		read,
 		savedAsked,
@@ -906,6 +918,58 @@ describe("a held question the agent service can no longer show", () => {
 				204,
 			)
 			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "idle")
+		}),
+	)
+})
+
+describe("the bot's question", () => {
+	const setUpAsking = () => {
+		const all = setUp()
+		all.held.splice(0, all.held.length, { id: "ask_q", tool: "ask" })
+		all.board.hosted.stood(CHAT, "waiting", 6)
+		return { ...all, path: `/api/bots/chats/${CHAT}/asks/ask_q` }
+	}
+	it.effect("is answered with its person's words, once, and the bot goes on", () =>
+		Effect.gen(function* () {
+			const { answer, board, confirmed, path, questions } = setUpAsking()
+			// a question takes words, not a yes; and only its person's
+			assert.strictEqual((yield* answer(ADA, path, { allow: true })).status, 400)
+			assert.strictEqual((yield* answer(ADA, path, { answer: "  " })).status, 400)
+			assert.strictEqual((yield* answer(BEN, path, { answer: "Small" })).status, 404)
+			assert.strictEqual((yield* answer(ADA, path, { answer: " Small " })).status, 204)
+			assert.deepStrictEqual(
+				[questions, confirmed],
+				[[{ run: "sesn_1", ask: "ask_q", answer: "Small" }], []],
+			)
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
+			assert.strictEqual((yield* answer(ADA, path, { answer: "Large" })).status, 409)
+		}),
+	)
+	it.effect("is skipped by a message sent instead, a plain yes too", () =>
+		Effect.gen(function* () {
+			const { ask, confirmed, questions, sent } = setUpAsking()
+			assert.strictEqual(yield* ask(ADA, { text: "yes" }), 204)
+			assert.deepStrictEqual(
+				questions.map(({ answer }) => answer),
+				[QUESTION_SKIPPED],
+			)
+			assert.deepStrictEqual([sent.map(({ text }) => text), confirmed], [["yes"], []])
+		}),
+	)
+	it.effect("is left waiting while a call that wants a yes waits too", () =>
+		Effect.gen(function* () {
+			const { ask, held, questions } = setUpAsking()
+			held.push({ id: "ask_b", tool: "bash" })
+			yield* ask(ADA, { text: "Go on then" })
+			assert.deepStrictEqual(questions, [])
+		}),
+	)
+	it.effect("takes no words for a call that wants a yes", () =>
+		Effect.gen(function* () {
+			const { answer, confirmed, held } = setUpAsking()
+			held.push({ id: "ask_b", tool: "bash" })
+			const said = yield* answer(ADA, `/api/bots/chats/${CHAT}/asks/ask_b`, { answer: "yes" })
+			assert.deepStrictEqual([said.status, confirmed], [400, []])
 		}),
 	)
 })

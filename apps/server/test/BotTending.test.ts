@@ -62,6 +62,7 @@ const AgentBody = Schema.Struct({
 					}),
 				),
 			}),
+			Schema.Struct({ type: Schema.Literal("custom"), name: Schema.String }),
 		]),
 	),
 })
@@ -793,68 +794,76 @@ describe("a bot on the host", () => {
 								{ name: "send_channel_message", enabled: false },
 							],
 						},
+						// kira's own question, in place of the host's (ask_user), which stays unnamed and so off
+						{ type: "custom", name: "ask" },
 					],
 				})
 			}),
 	)
 
-	it.effect("has the door's tools alone on a host that knows no browser or web tools", () =>
-		Effect.gen(function* () {
-			const agents: Array<string> = []
-			const layer = Layer.succeed(
-				HttpClient.HttpClient,
-				HttpClient.make((request) =>
-					Effect.sync(() => {
-						const path = new URL(request.url).pathname
-						const answer = (body: unknown, status = 200) =>
-							HttpClientResponse.fromWeb(request, Response.json(body, { status }))
-						if (path === "/openapi.json") {
-							return answer({ paths: { "/v1/agents": { post: {} } } })
-						}
-						if (request.method !== "POST" && path === "/v1/agents/made_1") {
-							return answer({ version: 1 })
-						}
-						if (request.method !== "POST") {
-							return answer(
-								path === "/v1/models" ? { data: [{ id: "claude-cheap" }], next_page: null } : PAGE,
-							)
-						}
-						const body =
-							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
-						if (path.startsWith("/v1/agents")) {
-							agents.push(body)
-						}
-						// an older host: it can't read a request that names a browser
-						return body.includes("browser")
-							? answer({ error: { message: "Expected a toolset it knows" } }, 400)
-							: answer({ id: path === "/v1/vaults" ? "vlt_1" : "made_1" })
-					}),
-				),
-			)
-			const checkfu = yield* makeCheckfu(
-				{ url: "http://host.test", key: Redacted.make("k") },
-				layer,
-			)
-			const bot = { kiraId: MAX, name: "Max", instructions: "", model: null, person: "Ada" }
-			const made = yield* checkfu.makeBot(bot, DOOR, "kbt_secret")
-			assert.deepStrictEqual(made, { agent: "made_1", vault: "vlt_1" })
-			yield* checkfu.updateBot("made_1", bot)
-			// its document says so: it is asked with the door's alone, and refuses nothing
-			assert.strictEqual(agents.length, 2)
-			for (const sent of agents) {
-				const agent = yield* Schema.decodeEffect(
-					Schema.fromJsonString(
-						Schema.Struct({
-							system: Schema.String,
-							tools: Schema.Array(Schema.Struct({ type: Schema.String })),
+	it.effect(
+		"has the door's tools and its question alone on a host that knows no browser or web tools",
+		() =>
+			Effect.gen(function* () {
+				const agents: Array<string> = []
+				const layer = Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make((request) =>
+						Effect.sync(() => {
+							const path = new URL(request.url).pathname
+							const answer = (body: unknown, status = 200) =>
+								HttpClientResponse.fromWeb(request, Response.json(body, { status }))
+							if (path === "/openapi.json") {
+								return answer({ paths: { "/v1/agents": { post: {} } } })
+							}
+							if (request.method !== "POST" && path === "/v1/agents/made_1") {
+								return answer({ version: 1 })
+							}
+							if (request.method !== "POST") {
+								return answer(
+									path === "/v1/models"
+										? { data: [{ id: "claude-cheap" }], next_page: null }
+										: PAGE,
+								)
+							}
+							const body =
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: ""
+							if (path.startsWith("/v1/agents")) {
+								agents.push(body)
+							}
+							// an older host: it can't read a request that names a browser
+							return body.includes("browser")
+								? answer({ error: { message: "Expected a toolset it knows" } }, 400)
+								: answer({ id: path === "/v1/vaults" ? "vlt_1" : "made_1" })
 						}),
 					),
-				)(sent)
-				assert.deepStrictEqual(agent.tools, [{ type: "mcp_toolset" }])
-				assert.strictEqual(agent.system, botSystem(bot, true))
-				assert.notInclude(agent.system, "browser")
-			}
-		}),
+				)
+				const checkfu = yield* makeCheckfu(
+					{ url: "http://host.test", key: Redacted.make("k") },
+					layer,
+				)
+				const bot = { kiraId: MAX, name: "Max", instructions: "", model: null, person: "Ada" }
+				const made = yield* checkfu.makeBot(bot, DOOR, "kbt_secret")
+				assert.deepStrictEqual(made, { agent: "made_1", vault: "vlt_1" })
+				yield* checkfu.updateBot("made_1", bot)
+				// its document says so: it is asked with the door's alone, and refuses nothing
+				assert.strictEqual(agents.length, 2)
+				for (const sent of agents) {
+					const agent = yield* Schema.decodeEffect(
+						Schema.fromJsonString(
+							Schema.Struct({
+								system: Schema.String,
+								tools: Schema.Array(Schema.Struct({ type: Schema.String })),
+							}),
+						),
+					)(sent)
+					assert.deepStrictEqual(agent.tools, [{ type: "mcp_toolset" }, { type: "custom" }])
+					assert.strictEqual(agent.system, botSystem(bot, true))
+					assert.notInclude(agent.system, "browser")
+				}
+			}),
 	)
 
 	it.effect("is given a file to read: kept on the host, then placed in its chat's uploads", () =>
