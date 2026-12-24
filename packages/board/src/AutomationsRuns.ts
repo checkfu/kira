@@ -619,7 +619,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 			}
 		},
 
-		/** Kira refused an action this run on the agent service asked for: why, kept for its page. */
+		/** Why an action this run on the agent service asked for was refused, kept for its page. */
 		actRefused: (run: string, step: string, reason: string, at: number): void =>
 			makeStepOutputs(sql).refused(run, step, at, reason),
 
