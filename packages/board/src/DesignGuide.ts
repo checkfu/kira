@@ -1,3 +1,4 @@
+import { Hash } from "effect"
 import { CANVAS_WORDS, PROPERTIES, STYLE_LIMIT } from "./Canvas.ts"
 import { DEPTH_LIMIT, NODE_LIMIT } from "./CanvasHtml.ts"
 import { CANVAS_OPS, HTML_LIMIT } from "./Designs.ts"
@@ -49,12 +50,8 @@ const list = (words: ReadonlyArray<string>) => words.join(", ")
 const count = (value: number) => value.toLocaleString("en-US")
 const name = (shorthand: string) => shorthand.slice(0, shorthand.indexOf(":"))
 
-/** The guide, as describe answers it. */
-export const DESIGN_GUIDE = `# Designing in kira
-
-People can have the design open while you work, and see each thing you draw as you draw it.
-
-## How to work
+/** How to work, step by step: what the guide begins with, and all of it an agent's skill holds. */
+export const GUIDE_WORK = `## How to work
 
 1. Look first. get with doc and read: {"what": "overview"} lists the pages, frames, components, tokens, text styles and fonts; {"what": "selection"} says what a person has picked, which is often what they mean by "this".
 2. Say a short brief before you draw: the palette, the type and the spacing steps you will keep to. Follow what the design already has.
@@ -66,7 +63,22 @@ People can have the design open while you work, and see each thing you draw as y
 8. Name the layers people will look for: data-name on an element, or name in DesignChange.
 9. When you are done, run DesignDone. People stop seeing you at work.
 
-To change what is there, change it: DesignChange takes many layers at once, DesignDraw with replace redraws what a frame holds, and DesignDuplicate copies a layer for a variant. Don't draw a second screen over the first. Every edit can be undone by a person. Before a large change, DesignNameVersion keeps the design as it stands under a label.
+To change what is there, change it: DesignChange takes many layers at once, DesignDraw with replace redraws what a frame holds, and DesignDuplicate copies a layer for a variant. Don't draw a second screen over the first. Every edit can be undone by a person. Before a large change, DesignNameVersion keeps the design as it stands under a label.`
+
+/** What the skill made of it is called, and its folder: some agents want the two the same. */
+export const DESIGN_SKILL = "kira-design"
+
+/** The skill's version: it is another whenever its steps are. */
+export const SKILL_VERSION = (Hash.string(GUIDE_WORK) >>> 0).toString(36)
+
+/** The guide, as describe answers it. */
+export const DESIGN_GUIDE = `# Designing in kira
+
+People can have the design open while you work, and see each thing you draw as you draw it.
+
+${GUIDE_WORK}
+
+The skill ${DESIGN_SKILL} holds these steps for an agent to have before it starts: its version is ${SKILL_VERSION}. If yours says another, tell your person that Settings, Connect an AI app has a newer one.
 
 ## What HTML is kept
 
