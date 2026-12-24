@@ -1,5 +1,6 @@
 import { alone } from "./Alone.ts"
 import { layersIn, ownMode, tokensFor } from "./Canvas.ts"
+import { bareOf, controlIn } from "./Control.ts"
 import { drawnOf } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
@@ -817,6 +818,8 @@ const tokensIn = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => 
 
 /** What Tailwind calls each state: of a layer's own, of a button, and of the button a layer is in. */
 const VARIANTS = {
+	placeholder: { own: "placeholder:", button: "placeholder:", within: "placeholder:" },
+	checked: { own: "checked:", button: "checked:", within: "group-checked:" },
 	hover: { own: "hover:", button: "enabled:hover:", within: "group-enabled:group-hover:" },
 	focus: { own: "focus-visible:", button: "focus-visible:", within: "group-focus-visible:" },
 	pressed: { own: "active:", button: "enabled:active:", within: "group-enabled:group-active:" },
@@ -828,6 +831,18 @@ const BARE = [
 	["display", ["grid", "content-start"]],
 	["text-align", ["[text-align:inherit]"]],
 ] as const
+
+/** What makes a control's element a plain box, beyond what Tailwind's reset does (Control.ts). */
+const controlClasses = (layer: Layer): ReadonlyArray<string> => {
+	const control = layer.kind === "control" ? controlIn(layer.content) : undefined
+	return control === undefined
+		? []
+		: [
+				...(bareOf(control, layer.styles).has("appearance") ? ["appearance-none"] : []),
+				...(control._tag === "Area" ? ["resize-none"] : []),
+				...(layer.styles.has("vertical-align") ? [] : ["align-top"]),
+			]
+}
 
 /** The classes of a layer's states, and of a button what makes it a plain box others can follow. */
 const stateClasses = (
@@ -894,7 +909,11 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 			const button = buttonsIn(drawn.layers, root)(each)
 			const said = {
 				...base,
-				classes: [...base.classes, ...stateClasses(styles, each, button, named)],
+				classes: [
+					...controlClasses(each),
+					...base.classes,
+					...stateClasses(styles, each, button, named),
+				],
 			}
 			const classes =
 				// Tailwind keeps every picture within what holds it; a design's is the size it says

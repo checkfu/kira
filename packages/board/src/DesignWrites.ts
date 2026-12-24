@@ -13,6 +13,8 @@ import {
 import { copiedOverrides, hiddenSet, reworded, restyled } from "./InstanceEdits.ts"
 import type { Canvas, Home, Layer, Op, PropDef } from "./Canvas.ts"
 import { readStyles, readWords } from "./CanvasHtml.ts"
+import { Control, controlText } from "./Control.ts"
+import { drawnOf, ownerOf } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
 /**
@@ -37,6 +39,12 @@ const PARTS = {
 		Schema.String.annotate({
 			description:
 				'A text\'s words, all of them. Part of them is drawn differently with <span style="..."> (color, font-family, font-size, font-weight, font-style, letter-spacing, line-height, text-transform, text-decoration, -webkit-text-stroke-width and -color), <b>, <i>, <u> or <s>, and <br> breaks a line; without any of those tags the words are taken as they are written',
+		}),
+	),
+	control: Schema.optional(
+		Control.annotate({
+			description:
+				"What a control is and holds, all of it: a text field, a text area, a checkbox, a radio button, a switch, a select or a slider (Range). Only of a layer that is a control",
 		}),
 	),
 	name: Schema.optional(Schema.String),
@@ -194,6 +202,16 @@ export const changeOps = (
 	canvas?: Canvas,
 ): ReadonlyArray<Op> => {
 	const { layer } = change
+	if (change.control !== undefined) {
+		const kind =
+			canvas === undefined ? undefined : drawnOf(canvas, ownerOf(layer)).layers.get(layer)?.kind
+		if (kind !== undefined && kind !== "control") {
+			throw refusal(
+				"BadInput",
+				`The layer ${layer} is a ${kind} and no control: draw an input, a textarea or a select in its place.`,
+			)
+		}
+	}
 	if (layer.includes(DRAWN_APART)) {
 		const ops: Array<Op> = []
 		for (const [prop, value] of Object.entries(change.styles ?? {})) {
@@ -215,6 +233,17 @@ export const changeOps = (
 			}
 			ops.push(
 				...reworded(canvas, layer, words.content, words.runs).map((op) => ({
+					...op,
+					id: `${stem}${op.id}`,
+				})),
+			)
+		}
+		if (change.control !== undefined) {
+			if (canvas === undefined) {
+				throw refusal("BadInput", `The layer ${layer} is drawn in an instance.`)
+			}
+			ops.push(
+				...reworded(canvas, layer, controlText(change.control)).map((op) => ({
 					...op,
 					id: `${stem}${op.id}`,
 				})),
@@ -249,7 +278,7 @@ export const changeOps = (
 		if (ops.length === 0) {
 			throw refusal(
 				"BadInput",
-				"Give styles, text or hidden to change of a layer drawn in an instance.",
+				"Give styles, text, control or hidden to change of a layer drawn in an instance.",
 			)
 		}
 		return ops
@@ -386,6 +415,11 @@ export const changeOps = (
 						...(words.runs !== undefined && { runs: words.runs }),
 					},
 				]),
+		...slot(
+			"control",
+			"content",
+			change.control === undefined ? undefined : controlText(change.control),
+		),
 		...slot("name", "name", change.name),
 		...[...read.styles].map(([prop, value]) => style(prop, prop, value)),
 		// after its styles: type of its own would take the text off the style it is given
@@ -412,7 +446,7 @@ export const changeOps = (
 	if (ops.length === 0) {
 		throw refusal(
 			"BadInput",
-			"Give styles, text, a name, hidden, locked, component, instanceOf, parts, given, prop, source, textStyle or linkTo to change.",
+			"Give styles, text, a control, a name, hidden, locked, component, instanceOf, parts, given, prop, source, textStyle or linkTo to change.",
 		)
 	}
 	return ops

@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html"
+import { controlIn } from "@kira/board/Control"
 import { inKey, pressOf, STATES } from "@kira/board/States"
 import type { State } from "@kira/board/States"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -10,6 +11,8 @@ import { changesIn } from "./LayerStates.ts"
 import type { Layer } from "./StageTypes.ts"
 
 const NAMES = {
+	placeholder: "Placeholder",
+	checked: "Checked",
 	hover: "Hover",
 	focus: "Focus",
 	pressed: "Pressed",
@@ -44,11 +47,14 @@ export const States = <M>(
 ) => {
 	const { layer, state, locked, to } = options
 	const disabled = locked ? "" : undefined
+	const control = layer.kind === "control" ? controlIn(layer.content) : undefined
 	const offered = STATES.filter(
 		(each) =>
-			options.pressable ||
-			each === "hover" ||
-			each === "pressed" ||
+			(each === "placeholder"
+				? control !== undefined && "placeholder" in control
+				: each === "checked"
+					? control !== undefined && "checked" in control
+					: options.pressable || control !== undefined || each === "hover" || each === "pressed") ||
 			each === state ||
 			changesIn(layer, each).length > 0,
 	)

@@ -78,9 +78,9 @@ export const appFacesIn = <F extends Lettered>(
 	)
 }
 
-/** A layer's HTML as a picture holds it: its stored pictures as bytes, and its `img` closed for XML. */
+/** A layer's HTML as a picture holds it: its stored pictures as bytes, and what has no end tag closed for XML. */
 export const filled = (html: string, held: ReadonlyMap<string, string>): string =>
-	withHeld(html, held).replaceAll(/<img([^>]*)>/gu, "<img$1/>")
+	withHeld(html, held).replaceAll(/<(img|input)([^>]*)>/gu, "<$1$2/>")
 
 /**
  * A layer's HTML with each stored picture given as its bytes (`held`, by address); one not
