@@ -200,4 +200,19 @@ describe("a layer in Tailwind's classes", () => {
 		const mixed = classesOf(styles(`font-family: "My_Font", 'Other'`))
 		assert.deepStrictEqual([mixed.classes, mixed.styles.size], [[], 1])
 	})
+
+	it("eases as CSS says it does, a curve of the theme's by its name", () => {
+		assert.strictEqual(
+			classes("transition: background-color 150ms ease-out"),
+			"transition-[background-color] duration-150 ease-[ease-out] delay-0",
+		)
+		assert.strictEqual(
+			classes("transition-property: all; transition-duration: 0.2s"),
+			"transition-all duration-[0.2s] ease-[ease]",
+		)
+		assert.strictEqual(
+			classes("transition: opacity 1s var(--ease-soft) 20ms", "ease-soft"),
+			"transition-[opacity] duration-[1s] ease-soft delay-20",
+		)
+	})
 })

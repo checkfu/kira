@@ -18,9 +18,12 @@ export const stateOf = (
 	layer: string | null | undefined,
 ): State | undefined => (showing?.layer === layer ? showing?.state : undefined)
 
-/** Where a layer stands and how it is laid out is the same in every state: it would move under a pointer. */
+/**
+ * Where a layer stands and how it is laid out is the same in every state: it would move under a
+ * pointer. So is how it goes from one to another, or it would ease in and snap back.
+ */
 const LAID =
-	/^(?:position|display|left|top|right|bottom|order|(?:min-|max-)?(?:width|height)|aspect-ratio|(?:row|column)-gap|(?:padding|margin|flex|grid|align|justify|overflow|contain)-.*|color-scheme)$/u
+	/^(?:position|display|left|top|right|bottom|order|(?:min-|max-)?(?:width|height)|aspect-ratio|(?:row|column)-gap|(?:padding|margin|flex|grid|align|justify|overflow|contain|transition)-.*|color-scheme)$/u
 
 /** The names these styles are kept by while a state is shown; one named for a state already keeps its name. */
 export const keyedIn = (

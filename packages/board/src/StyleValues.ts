@@ -32,6 +32,23 @@ const SIGNED_LENGTH = new RegExp(String.raw`^[-+]?(?:\d+\.?\d*|\.\d+)${UNITS}$`,
 const ANGLE = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:deg|rad|grad|turn)$/iu
 /** One of the functions a value is worked out with, or a token, and nothing after its closing bracket. */
 const FUNCTION = /^(?:var|calc|min|max|clamp|fit-content)\([^()]*(?:\([^()]*\)[^()]*)*\)$/iu
+/** A length of time. */
+const TIME = /^(?:\d+\.?\d*|\.\d+)m?s$/iu
+const EASINGS = new Set([
+	"linear",
+	"ease",
+	"ease-in",
+	"ease-out",
+	"ease-in-out",
+	"step-start",
+	"step-end",
+])
+/** A curve written out, or a token, and nothing after its closing bracket. */
+const CURVE = /^(?:cubic-bezier|steps|linear|var)\([^()]*(?:\([^()]*\)[^()]*)*\)$/iu
+
+/** The values of a list, one for each thing that moves: a comma in brackets is within one. */
+const listed = (text: string) => text.split(/,(?![^(]*\))/u).map((each) => each.trim())
+
 /** Words every property takes. */
 const WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"])
 
@@ -99,6 +116,30 @@ const GROUPS: ReadonlyArray<Takes> = [
 		words: "A rotation is an angle, such as 45deg or -0.25turn.",
 	},
 	{
+		props: new Set(["transition-duration"]),
+		takes: (text) => listed(text).every((each) => TIME.test(each) || FUNCTION.test(each)),
+		words: "How long a change takes is a time of 0 or more, such as 150ms or 0.2s.",
+	},
+	{
+		props: new Set(["transition-delay"]),
+		takes: (text) =>
+			listed(text).every((each) => TIME.test(each.replace(/^[-+]/u, "")) || FUNCTION.test(each)),
+		words: "A delay is a time, such as 100ms.",
+	},
+	{
+		props: new Set(["transition-timing-function"]),
+		takes: (text) =>
+			listed(text).every((each) => EASINGS.has(each.toLowerCase()) || CURVE.test(each)),
+		words:
+			"An easing is ease, linear, ease-in, ease-out or ease-in-out, a curve such as cubic-bezier(0.2, 0, 0, 1), or one of the design's tokens.",
+	},
+	{
+		props: new Set(["transition-property"]),
+		takes: (text) => listed(text).every((each) => /^-?[a-z]+(?:-[a-z]+)*$/iu.test(each)),
+		words:
+			"What eases is all, none, or properties with commas between them, such as color, opacity.",
+	},
+	{
 		props: new Set([
 			...CORNERS.map((corner) => `border-${corner}-radius`),
 			...SIDES.map((side) => `padding-${side}`),
@@ -141,6 +182,7 @@ const STANDS_FOR = {
 	size: "font-size",
 	leading: "line-height",
 	tracking: "letter-spacing",
+	easing: "transition-timing-function",
 } as const
 
 /** The tokens CSS names, with a fallback or none. */

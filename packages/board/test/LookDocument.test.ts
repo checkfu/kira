@@ -28,6 +28,13 @@ describe("a design as a page for a browser that has nothing of kira's", () => {
 		assert.include(page, '<script nonce="n0nce">')
 	})
 
+	it("holds still, so what eases or fades in is drawn as it is at rest", () => {
+		assert.include(
+			stillPage(LOOK, new Map(), [], "n0nce"),
+			"[data-ground] * { transition: none !important; animation: none !important; }",
+		)
+	})
+
 	it("is read for what its script said, never for what the design says", () => {
 		const said = btoa('{"_tag":"Layout","layers":[]}')
 		assert.strictEqual(

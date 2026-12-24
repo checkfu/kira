@@ -59,6 +59,7 @@ import {
 	RADIUS,
 	TEXT_STROKE,
 	UNDERLINE,
+	TRANSITION,
 } from "./Owned.ts"
 import type { ShadowProp } from "./Shadow.ts"
 import { isFillsLeast } from "./Layers.ts"
@@ -129,6 +130,8 @@ const captionOf = (label: string): string =>
  * designer knows it, and someone who does not reads this.
  */
 export const INSPECTOR_SAYS = {
+	transition:
+		"What eases into a state, such as hover, and back. It plays where the design is presented; the canvas stays still.",
 	grow: "Takes a share of the room left over in its frame; 0 takes none.",
 	minWidth: "It never gets narrower than this.",
 	minHeight: "It never gets shorter than this.",
@@ -156,6 +159,12 @@ const FIRST_TEXT_STROKE = [
 ] as const
 
 /** What "+" on a bare section gives the layer: enough to be seen, and changed from there. */
+const FIRST_TRANSITION = [
+	["transition-property", "all"],
+	["transition-duration", "150ms"],
+	["transition-timing-function", "ease-out"],
+] as const
+
 const FIRST_OUTLINE = [
 	["outline-width", "1px"],
 	["outline-style", "solid"],
@@ -1746,6 +1755,26 @@ export const Inspector = <M, R>(
 						"Whether the line breaks where a letter crosses it: auto breaks, none goes through.",
 					),
 				),
+			gained(
+				"Transition",
+				TRANSITION,
+				FIRST_TRANSITION,
+				choice(
+					"What",
+					"transition-property",
+					["all", "color, background-color, border-color", "opacity", "box-shadow", "none"],
+					INSPECTOR_SAYS.transition,
+				),
+				field("Duration", ["transition-duration"], { rest: "0s" }),
+				field("Delay", ["transition-delay"], { rest: "0s" }),
+				choice("Easing", "transition-timing-function", [
+					"ease",
+					"linear",
+					"ease-in",
+					"ease-out",
+					"ease-in-out",
+				]),
+			),
 			gained(
 				"Outline",
 				OUTLINE,

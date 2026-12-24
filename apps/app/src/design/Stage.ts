@@ -334,6 +334,13 @@ const styles = stylex.create({
 })
 
 /** The kinds of layer this page draws; any other word is a kind a newer writer made. */
+/** Styles with what would move left out: the canvas is still, so what is changed on it is there at once. */
+const held = (styles: Readonly<Record<string, string>>): Readonly<Record<string, string>> =>
+	Object.keys(styles).some((prop) => MOVES.test(prop))
+		? Object.fromEntries(Object.entries(styles).filter(([prop]) => !MOVES.test(prop)))
+		: styles
+const MOVES = /^transition-/u
+
 const KNOWN: ReadonlySet<string> = new Set(KINDS)
 
 /** How wide a side must be on screen to offer its band: four presses (HIT, 6 screen px, each). */
@@ -563,7 +570,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						: layer.styles
 	}
 	/** A layer as the element it is: what its styles hold that is no color is not drawn. */
-	const styled = (layer: Layer) => drawnStyles(ringed(layer))
+	const styled = (layer: Layer) => held(drawnStyles(ringed(layer)))
 	/** A text's words, each part drawn differently in a span of its own. */
 	const wordsDrawn = (rich: Rich): View.Children<M, never> =>
 		piecesOf(rich).map(({ text, styles: own }) =>
