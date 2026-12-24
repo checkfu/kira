@@ -274,6 +274,8 @@ const Opened = /* @__PURE__ */ Schema.Struct({
 	 * it), it stays drawn, marked archived, so its editor and the words in it are not thrown away
 	 */
 	row: Schema.optional(Item),
+	/** the column's field as the editor opened, and its place: kept like the row, should it be taken away */
+	field: Schema.optional(Schema.Struct({ at: Schema.Finite, property: Property })),
 })
 
 /** One cell's change, kept so Mod+Z can put it back. */
@@ -714,30 +716,67 @@ const named = (words: ReadonlyArray<string>): string => {
 /** Said of a row that left the list while a cell of it was being typed in. */
 export const ARCHIVED_UNDER_EDIT = "This row was archived by someone else, so nothing here saves."
 
-/** What the grid says, while it is open, of such a row, and after the words are sent to it. */
-const ARCHIVED_STAYS = `${ARCHIVED_UNDER_EDIT} Your words are still here: copy them.`
+/** Said of a column that was retired while a cell of it was being typed in. */
+export const RETIRED_UNDER_EDIT = "This column was retired by someone else, so nothing here saves."
 
-/**
- * The row an open editor belongs to, once the list no longer has it: kept as it was, locked and so
- * drawn dim, until the editor shuts. Undefined while the list has it, or no editor is open on a row.
- */
+/** What someone else took away from under an open editor: why it saves nothing, and what it is in. */
+type LeftBehind = { readonly why: string; readonly where: string }
+
+/** What the grid says, while it is open, of such a cell, and after the words are sent to it. */
+const staysSaid = (left: LeftBehind) => `${left.why} Your words are still here: copy them.`
+
+/** The row an open editor belongs to, once the list no longer has it. */
+const rowLeft = (editing: DataGridModel["editing"], props: DataGridProps): Item | undefined =>
+	props.records.some((each) => each.id === editing?.row?.id) ? undefined : editing?.row
+
+/** The field an open editor belongs to, once the grid no longer has it. */
+const fieldLeft = (editing: DataGridModel["editing"], props: DataGridProps) =>
+	props.fields.some((each) => each.key === editing?.field?.property.key)
+		? undefined
+		: editing?.field
+
+/** Undefined while the cell of the open editor can still be saved, or no editor is open. */
 const leftBehind = (
 	model: Pick<DataGridModel, "editing">,
 	props: DataGridProps,
-): Item | undefined => {
-	const opened = model.editing
-	return opened?.row === undefined || props.records.some((each) => each.id === opened.row?.id)
-		? undefined
-		: { ...opened.row, locked: ARCHIVED_UNDER_EDIT }
-}
+): LeftBehind | undefined =>
+	rowLeft(model.editing, props) !== undefined
+		? { why: ARCHIVED_UNDER_EDIT, where: "in an archived row" }
+		: fieldLeft(model.editing, props) !== undefined
+			? { why: RETIRED_UNDER_EDIT, where: "in a retired column" }
+			: undefined
 
-/** The props with the row an editor is open on put back at the end, if the list lost it. */
+/**
+ * The props with the cell an editor is open on put back until the editor shuts: its row, at the
+ * end, or its column, in its place, each as it was, locked and so drawn dim; and its column shown,
+ * if the view hid it. Were the cell to go, the focus would fall on the row's name, and the rest of
+ * what is typed would be saved over that.
+ */
 const withLeftBehind = (
 	props: DataGridProps,
 	model: Pick<DataGridModel, "editing">,
 ): DataGridProps => {
-	const kept = leftBehind(model, props)
-	return kept === undefined ? props : { ...props, records: [...props.records, kept] }
+	const row = rowLeft(model.editing, props)
+	const field = fieldLeft(model.editing, props)
+	const key = model.editing?.field?.property.key
+	const hidden = props.view?.hidden ?? []
+	return row === undefined && field === undefined && (key === undefined || !hidden.includes(key))
+		? props
+		: {
+				...props,
+				records:
+					row === undefined
+						? props.records
+						: [...props.records, { ...row, locked: ARCHIVED_UNDER_EDIT }],
+				fields:
+					field === undefined
+						? props.fields
+						: props.fields.toSpliced(field.at, 0, {
+								...field.property,
+								readOnly: RETIRED_UNDER_EDIT,
+							}),
+				view: { ...props.view, hidden: hidden.filter((each) => each !== key) },
+			}
 }
 
 /** Why a cell can't be edited, or undefined when it can. */
@@ -2260,12 +2299,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		update: (grid, message) =>
 			grid.combine(
 				($) => {
-					const props = $.props
 					const model = $.model
-					const layout = layoutOf(withLocale($, withLeftBehind(props, model)), model.collapsed)
+					const props = withLeftBehind($.props, model)
+					const layout = layoutOf(withLocale($, props), model.collapsed)
 					const pending = prunePending(
 						model.pending,
-						props.records,
+						$.props.records,
 						props.outcomes,
 						model.dismissed,
 					)
@@ -2277,23 +2316,23 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							lockedReason(props, item, key) === undefined
 						)
 					}
-					// the row an open editor is on, which someone archived: it stays, and nothing sends to it
-					const archived = leftBehind(model, props)
+					// the open editor's row or column, which someone took away: it stays, and nothing sends to it
+					const left = leftBehind(model, $.props)
 					/**
-					 * What Enter, Tab or a click away does in a cell of such a row: its words stay in the editor,
+					 * What Enter, Tab or a click away does in such a cell: its words stay in the editor,
 					 * the cell says why, and a toast counts it among the cells left out and offers to copy them
 					 */
-					const archivedWords = (value: Value) => {
+					const leftWords = (left: LeftBehind, value: Value) => {
 						const words = inputText(value)
 						return $.evolve({
-							said: ARCHIVED_STAYS,
+							said: staysSaid(left),
 							copyable: words,
 						}).send(
 							ToastProvider,
 							showToast({
 								id: `archived:${model.nonce}.${model.seq}`,
 								title: t($, "table.couldnTVerbEvery", { verb: "save" }),
-								description: `1 cell left out: 1 in an archived row. Yours was: ${words}`,
+								description: `1 cell left out: 1 ${left.where}. Yours was: ${words}`,
 								variant: "danger",
 								action: { label: "Copy", event: copyWordsEvent(model.nonce) },
 							}),
@@ -2586,8 +2625,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					}
 
 					const commit = (itemId: string, key: string, value: Value, refocus: boolean) => {
-						if (archived?.id === itemId) {
-							return archivedWords(value)
+						if (left !== undefined && model.editing?.item === itemId) {
+							return leftWords(left, value)
 						}
 						const rows =
 							model.editing?.item === itemId && model.editing.key === key ? model.targets : []
@@ -2646,6 +2685,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						const editor = key === TITLE ? "input" : editorOf(property)
 						const targets = bulkTargets(itemId, key)
+						const at = props.fields.indexOf(property)
+						const field = at < 0 ? undefined : { at, property }
 						const everyRow = (value: Value) =>
 							commitMany(
 								[itemId, ...targets].map((id) => ({ item: id, key, value })),
@@ -2669,6 +2710,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									key,
 									seen: shownValue(model, props, item, key),
 									row: item,
+									field,
 								},
 								shortcut: null,
 								targets,
@@ -2683,7 +2725,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						return $.evolve({
 							focus: { item: itemId, key },
-							editing: { item: itemId, key, seen: shownValue(model, props, item, key), row: item },
+							editing: {
+								item: itemId,
+								key,
+								seen: shownValue(model, props, item, key),
+								row: item,
+								field,
+							},
 							shortcut: null,
 							targets,
 							draft: typed ?? inputText(shownValue(model, props, item, key)),
@@ -2981,8 +3029,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						}
 						// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
 						// below: it saves and stays. Only New row makes a row, never Enter
-						if (archived?.id === item) {
-							return archivedWords(parseInput(property, model.draft))
+						if (left !== undefined) {
+							return leftWords(left, parseInput(property, model.draft))
 						}
 						const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
 						const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
@@ -3444,8 +3492,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							const col = layout.cells.indexOf(cell)
 							const next = layout.cells[col + (shift ? -1 : 1)] ?? cell
 							const value = property === undefined ? null : parseInput(property, model.draft)
-							if (archived?.id === item && property !== undefined) {
-								return archivedWords(value)
+							if (left !== undefined && property !== undefined) {
+								return leftWords(left, value)
 							}
 							const step =
 								property === undefined ||
@@ -3928,16 +3976,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							),
 			),
 		view: (h, model) => {
-			const props = h.props
-			const layout = layoutOf(withLocale(h, withLeftBehind(props, model)), model.collapsed)
-			// what the grid says under its toolbar: what it was told, or that the row of the open editor
-			// went while it was open (said as soon as it goes, not only once Enter is pressed)
-			const said =
-				model.said !== ""
-					? model.said
-					: leftBehind(model, props) === undefined
-						? ""
-						: ARCHIVED_STAYS
+			const props = withLeftBehind(h.props, model)
+			const layout = layoutOf(withLocale(h, props), model.collapsed)
+			// what the grid says under the rows: what it was told, or that the row or column of the open
+			// editor went while it was open (said as soon as it goes, not only once Enter is pressed)
+			const left = leftBehind(model, h.props)
+			const said = model.said !== "" ? model.said : left === undefined ? "" : staysSaid(left)
 			const sorts = layout.view.sort
 			const columnActions = props.columnActions ?? []
 			const range = rangeOf(model, layout)

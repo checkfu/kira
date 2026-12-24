@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { CloudflareEnvironment } from "@alchemy.run/cloudflare"
+import { accessTeamAt } from "@kira/board/AccessToken"
 import { MAIL_ADDRESS } from "@kira/board/HookSecret"
 import { FRAME_HEADERS_FILE } from "@kira/board/ScreensDoor"
 import { ANYONE, vouchingForAccount, vouchingSetting } from "@kira/board/Vouching"
@@ -11,6 +12,7 @@ import { KiraServer, StartingBackupText, VouchingText } from "@kira/server/Serve
 import { startingBackupText } from "@kira/server/StartingBackup"
 import * as Alchemy from "alchemy"
 import * as accounts from "@distilled.cloud/cloudflare/accounts"
+import * as zeroTrust from "@distilled.cloud/cloudflare/zero-trust"
 import * as Output from "alchemy/Output"
 import * as Config from "effect/Config"
 import * as ConfigProvider from "effect/ConfigProvider"
@@ -38,6 +40,29 @@ const accountPeople = CloudflareEnvironment.current.pipe(
 					cause: error,
 				}),
 			),
+	}),
+)
+
+const noTeam = (why: string, cause?: unknown) =>
+	new Config.ConfigError(
+		new ConfigProvider.SourceError({
+			message: `Could not read which Access team signs people in, so nobody could sign in to the workspace (turn on Zero Trust for the account; needs "Access: Organizations: Read"): ${why}`,
+			cause,
+		}),
+	)
+
+/**
+ * The address of the account's own Access team, whose tokens alone the screens' worker believes. A
+ * deploy that cannot read it stops, in words: without it that worker lets nobody in.
+ */
+const accountTeam = CloudflareEnvironment.current.pipe(
+	Effect.flatMap(({ accountId }) => zeroTrust.listOrganizationsForAccount({ accountId })),
+	Effect.mapError((error) => noTeam(String(error), error)),
+	Effect.flatMap(({ authDomain }) => {
+		const team = accessTeamAt(authDomain)
+		return team === undefined
+			? Effect.fail(noTeam(`its domain is ${JSON.stringify(authDomain)}`))
+			: Effect.succeed(team)
 	}),
 )
 
@@ -103,17 +128,20 @@ export default Alchemy.Stack(
 		// the person), so it declares no application and asks Cloudflare for nothing.
 		const signIn = dev
 			? undefined
-			: yield* Cloudflare.Access.Application("SignIn", {
-					// what the sign-in page says it logs in to: without it the page names the
-					// resource ("kira-SignIn-<stage>-<letters>"), which reads as nothing a person knows
-					name: "kira",
-					type: "self_hosted",
-					policies: [{ decision: "allow", include: ["everyone"] }],
-					// how long a sign-in lasts before the person signs in again: a month, as web apps
-					// people use every day keep it (Cloudflare's own default is a day)
-					sessionDuration: "720h",
-					// A deployment made before this was its own resource keeps its application.
-				}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
+			: {
+					team: yield* accountTeam,
+					application: yield* Cloudflare.Access.Application("SignIn", {
+						// what the sign-in page says it logs in to: without it the page names the
+						// resource ("kira-SignIn-<stage>-<letters>"), which reads as nothing a person knows
+						name: "kira",
+						type: "self_hosted",
+						policies: [{ decision: "allow", include: ["everyone"] }],
+						// how long a sign-in lasts before the person signs in again: a month, as web apps
+						// people use every day keep it (Cloudflare's own default is a day)
+						sessionDuration: "720h",
+						// A deployment made before this was its own resource keeps its application.
+					}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" })),
+				}
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
@@ -123,11 +151,13 @@ export default Alchemy.Stack(
 			env: {
 				KIRA: server,
 				OAUTH_KV: oauth,
-				...(signIn === undefined ? {} : { ACCESS_AUD: signIn.aud }),
+				...(signIn === undefined
+					? {}
+					: { ACCESS_AUD: signIn.application.aud, ACCESS_TEAM: signIn.team }),
 				...(dev && doorUrl !== "" ? { DOOR_URL: doorUrl } : {}),
 				...(mailAddress === "" ? {} : { MAIL_ADDRESS: mailAddress.toLowerCase() }),
 			},
-			...(signIn === undefined ? {} : { access: signIn }),
+			...(signIn === undefined ? {} : { access: signIn.application }),
 			dev: { access: { identity: { email: owner } } },
 			// Pages and files are served without the worker, marked never to be framed by the asset
 			// layer. The worker answers what is asked of the board and the sign-in's consent page, and

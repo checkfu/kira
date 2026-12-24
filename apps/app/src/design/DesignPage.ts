@@ -80,6 +80,7 @@ import { SidePanel } from "./SidePanel.ts"
 import { Theme } from "./Theme.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces } from "@kira/board/CanvasHtml"
+import { fontsUsed } from "@kira/board/FontsUsed"
 import { Presence } from "../PulseLine.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
@@ -95,6 +96,7 @@ import { unread } from "./FileUnread.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontsOf } from "./Fonts.ts"
+import { MissingFonts } from "./MissingFonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { PanelTop } from "./PanelTop.ts"
 import { guidesOnScreen, Rulers } from "./Rulers.ts"
@@ -1216,6 +1218,26 @@ const DesignPageMade = DesignPageSpec.make({
 								tokens: tokensOf(canvas),
 								textStyles: textStylesOf(canvas),
 								fonts: fontsOf(canvas),
+								missing: MissingFonts(h, {
+									key: "missing-fonts",
+									props: {
+										locked,
+										carried: fontsOf(canvas).map(({ family }) => family),
+										fonts: fontsUsed(engineCanvas(canvas)).flatMap(
+											({ family, from, layers: in_ }) =>
+												from === "missing" ? [{ family, layers: in_ }] : [],
+										),
+									},
+									onEmit: {
+										PickedLayers: (event) =>
+											DesignPageMessage.PickedFontLayers({ layers: event.layers }),
+										PickedFiles: ({ files }) => DesignPageMessage.PickedFonts({ files }),
+										Wanted: ({ from, replaces }) =>
+											DesignPageMessage.WantedFont({ from, texts: [], replaces }),
+										Replaced: ({ family, stack }) =>
+											DesignPageMessage.ReplacedFont({ family, stack }),
+									},
+								}),
 								to: {
 									searched: (query) => DesignPageMessage.SearchedTheme({ query }),
 									tokenSet: (name, value, dark) =>

@@ -71,9 +71,7 @@ import { refusal } from "@kira/board/Refused"
 import { VOUCH_KEY, vouchingOf } from "@kira/board/Vouching"
 import { askTools, listTools } from "./McpTools.ts"
 import { checkTool } from "./ToolCredentials.ts"
-import { wholeRun } from "./AutomationBranches.ts"
-import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
-import { spendsOf } from "./AutomationSpend.ts"
+import { makeAutomationRunner, stepsOn } from "./AutomationRunner.ts"
 import { hostSettings, hostWords, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
@@ -681,20 +679,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											? Effect.fail(
 													refusal("NotAllowedHere", "This workspace has no agent service."),
 												)
-											: checkfu.automationRun(checkfuRun).pipe(
-													Effect.flatMap((run) => wholeRun(checkfu, run, { outputs: true })),
-													Effect.flatMap((run) =>
-														Effect.map(spendsOf(checkfu, run), (spends) => traceOf(run, spends)),
-													),
-													Effect.mapBoth({
-														onSuccess: (steps) => steps,
-														onFailure: () =>
-															refusal(
-																"Unavailable",
-																"The agent service couldn't be read just now.",
-															),
-													}),
-												),
+											: stepsOn(checkfu)(checkfuRun),
 									checkTool: (connection, tool) =>
 										checkfu === undefined
 											? Effect.succeed("Tools can't be checked here: there is no agent service.")
@@ -728,7 +713,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						board,
 						names,
 						checkfu !== undefined,
-						checkfu,
+						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu) },
 						(blob) =>
 							Effect.flatMap(bucket.get(blob), (found) =>
 								found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),

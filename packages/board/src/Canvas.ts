@@ -767,9 +767,11 @@ const NOT_A_FAMILY = new Set([
 	"revert-layer",
 	"default",
 ])
+/** Whether a name is CSS's own for a kind of font, drawn by whatever the computer has of it. */
+export const isGenericFamily = (family: string): boolean => NOT_A_FAMILY.has(family.toLowerCase())
 /** Whether a font may go by this family name. */
 export const checkFamily = (family: string): boolean =>
-	FONT_FAMILY.test(family) && family.trim() === family && !NOT_A_FAMILY.has(family.toLowerCase())
+	FONT_FAMILY.test(family) && family.trim() === family && !isGenericFamily(family)
 
 /**
  * Whether a token may hold this value: short, plain CSS as a style's value is, that loads

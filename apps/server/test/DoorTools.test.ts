@@ -1,6 +1,8 @@
 import { ApprovalState } from "@kira/board/Approvals"
 import { makeBoard } from "@kira/board/Board"
 import { PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ranStep } from "@kira/board/AutomationTrace"
+import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -256,6 +258,63 @@ describe("the door's tools", () => {
 				const said = JSON.stringify([...results].at(-1)?.encodedResult)
 				assert.include(said, `{"id":"${max}","name":"Max","inKira":true,"runs":true}`)
 				assert.include(said, `{"id":"${AGENT}","name":"Claude","inKira":false,"runs":true}`)
+			}),
+	)
+
+	it.effect(
+		"get reads a run's steps from the agent service, and the run without them when it can't",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
+				board.automations.create({ id: "a1", title: "Look" }, person(ADA, 3), "a1")
+				const saved = board.automations.saveDraft(
+					"a1",
+					0,
+					{
+						trigger: { kind: "manual" },
+						start: "look",
+						steps: { look: { kind: "web", method: "GET", url: "https://example.com", next: null } },
+						bot: AGENT,
+						budget: 0,
+					},
+					person(ADA, 4),
+					"d1",
+				)
+				board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
+				board.automations.runNow("a1", person(ADA, 6), "r1")
+				board.automations.sent("a1", "wf_1", board.automations.work().send[0]?.digest ?? "")
+				board.automations.started("a1.1", "host_1", 7)
+				let up = true
+				const host = {
+					latest: () => Effect.succeed({ turn: "ready" as const, said: null, asks: false }),
+					calls: () => Effect.succeed({ events: [], more: false }),
+					stepsOf: (run: string) =>
+						up
+							? Effect.succeed([ranStep({ step: "look", output: `${run} said hello` })])
+							: Effect.fail(refusal("Unavailable", "The agent service couldn't be read just now.")),
+				}
+				const tools = yield* DoorTools.pipe(
+					Effect.provide(doorHandlers(board, PLAIN_HEADERS, true, host)),
+				)
+				const read = tools.handle("get", { run: "a1.1" }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+				assert.include(yield* read, '"output":"host_1 said hello"')
+				up = false
+				const without = yield* read
+				assert.include(without, '"state":"running"')
+				assert.include(without, '"stepsUnread":"The agent service couldn\'t be read just now."')
 			}),
 	)
 

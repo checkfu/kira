@@ -153,6 +153,7 @@ const NOT_MOVES = {
 	runsWaiting: "a read: how many wait for the reader's yes",
 	triggers: "a read",
 	traced: "a read: the host's run behind a run",
+	hostRunOf: "a read: the same, by its id alone",
 	policies: "a read",
 	work: "a read: what the runner has to do",
 	makeHook: "its web hook's secret is set",

@@ -21,7 +21,8 @@ const SITES = {
 	"packages/board/src/DataTables.ts": 1,
 	"packages/board/src/Handlers.ts": 2,
 	// the agent service could not be reached just now
-	"apps/server/src/Workspace.ts": 3,
+	"apps/server/src/Workspace.ts": 2,
+	"apps/server/src/AutomationRunner.ts": 1,
 	"apps/server/src/Looks.ts": 2,
 	"apps/server/src/DoorTools.ts": 2,
 } satisfies Record<string, number>

@@ -20,7 +20,9 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
-import { limitsFor, NOTHING, spentBy } from "./AutomationSpend.ts"
+import { refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
+import { limitsFor, NOTHING, spendsOf, spentBy } from "./AutomationSpend.ts"
 import { receiptsIn } from "./RunReceipts.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import { forgets, hostSaid, hostWords } from "./Checkfu.ts"
@@ -264,6 +266,17 @@ export const traceOf = (run: CheckfuRun, spends: ReadonlyArray<Spend>): Readonly
 			failedAs: step.error?.type ?? null,
 		})
 	})
+
+/** A run's steps read from the host now, its branches' and what each spent with them. */
+export const stepsOn =
+	(checkfu: Checkfu) =>
+	(checkfuRun: string): Effect.Effect<ReadonlyArray<TraceStep>, Refused> =>
+		checkfu.automationRun(checkfuRun).pipe(
+			Effect.flatMap((run) => wholeRun(checkfu, run, { outputs: true })),
+			Effect.flatMap((run) => Effect.map(spendsOf(checkfu, run), (spends) => traceOf(run, spends))),
+			Effect.mapError(() => refusal("Unavailable", "The agent service couldn't be read just now.")),
+		)
+
 /**
  * Automations' runs on the agent service: sent, started and followed while any is going. It reads the
  * board and, where the workspace has one, the host from the services it is made in.
