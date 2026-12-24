@@ -789,13 +789,13 @@ const ComposerModel = Schema.Struct({
 	dropping: Schema.optional(Schema.Boolean),
 	/** the thread reply goes to the channel too */
 	broadcast: Schema.optional(Schema.Boolean),
+	/** the earlier message Up put in the field, and which of `recall` it is; stale once the words change */
+	recalled: Schema.optional(Schema.Struct({ at: Schema.Int, text: Schema.String })),
 	/**
 	 * Dictation, one state at a time. On: what is said goes between `before` and `after`, the draft
 	 * on either side of the caret when it began; settled words join `before`. Failed: it ended, with why.
 	 * Left out: off, the one way to be off.
 	 */
-	/** the earlier message Up put in the field, and which of `recall` it is; stale once the words change */
-	recalled: Schema.optional(Schema.Struct({ at: Schema.Int, text: Schema.String })),
 	hearing: Schema.optional(
 		Schema.Union([
 			Schema.TaggedStruct("On", { before: Schema.String, after: Schema.String }),
