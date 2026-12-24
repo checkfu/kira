@@ -49,7 +49,7 @@ import { AsyncResult } from "effect/reactivity"
 import { meOf, peopleOf, prefixShown, projectsOf } from "../Kira.ts"
 import { NO_STEPS } from "./Steps.ts"
 import { AgentEdits } from "./AgentEdits.ts"
-import { facing, inFrames, RINGED_MS, ringed } from "./AtWork.ts"
+import { colorOf, facing, inFrames, workingIn, RINGED_MS, ringed } from "./AtWork.ts"
 import { ConnectAgent } from "./ConnectAgent.ts"
 import { QUIET_AFTER_MS } from "@kira/board/AtWork"
 import { BotFace } from "../bots/Face.ts"
@@ -336,12 +336,12 @@ const DesignPageMade = DesignPageSpec.make({
 					$.model.camera.zoom,
 					$.model.view.width,
 					$.model.view.height,
-					$.model.following?.person,
+					JSON.stringify($.model.following ?? null),
 					...$.model.here,
 				].join(" "),
 				() => Stream.succeed(DesignPageMessage.ViewMoved()),
 			),
-		isBehind($.model, readCanvas($.queries)?.pages ?? []) &&
+		isBehind($.model, readCanvas($.queries)?.pages ?? [], readCanvas($.queries)?.layers ?? []) &&
 			Subscription.make("leader-page", $.props.id, () =>
 				Stream.succeed(DesignPageMessage.LeaderPageRead()),
 			),
@@ -730,6 +730,10 @@ const DesignPageMade = DesignPageSpec.make({
 			page: (pages.find((each) => each.id === model.page) ?? pages[0])?.id ?? null,
 			camera: model.camera,
 		})
+		const isLeader = (id: string) =>
+			leader !== null && (leader._tag === "Bot" ? leader.bot : leader.person) === id
+		const leadingBot =
+			leader?._tag === "Bot" ? working.find((each) => each.bot === leader.bot) : undefined
 		const versions = Option.getOrElse(
 			AsyncResult.value(h.queries.versions),
 			(): ReadonlyArray<CanvasVersion> => [],
@@ -890,13 +894,19 @@ const DesignPageMade = DesignPageSpec.make({
 				.children(
 					// a bot is here while it works: its face beside the people's
 					working.map((each) =>
-						h.span
+						h.button
 							.key(`bot:${each.bot}`)
 							.attrs({
-								role: "img",
-								"aria-label": `${each.name}, working`,
-								title: `${each.name}, working`,
+								type: "button",
+								"aria-pressed": isLeader(each.bot) ? "true" : "false",
+								"aria-label": `Follow ${each.name}, working`,
+								title: isLeader(each.bot)
+									? `Following ${each.name}: move the view or press Escape to stop`
+									: `${each.name}, working: press to go where it works`,
+								...sx(styles.person),
 							})
+							.style(isLeader(each.bot) ? { boxShadow: `0 0 0 2px ${colorOf(each)}` } : {})
+							.on("click", DesignPageMessage.PressedBot({ bot: each.bot }))
 							.children(
 								BotFace(h, {
 									bot: facing(each),
@@ -910,15 +920,14 @@ const DesignPageMade = DesignPageSpec.make({
 							.key(who.id)
 							.attrs({
 								type: "button",
-								"aria-pressed": leader === who.id ? "true" : "false",
+								"aria-pressed": isLeader(who.id) ? "true" : "false",
 								"aria-label": `Follow ${who.name}`,
-								title:
-									leader === who.id
-										? `Following ${who.name}: move the view or press Escape to stop`
-										: `${who.name}: press to see what they see`,
+								title: isLeader(who.id)
+									? `Following ${who.name}: move the view or press Escape to stop`
+									: `${who.name}: press to see what they see`,
 								...sx(styles.person),
 							})
-							.style(leader === who.id ? { boxShadow: `0 0 0 2px ${personColor(who.id)}` } : {})
+							.style(isLeader(who.id) ? { boxShadow: `0 0 0 2px ${personColor(who.id)}` } : {})
 							.on("click", DesignPageMessage.PressedPerson({ person: who.id }))
 							.children(Avatar(h, who, 20)),
 					),
@@ -1392,6 +1401,7 @@ const DesignPageMade = DesignPageSpec.make({
 						also,
 						lone: selected === undefined ? (loneFrame(layers, page?.id)?.id ?? null) : null,
 						guided: guided?.id ?? null,
+						led: leadingBot === undefined ? null : (workingIn(leadingBot, layers)?.id ?? null),
 						guidesHidden: model.guidesHidden === true,
 						// layers meet the guides dragged out of the rulers, while they are shown
 						...(model.rulers === true

@@ -29,7 +29,7 @@ import type { Change } from "./DesignPageRead.ts"
 import type { Layer, Box } from "./StageTypes.ts"
 import type { Gesture, Sizing } from "./Layers.ts"
 import { wordsSaid } from "./CursorChat.ts"
-import { viewSaid, fitting, followedNow, ledTo } from "./Follow.ts"
+import { Following, viewSaid, fitting, followedNow, ledTo } from "./Follow.ts"
 import { PointAt } from "../PulseLine.ts"
 import { Command } from "effect/ui"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
@@ -37,6 +37,7 @@ import type { TabPoint, Kind } from "./DesignPageMessages.ts"
 import { saidOf, released } from "./Drag.ts"
 import { leaving, Mode, armedOf, wordsTyped, pointsClosed, penOf, penAway } from "./Mode.ts"
 import type { FrameSize } from "./FramePresets.ts"
+import { workingIn } from "./AtWork.ts"
 import { arranged, FIRST_VIEW, loneFrame } from "./Stage.ts"
 import { fitBounds, zoomAt, stepZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import { placeBetween } from "@kira/board/Body"
@@ -166,7 +167,7 @@ export const scopeOf = ($: PageUpdate) => {
 	) => {
 		const page = shownPage()
 		const view =
-			$.model.here.length > 1 && follows() === null
+			$.model.here.length > 1 && follows()?._tag !== "Person"
 				? viewSaid($.model.camera, $.model.view)
 				: undefined
 		const away = aim === null && gesture === null
@@ -205,13 +206,23 @@ export const scopeOf = ($: PageUpdate) => {
 		const to = ledTo(points, person, $.model.view)
 		// a page of theirs this one has not read yet is gone to once it is
 		return to === undefined || !(canvas?.pages ?? []).some((each) => each.id === to.page)
-			? { following: { person, ...here } }
+			? { following: Following.Person({ person, ...here }) }
 			: {
-					following: { person, ...to },
+					following: Following.Person({ person, ...to }),
 					camera: to.camera,
 					page: to.page,
 					...(to.page === here.page ? {} : { selected: null }),
 				}
+	}
+	/** The page of the frame a bot works in shown, for it to be fitted there once it is measured. */
+	const ledByBot = (bot: string) => {
+		const here = { page: shownPage()?.id ?? null, camera: $.model.camera }
+		const working = $.model.atWork?.find((each) => each.bot === bot)
+		const page = (working && workingIn(working, layers)?.page) ?? here.page
+		return {
+			following: Following.Bot({ bot, frame: null, ...here, page }),
+			...(page === here.page ? {} : { page, selected: null }),
+		}
 	}
 	/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
 	const untold = () => (saidOf($.model.drag) === null ? [] : [tell(null, $.model.aim)])
@@ -1664,6 +1675,7 @@ export const scopeOf = ($: PageUpdate) => {
 		parentOf,
 		tell,
 		follows,
+		ledByBot,
 		led,
 		untold,
 		frameOnPage,

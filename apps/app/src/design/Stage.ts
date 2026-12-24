@@ -441,6 +441,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly lone?: string | null
 		/** the frame whose layout guides are shown: measured where it is drawn */
 		readonly guided?: string | null
+		/** the frame a followed bot is in: measured where it is drawn */
+		readonly led?: string | null
 		/** the page's ruler guides, where they stand on the stage: what is carried or sized meets them */
 		readonly snapGuides?: { readonly xs: ReadonlyArray<number>; readonly ys: ReadonlyArray<number> }
 		/** the layout guides are hidden: no frame offers them to what is carried */
@@ -681,6 +683,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-also": [...options.also].join(" ") || undefined,
 				"data-lone": options.lone ?? undefined,
 				"data-guided": options.guided ?? undefined,
+				"data-led": options.led ?? undefined,
 				"data-zoom": String(camera.zoom),
 				"data-snap-guides":
 					options.snapGuides === undefined ? undefined : JSON.stringify(options.snapGuides),

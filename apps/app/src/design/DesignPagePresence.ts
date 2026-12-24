@@ -5,7 +5,7 @@ import { Command } from "effect/ui"
 import { DesignPageMessage, CanvasPoint } from "./DesignPageMessages.ts"
 import { saidOf } from "./Drag.ts"
 import { Schema, Option } from "effect"
-import { pointsHeard } from "./Follow.ts"
+import { Following, ledToFrame, pointsHeard, stillHere } from "./Follow.ts"
 import { panelsAsked } from "./Panels.ts"
 import { Side, shown } from "./Side.ts"
 import { Mode, disarmed } from "./Mode.ts"
@@ -23,10 +23,12 @@ export const presenceUpdates = {
 		return $.evolve({ view, ...framedAs($.model.places, view) })
 	}),
 	BotWorked: DesignPageSpec.update("BotWorked", ($, said) => {
-		return $.evolve({ atWork: heard($.model.atWork ?? [], said) })
+		const atWork = heard($.model.atWork ?? [], said)
+		return $.evolve({ atWork, following: stillHere($.model.following, $.model.here, atWork) })
 	}),
 	BotWaited: DesignPageSpec.update("BotWaited", ($, over) => {
-		return $.evolve({ atWork: waited($.model.atWork ?? [], over) })
+		const atWork = waited($.model.atWork ?? [], over)
+		return $.evolve({ atWork, following: stillHere($.model.following, $.model.here, atWork) })
 	}),
 	Reread: DesignPageSpec.update("Reread", ($) => {
 		return $.model
@@ -47,10 +49,7 @@ export const presenceUpdates = {
 		return $.evolve({
 			here: people,
 			points: (points) => points.filter((point) => people.includes(point.from)),
-			following: (following) =>
-				following !== undefined && following !== null && people.includes(following.person)
-					? following
-					: null,
+			following: stillHere($.model.following, people, $.model.atWork ?? []),
 		})
 	}),
 	MovedPointer: DesignPageSpec.update("MovedPointer", ($, { at, over }) => {
@@ -72,11 +71,12 @@ export const presenceUpdates = {
 		const { follows, led } = scopeOf($)
 		const read = Schema.decodeUnknownOption(CanvasPoint)(at)
 		const points = pointsHeard($.model.points, { from, tab }, Option.getOrNull(read))
-		const person = follows()
+		const leader = follows()
 		return $.evolve({
 			points,
 			// heard from someone else, whoever is followed has gone nowhere
-			...(person === null || person === from ? led(person, points) : {}),
+			...(leader === null ? led(null, points) : {}),
+			...(leader?._tag === "Person" && leader.person === from ? led(from, points) : {}),
 		})
 	}),
 	AskedPanels: DesignPageSpec.update("AskedPanels", ($, { panels }) => {
@@ -90,15 +90,41 @@ export const presenceUpdates = {
 	}),
 	PressedPerson: DesignPageSpec.update("PressedPerson", ($, { person }) => {
 		const { follows, led } = scopeOf($)
-		return $.evolve(led(follows() === person ? null : person, $.model.points))
+		const leader = follows()
+		const pressed = leader?._tag === "Person" && leader.person === person
+		return $.evolve(led(pressed ? null : person, $.model.points))
+	}),
+	PressedBot: DesignPageSpec.update("PressedBot", ($, { bot }) => {
+		const { follows, ledByBot } = scopeOf($)
+		const leader = follows()
+		return leader?._tag === "Bot" && leader.bot === bot
+			? $.evolve({ following: null })
+			: $.evolve(ledByBot(bot))
+	}),
+	MeasuredLed: DesignPageSpec.update("MeasuredLed", ($, measured) => {
+		const { follows } = scopeOf($)
+		const leader = follows()
+		const { view } = $.model
+		if (leader?._tag !== "Bot" || view === null) {
+			return $.model
+		}
+		const camera = ledToFrame(leader, measured, view)
+		return camera === undefined
+			? $.model
+			: $.evolve({ camera, following: { ...leader, frame: measured.frame, camera } })
 	}),
 	StoppedFollowing: DesignPageSpec.update("StoppedFollowing", ($) => {
 		return $.evolve({ following: null })
 	}),
 	LeaderPageRead: DesignPageSpec.update("LeaderPageRead", ($) => {
-		const { follows, led } = scopeOf($)
-		const person = follows()
-		return person === null ? $.model : $.evolve(led(person, $.model.points))
+		const { follows, led, ledByBot } = scopeOf($)
+		const leader = follows()
+		return leader === null
+			? $.model
+			: Following.match(leader, {
+					Person: ({ person }) => $.evolve(led(person, $.model.points)),
+					Bot: ({ bot }) => $.evolve(ledByBot(bot)),
+				})
 	}),
 	ViewMoved: DesignPageSpec.update("ViewMoved", ($) => {
 		const { tell } = scopeOf($)
