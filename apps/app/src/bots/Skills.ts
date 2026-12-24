@@ -47,7 +47,8 @@ import {
 	unsavedOf,
 	UnsavedText,
 } from "../UnsavedText.ts"
-import { ChangedUnder, notRead, part } from "./parts.ts"
+import { ChangedUnder } from "./ChangedUnder.ts"
+import { notRead, part } from "./parts.ts"
 
 // Skills: how a job is done, written once and given to any bot. The page lists them, drafts first;
 // one opened is read whole, changed, put away, and each of its changes undone. A bot's page has a

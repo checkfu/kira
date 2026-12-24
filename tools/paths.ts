@@ -119,6 +119,24 @@ const sizeOf = (app: string) =>
 		Effect.runPromise,
 	)
 
+/** One line of a bot's feed, as the agent service sends it. */
+const said = (seq: number, type: string, text: string) =>
+	`id: ${seq}\nevent: Event\ndata: ${JSON.stringify({
+		_tag: "Event",
+		event: {
+			seq,
+			id: `evt_${seq}`,
+			type,
+			at: "2026-12-24T10:00:00.000Z",
+			text,
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+		},
+	})}\n\n`
+
 const PATHS: ReadonlyArray<Path> = [
 	{
 		name: "files an issue, and it is there after a reload",
@@ -396,22 +414,6 @@ const PATHS: ReadonlyArray<Path> = [
 		// a triple click, which ends past the reply, offered no Quote, and Q was kept by the scroller
 		name: "a bot's reply picked by a triple click is quoted by the button and by Q",
 		walk: async ({ page, open }) => {
-			const said = (seq: number, type: string, text: string) =>
-				`id: ${seq}\nevent: Event\ndata: ${JSON.stringify({
-					_tag: "Event",
-					event: {
-						seq,
-						id: `evt_${seq}`,
-						type,
-						at: "2026-12-24T10:00:00.000Z",
-						text,
-						tool: null,
-						toolId: null,
-						kind: null,
-						isError: false,
-						tokens: 0,
-					},
-				})}\n\n`
 			await page.route("**/api/bots/chats/*/feed*", (route) =>
 				route.fulfill({
 					contentType: "text/event-stream",
