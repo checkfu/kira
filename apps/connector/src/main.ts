@@ -113,14 +113,29 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const cwd = resolve(dir ?? ".")
 		const files = yield* Effect.context<FileSystem.FileSystem>()
 		const signedIn = yield* signedInAs(signed, now)
-		// over every line this program holds: a message cut off with one is not typed again over the next
-		const deliveries = yield* makeDeliveries
-		const scripts = yield* makeArchiveScripts((project, script) =>
-			Effect.provideContext(isArchiveAgreed(project, script), files),
-		)
+		const kira = kiraOf(signedIn)
+		const places = makePlaces(yield* thisMachine)
+		// one bridge over every line this program holds: the agents it runs go on while a line is
+		// away, and what they say waits for the next
+		const bridge = yield* makeBridge(kira, {
+			// a message cut off with a line is not typed again over the next
+			deliveries: yield* makeDeliveries,
+			cwd,
+			arranging: yield* makeArranging({ start: cwd }),
+			places,
+			landing: makeLanding(places, yield* runningHere),
+			agreed: {
+				is: (project: string, text: ProjectText) =>
+					Effect.provideContext(isAgreed(project, text), files),
+			},
+			scripts: yield* makeArchiveScripts((project, script) =>
+				Effect.provideContext(isArchiveAgreed(project, script), files),
+			),
+			pictures: yield* makePictures(picturesPath(signedIn.door)),
+			log: (line) => Console.log(line),
+		})
 		const start = () =>
 			Effect.gen(function* () {
-				const kira = kiraOf(signedIn)
 				// kira answers 401 once this machine was disconnected there
 				const asked = yield* Effect.result(kira.sessions)
 				const refused = Result.isFailure(asked)
@@ -129,22 +144,6 @@ const hold = (signed: Kept, { dir }: Going) =>
 				if (refused !== undefined) {
 					return yield* Effect.fail(refused)
 				}
-				const arranging = yield* makeArranging({ start: cwd })
-				const places = makePlaces(yield* thisMachine)
-				const bridge = yield* makeBridge(kira, {
-					deliveries,
-					cwd,
-					arranging,
-					places,
-					landing: makeLanding(places, yield* runningHere),
-					agreed: {
-						is: (project: string, text: ProjectText) =>
-							Effect.provideContext(isAgreed(project, text), files),
-					},
-					scripts,
-					pictures: yield* makePictures(picturesPath(signedIn.door)),
-					log: (line) => Console.log(line),
-				})
 				const { line, ended } = yield* dial(yield* signedIn.current)
 				yield* Console.log(`Connected to ${signedIn.door}. Sessions start in ${cwd}.`)
 				yield* Effect.forkScoped(bridge.over(line))
