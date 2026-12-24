@@ -1149,10 +1149,16 @@ export const BotChatPage = Html.component({
 				h.props.turn !== undefined &&
 				target === undefined &&
 				AsyncResult.isSuccess(h.queries.feed) &&
-				h.p
-					.attrs({ role: "status", ...sx(styles.note) })
+				// a conversation that is gone says so itself
+				!gone &&
+				h.div
+					.attrs({ role: "status", ...sx(styles.beside) })
 					.children(
-						lost ? "Waiting for the conversation to reconnect." : "This reply is unavailable.",
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								lost ? "Waiting for the conversation to reconnect." : "This reply is unavailable.",
+							),
 					),
 			model.finding !== null &&
 				found !== undefined &&

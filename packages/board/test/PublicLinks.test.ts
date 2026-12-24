@@ -45,6 +45,7 @@ const setUp = (more: Partial<GuestKinds["design"]> = {}) => {
 							script: null,
 						}
 			},
+			mark: ({ id }) => names.get(id),
 			files: ({ id }) => (names.has(id) ? [`picture_${id}`, "said", "paper"] : []),
 			...more,
 		},
@@ -203,6 +204,7 @@ describe("a public link", () => {
 				design: {
 					title: () => "First",
 					view: () => ({ title: "First", body: "", style: "", script: null }),
+					mark: () => "",
 					files: () => [],
 				},
 			})
