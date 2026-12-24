@@ -3752,4 +3752,10 @@ CREATE TABLE bot_recalled (
 	`
 ALTER TABLE bot_notes ADD COLUMN until TEXT;
 `,
+	// which connections a project's hosted sessions may use, and who said yes (ProjectTools.ts); and the
+	// project's tool servers a session was started without
+	`
+ALTER TABLE projects ADD COLUMN tools_allowed TEXT;
+ALTER TABLE code_sessions ADD COLUMN servers_off TEXT;
+`,
 ]

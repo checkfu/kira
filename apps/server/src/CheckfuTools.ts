@@ -1,3 +1,4 @@
+import type { toolsetsOf } from "./AgentConnections.ts"
 import type * as Schema from "effect/Schema"
 import { UPLOADS } from "@kira/board/SentWith"
 import { ASK_TOOL, PLAN_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
@@ -239,6 +240,8 @@ export const askingCodeTools = [
 export const toolsFor = (
 	{ mode, asks }: Pick<CodeSession, "mode" | "asks">,
 	own: ReadonlyArray<{ readonly [setting: string]: Schema.Json }>,
+	/** the tools of the servers it is given: for one that works alone */
+	given: ReturnType<typeof toolsetsOf>,
 ) => {
 	switch (mode) {
 		case "only_asks":
@@ -249,6 +252,7 @@ export const toolsFor = (
 			return [
 				...(asks === "never" ? codeTools : askingCodeTools),
 				...own.filter(({ type }) => type !== "agent_toolset" && type !== "custom"),
+				...given,
 			]
 	}
 }

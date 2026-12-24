@@ -147,6 +147,7 @@ import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
+import { makeProjectTools } from "./ProjectTools.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesignThumbs } from "./DesignThumbs.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -733,6 +734,7 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
@@ -1990,6 +1992,7 @@ export const makeBoard = (
 		contacts,
 		bridge,
 		connections,
+		projectTools,
 		standing,
 		goBack,
 		attachments,

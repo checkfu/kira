@@ -809,6 +809,8 @@ export const handlers = (
 		ProjectEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.projects.edit(id, field, was, to, actor, key)),
 		IssuePurge: ({ id, key }) => acting((actor) => board.issues.purge(id, actor, key)),
+		ProjectAllowTools: ({ id, connection, digest, key }) =>
+			acting((actor) => board.projectTools.allow(id, connection, digest, actor, key)),
 		ProjectPurge: ({ id, key }) => acting((actor) => board.projects.purge(id, actor, key)),
 
 		DocList: ({ filter }) => acting(() => board.docs.list(filter)),

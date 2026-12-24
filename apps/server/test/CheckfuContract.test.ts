@@ -1,3 +1,5 @@
+import { NO_TOOLS } from "../src/HostedTools.ts"
+import type { HostedTools } from "../src/HostedTools.ts"
 import { CheckfuApi } from "@checkfu/sdk/Api"
 import { assert, describe, it } from "@effect/vitest"
 import { NO_CLOUD } from "@kira/board/CloudEnvironment"
@@ -38,6 +40,20 @@ interface Sent {
 }
 
 const DOOR = "https://door.example.com"
+const HOSTED: HostedTools = {
+	servers: [{ type: "url", name: "errors", url: "https://mcp.errors.example/v1" }],
+	toolsets: [
+		{
+			type: "mcp_toolset",
+			mcp_server_name: "errors",
+			default_config: { enabled: false },
+			configs: [
+				{ name: "find_errors", enabled: true, permission_policy: { type: "always_allow" } },
+			],
+		},
+	],
+	credentials: [{ mcp_server_name: "errors", credential_id: "vcrd_1" }],
+}
 const SESSION = "sess_01hzy3v9k8q4w2m6n7p5r1t0xa"
 
 /** One thing of every kind the client reads: each reader takes its own fields of it. */
@@ -506,6 +522,7 @@ const calls = (host: Checkfu) =>
 				effort: "high",
 			}),
 			host.start({ ...started, asks: "commands_and_files", browser: true }),
+			host.start({ ...started, hosted: HOSTED }),
 			host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
 		],
 		models: [host.models],
@@ -593,8 +610,8 @@ const calls = (host: Checkfu) =>
 		restoreFiles: [host.restoreFiles(SESSION, "wcmt_1")],
 		tellContext: [host.tellContext(SESSION, "Your files were put back.", "files-1")],
 		allow: (["works", "plans_first", "only_asks"] as const).flatMap((mode) => [
-			host.allow(SESSION, { mode, asks: "never" }),
-			host.allow(SESSION, { mode, asks: "commands_and_files" }),
+			host.allow(SESSION, { mode, asks: "never" }, HOSTED),
+			host.allow(SESSION, { mode, asks: "commands_and_files" }, NO_TOOLS),
 		]),
 		runOn: [host.runOn(SESSION, "claude-sonnet-5")],
 		compact: [host.compact(SESSION)],
@@ -632,6 +649,7 @@ const calls = (host: Checkfu) =>
 				asks: "never",
 				context: "You are in a copy.",
 				text: "Try it another way",
+				hosted: HOSTED,
 			}),
 		),
 		forks: [host.forks],

@@ -1,3 +1,4 @@
+import { NO_TOOLS } from "../src/HostedTools.ts"
 import { vi } from "vitest"
 import { fileChange } from "../src/HostWork.ts"
 import http from "node:http"
@@ -424,6 +425,7 @@ it("pages completed turns, shows the saved edit, and retries a fork at a turn bo
 					asks: "never",
 					context: "A new branch",
 					text: "Check the change",
+					hosted: NO_TOOLS,
 				} as const
 				assert.strictEqual((yield* Effect.flip(client.fork({ ...options, at: 1 }))).status, 400)
 				assert.strictEqual((yield* Effect.flip(client.fork(options))).status, 409)

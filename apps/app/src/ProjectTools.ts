@@ -16,8 +16,20 @@ import {
 	toolServersIn,
 	toolServersText,
 } from "@kira/board/ToolServers"
+import { hostedUse, useDigest } from "@kira/board/ProjectTools"
+import { hasRole } from "@kira/board/People"
 import { mineOf } from "./CodeStart.ts"
-import { ConnectionsOf, EditProject, GetMe, Machines, ProjectGet } from "./Kira.ts"
+import {
+	AllowProjectTools,
+	ConnectionsOf,
+	EditProject,
+	GetMe,
+	Machines,
+	nameOf,
+	People,
+	peopleOf,
+	ProjectGet,
+} from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
 import { ArrangeMachine } from "./MachineSetup.ts"
 import { plural } from "./Plural.ts"
@@ -134,6 +146,8 @@ const Message = UiSchema.TaggedEnum({
 	Typed: { draft: Draft },
 	Submitted: {},
 	Canceled: {},
+	/** a yes to a connection in cloud sessions, or that yes taken back */
+	ClickedAllow: { connection: Schema.String, digest: Schema.NullOr(Schema.String) },
 	Saved: { reason: Schema.NullOr(Schema.String) },
 	ClickedTry: { at: Schema.Int, machine: Schema.String, name: Schema.String },
 	Tried: { at: Schema.Int, machine: Schema.String, result: ServerTried },
@@ -187,6 +201,17 @@ const wordsOf = (server: ProjectServer, connections: ReadonlyArray<Connection>) 
 	}
 }
 
+/** Who says yes to a connection in cloud sessions, in words. */
+const answersFor = (
+	{ ownAccount, signedInBy }: Connection,
+	everyone: ReturnType<typeof peopleOf>,
+): string =>
+	ownAccount === null
+		? signedInBy === null
+			? "an admin"
+			: `${nameOf(everyone, signedInBy)} or an admin`
+		: nameOf(everyone, ownAccount)
+
 const triedWords = (result: ServerTried, machine: string): string => {
 	switch (result._tag) {
 		case "Lists":
@@ -228,6 +253,7 @@ export const ProjectTools = Html.component({
 		connections: { query: ConnectionsOf, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
+		directory: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ draft: null, saving: false, error: null, trial: NONE }),
@@ -272,6 +298,12 @@ export const ProjectTools = Html.component({
 								: servers.map((each, place) => (place === draft.at ? server : each)),
 						)
 			},
+			ClickedAllow: ({ connection, digest }) =>
+				$.evolve({ saving: true, error: null }).run(
+					AllowProjectTools.make({ id: $.props.project, connection, digest }).pipe(
+						settledAs((reason) => Message.Saved({ reason })),
+					),
+				),
 			Canceled: () => $.evolve({ draft: null, error: null }),
 			// refused, what was written stays to send again
 			Saved: ({ reason }) =>
@@ -329,6 +361,9 @@ export const ProjectTools = Html.component({
 			AsyncResult.value(h.queries.connections),
 			(): ReadonlyArray<Connection> => [],
 		)
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const everyone = peopleOf(h.queries.directory)
+		const role = everyone.find(({ email }) => email === me)?.role ?? "member"
 		const online = mineOf(h.queries).filter((machine) => machine.online)
 		const free = connections.filter(
 			({ id, owner, kind, state }) =>
@@ -358,13 +393,26 @@ export const ProjectTools = Html.component({
 			h.p
 				.attrs(sx(styles.note))
 				.children(
-					"For coding sessions on a person's own machine, from their next start. Its owner reads each one and allows it there, and again when it changes. What a connection lets bots do doesn't apply there: the agent's own permissions decide about each call.",
+					"Given to the project's coding sessions from their next start. On a person's own machine, its owner reads each one and allows it there, again when it changes, and the agent's own permissions decide about each call. In the cloud, a connection is given once whoever answers for it allows it, with the tools and permissions it has for bots; a program isn't.",
 				),
 			servers.length > 0 &&
 				h.ul.attrs(sx(styles.list)).children(
 					servers.map((server, at) => {
 						const { name, does, values } = wordsOf(server, connections)
 						const not = notOnMachines(server, connections)
+						const connection =
+							server._tag === "Connection"
+								? connections.find(({ id }) => id === server.connection)
+								: undefined
+						const use =
+							server._tag === "Connection" ? hostedUse(detail.project, connection) : "gone"
+						const allows =
+							!archived &&
+							connection !== undefined &&
+							me !== undefined &&
+							(connection.ownAccount === null
+								? connection.signedInBy === me || hasRole(role, "admin")
+								: connection.ownAccount === me)
 						const tryable = !archived && server.on && not === null ? online : []
 						return h.li
 							.key(`${at}:${name}`)
@@ -413,6 +461,40 @@ export const ProjectTools = Html.component({
 									h.p
 										.attrs(sx(styles.note))
 										.children(`Read from the machine: ${values.join(", ")}.`),
+								server.on &&
+									connection !== undefined &&
+									(use === "given" || use === "waiting" || use === "not_working") &&
+									h.div.attrs(sx(styles.line)).children(
+										h.p
+											.attrs(sx(styles.note))
+											.children(
+												use === "given"
+													? "Given to cloud sessions."
+													: use === "not_working"
+														? "Not given to cloud sessions while the connection isn't working."
+														: allows
+															? "Not given to cloud sessions until you allow it."
+															: `Not given to cloud sessions until ${answersFor(connection, everyone)} allows it.`,
+											),
+										allows &&
+											use !== "not_working" &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attr(
+													"aria-label",
+													use === "given"
+														? `Stop giving ${name} to cloud sessions`
+														: `Allow ${name} in cloud sessions`,
+												)
+												.disabled(saving)
+												.on(
+													"click",
+													Message.ClickedAllow({
+														connection: connection.id,
+														digest: use === "given" ? null : useDigest(connection),
+													}),
+												)
+												.children(use === "given" ? "Stop" : "Allow in the cloud"),
+									),
 								not === "gone" &&
 									h.p
 										.attrs(sx(styles.note))
