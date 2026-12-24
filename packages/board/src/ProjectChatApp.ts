@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { emailOf } from "./People.ts"
+import { linksOver } from "./BotChatChannels.ts"
+import { DOES_WORK, emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -40,12 +41,18 @@ export const makeProjectChatApp = (sql: Sql) => ({
 			emailOf(person),
 		)[0],
 
-	/** Every link standing on an agent: the channels whose sessions that agent's are. */
+	/** Links still standing whose person was removed or only looks now: the server revokes each. */
+	over: (take: number): ReadonlyArray<string> => linksOver(sql, "project_chat_channels", take),
+
+	/**
+	 * Every link standing on an agent whose person does work here: the channels whose sessions that
+	 * agent's are.
+	 */
 	onAgent: (agent: string): ReadonlyArray<ProjectChannel> =>
 		rows(
 			sql,
 			ProjectChannel,
-			`SELECT ${COLUMNS} FROM project_chat_channels WHERE agent = ? AND revoked_at IS NULL ORDER BY created_at, id`,
+			`SELECT ${COLUMNS} FROM project_chat_channels WHERE agent = ? AND revoked_at IS NULL AND ${DOES_WORK("project_chat_channels.person")} ORDER BY created_at, id`,
 			agent,
 		),
 

@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { LinkItem, PublicLink } from "@kira/board/PublicLinks"
 import { CodeRefused, listOf } from "./CodeApi.ts"
@@ -60,15 +60,22 @@ export const GuestPage = Schema.Struct({
 	body: Schema.String,
 	style: Schema.String,
 	script: Schema.NullOr(Schema.String),
+	/** changes whenever what the page shows does; a workspace from before a deploy says none */
+	mark: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 })
 export type GuestPage = typeof GuestPage.Type
 
-/** The secret of the link a guest opened: the door's word, which no caller of either worker can say. */
-export const GUEST_HEADER = "x-kira-guest"
-/** Where the door asks for a guest's page, and under it for the files that page shows. */
+/**
+ * The secret of the link a guest opened: the door's word, which no caller of either worker can say.
+ * Its name has "secret" in it because a deployed Worker's log keeps each request's headers, and leaves
+ * out the values of those whose names say so.
+ */
+export const GUEST_HEADER = "x-kira-guest-secret"
+/**
+ * Where the door asks for a guest's page, and under it for the files that page shows. Asked with HEAD
+ * it answers the page's mark alone, in GUEST_MARK_HEADER, and draws nothing.
+ */
 export const GUEST_ROUTE = "/api/guest"
-/** Where a link opens at the door: `/s/<secret>`, and its files under that. */
-export const GUEST_PATH = "/s/"
 /** A guest's address, taken apart: the link's secret, and a file when one is asked for. */
 export const guestAsked = (
 	path: string,

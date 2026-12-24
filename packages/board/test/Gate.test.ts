@@ -75,6 +75,7 @@ describe("the gate", () => {
 			"SecretAsk",
 			"Handoff",
 			"Recall",
+			"DesignShare",
 		]
 		const reached = new Set<string>(
 			Object.values(REACH).flatMap((reach) =>

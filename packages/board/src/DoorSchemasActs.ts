@@ -887,6 +887,27 @@ export const Acts = {
 			),
 		}),
 	},
+	DesignShare: {
+		does: "Ask for a public link to a design: whoever has it sees the design, and nothing else in kira, without signing in. It always waits for a person's yes, and only that person is shown the link, once: you never get it, so ask them for it. Don't send this again; approvals says what became of it. The design's overview says how many links are open.",
+		input: Schema.Struct({
+			design: DocId,
+			days: Schema.optional(
+				Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 })).annotate({
+					description: "How many days it opens for, from the yes. Left out, until it is turned off",
+				}),
+			),
+			version: Schema.optional(
+				Schema.Int.annotate({
+					description:
+						"Show only this labelled version, by its number as DesignNameVersion answered it. Left out, the design as it changes",
+				}),
+			),
+		}),
+	},
+	DesignUnshare: {
+		does: "Turn off every public link to a design, at once and for good: whoever has one can no longer open it. Undo doesn't bring one back.",
+		input: Schema.Struct({ design: DocId }),
+	},
 	DesignDone: {
 		does: "Say you are done drawing on a design for now. While you work, people who have it open see you on the frame you are in; this clears it at once, as half a minute without a change does. It changes nothing in the design.",
 		input: Schema.Struct({ design: DocId }),

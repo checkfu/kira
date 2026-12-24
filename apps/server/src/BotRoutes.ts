@@ -545,9 +545,19 @@ export const makeBotRoutes = (
 			return HttpServerResponse.jsonUnsafe({ name, path: placed.path, size: bytes.length })
 		})
 
-	/** The files the chat's bot left for its person: what it saved under its outputs. */
+	/**
+	 * The files the chat's bot left for its person: what it saved under its outputs. A conversation
+	 * the host no longer has holds none: its page says it is gone.
+	 */
 	const madeRead = (id: string) =>
-		Effect.flatMap(Effect.flatMap(readOf(id), runOf), (run) => checkfu.outputs(run))
+		Effect.flatMap(Effect.flatMap(readOf(id), runOf), (run) =>
+			checkfu.outputs(run).pipe(
+				Effect.catchIf(
+					(error) => forgets(error, [run]),
+					() => Effect.succeed([]),
+				),
+			),
+		)
 
 	/**
 	 * Every file the chat's bot saved for this person, over their conversations with it. Theirs

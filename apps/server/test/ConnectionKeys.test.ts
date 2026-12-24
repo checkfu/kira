@@ -207,6 +207,27 @@ describe("a connection's key", () => {
 	)
 
 	it.effect(
+		"of a person's own account, connected for the workspace, is theirs to give and remove, whatever their role",
+		() =>
+			Effect.gen(function* () {
+				const { board, call } = yield* setUp()
+				board.settings.sayWorkspaceVaultId("vlt_max")
+				board.people.setRole(BEN, "admin", person(ADA, 5))
+				board.connections.start(
+					{ id: "c_own", owner: "workspace", server: SERVER, ownAccount: BEN },
+					person(BEN, 6),
+					"k-own",
+				)
+				board.people.setRole(BEN, "member", person(ADA, 7))
+				const path = "/api/connections/c_own/key"
+				assert.strictEqual((yield* call(BEN, "POST", { value: TOKEN }, path)).status, 200)
+				const gone = yield* call(BEN, "DELETE", undefined, path)
+				assert.strictEqual(gone.status, 200)
+				assert.isFalse(JSON.parse(gone.said).set)
+			}),
+	)
+
+	it.effect(
 		"goes to the bot's own vault for that server's address alone, and is kept nowhere in kira",
 		() =>
 			Effect.gen(function* () {

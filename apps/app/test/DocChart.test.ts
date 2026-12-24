@@ -39,7 +39,14 @@ const WholeDoc = Html.component({
 		}),
 })
 
-const chart = (asked: object) => `\`\`\`kira-chart\n${JSON.stringify(asked)}\n\`\`\``
+/** What a chart's block says. */
+interface ChartAsk {
+	readonly title: string
+	readonly view: string
+	readonly group: string
+	readonly shape?: string
+}
+const chart = (asked: ChartAsk) => `\`\`\`kira-chart\n${JSON.stringify(asked)}\n\`\`\``
 const TEXT = [
 	"This week.",
 	chart({ title: "By status", view: "lake_issues", group: "status", shape: "table" }),

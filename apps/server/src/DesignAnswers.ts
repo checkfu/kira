@@ -57,7 +57,7 @@ const measured = (
 
 /** Answers one read of a design. `origin` is where the design's pictures are read from. */
 export const answerDesign = (
-	board: Pick<Board, "designs" | "people">,
+	board: Pick<Board, "designs" | "people" | "publicLinks">,
 	looks: Pick<Looks, "measure" | "selections">,
 	design: string,
 	asked: DesignAsked,
@@ -69,7 +69,14 @@ export const answerDesign = (
 			case "overview":
 			case "layer":
 			case "find":
-				return yield* asking(() => readDesign(board.designs.canvas(design), asked, origin))
+				return yield* asking(() =>
+					readDesign(
+						board.designs.canvas(design),
+						asked,
+						origin,
+						board.publicLinks.open({ kind: "design", id: design }, by.at),
+					),
+				)
 			case "info": {
 				const styles = asked.styles ?? []
 				const unknown = unknownStyles(styles)

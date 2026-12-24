@@ -13,6 +13,7 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Schema from "effect/Schema"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Redacted from "effect/Redacted"
 import * as Stream from "effect/Stream"
@@ -1140,6 +1141,40 @@ describe("a session given its agent's tools", () => {
 
 describe("a session given its agent's tools, when the agent says less or the session is gone", () => {
 	it.effect(
+		"gives a teammate's session the bot's own tools, and nothing of its person's apps",
+		() =>
+			Effect.gen(function* () {
+				const sent: Array<string> = []
+				const door = { type: "mcp_toolset", mcp_server_name: "kira" }
+				const shell = {
+					type: "agent_toolset",
+					configs: [{ name: "bash", permission_policy: { type: "always_ask" } }],
+				}
+				const checkfu = yield* client(
+					slow((_path, request) =>
+						Effect.sync(() => {
+							if (request.method === "GET") {
+								return Response.json({
+									version: 3,
+									tools: [door, shell, { type: "mcp_toolset", mcp_server_name: "app" }],
+									mcp_servers: [{ type: "url", name: "app", url: "https://mcp.example.com/v1" }],
+								})
+							}
+							sent.push(
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: "",
+							)
+							return Response.json({})
+						}),
+					),
+				)
+				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1", "teammate"), "synced")
+				assert.deepStrictEqual(sent, [JSON.stringify({ tools: [door, shell] })])
+			}),
+	)
+
+	it.effect(
 		"sends only what the agent said, none at all when it said neither, and says gone for a 404",
 		() =>
 			Effect.gen(function* () {
@@ -1346,6 +1381,16 @@ describe("the agent a coding session runs as", () => {
 	)
 })
 
+/** A tool's settings, as far as what asks first goes. */
+const Asking = Schema.Struct({
+	configs: Schema.Array(
+		Schema.Struct({
+			name: Schema.String,
+			permission_policy: Schema.optionalKey(Schema.Struct({ type: Schema.String })),
+		}),
+	),
+})
+
 /** What an update of an agent says, as far as these look. */
 const UpdateSent = Schema.Struct({
 	version: Schema.optionalKey(Schema.Int),
@@ -1463,6 +1508,32 @@ describe("an agent changed on the host", () => {
 			const refused = yield* Effect.flip(checkfu.updateBot("agent_1", BOT))
 			assert.strictEqual(refused.status, 409)
 			assert.strictEqual(updates.length, 1)
+		}),
+	)
+
+	it.effect("asks before each command and each step in its browser when it is careful", () =>
+		Effect.gen(function* () {
+			const asked = (tools: (typeof UpdateSent.Type)["tools"]) =>
+				(tools ?? []).flatMap((tool) =>
+					Option.match(Schema.decodeUnknownOption(Asking)(tool), {
+						onNone: () => [],
+						onSome: ({ configs }) =>
+							configs.flatMap((each) =>
+								each.permission_policy?.type === "always_ask" ? [each.name] : [],
+							),
+					}),
+				)
+			for (const mode of ["free", "usual", "careful"] as const) {
+				const { updates, host } = holding({ pinned: null, keys: [] })
+				yield* (yield* client(host)).updateBot("agent_1", { ...BOT, mode })
+				assert.deepStrictEqual(
+					asked(updates[0]?.tools),
+					mode === "careful"
+						? ["browser", "bash", "process_start", "process_write", "codemode"]
+						: [],
+					mode,
+				)
+			}
 		}),
 	)
 

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
+import { appliedOf } from "../src/HostedBots.ts"
 import { HANDOFF_DEPTH, HANDOFFS_A_DAY, handoffChatId } from "../src/BotHandoffs.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/DoorSchemas.ts"
@@ -108,6 +109,9 @@ describe("a bot handing work to another of its person's", () => {
 			"PeopleOnly",
 		)
 		door.answer(asked?.id ?? "", true, person(ADA, DAY + 1))
+		// it starts once the host has heard how Owl asks now
+		assert.strictEqual(board.hosted.unstarted(5).length, 0)
+		board.hosted.heard(OWL, DAY + 2, appliedOf([], null, ""))
 		assert.strictEqual(board.hosted.unstarted(5).length, 1)
 		// the first bot untrusted waits too
 		const other = world()

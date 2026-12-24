@@ -11,6 +11,7 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, CodeSession, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { BotMode } from "@kira/board/Outward"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
 import { isList, isRecord } from "@kira/board/JsonValues"
 import { methodEffectOf } from "@kira/board/AutomationTools"
@@ -97,7 +98,7 @@ import {
 	askOnlyTools,
 	askingCodeTools,
 	botSystem,
-	botTools,
+	botToolsFor,
 	browserTool,
 	codeTools,
 	doorTools,
@@ -1382,6 +1383,10 @@ const answer = <R>(
 		),
 		Effect.filterOrElse((response) => response.status < 300, failed),
 	)
+
+/** Whether a tool an agent holds is the bot's own, not one of an app connected to it. */
+const isBots = (tool: { readonly [setting: string]: Schema.Json }) =>
+	tool["type"] !== "mcp_toolset" || tool["mcp_server_name"] === DOOR_SERVER
 
 export const makeCheckfu = (
 	settings: HostSettings,
@@ -3313,9 +3318,10 @@ export const makeCheckfu = (
 			})
 
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
-		const botToolsHere = Effect.map(hostCan, ({ botTools: web }) =>
-			web ? { tools: botTools, doorOnly: false } : { tools: doorTools, doorOnly: true },
-		)
+		const botToolsHere = (mode: BotMode = "free") =>
+			Effect.map(hostCan, ({ botTools: web }) =>
+				web ? { tools: botToolsFor(mode), doorOnly: false } : { tools: doorTools, doorOnly: true },
+			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
 			Effect.gen(function* () {
 				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
@@ -3330,7 +3336,7 @@ export const makeCheckfu = (
 					url,
 					key,
 				})
-				const { tools, doorOnly } = yield* botToolsHere
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
 				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
@@ -3814,7 +3820,7 @@ export const makeCheckfu = (
 			)
 		}
 
-		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
+		/** Tells the host a bot's new name, instructions, model or mode: a new version of its agent. */
 		const updateBot = (
 			agent: string,
 			bot: BotOnHost,
@@ -3832,7 +3838,7 @@ export const makeCheckfu = (
 			},
 		) =>
 			Effect.gen(function* () {
-				const { tools, doorOnly } = yield* botToolsHere
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
 				const change = (version: number, body: AgentChange) =>
 					send(
 						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
@@ -3892,13 +3898,7 @@ export const makeCheckfu = (
 										})),
 									}),
 							// its connections' tools are told with its connections: they stay as they are
-							tools: [
-								...tools,
-								...(held.tools ?? []).filter(
-									(tool) =>
-										tool["type"] === "mcp_toolset" && tool["mcp_server_name"] !== DOOR_SERVER,
-								),
-							],
+							tools: [...tools, ...(held.tools ?? []).filter((tool) => !isBots(tool))],
 						})
 					}),
 				)
@@ -3930,7 +3930,7 @@ export const makeCheckfu = (
 			 * the bot's agent holds of its owner's connections. Its vault is theirs, and has no keys of
 			 * the owner's either.
 			 */
-			readonly teammate?: { readonly door: string }
+			readonly teammate?: { readonly door: string; readonly mode: BotMode }
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
 		}) =>
@@ -3985,7 +3985,7 @@ export const makeCheckfu = (
 														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 													},
 												],
-												tools: botTools,
+												tools: botToolsFor(options.teammate.mode),
 											},
 										},
 							environment_id,
@@ -4019,7 +4019,7 @@ export const makeCheckfu = (
 			readonly text: string
 		}) =>
 			Effect.gen(function* () {
-				const { doorOnly } = yield* botToolsHere
+				const { doorOnly } = yield* botToolsHere()
 				const made = yield* json(
 					Created,
 					HttpClientRequest.post(`/v1/sessions/${options.from}/fork`).pipe(
@@ -4614,18 +4614,29 @@ export const makeCheckfu = (
 			 * the agent version it began on, so a tool turned off, made stricter or newly connected reaches
 			 * it only this way. The host takes it between turns: while a turn runs it answers 409, and this
 			 * answers "busy", for the caller to try again after the turn. Only names, urls, policies and
-			 * the ids of credentials are sent: no secret passes through here.
+			 * the ids of credentials are sent: no secret passes through here. A teammate's session is given
+			 * none of the servers but the door, and none of their tools or sign-ins: those are the bot's
+			 * person's.
 			 */
-			syncSession: (session: string, agent: string, signIns: ReadonlyArray<SignIn> = []) =>
+			syncSession: (
+				session: string,
+				agent: string,
+				given: "teammate" | ReadonlyArray<SignIn> = [],
+			) =>
 				Effect.gen(function* () {
 					const held = yield* json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`))
 					const servers = new Set((held.mcp_servers ?? []).map((server) => server["name"]))
-					const signsIn = signIns.filter((each) => servers.has(each.mcp_server_name))
+					const signsIn =
+						given === "teammate" ? [] : given.filter((each) => servers.has(each.mcp_server_name))
 					// what the host did not say is left as the session has it: an agent read without its
 					// tools never empties a session's
 					const body = {
-						...(held.mcp_servers === undefined ? {} : { mcp_servers: held.mcp_servers }),
-						...(held.tools === undefined ? {} : { tools: held.tools }),
+						...(held.mcp_servers === undefined || given === "teammate"
+							? {}
+							: { mcp_servers: held.mcp_servers }),
+						...(held.tools === undefined
+							? {}
+							: { tools: given === "teammate" ? held.tools.filter(isBots) : held.tools }),
 						// one it does not name stays as the session has it
 						...(signsIn.length === 0 ? {} : { mcp_server_credentials: signsIn }),
 					}

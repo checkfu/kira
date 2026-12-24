@@ -98,6 +98,8 @@ const setUp = (
 		readonly start?: (
 			chat: Parameters<Checkfu["startChat"]>[0],
 		) => Effect.Effect<string, CheckfuError>
+		/** How the host answers a side question of a session: by default, in a session of its own. */
+		readonly aside?: (from: string) => Effect.Effect<never, CheckfuError>
 		/** Whether the host's forks remember their turns: by default, they do. */
 		readonly forks?: boolean
 		/** What a session saved for its bot's later conversations: by default, nothing. */
@@ -106,6 +108,8 @@ const setUp = (
 		readonly folder?: (attempt: string) => Effect.Effect<string, CheckfuError>
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
+		/** How the host answers being asked to revoke a chat app link: by default, it does. */
+		readonly revoking?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
 		readonly lists?: (
 			server: string,
@@ -159,9 +163,9 @@ const setUp = (
 				return options.start?.(chat) ?? Effect.succeed("sesn_1")
 			},
 			askAside: (aside: Parameters<Checkfu["askAside"]>[0]) =>
-				Effect.sync(() => {
+				Effect.suspend(() => {
 					asides.push(aside)
-					return { run: "sesn_aside", after: 12 }
+					return options.aside?.(aside.from) ?? Effect.succeed({ run: "sesn_aside", after: 12 })
 				}),
 			forks: Effect.succeed(options.forks ?? true),
 			makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
@@ -174,6 +178,11 @@ const setUp = (
 			makeFolder: (attempt: string) =>
 				options.folder?.(attempt) ?? Effect.succeed(`store_${attempt}`),
 			keptOutputs: (run: string) => Effect.succeed(options.kept?.(run) ?? []),
+			revokeChannel: (channel: string) =>
+				Effect.andThen(
+					options.revoking?.() ?? Effect.void,
+					Effect.sync(() => void dropped.push(channel)),
+				),
 			dropFolder: (folder: string) => Effect.sync(() => void dropped.push(folder)),
 			archiveAgent: (agent: string) =>
 				Effect.andThen(
@@ -236,9 +245,9 @@ describe("tending bots that live in kira", () => {
 		}),
 	)
 
-	const besideIt = (forks: boolean) =>
+	const besideIt = (options: Parameters<typeof setUp>[0]) =>
 		Effect.gen(function* () {
-			const all = yield* setUp({ forks })
+			const all = yield* setUp(options)
 			const { board, tend, land } = all
 			const main = { id: "chat_00000001", bot: MAX, text: "Plan my week", main: true }
 			board.hosted.startChat(main, person(ADA, 3))
@@ -257,7 +266,7 @@ describe("tending bots that live in kira", () => {
 
 	it.effect("asks a side question of the conversation it is beside, which stays as it was", () =>
 		Effect.gen(function* () {
-			const { asides, aside, board } = yield* besideIt(true)
+			const { asides, aside, board } = yield* besideIt({})
 			assert.deepStrictEqual(asides, [
 				{
 					kiraId: "chat_00000002",
@@ -276,9 +285,28 @@ describe("tending bots that live in kira", () => {
 
 	it.effect("says so where the host can't fork a conversation, and starts no bare chat", () =>
 		Effect.gen(function* () {
-			const { asides, aside } = yield* besideIt(false)
+			const { asides, aside } = yield* besideIt({ forks: false })
 			assert.deepStrictEqual(asides, [])
 			assert.include(aside?.failure ?? "", "newer release")
+		}),
+	)
+
+	it.effect("says in words that the conversation is gone, not the host's name for it", () =>
+		Effect.gen(function* () {
+			const { aside } = yield* besideIt({
+				aside: (from) =>
+					Effect.fail(
+						new CheckfuError({
+							status: 404,
+							message: `Session ${from} not found.`,
+							note: { type: "not_found_error" },
+						}),
+					),
+			})
+			assert.strictEqual(
+				aside?.failure,
+				"The agent service no longer has this conversation, so there is nothing to ask on the side.",
+			)
 		}),
 	)
 
@@ -549,6 +577,39 @@ describe("tending a bot its person shares", () => {
 				)
 				// the same life asked again: the same vault on the host
 				assert.strictEqual(teammates[0]?.life, teammates[1]?.life)
+			}),
+	)
+
+	it.effect(
+		"revokes the chat app links of someone made a viewer, and asks again after a failure",
+		() =>
+			Effect.gen(function* () {
+				let down = true
+				const { board, dropped, tend, land } = yield* sharedWithBen({
+					revoking: () =>
+						down ? Effect.fail(new CheckfuError({ status: 500, message: "down" })) : Effect.void,
+				})
+				const link = { type: "chatapp", space: "D0", path: "/p", application: "A0", team: "T0" }
+				board.chatChannels.made({ ...link, id: "inc_bot", bot: MAX, person: BEN }, 6)
+				board.projectChat.made(
+					{ ...link, id: "inc_project", project: "p", agent: "agent_code", person: BEN },
+					6,
+				)
+				const links = () => dropped.filter((each) => each.startsWith("inc_"))
+				yield* tend
+				yield* land
+				assert.isDefined(board.chatChannels.of(MAX, BEN))
+				board.setRole(BEN, "viewer", person(ADA, 10))
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(links(), [])
+				assert.isDefined(board.chatChannels.of(MAX, BEN))
+				down = false
+				yield* tend
+				yield* land
+				assert.sameMembers(links(), ["inc_bot", "inc_project"])
+				assert.isUndefined(board.chatChannels.of(MAX, BEN))
+				assert.isUndefined(board.projectChat.of("p", BEN))
 			}),
 	)
 
@@ -1852,6 +1913,30 @@ describe("a bot's agent and its connections", () => {
 	)
 
 	it.effect(
+		"told it is careful, asks before its apps' tools too, before any chat starts on it",
+		() =>
+			Effect.gen(function* () {
+				const { board, tend, land, updated, apps, creds } = yield* connected()
+				creds.push(KEY)
+				yield* tend
+				yield* land
+				board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 20), "p1")
+				yield* tend
+				yield* land
+				board.hosted.edit(MAX, { mode: "careful" }, person(ADA, 22))
+				assert.strictEqual(board.hosted.get(MAX)?.behind, true)
+				yield* tend
+				yield* land
+				assert.strictEqual(updated.at(-1)?.[1].mode, "careful")
+				assert.deepStrictEqual(apps.at(-1)?.connections[0]?.tools, [
+					{ name: "search", ask: true },
+					{ name: "send", ask: false },
+				])
+				assert.strictEqual(board.hosted.get(MAX)?.behind, false)
+			}),
+	)
+
+	it.effect(
 		"starts a teammate's chat on the door alone, and the owner's on the agent as it is",
 		() =>
 			Effect.gen(function* () {
@@ -1870,7 +1955,7 @@ describe("a bot's agent and its connections", () => {
 				yield* land
 				const byId = (id: string) => started.find((each) => each.kiraId === id)
 				assert.isUndefined(byId("chat_00000001")?.teammate)
-				assert.deepStrictEqual(byId("chat_00000002")?.teammate, { door: DOOR })
+				assert.deepStrictEqual(byId("chat_00000002")?.teammate, { door: DOOR, mode: "free" })
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),
 	)
