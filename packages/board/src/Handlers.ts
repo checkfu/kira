@@ -752,6 +752,8 @@ export const handlers = (
 			acting((actor) => board.duplicates.duplicate(id, copy, actor, key)),
 		DocEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.docs.edit(id, field, was, to, actor, key)),
+		DocMove: ({ id, from, to, key }) =>
+			acting((actor) => board.docs.move(id, from, to, actor, key)),
 		DocSave: ({ id, was, text, key, back }) =>
 			acting((actor) => board.docs.save(id, was, text, actor, key, back === true)),
 		DocBodyEdit: ({ id, since, opened, ops, key }) =>

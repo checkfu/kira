@@ -10,6 +10,7 @@ import { digestOf } from "./TextDigest.ts"
 import { docPath, namesPath } from "./DocLinks.ts"
 import { personOnly } from "./People.ts"
 import type { Notices } from "./Notices.ts"
+import { ADDED_WITH } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
@@ -82,6 +83,13 @@ const DocFields = {
 	/** the page's width and text size: `layoutText` */
 	layout: Schema.NullOr(Schema.String),
 }
+
+/**
+ * Where a doc is: under a doc or an issue, or at the top (`home` null), in a project or in none. One
+ * under something is in its top's project and names none itself.
+ */
+export const DocPlace = Schema.Struct({ home: DocFields.home, project: DocFields.project })
+type DocPlace = typeof DocPlace.Type
 
 export const DocField = Schema.Literals([
 	"title",
@@ -289,6 +297,7 @@ const parentOf = (home: string | null): string | null =>
 	home !== null && home.startsWith("doc:") ? home.slice(4) : null
 
 const Home = Schema.Struct({ home: Schema.NullOr(Schema.String) })
+const Project = Schema.Struct({ project: Schema.String })
 const Count = Schema.Struct({ count: Schema.Int })
 const KindRow = Schema.Struct({ kind: Schema.String })
 const IdRow = Schema.Struct({ id: Schema.String })
@@ -778,6 +787,25 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 			id,
 		)
 
+	/** Changes fields of a doc as one command, whose lines an undo takes back together. */
+	const changed = (
+		id: string,
+		steps: ReadonlyArray<{ readonly field: string; readonly was: Value; readonly to: Value }>,
+		actor: Actor,
+		key: string,
+	): string => {
+		steps.forEach(({ field, was, to }, at) =>
+			records.edit("doc", id, field, was, to, actor, at === 0 ? key : `${key}${ADDED_WITH}${at}`),
+		)
+		return id
+	}
+
+	/** A doc going under something takes its top's project, so its own is cleared first. */
+	const withoutProject = (id: string) =>
+		rows(sql, Project, "SELECT project FROM docs WHERE id = ? AND project IS NOT NULL", id).map(
+			({ project }) => ({ field: "project", was: project, to: null }),
+		)
+
 	/** The live tables in these docs, each with the doc it is in. */
 	const tablesIn = (docs: ReadonlyArray<string>) =>
 		docs.flatMap((doc) =>
@@ -904,6 +932,35 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				}),
 			),
 
+		/**
+		 * Moves a doc from where the caller saw it to another place. Its lines are written together, so
+		 * one Ctrl+Z puts it back where it was (`Board.undoLast`).
+		 */
+		move: (id: string, from: DocPlace, to: DocPlace, actor: Actor, key: string): Doc =>
+			existing(
+				records.once(key, () => {
+					const doc = existing(id)
+					// under something, the project a page saw is its top's
+					if (doc.home !== from.home || (doc.home === null && doc.project !== from.project)) {
+						throw refusal("Changed")
+					}
+					const home = { field: "home", was: from.home, to: to.home }
+					const project = {
+						field: "project",
+						was: from.home === null ? from.project : null,
+						to: to.home === null ? to.project : null,
+					}
+					// only a doc at the top may name a project: cleared before it goes under, set once it is up
+					const steps = to.home === null ? [home, project] : [project, home]
+					return changed(
+						id,
+						steps.filter(({ was, to: next }) => was !== next),
+						actor,
+						key,
+					)
+				}),
+			),
+
 		/** Changes the title, the project, the icon or the cover, or puts it away or back; see `Records.edit`. */
 		edit: (
 			id: string,
@@ -915,18 +972,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 		): Doc =>
 			existing(
 				records.once(key, () => {
-					// moving under something: it takes its top's project, so its own is cleared first
-					const own = rows(
-						sql,
-						Schema.Struct({ project: Schema.NullOr(Schema.String) }),
-						"SELECT project FROM docs WHERE id = ?",
-						id,
-					)[0]?.project
-					if (field === "home" && to !== null && typeof own === "string") {
-						records.edit("doc", id, "project", own, null, actor, `${key}:project`)
-					}
-					records.edit("doc", id, field, was, to, actor, key)
-					return id
+					const cleared = field === "home" && to !== null ? withoutProject(id) : []
+					return changed(id, [...cleared, { field, was, to }], actor, key)
 				}),
 			),
 

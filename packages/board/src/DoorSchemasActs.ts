@@ -500,12 +500,13 @@ export const Acts = {
 		input: Schema.Struct({ doc: DocId, title: TitleGiven }),
 	},
 	DocMove: {
-		does: "Move a doc onto an issue (by key), under another doc (by id), or to the top with top: true. Docs nest five levels at most.",
+		does: "Move a doc onto an issue (by key), under another doc (by id), or to the top with top: true, there in a project (by name) when one is given. Docs nest five levels at most.",
 		input: Schema.Struct({
 			doc: DocId,
 			issue: Schema.optional(Key),
 			under: Schema.optional(DocId),
 			top: Schema.optional(Schema.Literal(true)),
+			project: Schema.optional(ProjectName),
 		}),
 	},
 	DocSetProject: {

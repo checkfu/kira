@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { BodyDigest, BodyEdited, BodyOp, Doc, DocField, DocListed, NewDoc } from "@kira/board/Docs"
+import { BodyDigest, BodyEdited, BodyOp, Doc, DocField, DocPlace, NewDoc } from "@kira/board/Docs"
 import { Value } from "@kira/board/Sql"
 import { Suggestion } from "@kira/board/Suggestions"
 import { Id } from "@kira/board/Values"
@@ -170,17 +170,13 @@ export class DuplicateFile extends AppCommand.Service<DuplicateFile>()("kira/Dup
 	)
 }
 
-/** A doc's place as a move names it: what it is under, and the project it names itself at the top. */
-const DocPlace = Schema.Struct({ home: DocListed.fields.home, project: DocListed.fields.project })
-
 /**
  * Moves a doc from one place to another: under a doc, or to the top, in a project or in none.
- * The lists show it there at once. A doc under something names no project, so the board is told
- * the place first and then, at the top, the project.
+ * The lists show it there at once.
  */
 export class MoveDoc extends AppCommand.Service<MoveDoc>()("kira/MoveDoc", {
 	args: { id: Id, from: DocPlace, to: DocPlace },
-	success: Schema.Void,
+	success: Doc,
 	error: Failure,
 	optimistic: ({ id, to }) => [
 		Docs.patchAll((docs) => docs.map((doc) => (doc.id === id ? { ...doc, ...to } : doc))),
@@ -192,22 +188,7 @@ export class MoveDoc extends AppCommand.Service<MoveDoc>()("kira/MoveDoc", {
 		withClient(
 			(client, keyed) =>
 				({ id, from, to }) =>
-					Effect.gen(function* () {
-						if (from.home !== to.home) {
-							yield* UiRpc.wrap(
-								keyed((key) =>
-									client.DocEdit({ id, field: "home", was: from.home, to: to.home, key }),
-								),
-							)
-						}
-						if (to.home === null && from.project !== to.project) {
-							yield* UiRpc.wrap(
-								keyed((key) =>
-									client.DocEdit({ id, field: "project", was: from.project, to: to.project, key }),
-								),
-							)
-						}
-					}),
+					UiRpc.wrap(keyed((key) => client.DocMove({ id, from, to, key }))),
 		),
 	)
 }

@@ -37,6 +37,7 @@ import {
 	DocField,
 	DocFilter,
 	DocListed,
+	DocPlace,
 	DocVersion,
 	NewDoc,
 	TextEdit,
@@ -128,7 +129,14 @@ export class DocCreate extends Rpc.make("DocCreate", {
 	error: Refused,
 }) {}
 
-/** Renames a doc, moves it (home), sets its project, or archives it. */
+/** Moves a doc to another place, its home and its project in one. Changed when it is not where `from` says. */
+export class DocMove extends Rpc.make("DocMove", {
+	payload: { id: Id, from: DocPlace, to: DocPlace, key: Key },
+	success: Doc,
+	error: Refused,
+}) {}
+
+/** Renames a doc, sets its project, or archives it. A page from before DocMove also moves it (home). */
 export class DocEdit extends Rpc.make("DocEdit", {
 	payload: { id: Id, field: DocField, was: Value, to: Value, key: Key },
 	success: Doc,
@@ -575,6 +583,7 @@ export const PageCalls = RpcGroup.make(
 	DocMentionedIn,
 	DocCreate,
 	FileDuplicate,
+	DocMove,
 	DocEdit,
 	DocSave,
 	DocBodyEdit,

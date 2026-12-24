@@ -2255,7 +2255,11 @@ export const makeBoard = (
 					return undoRowsTogether(line, together, actor, key)
 				}
 				try {
-					return { ...undo(line.seq, actor, key), what: yourChange(line) }
+					// a move is one change to the person who made it: back whole, or not at all
+					const [newest = line, ...rest] = records.movedWith(line.seq).standing
+					const undone = undo(newest.seq, actor, key)
+					rest.forEach((each, at) => undo(each.seq, actor, `${key}${ADDED_WITH}${at + 1}`))
+					return { ...undone, what: yourChange(line) }
 				} catch (error) {
 					if (isRefused(error)) {
 						throw refusal(

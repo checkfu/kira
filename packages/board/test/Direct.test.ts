@@ -205,6 +205,7 @@ const ROWS = {
 	WhiteboardItemAdd: { none: "shapes put aside to use again" },
 	WhiteboardItemRename: { none: "shapes put aside to use again" },
 	WhiteboardItemArchive: { none: "shapes put aside to use again" },
+	DocMove: { none: "a doc" },
 	DocEdit: { none: "a doc" },
 	DocSave: { none: "a doc" },
 	DocBodyEdit: { none: "a doc" },

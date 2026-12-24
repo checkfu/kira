@@ -839,3 +839,79 @@ it("lists the whole tree after the thousandth doc", () => {
 	assert.strictEqual(listed.length, 1001)
 	assert.strictEqual(listed.at(-1)?.id, "doc1000")
 })
+
+describe("moving a doc", () => {
+	const placed = () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.projects.create({ id: "a", title: "Apollo" }, person(ADA, 2), "p-a")
+		made.projects.create({ id: "b", title: "Boreas" }, person(ADA, 2), "p-b")
+		made.docs.create({ id: "over", title: "Over", project: "b" }, person(ADA, 3), "d-over")
+		made.docs.create({ id: "d", title: "Plan", project: "a" }, person(ADA, 3), "d-d")
+		return made
+	}
+	const placeOf = (made: ReturnType<typeof placed>) => {
+		const doc = made.docs.get("d")
+		return { home: doc?.home, project: doc?.project }
+	}
+	const TOP_A = { home: null, project: "a" }
+	const TOP_B = { home: null, project: "b" }
+	const UNDER = { home: "doc:over", project: "b" }
+
+	it("goes from any place to any other, and one undo puts it back exactly there", () => {
+		const places = [TOP_A, TOP_B, { home: null, project: null }, UNDER]
+		for (const from of places) {
+			for (const to of places.filter((each) => each !== from)) {
+				const said = JSON.stringify([from, to])
+				const made = placed()
+				if (from !== TOP_A) {
+					made.docs.move("d", TOP_A, from, person(ADA, 4), "first")
+				}
+				assert.deepStrictEqual(placeOf(made), from, said)
+				made.docs.move("d", from, to, person(ADA, 10), "move")
+				// sent again after a timeout, it is one move
+				made.docs.move("d", from, to, person(ADA, 11), "move")
+				assert.deepStrictEqual(placeOf(made), to, said)
+				made.undoLast(person(ADA, 12), 10, "undo")
+				assert.deepStrictEqual(placeOf(made), from, said)
+				made.undoLast(person(ADA, 13), 10, "undo")
+				assert.deepStrictEqual(placeOf(made), from, said)
+				assert.throws(() => made.undoLast(person(ADA, 14), 10, "more"), /Nothing of yours/u)
+			}
+		}
+	})
+
+	it("moves nothing when it is not where its mover saw it, or can't go there", () => {
+		const made = placed()
+		const before = made.pulse()
+		assert.throws(() => made.docs.move("d", TOP_B, UNDER, person(ADA, 5), "m0"), /./u)
+		assert.throws(
+			() => made.docs.move("d", UNDER, { home: null, project: "b" }, person(ADA, 5), "m1"),
+			/./u,
+		)
+		assert.throws(
+			() => made.docs.move("d", TOP_A, { home: "doc:none", project: null }, person(ADA, 5), "m2"),
+			/./u,
+		)
+		assert.deepStrictEqual(placeOf(made), TOP_A)
+		assert.strictEqual(made.pulse(), before)
+	})
+
+	it("is taken back whole or not at all", () => {
+		const made = placed()
+		made.docs.move("d", TOP_A, UNDER, person(ADA, 4), "first")
+		made.docs.move("d", UNDER, TOP_A, person(ADA, 10), "move")
+		// the doc it was under is put away since: it can't go back there, and keeps its project
+		made.docs.edit("over", "archived", false, true, person(BEN, 11), "gone")
+		assert.throws(() => made.undoLast(person(ADA, 12), 10, "undo"), /Can't undo/u)
+		assert.deepStrictEqual(placeOf(made), TOP_A)
+	})
+
+	it("is one undo too when a page from before sets its place alone", () => {
+		const made = placed()
+		made.docs.edit("d", "home", null, "doc:over", person(ADA, 10), "old")
+		assert.deepStrictEqual(placeOf(made), UNDER)
+		made.undoLast(person(ADA, 11), 10, "undo")
+		assert.deepStrictEqual(placeOf(made), TOP_A)
+	})
+})
