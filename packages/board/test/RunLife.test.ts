@@ -188,6 +188,7 @@ const NOT_MOVES = {
 	matchingHappened: "a read: the same for what is no line of a history; it makes no run",
 	neverStart: "a read: queued runs that can never start, for the runner to end by `ended`",
 	actingFor: "a read: the run an action is made for, and whom as",
+	hostRunOf: "a read: where a run's steps are read, for an agent that asks how it went",
 	chatOfStep:
 		"a chat step's word is queued: the run waits on it, and where it stands is not changed",
 	triggerOf:

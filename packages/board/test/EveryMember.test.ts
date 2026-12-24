@@ -687,6 +687,14 @@ const RESTRICTED = {
 		count: 3,
 		why: "a group of bots is a person's own conversation",
 	},
+	"packages/board/src/BotPlaces.ts": {
+		count: 1,
+		why: "how a person's Bots sidebar is arranged is theirs; BotPlaces.test.ts",
+	},
+	"packages/board/src/BotReactions.ts": {
+		count: 1,
+		why: "an emoji on a bot's answer is its person's own word to the bot",
+	},
 	"packages/board/src/BotSuggestions.ts": {
 		count: 3,
 		why: "a bot suggests only to its own person",
@@ -780,7 +788,7 @@ const RESTRICTED = {
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/HostedBots.ts": {
-		count: 17,
+		count: 18,
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; a person owns their reply pins and reading position (open, Opened.ts); HostedBots.test.ts, SharedBots.test.ts, Opened.test.ts",
 	},
 	"packages/board/src/Imports.ts": {
@@ -804,6 +812,10 @@ const RESTRICTED = {
 	"packages/board/src/People.ts": {
 		count: 8,
 		why: "joining and renaming are as yourself; the person-only list itself",
+	},
+	"packages/board/src/Push.ts": {
+		count: 2,
+		why: "notices are turned on and off by a person, for their own devices; Push.test.ts",
 	},
 	"packages/board/src/Projects.ts": {
 		count: 4,
