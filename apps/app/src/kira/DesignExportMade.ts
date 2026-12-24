@@ -8,13 +8,16 @@ import { HttpClientResponse } from "effect/http"
 import type { HttpClient } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
 import { zipSync } from "fflate"
-import { appFacesIn, groundOf, heldWithin, storedIn } from "@kira/board/LookDocument"
+import { appFacesIn, facesOf, groundOf, heldWithin, storedIn } from "@kira/board/LookDocument"
 import { pageOf } from "../design/Export.ts"
 import { picturesPdf } from "../design/ExportPdf.ts"
 import { MIME, pixelsOf } from "../design/ExportSettings.ts"
 import type { Pixels } from "../design/ExportSettings.ts"
 import { fontsIn } from "../design/Fonts.ts"
-import { lookPicture, measured, onPixels } from "../design/Look.ts"
+import { lookPicture, measured, onPixels, scaleOf } from "../design/Look.ts"
+import { notesOf, standIns, svgOf } from "../design/ExportSvg.ts"
+import type { StandIn, SvgNotes } from "../design/ExportSvg.ts"
+import { readForSvg, UNTURNED } from "../design/SvgRead.ts"
 import { facesHere } from "../PageFaces.ts"
 import { copyExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import { copyFailed } from "./CopyFailed.ts"
@@ -137,6 +140,7 @@ export const groundFor = (
 ) =>
 	Effect.gen(function* () {
 		const { files, faces, complete } = yield* carriedBy(http, asked.html, asked.fonts)
+		const held = new Map(files)
 		// the words are measured in the fonts they are drawn in
 		yield* Effect.forEach(
 			fontsIn(asked.html, asked.fonts),
@@ -151,9 +155,12 @@ export const groundFor = (
 			{ concurrency: "unbounded", discard: true },
 		)
 		// a shader is drawn as the still picture of it that is on this page now
+		const html = PicturesHtml.make(shadersShot(asked.html))
 		return {
 			complete,
-			ground: groundOf(PicturesHtml.make(shadersShot(asked.html)), new Map(files), alone),
+			ground: groundOf(html, held, alone),
+			/** the same, with only one layer of it seen */
+			showing: (layer: string) => groundOf(html, held, layer),
 			faces,
 		}
 	})
@@ -194,6 +201,66 @@ const drawn = (
 		})
 	})
 
+/** What shows only a layer's box, or all of it, as it is before it fades or mixes with what is behind. */
+const standInRules = ({ id, of }: StandIn) => {
+	const it = `[data-layer=${JSON.stringify(id)}]`
+	return (
+		`${UNTURNED}<style>[data-ground] ${it} { opacity: 1 !important; mix-blend-mode: normal !important; backdrop-filter: none !important;${of === "box" ? " filter: none !important;" : ""} }` +
+		`${of === "box" ? ` [data-ground] ${it} * { visibility: hidden !important; }` : ""}</style>`
+	)
+}
+
+/** How many times its drawn size a picture in an SVG is. */
+const STAND_IN_SCALE = 2
+
+/** A layer as an SVG of shapes and words, and what of it that couldn't say. */
+const drawnSvg = (
+	http: HttpClient.HttpClient,
+	fonts: ReadonlyArray<FontSource>,
+	{ html, layer }: Pick<Drawn, "html" | "layer">,
+) =>
+	Effect.gen(function* () {
+		const { ground, showing, faces } = yield* groundFor(http, { html, fonts })
+		const read = yield* Effect.tryPromise({
+			try: () => readForSvg(ground, layer),
+			catch: () => "undrawn" as const,
+		})
+		if (read === undefined) {
+			return yield* Effect.fail("undrawn" as const)
+		}
+		const pictures = yield* Effect.forEach(standIns(read), (standIn) =>
+			Effect.gen(function* () {
+				const shown = PicturesHtml.make(standInRules(standIn) + showing(standIn.id))
+				const box = yield* Effect.tryPromise({
+					try: () => measured(shown, standIn.id),
+					catch: () => "undrawn" as const,
+				})
+				if (box === undefined || box.width === 0 || box.height === 0) {
+					return []
+				}
+				const { past } = standIn
+				const cut = {
+					x: box.x - past,
+					y: box.y - past,
+					width: box.width + 2 * past,
+					height: box.height + 2 * past,
+				}
+				const { blob } = yield* Effect.tryPromise({
+					try: () =>
+						asPicture(lookPicture(shown, cut, faces), cut, scaleOf(cut, STAND_IN_SCALE), MIME.png),
+					catch: () => "undrawn" as const,
+				})
+				return [[standIn.id, asDataUrl(MIME.png, yield* bytesOf(blob))] as const]
+			}),
+		)
+		return {
+			svg: svgOf(read, new Map(pictures.flat()), facesOf(faces)),
+			notes: notesOf(read),
+		}
+	})
+
+const NOTHING_LOST: SvgNotes = { pictures: [], behind: [] }
+
 /** One file asked for, as it is saved. */
 const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, file: ExportFile) =>
 	Effect.gen(function* () {
@@ -203,7 +270,11 @@ const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, 
 				if (first === undefined) {
 					return yield* Effect.fail("undrawn" as const)
 				}
-				return new Blob([first.html], { type: MIME.svg })
+				if (file.markup !== null) {
+					return { blob: new Blob([file.markup], { type: MIME.svg }), notes: NOTHING_LOST }
+				}
+				const { svg, notes } = yield* drawnSvg(http, fonts, first)
+				return { blob: new Blob([svg], { type: MIME.svg }), notes }
 			}
 			case "html": {
 				const [first] = file.pages
@@ -212,18 +283,14 @@ const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, 
 				}
 				const carried = yield* carriedBy(http, first.html, fonts)
 				const title = file.name.replace(/\.html$/u, "")
-				return new Blob(
-					[
-						pageOf(
-							shadersShot(first.html),
-							title,
-							heldWithin(carried.files),
-							carried.faces,
-							location.origin,
-						),
-					],
-					{ type: MIME.html },
+				const page = pageOf(
+					shadersShot(first.html),
+					title,
+					heldWithin(carried.files),
+					carried.faces,
+					location.origin,
 				)
+				return { blob: new Blob([page], { type: MIME.html }), notes: NOTHING_LOST }
 			}
 			case "pdf": {
 				const pages = yield* Effect.forEach(file.pages, (page) =>
@@ -237,14 +304,18 @@ const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, 
 						}
 					}),
 				)
-				return new Blob([picturesPdf(pages)], { type: MIME.pdf })
+				return {
+					blob: new Blob([picturesPdf(pages)], { type: MIME.pdf }),
+					notes: NOTHING_LOST,
+				}
 			}
 			default: {
 				const [first] = file.pages
 				if (first === undefined) {
 					return yield* Effect.fail("undrawn" as const)
 				}
-				return (yield* drawn(http, fonts, first, file.scale, MIME[file.as])).blob
+				const { blob } = yield* drawn(http, fonts, first, file.scale, MIME[file.as])
+				return { blob, notes: NOTHING_LOST }
 			}
 		}
 	})
@@ -264,15 +335,19 @@ export const saved = (
 ) =>
 	Effect.gen(function* () {
 		const made = yield* Effect.forEach(files, (file) =>
-			Effect.map(written(http, fonts, file), (blob) => ({ name: file.name, blob })),
+			Effect.map(written(http, fonts, file), (made) => ({ name: file.name, ...made })),
 		)
 		const [only, ...more] = made
 		if (only === undefined) {
-			return false
+			return null
+		}
+		const notes = {
+			pictures: made.flatMap((each) => each.notes.pictures),
+			behind: made.flatMap((each) => each.notes.behind),
 		}
 		if (more.length === 0) {
 			yield* HtmlFiles.download(new File([only.blob], only.name, { type: only.blob.type }))
-			return true
+			return notes
 		}
 		const held = yield* Effect.forEach(made, (each) =>
 			Effect.map(bytesOf(each.blob), (bytes) => [each.name, bytes] as const),
@@ -280,8 +355,8 @@ export const saved = (
 		// pictures are already as small as they get: kept as they are, so a zip is quick
 		const zip = zipSync(Object.fromEntries(held), { level: 0 })
 		yield* HtmlFiles.download(new File([zip], `${name}.zip`, { type: "application/zip" }))
-		return true
-	}).pipe(Effect.orElseSucceed(() => false))
+		return notes
+	}).pipe(Effect.orElseSucceed(() => null))
 
 /** How many times its drawn size a copied picture is. */
 const COPIED_SCALE = 2
@@ -299,6 +374,22 @@ export const copied = (
 				onFailure: copyFailed,
 			}),
 		)
+	})
+
+/** Puts a layer on the clipboard as an SVG's text, as `CopyLayerSvg` says. */
+export const copiedSvg = (
+	http: HttpClient.HttpClient,
+	{ fonts, ...layer }: Drawn & { readonly fonts: ReadonlyArray<FontSource> },
+) =>
+	Effect.gen(function* () {
+		const { svg, notes } = yield* drawnSvg(http, fonts, layer)
+		const how = yield* Effect.tryPromise({
+			try: () => navigator.clipboard.writeText(svg),
+			catch: () => "refused" as const,
+		}).pipe(
+			Effect.match({ onSuccess: () => "copied" as const, onFailure: () => "refused" as const }),
+		)
+		return { how, notes }
 	})
 
 export const comparisonImages = (

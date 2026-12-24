@@ -22,6 +22,7 @@ import { TOKEN_KINDS } from "@kira/board/TokenKinds"
 import { Picked as PickedIcon } from "./IconPicker.ts"
 import { SIDE_TABS } from "./SidePanel.ts"
 import { Box, stageMessages } from "./StageTypes.ts"
+import { SvgNotes } from "../Kira.ts"
 import { Brought } from "../kira/DesignPictures.ts"
 import { BroughtFont, FontsFrom } from "../kira/DesignFonts.ts"
 import { PictureSpot } from "./Pictures.ts"
@@ -198,7 +199,8 @@ export const pageMessages = {
 	ClickedCombinedPdf: {},
 	/** which formats this browser writes beside those all do */
 	ReadFormats: { made: Schema.Array(Format) },
-	Exported: { saved: Schema.Boolean },
+	/** the files asked for were saved, with what an SVG couldn't say; null when they were not */
+	Exported: { notes: Schema.NullOr(SvgNotes) },
 	/** copy the selected layer as HTML that stands alone where it is pasted */
 	ClickedCopyHtml: {},
 	/** what is picked leaves its frame's flow, staying where it is, or joins it again */

@@ -3549,6 +3549,11 @@ CREATE TABLE read_sources (
 	PRIMARY KEY (read, source)
 ) WITHOUT ROWID;
 `,
+	// what an import left behind and why, the first so many, and how many in all (Imports.ts)
+	`
+ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE imports ADD COLUMN left_in_all INTEGER NOT NULL DEFAULT 0;
+`,
 	// the runs of a busy automation whose rows are gone, in totals by the quarter of an hour they began
 	// in (AutomationHistory.ts), and whether a run's steps are still kept. The view a chart asks of holds
 	// both: `runs` is how many one row stands for, `timed` how many of them have a length, and

@@ -29,14 +29,18 @@ export interface ZipFile<E> {
 }
 
 const MB = 1024 * 1024
-/** The most one file may inflate to, a zip inside the zip too. */
+/** The most one file that is read may inflate to. */
 export const MOST_ENTRY = 8 * MB
+/** The most a picture or another file that is only passed on may be: held once, as it goes by. */
+export const MOST_CARRIED = 20 * MB
+/** The most a zip inside the zip may inflate to; one kept as it is, as most are, is read in place. */
+const MOST_INSIDE = 32 * MB
 /** The most a zip's directory may weigh: it is held while the zip is listed. */
 const MOST_DIRECTORY = 8 * MB
-/** The most the files asked for may inflate to together. */
+/** The most the files to be read may inflate to together; those only passed on are not counted. */
 const MOST_TOTAL = 100 * MB
 /** The most files that may be asked for, counting those of a zip inside. */
-const MOST_ENTRIES = 5000
+const MOST_ENTRIES = 20_000
 
 const END = 0x06_05_4b_50
 const CENTRAL = 0x02_01_4b_50
@@ -193,13 +197,13 @@ const directoryOf = <E>(from: KeptBytes<E>) =>
 		return listed
 	})
 
-/** One file's bytes, inflated to no more than it said it holds. */
-const bytesOf = <E>(from: KeptBytes<E>, file: Listed) =>
+/** One file's bytes, inflated to no more than it said it holds, and that no more than `most`. */
+const bytesOf = <E>(from: KeptBytes<E>, file: Listed, most: number) =>
 	Effect.gen(function* () {
 		if (file.locked) {
 			return yield* new ZipError({ why: "That zip is locked with a password." })
 		}
-		if (file.size > MOST_ENTRY || file.compressed > MOST_ENTRY + SLACK) {
+		if (file.size > most || file.compressed > most + SLACK) {
 			return yield* new ZipError({ why: "A file in the zip is too big." })
 		}
 		const { local, compressed } = file
@@ -230,6 +234,33 @@ const bytesOf = <E>(from: KeptBytes<E>, file: Listed) =>
 			: yield* new ZipError({ why: "That zip is packed in a way this can't read." })
 	})
 
+/** A zip inside the zip that is kept as it is, read in place: none of it is held. */
+const inPlace = <E>(from: KeptBytes<E>, file: Listed) =>
+	Effect.gen(function* () {
+		if (file.local + LOCAL_SIZE > from.size) {
+			return yield* damaged()
+		}
+		const view = viewOf(yield* from.read(file.local, LOCAL_SIZE))
+		if (view.getUint32(0, true) !== LOCAL) {
+			return yield* damaged()
+		}
+		const start = file.local + LOCAL_SIZE + view.getUint16(26, true) + view.getUint16(28, true)
+		if (start + file.compressed > from.size) {
+			return yield* damaged()
+		}
+		const part: KeptBytes<E> = {
+			size: file.compressed,
+			read: (at, length) => from.read(start + at, length),
+		}
+		return part
+	})
+
+/**
+ * Whether a file of a zip is asked for: to be read, or only to be passed on as it is ("carried"),
+ * which may weigh more and is not counted against what may be read.
+ */
+export type Wanted = (path: string) => boolean | "carried"
+
 /**
  * The files in a zip that are `wanted`, in the order its directory lists them, those of a zip
  * inside it among them. None of their bytes are read yet. An export split in parts comes as zips
@@ -237,7 +268,7 @@ const bytesOf = <E>(from: KeptBytes<E>, file: Listed) =>
  */
 export const listZip = <E>(
 	from: KeptBytes<E>,
-	wanted: (path: string) => boolean,
+	wanted: Wanted,
 	budget: { total: number; entries: number } = { total: MOST_TOTAL, entries: MOST_ENTRIES },
 	/** whether a zip inside is read as part of it, or is a file like any other */
 	parts = true,
@@ -247,26 +278,43 @@ export const listZip = <E>(
 		let opened: { readonly part: Listed; readonly bytes: Uint8Array } | undefined
 		for (const file of yield* directoryOf(from)) {
 			const inside = parts && file.path.toLowerCase().endsWith(".zip")
-			if (!inside && !wanted(file.path)) {
+			const asked = inside || wanted(file.path)
+			if (asked === false) {
 				continue
 			}
 			budget.entries -= 1
 			if (budget.entries < 0) {
 				return yield* new ZipError({ why: "That zip holds too many files." })
 			}
+			if (asked === "carried") {
+				found.push({
+					path: file.path,
+					size: file.size,
+					bytes: bytesOf(from, file, MOST_CARRIED),
+				})
+				continue
+			}
+			if (inside && file.method === 0 && !file.locked) {
+				found.push(...(yield* listZip(yield* inPlace(from, file), wanted, budget)))
+				continue
+			}
 			budget.total -= file.size
 			if (budget.total < 0) {
 				return yield* new ZipError({ why: "That zip unpacks to too much." })
 			}
 			if (!inside) {
-				found.push({ path: file.path, size: file.size, bytes: bytesOf(from, file) })
+				found.push({
+					path: file.path,
+					size: file.size,
+					bytes: bytesOf(from, file, MOST_ENTRY),
+				})
 				continue
 			}
 			const open = Effect.gen(function* () {
 				if (opened?.part !== file) {
 					// the one before is let go first
 					opened = undefined
-					opened = { part: file, bytes: yield* bytesOf(from, file) }
+					opened = { part: file, bytes: yield* bytesOf(from, file, MOST_INSIDE) }
 				}
 				return opened.bytes
 			})

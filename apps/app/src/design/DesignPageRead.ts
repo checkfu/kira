@@ -12,7 +12,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AttachFiles, failureText } from "../Kira.ts"
 import type { PictureCopied } from "../Kira.ts"
-import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
+import { designsHref, docHref, issueHref, projectHref, rowHref } from "../routes.ts"
 import { issueKey } from "../Issue.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { arranged } from "./Stage.ts"
@@ -687,7 +687,7 @@ export const designTrail = (file: {
 	readonly title: string
 	readonly project: { readonly id: string; readonly title: string } | undefined
 	readonly under:
-		| { readonly type: "doc"; readonly id: string; readonly title: string }
+		| { readonly type: "doc" | "row"; readonly id: string; readonly title: string }
 		| { readonly type: "issue"; readonly number: number; readonly title: string }
 		| null
 	readonly prefix: string
@@ -705,12 +705,14 @@ export const designTrail = (file: {
 			? []
 			: file.under.type === "doc"
 				? [{ label: file.under.title, href: docHref(file.under.id) }]
-				: [
-						{
-							label: `${issueKey(file.prefix, file.under)} ${file.under.title}`,
-							href: issueHref(file.prefix, file.under),
-						},
-					]),
+				: file.under.type === "row"
+					? [{ label: file.under.title, href: rowHref(file.under.id) }]
+					: [
+							{
+								label: `${issueKey(file.prefix, file.under)} ${file.under.title}`,
+								href: issueHref(file.prefix, file.under),
+							},
+						]),
 	]
 	return [
 		...(above.length === 0 ? [{ label: "Designs", href: designsHref() }] : above),

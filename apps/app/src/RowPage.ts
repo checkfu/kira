@@ -1,3 +1,4 @@
+import { DocsOn } from "./DocsOn.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { archiveSaid } from "./ActivityFeed.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
@@ -424,6 +425,10 @@ export const RowPage = Html.component({
 						RequestedEdit: ({ request, key, value, before }) =>
 							RowPageMessage.Edited({ request, key, value, before }),
 					}),
+				}),
+				DocsOn(h, {
+					key: `docs:${row.id}`,
+					props: { homeType: "row", home: row.id, readOnly: locked !== undefined, quiet: true },
 				}),
 				ThreadPanel(h, {
 					key: `thread:${row.id}`,

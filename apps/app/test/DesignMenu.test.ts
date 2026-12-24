@@ -141,7 +141,8 @@ describe("the design's right-click menu", () => {
 		const image = { ...card, kind: "image" as const }
 		assert.include(labels(on({ ...image, content: "/api/files/abc" })), "Open image in new tab")
 		assert.notInclude(labels(on({ ...image, content: "" })), "Open image in new tab")
-		assert.isUndefined(picked("SVG", on(card)))
+		assert.strictEqual(picked("SVG", on(card))?._tag, "ClickedCopyCode")
+		assert.isUndefined(picked("SVG", on(card, { drawn: false })))
 		assert.strictEqual(picked("SVG", on({ ...card, kind: "vector" }))?._tag, "ClickedCopyCode")
 		assert.isUndefined(picked("PNG", on(card, { drawn: false })))
 		assert.isUndefined(picked("Delete", on({ ...card, locked: true })))

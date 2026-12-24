@@ -65,7 +65,7 @@ export class DocList extends Rpc.make("DocList", {
 	error: Refused,
 }) {}
 
-/** What a doc sits under: an issue, by its number, with its project, or another doc. */
+/** What a doc sits under: an issue, by its number, with its project, a row of a table, or another doc. */
 const DocUnder = Schema.Union([
 	Schema.Struct({
 		type: Schema.Literal("issue"),
@@ -75,6 +75,7 @@ const DocUnder = Schema.Union([
 		project: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	Schema.Struct({ type: Schema.Literal("doc"), id: Id, title: Schema.String }),
+	Schema.Struct({ type: Schema.Literal("row"), id: Id, title: Schema.String }),
 ])
 
 /** A doc with its text, its history, and the versions of its text that are kept. */
@@ -91,6 +92,8 @@ export class DocGet extends Rpc.make("DocGet", {
 		versions: Schema.Array(DocVersion),
 		/** What it sits under, named so a page can link to it: null at the top, or when that is gone. */
 		under: Schema.optionalKey(Schema.NullOr(DocUnder)),
+		/** The row of a table it is on, itself or with the docs above it. */
+		row: Schema.optionalKey(Schema.NullOr(Id)),
 	}),
 	error: Refused,
 }) {}

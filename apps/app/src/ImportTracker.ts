@@ -91,12 +91,15 @@ const styles = stylex.create({
 		listStyle: "none",
 		fontSize: font.sm,
 	},
+	// what stayed behind, folded away under the line that ended the import
+	behind: { flexBasis: "100%", color: color.muted },
+	behindList: { margin: 0, padding: 0, listStyle: "none", overflowWrap: "anywhere" },
 	pastWords: { fontSize: font.sm, flex: "1 1 16rem", minWidth: 0 },
 	heading: { margin: 0, fontSize: font.sm, fontWeight: 600 },
 })
 
 /** One of each kind an import counts, as its count says it: "1 channel". */
-const ONE: Record<Paged | "rows", string> = {
+const ONE: Record<Paged | "rows" | "tables" | "files", string> = {
 	labels: "label",
 	milestones: "milestone",
 	projects: "project",
@@ -106,7 +109,9 @@ const ONE: Record<Paged | "rows", string> = {
 	documents: "document",
 	channels: "channel",
 	messages: "message",
+	tables: "table",
 	rows: "row",
+	files: "file",
 }
 
 const isCounted = (kind: string): kind is keyof typeof ONE => kind in ONE
@@ -126,6 +131,17 @@ const endedText = (each: Import) =>
 		: each.state === "stopped"
 			? `Stopped after ${each.done} records`
 			: `Failed: ${failedWhy(each) ?? "it stopped answering"}`
+
+/** What an import left behind, each with why. */
+const leftBehindView = <M>(h: Html.H<M>, each: Import) =>
+	h.details.attrs(sx(styles.behind)).children(
+		h.summary.children(`Left behind: ${each.leftInAll}`),
+		h.ul.attrs(sx(styles.behindList)).children(
+			each.left.map(({ what, why }, at) => h.li.key(String(at)).children(`${what}: ${why}`)),
+			each.leftInAll > each.left.length &&
+				h.li.key("more").children(`and ${each.leftInAll - each.left.length} more`),
+		),
+	)
 
 /** The repositories typed for a GitHub import. */
 const reposIn = (typed: string) => typed.split(/[\s,]+/u).filter((repo) => repo !== "")
@@ -295,8 +311,8 @@ export const ImportTracker = Html.component({
 				.attrs(sx(styles.hint))
 				.children(
 					chat
-						? "Pick a chat export (.zip). Each public channel comes in with its messages and threads, and you say who is who. Private channels and direct messages come in only if you turn them on. Joins, pins and files stay behind, with file names left as text."
-						: "Pick a docs export (.zip). Each page comes in as a doc, nested as it was, and each table of rows as a doc with the rows in it. Pictures and other files in it stay behind, with their links left as text.",
+						? "Pick a chat export (.zip). Each public channel comes in with its messages and threads, and you say who is who. Private channels and direct messages come in only if you turn them on. A file on a message comes in where the export holds it; most hold only its name, which is left as text. Joins and pins stay behind."
+						: "Pick a docs export (.zip). Each page comes in as a doc, nested as it was, and each table of rows as a table, with each row's own page on its row. Pictures and files come in on the page that shows them. What stays behind is listed here at the end.",
 				),
 			FileField(h, {
 				key: chat ? "chat-export" : "docs-export",
@@ -537,6 +553,7 @@ export const ImportTracker = Html.component({
 											size: "sm",
 											emphasis: "ghost",
 										}).children("What it brought in"),
+									each.left.length > 0 && leftBehindView(h, each),
 								),
 						),
 					),
