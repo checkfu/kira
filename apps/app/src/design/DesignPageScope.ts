@@ -1534,9 +1534,9 @@ export const scopeOf = ($: PageUpdate) => {
 		}))
 	}
 	const carriedFonts = () => fontSources(fontsOf(canvas))
-	const bringingFonts = (from: FontsFrom, texts: ReadonlyArray<string>) =>
+	const bringingFonts = (from: FontsFrom, texts: ReadonlyArray<string>, replaces?: string) =>
 		BringFonts.make({ id: $.props.id, from }).pipe(
-			Command.map((brought) => DesignPageMessage.BroughtFonts({ brought, texts })),
+			Command.map((brought) => DesignPageMessage.BroughtFonts({ brought, texts, replaces })),
 		)
 	// a picture is cut from the whole frame its layer is in, which gives it its place and type
 	const framesHtml = (layer: string) => framesOf(engineCanvas(canvas), [layer]).html

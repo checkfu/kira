@@ -14,6 +14,7 @@ import { keeps, layerHtml } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { layerReact } from "./CanvasReact.ts"
 import { layerTailwind } from "./CanvasTailwind.ts"
+import { fontsUsed } from "./FontsUsed.ts"
 import { drawnOf } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
@@ -195,8 +196,15 @@ export const DesignAnswer = Schema.Union([
 				description: "Families whose files the design holds: everyone sees them",
 			}),
 			used: Schema.Array(Schema.String).annotate({
-				description: "Each font-family its layers are set in",
+				description:
+					"Each font family it names: in a layer, a part of a text, a text style or a token",
 			}),
+			missing: Schema.Array(Schema.String)
+				.annotate({
+					description:
+						"Families used that the design doesn't hold and few computers have: most people see another font in their place",
+				})
+				.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		}),
 	}),
 	Schema.Struct({
@@ -310,6 +318,7 @@ export const unknownStyles = (styles: ReadonlyArray<string>): ReadonlyArray<stri
 	styles.filter((prop) => !keeps(prop))
 
 const overview = (canvas: Canvas): DesignAnswer => {
+	const used = fontsUsed(canvas)
 	const live = [...canvas.layers.values()].filter((layer) => liveIn(canvas, layer.id) !== undefined)
 	return {
 		what: "overview",
@@ -363,7 +372,8 @@ const overview = (canvas: Canvas): DesignAnswer => {
 		textStyles: textStylesOf(canvas).map(({ name }) => name),
 		fonts: {
 			carried: fontsOf(canvas).map(({ family }) => family),
-			used: [...new Set(live.flatMap((layer) => layer.styles.get("font-family") ?? []))].toSorted(),
+			used: used.map(({ family }) => family),
+			missing: used.flatMap(({ family, from }) => (from === "missing" ? [family] : [])),
 		},
 	}
 }

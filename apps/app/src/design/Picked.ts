@@ -43,21 +43,30 @@ interface Restyled {
  * The edits a style change makes: a kept layer takes them on itself; a part takes them as its
  * instance's change, at the path the part is drawn at. Content and hiding go over the part's
  * drawing the same way. An edit a part does not take (its name, its links, moving it) is said
- * in `refused`, so the caller can say why nothing happened.
+ * in `refused`, so the caller can say why nothing happened. What names no part is as it was.
  */
 export const restyled = (picked: Picked, changes: ReadonlyArray<Change>): Restyled => {
 	if (picked._tag === "kept") {
 		const kept: Restyled = { changes, refused: false }
 		return kept
 	}
-	const names = (change: Change) => "layer" in change && change.layer === picked.id
 	const translated: Array<Change> = []
+	let taken = 0
+	let left = 0
 	for (const change of changes) {
+		// a token, a style of type, or a layer the file keeps: none of the part's
+		if (!("layer" in change) || ownerOf(change.layer) === change.layer) {
+			translated.push(change)
+			continue
+		}
+		const instance = ownerOf(change.layer)
+		const part = pathOf(change.layer, instance)
 		if (change._tag === "SetStyle") {
+			taken += 1
 			translated.push({
 				_tag: "SetPartStyle",
-				layer: picked.instance,
-				part: picked.path,
+				layer: instance,
+				part,
 				prop: change.prop,
 				value: change.value,
 				...(change.strict !== undefined && { strict: change.strict }),
@@ -66,10 +75,11 @@ export const restyled = (picked: Picked, changes: ReadonlyArray<Change>): Restyl
 			continue
 		}
 		if (change._tag === "SetLayer" && (change.slot === "content" || change.slot === "hidden")) {
+			taken += 1
 			translated.push({
 				_tag: "SetPartLayer",
-				layer: picked.instance,
-				part: picked.path,
+				layer: instance,
+				part,
 				slot: change.slot,
 				value: change.value,
 				...(change.runs !== undefined && { runs: change.runs }),
@@ -77,8 +87,9 @@ export const restyled = (picked: Picked, changes: ReadonlyArray<Change>): Restyl
 			})
 			continue
 		}
+		left += 1
 	}
-	const refused = changes.some((change) => names(change)) && translated.length === 0
-	const said: Restyled = { changes: translated, refused }
+	const refused = left > 0 && taken === 0
+	const said: Restyled = { changes: refused ? [] : translated, refused }
 	return said
 }

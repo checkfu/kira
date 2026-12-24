@@ -61,6 +61,8 @@ export const FontField = Html.component({
 		/** the families the design carries */
 		carried: Schema.Array(Schema.String),
 		locked: Schema.Boolean,
+		/** a missing font it picks another for, in place of a text's own font */
+		replaces: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		shown: Shown,
@@ -118,7 +120,7 @@ export const FontField = Html.component({
 			},
 		}),
 	view: (h, model) => {
-		const { value, drawn, carried, locked } = h.props
+		const { value, drawn, carried, locked, replaces } = h.props
 		const { shown, computer, refused } = model
 		const query = shown._tag === "Open" ? shown.query : ""
 		const items =
@@ -162,12 +164,17 @@ export const FontField = Html.component({
 								element: Button(h, {
 									size: "sm",
 									emphasis: "ghost",
-									style: [styles.trigger, value === "" && styles.drawn],
+									style: [replaces === undefined && styles.trigger, value === "" && styles.drawn],
 								})
-									.attrs({ "aria-label": `Font: ${name === "" ? "not set" : name}` })
+									.attrs({
+										"aria-label":
+											replaces === undefined
+												? `Font: ${name === "" ? "not set" : name}`
+												: `Replace ${replaces} everywhere`,
+									})
 									.disabled(locked),
 							})
-							.children(name === "" ? "—" : name),
+							.children(replaces === undefined ? (name === "" ? "—" : name) : "Replace…"),
 						menu
 							.positioner(h.div)
 							.attrs(sx(menuPopupStyle.positioner))

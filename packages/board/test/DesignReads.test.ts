@@ -89,7 +89,23 @@ describe("narrow reads of a design", () => {
 				{ name: "brand-soft", value: "#ddeeff" },
 			],
 			textStyles: [],
-			fonts: { carried: [], used: ["Inter"] },
+			fonts: { carried: [], used: ["Inter"], missing: [] },
+		})
+	})
+
+	it("an overview names a font the design is set in and doesn't hold", () => {
+		const canvas = apply(CANVAS, {
+			id: "f",
+			_tag: "SetStyle",
+			layer: "words",
+			prop: "font-family",
+			value: '"Sohne", sans-serif',
+		}).canvas
+		const answer = readDesign(canvas, { what: "overview" }, "")
+		assert.deepStrictEqual(answer.what === "overview" ? answer.fonts : undefined, {
+			carried: [],
+			used: ["Sohne"],
+			missing: ["Sohne"],
 		})
 	})
 
