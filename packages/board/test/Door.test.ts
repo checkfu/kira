@@ -4169,6 +4169,59 @@ describe("the door", () => {
 			assert.strictEqual(sessions().length, 1)
 		})
 
+		it("says on the card where it starts from, and never starts on a fork's work unasked", () => {
+			const { act, answer, board, call, sessions, approvalIn } = setup()
+			board.projects.create({ id: "p_web", title: "Web" }, person(ADA, 5), "pw")
+			board.projects.edit(
+				"p_web",
+				"repo",
+				null,
+				"https://github.com/acme/web",
+				person(ADA, 5),
+				"pwr",
+			)
+			for (const [number, fork] of [
+				[7, false],
+				[8, true],
+			] as const) {
+				board.pullRequests.seen(
+					{
+						repo: "acme/web",
+						number,
+						title: "Make login work",
+						url: `https://github.com/acme/web/pull/${number}`,
+						state: "open",
+						body: "",
+						branch: `from-${number}`,
+						fork,
+					},
+					6,
+				)
+			}
+			const from = (base: object, key: string) => () =>
+				act({ command: "CodeStart", input: { ...start, project: "Web", base }, key }, call)
+			const id = approvalIn(from({ kind: "branch", name: "release/2.1" }, "a"))
+			assert.include(board.approvals.get(id)?.shown ?? "", "Starts from: release/2.1")
+			answer(id, true, person(ADA, 21))
+			assert.deepStrictEqual(board.code.get(sessions()[0]?.id ?? "")?.base, {
+				kind: "branch",
+				name: "release/2.1",
+			})
+			// one it can't start from is refused before anybody is asked
+			assert.strictEqual(tagOf(from({ kind: "pull", number: 99 }, "b")), "NotFound")
+			// with leave to start without asking, the team's own work starts and a fork's waits
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 22))
+			board.bots.set(CLAUDE, "trusted", true, person(ADA, 22))
+			from({ kind: "pull", number: 7 }, "c")()
+			assert.strictEqual(sessions().length, 2)
+			const waits = approvalIn(from({ kind: "pull", number: 8 }, "d"))
+			assert.include(
+				board.approvals.get(waits)?.shown ?? "",
+				"Starts from: pull request #8 (from-8, from a fork)",
+			)
+			assert.strictEqual(sessions().length, 2)
+		})
+
 		it("a long prompt is shown whole on the card", () => {
 			const { act, board, call, approvalIn } = setup()
 			const prompt = `${"word ".repeat(400)}end of it`

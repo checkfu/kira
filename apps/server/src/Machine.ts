@@ -18,10 +18,11 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
-import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
+import type { StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
 	Arranging,
+	BranchesOf,
 	ForgetAnswer,
 	LandAnswer,
 	MachineLine,
@@ -403,6 +404,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(want._tag === "PutBack" ? TURN_BACK_WAIT : ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<TurnTold> => ({ _tag: "Unanswered" }))),
+					),
+				/** The branches a session of a project can start from there. Nothing of it is kept here. */
+				branches: (of: BranchesOf): Effect.Effect<LandAnswer<StartBranches>> =>
+					asking<LandAnswer<StartBranches>>((resume) => {
+						const giveUp = relay.askBranches(of, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<StartBranches> => ({ _tag: "Unanswered" }))),
 					),
 				/** Reads or changes how it is set up, for its owner. Nothing of it is kept here. */
 				arrange: (asked: Arranging): Effect.Effect<ArrangeAnswer> =>

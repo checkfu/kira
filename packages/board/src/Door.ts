@@ -11,6 +11,7 @@ import type { Board } from "./Board.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
+import { baseWords, trustOf } from "./SessionBase.ts"
 import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -442,7 +443,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		if (command === "CodeStart") {
 			// It runs for its person, on the workspace's model keys or as their own tool on their
 			// machine, so it waits for that person unless they said this agent need not ask; and
-			// always when its words may be from outside, or it has started many today.
+			// always when its words may be from outside, when it starts on someone else's code, or when it has started many today.
 			const given = decode(Acts.CodeStart.input, input)
 			// on the host there is no machine; what is said of where it runs follows from that
 			const tool = onHost(given)
@@ -465,6 +466,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					)
 				}
 			}
+			// read before anybody is asked: one it can't start from is refused now, not after a yes
+			const base = board.code.startsFrom(project?.id ?? null, given.base) ?? null
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
 				board.bots.get(actor.by)?.mayStartCode === true &&
@@ -472,6 +475,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
+				trustOf(base) === "own" &&
 				started < CODE_STARTS
 			) {
 				return
@@ -514,6 +518,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								]
 							: [`Machine: ${machine.name}`, `Tool: ${tool ?? ""}`, `Folder: the machine's own`]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
+						...(base === null ? [] : [`Starts from: ${baseWords(base)}`]),
 						...(issue === undefined ? [] : [`Issue: ${keyOf(issue.number)} ${issue.title}`]),
 						"",
 						given.prompt,

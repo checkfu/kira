@@ -27,6 +27,7 @@ const setUp = () => {
 			state?: "open" | "merged" | "closed"
 			branch?: string
 			fork?: boolean
+			author?: string
 		} = {},
 	) =>
 		board.pullRequests.seen(
@@ -39,10 +40,12 @@ const setUp = () => {
 				body: "",
 				branch: over.branch ?? "fix/login",
 				...(over.fork === undefined ? {} : { fork: over.fork }),
+				...(over.author === undefined ? {} : { author: over.author }),
+				head: "a".repeat(40),
 			},
 			100,
 		)
-	return { sql, seen }
+	return { sql, board, seen }
 }
 
 const refused = (tag: RefusalTag, work: () => void) => {
@@ -133,5 +136,46 @@ describe("a project's base branch", () => {
 		}
 		made.projects.edit("p1", "base_branch", "develop", null, ada(5), "b2")
 		assert.isNull(made.projects.get("p1")?.base_branch ?? null)
+	})
+})
+
+describe("the pull requests a project's session can start from", () => {
+	it("are the open ones on its repository, newest first, each with who opened it and its checks", () => {
+		const { board, seen } = setUp()
+		seen({ number: 5, state: "closed", branch: "old" })
+		seen({ number: 7, fork: false, author: "bea" })
+		seen({ number: 9, branch: "patch-1", fork: true, author: "mallory" })
+		// told of by a host that did not say who, or where its head is
+		seen({ number: 8, branch: "unsaid" })
+		board.pullRequests.checked(
+			{
+				repo: "acme/web",
+				sha: "a".repeat(40),
+				name: "test",
+				status: "completed",
+				conclusion: "failure",
+				url: null,
+			},
+			101,
+		)
+		const title = "Make login work"
+		const pull = (number: number, branch: string, author: string | null, fork: boolean) => ({
+			number,
+			title,
+			author,
+			branch,
+			fork,
+			checks: "failing",
+		})
+		assert.deepStrictEqual(board.pullRequests.toStartFrom("p1"), [
+			pull(9, "patch-1", "mallory", true),
+			pull(8, "unsaid", null, true),
+			pull(7, "fix/login", "bea", false),
+		])
+		// told of again without a name, it keeps the one it had
+		seen({ number: 7, fork: false })
+		assert.strictEqual(board.pullRequests.toStartFrom("p1").at(-1)?.author, "bea")
+		assert.deepStrictEqual(board.pullRequests.toStartFrom("p2"), [])
+		assert.deepStrictEqual(board.pullRequests.toStartFrom("nosuch"), [])
 	})
 })
