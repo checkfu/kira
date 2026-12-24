@@ -76,6 +76,31 @@ describe("the workspace's undo key on a doc's page", () => {
 		assert.strictEqual(board.docs.get("d")?.title, "Launch notes")
 	})
 
+	// SEEN: ⌘⇧Z on an issue took back one more change instead of redoing
+	it("puts back what it took with ⌘⇧Z, one by one, and then says nothing is left to redo", async () => {
+		const { board, layer } = seeded()
+		const title = () => [board.issues.get("a")?.title, board.docs.get("d")?.title]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, { inside: null })
+			const undo = page.press("z", { code: "KeyZ", meta: true })
+			const redo = page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* changed(board)
+			yield* redo
+			yield* page.expect(Locator.text("Nothing to redo")).toExist()
+			assert.deepStrictEqual(title(), ["Ship it now", "Launch notes"])
+			yield* undo
+			yield* undo
+			assert.deepStrictEqual(title(), ["Ship it", "Launch plan"])
+			yield* redo
+			assert.deepStrictEqual(title(), ["Ship it", "Launch notes"])
+			yield* redo
+			yield* page.expect(Locator.text("Redone")).toExist()
+			assert.deepStrictEqual(title(), ["Ship it now", "Launch notes"])
+			yield* undo
+			assert.deepStrictEqual(title(), ["Ship it", "Launch notes"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("keeps to the doc, table or row the address names, and to nothing on a list", () => {
 		const params = { id: "x" }
 		assert.deepStrictEqual(undoInside(AppRoute.Table({ params })), {

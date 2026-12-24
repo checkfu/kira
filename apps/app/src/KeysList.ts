@@ -49,6 +49,7 @@ export const ANYWHERE: ReadonlyArray<KeymapEntry> = [
 	},
 	{ keys: ["c"], does: "New issue; inside a project, in that project" },
 	{ keys: ["mod+z"], does: "Undo your last change" },
+	{ keys: ["mod+shift+z"], does: "Redo what you undid" },
 	{ keys: SETTINGS_KEYS.keys, does: SETTINGS_KEYS.does },
 	{ keys: SHEET_KEYS.keys, does: SHEET_KEYS.does },
 	...SHELL_KEYS.map(({ keys, label }) => ({ keys, does: appShellLabels[label] })),
@@ -99,7 +100,7 @@ const anywhere = (entries: ReadonlyArray<KeymapEntry> = ANYWHERE): Parts => [
 
 /** What works anywhere on a canvas: it keeps its single keys (C is a tool there, not a new issue), and its own undo. */
 const ON_A_CANVAS = (): ReadonlyArray<KeymapEntry> =>
-	ANYWHERE.filter((entry) => !entry.keys.includes("c") && !entry.keys.includes("mod+z"))
+	ANYWHERE.filter(({ keys }) => !["c", "mod+z", "mod+shift+z"].some((own) => keys.includes(own)))
 
 /** On a design ⌘. is for its own panels, and is listed with them. */
 const ON_A_DESIGN = (): ReadonlyArray<KeymapEntry> =>

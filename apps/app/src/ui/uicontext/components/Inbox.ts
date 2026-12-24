@@ -604,7 +604,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 			$.props.undo !== undefined &&
 			$.props.undo !== null &&
 			HtmlSubscription.shortcuts(
-				[{ key: "z", mod: true, message: InboxMessage.PressedPageKey({ key: "z" }) }],
+				[{ key: "z", mod: true, shift: false, message: InboxMessage.PressedPageKey({ key: "z" }) }],
 				{ capture: true },
 			),
 		$.props.pageKeys === true &&
