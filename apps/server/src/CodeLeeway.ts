@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { leewayOf, runIn } from "@kira/board/CodeSessions"
+import { heldTo, leewayOf, runIn } from "@kira/board/CodeSessions"
 import type { LeewayWhileGoing } from "@kira/board/CodeSessions"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -56,10 +56,7 @@ const settle = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled>
 		if (next === null || run === null) {
 			return "stands" as const
 		}
-		yield* checkfu.allow(run, {
-			mode: next === "plans_first" ? "plans_first" : "works",
-			asks: next === "asks_first" ? "commands_and_files" : "never",
-		})
+		yield* checkfu.allow(run, heldTo(next))
 		const at = yield* Clock.currentTimeMillis
 		board.code.moved(id, next, at)
 		// the tools hold whether or not the agent was told of them
