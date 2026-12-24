@@ -1,7 +1,18 @@
 import { Api } from "@kira/board/Api"
 import { Refused } from "@kira/board/Refused"
 import type { Value } from "@kira/board/Sql"
-import { Cause, Context, Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect"
+import {
+	Cause,
+	Context,
+	Duration,
+	Effect,
+	Exit,
+	Fiber,
+	Layer,
+	Option,
+	Schedule,
+	Schema,
+} from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClientResponse } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
@@ -261,6 +272,26 @@ export const ALL_A_PAGE = 200
 
 /** What a read or a change fails with: the board said no, or it could not be reached. */
 export const Failure = Schema.Union([Refused, UiRpc.UiRpcError])
+
+/** Whether a call never got its answer: the network, or the server ending it part way. */
+const unreached = (failure: typeof Failure.Type): boolean =>
+	failure._tag === "UiRpcError" &&
+	(failure.kind === "StatusCodeError"
+		? (failure.status ?? 500) >= 500 || failure.status === 429
+		: ["TransportError", "DecodeError", "EmptyBodyError"].includes(failure.kind))
+
+/**
+ * Sends a call again until it is answered, soon at first and then every ten seconds. For a command
+ * whose work is on this page alone until the board has it. The key stays the same: one that landed,
+ * and whose answer was lost, is not run twice.
+ */
+export const untilAnswered = <A, R>(
+	call: Effect.Effect<A, typeof Failure.Type, R>,
+): Effect.Effect<A, typeof Failure.Type, R> =>
+	Effect.retry(call, {
+		while: unreached,
+		schedule: Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")]),
+	})
 
 export const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
 

@@ -48,6 +48,7 @@ import {
 	openComment,
 	pinned,
 	pressed,
+	savingWords,
 	Side,
 	toggled,
 } from "./PageState.ts"
@@ -515,9 +516,7 @@ const WhiteboardPageShown = Html.component({
 					// a step that has not reached the board yet: said, so nobody takes it for kept. First in
 					// the row, whose buttons sit at its end: the words grow away from them, so the row
 					// keeps no empty room for them while there is nothing to say, and nothing moves
-					h.span
-						.attrs({ role: "status", ...sx(styles.saving) })
-						.children(saving._tag === "Sending" ? "Saving…" : ""),
+					h.span.attrs({ role: "status", ...sx(styles.saving) }).children(savingWords(saving)),
 					file !== undefined &&
 						file.archived !== true &&
 						ShareMenu(h, {

@@ -4,7 +4,7 @@ import { Shape, WhiteboardChange, WhiteboardRead } from "@kira/board/Whiteboards
 import { Effect, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
-import { withClient, Failure, together, held, refreshed } from "./Client.ts"
+import { withClient, Failure, together, held, refreshed, untilAnswered } from "./Client.ts"
 
 // A whiteboard's shapes. The whiteboard itself is a doc of kind "whiteboard": it is listed,
 // made, renamed and put away with the doc services (Docs.ts).
@@ -69,7 +69,8 @@ export class Whiteboard extends Query.Service<Whiteboard>()("kira/Whiteboard", {
 
 /**
  * Changes a whiteboard's shapes as one step: every change or none. It is sent under a key made
- * here, so sent again it is applied once. Answers the count of the whiteboard's steps after;
+ * here, so sent again it is applied once, and it is sent again until the board is reached: only
+ * the board's own refusal, or a call it can't take, fails it. Answers the count of the whiteboard's steps after;
  * the whiteboard is read again.
  */
 export class ChangeWhiteboard extends AppCommand.Service<ChangeWhiteboard>()(
@@ -85,7 +86,7 @@ export class ChangeWhiteboard extends AppCommand.Service<ChangeWhiteboard>()(
 		withClient(
 			(client, keyed) =>
 				({ id, changes }) =>
-					UiRpc.wrap(keyed((key) => client.WhiteboardChange({ id, changes, key }))),
+					keyed((key) => untilAnswered(UiRpc.wrap(client.WhiteboardChange({ id, changes, key })))),
 		),
 	)
 }
