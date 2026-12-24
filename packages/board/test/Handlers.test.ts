@@ -1031,6 +1031,7 @@ describe("the server's answers", () => {
 			const ada = person("ada@example.com", 3)
 			board.projects.create({ id: "p", title: "Old" }, ada, "k0")
 			board.projects.edit("p", "archived", false, true, ada, "k1")
+			board.labels.create({ id: "label_x", name: "Bug", color: "red" }, ada, "k2")
 			const api = yield* clientOf(board)
 			const claude = board.bots.admit("ada@example.com", AGENT, "mcp", 4)
 			// one call per entry: a new entry on the list without one here fails to compile
