@@ -33,6 +33,7 @@ const member = (email: string, name: string) => ({
 	state: "active" as const,
 	invitedBy: null,
 	invitedAt: null,
+	role: "member" as const,
 	owner: false,
 })
 

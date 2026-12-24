@@ -17,8 +17,8 @@ import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// kira is for small teams: every member may do anything, and an agent a member connects is that
-// member. This holds the rule where it is easiest to lose it, one command at a time. For each
+// kira is for small teams: every member may do all the work there is, and an agent a member connects
+// is that member; what is an admin's is Roles.test.ts's. This holds the rule where it is easiest to lose it, one command at a time. For each
 // command the door has, and for the calls the screens send for the same things, Ada makes
 // something. Then Ada's own agent, Ben (a member who did not make it) and Ben's agent each do the
 // same to it, each in a world of its own. Ben's answer, and his agent's, must be the maker's,
@@ -652,6 +652,7 @@ const PERSON_ONLY_WHY: Readonly<
 	TableDiscard: { why: "erasing for good cannot be undone: a person, not an agent" },
 	PurgeIssue: { why: "erasing for good cannot be undone: a person, not an agent" },
 	PurgeContact: { why: "erasing for good cannot be undone: a person, not an agent" },
+	PurgeChannel: { why: "erasing for good cannot be undone: a person, not an agent" },
 	Star: { why: "a person's own marks: what they starred" },
 	View: { why: "a person's own saved views, and the ones they share", ask: true },
 	Emoji: { why: "a person's reaction to a message", ask: true },
@@ -668,7 +669,8 @@ const PERSON_ONLY_WHY: Readonly<
 	},
 	ReviewSession: { why: "a person says they looked a day's work over" },
 	AnswerApproval: { why: "an agent cannot answer the yes it waits for" },
-	ManagePeople: { why: "inviting, withdrawing and removing members is a person's" },
+	ManagePeople: { why: "inviting, withdrawing and what someone may do are a person's, an admin" },
+	RemovePerson: { why: "leaving is a person's; removing someone else, an admin's" },
 	Machine: { why: "a person's own machine: its name, revoking it, a terminal on it" },
 	Channel: {
 		why: "channels are rooms for people: agents write in them and make or change none (Channels.ts says so)",
@@ -790,8 +792,8 @@ const RESTRICTED = {
 		why: "the session owner can read, send and take back queued messages and can edit only their own instructions. See CodeWaiting.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
-		count: 12,
-		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); taking a workspace connection for a bot is the person's too (attach); Connections.test.ts",
+		count: 13,
+		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); the workspace's own is an admin's to change; taking it for a bot is the person's (attach); Connections.test.ts, Roles.test.ts",
 	},
 	"packages/board/src/Contacts.ts": {
 		count: 2,
@@ -824,8 +826,8 @@ const RESTRICTED = {
 	"packages/board/src/Emoji.ts": { count: 1, why: "a person's reaction (PERSON_ONLY Emoji)" },
 	"packages/board/src/Files.ts": { count: 3, why: "only whoever uploaded a file attaches it" },
 	"packages/board/src/Gate.ts": {
-		count: 1,
-		why: "the gate refuses an agent a person's own operation (PERSON_ONLY)",
+		count: 3,
+		why: "the gate refuses an agent a person's own operation (PERSON_ONLY), and everyone what their role does not reach; Roles.test.ts",
 	},
 	"packages/board/src/GoBack.ts": {
 		count: 3,
@@ -862,8 +864,8 @@ const RESTRICTED = {
 		why: "a person's own inbox, follows and notification settings",
 	},
 	"packages/board/src/People.ts": {
-		count: 8,
-		why: "joining and renaming are as yourself; the person-only list itself",
+		count: 12,
+		why: "joining and renaming are as yourself; the person-only list itself; roles, and who gives them; Roles.test.ts",
 	},
 	"packages/board/src/Push.ts": {
 		count: 2,
@@ -883,7 +885,7 @@ const RESTRICTED = {
 	},
 	"packages/board/src/SharedNotes.ts": {
 		count: 3,
-		why: "every bot reads a shared note: who started the workspace writes them, anyone proposes; SharedNotes.test.ts",
+		why: "every bot reads a shared note: an admin writes them, anyone proposes; SharedNotes.test.ts",
 	},
 	"packages/board/src/Skills.ts": {
 		count: 6,
@@ -930,6 +932,19 @@ const RESTRICTED = {
 		count: 1,
 		why: "a connect page is answered for the person signed in",
 	},
+	"apps/server/src/ConnectionKeyRoutes.ts": {
+		count: 1,
+		why: "the key of the workspace's own connection is an admin's to give and remove; ConnectionKeys.test.ts",
+	},
+	"apps/server/src/ConnectionSignInRoutes.ts": {
+		count: 1,
+		why: "signing the workspace's own connection in is an admin's",
+	},
+	"apps/server/src/FileGate.ts": { count: 1, why: "a file is brought in by who may change things" },
+	"apps/server/src/RouteRoles.ts": {
+		count: 1,
+		why: "what each of the server's own routes needs of who calls; RouteRoles.test.ts",
+	},
 	"apps/server/src/MachineRoutes.ts": {
 		count: 1,
 		why: "a session is read and written only by the machine it is on",
@@ -942,7 +957,7 @@ const RESTRICTED = {
 } satisfies Readonly<Record<string, { readonly count: number; readonly why: string }>>
 
 const SITE =
-	/refusal\("(NotYours|PeopleOnly)"|personOnly\(|yoursAlone\(|ownedBy\(|ownWork\(|writerOrTheirPerson\(|status: 403/gu
+	/refusal\("(NotYours|PeopleOnly)"|personOnly\(|yoursAlone\(|roleOnly\(|people\.needs\(|ownedBy\(|ownWork\(|writerOrTheirPerson\(|status: 403/gu
 const ROOT = join(import.meta.dirname, "..", "..", "..")
 const sitesIn = (folder: string): Record<string, number> =>
 	Object.fromEntries(

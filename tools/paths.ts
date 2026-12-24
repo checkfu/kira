@@ -227,6 +227,20 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "an owner makes a member an admin, and it stands after a reload",
+		walk: async ({ page, open, checked }) => {
+			const role = page.getByLabel("Role of Ada")
+			await open("/settings/members", role)
+			await seen(page.getByText("Make someone an admin below", { exact: false }))
+			await checked("settings: members")
+			await role.selectOption("admin")
+			await gone(page.getByText("Make someone an admin below", { exact: false }))
+			await page.reload()
+			await seen(role)
+			must((await role.inputValue()) === "admin", "The role was not kept")
+		},
+	},
+	{
 		name: "downloads all docs, and the workspace, each as one zip",
 		walk: async ({ page, open, checked }) => {
 			const everything = page.getByRole("link", { name: "Export workspace" })

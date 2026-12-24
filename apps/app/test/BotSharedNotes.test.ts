@@ -8,7 +8,7 @@ import { assert, describe, it } from "vitest"
 import { SharedNotes } from "../src/bots/SharedNotes.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// Shared notes: what every bot here reads, written by who started the workspace and proposed by
+// Shared notes: what every bot here reads, written by an admin and proposed by
 // anyone else, and what a person says of themselves to their own bots.
 
 const MAX = `agent_${"a".repeat(32)}`

@@ -3554,4 +3554,45 @@ CREATE TABLE read_sources (
 ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE imports ADD COLUMN left_in_all INTEGER NOT NULL DEFAULT 0;
 `,
+	// the runs of a busy automation whose rows are gone, in totals by the quarter of an hour they began
+	// in (AutomationHistory.ts), and whether a run's steps are still kept. The view a chart asks of holds
+	// both: `runs` is how many one row stands for, `timed` how many of them have a length, and
+	// `seconds` their mean
+	`
+CREATE TABLE automation_totals (
+	automation TEXT NOT NULL,
+	state TEXT NOT NULL,
+	quarter INTEGER NOT NULL,
+	runs INTEGER NOT NULL,
+	timed INTEGER NOT NULL,
+	took INTEGER NOT NULL,
+	PRIMARY KEY (automation, state, quarter)
+) WITHOUT ROWID;
+CREATE TRIGGER automation_totals_purged AFTER DELETE ON automations BEGIN
+	DELETE FROM automation_totals WHERE automation = old.id;
+END;
+ALTER TABLE automation_runs ADD COLUMN steps_kept INTEGER NOT NULL DEFAULT 1;
+DROP VIEW lake_runs;
+CREATE VIEW lake_runs AS
+	SELECT automation,
+		CASE WHEN state != 'ended' THEN state WHEN filtered_at IS NOT NULL THEN 'filtered' ELSE ended_how END AS state,
+		COALESCE(started_at, created_at) AS started_at,
+		(ended_at - started_at) / 1000.0 AS seconds,
+		1 AS runs, ended_at IS NOT NULL AND started_at IS NOT NULL AS timed
+	FROM automation_runs WHERE dry = 0 AND only_step IS NULL
+	UNION ALL
+	SELECT automation, state, quarter, took / 1000.0 / NULLIF(timed, 0), runs, timed FROM automation_totals;
+`,
+	// what each person may do here (People.ts, Role), in place of who started the workspace. A workspace
+	// always has an owner: with none left, whoever is here longest
+	`
+ALTER TABLE people ADD COLUMN role TEXT NOT NULL DEFAULT 'member';
+-- what everyone who is no owner becomes: this one line decides it
+UPDATE people SET role = 'member';
+UPDATE people SET role = 'owner' WHERE owner = 1 AND state = 'active';
+UPDATE people SET role = 'owner' WHERE NOT EXISTS (
+	SELECT 1 FROM people WHERE role = 'owner'
+) AND email = (SELECT email FROM people WHERE state = 'active' ORDER BY joined_at, email LIMIT 1);
+ALTER TABLE people DROP COLUMN owner;
+`,
 ]

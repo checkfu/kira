@@ -618,7 +618,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 
 		/** Erases an archived channel with everything said in it. Only a person may. */
 		purge: (id: string, actor: Actor, key: string): void => {
-			personOnly("Channel", actor)
+			personOnly("PurgeChannel", actor)
 			records.once(key, () => {
 				// a direct conversation is put away, never erased: its history names it as one, and
 				// with it gone its lines would be anybody's to read

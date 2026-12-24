@@ -172,6 +172,8 @@ const NOT_MOVES = {
 	remade: "its copy was made again on the host: its page says so",
 	remadeAt: "a read: when its copy was made again",
 	outputs: "what each step kira ran itself gave back: where the run stands is not changed",
+	history:
+		"old runs of a busy automation let go of their steps, then their rows: none that is not over",
 	spentMonth: "a read: what its runs have spent this month",
 	mailedTo: "a read: which automation an address is of",
 	nextWaiting: "a read: when an unanswered approval is next looked at",

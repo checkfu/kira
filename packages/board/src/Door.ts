@@ -244,7 +244,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		const person = personFor(call.actor)
 		// A held edit reaches this point directly. Its writer may have lost permission since review.
 		if (command === "DesignChange") {
-			admitCommand(command, call.actor, input, (bot) => board.bots.get(bot)?.mayWrite)
+			admitCommand(command, call.actor, input, board)
 		}
 		const design = command === "DesignChange" ? decode(Acts.DesignChange.input, input) : undefined
 		if (design?.preview === true) {
@@ -791,7 +791,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					asked.command === "DesignDraw" ? "DesignDraw" : "DesignSetFont",
 					call.actor,
 					asked.input,
-					(bot) => board.bots.get(bot)?.mayWrite,
+					board,
 				)
 				const input = readDesignOf(asked.input)
 				const doc = input._tag === "None" ? undefined : findDoc(input.value.design)
@@ -818,14 +818,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return false
 			}
 			return Result.isSuccess(
-				answering(() =>
-					admitCommand(
-						"AttachFile",
-						call.actor,
-						asked.input,
-						(bot) => board.bots.get(bot)?.mayWrite,
-					),
-				),
+				answering(() => admitCommand("AttachFile", call.actor, asked.input, board)),
 			)
 		},
 		/**
@@ -1429,12 +1422,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								)
 							}
 							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes
-							admitCommand(
-								given.command,
-								call.actor,
-								given.input,
-								(bot) => board.bots.get(bot)?.mayWrite,
-							)
+							admitCommand(given.command, call.actor, given.input, board)
 							hold(given.command, given.input, call, key)
 							return given.key === undefined && given.command !== "DesignChange"
 								? execute(given.command, given.input, call, key)

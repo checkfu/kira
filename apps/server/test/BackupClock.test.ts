@@ -153,7 +153,7 @@ describe("the backup kept every day", () => {
 
 	it.effect("tries a failed one less and less, tells the owner once, and takes it back", () =>
 		Effect.gen(function* () {
-			const { tries, world, wake, pass, told } = yield* makeWorkspace()
+			const { board, tries, world, wake, pass, told } = yield* makeWorkspace()
 			world.bucket = "refuses"
 			const { scheduler } = yield* wake
 			yield* pass(scheduler, 20 * HOUR)
@@ -183,6 +183,10 @@ describe("the backup kept every day", () => {
 			world.bucket = "refuses"
 			yield* pass(woken.scheduler, 3 * DAY)
 			assert.strictEqual(told(ADA).length, 1)
+			// every owner is told, one made since as well
+			board.people.setRole(BEN, "owner", person(ADA, 2))
+			yield* pass(woken.scheduler, 2 * HOUR)
+			assert.deepStrictEqual([told(ADA).length, told(BEN).length], [1, 1])
 		}),
 	)
 

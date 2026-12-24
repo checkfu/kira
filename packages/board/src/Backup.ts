@@ -4,6 +4,7 @@ import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { SKILL_SEEN_BY } from "./Skills.ts"
 import { mayReadConversation } from "./Said.ts"
+import { keepOwner } from "./People.ts"
 import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
@@ -88,6 +89,7 @@ export const TABLES = [
 	"automation_runs",
 	"automation_run_spends",
 	"automation_step_outputs",
+	"automation_totals",
 	"automation_hooks",
 	"automation_secrets",
 	"secret_asks",
@@ -574,6 +576,7 @@ export const restore = (sql: Sql, from: Backup): void =>
 					),
 				),
 			)
+			keepOwner(sql)
 			holdRestoredLinks(sql)
 			return
 		}

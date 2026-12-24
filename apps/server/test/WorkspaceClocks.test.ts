@@ -62,7 +62,8 @@ const stored = () => {
 }
 
 const workspace = (empty = false) => {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	if (!empty) {
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
@@ -95,10 +96,31 @@ const workspace = (empty = false) => {
 		}
 		return at
 	})
-	return { board, alarm, scheduler, ringWhenDue }
+	return { sql, board, alarm, scheduler, ringWhenDue }
 }
 
 describe("the workspace's alarm", () => {
+	it.effect("tidies the old runs of a busy automation, a day at a time", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(START)
+			const { sql, board, alarm, scheduler, ringWhenDue } = workspace()
+			board.automations.create({ id: "a1", title: "Busy" }, person(ADA, 3), "a1")
+			yield* scheduler.wake
+			assert.isNull(alarm.at)
+			sql.run("UPDATE automations SET runs = 600 WHERE id = 'a1'")
+			sql.run(
+				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
+					budget, state, ended_how, created_at, started_at, ended_at)
+				VALUES ('a1.1', 'a1', 1, 1, '{"kind":"manual"}', 'k', ?, 1, 'ended', 'done', 4, 5, 6)`,
+				ADA,
+			)
+			yield* scheduler.wake
+			assert.strictEqual(yield* ringWhenDue, START)
+			assert.isUndefined(board.automations.run("a1.1"))
+			assert.strictEqual(alarm.at, START + DAY)
+		}),
+	)
+
 	it.effect("wakes an idle workspace for an admitted run in a restored backup", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(START)
