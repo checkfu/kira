@@ -145,9 +145,25 @@ export const ROUTES = Object.keys(AppRoute.routes).flatMap(
  * The board, over the RPC protocol in memory, as the client reaches it: the one edge replaced.
  * The actor header is what the gate adds to every call for the person signed in.
  */
-const clientOver = (board: ReturnType<typeof makeBoard>) =>
+const clientOver = (
+	board: ReturnType<typeof makeBoard>,
+	fileReads: Effect.Effect<void> = Effect.void,
+) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
-		Layer.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Layer.provide(
+			served(
+				Effect.sync(() => {
+					const answers = handlers(board, PLAIN_HEADERS)
+					return {
+						...answers,
+						DocGet: (...args: Parameters<typeof answers.DocGet>) =>
+							Effect.andThen(fileReads, answers.DocGet(...args)),
+						DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
+							Effect.andThen(fileReads, answers.DesignEdit(...args)),
+					}
+				}),
+			),
+		),
 		Layer.provideMerge(
 			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 		),
@@ -219,9 +235,12 @@ const serverOver =
 			: new Response(null, { status: 404 })
 	}
 
-/** The app's services as `entry.ts` gives them, over the board; the router and host a test's. */
-export const appLayer = (at: string, board = seeded()) => {
-	return servicesOver(clientOver(board)).pipe(
+/**
+ * The app's services as `entry.ts` gives them, over the board; the router and host a test's.
+ * A read of a file waits for `fileReads`, where a test holds one back to see its page load.
+ */
+export const appLayer = (at: string, board = seeded(), fileReads?: Effect.Effect<void>) => {
+	return servicesOver(clientOver(board, fileReads)).pipe(
 		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),

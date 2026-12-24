@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect"
+import { Deferred, Effect, Option } from "effect"
 import { Router } from "effect/ui"
 import type { MessageLog } from "effect/ui"
 import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
@@ -42,6 +42,33 @@ describe("every page mounts in the app as the browser has it", () => {
 			assert.strictEqual(parsed._tag === "Some" ? parsed.value._tag : "none", tag, at)
 		}
 	})
+})
+
+// SEEN in main's checks: the rail began again when a design was said not to be there after "Loading"
+it("keeps the rail as it is while a design loads and is then said not to be there", async () => {
+	const answered = Deferred.makeUnsafe<void>()
+	await Effect.gen(function* () {
+		const page = yield* wholeApp
+		yield* page.expect(Locator.text("Loading design…")).toExist()
+		const { log } = yield* TestHost.TestHost
+		const before = log.entries().length
+		yield* Deferred.succeed(answered, undefined)
+		yield* TestHost.settle
+		yield* page.expect(Locator.text("Loading design…")).toBeAbsent()
+		assert.strictEqual(failuresIn(log.entries()), "")
+		const left = log
+			.entries()
+			.slice(before)
+			.flatMap((each) => (each._tag === "Unmounted" ? [each.path] : []))
+		assert.deepStrictEqual(
+			left.filter((path) => path.includes("[rail]")),
+			[],
+		)
+	}).pipe(
+		Effect.scoped,
+		Effect.provide(appLayer("/design/unknown", seeded(), Deferred.await(answered))),
+		Effect.runPromise,
+	)
 })
 
 /**
