@@ -7,7 +7,7 @@ import {
 	choicePickerStyle,
 	digitPick,
 } from "./ui/uicontext/components/ChoicePicker.ts"
-import { WEEK_STARTS_ON } from "./FilterWhen.ts"
+import { WEEK_STARTS_ON } from "@kira/board/ChosenFilter"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { ChoicePickerItem } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import { alsoItems, newChoiceItem } from "./ui/uicontext/components/ChoicePicker.core.ts"

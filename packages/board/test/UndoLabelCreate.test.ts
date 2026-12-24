@@ -31,7 +31,7 @@ const refusedWhy = (work: () => void) => {
 }
 
 describe("an agent's Undo of its own LabelCreate", () => {
-	it("archives the label, and the agent still archives no label by itself", () => {
+	it("archives the label, and the agent still recolours no label", () => {
 		const { board, call, door } = setUp()
 		door.act({ command: "LabelCreate", input: { name: "Scratch" }, key: "l1" }, call)
 		const label = board.labels.named("Scratch")
@@ -39,18 +39,14 @@ describe("an agent's Undo of its own LabelCreate", () => {
 		door.act({ command: "Undo", input: { change: made?.seq ?? 0 }, key: "u1" }, call)
 		assert.isTrue(board.labels.get(label?.id ?? "")?.archived)
 		assert.isUndefined(board.labels.named("Scratch"))
-		// a person's label stays theirs: the agent neither renames nor archives it
+		// a label's colour stays a person's to pick
 		const theirs = board.labels.create(
 			{ id: "l_bug", name: "Bug", color: "red" },
 			person(ADA, 3),
 			"l2",
 		)
 		assert.strictEqual(
-			refusedWhy(() => board.labels.edit(theirs.id, "name", "Bug", "Bugs", call.actor, "e1")),
-			"PeopleOnly",
-		)
-		assert.strictEqual(
-			refusedWhy(() => board.labels.edit(theirs.id, "archived", false, true, call.actor, "e2")),
+			refusedWhy(() => board.labels.edit(theirs.id, "color", "red", "blue", call.actor, "e1")),
 			"PeopleOnly",
 		)
 	})

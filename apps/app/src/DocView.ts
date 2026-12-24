@@ -3,7 +3,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Chosen, filterOf, keptBy } from "./FilterBar.ts"
+import { filterOf, keptBy } from "@kira/board/ChosenFilter"
+import { Chosen } from "./FilterBar.ts"
 import { statusGlyph } from "./fields.ts"
 import { issueHref } from "./routes.ts"
 import {
@@ -114,7 +115,7 @@ const askedFilter = (
 	me: string | undefined,
 ): IssueFilter | undefined => {
 	const base = {
-		...filterOf(asked.chosen),
+		...filterOf(asked.chosen, new Date()),
 		...(asked.project === null ? {} : { project: asked.project }),
 	}
 	return asked.list === "mine" ? (me === undefined ? undefined : { ...base, assignee: me }) : base

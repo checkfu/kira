@@ -275,7 +275,7 @@ describe("the door", () => {
 		})
 	})
 
-	it("makes a label for its person, puts it on an issue, and leaves renaming and archiving to people", () => {
+	it("makes a label for its person, puts it on an issue, and leaves its colour to people", () => {
 		const { board, call, act } = door()
 		board.issues.file({ id: "i1", title: "Fix login" }, person(ADA, 1), "i1")
 		const made = act(
@@ -304,9 +304,8 @@ describe("the door", () => {
 		// the same call, sent again with its key, makes nothing more
 		act({ command: "LabelCreate", input: { name: "Bug", color: "red" }, key: "lc" }, call)
 		assert.lengthOf(board.labels.list(), 2)
-		// renaming, recolouring and archiving stay with people
 		assert.strictEqual(
-			tagOf(() => board.labels.edit(label?.id ?? "", "name", "Bug", "Defect", call.actor, "le")),
+			tagOf(() => board.labels.edit(label?.id ?? "", "color", "red", "blue", call.actor, "le")),
 			"PeopleOnly",
 		)
 	})

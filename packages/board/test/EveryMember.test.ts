@@ -103,6 +103,13 @@ const DOOR_CASES: ReadonlyArray<DoorCase> = [
 	{ command: "IssueAssign", input: () => ({ issue: "KIR-1", assignee: BEN }) },
 	{ command: "IssueSetLabels", input: () => ({ issue: "KIR-1", labels: ["bug"] }) },
 	{ command: "LabelCreate", input: () => ({ name: "feature" }) },
+	{ command: "LabelRename", input: () => ({ label: "bug", name: "defect" }) },
+	{ command: "LabelArchive", input: () => ({ label: "bug" }) },
+	{
+		command: "LabelRestore",
+		input: () => ({ label: "bug" }),
+		after: (w) => w.adaDoes("LabelArchive", { label: "bug" }, "pre"),
+	},
 	{ command: "IssueArchive", input: () => ({ issue: "KIR-1" }) },
 	{
 		command: "IssueRestore",
@@ -171,6 +178,43 @@ const DOOR_CASES: ReadonlyArray<DoorCase> = [
 	{ command: "DocSetProject", input: () => ({ doc: "doc_1", project: "Gemini" }) },
 	{ command: "TableCreate", input: () => ({ title: "More rows" }) },
 	{ command: "TableAddColumn", input: (w) => ({ table: w.tableId, name: "Notes", kind: "text" }) },
+	{
+		command: "TableChangeColumn",
+		input: (w) => ({ table: w.tableId, column: "Name", name: "Title" }),
+	},
+	{
+		command: "TableRemoveColumn",
+		input: (w) => ({ table: w.tableId, column: "Spare" }),
+		after: (w) =>
+			w.adaDoes("TableAddColumn", { table: w.tableId, name: "Spare", kind: "text" }, "pre"),
+	},
+	{
+		command: "TableRestoreColumn",
+		input: (w) => ({ table: w.tableId, column: "Spare" }),
+		after: (w) => {
+			w.adaDoes("TableAddColumn", { table: w.tableId, name: "Spare", kind: "text" }, "pre")
+			w.adaDoes("TableRemoveColumn", { table: w.tableId, column: "Spare" }, "pre2")
+		},
+	},
+	{ command: "TableAddView", input: (w) => ({ table: w.tableId, name: "Mine" }) },
+	{ command: "TableSetView", input: (w) => ({ table: w.tableId, name: "Every row" }) },
+	{
+		command: "TableRemoveView",
+		input: (w) => ({ table: w.tableId, view: "Mine" }),
+		after: (w) => w.adaDoes("TableAddView", { table: w.tableId, name: "Mine" }, "pre"),
+	},
+	{
+		command: "MessagePin",
+		input: () => ({ message: "message_c", pinned: true }),
+		after: (w) => {
+			w.board.channels.create({ id: "chn_pins", title: "pins" }, person(ADA, 21), "pre")
+			w.board.messages.post(
+				{ id: "message_c", homeType: "channel", home: "chn_pins", body: "Said here" },
+				person(ADA, 22),
+				"pre2",
+			)
+		},
+	},
 	{ command: "RowAdd", input: (w) => ({ table: w.tableId, rows: [{ Name: "Second" }] }) },
 	{ command: "RowSet", input: (w) => ({ row: w.row, set: { Name: "Changed" } }) },
 	{ command: "TableArchive", input: (w) => ({ table: w.tableId }) },
@@ -649,7 +693,7 @@ const PERSON_ONLY_WHY: Readonly<
 	Standing: { why: "what an agent may go on doing without asking is a person's yes" },
 	DesignAgentEditsSeen: { why: "a person says they have seen what an agent drew" },
 	Label: {
-		why: "an agent puts labels on issues and makes them (LabelCreate), but renames, recolours and archives none (Labels.ts says so)",
+		why: "an agent makes, renames, archives and restores labels, but a label's colour is a person's to pick (Labels.ts says so)",
 		ask: true,
 	},
 	LibraryItem: { why: "the whiteboard's library of shapes is a person's", ask: true },

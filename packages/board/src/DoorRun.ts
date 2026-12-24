@@ -41,6 +41,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "IssueAssign":
 			case "IssueDelegate":
 			case "LabelCreate":
+			case "LabelRename":
+			case "LabelArchive":
+			case "LabelRestore":
 			case "IssueTemplateSave":
 			case "IssueTemplateRemove":
 			case "IssueSetLabels":
@@ -57,6 +60,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "CodeSay":
 			case "CodeStart":
 			case "MessageEdit":
+			case "MessagePin":
 			case "Propose":
 			case "Handoff":
 			case "SecretAsk":
@@ -75,6 +79,12 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "DocCreate":
 			case "TableCreate":
 			case "TableAddColumn":
+			case "TableChangeColumn":
+			case "TableRemoveColumn":
+			case "TableRestoreColumn":
+			case "TableAddView":
+			case "TableSetView":
+			case "TableRemoveView":
 			case "TableArchive":
 			case "TableRestore":
 			case "RowAdd":
