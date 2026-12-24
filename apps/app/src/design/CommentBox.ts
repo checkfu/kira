@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource, lookingWords } from "../Looking.ts"
 import { Spot } from "@kira/board/Messages"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
@@ -84,6 +85,7 @@ const CommentBoxEvents = UiSchema.TaggedEnum({
 
 export const CommentBox = Html.component({
 	name: "CommentBox",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({ home: Schema.String, spot: Spot }),
 	model: Schema.Struct({
 		send: Send,
@@ -160,7 +162,7 @@ export const CommentBox = Html.component({
 						...keptAs(h.queries.me, `doc:${home}:pin`),
 						outcome: outcomeOf(model.send),
 						// one at a time: what is typed meanwhile is kept for the next
-						...(model.send._tag === "Pending" ? { disabledReason: "Sending…" } : {}),
+						disabledReason: model.send._tag === "Pending" ? "Sending…" : lookingWords(lookingOf(h)),
 						hints: false,
 						mentionables: mentionablesOf(namedIn(h.queries)),
 						names: { query: model.naming, items: thingsNamed(h.queries, model.naming, "key") },

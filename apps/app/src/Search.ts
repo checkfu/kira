@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -944,7 +945,14 @@ const shellShown = (
 	query: string,
 	record: OnRecord | null,
 	here: ActsHere | null,
-): ReadonlyArray<ShellCommand> => (step === "commands" ? commandsMatching(query, record, here) : [])
+	looking: boolean,
+): ReadonlyArray<ShellCommand> =>
+	// for a viewer, only the ones that go somewhere
+	step === "commands"
+		? commandsMatching(query, looking ? null : record, looking ? null : here).filter(
+				(each) => !looking || each.id.startsWith("go:"),
+			)
+		: []
 
 /** The record the page is of: the one its address holds, or the open issue once it is read. */
 const recordHere = (
@@ -1017,7 +1025,7 @@ const Leaving = Schema.Literals(["back", "away"]).pipe(
 const SearchShown = Html.component({
 	name: "Search",
 	// the pieces' words: kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	// `active`: the row Enter opens, by its place among the rows shown (see rowsOf)
 	model: Schema.Struct({
 		open: Schema.Boolean,
@@ -1262,6 +1270,7 @@ const SearchShown = Html.component({
 					$.model.query,
 					recordHere($.props, $.queries.issue),
 					$.props.acts ?? null,
+					lookingOf($),
 				).find((each) => each.id === id)
 				return command === undefined ? $.model : runShell(command)
 			},
@@ -1285,6 +1294,7 @@ const SearchShown = Html.component({
 						$.model.query,
 						recordHere($.props, $.queries.issue),
 						$.props.acts ?? null,
+						lookingOf($),
 					),
 					$.model.step === "commands"
 						? groupsOf(
@@ -1361,6 +1371,7 @@ const SearchShown = Html.component({
 			model.query,
 			recordHere(h.props, h.queries.issue),
 			h.props.acts ?? null,
+			lookingOf(h),
 		)
 		// every row by its place: the field names the active one, which Enter opens
 		const rows = rowsOf(commands, shell, groups)

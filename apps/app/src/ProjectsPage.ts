@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { PROJECT_FIELDS, PROJECT_FILTER } from "./ProjectKeys.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
@@ -255,7 +256,7 @@ const styles = stylex.create({
 export const ProjectsPage = Html.component({
 	name: "ProjectsPage",
 	// the pieces' words: kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	props: Schema.Struct({
 		/** both from the address (`?view=timeline&zoom=week`), so a link and a reload keep them */
 		layout: Layout,
@@ -367,7 +368,8 @@ export const ProjectsPage = Html.component({
 			// what was written is kept as the dialog closes, and taken up again as it opens
 			ChangedComposer: ({ open }) =>
 				$.evolve({
-					draft: (d) => (open ? openProjectDraft(d, writingProject()) : closeProjectDraft(d)),
+					draft: (d) =>
+						open && !lookingOf($) ? openProjectDraft(d, writingProject()) : closeProjectDraft(d),
 				}),
 			Discarded: () => $.evolve({ draft: discardProjectDraft }),
 			ComposedInGroup: ({ group }) => {
@@ -461,27 +463,29 @@ export const ProjectsPage = Html.component({
 			h,
 			{
 				trail: [{ label: "Projects" }],
-				actions: NewProjectDialog(
-					h,
-					model.draft,
-					people,
-					{
-						opened: (open) => ProjectsPageMessage.ChangedComposer({ open }),
-						typedTitle: (title) => ProjectsPageMessage.UpdatedTitle({ title }),
-						typedDescription: (description) =>
-							ProjectsPageMessage.UpdatedDescription({ description }),
-						enteredTitle: ProjectsPageMessage.EnteredNewTitle(),
-						openedPicker: (key) => ProjectsPageMessage.OpenedPicker({ key }),
-						closedPicker: ProjectsPageMessage.ClosedPicker(),
-						typedQuery: (query) => ProjectsPageMessage.TypedQuery({ query }),
-						picked: (value) => ProjectsPageMessage.PickedChoice({ value }),
-						dated: (key, day) => ProjectsPageMessage.PickedDay({ key, day }),
-						submitted: ProjectsPageMessage.SubmittedNewProject(),
-						discarded: ProjectsPageMessage.Discarded(),
-					},
-					(dialog) =>
-						dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New project")),
-				),
+				actions:
+					!lookingOf(h) &&
+					NewProjectDialog(
+						h,
+						model.draft,
+						people,
+						{
+							opened: (open) => ProjectsPageMessage.ChangedComposer({ open }),
+							typedTitle: (title) => ProjectsPageMessage.UpdatedTitle({ title }),
+							typedDescription: (description) =>
+								ProjectsPageMessage.UpdatedDescription({ description }),
+							enteredTitle: ProjectsPageMessage.EnteredNewTitle(),
+							openedPicker: (key) => ProjectsPageMessage.OpenedPicker({ key }),
+							closedPicker: ProjectsPageMessage.ClosedPicker(),
+							typedQuery: (query) => ProjectsPageMessage.TypedQuery({ query }),
+							picked: (value) => ProjectsPageMessage.PickedChoice({ value }),
+							dated: (key, day) => ProjectsPageMessage.PickedDay({ key, day }),
+							submitted: ProjectsPageMessage.SubmittedNewProject(),
+							discarded: ProjectsPageMessage.Discarded(),
+						},
+						(dialog) =>
+							dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New project")),
+					),
 			},
 			h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
 				h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
@@ -592,7 +596,7 @@ export const ProjectsPage = Html.component({
 								barFields: false,
 								noPeekButton: true,
 								selectable: false,
-								create: "New project",
+								...(lookingOf(h) ? {} : { create: "New project" }),
 								noun: { one: "project", other: "projects" },
 								empty: readFailed(h.queries.projects)
 									? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
@@ -605,7 +609,7 @@ export const ProjectsPage = Html.component({
 										: {
 												title: "No projects yet",
 												hint: "A project groups issues toward a goal.",
-												create: "New project",
+												...(lookingOf(h) ? {} : { create: "New project" }),
 												art: "statuses",
 											},
 								fresh: model.fresh,

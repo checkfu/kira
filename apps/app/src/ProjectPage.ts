@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
@@ -349,7 +350,7 @@ const hookWords = (heard: HookHeard | undefined): string | null => {
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
 	// the pieces' words: kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		picker: OpenPicker,
@@ -699,7 +700,9 @@ export const ProjectPage = Html.component({
 					projectView(
 						h,
 						keptAs(h.queries.me, `description:project:${loaded.id}`),
-						loaded,
+						// a viewer reads it as an archived one is read, without being told it is
+						{ ...loaded, archived: loaded.archived || lookingOf(h) },
+						loaded.archived,
 						model,
 						peopleOf(h.queries.people),
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
@@ -899,7 +902,9 @@ const pickersOf = (
 const projectView = (
 	h: Html.H<ProjectPageMessage>,
 	draft: { readonly draftKey?: string },
+	/** archived here too when the reader may only look */
 	project: DetailedProject,
+	archived: boolean,
 	model: {
 		readonly picker: OpenPicker
 		readonly error: string | null
@@ -937,7 +942,7 @@ const projectView = (
 		hidden: model.side === "hidden",
 		readOnly: project.archived,
 		banner:
-			project.archived &&
+			archived &&
 			ArchivedBanner(h, {
 				what: "project",
 				restore: { pressed: ProjectPageMessage.ClickedRestore() },
@@ -1037,7 +1042,7 @@ const projectView = (
 				props: {
 					type: "project",
 					id: project.id,
-					archived: project.archived,
+					archived,
 					earlier: past.earlier,
 					lines: activityLines({
 						activity: past.history,

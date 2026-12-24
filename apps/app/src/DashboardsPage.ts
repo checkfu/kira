@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
 import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -98,7 +99,7 @@ const DashboardsMessage = UiSchema.TaggedEnum({
 /** The dashboards, newest first. */
 export const DashboardsPage = Html.component({
 	name: "DashboardsPage",
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	/** show: which pill is lit, the saved views or the dashboards, read from the address */
 	props: Schema.Struct({ show: Schema.Literals(SHOWS) }),
 	model: Schema.Struct({ archived: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
@@ -160,7 +161,7 @@ export const DashboardsPage = Html.component({
 			{
 				trail: [{ label: "Views" }],
 				// only the dashboards are started here: a view is saved from the list it is of
-				...(h.props.show === "dashboards"
+				...(h.props.show === "dashboards" && !lookingOf(h)
 					? {
 							actions: NewInHeader(h)
 								.on("click", DashboardsMessage.ClickedNew())

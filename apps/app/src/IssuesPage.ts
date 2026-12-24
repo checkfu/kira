@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
@@ -563,7 +564,7 @@ const labelIds = (value: Value): ReadonlyArray<string> | undefined =>
 const IssuesPageShown = Html.component({
 	name: "IssuesPage",
 	// the pieces' words: kira's, from the shell; and its time, for what an SLA leaves
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	/** The project whose issues to list, or null for every issue. */
 	props: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
@@ -1007,7 +1008,7 @@ const IssuesPageShown = Html.component({
 				$.evolve({ chosen: nothingChosen }).run(addressed($.props.layout, nothingChosen)),
 			// Triage's own New issue files in Triage, where its page says new issues wait
 			ChangedComposer: ({ open }) =>
-				!open
+				!open || lookingOf($)
 					? $.evolve({ draft: closeDraft })
 					: $.props.list === "triage"
 						? opens(writing("triage", inProject), "triage")
@@ -1419,36 +1420,37 @@ const IssuesPageShown = Html.component({
 								part: "end",
 							},
 						}),
-					NewIssueDialog(
-						h,
-						model.draft,
-						peopleOf(h.queries.people),
-						botsOf(h.queries.bots, h.queries.hosted),
-						projects,
-						AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
-						{
-							opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
-							typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
-							typedDescription: (description, caret) =>
-								IssuesPageMessage.UpdatedDescription({ description, caret }),
-							pasted: (pictures) => IssuesPageMessage.PastedPictures({ pictures }),
-							naming: (at) => IssuesPageMessage.MovedNaming({ at }),
-							named: (description, caret) => IssuesPageMessage.TookName({ description, caret }),
-							enteredTitle: IssuesPageMessage.EnteredNewTitle(),
-							openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
-							closedPicker: IssuesPageMessage.ClosedPicker(),
-							typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
-							picked: (value) => IssuesPageMessage.PickedChoice({ value }),
-							pickedDue: (day) => IssuesPageMessage.PickedDue({ day }),
-							pickedTemplate: (value) => IssuesPageMessage.PickedTemplate({ value }),
-							submitted: IssuesPageMessage.SubmittedNewIssue(),
-							pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
-							discarded: IssuesPageMessage.Discarded(),
-						},
-						h.queries,
-						(dialog) =>
-							dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New issue")),
-					),
+					!lookingOf(h) &&
+						NewIssueDialog(
+							h,
+							model.draft,
+							peopleOf(h.queries.people),
+							botsOf(h.queries.bots, h.queries.hosted),
+							projects,
+							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+							{
+								opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
+								typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
+								typedDescription: (description, caret) =>
+									IssuesPageMessage.UpdatedDescription({ description, caret }),
+								pasted: (pictures) => IssuesPageMessage.PastedPictures({ pictures }),
+								naming: (at) => IssuesPageMessage.MovedNaming({ at }),
+								named: (description, caret) => IssuesPageMessage.TookName({ description, caret }),
+								enteredTitle: IssuesPageMessage.EnteredNewTitle(),
+								openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
+								closedPicker: IssuesPageMessage.ClosedPicker(),
+								typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
+								picked: (value) => IssuesPageMessage.PickedChoice({ value }),
+								pickedDue: (day) => IssuesPageMessage.PickedDue({ day }),
+								pickedTemplate: (value) => IssuesPageMessage.PickedTemplate({ value }),
+								submitted: IssuesPageMessage.SubmittedNewIssue(),
+								pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
+								discarded: IssuesPageMessage.Discarded(),
+							},
+							h.queries,
+							(dialog) =>
+								dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New issue")),
+						),
 				],
 			},
 			inProject !== null &&
@@ -1609,7 +1611,7 @@ const IssuesPageShown = Html.component({
 										: { sums: { key: "estimate", unit: "pts" } }),
 									// by hand, a row is dragged to where it goes: one order for everyone
 									reorderable: model.ordering === "manual",
-									create: "New issue",
+									...(lookingOf(h) ? {} : { create: "New issue" }),
 									noun: { one: "issue", other: "issues" },
 									empty: readFailed(h.queries.issues)
 										? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }

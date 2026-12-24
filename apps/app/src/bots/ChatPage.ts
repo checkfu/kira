@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource, lookingWords } from "../Looking.ts"
 import { HeldFiles, filesFor, missingPicture, withoutSent } from "../MessageFiles.ts"
 import { Finding, findIn } from "./Find.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
@@ -427,7 +428,7 @@ export const BotChatPage = Html.component({
 		reply: Schema.optional(Schema.String),
 		id: Schema.String,
 	}),
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		/** the dialog that asks a bot to join this conversation */
@@ -1306,11 +1307,12 @@ export const BotChatPage = Html.component({
 							whileRunning: "steer",
 							stopLabel: "Stop now",
 							disabledReason:
-								life._tag === "Starting" || life._tag === "NotStarted"
+								lookingWords(lookingOf(h)) ??
+								(life._tag === "Starting" || life._tag === "NotStarted"
 									? `Wait for ${name} to start.`
 									: bot?.paused === true
 										? pausedWords(name, mine)
-										: null,
+										: null),
 							commands: skillCommands(h.queries.skills, bot?.skills ?? []),
 							hints: false,
 							// the caret is in the box as the page opens, or as soon as the box takes words: a
