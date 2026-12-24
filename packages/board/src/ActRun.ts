@@ -1,4 +1,5 @@
 import { Result } from "effect"
+import type { Schema } from "effect"
 import { actOf } from "./AutomationActs.ts"
 import type { Automations } from "./Automations.ts"
 import type { Board } from "./Board.ts"
@@ -30,7 +31,7 @@ export const acted = (
 	door: Door,
 	run: string,
 	acting: Acting,
-	input: unknown,
+	input: Schema.Json,
 	key: string,
 	at: number,
 	/** makes the ids of what the command creates: new for each call */

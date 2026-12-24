@@ -859,7 +859,7 @@ export interface Checking {
 	/** What a message's home of this id is, for a condition on a message's home; absent, not asked. */
 	readonly homeOf?: (id: string) => HomeType | undefined
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
-	readonly actProblem?: (command: string, input: unknown) => string | null
+	readonly actProblem?: (command: string, input: Schema.Json) => string | null
 	/** Why a tool step can't run, or null; absent, a tool step is a problem. */
 	readonly toolProblem?: (
 		bot: string,

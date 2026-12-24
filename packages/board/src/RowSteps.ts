@@ -1,13 +1,16 @@
-import { Predicate } from "effect"
+import type { Schema } from "effect"
 import { cellGiven } from "./CellText.ts"
 import { linkedCell } from "./DataTables.ts"
 import type { DataRow, DataTable, TableField } from "./DataTables.ts"
+import { isList, isRecord } from "./JsonValues.ts"
 import { isCalendarDay, onOneLineText } from "./Values.ts"
 
 // An automation's steps that write a table's rows. A cell is named by its column's id, which a
 // rename keeps, or by its name, as an agent writes it. What a run fills in is always text, so each
 // cell is read as its column takes it before the door is asked; and what a step names is checked
 // as it is saved, so a column taken away is a problem of the step and not a failed run.
+
+type Json = Schema.Json
 
 /** The tables, as far as a row step asks. */
 interface TablesAsked {
@@ -31,30 +34,26 @@ const columnNamed = (fields: ReadonlyArray<TableField>, name: string): TableFiel
 	)
 }
 
-const templated = (value: unknown) => JSON.stringify(value ?? null).includes("{{")
-const textOf = (value: unknown) => (typeof value === "string" ? value : "")
+const templated = (value: Json | undefined) => JSON.stringify(value ?? null).includes("{{")
+const textOf = (value: Json | undefined) => (typeof value === "string" ? value : "")
 
 /** The table a step writes in, when what it was given says; undefined when only the run will. */
-const tableOf = (
-	tables: TablesAsked,
-	command: string,
-	input: { readonly [part: string]: unknown },
-) =>
+const tableOf = (tables: TablesAsked, command: string, input: { readonly [part: string]: Json }) =>
 	command === "RowAdd"
 		? tables.get(textOf(input["table"]).trim())
 		: tables.get(tables.row(textOf(input["row"]).trim())?.table ?? "")
 
 /** A row step's input with each cell read as its column takes it; any other command's as it is. */
-export const rowInputRead = (tables: TablesAsked, command: string, input: unknown): unknown => {
-	if ((command !== "RowAdd" && command !== "RowSet") || !Predicate.isObject(input)) {
+export const rowInputRead = (tables: TablesAsked, command: string, input: Json): Json => {
+	if ((command !== "RowAdd" && command !== "RowSet") || !isRecord(input)) {
 		return input
 	}
 	const table = tableOf(tables, command, input)
 	if (table === undefined) {
 		return input
 	}
-	const read = (cells: unknown) =>
-		Predicate.isObject(cells)
+	const read = (cells: Json) =>
+		isRecord(cells)
 			? Object.fromEntries(
 					Object.entries(cells).map(([name, value]) => {
 						const field = columnNamed(table.fields, name)
@@ -65,7 +64,7 @@ export const rowInputRead = (tables: TablesAsked, command: string, input: unknow
 	return Object.fromEntries(
 		Object.entries(input).map(([part, value]) => [
 			part,
-			part === "rows" && Array.isArray(value)
+			part === "rows" && isList(value)
 				? value.map(read)
 				: part === "set" || part === "was"
 					? read(value)
@@ -75,12 +74,12 @@ export const rowInputRead = (tables: TablesAsked, command: string, input: unknow
 }
 
 /** Whether a value written in the step itself is one its column takes; a person or a link is the run's to find. */
-const takes = (field: TableField, value: unknown): boolean => {
+const takes = (field: TableField, value: Json): boolean => {
 	const given = cellGiven(field, value)
 	if (given === null) {
 		return true
 	}
-	const offers = (name: unknown) => field.choices.some((choice) => choice.name === name)
+	const offers = (name: Json) => field.choices.some((choice) => choice.name === name)
 	switch (field.kind) {
 		case "number":
 			return typeof given === "number"
@@ -90,7 +89,7 @@ const takes = (field: TableField, value: unknown): boolean => {
 		case "status":
 			return offers(given)
 		case "multi":
-			return Array.isArray(given) && given.every(offers)
+			return isList(given) && given.every(offers)
 		case "date":
 			return typeof given === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(given) && isCalendarDay(given)
 		case "url":
@@ -101,7 +100,7 @@ const takes = (field: TableField, value: unknown): boolean => {
 		case "person":
 			return typeof given === "string"
 		case "link":
-			return typeof given === "string" || Predicate.isObject(given)
+			return typeof given === "string" || isRecord(given)
 	}
 }
 
@@ -109,11 +108,11 @@ const takes = (field: TableField, value: unknown): boolean => {
 export const rowStepProblem = (
 	tables: TablesAsked,
 	command: string,
-	input: unknown,
+	input: Json,
 ): string | null => {
 	if (
 		(command !== "RowAdd" && command !== "RowSet" && command !== "RowArchive") ||
-		!Predicate.isObject(input)
+		!isRecord(input)
 	) {
 		return null
 	}
@@ -127,10 +126,9 @@ export const rowStepProblem = (
 	if (table?.archived === true) {
 		return `Its table ${table.title} is archived. Pick another, or restore it.`
 	}
-	const given = command === "RowAdd" ? input["rows"] : [input["set"], input["was"]]
-	const cells = (Array.isArray(given) ? given : []).flatMap((each) =>
-		Predicate.isObject(each) ? Object.entries(each) : [],
-	)
+	const added = input["rows"]
+	const given = command === "RowAdd" ? (isList(added) ? added : []) : [input["set"], input["was"]]
+	const cells = given.flatMap((each) => (isRecord(each) ? Object.entries(each) : []))
 	const everywhere = table === undefined ? tables.list(undefined, false, true) : []
 	for (const [name, value] of cells) {
 		// a row only the run knows may be in any table, so its column has to be in one of them

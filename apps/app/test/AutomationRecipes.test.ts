@@ -14,6 +14,7 @@ import { NowProvider } from "../src/Now.ts"
 import { automationFromHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { stepCard } from "./stepPanel.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // The rules a new automation can start from: each can be turned on once its blanks are filled.
@@ -243,7 +244,8 @@ describe("the recipes a new automation can start from", () => {
 			yield* page.change(HtmlLocator.label("Table to add to"), "t1")
 			yield* page.change(HtmlLocator.label("Column for what was sent"), "f1")
 			yield* page.click(use)
-			yield* page.expect(HtmlLocator.label("Table")).toHaveValue("t1")
+			yield* page.click(stepCard("Add row"))
+			// the columns of the table picked
 			yield* page.expect(HtmlLocator.label("Amount")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

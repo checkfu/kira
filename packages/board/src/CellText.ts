@@ -37,7 +37,7 @@ const readNames = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(
  * A cell written as text, as the door takes it for its column: nothing written empties the cell. A
  * text its column can't read stays as it is, so the door refuses it in its own words.
  */
-export const cellGiven = (field: TableField, value: unknown): unknown => {
+export const cellGiven = (field: TableField, value: Schema.Json): Schema.Json => {
 	const offers = (name: string) => field.choices.some((choice) => choice.name === name)
 	if (field.kind === "multi" && Array.isArray(value)) {
 		// a list a run filled in arrives as one text

@@ -81,7 +81,16 @@ const ran = (made: Board, command: string, input: Input, pieces: ReadonlyArray<s
 	const came =
 		acting === undefined
 			? undefined
-			: acted(made, makeDoor(made), run, acting, filledInput(input, pieces), run, 9, `s${saves}`)
+			: acted(
+					made,
+					makeDoor(made),
+					run,
+					acting,
+					filledInput(input, pieces) ?? null,
+					run,
+					9,
+					`s${saves}`,
+				)
 	made.automations.ended(run, "done", 0, 10)
 	return came
 }
