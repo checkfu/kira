@@ -383,8 +383,10 @@ it("keeps the current preview when a slower initial answer arrives", async () =>
 	const answers = AskQuestion.toLayer(
 		Effect.succeed(({ question }) =>
 			question.shape === "number"
-				? Effect.succeed([{ label: null, series: null, value: 3 }])
-				: Effect.as(Deferred.await(held), [{ label: "backlog", series: null, value: 1 }]),
+				? Effect.succeed([{ label: null, series: null, value: 3, unpriced: 0 }])
+				: Effect.as(Deferred.await(held), [
+						{ label: "backlog", series: null, value: 1, unpriced: 0 },
+					]),
 		),
 	)
 	await Effect.gen(function* () {

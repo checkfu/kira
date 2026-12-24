@@ -45,6 +45,8 @@ const TheStage = Html.component({
 				pen: null,
 				marquee: null,
 				armed: null,
+				playing: null,
+				play: null,
 				guides: [],
 				measures: [],
 				points: null,
