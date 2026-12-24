@@ -90,6 +90,12 @@ const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 	go("settings", "Settings", "settings", AppRoute.Settings.href()),
 ]
 
+/**
+ * Found by its words, and not in the list shown before any are typed: a workspace that plans in no
+ * cycles is not shown them, and one that does has them in its sidebar.
+ */
+const CYCLES = go("cycles", "Cycles", "refresh", AppRoute.Cycles.href())
+
 /** Offered besides, first, on a record's page: an automation run on that record. */
 const ON_RECORD: ShellCommand = {
 	id: "run:automation",
@@ -156,6 +162,7 @@ export const commandsMatching = (
 		...(record?.on === "issue" ? ON_ISSUE : []),
 		...actsOf(here),
 		...SHELL_COMMANDS,
+		...(words.length === 0 ? [] : [CYCLES]),
 	].filter((command) => {
 		const label = command.label.toLowerCase()
 		return words.every((word) => label.includes(word))

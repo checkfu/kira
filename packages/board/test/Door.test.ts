@@ -174,6 +174,43 @@ describe("the door", () => {
 		assert.include(does, '["red","green","blue"]')
 	})
 
+	it("makes a cycle, plans an issue into it by name, and lists how far along it is", () => {
+		const { act, get, call } = door()
+		act({ command: "IssueFile", input: { title: "Fix it", estimate: 3 }, key: "i" }, call)
+		const make = { name: "Cycle 1", start: "2027-01-04", end: "2027-01-17" }
+		act({ command: "CycleCreate", input: make, key: "c" }, call)
+		assert.strictEqual(
+			act({ command: "IssueSetCycle", input: { issue: "KIR-1", cycle: "cycle 1" }, key: "s" }, call)
+				.done,
+			"Put KIR-1 in the cycle Cycle 1",
+		)
+		assert.strictEqual(get({ key: "KIR-1" }, call).issue?.cycle, "Cycle 1")
+		act(
+			{
+				command: "CycleEdit",
+				input: { cycle: "Cycle 1", name: "One", end: "2027-01-18" },
+				key: "e",
+			},
+			call,
+		)
+		assert.deepStrictEqual(get({ cycles: true }, call).cycles, [
+			{
+				name: "One",
+				start: "2027-01-04",
+				end: "2027-01-18",
+				closed: false,
+				progress: { done: 0, total: 1 },
+				points: { done: 0, total: 3 },
+			},
+		])
+		assert.include(
+			refusedBy(() =>
+				act({ command: "IssueSetCycle", input: { issue: "KIR-1", cycle: "Two" }, key: "n" }, call),
+			)?.message,
+			"There are: One.",
+		)
+	})
+
 	it("makes a project's milestones, puts an issue in one by name, and shows both", () => {
 		const { board, call, act, get } = door()
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
@@ -269,6 +306,7 @@ describe("the door", () => {
 				due: null,
 				estimate: null,
 				milestone: null,
+				cycle: null,
 				archived: false,
 				updatedAt: "2027-01-15T08:00:00.000Z",
 				url: "https://app.example/issue/KIR-1",
@@ -5484,6 +5522,7 @@ describe("a call with a field misnamed or missing", () => {
 			"code",
 			"automation",
 			"mentions",
+			"cycles",
 			"library",
 		]) {
 			assert.include(GET_TAKES, field)

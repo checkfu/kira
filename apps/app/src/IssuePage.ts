@@ -77,6 +77,7 @@ import {
 	HostedBots,
 	ALL_LABELS,
 	LabelsOf,
+	CyclesOf,
 	MilestonesOf,
 	BotNames,
 	CONTACTS_A_READ,
@@ -106,7 +107,7 @@ import {
 	ActivityPages,
 } from "./Kira.ts"
 import { copiedToast, onOpenFiled, openFiled } from "./NewIssue.ts"
-import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
+import type { BotChoice, CycleListed, Label, MilestoneListed } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf, repeatsWay } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
@@ -464,6 +465,7 @@ export const IssuePage = Html.component({
 				return project === null || project === undefined ? undefined : { project }
 			},
 		},
+		cycles: { query: CyclesOf, args: () => ({}) },
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
@@ -925,6 +927,7 @@ export const IssuePage = Html.component({
 							botsOf(h.queries.bots, h.queries.hosted),
 							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 							AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+							AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : [],
 							nowOf(h),
 						),
 				}),
@@ -1078,6 +1081,7 @@ const issueView = (
 	bots: ReadonlyArray<BotChoice>,
 	labels: ReadonlyArray<Label>,
 	milestones: ReadonlyArray<MilestoneListed>,
+	cycles: ReadonlyArray<CycleListed>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
 ) =>
@@ -1234,7 +1238,7 @@ const issueView = (
 								parentField([...links.named, ...past.named].map((one) => choiceOf(prefix, one))),
 								originalField([...links.named, ...past.named].map((one) => choiceOf(prefix, one))),
 								// the milestones too: a line that moved it names the milestone, as its picker does
-								...listFields(people, projects, bots, labels, [], milestones),
+								...listFields(people, projects, bots, labels, [], milestones, cycles),
 							],
 						},
 						links: links.links,
@@ -1254,6 +1258,7 @@ const issueView = (
 				project: issue.project,
 				estimate: issue.estimate,
 				milestones: { milestone: issue.milestone, of: milestones },
+				cycles: { cycle: issue.cycle, of: cycles },
 				delegation: { delegate: issue.delegate, bots },
 				due: {
 					day: issue.due,

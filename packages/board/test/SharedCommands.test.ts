@@ -111,6 +111,8 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	WorkspaceSizeGet: { none: "for the people who look after the workspace" },
 	Labels: { by: "get issue" },
 	Milestones: { by: "get project" },
+	Cycles: { by: "get cycles" },
+	CycleAdded: { none: "a page's fold; an issue's activity says when it was planned" },
 	ProjectChannels: { by: "get project" },
 	ThreadsMine: { none: "a person's own inbox" },
 	IssueTemplates: { by: "get template" },

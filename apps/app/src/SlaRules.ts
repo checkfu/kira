@@ -26,6 +26,7 @@ import {
 	settledAs,
 	SlasOf,
 } from "./Kira.ts"
+import { CyclesOf } from "./kira/Cycles.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { listed } from "./ScheduleWords.ts"
@@ -169,6 +170,7 @@ export const SlaRules = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		cycles: { query: CyclesOf, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 	},
 }).make({
@@ -236,6 +238,7 @@ export const SlaRules = Html.component({
 			actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
 			projects,
 			labels: Option.getOrElse(AsyncResult.value(h.queries.labels), () => []),
+			cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
 			channels: [],
 			tables: [],
 		})

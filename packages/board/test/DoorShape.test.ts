@@ -252,6 +252,7 @@ describe("an agent's smaller gaps", () => {
 			creator: [],
 			member: [],
 			milestone: [],
+			cycle: [],
 			due: [],
 			created: [],
 			updated: [],

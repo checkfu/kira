@@ -140,6 +140,7 @@ export const filterOf = (chosen: ViewChosen, now: Date) => {
 		...(chosen.milestone.length > 0 && not("milestone")
 			? { milestones: [one(chosen.milestone) ?? null] }
 			: {}),
+		...(chosen.cycle.length > 0 && not("cycle") ? { cycles: [one(chosen.cycle) ?? null] } : {}),
 		...(chosen.parent.length > 0 && not("parent") ? { parents: [one(chosen.parent) ?? null] } : {}),
 		...(chosen.labels.length > 0 && not("labels") ? { labels: chosen.labels } : {}),
 		...(chosen.creator.length > 0 && not("creator") && one(chosen.creator) !== null
@@ -165,6 +166,7 @@ export const filterOf = (chosen: ViewChosen, now: Date) => {
 		...(chosen.milestone.length > 0 && !not("milestone")
 			? { milestone: one(chosen.milestone) ?? null }
 			: {}),
+		...(chosen.cycle.length > 0 && !not("cycle") ? { cycle: one(chosen.cycle) ?? null } : {}),
 		...(chosen.creator.length > 0 && !not("creator") && one(chosen.creator) !== null
 			? { createdBy: one(chosen.creator) ?? "" }
 			: {}),

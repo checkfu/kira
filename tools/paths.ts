@@ -160,6 +160,22 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "makes a cycle, and its page says how it stands",
+		walk: async ({ page, open, checked }) => {
+			const make = page.getByRole("button", { name: "New cycle", exact: true })
+			await open("/cycles", page.getByText("No cycles yet"))
+			await checked("cycles")
+			await make.click()
+			await seen(page.getByRole("textbox", { name: "Name" }))
+			await checked("new cycle")
+			await page.keyboard.press("Enter")
+			await page.waitForURL(/\/cycle\//u)
+			await seen(page.getByText("0 of 0 issues done"))
+			await checked("cycle")
+			await seen(page.getByRole("link", { name: "Cycles", exact: true }).first())
+		},
+	},
+	{
 		name: "writes a doc, and its words are there after a reload",
 		walk: async ({ page, open, checked }) => {
 			await open("/doc/paths_doc", page.getByRole("textbox").last())

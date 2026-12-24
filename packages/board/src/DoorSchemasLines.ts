@@ -37,6 +37,8 @@ export const SAID = new Map(
 		assignee: "assigned it",
 		project: "moved it to a project",
 		milestone: "set the milestone",
+		cycle: "set the cycle",
+		days: "moved its days",
 		labels: "set the labels",
 		original: "marked it a duplicate",
 		body: "edited the message",
@@ -193,6 +195,7 @@ export interface DoorCall {
 			| "ask"
 			| "label"
 			| "milestone"
+			| "cycle"
 			| "template"
 			| "skill"
 			| "table"

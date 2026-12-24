@@ -18,6 +18,7 @@ import {
 	CodeInFull,
 	MentionsRead,
 	IconsRead,
+	CyclesRead,
 	LibraryRead,
 	ProjectInFull,
 	MessageHit,
@@ -344,12 +345,18 @@ const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
-		"With mentions: true, get returns up to 20 unread messages that name you, oldest first, and marks them read. Retrying can mark the next batch read. Other lookups leave mentions unread. Read one issue by key, one project or channel by name, one doc by id, or the whiteboard library with library: true. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread. An automation: whether it is on, its definition and, with runs: true, its newest runs; a run, by its id: how it went, step by step. A dashboard, by its title: what its charts answer; or a question of your own, counted as a chart is.",
+		"With mentions: true, get returns up to 20 unread messages that name you, oldest first, and marks them read. Retrying can mark the next batch read. Other lookups leave mentions unread. Read one issue by key, one project or channel by name, one doc by id, the cycles work is planned into with cycles: true, or the whiteboard library with library: true. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread. An automation: whether it is on, its definition and, with runs: true, its newest runs; a run, by its id: how it went, step by step. A dashboard, by its title: what its charts answer; or a question of your own, counted as a chart is.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
 				description:
 					"true reads the messages that name you and you have not read, oldest first, 20 at most, and marks them read",
+			}),
+		),
+		cycles: Schema.optional(
+			Schema.Boolean.annotate({
+				description:
+					"true lists the cycles the workspace plans its issues into: each one's days, and how much of it is done",
 			}),
 		),
 		library: Schema.optional(
@@ -487,6 +494,7 @@ const Get = Tool.make("get", {
 		dashboard: Schema.optional(DashboardInFull),
 		question: Schema.optional(QuestionAnswered),
 		mentions: Schema.optional(MentionsRead),
+		cycles: Schema.optional(CyclesRead),
 		library: Schema.optional(LibraryRead),
 		icons: Schema.optional(IconsRead),
 		picture: Schema.optional(PictureShown),

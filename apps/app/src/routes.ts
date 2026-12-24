@@ -18,6 +18,7 @@ export const ListSearch = {
 	delegate: Schema.optional(Schema.String),
 	project: Schema.optional(Schema.String),
 	milestone: Schema.optional(Schema.String),
+	cycle: Schema.optional(Schema.String),
 	archived: Schema.optional(Schema.String),
 	parent: Schema.optional(Schema.String),
 	outside: Schema.optional(Schema.String),
@@ -193,6 +194,9 @@ export const AppRoute = Route.union(
 		Dashboards: Route.make("/dashboards", {
 			search: { show: Schema.optional(Schema.Literals(["dashboards"])) },
 		}),
+		// the periods issues are planned in, and one of them
+		Cycles: Route.make("/cycles"),
+		Cycle: Route.make("/cycle/:id", { params: { id: Schema.String } }),
 		Dashboard: Route.make("/dashboard/:id", { params: { id: Schema.String } }),
 		// turn: the turn it opens at, by the id of the message that opened it
 		CodeSession: Route.make("/code/:id", {
@@ -431,6 +435,8 @@ export const codeWorkspaceHref = (project: string) =>
 	AppRoute.CodeWorkspace.href({ params: { project } })
 export const dashboardsHref = (show?: "dashboards") =>
 	AppRoute.Dashboards.href(show === undefined ? {} : { search: { show } })
+export const cyclesHref = () => AppRoute.Cycles.href()
+export const cycleHref = (id: string) => AppRoute.Cycle.href({ params: { id } })
 export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
 export const automationsOnHref = () => AppRoute.Automations.href({ search: { state: "on" } })

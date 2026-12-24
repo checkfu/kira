@@ -205,6 +205,7 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 			| "due"
 			| "estimate"
 			| "milestone"
+			| "cycle"
 			| "archived",
 		to: Value,
 		was: Value | undefined,
@@ -264,6 +265,20 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 					: has.length === 0
 						? `There's no milestone named ${name}: this project has none yet. Make one with MilestoneCreate.`
 						: `There's no milestone named ${name} in this project. It has: ${has.join(", ")}.`,
+			)
+		}
+		return found
+	}
+	/** A cycle by its name: those there are are listed when there is none. */
+	const cycleNamed = (name: string) => {
+		const found = board.cycles.named(name)
+		if (found === undefined) {
+			const has = board.cycles.list().map((each) => each.name)
+			throw refusal(
+				"NotFound",
+				has.length === 0
+					? `There's no cycle named ${name}: this workspace has none yet. Make one with CycleCreate.`
+					: `There's no cycle named ${name}. There are: ${has.join(", ")}.`,
 			)
 		}
 		return found
@@ -366,6 +381,7 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 		linkOf,
 		machineFor,
 		milestoneNamed,
+		cycleNamed,
 		onHost,
 		pageNamed,
 		personOrNone,

@@ -20,6 +20,7 @@ import {
 	People,
 	peopleOf,
 	prefixShown,
+	CyclesOf,
 	MilestonesOf,
 	Projects,
 } from "./Kira.ts"
@@ -194,6 +195,10 @@ export const NewIssueKey = Html.component({
 				draftShown(model.draft) && model.draft.project !== null
 					? { project: model.draft.project }
 					: undefined,
+		},
+		cycles: {
+			query: CyclesOf,
+			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
 		},
 		templates: {
 			query: IssueTemplatesOf,
