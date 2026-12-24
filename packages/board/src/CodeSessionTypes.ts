@@ -59,16 +59,11 @@ export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMa
  * sends cannot drift from what the board keeps.
  */
 
-/** The coding agents a person runs on their own machine, with their own login. */
-export const MachineHarness = MachineTool
-
-export type MachineHarness = typeof MachineHarness.Type
-
 /** The agent that runs a session on the agents' host, on the workspace's model keys. */
 export const HOSTED_HARNESS = "pi"
 
 /** Which coding agent runs a session: the host's, or a person's own tool on their machine. */
-export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineHarness.literals])
+export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineTool.literals])
 
 export type CodeHarness = typeof CodeHarness.Type
 
