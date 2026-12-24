@@ -185,7 +185,7 @@ const onLayer = (
 			keyed("PNG", "copyPng", !drawn),
 			{
 				label: "SVG",
-				off: layer.kind !== "vector",
+				off: layer.kind !== "vector" && !drawn,
 				sends: DesignPageMessage.ClickedCopyCode({ as: "svg" }),
 			},
 			{ label: "HTML", sends: DesignPageMessage.ClickedCopyHtml() },

@@ -12,7 +12,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { ahead } from "../design/Ahead.ts"
-import { DrawComparison, CopyLayerPng, ExportLayers } from "./DesignExport.ts"
+import { DrawComparison, CopyLayerPng, CopyLayerSvg, ExportLayers } from "./DesignExport.ts"
 import { ListComputerFonts } from "./ComputerFonts.ts"
 import { BringFonts, GoogleFonts } from "./DesignFonts.ts"
 import { OpenDesignFile, ReadDesignFile } from "./DesignOpen.ts"
@@ -263,4 +263,5 @@ export const DesignsData = together(
 	together(held(ReadDesignFile), held(OpenDesignFile)),
 	held(ExportLayers),
 	held(CopyLayerPng),
+	held(CopyLayerSvg),
 )

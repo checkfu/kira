@@ -1894,7 +1894,7 @@ const DesignPageMade = DesignPageSpec.make({
 											settings: settingsFor(selected, model.exports),
 											canSave: drawnOwner === undefined && model.editing === undefined,
 											changed: model.exports?.[selected.id] !== undefined,
-											formats: formatsFor(selected.kind, model.formats ?? []),
+											formats: formatsFor(model.formats ?? []),
 											otherFiles: layers.reduce(
 												(count, layer) =>
 													also.has(layer.id)

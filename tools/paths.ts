@@ -11,12 +11,13 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
-import { basic } from "../apps/app/scenes/designs.ts"
+import { basic, lockup } from "../apps/app/scenes/designs.ts"
 import { node, painted, savedFile } from "../apps/app/test/designArchive.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
 import { browser, isRefused, SIZES } from "./Camera.ts"
 import { LAYOUTS, layouts } from "./PathLayouts.ts"
+import { savedSvg } from "./PathSvg.ts"
 import { gone, must, seen, settled } from "./PathWalk.ts"
 import type { Path } from "./PathWalk.ts"
 import { LookFailed, stagedWithDoor } from "./Stage.ts"
@@ -588,6 +589,7 @@ const PATHS: ReadonlyArray<Path> = [
 			must((await day()) === before + 7, "The target was not kept")
 		},
 	},
+	savedSvg,
 	...LAYOUTS,
 ]
 
@@ -695,7 +697,7 @@ const main = Effect.gen(function* () {
 	}
 	const at = yield* stagedWithDoor(
 		"paths",
-		[pages.issues, pages.chat, pages.table, basic, extra, layouts],
+		[pages.issues, pages.chat, pages.table, basic, lockup, extra, layouts],
 		{
 			standin: true,
 		},

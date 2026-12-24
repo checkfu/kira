@@ -206,16 +206,9 @@ describe("how a layer is saved", () => {
 		)
 	})
 
-	it("offers SVG for a drawing alone, and what not every browser writes where this one does", () => {
-		assert.deepStrictEqual(formatsFor("frame", []), ["png", "jpg", "pdf", "html"])
-		assert.deepStrictEqual(formatsFor("vector", ["webp"]), [
-			"png",
-			"jpg",
-			"webp",
-			"svg",
-			"pdf",
-			"html",
-		])
+	it("offers what not every browser writes where this one does", () => {
+		assert.deepStrictEqual(formatsFor([]), ["png", "jpg", "svg", "pdf", "html"])
+		assert.deepStrictEqual(formatsFor(["webp"]), ["png", "jpg", "webp", "svg", "pdf", "html"])
 	})
 
 	it("adds the next size of the last format, named for it", () => {

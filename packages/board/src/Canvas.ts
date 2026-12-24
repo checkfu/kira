@@ -1698,11 +1698,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			}
 			if (slot === "exportSettings") {
 				if (op.value !== "") {
-					const settings = savedExports(op.value)
-					if (
-						settings === undefined ||
-						(layer.kind !== "vector" && settings.some(({ as }) => as === "svg"))
-					) {
+					if (savedExports(op.value) === undefined) {
 						return refuse("BadValue")
 					}
 				}

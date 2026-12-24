@@ -84,6 +84,21 @@ export const vector = drawing(
 	</div>`,
 )
 
+/** What a frame saved as an SVG has to say: words, turns, borders, shadows, and what an SVG can't. */
+export const lockup = drawing(
+	"lockup",
+	`
+	<div data-name="Lockup" style="position:relative;width:480px;height:640px;padding:24px;display:flex;flex-direction:column;gap:16px;background-image:linear-gradient(160deg,#fff7ed 0%,#fecaca 60%,#c7d2fe 100%);border:3px solid #7c3aed;border-radius:28px;overflow:hidden">
+	<div data-name="Brand" style="display:flex;gap:12px;align-items:center;padding:12px 16px;background-color:#ffffff;border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.2), 0 12px 24px rgba(76,29,149,.25)"><svg data-name="Mark" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:#db2777"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg><p data-name="Name" style="font-size:28px;font-weight:700;letter-spacing:-0.5px">Northwind <span style="color:#7c3aed;font-style:italic">&amp; Co</span></p></div>
+	<p data-name="Body" style="font-size:15px;line-height:1.6;color:#334155">A lockup of frames, words and drawings leaves as one file. It wraps over <b>several lines</b>, with <u>an underline</u> and <s>a strike</s>, and keeps its spacing.</p>
+	<p data-name="Caps" style="font-size:12px;letter-spacing:2px;text-transform:uppercase;text-align:right;color:#0f766e">Set in capitals</p>
+	<p data-name="Fade" style="font-size:40px;font-weight:800;color:transparent;background-image:linear-gradient(90deg,#f97316,#db2777);background-clip:text;-webkit-background-clip:text">Gradient words</p>
+	<div data-name="Row" style="display:flex;gap:16px;align-items:center"><div data-name="Turned" style="width:70px;height:70px;background-color:#86efac;border-radius:10px;rotate:20deg;display:flex;align-items:center;justify-content:center"><p data-name="In turned" style="font-size:14px">Turn</p></div><div data-name="Radial" style="width:80px;height:80px;border-radius:40px;background-image:radial-gradient(circle,#fde047 0%,#ca8a04 100%)"></div><div data-name="Inner" style="width:80px;height:80px;border-radius:12px;background-color:#fff;box-shadow:inset 0 4px 10px rgba(0,0,0,.4)"></div><div data-name="Sides" style="width:80px;height:80px;border-top:6px solid #ef4444;border-right:2px solid #3b82f6;border-bottom:10px solid #22c55e;border-left:4px solid #eab308;border-radius:16px 4px 24px 0;background-color:#fafafa"></div><div data-name="Faded" style="width:40px;height:40px;opacity:.4;background-color:#000;filter:blur(3px)"></div></div>
+	<div data-name="Row2" style="display:flex;gap:16px;align-items:center"><div data-name="Dial" style="width:80px;height:80px;border-radius:40px;background-image:conic-gradient(#ef4444,#22c55e,#3b82f6,#ef4444);display:flex;align-items:center;justify-content:center"><p data-name="Dial words" style="font-size:16px;color:#fff">42</p></div><div data-name="Dashed" style="width:80px;height:60px;border:2px dashed #64748b"></div><p data-name="Cut" style="width:90px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Far too long to fit</p><div data-name="Drop" style="width:50px;height:50px;border-radius:25px;background-color:#f472b6;filter:drop-shadow(4px 6px 4px rgba(0,0,0,.5))"></div></div>
+	<p data-name="Shade" style="font-size:22px;text-shadow:2px 2px 3px rgba(0,0,0,.5)">Shadowed · شكرا · 日本語</p>
+	<div data-name="Corner" style="position:absolute;right:-30px;bottom:-30px;width:140px;height:140px;border-radius:70px;background-color:rgba(124,58,237,.3)"></div></div>`,
+)
+
 /** Where a layer placed by hand on the page stands. */
 const at = (left: number, top: number) => ({
 	position: "absolute",

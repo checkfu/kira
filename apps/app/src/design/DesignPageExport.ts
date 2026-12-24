@@ -7,6 +7,7 @@ import { readFile, alsoOf, linkTarget } from "./DesignPageRead.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { aloneHtml, engineCanvas, pickedHtml } from "./Layers.ts"
 import { CopyText, linkCopied } from "../Clipboard.ts"
+import { svgSaid } from "./CopyAs.ts"
 import { copiedHtml } from "@kira/board/CopiedWords"
 import { Clipped } from "./ReadClipboard.ts"
 import { OpenTab } from "../OpenTab.ts"
@@ -161,8 +162,13 @@ export const exportUpdates = {
 			showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 		)
 	}),
-	Exported: DesignPageSpec.update("Exported", ($, { saved }) => {
-		return saved ? $.model : $.evolve({ error: "That could not be saved." })
+	Exported: DesignPageSpec.update("Exported", ($, { notes }) => {
+		const { said } = scopeOf($)
+		if (notes === null) {
+			return $.evolve({ error: "That could not be saved." })
+		}
+		const title = svgSaid(notes)
+		return title === undefined ? $.model : said(title)
 	}),
 	Linked: DesignPageSpec.update("Linked", ($, { frame }) => {
 		const { pickedLayers, edit } = scopeOf($)
