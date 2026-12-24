@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html"
 import { Markdown, MarkdownParser } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
+import { FencedText } from "./CodeText.ts"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { color, font, motion, space, corner } from "./tokens.stylex.ts"
@@ -54,6 +55,7 @@ const styles = stylex.create({
 		fontVariantLigatures: "none",
 		fontSize: font.sm,
 		lineHeight: 1.6,
+		tabSize: 2,
 	},
 	link: {
 		color: color.fg,
@@ -185,7 +187,7 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 			.children(
 				h.code
 					.attrs({ "data-language": Option.getOrUndefined(block.language) })
-					.children(block.value),
+					.children(...FencedText(h, block.value, Option.getOrUndefined(block.language))),
 			),
 	Link: (h, link, content) =>
 		h.a

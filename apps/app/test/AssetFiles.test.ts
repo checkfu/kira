@@ -1,4 +1,4 @@
-import { FRAME_HEADERS } from "@kira/board/ScreensDoor"
+import { PAGE_HEADERS } from "@kira/board/ScreensDoor"
 import { assert, describe, it } from "vitest"
 import { assetAnswer, IMMUTABLE } from "../AssetFiles.ts"
 import worker from "../worker.ts"
@@ -61,7 +61,7 @@ describe("a built file that is there", () => {
 
 	it("is still never shown inside another site's page", async () => {
 		const answer = await ask("/assets/index-3f9a1c2b.js")
-		for (const [name, value] of Object.entries(FRAME_HEADERS)) {
+		for (const [name, value] of Object.entries(PAGE_HEADERS)) {
 			assert.strictEqual(answer.headers.get(name), value)
 		}
 	})

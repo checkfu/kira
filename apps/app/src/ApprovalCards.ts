@@ -139,6 +139,9 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "InstructionsSet":
 		case "act_many":
 			return told()
+		case "TableRemoveColumn":
+		case "TableChangeColumn":
+			return told(facts(["Affects", fields.get("Affects")]))
 		case "UndoSession":
 			return told([
 				{

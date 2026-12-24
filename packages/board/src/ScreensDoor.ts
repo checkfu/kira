@@ -5,23 +5,57 @@
  */
 
 /**
+ * The one script written in the page itself (apps/app/index.html), by its hash: it is what tells a
+ * person that the app's files did not come, so it cannot be a file that may not come either.
+ */
+export const BOOT_SCRIPT = "sha256-6/vQ/BMSmLLnYd9CoHDxTaICJ7S+5y3Vq1aLKI+emeU="
+
+/**
+ * What a page of kira's may run, load and talk to, should something in it ever be taken for markup:
+ * scripts only from kira's own files, and nothing sent but to kira. The one address beside it is the
+ * code host's public API, which a new project asks whether a repository is there (RepoCheck.ts).
+ * Styles may be inline, since a layer's or a picked color is one; pictures and films in a doc may
+ * come from any https address, so an address of one can still tell its site that it was shown.
+ */
+const CONTENT_POLICY = [
+	"default-src 'self'",
+	`script-src 'self' '${BOOT_SCRIPT}'`,
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data: blob: https:",
+	"media-src 'self' blob: https:",
+	"font-src 'self' data:",
+	"connect-src 'self' data: blob: https://api.github.com",
+	"object-src 'none'",
+	"base-uri 'none'",
+	"form-action 'self'",
+	"frame-src 'self' https:",
+].join("; ")
+
+/**
+ * What every page and answer of the app says of itself.
+ *
  * No page of kira's is shown inside another site's page: a yes is never clicked through a frame.
  * And a frame in kira's page loads only kira's own address or an https one (the agents' live view, a
  * doc's embedded page, its PDF): never http, data: or blob:. A design's present mode is a document of
  * its own text (srcdoc), which no frame rule applies to.
  */
-export const FRAME_HEADERS = {
+export const PAGE_HEADERS = {
 	"Content-Security-Policy": "frame-ancestors 'none'; frame-src 'self' https:",
+	// told of and not yet refused, for one release: then it is the policy itself
+	"Content-Security-Policy-Report-Only": CONTENT_POLICY,
 	"X-Frame-Options": "DENY",
+	"X-Content-Type-Options": "nosniff",
+	// a site that a page links to or shows a picture of is not told which page
+	"Referrer-Policy": "same-origin",
 } as const
 
 /**
  * The same headers as Cloudflare's `_headers` file says them, for every path: a page or a file is
  * served without the worker, which would otherwise have to run for each only to add these.
  */
-export const FRAME_HEADERS_FILE = [
+export const PAGE_HEADERS_FILE = [
 	"/*",
-	...Object.entries(FRAME_HEADERS).map(([name, value]) => `  ${name}: ${value}`),
+	...Object.entries(PAGE_HEADERS).map(([name, value]) => `  ${name}: ${value}`),
 ].join("\n")
 
 /**

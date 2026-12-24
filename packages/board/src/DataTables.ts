@@ -1297,6 +1297,29 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			)
 		},
 
+		/**
+		 * How many cells of a table hold something in this field, archived rows' too; or, with names,
+		 * how many hold any of those choices.
+		 */
+		cellsHolding: (id: string, field: string, choices?: ReadonlyArray<string>): number => {
+			const held = "json_extract(cells, '$.' || json_quote(?2))"
+			return (
+				rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					choices === undefined
+						? `SELECT COUNT(*) AS count FROM data_rows WHERE table_id = ?1 AND ${held} IS NOT NULL`
+						: // a cell of several keeps a choice to a line
+							`SELECT COUNT(*) AS count FROM data_rows WHERE table_id = ?1 AND EXISTS (
+								SELECT 1 FROM json_each(?3) AS choice
+								WHERE instr(char(10) || ${held} || char(10), char(10) || choice.value || char(10)) > 0)`,
+					id,
+					field,
+					...(choices === undefined ? [] : [JSON.stringify(choices)]),
+				)[0]?.count ?? 0
+			)
+		},
+
 		/** Adds a row to a table, with cells for its live fields. */
 		addRow: (made: NewRow, actor: Actor, key: string): DataRow =>
 			row(

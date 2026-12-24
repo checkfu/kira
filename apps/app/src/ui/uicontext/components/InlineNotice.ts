@@ -21,13 +21,14 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "flex-start",
 		gap: space.xs,
-		minBlockSize: "1.45em",
 		margin: 0,
 		fontSize: font.sm,
 		lineHeight: 1.45,
 		color: color.muted,
 		textWrap: "pretty",
 	},
+	// a line held for the first message. With one, a least height would let a full column press it to that
+	empty: { minBlockSize: "1.45em" },
 	sm: { fontSize: font.xs },
 	icon: { flexShrink: 0, marginBlockStart: "0.18em" },
 	neutral: { color: color.muted },
@@ -76,6 +77,7 @@ export const InlineNotice = <M>(h: Html.H<M>, options: InlineNoticeOptions<M>): 
 			role: tone === "danger" ? "alert" : "status",
 			...sx(
 				styles.root,
+				options.text === "" && styles.empty,
 				options.size === "sm" && styles.sm,
 				styles[tone],
 				options.oneLine === true && styles.oneLine,

@@ -106,6 +106,78 @@ const STYLE_IN = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/iu
 const PAINTS =
 	/^(?:--|color|fill|stroke|font|text-anchor|letter-spacing|word-spacing|paint-order)/iu
 
+/** An element of a drawing that runs, or that holds HTML, which could. */
+const NEVER_DRAWN = /^(?:[\w-]+:)?(?:script|foreignobject|iframe|object|embed)$/iu
+/** The attributes that can be a link, or set one as a drawing moves. */
+const LINKS = /^(?:(?:[\w-]+:)?href|(?:form)?action|to|from|by|values)$/iu
+/** The markup that is worth reading closer: nearly every drawing has none of it. */
+const MAY_RUN =
+	/<(?:[\w-]+:)?(?:script|foreignobject|iframe|object|embed)|\bon\w+\s*=|href|action/iu
+const TAG_NAME = /^<(\/?)([a-zA-Z][^\s/>]*)/u
+/** An attribute as a browser reads one: any run of letters is a name, with a value of any quoting. */
+const ANY_ATTR = /^[\s/]*([^\s/>][^\s/>=]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>][^\s>]*))?/u
+
+/** Whether a link is to a script, whatever is written between its letters to hide it. */
+const toScript = (value: string): boolean =>
+	/javascript/iu.test(decodeText(value).replaceAll(/&\w+;?|[\s\p{Cc}]/gu, ""))
+
+/**
+ * A drawing's markup with nothing in it that could run: no script, no HTML inside it, no attribute
+ * that is one, no link to a script. A tag is read as a browser reads it, so an odd quote hides
+ * nothing; from a tag that never ends, the rest is left out.
+ */
+export const stillMarkup = (markup: string): string => {
+	if (!MAY_RUN.test(markup)) {
+		return markup
+	}
+	let out = ""
+	let rest = markup
+	/** the element being left out, and how many of its name are open */
+	let left = { name: "", depth: 0 }
+	while (rest !== "") {
+		const tag = TAG_NAME.exec(rest)
+		if (tag === null) {
+			const next = rest.indexOf("<", 1)
+			const words = next === -1 ? rest : rest.slice(0, next)
+			// a < right before a tag is said as one: were that tag left out, it would start another
+			out += left.depth > 0 ? "" : words === "<" ? "&lt;" : words
+			rest = rest.slice(words.length)
+			continue
+		}
+		const [opening, slash, written = ""] = tag
+		const name = written.toLowerCase()
+		let kept = opening
+		rest = rest.slice(opening.length)
+		for (let attr = ANY_ATTR.exec(rest); attr !== null; attr = ANY_ATTR.exec(rest)) {
+			const [whole, called = "", value = ""] = attr
+			rest = rest.slice(whole.length)
+			if (value === "" && /^\s*=\s*["']/u.test(rest)) {
+				// a quote with no end would take in what is written after the drawing
+				return out
+			}
+			kept +=
+				/^on/iu.test(called) || (LINKS.test(called) && toScript(value))
+					? ""
+					: // where the words around it are a comment or a style, a tag in a value would be one
+						whole.replaceAll("<", "&lt;")
+		}
+		const end = TAG_END.exec(rest)
+		if (end === null) {
+			return out
+		}
+		rest = rest.slice(end[0].length)
+		if (left.depth > 0) {
+			const step = slash === "/" ? -1 : end[1] === "/" ? 0 : 1
+			left = name === left.name ? { name, depth: left.depth + step } : left
+		} else if (!NEVER_DRAWN.test(name)) {
+			out += kept + end[0]
+		} else if (slash === "" && end[1] !== "/") {
+			left = { name, depth: 1 }
+		}
+	}
+	return out
+}
+
 /**
  * A drawing's markup without its own place, size or fading: its layer has those, and said again
  * inside it they would move, size or fade the drawing within its layer.
@@ -239,7 +311,7 @@ const write = (
 	}
 	if (layer.kind !== "frame") {
 		// a drawing's content is markup of its own, a text's is words
-		const inner = layer.kind === "vector" ? layer.content : wordsHtml(layer)
+		const inner = layer.kind === "vector" ? stillMarkup(layer.content) : wordsHtml(layer)
 		lines.push(`${indent}${open}${inner}</div>`)
 		return
 	}
@@ -298,6 +370,17 @@ const rulesFor = (canvas: Canvas, root: Layer): string => {
 		(each) => `[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`,
 	)
 }
+
+/**
+ * HTML whose drawings are images of their markup, so none of it is markup of a person's or an
+ * agent's own: the only HTML that a page of kira's may lay out in itself.
+ */
+export const PicturesHtml = Schema.String.pipe(Schema.brand("PicturesHtml"))
+export type PicturesHtml = typeof PicturesHtml.Type
+
+/** One layer and what is in it, for a page to lay out: the file's tokens defined, drawings as images. */
+export const picturesHtml = (canvas: Canvas, layer: Layer): PicturesHtml =>
+	PicturesHtml.make(layerHtml(canvas, layer, { tokens: true, pictures: true }))
 
 /** One layer as HTML, from a canvas whose instances are drawn already. */
 const written = (drawn: Canvas, layer: Layer, options: Writing = {}): string => {
@@ -1082,14 +1165,30 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 			}
 			return element.raw.length > CONTENT_LIMIT
 				? []
-				: [{ kind: "vector", name, content: placeless(element.raw), styles, inside: [] }]
+				: [
+						{
+							kind: "vector",
+							name,
+							content: stillMarkup(placeless(element.raw)),
+							styles,
+							inside: [],
+						},
+					]
 		}
 		// a drawing as the canvas writes one: its look on a div, its markup the svg in it
 		const drawing = element.attrs.get("data-kind") === "vector" ? onlyDrawing(element) : undefined
 		if (drawing !== undefined) {
 			return drawing.raw.length > CONTENT_LIMIT
 				? []
-				: [{ kind: "vector", name, content: placeless(drawing.raw), styles, inside: [] }]
+				: [
+						{
+							kind: "vector",
+							name,
+							content: stillMarkup(placeless(drawing.raw)),
+							styles,
+							inside: [],
+						},
+					]
 		}
 		if (element.tag === "img") {
 			for (const side of ["width", "height"]) {

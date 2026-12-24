@@ -553,7 +553,7 @@ export class LabelCreate extends Rpc.make("LabelCreate", {
 	error: Refused,
 }) {}
 
-/** Renames or recolours a label, or archives or restores it. A person's alone. */
+/** Renames or recolors a label, or archives or restores it. Its color is a person's alone. */
 export class LabelEdit extends Rpc.make("LabelEdit", {
 	payload: {
 		id: Id,

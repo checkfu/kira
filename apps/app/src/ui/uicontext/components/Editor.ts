@@ -2240,6 +2240,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 						blocks: p.blocks,
 						label: p.label,
 						density: compactOf(p) ? "compact" : "comfortable",
+						coloured: true,
 						...(p.ticks === true && {
 							ticks: (nth, checked) => EditorMessage.TickedTodo({ nth, checked }),
 						}),

@@ -25,7 +25,7 @@ import {
 	TakeBackFromGroup,
 	SayToGroup,
 } from "./bots/GroupCalls.ts"
-import { CodeFilesReads } from "./CodeFiles.ts"
+import { CodeFilesReads } from "./SavedFiles.ts"
 import { ForgetHostHook, HostHookOf, RegisterHostHook } from "./settings/HostHook.ts"
 import {
 	RemoveRepoAccess,
