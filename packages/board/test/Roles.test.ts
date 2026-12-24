@@ -222,6 +222,17 @@ describe("roles", () => {
 		assert.strictEqual(board.imports.get("import_1")?.state, "stopped")
 	})
 
+	it("withdraws an owner's invitation of an owner as they stop being one, and no other of theirs", () => {
+		const { board } = world("owner")
+		const DEE = "dee@example.com"
+		const EVE = "eve@example.com"
+		board.people.invite(DEE, person(BEN, 5), "owner")
+		board.people.invite(EVE, person(BEN, 5), "admin")
+		board.setRole(BEN, "admin", person(ADA, 6))
+		assert.include(said(() => board.people.join(DEE, "Dee", person(DEE, 7))) ?? "", "NotInvited")
+		assert.strictEqual(board.people.join(EVE, "Eve", person(EVE, 7)).role, "admin")
+	})
+
 	it("lets anyone leave by themself", () => {
 		const { board } = world("viewer")
 		assert.isUndefined(said(() => board.removePerson(BEN, person(BEN, 9), "leave")))

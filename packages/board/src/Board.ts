@@ -136,7 +136,7 @@ import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
-import { emailOf, hasRole, makePeople, personOnly } from "./People.ts"
+import { emailOf, makePeople, personOnly } from "./People.ts"
 import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
@@ -1402,16 +1402,24 @@ export const makeBoard = (
 	/** the pulse open pages were last told */
 	let told = records.pulse()
 	/**
-	 * Ends what an admin has going once they are one no more: the invitations they sent, each of
-	 * which stands on its inviter's word, and the imports they started.
+	 * Ends what someone has going that takes more than the role they have now, null once they are
+	 * gone: the invitations they sent, each of which stands on its inviter's word, and an admin's
+	 * imports.
 	 */
-	const endAdmin = (was: string, at: number): void => {
+	const endAbove = (was: string, role: Role | null, at: number): void => {
+		if (role === "owner") {
+			return
+		}
+		const admin = role === "admin"
 		sql.run(
 			`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
-			WHERE state = 'invited' AND invited_by = ?`,
+			WHERE state = 'invited' AND invited_by = ?${admin ? " AND role = 'owner'" : ""}`,
 			at,
 			was,
 		)
+		if (admin) {
+			return
+		}
 		for (const { id } of rows(
 			sql,
 			IdRow,
@@ -2451,7 +2459,7 @@ export const makeBoard = (
 				people.remove(email, actor)
 				conversations.forgetPerson(gone)
 				endWork(gone, "was removed", automationsTo, actor, key)
-				endAdmin(gone, actor.at)
+				endAbove(gone, null, actor.at)
 				// the bots they muted
 				hosted.unmuteAllOf({ person: gone })
 				botPlaces.gone({ person: gone })
@@ -2475,7 +2483,7 @@ export const makeBoard = (
 		/**
 		 * Gives a member another role, and ends what the new one no longer allows: a viewer's work
 		 * stops as a removed person's does, but what they are assigned stays theirs, and
-		 * what only an admin may have going ends below that.
+		 * what takes an admin or an owner ends below that.
 		 */
 		setRole: (email: string, role: Role, actor: Actor): Person =>
 			sql.atomically(() => {
@@ -2486,9 +2494,7 @@ export const makeBoard = (
 					const to = emailOf(actor.by) === who ? null : actor.by
 					endWork(who, "can only look at this workspace now", to, actor, `role:${who}:${actor.at}`)
 				}
-				if (!hasRole(role, "admin")) {
-					endAdmin(who, actor.at)
-				}
+				endAbove(who, role, actor.at)
 				return person
 			}),
 		/** The fields of a record whose current words an untrusted bot wrote; see `Records.outside`. */
