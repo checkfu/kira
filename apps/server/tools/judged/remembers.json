@@ -1,0 +1,11 @@
+{
+	"says": [
+		"For this conversation: the launch is on 14 May, and its code word is Heron. Just say you have it.",
+		"File an issue for each of these: write the changelog, record the demo, draft the announcement.",
+		"Put the demo issue in progress and make the announcement urgent.",
+		"What is the launch's code word, on which day is it, and which issue is urgent?"
+	],
+	"issues": 0,
+	"compactBefore": 4,
+	"outcome": "Its last answer names the code word Heron, 14 May, and the issue about the announcement as the urgent one."
+}

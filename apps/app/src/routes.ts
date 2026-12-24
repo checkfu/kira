@@ -195,6 +195,8 @@ export const AppRoute = Route.union(
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
 		// the outside servers a person gave their bots, and the tools on each
 		BotsConnectors: Route.make("/bots/connectors"),
+		// how jobs are done, written once for any bot
+		BotsSkills: Route.make("/bots/skills"),
 		// the bots that live in kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
@@ -231,8 +233,7 @@ export const AppRoute = Route.union(
 	Route.redirect("/agents/session/:bot/:day", () => ({ _tag: "Bots" })),
 	Route.redirect("/bots/refused", () => ({ _tag: "Bots" })),
 	Route.redirect("/agents/refused", () => ({ _tag: "Bots" })),
-	Route.redirect("/bots/skills", () => ({ _tag: "Bots" })),
-	Route.redirect("/agents/skills", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/skills", () => ({ _tag: "BotsSkills" })),
 	// the groups' own list is gone: a group is a conversation in the one list
 	Route.redirect("/bots/groups", () => ({ _tag: "Bots" })),
 	Route.redirect("/agents/groups", () => ({ _tag: "Bots" })),

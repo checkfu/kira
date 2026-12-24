@@ -79,6 +79,11 @@ describe("the stand-in agent service", () => {
 				yield* checkfu.answerQuestion(session, question?.id ?? "", "Monday")
 				yield* Effect.sleep("1500 millis")
 				assert.include((yield* checkfu.latest(session))?.said ?? "", "Monday")
+				// a skill is kept, and changed as its next version
+				const skill = { id: "skill_1", name: "weekly-report", file: "Say it in five lines." }
+				const kept = yield* checkfu.putSkill(skill, "digest-one", null)
+				const next = yield* checkfu.putSkill(skill, "digest-two", kept)
+				assert.deepStrictEqual(next, { artifact: kept.artifact, version: 2 })
 			}).pipe(Effect.runPromise)
 		} finally {
 			server.close()

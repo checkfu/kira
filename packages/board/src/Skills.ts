@@ -19,7 +19,7 @@ const DRAFTS_MOST = 50
 /** A_BOT_MOST: the most skills one bot has: the agent service takes no more. */
 export const A_BOT_MOST = 16
 /** SKILL_TEXT_MOST: the longest a skill's instructions are, in characters. */
-const SKILL_TEXT_MOST = 50_000
+export const SKILL_TEXT_MOST = 50_000
 
 /** A skill's name, as the agent service takes one: it names the folder a bot reads it from. */
 const SkillName = Schema.String.check(
