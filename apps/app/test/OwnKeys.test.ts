@@ -161,7 +161,7 @@ describe("a key a person changed", () => {
 							view: () =>
 								ToastProvider(h, {
 									props: {},
-									view: () => InboxNotices(h, { key: "inbox" }),
+									view: () => InboxNotices(h, { key: "inbox", props: { open: null } }),
 								}),
 						}),
 				}),
