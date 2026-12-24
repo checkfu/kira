@@ -81,6 +81,8 @@ import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
 	CodeFeedOf,
 	footerState,
+	helpersAtWork,
+	helpersWords,
 	heardIn,
 	isWorking,
 	RetryCode,
@@ -1470,6 +1472,7 @@ export const CodeSessionPage = Html.component({
 			card !== undefined &&
 			now !== null &&
 			now - card.updatedAt > STALLED_AFTER
+		const helpers = helpersAtWork(turns)
 		const working = onMachine
 			? starting || (card !== undefined && !machineAway && standingIn(card.life) === "working")
 			: isWorking(turns) || starting
@@ -2566,6 +2569,7 @@ export const CodeSessionPage = Html.component({
 									? CodeSessionMessage.ToggledLimit({ open: false })
 									: CodeSessionMessage.SaidOnMachine(),
 						}),
+					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
 						runs !== "terminal" &&
