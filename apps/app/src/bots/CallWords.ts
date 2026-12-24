@@ -220,6 +220,7 @@ const Input = Schema.Struct({
 	code: Schema.optional(Schema.Unknown),
 	title: Schema.optional(Schema.Unknown),
 	name: Schema.optional(Schema.Unknown),
+	conversation: Schema.optional(Schema.Unknown),
 	mentions: Schema.optional(Schema.Unknown),
 	commands: Schema.optional(Schema.Unknown),
 })
@@ -393,7 +394,14 @@ export const targetWords = (target: string): string => {
 		input.title,
 		input.name,
 	].find((value): value is string => typeof value === "string" && value.trim() !== "")
-	return named ?? (input.mentions === true ? "its mentions" : "")
+	return (
+		named ??
+		(input.mentions === true
+			? "its mentions"
+			: input.conversation === undefined
+				? ""
+				: "an earlier conversation")
+	)
 }
 
 /** How many commands an act_many call ran, when its input says. */

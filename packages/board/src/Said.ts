@@ -18,6 +18,9 @@ export const SAID_IN_ONE_MOST = 100_000
 /** How much of a message a hit shows where no one line of it holds the words. */
 const LINE_MOST = 200
 
+/** The most messages one read of a conversation gives. */
+const PAGE_MESSAGES = 100
+
 /** The events that are words, as the agent service and a machine's feed both name them. */
 export const SAID_TYPES = ["user.message", "agent.message"] as const
 
@@ -85,6 +88,40 @@ interface SaidIn {
 	readonly person?: string | undefined
 	readonly session?: string | undefined
 }
+
+/** Which bot looks among its own conversations, and the one person it had them with. */
+interface OwnTalk {
+	readonly bot: string
+	readonly person: string
+}
+
+const OwnRow = Schema.Struct({
+	session: Schema.String,
+	title: Schema.String,
+	by: Schema.Literals(["person", "agent"]),
+	id: Schema.Int,
+	text: Schema.String,
+	at: Schema.Int,
+	outside: Schema.Int,
+})
+
+/** A place in a conversation's kept words: a message, and how far into it. */
+const PLACE = /^(\d{1,15}):(\d{1,6})$/u
+
+/**
+ * A bot's own conversations with one person, under `s`, as it may look them up: two binds, the bot
+ * and the person. Not a side question's, which its conversations never hear of.
+ */
+const OWN = `s.bot = ? AND s.owner = ? AND s.aside_of IS NULL AND ${KEPT}`
+
+/**
+ * Whether words from outside may be in a conversation of a bot's, under `s`: it was handed some on
+ * a day of the conversation, or held a tool that brings them, since dropped or not. By day and not
+ * by conversation, as marks are kept, so it may say yes for one that heard none.
+ */
+const MAY_HOLD_OUTSIDE = `(EXISTS (SELECT 1 FROM session_marks AS k WHERE k.bot = s.bot
+		AND k.day BETWEEN strftime('%Y-%m-%d', s.created_at / 1000, 'unixepoch') AND strftime('%Y-%m-%d', s.updated_at / 1000, 'unixepoch'))
+	OR EXISTS (SELECT 1 FROM connections AS c WHERE c.owner = s.bot AND c.brings_outside = 1 AND c.created_at <= s.updated_at))`
 
 const EventRow = Schema.Struct({ seq: Schema.Int, payload: Schema.fromJsonString(CodeEvent) })
 
@@ -187,6 +224,80 @@ export const makeSaid = (sql: Sql) => {
 		forgetBot: (bot: string): void => forget("bot", bot),
 		/** What a person who was removed said to bots, and was told, goes. */
 		forgetPerson: (person: string): void => forget("owner", person),
+
+		/** A bot's own conversations with this person in which these words were said, the latest first. */
+		findOwn: (text: string, take: number, { bot, person }: OwnTalk) => {
+			const found = containing(text, "said_words", "w.text", "w.id")
+			return found.where.length === 0
+				? []
+				: rows(
+						sql,
+						Schema.Struct({ ...OwnRow.fields, latest: Schema.Int }),
+						// the other columns are those of the row the newest `id` is on
+						`SELECT s.id AS session, s.title, w."by", w.id, w.text, w.at, MAX(w.id) AS latest,
+							${MAY_HOLD_OUTSIDE} AS outside
+						FROM said AS w JOIN code_sessions AS s ON s.id = w.session
+						WHERE ${[...found.where, OWN].join(" AND ")}
+						GROUP BY s.id ORDER BY latest DESC LIMIT ?`,
+						...found.binds,
+						bot,
+						person,
+						take,
+					).map(({ id, text: said, outside, latest: _, ...hit }) => ({
+						...hit,
+						line: lineHolding(said, text) ?? said.slice(0, LINE_MOST),
+						place: `${id}:0`,
+						outside: outside === 1,
+					}))
+		},
+
+		/**
+		 * What was said in one of a bot's own conversations with this person, oldest first from a
+		 * place: `most` characters of it, and the place the rest begins. Undefined for any other
+		 * conversation, and for one with no words kept.
+		 */
+		readOwn: (
+			session: string,
+			{ bot, person }: OwnTalk,
+			most: number,
+			from: string | undefined,
+		) => {
+			const [, id = "0", into = "0"] = from === undefined ? [] : (PLACE.exec(from) ?? [])
+			const said = rows(
+				sql,
+				OwnRow,
+				`SELECT s.id AS session, s.title, w."by", w.id, w.text, w.at, ${MAY_HOLD_OUTSIDE} AS outside
+				FROM said AS w JOIN code_sessions AS s ON s.id = w.session
+				WHERE ${OWN} AND s.id = ? AND w.id >= ? ORDER BY w.id LIMIT ?`,
+				bot,
+				person,
+				session,
+				Number(id),
+				PAGE_MESSAGES + 1,
+			)
+			const [first] = said
+			if (first === undefined) {
+				return undefined
+			}
+			const lines: Array<Pick<typeof OwnRow.Type, "by" | "at" | "text">> = []
+			let room = most
+			let next: string | null = null
+			for (const { id: message, by, at, text } of said) {
+				const start = message === Number(id) ? Number(into) : 0
+				if (room === 0 || lines.length === PAGE_MESSAGES) {
+					next = `${message}:${start}`
+					break
+				}
+				const part = text.slice(start, start + room)
+				lines.push({ by, at, text: part })
+				room -= part.length
+				if (start + part.length < text.length) {
+					next = `${message}:${start + part.length}`
+					break
+				}
+			}
+			return { title: first.title, outside: first.outside === 1, lines, next }
+		},
 
 		/**
 		 * The conversations the reader may open in which these words were said, the one that said

@@ -809,6 +809,45 @@ export const SessionHit = Schema.Struct({
 
 export type SessionHit = typeof SessionHit.Type
 
+const mayBeOutside = Schema.optional(Schema.Literal(true)).annotate({
+	description:
+		"Words from outside the team may be in it: you read some on a day of it. What you write after reading this counts as from outside too",
+})
+
+/** A conversation of the bot's own with the person it acts for, found by what was said in it. */
+export const ConversationHit = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	by: Schema.Literals(["person", "you"]),
+	at: Schema.String,
+	line: Schema.String,
+	place: Schema.String.annotate({
+		description:
+			"Where that was said: get with conversation (the id) and this as after reads on from there",
+	}),
+	outside: mayBeOutside,
+})
+
+export type ConversationHit = typeof ConversationHit.Type
+
+export const ConversationInFull = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	said: Schema.Array(
+		Schema.Struct({
+			by: Schema.Literals(["person", "you"]),
+			at: Schema.String,
+			text: Schema.String,
+		}),
+	).annotate({ description: "What your person and you said, oldest first, without tool calls" }),
+	cursor: Schema.NullOr(Schema.String).annotate({
+		description: "Pass as after for what was said next. Null at the end",
+	}),
+	outside: mayBeOutside,
+})
+
+export type ConversationInFull = typeof ConversationInFull.Type
+
 export interface RowsWanted {
 	readonly filter?: typeof RowFilters.Type | undefined
 	readonly sort?: typeof RowSorts.Type | undefined

@@ -294,6 +294,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		askedOf,
 		read,
 		dashboardsFound,
+		conversationsFound,
 	} = makeDoorRead(board, finders, tables)
 	/** What an issue's people, bots, milestones and labels are called, for a sheet of issues. */
 	const issueNames = () => ({
@@ -1018,6 +1019,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly view?: string | undefined
 				/** also find coding sessions by what was said in them */
 				readonly said?: boolean | undefined
+				/** also find the bot's own conversations with its person by what was said in them */
+				readonly conversations?: boolean | undefined
 				readonly limit?: number | undefined
 				readonly after?: string | undefined
 				/** the issues alone, as a sheet */
@@ -1177,6 +1180,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 						// an agent's words are of what it read, which nobody here wrote
 						...(by === "agent" ? { outside: true as const } : {}),
 					})),
+				conversations:
+					given.conversations === true && onlyWords && words !== ""
+						? conversationsFound(words, FOUND_ELSEWHERE, call)
+						: [],
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
@@ -1186,6 +1193,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.outside("row", row.id).some((field) => field !== "archived"),
 			)
 			const outsideSession = answer.sessions.find((session) => session.outside !== undefined)
+			const outsideTalk = answer.conversations.find((talk) => talk.outside !== undefined)
 			const outsideTemplate = answer.templates.find((template) => template.outside !== undefined)
 			return handing(
 				call,
@@ -1196,6 +1204,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							outsideRow?.tableTitle ??
 							outsideTemplate?.name ??
 							outsideSession?.title ??
+							(outsideTalk === undefined ? undefined : "an earlier conversation") ??
 							"a search")
 					: keyOf(outsideIssue.number),
 				answer,
@@ -1206,7 +1215,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					outsideTable !== undefined ||
 					outsideRow !== undefined ||
 					outsideTemplate !== undefined ||
-					outsideSession !== undefined,
+					outsideSession !== undefined ||
+					outsideTalk !== undefined,
 			)
 		},
 
@@ -1224,6 +1234,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly doc?: string | undefined
 				readonly table?: string | undefined
 				readonly code?: string | undefined
+				readonly conversation?: string | undefined
 				readonly automation?: string | undefined
 				readonly run?: string | undefined
 				readonly runs?: boolean | undefined
@@ -1260,6 +1271,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					given_.doc ??
 					found.table?.title ??
 					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
+					(given_.conversation === undefined ? undefined : "an earlier conversation") ??
 					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
 					(given_.run === undefined ? undefined : `automation run ${given_.run}`) ??
 					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
