@@ -339,7 +339,7 @@ const held = (styles: Readonly<Record<string, string>>): Readonly<Record<string,
 	Object.keys(styles).some((prop) => MOVES.test(prop))
 		? Object.fromEntries(Object.entries(styles).filter(([prop]) => !MOVES.test(prop)))
 		: styles
-const MOVES = /^transition-/u
+const MOVES = /^(?:transition|animation)-/u
 
 const KNOWN: ReadonlySet<string> = new Set(KINDS)
 

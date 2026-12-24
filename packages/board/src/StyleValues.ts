@@ -43,6 +43,8 @@ const EASINGS = new Set([
 	"step-start",
 	"step-end",
 ])
+const DIRECTIONS = new Set(["normal", "reverse", "alternate", "alternate-reverse"])
+const FILLS = new Set(["none", "forwards", "backwards", "both"])
 /** A curve written out, or a token, and nothing after its closing bracket. */
 const CURVE = /^(?:cubic-bezier|steps|linear|var)\([^()]*(?:\([^()]*\)[^()]*)*\)$/iu
 
@@ -116,22 +118,44 @@ const GROUPS: ReadonlyArray<Takes> = [
 		words: "A rotation is an angle, such as 45deg or -0.25turn.",
 	},
 	{
-		props: new Set(["transition-duration"]),
+		props: new Set(["transition-duration", "animation-duration"]),
 		takes: (text) => listed(text).every((each) => TIME.test(each) || FUNCTION.test(each)),
-		words: "How long a change takes is a time of 0 or more, such as 150ms or 0.2s.",
+		words: "How long it takes is a time of 0 or more, such as 150ms or 0.2s.",
 	},
 	{
-		props: new Set(["transition-delay"]),
+		props: new Set(["transition-delay", "animation-delay"]),
 		takes: (text) =>
 			listed(text).every((each) => TIME.test(each.replace(/^[-+]/u, "")) || FUNCTION.test(each)),
 		words: "A delay is a time, such as 100ms.",
 	},
 	{
-		props: new Set(["transition-timing-function"]),
+		props: new Set(["transition-timing-function", "animation-timing-function"]),
 		takes: (text) =>
 			listed(text).every((each) => EASINGS.has(each.toLowerCase()) || CURVE.test(each)),
 		words:
 			"An easing is ease, linear, ease-in, ease-out or ease-in-out, a curve such as cubic-bezier(0.2, 0, 0, 1), or one of the design's tokens.",
+	},
+	{
+		props: new Set(["animation-iteration-count"]),
+		takes: (text) =>
+			listed(text).every((each) => each === "infinite" || NUMBER.test(each) || FUNCTION.test(each)),
+		words: "How often it plays is a number of 0 or more, or infinite.",
+	},
+	{
+		props: new Set(["animation-direction"]),
+		takes: (text) => listed(text).every((each) => DIRECTIONS.has(each)),
+		words: "Which way it plays is normal, reverse, alternate or alternate-reverse.",
+	},
+	{
+		props: new Set(["animation-fill-mode"]),
+		takes: (text) => listed(text).every((each) => FILLS.has(each)),
+		words: "What it keeps before and after is none, forwards, backwards or both.",
+	},
+	{
+		props: new Set(["animation-name"]),
+		// as a page names one: whether the design has it is for the canvas to say (Canvas.ts)
+		takes: (text) => listed(text).every((each) => /^[a-z_-][\w-]*$/iu.test(each)),
+		words: "An animation is none, or the name of one of the design's motions.",
 	},
 	{
 		props: new Set(["transition-property"]),

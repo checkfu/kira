@@ -1,5 +1,5 @@
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
-import { apply } from "@kira/board/Canvas"
+import { apply, motionsOf } from "@kira/board/Canvas"
 import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 import { engineLayer, toldLayer } from "@kira/board/Designs"
 
@@ -15,6 +15,7 @@ const engineOf = (canvas: CanvasEdited): EngineCanvas => ({
 	tokens: new Map(canvas.tokens.map((token) => [token.name, token])),
 	fonts: new Map(canvas.fonts.map((font) => [font.family, font])),
 	textStyles: new Map(canvas.textStyles.map((style) => [style.name, style])),
+	motions: new Map(canvas.motions.map((motion) => [motion.name, motion])),
 	seen: new Set(),
 })
 
@@ -24,7 +25,9 @@ const engineOf = (canvas: CanvasEdited): EngineCanvas => ({
  * picture is taken here and refused there. Layers added, moved or deleted wait for the board.
  */
 export const ahead = (canvas: CanvasEdited, changes: ReadonlyArray<Change>): CanvasEdited => {
-	const set = changes.filter((each) => each._tag === "SetStyle" || each._tag === "SetLayer")
+	const set = changes.filter(
+		(each) => each._tag === "SetStyle" || each._tag === "SetLayer" || each._tag === "SetMotion",
+	)
 	if (set.length === 0) {
 		return canvas
 	}
@@ -35,6 +38,7 @@ export const ahead = (canvas: CanvasEdited, changes: ReadonlyArray<Change>): Can
 	)
 	return {
 		...canvas,
+		motions: motionsOf(after),
 		layers: canvas.layers.map((layer) => {
 			const now = after.layers.get(layer.id)
 			return now === undefined || now === before.layers.get(layer.id) ? layer : toldLayer(now)

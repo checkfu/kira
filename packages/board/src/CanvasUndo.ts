@@ -1,6 +1,7 @@
 import { sameModes } from "./TokenKinds.ts"
 import { apply, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "./Canvas.ts"
 import { sameFaces } from "./FontFile.ts"
+import { sameSteps } from "./Motion.ts"
 import { sameRuns } from "./Runs.ts"
 import type { Canvas, Home, Layer, MayLoad, Op, Page, TextStyle, TextStyleValue } from "./Canvas.ts"
 
@@ -131,6 +132,27 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			strict: true,
 			before: held,
 		})
+	}
+	// a motion that went comes back before the layers that play it, and one the edit made goes last
+	const motionBack: Array<Op> = []
+	const motionAway: Array<Op> = []
+	const stepsIn = (canvas: Canvas, name: string) => {
+		const motion = canvas.motions.get(name)
+		return motion === undefined || motion.deleted ? null : motion.steps
+	}
+	for (const name of new Set([...was.motions.keys(), ...now.motions.keys()])) {
+		const steps = stepsIn(was, name)
+		const held = stepsIn(now, name)
+		if (!sameSteps(steps, held)) {
+			;(steps === null ? motionAway : motionBack).push({
+				id: id("motion"),
+				_tag: "SetMotion",
+				motion: name,
+				steps,
+				strict: true,
+				before: held,
+			})
+		}
 	}
 	// a part only one side holds is gone on the other: so a redo, which goes from a version
 	// without a layer to one with it, brings the layer back as an undo takes one away
@@ -482,6 +504,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		...freed,
 		...back.filter(inInstance),
 		...unlooped(moves, now.layers),
+		...motionBack,
 		...styleBack,
 		...renamed,
 		...styled,
@@ -489,6 +512,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		...changes,
 		...named,
 		...styleAway,
+		...motionAway,
 		...away,
 	]
 }

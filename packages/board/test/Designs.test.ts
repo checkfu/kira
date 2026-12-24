@@ -60,6 +60,7 @@ const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
 	tokens: new Map(),
 	fonts: new Map(),
 	textStyles: new Map(),
+	motions: new Map(),
 	seen: new Set(),
 })
 

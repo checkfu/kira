@@ -22,6 +22,15 @@
 // This file is the engine alone: plain values in, plain values out, no tables. The rules it
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
+import {
+	inAStep,
+	isMotionName,
+	MOTION_LIMIT,
+	motionsNamed,
+	sameSteps,
+	STEP_LIMIT,
+} from "./Motion.ts"
+import type { Motion, MotionSteps } from "./Motion.ts"
 import { Option, Schema } from "effect"
 import {
 	DARK,
@@ -274,6 +283,8 @@ export interface Canvas {
 	readonly fonts: ReadonlyMap<string, Font>
 	/** by name */
 	readonly textStyles: ReadonlyMap<string, TextStyle>
+	/** by name (Motion.ts) */
+	readonly motions: ReadonlyMap<string, Motion>
 	/** the id of every op applied */
 	readonly seen: ReadonlySet<string>
 }
@@ -330,6 +341,7 @@ export const empty: Canvas = {
 	tokens: new Map(),
 	fonts: new Map(),
 	textStyles: new Map(),
+	motions: new Map(),
 	seen: new Set(),
 }
 
@@ -507,6 +519,13 @@ export type Op =
 			/** null deletes the style: its texts keep its values and lose its name */
 			readonly value: TextStyleValue | null
 	  } & Strict<TextStyleValue | null>)
+	| ({
+			readonly id: string
+			readonly _tag: "SetMotion"
+			readonly motion: string
+			/** null deletes the motion, refused while a layer plays it */
+			readonly steps: MotionSteps | null
+	  } & Strict<MotionSteps | null>)
 
 export type Refusal =
 	/** only an instance holds changes to what its component draws, or prop values */
@@ -535,6 +554,10 @@ export type Refusal =
 	| "BadStyle"
 	/** a color's property given what is not a color: a gradient, a url, a stray word */
 	| "NotAColour"
+	/** an animation names a motion the design has none of */
+	| "NoMotion"
+	/** a motion some layer plays can't go: take it off them first */
+	| "MotionInUse"
 	/** a name, place or content that is too long or not a value of its part */
 	| "BadValue"
 	/** an instance's master is a component frame that is there */
@@ -704,6 +727,13 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"transition-duration",
 	"transition-timing-function",
 	"transition-delay",
+	"animation-name",
+	"animation-duration",
+	"animation-timing-function",
+	"animation-delay",
+	"animation-iteration-count",
+	"animation-direction",
+	"animation-fill-mode",
 	// controls
 	"accent-color",
 	"caret-color",
@@ -1316,6 +1346,53 @@ const withTextStyle = (canvas: Canvas, id: string, style: TextStyle): Canvas => 
 	seen: new Set(canvas.seen).add(id),
 })
 
+const withMotion = (canvas: Canvas, id: string, motion: Motion): Canvas => ({
+	...canvas,
+	motions: new Map(canvas.motions).set(motion.name, motion),
+	seen: new Set(canvas.seen).add(id),
+})
+
+/** Whether a style plays only motions the design has. */
+const playsWhatIsThere = (canvas: Canvas, key: string, value: string): boolean =>
+	readKey(key).prop !== "animation-name" ||
+	motionsNamed(value).every((name) => canvas.motions.get(name)?.deleted === false)
+
+/** The layers that play a motion: by their own styles, in a state, in an instance of theirs or in a variant. */
+export const playedBy = (canvas: Canvas, motion: string): ReadonlyArray<Layer> => {
+	const plays = (styles: Iterable<readonly [string, string]>) =>
+		[...styles].some(
+			([key, value]) =>
+				readKey(key).prop === "animation-name" && motionsNamed(value).includes(motion),
+		)
+	return [...canvas.layers.values()].filter(
+		(layer) =>
+			!layer.deleted &&
+			(plays(layer.styles) ||
+				[...layer.parts.values()].some((part) => plays(part.styles ?? [])) ||
+				(layer.props ?? []).some(
+					(prop) =>
+						prop._tag === "Choice" &&
+						prop.options.some((option) =>
+							Object.values(option.parts).some((part) => plays(Object.entries(part.styles ?? {}))),
+						),
+				)),
+	)
+}
+
+/** Whether these are a motion's steps: in order, each somewhere of its own, with styles a step holds. */
+export const checkSteps = (steps: MotionSteps): boolean =>
+	steps.length > 0 &&
+	steps.length <= STEP_LIMIT &&
+	steps.every(
+		({ at, styles }, index) =>
+			at >= 0 &&
+			at <= 100 &&
+			at > (steps[index - 1]?.at ?? -1) &&
+			Object.entries(styles).every(
+				([prop, value]) => inAStep(prop) && checkStyle(prop, value, loadsNothing),
+			),
+	)
+
 /** A layer's styles with a text style's five longhands written in. */
 const writtenThrough = (styles: ReadonlyMap<string, string>, value: TextStyleValue) => {
 	const written = new Map(styles)
@@ -1439,6 +1516,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				!styles.every(([prop, value]) => checkStyle(prop, value, mayLoad))
 			) {
 				return refuse("BadStyle")
+			}
+			if (!styles.every(([prop, value]) => playsWhatIsThere(canvas, prop, value))) {
+				return refuse("NoMotion")
 			}
 			return applied(
 				withLayer(canvas, op.id, {
@@ -1872,6 +1952,13 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				if (op.value !== null && op.value !== TAKEN && !checkStyle(op.prop, op.value, mayLoad)) {
 					return refuse(notAColour(op.prop, op.value) ? "NotAColour" : "BadStyle")
 				}
+				if (
+					op.value !== null &&
+					op.value !== TAKEN &&
+					!playsWhatIsThere(canvas, op.prop, op.value)
+				) {
+					return refuse("NoMotion")
+				}
 				const styles = new Map(was?.styles ?? [])
 				if (op.value === null) {
 					styles.delete(op.prop)
@@ -1959,6 +2046,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			} else {
 				if (!checkStyle(op.prop, op.value, mayLoad)) {
 					return refuse(notAColour(readKey(op.prop).prop, op.value) ? "NotAColour" : "BadStyle")
+				}
+				if (!playsWhatIsThere(canvas, op.prop, op.value)) {
+					return refuse("NoMotion")
 				}
 				styles.set(op.prop, op.value)
 			}
@@ -2064,6 +2154,29 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					),
 			)
 		}
+		case "SetMotion": {
+			if (!isMotionName(op.motion)) {
+				return refuse("BadValue")
+			}
+			const held = canvas.motions.get(op.motion)
+			const was = held === undefined || held.deleted ? null : held.steps
+			if (op.strict === true && !sameSteps(was, op.before ?? null)) {
+				return refuse("Changed")
+			}
+			if (op.steps === null) {
+				return held === undefined || held.deleted
+					? refuse("NotThere")
+					: playedBy(canvas, op.motion).length > 0
+						? refuse("MotionInUse")
+						: applied(withMotion(canvas, op.id, { ...held, deleted: true }))
+			}
+			if (!checkSteps(op.steps)) {
+				return refuse("BadStyle")
+			}
+			return was === null && motionsOf(canvas).length >= MOTION_LIMIT
+				? refuse("BadValue")
+				: applied(withMotion(canvas, op.id, { name: op.motion, steps: op.steps, deleted: false }))
+		}
 		case "SetFont": {
 			if (!checkFamily(op.family)) {
 				return refuse("BadValue")
@@ -2123,6 +2236,12 @@ const byPlace = <A extends { readonly place: string; readonly id: string }>(
 	other: A,
 ): number =>
 	one.place < other.place ? -1 : one.place > other.place ? 1 : one.id < other.id ? -1 : 1
+
+/** The motions kept, by name. */
+export const motionsOf = (canvas: Canvas): ReadonlyArray<Motion> =>
+	[...canvas.motions.values()]
+		.filter((motion) => !motion.deleted)
+		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
 
 /** The tokens kept, by name. */
 export const tokensOf = (canvas: Canvas): ReadonlyArray<Token> =>

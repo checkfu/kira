@@ -1,4 +1,5 @@
-import { alone } from "./Alone.ts"
+import { alone, within } from "./Alone.ts"
+import { motionRules } from "./CanvasHtml.ts"
 import { DRAWN_APART, layersIn, ownMode, tokensFor } from "./Canvas.ts"
 import { bareRules, controlIn, elementOf } from "./Control.ts"
 import type { Control } from "./Control.ts"
@@ -382,6 +383,7 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 		},
 		root.props ?? [],
 		[
+			motionRules(drawn, within(drawn, root)),
 			...styled.flatMap((each) => bareRules(each, named(each))),
 			stateRules(styled, buttonsIn(drawn.layers, root), named),
 		]

@@ -3514,4 +3514,18 @@ CREATE INDEX about_people_person ON about_people (person, seq);
 `,
 	// the model a session's person moved it to while a turn ran, until that turn is over (CodeLeeway.ts)
 	`ALTER TABLE code_sessions ADD COLUMN model_next TEXT;`,
+	// a design file's motions (Motion.ts): keyframes its layers play by name, in rows like its tokens
+	`
+CREATE TABLE design_motions (
+	file TEXT NOT NULL,
+	motion TEXT NOT NULL,
+	steps TEXT NOT NULL,
+	deleted INTEGER NOT NULL DEFAULT 0,
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (file, motion)
+) WITHOUT ROWID;
+CREATE TRIGGER docs_removed_motions AFTER DELETE ON docs BEGIN
+	DELETE FROM design_motions WHERE file = old.id;
+END;
+`,
 ]

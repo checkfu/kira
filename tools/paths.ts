@@ -375,6 +375,43 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a layer is given a motion, played once on the still canvas, and moves where it is presented",
+		walk: async ({ page, open }) => {
+			// the paths ask for less motion, as the pictures do; this one is of what moves
+			await page.emulateMedia({ reducedMotion: "no-preference" })
+			const words = page.locator("[data-plane] [data-kind=text]").first()
+			await open(basic.path, words)
+			await words.click()
+			await seen(page.locator("[role=application][data-selected]"))
+			const layer = await page.locator("[role=application]").getAttribute("data-selected")
+			const picked = page.locator(`[data-plane] [data-layer="${layer}"]`)
+			await page.getByRole("button", { name: "Add animation", exact: true }).click()
+			await page.getByRole("menuitem", { name: "Spin", exact: true }).click()
+			const play = page.getByRole("button", { name: "Play", exact: true })
+			await seen(play)
+			const moving = () => picked.evaluate((node) => node.getAnimations().length)
+			must((await moving()) === 0, "The canvas moves before it is asked to")
+			await play.click()
+			must((await moving()) === 1, "Play moved nothing")
+			await page.waitForFunction(
+				(id) =>
+					document.querySelector(`[data-plane] [data-layer="${id}"]`)?.getAnimations().length === 0,
+				layer,
+			)
+			await page.keyboard.press("Escape")
+			await page.getByRole("button", { name: "Present", exact: true }).click()
+			const shown = page.frameLocator("iframe[title='Card']").locator(`[data-layer="${layer}"]`)
+			await seen(shown)
+			must(
+				(await shown.evaluate((node) => getComputedStyle(node).animationName)) === "spin" &&
+					(await shown.evaluate((node) => node.getAnimations().length)) === 1,
+				"It does not move where it is presented",
+			)
+			await page.keyboard.press("Escape")
+			await gone(page.locator("iframe[title='Card']"))
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })
