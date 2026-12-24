@@ -34,6 +34,8 @@ const COLUMN_WORDS = new Map<string, string>(
 		cycle: "Cycle",
 		estimate: "Estimate",
 		automation: "Automation",
+		bot: "Bot",
+		person: "Whose",
 		state: "How it went",
 		seconds: "Seconds taken",
 		purpose: "What kira asked for",
@@ -67,7 +69,11 @@ const VALUE_WORDS = new Map<string, ReadonlyMap<string, string>>(
 			automation: "Automations",
 			kira: "kira itself",
 		},
-		purpose: { title: "Naming sessions" },
+		purpose: {
+			title: "Naming sessions",
+			pick: "Choosing which bot answers a group",
+			notes: "Keeping what bots learn",
+		},
 		billed: { workspace: "The workspace", own_plan: "A person's own plan" },
 	}).map(([column, words]) => [column, new Map(Object.entries(words))]),
 )

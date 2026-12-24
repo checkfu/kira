@@ -24,6 +24,8 @@ import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
 import { makeBotReactions } from "./BotReactions.ts"
+import { makeBotRecall } from "./BotRecall.ts"
+import { makeBotLearning } from "./BotLearning.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
@@ -52,6 +54,7 @@ import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
+import { guestFiles, guestPage } from "./DesignGuest.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
 import { makeGitHubApps } from "./GitHubApps.ts"
@@ -121,7 +124,7 @@ import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
 import { makeAutomationSecrets } from "./AutomationSecrets.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
-import { ask } from "./Questions.ts"
+import { ask, MOST_ROWS } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
 import { makeIssueTemplates, templateType } from "./IssueTemplates.ts"
 import { makeViews, viewType } from "./Views.ts"
@@ -138,6 +141,8 @@ import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
+import { periodOf, usageIn } from "./Usage.ts"
+import type { UsageBy, UsageLine, UsagePeriod, UsageRead } from "./Usage.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
@@ -392,6 +397,7 @@ export const makeBoard = (
 	)
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
+	const botRecall = makeBotRecall(sql)
 	const botPlaces = makeBotPlaces(
 		sql,
 		(item, who) =>
@@ -565,6 +571,13 @@ export const makeBoard = (
 	})
 	const costs = makeCosts(sql, () => records.beat())
 	const conversations = makeSaid(sql)
+	const botLearning = makeBotLearning(sql, {
+		bots,
+		botNotes,
+		costs,
+		stopped: botBudgets.stopped,
+		beat: () => records.beat(),
+	})
 	const runSpends = makeRunSpends(sql)
 	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
@@ -632,8 +645,28 @@ export const makeBoard = (
 		openApprovals: (at) => approvals.open(at),
 		nameOf: (bot) => hosted.get(bot)?.name ?? bots.get(bot)?.client ?? "An agent",
 	})
-	// no kind can be shared yet: each brings what a guest sees of it
-	const publicLinks = makePublicLinks(sql, {})
+	/** What a link shows of a design: as it is now, or one version; nothing once it is put away. */
+	const openDesign = (id: string) => {
+		const file = docs.get(id)
+		return file?.kind === "design" && !file.archived && !file.hidden ? file : undefined
+	}
+	const guestCanvas = (id: string, version: string | null) =>
+		openDesign(id) === undefined ? undefined : designs.shared(id, version)
+	const publicLinks = makePublicLinks(sql, {
+		design: {
+			title: (id) => openDesign(id)?.title,
+			pins: (id, version) =>
+				designs.history(id).some(({ mark, label }) => label !== null && String(mark) === version),
+			view: ({ id, version }, at) => {
+				const canvas = guestCanvas(id, version)
+				return canvas === undefined ? undefined : guestPage(docs.get(id)?.title ?? "", canvas, at)
+			},
+			files: ({ id, version }) => {
+				const canvas = guestCanvas(id, version)
+				return canvas === undefined ? [] : guestFiles(canvas)
+			},
+		},
+	})
 	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
@@ -1486,7 +1519,7 @@ export const makeBoard = (
 			// their bots use no tool without asking
 			standing.revokeFor({ bot: bot.id }, actor.at)
 			// whoever muted theirs
-			hosted.unmuteAllOf({ bot: bot.id })
+			hosted.dropChoicesOf({ bot: bot.id })
 			for (const { id } of rows(
 				sql,
 				IdRow,
@@ -1895,6 +1928,56 @@ export const makeBoard = (
 		push,
 		/** Links that open one thing without a sign-in: see PublicLinks.ts. */
 		publicLinks,
+		/** What the models cost over a period; see Usage.ts. */
+		usage: (
+			{ period, by, offset }: { period: UsagePeriod; by: UsageBy; offset?: number | undefined },
+			actor: Actor,
+		): UsageRead => {
+			const during = periodOf(period, actor.at)
+			const { whole, lines } = usageIn(sql, during, by)
+			const reader = emailOf(actor.by)
+			const pageOf = (id: string | null): Pick<UsageLine, "limit" | "opens"> => {
+				if (id !== null && by === "bot") {
+					const bot = hosted.get(id)
+					return {
+						limit: botBudgets.limitOf(id),
+						opens: bot !== undefined && (bot.owner === reader || bot.shared),
+					}
+				}
+				const project = id !== null && by === "project" ? projects.get(id) : undefined
+				return {
+					limit: project?.spend_limit ?? null,
+					opens:
+						project !== undefined ||
+						(id !== null && by === "automation" && automations.get(id) !== undefined),
+				}
+			}
+			const days = ask(
+				sql,
+				{
+					view: "lake_spend",
+					filters: [
+						{ column: "at", op: "gt", value: during.from - 1 },
+						{ column: "at", op: "lt", value: during.to },
+					],
+					bucket: "day",
+					measure: { sum: "amount" },
+					order: "label",
+					limit: MOST_ROWS,
+					shape: "line",
+				},
+				actor.at,
+				offset,
+			)
+			return {
+				...during,
+				whole,
+				lines: lines.map((line) => ({ ...line, ...pageOf(line.id) })),
+				days: days.flatMap(({ label, value }) =>
+					label === null ? [] : [{ day: label, amount: value }],
+				),
+			}
+		},
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number, offset?: number) => ask(sql, question, now, offset),
 		botMentions: {
@@ -1933,6 +2016,8 @@ export const makeBoard = (
 		watches,
 		botNotes,
 		botReactions,
+		botRecall,
+		botLearning,
 		botPlaces,
 		noteProposals,
 		botSuggestions,
@@ -2380,7 +2465,7 @@ export const makeBoard = (
 				if (hosted.life(id) === undefined) {
 					endAccess(id, actor)
 					// nor is it muted by anyone: it is gone
-					hosted.unmuteAllOf({ bot: id })
+					hosted.dropChoicesOf({ bot: id })
 				} else if (bots.get(id)?.connected === true) {
 					personOnly("DisconnectBot", actor)
 					records.edit(
@@ -2452,11 +2537,12 @@ export const makeBoard = (
 					"bot_note_proposals",
 					"bot_suggestions",
 					"main_bots",
+					"bot_learning",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}
 				conversations.forgetBot(id)
-				hosted.unmuteAllOf({ bot: id })
+				hosted.dropChoicesOf({ bot: id })
 				botPlaces.gone({ bot: id })
 				records.noted("hosted_bot", id, "deleted", false, true, actor, `${id}:deleted`)
 			}),
@@ -2489,7 +2575,7 @@ export const makeBoard = (
 				endWork(gone, "was removed", automationsTo, actor, key)
 				endAbove(gone, null, actor.at)
 				// the bots they muted
-				hosted.unmuteAllOf({ person: gone })
+				hosted.dropChoicesOf({ person: gone })
 				botPlaces.gone({ person: gone })
 				for (const { id } of rows(
 					sql,

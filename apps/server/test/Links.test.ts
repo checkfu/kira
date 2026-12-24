@@ -32,8 +32,8 @@ const setUp = () => {
 				body: `<img src="${at(`picture_${id}`)}">`,
 				style: "p{color:red}</style><script>steal()</script>",
 				script: id === "still" ? null : "document.title",
-				files: [`picture_${id}`],
 			}),
+			files: ({ id }) => [`picture_${id}`],
 		},
 	})
 	for (const id of ["one", "two"]) {
@@ -173,9 +173,10 @@ describe("a public link", () => {
 			assert.match(policy, /^default-src 'none'; /u)
 			assert.include(policy, `img-src data: ${address}/files/;`)
 			assert.match(policy, /script-src 'sha256-[A-Za-z0-9+/=]{44}';/u)
-			// its own origin, which holds no sign-in, and no way to send or open anything
+			// its own origin, which holds no sign-in, and no way to reach anything but itself
+			assert.include(policy, `; connect-src ${address}; `)
 			assert.match(policy, /sandbox allow-scripts$/u)
-			assert.notMatch(policy, /connect-src|allow-same-origin|unsafe-eval/u)
+			assert.notMatch(policy, /allow-same-origin|unsafe-eval/u)
 			assert.strictEqual(page.headers.get("cache-control"), "no-store")
 			assert.strictEqual(page.headers.get("referrer-policy"), "no-referrer")
 			assert.include(page.headers.get("x-robots-tag") ?? "", "noindex")
@@ -186,7 +187,34 @@ describe("a public link", () => {
 			assert.deepStrictEqual([...(kira.sent[0]?.headers.keys() ?? [])], [GUEST_HEADER])
 			const still = yield* kira.opened((yield* shared(kira, "still")).address)
 			assert.match(still.headers.get("content-security-policy") ?? "", /; sandbox$/u)
+			assert.notInclude(still.headers.get("content-security-policy") ?? "", "connect-src")
 		}),
+	)
+
+	it.effect(
+		"tells an open page whether it has changed or been turned off, by its headers alone",
+		() =>
+			Effect.gen(function* () {
+				const kira = setUp()
+				const { address, id } = yield* shared(kira, "one")
+				const page = yield* kira.opened(address)
+				const mark = page.headers.get("etag") ?? "none"
+				assert.include(yield* textOf(page), `<html lang="en" data-mark="${mark}">`)
+				const asked = yield* kira.opened(address, { method: "HEAD" })
+				assert.strictEqual(asked.headers.get("etag"), mark)
+				assert.strictEqual(asked.headers.get("access-control-expose-headers"), "ETag")
+				assert.strictEqual(yield* textOf(asked), "")
+				assert.notStrictEqual(
+					(yield* kira.opened((yield* shared(kira, "two")).address)).headers.get("etag"),
+					mark,
+				)
+				yield* kira.member("DELETE", `/api/links/${id}`)
+				assert.strictEqual((yield* kira.opened(address, { method: "HEAD" })).status, 404)
+				assert.strictEqual(
+					(yield* kira.opened(`${address}/files/picture_one`, { method: "HEAD" })).status,
+					405,
+				)
+			}),
 	)
 
 	it.effect("is nothing to one who asks the server without the door's word", () =>

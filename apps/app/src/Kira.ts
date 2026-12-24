@@ -372,6 +372,7 @@ export {
 	CreateDashboard,
 	EditDashboard,
 	AskQuestion,
+	UsageOf,
 	DashboardsData,
 } from "./kira/Dashboards.ts"
 export {
@@ -448,6 +449,8 @@ export {
 	EditBotChat,
 	BotsMuted,
 	MuteBot,
+	BotVoicesOf,
+	SetBotVoice,
 	BotPlacesOf,
 	SetBotPlaces,
 	MakeBotSection,
@@ -469,6 +472,8 @@ export {
 	BotCheckIn,
 	BotSuggestions,
 	SetBotCheckIn,
+	BotLearning,
+	SetBotLearning,
 	BotNoteSearch,
 	BotNoteGet,
 	BotNoteHistory,

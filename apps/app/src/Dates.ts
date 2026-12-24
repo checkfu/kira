@@ -1,5 +1,4 @@
 import type { Day } from "@kira/board/Values"
-import type { Fact } from "./PropertyPickers.ts"
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 
 /**
@@ -9,6 +8,19 @@ import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
+
+/** 20270331 as "2027-03-31", the day a date picker takes. */
+export const dayToIso = (day: Day | null): IsoDate | null => {
+	if (day === null) {
+		return null
+	}
+	const digits = String(day)
+	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
+}
+
+/** A date picker's "2027-03-31" as 20270331. */
+export const dayFromIso = (iso: IsoDate | null): Day | null =>
+	iso === null ? null : Number(iso.replaceAll("-", ""))
 
 /** How soon a moment comes, shortly: "in 5m", "in 3h", "in 2d"; "now" once it has come. */
 export const ahead = (at: number, now: number | null) => {
@@ -37,19 +49,6 @@ export const slaLeft = (by: number, now: number): string => {
 	return `${long} ${by > now ? "left" : "late"}`
 }
 
-/** The time an issue's SLA leaves it as one of its properties, red once it is late; none without one. */
-export const slaFact = (by: number | null, now: number): ReadonlyArray<Fact> =>
-	by === null
-		? []
-		: [
-				{
-					label: `Its SLA: by ${new Date(by).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}`,
-					words: `SLA: ${slaLeft(by, now)}, ${new Date(by).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
-					icon: "clock",
-					tone: by <= now ? "danger" : "plain",
-				},
-			]
-
 /**
  * How long ago a moment was, shortly: "just now", "5m ago", "3d ago". `now` is the shell's
  * shared time (`nowOf(h)`); before its first reading it is null and this says nothing.
@@ -77,6 +76,10 @@ export const ago = (at: number, now: number | null) => {
 /** Today, as a date field holds it: "2027-03-31". */
 export const todayIso = (now = new Date()): IsoDate =>
 	`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+
+/** Whether a day, "2027-03-31", is over by the clock of UTC. */
+export const isOver = (day: string, now = new Date()): boolean =>
+	day < now.toISOString().slice(0, 10)
 
 /** 20270331 as "Mar 31", with the year when it isn't this one. */
 export const dayLabel = (day: Day | null, now = new Date()) => {

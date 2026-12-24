@@ -583,6 +583,8 @@ export const handlers = (
 		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
 		BotCheckInSet: ({ bot, on, timezone }) =>
 			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),
+		BotLearning: ({ bot }) => acting((actor) => board.botLearning.get(bot, actor)),
+		BotLearningSet: ({ bot, on }) => acting((actor) => board.botLearning.set(bot, on, actor)),
 		SkillList: ({ archived }) => acting((actor) => board.skills.list(archived, personFor(actor))),
 		SkillGet: ({ id }) =>
 			acting((actor) => {
@@ -700,6 +702,8 @@ export const handlers = (
 		BotPlacesSet: ({ change }) => acting((actor) => board.botPlaces.change(change, actor)),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
+		BotVoices: (_) => acting((actor) => board.hosted.voices(personFor(actor))),
+		BotVoiceSet: (set) => acting((actor) => board.hosted.setVoice(set, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
 
 		IssueList: ({ filter, order, group, after, take }) =>
@@ -1358,6 +1362,7 @@ export const handlers = (
 					...(record === undefined ? {} : { record }),
 				}),
 			),
+		Usage: (asked) => acting((actor) => board.usage(asked, actor)),
 		QuestionAsk: ({ question, offset }) => acting((actor) => board.ask(question, actor.at, offset)),
 		RowsOpen: (_) => acting((actor) => board.tables.openFor(personFor(actor))),
 		TableList: ({ project, archived, inDocs }) =>

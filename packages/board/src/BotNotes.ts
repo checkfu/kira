@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -14,6 +14,10 @@ import type { Actor } from "./Values.ts"
 // A note's changes are not lines in `changes`, which many readers see (activity, search, webhooks):
 // each is a line of its own history here, which only its person reads. Each can be undone, and
 // says who made it: the person, or the bot acting for them.
+//
+// A note may have a last day (`until`), which the bot gives it. After that day, by the clock of UTC,
+// it has lapsed: the bot is not given it, and its person still sees it, to keep or to drop. What a
+// person saves or undoes has no last day.
 
 /** NOTES_MOST: the most notes a bot keeps for one person. */
 export const NOTES_MOST = 1000
@@ -59,6 +63,8 @@ export const NoteLine = Schema.Struct({
 	at: Schema.Int,
 	/** who saved it last: a person's email, or the bot's id */
 	by: Schema.String,
+	/** its last day, "2027-03-31"; null for a note that stays */
+	until: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type NoteLine = typeof NoteLine.Type
 
@@ -77,7 +83,7 @@ export const NoteChange = Schema.Struct({
 	was: Schema.NullOr(Schema.String),
 	now: Schema.NullOr(Schema.String),
 	by: Schema.String,
-	kind: Schema.Literals(["bot", "person", "undo", "moved"]),
+	kind: Schema.Literals(["bot", "person", "undo", "moved", "capture"]),
 	at: Schema.Int,
 	/** the change this one undid */
 	undoes: Schema.NullOr(Schema.Int),
@@ -91,14 +97,19 @@ const NoteRow = Schema.Struct({
 	text: Schema.String,
 	by: Schema.String,
 	at: Schema.Int,
+	until: Schema.NullOr(Schema.String),
 })
+/** What `NoteRow` is read from. */
+const NOTE = "path, text, by, updated_at AS at, until"
+/** Of a note, at a time: that it has not lapsed. */
+export const LIVE = "(until IS NULL OR until >= date(? / 1000, 'unixepoch'))"
 const ChangeRow = Schema.Struct({
 	seq: Schema.Int,
 	path: Schema.String,
 	was: Schema.NullOr(Schema.String),
 	now: Schema.NullOr(Schema.String),
 	by: Schema.String,
-	kind: Schema.Literals(["bot", "person", "undo", "moved"]),
+	kind: Schema.Literals(["bot", "person", "undo", "moved", "capture"]),
 	at: Schema.Int,
 	undoes: Schema.NullOr(Schema.Int),
 })
@@ -119,6 +130,7 @@ const lineOf = (row: typeof NoteRow.Type): NoteLine => ({
 	size: row.text.length,
 	at: row.at,
 	by: row.by,
+	until: row.until,
 })
 
 /** What a bot's notes are said to be, in a refusal, so a bot does not tell its person they were kept. */
@@ -176,18 +188,31 @@ export const makeBotNotes = (
 		rows(
 			sql,
 			NoteRow,
-			"SELECT path, text, by, updated_at AS at FROM bot_notes WHERE bot = ? AND person = ? AND path = ?",
+			`SELECT ${NOTE} FROM bot_notes WHERE bot = ? AND person = ? AND path = ?`,
 			bot,
 			person,
 			path,
 		)[0]
-	const count = (bot: string, person: string) =>
+	/** The note the bot reads at a path, which one that lapsed is not. */
+	const liveOf = ({ bot, person }: BotFor, path: string, at: number) =>
+		rows(
+			sql,
+			NoteRow,
+			`SELECT ${NOTE} FROM bot_notes WHERE bot = ? AND person = ? AND path = ? AND ${LIVE}`,
+			bot,
+			person,
+			path,
+			at,
+		)[0]
+	/** How many notes there are, the lapsed ones too; with `at`, how many have not lapsed by then. */
+	const count = (bot: string, person: string, at?: number) =>
 		rows(
 			sql,
 			Schema.Struct({ n: Schema.Int }),
-			"SELECT COUNT(*) AS n FROM bot_notes WHERE bot = ? AND person = ?",
+			`SELECT COUNT(*) AS n FROM bot_notes WHERE bot = ? AND person = ?${at === undefined ? "" : ` AND ${LIVE}`}`,
 			bot,
 			person,
+			...(at === undefined ? [] : [at]),
 		)[0]?.n ?? 0
 	const latestSeq = (bot: string, person: string, path: string) =>
 		rows(
@@ -209,16 +234,29 @@ export const makeBotNotes = (
 		kind: typeof ChangeRow.Type.kind,
 		at: number,
 		undoes: number | null = null,
+		until: string | null = null,
 	) => {
 		const had = rowOf(bot, person, path)
 		if ((had?.text ?? null) === text) {
+			// its last day alone is no change of what it says, so no line of its history
+			if (had !== undefined && had.until !== until) {
+				sql.run(
+					"UPDATE bot_notes SET until = ?, updated_at = ? WHERE bot = ? AND person = ? AND path = ?",
+					until,
+					at,
+					bot,
+					person,
+					path,
+				)
+				beat()
+			}
 			return
 		}
 		if (text === null) {
 			sql.run("DELETE FROM bot_notes WHERE bot = ? AND person = ? AND path = ?", bot, person, path)
 		} else if (had === undefined) {
 			sql.run(
-				"INSERT INTO bot_notes (bot, person, path, text, by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				"INSERT INTO bot_notes (bot, person, path, text, by, created_at, updated_at, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 				bot,
 				person,
 				path,
@@ -226,13 +264,15 @@ export const makeBotNotes = (
 				by,
 				at,
 				at,
+				until,
 			)
 		} else {
 			sql.run(
-				"UPDATE bot_notes SET text = ?, by = ?, updated_at = ? WHERE bot = ? AND person = ? AND path = ?",
+				"UPDATE bot_notes SET text = ?, by = ?, updated_at = ?, until = ? WHERE bot = ? AND person = ? AND path = ?",
 				text,
 				by,
 				at,
+				until,
 				bot,
 				person,
 				path,
@@ -268,10 +308,18 @@ export const makeBotNotes = (
 		if (rowOf(bot, person, path) === undefined && count(bot, person) >= NOTES_MOST) {
 			throw refusal(
 				"TooMany",
-				`A bot keeps ${NOTES_MOST.toLocaleString("en")} notes at most: forget one first.`,
+				`A bot keeps ${NOTES_MOST.toLocaleString("en")} notes at most: forget one first. Those past their last day count until your person drops them.`,
 			)
 		}
 	}
+
+	const dayAt = (at: number): string =>
+		rows(
+			sql,
+			Schema.Struct({ day: Schema.String }),
+			"SELECT date(? / 1000, 'unixepoch') AS day",
+			at,
+		)[0]?.day ?? ""
 
 	/** Whether this actor is the bot itself, acting for its owner: not for a teammate. */
 	const botFor = (actor: Actor): BotFor => {
@@ -290,14 +338,16 @@ export const makeBotNotes = (
 
 	// Materialize only offsets in the owner's first thousand paths. Read excerpts for the best
 	// matches, at most 128 Unicode code points (512 UTF-8 bytes) each.
-	const search = ({ bot, person }: BotFor, query: string): typeof NoteMatches.Type => {
+	// With `at`, for the bot, those lapsed by then are left out.
+	const search = ({ bot, person }: BotFor, query: string, at?: number): typeof NoteMatches.Type => {
 		const matches = rows(
 			sql,
 			NoteMatch,
 			`WITH offsets AS MATERIALIZED (
 				SELECT path, updated_at, instr(lower(path), lower(?)) AS in_path,
 					instr(lower(text), lower(?)) AS in_text
-				FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path LIMIT ?
+				FROM bot_notes WHERE bot = ? AND person = ?${at === undefined ? "" : ` AND ${LIVE}`}
+				ORDER BY path LIMIT ?
 			), best AS (
 				SELECT * FROM offsets WHERE in_path > 0 OR in_text > 0
 				ORDER BY in_path > 0 DESC, updated_at DESC, path LIMIT ?
@@ -309,6 +359,7 @@ export const makeBotNotes = (
 			query,
 			bot,
 			person,
+			...(at === undefined ? [] : [at]),
 			NOTES_MOST,
 			HITS + 1,
 			bot,
@@ -319,14 +370,14 @@ export const makeBotNotes = (
 	return {
 		search: (bot: string, person: string, query: string) =>
 			search({ bot, person: ownerOnly(bot, person) }, query),
-		searchForBot: (query: string, actor: Actor) => search(botFor(actor), query),
+		searchForBot: (query: string, actor: Actor) => search(botFor(actor), query, actor.at),
 		/** A bot's notes for its owner, oldest path first: for the bot itself, or the owner. */
 		list: (bot: string, person: string): ReadonlyArray<NoteLine> => {
 			const owner = ownerOnly(bot, person)
 			return rows(
 				sql,
 				NoteRow,
-				"SELECT path, text, by, updated_at AS at FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path",
+				`SELECT ${NOTE} FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path`,
 				bot,
 				owner,
 			).map(lineOf)
@@ -377,17 +428,26 @@ export const makeBotNotes = (
 
 		/**
 		 * The bot keeps a note for its owner. Refused while it is outside (`notesRefused`), or for a
-		 * teammate. The same text again is nothing.
+		 * teammate. The same text again is nothing. `until` is its last day, none for one that stays.
 		 */
-		remember: (path: string, text: string, actor: Actor): void => {
+		remember: (path: string, text: string, actor: Actor, until: string | null = null): void => {
 			const { bot, person } = botFor(actor)
 			if (actor.outside === true) {
 				throw refusal("NotAllowedHere", notesRefused(outsideWhy(bot, person, actor.at), "kept"))
 			}
 			Schema.decodeSync(NotePath)(path)
+			if (until !== null && path === MEMORY_NOTE) {
+				throw refusal(
+					"BadInput",
+					`${MEMORY_NOTE} has no last day: keep what ends in a note of its own.`,
+				)
+			}
+			if (until !== null && until < dayAt(actor.at)) {
+				throw refusal("BadInput", `That day is past: today is ${dayAt(actor.at)}, in UTC.`)
+			}
 			sql.atomically(() => {
 				kept(bot, person, path, text)
-				set(bot, person, path, text, bot, "bot", actor.at)
+				set(bot, person, path, text, bot, "bot", actor.at, null, until)
 			})
 		},
 
@@ -413,6 +473,38 @@ export const makeBotNotes = (
 			})
 		},
 
+		/**
+		 * What was learned from a conversation (BotLearning.ts), kept as notes of the bot's. Nothing
+		 * there is lost: at the path of a note there is, the text is added at its end. One that can't
+		 * be kept, or says what its note does already, is passed over. Answers how many were kept.
+		 */
+		capture: (
+			bot: string,
+			person: string,
+			learned: ReadonlyArray<{ readonly path: string; readonly text: string }>,
+			at: number,
+		): number =>
+			sql.atomically(() => {
+				let many = 0
+				for (const { path, text: given } of learned) {
+					const text = given.trim()
+					const had = liveOf({ bot, person }, path, at)
+					const now = had === undefined ? text : `${had.text}\n\n${text}`
+					if (
+						text === "" ||
+						!Schema.is(NotePath)(path) ||
+						had?.text.includes(text) === true ||
+						now.length > NOTE_TEXT_MOST ||
+						(rowOf(bot, person, path) === undefined && count(bot, person) >= NOTES_MOST)
+					) {
+						continue
+					}
+					set(bot, person, path, now, bot, "capture", at, null, had?.until ?? null)
+					many += 1
+				}
+				return many
+			}),
+
 		/** The bot drops a note of its owner's. Refused while it is outside, or for a teammate. */
 		forget: (path: string, actor: Actor): void => {
 			const { bot, person } = botFor(actor)
@@ -436,16 +528,17 @@ export const makeBotNotes = (
 			const notes = rows(
 				sql,
 				NoteRow,
-				`SELECT path, text, by, updated_at AS at FROM bot_notes WHERE bot = ? AND person = ?
+				`SELECT ${NOTE} FROM bot_notes WHERE bot = ? AND person = ? AND ${LIVE}
 				ORDER BY updated_at DESC, path LIMIT ?`,
 				bot,
 				person,
+				actor.at,
 				WHOAMI_NOTES,
 			).map(lineOf)
 			const memory = rowOf(bot, person, MEMORY_NOTE)
 			return {
 				notes,
-				all: count(bot, person),
+				all: count(bot, person, actor.at),
 				memory:
 					memory === undefined
 						? null
@@ -455,8 +548,7 @@ export const makeBotNotes = (
 
 		/** One note the bot reads whole, for its owner. */
 		recall: (path: string, actor: Actor): Note | undefined => {
-			const { bot, person } = botFor(actor)
-			const found = rowOf(bot, person, path)
+			const found = liveOf(botFor(actor), path, actor.at)
 			return found === undefined
 				? undefined
 				: { ...lineOf(found), text: found.text, base: digestOf(found.text) }

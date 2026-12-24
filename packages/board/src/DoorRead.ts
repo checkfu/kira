@@ -14,6 +14,7 @@ import type { IssueListed } from "./Issues.ts"
 import type { IssueTemplate } from "./IssueTemplates.ts"
 import type { Change } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
+import { emailOf } from "./People.ts"
 import { personFor, systemName } from "./Values.ts"
 import type {
 	DocBlock,
@@ -27,6 +28,8 @@ import type {
 	IssueSummary,
 	DoorCall,
 	CodeInFull,
+	ConversationHit,
+	ConversationInFull,
 	PullRequestLine,
 	IconsRead,
 	CyclesRead,
@@ -135,10 +138,13 @@ const viaRun = (by: string, line: Change): { readonly by: string; readonly run?:
 		? { by }
 		: { by: `${by}, via automation ${line.run.title}, run ${line.run.number}`, run: line.run.id }
 
+/** How many characters of a conversation one get gives. */
+const CONVERSATION_PAGE = 12_000
+
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), library: true (the whiteboard library) or icons (words an icon is found by)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), conversation (an earlier conversation of yours), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), library: true (the whiteboard library) or icons (words an icon is found by)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -153,6 +159,9 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 	url: call.link(`/project/${project.id}`),
 })
 
+/** Who said it, as the bot reading it hears: its own words are "you". */
+const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
+
 /** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const runs = makeDoorRuns(board)
@@ -166,6 +175,56 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 
 		findDoc,
 	} = finders
+	/**
+	 * Whose conversations a bot that lives in kira may look up: its own, with the person it acts for
+	 * now, and nobody else's. None in an automation's run, whose steps every member reads.
+	 */
+	const ownTalk = ({ actor }: DoorCall) =>
+		actor.kind !== "agent" || actor.run !== undefined || board.hosted.get(actor.by) === undefined
+			? undefined
+			: { bot: actor.by, person: emailOf(personFor(actor)) }
+	const conversationsFound = (
+		words: string,
+		take: number,
+		call: DoorCall,
+	): ReadonlyArray<ConversationHit> => {
+		const own = ownTalk(call)
+		return own === undefined
+			? []
+			: board.said.findOwn(words, take, own).map(({ session, by, at, outside, ...hit }) => ({
+					id: session,
+					...hit,
+					by: saidBy(by),
+					at: new Date(at).toISOString(),
+					...(outside ? { outside } : {}),
+				}))
+	}
+	const conversationOf = (
+		id: string,
+		after: string | undefined,
+		call: DoorCall,
+	): ConversationInFull => {
+		const own = ownTalk(call)
+		const found =
+			own === undefined ? undefined : board.said.readOwn(id, own, CONVERSATION_PAGE, after)
+		if (found === undefined) {
+			throw refusal(
+				"NotFound",
+				"You have no conversation with that id and place with the person you act for. Search with conversations: true finds yours.",
+			)
+		}
+		return {
+			id,
+			title: found.title,
+			said: found.lines.map(({ by, at, text }) => ({
+				by: saidBy(by),
+				at: new Date(at).toISOString(),
+				text,
+			})),
+			cursor: found.next,
+			...(found.outside ? { outside: true } : {}),
+		}
+	}
 	const summaryOf = (issue: IssueListed, call: DoorCall): IssueSummary => ({
 		key: keyOf(issue.number),
 		title: issue.title,
@@ -833,6 +892,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly doc?: string | undefined
 			readonly table?: string | undefined
 			readonly code?: string | undefined
+			readonly conversation?: string | undefined
 			readonly automation?: string | undefined
 			readonly run?: string | undefined
 			readonly runs?: boolean | undefined
@@ -859,6 +919,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.channel,
 			given.doc,
 			given.code,
+			given.conversation,
 			given.automation,
 			given.run,
 			given.mentions === true ? "mentions" : undefined,
@@ -888,6 +949,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		if (given.table !== undefined) {
 			return { table: tables.read(given.table, given, call) }
+		}
+		if (
+			given.conversation !== undefined &&
+			given.filter === undefined &&
+			given.sort === undefined
+		) {
+			return { conversation: conversationOf(given.conversation, given.after, call) }
 		}
 		if (
 			given.filter !== undefined ||
@@ -1142,6 +1210,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	}
 	return {
 		templateHitOf,
+		conversationsFound,
 		dashboardsFound: dashboards.found,
 		summaryOf,
 		messagesWith,

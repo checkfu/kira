@@ -54,6 +54,7 @@ const workspace = (host: Partial<Checkfu>, erase: () => Effect.Effect<boolean>) 
 			alarm: held,
 			runner: yield* makeAutomationRunner().pipe(Effect.provideService(Board, board)),
 			settle: Effect.void,
+			later: (work) => work,
 		}).pipe(
 			Effect.provide([
 				Layer.succeed(Board, board),

@@ -16,6 +16,9 @@ const GUEST_HEADERS = {
 	"X-Robots-Tag": "noindex, nofollow, noarchive",
 }
 
+/** The page has an origin of its own, so a font, or its own page, is read only where its site says so. */
+const ANY_ORIGIN = { "Access-Control-Allow-Origin": "*" }
+
 const escaped = (words: string) =>
 	words
 		.replaceAll("&", "&amp;")
@@ -23,34 +26,37 @@ const escaped = (words: string) =>
 		.replaceAll(">", "&gt;")
 		.replaceAll('"', "&quot;")
 
-/** A script's hash, as a content policy names the one script it lets run. */
-const hashOf = async (script: string) =>
+/** A text's hash: a content policy names the one script it lets run by it. */
+const hashOf = async (text: string) =>
 	btoa(
 		String.fromCharCode(
-			...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script))),
+			...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))),
 		),
 	)
 
 const shell = async (
 	{ title, body, style, script }: GuestPage,
-	/** where this link's files are, and nothing else is */
-	files: string,
+	/** where this link opens: its files are under it, and nothing else is */
+	link: string,
 	status = 200,
 ) => {
+	const files = `${link}/files/`
 	const runs = script === null ? undefined : await hashOf(script)
+	const mark = await hashOf(JSON.stringify([title, body, style, script]))
 	const policy = [
 		"default-src 'none'",
 		`img-src data: ${files}`,
 		`font-src ${files}`,
 		"style-src 'unsafe-inline'",
-		...(runs === undefined ? [] : [`script-src 'sha256-${runs}'`]),
+		// its script may ask only whether the page it is on has changed
+		...(runs === undefined ? [] : [`script-src 'sha256-${runs}'`, `connect-src ${link}`]),
 		"base-uri 'none'",
 		"form-action 'none'",
 		"frame-ancestors 'none'",
 		`sandbox${runs === undefined ? "" : " allow-scripts"}`,
 	].join("; ")
 	return new Response(
-		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escaped(title)}</title><style>${style.replaceAll("</", String.raw`<\/`)}</style></head><body>${body}${script === null ? "" : `<script>${script}</script>`}</body></html>`,
+		`<!doctype html><html lang="en" data-mark="${mark}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escaped(title)}</title><style>${style.replaceAll("</", String.raw`<\/`)}</style></head><body>${body}${script === null ? "" : `<script>${script}</script>`}</body></html>`,
 		{
 			status,
 			headers: {
@@ -58,6 +64,9 @@ const shell = async (
 				"Content-Type": "text/html; charset=utf-8",
 				"Content-Security-Policy": policy,
 				"X-Frame-Options": "DENY",
+				ETag: mark,
+				...ANY_ORIGIN,
+				"Access-Control-Expose-Headers": "ETag",
 			},
 		},
 	)
@@ -80,11 +89,13 @@ export const guest = async (
 	asked: { readonly secret: string; readonly file: string | null },
 	server: { readonly fetch: (request: Request) => Promise<Response> },
 ): Promise<Response> => {
-	if (request.method !== "GET") {
+	// an open page asks for its own headers, to see whether it has changed
+	const asking = request.method === "HEAD" && asked.file === null
+	if (request.method !== "GET" && !asking) {
 		return new Response("This link is only for looking.", { status: 405, headers: GUEST_HEADERS })
 	}
 	const { origin } = new URL(request.url)
-	const files = `${origin}/s/${asked.secret}/files/`
+	const link = `${origin}/s/${asked.secret}`
 	// nothing of the guest's own request goes on: only which link, and which file
 	const answer = await server.fetch(
 		new Request(
@@ -99,12 +110,14 @@ export const guest = async (
 						...GUEST_HEADERS,
 						"Content-Type": answer.headers.get("content-type") ?? "application/octet-stream",
 						"Content-Security-Policy": "default-src 'none'; sandbox",
-						// the page has an origin of its own, and a font is loaded only where its site says so
-						"Access-Control-Allow-Origin": "*",
+						...ANY_ORIGIN,
 					},
 				})
 			: new Response("Not Found", { status: 404, headers: GUEST_HEADERS })
 	}
 	const page = answer.ok ? pageRead(await answer.text()) : Option.none()
-	return Option.isSome(page) ? shell(page.value, files) : shell(NOTHING, files, 404)
+	const shown = Option.isSome(page)
+		? await shell(page.value, link)
+		: await shell(NOTHING, link, 404)
+	return asking ? new Response(null, shown) : shown
 }

@@ -414,7 +414,7 @@ describe("a backup", () => {
 			connection_signins:
 				"id, connection, person, state, why, return_to, client_id, token_endpoint, resource, scope, started_at, ended_at, verifier, redirect",
 			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
-			bot_notes: "bot, person, path, text, by, created_at, updated_at",
+			bot_notes: "bot, person, path, text, by, created_at, updated_at, until",
 			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",
 			// an automation's secret: where the agent service keeps it, and not even a digest of it
 			automation_secrets:

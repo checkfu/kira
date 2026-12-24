@@ -1,4 +1,4 @@
-import { dayLabel, exactMoment, filedOn, slaLeft, todayIso } from "./Dates.ts"
+import { dayLabel, exactMoment, filedOn, slaLeft, todayIso, dayFromIso, dayToIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
@@ -20,7 +20,7 @@ import { issueHref } from "./routes.ts"
 import { faceOf } from "./bots/Face.ts"
 import type { BotChoice, CycleListed, Label, MilestoneListed } from "./Kira.ts"
 import type { Project } from "./Project.ts"
-import { dayFromIso, dayToIso, projectRing, projectStatusLabel } from "./Project.ts"
+import { projectRing, projectStatusLabel } from "./Project.ts"
 
 const ring = (status: Status) => {
 	const label = statusLabel[status]

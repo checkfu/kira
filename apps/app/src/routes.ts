@@ -1,3 +1,4 @@
+import { UsageBy, UsagePeriod } from "@kira/board/Usage"
 import { Route } from "effect/ui"
 import { ChatId } from "@kira/board/HostedBots"
 import type { MessageFound } from "@kira/board/Messages"
@@ -193,6 +194,10 @@ export const AppRoute = Route.union(
 		// show: the dashboards tab, so a reload, the breadcrumb or a link lands on it; the views are the rest
 		Dashboards: Route.make("/dashboards", {
 			search: { show: Schema.optional(Schema.Literals(["dashboards"])) },
+		}),
+		// what the models cost: over which period, split by what
+		Usage: Route.make("/usage", {
+			search: { period: Schema.optional(UsagePeriod), by: Schema.optional(UsageBy) },
 		}),
 		// the periods issues are planned in, and one of them
 		Cycles: Route.make("/cycles"),
@@ -435,6 +440,9 @@ export const codeWorkspaceHref = (project: string) =>
 	AppRoute.CodeWorkspace.href({ params: { project } })
 export const dashboardsHref = (show?: "dashboards") =>
 	AppRoute.Dashboards.href(show === undefined ? {} : { search: { show } })
+/** What the models cost, split one way: a bot's spend and a project's link to theirs. */
+export const usageHref = (by?: UsageBy) =>
+	AppRoute.Usage.href(by === undefined ? {} : { search: { by } })
 export const cyclesHref = () => AppRoute.Cycles.href()
 export const cycleHref = (id: string) => AppRoute.Cycle.href({ params: { id } })
 export const automationsHref = () => AppRoute.Automations.href()

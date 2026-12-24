@@ -21,7 +21,7 @@ import { CreateCycle, CyclesOf, failureText, NOT_LOADED, readFailed } from "./Ki
 import type { CycleListed } from "./Kira.ts"
 import { NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { dayFromIso, dayToIso } from "./Project.ts"
+import { dayFromIso, dayToIso } from "./Dates.ts"
 import { AppRoute, cycleHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"

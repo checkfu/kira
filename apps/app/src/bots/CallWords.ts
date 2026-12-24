@@ -220,6 +220,7 @@ const Input = Schema.Struct({
 	code: Schema.optional(Schema.Unknown),
 	title: Schema.optional(Schema.Unknown),
 	name: Schema.optional(Schema.Unknown),
+	conversation: Schema.optional(Schema.Unknown),
 	mentions: Schema.optional(Schema.Unknown),
 	commands: Schema.optional(Schema.Unknown),
 })
@@ -248,9 +249,11 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["HostedBotSkills", "Changing a bot's skills"],
 	["BotChatStart", "Starting a chat with a bot"],
 	["BotMute", "Muting a bot"],
+	["BotVoiceSet", "Choosing a bot's voice"],
 	["BotChatRetry", "Retrying a chat"],
 	["BotSuggestionAnswer", "Answering a suggestion"],
 	["BotCheckInSet", "Changing a check-in"],
+	["BotLearningSet", "Changing whether a bot keeps what it learns"],
 	["BotWatchAdd", "Adding a watch"],
 	["BotWatchCheck", "Checking a page"],
 	["BotWatchPause", "Pausing a watch"],
@@ -393,7 +396,14 @@ export const targetWords = (target: string): string => {
 		input.title,
 		input.name,
 	].find((value): value is string => typeof value === "string" && value.trim() !== "")
-	return named ?? (input.mentions === true ? "its mentions" : "")
+	return (
+		named ??
+		(input.mentions === true
+			? "its mentions"
+			: input.conversation === undefined
+				? ""
+				: "an earlier conversation")
+	)
 }
 
 /** How many commands an act_many call ran, when its input says. */

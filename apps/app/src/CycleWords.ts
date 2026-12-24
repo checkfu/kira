@@ -1,8 +1,7 @@
 import { CYCLE_NAME_MOST, cycleStands } from "@kira/board/Cycles"
 import type { Day } from "@kira/board/Values"
-import { dayLabel } from "./Dates.ts"
+import { dayLabel, dayFromIso, dayToIso } from "./Dates.ts"
 import type { CycleListed } from "./Kira.ts"
-import { dayFromIso, dayToIso } from "./Project.ts"
 import { addDays } from "./ui/uicontext/components/dates/DateMath.ts"
 
 // What a cycle is called where it is read: its days, where it stands, and how far along it is. And

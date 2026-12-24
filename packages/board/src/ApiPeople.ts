@@ -6,6 +6,7 @@ import { BudgetStanding } from "./BotBudgets.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
+import { BotLearning as Learning } from "./BotLearning.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
@@ -19,6 +20,7 @@ import {
 	BotChatField,
 	BotTemplate,
 	BotVersion,
+	BotVoice,
 	ChatId,
 	HostedBot,
 	HostedBotChanges,
@@ -192,6 +194,18 @@ export class BotCheckIn extends Rpc.make("BotCheckIn", {
 /** Makes a bot the caller's one main bot, or stops it checking in. */
 export class BotCheckInSet extends Rpc.make("BotCheckInSet", {
 	payload: { bot: BotId, on: Schema.Boolean, timezone: Schema.String },
+	error: Refused,
+}) {}
+
+/** Whether a bot of the caller's keeps what it learns in their conversations, and what that cost. */
+export class BotLearning extends Rpc.make("BotLearning", {
+	payload: { bot: BotId },
+	success: Learning,
+	error: Refused,
+}) {}
+
+export class BotLearningSet extends Rpc.make("BotLearningSet", {
+	payload: { bot: BotId, on: Schema.Boolean },
 	error: Refused,
 }) {}
 
@@ -542,6 +556,19 @@ export class BotsMuted extends Rpc.make("BotsMuted", {
 /** Mutes a bot for the caller, or stops: muted, its answers go to no inbox of theirs. Personal state. */
 export class BotMute extends Rpc.make("BotMute", {
 	payload: { id: BotId, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** How the caller hears each bot's answers read aloud, where they chose. */
+export class BotVoices extends Rpc.make("BotVoices", {
+	success: Schema.Array(BotVoice),
+	error: Refused,
+}) {}
+
+/** Chooses it for one bot. Personal state. */
+export class BotVoiceSet extends Rpc.make("BotVoiceSet", {
+	payload: BotVoice,
 	success: Schema.Void,
 	error: Refused,
 }) {}
@@ -925,6 +952,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotPlacesSet,
 	BotsMuted,
 	BotMute,
+	BotVoices,
+	BotVoiceSet,
 	BotChatRetry,
 	BotNotes,
 	BotNoteSearch,
@@ -939,6 +968,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotSuggestionAnswer,
 	BotCheckIn,
 	BotCheckInSet,
+	BotLearning,
+	BotLearningSet,
 	SkillList,
 	SkillGet,
 	SkillFileGet,

@@ -212,6 +212,7 @@ export const readsOf = (
 		BotChatsMine: [one("", api.BotChatsMine(undefined, who))],
 		BotPlacesGet: [one("", api.BotPlacesGet(undefined, who))],
 		BotsMuted: [one("", api.BotsMuted(undefined, who))],
+		BotVoices: [one("", api.BotVoices(undefined, who))],
 		BotChats: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
@@ -328,6 +329,11 @@ export const readsOf = (
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotCheckIn({ bot }, who),
+		),
+		BotLearning: each(
+			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
+			(bot) => `hosted_bots ${bot.id}`,
+			(bot) => api.BotLearning({ bot: bot.id }, who),
 		),
 		BotNoteHistory: each(
 			held.botOwners.filter((bot) => bot.owner === me),
@@ -683,6 +689,7 @@ export const readsOf = (
 		AutomationStepTest: [],
 		// asking a question runs a query a person wrote: there is no default one, and none is kept
 		QuestionAsk: [],
+		Usage: [one("by bot, 90 days", api.Usage({ period: "90", by: "bot" }, who))],
 		TableList: [
 			one("the live tables", api.TableList({}, who)),
 			{

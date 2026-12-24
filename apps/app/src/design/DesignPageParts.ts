@@ -101,6 +101,7 @@ export const PIXEL_GRID = "pixel-grid"
 export const PIXEL_SNAP = "pixel-snap"
 export const SAVE_VERSION = "save-version"
 export const IMPORT_PAGE = "import-page"
+export const IMPORT_WEB = "import-web"
 export const NUDGE = "nudge-settings"
 export const LAYOUT_GUIDES = "layout-guides"
 export const RULERS = "rulers"
@@ -132,6 +133,9 @@ export const exportOf = (value: string) => {
 	}
 	if (value === SAVE_VERSION) {
 		return DesignPageMessage.LabellingVersion({ version: { was: "" } })
+	}
+	if (value === IMPORT_WEB) {
+		return DesignPageMessage.ShownImportWeb({ open: true })
 	}
 	if (value === IMPORT_PAGE) {
 		return DesignPageMessage.PressedImportHtml()

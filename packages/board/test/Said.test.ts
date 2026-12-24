@@ -66,6 +66,128 @@ const setUp = () => {
 	return { sql, board, read, found }
 }
 
+describe("a bot's own earlier conversations", () => {
+	const THEIRS = "chat_00000002"
+	const DAY = 24 * 60 * 60_000
+	/** Ada's bot shared with Bob, who talked with it too; and the door as the bot has it. */
+	const shared = () => {
+		const { board, sql, read } = setUp()
+		board.hosted.edit(MAX, { shared: true }, person(ADA, 7))
+		board.hosted.startChat({ id: THEIRS, bot: MAX, text: "Hi" }, person(BOB, 8))
+		board.hosted.attach(THEIRS, "run_theirs", 9)
+		board.hosted.stood(THEIRS, "idle", 10)
+		read(CHAT, [asked(1, "Which venue for the party?"), answered(3, "We chose the boathouse.")])
+		read(THEIRS, [asked(1, "Is my salary party news?"), answered(3, "Nothing yet.")])
+		const door = makeDoor(board)
+		const calling = (who: string, at = DAY, by = MAX) => ({
+			actor: actorOf(who, by, "mcp", at),
+			link: (path: string) => path,
+			newId: (type: string) => `${type}_1`,
+		})
+		const found = (who: string, words = "party", by = MAX) =>
+			door
+				.search({ text: words, conversations: true }, calling(who, DAY, by))
+				.conversations.map(({ id }) => id)
+		return { board, sql, door, calling, found, read }
+	}
+
+	it("are found for the person it had them with, and never a teammate's", () => {
+		const { board, door, calling, found } = shared()
+		assert.deepStrictEqual(found(ADA), [CHAT])
+		assert.deepStrictEqual(found(BOB), [THEIRS])
+		assert.deepStrictEqual(found(ADA, "salary"), [])
+		for (const [who, id] of [
+			[ADA, THEIRS],
+			[BOB, CHAT],
+		] as const) {
+			assert.throws(() => door.get({ conversation: id }, calling(who)), /You have no conversation/u)
+		}
+		// nor by any other agent of the same person's, nor in a run whose steps every member reads
+		const CLAUDE = `agent_${"c".repeat(32)}`
+		board.bots.connect(CLAUDE, "Claude", person(ADA, 11))
+		assert.deepStrictEqual(found(ADA, "party", CLAUDE), [])
+		const run = { ...calling(ADA), actor: { ...calling(ADA).actor, run: "run_1" } }
+		assert.deepStrictEqual(
+			door.search({ text: "party", conversations: true }, run).conversations,
+			[],
+		)
+		assert.throws(() => door.get({ conversation: CHAT }, run), /You have no conversation/u)
+		// and only when asked for
+		assert.deepStrictEqual(door.search({ text: "party" }, calling(ADA)).conversations, [])
+	})
+
+	it("are read from the message a search found, one put away too", () => {
+		const { sql, door, calling } = shared()
+		sql.run("UPDATE code_sessions SET archived = 1 WHERE id = ?", CHAT)
+		const [hit] = door.search(
+			{ text: "boathouse", conversations: true },
+			calling(ADA),
+		).conversations
+		assert.deepInclude(hit, { id: CHAT, by: "you", line: "We chose the boathouse." })
+		const said = (after?: string) =>
+			door
+				.get({ conversation: CHAT, after }, calling(ADA))
+				.conversation?.said.map(({ by, text }) => [by, text])
+		assert.deepStrictEqual(said(), [
+			["person", "Which venue for the party?"],
+			["you", "We chose the boathouse."],
+		])
+		assert.deepStrictEqual(said(hit?.place), [["you", "We chose the boathouse."]])
+	})
+
+	it("come a page at a time, with every word once", () => {
+		const { board, door, calling, read } = shared()
+		board.hosted.stood(CHAT, "working", 20)
+		board.hosted.stood(CHAT, "idle", 21)
+		const long = ["a", "b", "c"].map((letter) => letter.repeat(9000))
+		read(CHAT, [
+			asked(1, "Which venue for the party?"),
+			answered(3, "We chose the boathouse."),
+			...long.map((text, at) => answered(4 + at, text)),
+			...Array.from({ length: 150 }, (_, at) => answered(10 + at, `n${at};`)),
+		])
+		let after: string | undefined
+		let words = ""
+		let pages = 0
+		do {
+			const page = door.get({ conversation: CHAT, after }, calling(ADA)).conversation
+			const size = page?.said.reduce((sum, { text }) => sum + text.length, 0) ?? 0
+			assert.isAtMost(size, 12_000)
+			words += page?.said.map(({ text }) => text).join("") ?? ""
+			after = page?.cursor ?? undefined
+			pages += 1
+		} while (after !== undefined && pages < 20)
+		assert.strictEqual(
+			words,
+			`Which venue for the party?We chose the boathouse.${long.join("")}${Array.from({ length: 150 }, (_, at) => `n${at};`).join("")}`,
+		)
+	})
+
+	it("mark the bot when it read words from outside on a day of one, and not otherwise", () => {
+		const clean = shared()
+		clean.door.get({ conversation: CHAT }, clean.calling(ADA))
+		assert.isUndefined(clean.board.bots.marked(MAX, DAY))
+		for (const read of [
+			(it: ReturnType<typeof shared>) =>
+				it.door.search({ text: "party", conversations: true }, it.calling(ADA)).conversations[0],
+			(it: ReturnType<typeof shared>) =>
+				it.door.get({ conversation: CHAT }, it.calling(ADA)).conversation,
+		]) {
+			const it = shared()
+			it.board.bots.mark(MAX, 5, "a web page")
+			assert.strictEqual(read(it)?.outside, true)
+			assert.isDefined(it.board.bots.marked(MAX, DAY))
+		}
+	})
+
+	it("leave out a side question, which its conversations never hear of", () => {
+		const { sql, found, door, calling } = shared()
+		sql.run("UPDATE code_sessions SET aside_of = 'x' WHERE id = ?", CHAT)
+		assert.deepStrictEqual(found(ADA), [])
+		assert.throws(() => door.get({ conversation: CHAT }, calling(ADA)), /You have no conversation/u)
+	})
+})
+
 describe("what was said in conversations", () => {
 	it("finds a phrase from an old session, at the turn it was said in", () => {
 		const { read, found } = setUp()
