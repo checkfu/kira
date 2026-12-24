@@ -42,7 +42,7 @@ describe("the default bot made before it was named kira", () => {
 		make("agent_renamed", "Ada's helper", OLD_WORDS, true)
 		make("agent_rewritten", "Kira", "Only answer in French.", true)
 		make("agent_by_hand", "Kira", OLD_WORDS, false)
-		migrate(sql, MIGRATIONS)
+		migrate(sql, MIGRATIONS.slice(0, step + 1))
 		const now = rows(
 			sql,
 			Schema.Struct({

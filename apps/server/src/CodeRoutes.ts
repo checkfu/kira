@@ -36,6 +36,7 @@ import { answeringFault, recovering } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
+import { skipQuestions } from "./SkippedQuestions.ts"
 import {
 	backWords,
 	CANT_UNDO,
@@ -47,7 +48,7 @@ import {
 } from "./FilesBack.ts"
 import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import { memberCalling } from "./Callers.ts"
-import { ASK_TOOL, PROPOSE_PLAN_TOOL, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
+import { ASK_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { HELD_AT_LIMIT, LIMIT_STOPPED } from "@kira/board/SpendLimits"
 import { filesBackIn } from "@kira/board/FilesBack"
@@ -487,21 +488,8 @@ export const makeCodeRoutes = (
 					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 				}
 			}
-			// a question of its agent's that waits is no ask for a yes: a message sent instead skips it
 			if (session.life._tag === "Waiting") {
-				const waiting = yield* checkfu
-					.asks(run)
-					.pipe(recovering("Code: what a session waits on could not be read", []))
-				// a plan is no approved by a message, and a message does not end planning: it skips the
-				// proposal, which stays read-only
-				if (
-					waiting.length > 0 &&
-					waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
-				) {
-					yield* Effect.forEach(waiting, (each) =>
-						checkfu.answerQuestion(run, each.id, QUESTION_SKIPPED),
-					)
-				}
+				yield* skipQuestions(checkfu, run)
 			}
 			const taken = yield* say(
 				id,
