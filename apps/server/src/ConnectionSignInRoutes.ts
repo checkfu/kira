@@ -5,7 +5,6 @@ import { emailOf } from "@kira/board/People"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
-import * as Headers from "effect/http/Headers"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -25,7 +24,7 @@ import { readUpTo } from "./FromWeb.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringPageWith, answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
-import { notOurs, orNotOurs } from "./RouteCalls.ts"
+import { notOurs, orNotOurs, ownOrigin } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 
 /**
@@ -103,19 +102,6 @@ const back = (to: string) =>
 
 const getting = (address: string) =>
 	HttpClientRequest.get(address).pipe(HttpClientRequest.setHeader("accept", "application/json"))
-
-const originOf = (request: HttpServerRequest): string | undefined => {
-	const sent = Headers.get(request.headers, "origin")
-	if (Option.isNone(sent)) {
-		return undefined
-	}
-	try {
-		const url = new URL(sent.value)
-		return url.protocol === "https:" || url.hostname === "localhost" ? url.origin : undefined
-	} catch {
-		return undefined
-	}
-}
 
 /**
  * `web`: asks the app's own servers, which a person named. `checkfu`: undefined where this workspace has
@@ -243,7 +229,7 @@ export const makeConnectionSignInRoutes = (
 			if (!ownPath(body.returnTo)) {
 				return yield* new Answered({ status: 400, message: "Say where to come back to." })
 			}
-			const origin = originOf(request)
+			const origin = ownOrigin(request)
 			if (origin === undefined) {
 				return yield* new Answered({
 					status: 409,

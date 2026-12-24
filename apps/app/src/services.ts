@@ -49,6 +49,7 @@ import {
 	PublicLinksOf,
 	TurnOffPublicLink,
 } from "./PublicLinks.ts"
+import { ForgetGitHub, GitHubConnectionOf, LeaveForGitHub } from "./GitHubConnection.ts"
 import { AgreeOnDevice, PushOf, ReadDevice, TurnOffDevice, TurnOnDevice } from "./DeviceNotices.ts"
 import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
@@ -174,6 +175,10 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		MakePublicLink.layer,
 		TurnOffPublicLink.layer,
 		AllowPublicLinks.layer,
+		// the workspace's own app on GitHub
+		GitHubConnectionOf.layer,
+		LeaveForGitHub.layer,
+		ForgetGitHub.layer,
 		// notices on this device while kira is closed
 		PushOf.layer,
 		ReadDevice.layer,

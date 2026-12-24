@@ -9,7 +9,7 @@ import type { Sql } from "./Sql.ts"
  */
 
 /** Every secret kept so. No call, screen or agent is given one: a test holds who may name them. */
-export type SealedName = "push_keys"
+export type SealedName = "push_keys" | "github_app"
 
 const Row = Schema.Struct({ sealed: Schema.String })
 
@@ -24,5 +24,8 @@ export const makeSealedSecrets = (sql: Sql) => ({
 			sealed,
 			at,
 		)
+	},
+	drop: (name: SealedName): void => {
+		sql.run("DELETE FROM workspace_secrets WHERE name = ?", name)
 	},
 })

@@ -1,0 +1,399 @@
+import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
+import { GITHUB_HOOK_PATH } from "@kira/board/ScreensDoor"
+import { person } from "@kira/board/Values"
+import { GitHubConnection } from "@kira/wire/GitHubAppApi"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+import * as TestClock from "effect/testing/TestClock"
+import { createHmac, createVerify, generateKeyPairSync } from "node:crypto"
+import { afterEach, vi } from "vitest"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { makeGitHubApp } from "../src/GitHubApp.ts"
+import { makeGitHubAppRoutes } from "../src/GitHubAppRoutes.ts"
+import { makeGitHubHook } from "../src/GitHubHook.ts"
+import { makeSealing } from "../src/Sealing.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
+
+// The workspace's own app on GitHub, from Settings to a pull request's checks, against a stand-in
+// for GitHub that takes only what is signed with the app's key.
+
+const ADA = "ada@example.com"
+const BEA = "bea@example.com"
+const APP = "https://kira.example"
+const HOOK_SECRET = "the-app's-own-webhook-secret"
+const HEAD = "c".repeat(40)
+const keys = generateKeyPairSync("rsa", {
+	modulusLength: 2048,
+	publicKeyEncoding: { type: "spki", format: "pem" },
+	// as GitHub gives it
+	privateKeyEncoding: { type: "pkcs1", format: "pem" },
+})
+const json = Schema.fromJsonString(Schema.Unknown)
+const Asked = Schema.fromJsonString(
+	Schema.Struct({
+		repositories: Schema.optional(Schema.Array(Schema.String)),
+		permissions: Schema.Record(Schema.String, Schema.String),
+	}),
+)
+
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
+
+/** GitHub, holding one app: what it was asked, and what its owner does there. */
+const gitHub = () => {
+	const there = {
+		app: true,
+		repos: ["acme/Web"],
+		code: "a-code",
+		asked: [] as Array<string>,
+		scopes: [] as Array<typeof Asked.Type>,
+	}
+	const signedByApp = (bearer: string) => {
+		const [head = "", body = "", signature = ""] = bearer.replace("Bearer ", "").split(".")
+		return createVerify("RSA-SHA256")
+			.update(`${head}.${body}`)
+			.verify(keys.publicKey, signature, "base64url")
+	}
+	vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
+		const request = new Request(input, init)
+		const { pathname } = new URL(request.url)
+		const as = request.headers.get("authorization") ?? ""
+		there.asked.push(`${request.method} ${pathname}`)
+		if (pathname.startsWith("/app-manifests/")) {
+			if (pathname !== `/app-manifests/${there.code}/conversions`) {
+				return new Response("{}", { status: 404 })
+			}
+			there.code = "used"
+			return Response.json(
+				{
+					id: 7,
+					slug: "kira-acme",
+					name: "kira acme",
+					client_id: "Iv1.abc",
+					client_secret: "the-client-secret",
+					webhook_secret: HOOK_SECRET,
+					pem: keys.privateKey,
+				},
+				{ status: 201 },
+			)
+		}
+		if (pathname === "/app" || pathname.startsWith("/app/")) {
+			if (!there.app || !signedByApp(as)) {
+				return new Response("{}", { status: 401 })
+			}
+			if (pathname === "/app") {
+				return Response.json({ id: 7 })
+			}
+			if (pathname === "/app/installations") {
+				return Response.json([{ id: 70, suspended_at: null }])
+			}
+			there.scopes.push(Schema.decodeSync(Asked)(await request.text()))
+			return Response.json(
+				{ token: "ghs_made", expires_at: new Date(3_600_000).toISOString() },
+				{ status: 201 },
+			)
+		}
+		if (as !== "Bearer ghs_made") {
+			return new Response("{}", { status: 401 })
+		}
+		if (pathname === "/installation/repositories") {
+			return Response.json({
+				repositories: there.repos.map((name) => ({ full_name: name, private: true })),
+			})
+		}
+		if (pathname === "/repos/acme/web/pulls") {
+			return Response.json([
+				{
+					number: 7,
+					title: "Make login work",
+					html_url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					body: "Fixes KIR-1",
+					head: { ref: "feature", sha: HEAD, repo: { full_name: "acme/web" } },
+				},
+			])
+		}
+		return Response.json({
+			check_runs: [{ name: "test", status: "completed", conclusion: "success", html_url: null }],
+		})
+	})
+	return there
+}
+
+const setUp = (key = Redacted.make("ab".repeat(32))) => {
+	const sql = memory()
+	const board = makeBoard(sql)
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEA, person(ADA, 1))
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.projects.create({ id: "p1", title: "Web" }, person(ADA, 2), "p1")
+	board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 2), "p1r")
+	board.issues.file({ id: "i1", title: "One", project: "p1", status: "todo" }, person(ADA, 3), "i1")
+	const there = gitHub()
+	const calls = makeGitHubApp(board, makeSealing(board, key))
+	const routes = builtOf(makeGitHubAppRoutes(board, calls, { sealing: true, byHand: false }))
+	const call = (
+		method: string,
+		path: string,
+		over: {
+			readonly body?: Schema.Json
+			readonly who?: string | null
+			readonly door?: string
+		} = {},
+	) =>
+		Effect.gen(function* () {
+			const { body, who = ADA, door = "https://door.example" } = over
+			const found = yield* answeredBy(
+				routes,
+				new Request(`${APP}${path}`, {
+					method,
+					headers: {
+						origin: APP,
+						"content-type": "application/json",
+						[DOOR_URL_HEADER]: door,
+						...(who === null ? {} : { [ACTOR_HEADER]: who }),
+					},
+					...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				}),
+			)
+			const web = HttpServerResponse.toWeb(Option.getOrThrow(found))
+			return {
+				status: web.status,
+				to: web.headers.get("location"),
+				said: yield* Effect.promise(() => web.text()),
+			}
+		})
+	const hook = makeGitHubHook(
+		board,
+		Option.some(Redacted.make("by-hand-secret-of-24-chars")),
+		calls,
+	)
+	const deliver = (event: string, id: string, body: Schema.Json, secret = HOOK_SECRET) => {
+		const text = JSON.stringify(body)
+		return Effect.map(
+			Effect.provideService(
+				hook,
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(
+					new Request(`https://door.example${GITHUB_HOOK_PATH}`, {
+						method: "POST",
+						body: text,
+						headers: {
+							"x-github-event": event,
+							"x-github-delivery": id,
+							"x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(text).digest("hex")}`,
+						},
+					}),
+				),
+			),
+			(answer) => answer.status,
+		)
+	}
+	const Form = Schema.fromJsonString(
+		Schema.Struct({ action: Schema.String, manifest: Schema.String }),
+	)
+	const state = Effect.gen(function* () {
+		const { said } = yield* call("POST", "/api/github/begin", { body: { organization: "acme" } })
+		const form = yield* Schema.decodeEffect(Form)(said)
+		return { form, state: new URL(form.action).searchParams.get("state") ?? "" }
+	})
+	const shown = Effect.flatMap(call("GET", "/api/github"), ({ said }) =>
+		Schema.decodeEffect(Schema.fromJsonString(GitHubConnection))(said),
+	)
+	const connected = Effect.gen(function* () {
+		const left = yield* state
+		return yield* call("GET", `/api/github/return?code=a-code&state=${left.state}`)
+	})
+	return { sql, board, there, calls, call, deliver, state, shown, connected }
+}
+
+const opened = (state = "open", merged = false) => ({
+	action: "opened",
+	pull_request: {
+		number: 8,
+		title: "Another",
+		html_url: "https://github.com/acme/web/pull/8",
+		state,
+		merged,
+		body: "Fixes KIR-1",
+		head: { ref: "other", sha: "d".repeat(40), repo: { full_name: "acme/web" } },
+	},
+	repository: { full_name: "acme/web" },
+})
+
+describe("connecting GitHub from Settings", () => {
+	it.effect("makes the workspace's own app, and hears of its repositories with no redeploy", () =>
+		Effect.gen(function* () {
+			yield* TestClock.adjust("1 minute")
+			const kira = setUp()
+			const opens = { _tag: "Move", to: "in_progress" } as const
+			kira.board.rules.set("pr_opened", null, opens, person(ADA, 5), "r1")
+			const { form, state } = yield* kira.state
+			assert.match(
+				form.action,
+				/^https:\/\/github\.com\/organizations\/acme\/settings\/apps\/new\?state=[0-9a-f]{64}$/u,
+			)
+			assert.deepInclude(yield* Schema.decodeEffect(json)(form.manifest), {
+				hook_attributes: { url: "https://door.example/api/code/github", active: true },
+				redirect_url: "https://kira.example/api/github/return",
+				public: false,
+				default_permissions: {
+					contents: "write",
+					pull_requests: "write",
+					checks: "read",
+					issues: "read",
+					metadata: "read",
+				},
+			})
+			const back = yield* kira.call("GET", `/api/github/return?code=a-code&state=${state}`)
+			assert.strictEqual(back.to, "https://github.com/apps/kira-acme/installations/new")
+			const shown = yield* kira.shown
+			assert.deepStrictEqual(shown.app?.repos, [{ name: "acme/Web", private: true, used: true }])
+			// what was open before is read once, moves no issue and starts nothing
+			assert.strictEqual(yield* kira.calls.clock.nextDue(60_000), 0)
+			yield* kira.calls.clock.tend(60_000)
+			assert.isNull(yield* kira.calls.clock.nextDue(60_000))
+			const [pull] = kira.board.pullRequests.fixing("i1")
+			assert.deepInclude(pull, { number: 7, state: "open" })
+			assert.strictEqual(pull?.checks?.state, "passing")
+			assert.strictEqual(kira.board.issues.get("i1")?.status, "todo")
+			assert.strictEqual(kira.board.hookEvents.of("https://github.com/acme/web")._tag, "All")
+			// and what happens next is told of, once
+			assert.strictEqual(yield* kira.deliver("pull_request", "d1", opened()), 202)
+			assert.strictEqual(kira.board.issues.get("i1")?.status, "in_progress")
+			const once = kira.board.issues.get("i1")
+			assert.strictEqual(yield* kira.deliver("pull_request", "d1", opened("closed", true)), 202)
+			assert.deepStrictEqual(kira.board.issues.get("i1"), once)
+		}),
+	)
+
+	it.effect("refuses what the app's secret did not sign, and takes one set up by hand", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			yield* kira.connected
+			assert.strictEqual(yield* kira.deliver("pull_request", "a", opened(), "a guess"), 401)
+			assert.isEmpty(kira.board.pullRequests.fixing("i1"))
+			const byHand = "by-hand-secret-of-24-chars"
+			assert.strictEqual(yield* kira.deliver("pull_request", "b", opened(), byHand), 202)
+			assert.lengthOf(kira.board.pullRequests.fixing("i1"), 1)
+			// but a repository's own webhook says nothing of where the app is
+			yield* kira.deliver(
+				"installation_repositories",
+				"c",
+				{
+					action: "added",
+					installation: { id: 666 },
+					repositories_added: [{ full_name: "evil/repo", private: false }],
+				},
+				byHand,
+			)
+			assert.isEmpty(kira.board.github.repos())
+		}),
+	)
+
+	it.effect("takes a code only from the member who left for it, once", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			const { state } = yield* kira.state
+			const back = `/api/github/return?code=a-code&state=${state}`
+			assert.strictEqual((yield* kira.call("GET", back, { who: BEA })).status, 400)
+			assert.strictEqual((yield* kira.call("GET", back, { who: null })).status, 401)
+			assert.strictEqual(
+				(yield* kira.call("GET", "/api/github/return?code=a-code&state=made-up")).status,
+				400,
+			)
+			assert.isUndefined(kira.board.github.app())
+			assert.isEmpty(kira.there.asked)
+			assert.strictEqual((yield* kira.call("GET", back)).status, 302)
+			assert.strictEqual((yield* kira.call("GET", back)).status, 400)
+		}),
+	)
+
+	it.effect("shows no secret, and keeps none that a copy of the database opens", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			yield* kira.connected
+			const { said } = yield* kira.call("GET", "/api/github")
+			const kept = JSON.stringify(
+				["github_app", "github_errands", "github_repos", "workspace_secrets"].map((table) =>
+					kira.sql.all(`SELECT * FROM ${table}`),
+				),
+			)
+			for (const secret of [HOOK_SECRET, "the-client-secret", "PRIVATE KEY", "ghs_made"]) {
+				assert.notInclude(said, secret)
+				assert.notInclude(kept, secret)
+			}
+			const elsewhere = makeGitHubApp(
+				kira.board,
+				makeSealing(kira.board, Redacted.make("cd".repeat(32))),
+			)
+			assert.isFalse(yield* elsewhere.opens)
+		}),
+	)
+
+	it.effect("asks for a token for one repository, with no more than what it is for", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			yield* kira.connected
+			yield* kira.shown
+			const token = yield* kira.calls.tokenFor("acme/web", { contents: "read" })
+			assert.strictEqual(token === undefined ? "" : Redacted.value(token), "ghs_made")
+			assert.deepStrictEqual(kira.there.scopes.at(-1), {
+				repositories: ["web"],
+				permissions: { contents: "read" },
+			})
+			const asked = kira.there.asked.length
+			yield* kira.calls.tokenFor("acme/web", { contents: "read" })
+			assert.lengthOf(kira.there.asked, asked)
+			assert.isUndefined(yield* kira.calls.tokenFor("other/repo", { contents: "read" }))
+		}),
+	)
+
+	it.effect("says so when the app is taken off a repository, or deleted on GitHub", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			yield* kira.connected
+			yield* kira.shown
+			yield* kira.deliver("installation_repositories", "a", {
+				action: "removed",
+				installation: { id: 70 },
+				repositories_removed: [{ full_name: "acme/Web" }],
+			})
+			assert.isEmpty(kira.board.github.repos())
+			yield* kira.deliver("installation", "b", {
+				action: "created",
+				installation: { id: 70 },
+				repositories: [{ full_name: "acme/web", private: true }],
+			})
+			assert.lengthOf(kira.board.github.repos(), 1)
+			yield* kira.deliver("installation", "c", { action: "deleted", installation: { id: 70 } })
+			assert.isEmpty(kira.board.github.repos())
+			kira.there.app = false
+			const { app } = yield* kira.shown
+			assert.deepInclude(app, { lost: true, repos: [] })
+			yield* kira.call("DELETE", "/api/github")
+			assert.isNull((yield* kira.shown).app)
+			assert.strictEqual(yield* kira.deliver("ping", "d", {}), 401)
+		}),
+	)
+
+	it.effect("is not offered where GitHub could not reach kira", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			const local = { door: "http://localhost:1431" }
+			assert.include((yield* kira.call("GET", "/api/github", local)).said, "public address")
+			const begun = yield* kira.call("POST", "/api/github/begin", {
+				...local,
+				body: { organization: null },
+			})
+			assert.strictEqual(begun.status, 409)
+		}),
+	)
+})

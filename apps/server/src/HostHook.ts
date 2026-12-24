@@ -196,7 +196,7 @@ export const makeHostCall = (
 	})
 
 /** Whether a door's address can be called from the internet: https, and not a machine's own. */
-const publicDoor = (door: string): URL | undefined => {
+export const publicDoor = (door: string): URL | undefined => {
 	try {
 		const url = new URL(door)
 		const host = url.hostname.toLowerCase()

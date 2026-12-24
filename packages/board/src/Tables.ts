@@ -3335,4 +3335,30 @@ CREATE TABLE public_links (
 	revoked_by TEXT
 ) STRICT;
 `,
+	// the workspace's own app on GitHub, the repositories it is on, and who is on GitHub's pages for it
+	`
+CREATE TABLE github_app (
+	id INTEGER PRIMARY KEY,
+	slug TEXT NOT NULL,
+	name TEXT NOT NULL,
+	client_id TEXT NOT NULL,
+	made_by TEXT NOT NULL,
+	made_at INTEGER NOT NULL,
+	lost_at INTEGER
+) STRICT;
+CREATE TABLE github_repos (
+	repo TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	installation INTEGER NOT NULL,
+	private INTEGER NOT NULL,
+	read_at INTEGER,
+	retry_at INTEGER
+) STRICT;
+CREATE TABLE github_errands (
+	digest TEXT PRIMARY KEY,
+	person TEXT NOT NULL,
+	errand TEXT NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+`,
 ]

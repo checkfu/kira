@@ -224,6 +224,27 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "Settings connects GitHub by a form that GitHub is sent",
+		walk: async ({ page, open, checked }) => {
+			// a local stage has no public address, so what a deployment would answer is given here
+			await page.route("**/api/github", (route) =>
+				route.fulfill({ json: { app: null, cannot: null, byHand: false } }),
+			)
+			const form = { action: "https://github.com/settings/apps/new?state=word", manifest: "{}" }
+			await page.route("**/api/github/begin", (route) => route.fulfill({ json: form }))
+			await page.route("https://github.com/**", (route) =>
+				route.fulfill({ contentType: "text/html", body: "<h1>GitHub's own page</h1>" }),
+			)
+			const connect = page.getByRole("button", { name: "Connect GitHub" })
+			await open("/settings/github", connect)
+			await checked("settings: GitHub")
+			const sent = page.waitForRequest(form.action)
+			await connect.click()
+			must((await sent).postData() === "manifest=%7B%7D", "GitHub was not sent the app to be made")
+			await seen(page.getByRole("heading", { name: "GitHub's own page" }))
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })

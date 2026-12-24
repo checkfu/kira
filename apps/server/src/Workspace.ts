@@ -100,6 +100,8 @@ import { makeBotFeedGate } from "./BotFeedGate.ts"
 import { makeCodeFeedGate, makeFeedOpening } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
+import { makeGitHubApp } from "./GitHubApp.ts"
+import { makeGitHubAppRoutes } from "./GitHubAppRoutes.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
 import { makeConnectionSignInRoutes } from "./ConnectionSignInRoutes.ts"
 import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
@@ -471,7 +473,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.suspend(() => tell),
 				)
 				// what the code host says of pull requests: signed, or nothing is read
-				const hook = makeGitHubHook(board, secret)
+				const sealing = makeSealing(board, Option.getOrUndefined(sealingKey))
+				const gitHubApp = makeGitHubApp(board, sealing)
+				const hook = makeGitHubHook(board, secret, gitHubApp)
+				const gitHubRoutes = yield* makeGitHubAppRoutes(board, gitHubApp, {
+					sealing: sealing !== undefined,
+					byHand: Option.isSome(secret),
+				})
 				// an automation's own address: its secret is its only gate
 				const automationHook = makeAutomationHook(board)
 				// an automation's email address: the same, by way of the mail worker
@@ -621,7 +629,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const pushes = makePushTending(
 					board,
-					makeSealing(board, Option.getOrUndefined(sealingKey)),
+					sealing,
 					web,
 					room.inFront,
 					behind("workspace: telling a device behind an answer died"),
@@ -664,6 +672,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.orElseSucceed(() => false),
 						),
 					pushes: pushes.clock,
+					pulls: gitHubApp.clock,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					settle,
 					alarm: clocksAlarm,
@@ -969,6 +978,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const pushed = yield* pushRoutes
 						if (Option.isSome(pushed)) {
 							return pushed.value
+						}
+						const onGitHub = yield* gitHubRoutes
+						if (Option.isSome(onGitHub)) {
+							// a repository found just now has pull requests to be read
+							yield* scheduler.wake
+							return onGitHub.value
 						}
 						const linked = yield* linkRoutes
 						if (Option.isSome(linked)) {

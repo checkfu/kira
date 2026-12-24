@@ -218,6 +218,12 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "secrets sealed with this deployment's own key: a secret is never in a backup, and no other deployment could open them",
 	},
 	{
+		table: "github_app",
+		why: "the workspace's app on GitHub, whose key is a sealed secret: a restored workspace makes its own",
+	},
+	{ table: "github_repos", why: "the repositories that app is on: gone with it" },
+	{ table: "github_errands", why: "who is on GitHub's pages to make it, for an hour" },
+	{
 		table: "push_devices",
 		why: "the address and keys each person's devices are reached by: whoever holds them could reach the device, and each turns its notices on again",
 	},

@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import type { PullRequestSeen } from "@kira/board/PullRequests"
 import { HookEvent } from "@kira/board/HookEvents"
 import { GITHUB_HOOK_MOST } from "@kira/board/HookSecret"
 import { GITHUB_HOOK_PATH } from "@kira/board/ScreensDoor"
@@ -9,6 +10,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import type { GitHubAppCalls } from "./GitHubApp.ts"
 import { answer, headerOf, readDelivery, signedBy } from "./SignedDoor.ts"
 
 /**
@@ -49,26 +51,29 @@ export const hookSecret = Effect.flatMap(
 	},
 )
 
+/** The parts of a pull request kira reads, in a delivery and in a list alike. */
+export const PullSeen = Schema.Struct({
+	number: Schema.Int,
+	title: Schema.String,
+	html_url: Schema.String,
+	state: Schema.String,
+	merged: Schema.optional(Schema.NullOr(Schema.Boolean)),
+	/** when it last changed, by the host's clock: what tells a delivery that comes late */
+	updated_at: Schema.optional(Schema.NullOr(Schema.String)),
+	body: Schema.optional(Schema.NullOr(Schema.String)),
+	head: Schema.Struct({
+		ref: Schema.String,
+		sha: Schema.optional(Schema.String),
+		/** where its head is: null once that repository was deleted, as a fork's can be */
+		repo: Schema.optional(Schema.NullOr(Schema.Struct({ full_name: Schema.String }))),
+	}),
+})
+
 /** The parts of a pull_request delivery kira reads. */
 const Delivery = Schema.Struct({
 	/** what happened to it: opened, edited, ready_for_review, closed and the like */
 	action: Schema.optional(Schema.String),
-	pull_request: Schema.Struct({
-		number: Schema.Int,
-		title: Schema.String,
-		html_url: Schema.String,
-		state: Schema.String,
-		merged: Schema.optional(Schema.NullOr(Schema.Boolean)),
-		/** when it last changed, by the host's clock: what tells a delivery that comes late */
-		updated_at: Schema.optional(Schema.NullOr(Schema.String)),
-		body: Schema.optional(Schema.NullOr(Schema.String)),
-		head: Schema.Struct({
-			ref: Schema.String,
-			sha: Schema.optional(Schema.String),
-			/** where its head is: null once that repository was deleted, as a fork's can be */
-			repo: Schema.optional(Schema.NullOr(Schema.Struct({ full_name: Schema.String }))),
-		}),
-	}),
+	pull_request: PullSeen,
 	repository: Schema.Struct({ full_name: Schema.String }),
 })
 /** The host's time as the board takes it: a time that can't be read is no time, never a wrong one. */
@@ -76,6 +81,27 @@ const toldAt = (said: string | null | undefined): { readonly told?: number } => 
 	const at = Date.parse(said ?? "")
 	return Number.isFinite(at) ? { told: at } : {}
 }
+
+/** What GitHub says of a pull request on this repository (owner/name), as the board takes it. */
+export const seenOf = (repo: string, pull: typeof PullSeen.Type): PullRequestSeen => ({
+	repo,
+	number: pull.number,
+	title: pull.title,
+	url: pull.html_url,
+	state: pull.merged === true ? "merged" : pull.state === "closed" ? "closed" : "open",
+	body: pull.body ?? "",
+	branch: pull.head.ref,
+	...(pull.head.sha === undefined ? {} : { head: pull.head.sha }),
+	// its head in another repository, or in one that is gone, is someone else's code; the
+	// host not saying where is not saying it is the same
+	...(pull.head.repo === undefined
+		? {}
+		: {
+				fork:
+					pull.head.repo === null || pull.head.repo.full_name.toLowerCase() !== repo.toLowerCase(),
+			}),
+	...toldAt(pull.updated_at),
+})
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(Delivery))
 
 /** The parts of a check_run delivery kira reads. */
@@ -92,6 +118,24 @@ const CheckDelivery = Schema.Struct({
 const decodeCheck = Schema.decodeUnknownOption(Schema.fromJsonString(CheckDelivery))
 
 const Repository = Schema.Struct({ full_name: Schema.String })
+/** A repository as an installation names it. */
+const Installed = Schema.Struct({ full_name: Schema.String, private: Schema.Boolean })
+/** What a delivery about the app itself says: put on repositories, taken off, stopped or removed. */
+const decodeInstallation = Schema.decodeUnknownOption(
+	Schema.fromJsonString(
+		Schema.Struct({
+			action: Schema.String,
+			installation: Schema.Struct({ id: Schema.Int }),
+			repositories: Schema.optional(Schema.Array(Installed)),
+			repositories_added: Schema.optional(Schema.Array(Installed)),
+			repositories_removed: Schema.optional(
+				Schema.Array(Schema.Struct({ full_name: Schema.String })),
+			),
+		}),
+	),
+)
+const INSTALLATION = new Set(["installation", "installation_repositories"])
+
 /** Which repository any delivery is of. */
 const decodeFrom = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Struct({ repository: Repository })),
@@ -114,12 +158,20 @@ export { signedBy }
 
 export const makeGitHubHook = (
 	board: Board,
+	/** from the deployment's settings, for a webhook set up by hand */
 	secret: Option.Option<Redacted.Redacted>,
+	/** the workspace's own app's */
+	own: Pick<GitHubAppCalls, "hookSecret" | "look"> = {
+		hookSecret: Effect.undefined,
+		look: Effect.void,
+	},
 	told: Effect.Effect<void> = Effect.void,
 ) => {
 	return Effect.gen(function* () {
-		// nobody set a secret, or set a blank one: nothing listens here
-		if (Option.isNone(secret) || Redacted.value(secret.value).trim() === "") {
+		const app = yield* own.hookSecret
+		const byHand = Option.match(secret, { onNone: () => "", onSome: Redacted.value }).trim()
+		// no app, and nobody set a secret, or set a blank one: nothing listens here
+		if (app === undefined && byHand === "") {
 			return answer(404, "Not Found")
 		}
 		const read = yield* readDelivery(HOOK_BODY_MOST)
@@ -129,10 +181,12 @@ export const makeGitHubHook = (
 		const { body, request } = read
 		const header = (name: string) => headerOf(request, name)
 		const signature = header("x-hub-signature-256")
-		if (
-			signature === undefined ||
-			!(yield* signedBy(Redacted.value(secret.value), body, signature))
-		) {
+		const signs = (words: string | undefined) =>
+			words === undefined || words === "" || signature === undefined
+				? Effect.succeed(false)
+				: signedBy(words, body, signature)
+		const fromApp = yield* signs(app)
+		if (!fromApp && !(yield* signs(byHand))) {
 			yield* Effect.logWarning("Code: a GitHub delivery with no good signature was dropped")
 			return answer(401, "Bad signature")
 		}
@@ -152,11 +206,41 @@ export const makeGitHubHook = (
 			}
 			return answer(200, "pong")
 		}
+		const installs = fromApp && event !== undefined && INSTALLATION.has(event)
+		if (before && (installs || isHookEvent(event))) {
+			return answer(202, "Taken before")
+		}
+		if (installs) {
+			const given = decodeInstallation(new TextDecoder().decode(body))
+			if (Option.isNone(given)) {
+				return answer(400, "Not an installation")
+			}
+			const { action, installation, repositories, repositories_added, repositories_removed } =
+				given.value
+			if (action === "deleted" || action === "suspend") {
+				board.github.uninstalled(installation.id)
+			} else {
+				board.github.removed((repositories_removed ?? []).map((repo) => repo.full_name))
+				board.github.added(
+					installation.id,
+					[...(repositories ?? []), ...(repositories_added ?? [])].map((repo) => ({
+						name: repo.full_name,
+						private: repo.private,
+					})),
+				)
+				if (action === "unsuspend") {
+					// it names no repository: GitHub is asked for them
+					yield* own.look
+				}
+			}
+			if (delivery !== undefined) {
+				board.deliveries.keep("github", delivery, yield* Clock.currentTimeMillis)
+			}
+			yield* told
+			return answer(202, "Read")
+		}
 		if (!isHookEvent(event)) {
 			return answer(202, "Not read")
-		}
-		if (before) {
-			return answer(202, "Taken before")
 		}
 		const from = decodeFrom(new TextDecoder().decode(body))
 		if (Option.isSome(from)) {
@@ -201,25 +285,7 @@ export const makeGitHubHook = (
 		const at = yield* Clock.currentTimeMillis
 		const moved = board.pullRequests.seen(
 			{
-				repo: parsed.value.repository.full_name,
-				number: pull.number,
-				title: pull.title,
-				url: pull.html_url,
-				state: pull.merged === true ? "merged" : pull.state === "closed" ? "closed" : "open",
-				body: pull.body ?? "",
-				branch: pull.head.ref,
-				...(pull.head.sha === undefined ? {} : { head: pull.head.sha }),
-				// its head in another repository, or in one that is gone, is someone else's code; the
-				// host not saying where is not saying it is the same
-				...(pull.head.repo === undefined
-					? {}
-					: {
-							fork:
-								pull.head.repo === null ||
-								pull.head.repo.full_name.toLowerCase() !==
-									parsed.value.repository.full_name.toLowerCase(),
-						}),
-				...toldAt(pull.updated_at),
+				...seenOf(parsed.value.repository.full_name, pull),
 				ready: parsed.value.action === "ready_for_review",
 			},
 			at,
