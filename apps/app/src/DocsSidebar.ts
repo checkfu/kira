@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { DEPTH } from "@kira/board/Docs"
 import type { DocListed } from "@kira/board/Docs"
 import type { DataTable } from "@kira/board/DataTables"
@@ -373,7 +374,7 @@ const sameAim = (a: Aim, b: Aim): boolean =>
 const DocsSidebarShown = Html.component({
 	name: "DocsSidebar",
 	// its words in the reader's language, and the shell's shared time for "5m ago"
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		kind: Listed,
 		current: Schema.NullOr(Schema.String),
@@ -775,28 +776,29 @@ const DocsSidebarShown = Html.component({
 										.attrs(sx(styles.chevron, shut(doc) && styles.folded))
 										.children(FrameIcon(h, "chevronDown", 14)),
 								),
-							h.div.attrs(sx(styles.actions)).children(
-								DocRowActions(h, {
-									key: `actions:${doc.id}`,
-									props: {
-										id: doc.id,
-										title: doc.title,
-										home: doc.home,
-										holds: level + 1 < DEPTH,
-									},
-									onEmit: {
-										AskedNewInside: () => DocsSidebarMessage.AskedNewInside({ id: doc.id }),
-										AskedCopyLink: () =>
-											DocsSidebarMessage.AskedCopyLink({ id: doc.id, title: doc.title }),
-										AskedArchive: () =>
-											DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
-										Renamed: ({ to }) =>
-											DocsSidebarMessage.Renamed({ id: doc.id, was: doc.title, to }),
-										Placed: ({ home }) => DocsSidebarMessage.Placed({ id: doc.id, home }),
-										LetGo: () => DocsSidebarMessage.MovedTo({ id: doc.id }),
-									},
-								}),
-							),
+							!lookingOf(h) &&
+								h.div.attrs(sx(styles.actions)).children(
+									DocRowActions(h, {
+										key: `actions:${doc.id}`,
+										props: {
+											id: doc.id,
+											title: doc.title,
+											home: doc.home,
+											holds: level + 1 < DEPTH,
+										},
+										onEmit: {
+											AskedNewInside: () => DocsSidebarMessage.AskedNewInside({ id: doc.id }),
+											AskedCopyLink: () =>
+												DocsSidebarMessage.AskedCopyLink({ id: doc.id, title: doc.title }),
+											AskedArchive: () =>
+												DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
+											Renamed: ({ to }) =>
+												DocsSidebarMessage.Renamed({ id: doc.id, was: doc.title, to }),
+											Placed: ({ home }) => DocsSidebarMessage.Placed({ id: doc.id, home }),
+											LetGo: () => DocsSidebarMessage.MovedTo({ id: doc.id }),
+										},
+									}),
+								),
 						)
 				: files
 					? h.div
@@ -804,18 +806,19 @@ const DocsSidebarShown = Html.component({
 							.attrs(sx(styles.branch, docBranch))
 							.children(
 								link(shown, level),
-								h.div.attrs(sx(styles.actions)).children(
-									FileRowActions(h, {
-										key: `actions:${doc.id}`,
-										props: { id: doc.id, title: doc.title, noun: props.kind },
-										onEmit: (event) =>
-											FileRowActionsEvents.match(event, {
-												AskedDuplicate: () => DocsSidebarMessage.AskedDuplicate({ id: doc.id }),
-												AskedArchive: () =>
-													DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
-											}),
-									}),
-								),
+								!lookingOf(h) &&
+									h.div.attrs(sx(styles.actions)).children(
+										FileRowActions(h, {
+											key: `actions:${doc.id}`,
+											props: { id: doc.id, title: doc.title, noun: props.kind },
+											onEmit: (event) =>
+												FileRowActionsEvents.match(event, {
+													AskedDuplicate: () => DocsSidebarMessage.AskedDuplicate({ id: doc.id }),
+													AskedArchive: () =>
+														DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
+												}),
+										}),
+									),
 							)
 					: link(shown, level).key(doc.id)
 		}
@@ -827,10 +830,11 @@ const DocsSidebarShown = Html.component({
 		return (nests ? nav.onMount(DocRowDrag({})) : nav).children(
 			props.bare !== true && sidebarHeading(h, kind.heading),
 			"create" in kind
-				? h.button
-						.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
-						.on("click", DocsSidebarMessage.ClickedNew())
-						.children(sidebarIcon(h, "plus"), kind.create)
+				? !lookingOf(h) &&
+						h.button
+							.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
+							.on("click", DocsSidebarMessage.ClickedNew())
+							.children(sidebarIcon(h, "plus"), kind.create)
 				: NewEntry(h, {
 						key: "new",
 						props: { look: "row" },

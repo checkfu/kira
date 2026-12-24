@@ -75,6 +75,7 @@ import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
 import { AppRoute, docHref, docsHref, projectHref, tableHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { BodyEdited, DocLayout, layoutText } from "@kira/board/Docs"
+import { CHART_BLOCK } from "@kira/board/Questions"
 import {
 	Block,
 	fromMarkdown,
@@ -111,8 +112,9 @@ import type { CardFile, CardRow } from "../DocCards.ts"
 import { DocsOn } from "../DocsOn.ts"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import { DocView } from "../DocView.ts"
+import { DocChart } from "../DocChart.ts"
 import { DocTable } from "../DocTable.ts"
-import { listOf, viewsIn, withViews } from "../DocViews.ts"
+import { chartsIn, listOf, viewsIn, withCharts, withViews } from "../DocViews.ts"
 import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
@@ -179,6 +181,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
@@ -395,6 +398,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	AskedInside: { block: Schema.String, kind: InsideKind },
 	/** a table just made has the caret in its name */
 	TableTookCaret: {},
+	/** a chart is to be shown as the text it is drawn from, to be changed */
+	EditedChart: { block: Schema.String },
 	/** another view of the table on the line `block`: the line keeps its address */
 	PickedTableView: { block: Schema.String, href: Schema.String },
 	/** a doc made inside waits to open: its link is sent, then, once kept, it opens */
@@ -654,6 +659,10 @@ export const DocBody = Html.component({
 		restorable: Schema.Boolean,
 		/** who started it, by name */
 		by: Schema.String,
+		/** the bot that last wrote its text, and when; null when a person did */
+		kept: Schema.optional(Schema.NullOr(Schema.Struct({ name: Schema.String, at: Schema.Finite }))),
+		/** its text's words are from outside the team: a bot marked so wrote them last */
+		outside: Schema.optional(Schema.Boolean),
 		/** its project's name: its own at the top, its top's under a doc */
 		project: Schema.NullOr(Schema.String),
 		/** where that project opens */
@@ -742,6 +751,8 @@ export const DocBody = Html.component({
 		uploads: Schema.Array(Upload).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** the issue card whose statuses are offered: its block */
 		card: Schema.NullOr(Schema.String),
+		/** the chart shown as its text, while it is being written: its block */
+		chart: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** who has this doc open now, as the workspace last said */
 		here: Schema.Array(Schema.String),
 		/** whether leaving may remove the doc, should it still be untouched */
@@ -860,6 +871,7 @@ export const DocBody = Html.component({
 			unnamed: null,
 			stored: [],
 			card: null,
+			chart: null,
 			here: [],
 			leave: "alone",
 			carets: [],
@@ -1152,6 +1164,10 @@ export const DocBody = Html.component({
 				const edited = $.evolve({
 					blocks: next,
 					typing: (typing) => (changed.length === 0 ? typing : changed),
+					// a chart being typed stays text until the caret leaves it
+					chart: (chart) =>
+						next.find((block) => block.language === CHART_BLOCK && changed.includes(block.id))
+							?.id ?? chart,
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
 					wait: SAVE_AFTER,
 					stopped: false,
@@ -1215,7 +1231,10 @@ export const DocBody = Html.component({
 				})
 			},
 			MovedCaret: ({ range }) =>
-				$.run(PointAt.make({ id: $.props.id, at: range }).pipe(Command.asNoop)),
+				$.evolve({
+					// the caret in another line: the chart that was text is drawn again
+					chart: (chart) => (range === null || range.focus.block === chart ? chart : null),
+				}).run(PointAt.make({ id: $.props.id, at: range }).pipe(Command.asNoop)),
 			PointedBy: (point) => $.evolve({ carets: (carets) => pointed(carets, point) }),
 			PressedCard: ({ block, action, issue }) => {
 				if (action === AS_LINK) {
@@ -1714,6 +1733,7 @@ export const DocBody = Html.component({
 				return placed.evolve(kind === "doc" ? { opening: id } : { unnamed: id })
 			},
 			TableTookCaret: () => $.evolve({ unnamed: null }),
+			EditedChart: ({ block }) => $.evolve({ chart: block }),
 			PickedTableView: ({ block, href }) =>
 				$.evolve({
 					blocks: (blocks) => withHrefAt(blocks, block, href),
@@ -1818,6 +1838,7 @@ export const DocBody = Html.component({
 		// the others who have this doc open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
 		const now = nowOf(h)
+		const charts = chartsIn(model.blocks, model.chart)
 		const others = model.here
 			.filter((email) => email !== mine)
 			.map((email) => ({
@@ -2059,6 +2080,10 @@ export const DocBody = Html.component({
 					props.on !== null && " · ",
 					props.on !== null &&
 						h.a.attrs({ href: props.on.href, ...sx(styles.metaLink) }).children(props.on.label),
+					charts.length > 0 &&
+						props.kept !== undefined &&
+						props.kept !== null &&
+						` · Kept by ${props.kept.name}, last changed ${ago(props.kept.at, now)}`,
 				),
 			visitNoted(h, props.id),
 			h.span
@@ -2154,7 +2179,7 @@ export const DocBody = Html.component({
 							withLinks(
 								withViews(
 									withCards(
-										model.blocks,
+										withCharts(model.blocks, model.chart),
 										props.site,
 										{ issues: cards, docs: docCards, rows: rowCards, files: fileCards },
 										(number) => `${prefix}-${number}`,
@@ -2274,39 +2299,50 @@ export const DocBody = Html.component({
 				},
 				// each line that is a filtered list's link, drawn live over its block, read as the reader
 				slots: {
-					databases: viewsIn(model.blocks, props.site).map((view) =>
-						view.table !== null
-							? DocTable(h, {
-									// another view of it is the same table: what was chosen with keeps the caret
-									key: `table:${view.block}:${view.table}`,
-									props: {
-										block: view.block,
-										label: view.label,
-										href: view.href,
-										table: view.table,
-										view: view.tableView,
-										readOnly,
-										unnamed: model.unnamed === view.table,
-									},
-									onEmit: only({
-										RequestedView: ({ href }) =>
-											DocBodyMessage.PickedTableView({ block: view.block, href }),
-										TookCaret: () => DocBodyMessage.TableTookCaret(),
+					databases: [
+						...charts.map((chart) =>
+							DocChart(h, {
+								key: `chart:${chart.block}`,
+								props: { ...chart, readOnly, unconfirmed: props.outside === true },
+								onEmit: {
+									RequestedText: () => DocBodyMessage.EditedChart({ block: chart.block }),
+								},
+							}),
+						),
+						...viewsIn(model.blocks, props.site).map((view) =>
+							view.table !== null
+								? DocTable(h, {
+										// another view of it is the same table: what was chosen with keeps the caret
+										key: `table:${view.block}:${view.table}`,
+										props: {
+											block: view.block,
+											label: view.label,
+											href: view.href,
+											table: view.table,
+											view: view.tableView,
+											readOnly,
+											unnamed: model.unnamed === view.table,
+										},
+										onEmit: only({
+											RequestedView: ({ href }) =>
+												DocBodyMessage.PickedTableView({ block: view.block, href }),
+											TookCaret: () => DocBodyMessage.TableTookCaret(),
+										}),
+									})
+								: DocView(h, {
+										key: `view:${view.block}:${view.href}`,
+										props: {
+											block: view.block,
+											label: view.label,
+											href: view.href,
+											list: view.list,
+											project: view.project,
+											chosen: view.chosen,
+											saved: view.saved,
+										},
 									}),
-								})
-							: DocView(h, {
-									key: `view:${view.block}:${view.href}`,
-									props: {
-										block: view.block,
-										label: view.label,
-										href: view.href,
-										list: view.list,
-										project: view.project,
-										chosen: view.chosen,
-										saved: view.saved,
-									},
-								}),
-					),
+						),
+					],
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),

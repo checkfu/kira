@@ -274,6 +274,8 @@ export interface Shown {
 	 * and their reactions read only, as the board refuses every change there until it is restored.
 	 */
 	readonly homeArchived: boolean
+	/** the reader may only look: they copy a link and mark what they have read, no more */
+	readonly looking: boolean
 	/** the messages are a channel's: each may be pinned to it, or have its pin taken off */
 	readonly inChannel: boolean
 }
@@ -453,6 +455,7 @@ export const messageView = (
 		now,
 		offersCode,
 		homeArchived,
+		looking,
 		inChannel,
 	}: Shown,
 	isReply: boolean,
@@ -603,7 +606,7 @@ export const messageView = (
 							names: members.map((member) => nameOf(actors, member)),
 						})),
 						onToggle: (emoji, on) => ThreadMessage.PickedEmoji({ id: message.id, emoji, on }),
-						...(homeArchived ? { can: [] } : {}),
+						...(homeArchived || looking ? { can: [] } : {}),
 						picker: {
 							id: `emoji-${message.id}`,
 							open: picking === message.id,
@@ -619,7 +622,8 @@ export const messageView = (
 							...sx(styles.toolbar, styles.floating, styles.tapped),
 						})
 						.children(
-							!message.archived &&
+							!looking &&
+								!message.archived &&
 								(message.emoji ?? []).length === 0 &&
 								ReactionPicker(h, {
 									id: `emoji-${message.id}`,
@@ -632,7 +636,8 @@ export const messageView = (
 								Button(h, ghost)
 									.on("click", ThreadMessage.ClickedReply({ id: message.id }))
 									.children("Reply"),
-							resolved !== undefined &&
+							!looking &&
+								resolved !== undefined &&
 								Button(h, ghost)
 									.on(
 										"click",
@@ -640,6 +645,7 @@ export const messageView = (
 									)
 									.children(resolved ? "Reopen" : "Resolve"),
 							mine &&
+								!looking &&
 								!message.archived &&
 								Button(h, ghost)
 									.on(
@@ -654,6 +660,7 @@ export const messageView = (
 							// offered on it, so there is no menu. Retracting waits behind More, so the row
 							// of actions does not wrap in a narrow thread
 							answers &&
+								!looking &&
 								message.archived &&
 								Button(h, ghost)
 									.on(
@@ -673,7 +680,7 @@ export const messageView = (
 										size: "sm",
 										align: "end",
 										entries: [
-											...(inChannel
+											...(inChannel && !looking
 												? [
 														{
 															_tag: "Item" as const,
@@ -701,7 +708,7 @@ export const messageView = (
 												label: "Copy link",
 												description: "An address that lands on this message",
 											},
-											...(answers
+											...(answers && !looking
 												? [
 														{
 															_tag: "Item" as const,
@@ -711,7 +718,7 @@ export const messageView = (
 														},
 													]
 												: []),
-											...(offersCode !== null && message.body.trim() !== ""
+											...(offersCode !== null && !looking && message.body.trim() !== ""
 												? [
 														{
 															_tag: "Item" as const,

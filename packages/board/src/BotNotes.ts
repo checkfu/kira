@@ -32,6 +32,9 @@ const WHOAMI_NOTES = 100
 /** The note old connected agents' memory doc becomes, and the one whoami still gives whole as `memory`. */
 export const MEMORY_NOTE = "memory.md"
 
+/** LEARNED: the folder for what was learned about a note that has a last day. */
+const LEARNED = "learned/"
+
 /** What a note's path may be: words, digits and ./-, in folders; never `..`, a leading slash or a blank. */
 const PATH = /^[A-Za-z0-9][A-Za-z0-9 ._-]*(?:\/[A-Za-z0-9][A-Za-z0-9 ._-]*)*$/u
 
@@ -475,8 +478,9 @@ export const makeBotNotes = (
 
 		/**
 		 * What was learned from a conversation (BotLearning.ts), kept as notes of the bot's. Nothing
-		 * there is lost: at the path of a note there is, the text is added at its end. One that can't
-		 * be kept, or says what its note does already, is passed over. Answers how many were kept.
+		 * there is lost: at the path of a note there is, the text is added at its end. What was learned
+		 * lasts, so where that note has a last day it goes to a path of its own. One that can't be
+		 * kept, or says what its note does already, is passed over. Answers how many were kept.
 		 */
 		capture: (
 			bot: string,
@@ -486,20 +490,24 @@ export const makeBotNotes = (
 		): number =>
 			sql.atomically(() => {
 				let many = 0
-				for (const { path, text: given } of learned) {
+				for (const { path: asked, text: given } of learned) {
 					const text = given.trim()
+					const ends = (where: string) =>
+						(liveOf({ bot, person }, where, at)?.until ?? null) !== null
+					const path = ends(asked) ? `${LEARNED}${asked}` : asked
 					const had = liveOf({ bot, person }, path, at)
 					const now = had === undefined ? text : `${had.text}\n\n${text}`
 					if (
 						text === "" ||
 						!Schema.is(NotePath)(path) ||
+						ends(path) ||
 						had?.text.includes(text) === true ||
 						now.length > NOTE_TEXT_MOST ||
 						(rowOf(bot, person, path) === undefined && count(bot, person) >= NOTES_MOST)
 					) {
 						continue
 					}
-					set(bot, person, path, now, bot, "capture", at, null, had?.until ?? null)
+					set(bot, person, path, now, bot, "capture", at)
 					many += 1
 				}
 				return many

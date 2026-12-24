@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
@@ -177,6 +177,29 @@ export const questionOf = (asked: QuestionAsked): Question => ({
 	limit: asked.limit ?? ASKED_ROWS,
 	shape: "table",
 })
+
+/** The language of the fenced code block that is a live chart in a doc's text. */
+export const CHART_BLOCK = "kira-chart"
+
+/** What that block holds, as JSON: a title, how it is drawn, and a question as an agent asks one. */
+const ChartAsked = Schema.Struct({
+	title: Schema.String.check(Schema.isMaxLength(200), Schema.isPattern(/\S/u)),
+	shape: Schema.optional(Question.fields.shape),
+	...QuestionAsked.fields,
+})
+const readChart = Schema.decodeUnknownOption(Schema.fromJsonString(ChartAsked), {
+	// a filter under a mistyped name would draw another answer than the one that was meant
+	onExcessProperty: "error",
+})
+
+/** The chart a block's text asks for; none when it can't be read as one. */
+export const chartAsked = (
+	text: string,
+): Option.Option<{ readonly title: string; readonly question: Question }> =>
+	Option.map(readChart(text), ({ title, shape, ...asked }) => ({
+		title,
+		question: { ...questionOf(asked), shape: shape ?? "bar" },
+	}))
 
 /**
  * One row of an answer: its bucket or group, the group within a bucket, and the measure: null when

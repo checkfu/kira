@@ -5,7 +5,7 @@ import { chatLifeOf } from "../src/HostedBots.ts"
 import type { ChatLife } from "../src/HostedBots.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { copiesOf } from "./sqlite.ts"
 
 // A chat with a bot, as a table: every state against every move the board offers on a chat, and
 // where it lands or how it is refused. Each cell is what the board does, not what a test thinks
@@ -118,6 +118,9 @@ const NOT_MOVES = {
 	keptOf: "a read: files it keeps",
 	keptSeen: "what the host holds, written down",
 	keptGone: "what the host no longer holds",
+	foldersLeft: "folders of people long gone",
+	starting: "what its session is asked for with",
+	startRefused: "what its session is asked for with",
 	teammate: "a read: whether a person is a teammate of a bot",
 	doorOf: "a read: the bot's own door, for a step kira sends as it",
 	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
@@ -158,6 +161,9 @@ const isMove = (name: string): name is Move => name in MOVES
 const STATES = Object.keys(REACH).filter(isState)
 const MOVE_NAMES = Object.keys(MOVES).filter(isMove)
 
+/** A new workspace's database: copied, as each move from each state needs one. */
+const fresh = copiesOf(makeBoard)
+
 /** A chat's state; and, said beside it, a run or a standing its state does not account for. */
 const stateOf = (board: Board): string => {
 	const chat = board.hosted.chat(CHAT)
@@ -173,7 +179,7 @@ const stateOf = (board: Board): string => {
 
 /** What a move did: the state the chat is in after, or the refusal's tag. */
 const after = (state: State, move: Move): string => {
-	const board = makeBoard(memory())
+	const board = makeBoard(fresh())
 	board.people.join(ADA, "Ada", ada(1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(2), null)
 	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
