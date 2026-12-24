@@ -224,6 +224,7 @@ const answer = async (session: Session, text: string): Promise<void> => {
 	if (/question:/iu.test(text)) {
 		const call = log(session, {
 			type: "agent.custom_tool_use",
+			tool_use_id: idOf("toolu"),
 			name: "ask",
 			input: {
 				question: "Which day should the launch review be?",
