@@ -153,6 +153,28 @@ describe("a session's files, kept as a turn begins", () => {
 		))
 })
 
+describe("an agent that goes on after it was asked to stop", () => {
+	it(
+		"is said to be at work again, until its turn ends",
+		() =>
+			run(
+				Effect.gen(function* () {
+					const seen = world("slow", null, 6000)
+					const runner = yield* runAcpSession(yield* seen.make)
+					yield* runner.say("a long one")
+					yield* until(() => seen.told.at(-1) === "working", "the turn")
+					const before = seen.told.length
+					yield* runner.stop
+					yield* until(() => seen.told.length > before, "said again")
+					assert.deepStrictEqual(seen.told.slice(before), ["working"])
+					yield* until(() => seen.told.at(-1) === "idle", "the turn's end")
+					assert.deepStrictEqual(seen.told.slice(before), ["working", "idle"])
+				}),
+			),
+		30_000,
+	)
+})
+
 describe("what an agent's turn used", () => {
 	const using = (how: "within" | "beside", mode = "ok") =>
 		world(mode, null, 500, `FAKE_ACP_USAGE=${how} FAKE_ACP_MODE=${mode} bun ${FAKE}`)
