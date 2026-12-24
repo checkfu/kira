@@ -182,6 +182,24 @@ const choicesAfter = (field: TableField, choices: NonNullable<ColumnAsked["choic
 		return typeof choices[at] === "string" && kept !== undefined ? kept : choice
 	})
 
+/** The choices a change of a column asks for: a list, or those it has without some. */
+const choicesGiven = (
+	field: TableField,
+	{ choices, without }: Pick<Given<"TableChangeColumn">, "choices" | "without">,
+) => {
+	if (without === undefined) {
+		return choices === undefined ? undefined : choicesAfter(field, choices)
+	}
+	if (choices !== undefined) {
+		throw refusal("BadInput", "Give the whole list in choices, or those to take off in without.")
+	}
+	const unknown = without.filter((name) => !field.choices.some((choice) => choice.name === name))
+	if (unknown.length > 0) {
+		throw refusal("NotFound", `${field.name} has no choice ${named(unknown)}.`)
+	}
+	return field.choices.filter(({ name }) => !without.includes(name))
+}
+
 /** Runs one command's changes as one: their lines share its key, so one undo puts all back. */
 const together = (
 	key: string,
@@ -739,49 +757,57 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		},
 		/**
 		 * What taking a column off, or changing its choices, would take from sight: how many cells hold
-		 * it, in words, and the command with its table and column by id, so a rename while it waits
-		 * changes nothing. Undefined when no cell holds any.
+		 * it, in words, and the command that takes that and nothing else, by the ids of its table and
+		 * column. So the question says all a yes does, and what others change while it waits stays.
+		 * Undefined when no cell holds any.
 		 */
 		losing: (
 			command: "TableRemoveColumn" | "TableChangeColumn",
-			given: Given<"TableRemoveColumn"> & Pick<Given<"TableChangeColumn">, "choices">,
+			given: Given<"TableRemoveColumn"> &
+				Pick<Given<"TableChangeColumn">, "name" | "choices" | "without">,
 		) => {
 			const table = findTable(given.table)
 			const field = findColumn(table, given.column)
-			const gone =
-				command === "TableRemoveColumn"
-					? undefined
-					: field.choices
-							.map(({ name }) => name)
-							.filter(
-								(name) =>
-									given.choices !== undefined &&
-									!choicesAfter(field, given.choices).some((choice) => choice.name === name),
-							)
-			const count = gone?.length === 0 ? 0 : board.tables.cellsHolding(table.id, field.id, gone)
-			return count === 0
-				? undefined
-				: {
-						input: { ...given, table: table.id, column: field.id },
-						table: table.title,
-						what:
-							gone === undefined
-								? `the column ${field.name}`
-								: `${named(gone)} from the choices of ${field.name}`,
-						cells: cells(count),
-					}
+			const at = { table: table.id, column: field.id }
+			const asked = (what: string, count: number, input: Schema.Json) =>
+				count === 0 ? undefined : { input, table: table.title, what, cells: cells(count) }
+			if (command === "TableRemoveColumn") {
+				return asked(`the column ${field.name}`, board.tables.cellsHolding(table.id, field.id), at)
+			}
+			const after = choicesGiven(field, given)
+			const gone = field.choices.filter(
+				({ name }) => after !== undefined && !after.some((choice) => choice.name === name),
+			)
+			const names = gone.map(({ name }) => name)
+			const count = names.length === 0 ? 0 : board.tables.cellsHolding(table.id, field.id, names)
+			const stay = field.choices.filter((choice) => !gone.includes(choice))
+			if (
+				count > 0 &&
+				(given.name !== undefined || JSON.stringify(after) !== JSON.stringify(stay))
+			) {
+				throw refusal(
+					"BadInput",
+					`${cells(count)} ${count === 1 ? "holds" : "hold"} ${named(names)}, so taking ${names.length === 1 ? "it" : "them"} off waits for a person's yes. Ask for that alone, with without: ${JSON.stringify(names)}, and make the other changes in a call of their own.`,
+				)
+			}
+			return asked(`${named(names)} from the choices of ${field.name}`, count, {
+				...at,
+				without: names,
+			})
 		},
 		changeColumn: (given: Given<"TableChangeColumn">, call: DoorCall, key: string): Done => {
 			const table = findTable(given.table)
 			const field = findColumn(table, given.column)
-			const { name, choices } = given
-			const change = (to: FieldChange) => (under: string) =>
+			const { name } = given
+			const choices = choicesGiven(field, given)
+			const change = (to: FieldChange) => (under: string) => {
 				board.tables.editField(table.id, field.id, to, call.actor, under)
+			}
 			together(
 				key,
 				[
 					...(name === undefined ? [] : [change({ name: name.trim() })]),
-					...(choices === undefined ? [] : [change({ choices: choicesAfter(field, choices) })]),
+					...(choices === undefined ? [] : [change({ choices })]),
 				],
 				"Give the column a new name, its choices, or both.",
 			)

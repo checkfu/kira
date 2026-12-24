@@ -163,6 +163,40 @@ describe("an agent shapes a table", () => {
 		act("TableRestoreColumn", { table, column: "Chairs" })
 		assert.deepStrictEqual(made.names(), ["Name", "Chairs", "Stage"])
 		assert.strictEqual(made.get({ table }, made.call()).table?.rows[0]?.cells["Chairs"], 3)
+		// a yes takes what it was asked for off the list as it stands then, and nothing added meanwhile
+		const stage = () => board.tables.get(table)?.fields[2] ?? assert.fail("no column")
+		const choices = () => stage().choices.map(({ name }) => name)
+		const [won] = stage().choices
+		board.tables.editField(
+			table,
+			stage().id,
+			{ choices: [...stage().choices, { ...(won ?? assert.fail()), name: "Hot" }] },
+			person(ADA, 6),
+			"hot",
+		)
+		const drop = made.waiting().find((each) => each.command === "TableChangeColumn")
+		assert.strictEqual(
+			made.answer(drop?.id ?? "", true, person(ADA, 1_800_000_061_000)).state,
+			"used",
+		)
+		assert.deepStrictEqual(choices(), ["Won", "Hot"])
+		// what a question would not say is not held with it: the agent asks for each by itself
+		const mixed = why("TableChangeColumn", {
+			table,
+			column: "Stage",
+			name: "Step",
+			choices: ["Hot"],
+		})
+		assert.include(mixed, "BadInput")
+		assert.include(mixed, 'without: ["Won"]')
+		assert.include(
+			why("TableChangeColumn", { table, column: "Stage", choices: ["Hot", "Cold"] }),
+			"BadInput",
+		)
+		assert.lengthOf(made.waiting(), 0)
+		assert.include(why("TableChangeColumn", { table, column: "Stage", without: ["Nope"] }), "Nope")
+		act("TableChangeColumn", { table, column: "Stage", without: ["Hot"] })
+		assert.deepStrictEqual(choices(), ["Won"])
 		// an empty column loses nothing
 		act("TableAddColumn", { table, name: "Spare", kind: "text" })
 		act("TableRemoveColumn", { table, column: "Spare" })

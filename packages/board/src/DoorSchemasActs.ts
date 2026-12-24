@@ -590,12 +590,17 @@ export const Acts = {
 		input: Schema.Struct({ table: TableId, ...ColumnParts }),
 	},
 	TableChangeColumn: {
-		does: "Rename a column, or set its choices: the whole list, in order. A choice left out that cells still hold waits for a person's yes. The column's kind never changes.",
+		does: "Rename a column, or set its choices: the whole list in choices, in order, or in without those to take off. Taking off a choice that cells still hold waits for a person's yes, and is asked for in a call of its own. The column's kind never changes.",
 		input: Schema.Struct({
 			table: TableId,
 			column: ColumnNamed,
 			name: Schema.optional(ColumnParts.name),
 			choices: ColumnParts.choices,
+			without: Schema.optional(
+				Schema.Array(Schema.String)
+					.check(Schema.isMinLength(1))
+					.annotate({ description: "Choices to take off by name; the others stay as they are" }),
+			),
 		}),
 	},
 	TableRemoveColumn: {
