@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream"
 import type { AttachedItem } from "@kira/wire/Machine"
 import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
+import { inputLine } from "@kira/wire/ToolInput"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 
@@ -237,14 +238,6 @@ const isToolStatus = Schema.is(ToolStatus)
 const textOf = (content: typeof TextContent.Type): string | null =>
 	content.type === "text" && content.text !== undefined ? content.text : null
 
-/** What a call's raw input says, as the one line the feed shows. */
-const rawInputOf = (raw: unknown): string | undefined =>
-	typeof raw === "string"
-		? raw
-		: raw === undefined || raw === null
-			? undefined
-			: JSON.stringify(raw)
-
 /** The update as the feed reads it: null for what says nothing to the feed. */
 const updateOf = (wire: WireUpdate): Update | null => {
 	switch (wire.sessionUpdate) {
@@ -271,7 +264,7 @@ const updateOf = (wire: WireUpdate): Update | null => {
 				.flatMap((part) => Option.toArray(readPrintedPart(part)))
 				.map((part) => textOf(part.content))
 				.find((text) => text !== null)
-			const rawInput = rawInputOf(wire.rawInput)
+			const rawInput = typeof wire.rawInput === "string" ? wire.rawInput : inputLine(wire.rawInput)
 			return {
 				_tag: "tool_call",
 				id: wire.toolCallId,
@@ -282,7 +275,7 @@ const updateOf = (wire: WireUpdate): Update | null => {
 					: {}),
 				...(diffs.length > 0 ? { diffs } : {}),
 				...(output === undefined || output === null ? {} : { output }),
-				...(rawInput === undefined ? {} : { rawInput }),
+				...(rawInput === "" ? {} : { rawInput }),
 			}
 		}
 		case "plan":

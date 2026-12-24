@@ -1383,7 +1383,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				}
 				return yield* new Answered({
 					status: 409,
-					message: "The machine is offline. It answers when it is back.",
+					message: "Your answer did not reach the machine. It may be offline.",
 				})
 			}
 			const words = text.trim()

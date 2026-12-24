@@ -71,6 +71,8 @@ describe("the ACP client", () => {
 							if (one?._tag !== "tool_call") {
 								throw new Error("the second update was not the tool call")
 							}
+							// the command it runs, not the JSON around it
+							assert.strictEqual(one.rawInput, "patch client.ts")
 							assert.strictEqual(one.diffs?.[0]?.path, "src/client.ts")
 							assert.strictEqual(one.diffs?.[0]?.oldText, "a\nb\n")
 							assert.strictEqual(one.diffs?.[0]?.newText, "a\nc\n")

@@ -172,6 +172,7 @@ const onMessage = (message: Wire) => {
 					toolCallId: "t1",
 					title: "Edit client.ts",
 					status: "completed",
+					rawInput: { command: ["patch", "client.ts"], cwd: "/work" },
 					content: [{ type: "diff", path: "src/client.ts", oldText: "a\nb\n", newText: "a\nc\n" }],
 				})
 				say(sessionId, {
