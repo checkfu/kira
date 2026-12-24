@@ -12,8 +12,9 @@ const said = (count: number, busy = false) =>
 	)
 
 describe("a conversation's menu on a phone", () => {
-	it("holds Add a bot while there is room, Put away, and each bot to take out by name", () => {
+	it("holds Settings, Add a bot while there is room, Put away, and each bot to take out by name", () => {
 		assert.deepStrictEqual(said(2), [
+			"Settings",
 			"Add a bot",
 			"Put away",
 			"-",
@@ -24,7 +25,7 @@ describe("a conversation's menu on a phone", () => {
 
 	it("offers no Add a bot at six bots, and nothing to take out of one", () => {
 		assert.notInclude(said(6), "Add a bot")
-		assert.deepStrictEqual(said(1), ["Add a bot", "Put away"])
+		assert.deepStrictEqual(said(1), ["Settings", "Add a bot", "Put away"])
 	})
 
 	it("dims what takes a bot out while a change is on its way", () => {

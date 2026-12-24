@@ -1,3 +1,4 @@
+import { GroupTo } from "@kira/board/BotGroups"
 import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
 import { skillCommands } from "./SkillCommands.ts"
@@ -32,6 +33,7 @@ import { BotFace } from "./Face.ts"
 import {
 	AddGroupMember,
 	AnswerPass,
+	GiveToBot,
 	GroupAfterRemoval,
 	GroupOf,
 	PutAwayGroup,
@@ -41,6 +43,7 @@ import {
 import { GroupCards } from "./GroupCards.ts"
 import { GroupWaiting } from "./GroupWaiting.ts"
 import { GroupRound } from "./GroupRound.ts"
+import { GroupSettings } from "./GroupSettings.ts"
 import {
 	busyWords,
 	sentTo,
@@ -53,8 +56,8 @@ import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { turnLook } from "./TurnView.ts"
 
 // A group conversation: two to six of a person's own bots, talked to from one page, read as one
-// conversation. What the person writes goes to one bot, the one chosen or named, or the lead; what
-// it answers is under it, with its face and its name. One bot answers at a time: the box says who,
+// conversation. What the person writes goes to the bots chosen or named, or as the group says; what
+// each answers is under it, with its face and its name. One bot answers at a time: the box says who,
 // and what is written meanwhile waits for it, listed above the box. A bot may suggest another answers next: only a press on that sends anything.
 
 /** The page is too narrow for the bots' names beside their faces. */
@@ -107,6 +110,12 @@ const styles = stylex.create({
 		paddingBlockEnd: space.lg,
 		boxSizing: "border-box",
 	},
+	unheard: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "flex-end",
+		gap: space.xs,
+	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 	card: {
 		display: "flex",
@@ -126,9 +135,14 @@ const styles = stylex.create({
 export const PageMessage = UiSchema.TaggedEnum({
 	SentMessage: {
 		text: Schema.String,
-		to: Schema.NullOr(Schema.String),
+		to: Schema.NullOr(GroupTo),
 		request: Schema.String,
 	},
+	/** the same words go to another bot than kira picked, or to one where nobody had them */
+	SentOn: { turn: Schema.Int, bot: Schema.String },
+	SucceededSentOn: {},
+	FailedSentOn: { error: Schema.String },
+	OpenedSettings: { open: Schema.Boolean },
 	PickedBot: { bot: Schema.String },
 	/** a message that waited was taken back: its words go back in the box */
 	TookBack: { given: Given },
@@ -156,6 +170,26 @@ export const PageMessage = UiSchema.TaggedEnum({
 	FailedPutAwayGroup: { error: Schema.String },
 })
 
+/** The box's choices beside the bots: all of them, or whoever the group says. */
+const EVERYONE = "everyone"
+const AS_SET = "as-set"
+const AS_SET_LABEL = {
+	everyone: "To everyone",
+	mentions: "To nobody yet",
+	automatic: "To the bot kira picks",
+}
+
+/** Who a message is for: those the words name, else who is picked in the box; null: as the group says. */
+const toOf = (named: ReadonlyArray<string>, mode: string | null | undefined): GroupTo | null => {
+	const bots = [...new Set(named)]
+	const [one] = bots
+	return bots.includes(EVERYONE)
+		? EVERYONE
+		: bots.length > 1
+			? bots
+			: (one ?? (mode === undefined || mode === AS_SET ? null : mode))
+}
+
 /** One group's page. */
 export const BotGroupPage = Html.component({
 	name: "BotGroupPage",
@@ -173,6 +207,8 @@ export const BotGroupPage = Html.component({
 		asked: Asked,
 		/** the dialog that asks a bot to join, with what is typed there */
 		adding: Schema.Boolean,
+		/** the dialog that says who answers, and the instructions */
+		settings: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** a phone: the header has no room for the roster's buttons, so its menu holds them */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
@@ -201,6 +237,7 @@ export const BotGroupPage = Html.component({
 		sends: 0,
 		asked: IDLE,
 		adding: false,
+		settings: false,
 		narrow: false,
 	}),
 	subscriptions: () => [onNarrow((narrow) => PageMessage.ChangedWidth({ narrow }))],
@@ -214,7 +251,13 @@ export const BotGroupPage = Html.component({
 		return PageMessage.match(message, {
 			SentMessage: ({ text, to, request }) =>
 				$.evolve({
-					to,
+					// led by one bot, the next words go on to the one just written to; else as the group says
+					to: (picked) =>
+						typeof to === "string" &&
+						to !== EVERYONE &&
+						Option.getOrUndefined(AsyncResult.value($.queries.group))?.answers === "lead"
+							? to
+							: picked,
 					send: { _tag: "Pending", request },
 					sends: (sends) => sends + 1,
 				}).run(
@@ -225,6 +268,30 @@ export const BotGroupPage = Html.component({
 						}),
 					),
 				),
+			SentOn: ({ turn, bot }) => {
+				const said = Option.getOrUndefined(AsyncResult.value($.queries.group))?.turns.find(
+					(each) => each.seq === turn,
+				)
+				if (said === undefined || isBusy($.model.asked)) {
+					return $.model
+				}
+				const outcome = Command.match({
+					onSuccess: () => PageMessage.SucceededSentOn(),
+					onFailure: (error: string) => PageMessage.FailedSentOn({ error }),
+				})
+				return said._tag === "Unheard"
+					? $.evolve({ asked: BUSY }).run(
+							GiveToBot.make({ id: $.props.id, seq: turn, bot }).pipe(outcome),
+						)
+					: said._tag === "Said"
+						? $.evolve({ asked: BUSY }).run(
+								SayToGroup.make({ id: $.props.id, text: said.text, to: bot }).pipe(outcome),
+							)
+						: $.model
+			},
+			SucceededSentOn: () => atRest(null),
+			FailedSentOn: ({ error }) => atRest(error),
+			OpenedSettings: ({ open }) => $.evolve({ settings: open }),
 			PickedBot: ({ bot }) => $.evolve({ to: bot }),
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			TookBack: ({ given }) => $.evolve({ given }),
@@ -368,13 +435,24 @@ export const BotGroupPage = Html.component({
 					.children("Cancel"),
 			],
 		})
+		const settingsDialog = GroupSettings(h, {
+			key: "settings",
+			props: { group: group.id, open: model.settings, narrow: model.narrow },
+			onEmit: ({ open }) => PageMessage.OpenedSettings({ open }),
+		})
 		const busy = busyWords(group)
 		const lead = group.members.find((member) => member.bot === group.lead)
-		// the next words go to the bot the last ones went to; the lead, before any
+		// led by one bot, the next words go to the bot the last ones went to, or to the lead before any;
+		// else as the group says, until a bot is picked in the box
+		const mode =
+			model.to ??
+			(group.answers === "lead"
+				? (group.turns.filter(wasSent).map(sentTo).at(-1) ?? group.lead)
+				: AS_SET)
 		const to =
-			group.members.find(
-				(member) => member.bot === (model.to ?? group.turns.filter(wasSent).map(sentTo).at(-1)),
-			) ?? lead
+			group.members.find((member) => member.bot === mode) ??
+			(group.answers === "lead" && mode !== EVERYONE ? lead : undefined)
+		const newest = group.turns.at(-1)
 		// the lead first: it answers where nobody is chosen or named
 		const inOrder = [
 			...(lead === undefined ? [] : [lead]),
@@ -433,6 +511,7 @@ export const BotGroupPage = Html.component({
 					? h.span.attrs(sx(styles.note)).children("Put away")
 					: model.narrow
 						? h.div.attrs(sx(styles.actions)).children(
+								settingsDialog,
 								addBotDialog,
 								Menu(h, {
 									key: "group-more",
@@ -452,17 +531,20 @@ export const BotGroupPage = Html.component({
 									},
 									onEmit: only({
 										RequestedPick: ({ value }) =>
-											value === "add"
-												? PageMessage.OpenedAddBot({ open: true })
-												: value === "away"
-													? PageMessage.ClickedPutAway()
-													: PageMessage.ClickedRemoveBot({ bot: value.slice("out:".length) }),
+											value === "settings"
+												? PageMessage.OpenedSettings({ open: true })
+												: value === "add"
+													? PageMessage.OpenedAddBot({ open: true })
+													: value === "away"
+														? PageMessage.ClickedPutAway()
+														: PageMessage.ClickedRemoveBot({ bot: value.slice("out:".length) }),
 									}),
 								}),
 							)
 						: h.div
 								.attrs(sx(styles.actions))
 								.children(
+									settingsDialog,
 									group.members.length < 6
 										? addBotDialog
 										: h.span.attrs(sx(styles.note)).children("6 bots is the most one holds."),
@@ -501,8 +583,16 @@ export const BotGroupPage = Html.component({
 											key: `round:${turn.seq}`,
 											props: { group: group.id, seq: turn.seq },
 										})
-									: suggestionView(h, group, turn, busy !== null || group.waiting.length > 0),
+									: turn._tag === "Unheard"
+										? unheardView(h, group, turn)
+										: suggestionView(h, group, turn, busy !== null || group.waiting.length > 0),
 							),
+							!group.archived &&
+								newest?._tag === "Said" &&
+								newest.picked &&
+								h.div
+									.key("send-on")
+									.children(sendOn(h, group, newest.seq, "Send to another bot", newest.bot)),
 						),
 					},
 				}),
@@ -537,13 +627,22 @@ export const BotGroupPage = Html.component({
 								(to === undefined
 									? "Write to the conversation…"
 									: `Write to ${to.name}, or @ another…`),
-							mentionables: group.members.map((member) => ({
-								id: member.bot,
-								name: member.name,
-								kind: "agent" as const,
-							})),
-							modes: inOrder.map((member) => ({ id: member.bot, label: `To ${member.name}` })),
-							...(to === undefined ? {} : { mode: to.bot }),
+							mentionables: [
+								...group.members.map((member) => ({
+									id: member.bot,
+									name: member.name,
+									kind: "agent" as const,
+								})),
+								{ id: EVERYONE, name: "everyone", kind: "system" as const },
+							],
+							modes: [
+								...(group.answers === "lead"
+									? []
+									: [{ id: AS_SET, label: AS_SET_LABEL[group.answers] }]),
+								...inOrder.map((member) => ({ id: member.bot, label: `To ${member.name}` })),
+								...(group.answers === "everyone" ? [] : [{ id: EVERYONE, label: "To everyone" }]),
+							],
+							mode: to?.bot ?? mode,
 							modesLabel: "Who answers",
 							commands: skillCommands(
 								h.queries.skills,
@@ -565,8 +664,7 @@ export const BotGroupPage = Html.component({
 							event._tag === "Sent"
 								? PageMessage.SentMessage({
 										text: event.text,
-										// the first one the words name; else who is picked
-										to: event.mentions?.[0]?.id ?? event.mode,
+										to: toOf(event.mentions?.map((each) => each.id) ?? [], event.mode),
 										request: event.request ?? "",
 									})
 								: event._tag === "PickedMode"
@@ -625,3 +723,44 @@ const suggestionView = (
 					),
 				)
 }
+
+/** The bots of a group a message may be sent on to, in a menu of their names. */
+const sendOn = (
+	h: Html.H<typeof PageMessage.Type>,
+	group: GroupView,
+	turn: number,
+	label: string,
+	not: string | null,
+) =>
+	Menu(h, {
+		key: `send-on:${turn}`,
+		props: {
+			label,
+			emphasis: "ghost",
+			size: "sm",
+			align: "end",
+			entries: group.members
+				.filter((member) => member.bot !== not)
+				.map((member) => ({ _tag: "Item" as const, value: member.bot, label: member.name })),
+		},
+		onEmit: only({ RequestedPick: ({ value }) => PageMessage.SentOn({ turn, bot: value }) }),
+	})
+
+/** Words that named no bot, where only a bot that is named answers. */
+const unheardView = (
+	h: Html.H<typeof PageMessage.Type>,
+	group: GroupView,
+	turn: Extract<GroupTurn, { readonly _tag: "Unheard" }>,
+) =>
+	h.article
+		.key(`unheard:${turn.seq}`)
+		.attrs({ "aria-label": `To nobody: ${turn.text.split("\n")[0] ?? ""}`, ...sx(turnLook.turn) })
+		.children(
+			h.p.attrs(sx(turnLook.prompt)).children(turn.text),
+			h.div
+				.attrs(sx(styles.unheard))
+				.children(
+					h.span.attrs(sx(styles.note)).children("No bot has this."),
+					!group.archived && sendOn(h, group, turn.seq, "Send to…", null),
+				),
+		)
