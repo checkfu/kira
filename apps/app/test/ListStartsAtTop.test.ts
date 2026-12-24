@@ -113,7 +113,9 @@ describe("a list come back to", () => {
 	const Kept = Schema.Struct({ scroll: Schema.Unknown })
 	const left = (visible: unknown) => {
 		const { restore } = RecordList.definition
-		assert.isFunction(restore)
+		if (typeof restore !== "function") {
+			return assert.fail("a list left keeps nothing to come back to")
+		}
 		return Schema.decodeUnknownSync(Kept)(restore({ seq: 4, visible }, {}))
 	}
 
