@@ -7,7 +7,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { createHash } from "node:crypto"
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { doorOf, fresh, Kept, onDoor, signIn } from "../src/SignIn.ts"
@@ -238,6 +238,21 @@ describe("a machine's sign-in", () => {
 				)
 				assert.strictEqual(door.trades.length, 2)
 			}),
+	)
+
+	it.effect("renews with what another run of it kept last, though that has run out as well", () =>
+		Effect.gen(function* () {
+			const door = doorSaying()
+			// two agents began on one sign-in; the other renewed it, and then the computer slept
+			const other = yield* fresh(KEPT, Effect.succeed(NOW)).pipe(Effect.provide(door.layer))
+			const awake = Effect.succeed(other.expires + 3_600_000)
+			const renewed = yield* fresh(KEPT, awake).pipe(Effect.provide(door.layer))
+			assert.strictEqual(door.trades[1]?.get("refresh_token"), "refresh-1")
+			// a file that could not be written since is behind what is held, and is not gone back to
+			writeFileSync(file(), JSON.stringify(KEPT))
+			yield* fresh(renewed, Effect.succeed(renewed.expires)).pipe(Effect.provide(door.layer))
+			assert.strictEqual(door.trades[2]?.get("refresh_token"), "refresh-2")
+		}),
 	)
 
 	it.effect("sends its refresh token to no address but its own door's", () =>
