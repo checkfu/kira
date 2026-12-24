@@ -33,7 +33,12 @@ describe("a tool call's input, said in a line", () => {
 	it("is its command (a list joined by spaces), else its path, pattern, query or address", () => {
 		assert.strictEqual(inputLine({ command: "ls -la" }), "ls -la")
 		assert.strictEqual(inputLine({ cmd: ["git", "status"] }), "git status")
-		assert.strictEqual(inputLine({ file_path: "/a/b.ts" }), "/a/b.ts")
+		// a command with all it was given: its row says what is asked for, and what ran
+		assert.strictEqual(
+			inputLine({ command: "rm", args: ["-rf", "/"], timeout: 5 }),
+			'rm {"args":["-rf","/"]}',
+		)
+		assert.strictEqual(inputLine({ file_path: "/a/b.ts", content: "x" }), "/a/b.ts")
 		assert.strictEqual(inputLine({ pattern: "TODO" }), "TODO")
 		assert.strictEqual(inputLine({ url: "https://example.com" }), "https://example.com")
 	})
