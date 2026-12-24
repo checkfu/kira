@@ -796,7 +796,7 @@ describe("A hosted session's page", () => {
 					)
 				: Effect.never,
 		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
-		const over = (options: AgentOptions | null, up = true) =>
+		const over = (options: AgentOptions | null, up = true, begun = true) =>
 			Effect.provide([
 				world(
 					(board) => {
@@ -807,8 +807,10 @@ describe("A hosted session's page", () => {
 							person(BEA, 2),
 							"s1",
 						)
-						board.code.placed("code_one", "acp", person(BEA, 3), "s2")
-						board.code.told("code_one", "idle", person(BEA, 4), 4)
+						if (begun) {
+							board.code.placed("code_one", "acp", person(BEA, 3), "s2")
+							board.code.told("code_one", "idle", person(BEA, 4), 4)
+						}
 						if (options !== null) {
 							board.code.offers("code_one", options, person(BEA, 5))
 						}
@@ -849,6 +851,12 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(older).toExist()
 		}).pipe(Effect.scoped, over(null), Effect.runPromise)
+		// one still starting has not had the time to say
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+			yield* page.expect(older).toBeAbsent()
+		}).pipe(Effect.scoped, over(null, true, false), Effect.runPromise)
 		// an agent with nothing to choose is no old connector
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})

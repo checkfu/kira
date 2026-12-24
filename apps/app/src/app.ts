@@ -96,6 +96,7 @@ import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { ChatDot } from "./ChatDot.ts"
+import { DeviceNotices } from "./DeviceNotices.ts"
 import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
 import { SHELL_FRAME } from "./ShellFrame.ts"
@@ -890,6 +891,10 @@ export const app = createApp({
 			// a phone's bar: the sections it has no room for, Settings and the account
 			RailMore(h, { key: "more", props: { current: section } }),
 			LiveIssues(h, { key: "live-issues" }),
+			DeviceNotices(h, {
+				key: "device-notices",
+				props: { path: AppRoute.printPath(route).split("?")[0] ?? "/" },
+			}),
 			// reads a page's file and what it shows as its link is pointed at
 			PagesAhead(h, { key: "pages-ahead" }),
 			// says so while a change waits out a server being updated

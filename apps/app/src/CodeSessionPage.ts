@@ -1477,6 +1477,12 @@ export const CodeSessionPage = Html.component({
 		const leeway = card === undefined ? null : (card.nextLeeway ?? leewayOf(card))
 		// an agent on a machine has ways of its own, or none to choose
 		const agentModes = detail?.agentOptions?.modes ?? null
+		// a connector says what can be chosen before how its agent stands: one that stands without it can't
+		const olderConnector =
+			steers &&
+			detail?.agentOptions === null &&
+			card?.life._tag === "Terminal" &&
+			card.life.standing !== null
 		const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
 		const spend =
 			cost === null
@@ -2462,7 +2468,7 @@ export const CodeSessionPage = Html.component({
 													onPick: (mode) => CodeSessionMessage.PickedMode({ mode }),
 												}),
 											}
-										: steers && !ended && detail?.agentOptions === null
+										: olderConnector
 											? {
 													tools: h.span
 														.attrs(sx(styles.olderConnector))

@@ -154,6 +154,20 @@ describe("who is here", () => {
 		assert.strictEqual(ada.heard.at(-1), toldOf(SECRET, [ADA]))
 	})
 
+	it("knows what a person has in front of them, on their own pages alone, until a page is behind", () => {
+		const { room, join } = workspace()
+		const ada = join(ADA)
+		join(BEN)
+		assert.deepStrictEqual(room.inFront(ADA), [])
+		room.said(ada, JSON.stringify({ front: "/inbox/approval/appr_1" }))
+		room.said(ada, at(DOC))
+		assert.deepStrictEqual(room.inFront(ADA), [{ path: "/inbox/approval/appr_1", here: DOC }])
+		assert.deepStrictEqual(room.inFront(BEN), [])
+		room.said(ada, JSON.stringify({ front: null }))
+		assert.deepStrictEqual(room.inFront(ADA), [])
+		assert.isUndefined(saidOf(JSON.stringify({ front: `/${"x".repeat(300)}` })))
+	})
+
 	it("a page that says where it is again is told who is there; a stray message moves nobody", () => {
 		const { room, join } = workspace()
 		const ada = join(ADA)

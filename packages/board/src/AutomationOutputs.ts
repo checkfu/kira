@@ -8,6 +8,8 @@ import type { Sql } from "./Sql.ts"
 // What each step of a run kira runs itself took in and gave back (automation_step_outputs): one
 // row for each visit of a step. The run reads its own way forward from these rows alone, so a
 // restart of the workspace loses nothing, and the trace reads them as it reads a host's steps.
+// A run on the agent service has rows here only for the actions kira refused it: that service keeps
+// the status of a request that failed and not what it was answered, so the reason is kept here.
 
 /** The most one step's output keeps: more is cut, and says so. */
 export const OUTPUT_MOST = 20_000
@@ -150,6 +152,16 @@ export const makeStepOutputs = (sql: Sql) => {
 				run,
 				step,
 				visit,
+			),
+		/** Why kira refused an action of a run on the agent service. */
+		refused: (run: string, step: string, at: number, reason: string): void =>
+			sql.run(
+				`INSERT INTO automation_step_outputs (run, step, visit, output, failed, started_at, finished_at)
+				SELECT ?1, ?2, COUNT(*) + 1, ?3, 1, ?4, ?4 FROM automation_step_outputs WHERE run = ?1 AND step = ?2`,
+				run,
+				step,
+				kept({ reason }),
+				at,
 			),
 		/** A retry begins with every visit of the run it retries but the one that run failed at. */
 		carry: (from: string, run: string): void => {

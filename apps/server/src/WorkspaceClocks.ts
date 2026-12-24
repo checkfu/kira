@@ -40,6 +40,8 @@ interface WorkspaceClocksGiven {
 	readonly erase: (key: string) => Effect.Effect<boolean>
 	/** leaves a backup of the workspace every day */
 	readonly backups: Timed
+	/** what a pass of notices to devices left unsent */
+	readonly pushes: Timed
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
 }
@@ -77,6 +79,7 @@ const clocksOf = ({
 	settle,
 	alarm,
 	backups,
+	pushes,
 	made,
 }: WorkspaceClocksGiven & {
 	readonly board: TheBoard
@@ -204,6 +207,7 @@ const clocksOf = ({
 		runsClock,
 		localClock,
 		backups,
+		pushes,
 		...made,
 	])
 	return { scheduler }

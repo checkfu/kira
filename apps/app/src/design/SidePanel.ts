@@ -159,14 +159,18 @@ export const panel = stylex.create({
 		borderInlineEndColor: color.line,
 	},
 	// the sidebar's column holds it: that is its width, edge and padding, and it fills the column
+	// SEEN: a long list of layers squeezed the tabs and the file's name: it is as tall as what is in
+	// it, and the column scrolls
 	inColumn: {
 		flexGrow: 1,
+		flexShrink: 0,
 		minWidth: 0,
-		minHeight: 0,
 		display: "flex",
 		flexDirection: "column",
 		gap: 12,
 	},
+	/** no taller than its room, however long what is in it: that scrolls by itself, under the tabs */
+	within: { flexBasis: 0, flexShrink: 1, minHeight: 0, overflow: "hidden" },
 	versions: { marginBlockStart: "auto" },
 	versionsList: { minWidth: 240, maxWidth: 440 },
 	versionsTop: { paddingInline: 8, paddingBlock: 4 },
@@ -318,7 +322,7 @@ interface SidePanelTo<M> {
 }
 
 /** What the side can show, as its tabs name it. */
-export const SIDE_TABS = ["design", "theme"] as const
+export const SIDE_TABS = ["design", "icons", "theme"] as const
 type SideTab = (typeof SIDE_TABS)[number]
 
 export const SidePanel = <M, R = never, T = never>(
@@ -331,6 +335,8 @@ export const SidePanel = <M, R = never, T = never>(
 		readonly tab: SideTab
 		/** the theme, while it is what is shown */
 		readonly theme: ReadonlyArray<View.Content<M, T>>
+		/** the icons, while they are what is shown */
+		readonly icons: View.Content<M, T> | false
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
@@ -550,6 +556,7 @@ export const SidePanel = <M, R = never, T = never>(
 		fullWidth: true,
 		options: [
 			{ value: "design", label: "Design", title: "Pages and layers (⌥1)" },
+			{ value: "icons", label: "Icons", title: "Icons to put in the design (⌥3)" },
 			{ value: "theme", label: "Theme", title: "Tokens, text styles and fonts (⌥2)" },
 		],
 		onChange: (value) => to.tabbed(SIDE_TABS.find((each) => each === value) ?? "design"),
@@ -562,6 +569,14 @@ export const SidePanel = <M, R = never, T = never>(
 				...sx(options.inColumn === true ? panel.inColumn : panel.side),
 			})
 			.children(tabs, ...options.theme)
+	}
+	if (options.tab === "icons") {
+		return h.aside
+			.attrs({
+				"aria-label": "Icons",
+				...sx(options.inColumn === true ? panel.inColumn : panel.side, panel.within),
+			})
+			.children(tabs, options.icons)
 	}
 	return h.aside
 		.attrs({

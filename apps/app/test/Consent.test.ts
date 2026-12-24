@@ -126,6 +126,11 @@ describe("the page that lets an app use kira as a person", () => {
 		})
 	})
 
+	it("does not trust an app whose person took the tick away", async () => {
+		const { allow } = await setUp()
+		assert.strictEqual((await allow(["may-write"]))?.trusted, false)
+	})
+
 	it("takes no answer another page sent, or one that doesn't say where it is from", async () => {
 		const { answer } = await setUp()
 		const elsewhere: ReadonlyArray<Record<string, string>> = [

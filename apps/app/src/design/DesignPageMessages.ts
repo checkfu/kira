@@ -1,3 +1,4 @@
+import { STATES } from "@kira/board/States"
 import { Labelling } from "./LabelVersion.ts"
 import { Trial } from "./PresentChoices.ts"
 import { SIZINGS } from "./Layers.ts"
@@ -17,6 +18,7 @@ import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import { TOKEN_KINDS } from "@kira/board/TokenKinds"
+import { Picked as PickedIcon } from "./IconPicker.ts"
 import { SIDE_TABS } from "./SidePanel.ts"
 import { stageMessages } from "./StageTypes.ts"
 import { Brought } from "../kira/DesignPictures.ts"
@@ -265,6 +267,9 @@ export const pageMessages = {
 	PressedPasteTheme: {},
 	PastedTheme: { css: Schema.NullOr(Schema.String) },
 	/** what the side shows: the pages and layers, or the theme */
+	/** an icon pressed beside the canvas, as the HTML that draws it */
+	PutIcon: { html: Schema.String },
+	SwappedIcon: { icon: PickedIcon },
 	PickedSideTab: { tab: Schema.Literals(SIDE_TABS) },
 	/** the sidebar's column: the list of designs was asked for in the design's place, or the design again */
 	// the way up from a design: its column shows the list of designs. The list has no way back
@@ -396,6 +401,8 @@ export const pageMessages = {
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	/** a field over a box's sides splits into one for each side, or back */
 	ToggledEachSide: { label: Schema.String },
+	/** the picked layer is shown as it looks in a state, and styled for it; null, as it is at rest */
+	ShowedState: { state: Schema.NullOr(Schema.Literals(STATES)) },
 	PickedBorderSide: { side: Schema.Literals(BORDER_SIDES) },
 	/** the side's list of versions opened or closed */
 	ComparedVersion: {

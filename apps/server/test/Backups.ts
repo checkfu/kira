@@ -23,6 +23,13 @@ export const NO_BACKUPS: Clock = {
 	tend: () => Effect.void,
 }
 
+/** The clock of notices on devices, for a test of another: never due. */
+export const NO_PUSHES: Clock = {
+	name: "notices on devices",
+	nextDue: () => Effect.succeed(null),
+	tend: () => Effect.void,
+}
+
 /** A bucket's writing of a backup as it is read, for a test that keeps its text whole. */
 export const writing =
 	<E, R>(put: (key: string, text: string) => Effect.Effect<number, E, R>) =>

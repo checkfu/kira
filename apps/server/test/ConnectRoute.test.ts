@@ -11,6 +11,9 @@ const ADA = "ada@example.com"
 const EVE = "eve@example.com"
 const APP = `agent_${"a".repeat(32)}`
 
+/** What a person chose on the consent page. */
+const CHOSE = { mayWrite: true, trusted: true }
+
 const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -35,7 +38,7 @@ describe("connecting an app a person allowed", () => {
 	it.effect("reads a door from before, which named the bot's id `agent`", () =>
 		Effect.gen(function* () {
 			const { board, ask } = setUp()
-			const answer = yield* ask({ agent: APP, client: "Claude" }, ADA)
+			const answer = yield* ask({ agent: APP, client: "Claude", ...CHOSE }, ADA)
 			assert.strictEqual(answer.status, 200)
 			assert.strictEqual(board.bots.of(ADA)[0]?.id, APP)
 		}),
@@ -44,7 +47,7 @@ describe("connecting an app a person allowed", () => {
 	it.effect("refuses a request that names no bot", () =>
 		Effect.gen(function* () {
 			const { board, ask } = setUp()
-			const answer = yield* ask({ client: "Claude" }, ADA)
+			const answer = yield* ask({ client: "Claude", ...CHOSE }, ADA)
 			assert.strictEqual(answer.status, 403)
 			assert.strictEqual(board.bots.of(ADA).length, 0)
 		}),
@@ -53,31 +56,39 @@ describe("connecting an app a person allowed", () => {
 	it.effect("connects it for that person, with what they chose", () =>
 		Effect.gen(function* () {
 			const { board, ask } = setUp()
-			const answer = yield* ask({ bot: APP, client: "Claude", mayWrite: false }, ADA)
+			const answer = yield* ask({ bot: APP, client: "Claude", ...CHOSE, mayWrite: false }, ADA)
 			assert.strictEqual(answer.status, 200)
 			const [bot] = board.bots.of(ADA)
 			assert.deepStrictEqual(
 				[bot?.id, bot?.client, bot?.connected, bot?.mayWrite, bot?.trusted],
-				// trusted unless they said otherwise: they allowed it themselves, on the consent page
 				[APP, "Claude", true, false, true],
 			)
 			assert.isTrue(board.bots.signedIn(ADA, APP))
 		}),
 	)
 
-	it.effect("connects it not trusted when they chose that on the consent page", () =>
-		Effect.gen(function* () {
-			const { board, ask } = setUp()
-			yield* ask({ bot: APP, client: "Claude", trusted: false }, ADA)
-			assert.isFalse(board.bots.of(ADA)[0]?.trusted)
-		}),
+	it.effect(
+		"connects nothing when it isn't said what they chose, and trusts only when they did",
+		() =>
+			Effect.gen(function* () {
+				const { board, ask } = setUp()
+				for (const chose of [{}, { mayWrite: true }, { trusted: true }]) {
+					assert.strictEqual(
+						(yield* ask({ bot: APP, client: "Claude", ...chose }, ADA)).status,
+						403,
+					)
+				}
+				assert.deepStrictEqual(board.bots.of(ADA), [])
+				yield* ask({ bot: APP, client: "Claude", ...CHOSE, trusted: false }, ADA)
+				assert.isFalse(board.bots.of(ADA)[0]?.trusted)
+			}),
 	)
 
 	it.effect("refuses with nobody named, and for someone who is not a member", () =>
 		Effect.gen(function* () {
 			const { board, ask } = setUp()
-			assert.strictEqual((yield* ask({ bot: APP, client: "Claude" })).status, 403)
-			assert.strictEqual((yield* ask({ bot: APP, client: "Claude" }, EVE)).status, 403)
+			assert.strictEqual((yield* ask({ bot: APP, client: "Claude", ...CHOSE })).status, 403)
+			assert.strictEqual((yield* ask({ bot: APP, client: "Claude", ...CHOSE }, EVE)).status, 403)
 			assert.deepStrictEqual(board.bots.of(ADA), [])
 			assert.deepStrictEqual(board.bots.of(EVE), [])
 		}),
@@ -86,8 +97,11 @@ describe("connecting an app a person allowed", () => {
 	it.effect("refuses a body that is not a connect request, and an id of the wrong shape", () =>
 		Effect.gen(function* () {
 			const { board, ask } = setUp()
-			assert.strictEqual((yield* ask({ client: "Claude" }, ADA)).status, 403)
-			assert.strictEqual((yield* ask({ bot: "anything", client: "Claude" }, ADA)).status, 403)
+			assert.strictEqual((yield* ask({ client: "Claude", ...CHOSE }, ADA)).status, 403)
+			assert.strictEqual(
+				(yield* ask({ bot: "anything", client: "Claude", ...CHOSE }, ADA)).status,
+				403,
+			)
 			assert.deepStrictEqual(board.bots.of(ADA), [])
 		}),
 	)
@@ -97,8 +111,8 @@ describe("connecting an app a person allowed", () => {
 			const { board, ask } = setUp()
 			board.people.invite(EVE, person(ADA, 2))
 			board.people.join(EVE, "Eve", person(EVE, 3))
-			assert.strictEqual((yield* ask({ bot: APP, client: "Claude" }, ADA)).status, 200)
-			assert.strictEqual((yield* ask({ bot: APP, client: "Claude" }, EVE)).status, 403)
+			assert.strictEqual((yield* ask({ bot: APP, client: "Claude", ...CHOSE }, ADA)).status, 200)
+			assert.strictEqual((yield* ask({ bot: APP, client: "Claude", ...CHOSE }, EVE)).status, 403)
 			assert.deepStrictEqual(board.bots.of(EVE), [])
 			assert.isFalse(board.bots.signedIn(EVE, APP))
 		}),

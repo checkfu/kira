@@ -4,6 +4,7 @@ import type { Size } from "./Alone.ts"
 import { notAColour } from "./ColourText.ts"
 import {
 	checkStyle,
+	colorAround,
 	CONTENT_LIMIT,
 	DRAWN_APART,
 	layersIn,
@@ -20,9 +21,13 @@ import {
 } from "./Canvas.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas, drawnOf } from "./Instances.ts"
+import { asksForIcons } from "./Icons.ts"
+import { buttonsIn, inKey, plain, pressOf, readKey, stateRules } from "./States.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import { tagLooks } from "./TagLooks.ts"
+import { resolved } from "./TokenKinds.ts"
+import type { Tokened } from "./TokenKinds.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
 import type { Canvas, Kind, Layer, MayLoad, PartOverride } from "./Canvas.ts"
 
@@ -82,6 +87,8 @@ const wordsHtml = (rich: Rich): string =>
 
 /** How a layer is written as HTML. */
 interface Writing {
+	/** it is to be shown by a browser: its states are the rules beside it (rulesFor), not in its style */
+	readonly shown?: boolean
 	/** the file's tokens are defined on it, so it reads the same outside the file */
 	readonly tokens?: boolean
 	/**
@@ -116,10 +123,27 @@ const placeless = (markup: string): string =>
 
 /**
  * A drawing's markup as the address of a picture. A picture of svg needs its namespace said. One
- * kept before its place was taken out of it is drawn without it too.
+ * kept before its place was taken out of it is drawn without it too. A picture reads nothing of the
+ * page around it: a token the markup names is written out as its value in `tokens`, the frame's,
+ * and `currentColor` is given the color of the words around it.
  */
-export const drawingSrc = (markup: string): string => {
-	const svg = placeless(markup).trimStart()
+export const drawingSrc = (
+	markup: string,
+	tokens: ReadonlyArray<Tokened> = [],
+	around?: string,
+): string => {
+	const colored =
+		around === undefined || !/currentcolor/iu.test(markup) || /^\s*<svg[^>]*\scolor=/iu.test(markup)
+			? markup
+			: markup.replace(/^\s*<svg/iu, `<svg color="${escapeAttr(around)}"`)
+	const svg = placeless(
+		colored.includes("var(")
+			? resolved(
+					colored,
+					tokens.map((token) => ({ ...token, value: escapeAttr(token.value) })),
+				)
+			: colored,
+	).trimStart()
 	const named = /^<svg[^>]*\sxmlns=/u.test(svg)
 		? svg
 		: svg.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"')
@@ -134,11 +158,22 @@ const write = (
 	writing: Writing,
 	/** the file's tokens, as custom properties on the outermost element: what it names reads */
 	defined: ReadonlyMap<string, string> = new Map(),
+	/** what is written: a button around it is not */
+	root = layer,
 ): void => {
 	const indent = "  ".repeat(depth)
-	const style = styleText(new Map([...defined, ...withStill(layer)]))
+	const own = withStill(layer)
+	const bare = writing.shown === true || writing.pictures === true
+	// a picture is pressed by no one, and a browser's own look of a button would be in it
+	const button = writing.pictures !== true && buttonsIn(canvas.layers, root)(layer) === layer
+	const tag = button ? "button" : "div"
+	const style = styleText(
+		new Map(
+			[...defined, ...(bare ? plain(own) : own)].filter(([prop]) => !(button && prop === "press")),
+		),
+	)
 	const open =
-		`<div data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
+		`<${tag}${button ? ` type="button"${pressOf(layer) === "disabled" ? ' disabled=""' : ""}` : ""} data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
 		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
 		// a component, and an instance with the component it is drawn as
 		// (every attribute is given a value, so the HTML is XML too: a picture of it is an SVG)
@@ -189,7 +224,10 @@ const write = (
 	if (layer.kind === "image" || (writing.pictures === true && layer.kind === "vector")) {
 		// its content is the address of the file it shows
 		const attrs = open.slice(4, -1)
-		const shown = layer.kind === "vector" ? drawingSrc(layer.content) : layer.content
+		const shown =
+			layer.kind === "vector"
+				? drawingSrc(layer.content, tokensFor(canvas, layer), colorAround(canvas, layer))
+				: layer.content
 		const src = shown === "" ? "" : ` src="${escapeAttr(shown)}"`
 		lines.push(`${indent}<img${attrs}${src}>`)
 		return
@@ -206,14 +244,14 @@ const write = (
 	}
 	const inside = layersIn(canvas, { parent: layer.id })
 	if (inside.length === 0) {
-		lines.push(`${indent}${open}</div>`)
+		lines.push(`${indent}${open}</${tag}>`)
 		return
 	}
 	lines.push(`${indent}${open}`)
 	for (const each of inside) {
-		write(canvas, each, depth + 1, lines, writing)
+		write(canvas, each, depth + 1, lines, writing, undefined, root)
 	}
-	lines.push(`${indent}</div>`)
+	lines.push(`${indent}</${tag}>`)
 }
 
 /** The file's tokens as the custom properties that define them. */
@@ -236,7 +274,22 @@ export const layerHtml = (canvas: Canvas, layer: Layer, options: Writing = {}): 
 export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => {
 	const drawn = drawnOf(canvas, layer.id)
 	const out = alone(drawn, drawn.layers.get(layer.id) ?? layer, { boxes: true, size })
-	return written(out.canvas, out.layer, { tokens: true })
+	const rules = rulesFor(out.canvas, out.layer)
+	const html = written(out.canvas, out.layer, { tokens: true, shown: true })
+	return rules === "" ? html : `<style>\n${rules}\n</style>\n${html}`
+}
+
+/** The rules that draw the states of a layer written as HTML, and of what is in it. */
+const rulesFor = (canvas: Canvas, root: Layer): string => {
+	const within = (at: Layer): ReadonlyArray<Layer> => [
+		at,
+		...layersIn(canvas, { parent: at.id }).flatMap(within),
+	]
+	return stateRules(
+		within(root),
+		buttonsIn(canvas.layers, root),
+		(each) => `[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`,
+	)
 }
 
 /** One layer as HTML, from a canvas whose instances are drawn already. */
@@ -742,6 +795,20 @@ export const readStyles = (text: string, mayLoad: MayLoad = loadsNothing): Style
 		if (prop.startsWith("--")) {
 			continue
 		}
+		// one for a state is written with it before the property: `hover:background: red`
+		const { state } = readKey(declaration.replaceAll(/\s/gu, "").toLowerCase())
+		if (state !== undefined) {
+			const read = readStyles(declaration.slice(colon + 1), mayLoad)
+			const keyed = [...read.styles].map(([name, each]) => [inKey(state, name), each] as const)
+			if (keyed.length === 0 || keyed.some(([name, each]) => !checkStyle(name, each, mayLoad))) {
+				left.push(declaration)
+				continue
+			}
+			for (const [name, each] of keyed) {
+				styles.set(name, each)
+			}
+			continue
+		}
 		const single = prop === "" || value === "" ? undefined : expand(prop, value)
 		if (single === undefined || single.some(([name, each]) => !checkStyle(name, each, mayLoad))) {
 			left.push(declaration)
@@ -989,11 +1056,23 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		const read = readStyles(element.attrs.get("style") ?? "", mayLoad)
 		left.push(...read.left)
 		// what the tag looks like with no style sheet, under what its own style says
-		const looks = readStyles(tagLooks(element.tag)).styles
-		const styles = new Map([...looks, ...read.styles])
+		// (a layer the canvas wrote says all of its look itself)
+		const looks = element.attrs.has("data-kind")
+			? new Map<string, string>()
+			: readStyles(tagLooks(element.tag)).styles
+		const press: ReadonlyArray<readonly [string, string]> =
+			element.tag === "button"
+				? [["press", element.attrs.has("disabled") ? "disabled" : "button"]]
+				: []
+		const styles = new Map([...looks, ...read.styles, ...press])
 		const named = element.attrs.get("data-name") ?? (element.tag === "div" ? "" : element.tag)
 		const name = named.slice(0, NAME_LIMIT)
 		if (element.tag === "svg") {
+			// an icon asked for by name is drawn before this reads it (Icons.ts): one still empty is none
+			if (asksForIcons(element.raw)) {
+				left.push(`the icon ${element.attrs.get("data-icon") ?? ""}, which there is none of`)
+				return []
+			}
 			return element.raw.length > CONTENT_LIMIT
 				? []
 				: [{ kind: "vector", name, content: placeless(element.raw), styles, inside: [] }]
@@ -1050,17 +1129,31 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				styles.set("white-space", "pre-wrap")
 			}
 			const textStyle = element.attrs.get("data-text-style") ?? ""
-			// a text is named only by a name it was given: one named by its tag is listed by its words
-			return [
-				{
-					kind: "text",
-					name: (element.attrs.get("data-name") ?? "").slice(0, NAME_LIMIT),
-					...cutTo(text.rich, CONTENT_LIMIT),
-					styles,
-					inside: [],
-					...(textStyle === "" ? {} : { textStyle }),
-				},
-			]
+			const words = {
+				kind: "text",
+				...cutTo(text.rich, CONTENT_LIMIT),
+				inside: [],
+				...(textStyle === "" ? {} : { textStyle }),
+			} as const
+			// a button is a frame about its words; any other is a text, named only by a name it was
+			// given: one named by its tag is listed by its words
+			return element.tag === "button"
+				? [
+						{
+							kind: "frame",
+							name,
+							content: "",
+							styles,
+							inside: [{ ...words, name: "", styles: new Map() }],
+						},
+					]
+				: [
+						{
+							...words,
+							name: (element.attrs.get("data-name") ?? "").slice(0, NAME_LIMIT),
+							styles,
+						},
+					]
 		}
 		const of = element.attrs.get("data-instance-of") ?? ""
 		const id = element.attrs.get("data-layer") ?? ""

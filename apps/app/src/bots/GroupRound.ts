@@ -191,7 +191,14 @@ export const GroupRound = Html.component({
 			shown
 				.filter((each) => here.has(each.id))
 				.map((each) =>
-					h.lazy(turnView, each, chat.id, each.id === turns.at(-1)?.id, keyPrefixes(h.queries.me)),
+					h.lazy(
+						turnView,
+						each,
+						chat.id,
+						each.id === turns.at(-1)?.id,
+						keyPrefixes(h.queries.me),
+						!group.archived,
+					),
 				),
 			unheard !== null && h.p.attrs({ role: "status", ...sx(styles.note) }).children(unheard),
 		)

@@ -22,7 +22,16 @@ describe("a file picked in the page", () => {
 			yield* page.change(HtmlLocator.label("Add cover"), {
 				files: [new File(["four"], "sea.png", { type: "image/png" })],
 			})
-			yield* TestHost.settle
+			// the browser reads the file in its own time, which settling once does not wait for
+			yield* Effect.andThen(
+				Effect.promise(
+					() =>
+						new Promise<void>((done) => {
+							setTimeout(done, 5)
+						}),
+				),
+				TestHost.settle,
+			).pipe(Effect.repeat({ until: () => (board.docs.get("d1")?.cover ?? null) !== null }))
 			const cover = board.docs.get("d1")?.cover ?? ""
 			assert.deepInclude(board.files.get(cover), { name: "sea.png", kind: "image/png", size: 4 })
 			assert.isTrue(board.files.attachedTo("doc", "d1", cover))

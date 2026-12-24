@@ -259,19 +259,13 @@ export const layersUpdates = {
 		return $.evolve({ picking: prop, tint: null, recolor: null, drag: released }).run(...untold())
 	}),
 	MovedInto: DesignPageSpec.update("MovedInto", ($, { frame }) => {
-		const { layers, selected, edit } = scopeOf($)
-		if (selected === undefined || frame === selected.parent) {
-			return $.model
-		}
-		const { inside } = arranged(layers, selected.page ?? undefined)
-		return edit([
-			{
-				_tag: "MoveLayer",
-				layer: selected.id,
-				home: { parent: frame },
-				place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
-			},
-		])
+		const { layers, pickedLayers, edit } = scopeOf($)
+		// a locked layer stays where it is, and one in that frame already keeps its place there
+		const going = pickedLayers().filter((each) => !each.locked && each.parent !== frame)
+		const moves = droppedTogether(layers, new Set(going.map(({ id }) => id)), frame, "inside")
+		return moves.length === 0
+			? $.model
+			: edit(moves.map((move) => ({ _tag: "MoveLayer" as const, ...move })))
 	}),
 	Freed: DesignPageSpec.update("Freed", ($, { frame, spot }) => {
 		const { layers, edit } = scopeOf($)
@@ -520,6 +514,14 @@ export const layersUpdates = {
 			made,
 		})
 	}),
+	PutIcon: DesignPageSpec.update("PutIcon", ($, { html }) =>
+		scopeOf($).pastedHtml(html, $.model.over ?? null),
+	),
+	DroppedIcon: DesignPageSpec.update("DroppedIcon", ($, { html, frame }) =>
+		frame === null
+			? $.evolve({ error: "An icon goes in a frame: let go of it over one." })
+			: scopeOf($).paste({ parent: frame }, html),
+	),
 	DroppedComponent: DesignPageSpec.update(
 		"DroppedComponent",
 		($, { component: id, x, y, frame }) => {

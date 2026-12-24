@@ -3,6 +3,8 @@ import { layersIn, tokensFor } from "./Canvas.ts"
 import { drawnOf } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
+import { buttonsIn, changedIn, plain, STATES } from "./States.ts"
+import type { State } from "./States.ts"
 import { TOKEN_KINDS } from "./TokenKinds.ts"
 
 /**
@@ -813,6 +815,40 @@ const tokensIn = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => 
 	return used
 }
 
+/** What Tailwind calls each state: of a layer's own, of a button, and of the button a layer is in. */
+const VARIANTS = {
+	hover: { own: "hover:", button: "enabled:hover:", within: "group-enabled:group-hover:" },
+	focus: { own: "focus-visible:", button: "focus-visible:", within: "group-focus-visible:" },
+	pressed: { own: "active:", button: "enabled:active:", within: "group-enabled:group-active:" },
+	disabled: { own: "disabled:", button: "disabled:", within: "group-disabled:" },
+} as const satisfies Record<State, Readonly<Record<"own" | "button" | "within", string>>>
+
+/** What Tailwind's reset leaves of a browser's own button. */
+const BARE = [
+	["display", ["grid", "content-start"]],
+	["text-align", ["[text-align:inherit]"]],
+] as const
+
+/** The classes of a layer's states, and of a button what makes it a plain box others can follow. */
+const stateClasses = (
+	styles: ReadonlyMap<string, string>,
+	layer: Layer,
+	button: Layer | undefined,
+	named: ReadonlySet<string>,
+): ReadonlyArray<string> => {
+	const as = button === undefined ? "own" : button.id === layer.id ? "button" : "within"
+	return [
+		...(as === "button"
+			? ["group", ...BARE.flatMap(([prop, bare]) => (styles.has(prop) ? [] : bare))]
+			: []),
+		...STATES.flatMap((state) =>
+			classesOf(changedIn(styles, state), named).classes.map(
+				(each) => `${VARIANTS[state][as]}${each}`,
+			),
+		),
+	]
+}
+
 /**
  * One layer and what is in it, as a React component in Tailwind v4 classes, to paste into a
  * project that has it. Its stored pictures are read from `origin`, as the React writer's are.
@@ -842,7 +878,13 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 		root,
 		origin,
 		(styles, each) => {
-			const said = classesOf(each.id === root.id ? new Map([...defined, ...styles]) : styles, named)
+			const own = plain(styles)
+			const base = classesOf(each.id === root.id ? new Map([...defined, ...own]) : own, named)
+			const button = buttonsIn(drawn.layers, root)(each)
+			const said = {
+				...base,
+				classes: [...base.classes, ...stateClasses(styles, each, button, named)],
+			}
 			const classes =
 				// Tailwind keeps every picture within what holds it; a design's is the size it says
 				each.kind === "image" && !styles.has("max-width")

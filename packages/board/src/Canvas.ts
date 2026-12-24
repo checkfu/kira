@@ -30,6 +30,7 @@ import { notAColour } from "./ColourText.ts"
 import { refusedDark, refusedValue } from "./StyleValues.ts"
 import { savedExports } from "./ExportSettings.ts"
 import { guidesKept } from "./LayerGuides.ts"
+import { readKey, SAME_IN_ALL } from "./States.ts"
 import type { FontFaces } from "./FontFile.ts"
 
 export const KINDS = ["frame", "text", "image", "vector", "shader"] as const
@@ -275,6 +276,19 @@ export const frameMode = (canvas: Canvas, layer: Layer): string | undefined => {
 		root = parent
 	}
 	return root.styles.get("color-scheme")
+}
+
+/** The color a layer's words are written in: its own, or the nearest one said by a frame it is in. */
+export const colorAround = (canvas: Canvas, layer: Layer): string | undefined => {
+	let at: Layer | undefined = layer
+	while (at !== undefined) {
+		const color = at.styles.get("color")
+		if (color !== undefined) {
+			return color
+		}
+		at = at.parent === null ? undefined : canvas.layers.get(at.parent)
+	}
+	return undefined
 }
 
 /** The CSS variables a layer inherits from its frame, including aliases in that mode. */
@@ -537,6 +551,8 @@ const OVERFLOW = ["visible", "hidden", "clip", "auto", "scroll"]
 /** A property whose value is one of a few words: anything else could move a layer off its canvas. */
 export const CANVAS_WORDS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
 	["color-scheme", ["light", "dark"]],
+	// whether a frame is a button (States.ts)
+	["press", ["button", "disabled"]],
 	["position", POSITION],
 	["display", DISPLAY],
 	["visibility", VISIBILITY],
@@ -657,6 +673,19 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"stroke-width",
 ])
 
+/** Whether a layer may set this: a property on the list, or one in a state (States.ts). */
+const isStyleKey = (key: string): boolean => {
+	const { state, prop } = readKey(key)
+	return PROPERTIES.has(prop) && (state === undefined || !SAME_IN_ALL.has(prop))
+}
+
+/**
+ * Whether a value ends where it should in a style sheet, where a state's are written: one that
+ * opens a comment or a quote and leaves it open would take the rules after it along.
+ */
+const closes = (value: string): boolean =>
+	!/\/\*|!/u.test(value) && value.split('"').length % 2 === 1 && value.split("'").length % 2 === 1
+
 /** The longest value a property takes: a long gradient or font list fits, a pasted file does not. */
 export const STYLE_LIMIT = 2000
 
@@ -697,12 +726,14 @@ export const loadsNothing: MayLoad = () => false
  * every url in it is one `mayLoad` lets through.
  */
 export const checkStyle = (
-	prop: string,
+	key: string,
 	value: string,
 	mayLoad: MayLoad = loadsNothing,
 ): boolean => {
+	const { state, prop } = readKey(key)
 	if (
-		!PROPERTIES.has(prop) ||
+		!isStyleKey(key) ||
+		(state !== undefined && !closes(value)) ||
 		value.length === 0 ||
 		value.length > STYLE_LIMIT ||
 		notAColour(prop, value) ||
@@ -1874,13 +1905,13 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			const styles = new Map(layer.styles)
 			if (op.value === null) {
 				// taking off a property that is on no list is still taking nothing off
-				if (!PROPERTIES.has(op.prop)) {
+				if (!isStyleKey(op.prop)) {
 					return refuse("BadStyle")
 				}
 				styles.delete(op.prop)
 			} else {
 				if (!checkStyle(op.prop, op.value, mayLoad)) {
-					return refuse(notAColour(op.prop, op.value) ? "NotAColour" : "BadStyle")
+					return refuse(notAColour(readKey(op.prop).prop, op.value) ? "NotAColour" : "BadStyle")
 				}
 				styles.set(op.prop, op.value)
 			}

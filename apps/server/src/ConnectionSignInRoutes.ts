@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { ownPath } from "@kira/board/ConnectionSignIns"
+import { webAddress } from "@kira/board/FromWeb"
 import { emailOf } from "@kira/board/People"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
@@ -20,6 +21,7 @@ import { ConnectionSignInApi } from "@kira/wire/ConnectionSignInApi"
 import { SIGN_IN_RETURN_PATH } from "@kira/board/ScreensDoor"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
+import { readUpTo } from "./FromWeb.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringPageWith, answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
@@ -52,28 +54,9 @@ const ANSWER_MOST = 64 * 1024
 const SIGN_IN_PATH = "/api/connections"
 export const CALLBACK_PATH = SIGN_IN_RETURN_PATH
 
-/** Whether an address is https on a host the internet reaches: never a machine's own or a private one. */
-export const publicHttps = (address: string): URL | undefined => {
-	try {
-		const url = new URL(address)
-		const host = url.hostname.toLowerCase()
-		const own =
-			host === "localhost" ||
-			host.endsWith(".localhost") ||
-			host.endsWith(".local") ||
-			host.endsWith(".internal") ||
-			host.includes(":") ||
-			/^(0|10|127)\./u.test(host) ||
-			/^192\.168\./u.test(host) ||
-			/^169\.254\./u.test(host) ||
-			/^172\.(1[6-9]|2\d|3[01])\./u.test(host)
-		return url.protocol === "https:" && url.username === "" && url.password === "" && !own
-			? url
-			: undefined
-	} catch {
-		return undefined
-	}
-}
+/** An address of an app a person connects: https, on a named host of the web, at any port. */
+export const publicHttps = (address: string): URL | undefined =>
+	webAddress(address, { anyPort: true })
 
 const base64url = (bytes: Uint8Array): string =>
 	btoa(String.fromCharCode(...bytes))
@@ -201,13 +184,17 @@ export const makeConnectionSignInRoutes = (
 	): Effect.Effect<A | undefined> =>
 		web.execute(request).pipe(
 			Effect.flatMap((response) =>
-				response.status >= 200 && response.status < 300 ? response.text : Effect.undefined,
+				response.status >= 200 && response.status < 300
+					? readUpTo(response.stream, ANSWER_MOST)
+					: Effect.undefined,
 			),
 			Effect.timeout("10 seconds"),
-			Effect.map((text) =>
-				text === undefined || text.length > ANSWER_MOST
+			Effect.map((bytes) =>
+				bytes === undefined
 					? undefined
-					: Option.getOrUndefined(Schema.decodeOption(Schema.fromJsonString(schema))(text)),
+					: Option.getOrUndefined(
+							Schema.decodeOption(Schema.fromJsonString(schema))(new TextDecoder().decode(bytes)),
+						),
 			),
 			Effect.orElseSucceed(() => undefined),
 		)

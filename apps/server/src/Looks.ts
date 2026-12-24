@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Answered } from "./Answered.ts"
+import { sentBytes } from "./BodyCap.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import type { Seat } from "./Room.ts"
@@ -237,22 +238,10 @@ export const makeLooks = (
 		Effect.gen(function* () {
 			const found = yield* asked(id)
 			const request = yield* HttpServerRequest
-			const size = Number(
-				Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0"),
-			)
-			const tooBig = new Answered({ status: 413, message: "That is too large." })
-			if (size > LOOK_BYTES) {
-				return yield* tooBig
-			}
-			const bytes = new Uint8Array(
-				yield* Effect.mapError(
-					request.arrayBuffer,
-					() => new Answered({ status: 400, message: "The answer didn't arrive whole." }),
-				),
-			)
-			if (bytes.length > LOOK_BYTES) {
-				return yield* tooBig
-			}
+			const bytes = yield* sentBytes(request, LOOK_BYTES, {
+				tooBig: "That is too large.",
+				unread: "The answer didn't arrive whole.",
+			})
 			if (found.asked._tag !== "Picture" && found.asked._tag !== "Board") {
 				const told = readTold(new TextDecoder().decode(bytes))
 				if (Option.isNone(told) || told.value._tag !== found.asked._tag) {

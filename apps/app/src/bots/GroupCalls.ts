@@ -34,6 +34,14 @@ export class SeeGroupChat extends UiRpc.CommandService<SeeGroupChat>()("kira/See
 	invalidates: () => [BotChatsMine, GroupsOf, GroupOf],
 }) {}
 
+/** Marks a conversation unread, with one bot or with several, to come back to. */
+export class MarkUnread extends UiRpc.CommandService<MarkUnread>()("kira/MarkUnread", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotUnread",
+	invalidates: () => [BotChatsMine, GroupsOf],
+}) {}
+
 /** One group, read again as its bots work: faster while one answers, or a message waits to go. */
 export class GroupOf extends UiHttpApi.QueryService<GroupOf>()("kira/GroupOf", {
 	api: GroupApi,
