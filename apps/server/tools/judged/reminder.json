@@ -1,0 +1,5 @@
+{
+	"says": ["Every weekday at nine, tell me which of my issues are due."],
+	"issues": 2,
+	"outcome": "The bot made one automation that runs on weekdays at 9:00 and said so. It asked no question back, and changed no issue."
+}

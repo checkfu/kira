@@ -11,6 +11,7 @@
 //   In newest mode, fork with title "Retry fork" to receive a 409 once.
 //   question: it asks its person a question with choices, and says what they answered
 //   long: it writes a long reply, streamed in pieces over a few seconds
+//   door: <tool> <json> it calls that tool of kira's door, where the agent was given it as a custom tool
 //   else  it answers in a line
 // Every reply it makes is read against `@checkfu/sdk`'s contract before it is sent (see `check`): one that
 // the contract would refuse is said in this process's log, and kept out of what kira is given as a fault.
@@ -276,6 +277,23 @@ const answer = async (session: Session, text: string): Promise<void> => {
 			is_error: false,
 			content: message("How the job is done."),
 		})
+	}
+	const [, tool, input] = /door: (\w+) (\{.*\})/u.exec(text) ?? []
+	if (tool !== undefined && input !== undefined) {
+		const callId = idOf("evt")
+		const call = log(
+			session,
+			{
+				type: "agent.custom_tool_use",
+				tool_use_id: callId,
+				name: `mcp__kira__${tool}`,
+				input: JSON.parse(input) as Json,
+			},
+			callId,
+		)
+		session.waiting = call.id
+		resting(session, { type: "requires_action", event_ids: [call.id] })
+		return
 	}
 	if (/ponder:/iu.test(text)) {
 		// thoughts, said as they come and stored without their words

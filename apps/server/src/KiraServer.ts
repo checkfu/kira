@@ -27,6 +27,7 @@ import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { GateUnanswered } from "./FileGate.ts"
 import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
+import { makeGuestRoutes } from "./LinkRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
 import { SEALING_KEY } from "./Sealing.ts"
@@ -106,6 +107,14 @@ export default KiraServer.make(
 					Effect.andThen(Effect.flatMap(HttpServerRequest, (request) => board().fetch(request))),
 					Effect.orDie,
 				),
+		)
+		/** The same for someone with a public link: the workspace says what the link shows. */
+		const guests = makeGuestRoutes(
+			{
+				page: (secret) => board().guestPage(secret).pipe(Effect.orDie),
+				file: (secret, id) => board().guestFile(secret, id).pipe(Effect.orDie),
+			},
+			(key) => bucket.get(key).pipe(Effect.orDie),
 		)
 		/**
 		 * A feed, of a session or a bot's chat, is followed here, on the host's own stream: the
@@ -231,6 +240,10 @@ export default KiraServer.make(
 				const fed = feeds?.route(path, request.method) ?? Option.none()
 				if (Option.isSome(fed)) {
 					return yield* fed.value
+				}
+				const shared = guests.route(path, request.method)
+				if (Option.isSome(shared)) {
+					return yield* shared.value
 				}
 				const filed = files.route(path, request.method)
 				if (Option.isSome(filed)) {

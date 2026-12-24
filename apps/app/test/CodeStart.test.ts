@@ -46,6 +46,7 @@ const setUp = (agents: ReadonlyArray<{ id: string; name: string; command: string
 		folders: [],
 		offered: [],
 		tools: [],
+		plans: {},
 		agents,
 	},
 })
