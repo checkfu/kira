@@ -12,7 +12,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { typedStyles } from "./InspectorOther.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
-import { NEW_MOTION, stepAdded, stepMoved } from "./Motions.ts"
+import { NEW_MOTION, stepAdded } from "./Motions.ts"
 import type { Layer } from "./StageTypes.ts"
 
 // A layer's motion: which it plays and how, and the steps of it. The steps are the design's, so a
@@ -29,6 +29,8 @@ export interface MotionTo<M> {
 	/** the layer plays a motion: the design's, a preset's, or one made now */
 	readonly motionUsed: (name: string) => M
 	readonly motionSet: (name: string, steps: MotionSteps) => M
+	/** the step at this place in the motion goes to the percent typed */
+	readonly motionStepMoved: (name: string, index: number, to: string) => M
 	readonly motionRenamed: (from: string, to: string) => M
 	readonly motionPlayed: () => M
 }
@@ -38,6 +40,8 @@ export const MotionFields = <M>(
 	options: {
 		readonly layer: Layer
 		readonly locked: boolean
+		/** how many edits the page has turned away: a field shows again what is kept */
+		readonly refusals: number
 		readonly motions: ReadonlyArray<Omit<Motion, "deleted">>
 		/** the motions it plays, by name */
 		readonly played: ReadonlyArray<string>
@@ -47,7 +51,7 @@ export const MotionFields = <M>(
 		readonly to: MotionTo<M>
 	},
 ) => {
-	const { layer, locked, motions, played, to } = options
+	const { layer, locked, motions, played, refusals, to } = options
 	const mine = motions.filter(({ name }) => !MOTION_PRESETS.some((each) => each.name === name))
 	const menu = Menu(h, {
 		key: `${layer.id}:motion`,
@@ -86,7 +90,7 @@ export const MotionFields = <M>(
 					h,
 					{ quiet: true, start: "Name", style: styles.frame },
 					Input(h, { size: "sm", style: styles.control })
-						.key(`name:${name}`)
+						.key(`name:${name}:${refusals}`)
 						.attrs({
 							"aria-label": "Motion name",
 							value: name,
@@ -105,16 +109,14 @@ export const MotionFields = <M>(
 									h,
 									{ quiet: true, start: "At", end: "%", style: styles.frame },
 									Input(h, { size: "sm", style: styles.control })
-										.key(`at:${step.at}`)
+										.key(`at:${step.at}:${refusals}`)
 										.attrs({
 											"aria-label": `Step ${index + 1} at`,
 											value: String(step.at),
 											inputmode: "decimal",
 											disabled: locked ? "" : undefined,
 										})
-										.on("change", ({ value }) =>
-											set(stepMoved(held, index, Number.parseFloat(value))),
-										),
+										.on("change", ({ value }) => to.motionStepMoved(name, index, value)),
 								),
 								!locked &&
 									held.length > 1 &&
@@ -133,7 +135,7 @@ export const MotionFields = <M>(
 											h,
 											{ quiet: true, start: prop, style: styles.frame },
 											Input(h, { size: "sm", style: styles.control })
-												.key(`${step.at}:${prop}:${value}`)
+												.key(`${step.at}:${prop}:${value}:${refusals}`)
 												.attrs({
 													"aria-label": `${prop} at ${step.at}%`,
 													value,
@@ -199,8 +201,10 @@ export const MotionFields = <M>(
 
 /** Why a step can't hold a style, when it can't. */
 export const refusedStep = (steps: MotionSteps): string | undefined => {
-	const wrong = steps
-		.flatMap(({ styles: held }) => Object.keys(held))
-		.find((prop) => !inAStep(prop))
-	return wrong === undefined ? undefined : `A step of a motion can't change ${wrong}.`
+	const said = steps.flatMap(({ styles: held }) => Object.entries(held))
+	if (said.some(([, value]) => value === "")) {
+		return "Write a style as its name and its value, as opacity: 0."
+	}
+	const wrong = said.find(([prop]) => !inAStep(prop))
+	return wrong === undefined ? undefined : `A step of a motion can't change ${wrong[0]}.`
 }

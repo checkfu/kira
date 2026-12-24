@@ -1,3 +1,4 @@
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { CopyButton } from "./CopyButton.ts"
@@ -43,7 +44,7 @@ export interface TurnFooterFile {
 	readonly deletions: number
 }
 
-export interface TurnFooterOptions<M> {
+export interface TurnFooterOptions<M, Beside extends View.Input<M, unknown> = never> {
 	/** names the footer's Copy button among others on the page */
 	readonly key: string
 	/** milliseconds the turn ran, or has run so far */
@@ -84,6 +85,8 @@ export interface TurnFooterOptions<M> {
 	readonly asked?: M
 	/** pressing Edit: the app puts what began this turn in its box, to change and send again. No such action when left out */
 	readonly edited?: M
+	/** what the app puts after the actions, in the same row: its reactions */
+	readonly beside?: Beside
 }
 
 const styles = stylex.create({
@@ -114,6 +117,15 @@ const styles = stylex.create({
 		alignItems: "center",
 		gap: space.xs,
 		color: color.muted,
+	},
+	// what a person does with the answer keeps together: with no room beside the facts it goes under them
+	actions: {
+		display: "inline-flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		columnGap: space.md,
+		minWidth: 0,
+		":empty": { display: "none" },
 	},
 	copy: { display: "inline-flex" },
 	chips: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xs, minWidth: 0 },
@@ -200,7 +212,7 @@ const timeOf = (iso: string, timeZone: string | undefined, locale: string | unde
 const thumb = <M>(
 	h: Html.H<M>,
 	kind: TurnRating,
-	o: TurnFooterOptions<M>,
+	o: Omit<TurnFooterOptions<M>, "beside">,
 	rated: (rating: TurnRating | "none") => M,
 ) => {
 	const on = o.rating === kind
@@ -265,7 +277,10 @@ const action = <M>(
 				.children(h.path.attr("d", iconPaths[icon])),
 		)
 
-export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
+export const TurnFooter = <M, const Beside extends View.Input<M, unknown> = never>(
+	h: Html.H<M>,
+	o: TurnFooterOptions<M, Beside>,
+) => {
 	const state = o.state ?? "done"
 	const files = o.files ?? []
 	const limit = Math.max(0, o.limit ?? 2)
@@ -346,52 +361,44 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 						: [h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }).children("·"), fact],
 				),
 			),
-		o.copy !== undefined &&
-			state !== "running" &&
-			h.span.attrs(sx(styles.copy)).children(
-				CopyButton(h, {
-					key: `copy:${o.key}`,
-					props: {
-						value: o.copy,
-						label: t(h, "turnFooter.copy"),
-						accessibleName: "Copy the answer",
-						emphasis: "quiet",
-					},
-				}),
+		state !== "running" &&
+			h.span.attrs(sx(styles.actions)).children(
+				o.copy !== undefined &&
+					h.span.attrs(sx(styles.copy)).children(
+						CopyButton(h, {
+							key: `copy:${o.key}`,
+							props: {
+								value: o.copy,
+								label: t(h, "turnFooter.copy"),
+								accessibleName: "Copy the answer",
+								emphasis: "quiet",
+							},
+						}),
+					),
+				o.asked !== undefined && action(h, "refresh", t(h, "turnFooter.again"), o.asked),
+				o.edited !== undefined && action(h, "pencil", t(h, "turnFooter.edit"), o.edited),
+				o.quoted !== undefined && action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
+				o.pin !== undefined &&
+					action(
+						h,
+						"pin",
+						o.pin.on ? t(h, "turnFooter.unpin") : t(h, "turnFooter.pin"),
+						o.pin.pressed,
+						o.pin.on,
+					),
+				o.branched !== undefined &&
+					action(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),
+				o.reverted !== undefined && action(h, "undo", t(h, "turnFooter.revert"), o.reverted),
+				o.rated !== undefined &&
+					h.span
+						.attrs({
+							role: "group",
+							"aria-label": t(h, "turnFooter.rateThisTurn"),
+							...sx(styles.thumbs),
+						})
+						.children(thumb(h, "up", o, o.rated), thumb(h, "down", o, o.rated)),
+				o.beside,
 			),
-		o.asked !== undefined &&
-			state !== "running" &&
-			action(h, "refresh", t(h, "turnFooter.again"), o.asked),
-		o.edited !== undefined &&
-			state !== "running" &&
-			action(h, "pencil", t(h, "turnFooter.edit"), o.edited),
-		o.quoted !== undefined &&
-			state !== "running" &&
-			action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
-		o.pin !== undefined &&
-			state !== "running" &&
-			action(
-				h,
-				"pin",
-				o.pin.on ? t(h, "turnFooter.unpin") : t(h, "turnFooter.pin"),
-				o.pin.pressed,
-				o.pin.on,
-			),
-		o.branched !== undefined &&
-			state !== "running" &&
-			action(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),
-		o.reverted !== undefined &&
-			state !== "running" &&
-			action(h, "undo", t(h, "turnFooter.revert"), o.reverted),
-		o.rated !== undefined &&
-			state !== "running" &&
-			h.span
-				.attrs({
-					role: "group",
-					"aria-label": t(h, "turnFooter.rateThisTurn"),
-					...sx(styles.thumbs),
-				})
-				.children(thumb(h, "up", o, o.rated), thumb(h, "down", o, o.rated)),
 		files.length > 0 &&
 			h.span
 				.attrs({

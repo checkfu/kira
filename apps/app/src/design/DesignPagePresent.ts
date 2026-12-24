@@ -1,7 +1,7 @@
 import { arranged } from "./Stage.ts"
 import { topOf } from "./Layers.ts"
 import { Mode, playEnded, presentingOf, presented } from "./Mode.ts"
-import { broughtIn } from "./DesignPageRead.ts"
+import { broughtIn, stillThere } from "./DesignPageRead.ts"
 import { backToCanvas } from "./DesignPageParts.ts"
 import { presentKey } from "./Present.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
@@ -36,10 +36,10 @@ export const presentUpdates = {
 	}),
 	PlayBack: DesignPageSpec.update("PlayBack", ($) => {
 		const { mode } = $.model
-		const back = mode._tag === "Playing" ? mode.trail.at(-1) : undefined
-		return mode._tag !== "Playing" || back === undefined
-			? $.model
-			: scopeOf($).playOn(back, mode.trail.slice(0, -1))
+		const { layers, playOn } = scopeOf($)
+		const trail = mode._tag === "Playing" ? stillThere(layers, mode.trail) : []
+		const back = trail.at(-1)
+		return back === undefined ? $.model : playOn(back, trail.slice(0, -1))
 	}),
 	PlayStopped: DesignPageSpec.update("PlayStopped", ($) =>
 		$.evolve({ mode: playEnded }).run(backToCanvas()),
@@ -65,7 +65,10 @@ export const presentUpdates = {
 		// Escape goes back along the links followed before it ends the presentation
 		if (key === "Escape" && showing.trail.length > 0) {
 			return $.evolve({
-				mode: Mode.Presenting({ ...showing, trail: showing.trail.slice(0, -1) }),
+				mode: Mode.Presenting({
+					...showing,
+					trail: stillThere(layers, showing.trail.slice(0, -1)),
+				}),
 			})
 		}
 		const { tops } = arranged(layers, shownPage()?.id)

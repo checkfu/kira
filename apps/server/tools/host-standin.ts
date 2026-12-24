@@ -1093,7 +1093,7 @@ const route = async (
 			}
 			return ok(sessionJson(held))
 		}
-		if (sub === "runtime" && method === "POST") {
+		if ((sub === "runtime" || sub === "compact") && method === "POST") {
 			const started = held.events.filter((each) => each.type === "session.status_running").length
 			if (started > held.ranOn.length) {
 				return {
@@ -1102,10 +1102,19 @@ const route = async (
 						type: "error",
 						error: {
 							type: "invalid_request_error",
-							message: `Session ${held.id} cannot change runtime while running.`,
+							message: `Session ${held.id} is running a turn. Try again when it is idle.`,
 						},
 					},
 				}
+			}
+			if (sub === "compact") {
+				return ok({
+					type: "session_context_changed",
+					session_id: held.id,
+					change: "compact",
+					// one turn is too little to shorten
+					changed: held.ranOn.length > 1,
+				})
 			}
 			held.model = String(body["model"])
 			return ok(sessionJson(held))

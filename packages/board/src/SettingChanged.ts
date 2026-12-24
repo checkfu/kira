@@ -1,7 +1,8 @@
 import { Schema } from "effect"
 import type { Change } from "./Values.ts"
 
-// A session's model, or what else its agent lets be set, changed while it goes. Kept as a line of its
+// A session's model, or what else its agent lets be set, changed while it goes, or its conversation
+// made shorter. Kept as a line of its
 // history, so a reader of the conversation knows why the agent went on differently.
 
 /** The history line's field: noted there alone, and no column of the session. */
@@ -14,6 +15,8 @@ export const SettingChanged = Schema.Union([
 	Schema.TaggedStruct("ModelRefused", { model: Schema.String }),
 	/** an agent on a machine stands otherwise: what of it, and how it stands now, in its own words */
 	Schema.TaggedStruct("Option", { name: Schema.String, to: Schema.String }),
+	/** a session on the host had its older messages made shorter: its agent reads a summary of them */
+	Schema.TaggedStruct("Compacted", {}),
 ])
 export type SettingChanged = typeof SettingChanged.Type
 

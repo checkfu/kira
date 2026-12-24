@@ -29,20 +29,14 @@ declare const Bun: {
 	) => {
 		readonly exited: Promise<number>
 		/** the most memory it or anything it ran held at once, in bytes, once it ended */
-		readonly resourceUsage: () =>
-			| {
-					readonly maxRSS: number
-					/** in microseconds */
-					readonly cpuTime: { readonly total: number | bigint }
-			  }
-			| undefined
+		readonly resourceUsage: () => { readonly maxRSS: number } | undefined
 	}
 }
 
 const MOST_MEGABYTES = 8 * 1024
-// 4 minutes: the tests lane lints 688 files and ran 192 s on a shared runner against the old 3
-// Of a processor's time, not the clock's: the shared runners took 161 to 260 s over the same files.
-const MOST_SECONDS = 4 * 60
+// 6 minutes: shared runners took 161 to 269 s over the same files, by the clock and by the processor
+// alike, so a limit near the usual time fails on a slow runner and not on what was pushed
+const MOST_SECONDS = 6 * 60
 
 // Both tools are Go programs: near this they give memory back rather than ask for more. It is under
 // the budget, so one that can't work in it is seen to go over.
@@ -141,14 +135,12 @@ for (const [name, command] of parts) {
 	})
 	const code = await run.exited
 	const seconds = Math.round((performance.now() - began) / 1000)
-	const used = run.resourceUsage()
-	const megabytes = Math.round((used?.maxRSS ?? 0) / 1024 / 1024)
-	const worked = Math.round(Number(used?.cpuTime.total ?? 0) / 1_000_000)
-	const over = budgeted && (megabytes > MOST_MEGABYTES || worked > MOST_SECONDS)
+	const megabytes = Math.round((run.resourceUsage()?.maxRSS ?? 0) / 1024 / 1024)
+	const over = budgeted && (megabytes > MOST_MEGABYTES || seconds > MOST_SECONDS)
 	failed ||= code !== 0 || over
 	took.push(
-		`${kind} ${name}: ${megabytes} MB, ${seconds} s, ${worked} s of a processor${code === 0 ? "" : ", failed"}${
-			over ? `, over its budget of ${MOST_MEGABYTES} MB and ${MOST_SECONDS} s of a processor` : ""
+		`${kind} ${name}: ${megabytes} MB, ${seconds} s${code === 0 ? "" : ", failed"}${
+			over ? `, over its budget of ${MOST_MEGABYTES} MB and ${MOST_SECONDS} s` : ""
 		}`,
 	)
 }
