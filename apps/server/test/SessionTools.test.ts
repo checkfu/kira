@@ -2,6 +2,7 @@ import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Deferred from "effect/Deferred"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
@@ -105,7 +106,7 @@ describe("a bot's conversations and a change to its agent", () => {
 	it.effect("never gives a side question the bot's tools: it only reads to its end", () =>
 		Effect.gen(function* () {
 			const { board, log, guarded, ended, bot } = setUp()
-			const now = Date.now()
+			const now = yield* Clock.currentTimeMillis
 			board.hosted.startChat(
 				{ id: "chat_00000003", bot: MAX, text: "What is that?", asideOf: "chat_00000001" },
 				person(ADA, now),

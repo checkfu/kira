@@ -297,6 +297,7 @@ describe("what a conversation's row says", () => {
 	const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({
 		id: `chat_${title}`,
 		bot: MAX,
+		asideOf: null,
 		person: BEA,
 		title,
 		createdAt: 1,

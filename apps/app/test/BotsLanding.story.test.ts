@@ -49,6 +49,7 @@ const bot = (id: string, name: string): HostedBot => ({
 const chat = (id: string, updatedAt: number): BotChat => ({
 	id,
 	bot: MAX,
+	asideOf: null,
 	person: BEA,
 	title: "A chat",
 	createdAt: 1,
