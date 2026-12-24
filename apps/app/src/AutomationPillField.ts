@@ -121,7 +121,7 @@ const silent = () => Component.noop
 export const saidBy = (form: Form): Said => {
 	const steps = allSteps(form)
 	// a part an action is known to give back is said by its name, not by where it is in the answer
-	const parts = new Map(
+	const parts = new Map<string, string>(
 		steps.flatMap((step) =>
 			step.kind === "act"
 				? [...(actionGives(step.command) ?? [])].map(
