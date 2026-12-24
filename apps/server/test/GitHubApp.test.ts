@@ -16,6 +16,7 @@ import { afterEach, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeGitHubApp } from "../src/GitHubApp.ts"
 import { makeGitHubAppRoutes } from "../src/GitHubAppRoutes.ts"
+import { makeGitHubPeople } from "../src/GitHubPeople.ts"
 import { makeGitHubHook } from "../src/GitHubHook.ts"
 import { makeSealing } from "../src/Sealing.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
@@ -46,6 +47,8 @@ afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
+const Traded = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String))
+
 /** GitHub, holding one app: what it was asked, and what its owner does there. */
 const gitHub = () => {
 	const there = {
@@ -54,6 +57,9 @@ const gitHub = () => {
 		repos: ["acme/Web"],
 		code: "a-code",
 		asked: [] as Array<string>,
+		/** what a person is given for their code, or for what replaces a token that ended */
+		person: "ghu_first",
+		trades: [] as Array<typeof Traded.Type>,
 		scopes: [] as Array<typeof Asked.Type>,
 	}
 	const signedByApp = (bearer: string) => {
@@ -67,6 +73,28 @@ const gitHub = () => {
 		const { pathname } = new URL(request.url)
 		const as = request.headers.get("authorization") ?? ""
 		there.asked.push(`${request.method} ${pathname}`)
+		if (request.url === "https://github.com/login/oauth/access_token") {
+			const asked = Schema.decodeSync(Traded)(await request.text())
+			there.trades.push(asked)
+			const good =
+				asked.client_id === "Iv1.abc" &&
+				asked.client_secret === "the-client-secret" &&
+				(asked.code === "their-code" || asked.refresh_token === `${there.person}-next`)
+			if (!good) {
+				return Response.json({ error: "bad_refresh_token" })
+			}
+			there.person = asked.code === undefined ? "ghu_second" : "ghu_first"
+			return Response.json({
+				access_token: there.person,
+				expires_in: 28_800,
+				refresh_token: `${there.person}-next`,
+			})
+		}
+		if (pathname === "/user") {
+			return as === `Bearer ${there.person}`
+				? Response.json({ login: "ada-codes" })
+				: new Response("{}", { status: 401 })
+		}
 		if (pathname.startsWith("/app-manifests/")) {
 			if (pathname !== `/app-manifests/${there.code}/conversions`) {
 				return new Response("{}", { status: 404 })
@@ -142,7 +170,10 @@ const setUp = (key = Redacted.make("ab".repeat(32))) => {
 	board.issues.file({ id: "i1", title: "One", project: "p1", status: "todo" }, person(ADA, 3), "i1")
 	const there = gitHub()
 	const calls = makeGitHubApp(board, makeSealing(board, key))
-	const routes = builtOf(makeGitHubAppRoutes(board, calls, { sealing: true, byHand: false }))
+	const people = makeGitHubPeople(board, makeSealing(board, key), calls)
+	const routes = builtOf(
+		makeGitHubAppRoutes(board, calls, people, { sealing: true, byHand: false }),
+	)
 	const call = (
 		method: string,
 		path: string,
@@ -215,7 +246,7 @@ const setUp = (key = Redacted.make("ab".repeat(32))) => {
 		const left = yield* state
 		return yield* call("GET", `/api/github/return?code=a-code&state=${left.state}`)
 	})
-	return { sql, board, there, calls, call, deliver, state, shown, connected }
+	return { sql, board, there, calls, people, call, deliver, state, shown, connected }
 }
 
 const opened = (state = "open", merged = false) => ({
@@ -247,6 +278,7 @@ describe("connecting GitHub from Settings", () => {
 			assert.deepInclude(yield* Schema.decodeEffect(json)(form.manifest), {
 				hook_attributes: { url: "https://door.example/api/code/github", active: true },
 				redirect_url: "https://kira.example/api/github/return",
+				callback_urls: ["https://kira.example/api/github/signed-in"],
 				public: false,
 				default_permissions: {
 					contents: "write",
@@ -411,6 +443,104 @@ describe("connecting GitHub from Settings", () => {
 				body: { organization: null },
 			})
 			assert.strictEqual(begun.status, 409)
+		}),
+	)
+})
+
+describe("a member's own sign-in to GitHub", () => {
+	const signedIn = Effect.gen(function* () {
+		const kira = setUp()
+		yield* kira.connected
+		const { said } = yield* kira.call("POST", "/api/github/me")
+		const { to } = yield* Schema.decodeEffect(
+			Schema.fromJsonString(Schema.Struct({ to: Schema.String })),
+		)(said)
+		const page = new URL(to)
+		const back = `/api/github/signed-in?code=their-code&state=${page.searchParams.get("state")}`
+		return { kira, page, back }
+	})
+	const tokenOf = (kira: ReturnType<typeof setUp>, who: string) =>
+		Effect.map(kira.people.tokenOf(who), (token) =>
+			token === undefined ? undefined : Redacted.value(token),
+		)
+
+	it.effect("is taken once, from the member who left for it, and is theirs alone", () =>
+		Effect.gen(function* () {
+			const { kira, page, back } = yield* signedIn
+			assert.strictEqual(page.origin + page.pathname, "https://github.com/login/oauth/authorize")
+			assert.strictEqual(
+				page.searchParams.get("redirect_uri"),
+				"https://kira.example/api/github/signed-in",
+			)
+			// someone else's code can't be put on a member, nor a member's on someone else
+			assert.strictEqual((yield* kira.call("GET", back, { who: BEA })).status, 400)
+			assert.strictEqual((yield* kira.call("GET", back, { who: null })).status, 401)
+			assert.isEmpty(kira.there.trades)
+			const came = yield* kira.call("GET", back)
+			assert.deepInclude(came, { status: 302, to: "/settings/github" })
+			assert.strictEqual((yield* kira.call("GET", back)).status, 400)
+			assert.strictEqual((yield* kira.shown).you, "ada-codes")
+			const bea = yield* kira.call("GET", "/api/github", { who: BEA })
+			assert.include(bea.said, '"you":null')
+			assert.strictEqual(yield* tokenOf(kira, ADA), "ghu_first")
+			assert.isUndefined(yield* tokenOf(kira, BEA))
+			const { said } = yield* kira.call("GET", "/api/github")
+			const kept = JSON.stringify(kira.sql.all("SELECT * FROM workspace_secrets"))
+			assert.notInclude(said + kept, "ghu_first")
+		}),
+	)
+
+	it.effect("is not begun by the way an app is made, nor the other way round", () =>
+		Effect.gen(function* () {
+			const { kira, page } = yield* signedIn
+			const state = page.searchParams.get("state")
+			const made = yield* kira.call("GET", `/api/github/return?code=a-code&state=${state}`)
+			assert.strictEqual(made.status, 400)
+		}),
+	)
+
+	it.effect("is renewed once it ends, once for all who ask, and over when GitHub says so", () =>
+		Effect.gen(function* () {
+			const { kira, back } = yield* signedIn
+			yield* kira.call("GET", back)
+			yield* TestClock.adjust("8 hours")
+			const both = yield* Effect.all([tokenOf(kira, ADA), tokenOf(kira, ADA)], {
+				concurrency: 2,
+			})
+			assert.deepStrictEqual(both, ["ghu_second", "ghu_second"])
+			assert.lengthOf(kira.there.trades, 2)
+			kira.there.person = "revoked"
+			yield* TestClock.adjust("8 hours")
+			assert.isUndefined(yield* tokenOf(kira, ADA))
+			assert.isNull((yield* kira.shown).you)
+		}),
+	)
+
+	it.effect("goes when they sign out, when the app is let go of, and when they leave", () =>
+		Effect.gen(function* () {
+			const kept = (kira: ReturnType<typeof setUp>) =>
+				kira.sql.all("SELECT name FROM workspace_secrets WHERE name GLOB 'github_person:*'")
+			const away = {
+				out: (kira: ReturnType<typeof setUp>) => kira.call("DELETE", "/api/github/me"),
+				forgotten: (kira: ReturnType<typeof setUp>) => kira.call("DELETE", "/api/github"),
+				left: (kira: ReturnType<typeof setUp>) =>
+					Effect.sync(() => {
+						kira.board.removePerson(ADA, person(ADA, 9), "gone")
+					}),
+			}
+			for (const go of [away.out, away.forgotten, away.left]) {
+				const { kira, back } = yield* signedIn
+				yield* kira.call("GET", back)
+				assert.lengthOf(kept(kira), 1)
+				yield* go(kira)
+				assert.isEmpty(kept(kira))
+			}
+			// and one that was on its way as they were removed is not kept
+			const { kira, back } = yield* signedIn
+			yield* kira.call("GET", back)
+			kira.board.removePerson(ADA, person(ADA, 9), "gone")
+			yield* kira.people.signIn(ADA, "their-code")
+			assert.isEmpty(kept(kira))
 		}),
 	)
 })
