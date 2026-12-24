@@ -1,5 +1,6 @@
 import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
+import { skillCommands } from "./SkillCommands.ts"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -7,7 +8,7 @@ import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { keptDrawn } from "../Drawn.ts"
 import { keptAs } from "../Drafts.ts"
-import { GetMe, HostedBots } from "../Kira.ts"
+import { SkillsOf, GetMe, HostedBots } from "../Kira.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -180,6 +181,16 @@ export const BotGroupPage = Html.component({
 		group: { query: GroupOf, args: ({ props }) => ({ id: props.id }) },
 		bots: { query: HostedBots, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		// the skills its slash commands name: not asked where no bot has any
+		skills: {
+			query: SkillsOf,
+			args: ({ queries }) =>
+				Option.getOrElse(AsyncResult.value(queries.bots), () => []).some(
+					(each) => each.skills.length > 0,
+				)
+					? { archived: false }
+					: undefined,
+		},
 	},
 	restore: (model) => ({ ...model, send: NOT_SENT, asked: askedAtRest(model.asked) }),
 }).make({
@@ -534,6 +545,12 @@ export const BotGroupPage = Html.component({
 							modes: inOrder.map((member) => ({ id: member.bot, label: `To ${member.name}` })),
 							...(to === undefined ? {} : { mode: to.bot }),
 							modesLabel: "Who answers",
+							commands: skillCommands(
+								h.queries.skills,
+								Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).find(
+									(each) => each.id === to?.bot,
+								)?.skills ?? [],
+							),
 							// a bot resting on its person is stopped from its card, not here
 							running: speaking?.standing === "working",
 							stopLabel: "Stop now",

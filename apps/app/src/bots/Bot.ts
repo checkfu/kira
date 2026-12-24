@@ -75,6 +75,7 @@ import { BotConnections } from "./BotConnections.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
+import { BotSkills } from "./Skills.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
@@ -433,6 +434,12 @@ const BotHomeShown = Html.component({
 			choices:
 				mine !== undefined &&
 				Component.child(BotChoices, { key: `choices:${mine.bot}`, props: mine }),
+			skills:
+				own !== undefined &&
+				Component.child(BotSkills, {
+					key: `skills:${own.id}`,
+					props: { bot: own.id, name: own.name, has: own.skills },
+				}),
 			connections:
 				mine !== undefined &&
 				Component.child(BotConnections, { key: `connections:${mine.bot}`, props: mine }),
@@ -801,6 +808,14 @@ const BotHomeShown = Html.component({
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
 					h.children.connections(),
 				)
+		const knows =
+			!teammate &&
+			h.section
+				.attrs({ "aria-label": "What it knows how to do", ...sx(styles.section) })
+				.children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("What it knows how to do"),
+					h.children.skills(),
+				)
 		const onItsOwn =
 			!teammate &&
 			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
@@ -1057,6 +1072,7 @@ const BotHomeShown = Html.component({
 				!stopped && !beginning && spending,
 				!beginning && mayDo,
 				!beginning && mayUse,
+				!beginning && knows,
 				// none yet, once the read says so: nothing to list, and the page is shorter by its heading
 				(earlier.length > 0 || notRead(h, h.queries.chats) !== null) &&
 					h.section
@@ -1146,6 +1162,7 @@ const BotHomeShown = Html.component({
 						beginning && !stopped && spending,
 						beginning && mayDo,
 						beginning && mayUse,
+						beginning && knows,
 						beginning && onItsOwn,
 						beginning && whenSays,
 						!teammate &&
