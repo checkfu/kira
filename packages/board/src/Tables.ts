@@ -3234,4 +3234,33 @@ END;
 ALTER TABLE code_sessions ADD COLUMN said_at INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX code_sessions_unread_words ON code_sessions (updated_at) WHERE updated_at > said_at;
 `,
+	// secrets the server reads back, sealed with a key the database does not hold; the devices people
+	// turned notices on for, and what each was told
+	`
+CREATE TABLE workspace_secrets (
+	name TEXT PRIMARY KEY,
+	sealed TEXT NOT NULL,
+	made_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE push_devices (
+	id TEXT PRIMARY KEY,
+	person TEXT NOT NULL,
+	endpoint TEXT NOT NULL,
+	p256dh TEXT NOT NULL,
+	auth TEXT NOT NULL,
+	label TEXT NOT NULL,
+	details INTEGER NOT NULL,
+	made_at INTEGER NOT NULL,
+	tries INTEGER NOT NULL DEFAULT 0,
+	retry_at INTEGER
+) STRICT;
+CREATE TABLE push_shown (
+	device TEXT NOT NULL,
+	tag TEXT NOT NULL,
+	mark INTEGER NOT NULL,
+	showing INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (device, tag)
+) STRICT;
+`,
 ]
