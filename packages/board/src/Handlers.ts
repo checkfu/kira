@@ -1172,7 +1172,14 @@ export const handlers = (
 						// a run kira ran itself has its steps in its own table, none on the agent service
 						traced.ran !== null || traced.checkfuRun === null
 							? Effect.succeed(traced.ran ?? [])
-							: stepsOf(traced.checkfuRun),
+							: Effect.map(stepsOf(traced.checkfuRun), (steps) => {
+									const refusals = board.automations.refusalsOf(id)
+									return steps.map((step) =>
+										step.failed === null
+											? step
+											: { ...step, failed: refusals.get(step.step) ?? step.failed },
+									)
+								}),
 						(ran) => traceShown(traced, ran),
 					),
 			),
