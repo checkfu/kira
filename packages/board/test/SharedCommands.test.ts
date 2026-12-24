@@ -81,6 +81,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	BotChatsMine: { none: "a conversation with a bot is its person's alone" },
 	BotReplyPins: { none: "a conversation with a bot is its person's alone" },
 	BotReplyReactions: { none: "a conversation with a bot is its person's alone" },
+	BotPlacesGet: { none: "a person's own sidebar" },
 	BotChatGet: { none: "a conversation with a bot is its person's alone" },
 	BotChatMade: { none: "a conversation with a bot is its person's alone" },
 	BotChatHandoffs: { none: "a conversation with a bot is its person's alone" },

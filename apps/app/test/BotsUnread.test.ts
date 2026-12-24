@@ -173,7 +173,9 @@ describe("what a conversation of several bots said that its person has not read"
 	})
 })
 
-describe("a bot's bell", () => {
+const options = HtmlLocator.role("button", { name: "Options for Max" })
+
+describe("a muted bot", () => {
 	it("mutes it: no dot, its row and count as before when it waits for a yes, and back", async () => {
 		const { board, layer } = max()
 		board.hosted.stood(TALK, "idle", 20)
@@ -181,8 +183,9 @@ describe("a bot's bell", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.expect(dot).toHaveCount(1)
-			yield* page.click(HtmlLocator.role("button", { name: "Mute Max" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Unmute Max" })).toExist()
+			yield* page.click(options)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Mute" }))
+			yield* page.expect(HtmlLocator.role("img", { name: "Muted" })).toExist()
 			yield* page.expect(dot).toHaveCount(0)
 			assert.deepStrictEqual(board.hosted.muted(BEA), [MAX])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -191,8 +194,9 @@ describe("a bot's bell", () => {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveText(/Needs you/u)
 			yield* page.expect(Locator.text("1", { exact: true })).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Unmute Max" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Mute Max" })).toExist()
+			yield* page.click(options)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Unmute" }))
+			yield* page.expect(HtmlLocator.role("img", { name: "Muted" })).toBeAbsent()
 			assert.deepStrictEqual(board.hosted.muted(BEA), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

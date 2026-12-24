@@ -1,3 +1,4 @@
+import { BotPlaces, BotPlacesChange } from "./BotPlaces.ts"
 import { BotReaction, SAID_MOST } from "./BotReactions.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
@@ -236,7 +237,7 @@ export const HostedBotCopied = Schema.Struct({ bot: HostedBot, left: Schema.Arra
 export type HostedBotCopied = typeof HostedBotCopied.Type
 
 /**
- * Copies a bot a teammate offers: the bot, its tasks and its watches, in one change that makes
+ * Copies a bot a teammate offers, or one of the caller's own: the bot, its tasks and its watches, in one change that makes
  * all of it or none. Only a member, on a screen, where this workspace has a host.
  */
 export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
@@ -414,6 +415,24 @@ export class ConversationsOpened extends Rpc.make("ConversationsOpened", {
  */
 export class ConversationOpen extends Rpc.make("ConversationOpen", {
 	payload: { id: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Marks the newest answer of a bot's conversation, or of one with several bots, unread again. Personal state. */
+export class BotUnread extends Rpc.make("BotUnread", {
+	payload: { item: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Where the caller keeps their conversations in the Bots sidebar: what is pinned, and their sections. */
+export class BotPlacesGet extends Rpc.make("BotPlacesGet", {
+	success: BotPlaces,
+	error: Refused,
+}) {}
+export class BotPlacesSet extends Rpc.make("BotPlacesSet", {
+	payload: { change: BotPlacesChange },
 	success: Schema.Void,
 	error: Refused,
 }) {}
@@ -791,6 +810,9 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatSeen,
 	ConversationsOpened,
 	ConversationOpen,
+	BotUnread,
+	BotPlacesGet,
+	BotPlacesSet,
 	BotsMuted,
 	BotMute,
 	BotChatRetry,

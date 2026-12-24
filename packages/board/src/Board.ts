@@ -16,6 +16,7 @@ import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
+import { makeBotPlaces } from "./BotPlaces.ts"
 import { makeBotReactions } from "./BotReactions.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
 import { makePins, pinType } from "./Pins.ts"
@@ -27,7 +28,7 @@ import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { makeOpened } from "./Opened.ts"
 import { Schema } from "effect"
 import { botsIn, makeBotMentions } from "./BotMentions.ts"
-import { actorOf, cannotRun, connectionName, makeBots } from "./Bots.ts"
+import { actorOf, BOT_NAME_MOST, cannotRun, connectionName, makeBots } from "./Bots.ts"
 import { EventOn } from "./AutomationEvents.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import { startedWords } from "./FieldWords.ts"
@@ -384,6 +385,12 @@ export const makeBoard = (
 	)
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
+	const botPlaces = makeBotPlaces(
+		sql,
+		(item, who) =>
+			[...hosted.of(who), ...hosted.sharedWith(who)].some((bot) => bot.id === item) ||
+			botGroups.get(item)?.person === who,
+	)
 	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner, bots.outsideWhy)
 	// notes a shared bot proposes from a teammate's conversation, for its person to add
 	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
@@ -1740,6 +1747,7 @@ export const makeBoard = (
 		watches,
 		botNotes,
 		botReactions,
+		botPlaces,
 		noteProposals,
 		botSuggestions,
 		chatChannels,
@@ -2048,20 +2056,31 @@ export const makeBoard = (
 			}),
 
 		/**
-		 * Copies a bot a teammate offers: the new bot, its tasks (in the caller's time zone) and its
+		 * Copies a bot a teammate offers, or one of the caller's own: the new bot, its tasks and its
 		 * watches, in one change. One part that can't be made leaves nothing: no bot with some of its
-		 * tasks. Nothing else of the template comes with it: not its memory, chats or connections.
+		 * tasks. Its memory, chats and connections stay behind.
+		 *
+		 * A teammate's tasks come on, in the caller's time zone. One's own come off, in the zone they had,
+		 * and so do its watches: the first bot still has them, and each would run twice.
 		 */
 		copyBot: (from: string, id: string, zone: string, actor: Actor, door: string | null) =>
 			sql.atomically(() => {
-				const template = hosted.templates(personFor(actor)).find((each) => each.id === from)
+				const mine = hosted.of(personFor(actor)).find((each) => each.id === from)
+				const template =
+					mine === undefined
+						? hosted.templates(personFor(actor)).find((each) => each.id === from)
+						: { ...mine, by: mine.owner }
 				if (template === undefined) {
 					throw refusal("NotFound", "That isn't offered as a template.")
 				}
 				const bot = hosted.make(
 					{
 						id,
-						name: template.name,
+						name:
+							mine === undefined
+								? template.name
+								: `${template.name.slice(0, BOT_NAME_MOST - " copy".length).trimEnd()} copy`,
+						...(mine === undefined ? {} : { mayWrite: mine.mayWrite }),
 						emoji: template.emoji,
 						instructions: template.instructions,
 						model: template.model,
@@ -2069,10 +2088,22 @@ export const makeBoard = (
 					actor,
 					door,
 				)
+				if (mine !== undefined) {
+					const held = skills.given(mine.skills).map((each) => each.id)
+					if (held.length > 0) {
+						skills.give(id, [], held, actor, `${id}:copy:skills`)
+					}
+					if (mine.purpose !== "") {
+						hosted.edit(id, { purpose: mine.purpose }, actor)
+					}
+					const limit = botBudgets.limitOf(from)
+					if (limit !== null) {
+						hosted.edit(id, { limit }, actor)
+					}
+				}
 				const copied = templateParts(template.id, template.by, actor.at, zone)
-				// each comes over as an automation of the copy's, on for the person who copied it
 				copied.tasks.forEach((each) => {
-					botSchedule(
+					const task = botSchedule(
 						{ kind: "copy", source: each.source, id: each.id },
 						{
 							bot: id,
@@ -2081,13 +2112,16 @@ export const makeBoard = (
 							cron: each.cron,
 							catchUp: each.catchUp,
 							through: each.through,
-							timezone: zone,
+							timezone: mine === undefined ? zone : each.timezone,
 						},
 						actor,
 					)
+					if (mine !== undefined) {
+						automations.turnOff(task, actor, `auto:${task}:copy:off`)
+					}
 				})
 				copied.watches.forEach((each, index) => {
-					watches.add(
+					const watch = watches.add(
 						{
 							id: `watch_${shortOf(`${id}:watch:${index}`)}`,
 							bot: id,
@@ -2099,6 +2133,9 @@ export const makeBoard = (
 						},
 						actor,
 					)
+					if (mine !== undefined) {
+						watches.pause(watch.id, true, actor)
+					}
 				})
 				// what a copy does not come with is said, not dropped in silence
 				return { bot, left: copied.left }
@@ -2190,6 +2227,7 @@ export const makeBoard = (
 				}
 				conversations.forgetBot(id)
 				hosted.unmuteAllOf({ bot: id })
+				botPlaces.gone({ bot: id })
 				records.noted("hosted_bot", id, "deleted", false, true, actor, `${id}:deleted`)
 			}),
 
@@ -2247,6 +2285,7 @@ export const makeBoard = (
 					rows(sql, IdRow, query, ...binds).map((row) => row.id)
 				// the bots they muted, and below, whoever muted theirs
 				hosted.unmuteAllOf({ person: gone })
+				botPlaces.gone({ person: gone })
 				for (const bot of theirs) {
 					// their bots use no tool without asking
 					standing.revokeFor({ bot: bot.id }, actor.at)

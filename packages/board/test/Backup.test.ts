@@ -42,6 +42,8 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			told: 0,
 		},
 	],
+	["bot_sections", { person: "ada@example.com", id: "s1", name: "Work", place: 1, folded: 0 }],
+	["bot_places", { person: "ada@example.com", item: "agent_1", section: "s1" }],
 	["design_versions", { file: "f", mark: 3, canvas: "{}" }],
 	[
 		"connections",
