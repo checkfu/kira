@@ -138,7 +138,10 @@ export const issuesSheet = (
 	names: IssueNames,
 ): Sheet => {
 	const columns = ISSUE_COLUMNS.filter(
-		([, , property]) => property === undefined || !hidden.includes(property),
+		([name, , property]) =>
+			(property === undefined || !hidden.includes(property)) &&
+			// a workspace that plans in no cycles has no column of them
+			(name !== "Cycle" || names.cycles.size > 0),
 	)
 	return [
 		columns.map(([name]) => name),
