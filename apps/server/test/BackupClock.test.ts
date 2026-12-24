@@ -12,7 +12,7 @@ import { makeBackupKeeping } from "../src/DumpRoute.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import { Board, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
-import { NO_PUSHES, NO_THUMBS, recordStore, writing } from "./Backups.ts"
+import { NO_PUSHES, NO_SECOND, NO_THUMBS, recordStore, writing } from "./Backups.ts"
 
 // The workspace's own clocks over a bucket and an alarm in memory: time goes on, the alarm rings as
 // the object's does, and what the bucket holds is what a person would find there.
@@ -67,6 +67,7 @@ const makeWorkspace = Effect.fnUntraced(function* () {
 				),
 				list: () => Effect.sync(() => kept.map((at) => `dump/backup-${at}.ndjson`)),
 				delete: () => Effect.void,
+				second: NO_SECOND,
 			},
 			record,
 		)
@@ -82,6 +83,7 @@ const makeWorkspace = Effect.fnUntraced(function* () {
 			settle: Effect.void,
 			backups: backupClock(board, record, keep, Effect.void),
 			pushes: NO_PUSHES,
+			files: NO_PUSHES,
 			gitHub: [],
 			thumbs: NO_THUMBS,
 		})

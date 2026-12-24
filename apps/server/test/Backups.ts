@@ -23,6 +23,13 @@ export const NO_BACKUPS: Clock = {
 	tend: () => Effect.void,
 }
 
+/** A second bucket for a test of the first alone: it holds nothing and takes everything. */
+export const NO_SECOND = {
+	list: () => Effect.succeed([]),
+	delete: () => Effect.void,
+	copy: () => Effect.void,
+}
+
 /** The clock of notices on devices, for a test of another: never due. */
 export const NO_PUSHES: Clock = {
 	name: "notices on devices",

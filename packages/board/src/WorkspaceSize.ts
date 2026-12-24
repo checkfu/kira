@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { FileCopies } from "./BlobCopies.ts"
 
 // How much a workspace holds. One object keeps all of it in its own database, and the platform
 // stops taking writes at 10 GB: said while there is still time to do something about it.
@@ -18,5 +19,7 @@ export const WorkspaceSize = Schema.Struct({
 	bytes: Schema.NullOr(Schema.Int),
 	/** the last backup kept; null for none, and from a server before it was answered */
 	backup: Schema.NullOr(BackupKept).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** how many files are in both buckets; null from a server before there were two */
+	files: Schema.NullOr(FileCopies).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type WorkspaceSize = typeof WorkspaceSize.Type
