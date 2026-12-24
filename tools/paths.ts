@@ -311,6 +311,36 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a control is put on a design, and typed in where the design is presented",
+		walk: async ({ page, open }) => {
+			const words = page.locator("[data-plane] [data-kind=text]").first()
+			await open(basic.path, words)
+			await words.click()
+			await seen(page.locator("[role=application][data-selected]"))
+			// picked twice, the tool puts one in the frame at once
+			for (const _ of ["in hand", "added"]) {
+				await page.getByRole("button", { name: "Add control", exact: true }).click()
+				await page.getByRole("menuitem", { name: "Text field", exact: true }).click()
+			}
+			const control = page.locator("[data-plane] [data-kind=control]")
+			await seen(control)
+			await control.click()
+			await page.keyboard.press("Escape")
+			await page.getByRole("button", { name: "Present", exact: true }).click()
+			const field = page
+				.frameLocator("iframe[title='Card']")
+				.getByRole("textbox", { name: "Text field" })
+			await field.click()
+			// a space and an arrow would step to the next frame
+			await page.keyboard.type("Ann L")
+			await page.keyboard.press("ArrowLeft")
+			await page.keyboard.type("x")
+			must((await field.inputValue()) === "Ann xL", "The keys did not go to the field")
+			await page.keyboard.press("Escape")
+			await gone(page.locator("iframe[title='Card']"))
+		},
+	},
+	{
 		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
 		walk: async ({ page, open }) => {
 			const add = page.getByRole("button", { name: "New skill" })

@@ -1,4 +1,5 @@
 import { Trial } from "./PresentChoices.ts"
+import { CONTROL_TAGS } from "@kira/board/Control"
 import { Run } from "@kira/board/Runs"
 import type { Part, Rich } from "@kira/board/Runs"
 import { Schema } from "effect"
@@ -40,8 +41,8 @@ export const Pen = Schema.Struct({
 })
 export type Pen = typeof Pen.Type
 
-/** What is drawn by dragging out its box: a frame, a rectangle or an ellipse. */
-export const Shape = Schema.Literals(["frame", "box", "ellipse", "text", "shader"])
+/** What is drawn by dragging out its box: a frame, a rectangle or an ellipse, or a control. */
+export const Shape = Schema.Literals(["frame", "box", "ellipse", "text", "shader", ...CONTROL_TAGS])
 export type Shape = typeof Shape.Type
 
 /** The drawing whose points are being moved, in its own units. */

@@ -674,7 +674,15 @@ const DesignPageMade = DesignPageSpec.make({
 		})()
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
-		const onShow = looking.find((each) => each.id === selected?.id) ?? selected
+		const inState = looking.find((each) => each.id === selected?.id)
+		// styled as it is shown, and holding what it holds: a control shown checked may not be
+		const onShow =
+			inState === undefined
+				? selected
+				: {
+						...inState,
+						content: drawnAll.find((each) => each.id === inState.id)?.content ?? inState.content,
+					}
 		const also = new Set(locked ? [] : alsoOf(model))
 		// with several picked, what they hold alike is shown and what differs is "Mixed"
 		const inspected =
@@ -1975,7 +1983,7 @@ const DesignPageMade = DesignPageSpec.make({
 										from,
 										texts: textsPicked(model, layers).map((text) => text.id),
 									}),
-								shaded: (content, live) => DesignPageMessage.Shaded({ content, live }),
+								contentSet: (content, live) => DesignPageMessage.SetContent({ content, live }),
 								fillPicked: (file) => DesignPageMessage.PickedFill({ file }),
 								aligned: (how) => DesignPageMessage.Aligned({ how }),
 								stroked: (width) => DesignPageMessage.Stroked({ width }),
