@@ -25,6 +25,7 @@ import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
 import { makeBotReactions } from "./BotReactions.ts"
 import { makeBotRecall } from "./BotRecall.ts"
+import { makeBotLearning } from "./BotLearning.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
@@ -570,6 +571,13 @@ export const makeBoard = (
 	})
 	const costs = makeCosts(sql, () => records.beat())
 	const conversations = makeSaid(sql)
+	const botLearning = makeBotLearning(sql, {
+		bots,
+		botNotes,
+		costs,
+		stopped: botBudgets.stopped,
+		beat: () => records.beat(),
+	})
 	const runSpends = makeRunSpends(sql)
 	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
@@ -1511,7 +1519,7 @@ export const makeBoard = (
 			// their bots use no tool without asking
 			standing.revokeFor({ bot: bot.id }, actor.at)
 			// whoever muted theirs
-			hosted.unmuteAllOf({ bot: bot.id })
+			hosted.dropChoicesOf({ bot: bot.id })
 			for (const { id } of rows(
 				sql,
 				IdRow,
@@ -2009,6 +2017,7 @@ export const makeBoard = (
 		botNotes,
 		botReactions,
 		botRecall,
+		botLearning,
 		botPlaces,
 		noteProposals,
 		botSuggestions,
@@ -2456,7 +2465,7 @@ export const makeBoard = (
 				if (hosted.life(id) === undefined) {
 					endAccess(id, actor)
 					// nor is it muted by anyone: it is gone
-					hosted.unmuteAllOf({ bot: id })
+					hosted.dropChoicesOf({ bot: id })
 				} else if (bots.get(id)?.connected === true) {
 					personOnly("DisconnectBot", actor)
 					records.edit(
@@ -2528,11 +2537,12 @@ export const makeBoard = (
 					"bot_note_proposals",
 					"bot_suggestions",
 					"main_bots",
+					"bot_learning",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}
 				conversations.forgetBot(id)
-				hosted.unmuteAllOf({ bot: id })
+				hosted.dropChoicesOf({ bot: id })
 				botPlaces.gone({ bot: id })
 				records.noted("hosted_bot", id, "deleted", false, true, actor, `${id}:deleted`)
 			}),
@@ -2565,7 +2575,7 @@ export const makeBoard = (
 				endWork(gone, "was removed", automationsTo, actor, key)
 				endAbove(gone, null, actor.at)
 				// the bots they muted
-				hosted.unmuteAllOf({ person: gone })
+				hosted.dropChoicesOf({ person: gone })
 				botPlaces.gone({ person: gone })
 				for (const { id } of rows(
 					sql,

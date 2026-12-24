@@ -260,6 +260,7 @@ describe("files given to a session before it begins", () => {
 				runner,
 				erase: (key) => Effect.sync(() => erased.push(key) > 0),
 				settle: Effect.void,
+				later: (work) => work,
 				alarm: {
 					get: Effect.sync(() => alarm.at),
 					set: (at) =>

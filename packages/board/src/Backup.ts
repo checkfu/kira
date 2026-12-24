@@ -46,6 +46,7 @@ export const TABLES = [
 	"channels",
 	"channel_mutes",
 	"bot_mutes",
+	"bot_voices",
 	"bot_sections",
 	"bot_places",
 	"channel_members",
@@ -123,6 +124,8 @@ export const TABLES = [
 	"bot_note_proposals",
 	"bot_suggestions",
 	"main_bots",
+	"bot_learning",
+	"bot_learned",
 	"skills",
 	"skill_files",
 	"shared_notes",
@@ -359,6 +362,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	said: `session IN (SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`,
 	bot_reply_reactions: "person = ?1",
 	bot_sections: "person = ?1",
+	bot_voices: "person = ?1",
 	bot_places: "person = ?1",
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
@@ -392,6 +396,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	// what a bot suggested to its person, and which bot is their main one: theirs alone
 	bot_suggestions: "person = ?1",
 	main_bots: "person = ?1",
+	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	// what a page said when a watch last read it: its person's alone, as the watch is

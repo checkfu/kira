@@ -67,6 +67,7 @@ export const iconPaths = {
 	arrowUp: "M12 19V5m0 0-6 6m6-6 6 6",
 	arrowDown: "M12 5v14m0 0-6-6m6 6 6-6",
 	mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3",
+	speaker: "M11 5 6.5 9H3v6h3.5L11 19V5ZM15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11",
 	pause: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM10 9v6m4-6v6",
 	expand: expandMark,
 	shrink: shrinkMark,
