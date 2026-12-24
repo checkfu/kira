@@ -52,8 +52,9 @@ const IconPickerEvents = UiSchema.TaggedEnum({
 })
 
 const styles = stylex.create({
+	all: { display: "flex", flexDirection: "column", gap: 8 },
 	// beside the canvas it is as tall as the side is, and the icons scroll under the field
-	all: { display: "flex", flexDirection: "column", gap: 8, minHeight: 0 },
+	filling: { flexGrow: 1, flexBasis: 0, minHeight: 0 },
 	results: { minHeight: 0, overflowY: "auto" },
 	/** in the inspector, among other fields: a few rows of them */
 	few: { maxHeight: 264 },
@@ -120,7 +121,7 @@ export const IconPicker = Html.component({
 			const { current, locked } = h.props
 			const set = AsyncResult.value(h.queries.set)
 			const found = Option.isNone(set) ? [] : findIcons(iconsIn(set.value), text)
-			return h.div.attrs(sx(styles.all)).children(
+			return h.div.attrs(sx(styles.all, current === undefined && styles.filling)).children(
 				Input(h, { size: "sm" })
 					.key("find-icon")
 					.attrs({ type: "search", "aria-label": "Find an icon", placeholder: "Find an icon…" })

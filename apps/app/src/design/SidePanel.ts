@@ -167,6 +167,8 @@ export const panel = stylex.create({
 		flexDirection: "column",
 		gap: 12,
 	},
+	/** no taller than its room, however long what is in it: that scrolls by itself, under the tabs */
+	within: { flexBasis: 0, overflow: "hidden" },
 	versions: { marginBlockStart: "auto" },
 	versionsList: { minWidth: 240, maxWidth: 440 },
 	versionsTop: { paddingInline: 8, paddingBlock: 4 },
@@ -570,7 +572,7 @@ export const SidePanel = <M, R = never, T = never>(
 		return h.aside
 			.attrs({
 				"aria-label": "Icons",
-				...sx(options.inColumn === true ? panel.inColumn : panel.side),
+				...sx(options.inColumn === true ? panel.inColumn : panel.side, panel.within),
 			})
 			.children(tabs, options.icons)
 	}
