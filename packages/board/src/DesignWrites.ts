@@ -557,6 +557,7 @@ export const wholeCanvasOps = (from: Canvas, into: Canvas, stem: string): Readon
 			token: token.name,
 			value: token.value,
 			...(token.dark !== undefined && { dark: token.dark }),
+			...(token.modes !== undefined && { modes: token.modes }),
 			...(token.description === undefined ? {} : { description: token.description }),
 		})
 	}

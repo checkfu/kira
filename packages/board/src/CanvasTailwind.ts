@@ -1,5 +1,5 @@
 import { alone } from "./Alone.ts"
-import { layersIn, tokensFor } from "./Canvas.ts"
+import { layersIn, ownMode, tokensFor } from "./Canvas.ts"
 import { drawnOf } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
@@ -879,7 +879,18 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 		origin,
 		(styles, each) => {
 			const own = plain(styles)
-			const base = classesOf(each.id === root.id ? new Map([...defined, ...own]) : own, named)
+			const base = classesOf(
+				new Map([
+					...(each.id === root.id
+						? defined
+						: each.id !== "" && ownMode(drawn, each) !== undefined
+							? // in a mode of its own every token it is drawn with is defined again, the theme's too
+								[...tokensIn(drawn, each)].map(([name, value]) => [`--${name}`, value] as const)
+							: []),
+					...own,
+				]),
+				named,
+			)
 			const button = buttonsIn(drawn.layers, root)(each)
 			const said = {
 				...base,

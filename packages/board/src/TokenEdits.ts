@@ -4,7 +4,7 @@ import { drawnCanvas, ownerOf, pathOf } from "./Instances.ts"
 import { sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
 import type { CanvasChange, CanvasEdited } from "./Designs.ts"
-import { renamedIn, spelledOut } from "./TokenKinds.ts"
+import { modesOf, renamedIn, saidByMode, spelledOut, valueIn } from "./TokenKinds.ts"
 
 // What renaming or deleting a token does to the rest of a design, as edits: the Theme tab and the
 // door share these, so a layer that names a token never ends up drawing nothing.
@@ -24,65 +24,79 @@ const rewritten = (runs: ReadonlyArray<Run> | undefined, replace: (css: string) 
 const restated = (
 	design: Design,
 	token: string,
-	now: (css: string) => string,
-	inDark = now,
-	dark: (id: string) => boolean = () => false,
-): ReadonlyArray<Change> => [
-	...design.tokens.flatMap((each): ReadonlyArray<Change> => {
-		const value = now(each.value)
-		const dark = inDark(each.dark ?? each.value)
-		const changed = each.dark === undefined ? dark !== value : dark !== each.dark
-		return each.deleted || each.name === token || (value === each.value && !changed)
-			? []
-			: [{ _tag: "SetToken", token: each.name, value, ...(changed && { dark }) }]
-	}),
-	// a text style first: it writes its texts' type itself, and they go on using it
-	...design.textStyles.flatMap(({ name, deleted, ...style }): ReadonlyArray<Change> => {
-		const value = {
-			fontFamily: now(style.fontFamily),
-			fontSize: now(style.fontSize),
-			fontWeight: now(style.fontWeight),
-			lineHeight: now(style.lineHeight),
-			letterSpacing: now(style.letterSpacing),
-		}
-		return deleted || TEXT_STYLE_PARTS.every((part) => value[part] === style[part])
-			? []
-			: [{ _tag: "SetTextStyle", style: name, value }]
-	}),
-	...design.pages.flatMap((page): ReadonlyArray<Change> => {
-		const value = now(page.background ?? "")
-		return page.deleted || value === (page.background ?? "")
-			? []
-			: [{ _tag: "SetPage", page: page.id, slot: "background", value }]
-	}),
-	...design.layers.flatMap((layer): ReadonlyArray<Change> => {
-		if (layer.deleted) {
-			return []
-		}
-		const replace = dark(layer.id) ? inDark : now
-		const runs = rewritten(layer.runs, replace)
-		// a drawing names tokens in its markup: its stroke, its fill
-		const content = layer.kind === "vector" ? replace(layer.content) : layer.content
-		return [
-			...Object.entries(layer.styles).flatMap(([prop, value]) =>
-				replace(value) === value
-					? []
-					: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: replace(value) }],
-			),
-			...(content === layer.content && sameRuns(runs, layer.runs)
+	/** the CSS as it is to be, where it is drawn in this mode */
+	inMode: (css: string, mode?: string) => string,
+	/** the mode a layer is drawn in */
+	modeOf: (id: string) => string | undefined = () => undefined,
+): ReadonlyArray<Change> => {
+	const now = (css: string) => inMode(css)
+	const modes = modesOf(design.tokens.filter((each) => !each.deleted))
+	return [
+		...design.tokens.flatMap((each): ReadonlyArray<Change> => {
+			const value = now(each.value)
+			// a value that names the token through its default comes to another in a mode of the token's
+			const said = Object.fromEntries(
+				modes.flatMap((mode) => {
+					const own = valueIn(each, mode)
+					const after = inMode(own ?? each.value, mode)
+					return after === (own ?? value) ? [] : [[mode, after]]
+				}),
+			)
+			return each.deleted ||
+				each.name === token ||
+				(value === each.value && Object.keys(said).length === 0)
 				? []
-				: [
-						{
-							_tag: "SetLayer" as const,
-							layer: layer.id,
-							slot: "content" as const,
-							value: content,
-							...(runs !== undefined && { runs }),
-						},
-					]),
-		]
-	}),
-]
+				: [{ _tag: "SetToken", token: each.name, value, ...saidByMode(said) }]
+		}),
+		// a text style first: it writes its texts' type itself, and they go on using it
+		...design.textStyles.flatMap(({ name, deleted, ...style }): ReadonlyArray<Change> => {
+			const value = {
+				fontFamily: now(style.fontFamily),
+				fontSize: now(style.fontSize),
+				fontWeight: now(style.fontWeight),
+				lineHeight: now(style.lineHeight),
+				letterSpacing: now(style.letterSpacing),
+			}
+			return deleted || TEXT_STYLE_PARTS.every((part) => value[part] === style[part])
+				? []
+				: [{ _tag: "SetTextStyle", style: name, value }]
+		}),
+		...design.pages.flatMap((page): ReadonlyArray<Change> => {
+			const value = now(page.background ?? "")
+			return page.deleted || value === (page.background ?? "")
+				? []
+				: [{ _tag: "SetPage", page: page.id, slot: "background", value }]
+		}),
+		...design.layers.flatMap((layer): ReadonlyArray<Change> => {
+			if (layer.deleted) {
+				return []
+			}
+			const mode = modeOf(layer.id)
+			const replace = (css: string) => inMode(css, mode)
+			const runs = rewritten(layer.runs, replace)
+			// a drawing names tokens in its markup: its stroke, its fill
+			const content = layer.kind === "vector" ? replace(layer.content) : layer.content
+			return [
+				...Object.entries(layer.styles).flatMap(([prop, value]) =>
+					replace(value) === value
+						? []
+						: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: replace(value) }],
+				),
+				...(content === layer.content && sameRuns(runs, layer.runs)
+					? []
+					: [
+							{
+								_tag: "SetLayer" as const,
+								layer: layer.id,
+								slot: "content" as const,
+								value: content,
+								...(runs !== undefined && { runs }),
+							},
+						]),
+			]
+		}),
+	]
+}
 
 /**
  * The edit that gives a token another name: the token under it, everything in the design that
@@ -98,6 +112,7 @@ export const tokenRenamed = (design: Design, from: string, to: string): Readonly
 					token: to,
 					value: token.value,
 					...(token.dark !== undefined && { dark: token.dark }),
+					...(token.modes !== undefined && { modes: token.modes }),
 					description: token.description ?? "",
 				},
 				...restated(design, from, (css) => renamedIn(css, from, to)),
@@ -112,8 +127,8 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 	if (token === undefined) {
 		return []
 	}
-	const light = (css: string) => spelledOut(css, name, token.value)
-	const dark = (css: string) => spelledOut(css, name, token.dark ?? token.value)
+	const spelled = (css: string, mode?: string) =>
+		spelledOut(css, name, (mode === undefined ? undefined : valueIn(token, mode)) ?? token.value)
 	// Inactive choices have no drawn layer to override. Leaving their references behind
 	// would break the next instance that switches to that choice.
 	for (const layer of design.layers) {
@@ -124,8 +139,8 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 			for (const option of prop.options) {
 				for (const part of Object.values(option.parts)) {
 					if (
-						Object.values(part.styles ?? {}).some((value) => light(value) !== value) ||
-						!sameRuns(part.runs, rewritten(part.runs, light))
+						Object.values(part.styles ?? {}).some((value) => spelled(value) !== value) ||
+						!sameRuns(part.runs, rewritten(part.runs, spelled))
 					) {
 						return `The ${option.name} choice of ${prop.name} uses this token. Change the choice before deleting it.`
 					}
@@ -136,13 +151,15 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 	const stored = {
 		...empty,
 		layers: new Map(design.layers.map((layer) => [layer.id, engineLayer(layer)])),
+		// which modes there are is read from them
+		tokens: new Map(design.tokens.map((each) => [each.name, each])),
 	}
 	const before = drawnCanvas(stored)
-	const isDark = (id: string) => {
+	const modeOf = (id: string) => {
 		const layer = before.layers.get(id)
-		return layer !== undefined && frameMode(before, layer) === "dark"
+		return layer === undefined ? undefined : frameMode(before, layer)
 	}
-	const edits = [...restated(design, name, light, dark, isDark)]
+	const edits = [...restated(design, name, spelled, modeOf)]
 	if (design.layers.some((layer) => !layer.deleted && layer.master !== null)) {
 		const own = edits.flatMap((edit, i) =>
 			edit._tag === "SetStyle" || edit._tag === "SetLayer" ? [{ ...edit, id: String(i) }] : [],
@@ -157,7 +174,8 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 			if (!kept?.master) {
 				continue
 			}
-			const replace = isDark(layer.id) ? dark : light
+			const mode = modeOf(layer.id)
+			const replace = (css: string) => spelled(css, mode)
 			const projected = after.layers.get(layer.id)
 			const part = pathOf(layer.id, instance)
 			for (const [prop, css] of layer.styles) {
@@ -183,7 +201,7 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 			if (!sameRuns(runs, projected?.runs)) {
 				const content = kept.parts.get(part)?.content
 				if (content === undefined) {
-					return "This token colors shared rich text in both light and dark frames. Change the text color before deleting it."
+					return "This token colors shared rich text in frames of different modes. Change the text color before deleting it."
 				}
 				edits.push({
 					_tag: "SetPartLayer",
@@ -197,4 +215,54 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 		}
 	}
 	return [...edits, { _tag: "SetToken", token: name, value: null }]
+}
+
+/**
+ * The edits that give a mode another name, or with none take it away: the values tokens have in it,
+ * and every frame drawn in it. A choice of a component's that names it can't be followed, so it says so.
+ */
+export const modeRenamed = (
+	design: Design,
+	from: string,
+	to: string | null,
+): ReadonlyArray<Change> | string => {
+	const layers = design.layers.filter((layer) => !layer.deleted)
+	for (const layer of layers) {
+		for (const prop of layer.props ?? []) {
+			const option =
+				prop._tag === "Choice"
+					? prop.options.find((each) =>
+							Object.values(each.parts).some((part) => part.styles?.["mode"] === from),
+						)
+					: undefined
+			if (option !== undefined) {
+				return `The ${option.name} choice of ${prop.name} is drawn in this mode. Change the choice first.`
+			}
+		}
+	}
+	return [
+		...design.tokens.flatMap((token): ReadonlyArray<Change> => {
+			const value = token.deleted ? undefined : valueIn(token, from)
+			return value === undefined
+				? []
+				: [
+						{
+							_tag: "SetToken",
+							token: token.name,
+							value: token.value,
+							...saidByMode({ [from]: null, ...(to !== null && { [to]: value }) }),
+						},
+					]
+		}),
+		...layers.flatMap((layer): ReadonlyArray<Change> => [
+			...(layer.styles["mode"] === from
+				? [{ _tag: "SetStyle" as const, layer: layer.id, prop: "mode", value: to }]
+				: []),
+			...Object.entries(layer.parts ?? {}).flatMap(([part, change]) =>
+				change.styles?.["mode"] === from
+					? [{ _tag: "SetPartStyle" as const, layer: layer.id, part, prop: "mode", value: to }]
+					: [],
+			),
+		]),
+	]
 }

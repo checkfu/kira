@@ -1,5 +1,5 @@
 import { alone } from "./Alone.ts"
-import { DRAWN_APART, layersIn, tokensFor } from "./Canvas.ts"
+import { DRAWN_APART, layersIn, ownMode, tokensFor } from "./Canvas.ts"
 import { drawnOf } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
@@ -326,7 +326,11 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 	const { canvas: drawn, layer: root } = alone(whole, whole.layers.get(layer.id) ?? layer, {
 		boxes: true,
 	})
-	const defined = tokensFor(drawn, root).map((token) => [`--${token.name}`, token.value] as const)
+	// a frame in a mode of its own defines them again, as in the HTML
+	const defined = (at: Layer) =>
+		at.id === root.id || (at.id !== "" && ownMode(drawn, at) !== undefined)
+			? tokensFor(drawn, at).map((token) => [`--${token.name}`, token.value] as const)
+			: []
 	const classes = classNames(drawn, root)
 	return layerJsx(
 		drawn,
@@ -337,7 +341,7 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 			const named = classes.get(each.id)
 			return (
 				(named === undefined ? "" : ` className="${named}"`) +
-				styleOf(each.id === root.id ? new Map([...defined, ...own]) : own)
+				styleOf(new Map([...defined(each), ...own]))
 			)
 		},
 		root.props ?? [],

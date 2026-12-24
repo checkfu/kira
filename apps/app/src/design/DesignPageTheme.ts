@@ -1,6 +1,7 @@
 import { readFile, tokensOf, textStylesOf, PLAIN_TYPE, typeOf } from "./DesignPageRead.ts"
 import { tokenAdded, tokenCopied, themePasted, textStylesPasted } from "./ThemeEdits.ts"
-import { tokenDeleted } from "@kira/board/TokenEdits"
+import { modeRenamed, tokenDeleted } from "@kira/board/TokenEdits"
+import { isModeName, modesOf, saidByMode } from "@kira/board/TokenKinds"
 import { CopyText } from "../Clipboard.ts"
 import { themeCss, readTheme } from "@kira/board/ThemeCss"
 import { ReadWords } from "./ReadClipboard.ts"
@@ -20,16 +21,64 @@ export const themeUpdates = {
 	PickedMint: DesignPageSpec.update("PickedMint", ($, { mint }) => {
 		return $.evolve({ mint })
 	}),
-	SetToken: DesignPageSpec.update("SetToken", ($, { name, value, dark }) => {
+	SetToken: DesignPageSpec.update("SetToken", ($, { name, value }) => {
 		const { canvas, edit, atOnce, said } = scopeOf($)
 		if (canvas === undefined || readFile($.queries)?.archived === true) {
 			return $.model
 		}
 		if (value !== null) {
-			return edit([{ _tag: "SetToken", token: name, value, ...(dark !== undefined && { dark }) }])
+			return edit([{ _tag: "SetToken", token: name, value }])
 		}
 		const changes = tokenDeleted(canvas, name)
 		return typeof changes === "string" ? said(changes) : atOnce(changes)
+	}),
+	SetTokenInMode: DesignPageSpec.update("SetTokenInMode", ($, { name, value }) => {
+		const { canvas, edit } = scopeOf($)
+		const token = tokensOf(canvas).find((each) => each.name === name)
+		const mode = $.model.themeMode ?? null
+		return token === undefined || mode === null || readFile($.queries)?.archived === true
+			? $.model
+			: edit([
+					{
+						_tag: "SetToken",
+						token: name,
+						value: token.value,
+						...saidByMode({ [mode]: value === "" ? null : value }),
+					},
+				])
+	}),
+	PickedThemeMode: DesignPageSpec.update("PickedThemeMode", ($, { mode }) => {
+		return $.evolve({ themeMode: mode })
+	}),
+	// a mode is there once a token has a value in it: until then only the theme shows it
+	AddedMode: DesignPageSpec.update("AddedMode", ($) => {
+		const { canvas } = scopeOf($)
+		const taken = [...modesOf(tokensOf(canvas)), $.model.themeMode ?? ""]
+		return $.evolve({
+			themeMode: nextToken(
+				taken.map((name) => ({ name })),
+				"mode",
+			),
+		})
+	}),
+	RenamedMode: DesignPageSpec.update("RenamedMode", ($, { to: written }) => {
+		const { canvas, atOnce, said } = scopeOf($)
+		const from = $.model.themeMode ?? null
+		const to = written === null ? null : written.trim()
+		if (canvas === undefined || from === null || to === from) {
+			return $.model
+		}
+		if (to !== null && !isModeName(to)) {
+			return said("A mode's name is small letters, digits and hyphens, starting with a letter.")
+		}
+		const modes = modesOf(tokensOf(canvas))
+		if (to !== null && modes.includes(to)) {
+			return said(`There is a mode named ${to} already.`)
+		}
+		const changes = modeRenamed(canvas, from, to)
+		return typeof changes === "string"
+			? said(changes)
+			: (changes.length === 0 ? $.evolve({}) : atOnce(changes)).evolve({ themeMode: to })
 	}),
 	AddedToken: DesignPageSpec.update("AddedToken", ($, { kind }) => {
 		const { taken, naming } = scopeOf($)

@@ -3303,6 +3303,10 @@ ALTER TABLE hosted_bots ADD COLUMN effort TEXT;
 	`
 ALTER TABLE code_sessions ADD COLUMN agent_options TEXT;
 `,
+	// a design token's values in modes other than dark, by the mode's name
+	`
+ALTER TABLE design_tokens ADD COLUMN modes TEXT;
+`,
 	// how much of its model's context a session fills, and what a turn's requests read and wrote: null
 	// for what was kept before. A turn on a person's own plan has no price, and is not one that lacks it
 	`
