@@ -28,6 +28,10 @@ const HONOURED = new Map<string, string>([
 		"bots/Sidebar.ts",
 		"naming a new conversation of two or more is the same dialog: the caret was in its name three times running",
 	],
+	[
+		"bots/SectionName.ts",
+		"naming a section is a dialog the browser opens: the caret was in it three times running",
+	],
 	["bots/Look.ts", "a bot's name and face are changed in the same dialog as it is made in"],
 	["doc/RowActions.ts", "renaming a doc from its row is a dialog the browser opens"],
 	["ProjectSecrets.ts", "a project's secrets and its token are sheets the browser opens"],
