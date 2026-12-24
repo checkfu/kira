@@ -1,12 +1,13 @@
 import { Backup } from "@kira/board/Backup"
 import type { Board } from "@kira/board/Board"
-import { asking, REFUSAL_STATUS } from "@kira/board/Refused"
+import { asking, isRefused, REFUSAL_STATUS, refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import * as Stream from "effect/Stream"
 import { recovering } from "./Recover.ts"
 
 /**
@@ -16,19 +17,63 @@ import { recovering } from "./Recover.ts"
  * this key. The backup is deleted once taken.
  */
 export const SEED_PATH = "/api/seed"
+/** Where a backup of one JSON text is left: a person's own, or the workspace's from before they were lines. */
 export const SEED_KEY = "seed/backup.json"
+/** Where a backup in lines is left, as the workspace keeps its own every day. */
+export const SEED_LINES_KEY = "seed/backup.ndjson"
 
 /** What seeding needs of the bucket: to read the backup left there, and to delete it. */
 interface SeedBucket<E, R> {
-	readonly get: (
-		key: string,
-	) => Effect.Effect<{ readonly text: () => Effect.Effect<string, E, R> } | null, E, R>
+	readonly get: (key: string) => Effect.Effect<
+		{
+			readonly text: () => Effect.Effect<string, E, R>
+			readonly body: Stream.Stream<Uint8Array, E, R>
+		} | null,
+		E,
+		R
+	>
 	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
+	/** All that `work` writes to the database, or none of it when it fails; nothing else runs meanwhile. */
+	readonly together: <A, F, S>(work: Effect.Effect<A, F, S>) => Effect.Effect<A, F, S>
 }
 
-/** Why the board refuses this, or nothing when it did it. */
-const refusalOf = (work: () => void) =>
-	Effect.match(asking(work), { onFailure: (refusal) => refusal, onSuccess: () => undefined })
+/** Takes the backup left in lines, a line at a time: the key it was under, or undefined for none. */
+const fromLines = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
+	bucket.together(
+		Effect.gen(function* () {
+			const left = yield* bucket.get(SEED_LINES_KEY)
+			if (left === null) {
+				return undefined
+			}
+			const into = board.seeding()
+			yield* left.body.pipe(
+				Stream.decodeText,
+				Stream.splitLines,
+				Stream.runForEach((line) => asking(() => into.take(line))),
+			)
+			yield* asking(() => into.done(at))
+			return SEED_LINES_KEY
+		}),
+	)
+
+/** Takes the backup left as one text, the same. */
+const fromText = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
+	Effect.gen(function* () {
+		const left = yield* bucket.get(SEED_KEY)
+		if (left === null) {
+			return undefined
+		}
+		const backup = Option.getOrUndefined(
+			Schema.decodeOption(Schema.fromJsonString(Backup))(yield* left.text()),
+		)
+		yield* asking(() => {
+			if (backup === undefined) {
+				throw refusal("BadInput", "That is not a backup.")
+			}
+			board.seed(backup, at)
+		})
+		return SEED_KEY
+	})
 
 const refusedAs = (refusal: Refused) =>
 	HttpServerResponse.text(refusal.message, { status: REFUSAL_STATUS[refusal.tag] })
@@ -42,30 +87,25 @@ export const makeSeedRoute = <E, R>(
 	Effect.gen(function* () {
 		// anyone may ask, so a workspace that holds something answers before the bucket is read: a
 		// backup left there is never read and parsed again for every asker
-		const holds = yield* refusalOf(() => board.mustBeEmpty())
-		if (holds !== undefined) {
-			return refusedAs(holds)
-		}
-		const left = yield* bucket.get(SEED_KEY)
-		if (left === null) {
-			return HttpServerResponse.text("Nothing to restore", { status: 404 })
-		}
-		const backup = Option.getOrUndefined(
-			Schema.decodeOption(Schema.fromJsonString(Backup))(yield* left.text()),
-		)
-		if (backup === undefined) {
-			return HttpServerResponse.text("That is not a backup", { status: 400 })
+		const holds = yield* Effect.flip(asking(board.mustBeEmpty)).pipe(Effect.option)
+		if (Option.isSome(holds)) {
+			return refusedAs(holds.value)
 		}
 		const at = yield* Clock.currentTimeMillis
-		const refused = yield* refusalOf(() => board.seed(backup, at))
-		if (refused !== undefined) {
-			return refusedAs(refused)
+		const seeded = yield* Effect.gen(function* () {
+			return (yield* fromLines(board, bucket, at)) ?? (yield* fromText(board, bucket, at))
+		}).pipe(Effect.catchIf(isRefused, (refusal) => Effect.succeed(refusal)))
+		if (seeded === undefined) {
+			return HttpServerResponse.text("Nothing to restore", { status: 404 })
+		}
+		if (isRefused(seeded)) {
+			return refusedAs(seeded)
 		}
 		yield* wake.pipe(recovering("seed: restored, but the clocks could not be woken", undefined))
 		// it is restored whether or not the backup left there could be taken away: a workspace that
 		// holds something is never restored into again, so one left behind does no harm, and is said
 		yield* bucket
-			.delete([SEED_KEY])
+			.delete([seeded])
 			.pipe(
 				recovering(
 					"seed: restored, but the backup left in the bucket could not be deleted",

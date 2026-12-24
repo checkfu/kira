@@ -6,6 +6,7 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu, planApprovedBy } from "../src/Checkfu.ts"
+import { codeTools, readOnlyTools } from "../src/CheckfuTools.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { answeredBy, builtOf } from "./Calls.ts"
@@ -29,7 +30,7 @@ const Sent = Schema.Struct({
 		}),
 	),
 })
-const Tools = Schema.Struct({ tools: Schema.NullOr(Schema.Array(Schema.Unknown)) })
+const Tools = Schema.Struct({ tools: Schema.Array(Schema.Unknown) })
 
 /** What an event says beyond its kind: the call it is or answers, or why the turn rests. */
 interface EventMore {
@@ -104,8 +105,14 @@ const oldHost = () => {
 				}
 				if (path === "/v1/sessions/run_1" && request.method === "POST") {
 					const { tools } = Schema.decodeSync(Schema.fromJsonString(Tools))(body)
-					host.tools = tools === null ? "all" : "reading"
+					host.tools = JSON.stringify(tools) === JSON.stringify(readOnlyTools) ? "reading" : "all"
 					return Response.json({ id: "run_1" })
+				}
+				if (path === "/v1/sessions/run_1") {
+					return Response.json({ agent: { id: "agent_1" } })
+				}
+				if (path === "/v1/agents/agent_1") {
+					return Response.json({ version: 1, tools: codeTools })
 				}
 				return Response.json({ data: [], next_page: null })
 			}

@@ -1,9 +1,17 @@
 import { Definition } from "./Automations.ts"
 import { EDITS_LIMIT } from "./Body.ts"
 import { NOTES_MOST, NOTE_TEXT_MOST, NotePath, NoteQuery } from "./BotNotes.ts"
-import { CodeHarness, CodeModel, CodePrompt, CodeTitle, HOSTED_HARNESS } from "./CodeSessions.ts"
+import {
+	CodeHarness,
+	CodeModel,
+	CodePrompt,
+	CodeTitle,
+	HOSTED_HARNESS,
+	Leeway,
+} from "./CodeSessions.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { Choice, FieldKind } from "./DataTables.ts"
+import { VersionLabel } from "./Designs.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
@@ -726,6 +734,18 @@ export const Acts = {
 			),
 		}),
 	},
+	DesignNameVersion: {
+		does: "Give a version of a design a label, so it is kept however many changes come after, and a person can compare with it and bring it back: do it before a large change. It is the design as it stands now unless mark names another version. An empty label takes the label off. Undo doesn't touch labels.",
+		input: Schema.Struct({
+			design: DocId,
+			label: VersionLabel.annotate({
+				description: "A few words, at most 100 characters: Before the new header",
+			}),
+			mark: Schema.optional(
+				Schema.Int.annotate({ description: "The version's number, as this command answered it" }),
+			),
+		}),
+	},
 	DesignDone: {
 		does: "Say you are done drawing on a design for now. While you work, people who have it open see you on the frame you are in; this clears it at once, as half a minute without a change does. It changes nothing in the design.",
 		input: Schema.Struct({ design: DocId }),
@@ -835,6 +855,12 @@ export const Acts = {
 			),
 			title: Schema.optional(
 				CodeTitle.annotate({ description: "Left out, the prompt's first line" }),
+			),
+			leeway: Schema.optional(
+				Leeway.annotate({
+					description:
+						"On kira's host only: how much it may do by itself. works, the default, does what is asked; asks_first stops for its person's yes before each command and file change; plans_first proposes a plan and changes nothing until its person approves it; only_asks reads the code and answers, for good. Only its person changes it later.",
+				}),
 			),
 			machine: Schema.optional(
 				Schema.String.annotate({

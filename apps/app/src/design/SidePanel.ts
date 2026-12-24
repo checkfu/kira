@@ -5,6 +5,7 @@ import { Component, Mount } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { Popover, PopoverTrigger } from "../ui/uicontext/components/Popover.ts"
@@ -158,16 +159,22 @@ export const panel = stylex.create({
 		borderInlineEndColor: color.line,
 	},
 	// the sidebar's column holds it: that is its width, edge and padding, and it fills the column
+	// SEEN: a long list of layers squeezed the tabs and the file's name: it is as tall as what is in
+	// it, and the column scrolls
 	inColumn: {
 		flexGrow: 1,
+		flexShrink: 0,
 		minWidth: 0,
-		minHeight: 0,
 		display: "flex",
 		flexDirection: "column",
 		gap: 12,
 	},
+	/** no taller than its room, however long what is in it: that scrolls by itself, under the tabs */
+	within: { flexBasis: 0, flexShrink: 1, minHeight: 0, overflow: "hidden" },
 	versions: { marginBlockStart: "auto" },
-	versionsList: { minWidth: 240 },
+	versionsList: { minWidth: 240, maxWidth: 440 },
+	versionsTop: { paddingInline: 8, paddingBlock: 4 },
+	versionLabel: { color: color.fg },
 	count: { marginInlineStart: 6, color: color.muted, fontVariantNumeric: "tabular-nums" },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	row: {
@@ -297,6 +304,10 @@ interface SidePanelTo<M> {
 	readonly shown: (layer: string) => M
 	readonly compare?: (mark: number, shown: number) => M
 	readonly versionPicked: (mark: number) => M
+	/** a label is asked for a version, over the one it has */
+	readonly versionLabelled: (mark: number, was: string) => M
+	/** only the versions with a label are listed, or all of them again */
+	readonly labelledOnly: (on: boolean) => M
 	/** the versions' list opened or closed (its button, Escape, a click outside) */
 	readonly versionsToggled: (open: boolean) => M
 	/** words typed in the box that finds a layer by its name */
@@ -311,7 +322,7 @@ interface SidePanelTo<M> {
 }
 
 /** What the side can show, as its tabs name it. */
-export const SIDE_TABS = ["design", "theme"] as const
+export const SIDE_TABS = ["design", "icons", "theme"] as const
 type SideTab = (typeof SIDE_TABS)[number]
 
 export const SidePanel = <M, R = never, T = never>(
@@ -324,6 +335,8 @@ export const SidePanel = <M, R = never, T = never>(
 		readonly tab: SideTab
 		/** the theme, while it is what is shown */
 		readonly theme: ReadonlyArray<View.Content<M, T>>
+		/** the icons, while they are what is shown */
+		readonly icons: View.Content<M, T> | false
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
@@ -346,6 +359,8 @@ export const SidePanel = <M, R = never, T = never>(
 		readonly versions: ReadonlyArray<CanvasVersion>
 		/** whether the versions' list is open */
 		readonly versionsOpen: boolean
+		/** whether it lists only those with a label */
+		readonly labelledOnly: boolean
 		/** the words typed to find a layer by its name, "" for none */
 		readonly find: string
 		/** the row ↑ or ↓ last went to: it takes focus as it shows */
@@ -365,6 +380,8 @@ export const SidePanel = <M, R = never, T = never>(
 ) => {
 	const shown = options.versions.find((version) => version.shown)
 	const { locked, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
+	const labelled = versions.filter(({ label }) => label !== null)
+	const listed = options.labelledOnly && labelled.length > 0 ? labelled : versions
 	const also = options.also
 	/** a row's name, numbered among the layers it is listed with */
 	const label = (layer: Layer) =>
@@ -539,6 +556,7 @@ export const SidePanel = <M, R = never, T = never>(
 		fullWidth: true,
 		options: [
 			{ value: "design", label: "Design", title: "Pages and layers (⌥1)" },
+			{ value: "icons", label: "Icons", title: "Icons to put in the design (⌥3)" },
 			{ value: "theme", label: "Theme", title: "Tokens, text styles and fonts (⌥2)" },
 		],
 		onChange: (value) => to.tabbed(SIDE_TABS.find((each) => each === value) ?? "design"),
@@ -551,6 +569,14 @@ export const SidePanel = <M, R = never, T = never>(
 				...sx(options.inColumn === true ? panel.inColumn : panel.side),
 			})
 			.children(tabs, ...options.theme)
+	}
+	if (options.tab === "icons") {
+		return h.aside
+			.attrs({
+				"aria-label": "Icons",
+				...sx(options.inColumn === true ? panel.inColumn : panel.side, panel.within),
+			})
+			.children(tabs, options.icons)
 	}
 	return h.aside
 		.attrs({
@@ -590,7 +616,7 @@ export const SidePanel = <M, R = never, T = never>(
 									.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
 				),
 			// out of the layers' way: a button at the foot of the side, and the list over it when pressed
-			versions.length > 1 &&
+			(versions.length > 1 || labelled.length > 0) &&
 				h.div.attrs(sx(panel.versions)).children(
 					PopoverTrigger(h, {
 						target: VERSIONS,
@@ -606,39 +632,65 @@ export const SidePanel = <M, R = never, T = never>(
 						label: "Versions",
 						style: panel.versionsList,
 						children: [
+							labelled.length > 0 &&
+								h.div.attrs(sx(panel.versionsTop)).children(
+									Checkbox(h, {
+										checked: options.labelledOnly,
+										label: "Labelled only",
+										onToggle: to.labelledOnly,
+									}),
+								),
 							h.ul.attrs(sx(side.list)).children(
-								(options.versionsOpen ? versions : versions.slice(0, READY_VERSIONS)).map(
-									(version) =>
-										h.li
-											.key(String(version.mark))
-											.attrs(sx(side.row))
-											.children(
-												// when, and under it who: each whole, however narrow the side
-												h.span
+								(options.versionsOpen ? listed : listed.slice(0, READY_VERSIONS)).map((version) =>
+									h.li
+										.key(String(version.mark))
+										.attrs(sx(side.row))
+										.children(
+											// when, and under it who: each whole, however narrow the side
+											h.span
+												.attrs({
+													title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
+													...sx(side.rowText),
+												})
+												.children(
+													h.span
+														.attrs(sx(side.name, version.label !== null && panel.versionLabel))
+														.children(version.label ?? shortWhen(version.at)),
+													h.span
+														.attrs(sx(side.name, side.rowBy))
+														.children(
+															version.label === null
+																? byOf(version.by)
+																: `${shortWhen(version.at)} · ${byOf(version.by)}`,
+														),
+												),
+											!locked &&
+												Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 													.attrs({
-														title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
-														...sx(side.rowText),
+														"aria-label":
+															version.label === null
+																? `Label the version of ${shortWhen(version.at)}`
+																: `Change the label ${version.label}`,
+														title: "Label",
 													})
-													.children(
-														h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
-														h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
-													),
-												!version.shown &&
-													shown !== undefined &&
-													to.compare !== undefined &&
-													Button(h, { size: "sm", emphasis: "ghost" })
-														.on("click", to.compare(version.mark, shown.mark))
-														.children("Compare"),
-												version.shown
-													? h.span.attrs(sx(side.rowEnd)).children("Shown")
-													: !locked &&
-															Button(h, { size: "sm", emphasis: "ghost" })
-																.attrs({
-																	"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
-																})
-																.on("click", to.versionPicked(version.mark))
-																.children("Bring back"),
-											),
+													.on("click", to.versionLabelled(version.mark, version.label ?? ""))
+													.children(FrameIcon(h, "pencil", 13)),
+											!version.shown &&
+												shown !== undefined &&
+												to.compare !== undefined &&
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.on("click", to.compare(version.mark, shown.mark))
+													.children("Compare"),
+											version.shown
+												? h.span.attrs(sx(side.rowEnd)).children("Shown")
+												: !locked &&
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.attrs({
+																"aria-label": `Bring back the version ${version.label ?? `of ${shortWhen(version.at)}`}`,
+															})
+															.on("click", to.versionPicked(version.mark))
+															.children("Bring back"),
+										),
 								),
 							),
 						],

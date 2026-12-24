@@ -556,6 +556,10 @@ const ROWS = {
 		}),
 		expect: "BadInput",
 	},
+	DesignNameVersion: {
+		input: (made) => ({ design: made.design, label: "Before the header" }),
+		expect: "answered",
+	},
 	DesignDone: { input: (made) => ({ design: made.design }), expect: "answered" },
 	WhiteboardCreate: { input: () => ({ title: "Ben's board" }), expect: "answered" },
 	DesignCopyFile: { input: (made) => ({ design: made.design }), expect: "answered" },

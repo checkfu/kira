@@ -19,13 +19,34 @@ import { resizedBy } from "./Resize.ts"
 import { allFolded, openedTo } from "./Folds.ts"
 import { others, within, beside, nextFrame } from "./Walk.ts"
 import { aheadAfter } from "./WordsAhead.ts"
-import { afterStep, redoLine } from "./Steps.ts"
+import { afterStep, redoLine, waited } from "./Steps.ts"
+import type { Step, Steps } from "./Steps.ts"
 import { NOT_DRAGGED, DesignPageSpec } from "./DesignPageSpec.ts"
 import { undoChange, undoLastIn, NOTHING_TO_REDO } from "../Kira.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { Option } from "effect"
 import { scopeOf } from "./DesignPageScope.ts"
+import type { PageUpdate } from "./DesignPageScope.ts"
 import { backToCanvas, changesOf, waitingText, steppedBy, stepToast } from "./DesignPageParts.ts"
+
+/** ⌘Z or ⌘⇧Z: taken now, or once the one on its way has landed. */
+const step = ($: PageUpdate, from: Steps, by: Step) => {
+	if (from.busy) {
+		return $.evolve({ steps: waited(from, by) })
+	}
+	const busy = $.evolve({ steps: { ...from, busy: true }, ...NOT_DRAGGED })
+	if (by === "undo") {
+		return busy.run(
+			undoLastIn({ type: "doc", id: $.props.id }).pipe(
+				Command.map((settled) => steppedBy("undo", null, settled)),
+			),
+		)
+	}
+	const line = redoLine(from)
+	return line === undefined
+		? $.evolve({ steps: { ...from, waiting: [] } }).send(ToastProvider, showToast(NOTHING_TO_REDO))
+		: busy.run(undoChange(line).pipe(Command.map((settled) => steppedBy("redo", line, settled))))
+}
 
 /** What the design page does on each message of the camera group: one handler for each. */
 export const cameraUpdates = {
@@ -182,6 +203,10 @@ export const cameraUpdates = {
 				return copyCode("tailwind")
 			case "copyPng":
 				return copyPng()
+			case "saveVersion":
+				return readFile($.queries)?.archived === true
+					? $.model
+					: $.evolve({ labelling: { was: "" } })
 			case "copyLink":
 				return copyLinkTo("layer")
 			// the inspector shows, and its Export button has the keys: Enter saves
@@ -369,6 +394,8 @@ export const cameraUpdates = {
 				return $.evolve({ sideTab: "design" })
 			case "showTheme":
 				return $.evolve({ sideTab: "theme" })
+			case "showIcons":
+				return $.evolve({ sideTab: "icons" })
 			case "togglePixelGrid":
 				return togglePixels("grid")
 			case "togglePixelSnap":
@@ -475,31 +502,14 @@ export const cameraUpdates = {
 			held: (held) => aheadAfter({ words: held, ended: false }, key)?.words ?? held,
 		})
 	}),
-	PressedUndo: DesignPageSpec.update("PressedUndo", ($) =>
-		$.model.steps.busy
-			? $.model
-			: $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED }).run(
-					undoLastIn({ type: "doc", id: $.props.id }).pipe(
-						Command.map((settled) => steppedBy("undo", null, settled)),
-					),
-				),
-	),
-	PressedRedo: DesignPageSpec.update("PressedRedo", ($) => {
-		const line = redoLine($.model.steps)
-		if ($.model.steps.busy) {
-			return $.model
-		}
-		return line === undefined
-			? $.set($.model).send(ToastProvider, showToast(NOTHING_TO_REDO))
-			: $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED }).run(
-					undoChange(line).pipe(Command.map((settled) => steppedBy("redo", line, settled))),
-				)
-	}),
+	PressedUndo: DesignPageSpec.update("PressedUndo", ($) => step($, $.model.steps, "undo")),
+	PressedRedo: DesignPageSpec.update("PressedRedo", ($) => step($, $.model.steps, "redo")),
 	Stepped: DesignPageSpec.update("Stepped", ($, stepped) => {
 		const { by, from, reason, line } = stepped
-		const next = $.evolve({
-			steps: (steps) => afterStep(steps, { by, from, done: reason === null, line }),
-		})
+		const settled = afterStep($.model.steps, { by, from, done: reason === null, line })
+		const [after, ...waiting] = settled.waiting
+		const next =
+			after === undefined ? $.evolve({ steps: settled }) : step($, { ...settled, waiting }, after)
 		const toast = stepToast($.props.id, stepped)
 		// a toast is heard as it shows; a step without one is said for a screen reader here
 		return Option.isSome(toast)

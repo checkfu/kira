@@ -13,11 +13,13 @@ export type OutsideWhy = typeof OutsideWhy.Type
 
 export const BotId = Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u))
 
+/** BOT_NAME_MOST: the longest a bot's or an app's name is. */
+export const BOT_NAME_MOST = 200
 /** The app's own name for itself ("Claude"), shown as "Ada via Claude". */
 export const ClientName = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
-	Schema.isMaxLength(200),
+	Schema.isMaxLength(BOT_NAME_MOST),
 )
 
 /**

@@ -37,6 +37,8 @@ import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
+import { togetherIn } from "./Together.ts"
+import { writeLarge } from "./LargeObject.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { backupClock } from "./BackupClock.ts"
@@ -84,6 +86,7 @@ import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
+import { withLeeway } from "./CodeLeeway.ts"
 import { withSessionTools } from "./SessionTools.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { makeBotFeedGate } from "./BotFeedGate.ts"
@@ -108,7 +111,7 @@ export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
 export const LIVE_PATH = "/api/live"
 export { CONNECT_PATH } from "./ConnectRoute.ts"
-export { SEED_KEY, SEED_PATH } from "./SeedRoute.ts"
+export { SEED_KEY, SEED_LINES_KEY, SEED_PATH } from "./SeedRoute.ts"
 /** A request's path. The RPC client asks for its address with a slash on the end. */
 export const pathOf = (url: string) =>
 	new URL(url, "http://localhost").pathname.replace(/(?<=.)\/$/u, "")
@@ -234,7 +237,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				board.movedTasks(yield* Clock.currentTimeMillis)
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
 				const sessionTools =
-					hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)
+					hostChecked === undefined
+						? undefined
+						: withSessionTools(board, withLeeway(board, hostChecked))
 				const checkfu = sessionTools?.host
 				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
 				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here
@@ -595,7 +600,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const keepBackup = makeBackupKeeping(
 					board,
 					{
-						put: (key, text) => Effect.map(bucket.put(key, text), (kept) => kept?.size ?? 0),
+						write: (key, next) =>
+							writeLarge(
+								{
+									put: (at, bytes) => bucket.put(at, bytes),
+									createMultipartUpload: (at) => bucket.createMultipartUpload(at),
+								},
+								key,
+								next,
+							),
 						list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
 						delete: (keys) => Effect.asVoid(bucket.delete([...keys])),
 					},
@@ -735,6 +748,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					{
 						get: (key) => bucket.get(key),
 						delete: (keys) => Effect.asVoid(bucket.delete(keys)),
+						together: togetherIn(storage),
 					},
 					scheduler.wake,
 				)
@@ -817,7 +831,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								})
 							}
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
-								limitCall,
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(headers) }),
@@ -954,7 +967,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path === RPC_PATH) {
 							return yield* Effect.ensuring(rpc, settledIfWritten).pipe(
-								limitCall,
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),
@@ -962,7 +974,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							)
 						}
 						return HttpServerResponse.text("Not Found", { status: 404 })
-					}),
+					}).pipe(limitCall),
 					/** An email the mail worker read: taken by the automation whose address it is, or sent back. */
 					mailed: (mail: Mail) => Effect.ensuring(automationMail(mail), settled),
 					knows: (to: string) => automationKnows(to),

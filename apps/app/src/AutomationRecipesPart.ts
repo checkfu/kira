@@ -1,10 +1,11 @@
 import * as stylex from "@stylexjs/stylex"
 import { PRIORITY_WORDS } from "@kira/board/FieldWords"
+import { columnIn } from "@kira/board/RowEvents"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { Names } from "./AutomationNames.ts"
 import { blanksLeft, RECIPE_GROUPS, RECIPES } from "./AutomationRecipes.ts"
-import { chatHref } from "./routes.ts"
+import { chatHref, docsHref } from "./routes.ts"
 import type { Filled, Recipe, RecipeBlank, RecipeGroup } from "./AutomationRecipes.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { field as kit, Select } from "./ui/uicontext/components/FormControls.ts"
@@ -70,12 +71,20 @@ export const RecipeGallery = <M>(
 
 /** What a blank is picked from. A channel is posted in by its name; the rest are kept by id. */
 const choicesFor = (
-	of: RecipeBlank["of"],
+	{ of, in: within }: RecipeBlank,
+	filled: Filled,
 	names: Names,
 ): ReadonlyArray<readonly [value: string, words: string]> => {
 	switch (of) {
 		case "priority":
 			return Object.entries(PRIORITY_WORDS)
+		case "column":
+			// a line of words goes in a column of text
+			return (names.columns?.get(filled[within ?? ""] ?? "") ?? []).flatMap((column) => {
+				const id = column.kind === "text" ? columnIn(column.field) : undefined
+				return id === undefined ? [] : [[id, column.label] as const]
+			})
+		case "table":
 		case "channel":
 		case "label":
 		case "person":
@@ -115,11 +124,12 @@ export const RecipeFill = <M>(
 							.attrs({ "aria-label": blank.label })
 							.on("change", ({ value }) => on.fill(blank.key, value))
 							.children(
-								[["", "Pick one"] as const, ...choicesFor(blank.of, names)].map(([value, words]) =>
-									h.option
-										.key(value)
-										.attrs({ value, selected: value === picked ? "" : undefined })
-										.children(words),
+								[["", "Pick one"] as const, ...choicesFor(blank, filled, names)].map(
+									([value, words]) =>
+										h.option
+											.key(value)
+											.attrs({ value, selected: value === picked ? "" : undefined })
+											.children(words),
 								),
 							),
 					)
@@ -128,13 +138,25 @@ export const RecipeFill = <M>(
 		// a blank with nothing to pick from would leave "Use this" off with no word why
 		names.channel !== undefined &&
 			recipe.blanks.some(
-				(blank) => blank.of === "channel" && choicesFor(blank.of, names).length === 0,
+				(blank) => blank.of === "channel" && choicesFor(blank, filled, names).length === 0,
 			)
 			? h.p
 					.attrs({ role: "status", ...sx(styles.nothing) })
 					.children(
 						"There are no channels yet. ",
 						h.a.attrs({ href: chatHref(), ...sx(styles.link) }).children("Make one in Chat"),
+						", then come back to pick it.",
+					)
+			: null,
+		names.table !== undefined &&
+			recipe.blanks.some(
+				(blank) => blank.of === "table" && choicesFor(blank, filled, names).length === 0,
+			)
+			? h.p
+					.attrs({ role: "status", ...sx(styles.nothing) })
+					.children(
+						"There are no tables yet. ",
+						h.a.attrs({ href: docsHref(), ...sx(styles.link) }).children("Make one in Docs"),
 						", then come back to pick it.",
 					)
 			: null,

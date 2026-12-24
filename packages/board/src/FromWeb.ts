@@ -22,16 +22,20 @@ const NOT_PUBLIC =
 
 /**
  * An address the server may read: https, at its usual port, of a named host on the web, with no
- * sign-in in it. Never a bare number: a network's own machines are named so.
+ * sign-in in it. Never a bare number: a network's own machines are named so. An app a person
+ * connects may answer at a port of its own.
  */
-export const webAddress = (text: string): URL | undefined => {
+export const webAddress = (
+	text: string,
+	{ anyPort = false }: { readonly anyPort?: boolean } = {},
+): URL | undefined => {
 	if (!URL.canParse(text)) {
 		return undefined
 	}
 	const url = new URL(text)
 	const host = url.hostname.replace(/\.$/u, "")
 	return url.protocol === "https:" &&
-		url.port === "" &&
+		(anyPort || url.port === "") &&
 		url.username === "" &&
 		url.password === "" &&
 		host.includes(".") &&

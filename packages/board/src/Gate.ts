@@ -179,6 +179,7 @@ export const REACH = {
 		notYet:
 			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",
 	},
+	DesignNameVersion: { act: ["DesignNameVersion"] },
 	WhiteboardGet: "read",
 	WhiteboardItems: "read",
 	// a screen sends the kit's own changes; an agent draws a few plain shapes, on the same board
@@ -228,6 +229,8 @@ export const REACH = {
 	BotChatsMine: "read",
 	BotReplyPins: "read",
 	BotReplyPin: { person: "ChatWithBot" },
+	BotReplyReactions: "read",
+	BotReplyReact: { person: "ChatWithBot" },
 	BotChatGet: "read",
 	BotChatMade: "read",
 	BotChatHandoffs: "read",
@@ -236,6 +239,9 @@ export const REACH = {
 	BotChatStart: { person: "ChatWithBot" },
 	BotChatEdit: { person: "ChatWithBot" },
 	BotChatSeen: { person: "ChatWithBot" },
+	BotUnread: { person: "ChatWithBot" },
+	BotPlacesGet: "read",
+	BotPlacesSet: { person: "ChangeBot" },
 	BotsMuted: "read",
 	BotMute: { person: "ChangeBot" },
 	BotChatRetry: { person: "ChatWithBot" },

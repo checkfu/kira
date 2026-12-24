@@ -1,3 +1,6 @@
+import { BotPlaces, BotPlacesChange } from "./BotPlaces.ts"
+import { BotReaction, SAID_MOST } from "./BotReactions.ts"
+import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
@@ -234,7 +237,7 @@ export const HostedBotCopied = Schema.Struct({ bot: HostedBot, left: Schema.Arra
 export type HostedBotCopied = typeof HostedBotCopied.Type
 
 /**
- * Copies a bot a teammate offers: the bot, its tasks and its watches, in one change that makes
+ * Copies a bot a teammate offers, or one of the caller's own: the bot, its tasks and its watches, in one change that makes
  * all of it or none. Only a member, on a screen, where this workspace has a host.
  */
 export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
@@ -321,6 +324,25 @@ export class BotReplyPin extends Rpc.make("BotReplyPin", {
 	error: Refused,
 }) {}
 
+/** The emoji the caller put on the answers in one of their chats. */
+export class BotReplyReactions extends Rpc.make("BotReplyReactions", {
+	payload: { chat: ChatId },
+	success: Schema.Array(BotReaction),
+	error: Refused,
+}) {}
+/** Puts the caller's emoji on an answer, or takes it off; `said` is how the answer begins, for the bot. */
+export class BotReplyReact extends Rpc.make("BotReplyReact", {
+	payload: {
+		chat: ChatId,
+		turn: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
+		emoji: EmojiMark,
+		on: Schema.Boolean,
+		said: Schema.String.check(Schema.isMaxLength(SAID_MOST)),
+	},
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** One of the caller's chats. */
 export class BotChatGet extends Rpc.make("BotChatGet", {
 	payload: { id: ChatId },
@@ -393,6 +415,24 @@ export class ConversationsOpened extends Rpc.make("ConversationsOpened", {
  */
 export class ConversationOpen extends Rpc.make("ConversationOpen", {
 	payload: { id: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Marks the newest answer of a bot's conversation, or of one with several bots, unread again. Personal state. */
+export class BotUnread extends Rpc.make("BotUnread", {
+	payload: { item: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Where the caller keeps their conversations in the Bots sidebar: what is pinned, and their sections. */
+export class BotPlacesGet extends Rpc.make("BotPlacesGet", {
+	success: BotPlaces,
+	error: Refused,
+}) {}
+export class BotPlacesSet extends Rpc.make("BotPlacesSet", {
+	payload: { change: BotPlacesChange },
 	success: Schema.Void,
 	error: Refused,
 }) {}
@@ -758,6 +798,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatsMine,
 	BotReplyPins,
 	BotReplyPin,
+	BotReplyReactions,
+	BotReplyReact,
 	BotChatGet,
 	BotChatMade,
 	BotChatCosts,
@@ -768,6 +810,9 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatSeen,
 	ConversationsOpened,
 	ConversationOpen,
+	BotUnread,
+	BotPlacesGet,
+	BotPlacesSet,
 	BotsMuted,
 	BotMute,
 	BotChatRetry,

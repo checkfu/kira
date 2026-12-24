@@ -2,8 +2,13 @@ import { catalogAction } from "@kira/board/ActCatalog"
 import type { CatalogAppKey } from "@kira/board/ActCatalog"
 import { actOf } from "@kira/board/AutomationActs"
 import type { EventOn } from "@kira/board/AutomationEvents"
+import { LEEWAY_WORDS, Leeway } from "@kira/board/CodeSessionTypes"
 import { Acts } from "@kira/board/DoorSchemas"
 import { FIELDS } from "@kira/board/FieldWords"
+import { FieldKind } from "@kira/board/DataTables"
+import { isList, recordOf } from "@kira/board/JsonValues"
+import { columnIn } from "@kira/board/RowEvents"
+import type { ColumnWords } from "@kira/board/RowEvents"
 import { Option, Schema, SchemaAST } from "effect"
 
 // A step that does something in kira, as a form: each field of the command's input, typed by what
@@ -25,7 +30,22 @@ interface ActField {
 	/** the field may be left out */
 	readonly optional: boolean
 	readonly kind: ActFieldKind
+	/** a cell of the row the step writes: its column, and the part of the input that holds it */
+	readonly cell?: Cell
 }
+
+/** Where a row step keeps its cells: a row to add, or the cells to set. */
+const CELLS_IN = { RowAdd: "rows", RowSet: "set" } as const
+export const Cell = Schema.Struct({
+	/** the column's id, which the form writes: a rename keeps it */
+	id: Schema.String,
+	/** its name, by which an agent may have written it */
+	name: Schema.String,
+	kind: FieldKind,
+	choices: Schema.Array(Schema.String),
+	into: Schema.Literals(Object.values(CELLS_IN)),
+})
+export type Cell = typeof Cell.Type
 
 /** The fields said at length: a description, a message, a prompt. */
 const LONG = new Set(["description", "body", "markdown", "text", "prompt"])
@@ -87,6 +107,7 @@ const CHANGES = {
 	designs: "design",
 	whiteboards: "whiteboard",
 	code: "code_session",
+	tables: "row",
 } as const satisfies Readonly<Record<CatalogAppKey, EventOn>>
 
 /**
@@ -98,6 +119,9 @@ export const choiceWords = (
 	command: string,
 	choices: ReadonlyArray<string>,
 ): Readonly<Record<string, string>> | undefined => {
+	if (choices.every(isLeeway)) {
+		return LEEWAY_LABELS
+	}
 	const app = catalogAction(command)?.app
 	return app === undefined
 		? undefined
@@ -107,6 +131,12 @@ export const choiceWords = (
 					: [],
 			)[0]
 }
+
+const isLeeway = Schema.is(Leeway)
+/** How much a session may do by itself, as the session's own page says it. */
+const LEEWAY_LABELS = Object.fromEntries(
+	Leeway.literals.map((each) => [each, LEEWAY_WORDS[each].label]),
+)
 
 const readInput = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),
@@ -128,9 +158,33 @@ const listItems = (text: string): ReadonlyArray<string> =>
 				.map((item) => item.trim())
 				.filter((item) => item !== ""))
 
+/** The cells a row step's input holds, by column. */
+const cellsIn = (held: Readonly<Record<string, Schema.Json>>, into: Cell["into"]) => {
+	const part = held[into]
+	return recordOf(isList(part) ? part[0] : part)
+}
+
+const sameName = (one: string, other: string) =>
+	one.trim().toLowerCase() === other.trim().toLowerCase()
+
+/** The key a cell is under: its column's name as an agent wrote it, or its id. */
+const cellKey = (cells: Readonly<Record<string, Schema.Json>>, { id, name }: Cell): string =>
+	Object.keys(cells).find((key) => sameName(key, name)) ?? id
+
+const heldIn = (
+	held: Readonly<Record<string, Schema.Json>> | undefined,
+	{ name, cell }: ActField,
+): Schema.Json | undefined => {
+	if (held === undefined || cell === undefined) {
+		return held?.[name]
+	}
+	const cells = cellsIn(held, cell.into)
+	return cells[cellKey(cells, cell)]
+}
+
 /** What a field holds, as its control shows it: a list as words with commas between. */
 export const fieldText = (input: string, field: ActField): string | undefined => {
-	const value = objectOf(input)?.[field.name]
+	const value = heldIn(objectOf(input), field)
 	if (value === undefined) {
 		return objectOf(input) === undefined ? undefined : ""
 	}
@@ -177,8 +231,16 @@ export const withFieldText = (input: string, field: ActField, text: string): str
 	if (held === undefined) {
 		return undefined
 	}
-	const rest = Object.fromEntries(Object.entries(held).filter(([name]) => name !== field.name))
 	const value = valueOf(field.kind, text)
+	if (field.cell !== undefined) {
+		const { into } = field.cell
+		const cells = cellsIn(held, into)
+		const at = cellKey(cells, field.cell)
+		const kept = Object.fromEntries(Object.entries(cells).filter(([key]) => key !== at))
+		const set = value === undefined ? kept : { ...kept, [at]: value }
+		return JSON.stringify({ ...held, [into]: into === "rows" ? [set] : set }, null, 2)
+	}
+	const rest = Object.fromEntries(Object.entries(held).filter(([name]) => name !== field.name))
 	return JSON.stringify(value === undefined ? rest : { ...rest, [field.name]: value }, null, 2)
 }
 
@@ -285,6 +347,120 @@ export const withPlace = (input: string, place: string): string | undefined => {
 						([name]) => name === place || !MESSAGE_PLACES.some((each) => each.field === name),
 					),
 				),
+				null,
+				2,
+			)
+}
+
+// A step that writes a table's row. Its form is the table, then a field for each of its columns.
+
+const cellKind = ({ kind, choices }: Pick<Cell, "kind" | "choices">): ActFieldKind => {
+	switch (kind) {
+		case "number":
+			return { _tag: "Number" }
+		case "checkbox":
+			return { _tag: "Yes" }
+		case "choice":
+		case "status":
+			return { _tag: "Choice", options: choices }
+		case "multi":
+			return { _tag: "List" }
+		case "text":
+		case "date":
+		case "url":
+		case "email":
+		case "phone":
+		case "person":
+		case "link":
+			return TEXT
+	}
+}
+
+/** The field a cell is filled in by. */
+export const cellField = (cell: Cell): ActField => ({
+	name: `cells.${cell.id}`,
+	optional: true,
+	kind: cellKind(cell),
+	cell,
+})
+
+/** How a cell of a kind is written, where its column's name doesn't say. */
+const WRITTEN: Partial<Record<Cell["kind"], string>> = {
+	date: "as 2026-12-31",
+	link: "an issue's key",
+	multi: "with commas between",
+}
+
+/** What a cell's field is called: its column, and how it is written. */
+export const cellLabel = ({ name, kind }: Cell): string => {
+	const how = WRITTEN[kind]
+	return how === undefined ? name : `${name} (${how})`
+}
+
+/** Whether a command writes cells, and where its input keeps them. */
+export const cellsWritten = (command: string): Cell["into"] | undefined =>
+	command === "RowAdd" || command === "RowSet" ? CELLS_IN[command] : undefined
+
+/** A table's columns as the cells a row step writes. */
+export const cellsOfColumns = (
+	columns: ReadonlyArray<ColumnWords>,
+	into: Cell["into"],
+): ReadonlyArray<Cell> =>
+	columns.flatMap((column) => {
+		const id = columnIn(column.field)
+		return id === undefined
+			? []
+			: [
+					{
+						id,
+						name: column.label,
+						kind: column.kind,
+						choices: column.holds._tag === "Choice" ? Object.keys(column.holds.words) : [],
+						into,
+					},
+				]
+	})
+
+/** Whether the form can show a row step's input: one that adds several rows is written as text. */
+export const oneRow = (input: string): boolean => {
+	const rows = objectOf(input)?.["rows"]
+	return !isList(rows) || rows.length < 2
+}
+
+/**
+ * The table a row step writes in: the one its input names, or the one picked for it, or the one a
+ * cell it sets is a column of, or the one of the row that started it. A row to change says its table only when the run comes to it.
+ */
+export const rowTable = (
+	input: string,
+	picked: string | undefined,
+	columns: ReadonlyMap<string, ReadonlyArray<ColumnWords>> | undefined,
+	/** the table of the row that starts the automation */
+	started?: string,
+): string => {
+	const held = objectOf(input) ?? {}
+	const named = held["table"]
+	if (typeof named === "string") {
+		return named
+	}
+	const [first] = Object.keys(cellsIn(held, "set"))
+	const owner = [...(columns ?? [])].find(([, each]) =>
+		each.some((column) => first !== undefined && columnIn(column.field) === first),
+	)
+	return picked ?? owner?.[0] ?? started ?? ""
+}
+
+/** The input for another table: the cells of the one before go. */
+export const withTable = (input: string, command: string, table: string): string | undefined => {
+	const held = objectOf(input)
+	return held === undefined
+		? undefined
+		: JSON.stringify(
+				command === "RowAdd"
+					? table === ""
+						? {}
+						: { table, rows: [{}] }
+					: Object.fromEntries(Object.entries(held).filter(([name]) => name === "row")),
 				null,
 				2,
 			)

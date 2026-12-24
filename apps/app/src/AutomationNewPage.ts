@@ -70,7 +70,7 @@ import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
 import { actorsOf, peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { UNTITLED, docsNamed, namesFrom } from "./AutomationNames.ts"
-import { recipeDefinition, recipeOf } from "./AutomationRecipes.ts"
+import { recipeDefinition, recipeOf, withBlank } from "./AutomationRecipes.ts"
 import { RecipeFill, RecipeSays } from "./AutomationRecipesPart.ts"
 import { UNBUILDABLE_SAYS } from "./AutomationPageWording.ts"
 import { triggerWords } from "./AutomationPageWords.ts"
@@ -495,7 +495,7 @@ export const AutomationNewPage = Html.component({
 					: $.evolve({
 							filling: {
 								...$.model.filling,
-								filled: { ...$.model.filling.filled, [key]: value },
+								filled: withBlank(recipeOf($.model.filling.id), $.model.filling.filled, key, value),
 							},
 						}),
 			UsedRecipe: () => ($.model.filling === null ? $.model : use($.model.filling)),

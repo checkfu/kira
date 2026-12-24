@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { SKILL_SEEN_BY } from "./Skills.ts"
+import { mayReadConversation } from "./Said.ts"
 import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
@@ -38,14 +39,18 @@ export const TABLES = [
 	"side_costs",
 	"code_viewed",
 	"session_events",
+	"said",
 	"channels",
 	"channel_mutes",
 	"bot_mutes",
+	"bot_sections",
+	"bot_places",
 	"channel_members",
 	"messages",
 	"links",
 	"updates",
 	"bot_reply_pins",
+	"bot_reply_reactions",
 	"stars",
 	"views",
 	"issue_templates",
@@ -131,6 +136,8 @@ export const TABLES = [
 const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_words"].flatMap(
 	(index) => ["", "_config", "_content", "_data", "_docsize", "_idx"].map((part) => index + part),
 )
+/** The index of what was said in conversations: it reads the words in `said`, and keeps none itself. */
+const SAID_INDEX = ["", "_config", "_data", "_docsize", "_idx"].map((part) => `said_words${part}`)
 
 /** Tables kira no longer has: a backup from before still carries them, and they go in nowhere. */
 const RETIRED_TABLES: ReadonlySet<string> = new Set([
@@ -150,7 +157,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		table: "webhook_samples",
 		why: "deliveries of a webhook, kept a few only for a draft to take its fields from; they say nothing a backup should carry",
 	},
-	...WORD_INDEXES.map((table) => ({
+	...[...WORD_INDEXES, ...SAID_INDEX].map((table) => ({
 		table,
 		why: "a search index: the database rebuilds it as the rows it reads go in",
 	})),
@@ -263,6 +270,10 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 	connection_signins: ["verifier", "redirect"],
 }
 
+/** The columns of a table that a backup holds. */
+export const columnsKept = (sql: Sql, table: (typeof TABLES)[number]): ReadonlyArray<string> =>
+	columnsOf(sql, table).filter((column) => LEFT_OUT_COLUMNS[table]?.includes(column) !== true)
+
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
 const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
 /** What was said in them. */
@@ -284,6 +295,11 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	emoji: `message NOT IN ${HIDDEN_MESSAGES}`,
 	links: `NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES}) AND NOT (target_type = 'message' AND target IN ${HIDDEN_MESSAGES})`,
 	bot_reply_pins: "person = ?1",
+	// what was said in a chat with a bot is its person's alone; in a coding session, everyone's
+	said: `session IN (SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`,
+	bot_reply_reactions: "person = ?1",
+	bot_sections: "person = ?1",
+	bot_places: "person = ?1",
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
@@ -341,8 +357,7 @@ export const backup = (sql: Sql, reader?: string): Backup =>
 					rows(
 						sql,
 						Row,
-						`SELECT ${columnsOf(sql, table)
-							.filter((column) => LEFT_OUT_COLUMNS[table]?.includes(column) !== true)
+						`SELECT ${columnsKept(sql, table)
 							.map((column) => `"${column}"`)
 							.join(", ")} FROM ${table}${held === undefined ? "" : ` WHERE ${held}`}`,
 						...(held === undefined ? [] : [reader ?? ""]),
@@ -400,9 +415,18 @@ const OWN_TABLES = [...LEFT_OUT.map(({ table }) => table), ...TABLES].filter(
 /**
  * Takes an empty workspace back to how its tables were after `step` migrations, so rows from then
  * go into the tables they came out of. `migrate` brings it on again, moving what later versions
- * moved. Only within `restore`, which checks that it is empty and takes all of this back if it fails.
+ * moved. Only within a restore, which checks that it is empty and takes all of this back if it fails.
  */
-const tablesAsOf = (sql: Sql, step: number) => {
+export const tablesAsOf = (sql: Sql, step: number): void => {
+	if (step > MIGRATIONS.length) {
+		throw refusal(
+			"BadInput",
+			"A newer version of kira took this backup. Upgrade this workspace first, then restore it.",
+		)
+	}
+	if (step === MIGRATIONS.length) {
+		return
+	}
 	for (const { name } of rows(
 		sql,
 		Column,
@@ -431,19 +455,19 @@ const taking = (sql: Sql): ReadonlySet<string> => {
 	)
 }
 
-/** Puts each table's rows in, refusing a table or a column the database doesn't have. */
-const putIn = (sql: Sql, tables: Backup["tables"]) => {
+/** Puts rows into tables, refusing a table or a column the database doesn't have. */
+export const placing = (sql: Sql) => {
 	const known = taking(sql)
-	const filled = Object.entries(tables).filter(([, held]) => held.length > 0)
-	// a table it can't take at all is said before any column of one it can: that is what is lost
-	const unknown = filled.find(([table]) => !known.has(table))?.[0]
-	if (unknown !== undefined) {
-		throw refusal(
-			"BadInput",
-			`The backup has a table this version doesn't, ${unknown.slice(0, 60)}, so what it holds would be lost. Restore it into the version that took it, then upgrade.`,
-		)
+	const mustTake = (table: string) => {
+		if (!known.has(table)) {
+			throw refusal(
+				"BadInput",
+				`The backup has a table this version doesn't, ${table.slice(0, 60)}, so what it holds would be lost. Restore it into the version that took it, then upgrade.`,
+			)
+		}
 	}
-	for (const [table, held] of filled) {
+	const place = (table: string, held: Backup["tables"][string]) => {
+		mustTake(table)
 		const columns = columnsOf(sql, table)
 		for (const row of held) {
 			const given = Object.keys(row)
@@ -455,6 +479,20 @@ const putIn = (sql: Sql, tables: Backup["tables"]) => {
 				...given.map((column) => row[column] ?? null),
 			)
 		}
+	}
+	return { mustTake, place }
+}
+
+/** Puts each table's rows in. */
+const putIn = (sql: Sql, tables: Backup["tables"]) => {
+	const { mustTake, place } = placing(sql)
+	const filled = Object.entries(tables).filter(([, held]) => held.length > 0)
+	// a table it can't take at all is said before any column of one it can: that is what is lost
+	for (const [table] of filled) {
+		mustTake(table)
+	}
+	for (const [table, held] of filled) {
+		place(table, held)
 	}
 }
 
@@ -487,15 +525,7 @@ export const restore = (sql: Sql, from: Backup): void =>
 			)
 			return
 		}
-		if (step > MIGRATIONS.length) {
-			throw refusal(
-				"BadInput",
-				"A newer version of kira took this backup. Upgrade this workspace first, then restore it.",
-			)
-		}
-		if (step < MIGRATIONS.length) {
-			tablesAsOf(sql, step)
-		}
+		tablesAsOf(sql, step)
 		putIn(sql, tables)
 		migrate(sql, MIGRATIONS)
 	})

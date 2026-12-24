@@ -49,6 +49,7 @@ import { refusal } from "./Refused.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { givenOnOneLine } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { NOT_A_COLOUR } from "./ColourText.ts"
 import { personOnly } from "./People.ts"
@@ -512,6 +513,17 @@ export const SavedPair = Schema.Struct({
 	to: Schema.Int,
 })
 
+/** How many versions of one design may have a label: each is a canvas whole, kept for good. */
+const LABELS_MOST = 100
+
+/** The most characters a version's label holds. */
+export const VERSION_LABEL_MOST = 100
+
+/** A version's label as a caller sends it: empty words take the label off. */
+export const VersionLabel = givenOnOneLine(
+	Schema.String.check(Schema.isMaxLength(VERSION_LABEL_MOST)),
+)
+
 /** A version of a canvas that can be shown again. */
 export const CanvasVersion = Schema.Struct({
 	mark: Schema.Int,
@@ -521,6 +533,8 @@ export const CanvasVersion = Schema.Struct({
 	shown: Schema.Boolean,
 	/** an Undo or a Redo put it on the canvas last, not an edit or a bringing back */
 	undid: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** what someone called it: it is kept until the label is taken off */
+	label: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type CanvasVersion = typeof CanvasVersion.Type
 
@@ -1478,32 +1492,90 @@ export const makeDesigns = (
 			}),
 
 		/**
-		 * The versions of a canvas that can be shown again, newest first: each edit's line of
-		 * history whose version is still kept, with who made it and when.
+		 * The versions of a canvas that can be shown again, newest first: each with who made it and
+		 * when, as the newest line of history that showed it says. One with a label may have no line
+		 * left: it is whoever's gave the label, from then.
 		 */
 		history: (id: string): ReadonlyArray<CanvasVersion> => {
 			const shown = docs.get(id)?.canvas
-			const seen = new Set<number>()
 			return rows(
 				sql,
-				Schema.Struct({ mark: Schema.Int, by: Schema.String, at: Schema.Int, undid: Schema.Int }),
-				`SELECT CAST(changes.now AS INTEGER) AS mark, changes.by, changes.at,
-					changes.undoes IS NOT NULL AS undid FROM changes
-					WHERE changes.type = 'doc' AND changes.record = ?1 AND changes.field = 'canvas'
-						AND EXISTS (SELECT 1 FROM design_versions
-							WHERE file = ?1 AND mark = CAST(changes.now AS INTEGER))
-					ORDER BY changes.seq DESC LIMIT ?2`,
+				Schema.Struct({
+					mark: Schema.Int,
+					by: Schema.String,
+					at: Schema.Int,
+					undid: Schema.Int,
+					label: Schema.NullOr(Schema.String),
+				}),
+				`SELECT kept.mark, kept.label, COALESCE(line.by, kept.labelled_by) AS by,
+					COALESCE(line.at, kept.labelled_at) AS at, line.undoes IS NOT NULL AS undid
+				FROM design_versions AS kept
+				LEFT JOIN (SELECT CAST(now AS INTEGER) AS mark, MAX(seq) AS seq, by, at, undoes FROM changes
+					WHERE type = 'doc' AND record = ?1 AND field = 'canvas' GROUP BY now) AS line
+					ON line.mark = kept.mark
+				WHERE kept.file = ?1 AND (line.mark IS NOT NULL OR kept.label IS NOT NULL)
+				ORDER BY at DESC, line.seq DESC, kept.mark DESC`,
 				id,
-				VERSIONS,
-			).flatMap((line) => {
-				// a version shown again has a line for each time: the newest stands for it
-				if (seen.has(line.mark)) {
-					return []
-				}
-				seen.add(line.mark)
-				return [{ ...line, shown: line.mark === shown, undid: line.undid === 1 }]
-			})
+			).map((version) => ({
+				...version,
+				shown: version.mark === shown,
+				undid: version.undid === 1,
+			}))
 		},
+
+		/**
+		 * Gives a version of a canvas a label, the one shown when no mark says which: it is then
+		 * kept however many come after. Empty words take the label off. Answers the version's mark.
+		 */
+		nameVersion: (
+			id: string,
+			{ label, mark }: { readonly label: string; readonly mark?: number | undefined },
+			actor: Actor,
+		): number =>
+			sql.atomically(() => {
+				const file = docs.get(id)
+				if (file === undefined) {
+					throw refusal("NotFound")
+				}
+				if (file.kind !== "design") {
+					throw refusal("NotAllowedHere", "Only a design file has a canvas.")
+				}
+				if (file.archived || file.hidden) {
+					throw refusal("Archived")
+				}
+				const named = mark ?? file.canvas
+				if (!hasVersion(sql, id, named)) {
+					if (named !== file.canvas) {
+						throw refusal("NotFound", "That version is no longer kept.")
+					}
+					// a design nobody has changed yet has no version until now
+					opened(sql, id)
+					keepVersion(sql, id, named, canvasOf(sql, id))
+				}
+				const labelled = rows(
+					sql,
+					Schema.Struct({ mark: Schema.Int }),
+					"SELECT mark FROM design_versions WHERE file = ? AND label IS NOT NULL AND mark <> ?",
+					id,
+					named,
+				).length
+				if (label !== "" && labelled >= LABELS_MOST) {
+					throw refusal(
+						"BadInput",
+						`${LABELS_MOST} versions of this design have a label: that is the most. Take one off first.`,
+					)
+				}
+				sql.run(
+					"UPDATE design_versions SET label = ?, labelled_by = ?, labelled_at = ? WHERE file = ? AND mark = ?",
+					label === "" ? null : label,
+					label === "" ? null : actor.by,
+					label === "" ? null : actor.at,
+					id,
+					named,
+				)
+				records.beat()
+				return named
+			}),
 
 		/**
 		 * Shows an earlier version of a canvas again: one line of history, undone like any

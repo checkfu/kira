@@ -188,6 +188,7 @@ const readsOf = (
 		HostedBotsRetired: [one("", api.HostedBotsRetired(undefined, who))],
 		BotReplyPins: [one("", api.BotReplyPins(undefined, who))],
 		BotChatsMine: [one("", api.BotChatsMine(undefined, who))],
+		BotPlacesGet: [one("", api.BotPlacesGet(undefined, who))],
 		BotsMuted: [one("", api.BotsMuted(undefined, who))],
 		BotChats: each(
 			held.hosted,
@@ -198,6 +199,11 @@ const readsOf = (
 			held.chats.filter((chat) => chat.person === me),
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) => api.BotChatGet({ id: chat.id }, who),
+		),
+		BotReplyReactions: each(
+			held.chats.filter((chat) => chat.person === me),
+			(chat) => `code_sessions ${chat.id}`,
+			(chat) => api.BotReplyReactions({ chat: chat.id }, who),
 		),
 		BotChatMade: each(
 			held.chats.filter((chat) => chat.person === me),

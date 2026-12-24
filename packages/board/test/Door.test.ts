@@ -3921,7 +3921,7 @@ describe("the door", () => {
 				act(
 					{
 						command: "CodeStart",
-						input: { ...start, model: "sonnet", project: "Launch" },
+						input: { ...start, model: "sonnet", project: "Launch", leeway: "plans_first" },
 						key: "s",
 					},
 					call,
@@ -3932,6 +3932,7 @@ describe("the door", () => {
 			for (const line of [
 				"Runs on: the agent service",
 				"Model: sonnet",
+				"Plan first: Proposes a plan and changes nothing until you approve it",
 				SENT_TO_HOST,
 				"Project: Launch",
 				"Fix the flaky test",
@@ -3951,6 +3952,20 @@ describe("the door", () => {
 			assert.deepStrictEqual(
 				[session?.owner, session?.machine, session?.harness, session?.model, session?.life],
 				[ADA, null, "pi", "sonnet", { _tag: "Starting" }],
+			)
+			assert.strictEqual(session?.mode, "plans_first")
+			assert.strictEqual(
+				tagOf(() =>
+					act(
+						{
+							command: "CodeStart",
+							input: { prompt: "Fix it", harness: "claude-code", leeway: "plans_first" },
+							key: "m",
+						},
+						call,
+					),
+				),
+				"BadInput",
 			)
 			// it waits for a run, which whoever holds the board asks the host for
 			assert.deepStrictEqual(

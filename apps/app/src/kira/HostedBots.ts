@@ -1,5 +1,6 @@
 import { SentFiles } from "@kira/board/SentWith"
-import { Api, BotTemplateWhole, HostedBotCopied } from "@kira/board/Api"
+import { Api, HostedBotCopied } from "@kira/board/Api"
+import { BotId } from "@kira/board/Bots"
 import { BotWatch, WatchKind } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
@@ -73,6 +74,20 @@ export class PinBotReply extends UiRpc.CommandService<PinBotReply>()("kira/PinBo
 	tag: "BotReplyPin",
 	invalidates: () => [BotReplyPins],
 }) {}
+
+export class BotReplyReactions extends UiRpc.QueryService<BotReplyReactions>()(
+	"kira/BotReplyReactions",
+	{ group: Api, client: KiraClient, tag: "BotReplyReactions", staleTime: "10 seconds" },
+) {}
+export class ReactToBotReply extends UiRpc.CommandService<ReactToBotReply>()(
+	"kira/ReactToBotReply",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotReplyReact",
+		invalidates: ({ chat }) => [BotReplyReactions.entry({ chat })],
+	},
+) {}
 
 /** All the caller's chats, with every bot of theirs, newest first. */
 export class BotChatsMine extends UiRpc.QueryService<BotChatsMine>()("kira/BotChatsMine", {
@@ -181,12 +196,11 @@ export class BotTemplates extends UiRpc.QueryService<BotTemplates>()("kira/BotTe
 }) {}
 
 /**
- * Makes a bot of the caller's own from a teammate's template: its name, mark, instructions and
- * model, then its tasks (in the caller's time zone) and its watches. Nothing else of the
- * template comes with it.
+ * Makes a bot of the caller's own from a teammate's template, or from another of theirs: what it is
+ * told and its model, its tasks and its watches. Its memory, chats and connections stay behind.
  */
-export class CopyBotTemplate extends AppCommand.Service<CopyBotTemplate>()("kira/CopyBotTemplate", {
-	args: { template: BotTemplateWhole },
+export class CopyBot extends AppCommand.Service<CopyBot>()("kira/CopyBot", {
+	args: { from: BotId },
 	success: HostedBotCopied,
 	error: Failure,
 	invalidates: () => [...MADE_BOTS, Bots, BotNames],
@@ -194,13 +208,13 @@ export class CopyBotTemplate extends AppCommand.Service<CopyBotTemplate>()("kira
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ template }) =>
+				({ from }) =>
 					UiRpc.wrap(
 						Effect.gen(function* () {
 							// one call: the bot, its tasks (in this person's time zone) and its watches are made
 							// all together or not at all, and what did not come with it is named in the answer
 							return yield* client.HostedBotCopy({
-								from: template.id,
+								from,
 								id: yield* newId("agent"),
 								zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 							})
@@ -331,6 +345,37 @@ export class MuteBot extends UiRpc.CommandService<MuteBot>()("kira/MuteBot", {
 	tag: "BotMute",
 	invalidates: () => [BotsMuted],
 }) {}
+
+/** Where the person keeps their conversations in the Bots sidebar. */
+export class BotPlacesOf extends UiRpc.QueryService<BotPlacesOf>()("kira/BotPlacesOf", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotPlacesGet",
+	staleTime: "1 minute",
+}) {}
+export class SetBotPlaces extends UiRpc.CommandService<SetBotPlaces>()("kira/SetBotPlaces", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotPlacesSet",
+	invalidates: () => [BotPlacesOf],
+}) {}
+/** Makes a section, last, with this conversation in it. */
+export class MakeBotSection extends AppCommand.Service<MakeBotSection>()("kira/MakeBotSection", {
+	args: { name: Schema.String, item: Schema.String },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [BotPlacesOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ name, item }) =>
+					Effect.flatMap(newId("section"), (id) =>
+						UiRpc.wrap(client.BotPlacesSet({ change: { _tag: "SectionMade", id, name, item } })),
+					),
+		),
+	)
+}
 
 /** The caller has a chat open, with the answer of `at` in it. */
 export class SeeBotChat extends UiRpc.CommandService<SeeBotChat>()("kira/SeeBotChat", {
@@ -584,6 +629,7 @@ export const HostedBotsData = together(
 	refreshed(HostedBotsShared),
 	refreshed(BotChats),
 	together(refreshed(BotReplyPins), held(PinBotReply)),
+	together(refreshed(BotReplyReactions), held(ReactToBotReply)),
 	refreshed(BotChatGet),
 	held(MakeHostedBot),
 	refreshed(BotChatCosts),
@@ -610,9 +656,12 @@ export const HostedBotsData = together(
 	held(RemoveBotWatch),
 	refreshed(BotChatsMine),
 	refreshed(BotTemplates),
-	held(CopyBotTemplate),
+	held(CopyBot),
 	refreshed(BotsMuted),
 	held(MuteBot),
+	refreshed(BotPlacesOf),
+	held(SetBotPlaces),
+	held(MakeBotSection),
 	held(SeeBotChat),
 	held(OpenConversation),
 )

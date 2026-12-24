@@ -4,7 +4,7 @@ import type { WaitingMessage } from "@kira/board/CodeWaiting"
 import * as Effect from "effect/Effect"
 import { hostSaid } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
-import { instructionsNote } from "./InstructionsNote.ts"
+import { chatNotes } from "./ChatNotes.ts"
 
 // What waits for a session's agent, sent when it rests. One message goes at a time, the oldest, and
 // it goes once: it is claimed in the step that picks it, and sent under a name of its own, which
@@ -32,8 +32,8 @@ const deliver = (
 	run: string,
 ): Effect.Effect<Sending> =>
 	Effect.suspend(() => {
-		// a bot's conversation is told what its person changed of its bot's instructions; a coding session has none
-		const instructions = instructionsNote(board, message.session)
+		// a bot's conversation is told what is new for it; a coding session has nothing of the kind
+		const along = chatNotes(board, message.session)
 		return checkfu
 			.message(
 				run,
@@ -42,9 +42,9 @@ const deliver = (
 				waitingName(message.id),
 				undefined,
 				message.sentWith ?? undefined,
-				instructions.notes,
+				along.notes,
 			)
-			.pipe(Effect.tap(() => Effect.sync(() => instructions.told())))
+			.pipe(Effect.tap(() => Effect.sync(() => along.told())))
 	}).pipe(
 		Effect.map(() => {
 			board.codeWaiting.delivered(message.id)

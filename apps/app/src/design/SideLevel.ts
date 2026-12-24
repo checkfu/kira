@@ -29,6 +29,7 @@ const styles = stylex.create({
 		gap: 6,
 		width: "100%",
 		height: density.header,
+		flexShrink: 0,
 		paddingInline: 8,
 		borderWidth: 0,
 		borderRadius: 6,
@@ -43,6 +44,7 @@ const styles = stylex.create({
 	},
 	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	name: {
+		flexShrink: 0,
 		margin: 0,
 		paddingInline: 8,
 		paddingBlockEnd: 8,

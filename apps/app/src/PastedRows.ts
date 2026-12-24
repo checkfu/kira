@@ -1,3 +1,4 @@
+import { checkIn, namesIn, numberIn } from "@kira/board/CellText"
 import { FIRST_PREFIX, isCalendarDay } from "@kira/board/Values"
 import { linkRead } from "./TableLinks.ts"
 import { readTsv } from "./ui/uicontext/components/Tsv.ts"
@@ -31,10 +32,6 @@ export interface Unread {
 /** The fields a paste can fill: live ones. */
 const pastable = (fields: ReadonlyArray<TableField>) => fields.filter((field) => !field.retired)
 
-/** How spreadsheets and people write a checkbox. */
-const CHECKED_WORDS: ReadonlySet<string> = new Set(["true", "yes", "1", "x", "✓", "checked"])
-const UNCHECKED_WORDS: ReadonlySet<string> = new Set(["false", "no", "0", "unchecked"])
-
 /** What a cell says as its field's kind takes it, or undefined when the kind can't read it. */
 const cellOf = (field: TableField, text: string, prefix: string): CellValue | undefined => {
 	const trimmed = text.trim()
@@ -44,30 +41,20 @@ const cellOf = (field: TableField, text: string, prefix: string): CellValue | un
 	switch (field.kind) {
 		case "link":
 			return linkRead(trimmed, prefix)
-		case "number": {
-			if (
-				!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(trimmed)
-			) {
-				return undefined
-			}
-			const number = Number(trimmed.replaceAll(",", ""))
-			return Number.isFinite(number) ? number : undefined
-		}
+		case "number":
+			return numberIn(trimmed)
 		case "date":
 			return /^\d{4}-\d{2}-\d{2}$/u.test(trimmed) && isCalendarDay(trimmed) ? trimmed : undefined
 		case "checkbox": {
-			const said = trimmed.toLowerCase()
-			return CHECKED_WORDS.has(said) ? CHECKED : UNCHECKED_WORDS.has(said) ? null : undefined
+			const checked = checkIn(trimmed)
+			return checked === undefined ? undefined : checked ? CHECKED : null
 		}
 		case "url":
 		case "email":
 		case "phone":
 			return linkedCell(field.kind, trimmed)
 		case "multi": {
-			const names = trimmed
-				.split(/[,\n]/u)
-				.map((name) => name.trim())
-				.filter((name) => name !== "")
+			const names = namesIn(trimmed)
 			return names.every((name) => field.choices.some((choice) => choice.name === name))
 				? choicesCell(names)
 				: undefined

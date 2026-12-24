@@ -61,20 +61,22 @@ const restated = (
 		}
 		const replace = dark(layer.id) ? inDark : now
 		const runs = rewritten(layer.runs, replace)
+		// a drawing names tokens in its markup: its stroke, its fill
+		const content = layer.kind === "vector" ? replace(layer.content) : layer.content
 		return [
 			...Object.entries(layer.styles).flatMap(([prop, value]) =>
 				replace(value) === value
 					? []
 					: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: replace(value) }],
 			),
-			...(sameRuns(runs, layer.runs)
+			...(content === layer.content && sameRuns(runs, layer.runs)
 				? []
 				: [
 						{
 							_tag: "SetLayer" as const,
 							layer: layer.id,
 							slot: "content" as const,
-							value: layer.content,
+							value: content,
 							...(runs !== undefined && { runs }),
 						},
 					]),
@@ -167,6 +169,14 @@ export const tokenDeleted = (design: Design, name: string): ReadonlyArray<Change
 					instance === layer.id
 						? { _tag: "SetStyle", layer: instance, prop, value }
 						: { _tag: "SetPartStyle", layer: instance, part, prop, value },
+				)
+			}
+			const drawing = layer.kind === "vector" ? replace(layer.content) : layer.content
+			if (drawing !== layer.content && projected?.content !== drawing) {
+				edits.push(
+					instance === layer.id
+						? { _tag: "SetLayer", layer: instance, slot: "content", value: drawing }
+						: { _tag: "SetPartLayer", layer: instance, part, slot: "content", value: drawing },
 				)
 			}
 			const runs = rewritten(layer.runs, replace)

@@ -561,6 +561,63 @@ export type SessionMode = typeof SessionMode.Type
 export const modeOf = (planning: boolean, askOnly: boolean): SessionMode =>
 	askOnly ? "only_asks" : planning ? "plans_first" : "works"
 
+/**
+ * How much a session on the host may do by itself, as its person picks it: one choice, which its
+ * mode and what it stops to ask are kept from. `works` runs everything as it likes; `asks_first`
+ * stops before each command and file change; the other two are its mode's own.
+ */
+export const Leeway = Schema.Literals(["works", "asks_first", "plans_first", "only_asks"])
+
+export type Leeway = typeof Leeway.Type
+
+/**
+ * What a running session can be moved to. Not to only answering, and one that only answers moves to
+ * nothing: its repository was given it to read alone, for good.
+ */
+export const LeewayWhileGoing = Leeway.pick(["works", "asks_first", "plans_first"])
+
+export type LeewayWhileGoing = typeof LeewayWhileGoing.Type
+
+/** What each is called, and what it means to the session's person. */
+export const LEEWAY_WORDS: Readonly<
+	Record<Leeway, { readonly label: string; readonly means: string }>
+> = {
+	works: { label: "Do the work", means: "Runs commands and changes files without asking" },
+	asks_first: {
+		label: "Ask first",
+		means: "Waits for your yes before each command and file change",
+	},
+	plans_first: {
+		label: "Plan first",
+		means: "Proposes a plan and changes nothing until you approve it",
+	},
+	only_asks: { label: "Only answer", means: "Reads the code and answers. It never changes files" },
+}
+
+/** The choice a session stands at. */
+export const leewayOf = ({ mode, asks }: Pick<CodeSession, "mode" | "asks">): Leeway =>
+	mode !== "works" ? mode : asks === "never" ? "works" : "asks_first"
+
+/** How a session its person moved to this stands. */
+export const heldTo = (leeway: LeewayWhileGoing): Pick<CodeSession, "mode" | "asks"> => ({
+	mode: leeway === "plans_first" ? "plans_first" : "works",
+	asks: leeway === "asks_first" ? "commands_and_files" : "never",
+})
+
+/** A choice as a start carries it: nothing for a session that just works. */
+export const startsWith = (leeway: Leeway) => {
+	switch (leeway) {
+		case "works":
+			return {}
+		case "asks_first":
+			return { asks: "commands_and_files" as const }
+		case "plans_first":
+			return { planFirst: true as const }
+		case "only_asks":
+			return { askOnly: true as const }
+	}
+}
+
 /** Where a forked session was made from: the session, and where in its events that turn ended. */
 export const ForkedFrom = Schema.Struct({
 	session: Id,
@@ -651,6 +708,10 @@ export const CodeSession = Schema.Struct({
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** What it stops to ask its person before; "never" from before it could ask. */
 	asks: CodeAsks.pipe(Schema.withDecodingDefaultKey(Effect.succeed("never" as const))),
+	/** What its person moved it to while a turn ran: it holds from the next one. Null otherwise. */
+	nextLeeway: Schema.NullOr(LeewayWhileGoing).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	/** The most it may spend on the host, in millionths of a dollar; null for no limit (SpendLimits.ts). */
 	spend_limit: Schema.NullOr(SpendLimit).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** How hard its agent thinks, set as it starts; null for the model's own. A level added since reads as none. */

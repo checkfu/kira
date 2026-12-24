@@ -1,3 +1,4 @@
+import { LabelVersion } from "./LabelVersion.ts"
 import { Compare } from "./Compare.ts"
 import { keptDrawn, placeKept } from "../Drawn.ts"
 import { mixedAcross } from "./MixedAcross.ts"
@@ -96,6 +97,7 @@ import { unread } from "./FileUnread.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontsOf } from "./Fonts.ts"
+import { IconPicker, iconHtml } from "./IconPicker.ts"
 import { MissingFonts } from "./MissingFonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { PanelTop } from "./PanelTop.ts"
@@ -157,6 +159,7 @@ import {
 	PIXEL_GRID,
 	PIXEL_SNAP,
 	NUDGE,
+	SAVE_VERSION,
 	LAYOUT_GUIDES,
 	RULERS,
 	POINTERS,
@@ -273,6 +276,8 @@ const DesignPageMade = DesignPageSpec.make({
 						["¡", "design"],
 						["2", "theme"],
 						["™", "theme"],
+						["3", "icons"],
+						["£", "icons"],
 					] as const
 				).map(([key, tab]) => ({
 					key,
@@ -972,6 +977,7 @@ const DesignPageMade = DesignPageSpec.make({
 							// (SEEN, KIR-247: with nothing picked they collapsed to one line); with nothing
 							// picked they are off, and say why
 							exports: [
+								{ value: SAVE_VERSION, label: "Save a version", disabled: false },
 								...SAVES.map(({ value, label }) => {
 									const none =
 										selected === undefined
@@ -1139,6 +1145,12 @@ const DesignPageMade = DesignPageSpec.make({
 					props: { id: h.props.id, target: { _tag: "Version", ...model.comparing } },
 					onEmit: () => DesignPageMessage.ComparedVersion({}),
 				}),
+			model.labelling !== undefined &&
+				LabelVersion(h, {
+					key: "label-version",
+					props: { id: h.props.id, version: model.labelling },
+					onEmit: () => DesignPageMessage.LabellingVersion({}),
+				}),
 			model.nudging === true &&
 				NudgeSettings(h, {
 					far: model.farNudge ?? FAR_NUDGE,
@@ -1266,6 +1278,15 @@ const DesignPageMade = DesignPageSpec.make({
 								},
 							})
 						: [],
+				icons:
+					model.sideTab === "icons" &&
+					IconPicker(h, {
+						key: "icons",
+						props: { locked },
+						onEmit: {
+							PickedIcon: ({ icon }) => DesignPageMessage.PutIcon({ html: iconHtml(icon) }),
+						},
+					}),
 				menuArea: area,
 				components: ComponentList(h, {
 					locked,
@@ -1313,6 +1334,7 @@ const DesignPageMade = DesignPageSpec.make({
 				renaming: model.renaming,
 				folded: new Set(model.folded ?? []),
 				versionsOpen: model.versionsOpen === true,
+				labelledOnly: model.labelledOnly === true,
 				find: model.find ?? "",
 				stepped: model.stepped ?? null,
 				versions,
@@ -1335,6 +1357,9 @@ const DesignPageMade = DesignPageSpec.make({
 					shown: (layer) => DesignPageMessage.ShownPicked({ layer }),
 					compare: (mark, shown) => DesignPageMessage.ComparedVersion({ pair: { mark, shown } }),
 					versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
+					versionLabelled: (mark, was) =>
+						DesignPageMessage.LabellingVersion({ version: { mark, was } }),
+					labelledOnly: (on) => DesignPageMessage.ToggledLabelledOnly({ on }),
 					versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
 					found: (text) => DesignPageMessage.TypedFind({ text }),
 					stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
@@ -1753,7 +1778,8 @@ const DesignPageMade = DesignPageSpec.make({
 							typing: model.typing ?? null,
 							page,
 							spare: pages.length > 1,
-							frames: selected === undefined ? [] : framesFor(selected, layers),
+							frames:
+								selected === undefined ? [] : framesFor(new Set([selected.id, ...also]), layers),
 							targets: linkTargets(pages, layers),
 							colors: colorsIn(layers),
 							refusals: model.refusals ?? 0,
@@ -1896,6 +1922,7 @@ const DesignPageMade = DesignPageSpec.make({
 								tinted: (props, value, live) =>
 									DesignPageMessage.Tinted({ props: [...props], value, live }),
 								named: (name) => DesignPageMessage.Named({ name }),
+								iconSwapped: (icon) => DesignPageMessage.SwappedIcon({ icon }),
 								wrote: (content) => DesignPageMessage.Wrote({ content }),
 								typed: (content) => DesignPageMessage.Typed({ content }),
 								styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),

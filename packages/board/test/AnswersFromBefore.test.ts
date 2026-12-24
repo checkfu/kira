@@ -179,7 +179,7 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { textStyles: [], textStyle: null })
 	})
 
-	it("reads a canvas's version from before it said an Undo put it back as not put back so", () => {
+	it("reads a canvas's version from before it said an Undo put it back, and from before labels, as neither", () => {
 		const read = Schema.decodeUnknownSync(CanvasVersion)
 		assert.deepStrictEqual(read({ mark: 3, by: "person_a", at: 1, shown: true }), {
 			mark: 3,
@@ -187,6 +187,7 @@ describe("an answer from the version before", () => {
 			at: 1,
 			shown: true,
 			undid: false,
+			label: null,
 		})
 	})
 

@@ -153,6 +153,11 @@ export interface ConversationScrollState {
 
 /** how close to an end counts as reaching it, so more messages arrive before the reader gets there */
 const endDistance = 240
+/**
+ * How long, in ms, after its row is there a view is still opening: the messages under the row are
+ * laid out a moment after it, so a row that seems to be on the last screen may not be.
+ */
+const settlesIn = 1500
 
 interface Options {
 	readonly unread: string | undefined
@@ -183,6 +188,8 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	// the view opens at its row (the one asked for, else the unread line) once, when it is there: at
 	// the start, or when what the row sits in arrives after the view did, until the reader scrolls
 	let opening = true
+	/** when the row was first there */
+	let rowSince: number | undefined
 
 	const follow = (next: boolean) => {
 		if (following === next) {
@@ -294,11 +301,13 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		if (!opening || start === null || viewport.clientHeight === 0) {
 			return
 		}
-		opening = false
 		openedAt = openAt
+		rowSince ??= performance.now()
 		const offset =
 			start.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
-		if (unfinished || viewport.scrollHeight - offset > viewport.clientHeight) {
+		const further = unfinished || viewport.scrollHeight - offset > viewport.clientHeight
+		opening = !further && performance.now() - rowSince < settlesIn
+		if (further) {
 			viewport.scrollTop = Math.max(0, offset - viewport.clientHeight / 3)
 			previousTop = viewport.scrollTop
 			follow(false)
@@ -355,6 +364,7 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 			}
 			openAt = next
 			opening = true
+			rowSince = undefined
 			openAtRow()
 		},
 		setUnfinished: (next: boolean) => {

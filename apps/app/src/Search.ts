@@ -80,6 +80,7 @@ import {
 	AppRoute,
 	atMessage,
 	botChatHref,
+	botGroupHref,
 	codeSessionHref,
 	hostedBotHref,
 	placeRoute,
@@ -242,6 +243,15 @@ const hadOf = (
 	prefix,
 	...(Option.getOrUndefined(AsyncResult.value(prefixes))?.former ?? []),
 ]
+
+/** What every conversation found by its words shows: the line that holds them. */
+const saidHit = (said: Found["said"][number], query: string) => ({
+	id: said.session,
+	key: "",
+	line: markedParts(said.line, query),
+	archived: said.archived,
+	rank: said.archived ? ARCHIVED_SAID : SAID,
+})
 
 const groupsOf = (
 	found: Found | undefined,
@@ -441,7 +451,44 @@ const groupsOf = (
 					context: undefined,
 					rank: SAID,
 				})),
+				...found.said
+					.filter(
+						({ bot, session }) =>
+							bot === null &&
+							!namedSessions.some((hit) => hit.id === session) &&
+							!fromPrompts.some((hit) => hit.id === session),
+					)
+					.map((said) => ({
+						...saidHit(said, query),
+						href: codeSessionHref(said.session, said.turn),
+						title: said.title || "Session",
+						lead: { icon: "branch" as const },
+						context: undefined,
+					})),
 			].slice(0, EACH),
+		},
+		{
+			name: "Chats with bots",
+			hits: found.said.flatMap((said) =>
+				said.bot === null
+					? []
+					: [
+							{
+								...saidHit(said, query),
+								// one bot's part of a group is read in the group
+								href:
+									said.group === null
+										? AppRoute.BotChat.href({
+												params: { id: said.session },
+												search: said.turn === null ? {} : { turn: said.turn },
+											})
+										: botGroupHref(said.group),
+								title: said.title || "Chat",
+								lead: { icon: "bot" as const },
+								context: `with ${said.bot.name}`,
+							},
+						],
+			),
 		},
 		{
 			name: "Views",
