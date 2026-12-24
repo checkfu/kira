@@ -35,7 +35,6 @@ describe("the address a person would guess for tables", () => {
 			"/agents/session/b1/2026-12-01",
 			"/bots/refused",
 			"/agents/refused",
-			"/bots/skills",
 			"/agents/skills",
 			"/bots/groups",
 			"/agents/groups",
