@@ -4053,6 +4053,34 @@ describe("the door", () => {
 			)
 		})
 
+		it("refuses a pull request before anyone is asked where only the issue has a project", () => {
+			const { act, board, call } = door(true)
+			board.projects.create({ id: "p", title: "Web" }, person(ADA, 2), "p")
+			board.projects.edit("p", "repo", null, "https://github.com/acme/web", person(ADA, 2), "r")
+			board.issues.file({ id: "t", title: "Ship", project: "p" }, person(ADA, 3), "t")
+			board.pullRequests.seen(
+				{
+					repo: "acme/web",
+					number: 7,
+					title: "Make login work",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					body: "",
+					branch: "from-7",
+					fork: false,
+				},
+				4,
+			)
+			const base = { kind: "pull", number: 7 }
+			// the session itself is given no project from its issue
+			assert.strictEqual(
+				refusedBy(() =>
+					act({ command: "CodeStart", input: { ...start, issue: "KIR-1", base }, key: "a" }, call),
+				)?.tag,
+				"BadInput",
+			)
+		})
+
 		it("refuses in words what does not go together, and the host where there is none", () => {
 			const hosted = door(true)
 			hosted.board.machines.connect(

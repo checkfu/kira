@@ -443,7 +443,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 		if (command === "CodeStart") {
 			// It runs for its person, on the workspace's model keys or as their own tool on their
 			// machine, so it waits for that person unless they said this agent need not ask; and
-			// always when its words may be from outside, when it starts on someone else's code, or when it has started many today.
+			// always when its words may be from outside, when it starts on someone else's code, or when it
+			// has started many today.
 			const given = decode(Acts.CodeStart.input, input)
 			// on the host there is no machine; what is said of where it runs follows from that
 			const tool = onHost(given)
@@ -466,8 +467,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 					)
 				}
 			}
-			// read before anybody is asked: one it can't start from is refused now, not after a yes
-			const base = board.code.startsFrom(project?.id ?? null, given.base) ?? null
+			// read before anybody is asked, in the project the session will have, which an issue's is not:
+			// one it can't start from is refused now, not after a yes
+			const named = given.project === undefined ? null : findProject(given.project).id
+			const base = board.code.startsFrom(named, given.base) ?? null
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
 				board.bots.get(actor.by)?.mayStartCode === true &&
