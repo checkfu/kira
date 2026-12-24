@@ -288,7 +288,7 @@ const Framed = Html.component({
 							children: [
 								AppShell(h, {
 									key: "shell",
-									props: { label: "Designs", title: "App" },
+									props: { ownKeys: undefined, label: "Designs", title: "App" },
 									onEmit: {},
 									slots: {
 										sidebar: h.nav.attrs({ "aria-label": "The list" }).children("list"),

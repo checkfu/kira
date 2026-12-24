@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CycleName, cycleStands } from "@kira/board/Cycles"
 import { Day } from "@kira/board/Values"
@@ -97,7 +98,7 @@ export const CyclesPage = Html.component({
 	message: CyclesMessage,
 	// one that was on its way is not sent again by Back or a reload
 	restore: ({ draft }) => ({ draft: draft === null ? null : { ...draft, sending: false } }),
-	queries: { cycles: { query: CyclesOf, args: () => ({}) } },
+	queries: { cycles: { query: CyclesOf, args: () => ({}) }, preferences: ownKeysQuery },
 }).make({
 	init: () => ({ draft: null }),
 	update: ($, message) => {
@@ -198,6 +199,7 @@ export const CyclesPage = Html.component({
 				RecordList(h, {
 					key: "cycles",
 					props: {
+						ownKeys: ownKeysOf(h),
 						pageKeys: true,
 						rowHeight: LIST_ROW,
 						label: "Cycles",

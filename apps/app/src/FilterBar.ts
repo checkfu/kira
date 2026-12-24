@@ -423,6 +423,8 @@ export const FilterChips = <M, R = never>(
 export const FilterBar = <M>(
 	h: Html.H<M>,
 	options: FilterData & {
+		/** the key that opens it, as this person has it */
+		readonly shortcut: string
 		readonly menu: FilterMenu
 		readonly messages: FilterMessages<M>
 	},
@@ -484,7 +486,7 @@ export const FilterBar = <M>(
 			picking?.label ?? (menu === null || menu.step === "fields" ? undefined : LABELS[menu.step]),
 		// the field list and the many-value fields stay open for the next pick
 		multi: menu !== null && (menu.step === "fields" || MANY.has(menu.step)),
-		shortcut: "F",
+		shortcut: options.shortcut,
 		messages,
 	})
 }

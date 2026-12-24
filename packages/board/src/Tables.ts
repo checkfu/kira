@@ -3710,4 +3710,8 @@ CREATE VIEW lake_spend AS
 		)
 	);
 `,
+	`
+-- the shortcuts a person changed, by id, as JSON: only what differs from the app's own
+ALTER TABLE person_settings ADD COLUMN keys TEXT NOT NULL DEFAULT '{}';
+`,
 ]

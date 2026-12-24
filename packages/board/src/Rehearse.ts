@@ -742,6 +742,7 @@ export const readsOf = (
 		),
 		InboxRead: [one("", api.InboxRead(undefined, who))],
 		NotificationsGet: [one("", api.NotificationsGet(undefined, who))],
+		PreferencesGet: [one("", api.PreferencesGet(undefined, who))],
 		Following: each(
 			held.projects.slice(0, 1),
 			(id) => `projects ${id}`,

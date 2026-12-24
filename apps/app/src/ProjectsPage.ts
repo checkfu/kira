@@ -1,7 +1,10 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
-import { PROJECT_FIELDS, PROJECT_FILTER } from "./ProjectKeys.ts"
+import { FILTER_KEY, filterKey } from "./issue/Keys.ts"
+import { PROJECT_FIELDS } from "./ProjectKeys.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { LIST_ROW } from "./Density.ts"
 import { dayLabel, dayToIso } from "./Dates.ts"
@@ -291,6 +294,7 @@ export const ProjectsPage = Html.component({
 	message: ProjectsPageMessage,
 	restore: (model) => ({ ...model, draft: projectDraftAtRest(model.draft) }),
 	queries: {
+		preferences: ownKeysQuery,
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 	},
@@ -310,9 +314,11 @@ export const ProjectsPage = Html.component({
 		narrow: false,
 	}),
 	// F opens the filter, as on the issues
-	subscriptions: () => [
+	subscriptions: ($) => [
 		onNarrow((narrow) => ProjectsPageMessage.ChangedWidth({ narrow })),
-		pageKeys([{ key: PROJECT_FILTER, message: ProjectsPageMessage.OpenedFilter() }]),
+		pageKeys(
+			ownPresses(ownKeysOf($), [{ ...FILTER_KEY, message: ProjectsPageMessage.OpenedFilter() }]),
+		),
 	],
 	update: ($, message) => {
 		const draft = (change: (d: ProjectWriting) => ProjectWriting) =>
@@ -502,6 +508,7 @@ export const ProjectsPage = Html.component({
 				),
 				h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
 					ProjectFilterButton(h, {
+						shortcut: filterKey(ownKeysOf(h)),
 						chosen: model.chosen,
 						people,
 						menu: model.filterMenu,
@@ -576,6 +583,7 @@ export const ProjectsPage = Html.component({
 						})
 					: RecordList(h, {
 							props: {
+								ownKeys: ownKeysOf(h),
 								pageKeys: true,
 								rowHeight: LIST_ROW,
 								label: "Projects",

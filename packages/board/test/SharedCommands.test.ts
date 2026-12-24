@@ -63,6 +63,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	Stars: { none: "a person's own sidebar" },
 	Views: { by: "search" },
 	NotificationsGet: { none: "a person's own settings" },
+	PreferencesGet: { none: "a person's own settings" },
 	InboxRead: { none: "a person's own inbox" },
 	Following: { none: "a person's own inbox" },
 	Thread: { by: "get issue" },

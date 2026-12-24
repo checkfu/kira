@@ -1379,6 +1379,18 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"PreferencesGet": {
+		"payload": "3eacb7e067800267",
+		"success": "e683b8e22935b438",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"PreferencesSet": {
+		"payload": "57eec3445b29bf04",
+		"success": "e683b8e22935b438",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"PrivateChannelCreate": {
 		"payload": "2b1dbf2ccefbf91b",
 		"success": "f850cebeadaea2e9",

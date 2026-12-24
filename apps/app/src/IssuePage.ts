@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
@@ -44,7 +45,8 @@ import { besideSource } from "./ui/uicontext/components/Beside.ts"
 import { BackOr, FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { PickerSearch } from "./PropertyPickers.ts"
-import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
+import type { OwnPageKey } from "./ui/uicontext/components/OwnKeys.ts"
+import { keyFor, ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { listFields, originalField, parentField, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { CopyLink } from "./CopyLink.ts"
@@ -395,7 +397,12 @@ const setLink = (link: NewLink, on: boolean) =>
 export const IssuePage = Html.component({
 	name: "IssuePage",
 	// the pieces' words: kira's, from the shell
-	reads: { looking: lookingSource, locale: localeSource, now: nowSource, beside: besideSource },
+	reads: {
+		looking: lookingSource,
+		locale: localeSource,
+		now: nowSource,
+		beside: besideSource,
+	},
 	props: Schema.Struct({
 		number: Schema.NullOr(Schema.Int),
 		/** the letters of the key it was opened by: no issue here unless the workspace has had them */
@@ -424,6 +431,7 @@ export const IssuePage = Html.component({
 	// a label that was on its way has no answer coming to a page brought back from history
 	restore: (model) => ({ ...model, making: noNewLabel }),
 	queries: {
+		preferences: ownKeysQuery,
 		me: { query: GetMe, args: () => ({}) },
 		// the prefixes the workspace has had: any of them names its issues
 		prefixes: { query: WorkspacePrefixOf, args: () => ({}) },
@@ -497,41 +505,45 @@ export const IssuePage = Html.component({
 		// picker is open; Escape on the page itself (nothing focused), which `escapeDoes` reads with
 		// whether a picker is open
 		subscriptions: ($) => [
-			pageKeys([
-				...ISSUE_PAGE_KEYS.flatMap(
-					({ key, act, edits }): ReadonlyArray<PageKey<IssuePageMessage>> =>
-						act._tag === "Escape"
-							? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
-							: act._tag === "Step"
-								? $.model.picker === null && placeOf($)._tag === "InAList"
-									? [{ key, message: IssuePageMessage.Stepped({ by: act.by }) }]
-									: []
-								: $.model.picker !== null ||
-									  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
-									? []
-									: [
-											{
-												key,
-												message:
-													act._tag === "Field"
-														? IssuePageMessage.OpenedPicker({ key: act.field })
-														: IssuePageMessage.Triaged({ move: act.move }),
-											},
-										],
-				),
-				// beside a list (the inbox), the page that holds it has the side panel
-				...($.props.beside === true ? [] : [sideKey(IssuePageMessage.ToggledSide())]),
-				// copy keys read the issue, so an archived one has them too
-				// (a letter pressed with Shift comes as a capital)
-				...ISSUE_COPIES.flatMap(({ key, copy }) =>
-					[key, key.toUpperCase()].map((each) => ({
-						key: each,
-						mod: true,
-						shift: true,
-						message: IssuePageMessage.PressedCopy({ copy }),
-					})),
-				),
-			]),
+			pageKeys(
+				ownPresses(ownKeysOf($), [
+					...ISSUE_PAGE_KEYS.flatMap(
+						({ id, key, act, edits }): ReadonlyArray<OwnPageKey<IssuePageMessage>> =>
+							act._tag === "Escape"
+								? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
+								: act._tag === "Step"
+									? $.model.picker === null && placeOf($)._tag === "InAList"
+										? [{ id, key, message: IssuePageMessage.Stepped({ by: act.by }) }]
+										: []
+									: $.model.picker !== null ||
+										  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
+										? []
+										: [
+												{
+													id,
+													key,
+													message:
+														act._tag === "Field"
+															? IssuePageMessage.OpenedPicker({ key: act.field })
+															: IssuePageMessage.Triaged({ move: act.move }),
+												},
+											],
+					),
+					// beside a list (the inbox), the page that holds it has the side panel
+					...($.props.beside === true ? [] : [sideKey(IssuePageMessage.ToggledSide())]),
+					// copy keys read the issue, so an archived one has them too
+					// (a letter pressed with Shift comes as a capital)
+					...ISSUE_COPIES.flatMap(({ key, copy, shortcut }) =>
+						[key, key.toUpperCase()].map((each) => ({
+							id: shortcut,
+							key: each,
+							mod: true,
+							shift: true,
+							message: IssuePageMessage.PressedCopy({ copy }),
+						})),
+					),
+				]),
+			),
 			// a title typed in is saved when typing pauses, not only when its field is left
 			...Object.entries($.model.typing).flatMap(([id, { title }]) =>
 				title?._tag === "Typing"
@@ -875,7 +887,15 @@ export const IssuePage = Html.component({
 										h.props.beside !== true &&
 											sideToggle(h, model.side, IssuePageMessage.ToggledSide()),
 										place._tag === "InAList" &&
-											WalkSteps(h, place, (by) => IssuePageMessage.Stepped({ by })),
+											WalkSteps(
+												h,
+												place,
+												{
+													next: keyFor(ownKeysOf(h), "move.next", "j"),
+													previous: keyFor(ownKeysOf(h), "move.previous", "k"),
+												},
+												(by) => IssuePageMessage.Stepped({ by }),
+											),
 									],
 								}
 							})()
@@ -1124,14 +1144,16 @@ const issueView = (
 					.attrs({ role: "group", "aria-label": "Triage", ...sx(styles.triage) })
 					.children(
 						h.span.attrs(sx(styles.triageSays)).children("In Triage"),
-						...TRIAGE_MOVES.map(({ key, move, label }) =>
+						...TRIAGE_MOVES.map(({ id, key, move, label }) =>
 							Button(h, { size: "sm", emphasis: "outline", style: styles.triageMove })
 								.key(move)
 								.attrs({ disabled: issue.archived ? "" : undefined })
 								.on("click", IssuePageMessage.Triaged({ move }))
 								.children(
 									label,
-									h.span.attrs(sx(styles.triageKey)).children(Kbd(h, key, { size: "sm" })),
+									h.span
+										.attrs(sx(styles.triageKey))
+										.children(Kbd(h, keyFor(ownKeysOf(h), id, key), { size: "sm" })),
 								),
 						),
 					),

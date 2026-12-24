@@ -159,6 +159,7 @@ const ROWS = {
 	Views: { none: "saved views of issues" },
 	IssueTemplates: { none: "issue templates" },
 	NotificationsGet: { none: "the caller's settings" },
+	PreferencesGet: { none: "the caller's settings" },
 	InboxRead: { ask: (api, as) => api.InboxRead(undefined, as), bobSees: "none" },
 	Following: { ask: (api, as) => api.Following({ type: "channel", id: "dm1" }, as) },
 	Thread: {
@@ -493,6 +494,7 @@ const ROWS = {
 	ViewDelete: { none: "views" },
 	EmojiSet: { ask: (api, as) => api.EmojiSet({ message: "said1", emoji: "🎉", on: true }, as) },
 	NotificationsSet: { none: "the caller's settings" },
+	PreferencesSet: { none: "the caller's settings" },
 	NoticeMark: { none: "the caller's own notices" },
 	AutomationNoticeMark: { none: "the caller's own notices" },
 	FollowSet: { ask: (api, as) => api.FollowSet({ type: "channel", id: "dm1", on: true }, as) },

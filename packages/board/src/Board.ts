@@ -135,6 +135,7 @@ import {
 	readerOf,
 } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
+import { makePreferences } from "./Preferences.ts"
 import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
@@ -360,6 +361,7 @@ export const makeBoard = (
 		sql.run("UPDATE bot_watches SET seen_at = MAX(seen_at, ?) WHERE bot = ?", actor.at, id)
 	}
 	const notices = makeNotices(sql)
+	const preferences = makePreferences(sql)
 	const conversationRuns = makeConversationRuns(sql, () => records.beat())
 	const tasks = makeBotTasks(
 		sql,
@@ -1994,6 +1996,7 @@ export const makeBoard = (
 		imports,
 		approvals,
 		notices,
+		preferences,
 		sessions,
 		atomically,
 		undoGroups,

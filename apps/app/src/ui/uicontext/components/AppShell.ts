@@ -25,6 +25,9 @@ import { safeArea } from "./safeArea.stylex.ts"
 import { iconPaths } from "./icons/paths.ts"
 import { direction, inlineKey } from "./Direction.ts"
 import { labels, localeSource } from "./Locale.ts"
+import { formatKeys } from "./Kbd.ts"
+import { keyFor, OwnKeysProp, ownPresses } from "./OwnKeys.ts"
+import type { OwnKeys } from "./OwnKeys.ts"
 import { pageKeys } from "./PageKeys.ts"
 import { appShellLabels } from "./locale/en/appShell.ts"
 import { isElement, isHtmlElement } from "./Nodes.ts"
@@ -84,6 +87,8 @@ export const insetFree = stylex.createTheme(safeArea, {
 export const REGIONS = ["rail", "sidebar", "tabs", "main", "panel", "status"] as const
 
 export const AppShellProps = /* @__PURE__ */ Schema.Struct({
+	/** the keys the person changed, by the shortcuts' ids (OwnKeys.ts) */
+	ownKeys: OwnKeysProp,
 	/** the sidebar's accessible name: "Workspace" */
 	label: Schema.optional(Schema.String),
 	/** the app's name, beside the sidebar button in a phone's top bar; a page that draws the button in its own header (`headerToggle`) has no such bar */
@@ -220,6 +225,8 @@ const ShellSidebar = /* @__PURE__ */ Schema.Struct({
 	offered: Schema.Boolean,
 	/** the sidebar shows: the button hides it; otherwise it shows it */
 	shown: Schema.Boolean,
+	/** the key that shows or hides it, as this person has it: "⌘B" */
+	key: Schema.String,
 })
 
 type ShellSidebar = typeof ShellSidebar.Type
@@ -1204,7 +1211,7 @@ const ShowSidebarOwner = /* @__PURE__ */ Html.component({
 			.attrs({
 				type: "button",
 				"aria-label": label,
-				title: `${label} (⌘B)`,
+				title: `${label} (${shell.key})`,
 				"aria-controls": shell.id,
 				"aria-expanded": `${shell.shown}`,
 				// the frame hears the press (`HearFrameButtons`), as it does a `HelpButton`'s
@@ -1246,6 +1253,8 @@ export interface ShellPress {
  */
 export const SHELL_KEYS: ReadonlyArray<{
 	readonly shortcut: typeof Shortcut.Type
+	/** names it for a person who changes the key (OwnKeys.ts); the regions' F6 is fixed */
+	readonly id?: string
 	readonly label: ShellLabel
 	/** as a list of keys writes them: "mod+b" */
 	readonly keys: ReadonlyArray<string>
@@ -1254,6 +1263,7 @@ export const SHELL_KEYS: ReadonlyArray<{
 }> = [
 	{
 		shortcut: "sidebar",
+		id: "app.sidebar",
 		label: "appShell.showOrHideTheSidebar",
 		keys: ["mod+b"],
 		needsSidebar: true,
@@ -1264,6 +1274,7 @@ export const SHELL_KEYS: ReadonlyArray<{
 	},
 	{
 		shortcut: "sidebar",
+		id: "app.sidebar-typing",
 		label: "appShell.showOrHideTheSidebarFromAField",
 		keys: ["mod+\\"],
 		needsSidebar: true,
@@ -1271,6 +1282,7 @@ export const SHELL_KEYS: ReadonlyArray<{
 	},
 	{
 		shortcut: "panel",
+		id: "app.panel",
 		label: "appShell.showOrHideTheSidePanel",
 		keys: ["mod+."],
 		needsSidebar: false,
@@ -1292,6 +1304,9 @@ export const SHELL_KEYS: ReadonlyArray<{
 	},
 ]
 
+/** The sidebar's key as this person has it, for its buttons' titles: "⌘B". */
+const sidebarKey = (own: OwnKeys | undefined) => formatKeys(keyFor(own, "app.sidebar", "mod+b"))
+
 /**
  * The frame's bindings, read from `SHELL_KEYS`: with a sidebar, or without one. ⌘. only where the
  * app owns a side panel (`panelOpen` given): elsewhere a page answers it with its own side.
@@ -1302,6 +1317,7 @@ export const shellKeys = (sidebar: boolean, panel: boolean) =>
 	).flatMap((row) =>
 		row.presses.map((press) => ({
 			...press,
+			id: row.id,
 			message: ShellMessage.PressedShortcut({ shortcut: row.shortcut }),
 		})),
 	)
@@ -1351,7 +1367,8 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 	subscriptions: ($) => [
 		ShellAgent($),
 		// a shell inside a host's frame hears its keys on its own element, so the host keeps them
-		$.props.filled?.sidebar !== false && pageKeys(shellKeys(true, $.props.panelOpen !== undefined)),
+		$.props.filled?.sidebar !== false &&
+			pageKeys(ownPresses($.props.ownKeys, shellKeys(true, $.props.panelOpen !== undefined))),
 	],
 	update: {
 		RequestedToggleSidebar: ($) => {
@@ -1525,7 +1542,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 				.attrs({
 					type: "button",
 					"aria-label": toggleLabel,
-					title: `${toggleLabel} (⌘B)`,
+					title: `${toggleLabel} (${sidebarKey(props.ownKeys)})`,
 					"aria-controls": sidebarId,
 					"aria-expanded": `${shown}`,
 					...sx(styles.toggle),
@@ -1798,6 +1815,7 @@ const sidebarOf = (props: AppShellProps, model: ShellModel): ShellSidebar => ({
 	name: sidebarNameOf(props),
 	offered: props.showSidebarAt === "page" && props.filled?.sidebar !== false && !model.narrow,
 	shown: !collapsedOf(props, model),
+	key: sidebarKey(props.ownKeys),
 })
 
 /**

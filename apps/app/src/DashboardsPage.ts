@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
 import { keptDrawn } from "./Drawn.ts"
@@ -105,6 +106,7 @@ export const DashboardsPage = Html.component({
 	model: Schema.Struct({ archived: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
 	message: DashboardsMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		dashboards: {
 			query: DashboardsOf,
 			args: ({ model }) => (model.archived ? { archived: true } : {}),
@@ -182,6 +184,7 @@ export const DashboardsPage = Html.component({
 						RecordList(h, {
 							key: "views",
 							props: {
+								ownKeys: ownKeysOf(h),
 								pageKeys: true,
 								rowHeight: LIST_ROW,
 								label: "Views",
@@ -206,6 +209,7 @@ export const DashboardsPage = Html.component({
 						RecordList(h, {
 							key: "dashboards",
 							props: {
+								ownKeys: ownKeysOf(h),
 								pageKeys: true,
 								rowHeight: LIST_ROW,
 								label: model.archived ? "Archived dashboards" : "Dashboards",

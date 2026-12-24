@@ -1,9 +1,11 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { onKeysAsked, SHEET_KEYS } from "./KeysAsked.ts"
 import { arrivingInside, lazyPage } from "./LazyPage.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -46,14 +48,18 @@ export const KeysSheet = Html.component({
 	message: KeysSheetMessage,
 	/** the page that is open, as the sheet's table names it: "issues", "whiteboard", "design", … */
 	props: Schema.Struct({ page: Schema.String }),
+	queries: { preferences: ownKeysQuery },
 }).make({
 	init: () => ({ open: false, sought: null }),
-	subscriptions: () => [
+	subscriptions: ($) => [
 		pageKeys(
-			SHEET_KEYS.presses.map((press) => ({
-				...press,
-				message: KeysSheetMessage.ChangedOpen({ open: true }),
-			})),
+			ownPresses(
+				ownKeysOf($),
+				SHEET_KEYS.presses.map((press) => ({
+					...press,
+					message: KeysSheetMessage.ChangedOpen({ open: true }),
+				})),
+			),
 		),
 		onKeysAsked(KeysSheetMessage.ChangedOpen({ open: true })),
 	],

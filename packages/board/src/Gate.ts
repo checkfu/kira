@@ -81,6 +81,7 @@ const PERSON_ROLES = {
 	Notice: "viewer",
 	Follow: "viewer",
 	Notifications: "viewer",
+	Preferences: "viewer",
 	// anyone may leave: who may take another out is said at the record
 	RemovePerson: "viewer",
 	View: "member",
@@ -172,6 +173,7 @@ export const REACH = {
 	Stars: "read",
 	Views: "read",
 	NotificationsGet: "read",
+	PreferencesGet: "read",
 	InboxRead: "read",
 	Following: "read",
 	Thread: "read",
@@ -507,6 +509,7 @@ export const REACH = {
 	WhiteboardItemRename: { person: "LibraryItem" },
 	WhiteboardItemArchive: { person: "LibraryItem" },
 	NotificationsSet: { person: "Notifications" },
+	PreferencesSet: { person: "Preferences" },
 	NoticeMark: { person: "Notice" },
 	AutomationNoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },

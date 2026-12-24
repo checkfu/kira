@@ -18,6 +18,7 @@ import {
 	InboxEvents,
 	InboxLogic,
 	InboxMessageFields,
+	INBOX_LETTERS,
 	inboxRows,
 	shownRows,
 	focusedRow,
@@ -39,6 +40,8 @@ export {
 	shownRows,
 } from "./Inbox.core.ts"
 import { labels, localeOf, timeZoneOf } from "./Locale.ts"
+import { keyFor, originalKey, ownPresses } from "./OwnKeys.ts"
+import type { OwnKeys } from "./OwnKeys.ts"
 import { pageKeys } from "./PageKeys.ts"
 import { inboxLabels } from "./locale/en/inbox.ts"
 
@@ -609,11 +612,15 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 			),
 		$.props.pageKeys === true &&
 			pageKeys(
-				PAGE_KEYS.map((key) => ({
-					key,
-					shift: false,
-					message: InboxMessage.PressedPageKey({ key }),
-				})),
+				ownPresses(
+					$.props.ownKeys,
+					PAGE_KEYS.map((key) => ({
+						id: INBOX_LETTERS.find((row) => row.key === key)?.id,
+						key,
+						shift: false,
+						message: InboxMessage.PressedPageKey({ key }),
+					})),
+				),
 			),
 	],
 	update: {
@@ -838,7 +845,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 											type: "button",
 											tabindex: "-1",
 											"aria-label": t(h, "inbox.doneTitle", { title: item.title }),
-											title: t(h, "inbox.doneE"),
+											title: t(h, "inbox.doneE", { key: keyFor(props.ownKeys, "inbox.done", "e") }),
 											...sx(styles.tool),
 										})
 										.on("click", InboxMessage.ClickedDone({ item: item.id }))
@@ -866,13 +873,13 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 				: rows.length > 0 &&
 						h.ul
 							.attrs({ "aria-label": props.label, ...sx(styles.list, side && styles.listSide) })
-							.on("keydown", onKey, { preventDefault: true })
+							.on("keydown", onKey(props.ownKeys), { preventDefault: true })
 							.children(...rows.map(rowView)),
 			h.div
 				.ref(Empty)
 				// focus lands here when the last row leaves, so z still brings it back
 				.attrs({ role: "status", tabindex: "-1", ...sx(liveRegion.quiet, styles.empty) })
-				.on("keydown", onKey, { preventDefault: true })
+				.on("keydown", onKey(props.ownKeys), { preventDefault: true })
 				.children(
 					empty
 						? [
@@ -890,19 +897,24 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "e", "z"] as const
 
 const KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k", "e", "z"])
-const onKey = ({
-	key,
-	ctrl,
-	meta,
-	alt,
-	editable,
-}: {
-	key: string
-	ctrl: boolean
-	meta: boolean
-	alt: boolean
-	editable: boolean
-}) =>
-	!editable && !ctrl && !meta && !alt && KEYS.has(key)
-		? InboxMessage.PressedKey({ key })
-		: undefined
+const onKey =
+	(own: OwnKeys | undefined) =>
+	({
+		key,
+		ctrl,
+		meta,
+		alt,
+		editable,
+	}: {
+		key: string
+		ctrl: boolean
+		meta: boolean
+		alt: boolean
+		editable: boolean
+	}) => {
+		// the key the inbox's table gives the shortcut this person has here
+		const named = originalKey(own, INBOX_LETTERS, key)
+		return named !== null && !editable && !ctrl && !meta && !alt && KEYS.has(named)
+			? InboxMessage.PressedKey({ key: named })
+			: undefined
+	}

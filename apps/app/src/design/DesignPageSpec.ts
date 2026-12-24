@@ -1,3 +1,4 @@
+import { ownKeysQuery } from "../OwnKeysHere.ts"
 import { STATES } from "@kira/board/States"
 import { Labelling } from "./LabelVersion.ts"
 import { Html } from "effect/ui/html"
@@ -349,6 +350,7 @@ export const DesignPageSpec = Html.component({
 		steps: stepsAtRest(model.steps),
 	}),
 	queries: {
+		preferences: ownKeysQuery,
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		projects: { query: Projects, args: () => ({}) },
 		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id }) },

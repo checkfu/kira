@@ -22,7 +22,7 @@ const Frame = Html.component({
 	view: (h) =>
 		AppShell(h, {
 			key: "shell",
-			props: { label: "Designs", title: "App" },
+			props: { ownKeys: undefined, label: "Designs", title: "App" },
 			onEmit: {},
 			slots: {
 				rail: h.div.children("rail"),
@@ -95,6 +95,7 @@ const PageFrame = Html.component({
 		AppShell(h, {
 			key: "shell",
 			props: {
+				ownKeys: undefined,
 				label: "Designs",
 				title: "App",
 				sidebarToggle: false,

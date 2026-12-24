@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -8,6 +9,7 @@ import { arrivingInside, lazyPage } from "./LazyPage.ts"
 import { AppRoute } from "./routes.ts"
 import { Appearance } from "./settings/Appearance.ts"
 import { Import } from "./settings/Import.ts"
+import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -119,7 +121,11 @@ const Came = Schema.Literals(["Rail", "Linked", "Landed"])
  * have it: bound below, and listed in the keys sheet with what works anywhere. A text field has
  * no use for it, so it works there too.
  */
-export const SETTINGS_KEYS = { keys: ["mod+,"], does: "Open Settings" } as const
+export const SETTINGS_KEYS = {
+	id: "app.settings",
+	keys: ["mod+,"],
+	does: "Open Settings",
+} as const
 
 const SettingsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -280,7 +286,7 @@ export const Settings = Html.component({
 		came: Came.pipe(Schema.withDecodingDefaultKey(Effect.succeed("Rail" as const))),
 	}),
 	message: SettingsMessage,
-	queries: { me: { query: GetMe, args: () => ({}) } },
+	queries: { me: { query: GetMe, args: () => ({}) }, preferences: ownKeysQuery },
 }).make({
 	// opened by its address: open at once, at the section named, or the first for an unknown one
 	init: ($) => ({
@@ -295,10 +301,18 @@ export const Settings = Html.component({
 		}
 		return props.page === previous.page ? undefined : SettingsMessage.Left()
 	},
-	subscriptions: () => [
-		HtmlSubscription.shortcuts([
-			{ key: ",", mod: true, whileTyping: true, message: SettingsMessage.PressedKey() },
-		]),
+	subscriptions: ($) => [
+		HtmlSubscription.keySequences(
+			ownPresses(ownKeysOf($), [
+				{
+					id: SETTINGS_KEYS.id,
+					key: ",",
+					mod: true,
+					whileTyping: true,
+					message: SettingsMessage.PressedKey(),
+				},
+			]),
+		),
 	],
 	update: ($, message) =>
 		SettingsMessage.match(message, {

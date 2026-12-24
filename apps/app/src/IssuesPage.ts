@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
@@ -11,6 +12,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { IssueFilter } from "@kira/board/Issues"
+import { keyFor, ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -101,6 +103,7 @@ import {
 	openPalette,
 	PaletteField,
 	labelsOf,
+	ownEntries,
 	paletteEntries,
 	paletteRuns,
 	PaletteState,
@@ -175,7 +178,7 @@ import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core.ts"
 import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
+import { filterKey, NEW_ISSUE_KEY, ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
 import { archivedChoice, filterOf, keptBy, NONE, statusesOn } from "@kira/board/ChosenFilter"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
@@ -417,13 +420,11 @@ const EMPTY = {
 		title: "No issues yet",
 		hint: "An issue is one piece of work: file the first.",
 		create: "New issue",
-		createKey: "c",
 	},
 	project: {
 		title: "No issues in this project yet",
 		hint: "File the first one for it.",
 		create: "New issue",
-		createKey: "c",
 	},
 	mine: { title: "Nothing is assigned to you", hint: "Issues assigned to you show here." },
 	triage: {
@@ -564,7 +565,11 @@ const labelIds = (value: Value): ReadonlyArray<string> | undefined =>
 const IssuesPageShown = Html.component({
 	name: "IssuesPage",
 	// the pieces' words: kira's, from the shell; and its time, for what an SLA leaves
-	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
+	reads: {
+		looking: lookingSource,
+		locale: localeSource,
+		now: nowSource,
+	},
 	/** The project whose issues to list, or null for every issue. */
 	props: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
@@ -633,6 +638,7 @@ const IssuesPageShown = Html.component({
 	// a row filed before the page was left is not new when it comes back
 	restore: (model) => ({ ...model, draft: draftAtRest(model.draft), fresh: [] }),
 	queries: {
+		preferences: ownKeysQuery,
 		me: { query: GetMe, args: () => ({}) },
 		// what an "@" or "#" in a new issue's description names
 		mentioned: {
@@ -728,15 +734,18 @@ const IssuesPageShown = Html.component({
 		...($.props.over === undefined &&
 		($.props.project === null || AsyncResult.isSuccess($.queries.detail))
 			? [
-					pageKeys([
-						{ key: "c", message: IssuesPageMessage.ChangedComposer({ open: true }) },
-						...fileFromAnywhere($.model.draft, IssuesPageMessage.SubmittedNewIssue()),
-						// F opens the Filter menu at its fields, as a press on Filter does
-						...ISSUE_LIST_KEYS.map(({ key }) => ({
-							key,
-							message: IssuesPageMessage.OpenedFilter(),
-						})),
-					]),
+					pageKeys(
+						ownPresses(ownKeysOf($), [
+							{ ...NEW_ISSUE_KEY, message: IssuesPageMessage.ChangedComposer({ open: true }) },
+							...fileFromAnywhere($.model.draft, IssuesPageMessage.SubmittedNewIssue()),
+							// F opens the Filter menu at its fields, as a press on Filter does
+							...ISSUE_LIST_KEYS.map(({ id, key }) => ({
+								id,
+								key,
+								message: IssuesPageMessage.OpenedFilter(),
+							})),
+						]),
+					),
 					// Open on a filed issue's notice, heard where this list files them, as C is
 					onOpenFiled((key) => IssuesPageMessage.OpenedFiled({ key })),
 					onUndoTemplate((id, name) => IssuesPageMessage.UndoneTemplate({ id, name })),
@@ -1326,6 +1335,7 @@ const IssuesPageShown = Html.component({
 			.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow))
 			.children(
 				FilterBar(h, {
+					shortcut: filterKey(ownKeysOf(h)),
 					...filterData,
 					menu: model.filterMenu,
 					messages: {
@@ -1536,6 +1546,7 @@ const IssuesPageShown = Html.component({
 								InlineNotice(h, { tone: "danger", text: bulkRefusal(model.outcomes) ?? "" }),
 							RecordList(h, {
 								props: {
+									ownKeys: ownKeysOf(h),
 									pageKeys: true,
 									rowHeight: LIST_ROW,
 									label: "Issues",
@@ -1591,10 +1602,10 @@ const IssuesPageShown = Html.component({
 									actions: [
 										{ id: "actions", label: "Actions" },
 										// their keys act on the focused row; the Actions palette offers the same
-										...ISSUE_COPIES.map(({ id, label, keys }) => ({
+										...ISSUE_COPIES.map(({ id, shortcut, label, keys }) => ({
 											id,
 											label,
-											key: keys,
+											key: keyFor(ownKeysOf(h), shortcut, keys),
 											keyOnly: true,
 										})),
 									],
@@ -1615,7 +1626,13 @@ const IssuesPageShown = Html.component({
 									noun: { one: "issue", other: "issues" },
 									empty: readFailed(h.queries.issues)
 										? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
-										: { ...EMPTY[empty], art: "statuses" },
+										: {
+												...EMPTY[empty],
+												art: "statuses",
+												...("create" in EMPTY[empty]
+													? { createKey: keyFor(ownKeysOf(h), NEW_ISSUE_KEY.id, NEW_ISSUE_KEY.key) }
+													: {}),
+											},
 									fresh: model.fresh,
 									folded: model.folded,
 									outcomes: model.outcomes,
@@ -1658,15 +1675,18 @@ const IssuesPageShown = Html.component({
 				: ActionsPalette(
 						h,
 						model.palette,
-						paletteEntries(
-							model.palette,
-							issues.filter((issue) => model.palette?.items.includes(issue.id)),
-							peopleOf(h.queries.people),
-							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
-							projects,
-							labelsOf(h.queries.labels),
-							botsOf(h.queries.bots, h.queries.hosted),
-							cycles,
+						ownEntries(
+							ownKeysOf(h),
+							paletteEntries(
+								model.palette,
+								issues.filter((issue) => model.palette?.items.includes(issue.id)),
+								peopleOf(h.queries.people),
+								AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
+								projects,
+								labelsOf(h.queries.labels),
+								botsOf(h.queries.bots, h.queries.hosted),
+								cycles,
+							),
 						),
 						{
 							closed: IssuesPageMessage.ClosedPalette(),

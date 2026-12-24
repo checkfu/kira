@@ -48,6 +48,7 @@ const Stage = Html.component({
 					h.button.attrs({ type: "button" }).on("click", Pressed.Came()).children("Come"),
 					RecordList(h, {
 						props: {
+							ownKeys: undefined,
 							label: "Things",
 							fields: [],
 							records: rowsOf(model.count),
