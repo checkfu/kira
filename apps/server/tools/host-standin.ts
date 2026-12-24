@@ -967,9 +967,9 @@ const route = async (
 		if (sub === "usage/requests") {
 			// one request a turn that is over, the newest first: each reads a little more than the last
 			const ended = held.events.filter((each) => each.type === "session.status_idle")
-			const [provider, ...model] = (agents.get(held.agent)?.model.id ?? "standin/model-1").split(
-				"/",
-			)
+			const [provider = "", ...model] = (
+				agents.get(held.agent)?.model.id ?? "standin/model-1"
+			).split("/")
 			return ok(
 				page(
 					ended
@@ -981,8 +981,8 @@ const route = async (
 							provider,
 							model: model.join("/"),
 							status: "settled",
-							started_at: each["created_at"],
-							settled_at: each["created_at"],
+							started_at: each["created_at"] ?? null,
+							settled_at: each["created_at"] ?? null,
 							usage: {
 								input_tokens: 400,
 								output_tokens: 600,
