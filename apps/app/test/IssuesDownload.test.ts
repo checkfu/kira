@@ -75,9 +75,12 @@ describe("a list of issues downloaded as a sheet", () => {
 			const lines = text.trim().split("\r\n")
 			assert.strictEqual(
 				lines[0],
-				"Key,Title,Status,Priority,Assignee,Bot,Project,Milestone,Labels,Due date,Estimate,Parent",
+				"Key,Title,Status,Priority,Assignee,Bot,Project,Milestone,Cycle,Labels,Due date,Estimate,Parent",
 			)
-			assert.strictEqual(lines[1], 'KIR-1,"Ship it, now",Todo,Urgent,Bea,,Apollo,,bug,2026-12-30,,')
+			assert.strictEqual(
+				lines[1],
+				'KIR-1,"Ship it, now",Todo,Urgent,Bea,,Apollo,,,bug,2026-12-30,,',
+			)
 			assert.lengthOf(lines, 222)
 			assert.notInclude(text, "Already done")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)

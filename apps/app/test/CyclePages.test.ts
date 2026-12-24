@@ -69,7 +69,7 @@ const TheCycles = Html.component({
 const over = () =>
 	world((board) => {
 		board.cycles.create(
-			{ id: "c1", name: "Cycle 1", start: 20260105, end: 20260118 },
+			{ id: "c1", name: "Cycle 1", start: 20_260_105, end: 20_260_118 },
 			bea(at(1)),
 			"c1",
 		)
@@ -126,10 +126,10 @@ describe("a cycle's page", () => {
 				HtmlLocator.role("spinbutton", { name: "Day" }),
 			)
 			yield* page.type(day, "7")
-			assert.strictEqual(board.cycles.get("c1")?.start, 20260105)
+			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_105)
 			yield* page.click(HtmlLocator.role("button", { name: "Save days" }))
-			assert.strictEqual(board.cycles.get("c1")?.start, 20260107)
-			assert.strictEqual(board.cycles.get("c1")?.end, 20260120)
+			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_107)
+			assert.strictEqual(board.cycles.get("c1")?.end, 20_260_120)
 			yield* page.expect(HtmlLocator.role("button", { name: "Save days" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -153,7 +153,7 @@ describe("issues picked in a list", () => {
 		const { board, layer } = world((made) => {
 			made.issues.file({ id: "a", title: "Mix the dough" }, bea(at(1)), "a")
 			made.cycles.create(
-				{ id: "c1", name: "Cycle 1", start: 20270104, end: 20270117 },
+				{ id: "c1", name: "Cycle 1", start: 20_270_104, end: 20_270_117 },
 				bea(at(1)),
 				"c",
 			)
@@ -202,9 +202,15 @@ describe("the cycles", () => {
 
 describe("a cycle's days", () => {
 	it("stay as many when the first is moved; the last alone is set as it is picked", () => {
-		const days = { start: 20261224, end: 20270106 }
-		assert.deepStrictEqual(daysWith(days, "start", 20270104), { start: 20270104, end: 20270117 })
-		assert.deepStrictEqual(daysWith(days, "end", 20270110), { start: 20261224, end: 20270110 })
+		const days = { start: 20_261_224, end: 20_270_106 }
+		assert.deepStrictEqual(daysWith(days, "start", 20_270_104), {
+			start: 20_270_104,
+			end: 20_270_117,
+		})
+		assert.deepStrictEqual(daysWith(days, "end", 20_270_110), {
+			start: 20_261_224,
+			end: 20_270_110,
+		})
 	})
 })
 
@@ -225,16 +231,19 @@ describe("a new cycle", () => {
 	})
 
 	it("starts the day after the last one ends, or today, under the next free number", () => {
-		assert.deepStrictEqual(nextCycle([], 20270104), {
+		assert.deepStrictEqual(nextCycle([], 20_270_104), {
 			name: "Cycle 1",
-			start: 20270104,
-			end: 20270117,
+			start: 20_270_104,
+			end: 20_270_117,
 		})
-		assert.deepStrictEqual(nextCycle([cycle("Cycle 2", 20270118, 20270131)], 20270120), {
+		assert.deepStrictEqual(nextCycle([cycle("Cycle 2", 20_270_118, 20_270_131)], 20_270_120), {
 			name: "Cycle 3",
-			start: 20270201,
-			end: 20270214,
+			start: 20_270_201,
+			end: 20_270_214,
 		})
-		assert.strictEqual(nextCycle([cycle("Old", 20260104, 20260117)], 20270120).start, 20270120)
+		assert.strictEqual(
+			nextCycle([cycle("Old", 20_260_104, 20_260_117)], 20_270_120).start,
+			20_270_120,
+		)
 	})
 })
