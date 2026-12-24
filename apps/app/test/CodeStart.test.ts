@@ -62,6 +62,7 @@ const machine = (id: string, name: string, owner: string, online = true) => ({
 	connectedAt: 1,
 	lastSeenAt: 1,
 	revokedAt: null,
+	connector: null,
 	online,
 })
 
