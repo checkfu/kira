@@ -3770,4 +3770,9 @@ CREATE TABLE bot_voices (
 CREATE TABLE bot_learning (bot TEXT PRIMARY KEY, since INTEGER NOT NULL) STRICT;
 CREATE TABLE bot_learned (session TEXT PRIMARY KEY, upto INTEGER NOT NULL) STRICT;
 `,
+	// what the first request to start a bot's conversation carried (ChatStart), until its session is
+	// known: a start whose answer was lost is asked for again in the same words
+	`
+ALTER TABLE code_sessions ADD COLUMN starting TEXT;
+`,
 ]

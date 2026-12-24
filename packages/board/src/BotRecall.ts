@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { LIVE } from "./BotNotes.ts"
+import type { Recalled } from "./HostedBotTypes.ts"
 import { emailOf } from "./People.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -42,16 +43,6 @@ const wordsOf = (text: string): ReadonlyArray<string> =>
 		.filter((word) => !COMMON.has(word))
 		.toSorted((a, b) => b.length - a.length)
 		.slice(0, WORDS_MOST)
-
-/** A note told with a message: the whole of a short one, a part of a long one. */
-const Recalled = Schema.Struct({
-	path: Schema.String,
-	shared: Schema.Boolean,
-	text: Schema.String,
-	/** when the note was last saved, which says whether what was told is what it says now */
-	saved: Schema.Int,
-})
-export type Recalled = typeof Recalled.Type
 
 const FoundRow = Schema.Struct({ path: Schema.String, text: Schema.String, saved: Schema.Int })
 const Talk = Schema.Struct({
