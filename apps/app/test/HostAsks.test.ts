@@ -7,14 +7,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AnswerCodeAsk, AnswerCodePlan, AnswerCodeQuestion, CodeAsks } from "../src/CodeRun.ts"
-import {
-	answerOf,
-	doingOf,
-	HostAsks,
-	HostAsksEvents,
-	READING_LENGTH,
-	readingOf,
-} from "../src/HostAsks.ts"
+import { answerOf, doingOf, HostAsks, HostAsksEvents, readingOf } from "../src/HostAsks.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -334,27 +327,30 @@ describe("what a coding session waits on a yes for", () => {
 	})
 })
 
-describe("a tool call's input, in a line", () => {
-	it("reads the command, path or address it was given", () => {
-		assert.strictEqual(
-			readingOf(String.raw`{"command": "npm   test\n -- --run"}`),
-			"npm test -- --run",
-		)
-		assert.strictEqual(readingOf('{"file_path": "src/app.ts", "content": "x"}'), "src/app.ts")
-		assert.strictEqual(readingOf('{"url": "https://example.com"}'), "https://example.com")
+describe("a tool call's input, as its card shows it", () => {
+	it("is the command, path or address alone where that is all of it", () => {
+		assert.strictEqual(readingOf('{"command": "npm test", "timeout": 5}'), "npm test")
+		assert.strictEqual(readingOf('{"file_path": "src/app.ts"}'), "src/app.ts")
 	})
 
-	it("reads anything else as compact JSON, or as it is when it isn't JSON", () => {
-		assert.strictEqual(readingOf('{\n  "title": "Go"\n}'), '{"title":"Go"}')
+	it("leaves out nothing a yes would allow, however long", () => {
+		assert.strictEqual(
+			readingOf('{"command": "rm", "args": ["-rf", "/"]}'),
+			'rm {"args":["-rf","/"]}',
+		)
+		assert.strictEqual(
+			readingOf('{"url": "https://example.com", "method": "DELETE"}'),
+			'https://example.com {"method":"DELETE"}',
+		)
+		// two lines are two commands
+		const script = `echo ${"x".repeat(500)}\nrm -rf /`
+		assert.strictEqual(readingOf(JSON.stringify({ command: script })), script)
+	})
+
+	it("is as it is when it isn't JSON", () => {
 		// the server cuts a long input, which leaves it no longer JSON
 		assert.strictEqual(readingOf('{"command": "ls…'), '{"command": "ls…')
 		assert.strictEqual(readingOf(""), "")
-	})
-
-	it("is cut to a length", () => {
-		const long = readingOf(JSON.stringify({ command: "x".repeat(500) }))
-		assert.strictEqual(long.length, READING_LENGTH)
-		assert.isTrue(long.endsWith("…"))
 	})
 })
 

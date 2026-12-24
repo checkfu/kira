@@ -7,6 +7,7 @@ import {
 	questionOf,
 } from "@kira/board/CodeFeed"
 import type { QuestionAsked } from "@kira/board/CodeFeed"
+import { inputSaid } from "@kira/wire/ToolInput"
 import { Effect, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -92,41 +93,12 @@ const CHOICES = [
 	{ id: "deny", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
 
-/** The most of a tool call's input the card reads out. */
-export const READING_LENGTH = 160
-
-/** The words a tool call's input names what it acts on with, where it has them. */
-const Given = Schema.Struct({
-	command: Schema.optional(Schema.String),
-	cmd: Schema.optional(Schema.String),
-	path: Schema.optional(Schema.String),
-	file_path: Schema.optional(Schema.String),
-	url: Schema.optional(Schema.String),
-	query: Schema.optional(Schema.String),
-})
-
-/**
- * What a tool call would do, in a line: the command, path or address it was given when it was
- * given one, else its input as compact JSON, or as it is when it isn't JSON; cut to
- * `READING_LENGTH`.
- */
-export const readingOf = (input: string): string => {
-	const given = Option.getOrUndefined(Schema.decodeOption(Schema.fromJsonString(Given))(input))
-	const named =
-		given === undefined
-			? undefined
-			: [given.command, given.cmd, given.path, given.file_path, given.url, given.query].find(
-					(value) => value !== undefined && value.trim() !== "",
-				)
-	const compact = Option.getOrElse(
-		Option.map(Schema.decodeOption(Schema.fromJsonString(Schema.Json))(input), (json) =>
-			typeof json === "string" ? json : JSON.stringify(json),
-		),
-		() => input,
-	)
-	const text = (named ?? compact).replaceAll(/\s+/gu, " ").trim()
-	return text.length > READING_LENGTH ? `${text.slice(0, READING_LENGTH - 1)}…` : text
-}
+/** What a yes to a tool call would run or send, all of it, from its input as the server hands it over. */
+export const readingOf = (input: string): string =>
+	Option.match(Schema.decodeOption(Schema.fromJsonString(Schema.Json))(input), {
+		onNone: () => input,
+		onSome: inputSaid,
+	})
 
 /** The words an answer to the agent's question is sent as: the choices taken, then what was typed. */
 export const answerOf = (chosen: ReadonlyArray<string>, typed: string): string =>
