@@ -9,7 +9,7 @@ import type { Play } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { actionOf, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
-import { PageRead, ReadWebPage } from "../src/design/StyledPage.ts"
+import { PageRead, ImportWebPage } from "../src/design/StyledPage.ts"
 import {
 	heldPictures,
 	leftBehind,
@@ -109,7 +109,7 @@ const attaches = AttachFiles.toLayer(
 )
 
 /** Reads a page of the web as this computer would, or says what the server said of it. */
-const reads = ReadWebPage.toLayer(
+const reads = ImportWebPage.toLayer(
 	Effect.succeed(({ url, width }) =>
 		url === "https://shop.example/spring"
 			? Effect.succeed(
