@@ -23,18 +23,36 @@ interface Touches {
 	readonly writes: ReadonlyArray<string>
 }
 
-/** The tables the call that a fiber answers has asked so far. */
-class Asked extends Context.Service<Asked, Set<string>>()("kira/board/Asked") {}
+/** The read a fiber answers, by its name. */
+class Reading extends Context.Service<Reading, string>()("kira/board/Reading") {}
 
-/** Moved by every beat, and by what is learned here: neither is what a page shows. */
-const NOT_SHOWN = new Set(["beats", "read_sources"])
+/** Counts the pulses that no line of history makes: written alone, it does not say what moved. */
+const BEATS = "beats"
 
 /** How many statements' tables are kept; a statement with a list in it is new for each length. */
 const STATEMENTS_KEPT = 5000
 
 const SCHEMA = /^\s*(?:CREATE|DROP|ALTER)\b/iu
 const WRITES =
-	/\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?)\s+["[`]?(\w+)/giu
+	/\b(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?)\s+["[`]?(\w+)/giu
+
+/**
+ * What a statement writes, each as what is done to a table: `DELETE issues`. A trigger hears one
+ * of the three. An insert that may take a row's place, or change it, does that as well.
+ */
+const writesOf = (statement: string): ReadonlyArray<string> =>
+	[...statement.matchAll(WRITES)].flatMap(([, how = "", table = ""]) => {
+		const act = /^\w+/u.exec(how)?.[0].toUpperCase()
+		if (act !== "INSERT" && act !== "REPLACE") {
+			return [`${act} ${table}`]
+		}
+		return [
+			`INSERT ${table}`,
+			...(/\bREPLACE\b/iu.test(how) ? [`DELETE ${table}`] : []),
+			...(/\bDO\s+UPDATE\b/iu.test(statement) ? [`UPDATE ${table}`] : []),
+		]
+	})
+const tableOf = (write: string) => write.slice(write.indexOf(" ") + 1)
 
 /** A read of the history within another, which says itself of which type of record alone it is. */
 const OF_ONE_TYPE = /\bFROM changes WHERE type = '(\w+)' AND (?:(?!\bOR\b)[^()])*\)/gu
@@ -50,7 +68,7 @@ const LastRow = Schema.Struct({ last: Schema.NullOr(Schema.Int) })
 
 const wordsOf = (statement: string) => new Set(statement.match(/\w+/gu))
 
-/** Names, and all that each leads on to: a view to its tables, a table to what its triggers write. */
+/** Names, and all that each leads on to: a view to its tables, a write to those its triggers make. */
 const closed = (
 	names: Iterable<string>,
 	next: ReadonlyMap<string, ReadonlySet<string>>,
@@ -81,16 +99,15 @@ const schemaOf = (sql: Sql) => {
 		writes.set(from, new Set([...(writes.get(from) ?? []), ...to]))
 	for (const { type, name, on, sql: body } of made) {
 		if (type === "trigger") {
-			leads(
-				on,
-				[...(body ?? "").matchAll(WRITES)].flatMap(([, table]) => table ?? []),
-			)
+			const heard = /\b(?:INSERT|UPDATE|DELETE)\b/iu.exec(body ?? "")?.[0].toUpperCase()
+			leads(`${heard} ${on}`, writesOf((body ?? "").replace(/^[\s\S]*?\bBEGIN\b/iu, "")))
 		}
 		// a row that goes, or changes, with the one it points at
 		for (const [, parent] of (body ?? "").matchAll(
 			/REFERENCES\s+(\w+)[^,]*?\bON\s+(?:DELETE|UPDATE)\b/giu,
 		)) {
-			leads(parent ?? "", [name])
+			leads(`DELETE ${parent}`, [`DELETE ${name}`, `UPDATE ${name}`])
+			leads(`UPDATE ${parent}`, [`UPDATE ${name}`])
 		}
 	}
 	return { named, within, asks, writes }
@@ -120,7 +137,6 @@ export const makeReadSources = (given: Sql) => {
 		if (known !== undefined) {
 			return known
 		}
-		const writes = [...statement.matchAll(WRITES)].flatMap(([, table]) => table ?? [])
 		const touches = {
 			asks: [
 				...closed(schema.within(statement.replace(OF_ONE_TYPE, ")")), schema.asks),
@@ -128,7 +144,7 @@ export const makeReadSources = (given: Sql) => {
 					type === undefined ? [] : [historyAt(type)],
 				),
 			],
-			writes: closed(writes, schema.writes),
+			writes: [...new Set(closed(writesOf(statement), schema.writes).map(tableOf))],
 		}
 		if (seen.size >= STATEMENTS_KEPT) {
 			seen.clear()
@@ -136,40 +152,7 @@ export const makeReadSources = (given: Sql) => {
 		seen.set(statement, touches)
 		return touches
 	}
-	const note = (statement: string) => {
-		if (SCHEMA.test(statement)) {
-			schema = schemaOf(given)
-			seen.clear()
-			unsaid = true
-			return
-		}
-		const { asks, writes } = touchesOf(statement)
-		const asked = Option.fromNullishOr(Fiber.getCurrent()).pipe(
-			Option.flatMap((fiber) => Context.getOption(fiber.context, Asked)),
-		)
-		if (Option.isSome(asked)) {
-			for (const table of asks) {
-				for (const source of table === HISTORY && only !== undefined
-					? only.map(historyAt)
-					: [table]) {
-					asked.value.add(source)
-				}
-			}
-		}
-		if (writes.includes("beats")) {
-			unsaid ||= !wrote
-			wrote = false
-		}
-		for (const table of writes) {
-			if (!NOT_SHOWN.has(table)) {
-				wrote = true
-				if (table !== HISTORY || !ADDS_HISTORY.test(statement)) {
-					moved.add(table)
-				}
-			}
-		}
-	}
-	const learn = (read: string, asked: ReadonlySet<string>) => {
+	const learn = (read: string, asked: ReadonlyArray<string>) => {
 		const known = learned.get(read) ?? new Set<string>()
 		learned.set(read, known)
 		for (const source of asked) {
@@ -179,7 +162,36 @@ export const makeReadSources = (given: Sql) => {
 			}
 		}
 	}
-
+	const note = (statement: string) => {
+		if (SCHEMA.test(statement)) {
+			schema = schemaOf(given)
+			seen.clear()
+			unsaid = true
+			return
+		}
+		const { asks, writes } = touchesOf(statement)
+		const reading = Option.flatMap(Option.fromNullishOr(Fiber.getCurrent()), (fiber) =>
+			Context.getOption(fiber.context, Reading),
+		)
+		if (Option.isSome(reading)) {
+			learn(
+				reading.value,
+				asks.flatMap((table) =>
+					table === HISTORY && only !== undefined ? only.map(historyAt) : [table],
+				),
+			)
+		}
+		if (writes.includes(BEATS)) {
+			unsaid ||= !wrote
+			wrote = false
+		}
+		for (const table of writes) {
+			wrote ||= table !== BEATS
+			if (table !== HISTORY || !ADDS_HISTORY.test(statement)) {
+				moved.add(table)
+			}
+		}
+	}
 	return {
 		/** The database, with what each statement asks and writes seen as it runs. */
 		sql: {
@@ -204,17 +216,16 @@ export const makeReadSources = (given: Sql) => {
 			},
 		} satisfies Sql,
 
-		/** Answers a read, learning the tables it asked before its answer goes. */
+		/** Answers a read, learning the tables it asks as it asks them. */
 		reading:
 			(read: string) =>
-			<A, E, R>(answer: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, Asked>> =>
-				Effect.suspend(() => {
-					const asked = new Set<string>()
-					return answer.pipe(
-						Effect.provideService(Asked, asked),
-						Effect.ensuring(Effect.sync(() => learn(read, asked))),
-					)
-				}),
+			<A, E, R>(answer: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, Reading>> =>
+				Effect.provideService(answer, Reading, read),
+
+		/** Something moved that no table says: nothing is known to be kept. */
+		unsaid: () => {
+			unsaid = true
+		},
 
 		/**
 		 * The reads that what was written since this was last asked leaves as they were; none where
@@ -223,7 +234,8 @@ export const makeReadSources = (given: Sql) => {
 		kept: (): ReadonlyArray<string> => {
 			const types = rows(given, TypeRow, "SELECT DISTINCT type FROM changes WHERE seq > ?", last)
 			last = lastLine()
-			const unknown = unsaid || (moved.size === 0 && types.length === 0)
+			const said = types.length > 0 || [...moved].some((table) => table !== BEATS)
+			const unknown = unsaid || !said
 			// a line rewritten or taken away may be of any type; one added, of its own alone
 			const whole = moved.has(HISTORY)
 			const hit = new Set([

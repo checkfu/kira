@@ -103,6 +103,7 @@ import {
 	settledAs,
 	CopyIssue,
 	ON_ITS_PAGE,
+	ActivityPages,
 } from "./Kira.ts"
 import { copiedToast, onOpenFiled, openFiled } from "./NewIssue.ts"
 import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
@@ -112,7 +113,8 @@ import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { IssueStop } from "@kira/board/IssuePlace"
 import type { PlaceInList } from "@kira/board/IssuePlace"
-import { activityLines } from "./ActivityFeed.ts"
+import { activityLines, historyRead } from "./ActivityFeed.ts"
+import type { HistoryRead } from "./ActivityFeed.ts"
 import { repeatsWords } from "./RepeatForm.ts"
 import { AppRoute, automationHref, issueHref, issueRoute, projectIssuesHref } from "./routes.ts"
 import { RecordActivity } from "./RecordActivity.ts"
@@ -153,6 +155,8 @@ const READ_BACK = "5 seconds"
 const IssuePageMessage = UiSchema.TaggedEnum({
 	/** ⌘.: the Properties shown, or put away */
 	ToggledSide: {},
+	/** the reader wants what happened before the lines shown */
+	AskedEarlier: {},
 	/** Escape, and where focus was: `escapeDoes` says whether it goes back, lets go of the focus, or waits */
 	PressedEscape: { focus: EscapeFocus },
 	/** a move out of Triage: into the backlog, declined (canceled), or a duplicate of another issue */
@@ -409,6 +413,10 @@ export const IssuePage = Html.component({
 		walk: PageWalk.pipe(Schema.withDecodingDefaultKey(Effect.succeed(unreadWalk))),
 		/** its Properties, shown or put away by ⌘. */
 		side: SideField,
+		/** the issue whose history the reader has gone back in, past its newest lines */
+		wentBackIn: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 	}),
 	message: IssuePageMessage,
 	// a label that was on its way has no answer coming to a page brought back from history
@@ -421,6 +429,16 @@ export const IssuePage = Html.component({
 		detail: {
 			query: IssueGet,
 			args: ({ props }) => (props.number === null ? undefined : { number: props.number }),
+		},
+		earlier: {
+			query: ActivityPages,
+			args: ({ model, queries }) => {
+				const id = Option.getOrUndefined(issueOf(queries.detail))?.id
+				return id !== undefined && id === model.wentBackIn
+					? { type: "issue" as const, id }
+					: undefined
+			},
+			dropPrevious: true,
 		},
 		// how many its list holds, and what is around it there
 		place: {
@@ -467,6 +485,7 @@ export const IssuePage = Html.component({
 				typing: {},
 				error: null,
 				starts: 0,
+				wentBackIn: null,
 				making: noNewLabel,
 				walk: unreadWalk,
 				side: "shown",
@@ -607,6 +626,12 @@ export const IssuePage = Html.component({
 				return $.model.picker?.key === key ? opened : opened.run(focusOpened(PickerSearch))
 			}
 			return IssuePageMessage.match(message, {
+				AskedEarlier: () => {
+					const id = Option.getOrUndefined(issueOf($.queries.detail))?.id ?? null
+					return $.model.wentBackIn === id
+						? $.set($.model).loadMore("earlier")
+						: $.evolve({ wentBackIn: id })
+				},
 				ToggledSide: () => $.evolve({ side: otherSide($.model.side) }),
 				Triaged: ({ move }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
@@ -890,7 +915,10 @@ export const IssuePage = Html.component({
 							model,
 							peopleOf(h.queries.people),
 							actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
-							activityOf(h.queries.detail),
+							historyRead(
+								Option.getOrUndefined(AsyncResult.value(h.queries.detail)),
+								h.queries.earlier,
+							),
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
 							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
@@ -920,6 +948,7 @@ type Detail = AsyncResult.AsyncResult<
 	{
 		readonly issue: DetailedIssue
 		readonly history: ReadonlyArray<ActivityLine>
+		readonly earlier: number | null
 		readonly original: IssueRef | null
 		readonly duplicates: ReadonlyArray<IssueRef>
 		readonly parent: IssueRef | null
@@ -961,9 +990,6 @@ const linksOf = (detail: Detail): Links =>
 
 const issueOf = (detail: Detail): Option.Option<DetailedIssue> =>
 	Option.map(AsyncResult.value(detail), ({ issue }) => issue)
-
-const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
-	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
 /**
  * What the bar of an issue's page offers, at every width: its star, Copy issue link, and More,
@@ -1045,7 +1071,7 @@ const issueView = (
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<ActivityLine>,
+	past: HistoryRead,
 	projects: ReadonlyArray<Project>,
 	links: Links,
 	candidates: ReadonlyArray<IssueRef>,
@@ -1196,16 +1222,17 @@ const issueView = (
 					type: "issue",
 					id: issue.id,
 					archived: issue.archived,
+					earlier: past.earlier,
 					lines: activityLines({
-						activity,
+						activity: past.history,
 						actors,
 						record: {
 							what: "issue",
 							fields: [
 								// a line names the issue it was about, whatever the issue points at now; first,
 								// as a line reads the first field of its key and the list's parent is a column
-								parentField(links.named.map((one) => choiceOf(prefix, one))),
-								originalField(links.named.map((one) => choiceOf(prefix, one))),
+								parentField([...links.named, ...past.named].map((one) => choiceOf(prefix, one))),
+								originalField([...links.named, ...past.named].map((one) => choiceOf(prefix, one))),
 								// the milestones too: a line that moved it names the milestone, as its picker does
 								...listFields(people, projects, bots, labels, [], milestones),
 							],
@@ -1216,6 +1243,7 @@ const issueView = (
 						goBack: true,
 					}),
 				},
+				onEmit: { AskedEarlier: () => IssuePageMessage.AskedEarlier() },
 			}),
 		],
 		side: [

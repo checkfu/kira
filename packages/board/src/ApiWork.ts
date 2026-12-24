@@ -1,3 +1,4 @@
+import { ChangeListed } from "./Activity.ts"
 import { Asked } from "./Approvals.ts"
 import { DelegationState } from "./BotDelegations.ts"
 import { CarryShown } from "./CarryWords.ts"
@@ -103,11 +104,35 @@ export class IssueDelegation extends Rpc.make("IssueDelegation", {
 	error: Refused,
 }) {}
 
+/** The line the rest of a history is before, for `ActivityPage`; null when there is no more of it. */
+const EARLIER = Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)))
+
+/**
+ * One page of what happened to an issue or a project, oldest line first: those before a line, or
+ * with none given the newest two pages, the first of which the record's own read held already. Read
+ * from the newest, so a page kept open misses none of the lines made since. `named` is the issues its lines name as what one duplicated or was under.
+ */
+export class ActivityPage extends Rpc.make("ActivityPage", {
+	payload: {
+		type: Schema.Literals(["issue", "project"]),
+		id: Id,
+		before: Schema.optional(Schema.Int),
+	},
+	success: Schema.Struct({
+		history: Schema.Array(ChangeListed),
+		earlier: EARLIER,
+		named: Schema.Array(IssueRef),
+	}),
+	error: Refused,
+}) {}
+
 export class IssueGet extends Rpc.make("IssueGet", {
 	payload: { number: Schema.Int },
 	success: Schema.Struct({
 		issue: Issue,
-		history: Schema.Array(Change),
+		/** its newest lines, oldest first; `ActivityPage` answers those before them */
+		history: Schema.Array(ChangeListed),
+		earlier: EARLIER,
 		/** The fields whose current words an untrusted bot wrote; "created" is what it was filed with. */
 		outside: Schema.Array(Schema.String),
 		/** what this issue duplicates, and what duplicates it */
@@ -191,7 +216,9 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 	payload: { id: Id },
 	success: Schema.Struct({
 		project: Project,
-		history: Schema.Array(Change),
+		/** its newest lines, as an issue's */
+		history: Schema.Array(ChangeListed),
+		earlier: EARLIER,
 		/** The fields whose current words an untrusted bot wrote. */
 		outside: Schema.Array(Schema.String),
 		links: Schema.Array(LinkShown),
@@ -744,6 +771,7 @@ export const WorkCalls = RpcGroup.make(
 	IssuePlace,
 	IssueCounts,
 	IssueGet,
+	ActivityPage,
 	IssueDelegation,
 	IssueFile,
 	IssueCopy,

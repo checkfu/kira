@@ -1,6 +1,6 @@
 import { Faults } from "./Faults.ts"
 import { failureText } from "./Selectors.ts"
-import { Api } from "@kira/board/Api"
+import { ActivityPage, Api } from "@kira/board/Api"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
@@ -38,6 +38,33 @@ export class IssueCounts extends UiRpc.QueryService<IssueCounts>()("kira/IssueCo
 	tag: "IssueCounts",
 	staleTime: "30 seconds",
 }) {}
+
+/**
+ * What happened to an issue or a project, a page at a time from the newest line back: asked for once
+ * the reader wants more than the newest lines the record's own read holds.
+ */
+export class ActivityPages extends Query.InfiniteService<ActivityPages>()("kira/ActivityPages", {
+	args: ActivityPage.payloadSchema.mapFields(({ type, id }) => ({ type, id })).fields,
+	page: ActivityPage.successSchema,
+	items: (page) => page.history,
+	key: (line) => String(line.seq),
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	cursor: Schema.Int,
+	next: (page) => Option.fromNullishOr(page.earlier),
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => (args, cursor) =>
+				UiRpc.wrap(
+					client.ActivityPage({
+						...args,
+						...Option.match(cursor, { onNone: () => ({}), onSome: (before) => ({ before }) }),
+					}),
+				),
+		),
+	)
+}
 
 /** Where an issue stands in a list, and the issues around it: what its page goes on to. */
 export class IssuePlace extends UiRpc.QueryService<IssuePlace>()("kira/IssuePlace", {
@@ -459,6 +486,7 @@ export const IssuesData = together(
 	refreshed(IssuePlace, "IssuePlace"),
 	refreshed(IssueGet, "IssueGet"),
 	refreshed(ProjectGet, "ProjectGet"),
+	refreshed(ActivityPages, "ActivityPage"),
 	refreshed(Issues, "IssueList"),
 	refreshed(Projects, "ProjectList"),
 	refreshed(Everything, "Search"),

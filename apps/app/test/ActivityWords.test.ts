@@ -26,6 +26,7 @@ const line = (field: string, was: ActivityLine["was"], now: ActivityLine["now"])
 	outside: false,
 	along: null,
 	run: null,
+	called: null,
 })
 
 const stored = (cloud: Partial<CloudEnvironment>, env = "env_00000000000000000000000001") =>

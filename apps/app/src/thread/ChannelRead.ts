@@ -1,8 +1,8 @@
 import type { PageFrom } from "@kira/board/Messages"
-import { Option } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Component } from "effect/ui"
-import type { ChannelPages } from "../Kira.ts"
+import type { ChannelPages, Thread } from "../Kira.ts"
 import type { Message } from "./Messages.ts"
 
 // What a channel's screen has read of it: the pages going out both ways from where the visit
@@ -24,7 +24,8 @@ export const startOf = (at: {
 }
 
 /** What is left to read one way: nothing, a page not asked for yet, one on its way, or one that failed. */
-export type Left = "End" | "Available" | "Loading" | "Failed"
+export const Left = Schema.Literals(["End", "Available", "Loading", "Failed"])
+export type Left = typeof Left.Type
 
 type Pages = AsyncResult.AsyncResult<Component.InfiniteData<typeof ChannelPages>, unknown>
 
@@ -53,6 +54,22 @@ export const channelRead = (from: PageFrom, older: Pages, newer: Pages): Channel
 		pages: before?.pages.length ?? 0,
 	}
 }
+
+/** A record's thread as far back as it is read, oldest first; empty until there is an answer. */
+export const threadOf = (
+	thread: AsyncResult.AsyncResult<Component.InfiniteData<typeof Thread>, unknown>,
+): ReadonlyArray<Message> =>
+	Option.match(AsyncResult.value(thread), {
+		onNone: () => [],
+		onSome: ({ items }) =>
+			items.toSorted((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)),
+	})
+
+/** What is left of something read a page at a time; nothing, until its first page is here. */
+export const leftOf = (
+	read: AsyncResult.AsyncResult<{ readonly more: { readonly _tag: Left } }, unknown>,
+): Left =>
+	Option.match(AsyncResult.value(read), { onNone: () => "End", onSome: (r) => r.more._tag })
 
 /** A page is asked for when there is one and it is not on its way; one that failed is asked again. */
 export const asksFor = (left: Left): boolean => left === "Available" || left === "Failed"

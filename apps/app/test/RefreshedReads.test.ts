@@ -1,15 +1,13 @@
 import { person } from "@kira/board/Values"
-import { Context, Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { AsyncResult } from "effect/reactivity"
-import { Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { readdirSync, readFileSync } from "node:fs"
 import { assert, describe, it } from "vitest"
-import { ChannelPages, Issues, kiraOver, LabelsOf } from "../src/Kira.ts"
-import { KiraClient } from "../src/kira/Client.ts"
+import { ChannelPages, Issues, LabelsOf } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { BEA, world } from "./world.ts"
 
@@ -85,27 +83,14 @@ describe("what a refresh reads again", () => {
 			made.channels.create({ id: "c", title: "general" }, person(BEA, 3), "c")
 		})
 		const asked: Array<string> = []
-		const counted = kiraOver(
-			Layer.effect(
-				KiraClient,
-				Effect.map(
-					Effect.service(KiraClient),
-					(client) =>
-						new Proxy(client, {
-							get: (all, name, self) => {
-								const call = Reflect.get(all, name, self)
-								return typeof call === "function"
-									? (...given: ReadonlyArray<unknown>) => {
-											asked.push(String(name))
-											return Reflect.apply(call, all, given)
-										}
-									: call
-							},
-						}),
-				),
-			),
-		).pipe(Layer.provideMerge(layer))
+		const { reading } = board
+		board.reading = (name) => {
+			asked.push(name)
+			return reading(name)
+		}
 		await Effect.gen(function* () {
+			// a call nobody has made yet is not known to stand, and a channel is read by two
+			yield* board.reading("ChannelThread")(Effect.sync(() => board.messages.withReplies("m")))
 			yield* HtmlPlay.make(Stage, {})
 			const after = Effect.fnUntraced(function* (change: () => void, wait = "2 seconds" as const) {
 				change()
@@ -117,10 +102,9 @@ describe("what a refresh reads again", () => {
 				yield* TestHost.settle
 				yield* TestClock.adjust(wait)
 				yield* TestHost.settle
-				console.log("ASKED", asked.join())
 				return [...new Set(asked)].toSorted()
 			})
-			const all = ["ChannelPage", "IssueList", "LabelList"]
+			const all = ["ChannelPage", "IssueList", "Labels"]
 			// the first since the page opened may stand for changes before it
 			yield* after(() => board.issues.edit("t", "title", "Fix", "Fix 1", person(BEA, 4), "1"))
 			assert.deepStrictEqual(
@@ -139,7 +123,7 @@ describe("what a refresh reads again", () => {
 			)
 			assert.deepStrictEqual(
 				yield* after(() => board.labels.edit("l", "name", "Bug", "Fault", person(BEA, 7), "l1")),
-				["IssueList", "LabelList"],
+				["IssueList", "Labels"],
 			)
 			assert.deepStrictEqual(yield* after(() => board.beat()), all)
 			yield* TestClock.adjust("1 minute")
@@ -149,7 +133,7 @@ describe("what a refresh reads again", () => {
 			)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(Layer.mergeAll(counted, TestClock.layer())),
+			Effect.provide(Layer.mergeAll(layer, TestClock.layer())),
 			Effect.runPromise,
 		)
 	})

@@ -147,7 +147,7 @@ it("retries a failed project read before offering an empty docs tab", async () =
 		Effect.succeed(() =>
 			offline
 				? Effect.fail(new Refused({ tag: "Unavailable", message: "Offline" }))
-				: Effect.succeed({ project, history: [], outside: [], links: [], left: [] }),
+				: Effect.succeed({ project, history: [], earlier: null, outside: [], links: [], left: [] }),
 		),
 	)
 	await Effect.gen(function* () {

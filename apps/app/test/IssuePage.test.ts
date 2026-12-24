@@ -45,6 +45,7 @@ const issue = {
 const detail = {
 	issue,
 	history: [],
+	earlier: null,
 	outside: [],
 	original: null,
 	duplicates: [],

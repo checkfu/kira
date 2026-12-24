@@ -119,4 +119,22 @@ describe("the reads a change leaves as they were", () => {
 			assert.deepStrictEqual(board.moved()?.kept, ["AChannel"])
 		}),
 	)
+
+	it.effect("are said once for each move of the pulse, from the one said before", () =>
+		Effect.gen(function* () {
+			const { board } = yield* setUp
+			yield* board.reading("AChannel")(Effect.sync(() => board.channels.list(ADA)))
+			board.moved()
+			const before = board.pulse()
+			assert.isNull(board.moved())
+			board.issues.edit("t", "title", "Fix the lamp", "Lamp", person(ADA, 10), "a")
+			board.issues.edit("t", "title", "Lamp", "Light", person(ADA, 11), "b")
+			assert.deepStrictEqual(board.moved(), {
+				pulse: board.pulse(),
+				since: before,
+				kept: ["AChannel"],
+			})
+			assert.isNull(board.moved())
+		}),
+	)
 })

@@ -76,7 +76,7 @@ const toTheEnd = <Entry>(
 	})
 
 /** Everything a workspace holds that a read is named by. */
-const heldBy = (sql: Sql) => ({
+export const heldBy = (sql: Sql) => ({
 	issues: rows(sql, Numbered, "SELECT id, number FROM issues"),
 	projects: idsOf(sql, "projects"),
 	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc' AND memory_of IS NULL"),
@@ -164,7 +164,7 @@ const isHome = (type: string): type is (typeof HOMES)[number] => HOMES.some((hom
  * Every read the Api serves, and how it is made here: with its default arguments, and once for
  * each record it is named by. A new read RPC does not typecheck until it is given a line.
  */
-const readsOf = (
+export const readsOf = (
 	api: RpcClient.RpcClient<RpcGroup.Rpcs<typeof Api>>,
 	held: Held,
 	who: { readonly headers: { readonly [ACTOR_HEADER]: string } },
@@ -347,6 +347,18 @@ const readsOf = (
 			(issue) => `issues ${issue.id} (number ${issue.number})`,
 			(issue) => api.IssueGet({ number: issue.number }, who),
 		),
+		ActivityPage: [
+			...each(
+				held.issues,
+				(issue) => `issues ${issue.id} (what happened to it)`,
+				(issue) => api.ActivityPage({ type: "issue", id: issue.id }, who),
+			),
+			...each(
+				held.projects,
+				(id) => `projects ${id} (what happened to it)`,
+				(id) => api.ActivityPage({ type: "project", id }, who),
+			),
+		],
 		IssueDelegation: each(
 			held.issues,
 			(issue) => `issues ${issue.id} (delegation)`,
@@ -737,6 +749,16 @@ const readsOf = (
 				(home) => api.Files({ homeType: "doc", home }, who),
 			),
 		],
+		ThreadPage: held.threads.flatMap((thread) =>
+			isHome(thread.homeType)
+				? [
+						one(
+							`the newest messages on ${thread.homeType} ${thread.home}`,
+							api.ThreadPage({ homeType: thread.homeType, home: thread.home }, who),
+						),
+					]
+				: [],
+		),
 		Thread: held.threads.flatMap((thread) =>
 			isHome(thread.homeType)
 				? [

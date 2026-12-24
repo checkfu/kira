@@ -1,4 +1,9 @@
 import { nameOf } from "./Kira.ts"
+import type { ActivityPages } from "./Kira.ts"
+import type { Left } from "./thread/ChannelRead.ts"
+import { AsyncResult } from "effect/reactivity"
+import type { Component } from "effect/ui"
+import type { IssueRef } from "@kira/board/Issues"
 import { dayLabel } from "./Dates.ts"
 import { automationRunHref } from "./routes.ts"
 import { saidText } from "./StreamLines.ts"
@@ -138,9 +143,6 @@ export const archiveSaid = (now: unknown, what: string): string =>
  * same for an issue, a project or any record that describes its fields. The
  * values it names are marked: a status, a person, a label.
  */
-const MilestoneMade = Schema.Struct({ name: Schema.String })
-const madeName = Schema.decodeUnknownOption(MilestoneMade)
-
 /** A milestone's line, with the name it had then: its own page of the project's. */
 const milestoneSaid = (line: ActivityLine, name: string): Said => {
 	switch (line.field) {
@@ -161,27 +163,6 @@ const milestoneSaid = (line: ActivityLine, name: string): Said => {
 		default:
 			return words`changed the milestone “${fact(name)}”`
 	}
-}
-
-/** What each milestone line's milestone was called as it happened, by the line's change. */
-const milestoneNames = (activity: ReadonlyArray<ActivityLine>): ReadonlyMap<number, string> => {
-	const current = new Map<string, string>()
-	const names = new Map<number, string>()
-	for (const line of activity) {
-		if (line.type === "milestone") {
-			const named =
-				line.field === "created"
-					? Option.map(madeName(line.now), ({ name }) => name)
-					: line.field === "name" && typeof line.now === "string"
-						? Option.some(line.now)
-						: Option.none()
-			if (Option.isSome(named)) {
-				current.set(line.record, named.value)
-			}
-			names.set(line.seq, current.get(line.record) ?? "")
-		}
-	}
-	return names
 }
 
 const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Actor>): Said => {
@@ -467,13 +448,12 @@ const carriesWords = (line: ActivityLine, record: Described): boolean =>
  */
 export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 	const activity = foldedDescriptions(options.activity)
-	const milestones = milestoneNames(activity)
 	return activity.map((line, index) => {
 		const told =
 			line.type === "link"
 				? linkSaid(line, options.links ?? [], options.prefix ?? "")
 				: line.type === "milestone"
-					? milestoneSaid(line, milestones.get(line.seq) ?? "")
+					? milestoneSaid(line, line.called ?? "")
 					: wordsOf(line, options.record, options.actors)
 		const shown: Said = line.undoes === null ? told : [...told, ", undoing an earlier change"]
 		const said = saidText(shown)
@@ -516,4 +496,40 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 			],
 		}
 	})
+}
+
+export interface HistoryRead {
+	readonly history: ReadonlyArray<ActivityLine>
+	/** what is left before its first line */
+	readonly earlier: Left
+	/** the issues its older lines name */
+	readonly named: ReadonlyArray<IssueRef>
+}
+
+/** The history a page holds: the newest lines its own read gave, and those before them once asked for. */
+export const historyRead = <A extends ActivityLine>(
+	newest: { readonly history: ReadonlyArray<A>; readonly earlier: number | null } | undefined,
+	pages: AsyncResult.AsyncResult<Component.InfiniteData<typeof ActivityPages>, unknown>,
+): HistoryRead => {
+	const history = newest?.history ?? []
+	const read = Option.getOrUndefined(AsyncResult.value(pages))
+	if (read === undefined) {
+		return {
+			history,
+			earlier: AsyncResult.isWaiting(pages)
+				? "Loading"
+				: AsyncResult.isFailure(pages)
+					? "Failed"
+					: newest === undefined || newest.earlier === null
+						? "End"
+						: "Available",
+			named: [],
+		}
+	}
+	const lines = new Map([...read.items, ...history].map((line) => [line.seq, line]))
+	return {
+		history: [...lines.values()].toSorted((a, b) => a.seq - b.seq),
+		earlier: read.more._tag,
+		named: read.pages.flatMap((page) => page.named),
+	}
 }

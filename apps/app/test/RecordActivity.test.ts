@@ -1,8 +1,9 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -360,6 +361,79 @@ describe("a record's activity", () => {
 			yield* page.expect(field).toBeAbsent()
 			yield* page.keydown(name, "Enter")
 			yield* page.expect(field).toHaveValue("What it is for")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("starts at its newest lines and comments, and shows those before when asked", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "T0" }, person(BEA, 2), "k")
+			for (let at = 1; at <= 120; at += 1) {
+				board.issues.edit(
+					"issue_a",
+					"title",
+					`T${at - 1}`,
+					`T${at}`,
+					person(BEA, 10 + at),
+					`t${at}`,
+				)
+				board.messages.post(
+					{ id: `m${at}`, homeType: "issue", home: "issue_a", body: `Said ${at}.` },
+					person(BEA, 10 + at),
+					`m${at}`,
+				)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			const undo = (at: number) =>
+				HtmlLocator.role("button", { name: `Undo: renamed the issue to “T${at}”` })
+			const earlier = (what: string) => HtmlLocator.role("button", { name: `Show earlier ${what}` })
+			const said = (at: number) => Locator.text(`Said ${at}.`)
+			yield* page.expect(undo(120)).toExist()
+			yield* page.expect(undo(71)).toExist()
+			yield* page.expect(undo(70)).toBeAbsent()
+			yield* page.expect(said(71)).toExist()
+			yield* page.expect(said(70)).toBeAbsent()
+			yield* page.click(earlier("changes"))
+			yield* page.expect(undo(21)).toExist()
+			yield* page.expect(undo(20)).toBeAbsent()
+			// a change made here meanwhile takes no line away from those read
+			yield* page.click(undo(120))
+			yield* page.expect(undo(71)).toExist()
+			yield* page.expect(undo(70)).toExist()
+			assert.strictEqual(board.issues.get("issue_a")?.title, "T119")
+			yield* page.click(earlier("changes"))
+			yield* page.expect(undo(1)).toExist()
+			yield* page.expect(earlier("changes")).toBeAbsent()
+			yield* page.click(earlier("comments"))
+			yield* page.expect(said(21)).toExist()
+			yield* page.expect(said(20)).toBeAbsent()
+			yield* page.click(earlier("comments"))
+			yield* page.expect(said(1)).toExist()
+			yield* page.expect(earlier("comments")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("has the comment a link names, however old, with what was said in reply", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k")
+			for (let at = 1; at <= 60; at += 1) {
+				board.messages.post(
+					{ id: `m${at}`, homeType: "issue", home: "issue_a", body: `Said ${at}.` },
+					person(BEA, 10 + at),
+					`m${at}`,
+				)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(Locator.text("Said 11.")).toExist()
+			yield* page.expect(Locator.text("Said 3.")).toBeAbsent()
+			const router = yield* Router.Router
+			yield* router.navigate("/issue/KIR-1#message-m3")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Said 3.")).toExist()
+			yield* page.expect(Locator.text("Said 4.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

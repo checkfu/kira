@@ -17,7 +17,7 @@ import { HomeType, PageFrom, SETTLED_IN, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
 import type { Message } from "./thread/Messages.ts"
 import type { PageWay } from "@kira/board/Messages"
-import { asksFor, channelRead } from "./thread/ChannelRead.ts"
+import { asksFor, channelRead, Left, leftOf, threadOf } from "./thread/ChannelRead.ts"
 import { CLOSED, pictureViewer, picturesOf, viewingField } from "./thread/PictureViewer.ts"
 import { SHOWINGS, Showing, threadsShown } from "./thread/Finding.ts"
 import { EditBox, messageView, namedIn, writerOf } from "./thread/MessageView.ts"
@@ -27,7 +27,7 @@ import { Context, Effect, Option, Queue, Schema, Stream } from "effect"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
-import { AppRoute, atMessage, messageAnchor, messageLinkPath } from "./routes.ts"
+import { AppRoute, atMessage, messageAnchor, messageAt, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { deletedToast, onUndoDelete } from "./thread/DeletedToast.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
@@ -444,6 +444,8 @@ const ThreadEvents = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 	/** in a channel: its newest message is in view, said every few seconds while it is */
 	SawNewest: {},
+	/** the reader wants the lines before the caller's first */
+	AskedEarlierLines: {},
 })
 
 /** How often a channel says its newest message is in view: what marks it seen (ChatPage.ts). */
@@ -529,12 +531,12 @@ const saidHere = (
 	homeType: HomeType,
 	listed: ReadonlyArray<Message>,
 	queries: {
-		readonly thread: AsyncResult.AsyncResult<ReadonlyArray<Message>, unknown>
+		readonly thread: Parameters<typeof threadOf>[0]
 		readonly opened: AsyncResult.AsyncResult<ReadonlyArray<Message>, unknown>
 	},
 ): ReadonlyArray<Message> => {
 	if (homeType !== "channel") {
-		return Option.getOrElse(AsyncResult.value(queries.thread), () => [])
+		return threadOf(queries.thread)
 	}
 	const held = new Set(listed.map((m) => m.id))
 	const opened = Option.getOrElse(AsyncResult.value(queries.opened), () => [])
@@ -623,6 +625,8 @@ const ThreadPanelShown = Html.component({
 		asked: Schema.optional(Schema.Int),
 		/** other dated lines of the record, drawn among the messages by their time */
 		lines: Schema.optional(Schema.Array(StreamLine)),
+		/** what is left of those lines before the first given */
+		earlierLines: Schema.optional(Left),
 		/**
 		 * in a channel whose address holds the thread opened beside it: a message of that thread.
 		 * Left out, the panel keeps what Reply was pressed on itself.
@@ -682,6 +686,8 @@ const ThreadPanelShown = Html.component({
 		nudged: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** in a channel: the open thread its list was last brought to, so each is gone to once */
 		placed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** under a record: the message the address opens the page at */
+		landed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the posted picture open in the viewer, if any */
 		viewing: viewingField,
 	}),
@@ -691,8 +697,14 @@ const ThreadPanelShown = Html.component({
 		thread: {
 			query: Thread,
 			// a channel is read by its pages instead
-			args: ({ props }) =>
-				props.homeType === "channel" ? undefined : { homeType: props.homeType, home: props.home },
+			args: ({ model, props }) =>
+				props.homeType === "channel"
+					? undefined
+					: {
+							homeType: props.homeType,
+							home: props.home,
+							...(model.landed === null ? {} : { named: model.landed }),
+						},
 		},
 		// a channel's messages out from where the visit starts, both ways. A new start shows none of
 		// the old one's: its two ways would not meet
@@ -768,6 +780,7 @@ const ThreadPanelShown = Html.component({
 		refocused: 0,
 		viewing: CLOSED,
 		naming: null,
+		landed: null,
 	}),
 	subscriptions: ($) => {
 		const home = $.props.home
@@ -781,9 +794,18 @@ const ThreadPanelShown = Html.component({
 		const reading =
 			asked.some((each) => AsyncResult.isWaiting(each)) ||
 			(read.settled && (read.older === "Loading" || read.newer === "Loading"))
+		// a link to a message older than what is read at first: its conversation is asked for too
+		const landing =
+			$.props.homeType !== "channel" &&
+			Subscription.make("landed", home, () =>
+				Stream.unwrap(Effect.map(Router.Router, (router) => router.changes)).pipe(
+					Stream.map(({ hash }) => ThreadMessage.Landed({ message: messageAt(hash) })),
+				),
+			)
 		return $.props.archived
-			? []
+			? [landing]
 			: [
+					landing,
 					// Undo on the notice of a message deleted in this thread
 					onUndoDelete($.props.homeType, home, (id) => ThreadMessage.UndoneDelete({ id })),
 					// on a channel's or a project's page this page sits on its thread, so the workspace
@@ -958,6 +980,10 @@ const ThreadPanelShown = Html.component({
 				$.evolve({ showing: (showing) => (showing === "open" ? "all" : "open") }),
 			PickedShowing: ({ showing }) => $.evolve({ showing }),
 			TypedSought: ({ words }) => $.evolve({ sought: words }),
+			AskedEarlier: () =>
+				asksFor(leftOf($.queries.thread)) ? $.set($.model).loadMore("thread") : $.model,
+			AskedEarlierLines: () => $.emit(ThreadEvents.AskedEarlierLines()),
+			Landed: ({ message: landed }) => ($.model.landed === landed ? $.model : $.evolve({ landed })),
 			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
 			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
 			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
@@ -1240,6 +1266,8 @@ const ThreadPanelShown = Html.component({
 						me?.email,
 					)
 		const live = messages.filter((m) => !m.archived).length
+		const left = chat ? "End" : leftOf(h.queries.thread)
+		const some = left === "End" ? "" : "+"
 		const lines = h.props.lines ?? []
 		// nobody has said anything here, as far back as it goes
 		const empty = read.settled && read.older === "End" && read.messages.length === 0
@@ -1254,7 +1282,9 @@ const ThreadPanelShown = Html.component({
 				// under a record the comments are cards among the lines: counting them is noise
 				live > 0 &&
 					h.props.lines === undefined &&
-					h.span.attrs(sx(styles.count)).children(plural(live, "message")),
+					h.span
+						.attrs(sx(styles.count))
+						.children(some === "" ? plural(live, "message") : `${live}${some} messages`),
 			)
 		/**
 		 * A composer: the thread's own under a record ("thread", a reply once Reply is pressed), a
@@ -1385,7 +1415,27 @@ const ThreadPanelShown = Html.component({
 						}),
 				}),
 			)
+		const earlier = (what: "comments" | "changes", of: Left, asked: ThreadMessage) =>
+			of !== "End" &&
+			h.div.key(`earlier:${what}`).children(
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", asked)
+					.children(
+						of === "Loading"
+							? `Loading earlier ${what}…`
+							: of === "Failed"
+								? `Couldn't load earlier ${what}. Try again`
+								: `Show earlier ${what}`,
+					),
+			)
+		const earlierComments = earlier("comments", left, ThreadMessage.AskedEarlier())
+		const earlierLines = earlier(
+			"changes",
+			h.props.earlierLines ?? "End",
+			ThreadMessage.AskedEarlierLines(),
+		)
 		const stream = [
+			!inDoc && earlierComments,
 			...byTime(
 				top.map((first) => ({
 					at: first.createdAt,
@@ -1462,6 +1512,7 @@ const ThreadPanelShown = Html.component({
 				lines.map((line, index) => ({
 					at: line.at,
 					view: () => [
+						index === 0 && earlierLines,
 						streamLine(h, {
 							line,
 							actors,
@@ -1487,8 +1538,12 @@ const ThreadPanelShown = Html.component({
 				h.div.children(
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", ThreadMessage.ToggledResolved())
-						.children(model.showing !== "open" ? "Hide resolved" : `Show resolved (${settled})`),
+						.children(
+							model.showing !== "open" ? "Hide resolved" : `Show resolved (${settled}${some})`,
+						),
 				),
+			// a doc's open comments are all here: those before are settled ones
+			inDoc && model.showing !== "open" && earlierComments,
 		]
 		const dock = [
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
