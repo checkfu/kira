@@ -790,7 +790,7 @@ export const Acts = {
 		input: Schema.Struct({ design: DocId, page: Schema.String }),
 	},
 	DesignSetToken: {
-		does: "Set a token of a design: a value its layers share by name, such as color-brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--color-brand), and every layer using it changes with it. Set dark to a color for frames with color-scheme dark, or null to clear it. Leave value, dark and description out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
+		does: "Set a token of a design: a value its layers share by name, such as color-brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--color-brand), and every layer using it changes with it. A token may have another value in a mode: dark sets it for the dark mode, and modes for any other, by a name you choose such as compact or brand-b; null clears one. A frame is drawn in the mode its mode style names (DesignChange with styles, mode: dark), and one inside it may name another, or default. Leave value, dark, modes and description out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
 		input: Schema.Struct({
 			design: DocId,
 			token: Schema.String.annotate({
@@ -801,6 +801,11 @@ export const Acts = {
 				Schema.String.annotate({ description: "A CSS value: a color, a size, a font" }),
 			),
 			dark: Schema.optional(Schema.NullOr(Schema.String)),
+			modes: Schema.optional(
+				Schema.Record(Schema.String, Schema.NullOr(Schema.String)).annotate({
+					description: 'Its value in each mode named, null to clear it: {"compact": "8px"}',
+				}),
+			),
 			description: Schema.optional(
 				Schema.String.annotate({
 					description: "What it is for, in a few words. Empty takes the words off",

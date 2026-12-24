@@ -1,5 +1,12 @@
 import type { AttachedItem } from "@kira/wire/Machine"
-import { CHANGE_TEXT_MOST, CodeChange, CodeEvent, PLAN_TOOL } from "@kira/wire/MachineApi"
+import {
+	CHANGE_TEXT_MOST,
+	CodeChange,
+	CodeEvent,
+	PLAN_LIMIT,
+	PLAN_TOOL,
+} from "@kira/wire/MachineApi"
+import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
 import { withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Update } from "./Acp.ts"
@@ -23,6 +30,7 @@ export const FEED_TYPES = {
 	idle: "session.status_idle",
 	terminated: "session.status_terminated",
 	startedOver: "session.started_over",
+	error: "session.error",
 } as const
 
 type FeedEvent = CodeEvent
@@ -59,8 +67,6 @@ export interface AcpFeed {
 	readonly nextSeq: () => number
 	/** what the agent may run without asking, as it has said: kept, not said in chat */
 	readonly commands: () => ReadonlyArray<string>
-	/** the mode it is working in, as last said */
-	readonly mode: () => string | null
 	/** the person's words: where every turn opens */
 	readonly userSaid: (text: string, attached?: ReadonlyArray<AttachedItem>) => FeedEvent
 	/** the turn under way */
@@ -75,8 +81,10 @@ export interface AcpFeed {
 		optionId: string | null,
 		optionKind?: string,
 	) => ReadonlyArray<FeedEvent>
-	/** the turn is over, and why */
-	readonly ended: (why: string, tokens: number) => ReadonlyArray<FeedEvent>
+	/** the turn is over, why, and what it used where the agent said it */
+	readonly ended: (why: string, spent: TurnTokens | null) => ReadonlyArray<FeedEvent>
+	/** the turn did not go: its person's plan has nothing left, in the agent's own words */
+	readonly usedUp: (words: string) => ReadonlyArray<FeedEvent>
 	/** the agent died: what it wrote last is said */
 	readonly died: (tail: string) => ReadonlyArray<FeedEvent>
 	/** the agent began a new session where it had one: it remembers none of the earlier turns */
@@ -158,7 +166,8 @@ export const make = (
 	const tools = new Map<string, ToolSaid>()
 	const asks = new Map<number | string, AskSaid>()
 	let commands: ReadonlyArray<string> = []
-	let mode: string | null = null
+	/** how full its context is, as the agent last said: a turn's end carries it */
+	let context: ContextUse | null = null
 
 	/** one place for one event, named by it: a restart goes on from the last, so no name comes twice */
 	const next = (): FeedPlace => {
@@ -202,10 +211,27 @@ export const make = (
 			tokens: 0,
 		})
 
+	const ended: AcpFeed["ended"] = (why, spent) => {
+		const last = flush()
+		return [
+			...(last === null ? [] : [last]),
+			event({
+				type: FEED_TYPES.idle,
+				text: why,
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: false,
+				tokens: spent === null ? 0 : spent.input + spent.output + spent.cached,
+				...(spent === null ? {} : { spent }),
+				...(context === null ? {} : { context }),
+			}),
+		]
+	}
+
 	return {
 		nextSeq: () => seq,
 		commands: () => commands,
-		mode: () => mode,
 		userSaid: (text, attached = []) =>
 			event({
 				type: FEED_TYPES.userMessage,
@@ -323,8 +349,11 @@ export const make = (
 					// kept as data for the composer's later use; nothing says them in chat
 					commands = update.commands
 					return []
+				case "context":
+					context = update.use
+					return []
 				case "mode":
-					mode = update.mode
+				case "limits":
 					return []
 			}
 		},
@@ -388,19 +417,21 @@ export const make = (
 			})
 			return asks.size === 0 ? [gate, running()] : [gate]
 		},
-		ended: (why, tokens) => {
+		ended,
+		usedUp: (words) => {
 			const last = flush()
 			return [
 				...(last === null ? [] : [last]),
 				event({
-					type: FEED_TYPES.idle,
-					text: why,
+					type: FEED_TYPES.error,
+					text: said(words),
 					tool: null,
 					toolId: null,
-					kind: null,
-					isError: false,
-					tokens,
+					kind: PLAN_LIMIT,
+					isError: true,
+					tokens: 0,
 				}),
+				...ended("end_turn", null),
 			]
 		},
 		startedOver: () => [

@@ -9,12 +9,28 @@ import { makeCheckfu } from "../src/Checkfu.ts"
 // What each turn of a session cost, read from the agent service's own receipts: what has no price
 // is said to have none, and no rate of kira's stands in for it.
 
-const receipt = (turn: number, micros: number | null, settled: string | null) => ({
+interface Used {
+	readonly input_tokens: number
+	readonly output_tokens: number
+	readonly cache_read_input_tokens?: number
+	readonly cache_creation_input_tokens?: number
+}
+
+const receipt = (
+	turn: number,
+	micros: number | null,
+	settled: string | null,
+	usage: Used | null = null,
+	id = "request",
+) => ({
+	id,
+	provider: "ours",
+	model: "big",
 	turn,
 	status: settled === null ? "pending" : "settled",
 	started_at: T,
 	settled_at: settled,
-	usage: null,
+	usage,
 	cost: { micro_usd: micros },
 })
 
@@ -29,6 +45,10 @@ const serving = (receipts: ReadonlyArray<ReturnType<typeof receipt>>, status = 2
 				HttpClient.HttpClient,
 				HttpClient.make((request, url) =>
 					Effect.sync(() => {
+						if (url.pathname === "/v1/models") {
+							const data = [{ id: "ours/big", provider: "ours", context_window: 200_000 }]
+							return HttpClientResponse.fromWeb(request, Response.json({ data, next_page: null }))
+						}
 						asked.push(`${url.pathname}?${url.searchParams.toString()}`)
 						const from = Number(url.searchParams.get("page") ?? "0")
 						const more = from + 2 < receipts.length
@@ -104,6 +124,35 @@ describe("what a session's turns cost", () => {
 			assert.strictEqual(asked.length, 2)
 			assert.include(asked[0] ?? "", "order=desc")
 		}),
+	)
+
+	it.effect(
+		"counts each turn's tokens by kind, and says how full the last one left its context",
+		() =>
+			Effect.gen(function* () {
+				const { made } = serving([
+					// shortening the conversation is no request of the turn's own agent
+					receipt(2, 9, T, { input_tokens: 90_000, output_tokens: 900 }, "compact_1"),
+					receipt(2, 1, T, {
+						input_tokens: 10,
+						output_tokens: 20,
+						cache_read_input_tokens: 41_000,
+						cache_creation_input_tokens: 300,
+					}),
+					receipt(1, 1, T, { input_tokens: 5, output_tokens: 6 }),
+				])
+				const checkfu = yield* made
+				const [first, second] = yield* checkfu.turnCosts("s", null)
+				assert.deepStrictEqual(first?.spent, { input: 5, output: 6, cached: 0, model: "big" })
+				assert.isUndefined(first?.context)
+				assert.deepStrictEqual(second?.spent, {
+					input: 90_310,
+					output: 920,
+					cached: 41_000,
+					model: "big",
+				})
+				assert.deepStrictEqual(second?.context, { used: 41_330, size: 200_000 })
+			}),
 	)
 
 	it.effect("fails for a session the service does not have: that is not a cost of nothing", () =>

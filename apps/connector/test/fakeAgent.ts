@@ -43,6 +43,7 @@ const Wire = Schema.Struct({
 	params: Schema.optionalKey(
 		Schema.Struct({
 			sessionId: Schema.optionalKey(Schema.String),
+			modeId: Schema.optionalKey(Schema.String),
 			mcpServers: Schema.optionalKey(Schema.Unknown),
 			prompt: Schema.optionalKey(
 				Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
@@ -57,7 +58,85 @@ const readWire = Schema.decodeUnknownSync(Schema.fromJsonString(Wire))
 let promptId: number | null = null
 let askId: number | null = null
 
-const endTurn = (id: number) => answer(id, { stopReason: "end_turn" })
+/**
+ * Its ways of working, where it has any: it begins in the first, however it worked before. "new"
+ * says them of a new session only; "edit" can no longer plan.
+ */
+const ways = process.env.FAKE_ACP_MODES
+const modes =
+	ways !== undefined
+		? {
+				modes: {
+					currentModeId: "edit",
+					availableModes: [
+						{ id: "edit", name: "Accept edits", description: null },
+						...(ways === "edit"
+							? []
+							: [{ id: "plan", name: "Plan", description: "Reads and proposes" }]),
+					],
+				},
+			}
+		: {}
+const modeFile = process.env.FAKE_ACP_MODE_FILE
+
+/**
+ * What a turn used, as the two agents offered by name say it, from their published sources: one counts
+ * what it read from the cache "within" its input, the other "beside" it. The total is the same.
+ */
+const usage = process.env.FAKE_ACP_USAGE
+const used =
+	usage === undefined
+		? {}
+		: {
+				usage: {
+					totalTokens: 1000,
+					inputTokens: usage === "within" ? 970 : 12,
+					outputTokens: 30,
+					cachedReadTokens: 900,
+					cachedWriteTokens: 58,
+				},
+				_meta: {
+					quota: {
+						token_count: { totalTokens: 1000 },
+						model_usage: [
+							{ model: "small", token_count: { totalTokens: 20 } },
+							{ model: "big", token_count: { totalTokens: 980 } },
+						],
+					},
+				},
+			}
+const limits = {
+	pools: [
+		{
+			poolId: "plan",
+			label: "Plan usage",
+			state: "available",
+			meters: [
+				{
+					meterId: "five_hour",
+					label: "5-hour limit",
+					usedPercent: 62,
+					resetsAt: "2026-12-24T21:00:00Z",
+					status: "ok",
+				},
+				{ meterId: "credits", label: "Credits", used: 5, limit: 20, status: "a word not known" },
+				// it says nothing of this one but that it is there
+				{ meterId: "silent" },
+			],
+		},
+	],
+}
+/** Said before every turn's end: how full its context is by then. */
+let full = 0
+
+const endTurn = (id: number) => {
+	if (usage !== undefined) {
+		full += 40_000
+		say("fake_session_1", { sessionUpdate: "usage_update", used: full, size: 200_000 })
+	}
+	answer(id, { stopReason: "end_turn", ...used })
+}
+let refusedOnce = false
 
 const outstanding = new Set<string | number>()
 const replies = process.env.FAKE_ACP_REPLIES
@@ -104,6 +183,7 @@ const onMessage = (message: Wire) => {
 				agentCapabilities: {
 					loadSession: mode.startsWith("load"),
 					mcpCapabilities: { http: takesHttp },
+					...(usage === undefined ? {} : { quota: {} }),
 				},
 			})
 			return
@@ -125,7 +205,7 @@ const onMessage = (message: Wire) => {
 				fail(id, -32_000, "Not signed in: run the sign-in command for this tool first.")
 				return
 			}
-			answer(id, { sessionId: "fake_session_1" })
+			answer(id, { sessionId: "fake_session_1", ...modes })
 			return
 		}
 		case "session/load": {
@@ -145,6 +225,22 @@ const onMessage = (message: Wire) => {
 					},
 				})
 			}
+			answer(id, ways === "new" ? {} : modes)
+			return
+		}
+		case "quota/status": {
+			answer(id, limits)
+			return
+		}
+		case "session/set_mode": {
+			const to = message.params?.modeId ?? ""
+			if (modeFile !== undefined) {
+				appendFileSync(modeFile, `${to}\n`)
+			}
+			if (to !== "edit" && (to !== "plan" || ways === "edit")) {
+				fail(id, -32_602, "No such mode")
+				return
+			}
 			answer(id, {})
 			return
 		}
@@ -154,6 +250,26 @@ const onMessage = (message: Wire) => {
 				appendFileSync(record, JSON.stringify(message.params?.prompt) + "\n")
 			}
 			const sessionId = message.params?.sessionId ?? "fake_session_1"
+			if (mode === "leaves-plan") {
+				// its plan was agreed to: it goes on in another of its ways, and says so
+				say(sessionId, { sessionUpdate: "current_mode_update", currentModeId: "edit" })
+				endTurn(id)
+				return
+			}
+			if (mode === "used-up" && !refusedOnce) {
+				refusedOnce = true
+				write({
+					jsonrpc: "2.0",
+					method: "quota/status_update",
+					params: {
+						pools: [
+							{ label: "Plan usage", meters: [{ label: "5-hour limit", status: "exceeded" }] },
+						],
+					},
+				})
+				fail(id, -32_003, "You have reached your limit. It begins again at 9 PM.")
+				return
+			}
 			if (mode === "refuse") {
 				say(sessionId, {
 					sessionUpdate: "agent_message_chunk",

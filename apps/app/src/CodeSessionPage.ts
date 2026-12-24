@@ -8,7 +8,7 @@ import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
-import { LeewayMenu, MoveLeeway } from "./SessionLeeway.ts"
+import { AgentModeMenu, LeewayMenu, MoveLeeway, PickAgentMode } from "./SessionLeeway.ts"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
@@ -126,6 +126,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { AgentApproval } from "./AgentApproval.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { ContextMeter } from "./ui/uicontext/components/ContextMeter.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
 import {
@@ -231,12 +232,17 @@ const NARROW_SHELL = "@container shell (max-width: 639px)"
  */
 const STACKED_HEADER = "@container shell (max-width: 1599px)"
 
+/** In the place of how its agent works, where its machine's connector is from before it could say. */
+export const OLDER_CONNECTOR = (machine: string) =>
+	`To choose how it works, update the connector on ${machine}: run the connect command there again.`
+
 /** The chip of a session that stops to ask its person, and what it says in full. */
 export const ASKS_CHIP = "Asks first"
 const ASKS_TITLE =
 	"It stops to ask its person before each command it runs and each file it writes, edits or deletes."
 
 const styles = stylex.create({
+	olderConnector: { fontSize: font.sm, color: color.muted },
 	/** under the composer: what became of the last message, and the swap of what Enter does */
 	enterLine: {
 		display: "flex",
@@ -541,6 +547,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	SwappedEnter: {},
 	/** its owner picked how much it may do by itself */
 	PickedLeeway: { to: LeewayWhileGoing },
+	PickedMode: { mode: Schema.String },
 	LeewayAnswered: { why: Schema.NullOr(Schema.String) },
 	/** what Enter does, as this browser kept it, read as the page opens */
 	ReadEnter: { enter: WhileRunning },
@@ -942,6 +949,15 @@ export const CodeSessionPage = Html.component({
 			PickedLeeway: ({ to }) =>
 				$.evolve({ note: null }).run(
 					MoveLeeway.make({ id: $.props.id, to }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.LeewayAnswered({ why: null }),
+							onFailure: (why: string) => CodeSessionMessage.LeewayAnswered({ why }),
+						}),
+					),
+				),
+			PickedMode: ({ mode }) =>
+				$.evolve({ note: null }).run(
+					PickAgentMode.make({ id: $.props.id, mode }).pipe(
 						Command.match({
 							onSuccess: () => CodeSessionMessage.LeewayAnswered({ why: null }),
 							onFailure: (why: string) => CodeSessionMessage.LeewayAnswered({ why }),
@@ -1460,6 +1476,36 @@ export const CodeSessionPage = Html.component({
 			card !== undefined && !onMachine && !ended && !card.archived && runIn(card.life) !== null
 		// what it may do by itself: from its next turn, where its person moved it in this one
 		const leeway = card === undefined ? null : (card.nextLeeway ?? leewayOf(card))
+		// an agent on a machine has ways of its own, or none to choose
+		const agentModes = detail?.agentOptions?.modes ?? null
+		// a connector says what can be chosen before how its agent stands: one that stands without it can't
+		const olderConnector =
+			steers &&
+			detail?.agentOptions === null &&
+			card?.life._tag === "Terminal" &&
+			card.life.standing !== null
+		const context = detail?.context ?? null
+		// one that only answers does so for good, and an app's channel starts its own
+		const worksAs =
+			limitable &&
+			card.owner === me?.email &&
+			!card.fromApp &&
+			leeway !== null &&
+			leeway !== "only_asks"
+				? LeewayMenu(h, {
+						value: leeway,
+						offers: LeewayWhileGoing.literals,
+						later: card.nextLeeway !== null && card.nextLeeway !== leewayOf(card),
+						onPick: (to) => CodeSessionMessage.PickedLeeway({ to }),
+					})
+				: steers && !ended && agentModes !== null
+					? AgentModeMenu(h, {
+							modes: agentModes,
+							away: !machineUp,
+							onPick: (mode) => CodeSessionMessage.PickedMode({ mode }),
+						})
+					: olderConnector &&
+						h.span.attrs(sx(styles.olderConnector)).children(OLDER_CONNECTOR(machineName))
 		const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
 		const spend =
 			cost === null
@@ -2422,22 +2468,7 @@ export const CodeSessionPage = Html.component({
 								},
 								outcome: model.sending,
 							},
-							// one that only answers does so for good, and an app's channel starts its own
-							slots:
-								limitable &&
-								card.owner === me?.email &&
-								!card.fromApp &&
-								leeway !== null &&
-								leeway !== "only_asks"
-									? {
-											tools: LeewayMenu(h, {
-												value: leeway,
-												offers: LeewayWhileGoing.literals,
-												later: card.nextLeeway !== null && card.nextLeeway !== leewayOf(card),
-												onPick: (to) => CodeSessionMessage.PickedLeeway({ to }),
-											}),
-										}
-									: {},
+							slots: { tools: [worksAs, context !== null && ContextMeter(h, { props: context })] },
 							onEmit: (event) =>
 								event._tag === "Sent"
 									? CodeSessionMessage.SentMessage({

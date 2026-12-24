@@ -105,6 +105,8 @@ export const DesignPageSpec = Html.component({
 		given: Schema.optional(Schema.Array(Schema.String)),
 		/** what is looked for in the theme */
 		themeQuery: Schema.optional(Schema.String),
+		/** the mode whose values the theme shows and sets, the default ones when none */
+		themeMode: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the token whose description is being written, though it has none yet */
 		describing: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the row ↑ or ↓ last went to in the layers list: focus is on it */

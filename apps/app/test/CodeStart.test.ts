@@ -898,6 +898,7 @@ describe("what a machine offers to start a session on", () => {
 		assert.deepStrictEqual(read(setUp(AGENTS)), {
 			_tag: "Agents",
 			agents: AGENTS,
+			plans: {},
 		})
 		// the tools installed there are not somewhere a session starts: only an agent is
 		assert.deepStrictEqual(read(setUp([])), { _tag: "None", why: "no_agents" })

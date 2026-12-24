@@ -14,6 +14,7 @@ import {
 	OptionChange,
 	PROPERTIES,
 	fontsOf,
+	ownMode,
 	tokensFor,
 	textStylesOf,
 	TEXT_STYLE_PARTS,
@@ -249,7 +250,13 @@ const write = (
 	}
 	lines.push(`${indent}${open}`)
 	for (const each of inside) {
-		write(canvas, each, depth + 1, lines, writing, undefined, root)
+		// a frame in a mode of its own defines every token again: one that names another has its value
+		// where it is defined
+		const again =
+			writing.tokens === true && ownMode(canvas, each) !== undefined
+				? definitions(canvas, each)
+				: undefined
+		write(canvas, each, depth + 1, lines, writing, again, root)
 	}
 	lines.push(`${indent}</${tag}>`)
 }

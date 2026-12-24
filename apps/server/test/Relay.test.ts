@@ -28,6 +28,7 @@ import type {
 	PageLine,
 	PatchAnswer,
 	SayAnswer,
+	ModeAnswer,
 	StopAnswer,
 } from "../src/Relay.ts"
 
@@ -337,6 +338,20 @@ describe("a changed file asked of a machine", () => {
 		setOnline(false)
 		relay.askStop("s1", (answer) => void stops.push(answer))
 		assert.deepStrictEqual(stops.at(-1), { _tag: "Offline" })
+	})
+
+	it("has an agent work another way only through a connector that says it can", () => {
+		const heard: Array<ModeAnswer> = []
+		const old = setUp()
+		old.relay.askMode("s1", "plan", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])
+		assert.deepStrictEqual(old.words(), [])
+		const { relay, words } = setUp()
+		relay.machineSaid(JSON.stringify({ _tag: "hello", can: ["acp_sessions", "sets_mode"] }))
+		relay.askMode("s1", "plan", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "mode", ask: 1, session: "s1", mode: "plan" }])
+		relay.machineSaid(JSON.stringify({ _tag: "moded", ask: 1, outcome: "set" }))
+		assert.deepStrictEqual(heard.at(-1), { _tag: "Answered", outcome: "set" })
 	})
 
 	it("asks it to forget a deleted session only of a connector that runs agent sessions, and answers what came of it", () => {

@@ -30,11 +30,15 @@ describe("the ACP feed mapping", () => {
 	it("the turn under way and its end, as the status events", () => {
 		const feed = make(at)
 		expect(feed.running().type).toBe("session.status_running")
-		const ended = feed.ended("end_turn", 12)
+		const spent = { input: 4, output: 5, cached: 3, model: "big" }
+		feed.update({ _tag: "context", use: { used: 12, size: 200 } })
+		const ended = feed.ended("end_turn", spent)
 		const last = ended.at(-1)
 		expect(last?.type).toBe("session.status_idle")
 		expect(last?.text).toBe("end_turn")
 		expect(last?.tokens).toBe(12)
+		expect(last?.spent).toEqual(spent)
+		expect(last?.context).toEqual({ used: 12, size: 200 })
 	})
 
 	it("chunks of one reply gather into one agent.message", () => {
@@ -43,7 +47,7 @@ describe("the ACP feed mapping", () => {
 		const b = feed.update({ _tag: "message", text: "at it" })
 		expect(a).toEqual([])
 		expect(b).toEqual([])
-		const ended = feed.ended("end_turn", 0)
+		const ended = feed.ended("end_turn", null)
 		const said = ended.filter((each) => each.type === FEED_TYPES.agentMessage)
 		expect(said).toHaveLength(1)
 		expect(said[0]?.text).toBe("Looking at it")
@@ -181,7 +185,7 @@ describe("the ACP feed mapping", () => {
 					{ path: "b.ts", oldText: "p", newText: "q" },
 				],
 			}),
-			...feed.ended("end_turn", 0),
+			...feed.ended("end_turn", null),
 		]
 		const seqs = events.map((each) => each.seq)
 		expect(new Set(seqs).size).toBe(seqs.length)
@@ -242,12 +246,11 @@ describe("the ACP feed mapping", () => {
 		expect(feed.userSaid("go").seq).toBe(2)
 	})
 
-	it("commands and the mode are kept, and nothing says them in chat", () => {
+	it("commands are kept, and neither they nor a mode is said in chat", () => {
 		const feed = make(at)
 		expect(feed.update({ _tag: "command", commands: ["lint", "test"] })).toEqual([])
 		expect(feed.update({ _tag: "mode", mode: "code" })).toEqual([])
 		expect(feed.commands()).toEqual(["lint", "test"])
-		expect(feed.mode()).toBe("code")
 	})
 
 	it("says all of what an ask would allow: its own input, else the call's last, never cut unseen", () => {
@@ -349,7 +352,7 @@ describe("the ACP feed mapping", () => {
 			_tag: "message",
 			text: "the key is sk-abcdef1234567890abcdef and I logged in with hunter2",
 		})
-		const events = feed.ended("end_turn", 0)
+		const events = feed.ended("end_turn", null)
 		expect(events[0]?.text).not.toContain("sk-abcdef1234567890abcdef")
 		const asks = feed.ask({
 			id: 1,
@@ -384,7 +387,7 @@ describe("the ACP feed mapping", () => {
 				options: [{ id: "allow_once", name: "Allow once" }],
 			}) ?? []),
 			...feed.answered(9, "allow_once"),
-			...feed.ended("end_turn", 0),
+			...feed.ended("end_turn", null),
 			...feed.died("gone"),
 		]
 		for (const event of made) {

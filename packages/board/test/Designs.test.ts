@@ -2172,7 +2172,42 @@ it("keeps a dark color through partial writes, undo and reload, and restores a d
 	assert.isFalse(made.designs.canvas("f").layers.get("card")?.styles.has("color-scheme"))
 })
 
-it("rejects non-color overrides and cycles through a default alias", () => {
+it("keeps a token's values by mode through reload, versions, undo and a deletion of the token", () => {
+	const made = board()
+	const set = { _tag: "SetToken", token: "spacing-gap", value: "16px" } as const
+	let at = 20
+	const edit = (...ops: Array<Op>) => made.designs.edit("f", 0, ops, ada(at++)).outcomes
+	const read = (from = made) => from.designs.canvas("f").tokens.get("spacing-gap")
+	edit(frame, { ...set, id: "base" })
+	const first = made.designs.history("f")[0]
+	assert.deepStrictEqual(edit({ ...set, id: "one", modes: { compact: "8px" } }), ["applied"])
+	assert.deepStrictEqual(edit({ ...set, id: "two", modes: { roomy: "24px" }, dark: "12px" }), [
+		"applied",
+	])
+	const modes = { compact: "8px", roomy: "24px" }
+	assert.deepStrictEqual(read()?.modes, modes)
+	const told = made.designs.edit("f", 0, [], ada(30)).tokens.find((each) => each.name === set.token)
+	assert.deepStrictEqual([told?.dark, told?.modes], ["12px", modes])
+	const copy = makeBoard(memory())
+	copy.restore(made.backup())
+	assert.deepStrictEqual(read(copy)?.modes, modes)
+	made.designs.restore("f", first?.mark ?? 0, ada(40), "back")
+	assert.isUndefined(read()?.modes)
+	made.undo(
+		made
+			.history("doc", "f")
+			.filter((line) => line.field === "canvas")
+			.at(-1)?.seq ?? 0,
+		ada(41),
+		"undo-back",
+	)
+	assert.deepStrictEqual(read()?.modes, modes)
+	assert.deepStrictEqual(edit({ ...set, id: "gone", value: null }), ["applied"])
+	assert.deepStrictEqual(edit({ ...set, id: "again" }), ["applied"])
+	assert.isUndefined(read()?.modes)
+})
+
+it("rejects overrides of another kind and cycles through a default alias", () => {
 	const made = board()
 	const edit = (...ops: Array<Op>) => made.designs.edit("f", 0, ops, ada(20)).outcomes
 	const token = { _tag: "SetToken", token: "color-a", value: "#123456" } as const

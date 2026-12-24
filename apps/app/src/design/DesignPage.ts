@@ -56,7 +56,8 @@ import { QUIET_AFTER_MS } from "@kira/board/AtWork"
 import { BotFace } from "../bots/Face.ts"
 import { pickedWithin, recoloredBy, usedColors } from "./SelectionColors.ts"
 import { copiesIn, Drag, shownBy } from "./Drag.ts"
-import { tryChoices } from "./PresentChoices.ts"
+import { modesShown } from "./TokensFor.ts"
+import { inMode, tryChoices } from "./PresentChoices.ts"
 import { Mode, armedOf, inHand, penOf, pointsOf, presentingOf, typingOf } from "./Mode.ts"
 import { Side } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
@@ -565,7 +566,11 @@ const DesignPageMade = DesignPageSpec.make({
 		const preview =
 			presentingFrame === undefined
 				? undefined
-				: tryChoices(engineCanvas(canvas), presentingFrame.id, showing?.trial)
+				: tryChoices(
+						inMode(engineCanvas(canvas), presentingFrame.id, showing?.mode),
+						presentingFrame.id,
+						showing?.trial,
+					)
 		const locked = file?.archived === true
 		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
@@ -1181,12 +1186,15 @@ const DesignPageMade = DesignPageSpec.make({
 					at: followed === undefined ? (showing?.at ?? 0) : null,
 					count: tops.length,
 					choices: preview,
+					modes: modesShown(tokensOf(canvas)),
+					mode: showing?.mode,
 					expired: showing?.trial?.frame === presentingFrame.id && !preview.active,
 					html: aloneHtml(preview.canvas, presentingFrame.id),
 					faces: fontFaces(engineCanvas(canvas)),
 					page: { background: page?.background, tokens: tokensOf(canvas) },
 					to: {
 						tried: (trial) => DesignPageMessage.TriedChoice({ trial }),
+						moded: (mode) => DesignPageMessage.TriedMode({ mode }),
 						closed: () => DesignPageMessage.ClosedPresent(),
 						pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
 						followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
@@ -1242,6 +1250,7 @@ const DesignPageMade = DesignPageSpec.make({
 								query: model.themeQuery ?? "",
 								describing: model.describing ?? null,
 								tokens: tokensOf(canvas),
+								mode: model.themeMode ?? null,
 								textStyles: textStylesOf(canvas),
 								fonts: fontsOf(canvas),
 								missing: MissingFonts(h, {
@@ -1266,8 +1275,12 @@ const DesignPageMade = DesignPageSpec.make({
 								}),
 								to: {
 									searched: (query) => DesignPageMessage.SearchedTheme({ query }),
-									tokenSet: (name, value, dark) =>
-										DesignPageMessage.SetToken({ name, value, dark }),
+									tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
+									tokenSetInMode: (name, value) =>
+										DesignPageMessage.SetTokenInMode({ name, value }),
+									modePicked: (mode) => DesignPageMessage.PickedThemeMode({ mode }),
+									modeAdded: () => DesignPageMessage.AddedMode(),
+									modeRenamed: (to) => DesignPageMessage.RenamedMode({ to }),
 									tokenAdded: (kind) => DesignPageMessage.AddedToken({ kind }),
 									tokenRenamed: (from, to) => DesignPageMessage.RenamedToken({ from, to }),
 									tokenCopied: (name) => DesignPageMessage.CopiedToken({ name }),

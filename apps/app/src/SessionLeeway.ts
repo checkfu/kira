@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { Html } from "effect/ui/html"
 import { Leeway, LEEWAY_WORDS, LeewayWhileGoing } from "@kira/board/CodeSessions"
+import type { AgentOptions } from "@kira/board/MachineWords"
 import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
 import { Kept } from "./Kept.ts"
@@ -68,7 +69,72 @@ export class MoveLeeway extends AppCommand.Service<MoveLeeway>()("kira/MoveLeewa
 	)
 }
 
-/** The choice as a menu whose button says what is picked. */
+/** The owner of a session on their machine picks one of its agent's own ways of working. */
+export class PickAgentMode extends AppCommand.Service<PickAgentMode>()("kira/PickAgentMode", {
+	args: { id: Schema.String, mode: Schema.String },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, mode }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${id}/mode`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ mode }),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
+const TITLE = "What it may do by itself"
+
+interface Way {
+	readonly value: string
+	readonly label: string
+	readonly description?: string
+}
+
+/** One choice of how a session works, as a menu whose button says what is picked. */
+const WayMenu = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly label: string
+		readonly value: string
+		readonly ways: ReadonlyArray<Way>
+		readonly disabled?: boolean
+		readonly onPick: (value: string) => M | undefined
+	},
+) =>
+	Menu(h, {
+		key: "leeway",
+		props: {
+			label: options.label,
+			title: TITLE,
+			emphasis: "ghost",
+			size: "sm",
+			closeOnPick: true,
+			disabled: options.disabled === true,
+			entries: [
+				{
+					_tag: "Radio",
+					group: "leeway",
+					label: TITLE,
+					value: options.value,
+					options: options.ways,
+				},
+			],
+		},
+		onEmit: only({ RequestedPickRadio: ({ value }) => options.onPick(value) }),
+	})
+
+/** How much a session on the host may do by itself. */
 export const LeewayMenu = <M, A extends Leeway>(
 	h: Html.H<M>,
 	options: {
@@ -80,32 +146,40 @@ export const LeewayMenu = <M, A extends Leeway>(
 		readonly onPick: (leeway: A) => M
 	},
 ) =>
-	Menu(h, {
-		key: "leeway",
-		props: {
-			label: `${LEEWAY_WORDS[options.value].label}${options.later ? ", after this turn" : ""}`,
-			title: "What it may do by itself",
-			emphasis: "ghost",
-			size: "sm",
-			closeOnPick: true,
-			entries: [
-				{
-					_tag: "Radio",
-					group: "leeway",
-					label: "What it may do by itself",
-					value: options.value,
-					options: options.offers.map((value) => ({
-						value,
-						label: LEEWAY_WORDS[value].label,
-						description: LEEWAY_WORDS[value].means,
-					})),
-				},
-			],
+	WayMenu(h, {
+		label: `${LEEWAY_WORDS[options.value].label}${options.later ? ", after this turn" : ""}`,
+		value: options.value,
+		ways: options.offers.map((value) => ({
+			value,
+			label: LEEWAY_WORDS[value].label,
+			description: LEEWAY_WORDS[value].means,
+		})),
+		onPick: (value) => {
+			const picked = options.offers.find((each) => each === value)
+			return picked === undefined ? undefined : options.onPick(picked)
 		},
-		onEmit: only({
-			RequestedPickRadio: ({ value }) => {
-				const picked = options.offers.find((each) => each === value)
-				return picked === undefined ? undefined : options.onPick(picked)
-			},
-		}),
 	})
+
+/** How an agent on a machine works: its own ways, by its own names. */
+export const AgentModeMenu = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly modes: NonNullable<AgentOptions["modes"]>
+		/** its machine is away, so nothing can be changed there */
+		readonly away: boolean
+		readonly onPick: (mode: string) => M
+	},
+) => {
+	const { current, offered } = options.modes
+	return WayMenu(h, {
+		label: offered.find((each) => each.id === current)?.name ?? current,
+		value: current,
+		disabled: options.away,
+		ways: offered.map(({ id, name, description }) => ({
+			value: id,
+			label: name,
+			...(description === undefined ? {} : { description }),
+		})),
+		onPick: options.onPick,
+	})
+}

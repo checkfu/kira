@@ -3299,4 +3299,23 @@ CREATE TABLE push_shown (
 	`
 ALTER TABLE hosted_bots ADD COLUMN effort TEXT;
 `,
+	// what a session's agent on a machine lets its person choose, as JSON; null until it has said
+	`
+ALTER TABLE code_sessions ADD COLUMN agent_options TEXT;
+`,
+	// a design token's values in modes other than dark, by the mode's name
+	`
+ALTER TABLE design_tokens ADD COLUMN modes TEXT;
+`,
+	// how much of its model's context a session fills, and what a turn's requests read and wrote: null
+	// for what was kept before. A turn on a person's own plan has no price, and is not one that lacks it
+	`
+ALTER TABLE code_sessions ADD COLUMN context_used INTEGER;
+ALTER TABLE code_sessions ADD COLUMN context_size INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN input INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN output INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN cached INTEGER;
+ALTER TABLE code_turn_costs ADD COLUMN model TEXT;
+ALTER TABLE code_turn_costs ADD COLUMN billed TEXT NOT NULL DEFAULT 'workspace';
+`,
 ]
