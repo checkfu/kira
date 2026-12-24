@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { MessageText, editWaiting, originalText } from "./WaitingChange.ts"
-import { CodePrompt, CodeTitle, LeewayWhileGoing, runIn } from "@kira/board/CodeSessions"
+import { CodeModel, CodePrompt, CodeTitle, LeewayWhileGoing, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
@@ -20,7 +20,7 @@ import { SecureRandom } from "effect/crypto"
 import { sendComments, turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
-import { LEEWAY_NOT_SET, moveLeeway } from "./CodeLeeway.ts"
+import { LEEWAY_NOT_SET, moveLeeway, moveModel } from "./CodeLeeway.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
 import { noteOf, SentFiles, withAttached } from "@kira/board/SentWith"
@@ -71,6 +71,8 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
  *   GET  /api/code/sessions/:id/merge?pull=…   that pull request as the code host says it stands now → PullNow
  *   POST /api/code/sessions/:id/merge      { pull, head, anyway? }: its owner merges it at that commit, by its agent
+ *   GET  /api/code/sessions/:id/models     the models it can go over to, its own among them → { models }
+ *   POST /api/code/sessions/:id/model      { model }: its owner has it run on another, from its next turn
  *   POST /api/code/sessions/:id/leeway     { to }: its owner says how much it may do by itself, from its next turn
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
@@ -115,6 +117,8 @@ export type Checkfu = Pick<
 	| "approvePlan"
 	| "latest"
 	| "allow"
+	| "runOn"
+	| "modelsBeside"
 	| "turnCosts"
 	| "unanswered"
 	| "hasRoute"
@@ -333,6 +337,9 @@ export const makeCodeRoutes = (
 				Effect.andThen(unkeptAnswer, declared(waitingRead(params.id))),
 			)
 			.handle("asks", ({ params }) => declared(asksRead(params.id)))
+			.handle("models", ({ params }) =>
+				declared(Effect.flatMap(sessionOf(params.id), ({ model }) => checkfu.modelsBeside(model))),
+			)
 			.handle("forkOffered", ({ params }) => declared(forkOffered(params.id)))
 			.handle("filesBack", ({ params, query }) =>
 				Effect.andThen(unkeptAnswer, declared(filesBackOffer(params.id, query.turn))),
@@ -940,6 +947,43 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/** The model it runs on, from its next turn on, as `leeway` is. */
+	const model = (id: string): Answer =>
+		Effect.gen(function* () {
+			const session = yield* sessionOf(id)
+			yield* runOf(session)
+			const { model: to } = yield* Effect.mapError(
+				Effect.flatMap(
+					(yield* HttpServerRequest).json,
+					Schema.decodeUnknownEffect(Schema.Struct({ model: CodeModel })),
+				),
+				() => new Answered({ status: 400, message: "Say which model it is to run on." }),
+			)
+			if (session.fromApp || session.life._tag === "Ended") {
+				return yield* new Answered({
+					status: 409,
+					message: "This session's model can't be changed.",
+				})
+			}
+			const offered = yield* checkfu.modelsBeside(session.model)
+			if (!offered.includes(to)) {
+				return yield* new Answered({
+					status: 409,
+					message: "This session can't change to that model. Start another session to use it.",
+				})
+			}
+			const moved = yield* moveModel(board, checkfu, id, to)
+			yield* told
+			if (!moved) {
+				return yield* new Answered({
+					status: 502,
+					message:
+						"The agent service did not take that model. The session goes on with the one it had.",
+				})
+			}
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	/**
 	 * A file for a session: for one that has begun, given to its run now; for one that has not, its
 	 * person's, for the id the page chose. The size and the
@@ -1017,6 +1061,7 @@ export const makeCodeRoutes = (
 		HttpRouter.add("GET", `${SESSION}/merge`, ofSession(mergeLook)),
 		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
 		HttpRouter.add("POST", `${SESSION}/leeway`, ofSession(leeway)),
+		HttpRouter.add("POST", `${SESSION}/model`, ofSession(model)),
 		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
 		HttpRouter.add("POST", `${SESSION}/end`, ofSession(end)),
 		HttpRouter.add("PATCH", `${SESSION}/waiting/:waited`, ofWaiting(waitingEdit)),

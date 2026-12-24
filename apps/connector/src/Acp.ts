@@ -1,4 +1,11 @@
-import { AgentOptions, ContextUse, PlanLimit, TurnTokens } from "@kira/wire/MachineApi"
+import {
+	AGENT_OPTIONS_MOST,
+	AgentOption,
+	AgentOptions,
+	ContextUse,
+	PlanLimit,
+	TurnTokens,
+} from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
@@ -99,6 +106,7 @@ export const Update = Schema.Union([
 	Schema.TaggedStruct("plan", { entries: Schema.Array(Schema.String) }),
 	Schema.TaggedStruct("command", { commands: Schema.Array(Schema.String) }),
 	Schema.TaggedStruct("mode", { mode: Schema.String }),
+	Schema.TaggedStruct("options", { options: Schema.Array(AgentOption) }),
 	Schema.TaggedStruct("context", { use: ContextUse }),
 	Schema.TaggedStruct("limits", { limits: Schema.Array(PlanLimit) }),
 ])
@@ -245,12 +253,69 @@ const WireUpdate = Schema.Union([
 		currentModeId: Schema.String,
 	}),
 	Schema.Struct({
+		sessionUpdate: Schema.Literal("config_option_update"),
+		configOptions: Schema.Array(Schema.Unknown),
+	}),
+	Schema.Struct({
 		sessionUpdate: Schema.Literal("usage_update"),
 		used: Schema.Int,
 		size: Schema.Int,
 	}),
 ])
 type WireUpdate = typeof WireUpdate.Type
+
+const SaidChoice = Schema.Struct({
+	value: Schema.String,
+	name: Schema.String,
+	description: NullableString,
+})
+/** One setting as the protocol says it: a choice of values, listed flat or in groups. */
+const SaidOption = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	category: NullableString,
+	type: Schema.Literal("select"),
+	currentValue: Schema.String,
+	options: Schema.Array(
+		Schema.Union([SaidChoice, Schema.Struct({ options: Schema.Array(SaidChoice) })]),
+	),
+})
+const readOption = Schema.decodeUnknownOption(SaidOption)
+const isOption = Schema.is(AgentOption)
+
+/**
+ * What an agent lets its person set, as it says it: each answer and update carries the whole list.
+ * How it works has a place of its own (`modes`), so it is left out here; so is a setting in a shape or
+ * of a size kira does not take, by itself.
+ */
+const settingsOf = (said: ReadonlyArray<unknown>): ReadonlyArray<AgentOption> =>
+	said
+		.flatMap((given) => {
+			const each = Option.getOrUndefined(readOption(given))
+			if (each === undefined || each.category === "mode") {
+				return []
+			}
+			const option: AgentOption = {
+				id: each.id,
+				name: each.name,
+				kind:
+					each.category === "model"
+						? "model"
+						: each.category === "thought_level"
+							? "effort"
+							: "other",
+				current: each.currentValue,
+				choices: each.options
+					.flatMap((choice) => ("options" in choice ? choice.options : [choice]))
+					.map(({ value, name, description }) => ({
+						id: value,
+						name,
+						...(typeof description === "string" ? { description: description.slice(0, 500) } : {}),
+					})),
+			}
+			return isOption(option) ? [option] : []
+		})
+		.slice(0, AGENT_OPTIONS_MOST)
 const readUpdate = Schema.decodeUnknownOption(WireUpdate)
 
 const isContextUse = Schema.is(ContextUse)
@@ -316,6 +381,8 @@ const updateOf = (wire: WireUpdate): Update | null => {
 			}
 		case "current_mode_update":
 			return { _tag: "mode", mode: wire.currentModeId }
+		case "config_option_update":
+			return { _tag: "options", options: settingsOf(wire.configOptions) }
 		case "usage_update": {
 			const use = { used: wire.used, size: wire.size > 0 ? wire.size : null }
 			return isContextUse(use) ? { _tag: "context", use } : null
@@ -442,27 +509,30 @@ const SaidModes = Schema.Struct({
 	),
 })
 const readModes = Schema.decodeUnknownOption(SaidModes)
-const isOptions = Schema.is(AgentOptions)
+const isModes = Schema.is(AgentOptions.fields.modes)
+
+const SaidSettings = Schema.Struct({
+	configOptions: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Unknown))),
+})
+const readSettings = Schema.decodeUnknownOption(SaidSettings)
+const settingsIn = (answer: unknown) =>
+	settingsOf(Option.getOrUndefined(readSettings(answer))?.configOptions ?? [])
 
 /** What it lets its person choose; modes in a shape or of a size kira does not take are none. */
 const optionsOf = (answer: unknown): AgentOptions => {
 	const said = Option.getOrUndefined(readModes(answer))?.modes ?? null
-	const options: AgentOptions = {
-		modes:
-			said === null
-				? null
-				: {
-						current: said.currentModeId,
-						offered: said.availableModes.map(({ id, name, description }) => ({
-							id,
-							name,
-							...(typeof description === "string"
-								? { description: description.slice(0, 500) }
-								: {}),
-						})),
-					},
-	}
-	return isOptions(options) ? options : { modes: null }
+	const modes: AgentOptions["modes"] =
+		said === null
+			? null
+			: {
+					current: said.currentModeId,
+					offered: said.availableModes.map(({ id, name, description }) => ({
+						id,
+						name,
+						...(typeof description === "string" ? { description: description.slice(0, 500) } : {}),
+					})),
+				}
+	return { modes: isModes(modes) ? modes : null, options: settingsIn(answer) }
 }
 
 /** A session as it was opened: its id with the agent, and what the agent lets its person choose. */
@@ -544,6 +614,12 @@ interface AcpConnection {
 	) => Effect.Effect<Opened | null, AcpError>
 	/** Has the session work in one of the ways the agent offers, from now on, also in a turn. */
 	readonly setMode: (sessionId: string, mode: string) => Effect.Effect<void, AcpError>
+	/** Sets one of the things the agent lets be set, and answers how they all stand after. */
+	readonly setOption: (
+		sessionId: string,
+		option: string,
+		value: string,
+	) => Effect.Effect<ReadonlyArray<AgentOption>, AcpError>
 	/** One turn: what is asked, as text. Answers how the turn ended. */
 	readonly prompt: (
 		sessionId: string,
@@ -1001,6 +1077,15 @@ export const makeAcp = Effect.gen(function* () {
 					),
 				setMode: (sessionId: string, mode: string) =>
 					Effect.asVoid(call("session/set_mode", { sessionId, modeId: mode }, Schema.Unknown)),
+				setOption: (sessionId: string, option: string, value: string) =>
+					Effect.map(
+						call(
+							"session/set_config_option",
+							{ sessionId, configId: option, value },
+							Schema.Unknown,
+						),
+						settingsIn,
+					),
 				prompt: (sessionId: string, text: string, attached: ReadonlyArray<AttachedItem> = []) =>
 					call(
 						"session/prompt",

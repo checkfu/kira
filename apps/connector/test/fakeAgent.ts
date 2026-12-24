@@ -44,6 +44,8 @@ const Wire = Schema.Struct({
 		Schema.Struct({
 			sessionId: Schema.optionalKey(Schema.String),
 			modeId: Schema.optionalKey(Schema.String),
+			configId: Schema.optionalKey(Schema.String),
+			value: Schema.optionalKey(Schema.String),
 			mcpServers: Schema.optionalKey(Schema.Unknown),
 			prompt: Schema.optionalKey(
 				Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
@@ -78,6 +80,58 @@ const modes =
 			}
 		: {}
 const modeFile = process.env.FAKE_ACP_MODE_FILE
+
+/**
+ * What it lets its person set, in the shape the two agents offered by name say it, from their
+ * published sources: one list of selects by category, how it works among them, sent whole again after
+ * each change. Its smaller model can't think hard, so picking it moves that too. "one" has one model.
+ */
+const settable = process.env.FAKE_ACP_OPTIONS
+const setTo = new Map([
+	["model", "small"],
+	["effort", "low"],
+])
+const choice = (value: string, name: string) => ({ value, name, description: null })
+const settings = () =>
+	settable === undefined
+		? {}
+		: {
+				configOptions: [
+					{
+						id: "model",
+						name: "Model",
+						category: "model",
+						type: "select",
+						currentValue: setTo.get("model"),
+						options: [
+							{ group: "all", name: "All", options: [choice("small", "Small 5")] },
+							...(settable === "one"
+								? []
+								: [{ group: "new", name: "New", options: [choice("large", "Large 5")] }]),
+						],
+					},
+					{
+						id: "effort",
+						name: "Reasoning effort",
+						category: "thought_level",
+						type: "select",
+						currentValue: setTo.get("effort"),
+						options: [
+							choice("low", "Low"),
+							...(setTo.get("model") === "large" ? [choice("high", "High")] : []),
+						],
+					},
+					{
+						id: "mode",
+						name: "Mode",
+						category: "mode",
+						type: "select",
+						currentValue: "edit",
+						options: [choice("edit", "Accept edits")],
+					},
+					{ id: "fast", name: "Fast", type: "boolean", currentValue: false },
+				],
+			}
 
 /**
  * What a turn used, as the two agents offered by name say it, from their published sources: one counts
@@ -205,7 +259,7 @@ const onMessage = (message: Wire) => {
 				fail(id, -32_000, "Not signed in: run the sign-in command for this tool first.")
 				return
 			}
-			answer(id, { sessionId: "fake_session_1", ...modes })
+			answer(id, { sessionId: "fake_session_1", ...modes, ...settings() })
 			return
 		}
 		case "session/load": {
@@ -225,7 +279,7 @@ const onMessage = (message: Wire) => {
 					},
 				})
 			}
-			answer(id, ways === "new" ? {} : modes)
+			answer(id, { ...(ways === "new" ? {} : modes), ...settings() })
 			return
 		}
 		case "quota/status": {
@@ -244,6 +298,29 @@ const onMessage = (message: Wire) => {
 			answer(id, {})
 			return
 		}
+		case "session/set_config_option": {
+			const { configId = "", value = "" } = message.params ?? {}
+			if (modeFile !== undefined) {
+				appendFileSync(modeFile, `${configId}=${value}\n`)
+			}
+			const offered = settings().configOptions?.find((each) => each.id === configId)
+			if (
+				!offered?.options?.some((each) =>
+					"options" in each
+						? each.options.some((one) => one.value === value)
+						: each.value === value,
+				)
+			) {
+				fail(id, -32_602, "No such value")
+				return
+			}
+			setTo.set(configId, value)
+			if (configId === "model" && value === "small") {
+				setTo.set("effort", "low")
+			}
+			answer(id, settings())
+			return
+		}
 		case "session/prompt": {
 			const record = process.env.FAKE_ACP_PROMPTS
 			if (record !== undefined) {
@@ -253,6 +330,14 @@ const onMessage = (message: Wire) => {
 			if (mode === "leaves-plan") {
 				// its plan was agreed to: it goes on in another of its ways, and says so
 				say(sessionId, { sessionUpdate: "current_mode_update", currentModeId: "edit" })
+				endTurn(id)
+				return
+			}
+			if (mode === "falls-back") {
+				// its model is used up for now: it goes on with the smaller one, and says so
+				setTo.set("model", "small")
+				setTo.set("effort", "low")
+				say(sessionId, { sessionUpdate: "config_option_update", ...settings() })
 				endTurn(id)
 				return
 			}

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 
 /**
@@ -152,6 +153,26 @@ export type SessionPlace = typeof SessionPlace.Type
 
 const AgentWord = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
+const Described = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500)))
+
+/** One thing an agent lets its person set, with what it can be: its model, how hard it thinks. */
+export const AgentOption = Schema.Struct({
+	id: AgentWord,
+	name: AgentWord,
+	/** the two every agent means the same by; any other is known by its name alone */
+	kind: Schema.Literals(["model", "effort", "other"]).pipe(
+		Schema.catchDecoding(() => Effect.succeedSome("other" as const)),
+	),
+	current: AgentWord,
+	choices: Schema.Array(
+		Schema.Struct({ id: AgentWord, name: AgentWord, description: Described }),
+	).check(Schema.isMaxLength(100)),
+})
+export type AgentOption = typeof AgentOption.Type
+
+/** The most an agent is heard to let its person set. */
+export const AGENT_OPTIONS_MOST = 20
+
 /**
  * What an agent on a machine lets its person choose, as it said when its session began and after
  * each change. Its ways of working are its own, by its own names: how far it goes by itself is
@@ -166,11 +187,15 @@ export const AgentOptions = Schema.Struct({
 				Schema.Struct({
 					id: AgentWord,
 					name: AgentWord,
-					description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+					description: Described,
 				}),
 			).check(Schema.isMaxLength(50)),
 		}),
 	),
+	/** what else it lets its person set, in its own order; none from a connector built before this */
+	options: Schema.Array(AgentOption)
+		.check(Schema.isMaxLength(AGENT_OPTIONS_MOST))
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type AgentOptions = typeof AgentOptions.Type
 

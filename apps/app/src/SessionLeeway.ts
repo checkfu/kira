@@ -51,7 +51,7 @@ export class KeepLeeway extends AppCommand.Service<KeepLeeway>()("code/KeepLeewa
  * could land last, and the session would do more than its person last allowed. Each goes on though
  * its page is left. A pick shows at once, so picking what stood before it is a pick as well.
  */
-const picked = Effect.map(
+export const picked = Effect.map(
 	Effect.all([Effect.service(HttpClient.HttpClient), Semaphore.make(1)]),
 	([http, line]) =>
 		(path: string, body: unknown) =>

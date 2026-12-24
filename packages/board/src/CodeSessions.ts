@@ -8,6 +8,8 @@ import {
 } from "./MachineWords.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
+import { SETTING, writeSetting } from "./SettingChanged.ts"
+import type { SettingChanged } from "./SettingChanged.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { AgentOptions, SessionShown } from "./MachineWords.ts"
@@ -302,6 +304,27 @@ export const makeCodeSessions = (
 		if (found.limitStop !== null) {
 			throw refusal("NotAllowedHere", LIMIT_STOPPED[found.limitStop])
 		}
+	}
+	const keptOptions = (id: string): AgentOptions | null =>
+		optionsIn(
+			rows(
+				sql,
+				Schema.Struct({ options: Schema.NullOr(Schema.String) }),
+				"SELECT agent_options AS options FROM code_sessions WHERE id = ?",
+				id,
+			)[0]?.options ?? null,
+		)
+	/** A line of its history: its model, or something else its agent lets be set, is another now. */
+	const setOtherwise = (id: string, set: SettingChanged, actor: Actor) => {
+		records.noted(
+			"code_session",
+			id,
+			SETTING,
+			null,
+			writeSetting(set),
+			actor,
+			`setting:${id}:${records.history("code_session", id).length}`,
+		)
 	}
 	/** A fact about a hosted session's run, recorded once: what the host said. */
 	const learned = (
@@ -877,6 +900,32 @@ export const makeCodeSessions = (
 			sql.run("UPDATE code_sessions SET leeway_next = ? WHERE id = ? AND ask_only = 0", leeway, id)
 		},
 
+		/** Its person moved it to another model: kept until the host has it so, and null takes it back. */
+		modelNext: (id: string, model: string | null): void => {
+			records.beat()
+			sql.run("UPDATE code_sessions SET model_next = ? WHERE id = ? AND machine IS NULL", model, id)
+		},
+
+		/** The host answered for the model it was moved to: it runs on it from its next turn, or was refused it. */
+		modelMoved: (id: string, model: string, taken: boolean, actor: Actor): void =>
+			sql.atomically(() => {
+				const from = existing(id).model
+				sql.run("UPDATE code_sessions SET model_next = NULL WHERE id = ?", id)
+				if (taken) {
+					sql.run(
+						"UPDATE code_sessions SET model = ?, updated_at = ? WHERE id = ?",
+						model,
+						actor.at,
+						id,
+					)
+				}
+				setOtherwise(
+					id,
+					taken ? { _tag: "Model", model, from } : { _tag: "ModelRefused", model },
+					actor,
+				)
+			}),
+
 		/** Its run started on the host: one run, never another. */
 		attach: (id: string, run: string, actor: Actor, key: string): CodeSession =>
 			learned(id, "checkfu", run, actor, key),
@@ -1364,20 +1413,26 @@ export const makeCodeSessions = (
 			if (session.machine === null) {
 				throw refusal("BadInput")
 			}
-			records.beat()
-			sql.run("UPDATE code_sessions SET agent_options = ? WHERE id = ?", writeOptions(options), id)
+			const before = keptOptions(id)
+			sql.atomically(() => {
+				records.beat()
+				sql.run(
+					"UPDATE code_sessions SET agent_options = ? WHERE id = ?",
+					writeOptions(options),
+					id,
+				)
+				for (const { id: option, name, current, choices } of options.options) {
+					const was = before?.options.find((each) => each.id === option)
+					if (was !== undefined && was.current !== current) {
+						const to = choices.find((each) => each.id === current)?.name ?? current
+						setOtherwise(id, { _tag: "Option", name, to }, actor)
+					}
+				}
+			})
 		},
 
 		/** What its agent on a machine lets its person choose; null until its machine has said. */
-		agentOptions: (id: string): AgentOptions | null =>
-			optionsIn(
-				rows(
-					sql,
-					Schema.Struct({ options: Schema.NullOr(Schema.String) }),
-					"SELECT agent_options AS options FROM code_sessions WHERE id = ?",
-					id,
-				)[0]?.options ?? null,
-			),
+		agentOptions: keptOptions,
 
 		/**
 		 * Its machine says what its work changed in its worktree: files and line counts, never

@@ -2284,6 +2284,35 @@ export const makeCheckfu = (
 			})
 
 		/**
+		 * Has a session run on another model from its next turn. The host takes it only between turns, as it
+		 * does `allow`. The new model reads what was said so far, and no call the agent made or what came of it.
+		 */
+		const runOn = (session: string, model: string) =>
+			send(
+				HttpClientRequest.post(`/v1/sessions/${session}/runtime`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({ harness: HOSTED_HARNESS, model }),
+				),
+			).pipe(Effect.asVoid)
+
+		/**
+		 * The models a session on this one can go over to: its agent on the host was made with one
+		 * provider's key, so another provider's would be refused, or paid by somebody else.
+		 */
+		const modelsBeside = (model: string | null) =>
+			Effect.gen(function* () {
+				const all = yield* models
+				const [first] = all
+				const from = model ?? first
+				if (from === undefined) {
+					return []
+				}
+				const provider = yield* providerOf(from)
+				return yield* Effect.filter(all, (each) =>
+					Effect.map(providerOf(each), (other) => other === provider),
+				)
+			})
+
+		/**
 		 * Makes a session from another's on the host, as it stood when the turn that ended at `at` did:
 		 * its conversation and its saved files, and its environment, vaults, access and spending limit.
 		 * The host copies the tools as they are now and the first session's name, so both are set from
@@ -4301,6 +4330,8 @@ export const makeCheckfu = (
 			tellContext: (session: string, text: string, once: string) =>
 				post(session, [{ type: "system.message", content: [{ type: "text", text }] }], once),
 			allow,
+			runOn,
+			modelsBeside,
 			/**
 			 * Gives a session its agent's tools and servers as the agent holds them now. A session is pinned to
 			 * the agent version it began on, so a tool turned off, made stricter or newly connected reaches
