@@ -36,6 +36,7 @@ export const makeNoteProposals = (
 	sql: Sql,
 	ownerOf: (bot: string) => string | undefined,
 	notes: Pick<BotNotes, "get" | "save">,
+	beat: () => void,
 ) => {
 	const one = (id: string) =>
 		rows(
@@ -119,6 +120,7 @@ export const makeNoteProposals = (
 				emailOf(from),
 				at,
 			)
+			beat()
 		},
 
 		/**
@@ -150,6 +152,7 @@ export const makeNoteProposals = (
 					actor.at,
 					id,
 				)
+				beat()
 				return { path: kept }
 			}),
 
