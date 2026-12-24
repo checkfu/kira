@@ -1407,23 +1407,36 @@ export const makeHostedBots = (
 		 */
 		chatOnSession: (
 			session: string,
-		): { readonly chat: string; readonly bot: string; readonly person: string } | undefined =>
+		):
+			| {
+					readonly chat: string
+					readonly bot: string
+					readonly person: string
+					readonly asideOf: string | null
+			  }
+			| undefined =>
 			rows(
 				sql,
-				Schema.Struct({ chat: Schema.String, bot: Schema.String, person: Schema.String }),
-				"SELECT id AS chat, bot, owner AS person FROM code_sessions WHERE checkfu = ? AND bot IS NOT NULL",
+				Schema.Struct({
+					chat: Schema.String,
+					bot: Schema.String,
+					person: Schema.String,
+					asideOf: Schema.NullOr(Schema.String),
+				}),
+				"SELECT id AS chat, bot, owner AS person, aside_of AS asideOf FROM code_sessions WHERE checkfu = ? AND bot IS NOT NULL",
 				session,
 			)[0],
 		/**
 		 * The host sessions of a person's chats with one of their bots, newest first, as far back as `since`:
 		 * those a change to the bot's agent has still to reach. Archived ones too, for a link to one writes to it again.
+		 * Never a side question's: it keeps the tools it was asked with, which only read.
 		 */
 		sessionsOf: (bot: string, person: string, since: number, take: number): ReadonlyArray<string> =>
 			rows(
 				sql,
 				Schema.Struct({ run: Schema.String }),
 				`SELECT checkfu AS run FROM code_sessions
-				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND updated_at >= ?
+				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND aside_of IS NULL AND updated_at >= ?
 				ORDER BY updated_at DESC LIMIT ?`,
 				bot,
 				emailOf(person),

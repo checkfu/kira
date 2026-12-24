@@ -134,9 +134,12 @@ export const botTools = [
 	askTool,
 ]
 /** The door's tools that change something, by name: a side question has none of them. */
-const DOOR_ACTS = ["act", "act_many"] as const
+export const DOOR_ACTS = ["act", "act_many"] as const
 
-/** What a bot has for a side question: kira to read, and the web. It changes nothing, here or there. */
+/**
+ * What a bot has for a side question: kira and its files to read, and the web. It changes nothing,
+ * here or there: every other of the host's tools is off, including any a later host adds.
+ */
 export const asideTools = [
 	{
 		...doorToolset,
@@ -144,12 +147,11 @@ export const asideTools = [
 	},
 	{
 		type: "agent_toolset",
+		default_config: { enabled: false },
 		configs: [
 			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
 			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
-			...(["send_channel_message", "bash", "write", "edit", "delete", "copy_file"] as const).map(
-				(name) => ({ name, enabled: false }),
-			),
+			...(["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
 		],
 	},
 ]

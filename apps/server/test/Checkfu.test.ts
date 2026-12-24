@@ -1,6 +1,9 @@
-import { askingCodeTools, codeTools } from "../src/CheckfuTools.ts"
+import { askingCodeTools, codeTools, DOOR_ACTS } from "../src/CheckfuTools.ts"
+import { DoorTools } from "../src/DoorTools.ts"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import { assert, describe, it } from "@effect/vitest"
+import { Tool } from "effect/ai"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
@@ -878,11 +881,22 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				key: "a1",
 				body: { title: "Flag" },
 			})
-			// kira's own acts are off, and so is what writes in its files
-			const off = JSON.stringify(tools?.body).matchAll(/"name":"([a-z_]+)","enabled":false/gu)
-			assert.includeMembers(
-				[...off].map((each) => each[1]),
-				["act", "act_many", "bash", "write", "edit", "delete", "copy_file"],
+			// every tool of the door that is not said to only read is off, but for `get`: all it
+			// changes is that the bot's own mentions are read
+			const changing = Object.values(DoorTools.tools)
+				.filter((tool) => !Context.get(tool.annotations, Tool.Readonly))
+				.map((tool): string => tool.name)
+				.filter((name) => name !== "get")
+			assert.sameMembers([...DOOR_ACTS], changing)
+			const given = JSON.stringify(tools?.body)
+			for (const name of changing) {
+				assert.include(given, `{"name":"${name}","enabled":false}`)
+			}
+			// the host's own are off but for those that read
+			assert.include(given, '"type":"agent_toolset","default_config":{"enabled":false}')
+			assert.sameMembers(
+				[...given.matchAll(/"name":"([a-z_]+)","enabled":true/gu)].map((each) => each[1]),
+				["web_search", "web_fetch", "read", "ls", "find", "grep"],
 			)
 			assert.include(JSON.stringify(tools?.body), "chat_aside")
 			assert.include(JSON.stringify(said?.body), "side question")
