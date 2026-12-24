@@ -211,6 +211,9 @@ export const uploadFeed = (
 /** How often what the agent said is gathered into kira's feed. */
 const BEAT = "150 millis"
 
+/** What an agent says only as it works on a prompt. */
+const WORK: ReadonlySet<Update["_tag"]> = new Set(["message", "thinking", "tool_call", "plan"])
+
 // Complete a possible long token, URL login or quoted value locally. Only the common
 // prefix is safe to preview until another chunk resolves the unfinished span.
 const previewOf = (text: string): string => {
@@ -476,6 +479,15 @@ export const runAcpSession = (
 		 * The count and the saying are one step: two sayings never cross.
 		 */
 		const ordered = Semaphore.withPermits(counting, 1)
+		/**
+		 * The message the turn was begun with, until the agent is heard at work on it. The protocol says
+		 * nothing of a prompt until its turn is over, which is long after its person could be told.
+		 */
+		const asked = yield* Ref.make<Attempt | null>(null)
+		const taken = Effect.flatMap(
+			Ref.getAndSet(asked, null),
+			(attempt) => attempt?.confirm ?? Effect.void,
+		)
 		const publish = (make: () => ReadonlyArray<CodeEvent> = () => []) =>
 			Effect.gen(function* () {
 				const batch = yield* connection.updates
@@ -495,6 +507,9 @@ export const runAcpSession = (
 					if (update._tag === "limits") {
 						yield* options.limits(update.limits)
 					}
+				}
+				if (batch.some(({ _tag }) => WORK.has(_tag))) {
+					yield* taken
 				}
 				yield* Ref.update(writing, (text) => batch.reduce(writingAfter, text))
 				const events = [...batch.flatMap((update) => feed.update(update)), ...make()]
@@ -560,6 +575,7 @@ export const runAcpSession = (
 					yield* rest
 					return
 				}
+				yield* Ref.set(asked, attempt ?? null)
 				const how = yield* connection.prompt(sessionId, prompt, attached).pipe(Effect.result)
 				// its person's plan has nothing left for now: the agent stays, for when it has again
 				if (
@@ -646,6 +662,7 @@ export const runAcpSession = (
 						}
 						asks.set(key, ask)
 						yield* move(() => ({ _tag: "Asking", asks }))
+						yield* taken
 						yield* publish(() => feed.ask({ ...ask, id: key }))
 						if (!refused) {
 							yield* options.told("waiting")

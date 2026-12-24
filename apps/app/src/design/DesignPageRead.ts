@@ -446,6 +446,13 @@ export const linkTarget = (layers: ReadonlyArray<Layer>, id: string) =>
 		(layer) => layer.id === id && !layer.deleted && layer.kind === "frame" && layer.parent === null,
 	)
 
+/** The frames links were followed from, up to the last one still there: where Back goes. */
+export const stillThere = (
+	layers: ReadonlyArray<Layer>,
+	trail: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+	trail.slice(0, trail.findLastIndex((frame) => linkTarget(layers, frame) !== undefined) + 1)
+
 /** How near the edge of the stage a frame brought in view may lie. */
 const BROUGHT_NEAR = 48
 

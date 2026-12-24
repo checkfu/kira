@@ -94,6 +94,22 @@ describe("a note a shared bot proposes from a teammate's conversation", () => {
 		)
 	})
 
+	it("tells open pages of each note written, proposed or dismissed", () => {
+		const { board } = world()
+		const max = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: DAY } as const
+		const told = (work: () => void) => {
+			board.moved()
+			work()
+			return board.moved() !== null
+		}
+		assert.isTrue(told(() => board.botNotes.remember("a.md", "One", max)))
+		assert.isTrue(told(() => board.botNotes.forget("a.md", max)))
+		assert.isTrue(
+			told(() => board.noteProposals.propose({ id: "n1", bot: MAX, ...note }, BEN, DAY)),
+		)
+		assert.isTrue(told(() => board.noteProposals.answer("n1", false, person(ADA, DAY + 1))))
+	})
+
 	it("is dismissed without a trace in the notes, and never kept beside a note of the person's own", () => {
 		const { board, door, forBen } = world()
 		const propose = (key: string, text: string) => {

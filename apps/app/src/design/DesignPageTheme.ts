@@ -1,5 +1,5 @@
 import { isMotionName, motionsNamed } from "@kira/board/Motion"
-import { motionRenamed, motionUsed, playingOf, PlayMotion } from "./Motions.ts"
+import { motionRenamed, motionUsed, playingOf, PlayMotion, stepMoved } from "./Motions.ts"
 import { drawn } from "./Components.ts"
 import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
 import {
@@ -194,16 +194,29 @@ export const themeUpdates = {
 			? $.model
 			: edit([{ _tag: "SetMotion", motion: name, steps }])
 	}),
+	MovedMotionStep: DesignPageSpec.update("MovedMotionStep", ($, { name, index, to }) => {
+		const { canvas, edit, turnedAway } = scopeOf($)
+		const motion = motionsOf(canvas).find((each) => each.name === name)
+		if (motion === undefined || readFile($.queries)?.archived === true) {
+			return $.model
+		}
+		const steps = stepMoved(motion.steps, index, to)
+		return typeof steps === "string"
+			? turnedAway(steps)
+			: edit([{ _tag: "SetMotion", motion: name, steps }])
+	}),
 	RenamedMotion: DesignPageSpec.update("RenamedMotion", ($, { from, to }) => {
-		const { canvas, said, atOnce } = scopeOf($)
+		const { canvas, turnedAway, atOnce } = scopeOf($)
 		if (to === from || canvas === undefined || readFile($.queries)?.archived === true) {
 			return $.model
 		}
 		if (!isMotionName(to)) {
-			return said("A motion's name is small letters, digits and hyphens, starting with a letter.")
+			return turnedAway(
+				"A motion's name is small letters, digits and hyphens, starting with a letter.",
+			)
 		}
 		return motionsOf(canvas).some((each) => each.name === to)
-			? said(`There is a motion named ${to} already.`)
+			? turnedAway(`There is a motion named ${to} already.`)
 			: atOnce(motionRenamed(canvas, from, to))
 	}),
 	PressedPlayMotion: DesignPageSpec.update("PressedPlayMotion", ($) => {
