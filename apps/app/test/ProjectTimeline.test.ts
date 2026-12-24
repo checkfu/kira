@@ -139,6 +139,21 @@ describe("the projects' timeline", () => {
 		assert.deepStrictEqual(dates("p1"), [START, TARGET])
 	})
 
+	it("says why when the board refuses a date", async () => {
+		const { board, layer, dates } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const target = slider("Target of Launch")
+			yield* page.expect(target).toExist()
+			// someone archives it while this page still shows it
+			board.projects.edit("p1", "archived", false, true, person(BEA, 4), "k4")
+			yield* page.mounted(target, PULLS.target, drag("end", 35))
+			yield* TestHost.settle
+			assert.deepStrictEqual(dates("p1"), [START, TARGET])
+			yield* page.expect(Locator.text("Couldn't change the target date of Launch")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("keeps the zoom in the address, months being the one with none", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {

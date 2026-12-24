@@ -19,7 +19,7 @@ import { epochDay, IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { showToast } from "./ui/uicontext/components/Toast.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
 import {
 	color,
@@ -238,9 +238,11 @@ const RowMessage = UiSchema.TaggedEnum({
 })
 
 const pullOf = (end: End) =>
-	dragMount(`ProjectTimeline.${end}`, ({ phase, dx }) => RowMessage.Dragged({ end, phase, dx }), {
-		givenUp: () => RowMessage.GaveUp(),
-	})
+	dragMount<typeof RowMessage.Type>(
+		`ProjectTimeline.${end}`,
+		({ phase, dx }) => RowMessage.Dragged({ end, phase, dx }),
+		{ givenUp: () => RowMessage.GaveUp() },
+	)
 export const PULLS = { start: pullOf("start"), target: pullOf("target") }
 
 const Mark = Schema.Struct({
@@ -292,7 +294,7 @@ const TimelineRow = Html.component({
 			Kept: () => keep($.model.moving),
 			GaveUp: () => $.evolve({ moving: null }),
 			Settled: ({ end, reason }) =>
-				reason === null ? $.model : $.run(refusedToast(end, project.title, reason)),
+				reason === null ? $.model : $.send(ToastProvider, refusedToast(end, project.title, reason)),
 		})
 	},
 	view: (h, model) => {
@@ -475,7 +477,7 @@ const LackingRow = Html.component({
 						)
 			},
 			Settled: ({ end, reason }) =>
-				reason === null ? $.model : $.run(refusedToast(end, project.title, reason)),
+				reason === null ? $.model : $.send(ToastProvider, refusedToast(end, project.title, reason)),
 		})
 	},
 	view: (h, model) => {
