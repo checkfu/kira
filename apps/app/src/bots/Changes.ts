@@ -579,7 +579,14 @@ export const Changes = Html.component({
 						Button(h, { size: "sm", emphasis: "outline" })
 							.disabled(running)
 							.on("click", ChangesMessage.ClickedUndoAll())
-							.children(ButtonLabel(h, running, `Undo all ${lines.length}`, "Putting back…")),
+							.children(
+								ButtonLabel(
+									h,
+									running,
+									lines.length === 1 ? "Undo it" : `Undo all ${lines.length}`,
+									"Putting back…",
+								),
+							),
 				),
 				lines === undefined
 					? loading(h, h.queries.group)

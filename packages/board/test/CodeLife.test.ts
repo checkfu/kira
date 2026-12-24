@@ -104,6 +104,8 @@ const NOT_MOVES = {
 	unnamed: "a read: the sessions at rest that a model is to name",
 	naming: "a model is asked for its name: never its life",
 	named: "its title, as a model gave it: never its life",
+	offers: "what its agent lets its person choose, as its machine says: never its life",
+	agentOptions: "a read",
 	moved: "how much it may do from its next turn: never its life",
 	moveNext: "how much it may do once this turn is over: never its life",
 	live: "a read: the sessions whose run is going",

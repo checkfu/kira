@@ -66,7 +66,7 @@ import { Answered, answerFor, askBoard } from "./Answered.ts"
 import { editWaiting, originalText } from "./WaitingChange.ts"
 import { attachedAsk } from "./AttachedAsk.ts"
 import { sendComments } from "./CommentSending.ts"
-import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
+import type { ModeAsked, PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import type { pullFromHost } from "./PullFromHost.ts"
@@ -99,6 +99,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /machine/key        { session }: a new key to kira's door for a session its person gave
  *                            kira's tools → { key }; the one before opens nothing
  *   POST /machine/housed     { session, place }: where on the machine it works
+ *   POST /machine/offers     { session, options }: what its agent lets its person choose
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
  *   POST /machine/extra      { session, id, terminal, state }: a terminal of it besides its agent's
  *   POST /machine/carried    { session, id, outcome }: what came of carrying it on where its agent left it
@@ -131,6 +132,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   DELETE /api/code/sessions/:id/waiting/:message  takes it back
  *   POST /api/code/sessions/:id/comments    { ids, settle? } says those comments on its changes to its
  *                                           agent, once it rests: none is held for it
+ *   POST /api/code/sessions/:id/mode        { mode }: its agent works in one of its own ways from now on
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
  *                                           the owner's shell (tool null), or another agent
@@ -248,6 +250,8 @@ export interface MachineHand {
 	) => Effect.Effect<ReadonlyArray<string>>
 	/** Stops what a session's agent is doing. */
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
+	/** Has a session's agent work in one of its ways. */
+	readonly mode: (machine: string, session: string, mode: string) => Effect.Effect<ModeAsked>
 	/** Says something to a session's agent. */
 	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
 	/** Whether its line is up. */
@@ -318,7 +322,9 @@ const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]
 const CARRY_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/carry$/u
 const LAND_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
-const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
+const ModePicked = Schema.Struct({ mode: Schema.String.check(Schema.isMaxLength(200)) })
+const ACT_ROUTE =
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|mode|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
 	pictures: Schema.optional(MessagePictures),
@@ -441,6 +447,27 @@ const stopRefused = (asked: StopAsked): string | null => {
 				}
 			}
 		}
+	}
+}
+
+/** Why an agent does not work as it was asked to, in words; null when it does. */
+const modeRefused = (asked: ModeAsked): string | null => {
+	switch (asked._tag) {
+		case "Offline":
+			return "Its machine is not connected right now, so nothing was changed."
+		case "Outdated":
+			return "The connector on its machine can't change this yet. Run the connect command there again to update it."
+		case "Unanswered":
+			return "Its machine did not answer. Look again in a moment to see how it works now."
+		case "Answered":
+			switch (asked.outcome) {
+				case "set":
+					return null
+				case "refused":
+					return "The agent said no, and works as it did."
+				case "not_running":
+					return "Its agent is not running on that machine now."
+			}
 	}
 }
 
@@ -582,6 +609,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	hand: MachineHand = {
 		names: () => Effect.succeed([]),
 		stop: () => Effect.succeed({ _tag: "Offline" }),
+		mode: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
 		forget: () => Effect.succeed({ _tag: "Offline" }),
 		online: () => Effect.succeed(false),
@@ -945,6 +973,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						return { place: board.code.housed(session, place, person(owner, at)).place }
 					}),
 				),
+			offers: ({ payload: { session, options } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					asked(() => {
+						own(session, machine)
+						board.code.offers(session, options, person(owner, at))
+						return { session }
+					}),
+				),
 			worked: ({ payload: { session, work } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
 					asked(() => {
@@ -1206,6 +1242,28 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				yield* askBoard(() =>
 					board.code.told(id, "idle", person(email, at), at, undefined, "owner"),
 				)
+			}
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
+	/** Its owner picks one of its agent's own ways of working. The machine says how it stands after. */
+	const mode = (id: string) =>
+		Effect.gen(function* () {
+			const email = yield* signedInAs
+			const at = yield* Clock.currentTimeMillis
+			const { mode: wanted } = yield* Effect.mapError(
+				Effect.flatMap((yield* HttpServerRequest).json, Schema.decodeUnknownEffect(ModePicked)),
+				() => new Answered({ status: 400, message: "Say how it is to work." }),
+			)
+			const { machine, over } = yield* askBoard(() =>
+				board.code.steered(id, onScreen(board, email, at)),
+			)
+			if (over) {
+				return yield* new Answered({ status: 409, message: "This session is over." })
+			}
+			const why = modeRefused(yield* hand.mode(machine, id, wanted))
+			if (why !== null) {
+				return yield* new Answered({ status: 409, message: why })
 			}
 			return HttpServerResponse.empty({ status: 204 })
 		})
@@ -1857,7 +1915,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								? comments(id)
 								: action === "interrupt" || action === "end"
 									? act(id, action)
-									: undefined,
+									: action === "mode"
+										? mode(id)
+										: undefined,
 				),
 				(found) => answering({ method: "POST", path }, found, "kira couldn't do that."),
 			)

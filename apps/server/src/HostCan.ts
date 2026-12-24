@@ -8,6 +8,8 @@ import * as Schema from "effect/Schema"
 const ASKED = {
 	/** a bot's browser, and its search of the web */
 	botTools: { path: "/v1/agents", words: ["browser_toolset", "web_search"] },
+	/** how hard a bot thinks */
+	botEffort: { path: "/v1/agents", words: ["effort", "xhigh"] },
 	/** tools of kira's own in a coding session: its plan, its questions */
 	ownTools: { path: "/v1/agents", words: ["agent_toolset", "custom"] },
 	/** an agent that stops for a yes before a command or a file change */
@@ -32,6 +34,7 @@ export type HostCan = Readonly<Record<Asked, boolean>>
 /** What a service whose document could not be read is taken for: a current one. */
 export const CURRENT_HOST: HostCan = {
 	botTools: true,
+	botEffort: true,
 	ownTools: true,
 	asks: true,
 	browsers: true,
@@ -113,6 +116,7 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 		routes,
 		can: {
 			botTools: has("botTools"),
+			botEffort: has("botEffort"),
 			ownTools: has("ownTools"),
 			asks: has("asks"),
 			browsers: has("browsers"),
@@ -139,6 +143,7 @@ export const RESTORE = "/v1/sessions/{session_id}/workspace/restore"
 /** What people here go without on this release, each in a sentence for Settings. */
 export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => [
 	...(can.botTools && can.browsers ? [] : ["Bots can't search the web or use a browser."]),
+	...(can.botEffort ? [] : ["A bot can't be set to think more or less."]),
 	...(can.ownTools ? [] : ["A coding session has no plan and can't ask its person a question."]),
 	...(can.modelKeys
 		? []

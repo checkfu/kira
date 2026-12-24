@@ -10,6 +10,7 @@ import {
 	modeOf,
 } from "./CodeSessionTypes.ts"
 import {
+	AgentOptions,
 	SHOWN_MOST,
 	SessionPlace,
 	SessionShown,
@@ -296,6 +297,14 @@ export const writeBase = Schema.encodeSync(Schema.fromJsonString(SessionBase))
 /** Where a row says it starts from; one that cannot be read is none: the project's base branch. */
 const baseIn = (kept: string | null): SessionBase | null =>
 	kept === null ? null : Option.getOrNull(readBase(kept))
+
+const readOptions = Schema.decodeUnknownOption(Schema.fromJsonString(AgentOptions))
+
+export const writeOptions = Schema.encodeSync(Schema.fromJsonString(AgentOptions))
+
+/** What a row keeps of what its agent lets its person choose; one that cannot be read is not said. */
+export const optionsIn = (kept: string | null): AgentOptions | null =>
+	kept === null ? null : Option.getOrNull(readOptions(kept))
 
 export const readWork = Schema.decodeUnknownOption(Schema.fromJsonString(SessionWork))
 

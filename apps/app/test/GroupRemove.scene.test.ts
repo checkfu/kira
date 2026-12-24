@@ -111,6 +111,7 @@ describe("taking a bot out of a conversation", () => {
 						remadeAt: null,
 						purpose: "",
 						draft: null,
+						effort: null,
 						skills: [],
 					}
 					s.loaded("group", board.botGroups.view(GROUP, person(BEA, 6)))

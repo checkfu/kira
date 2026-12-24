@@ -103,6 +103,7 @@ describe("a conversation of many turns", () => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("pins", [{ chat: CHAT, turn: "e46", title: "Turn 1" }])
+						.loaded("thinking", false)
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])

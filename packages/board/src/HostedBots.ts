@@ -99,8 +99,13 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, and what it may spend. */
-	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = ["shared", "offered", "limit"]
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend and how hard it thinks. */
+	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
+		"shared",
+		"offered",
+		"limit",
+		"effort",
+	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
 		const found = row(id)
@@ -214,13 +219,14 @@ export const makeHostedBots = (
 				input.mayWrite === false ? 0 : 1,
 			)
 			sql.run(
-				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, door, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, effort, door, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				input.id,
 				input.name,
 				input.emoji,
 				input.instructions,
 				input.model ?? null,
+				input.effort ?? null,
 				door,
 				actor.at,
 				actor.at,
@@ -322,6 +328,16 @@ export const makeHostedBots = (
 						edit.limit,
 						actor,
 						`${actor.by}:bot-limit:${actor.at}:${id}`,
+					)
+				}
+				if (edit.effort !== undefined && edit.effort !== before.effort) {
+					changed(
+						id,
+						"effort",
+						before.effort,
+						edit.effort,
+						actor,
+						`${actor.by}:bot-effort:${actor.at}:${id}`,
 					)
 				}
 				if (edit.purpose !== undefined) {
@@ -559,7 +575,7 @@ export const makeHostedBots = (
 			// made with no skills to tell it, it holds its model and nothing else; with some, it is told them first
 			sql.run(
 				"UPDATE hosted_bots SET applied = ? WHERE bot = ? AND applied IS NULL AND behind = 0",
-				appliedOf([], row(id)?.model ?? null, row(id)?.instructions ?? ""),
+				appliedOf([], row(id)?.model ?? null, row(id)?.instructions ?? "", row(id)?.effort ?? null),
 				id,
 			)
 			beat()

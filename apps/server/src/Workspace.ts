@@ -43,6 +43,7 @@ import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { backupClock } from "./BackupClock.ts"
 import { readBackupRecord, readGoing } from "./BackupRecord.ts"
+import { BACKUP_PATH, backupRoute } from "./BackupRoute.ts"
 import { DUMP_PATH, dumpRoute, keysUnder, makeBackupKeeping } from "./DumpRoute.ts"
 import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
@@ -60,7 +61,7 @@ import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { uploadBytes } from "./UploadBytes.ts"
 import { Machine } from "./Machine.ts"
-import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
+import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
@@ -276,6 +277,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.stop(session)
 								.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
+						// it may have been set before the way back failed
+						mode: (machine, session, mode) =>
+							machines
+								.getByName(machine)
+								.mode(session, mode)
+								.pipe(Effect.orElseSucceed((): ModeAsked => ({ _tag: "Unanswered" }))),
 						// one that failed on the way may have reached the machine: never read as not handed over
 						say: (machine, session, said) =>
 							machines
@@ -787,6 +794,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const path = pathOf(request.url)
 						if (path === DUMP_PATH && request.method === "POST") {
 							return yield* dumpRoute(keepBackup)
+						}
+						if (path === BACKUP_PATH && request.method === "GET") {
+							return yield* backupRoute(board)
 						}
 						if (path === REWIND_PATH && request.method === "POST") {
 							return yield* rewind

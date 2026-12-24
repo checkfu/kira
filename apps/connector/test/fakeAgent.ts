@@ -43,6 +43,7 @@ const Wire = Schema.Struct({
 	params: Schema.optionalKey(
 		Schema.Struct({
 			sessionId: Schema.optionalKey(Schema.String),
+			modeId: Schema.optionalKey(Schema.String),
 			mcpServers: Schema.optionalKey(Schema.Unknown),
 			prompt: Schema.optionalKey(
 				Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
@@ -56,6 +57,27 @@ const readWire = Schema.decodeUnknownSync(Schema.fromJsonString(Wire))
 // in "ask" mode: the prompt id awaiting its end, and the ask id awaiting its answer
 let promptId: number | null = null
 let askId: number | null = null
+
+/**
+ * Its ways of working, where it has any: it begins in the first, however it worked before. "new"
+ * says them of a new session only; "edit" can no longer plan.
+ */
+const ways = process.env.FAKE_ACP_MODES
+const modes =
+	ways !== undefined
+		? {
+				modes: {
+					currentModeId: "edit",
+					availableModes: [
+						{ id: "edit", name: "Accept edits", description: null },
+						...(ways === "edit"
+							? []
+							: [{ id: "plan", name: "Plan", description: "Reads and proposes" }]),
+					],
+				},
+			}
+		: {}
+const modeFile = process.env.FAKE_ACP_MODE_FILE
 
 const endTurn = (id: number) => answer(id, { stopReason: "end_turn" })
 
@@ -125,7 +147,7 @@ const onMessage = (message: Wire) => {
 				fail(id, -32_000, "Not signed in: run the sign-in command for this tool first.")
 				return
 			}
-			answer(id, { sessionId: "fake_session_1" })
+			answer(id, { sessionId: "fake_session_1", ...modes })
 			return
 		}
 		case "session/load": {
@@ -145,6 +167,18 @@ const onMessage = (message: Wire) => {
 					},
 				})
 			}
+			answer(id, ways === "new" ? {} : modes)
+			return
+		}
+		case "session/set_mode": {
+			const to = message.params?.modeId ?? ""
+			if (modeFile !== undefined) {
+				appendFileSync(modeFile, `${to}\n`)
+			}
+			if (to !== "edit" && (to !== "plan" || ways === "edit")) {
+				fail(id, -32_602, "No such mode")
+				return
+			}
 			answer(id, {})
 			return
 		}
@@ -154,6 +188,12 @@ const onMessage = (message: Wire) => {
 				appendFileSync(record, JSON.stringify(message.params?.prompt) + "\n")
 			}
 			const sessionId = message.params?.sessionId ?? "fake_session_1"
+			if (mode === "leaves-plan") {
+				// its plan was agreed to: it goes on in another of its ways, and says so
+				say(sessionId, { sessionUpdate: "current_mode_update", currentModeId: "edit" })
+				endTurn(id)
+				return
+			}
 			if (mode === "refuse") {
 				say(sessionId, {
 					sessionUpdate: "agent_message_chunk",

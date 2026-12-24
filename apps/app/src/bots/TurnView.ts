@@ -60,6 +60,13 @@ export const turnLook = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	thinking: {
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+		minWidth: 0,
+		whiteSpace: "pre-wrap",
+	},
 	suggested: { margin: 0, fontSize: font.sm, color: color.muted },
 	prompt: {
 		alignSelf: "flex-end",
@@ -110,17 +117,19 @@ export type Opening =
 	| { readonly _tag: "Wrote"; readonly to: string; readonly words: string }
 	| { readonly _tag: "Suggested"; readonly to: string; readonly by: string }
 
-type TextItem = Extract<Turn["items"][number], { readonly _tag: "Text" }>
+type WordsItem = Extract<Turn["items"][number], { readonly _tag: "Text" | "Thinking" }>
 type ToolsItem = Extract<Turn["items"][number], { readonly _tag: "Tools" }>
 
 /** A turn with all it shows: who answers, what its groups of calls say, and what each made in kira. */
 type ShownPart =
-	| { readonly item: TextItem }
+	| { readonly item: WordsItem }
 	| {
 			readonly item: ToolsItem
 			readonly calls: ReadonlyArray<ToolCall>
 			readonly made: ReadonlyArray<Made>
 	  }
+
+const THOUGHT_UNKEPT = "It thought first. The agent service doesn't keep the words."
 
 interface ShownTurn {
 	readonly id: string
@@ -128,6 +137,8 @@ interface ShownTurn {
 	readonly cost: Cost | null
 	readonly answerer: Answerer | undefined
 	readonly opening: Opening | undefined
+	/** it thought, and its person, who reads that, is told the words are gone */
+	readonly unkept: boolean
 	readonly parts: ReadonlyArray<ShownPart>
 }
 
@@ -146,6 +157,8 @@ export const shownTurns = (
 		readonly madeOf: (calls: ReadonlyArray<{ readonly id: string }>) => ReadonlyArray<Made>
 		readonly answerer: Answerer | undefined
 		readonly openings?: ReadonlyMap<string, Opening> | undefined
+		/** its person reads what it thinks too */
+		readonly thinking?: boolean
 	},
 ): ReadonlyArray<ShownTurn> =>
 	keptTurns(
@@ -156,10 +169,11 @@ export const shownTurns = (
 			cost: costOfTurn(of.costs, turn, turns[index + 1]),
 			answerer: of.answerer,
 			opening: of.openings?.get(turn.id),
-			// a bot's chat has what it said and the calls it made: a coding session's thinking and
-			// approvals are drawn by its own page
+			unkept: of.thinking === true && turn.thought === true,
+			// a bot's chat has what it said and the calls it made, and what it thought where its person
+			// asked for that: a coding session's approvals are drawn by its own page
 			parts: turn.items.flatMap<ShownPart>((item) =>
-				item._tag === "Text"
+				item._tag === "Text" || (item._tag === "Thinking" && of.thinking === true)
 					? [{ item }]
 					: item._tag === "Tools"
 						? [
@@ -235,7 +249,7 @@ const limitFixView = <M>(h: Html.H<M>, { words, href }: LimitFix) =>
 /** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
 export const turnView = <M>(
 	h: Html.H<M>,
-	{ turn, cost, parts, answerer, opening }: ShownTurn,
+	{ turn, cost, parts, answerer, opening, unkept }: ShownTurn,
 	chat: string,
 	last: boolean,
 	/** the workspace's issue prefixes, now and before (`keyPrefixes`) */
@@ -306,12 +320,18 @@ export const turnView = <M>(
 					answerer,
 					turn.state !== "running" ? "idle" : turn.items.length === 0 ? "thinking" : "working",
 				),
+			unkept && h.p.attrs(sx(turnLook.thinking)).children(THOUGHT_UNKEPT),
 			parts.map((part) =>
 				!("calls" in part)
-					? h.div
-							.key(part.item.id)
-							.attrs(sx(turnLook.text))
-							.children(written(h, part.item.body, prefixes))
+					? part.item._tag === "Thinking"
+						? h.details
+								.key(part.item.id)
+								.attrs(sx(turnLook.thinking))
+								.children(h.summary.children("Thinking"), h.p.children(part.item.body))
+						: h.div
+								.key(part.item.id)
+								.attrs(sx(turnLook.text))
+								.children(written(h, part.item.body, prefixes))
 					: h.div
 							.key(part.item.id)
 							.attrs(sx(turnLook.calls))

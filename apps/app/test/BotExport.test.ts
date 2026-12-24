@@ -89,6 +89,7 @@ describe("a conversation as a file", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("pins", [])
+					s.loaded("thinking", false)
 						.loaded("chat", { ...board.hosted.ownChat(CHAT, person(BEA, 7)), main: true })
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))

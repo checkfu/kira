@@ -82,30 +82,6 @@ export class JoinWorkspace extends AppCommand.Service<JoinWorkspace>()("kira/Joi
 	)
 }
 
-/** Everything the workspace holds, saved as a JSON file. Only a person may take it. */
-export class DownloadBackup extends AppCommand.Service<DownloadBackup>()("kira/DownloadBackup", {
-	args: {},
-	success: Settled,
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) => () =>
-				settledBy(
-					Effect.all([client.BackupTake(), DateTime.now]).pipe(
-						Effect.flatMap(([backup, now]) =>
-							saveFile(
-								`kira-backup-${DateTime.formatIsoDateUtc(now)}.json`,
-								"application/json",
-								JSON.stringify(backup),
-							),
-						),
-					),
-					(error) => refusalWords(error, "Couldn't reach the workspace. Try again."),
-				),
-		),
-	)
-}
-
 /** How much the workspace's database holds. */
 export class WorkspaceSizeOf extends UiRpc.QueryService<WorkspaceSizeOf>()("kira/WorkspaceSize", {
 	group: Api,
@@ -263,7 +239,6 @@ export const WorkspaceData = together(
 	held(GetMe),
 	held(Whoami),
 	held(JoinWorkspace),
-	held(DownloadBackup),
 	held(DisconnectBot),
 	held(RenameMe),
 	held(SetPrefix),
