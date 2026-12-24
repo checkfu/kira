@@ -1,4 +1,5 @@
 import { readVersion } from "@kira/board/CanvasStore"
+import { PicturesHtml } from "@kira/board/CanvasHtml"
 import { lookedAt } from "@kira/board/Looks"
 import type { FontSource } from "@kira/board/FontFile"
 import { shadersShot } from "../design/Shades.ts"
@@ -130,7 +131,7 @@ const bytesOf = (blob: Blob) =>
 /** The ground some HTML is laid on, with what it draws read in, and its fonts ready. */
 export const groundFor = (
 	http: HttpClient.HttpClient,
-	asked: { readonly html: string; readonly fonts: ReadonlyArray<FontSource> },
+	asked: { readonly html: PicturesHtml; readonly fonts: ReadonlyArray<FontSource> },
 	alone?: string,
 ) =>
 	Effect.gen(function* () {
@@ -149,7 +150,11 @@ export const groundFor = (
 			{ concurrency: "unbounded", discard: true },
 		)
 		// a shader is drawn as the still picture of it that is on this page now
-		return { complete, ground: groundOf(shadersShot(asked.html), new Map(files), alone), faces }
+		return {
+			complete,
+			ground: groundOf(PicturesHtml.make(shadersShot(asked.html)), new Map(files), alone),
+			faces,
+		}
 	})
 
 /** A layer as an SVG that holds it alone, cut from the frame it is in, and the size that is. */
@@ -191,14 +196,19 @@ const drawn = (
 /** One file asked for, as it is saved. */
 const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, file: ExportFile) =>
 	Effect.gen(function* () {
-		const [first] = file.pages
-		if (first === undefined) {
-			return yield* Effect.fail("undrawn" as const)
-		}
 		switch (file.as) {
-			case "svg":
+			case "svg": {
+				const [first] = file.pages
+				if (first === undefined) {
+					return yield* Effect.fail("undrawn" as const)
+				}
 				return new Blob([first.html], { type: MIME.svg })
+			}
 			case "html": {
+				const [first] = file.pages
+				if (first === undefined) {
+					return yield* Effect.fail("undrawn" as const)
+				}
 				const carried = yield* carriedBy(http, first.html, fonts)
 				const title = file.name.replace(/\.html$/u, "")
 				return new Blob(
@@ -228,8 +238,13 @@ const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, 
 				)
 				return new Blob([picturesPdf(pages)], { type: MIME.pdf })
 			}
-			default:
+			default: {
+				const [first] = file.pages
+				if (first === undefined) {
+					return yield* Effect.fail("undrawn" as const)
+				}
 				return (yield* drawn(http, fonts, first, file.scale, MIME[file.as])).blob
+			}
 		}
 	})
 

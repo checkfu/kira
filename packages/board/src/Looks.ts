@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { layersIn, fontsOf } from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
-import { layerHtml } from "./CanvasHtml.ts"
+import { PicturesHtml, picturesHtml } from "./CanvasHtml.ts"
 import { FontSource, fontSources } from "./FontFile.ts"
 import { drawnOf } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
@@ -43,7 +43,7 @@ const Fonts = Schema.Array(FontSource)
 export const LookAsked = Schema.Union([
 	/** a PNG of one layer */
 	Schema.TaggedStruct("Picture", {
-		html: Schema.String,
+		html: PicturesHtml,
 		layer: Schema.String,
 		fonts: Fonts,
 		scale: LookScale,
@@ -51,7 +51,7 @@ export const LookAsked = Schema.Union([
 	}),
 	/** where these layers are drawn, and these styles of each as computed */
 	Schema.TaggedStruct("Layout", {
-		html: Schema.String,
+		html: PicturesHtml,
 		layers: Schema.Array(Schema.String),
 		styles: Schema.Array(Schema.String),
 		fonts: Fonts,
@@ -111,9 +111,7 @@ export const framesOf = (
 		}
 	}
 	return {
-		html: [...tops.values()]
-			.map((top) => layerHtml(canvas, top, { tokens: true, pictures: true }))
-			.join("\n"),
+		html: PicturesHtml.make([...tops.values()].map((top) => picturesHtml(canvas, top)).join("\n")),
 		fonts: carried(canvas),
 	}
 }
@@ -150,7 +148,7 @@ export const lookedAt = (
 		throw refusal("NotFound", "The design has no layer with that id: its outline lists them.")
 	}
 	return {
-		html: layerHtml(canvas, top, { tokens: true, pictures: true }),
+		html: picturesHtml(canvas, top),
 		layer: id,
 		name: layer.name,
 		fonts: carried(canvas),

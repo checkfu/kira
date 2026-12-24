@@ -1603,26 +1603,20 @@ export const scopeOf = ($: PageUpdate) => {
 					first.layer.name,
 					drawn.flatMap(({ layer, width, height, settings }) => {
 						return settings.flatMap((setting): ReadonlyArray<ExportFile> => {
+							const { as } = setting
+							const file = {
+								name: `${baseName(layer.name)}${setting.suffix}`,
+								scale: scaleOf(setting.size, { width, height }),
+							}
+							const page = { layer: layer.id, width, height }
+							if (as !== "svg" && as !== "html") {
+								return [{ ...file, as, pages: [{ ...page, html: framesHtml(layer.id) }] }]
+							}
 							const html =
-								setting.as === "svg"
+								as === "svg"
 									? standing(layer.content, { width, height })
-									: setting.as === "html"
-										? aloneHtml(
-												engineCanvas(canvas),
-												layer.id,
-												laidOut(layer.id, { width, height }),
-											)
-										: framesHtml(layer.id)
-							return html === undefined
-								? []
-								: [
-										{
-											name: `${baseName(layer.name)}${setting.suffix}`,
-											as: setting.as,
-											scale: scaleOf(setting.size, { width, height }),
-											pages: [{ html, layer: layer.id, width, height }],
-										},
-									]
+									: aloneHtml(engineCanvas(canvas), layer.id, laidOut(layer.id, page))
+							return html === undefined ? [] : [{ ...file, as, pages: [{ ...page, html }] }]
 						})
 					}),
 				)

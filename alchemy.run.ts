@@ -2,7 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { CloudflareEnvironment } from "@alchemy.run/cloudflare"
 import { accessTeamAt } from "@kira/board/AccessToken"
 import { MAIL_ADDRESS } from "@kira/board/HookSecret"
-import { FRAME_HEADERS_FILE } from "@kira/board/ScreensDoor"
+import { PAGE_HEADERS_FILE } from "@kira/board/ScreensDoor"
 import { ANYONE, vouchingForAccount, vouchingSetting } from "@kira/board/Vouching"
 import { ASSETS_PATH } from "./apps/app/AssetFiles.ts"
 import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
@@ -166,7 +166,7 @@ export default Alchemy.Stack(
 			// the asset layer gives a path it has no file for (apps/app/AssetFiles.ts).
 			assets: {
 				runWorkerFirst: ["/api/*", CONSENT_PATH, `${ASSETS_PATH}*`],
-				headers: FRAME_HEADERS_FILE,
+				headers: PAGE_HEADERS_FILE,
 			},
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.

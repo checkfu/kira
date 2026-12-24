@@ -1,10 +1,11 @@
 import { assert, describe, it } from "vitest"
 import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER, SIGNED_OUT_HEADER } from "../src/Handlers.ts"
 import {
+	BOOT_SCRIPT,
 	CLAIM_PREFIX,
 	dropClaims,
-	FRAME_HEADERS,
-	FRAME_HEADERS_FILE,
+	PAGE_HEADERS,
+	PAGE_HEADERS_FILE,
 	fromAnotherSite,
 	SIGN_IN_RETURN_PATH,
 } from "../src/ScreensDoor.ts"
@@ -35,7 +36,7 @@ describe("the screens door", () => {
 	})
 
 	it("tells the asset layer the same frame rules as the worker's own answers", () => {
-		const [path, ...lines] = FRAME_HEADERS_FILE.split("\n")
+		const [path, ...lines] = PAGE_HEADERS_FILE.split("\n")
 		assert.strictEqual(path, "/*")
 		assert.deepStrictEqual(
 			Object.fromEntries(
@@ -44,17 +45,38 @@ describe("the screens door", () => {
 					return [line.slice(0, at).trim(), line.slice(at + 2)]
 				}),
 			),
-			FRAME_HEADERS,
+			PAGE_HEADERS,
 		)
 	})
 
 	it("no page loads inside another site's frame", () => {
-		assert.match(FRAME_HEADERS["Content-Security-Policy"], /frame-ancestors 'none'/u)
+		assert.match(PAGE_HEADERS["Content-Security-Policy"], /frame-ancestors 'none'/u)
 		// and what kira's page frames is its own address or an https one, never http, data: or blob:
-		const policy = FRAME_HEADERS["Content-Security-Policy"]
+		const policy = PAGE_HEADERS["Content-Security-Policy"]
 		assert.match(policy, /(?:^|;\s*)frame-src 'self' https:(?:;|$)/u)
 		assert.notMatch(policy, /frame-src[^;]*(?:\bhttp:|data:|blob:|\*)/u)
-		assert.strictEqual(FRAME_HEADERS["X-Frame-Options"], "DENY")
+		assert.strictEqual(PAGE_HEADERS["X-Frame-Options"], "DENY")
+	})
+
+	it("runs no script but kira's own, and sends nothing but to kira", () => {
+		const policy = new Map(
+			PAGE_HEADERS["Content-Security-Policy-Report-Only"].split("; ").map((rule) => {
+				const [name = "", ...from] = rule.split(" ")
+				return [name, from]
+			}),
+		)
+		assert.deepStrictEqual(policy.get("script-src"), ["'self'", `'${BOOT_SCRIPT}'`])
+		assert.deepStrictEqual(policy.get("object-src"), ["'none'"])
+		assert.deepStrictEqual(policy.get("base-uri"), ["'none'"])
+		assert.deepStrictEqual(policy.get("form-action"), ["'self'"])
+		assert.deepStrictEqual(policy.get("connect-src"), [
+			"'self'",
+			"data:",
+			"blob:",
+			"https://api.github.com",
+		])
+		assert.strictEqual(PAGE_HEADERS["X-Content-Type-Options"], "nosniff")
+		assert.strictEqual(PAGE_HEADERS["Referrer-Policy"], "same-origin")
 	})
 
 	it("a command is taken only from kira's own page", () => {

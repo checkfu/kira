@@ -43,6 +43,9 @@
 				},
 				true,
 			)
+			addEventListener("click", function (event) {
+				if (event.target.closest(".boot-stopped button")) location.reload()
+			})
 		</script>
 		<!--
 			What shows before the app has loaded: its background and its name, so a cold load is
@@ -172,7 +175,7 @@
 					<div class="boot-retrying" role="status">kira is starting. One moment…</div>
 					<div class="boot-stopped" role="alert">
 						<div>kira could not be loaded. Check your connection, then reload.</div>
-						<button type="button" onclick="location.reload()">Reload</button>
+						<button type="button">Reload</button>
 					</div>
 				</div>
 			</div>

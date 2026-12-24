@@ -14,7 +14,7 @@ import * as pages from "../apps/app/scenes/pages.ts"
 import { basic } from "../apps/app/scenes/designs.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
-import { browser, SIZES } from "./Camera.ts"
+import { browser, isRefused, SIZES } from "./Camera.ts"
 import { LAYOUTS, layouts } from "./PathLayouts.ts"
 import { gone, must, seen, settled } from "./PathWalk.ts"
 import type { Path } from "./PathWalk.ts"
@@ -364,6 +364,11 @@ const main = Effect.gen(function* () {
 			const page = await context.newPage()
 			const threw: Array<string> = []
 			page.on("pageerror", (error) => threw.push(error.stack ?? error.message))
+			page.on("console", (line) => {
+				if (isRefused(line.text())) {
+					threw.push(line.text())
+				}
+			})
 			try {
 				await path.walk({
 					page,
