@@ -1,5 +1,5 @@
 import { WhiteboardChange } from "@kira/board/Whiteboards"
-import { Schema } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -7,7 +7,7 @@ import { ChangeWhiteboard, failureText } from "../Kira.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import type { Style } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { answered, Saving, savingAtRest, stepped } from "./PageState.ts"
+import { answered, ranLate, Saving, savingAtRest, stepped } from "./PageState.ts"
 import { leavePrompt } from "../SaveAfterPause.ts"
 
 // Every whiteboard's steps on their way to the board, owned by the layout. A call belongs to
@@ -39,7 +39,12 @@ export const SaverMessage = UiSchema.TaggedEnum({
 		mark: Schema.NullOr(Schema.Int),
 		reason: Schema.NullOr(Schema.String),
 	},
+	/** the call that is out has gone unanswered for a while */
+	RanLate: { id: Schema.String },
 })
+
+/** How long a call is out before the page stops saying it is saving, and says it is not saved. */
+const LATE_AFTER = "5 seconds"
 
 /** The identity a whiteboard's page reads the saver by, and sends its steps to. */
 export const SaverKey = Component.sharedKey({
@@ -111,6 +116,18 @@ export const SaverOwner = Html.component({
 	init: () => ({ saves: [] }),
 	subscriptions: ($) => [
 		anyOut($.model.saves) && Subscription.make("leave", "whiteboards", () => leavePrompt),
+		// one wait for each call: the count moves when one is taken, and the next is waited on anew
+		...$.model.saves.flatMap(({ id, saving }) =>
+			saving._tag === "Sending" && !saving.late
+				? [
+						Subscription.make(`late:${id}`, saving.taken, () =>
+							Stream.fromEffect(Effect.sleep(LATE_AFTER)).pipe(
+								Stream.map(() => SaverMessage.RanLate({ id })),
+							),
+						),
+					]
+				: [],
+		),
 	],
 	update: ($, message) => {
 		// a whiteboard's move in saving, and the call it asks for, if any
@@ -142,6 +159,13 @@ export const SaverOwner = Html.component({
 					held?.error ?? null,
 				)
 			},
+			RanLate: ({ id }) =>
+				$.evolve({
+					saves: (saves) =>
+						saves.map((each) =>
+							each.id === id ? { ...each, saving: ranLate(each.saving) } : each,
+						),
+				}),
 			// the next call carries every step made meanwhile. A refused one is said once: by the
 			// whiteboard's own page when it is the one shown, else by a notice that names it
 			Sent: ({ id, mark, reason }) => {

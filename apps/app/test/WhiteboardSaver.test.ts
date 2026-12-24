@@ -1,11 +1,17 @@
 import { person } from "@kira/board/Values"
 import type { WhiteboardChange } from "@kira/board/Whiteboards"
-import { Deferred, Effect, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Deferred, Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import { HttpClientError } from "effect/http"
+import { RpcClientError } from "effect/rpc"
+import { UiRpc, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { ChangeWhiteboard } from "../src/Kira.ts"
+import { untilAnswered } from "../src/kira/Client.ts"
+import { savingWords } from "../src/whiteboard/PageState.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import {
 	anyOut,
@@ -45,7 +51,7 @@ const Pen = Html.component({
 		h.div.children(
 			h.button.on("click", PenMessage.Drew({ id: "a" })).children("Draw a"),
 			h.button.on("click", PenMessage.Drew({ id: "b" })).children("Draw b"),
-			h.p.children(savingOf(h.reads.saves, "w")._tag === "Sending" ? "Saving…" : "Saved"),
+			h.p.children(savingWords(savingOf(h.reads.saves, "w")) || "Saved"),
 		),
 })
 
@@ -106,6 +112,12 @@ const seeded = (wait: Effect.Effect<void>) =>
 const drawn = (board: ReturnType<typeof world>["board"]) =>
 	board.whiteboards.read("w").shapes.map((shape) => shape.id)
 
+/** The way to the board, as a test sets it, and how often it was tried. */
+interface Line {
+	tries: number
+	is: "cut" | "losing answers" | "up"
+}
+
 describe("the layout's saver of whiteboards", () => {
 	// SEEN in a browser: a box drawn and the board left by its crumb 200 ms later, with the
 	// board's answer 1.5 s away, was gone after a reload. The call was the page's and ended with it.
@@ -143,6 +155,60 @@ describe("the layout's saver of whiteboards", () => {
 		assert.deepStrictEqual(drawn(board), [])
 	})
 
+	// a lost connection was taken for the board's no: the step went, and every one after it
+	it("holds every step while the board can't be reached, and sends each once when it can", async () => {
+		const { board, layer } = seeded(Effect.void)
+		const line: Line = { tries: 0, is: "cut" }
+		const lost = new RpcClientError.RpcClientError({
+			reason: new HttpClientError.HttpClientErrorSchema({ kind: "TransportError" }),
+		})
+		// a call as the app sends it, one key for all its tries, over a line the test cuts: before the
+		// board, or once the board has the step
+		const overLine = ChangeWhiteboard.toLayer(
+			Effect.succeed(({ id, changes }) => {
+				const key = `call:${JSON.stringify(changes)}`
+				return untilAnswered(
+					UiRpc.wrap(
+						Effect.suspend(() => {
+							line.tries += 1
+							if (line.is === "cut") {
+								return Effect.fail(lost)
+							}
+							const answer = board.whiteboards.change(id, changes, person(BEA, 10), key)
+							return line.is === "up" ? Effect.succeed(answer) : Effect.fail(lost)
+						}),
+					),
+				)
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Layout, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Draw a" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Draw b" }))
+			yield* page.expect(Locator.text("Saving…")).toExist()
+			yield* TestClock.adjust("20 seconds")
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			assert.isAbove(line.tries, 3)
+			assert.isBelow(line.tries, 10)
+			assert.deepStrictEqual(drawn(board), [])
+			line.is = "losing answers"
+			yield* TestClock.adjust("10 seconds")
+			assert.deepStrictEqual(drawn(board), ["a"])
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			line.is = "up"
+			yield* TestClock.adjust("10 seconds")
+			yield* page.expect(Locator.text("Saved")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				Layer.provideMerge(overLine, layer).pipe(Layer.provideMerge(TestClock.layer())),
+			),
+			Effect.runPromise,
+		)
+		// sent twice under one key, "a" is there once, and nothing was refused
+		assert.sameMembers(drawn(board), ["a", "b"])
+	})
+
 	it("is still saving for a page that comes back, and sends each step once", async () => {
 		const { wait, letGo } = holding()
 		const { board, layer } = seeded(wait)
@@ -165,7 +231,9 @@ describe("the layout's saver of whiteboards", () => {
 	it("comes back from history with nothing on its way", () => {
 		const held = { id: "w", title: "Launch sketch", error: null, refused: 1 }
 		assert.deepStrictEqual(
-			savesAtRest([{ ...held, saving: { _tag: "Sending", queued: [box("b")], taken: 3 } }]),
+			savesAtRest([
+				{ ...held, saving: { _tag: "Sending", queued: [box("b")], taken: 3, late: false } },
+			]),
 			[{ ...held, saving: { _tag: "Saved", taken: 3 } }],
 		)
 	})
@@ -175,7 +243,7 @@ describe("the layout's saver of whiteboards", () => {
 		assert.strictEqual(anyOut([]), false)
 		assert.strictEqual(anyOut([{ ...held, saving: { _tag: "Saved", taken: 3 } }]), false)
 		assert.strictEqual(
-			anyOut([{ ...held, saving: { _tag: "Sending", queued: [], taken: 3 } }]),
+			anyOut([{ ...held, saving: { _tag: "Sending", queued: [], taken: 3, late: false } }]),
 			true,
 		)
 	})

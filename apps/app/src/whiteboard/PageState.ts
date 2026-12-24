@@ -1,6 +1,7 @@
 import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { NOT_SAVED, SAVING } from "../SaveAfterPause.ts"
 
 // The two things a whiteboard's page is in the middle of, each as one state with its moves here:
 // saving this person's steps to the board, and what is shown beside the canvas.
@@ -11,7 +12,12 @@ import { UiSchema } from "effect/ui"
  */
 export const Saving = UiSchema.TaggedEnum({
 	Saved: { taken: Schema.Int },
-	Sending: { queued: Schema.Array(WhiteboardChange), taken: Schema.Int },
+	Sending: {
+		queued: Schema.Array(WhiteboardChange),
+		taken: Schema.Int,
+		/** the call that is out has gone unanswered long enough to say so */
+		late: Schema.Boolean,
+	},
 })
 export type Saving = typeof Saving.Type
 
@@ -26,9 +32,12 @@ export interface Moved {
 /** A step was taken on the canvas: it goes now, or waits behind the call that is out. */
 export const stepped = (saving: Saving, changes: Changes): Moved =>
 	Saving.match(saving, {
-		Saved: ({ taken }): Moved => ({ saving: Saving.Sending({ queued: [], taken }), send: changes }),
-		Sending: ({ queued, taken }): Moved => ({
-			saving: Saving.Sending({ queued: [...queued, ...changes], taken }),
+		Saved: ({ taken }): Moved => ({
+			saving: Saving.Sending({ queued: [], taken, late: false }),
+			send: changes,
+		}),
+		Sending: ({ queued, taken, late }): Moved => ({
+			saving: Saving.Sending({ queued: [...queued, ...changes], taken, late }),
 			send: null,
 		}),
 	})
@@ -45,9 +54,23 @@ export const answered = (saving: Saving, mark: number | null): Moved =>
 		Sending: ({ queued, taken }): Moved => {
 			const now = mark ?? taken
 			return mark !== null && queued.length > 0
-				? { saving: Saving.Sending({ queued: [], taken: now }), send: queued }
+				? { saving: Saving.Sending({ queued: [], taken: now, late: false }), send: queued }
 				: { saving: Saving.Saved({ taken: now }), send: null }
 		},
+	})
+
+/** The call that is out is late, if one is. */
+export const ranLate = (saving: Saving): Saving =>
+	Saving.match(saving, {
+		Saved: () => saving,
+		Sending: (sending) => Saving.Sending({ ...sending, late: true }),
+	})
+
+/** What the page says of its saving: nothing once every step has reached the board. */
+export const savingWords = (saving: Saving): string =>
+	Saving.match(saving, {
+		Saved: () => "",
+		Sending: ({ late }) => (late ? NOT_SAVED : SAVING),
 	})
 
 /**
