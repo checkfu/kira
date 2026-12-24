@@ -1576,6 +1576,8 @@ export const turnsOf = (
 	const asked = new Set<string>()
 	/** the lines that say a turn stopped to ask, by the id of the event that said so */
 	const saidAsked = new Set<string>()
+	/** the event that first said each call, by the call's id */
+	const firstSaid = new Map<string | null, string>()
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
 	const stateOf = callStates(events)
@@ -1723,6 +1725,10 @@ export const turnsOf = (
 					called.set(turn.id, event.tool)
 				}
 				const went = stateOf(event)
+				const isAsk = event.ask !== undefined && event.ask !== null
+				if (event.toolId !== null && !firstSaid.has(event.toolId)) {
+					firstSaid.set(event.toolId, event.id)
+				}
 				// the code tool runs commands inside a script of its own: the script is the command it ran
 				const code = event.tool !== null && CODE_TOOL.test(event.tool) ? codeOf(event.text) : null
 				const kind = code === null ? kindOf(event.tool, event.kind) : "run"
@@ -1742,17 +1748,24 @@ export const turnsOf = (
 						: {}),
 				}
 				const last = turn.items.at(-1)
-				if (last?._tag === "Tools") {
+				const calls = last?._tag === "Tools" ? last.calls : []
+				// an agent on a machine says a call, then asks about it: one call, that now waits. What was
+				// said first is kept: it holds what would run, and the ask only the agent's name for it
+				const at = isAsk ? calls.findIndex(({ id }) => id === firstSaid.get(event.toolId)) : -1
+				const asksAbout = calls[at]
+				if (asksAbout !== undefined) {
+					calls[at] = { ...asksAbout, ...callWent(went, event) }
+				} else if (last?._tag === "Tools") {
 					last.calls.push(call)
 				} else {
 					turn.items.push({ _tag: "Tools", id: event.id, calls: [call] })
 				}
 				// an agent that is not in a terminal asked: its ways to answer go under the call
-				if (event.ask !== undefined && event.ask !== null) {
+				if (isAsk) {
 					turn.items.push({
 						_tag: "Approval",
 						id: `${event.id}:ask`,
-						call: call.id,
+						call: asksAbout?.id ?? call.id,
 						title: event.tool ?? "",
 						ask: event.ask,
 						standing:

@@ -1086,8 +1086,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								() =>
 									new Answered({
 										status: 400,
-										message:
-											"A folder starts with / or ~/, and a model's name has no spaces and doesn't start with a dash.",
+										message: "A folder starts with / or ~/.",
 									}),
 							),
 						)).change

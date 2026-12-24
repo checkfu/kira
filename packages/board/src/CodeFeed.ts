@@ -203,7 +203,8 @@ export const callStates = (events: ReadonlyArray<CodeEvent>) => {
 	return (call: CodeEvent): CallState => {
 		const result = about(results, call)
 		const answer = about(answers, call)
-		if (result?.gate === "denied" || (result === undefined && answer?.gate === "denied")) {
+		// a no stands whatever comes after it: an agent may still say how the call it never ran ended
+		if (result?.gate === "denied" || answer?.gate === "denied") {
 			return { _tag: "Denied", why: answer?.text ?? "" }
 		}
 		if (result !== undefined) {

@@ -147,17 +147,17 @@ export const make = (
 	now: () => string = () => new Date().toISOString(),
 ): AcpFeed => {
 	let seq = place.seq
-	let count = 0
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
 	const asks = new Map<number | string, AskSaid>()
 	let commands: ReadonlyArray<string> = []
 	let mode: string | null = null
 
-	/** one place for one event: a fresh seq and a fresh id each time */
+	/** one place for one event, named by it: a restart goes on from the last, so no name comes twice */
 	const next = (): FeedPlace => {
-		count += 1
-		return { seq: seq++, id: `${place.id}-${count}` }
+		const at = { seq, id: `${place.id}-${seq}` }
+		seq += 1
+		return at
 	}
 
 	const event = (parts: Omit<FeedEvent, "seq" | "id" | "at">): FeedEvent => {

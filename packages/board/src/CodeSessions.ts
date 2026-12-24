@@ -1144,16 +1144,20 @@ export const makeCodeSessions = (
 			return existing(id)
 		},
 
-		/** Its machine started its terminal: one terminal, never another. */
-		placed: (id: string, terminal: string, actor: Actor, key: string): CodeSession =>
+		/** Its machine started it, in this terminal: one terminal, never another. */
+		placed: (id: string, address: string, actor: Actor, key: string): CodeSession =>
 			existing(
 				records.once(key, () => {
 					const session = existing(id)
 					ownedBy(session.owner, actor)
 					// a session on the host has no machine to give it a terminal
-					if (session.machine === null || !Schema.is(TerminalAddress)(terminal)) {
+					if (session.machine === null || !Schema.is(TerminalAddress)(address)) {
 						throw refusal("BadInput")
 					}
+					// an agent session has no terminal, and its machine says one word for them all: a machine's
+					// addresses are each one session's, so it is kept as started under its own id
+					const agent = session.harness === "acp"
+					const terminal = agent ? id : address
 					switch (session.life._tag) {
 						case "Starting":
 							records.set("code_session", id, "terminal", terminal, actor, key)
@@ -1169,7 +1173,7 @@ export const makeCodeSessions = (
 							throw refusal("BadInput")
 						case "Terminal":
 						case "Closed":
-							if (session.life.terminal !== terminal) {
+							if (!agent && session.life.terminal !== terminal) {
 								throw refusal("IdTaken", "This session already has its terminal.")
 							}
 							return id
@@ -1385,18 +1389,21 @@ export const makeCodeSessions = (
 			// session's state beats where it changes it
 		},
 
-		/** What an agent that is not in a terminal said, after a place: the feed reads it. */
+		/**
+		 * What an agent that is not in a terminal said, after a place: the feed reads it. Each event is
+		 * named by its place here: its machine names them from the first again whenever it starts again.
+		 */
 		eventsOf: (id: string, after: number): ReadonlyArray<CodeEvent> =>
 			rows(
 				sql,
-				Schema.Struct({ payload: Schema.String }),
-				"SELECT payload FROM session_events WHERE session = ? AND seq > ? ORDER BY seq LIMIT ?",
+				Schema.Struct({ seq: Schema.Finite, payload: Schema.String }),
+				"SELECT seq, payload FROM session_events WHERE session = ? AND seq > ? ORDER BY seq LIMIT ?",
 				id,
 				after,
 				EVENTS_PAGE,
 			).flatMap((each) => {
 				const parsed: unknown = JSON.parse(each.payload)
-				return Schema.is(CodeEvent)(parsed) ? [parsed] : []
+				return Schema.is(CodeEvent)(parsed) ? [{ ...parsed, id: `${id}-${each.seq}` }] : []
 			}),
 
 		/** What is kept of what a session's terminal showed; null when nothing is, and on the host. */

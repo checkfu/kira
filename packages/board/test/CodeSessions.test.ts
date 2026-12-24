@@ -209,6 +209,47 @@ describe("code sessions", () => {
 		)
 	})
 
+	// SEEN: every session after a machine's first said "Starting the agent…" for ever while it worked
+	it("begins every agent session of one machine, whatever address it says for them", () => {
+		const { code, machines } = board()
+		machines.saidAcp(MINI.id, true)
+		for (const id of ["a1", "a2"]) {
+			code.start({ ...NEW, id, harness: "acp" }, ada(), `start:${id}`)
+			code.placed(id, "acp", ada(), `placed:${id}`)
+			code.told(id, "idle", ada(), 5)
+			// said again by a connector that started again
+			code.placed(id, "acp", ada(), `again:${id}`)
+		}
+		assert.deepStrictEqual(
+			["a1", "a2"].map((id) => code.get(id)?.life),
+			["a1", "a2"].map((terminal) => ({
+				_tag: "Terminal" as const,
+				terminal,
+				standing: "idle" as const,
+			})),
+		)
+	})
+
+	// SEEN: the page of a session stopped working for good once its machine's connector had restarted
+	it("gives each event of a machine's feed an id of its own, though its machine counts them anew", () => {
+		const { code, machines } = board()
+		machines.saidAcp(MINI.id, true)
+		code.start({ ...NEW, id: "a1", harness: "acp" }, ada(), "k1")
+		code.said(
+			"a1",
+			[
+				{ ...event(1), id: "a1-1" },
+				{ ...event(2), id: "a1-2" },
+			],
+			ada(),
+		)
+		code.said("a1", [{ ...event(3), id: "a1-1" }], ada())
+		assert.deepStrictEqual(
+			code.eventsOf("a1", 0).map((each) => each.id),
+			["a1-1", "a1-2", "a1-3"],
+		)
+	})
+
 	it("refuses a session on a machine that has not said it runs agents in words that say what to do", () => {
 		const { code } = board()
 		try {

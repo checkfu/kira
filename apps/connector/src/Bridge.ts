@@ -187,6 +187,14 @@ const ASK_AGAIN = Schedule.min([
 	Schedule.spaced("30 seconds"),
 ]).pipe(Schedule.jittered)
 
+const unanswered = (error: KiraError): boolean =>
+	error.local !== true &&
+	(error.status === undefined || error.status >= 500 || error.status === 429)
+
+/** Says it to kira until kira answers: a session whose place or standing is lost stays as it was. */
+const tell = (words: Effect.Effect<void, KiraError>) =>
+	words.pipe(Effect.retry({ while: unanswered, schedule: ASK_AGAIN }), Effect.ignore({ log: true }))
+
 /** Says to kira how a session's run of its project's run script stands. A kira that could not be told is
  * said in the log, never dropped without a trace. */
 const toldRun = (kira: Kira, session: string, id: string, state: RunState): Effect.Effect<void> =>
@@ -218,10 +226,6 @@ const keptFolderWords = (repo: string, fault: FolderFault): string => {
 			return `${of} will not do. ${then}`
 	}
 }
-
-const unanswered = (error: KiraError): boolean =>
-	error.local !== true &&
-	(error.status === undefined || error.status >= 500 || error.status === 429)
 
 /**
  * What stayed of a deleted session on this machine, in words for its own log: what it is, and
@@ -458,6 +462,8 @@ export const makeBridge = (
 					)(
 						Effect.scoped(
 							Effect.gen(function* () {
+								// kira takes how a session stands only once it has its place
+								const placed = yield* Deferred.make<void>()
 								const runner = yield* runAcpSession({
 									session: session.id,
 									title: session.title,
@@ -497,7 +503,12 @@ export const makeBridge = (
 										(kira.previewClear?.(session.id, session.id) ?? Effect.void).pipe(
 											Effect.ignore({ log: true }),
 										),
-									told: (state) => kira.told(session.id, state).pipe(Effect.ignore({ log: true })),
+									told: (state) =>
+										Effect.andThen(
+											// one that never started has no place: it says only that it is over
+											state === "ended" ? Effect.void : Deferred.await(placed),
+											tell(kira.told(session.id, state)),
+										),
 									keptWrite: (kept) =>
 										writeKept(session.id, kept).pipe(
 											Effect.provideService(FileSystem.FileSystem, files),
@@ -508,7 +519,8 @@ export const makeBridge = (
 								})
 								yield* Deferred.succeed(ready, runner)
 								// the board learns the session is started here, so it is not offered again
-								yield* kira.placed(session.id, ACP_TERMINAL).pipe(Effect.ignore({ log: true }))
+								yield* tell(kira.placed(session.id, ACP_TERMINAL))
+								yield* Deferred.succeed(placed, undefined)
 								yield* runner.exited
 							}),
 						).pipe(
