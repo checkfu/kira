@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { hostedUse, useDigest } from "../src/ProjectTools.ts"
+import { hostedUse, saysYes, useDigest } from "../src/ProjectTools.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -98,5 +98,16 @@ describe("a connection's use by a project's hosted sessions", () => {
 		const { list, allow } = setUp()
 		list("t2", null)
 		assert.throws(() => allow(ADA, "yes"), /tool servers/u)
+	})
+
+	it("tells a yes given, or given again, from one taken back", () => {
+		const yes = (connection: string, digest: string) => ({ connection, digest, by: ADA, at: 1 })
+		const one = JSON.stringify([yes("c1", "d1")])
+		const both = JSON.stringify([yes("c1", "d1"), yes("c2", "d1")])
+		assert.isTrue(saysYes(null, one))
+		assert.isTrue(saysYes(one, both))
+		assert.isTrue(saysYes(one, JSON.stringify([yes("c1", "d2")])))
+		assert.isFalse(saysYes(both, one))
+		assert.isFalse(saysYes(one, null))
 	})
 })

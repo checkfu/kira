@@ -33,6 +33,13 @@ const yesesIn = (text: string | null | undefined): ReadonlyArray<ToolsYes> => {
 	return found?._tag === "Some" ? found.value : []
 }
 
+/** Whether a change to what is kept gave a yes, one given again included, rather than took one back. */
+export const saysYes = (was: unknown, now: unknown): boolean => {
+	const kept = (value: unknown) => yesesIn(typeof value === "string" ? value : null)
+	const before = new Set(kept(was).map((yes) => `${yes.connection} ${yes.digest}`))
+	return kept(now).some((yes) => !before.has(`${yes.connection} ${yes.digest}`))
+}
+
 /** What a yes covers: the connection's address, and its tools as a person confirmed them. */
 export const useDigest = (connection: Pick<Connection, "server" | "tools">): string =>
 	digestOf(
