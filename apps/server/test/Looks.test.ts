@@ -40,6 +40,7 @@ const setUp = (seats: ReadonlyArray<string>, still?: LookBrowser) => {
 	board.people.invite(EVE, person(ADA, 1))
 	board.people.join(EVE, "Eve", person(EVE, 1))
 	board.bots.connect(AGENT, "Claude", person(ADA, 2))
+	board.issues.file({ id: "t", title: "Ship" }, person(ADA, 3), "t0")
 	board.docs.create({ id: "d1", title: "Screens", kind: "design" }, person(ADA, 3), "d1")
 	const page = board.designs.html("d1")[0]?.id ?? ""
 	board.designs.paste(
@@ -99,8 +100,35 @@ const setUp = (seats: ReadonlyArray<string>, still?: LookBrowser) => {
 			)
 			return [...results].at(-1)
 		})
+	/** What came of the agent's AttachFile of the frame to its own issue. */
+	const attach = (as: string, scale = 1) =>
+		Effect.gen(function* () {
+			const tools = yield* DoorTools.pipe(
+				Effect.provide(
+					doorHandlers(board, PLAIN_HEADERS, false, undefined, undefined, looks, () =>
+						Effect.succeed(true),
+					),
+				),
+			)
+			const drawn = { design: "d1", layer: frame?.id ?? "", as, scale }
+			const results = yield* tools
+				.handle("act", { command: "AttachFile", input: { issue: "KIR-1", drawn }, key: as })
+				.pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+			return JSON.stringify([...results].at(-1)?.result)
+		})
+	const filed = () => board.files.of("issue", "t").map(({ name, kind }) => ({ name, kind }))
 	const see = get({ picture: { layer: frame?.id ?? "", scale: 2 } })
-	return { board, get, asked, send, see, frame: frame?.id ?? "" }
+	return { board, get, attach, filed, asked, send, see, frame: frame?.id ?? "" }
 }
 
 type Answer = Effect.Success<ReturnType<typeof setUp>["see"]>
@@ -274,7 +302,7 @@ const browserOf = (answer: Partial<StillBrowser>) => {
 				: does(asked)
 		}
 	const still = makeLookBrowser(
-		{ content: kept(answer.content), screenshot: kept(answer.screenshot) },
+		{ content: kept(answer.content), screenshot: kept(answer.screenshot), pdf: kept(answer.pdf) },
 		() => Effect.undefined,
 		[
 			{
@@ -397,6 +425,64 @@ describe("a look with nobody there, where the deployment has a browser", () => {
 			assert.lengthOf(given, 20)
 			yield* TestClock.adjust("1 minute")
 			assert.isFalse((yield* see)?.isFailure)
+		}),
+	)
+})
+
+describe("a design's layer attached as a file", () => {
+	const PDF = new TextEncoder().encode("%PDF-1.7\n")
+
+	it.effect("is a png from an open page, the layer alone", () =>
+		Effect.gen(function* () {
+			const { asked, attach, filed, send } = setUp([ADA])
+			const attaching = yield* Effect.forkChild(attach("png", 2))
+			yield* settle
+			const path = `${LOOK_PATH}${asked[0]?.look}`
+			const told = yield* send("GET", path, ADA)
+			const wanted = JSON.parse(yield* Effect.promise(() => HttpServerResponse.toWeb(told).text()))
+			assert.deepInclude(wanted, { _tag: "Picture", alone: true, scale: 2 })
+			yield* send("PUT", `${path}?scale=2`, ADA, png(780, 200))
+			yield* Fiber.join(attaching)
+			assert.deepStrictEqual(filed(), [{ name: "Layer.png", kind: "image/png" }])
+		}),
+	)
+
+	it.effect("is a PDF or a JPEG from the server's browser, on a sheet or white of its own", () =>
+		Effect.gen(function* () {
+			const kinds: Array<string> = []
+			const { given, still } = browserOf({
+				pdf: () => Effect.succeed(PDF),
+				screenshot: ({ screenshotOptions: { type, omitBackground } }) => {
+					kinds.push(`${type} ${omitBackground}`)
+					return Effect.succeed(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]))
+				},
+			})
+			const { attach, filed } = setUp([], still)
+			yield* attach("pdf")
+			yield* attach("jpg")
+			assert.sameDeepMembers(filed(), [
+				{ name: "Layer.pdf", kind: "application/pdf" },
+				{ name: "Layer.jpg", kind: "image/jpeg" },
+			])
+			assert.deepStrictEqual(kinds, ["jpeg false"])
+			assert.include(given[0]?.html, "visibility: hidden")
+		}),
+	)
+
+	it.effect("is refused in words: no browser, nobody there, or too large at that scale", () =>
+		Effect.gen(function* () {
+			const none = setUp([])
+			assert.include(yield* none.attach("pdf"), "Ask for a png")
+			assert.include(yield* none.attach("png"), "Nobody has this design open")
+			const large = new Uint8Array(LOOK_BYTES + 1)
+			large.set(png(780, 200))
+			const { still } = browserOf({
+				screenshot: ({ viewport: { deviceScaleFactor: scale } }) =>
+					Effect.succeed(scale === 2 ? large : png(390, 100)),
+			})
+			const set = setUp([], still)
+			assert.include(yield* set.attach("png", 2), "too large to save at that scale")
+			assert.lengthOf(set.filed(), 0)
 		}),
 	)
 })

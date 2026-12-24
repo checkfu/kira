@@ -19,7 +19,7 @@ import { Answered } from "./Answered.ts"
 import { sentBytes } from "./BodyCap.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
-import type { LookBrowser } from "./LookBrowser.ts"
+import type { LookBrowser, SavedAs } from "./LookBrowser.ts"
 import type { Seat } from "./Room.ts"
 
 /**
@@ -52,6 +52,10 @@ const UNDRAWN =
 	"The pages that have this design open couldn't draw it just now. Try again in a moment, or ask for less of it."
 const STILL_UNDRAWN =
 	"No open page drew this design, and kira's own browser couldn't draw it just now. Try again in a moment, ask for less of it, or read the design's html."
+const TOO_LARGE =
+	"The layer is too large to save at that scale. Ask for a smaller one, or for a layer inside it."
+const ONLY_PNG =
+	"This kira has no browser of its own, and an open page draws a png alone. Ask for a png."
 const NOBODY_ON_BOARD =
 	"Nobody has this whiteboard open, and an open page is what draws it. Ask a person to open it, then try again, or read its shapes."
 const BOARD_UNDRAWN =
@@ -186,7 +190,7 @@ export const makeLooks = (
 				}
 			}
 			if (still !== undefined && (asked._tag === "Picture" || asked._tag === "Layout")) {
-				const taken = take(yield* still(asked, by), "server")
+				const taken = take(yield* still.look(asked, by), "server")
 				return taken ?? (yield* refusal("Unavailable", STILL_UNDRAWN))
 			}
 			return yield* refusal("Unavailable", unseen(asked, passed.size))
@@ -201,6 +205,22 @@ export const makeLooks = (
 		first(design, asked, by, (heard, drawnBy) =>
 			heard._tag === "Drawn" ? { ...heard.picture, drawnBy } : undefined,
 		)
+
+	/**
+	 * A layer as a file, at the scale asked. A page is asked for a PNG; every other kind, and a PNG
+	 * with no page there, is the server's browser's to make.
+	 */
+	const save = (design: string, asked: PictureLook, as: SavedAs, by: Actor) =>
+		Effect.gen(function* () {
+			if (as === "png") {
+				const { bytes, scale } = yield* look(design, asked, by)
+				return scale === asked.scale ? bytes : yield* refusal("BadInput", TOO_LARGE)
+			}
+			if (still === undefined) {
+				return yield* refusal("Unavailable", ONLY_PNG)
+			}
+			return (yield* still.save(asked, as, by)) ?? (yield* refusal("Unavailable", STILL_UNDRAWN))
+		})
 
 	/** Where layers of a design are drawn: those that are. */
 	const measure = (
@@ -291,6 +311,7 @@ export const makeLooks = (
 
 	return {
 		look,
+		save,
 		measure,
 		selections,
 		/** Answers a look's route, or None when the path is not one. */
