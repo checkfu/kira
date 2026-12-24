@@ -20,7 +20,7 @@ const AT_ONCE = 8
 const storedKeys = Schema.fromJsonString(PushKeys)
 
 /** What a push says to the device's own worker (apps/app/public/push.js), which draws it. */
-export const pushWords = (
+const pushWords = (
 	due: Pick<PushDue, "close"> & { readonly notice: PushNotice | null },
 	badge: number,
 ): string => {

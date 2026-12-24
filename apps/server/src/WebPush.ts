@@ -54,7 +54,7 @@ const join = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
 
 const CURVE = { name: "ECDH", namedCurve: "P-256" }
 /** A pair for one push alone, so no two are sealed alike. */
-export interface OncePair {
+interface OncePair {
 	readonly publicKey: Uint8Array<ArrayBuffer>
 	readonly privateKey: CryptoKey
 	readonly salt: Uint8Array<ArrayBuffer>
