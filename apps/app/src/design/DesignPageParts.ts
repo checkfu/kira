@@ -41,6 +41,7 @@ export const SCREEN_HALF = { x: 195, y: 422 }
 
 /** The picture tool's file input, for ⇧⌘K to open. */
 export const PictureInput = Html.ref("DesignPage.picture", "input")
+export const PageInput = Html.ref("DesignPage.page", "input")
 
 export const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
 
@@ -99,6 +100,7 @@ export const NUMBER_ZOOM = "number-zoom"
 export const PIXEL_GRID = "pixel-grid"
 export const PIXEL_SNAP = "pixel-snap"
 export const SAVE_VERSION = "save-version"
+export const IMPORT_PAGE = "import-page"
 export const NUDGE = "nudge-settings"
 export const LAYOUT_GUIDES = "layout-guides"
 export const RULERS = "rulers"
@@ -130,6 +132,9 @@ export const exportOf = (value: string) => {
 	}
 	if (value === SAVE_VERSION) {
 		return DesignPageMessage.LabellingVersion({ version: { was: "" } })
+	}
+	if (value === IMPORT_PAGE) {
+		return DesignPageMessage.PressedImportHtml()
 	}
 	if (value === NUDGE) {
 		return DesignPageMessage.ShownNudge({ open: true })

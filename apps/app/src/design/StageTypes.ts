@@ -246,6 +246,12 @@ export const stageMessages = {
 			}),
 		),
 	},
+	/** a page's file was let go on the canvas, with what was beside it, and where in the stage's pixels */
+	DroppedHtml: {
+		files: Schema.Array(Schema.instanceOf(globalThis.File)),
+		x: Schema.Finite,
+		y: Schema.Finite,
+	},
 	/**
 	 * A component was dragged from the panel and let go on the canvas: which, where, and the frame
 	 * there with where it starts, all in the stage's pixels.
