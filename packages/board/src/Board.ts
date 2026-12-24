@@ -10,6 +10,7 @@ import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
 import { makeRunSpends } from "./RunSpends.ts"
+import { rowStepProblem } from "./RowSteps.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
 import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
@@ -612,7 +613,8 @@ export const makeBoard = (
 		},
 		{
 			ownerOf: (id) => bots.get(id)?.owner,
-			actProblem,
+			actProblem: (command, input) =>
+				actProblem(command, input) ?? rowStepProblem(tables, command, input),
 			toolProblem: (bot, connection, action, input) =>
 				toolProblem(
 					connection === null ? undefined : connections.get(connection),

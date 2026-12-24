@@ -54,6 +54,12 @@ import { actionsOf, actWords, CATALOG, CATALOG_APPS, catalogAction } from "@kira
 import {
 	choiceWords,
 	actFieldsOf,
+	cellField,
+	cellLabel,
+	cellsOfColumns,
+	cellsWritten,
+	oneRow,
+	rowTable,
 	MESSAGE_PLACES,
 	messageLayout,
 	placeIn,
@@ -1323,21 +1329,28 @@ const actFields = <M>(
 ): View.Children<M, never> => {
 	const command = step.command ?? ""
 	const fields = actFieldsOf(command)
-	const set = (field: string, value: string, caret?: number) =>
+	const set = (field: (typeof fields)[number], value: string, caret?: number) =>
 		options_.edit({
 			_tag: "SetActField",
 			index: at,
 			...where(within),
-			name: field,
+			name: field.name,
+			...(field.cell === undefined ? {} : { cell: field.cell }),
 			value,
 			...(caret === undefined ? {} : { caret }),
 		})
 	const row = (field: (typeof fields)[number], plain = false) => {
 		const held = fieldText(step.input, field) ?? ""
 		const id = `step-${step.id}-${field.name}`
-		const label = `${fieldWords(field.name)}${field.optional && !plain ? " (optional)" : ""}`
+		const { cell } = field
+		const label =
+			cell === undefined
+				? `${fieldWords(field.name)}${field.optional && !plain ? " (optional)" : ""}`
+				: cellLabel(cell)
+		const called = cell?.name ?? field.name
+		const fromRun = held.includes("{{")
 		const kind = field.kind
-		const picks = picksOf(field)
+		const picks = field.cell?.kind === "person" ? "person" : picksOf(field)
 		const things = (picks === undefined ? [] : (options_.names[picks] ?? [])).filter(
 			(each) => each.stands,
 		)
@@ -1351,7 +1364,7 @@ const actFields = <M>(
 				picks !== undefined && kind._tag !== "List"
 					? Select(h)
 							.attrs({ id })
-							.on("change", ({ value }) => set(field.name, value))
+							.on("change", ({ value }) => set(field, value))
 							.children(
 								options(
 									h,
@@ -1361,7 +1374,7 @@ const actFields = <M>(
 										// one filled in from the run, or no longer there: kept until another is picked
 										...(held === "" || known(held)
 											? []
-											: [[held, held.includes("{{") ? "Filled in from the run" : held] as const]),
+											: [[held, fromRun ? "Filled in from the run" : held] as const]),
 									],
 									held,
 								),
@@ -1369,7 +1382,7 @@ const actFields = <M>(
 					: kind._tag === "Choice" || kind._tag === "Yes"
 						? Select(h)
 								.attrs({ id })
-								.on("change", ({ value }) => set(field.name, value))
+								.on("change", ({ value }) => set(field, value))
 								.children(
 									options(
 										h,
@@ -1384,21 +1397,29 @@ const actFields = <M>(
 														(each) =>
 															[
 																each,
-																choiceWords(command, kind.options)?.[each] ?? fieldWords(each),
+																cell === undefined
+																	? (choiceWords(command, kind.options)?.[each] ?? fieldWords(each))
+																	: each,
 															] as const,
 													)),
+											...(cell !== undefined && fromRun
+												? [[held, "Filled in from the run"] as const]
+												: []),
 										],
 										held,
 									),
 								)
-						: kind._tag === "Long" || kind._tag === "Text" || kind._tag === "List"
+						: cell !== undefined ||
+							  kind._tag === "Long" ||
+							  kind._tag === "Text" ||
+							  kind._tag === "List"
 							? pillText(h, options_, {
 									key: caretKey(step.id, field.name),
 									id,
 									label,
 									value: held,
 									long: kind._tag === "Long",
-									set: (value, caret) => set(field.name, value, caret),
+									set: (value, caret) => set(field, value, caret),
 								})
 							: Input(h)
 									.attrs({
@@ -1407,7 +1428,7 @@ const actFields = <M>(
 										...(kind._tag === "Number" ? { inputmode: "numeric" } : {}),
 									})
 									.value(held)
-									.on("input", ({ value }) => set(field.name, value))
+									.on("input", ({ value }) => set(field, value))
 									.on("selectionchange", ({ selectionStart }) =>
 										options_.edit({
 											_tag: "MovedCaret",
@@ -1420,7 +1441,7 @@ const actFields = <M>(
 					Select(h)
 						.attrs({ "aria-label": `Add to ${fieldWords(field.name).toLowerCase()}` })
 						.on("change", ({ value }) =>
-							value === "" ? undefined : set(field.name, withItem(held, value)),
+							value === "" ? undefined : set(field, withItem(held, value)),
 						)
 						.children(
 							options(
@@ -1432,14 +1453,21 @@ const actFields = <M>(
 								"",
 							),
 						),
-				kind._tag === "Text" || kind._tag === "Long" || kind._tag === "List"
-					? fillRow(h, options_, step, at, within, field.name, (text) => {
+				cell !== undefined || kind._tag === "Text" || kind._tag === "Long" || kind._tag === "List"
+					? fillRow(h, options_, step, at, within, called, (text) => {
+							// one picked from a list is that value or the run's, never a text with both
+							if (
+								cell !== undefined &&
+								(picks !== undefined || kind._tag === "Choice" || kind._tag === "Yes")
+							) {
+								return set(field, text)
+							}
 							const made = inserted(
 								held,
 								caretIn(options_.form, caretKey(step.id, field.name)),
 								text,
 							)
-							return set(field.name, made.value, made.caret)
+							return set(field, made.value, made.caret)
 						})
 					: false,
 			)
@@ -1484,6 +1512,53 @@ const actFields = <M>(
 				.children(h.summary.children("More"), ...laid.more.map((each) => rowOf(each))),
 		]
 	}
+	const into = cellsWritten(command)
+	/** a row: which one to change, the table, then a field for each of its columns */
+	const rowRows = (rowOf: typeof row, part: NonNullable<typeof into>): View.Children<M, never> => {
+		const { table: tables = [], columns } = options_.names
+		const table = rowTable(
+			step.input,
+			options_.form.places?.[step.id],
+			columns,
+			tablePicked(options_.form.trigger) ?? undefined,
+		)
+		const offered = tables.filter((each) => each.stands || each.id === table)
+		return [
+			...fields.filter((each) => each.name === "row").map((each) => rowOf(each)),
+			h.label
+				.key("table")
+				.attrs(sx(kit.label))
+				.children(
+					"Table",
+					Select(h)
+						.attrs({ "aria-label": "Table" })
+						.on("change", ({ value }) =>
+							options_.edit({ _tag: "ChoseTable", index: at, ...where(within), table: value }),
+						)
+						.children(
+							options(
+								h,
+								[
+									["", tables.length === 0 ? "There are no tables yet" : "Pick one"] as const,
+									...offered.map((each) => [each.id, each.name] as const),
+									...(table === "" || offered.some((each) => each.id === table)
+										? []
+										: [
+												[
+													table,
+													table.includes("{{")
+														? "Filled in from the run"
+														: "A table no longer here",
+												] as const,
+											]),
+								],
+								table,
+							),
+						),
+				),
+			...cellsOfColumns(columns?.get(table) ?? [], part).map((cell) => rowOf(cellField(cell))),
+		]
+	}
 	const listed_ = CATALOG.some((each) => each.command === command)
 	return [
 		h.label.attrs(sx(kit.label)).children(
@@ -1517,11 +1592,14 @@ const actFields = <M>(
 		),
 		...(fields.length === 0 ||
 		fieldText(step.input, fields[0] ?? { name: "", optional: true, kind: { _tag: "Text" } }) ===
-			undefined
+			undefined ||
+		!oneRow(step.input)
 			? [stepText(h, options_, step, at, "input", "What it is given, as JSON", "code", within)]
-			: layout === undefined
-				? fields.map((each) => row(each))
-				: messageRows(row, layout)),
+			: into !== undefined
+				? rowRows(row, into)
+				: layout === undefined
+					? fields.map((each) => row(each))
+					: messageRows(row, layout)),
 	]
 }
 

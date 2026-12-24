@@ -2,6 +2,7 @@ import { CATALOG } from "@kira/board/ActCatalog"
 import { assert, describe, it } from "vitest"
 import {
 	actFieldsOf,
+	cellField,
 	choiceWords,
 	fieldText,
 	inputForCommand,
@@ -9,7 +10,9 @@ import {
 	picksOf,
 	withFieldText,
 	withItem,
+	withTable,
 } from "../src/AutomationActForm.ts"
+import type { Cell } from "../src/AutomationActForm.ts"
 import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
 import type { FormEdit } from "../src/AutomationForm.ts"
 import { stepEntries, stepPicked } from "../src/AutomationStepPick.ts"
@@ -32,6 +35,33 @@ describe("a step that does something in kira, as a form", () => {
 		assert.isFalse(field("IssueFile", "title").optional)
 		assert.isTrue(field("IssueFile", "priority").optional)
 		assert.deepStrictEqual(actFieldsOf("Undo"), [])
+	})
+
+	it("keeps a row's cells by their columns, each typed as its column is", () => {
+		const cell = (kind: Cell["kind"], into: Cell["into"], choices: ReadonlyArray<string> = []) =>
+			cellField({ id: "f1", name: "Amount", kind, choices, into })
+		const added = withTable("{}", "RowAdd", "t1") ?? ""
+		const filled = withFieldText(added, cell("number", "rows"), "12") ?? ""
+		assert.deepStrictEqual(JSON.parse(filled), { table: "t1", rows: [{ f1: 12 }] })
+		assert.strictEqual(fieldText(filled, cell("number", "rows")), "12")
+		const fromRun = withFieldText(added, cell("number", "rows"), "{{trigger.body.n}}") ?? ""
+		assert.deepStrictEqual(JSON.parse(fromRun).rows, [{ f1: "{{trigger.body.n}}" }])
+		// one an agent wrote by the column's name is changed where it is
+		const named = '{"row":"r1","set":{"amount":3,"Other":"x"}}'
+		assert.strictEqual(fieldText(named, cell("number", "set")), "3")
+		assert.deepStrictEqual(JSON.parse(withFieldText(named, cell("number", "set"), "4") ?? ""), {
+			row: "r1",
+			set: { amount: 4, Other: "x" },
+		})
+		assert.deepStrictEqual(JSON.parse(withFieldText(named, cell("number", "set"), "") ?? "").set, {
+			Other: "x",
+		})
+		// another table takes the cells of the one before
+		assert.deepStrictEqual(JSON.parse(withTable(named, "RowSet", "t2") ?? ""), { row: "r1" })
+		assert.deepStrictEqual(cell("status", "set", ["In review"]).kind, {
+			_tag: "Choice",
+			options: ["In review"],
+		})
 	})
 
 	it("asks first for what a command needs", () => {
