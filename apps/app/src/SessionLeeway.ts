@@ -95,17 +95,13 @@ export class PickAgentMode extends AppCommand.Service<PickAgentMode>()("kira/Pic
 	/** the server's words for why not */
 	error: Schema.String,
 	optimistic: ({ id, mode }) => [
-		CodeGet.patch({ id }, (held) =>
-			held.agentOptions?.modes == null
+		CodeGet.patch({ id }, (held) => {
+			const options = held.agentOptions
+			const modes = options?.modes ?? undefined
+			return options === undefined || options === null || modes === undefined
 				? held
-				: {
-						...held,
-						agentOptions: {
-							...held.agentOptions,
-							modes: { ...held.agentOptions.modes, current: mode },
-						},
-					},
-		),
+				: { ...held, agentOptions: { ...options, modes: { ...modes, current: mode } } }
+		}),
 	],
 	invalidates: () => [CodeGet],
 }) {
