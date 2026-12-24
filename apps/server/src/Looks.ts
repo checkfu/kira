@@ -217,7 +217,7 @@ export const makeLooks = (
 				return scale === asked.scale ? bytes : yield* refusal("BadInput", TOO_LARGE)
 			}
 			if (still === undefined) {
-				return yield* refusal("Unavailable", ONLY_PNG)
+				return yield* refusal("BadInput", ONLY_PNG)
 			}
 			return (yield* still.save(asked, as, by)) ?? (yield* refusal("Unavailable", STILL_UNDRAWN))
 		})
