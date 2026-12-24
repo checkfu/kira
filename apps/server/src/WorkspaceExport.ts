@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect"
 import { kindOf, unfit } from "./CarriedFiles.ts"
 import type { CarriedFile, Carrying } from "./CarriedFiles.ts"
 import { columnOf } from "./ColumnKinds.ts"
+import { rowFolders } from "./ExportNames.ts"
 import { SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 import { listZip } from "./Zip.ts"
@@ -164,6 +165,8 @@ interface TableRead {
 	readonly rows: ReadonlyArray<{
 		readonly id: string
 		readonly name: string
+		/** the folder its docs are in, in an export of ours */
+		readonly folder: string
 		/** what each column says, by its name, as it is written there */
 		readonly said: ReadonlyMap<string, string>
 		readonly cells: Cells
@@ -202,6 +205,7 @@ export const tableIn = (stem: string, csv: string): TableRead => {
 		),
 	)
 	const seen = new Map<string, number>()
+	const folderOf = rowFolders()
 	let cut = 0
 	const read = body.map((row) => {
 		const name = plain(row[0] ?? "") || "Untitled"
@@ -210,6 +214,7 @@ export const tableIn = (stem: string, csv: string): TableRead => {
 		return {
 			id: `${idOf(stem)}-${hashOf(`${before}\n${name}`)}`,
 			name,
+			folder: folderOf(row[0] ?? ""),
 			said: new Map(names.map((column, at) => [column, plain(row[at] ?? "")])),
 			cells: Object.fromEntries(
 				columns.flatMap(({ field, cellOf }, at) => {
@@ -296,6 +301,8 @@ interface Placed<E> {
 	readonly parent: string | undefined
 	/** the table whose row it is the page of */
 	readonly rowOf: string | undefined
+	/** the folder in that table's it is in, where it is not in the table's own */
+	readonly rowFolder: string | undefined
 	/** where it was, for a page too deep to go there */
 	readonly was: string | undefined
 	/** whether pages or tables go under it */
@@ -389,6 +396,10 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 										(chain.at(-1) ??
 										(rowOf === undefined || pages.has(rowOf) ? rowOf : aboveOf(rowOf, pages))),
 								rowOf: chain.length === 0 ? rowOf : undefined,
+								rowFolder:
+									chain.length === 0 && rowOf !== undefined
+										? /^(.+?)\//u.exec(stem.slice(rowOf.length + 1))?.[1]
+										: undefined,
 								was: deep ? chain.at(-1) : undefined,
 								holds: sheet !== undefined || held.has(stem),
 							},
@@ -403,6 +414,7 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 								// in its own page, or the one it is in the folder of
 								parent: page === undefined ? aboveOf(stem, pages) : stem,
 								rowOf: undefined,
+								rowFolder: undefined,
 								was: undefined,
 								holds: held.has(stem),
 							},
@@ -508,9 +520,15 @@ const reading = <E>(layout: Layout<E>) => {
 		Effect.gen(function* () {
 			const { title, content } = yield* pageAt(page.stem)
 			if (page.rowOf === undefined) {
-				return { title, content, rows: [], bare: false }
+				return { title, content, rows: [], bare: false, sure: false }
 			}
-			const rows = rowsFor(yield* tableAt(page.rowOf), title, content)
+			const table = yield* tableAt(page.rowOf)
+			// a doc in a folder of the row's is on it, whatever the doc is called
+			const its = table.rows.find((row) => row.folder === page.rowFolder)
+			if (its !== undefined) {
+				return { title, content, rows: [its], bare: false, sure: true }
+			}
+			const rows = rowsFor(table, title, content)
 			const own = withoutCells(rows[0], content)
 			return {
 				title,
@@ -522,6 +540,7 @@ const reading = <E>(layout: Layout<E>) => {
 					own === "" &&
 					!page.holds &&
 					(layout.beside.get(page.stem) ?? []).length === 0,
+				sure: false,
 			}
 		})
 	return { pageAt, tableAt, pageFor }
@@ -669,7 +688,7 @@ export const workspaceSource =
 						}
 						continue
 					}
-					const { title, content, rows, bare } = yield* read.pageFor(each)
+					const { title, content, rows, bare, sure } = yield* read.pageFor(each)
 					if (bare) {
 						continue
 					}
@@ -707,7 +726,7 @@ export const workspaceSource =
 						issueId: null,
 						teamId: null,
 						parentId: each.parent === undefined ? null : idOf(each.parent),
-						...(rows.length === 0 ? {} : { rowIds: rows.map((row) => row.id) }),
+						...(rows.length === 0 ? {} : { rowIds: rows.map((row) => row.id), rowSure: sure }),
 						...(linked.files.length === 0
 							? {}
 							: {

@@ -622,10 +622,15 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
-	it("downloads the doc as one markdown file, with the docs inside it", async () => {
+	it.each([
+		["a doc at the top", {}],
+		["a table row's doc", { home: "row:r" }],
+	])("downloads %s as one markdown file, with the docs inside it", async (_, home) => {
 		const { layer } = world((board) => {
+			board.tables.create({ id: "t", title: "Leads" }, person(BEA, 1), "t")
+			board.tables.addRow({ id: "r", table: "t", cells: {} }, person(BEA, 1), "r")
 			board.docs.create(
-				{ id: "doc_a", title: "Plan", text: "<u>Ship on Wednesday</u>\n" },
+				{ id: "doc_a", title: "Plan", text: "<u>Ship on Wednesday</u>\n", ...home },
 				person(BEA, 2),
 				"k1",
 			)

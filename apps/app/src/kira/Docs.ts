@@ -308,7 +308,12 @@ export class DownloadDoc extends AppCommand.Service<DownloadDoc>()("kira/Downloa
 				({ id, name, text }) =>
 					UiRpc.wrap(
 						Effect.gen(function* () {
-							const inside = insideOf(yield* client.DocList({ filter: {} }), id)
+							// a list of every doc leaves out those on a table's rows
+							const { row = null } = yield* client.DocGet({ id })
+							const inside = insideOf(
+								yield* client.DocList({ filter: row === null ? {} : { row } }),
+								id,
+							)
 							const read = yield* Effect.forEach(
 								inside,
 								(doc) => Effect.map(client.DocGet({ id: doc.id }), (got) => got.doc),

@@ -991,6 +991,28 @@ describe("an export's tables and files", () => {
 		}),
 	)
 
+	it.effect("brings every doc in a row's folder in on that row", () =>
+		Effect.gen(function* () {
+			const { board, bring } = yield* exported([
+				words("Tables/Leads.csv", "Name,Code\nAcme,1\nAcme,2\n"),
+				words("Tables/Leads/Acme 2/Call.md", "# Call\n\nFirst."),
+				words("Tables/Leads/Acme 2/Next.md", "# Next\n\nSecond."),
+			])
+			yield* bring("i1")
+			const [table] = board.tables.list()
+			const rows = board.tables.rows(table?.id ?? "", { take: 10 }).rows
+			assert.deepStrictEqual(
+				rows.map(({ id }) =>
+					board.docs
+						.list({ row: id })
+						.map(({ title }) => title)
+						.toSorted(),
+				),
+				[[], ["Call", "Next"]],
+			)
+		}),
+	)
+
 	it.effect("makes nothing twice, and stands whole again after an undo", () =>
 		Effect.gen(function* () {
 			const { sql, board, bring } = yield* exported(TASKS)

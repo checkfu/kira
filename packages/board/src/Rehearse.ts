@@ -93,6 +93,16 @@ export const heldBy = (sql: Sql) => ({
 		"SELECT id, owner FROM bots",
 	),
 	memories: idsOf(sql, "docs", "id", "WHERE memory_of IS NOT NULL"),
+	// a row's docs are read with their row, and a list of docs leaves them out
+	onRows: idsOf(
+		sql,
+		"docs",
+		"id",
+		`WHERE id IN (WITH RECURSIVE within(id) AS (
+			SELECT id FROM docs WHERE home LIKE 'row:%'
+			UNION SELECT d.id FROM docs AS d JOIN within ON d.home = 'doc:' || within.id
+		) SELECT id FROM within)`,
+	),
 	designs: idsOf(sql, "docs", "id", "WHERE kind = 'design'"),
 	comparisons: rows(
 		sql,
@@ -413,7 +423,7 @@ export const readsOf = (
 					: kind === "design"
 						? held.designs
 						: held.whiteboards
-				).filter((id) => !held.memories.includes(id)),
+				).filter((id) => !held.memories.includes(id) && !held.onRows.includes(id)),
 			},
 		})),
 		DocGet: each(

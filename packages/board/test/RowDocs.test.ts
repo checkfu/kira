@@ -34,6 +34,19 @@ describe("a doc on a row", () => {
 		assert.deepStrictEqual([docs.rowOver("d"), docs.rowOver("e")], ["r", "r"])
 	})
 
+	it("is among the docs on rows, with its table, until it or its row is put away", () => {
+		const { docs, tables } = withRow()
+		const onRows = () => docs.onRows().map(({ table, doc }) => [table, doc.id])
+		assert.deepStrictEqual(onRows(), [
+			["t", "d"],
+			["t", "e"],
+		])
+		docs.edit("e", "archived", false, true, ada(10), "k6")
+		assert.deepStrictEqual(onRows(), [["t", "d"]])
+		tables.editRow("r", "archived", false, true, ada(11), "k7")
+		assert.deepStrictEqual(onRows(), [])
+	})
+
 	it("goes on no row that is gone or put away", () => {
 		const { docs, tables } = withRow()
 		const put = (id: string, home: string) => () =>

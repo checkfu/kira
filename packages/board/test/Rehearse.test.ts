@@ -30,6 +30,12 @@ const workspace = () => {
 		ada(10),
 		"w1",
 	)
+	// a doc on a table's row, and one under it: read with the row, and left out of the lists on purpose
+	made.tables.create({ id: "t", title: "Leads" }, ada(10), "t")
+	made.tables.addField("t", { id: "name", name: "Name", kind: "text" }, ada(10), "tf")
+	made.tables.addRow({ id: "r", table: "t", cells: { name: "One" } }, ada(10), "r")
+	made.docs.create({ id: "rd", title: "Call", home: "row:r" }, ada(10), "rd")
+	made.docs.create({ id: "ru", title: "More", home: "doc:rd" }, ada(10), "ru")
 	// a bot's memory: a doc the lists leave out on purpose, and each get still reads
 	made.bots.connect(CLAUDE, "Claude", ada(11))
 	made.docs.remember(CLAUDE, "Claude", 12)

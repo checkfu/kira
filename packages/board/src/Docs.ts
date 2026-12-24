@@ -1361,6 +1361,26 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 			return top?.startsWith("row:") === true ? top.slice("row:".length) : null
 		},
 
+		/**
+		 * The docs on every table's rows and those under them, oldest first, with their table: what a
+		 * list leaves out, for what must have every doc. None that is put away, or whose row is.
+		 */
+		onRows: () =>
+			rows(
+				sql,
+				Schema.Struct({ ...ListedRow.fields, home: Schema.String, table: Schema.String }),
+				`${TREE} SELECT ${LISTED_COLUMNS}, r.table_id AS "table"
+				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
+				JOIN data_rows AS r ON top.home = 'row:' || r.id
+				WHERE r.archived = 0 AND docs.kind = 'doc' AND docs.memory_of IS NULL
+					AND docs.id NOT IN (SELECT id FROM gone)
+				ORDER BY docs.created_at, docs.id`,
+			).map(({ table, ...doc }) => ({
+				table,
+				home: doc.home,
+				doc: { ...doc, archived: doc.archived === 1 },
+			})),
+
 		/** Docs, oldest first: a workspace's tree is read whole. */
 		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
 			const where: Array<string> = []

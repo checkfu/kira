@@ -1,6 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { TrackerDocument } from "@kira/board/TrackerImport"
+import { TrackerDocument, TrackerRow } from "@kira/board/TrackerImport"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -179,6 +179,79 @@ describe("the whole workspace taken out", () => {
 				others.toSorted((a, b) => a - b),
 			)
 		}),
+	)
+
+	it.effect(
+		"has the docs on a table's rows, each in its row's folder, and reads them back there",
+		() =>
+			Effect.gen(function* () {
+				const made = workspace()
+				const { board } = made
+				board.tables.create({ id: "t", title: "Leads" }, at(ADA, 5), "k-t")
+				board.tables.addField("t", { id: "name", name: "Name", kind: "text" }, at(ADA, 5), "k-n")
+				for (const [id, name] of [
+					["r1", "Acme"],
+					["r2", "Acme"],
+					["r3", "=A/B"],
+					["r4", "None"],
+				] as const) {
+					board.tables.addRow({ id, table: "t", cells: { name } }, at(ADA, 6), `k-${id}`)
+				}
+				const onRow = (id: string, title: string, text: string, home: string) =>
+					board.docs.create({ id, title, text, home }, at(ADA, 7), `k-${id}`)
+				onRow("call", "Call", "With [the terms](/doc/terms).", "row:r1")
+				onRow("empty", "Next", "", "row:r1")
+				onRow("under", "More", "Under it.", "doc:call")
+				onRow("terms", "Terms", "Name: Acme\n\nFrom [the call](/doc/call).", "row:r2")
+				onRow("odd", "Odd", "Odd one.", "row:r3")
+				doc(made, "tables", "Tables", "See [the call](/doc/call).")
+
+				const { bytes, read } = yield* made.files(ADA, "everything")
+				const rowDocs = [
+					"Tables/Leads/Acme/Call.md",
+					"Tables/Leads/Acme/Next.md",
+					"Tables/Leads/Acme/Call/More.md",
+					"Tables/Leads/Acme 2/Terms.md",
+					"Tables/Leads/=A-B/Odd.md",
+				]
+				assert.sameMembers(
+					[...read.keys()],
+					["Docs/Tables.md", "Issues.csv", "Tables/Leads.csv", ...rowDocs],
+				)
+				assert.include(read.get("Docs/Tables.md"), "[the call](../Tables/Leads/Acme/Call.md)")
+
+				const items = (yield* everyPage(
+					workspaceSource(uploadOf(bytes).held)("up"),
+					"documents",
+				)).flat()
+				const back = items.filter(Schema.is(TrackerDocument))
+				const rowsBack = items.filter(Schema.is(TrackerRow))
+				const named = (title: string) => back.find((each) => each.title === title)
+				const leads = rowsBack.filter(({ name }) => name !== "Untitled")
+				assert.deepStrictEqual(
+					["Call", "Next", "Terms", "Odd", "More", "Tables"].map((title) => [
+						title,
+						(named(title)?.rowIds ?? []).map((id) => leads.findIndex((row) => row.id === id)),
+					]),
+					[
+						["Call", [0]],
+						["Next", [0]],
+						["Terms", [1]],
+						["Odd", [2]],
+						["More", []],
+						["Tables", []],
+					],
+				)
+				assert.strictEqual(named("More")?.parentId, named("Call")?.id)
+				assert.strictEqual(
+					named("Terms")?.content,
+					`Name: Acme\n\nFrom [the call](/doc/workspace:${named("Call")?.id}).`,
+				)
+
+				// the docs alone: the same folders, and no doc of theirs takes the rows' for its own
+				const docs = yield* made.files(ADA, "docs")
+				assert.sameMembers([...docs.read.keys()], ["Tables 2.md", ...rowDocs])
+			}),
 	)
 
 	it.effect(
