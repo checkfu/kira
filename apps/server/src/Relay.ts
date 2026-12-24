@@ -17,6 +17,7 @@ import {
 	NAMES_FOLDER,
 	COMMITS,
 	COMMITS_AT_REST,
+	TAKES_SERVERS,
 	PULL_WORDS,
 	RUNS,
 	MAX_KEYS,
@@ -686,7 +687,10 @@ export const makeRelay = (lines: Lines, first: number) => {
 		},
 		/** Reads or changes how the machine is set up, for its owner (see `put`). */
 		askArrange: ({ change, title }: Arranging, answer: (answer: ArrangeAnswer) => void) => {
-			const not = cannot(arranges)
+			const not = cannot(
+				(line) =>
+					arranges(line) && (change?._tag !== "TestServer" || line.can.includes(TAKES_SERVERS)),
+			)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}

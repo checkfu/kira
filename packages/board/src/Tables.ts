@@ -3638,4 +3638,9 @@ ALTER TABLE code_sessions ADD COLUMN aside_of TEXT;
 ALTER TABLE code_sessions ADD COLUMN feed_after INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX code_sessions_asides ON code_sessions (updated_at) WHERE aside_of IS NOT NULL AND archived = 0;
 `,
+	// the tool servers a project's sessions are given, as JSON text (ToolServers.ts): names of variables
+	// and connections, never a secret's value
+	`
+ALTER TABLE projects ADD COLUMN tool_servers TEXT;
+`,
 ]

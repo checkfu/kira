@@ -195,6 +195,8 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			return ["changed the files to copy"]
 		case "base_branch":
 			return [line.now === null ? "removed the base branch" : "changed the base branch"]
+		case "tool_servers":
+			return [line.now === null ? "removed the tool servers" : "changed the tool servers"]
 		case "archive_script":
 			return [line.now === null ? "removed the archive script" : "changed the archive script"]
 		case "delete_branch":
@@ -423,6 +425,7 @@ const WORDS_OF_THE_HOST = new Set([
 	"base_branch",
 	"archive_script",
 	"review_looks",
+	"tool_servers",
 ])
 
 /**

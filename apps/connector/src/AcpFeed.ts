@@ -30,6 +30,7 @@ export const FEED_TYPES = {
 	idle: "session.status_idle",
 	terminated: "session.status_terminated",
 	startedOver: "session.started_over",
+	leftOut: "session.servers_left_out",
 	error: "session.error",
 } as const
 
@@ -87,6 +88,8 @@ export interface AcpFeed {
 	readonly died: (tail: string) => ReadonlyArray<FeedEvent>
 	/** the agent began a new session where it had one: it remembers none of the earlier turns */
 	readonly startedOver: () => ReadonlyArray<FeedEvent>
+	/** Tool servers of its project that its agent was not given, each with why. */
+	readonly leftOut: (servers: ReadonlyArray<string>) => ReadonlyArray<FeedEvent>
 }
 
 /** A text with what looks like a secret taken out, before anything leaves the machine. */
@@ -428,6 +431,17 @@ export const make = (
 				...ended("end_turn", null),
 			]
 		},
+		leftOut: (servers) => [
+			event({
+				type: FEED_TYPES.leftOut,
+				text: said(servers.join("\n")),
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: false,
+				tokens: 0,
+			}),
+		],
 		startedOver: () => [
 			event({
 				type: FEED_TYPES.startedOver,

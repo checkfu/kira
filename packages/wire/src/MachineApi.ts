@@ -36,6 +36,7 @@ import { SessionBase } from "@kira/board/SessionBase"
 import { CarryOutcome, CarryWanted } from "@kira/board/CarryWords"
 import { RunState, RunWanted } from "@kira/board/RunWords"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
+import { MachineServer } from "@kira/board/ToolServers"
 
 /**
  * What a person's machine asks kira, declared once: the server answers from
@@ -47,6 +48,7 @@ import { SetupState, SetupWanted } from "@kira/board/SetupWords"
  */
 
 export * from "@kira/board/SetupWords"
+export { MachineServer, ServerTried } from "@kira/board/ToolServers"
 export * from "@kira/board/MachineArranging"
 export { Repo } from "@kira/board/RepoAddress"
 export * from "@kira/board/StayWords"
@@ -102,6 +104,13 @@ export const MachineArchiving = Schema.Struct({
 	sessions: Schema.Array(Schema.String),
 })
 export type MachineArchiving = typeof MachineArchiving.Type
+
+/** The tool servers a project gives its sessions, for a machine's owner to allow before one is used. */
+export const MachineProjectServers = Schema.Struct({
+	project: Schema.Struct({ id: Schema.String, title: Schema.String }),
+	servers: Schema.Array(MachineServer),
+})
+export type MachineProjectServers = typeof MachineProjectServers.Type
 
 const MachineProject = Schema.Struct({
 	id: Schema.String,
@@ -170,6 +179,8 @@ export const MachineSession = Schema.Struct({
 	 * Left out when they did not, and by a kira built before them.
 	 */
 	tools: Schema.optionalKey(Schema.Literal(true)),
+	/** Its project's tool servers, each given to its agent only once this machine's owner allowed it here. Left out for none. */
+	servers: Schema.optionalKey(Schema.Array(MachineServer)),
 })
 export type MachineSession = typeof MachineSession.Type
 
@@ -250,6 +261,8 @@ class MachineCalls extends HttpApiGroup.make("machine")
 				archived: Schema.optionalKey(Schema.Array(Schema.String)),
 				/** The projects of sessions here that set either; left out by a kira built before they could. */
 				archiving: Schema.optionalKey(Schema.Array(MachineArchiving)),
+				/** Every live project with tool servers, whether or not a session of it is here; left out by an older kira. */
+				servers: Schema.optionalKey(Schema.Array(MachineProjectServers)),
 			}),
 		}),
 		/** The live projects with this name, any case: how a machine learns the id of one its person named. */

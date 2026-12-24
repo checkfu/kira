@@ -1754,6 +1754,16 @@ export const turnsOf = (
 				}
 				break
 			}
+			case "session.servers_left_out":
+				turn.items.push({
+					_tag: "Text",
+					id: event.id,
+					body: `This project's tool servers it works without:\n${event.text
+						.split("\n")
+						.map((line) => `- ${line}`)
+						.join("\n")}`,
+				})
+				break
 			case "session.started_over":
 				// its machine began the agent again without the conversation: said, so nobody takes it to remember
 				turn.items.push({ _tag: "Text", id: event.id, body: AGENT_STARTED_OVER })

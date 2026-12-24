@@ -283,6 +283,9 @@ const onMessage = (message: Wire) => {
 			return
 		}
 		case "session/load": {
+			if (serversFile !== undefined) {
+				appendFileSync(serversFile, `${JSON.stringify(message.params?.mcpServers ?? null)}\n`)
+			}
 			if (mode === "load-refuse") {
 				fail(id, -32_002, "Session not found")
 				return

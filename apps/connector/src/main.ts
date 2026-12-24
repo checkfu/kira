@@ -10,6 +10,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
+import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Stdio from "effect/Stdio"
 import * as Terminal from "effect/Terminal"
@@ -29,6 +30,7 @@ import { dial, kiraOf } from "./Line.ts"
 import { passing } from "./Mcp.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
+import { tryServer } from "./ToolServers.ts"
 import { makePlaces } from "./Places.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
@@ -52,8 +54,8 @@ const { resolve } = paths
  * `folder` keeps a folder on this machine for one project: sessions filed
  * under it start there, and nowhere else if that folder is ever gone.
  * `setup` shows what a project would run and copy here before a session's agent
- * starts, what it runs when you press Run, and what it would run when one is archived, and asks
- * whether it may. Nothing of it runs until it was allowed this way.
+ * starts, what it runs when you press Run, what it would run when one is archived, and the tool
+ * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * Where that folder is a git repository, each session works in a worktree and
@@ -107,11 +109,15 @@ const signedIn = Effect.flatMap(
 	}),
 )
 
+/** What a tool server's secrets are read from: this program's own environment. */
+const variables = (name: string) => process.env[name]
+
 /** Holds the line to kira, dialing again whenever it goes. */
 const hold = (signed: Kept, { dir }: Going) =>
 	Effect.gen(function* () {
 		const cwd = resolve(dir ?? ".")
 		const files = yield* Effect.context<FileSystem.FileSystem>()
+		const reach = yield* Effect.context<HttpClient | ChildProcessSpawner>()
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
 		const places = makePlaces(yield* thisMachine)
@@ -128,6 +134,8 @@ const hold = (signed: Kept, { dir }: Going) =>
 				is: (project: string, text: ProjectText) =>
 					Effect.provideContext(isAgreed(project, text), files),
 			},
+			variables,
+			tryServer: (server) => Effect.provideContext(tryServer(server, variables), reach),
 			scripts: yield* makeArchiveScripts((project, script) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
@@ -218,6 +226,7 @@ const cli = runCli<CliError.UserError, Needs>({
 			is: isAgreed,
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
+			servers: yield* kira.servers ?? Effect.succeed([]),
 			say: (line) => Console.log(line),
 			ask: asking(yield* Terminal.Terminal),
 		})

@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { SetupScript } from "./SetupWords.ts"
+import { MachineServer, ServerTried } from "./ToolServers.ts"
 import { Repo } from "./RepoAddress.ts"
 import { RefName } from "./SessionBase.ts"
 
@@ -147,6 +148,11 @@ export const ArrangeChange = Schema.Union([
 	}),
 	/** try an agent's command here, and say what it is */
 	Schema.TaggedStruct("TestAgent", { command: Schema.String.check(Schema.isMaxLength(400)) }),
+	/** try a project's tool server here, once its owner allowed it, and list its tools; only for a machine that `takes_servers` */
+	Schema.TaggedStruct("TestServer", {
+		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+		server: MachineServer,
+	}),
 ])
 export type ArrangeChange = typeof ArrangeChange.Type
 
@@ -156,6 +162,7 @@ export const Arranged = Schema.Union([
 	Schema.TaggedStruct("Stands", { arrangement: Arrangement }),
 	/** what testing an agent's command learned: the app words it */
 	Schema.TaggedStruct("Probe", { result: ProbeResult }),
+	Schema.TaggedStruct("Tried", { result: ServerTried }),
 	/** `not_kept`: the machine's own file could not be read or written */
 	Schema.TaggedStruct("Refused", { why: Schema.Union([FolderFault, Schema.Literal("not_kept")]) }),
 ])
