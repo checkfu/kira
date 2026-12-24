@@ -165,7 +165,7 @@ describe("Code's home", () => {
 			undefined,
 			[STUDIO],
 		)
-		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+		const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.type(prompt, "Fix the login bug")
@@ -293,7 +293,7 @@ describe("Code's home", () => {
 
 	it("starts a session on the agents' host where there is one, on its first model", async () => {
 		const { board, layer } = world(undefined, ["sonnet"])
-		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+		const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			// the page is its one question: its field is asked to take the caret as it opens, where
@@ -330,7 +330,7 @@ describe("Code's home", () => {
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.change(HtmlLocator.role("combobox", { name: "Workspace" }), "p1")
-			const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+			const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 			yield* page.type(prompt, "Fix the login bug")
 			yield* page.keydown(prompt, "Enter")
 			const router = yield* Router.Router
@@ -387,7 +387,7 @@ describe("Code's home", () => {
 		const { layer } = world(undefined, ["sonnet"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Start a session" })).toExist()
 			yield* page.expect(HtmlLocator.label("Attach files")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
@@ -443,7 +443,7 @@ describe("Code's home", () => {
 			},
 			["sonnet"],
 		)
-		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+		const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(FromMessage, {})
 			// the message's words, there to change before sending, and where they came from
@@ -468,7 +468,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(Locator.text("That message is gone, so there is nothing to start from."))
 				.toExist()
-			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toHaveValue("")
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Start a session" })).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
@@ -529,7 +529,7 @@ describe("Code's home", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			const field = HtmlLocator.role("textbox", { name: "Start a session" })
+			const field = HtmlLocator.role("combobox", { name: "Start a session" })
 			const waiting = HtmlLocator.role("navigation", { name: "Sessions waiting on you" })
 			// the headline is up and the sessions are read: the field is not, and neither is the list
 			yield* page.expect(Locator.text("What should we build?")).toExist()
@@ -611,7 +611,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(steps("A machine of your own is connected: done"))
 				.toHaveText(/^A machine of your own is connected/u)
-			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Start a session" })).toExist()
 			yield* page.expect(Locator.text("CHECKFU_URL")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -683,7 +683,7 @@ describe("Code's home", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Start a session" })).toExist()
 			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([started.layer, door]), Effect.runPromise)
 	})
@@ -742,7 +742,7 @@ const earlier = (owner: string, over: boolean, why: "timed_out" | "finished" = "
 		["sonnet", "opus"],
 	)
 describe("Carrying a session on from Code's home", () => {
-	const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+	const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 
 	it("starts with what the earlier one was asked, on its project and model, and tells the new one of it", async () => {
 		const { board, layer } = earlier(BEA, true)
@@ -829,7 +829,7 @@ describe("Carrying a session on from Code's home", () => {
 				)
 				.toExist()
 			// Local is off, and the note beside it opens the panel here: nothing typed is lost
-			yield* page.type(HtmlLocator.role("textbox", { name: "Start a session" }), "Tidy up")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Start a session" }), "Tidy up")
 			yield* page.click(startBoxConnect)
 			yield* page.expect(HtmlLocator.role("region", { name: "Connect a machine" })).toExist()
 			yield* page
@@ -860,7 +860,7 @@ describe("Carrying a session on from Code's home", () => {
 				.expect(HtmlLocator.role("radio", { name: "Local" }))
 				.toHaveAttribute("aria-checked", "true")
 			yield* page
-				.expect(HtmlLocator.role("textbox", { name: "Start a session" }))
+				.expect(HtmlLocator.role("combobox", { name: "Start a session" }))
 				.toHaveValue("Tidy up")
 		}).pipe(Effect.scoped, Effect.provide([layer, known, TestClock.layer()]), Effect.runPromise)
 	})

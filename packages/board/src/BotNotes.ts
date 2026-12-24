@@ -161,6 +161,8 @@ export const makeBotNotes = (
 	ownerOf: (bot: string) => string | undefined,
 	/** what makes a bot's session outside, for its person, at a time */
 	outsideWhy: (bot: string, person: string, at: number) => OutsideWhy,
+	/** moves the pulse, for a note has no line in the workspace's history */
+	beat: () => void,
 ) => {
 	/** The person whose notes these are: a bot's owner, nobody else. */
 	const ownerOnly = (bot: string, person: string): string => {
@@ -249,6 +251,7 @@ export const makeBotNotes = (
 			at,
 			undoes,
 		)
+		beat()
 	}
 
 	/** The checks a text and a path pass to be kept. */
