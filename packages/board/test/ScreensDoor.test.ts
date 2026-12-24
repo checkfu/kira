@@ -60,7 +60,7 @@ describe("the screens door", () => {
 
 	it("runs no script but kira's own, and sends nothing but to kira", () => {
 		const policy = new Map(
-			PAGE_HEADERS["Content-Security-Policy-Report-Only"].split("; ").map((rule) => {
+			PAGE_HEADERS["Content-Security-Policy"].split("; ").map((rule) => {
 				const [name = "", ...from] = rule.split(" ")
 				return [name, from]
 			}),

@@ -29,6 +29,7 @@ const CONTENT_POLICY = [
 	"base-uri 'none'",
 	"form-action 'self'",
 	"frame-src 'self' https:",
+	"frame-ancestors 'none'",
 ].join("; ")
 
 /**
@@ -40,9 +41,7 @@ const CONTENT_POLICY = [
  * its own text (srcdoc), which no frame rule applies to.
  */
 export const PAGE_HEADERS = {
-	"Content-Security-Policy": "frame-ancestors 'none'; frame-src 'self' https:",
-	// told of and not yet refused, for one release: then it is the policy itself
-	"Content-Security-Policy-Report-Only": CONTENT_POLICY,
+	"Content-Security-Policy": CONTENT_POLICY,
 	"X-Frame-Options": "DENY",
 	"X-Content-Type-Options": "nosniff",
 	// a site that a page links to or shows a picture of is not told which page
