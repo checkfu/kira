@@ -98,6 +98,7 @@ export const CALM_BOTS = "calm-bots"
 export const NUMBER_ZOOM = "number-zoom"
 export const PIXEL_GRID = "pixel-grid"
 export const PIXEL_SNAP = "pixel-snap"
+export const SAVE_VERSION = "save-version"
 export const NUDGE = "nudge-settings"
 export const LAYOUT_GUIDES = "layout-guides"
 export const RULERS = "rulers"
@@ -126,6 +127,9 @@ export const exportOf = (value: string) => {
 	}
 	if (value === "hidden" || value === "minimal") {
 		return DesignPageMessage.AskedPanels({ panels: value })
+	}
+	if (value === SAVE_VERSION) {
+		return DesignPageMessage.LabellingVersion({ version: { was: "" } })
 	}
 	if (value === NUDGE) {
 		return DesignPageMessage.ShownNudge({ open: true })

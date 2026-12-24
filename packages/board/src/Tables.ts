@@ -3199,4 +3199,10 @@ WHERE state IS NOT 'ended' AND machine IN (SELECT id FROM machines WHERE revoked
 	`
 UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
 `,
+	// what a person or an agent called a design's version, who did and when: one with a label is kept
+	`
+ALTER TABLE design_versions ADD COLUMN label TEXT;
+ALTER TABLE design_versions ADD COLUMN labelled_by TEXT;
+ALTER TABLE design_versions ADD COLUMN labelled_at INTEGER;
+`,
 ]

@@ -26,6 +26,12 @@ export const pagesUpdates = {
 	ToggledVersions: DesignPageSpec.update("ToggledVersions", ($, { open }) => {
 		return $.evolve({ versionsOpen: open })
 	}),
+	ToggledLabelledOnly: DesignPageSpec.update("ToggledLabelledOnly", ($, { on }) =>
+		$.evolve({ labelledOnly: on }),
+	),
+	LabellingVersion: DesignPageSpec.update("LabellingVersion", ($, { version }) =>
+		$.evolve({ versionsOpen: false, labelling: version }),
+	),
 	RemovedPage: DesignPageSpec.update("RemovedPage", ($, { page }) => {
 		const { canvas, edit, shownPage } = scopeOf($)
 		const pages = canvas?.pages ?? []

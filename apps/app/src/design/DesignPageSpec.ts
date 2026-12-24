@@ -1,3 +1,4 @@
+import { Labelling } from "./LabelVersion.ts"
 import { Html } from "effect/ui/html"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Schema } from "effect"
@@ -74,6 +75,10 @@ export const DesignPageSpec = Html.component({
 		/** whether the side's list of versions is open */
 		comparing: Schema.optional(Schema.Struct({ mark: Schema.Int, shown: Schema.Int })),
 		versionsOpen: Schema.optional(Schema.Boolean),
+		/** only the versions with a label are listed */
+		labelledOnly: Schema.optional(Schema.Boolean),
+		/** the version a label is being asked for */
+		labelling: Schema.optional(Labelling),
 		/** the variant being edited of a picked component: the choice prop and the option, by id;
 		 * left out, the base is edited */
 		editing: Schema.optional(

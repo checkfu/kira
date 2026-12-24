@@ -28,6 +28,7 @@ import {
 	CanvasPasted,
 	CanvasVersion,
 	HTML_LIMIT,
+	VersionLabel,
 } from "./Designs.ts"
 import {
 	BodyDigest,
@@ -284,6 +285,16 @@ export class DesignVersions extends Rpc.make("DesignVersions", {
 /** Shows an earlier version of a canvas again, as one undoable change. */
 export class DesignRestore extends Rpc.make("DesignRestore", {
 	payload: { id: Id, mark: Schema.Int, key: Key },
+	error: Refused,
+}) {}
+
+/**
+ * Gives a version of a canvas a label, the one shown with no mark: it is then kept however many
+ * come after. Empty words take the label off. Answers the version's mark.
+ */
+export class DesignNameVersion extends Rpc.make("DesignNameVersion", {
+	payload: { id: Id, label: VersionLabel, mark: Schema.optional(Schema.Int) },
+	success: Schema.Struct({ mark: Schema.Int }),
 	error: Refused,
 }) {}
 
@@ -599,6 +610,7 @@ export const PageCalls = RpcGroup.make(
 	DesignAgentEdits,
 	DesignAgentEditsSeen,
 	DesignRestore,
+	DesignNameVersion,
 	WhiteboardGet,
 	WhiteboardChanged,
 	WhiteboardItems,

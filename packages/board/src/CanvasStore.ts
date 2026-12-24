@@ -890,10 +890,10 @@ const keepWords = (sql: Sql, file: string) => {
 	sql.run("UPDATE docs SET words = ?1 WHERE id = ?2 AND words <> ?1", words, file)
 }
 
-/** Drops the versions no line of the file's history names, but the one shown. */
+/** Drops the versions no line of the file's history names, but the one shown and those with a label. */
 export const dropUnnamed = (sql: Sql, file: string, shown: number): void =>
 	sql.run(
-		`DELETE FROM design_versions WHERE file = ? AND mark <> ? AND mark NOT IN (
+		`DELETE FROM design_versions WHERE file = ? AND mark <> ? AND label IS NULL AND mark NOT IN (
 			SELECT CAST(was AS INTEGER) FROM changes
 				WHERE type = 'doc' AND record = ? AND field = 'canvas' AND was IS NOT NULL
 			UNION SELECT CAST(now AS INTEGER) FROM changes
@@ -904,11 +904,11 @@ export const dropUnnamed = (sql: Sql, file: string, shown: number): void =>
 		file,
 	)
 
-/** Keeps only the newest `keep` versions of a file. */
+/** Keeps only the newest `keep` versions of a file, and every one with a label beside them. */
 export const dropOld = (sql: Sql, file: string, keep: number): void =>
 	sql.run(
-		`DELETE FROM design_versions WHERE file = ?1 AND mark NOT IN (
-			SELECT mark FROM design_versions WHERE file = ?1 ORDER BY mark DESC LIMIT ?2)`,
+		`DELETE FROM design_versions WHERE file = ?1 AND label IS NULL AND mark NOT IN (
+			SELECT mark FROM design_versions WHERE file = ?1 AND label IS NULL ORDER BY mark DESC LIMIT ?2)`,
 		file,
 		keep,
 	)

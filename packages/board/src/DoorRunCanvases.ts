@@ -52,6 +52,7 @@ type CanvasesCommand = Extract<
 	| "DesignMove"
 	| "DesignAddPage"
 	| "DesignSetToken"
+	| "DesignNameVersion"
 	| "DesignDone"
 	| "DesignSetFont"
 	| "DesignSetTextStyle"
@@ -639,6 +640,18 @@ export const makeCanvasesActs = (core: DoorCore) => {
 							: given.value === undefined
 								? `Described the token ${given.token} of ${design.title}`
 								: `Set the token ${given.token} of ${design.title} to ${value}`,
+					doc: design.id,
+				}
+			}
+			case "DesignNameVersion": {
+				const given = decode(Acts.DesignNameVersion.input, input)
+				const design = findDesign(given.design)
+				const mark = board.designs.nameVersion(design.id, given, call.actor)
+				return {
+					done:
+						given.label === ""
+							? `Took the label off version ${mark} of ${design.title}`
+							: `Labelled version ${mark} of ${design.title} ${quoted(given.label)}`,
 					doc: design.id,
 				}
 			}

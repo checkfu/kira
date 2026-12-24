@@ -1,3 +1,4 @@
+import { LabelVersion } from "./LabelVersion.ts"
 import { Compare } from "./Compare.ts"
 import { keptDrawn, placeKept } from "../Drawn.ts"
 import { mixedAcross } from "./MixedAcross.ts"
@@ -157,6 +158,7 @@ import {
 	PIXEL_GRID,
 	PIXEL_SNAP,
 	NUDGE,
+	SAVE_VERSION,
 	LAYOUT_GUIDES,
 	RULERS,
 	POINTERS,
@@ -972,6 +974,7 @@ const DesignPageMade = DesignPageSpec.make({
 							// (SEEN, KIR-247: with nothing picked they collapsed to one line); with nothing
 							// picked they are off, and say why
 							exports: [
+								{ value: SAVE_VERSION, label: "Save a version", disabled: false },
 								...SAVES.map(({ value, label }) => {
 									const none =
 										selected === undefined
@@ -1138,6 +1141,12 @@ const DesignPageMade = DesignPageSpec.make({
 					key: "compare",
 					props: { id: h.props.id, target: { _tag: "Version", ...model.comparing } },
 					onEmit: () => DesignPageMessage.ComparedVersion({}),
+				}),
+			model.labelling !== undefined &&
+				LabelVersion(h, {
+					key: "label-version",
+					props: { id: h.props.id, version: model.labelling },
+					onEmit: () => DesignPageMessage.LabellingVersion({}),
 				}),
 			model.nudging === true &&
 				NudgeSettings(h, {
@@ -1313,6 +1322,7 @@ const DesignPageMade = DesignPageSpec.make({
 				renaming: model.renaming,
 				folded: new Set(model.folded ?? []),
 				versionsOpen: model.versionsOpen === true,
+				labelledOnly: model.labelledOnly === true,
 				find: model.find ?? "",
 				stepped: model.stepped ?? null,
 				versions,
@@ -1335,6 +1345,9 @@ const DesignPageMade = DesignPageSpec.make({
 					shown: (layer) => DesignPageMessage.ShownPicked({ layer }),
 					compare: (mark, shown) => DesignPageMessage.ComparedVersion({ pair: { mark, shown } }),
 					versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
+					versionLabelled: (mark, was) =>
+						DesignPageMessage.LabellingVersion({ version: { mark, was } }),
+					labelledOnly: (on) => DesignPageMessage.ToggledLabelledOnly({ on }),
 					versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
 					found: (text) => DesignPageMessage.TypedFind({ text }),
 					stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
