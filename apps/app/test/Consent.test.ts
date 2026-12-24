@@ -7,7 +7,7 @@ const APP = "https://kira.test"
 const ID = "a".repeat(64)
 
 /** One app waiting on the sign-in page, and the page's own form, answered as a browser would. */
-const setUp = async () => {
+const setUp = async (domain: string | null = null) => {
 	const kept = new Map<string, string>()
 	const kv: WaitingStore = {
 		get: async (key) => kept.get(key) ?? null,
@@ -17,7 +17,7 @@ const setUp = async () => {
 	await writeWaiting(kv, ID, {
 		handle: "handle",
 		door: "https://door.test",
-		client: { name: "Some app", domain: null, redirectHost: "localhost", loopback: true },
+		client: { name: "Some app", domain, redirectHost: "localhost", loopback: true },
 		scope: ["mcp"],
 	})
 	const shown = await handleConsent(
@@ -115,15 +115,24 @@ describe("the page that lets an app use kira as a person", () => {
 		assert.strictEqual(looks, 2)
 	})
 
-	// the board trusts one its person connects, but the page sent "don't" for the box left as it was
-	it("trusts the app, and lets it change things, when its boxes are left as they were", async () => {
-		const { ticked, allow } = await setUp()
-		assert.deepStrictEqual(await allow(ticked), {
-			approved: true,
-			person: "bea@example.com",
-			mayWrite: true,
-			trusted: true,
-		})
+	it("lets an app change things when its boxes are left as they were, and trusts one only when its domain is known", async () => {
+		for (const [domain, trusted] of [
+			[null, false],
+			["app.example.com", true],
+		] as const) {
+			const { ticked, allow } = await setUp(domain)
+			assert.deepStrictEqual(await allow(ticked), {
+				approved: true,
+				person: "bea@example.com",
+				mayWrite: true,
+				trusted,
+			})
+		}
+	})
+
+	it("trusts an app nobody has verified once its person ticks the box", async () => {
+		const { allow } = await setUp()
+		assert.strictEqual((await allow(["trusted"]))?.trusted, true)
 	})
 
 	it("takes no answer another page sent, or one that doesn't say where it is from", async () => {

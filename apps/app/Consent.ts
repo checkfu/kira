@@ -93,8 +93,8 @@ ${origin}
 ${local}
 <form method="post" action="${CONSENT_PATH}">
 	<input type="hidden" name="sign-in" value="${escape(id)}">
-	<label class="choice"><input type="checkbox" name="may-write" checked> <span><strong>Let it change things.</strong> Off, it only reads and posts messages.</span></label>
-	<label class="choice"><input type="checkbox" name="trusted" checked> <span><strong>Trust it.</strong> Off, what it writes is marked as coming from outside until a person takes it over.</span></label>
+	<label class="choice"><input type="checkbox" name="may-write" checked> <span><strong>Let it change things.</strong> Without this, it only reads and posts messages.</span></label>
+	<label class="choice"><input type="checkbox" name="trusted"${waiting.client.domain === null ? "" : " checked"}> <span><strong>Trust what it writes.</strong> Without this, its writing is marked as coming from outside until a person takes it over. You can change this later in Settings.</span></label>
 	<div class="row">
 		<button name="answer" value="deny">Deny</button>
 		<button name="answer" value="allow" autofocus>Allow</button>
