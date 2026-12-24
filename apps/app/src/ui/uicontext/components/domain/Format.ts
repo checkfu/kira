@@ -218,19 +218,3 @@ export const formatTokenCount = (n: number) => {
 	const [value, unit] = n >= 1_000_000 ? [n / 1_000_000, "M"] : [n / 1000, "K"]
 	return `${value >= 100 ? Math.round(value) : Math.round(value * 10) / 10}${unit}`
 }
-
-/** "$0.42", "$12", "<$0.01": a cost in dollars. */
-export const formatCost = (dollars: number, locale?: string) => {
-	if (!Number.isFinite(dollars) || dollars < 0) {
-		return "—"
-	}
-	if (dollars > 0 && dollars < 0.01) {
-		return "<$0.01"
-	}
-	return formatNumber(dollars, locale ?? "en-US", {
-		style: "currency",
-		currency: "USD",
-		maximumFractionDigits: dollars < 100 ? 2 : 0,
-		minimumFractionDigits: dollars < 100 ? 2 : 0,
-	})
-}

@@ -179,6 +179,8 @@ describe("a public link to a design", () => {
 		item: { kind: "design" as const, id: "f" },
 		version,
 		expiresAt: null,
+		site: null,
+		confirmed: null,
 	})
 
 	it("follows the design, or stays at the labelled version it was made for, and closes with it", () => {

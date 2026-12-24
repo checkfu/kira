@@ -1,4 +1,5 @@
-import type { LinkItem, PublicLink } from "@kira/board/PublicLinks"
+import { LinkItem } from "@kira/board/PublicLinks"
+import type { PublicLink } from "@kira/board/PublicLinks"
 import { LinksListed } from "@kira/wire/LinksApi"
 import type { LinkGiven } from "@kira/wire/LinksApi"
 import { Clock, Effect, Schema } from "effect"
@@ -35,10 +36,12 @@ const DAY = 86_400_000
 /** Makes a link to an item, ending in so many days or never, and answers its address: only this once. */
 export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/MakePublicLink", {
 	args: {
-		item: Schema.Struct({ kind: Schema.Literals(["design"]), id: Schema.String }),
+		item: LinkItem,
 		days: Schema.NullOr(Schema.Int),
 		/** the one version it shows; null for the item as it is whenever it is opened */
 		version: Schema.NullOr(Schema.String),
+		/** the digest of the text whose charts the member lets guests see, though a bot chose them */
+		confirmed: Schema.NullOr(Schema.String),
 	},
 	success: Schema.String,
 	error: Schema.String,
@@ -48,12 +51,13 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ item, days, version }) =>
+				({ item, days, version, confirmed }) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis
 						const given: LinkGiven = {
 							item,
 							version,
+							confirmed,
 							expiresAt: days === null ? null : now + days * DAY,
 						}
 						const { address } = yield* call(
@@ -63,6 +67,32 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 						)
 						return address
 					}),
+		),
+	)
+}
+
+/** Shows a link's guests what its item says now, in place of the copy made before. */
+export class RefreshPublicLink extends AppCommand.Service<RefreshPublicLink>()(
+	"kira/RefreshPublicLink",
+	{
+		args: { id: Schema.String, confirmed: Schema.NullOr(Schema.String) },
+		success: Schema.Unknown,
+		error: Schema.String,
+		invalidates: () => [PublicLinksOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, confirmed }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/links/${id}/refresh`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ confirmed }),
+						),
+						Schema.Unknown,
+					),
 		),
 	)
 }
@@ -112,7 +142,10 @@ export class AllowPublicLinks extends AppCommand.Service<AllowPublicLinks>()(
 }
 
 /** What each kind is called in a sentence. */
-export const KIND_WORDS: Readonly<Record<LinkItem["kind"], string>> = { design: "design" }
+export const KIND_WORDS: Readonly<Record<LinkItem["kind"], string>> = {
+	design: "design",
+	doc: "doc",
+}
 
 /** Whose link it is, whether it stays at one version, when it was last opened, and when it ends. */
 const linkWords = (
@@ -123,6 +156,7 @@ const linkWords = (
 	[
 		`Made by ${nameOf(people, link.madeBy)} ${ago(link.madeAt, now)}`,
 		...(link.version === null ? [] : ["shows one version"]),
+		...(link.keptAt === null ? [] : [`shows a copy made ${ago(link.keptAt, now)}`]),
 		link.openedAt === null ? "not opened yet" : `last opened ${ago(link.openedAt, now)}`,
 		...(link.expiresAt === null ? [] : [`ends ${new Date(link.expiresAt).toLocaleDateString()}`]),
 	].join(", ")
@@ -136,15 +170,26 @@ export const linkRow = <M>(
 		readonly people: ReadonlyArray<{ readonly email: string; readonly name: string }>
 		readonly now: number | null
 		readonly turnOff: M
+		/** brings what its guests see up to date, where they are shown a copy */
+		readonly refresh?: M
 	},
 ) =>
 	row(
 		h,
 		given.label,
 		h.span.attrs(sx(part.hint, part.hintWrap)).children(linkWords(link, given.people, given.now)),
-		Button(h, { size: "sm", emphasis: "outline" })
-			.key(`off-${link.id}`)
-			.attrs({ "aria-label": `Turn off ${given.label}` })
-			.on("click", given.turnOff)
-			.children("Turn off"),
+		[
+			given.refresh !== undefined &&
+				link.keptAt !== null &&
+				Button(h, { size: "sm", emphasis: "outline" })
+					.key(`refresh-${link.id}`)
+					.attrs({ "aria-label": `Update ${given.label}` })
+					.on("click", given.refresh)
+					.children("Update"),
+			Button(h, { size: "sm", emphasis: "outline" })
+				.key(`off-${link.id}`)
+				.attrs({ "aria-label": `Turn off ${given.label}` })
+				.on("click", given.turnOff)
+				.children("Turn off"),
+		],
 	)

@@ -1,0 +1,142 @@
+import { Option } from "effect"
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import type { NewPublicLink } from "../src/PublicLinks.ts"
+import type { Actor } from "../src/Values.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// What someone outside the workspace is given of a doc: its words, pictures and charts as they were
+// when a member shared it, and nothing that leads further in.
+
+const ADA = "ada@example.com"
+const at = (file: string) => `/f/${file}`
+const chart = (asked: object) => `\`\`\`kira-chart\n${JSON.stringify(asked)}\n\`\`\``
+const STATUS = chart({ title: "By status", view: "lake_issues", group: "status" })
+const digest = (id: string) => id.slice(-1).repeat(64)
+
+const rex = (outside: boolean, when: number): Actor => ({
+	by: "agent_rex",
+	kind: "agent",
+	for: ADA,
+	door: "mcp",
+	at: when,
+	...(outside ? { outside: true } : {}),
+})
+
+const start = (text: string, by: Actor = person(ADA, 5)) => {
+	const sql = memory()
+	const board = makeBoard(sql)
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.issues.file({ id: "i1", title: "Secret plan" }, person(ADA, 2), "k1")
+	board.docs.create({ id: "doc_a", title: "Status", text }, by, "k2")
+	const link = (id: string, given: Partial<NewPublicLink> = {}): NewPublicLink => ({
+		id,
+		digest: digest(id),
+		item: { kind: "doc", id: "doc_a" },
+		version: null,
+		expiresAt: null,
+		site: "https://kira.example",
+		confirmed: null,
+		...given,
+	})
+	const share = (id: string, given: Partial<NewPublicLink> = {}, when = 10) => {
+		board.publicLinks.make(link(id, given), person(ADA, when))
+	}
+	const seen = (id: string) =>
+		Option.getOrUndefined(board.publicLinks.view(digest(id), 20, at))?.body ?? "nothing"
+	return { sql, board, share, seen }
+}
+
+describe("a doc shared with someone outside", () => {
+	it("is its words, and no way further in", () => {
+		const { share, seen } = start(
+			[
+				"# Plan <script>alert(1)</script>",
+				"See [the issue](/issue/KIR-1/secret), [the app](https://kira.example/docs) and [the news](https://news.example/a).",
+				"Ask @ada@example.com or @agent_0123456789abcdef0123456789abcdef.",
+				"[a file](/api/files/file_1)",
+				"3. three\n4. four",
+				"| a | b |\n| --- | --- |\n| 1 | **2** |",
+			].join("\n\n"),
+		)
+		share("link_a")
+		const body = seen("link_a")
+		assert.include(body, "Plan &lt;script&gt;")
+		assert.notInclude(body, "<script")
+		for (const kept of ["the issue", "the app", "a file", "3.", "4.", "<strong>2</strong>"]) {
+			assert.include(body, kept)
+		}
+		assert.include(body, 'href="https://news.example/a"')
+		for (const left of ["/issue/", "kira.example", "/api/files", "@example.com", "agent_"]) {
+			assert.notInclude(body, left)
+		}
+		assert.include(body, "@someone")
+	})
+
+	it("stays as it was shared until a member brings it up to date", () => {
+		const { board, share, seen } = start(`First.\n\n${STATUS}`)
+		share("link_a")
+		const before = seen("link_a")
+		assert.include(before, "Backlog")
+		assert.include(before, "First.")
+		board.issues.file({ id: "i2", title: "Two" }, person(ADA, 11), "k3")
+		const { body } = board.docs.get("doc_a")!
+		board.docs.save("doc_a", body, `Second.\n\n${STATUS}`, person(ADA, 12), "k4")
+		assert.strictEqual(seen("link_a"), before)
+		board.publicLinks.refresh("link_a", { site: null, confirmed: null }, person(ADA, 13))
+		assert.include(seen("link_a"), "Second.")
+		assert.strictEqual(board.publicLinks.list(14)[0]?.keptAt, 13)
+		// turned off, it can't be brought back so
+		board.publicLinks.revoke("link_a", person(ADA, 15))
+		assert.throws(() =>
+			board.publicLinks.refresh("link_a", { site: null, confirmed: null }, person(ADA, 16)),
+		)
+	})
+
+	it("names nobody in a chart, and says a chart that can't be asked is not shown", () => {
+		const { board, share, seen } = start(
+			[
+				chart({ title: "Whose", view: "lake_issues", group: "assignee" }),
+				chart({ title: "Wrong", view: "lake_issues", group: "nope" }),
+			].join("\n\n"),
+		)
+		board.issues.edit("i1", "assignee", null, ADA, person(ADA, 6), "k5")
+		share("link_a")
+		const body = seen("link_a")
+		assert.include(body, "Person 1")
+		assert.notInclude(body, ADA)
+		assert.notInclude(body, "nope")
+		assert.include(body, "A chart is not shown here.")
+	})
+
+	it("shows charts a bot chose after reading words from outside only once a member let them", () => {
+		const { board, share, seen } = start(`Words.\n\n${STATUS}`, rex(true, 5))
+		share("link_a")
+		assert.notInclude(seen("link_a"), "By status")
+		assert.include(seen("link_a"), "A chart is not shown here.")
+		const { body } = board.docs.get("doc_a")!
+		share("link_b", { confirmed: body })
+		assert.include(seen("link_b"), "By status")
+		// what was let is the text that was looked at, and no later one
+		board.docs.save("doc_a", body, `Other.\n\n${STATUS}`, rex(true, 12), "k4")
+		assert.throws(() => {
+			share("link_c", { confirmed: body }, 13)
+		}, /changed/iu)
+		// a bot that had read nothing from outside needs no one's yes
+		const plain = start(STATUS, rex(false, 5))
+		plain.share("link_a")
+		assert.include(plain.seen("link_a"), "By status")
+	})
+
+	it("opens nothing once the doc is put away, and reads only the pictures it shows", () => {
+		const { board, share, seen } = start(
+			"![Shown](/api/files/file_1)\n\n[Other](/api/files/file_2)",
+		)
+		share("link_a")
+		assert.include(seen("link_a"), '<img src="/f/file_1" alt="Shown">')
+		assert.isTrue(Option.isNone(board.publicLinks.file(digest("link_a"), "file_2", 20)))
+		board.docs.edit("doc_a", "archived", false, true, person(ADA, 15), "k6")
+		assert.strictEqual(seen("link_a"), "nothing")
+	})
+})

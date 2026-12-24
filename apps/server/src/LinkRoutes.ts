@@ -26,6 +26,10 @@ type Linked = {
 	readonly publicLinks: Board["publicLinks"]
 }
 
+/** The app's own address, which the member's browser says of every change it asks for. */
+const siteOf = (headers: Headers.Headers): string | null =>
+	Option.getOrNull(Headers.get(headers, "origin"))
+
 /** Where a member makes public links, sees which are open, and turns them off (`LinksApi`). */
 export const makeLinkRoutes = (board: Linked) => {
 	const list = Effect.gen(function* () {
@@ -51,10 +55,18 @@ export const makeLinkRoutes = (board: Linked) => {
 			const id = (yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()
 			const { secret, digest } = yield* newHookSecret
 			yield* askBoard(() => {
-				board.publicLinks.make({ ...given, id, digest }, actor)
+				board.publicLinks.make({ ...given, id, digest, site: siteOf(headers) }, actor)
 			})
 			return { id, address: `${door}${GUEST_PATH}${secret}` }
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+	const refresh = (id: string, confirmed: string | null) =>
+		Effect.gen(function* () {
+			const actor = yield* memberCalling(board)
+			const { headers } = yield* HttpServerRequest
+			yield* askBoard(() => {
+				board.publicLinks.refresh(id, { confirmed, site: siteOf(headers) }, actor)
+			})
+		})
 	const revoke = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* memberCalling(board)
@@ -79,6 +91,9 @@ export const makeLinkRoutes = (board: Linked) => {
 			)
 			.handle("revoke", ({ params }) =>
 				declared(revoke(params.id), "links: turning a link off failed"),
+			)
+			.handle("refresh", ({ params, payload }) =>
+				declared(refresh(params.id, payload.confirmed), "links: bringing a link up to date failed"),
 			)
 			.handle("turn", ({ payload }) =>
 				declared(turn(payload.on), "links: turning public links on or off failed"),

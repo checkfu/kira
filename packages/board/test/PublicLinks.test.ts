@@ -19,6 +19,8 @@ const link = (id: string, given: Partial<NewPublicLink> = {}): NewPublicLink => 
 	item: { kind: "design", id: "one" },
 	version: null,
 	expiresAt: null,
+	site: null,
+	confirmed: null,
 	...given,
 })
 
@@ -135,6 +137,7 @@ describe("a public link", () => {
 				madeAt: 10,
 				expiresAt: DAY,
 				openedAt: null,
+				keptAt: null,
 			},
 		])
 		links.view(digest("a"), 100, at)

@@ -3775,4 +3775,8 @@ CREATE TABLE bot_learned (session TEXT PRIMARY KEY, upto INTEGER NOT NULL) STRIC
 	`
 ALTER TABLE code_sessions ADD COLUMN starting TEXT;
 `,
+	// when the copy a public link's guests see was made; null for a link that shows its item as it is
+	`
+ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
+`,
 ]

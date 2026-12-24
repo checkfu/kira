@@ -12,10 +12,12 @@ import {
 	linkRow,
 	MakePublicLink,
 	PublicLinksOf,
+	RefreshPublicLink,
 	TurnOffPublicLink,
 } from "./PublicLinks.ts"
 import { failed, part } from "./settings/parts.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { Select } from "./ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
@@ -39,8 +41,11 @@ const Message = UiSchema.TaggedEnum({
 	PickedVersion: { value: Schema.String },
 	PressedMake: {},
 	Made: { address: Schema.String },
+	ToldDoubt: { shown: Schema.Boolean },
+	PressedRefresh: { id: Schema.String },
 	PressedTurnOff: { id: Schema.String },
-	TurnedOff: {},
+	/** a link was turned off, or brought up to date */
+	Settled: {},
 	Failed: { reason: Schema.String },
 })
 const ShareOutsideEvents = UiSchema.TaggedEnum({ Closed: {} })
@@ -55,6 +60,12 @@ const styles = stylex.create({
 /** A version of an item that is kept, which a link can show in place of what the item is now. */
 export const ShareVersion = Schema.Struct({ value: Schema.String, label: Schema.String })
 
+/**
+ * What of an item a guest isn't shown unless the member looked and says so: `confirms` is the digest
+ * of the text they looked at, and `words` what they are asked.
+ */
+export const ShareDoubt = Schema.Struct({ confirms: Schema.String, words: Schema.String })
+
 export const ShareOutside = Html.component({
 	name: "ShareOutside",
 	reads: { now: nowSource },
@@ -65,12 +76,15 @@ export const ShareOutside = Html.component({
 		warning: Schema.NullOr(Schema.String),
 		/** the versions of it that a link may stay at, by what they are labelled */
 		versions: Schema.Array(ShareVersion),
+		doubt: Schema.NullOr(ShareDoubt),
 	}),
 	events: ShareOutsideEvents,
 	model: Schema.Struct({
 		ends: Ends,
 		/** the version to show; empty for the item as it changes */
 		version: Schema.String,
+		/** the digest of the text the member said may be shown whole */
+		confirmed: Schema.NullOr(Schema.String),
 		/** the address just made: kira keeps none, so it is gone once this closes */
 		address: Schema.NullOr(Schema.String),
 		making: Schema.Boolean,
@@ -87,6 +101,7 @@ export const ShareOutside = Html.component({
 	init: () => ({
 		ends: "never" as const,
 		version: "",
+		confirmed: null,
 		address: null,
 		making: false,
 		error: null,
@@ -96,9 +111,14 @@ export const ShareOutside = Html.component({
 			ChangedOpen: ({ open }) =>
 				open
 					? $.model
-					: $.set({ ends: "never", version: "", address: null, making: false, error: null }).emit(
-							ShareOutsideEvents.Closed(),
-						),
+					: $.set({
+							ends: "never",
+							version: "",
+							confirmed: null,
+							address: null,
+							making: false,
+							error: null,
+						}).emit(ShareOutsideEvents.Closed()),
 			PickedEnd: ({ value }) =>
 				Option.match(readEnds(value), {
 					onNone: () => $.model,
@@ -111,6 +131,7 @@ export const ShareOutside = Html.component({
 						item: $.props.item,
 						days: ENDS.find(({ value }) => value === $.model.ends)?.days ?? null,
 						version: $.model.version === "" ? null : $.model.version,
+						confirmed: $.model.confirmed,
 					}).pipe(
 						Command.match({
 							onSuccess: (address) => Message.Made({ address }),
@@ -119,20 +140,31 @@ export const ShareOutside = Html.component({
 					),
 				),
 			Made: ({ address }) => $.evolve({ address, making: false }),
-			PressedTurnOff: ({ id }) =>
+			ToldDoubt: ({ shown }) =>
+				$.evolve({ confirmed: shown ? ($.props.doubt?.confirms ?? null) : null }),
+			PressedRefresh: ({ id }) =>
 				$.evolve({ error: null }).run(
-					TurnOffPublicLink.make({ id }).pipe(
+					RefreshPublicLink.make({ id, confirmed: $.model.confirmed }).pipe(
 						Command.match({
-							onSuccess: () => Message.TurnedOff(),
+							onSuccess: () => Message.Settled(),
 							onFailure: (reason) => Message.Failed({ reason }),
 						}),
 					),
 				),
-			TurnedOff: () => $.model,
+			PressedTurnOff: ({ id }) =>
+				$.evolve({ error: null }).run(
+					TurnOffPublicLink.make({ id }).pipe(
+						Command.match({
+							onSuccess: () => Message.Settled(),
+							onFailure: (reason) => Message.Failed({ reason }),
+						}),
+					),
+				),
+			Settled: () => $.model,
 			Failed: ({ reason }) => $.evolve({ error: reason, making: false }),
 		}),
 	view: (h, model) => {
-		const { item, open, warning, versions } = h.props
+		const { item, open, warning, versions, doubt } = h.props
 		const labelled = new Map(versions.map(({ value, label }) => [value, label]))
 		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
 		const links =
@@ -154,9 +186,19 @@ export const ShareOutside = Html.component({
 						h.p
 							.attrs(sx(styles.words))
 							.children(
-								`Whoever has the link sees this ${kind} and nothing else here, without signing in. They can’t change it.`,
+								item.kind === "doc"
+									? "Whoever has the link sees this doc as it is now, and nothing else here, without signing in. What changes later is shown once you press Update."
+									: `Whoever has the link sees this ${kind} and nothing else here, without signing in. They can’t change it.`,
 							),
 						warning !== null && h.p.attrs(sx(styles.words)).children(warning),
+						allowed &&
+							doubt !== null &&
+							Checkbox(h, {
+								key: "doubt",
+								checked: model.confirmed === doubt.confirms,
+								label: doubt.words,
+								onToggle: (shown) => Message.ToldDoubt({ shown }),
+							}),
 						!allowed &&
 							h.p
 								.attrs(sx(styles.words))
@@ -174,6 +216,7 @@ export const ShareOutside = Html.component({
 										people,
 										now: nowOf(h),
 										turnOff: Message.PressedTurnOff({ id: link.id }),
+										refresh: Message.PressedRefresh({ id: link.id }),
 									}),
 								),
 							),
