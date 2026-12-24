@@ -2,8 +2,8 @@ import { isRefName } from "@kira/board/SessionBase"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -38,6 +38,10 @@ const styles = stylex.create({
 	form: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" },
 })
 
+// the form takes the row's place and the row the form's: focus goes along
+const Field = Html.ref("ProjectBase.field", "input")
+const Opener = Html.ref("ProjectBase.opener", "button")
+
 export const ProjectBase = Html.component({
 	name: "ProjectBase",
 	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
@@ -61,14 +65,18 @@ export const ProjectBase = Html.component({
 				was: project?.base_branch ?? null,
 				to,
 			}).pipe(settledAs((reason) => ProjectBaseMessage.Saved({ reason })))
+		const closed = (error: string | null) =>
+			$.evolve({ writing: NOTHING, error }).run(
+				HtmlCommand.Focus.make({ ref: Opener }).pipe(Command.asNoop),
+			)
 		return ProjectBaseMessage.match(message, {
 			ClickedEdit: () =>
 				$.evolve({
 					writing: { _tag: "Writing", text: project?.base_branch ?? "", saving: false },
 					error: null,
-				}),
+				}).run(HtmlCommand.Focus.make({ ref: Field }).pipe(Command.asNoop)),
 			ClickedRemove: () => $.evolve({ error: null }).run(set(null)),
-			ClickedCancel: () => $.evolve({ writing: NOTHING, error: null }),
+			ClickedCancel: () => closed(null),
 			Typed: ({ text }) =>
 				writing._tag === "Nothing" ? $.model : $.evolve({ writing: { ...writing, text } }),
 			Submitted: () => {
@@ -85,7 +93,7 @@ export const ProjectBase = Html.component({
 			// refused, what was written stays to send again
 			Saved: ({ reason }) =>
 				reason === null || writing._tag === "Nothing"
-					? $.evolve({ writing: NOTHING, error: reason })
+					? closed(reason)
 					: $.evolve({ writing: { ...writing, saving: false }, error: reason }),
 		})
 	},
@@ -113,6 +121,7 @@ export const ProjectBase = Html.component({
 						),
 					h.div.attrs(sx(styles.form)).children(
 						Input(h)
+							.ref(Field)
 							.attrs({
 								"aria-label": "Base branch",
 								placeholder: "main",
@@ -141,6 +150,7 @@ export const ProjectBase = Html.component({
 						.children(`Base branch: ${held ?? "the repository's default"}`),
 					!archived &&
 						Button(h, { size: "sm", emphasis: "ghost" })
+							.ref(Opener)
 							.attr("aria-label", held === null ? "Set base branch" : "Edit base branch")
 							.on("click", ProjectBaseMessage.ClickedEdit())
 							.children(held === null ? "Set" : "Edit"),

@@ -40,6 +40,7 @@ import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { quiet } from "./QuietRow.ts"
+import { NOT_A_REPO } from "./RepoCheck.ts"
 import { statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { OPEN } from "@kira/board/Issues"
@@ -200,9 +201,6 @@ export const NOT_SAVED = {
 	repo: "Someone changed this repository while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field.",
 } as const
 
-/** Said when what was typed for a repository is not one's address. */
-export const NOT_A_REPO = "A repository is its whole address, like https://github.com/owner/name."
-
 /** The repository in the properties: a row like the others, or its address being edited there. */
 const RepoRow = Schema.Literals(["row", "editing"])
 
@@ -332,9 +330,9 @@ const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
 
 /** A project's fields, as its activity words them. */
-/** Under the time limit: it counts as it stands when a session is looked at, not when it began. */
+/** Under the rows with the time limit: it counts as it stands when a session is looked at, not when it began. */
 export const TIME_LIMIT_NOTE =
-	"A session is ended at this limit, as it stands when it is looked at: a shorter one can end a long run at once."
+	"A session is ended at the time limit, as it stands when it is looked at: a shorter one can end a long run at once."
 
 /** What its repository's webhook doesn't send kira, and what to do about it; null when it sends it all. */
 const hookWords = (heard: HookHeard | undefined): string | null => {
@@ -1056,27 +1054,10 @@ const projectView = (
 									vaultsToPick: host.vaults,
 								},
 							}),
-						// what the time limit means, under it: it is read when a session is looked at
+						// what the time limit means, under those rows: it is read when a session is looked at
 						host !== undefined &&
 							project.repo !== null &&
 							h.p.attrs(sx(styles.limitNote)).children(TIME_LIMIT_NOTE),
-						// said whichever it does: what never comes is neither sent nor shown
-						host !== undefined &&
-							project.repo !== null &&
-							hook !== null &&
-							h.p.attrs(sx(styles.limitNote)).children(
-								hook,
-								" ",
-								h.a
-									.attrs({
-										href: `${project.repo}/settings/hooks`,
-										target: "_blank",
-										rel: "noopener noreferrer",
-										"data-outside": "",
-										...sx(touch.target),
-									})
-									.children("Open its webhooks"),
-							),
 						// where its code is kept: coding sessions of the project work on it. A row like the
 						// others; pressed, its address is edited in its place
 						h.div.attrs(sx(styles.repo)).children(
@@ -1125,6 +1106,23 @@ const projectView = (
 												),
 										),
 						),
+						// under the repository it is about, whichever it does: what never comes is neither sent nor shown
+						host !== undefined &&
+							project.repo !== null &&
+							hook !== null &&
+							h.p.attrs(sx(styles.limitNote)).children(
+								hook,
+								" ",
+								h.a
+									.attrs({
+										href: `${project.repo}/settings/hooks`,
+										target: "_blank",
+										rel: "noopener noreferrer",
+										"data-outside": "",
+										...sx(touch.target),
+									})
+									.children("Open its webhooks"),
+							),
 						// what each of its sessions' machines has, and how it reaches out: its lead's to set
 						ProjectCloud(h, {
 							key: `cloud:${project.id}`,

@@ -9,7 +9,8 @@ import { assert, describe, it } from "vitest"
 import { automateHref, inProject } from "../src/AutomateLink.ts"
 import { ArrangeMachine } from "../src/MachineSetup.ts"
 import { CodeHostSettings } from "../src/CodeRun.ts"
-import { NOT_A_REPO, ProjectPage, TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
+import { ProjectPage, TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
+import { NOT_A_REPO } from "../src/RepoCheck.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -407,6 +408,22 @@ describe("a project's page", () => {
 				.expect(HtmlLocator.role("link", { name: "New automation" }))
 				.toHaveAttribute("href", automateHref(inProject("p1")))
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("names the passwords and keys picked, not kira's own vault for its secrets", async () => {
+		const { board, layer } = seeded(["anthropic/claude"])
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(BEA, 3), "k2")
+		board.projects.edit("p1", "vaults", null, "vlt_own", person(BEA, 4), "k3")
+		const row = (words: string) =>
+			HtmlLocator.role("button", { name: `Passwords and keys: ${words}` })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(row("none"))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "GitHub" }))
+			yield* page.expect(row("GitHub")).toExist()
+			// a pick leaves kira's own where it was
+			assert.strictEqual(board.projects.get("p1")?.vaults, "vlt_own vault_gh")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	// SEEN in a browser: no priority read "---" here and three faint bars on an issue's page

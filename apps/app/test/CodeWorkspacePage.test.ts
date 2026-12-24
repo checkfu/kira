@@ -8,6 +8,8 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeWorkspacePage } from "../src/CodeWorkspacePage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { NOT_A_REPO } from "../src/RepoCheck.ts"
+import { LIMIT_LABEL } from "../src/SpendWords.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { codeHref, codeSessionHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -242,6 +244,54 @@ describe("a Code workspace's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
 			yield* page.expect(HtmlLocator.role("group", { name: "Folders on your machines" })).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Folder on Studio" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("its Settings keep a repository's address, and what is none stays to be put right", async () => {
+		const { layer, board } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+		})
+		const held = () => board.projects.get("p1")?.repo ?? null
+		const repo = HtmlLocator.label("Repository")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.type(repo, "not a repo")
+			yield* page.change(repo, "not a repo")
+			yield* page.expect(Locator.text(NOT_A_REPO)).toExist()
+			yield* page.expect(repo).toHaveValue("not a repo")
+			yield* page.type(repo, "github.com/acme/web.git")
+			yield* page.change(repo, "github.com/acme/web.git")
+			yield* page.expect(repo).toHaveValue("https://github.com/acme/web")
+			yield* page.expect(Locator.text(NOT_A_REPO)).toBeAbsent()
+			assert.strictEqual(held(), "https://github.com/acme/web")
+			// SEEN: emptied, it was refused, so a workspace could never let its repository go
+			yield* page.type(repo, "")
+			yield* page.change(repo, "")
+			yield* page.expect(repo).toHaveValue("")
+			assert.isNull(held())
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("a settings form has the keyboard when it opens, and its button when it closes", async () => {
+		const { layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			for (const [opener, field] of [
+				["Set base branch", "Base branch"],
+				["Limit what each session may spend", LIMIT_LABEL],
+				["Set up session folders", "Setup script"],
+			] as const) {
+				yield* page.click(HtmlLocator.role("button", { name: opener }))
+				yield* page.expect(HtmlLocator.label(field)).toBeFocused()
+				yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+				yield* page.expect(HtmlLocator.role("button", { name: opener })).toBeFocused()
+			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -6,6 +6,9 @@ import { AppCommand } from "./AppCommand.ts"
 // the moment a workspace is made. A repository that is not seen may be misspelled or private; a
 // private one works once the workspace holds GitHub access, so this only says what it saw.
 
+/** Said when what was typed for a repository is not one's address. */
+export const NOT_A_REPO = "A repository is its whole address, like https://github.com/owner/name."
+
 /** What the check saw: the repository, or no sign of it; and `Unknown` where it could not ask. */
 export const RepoSeen = Schema.Literals(["Seen", "NotSeen", "Unknown"])
 
