@@ -8,7 +8,7 @@ import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { PageRead, ReadWebPage, WEB_WIDTHS } from "./StyledPage.ts"
+import { PageRead, ImportWebPage, WEB_WIDTHS } from "./StyledPage.ts"
 
 // Import from the web, in the File menu: a page's address, and how wide to lay it out. The server
 // reads the page and this browser works out its layers; none of the page's scripts are run.
@@ -63,7 +63,7 @@ export const ImportWeb = Html.component({
 				$.model.reading || $.model.url.trim() === ""
 					? $.model
 					: $.evolve({ reading: true, reason: null }).run(
-							ReadWebPage.make({
+							ImportWebPage.make({
 								url: addressTyped($.model.url),
 								width: Number($.model.width),
 							}).pipe(

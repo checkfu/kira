@@ -377,7 +377,7 @@ const picturesFirst = Effect.fnUntraced(function* (
 })
 
 /** A page of the web, read by the server with its style sheets, as one frame of this width. */
-export class ReadWebPage extends AppCommand.Service<ReadWebPage>()("kira/ReadWebPage", {
+export class ImportWebPage extends AppCommand.Service<ImportWebPage>()("kira/ImportWebPage", {
 	args: { url: Schema.String, width: Schema.Int },
 	success: PageRead,
 	error: Schema.String,
