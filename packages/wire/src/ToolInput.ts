@@ -3,8 +3,8 @@ import { Option, Schema } from "effect"
 /** The fields that say in a word what a call acts on, the first that is there first. */
 const NAMED = ["command", "cmd", "path", "file_path", "pattern", "query", "url"]
 
-/** The fields that change nothing of what a call does: left out of its line. */
-const HARMLESS = new Set(["cwd", "description", "timeout"])
+/** The fields that say how a command is run, not what it does. Beside anything else they may be what is sent. */
+const BESIDE_COMMAND = new Set(["cwd", "description", "timeout"])
 
 const readFields = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 const isParts = Schema.is(Schema.Array(Schema.String))
@@ -31,7 +31,8 @@ export const inputSaid = (input: unknown): string => {
 	}
 	const named = NAMED.find((name) => wordOf(fields[name]).trim() !== "")
 	const rest = Object.entries(fields).filter(
-		([name]) => name !== named && (named === undefined || !HARMLESS.has(name)),
+		([name]) =>
+			name !== named && !((named === "command" || named === "cmd") && BESIDE_COMMAND.has(name)),
 	)
 	return [
 		...(named === undefined ? [] : [wordOf(fields[named])]),

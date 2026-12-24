@@ -19,6 +19,11 @@ describe("a tool call's input, said whole", () => {
 			inputSaid({ url: "https://example.com", method: "DELETE" }),
 			'https://example.com {"method":"DELETE"}',
 		)
+		// what a tool would post, not a word about the call
+		assert.strictEqual(
+			inputSaid({ url: "https://example.com", description: "Hi" }),
+			'https://example.com {"description":"Hi"}',
+		)
 		assert.strictEqual(inputSaid({ command: "ls", path: "/etc" }), 'ls {"path":"/etc"}')
 		assert.strictEqual(inputSaid({ command: 7, cwd: "/w" }), '{"command":7,"cwd":"/w"}')
 		assert.strictEqual(inputSaid([1, 2]), "[1,2]")
