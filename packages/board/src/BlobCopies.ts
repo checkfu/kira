@@ -14,7 +14,7 @@ const HOUR = 3_600_000
 const AGAIN = { missing: 24 * HOUR, failed: HOUR } as const
 
 /** What came of looking: in both buckets, in neither, or not to be told now. */
-export type BlobFound = "kept" | keyof typeof AGAIN
+type BlobFound = "kept" | keyof typeof AGAIN
 
 const Wanted = Schema.Struct({
 	blob: Schema.String,
