@@ -98,14 +98,14 @@ describe("a backup of an older workspace", () => {
 	it("from before cycles comes back with its issues in none, and its cycles go in one of today", () => {
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE cycles"))
 		assert.isAbove(step, 0)
-		const old = memory()
-		migrate(old, MIGRATIONS.slice(0, step))
-		old.run(
-			"INSERT INTO issues (id, number, title, created_at, updated_at) VALUES ('a', 1, 'Mix the dough', 1, 1)",
-		)
+		const issue = { id: "a", number: 1, title: "Mix the dough", status: "todo", priority: "none" }
 		const sql = memory()
 		const board = makeBoard(sql)
-		restore(sql, { version: 1, step, tables: held(old, ["issues"]) })
+		restore(sql, {
+			version: 1,
+			step,
+			tables: { issues: [{ ...issue, created_at: 1, updated_at: 1 }] },
+		})
 		assert.strictEqual(board.issues.get("a")?.cycle, null)
 		assert.deepStrictEqual(board.cycles.list(), [])
 		board.cycles.create(

@@ -412,6 +412,7 @@ export const REACH = {
 	CycleEdit: { act: ["CycleEdit"] },
 	CycleClose: {
 		notYet: "where a cycle's unfinished issues go is asked of a person, on the cycle's page",
+		role: "member",
 	},
 	ProjectChannels: "read",
 	ThreadsMine: "read",
