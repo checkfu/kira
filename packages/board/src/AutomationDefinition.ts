@@ -13,7 +13,7 @@ import { canHappen, EVENT_FACTS, EVENT_RECORDS, EventOn, Happening } from "./Aut
 import { DATE_TRIGGER, dateProblems } from "./AutomationDates.ts"
 import { RunOn } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
-import { localSafe, returnsLocally } from "./AutomationLocal.ts"
+import { localSafe, needsHostAt, needsHostWords, returnsLocally } from "./AutomationLocal.ts"
 import { PACE_FIELDS } from "./AutomationPace.ts"
 import { Notify } from "./AutomationTells.ts"
 import {
@@ -1066,15 +1066,19 @@ const QUESTION_MOST = 4096
 
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
-	if (
-		definition.trigger.kind === "manual" &&
-		definition.trigger.inputs !== undefined &&
-		(definition.trigger.on !== undefined || !localSafe(definition))
-	) {
-		problems.push({
-			step: null,
-			why: "Required inputs need a local manual automation without a record trigger.",
-		})
+	if (definition.trigger.kind === "manual" && definition.trigger.inputs !== undefined) {
+		const needs = needsHostAt(definition)
+		if (definition.trigger.on !== undefined) {
+			problems.push({
+				step: null,
+				why: "Required inputs go only with an automation that appears nowhere in particular: clear them, or change where it appears.",
+			})
+		} else if (needs !== undefined) {
+			problems.push({
+				step: null,
+				why: `${needsHostWords(needs)}, so it can't have required inputs. Clear them, or take that step out.`,
+			})
+		}
 	}
 	const names = Object.keys(definition.steps)
 	if (names.length === 0) {

@@ -1713,6 +1713,11 @@ const stepFields = <M>(
 		case "loop":
 			return [
 				stepText(h, options_, step, at, "items", "The list it goes through", "line", within),
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						"One value the trigger or an earlier step gave, such as {{trigger.body.items}}. Each step inside runs once for every item in it.",
+					),
 				h.label.attrs(sx(kit.label)).children(
 					"Most items it takes",
 					Input(h)

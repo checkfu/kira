@@ -59,7 +59,10 @@ export const ConnectionsMessage = UiSchema.TaggedEnum({
 		to: OutwardPolicy,
 	},
 	ClickedReconnect: { connection: Schema.String },
-	ClickedDisconnect: { connection: Schema.String, server: Schema.String },
+	/** asked first: its key is lost with it, and the bots that take it lose it */
+	ClickedDisconnect: { id: Schema.String, server: Schema.String },
+	CanceledDisconnect: {},
+	ConfirmedDisconnect: {},
 	/** a sheet was shut: nothing stands open */
 	ClosedSheet: {},
 	/** a form for a server by its address, or for an app, connected one: its sheet closes */
@@ -114,6 +117,8 @@ export const styles = stylex.create({
 		cursor: "pointer",
 	},
 	cardHead: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, maxWidth: "100%" },
+	// its name over whose account it is, so neither cuts the other short
+	cardNames: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
 	cardSide: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
 	account: {
 		display: "flex",
@@ -270,7 +275,7 @@ export const connectionCard = (
 			.children(
 				h.span.attrs(sx(styles.cardHead)).children(
 					logo(h, connection.id, connection.server, host),
-					h.span.attrs(sx(styles.cardSide)).children(
+					h.span.attrs(sx(styles.cardNames)).children(
 						h.span.attrs(sx(styles.server)).children(host ?? connection.server),
 						// whose account it runs under: a person's own, with their face, or the team's
 						h.span
@@ -538,7 +543,7 @@ export const connectionDetail = (
 						.on(
 							"click",
 							ConnectionsMessage.ClickedDisconnect({
-								connection: connection.id,
+								id: connection.id,
 								server: connection.server,
 							}),
 						)

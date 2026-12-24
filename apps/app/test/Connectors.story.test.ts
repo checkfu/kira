@@ -61,12 +61,16 @@ describe("what stands open on the Connectors page", () => {
 				.keepPending("people")
 				.keepPending("connections")
 			s.send(ConnectionsMessage.ClickedCard({ id: C1 }))
-			s.send(
-				ConnectionsMessage.ClickedDisconnect({
-					connection: C1,
-					server: "https://tools.example.com",
-				}),
-			).expectExact(DisconnectTool)
+			// asked first, and kept: its drawer is open again
+			const leave = ConnectionsMessage.ClickedDisconnect({
+				id: C1,
+				server: "https://tools.example.com",
+			})
+			s.send(leave)
+			s.send(ConnectionsMessage.CanceledDisconnect())
+			assert.deepStrictEqual(s.model.open, { _tag: "Drawer", id: C1 })
+			s.send(leave)
+			s.send(ConnectionsMessage.ConfirmedDisconnect()).expectExact(DisconnectTool)
 			assert.deepStrictEqual(s.pending[0]?.command.args, { id: C1 })
 			assert.strictEqual(s.model.open, null)
 			s.resolve(DisconnectTool, undefined)
@@ -74,19 +78,14 @@ describe("what stands open on the Connectors page", () => {
 				ToastProvider,
 				showToast({
 					id: "bot-connections:disconnected",
-					title:
-						"Disconnected https://tools.example.com. Its key is gone with it: connect it again to use it.",
+					title: "Disconnected https://tools.example.com.",
 					variant: "success",
 				}),
 			)
 			assert.deepStrictEqual(s.model.asked, IDLE)
 			// refused: said under the wall, and the drawer stays shut
-			s.send(
-				ConnectionsMessage.ClickedDisconnect({
-					connection: C1,
-					server: "https://tools.example.com",
-				}),
-			)
+			s.send(leave)
+			s.send(ConnectionsMessage.ConfirmedDisconnect())
 			s.fail(DisconnectTool, refusal("NotYours", "That connection isn't yours."))
 			assert.strictEqual(failureOf(s.model.asked), "That connection isn't yours.")
 		}).pipe(Effect.scoped, Effect.runPromise),

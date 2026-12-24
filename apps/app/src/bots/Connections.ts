@@ -31,6 +31,7 @@ import {
 import type { Failure } from "../kira/Client.ts"
 import { hasAgentService, ModelKeysOf } from "../ModelKeys.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -39,6 +40,7 @@ import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { AppWall } from "./AppWall.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { peopleOf } from "../kira/Selectors.ts"
+import { plural } from "../Plural.ts"
 import { loading, part } from "./parts.ts"
 import { ConnectForm } from "./ConnectApp.ts"
 
@@ -57,18 +59,22 @@ import {
 } from "./ConnectionsParts.ts"
 import type { View } from "./ConnectionsParts.ts"
 
-/** What stands open over the page: the form for a server by its address, an app's form, or a connection's drawer. */
+/**
+ * What stands open over the page: the form for a server by its address, an app's form, a
+ * connection's drawer, or whether to disconnect it.
+ */
 const Open = Schema.Union([
 	Schema.TaggedStruct("Custom", {}),
 	Schema.TaggedStruct("App", { id: Schema.String }),
 	Schema.TaggedStruct("Drawer", { id: Schema.String }),
+	Schema.TaggedStruct("Disconnecting", { id: Schema.String, server: Schema.String }),
 ])
 
 export const Connections = Html.component({
 	name: "Connectors",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
-		/** what stands open: a sheet or a drawer; null, the page alone */
+		/** what stands open: a sheet, a drawer or a question; null, the page alone */
 		open: Schema.NullOr(Open),
 		/** the found tools a person left out, by connection */
 		leftOut: Schema.Record(Schema.String, Schema.Array(Schema.String)),
@@ -201,23 +207,35 @@ export const Connections = Html.component({
 						}),
 					),
 				),
-			ClickedDisconnect: ({ connection, server }) =>
-				$.evolve({ asked: BUSY, open: null }).run(
-					DisconnectTool.make({ id: connection }).pipe(
+			ClickedDisconnect: ({ id, server }) =>
+				$.evolve({ open: { _tag: "Disconnecting", id, server } }),
+			// kept: back to its drawer
+			CanceledDisconnect: () =>
+				$.model.open?._tag === "Disconnecting"
+					? $.evolve({ open: { _tag: "Drawer", id: $.model.open.id } })
+					: $.model,
+			ConfirmedDisconnect: () => {
+				const open = $.model.open
+				if (open?._tag !== "Disconnecting") {
+					return $.model
+				}
+				const { id, server } = open
+				return $.evolve({ asked: BUSY, open: null }).run(
+					DisconnectTool.make({ id }).pipe(
 						Command.match({
 							onSuccess: () => ConnectionsMessage.SucceededDisconnectTool({ server }),
 							onFailure: (failure: typeof Failure.Type) =>
 								ConnectionsMessage.FailedDisconnectTool({ error: failureText(failure) }),
 						}),
 					),
-				),
-			// its key is gone from the agent service with it: it comes back only by connecting again
+				)
+			},
 			SucceededDisconnectTool: ({ server }) =>
 				$.evolve({ asked: ended(null) }).send(
 					ToastProvider,
 					showToast({
 						id: "bot-connections:disconnected",
-						title: `Disconnected ${server}. Its key is gone with it: connect it again to use it.`,
+						title: `Disconnected ${server}.`,
 						variant: "success",
 					}),
 				),
@@ -262,8 +280,12 @@ export const Connections = Html.component({
 			people.find((one) => one.email === email)?.name ?? "A teammate"
 		const open = model.open
 		const app = open?._tag === "App" ? open.id : ""
-		const drawer =
-			open?._tag === "Drawer" ? connections?.find((each) => each.id === open.id) : undefined
+		const opened =
+			open?._tag === "Drawer" || open?._tag === "Disconnecting"
+				? connections?.find((each) => each.id === open.id)
+				: undefined
+		const drawer = open?._tag === "Drawer" ? opened : undefined
+		const leaving = open?._tag === "Disconnecting" ? opened : undefined
 		// the workspace's connections, and the ones a bot was given before: theirs to change here,
 		// a teammate's to read
 		const workspaceOnes = connections?.filter((each) => each.owner === WORKSPACE) ?? []
@@ -407,6 +429,19 @@ export const Connections = Html.component({
 				children: [
 					drawer === undefined ? h.div.attrs({ hidden: "" }) : connectionDetail(h, view, drawer),
 				],
+			}),
+			ConfirmDialog(h, {
+				key: "disconnect-app",
+				open: leaving !== undefined,
+				title: `Disconnect ${leaving?.server ?? "this app"}?`,
+				description: `${
+					leaving === undefined || leaving.attached.length === 0
+						? ""
+						: `${plural(leaving.attached.length, "bot")} can't use it from then on. `
+				}Its key or sign-in is gone with it: connect it again to use it.`,
+				confirmLabel: "Disconnect",
+				onCancel: ConnectionsMessage.CanceledDisconnect(),
+				onConfirm: ConnectionsMessage.ConfirmedDisconnect(),
 			}),
 		)
 	},

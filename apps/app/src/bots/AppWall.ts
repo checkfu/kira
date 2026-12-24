@@ -97,7 +97,7 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 		minWidth: 0,
 	},
-	chips: { display: "flex", flexWrap: "wrap", gap: 6, marginBlockStart: space.lg },
+	chips: { display: "flex", flexWrap: "wrap", gap: 6, marginBlock: space.lg },
 	// a logo's plate: clear on a light theme, pale on a dark one, so a logo drawn in dark ink shows
 	plate: {
 		display: "inline-flex",
