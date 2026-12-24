@@ -121,6 +121,10 @@ External services call `<door URL>`, not `app`.
 - **GitHub:** Set `GITHUB_WEBHOOK_SECRET`, redeploy, and add a JSON webhook at `<door URL>/api/code/github` for Pull requests, Pull request reviews, Pull request review comments, Issue comments, and Check runs. PRs mentioning `Fixes KIR-12` move issues automatically.
 - **Automations:** Copy the webhook URL shown when you create an automation.
 
+### Notices while kira is closed
+
+Each person turns them on for a device in **Settings → Notifications**. On an iPhone or iPad, add kira to the Home Screen first and open it from there. They need no setup: the first deploy makes the key that signs them. kira sends them, sealed for the device, through its browser’s own push service.
+
 ### Email to an automation
 
 Use a domain or unused subdomain on your Cloudflare account without existing mail.

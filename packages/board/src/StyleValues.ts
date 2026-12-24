@@ -1,3 +1,4 @@
+import { readKey } from "./States.ts"
 import { isColourText, NOT_A_COLOUR } from "./ColourText.ts"
 import { kindOf, tokensInMode } from "./TokenKinds.ts"
 import type { Tokened } from "./TokenKinds.ts"
@@ -108,7 +109,8 @@ const GROUPS: ReadonlyArray<Takes> = [
  * Why a property can't take this value, in the words the field and the door both say; undefined
  * when it can, or when it is a property no check is kept for.
  */
-export const refusedValue = (prop: string, value: string): string | undefined => {
+export const refusedValue = (key: string, value: string): string | undefined => {
+	const { prop } = readKey(key)
 	const group = GROUPS.find((each) => each.props.has(prop))
 	const text = value.trim()
 	const word = text.toLowerCase()

@@ -5,6 +5,7 @@ import { Data, Effect, Schema } from "effect"
 import { UiRpc, UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import { subscriptionHere } from "../DeviceSubscription.ts"
 import { failureText } from "./Selectors.ts"
 import { outliving } from "./Outliving.ts"
 
@@ -118,44 +119,49 @@ export class ShowBrowserNotice extends AppCommand.Service<ShowBrowserNotice>()(
 ) {
 	static readonly layer = this.toLayer(
 		Effect.succeed(({ title, body, tag }) =>
-			Effect.callback<boolean>((resume) => {
-				if (notifyPermission() !== "granted") {
-					resume(Effect.succeed(false))
-					return
-				}
-				let shown: Notification
-				try {
-					shown = new Notification(title, { body, tag })
-				} catch {
-					resume(Effect.succeed(false))
-					return
-				}
-				let live = true
-				const finish = (event?: Event) => {
-					if (!live) {
-						return
-					}
-					live = false
-					shown.removeEventListener("click", finish)
-					shown.removeEventListener("close", finish)
-					shown.removeEventListener("error", finish)
-					if (event?.type !== "close") {
-						shown.close()
-					}
-					if (event === undefined) {
-						return
-					}
-					const pressed = event.type === "click"
-					if (pressed) {
-						window.focus()
-					}
-					resume(Effect.succeed(pressed))
-				}
-				shown.addEventListener("click", finish)
-				shown.addEventListener("close", finish)
-				shown.addEventListener("error", finish)
-				return Effect.sync(() => finish())
-			}),
+			// a device kira sends notices to is told of the same things: told by both, it says them twice
+			Effect.flatMap(subscriptionHere, (subscribed) =>
+				subscribed !== null
+					? Effect.succeed(false)
+					: Effect.callback<boolean>((resume) => {
+							if (notifyPermission() !== "granted") {
+								resume(Effect.succeed(false))
+								return
+							}
+							let shown: Notification
+							try {
+								shown = new Notification(title, { body, tag })
+							} catch {
+								resume(Effect.succeed(false))
+								return
+							}
+							let live = true
+							const finish = (event?: Event) => {
+								if (!live) {
+									return
+								}
+								live = false
+								shown.removeEventListener("click", finish)
+								shown.removeEventListener("close", finish)
+								shown.removeEventListener("error", finish)
+								if (event?.type !== "close") {
+									shown.close()
+								}
+								if (event === undefined) {
+									return
+								}
+								const pressed = event.type === "click"
+								if (pressed) {
+									window.focus()
+								}
+								resume(Effect.succeed(pressed))
+							}
+							shown.addEventListener("click", finish)
+							shown.addEventListener("close", finish)
+							shown.addEventListener("error", finish)
+							return Effect.sync(() => finish())
+						}),
+			),
 		),
 	)
 }

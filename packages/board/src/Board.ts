@@ -46,6 +46,8 @@ import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
+import { makePush } from "./Push.ts"
+import { makeSealedSecrets } from "./SealedSecrets.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
@@ -570,6 +572,7 @@ export const makeBoard = (
 	const skills = makeSkills(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)
+	const sealed = makeSealedSecrets(sql)
 	// what webhooks have delivered while nobody watched, and the signing secrets their checks read
 	const webhookSamples = makeWebhookSamples(sql)
 	const webhookVerifySecrets = makeWebhookVerifySecrets(sql)
@@ -598,6 +601,10 @@ export const makeBoard = (
 			),
 		notices.waitingPast,
 	)
+	const push = makePush(sql, {
+		openApprovals: (at) => approvals.open(at),
+		nameOf: (bot) => hosted.get(bot)?.name ?? bots.get(bot)?.client ?? "An agent",
+	})
 	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
@@ -1142,7 +1149,7 @@ export const makeBoard = (
 		}
 		const told = toldOf(before, after, by)
 		if (told === SETTLED) {
-			notices.codeLookedOver(now.owner, now.id)
+			notices.codeLookedOver(now.owner, now.id, at)
 			return
 		}
 		if (told !== null) {
@@ -1496,7 +1503,7 @@ export const makeBoard = (
 				sql.atomically(() => {
 					const edited = code.edit(id, field, was, to, actor, key)
 					if (field === "reviewed" && to === true) {
-						notices.codeLookedOver(edited.owner, id)
+						notices.codeLookedOver(edited.owner, id, actor.at)
 					}
 					if (
 						field === "archived" &&
@@ -1713,6 +1720,10 @@ export const makeBoard = (
 		webhookVerifySecrets,
 		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
 		hostHook,
+		/** Secrets the server reads back, as sealed text: see SealedSecrets.ts. */
+		sealed,
+		/** What each person's devices are to be told while kira is closed: see Push.ts. */
+		push,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number, offset?: number) => ask(sql, question, now, offset),
 		botMentions: {
