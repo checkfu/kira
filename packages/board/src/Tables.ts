@@ -3374,4 +3374,14 @@ CREATE TABLE design_thumbs (
 	picture TEXT NOT NULL
 ) STRICT;
 `,
+	// the tokens the app gave projects' hosted sessions: where the agent service holds each, never the token
+	`
+CREATE TABLE github_lent (
+	project TEXT PRIMARY KEY,
+	repo TEXT NOT NULL,
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	until INTEGER NOT NULL
+) STRICT;
+`,
 ]

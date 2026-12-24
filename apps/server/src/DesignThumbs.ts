@@ -21,7 +21,13 @@ import type { Clock as Timed } from "./Scheduler.ts"
  */
 
 /** Whose drawing it is: nobody's. A file only some may read is not in it. */
-const drawer = (at: number): Actor => ({ by: "designs", kind: "system", for: null, door: "system", at })
+const drawer = (at: number): Actor => ({
+	by: "designs",
+	kind: "system",
+	for: null,
+	door: "system",
+	at,
+})
 
 /** How long one that couldn't be drawn is left alone, and how far apart the server's own drawings are. */
 export const THUMB_AGAIN_AFTER = 10 * 60_000
@@ -109,7 +115,14 @@ export const makeDesignThumbsClock = (
 	return {
 		name: "design pictures",
 		nextDue: () =>
-			Effect.sync(() => (drawing ? null : due().reduce<number | null>((first, { at }) => (first === null ? at : Math.min(first, at)), null))),
+			Effect.sync(() =>
+				drawing
+					? null
+					: due().reduce<number | null>(
+							(first, { at }) => (first === null ? at : Math.min(first, at)),
+							null,
+						),
+			),
 		tend: () =>
 			Effect.gen(function* () {
 				const now = yield* Clock.currentTimeMillis

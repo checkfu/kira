@@ -42,8 +42,8 @@ interface WorkspaceClocksGiven {
 	readonly backups: Timed
 	/** what a pass of notices to devices left unsent */
 	readonly pushes: Timed
-	/** what connected repositories had open before their webhooks told of anything */
-	readonly pulls: Timed
+	/** what the workspace's app on GitHub does on time */
+	readonly gitHub: ReadonlyArray<Timed>
 	/** has the small pictures of designs drawn */
 	readonly thumbs: Timed
 	/** tells the pages, and tends what a change may have left to do */
@@ -84,7 +84,7 @@ const clocksOf = ({
 	alarm,
 	backups,
 	pushes,
-	pulls,
+	gitHub,
 	thumbs,
 	made,
 }: WorkspaceClocksGiven & {
@@ -214,7 +214,7 @@ const clocksOf = ({
 		localClock,
 		backups,
 		pushes,
-		pulls,
+		...gitHub,
 		thumbs,
 		...made,
 	])

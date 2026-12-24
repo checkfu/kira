@@ -1,13 +1,15 @@
 import { checkState } from "@kira/board/PullRequests"
 import { PullNow } from "@kira/board/PullMerge"
 import * as Effect from "effect/Effect"
+import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { getWith } from "./GitHubApi.ts"
 import { SourceError } from "./ImportJob.ts"
 
 // A pull request as the code host says it stands at this moment, for merging it: which branch it
-// goes into, the commit at its head, and how the checks on that commit stand. Read with no token, so
-// only of a public repository; what can't be read whole is an error, never a guess.
+// goes into, the commit at its head, and how the checks on that commit stand. Read by the workspace's
+// app on GitHub where it is on the repository, else with no token, so only a public one; what can't be
+// read whole is an error, never a guess.
 
 /** The most checks a page lists, and the most pages read: more than that can't be vouched for. */
 const PAGE = 100
@@ -31,10 +33,14 @@ const Runs = Schema.Struct({
 /** The older kind of check, all of a commit's together: "pending" with none at all, so counted. */
 const Statuses = Schema.Struct({ total_count: Schema.Int, state: Schema.String })
 
+/** The workspace's app's token to read a repository with (owner/name); undefined where it is not on it. */
+type ReadToken = (repo: string) => Effect.Effect<Redacted.Redacted | undefined, SourceError>
+type Get = ReturnType<typeof getWith>
+
 /** What failed, for someone who has no token to give here. */
-const read = (path: string) =>
+const read = (get: Get, path: string) =>
 	Effect.mapError(
-		getWith(null)(path),
+		get(path),
 		({ refused }) =>
 			new SourceError({
 				why:
@@ -44,10 +50,11 @@ const read = (path: string) =>
 			}),
 	)
 const asked = <S extends Schema.Top & { readonly DecodingServices: never }>(
+	get: Get,
 	path: string,
 	shape: S,
 ): Effect.Effect<S["Type"], SourceError> =>
-	Effect.flatMap(read(path), (body) =>
+	Effect.flatMap(read(get, path), (body) =>
 		Effect.mapError(
 			Schema.decodeUnknownEffect(shape)(body),
 			() => new SourceError({ why: "GitHub answered in a shape it shouldn't." }),
@@ -55,10 +62,10 @@ const asked = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	)
 
 /** Every check run on a commit. */
-const runsOn = (repo: string, sha: string) =>
+const runsOn = (get: Get, repo: string, sha: string) =>
 	Effect.gen(function* () {
 		const page = (at: number) =>
-			asked(`/repos/${repo}/commits/${sha}/check-runs?per_page=${PAGE}&page=${at}`, Runs)
+			asked(get, `/repos/${repo}/commits/${sha}/check-runs?per_page=${PAGE}&page=${at}`, Runs)
 		const first = yield* page(1)
 		const pages = Math.ceil(first.total_count / PAGE)
 		if (pages > PAGES_MOST) {
@@ -73,12 +80,17 @@ const runsOn = (repo: string, sha: string) =>
 	})
 
 /** A pull request as it stands now, or why it could not be read. */
-export const pullFromHost = (repo: string, number: number): Effect.Effect<PullNow, SourceError> =>
+export const pullFromHost = (
+	repo: string,
+	number: number,
+	tokenFor?: ReadToken,
+): Effect.Effect<PullNow, SourceError> =>
 	Effect.gen(function* () {
-		const pull = yield* asked(`/repos/${repo}/pulls/${number}`, Pull)
+		const get = getWith((yield* tokenFor?.(repo) ?? Effect.undefined) ?? null)
+		const pull = yield* asked(get, `/repos/${repo}/pulls/${number}`, Pull)
 		const sha = pull.head.sha
 		const [runs, older] = yield* Effect.all(
-			[runsOn(repo, sha), asked(`/repos/${repo}/commits/${sha}/status`, Statuses)],
+			[runsOn(get, repo, sha), asked(get, `/repos/${repo}/commits/${sha}/status`, Statuses)],
 			{ concurrency: 2 },
 		)
 		const states = new Set(runs.map((run) => checkState(run.status, run.conclusion)))

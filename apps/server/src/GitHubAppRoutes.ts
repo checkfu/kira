@@ -45,6 +45,8 @@ const PERMISSIONS = {
 	contents: "write",
 	pull_requests: "write",
 	checks: "read",
+	// the older kind of check, which a merge from kira goes by as well
+	statuses: "read",
 	issues: "read",
 	metadata: "read",
 }

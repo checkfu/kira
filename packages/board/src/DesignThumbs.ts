@@ -17,8 +17,7 @@ import { Base64 } from "effect/encoding"
 
 /** Where a design's picture is: its id, and `?of=` the canvas it is of, so a newer one is another address. */
 export const THUMB_PATH = "/api/design-thumbs/"
-export const thumbAt = (design: string, mark: number): string =>
-	`${THUMB_PATH}${design}?of=${mark}`
+export const thumbAt = (design: string, mark: number): string => `${THUMB_PATH}${design}?of=${mark}`
 
 /** How wide a picture is, and its shape: the top of a frame, four across to three down. */
 const WIDTH = 480
@@ -80,9 +79,7 @@ export const makeDesignThumbs = (
 			).map(({ id, updatedAt }) => ({ design: id, at: updatedAt + QUIET_AFTER_MS })),
 
 		/** What to draw for a design now; one with nothing on it needs no drawing, and is kept as such. */
-		asked: (
-			design: string,
-		): { readonly mark: number; readonly look: ThumbLook } | undefined => {
+		asked: (design: string): { readonly mark: number; readonly look: ThumbLook } | undefined => {
 			const [row] = rows(
 				sql,
 				Schema.Struct({ canvas: Schema.Int }),

@@ -101,6 +101,8 @@ import { makeBotFeedGate } from "./BotFeedGate.ts"
 import { makeCodeFeedGate, makeFeedOpening } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
+import { pullFromHost } from "./PullFromHost.ts"
+import { makeGitHubLends, withLentTokens } from "./GitHubLends.ts"
 import { makeGitHubApp } from "./GitHubApp.ts"
 import { makeGitHubAppRoutes } from "./GitHubAppRoutes.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
@@ -255,11 +257,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				yield* startFrom(board, Option.getOrUndefined(starting))
 				// a bot's task from before schedules were automations becomes one, once (KIR-771)
 				board.movedTasks(yield* Clock.currentTimeMillis)
+				const sealing = makeSealing(board, Option.getOrUndefined(sealingKey))
+				const gitHubApp = makeGitHubApp(board, sealing)
+				const readPull = (repo: string, number: number) =>
+					pullFromHost(repo, number, gitHubApp.readToken("pull_requests"))
+				const lends = makeGitHubLends(board, gitHubApp, hostChecked)
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
 				const sessionTools =
 					hostChecked === undefined
 						? undefined
-						: withSessionTools(board, withLeeway(board, hostChecked))
+						: withSessionTools(board, withLeeway(board, withLentTokens(hostChecked, lends.freshen)))
 				const checkfu = sessionTools?.host
 				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
 				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here
@@ -391,7 +398,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.suspend(() => tell),
 							),
 						),
-					undefined,
+					readPull,
 					{
 						set: (session, id, text) => {
 							const of = previews.get(session) ?? new Map<string, string>()
@@ -413,6 +420,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
+								readPull,
 							)
 				// what the server's Worker asks of a session's feed before and as it carries it
 				const codeFeed =
@@ -457,7 +465,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const signInRoutes = yield* makeConnectionSignInRoutes(board, checkfu, web)
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
-				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
+				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -479,8 +487,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.suspend(() => tell),
 				)
 				// what the code host says of pull requests: signed, or nothing is read
-				const sealing = makeSealing(board, Option.getOrUndefined(sealingKey))
-				const gitHubApp = makeGitHubApp(board, sealing)
 				const hook = makeGitHubHook(board, secret, gitHubApp)
 				const gitHubRoutes = yield* makeGitHubAppRoutes(board, gitHubApp, {
 					sealing: sealing !== undefined,
@@ -586,6 +592,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					trackerUrl,
 					tell,
 					uploadBytes(bucket, runtime),
+					gitHubApp.readToken("issues"),
 				)
 				// the clocks ride on one scheduled callback, as an import's steps do, so the library
 				// alone sets the object's alarm; the scheduler is made further down
@@ -687,7 +694,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.orElseSucceed(() => false),
 						),
 					pushes: pushes.clock,
-					pulls: gitHubApp.clock,
+					gitHub: [gitHubApp.clock, lends.clock],
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					settle,
 					alarm: clocksAlarm,

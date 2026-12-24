@@ -12,6 +12,7 @@ import {
 	RepoAccessOf,
 	SecretsOf,
 	SetRepoAccess,
+	UseGitHubApp,
 	SetSecret,
 } from "../src/ProjectSecrets.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -65,6 +66,7 @@ const serving = (
 		RepoAccessOf.toLayer(Effect.succeed(() => Effect.succeed(state.access))),
 		SecretsOf.toLayer(Effect.succeed(() => Effect.succeed({ secrets: state.secrets }))),
 		SetRepoAccess.toLayer(Effect.succeed(({ value }) => act("set access", Redacted.value(value)))),
+		UseGitHubApp.toLayer(Effect.succeed(() => act("use the app"))),
 		RemoveRepoAccess.toLayer(Effect.succeed(() => act("remove access"))),
 		SetSecret.toLayer(
 			Effect.succeed(({ name, value, hosts }) =>
@@ -80,6 +82,30 @@ const openAccess = HtmlLocator.role("button", { name: /^Repository access/u })
 const openSecrets = HtmlLocator.role("button", { name: /^Secrets/u })
 
 describe("a project's repository access, in its page", () => {
+	it("offers the workspace's GitHub app where it is on the repository, and then says so", async () => {
+		const sent: Array<Sent> = []
+		const use = HtmlLocator.role("button", { name: "Use the GitHub app" })
+		const opened = (access: RepoAccessShown, offered: boolean) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Stage(REPO), {})
+				yield* page.click(openAccess)
+				yield* page.expect(HtmlLocator.role("dialog", { name: "Repository access" })).toExist()
+				yield* offered ? page.click(use) : page.expect(use).toBeAbsent()
+				if (access._tag === "Set") {
+					yield* page.expect(Locator.text("replaced every hour", { exact: false })).toExist()
+				}
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(serving({ access, secrets: [] }, sent)),
+				Effect.runPromise,
+			)
+		await opened({ _tag: "None" }, false)
+		await opened({ _tag: "None", canApp: true }, true)
+		const set = { _tag: "Set", canApp: true, byApp: true, repo: REPO, by: "Ada", at: null } as const
+		await opened(set, false)
+		assert.deepStrictEqual(sent, [{ line: "use the app" }])
+	})
+
 	it("sends the token typed, once, and the page does not keep it", async () => {
 		const sent: Array<Sent> = []
 		await Effect.gen(function* () {

@@ -3,6 +3,7 @@ import { githubKey, readKey } from "@kira/board/GitHubKey"
 import { TrackerIssue } from "@kira/board/TrackerImport"
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
+import * as Redacted from "effect/Redacted"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
 import { afterEach, vi } from "vitest"
@@ -141,6 +142,34 @@ describe("GitHub's API", () => {
 				assert.deepStrictEqual(
 					sent.map((each) => new URL(each.url).host),
 					["api.github.com"],
+				)
+			}),
+	)
+
+	it.effect(
+		"is read as the workspace's app where no token was given, each repository by its own",
+		() =>
+			Effect.gen(function* () {
+				const repo = (name: string) => ({ full_name: name, private: true })
+				const sent = github(
+					new Map<string, object>([
+						["/repos/acme/app", repo("acme/app")],
+						["/repos/acme/site", repo("acme/site")],
+					]),
+				)
+				const appToken = (name: string) =>
+					name === "acme/app" ? Effect.succeed(Redacted.make("ghs_app")) : Effect.undefined
+				const both = ["acme/app", "acme/site"]
+				yield* githubApi(githubKey(both, ""), appToken)?.teams ?? Effect.succeed([])
+				assert.sameMembers(
+					sent.map(({ auth }) => auth),
+					["Bearer ghs_app", null],
+				)
+				sent.length = 0
+				yield* githubApi(githubKey(both, "ghp_own"), appToken)?.teams ?? Effect.succeed([])
+				assert.deepStrictEqual(
+					sent.map(({ auth }) => auth),
+					["Bearer ghp_own", "Bearer ghp_own"],
 				)
 			}),
 	)

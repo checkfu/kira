@@ -2,7 +2,7 @@ import type { Board } from "@kira/board/Board"
 import { emailOf } from "@kira/board/People"
 import { GivenRepoAccess, GivenSecret, ProjectSecretName } from "@kira/board/ProjectSecrets"
 import type { ProjectSecretShown, RepoAccessShown } from "@kira/board/ProjectSecrets"
-import { MOST_VAULTS, vaultsOf } from "@kira/board/Projects"
+import { MOST_VAULTS, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Actor } from "@kira/board/Values"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -17,6 +17,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { covers } from "./Checkfu.ts"
+import type { GitHubLends } from "./GitHubLends.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
@@ -26,7 +27,8 @@ import { memberCalling } from "./Callers.ts"
  * value. Each goes straight to the agent service, into the project's own vault, and nowhere else:
  *
  *   GET    /api/projects/:id/repo-access            whether access is set, for which repository, by whom, when
- *   PUT    /api/projects/:id/repo-access { value }  sets it, or gives it a new value
+ *   PUT    /api/projects/:id/repo-access { value }  sets it, or gives it a new value; { app: true } has
+ *                                                   the workspace's app on GitHub give it
  *   DELETE /api/projects/:id/repo-access            takes it away
  *   GET    /api/projects/:id/secrets                the names, the hosts each may be sent to, by whom, when
  *   PUT    /api/projects/:id/secrets/:name { value, hosts }   sets a secret, or replaces it
@@ -88,7 +90,12 @@ const shown = (body: unknown) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "no-store" } })
 
 /** `checkfu`: undefined where this workspace has no agent service, which is where a value would go. */
-export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+export const makeProjectSecretRoutes = (
+	board: Board,
+	checkfu: Checkfu | undefined,
+	/** tokens of the workspace's app on GitHub */
+	lends: Pick<GitHubLends, "tokenFor">,
+) => {
 	const host =
 		checkfu === undefined
 			? Effect.fail(
@@ -135,6 +142,10 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 					: access.find(
 							(each) => each.auth.scope !== undefined && covers(each.auth.scope.targets, repo),
 						)
+			const canApp =
+				repo !== null && board.github.installationOf(repoName(repo)) !== undefined
+					? { canApp: true }
+					: {}
 			const set = (each: (typeof access)[number]) => ({
 				by: each.metadata?.["kira_set_by"] ?? null,
 				at: each.created_at ?? null,
@@ -143,7 +154,13 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 				return {
 					credential: current,
 					stale: [],
-					shown: { _tag: "Set", repo, ...set(current) } as const,
+					shown: {
+						_tag: "Set",
+						...canApp,
+						...(board.github.lent(project)?.credential === current.id ? { byApp: true } : {}),
+						repo,
+						...set(current),
+					} as const,
 				}
 			}
 			const [old] = access
@@ -152,9 +169,10 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 				stale: access,
 				shown:
 					old === undefined
-						? ({ _tag: "None" } as const)
+						? ({ _tag: "None", ...canApp } as const)
 						: ({
 								_tag: "ForAnother",
+								...canApp,
 								was: old.auth.scope?.targets[0] ?? "another address",
 								...set(old),
 							} as const),
@@ -209,6 +227,12 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			return vault
 		})
 
+	const appToken = (repo: string) =>
+		Effect.mapError(
+			lends.tokenFor(repo),
+			({ why }) => new Answered({ status: 502, message: `${why} Nothing was changed.` }),
+		)
+
 	const repoRead = (project: string) =>
 		Effect.gen(function* () {
 			yield* actorOf
@@ -234,7 +258,23 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			// who may, before anything is sent to the service
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
 			const service = yield* host
-			const { value } = body
+			const given = "app" in body ? yield* appToken(now.repo) : undefined
+			const value = "app" in body ? given?.token : body.value
+			if (value === undefined) {
+				return yield* new Answered({
+					status: 409,
+					message:
+						"The workspace's app isn't on this repository. Choose the repository in Settings, GitHub.",
+				})
+			}
+			/** Notes what the app gave, to be kept fresh, or that a pasted token took its place. */
+			const noted = (credential: string) => {
+				if (given === undefined) {
+					board.github.unlend(project)
+				} else if (now.repo !== null) {
+					board.github.lend({ project, repo: now.repo, vault, credential, until: given.until })
+				}
+			}
 			const vault = yield* vaultFor(project, actor)
 			const state = yield* repoState(project, now.repo)
 			if (state.credential !== undefined && state.credential.auth.type === "static_secret") {
@@ -243,13 +283,15 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 					unkept,
 				)
 				if (replaced) {
+					noted(state.credential.id)
 					return shown((yield* repoState(project, now.repo)).shown)
 				}
 			}
-			yield* Effect.mapError(
+			const added = yield* Effect.mapError(
 				service.addRepoAccess(vault, { repo: now.repo, project, by: nameOf(actor) }, value),
 				unkept,
 			)
+			noted(added)
 			// what was for another address does not stay beside it
 			yield* Effect.forEach(
 				state.stale,
@@ -267,6 +309,7 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			const now = yield* projectOf(project)
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
 			const service = yield* host
+			board.github.unlend(project)
 			const { vault, credentials } = yield* held(project)
 			if (vault !== undefined) {
 				yield* Effect.forEach(
