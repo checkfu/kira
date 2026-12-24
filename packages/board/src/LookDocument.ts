@@ -136,6 +136,9 @@ export const facesOf = (fonts: ReadonlyArray<HeldFont>): string =>
 				)
 				.join(" ")}</style>`
 
+/** What holds a picture still: it is of a layer at rest, and not of the first moment of a move. */
+const STILL_RULES = " [data-ground] * { transition: none !important; animation: none !important; }"
+
 /** How wide the ground is that a frame is laid on: wider than any, so a frame is its own width. */
 export const GROUND = 10_000
 
@@ -165,7 +168,7 @@ export const groundOf = (
 	alone?: string,
 ): PicturesHtml =>
 	PicturesHtml.make(
-		`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }${alone === undefined ? "" : aloneRules(alone)}</style>` +
+		`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }${STILL_RULES}${alone === undefined ? "" : aloneRules(alone)}</style>` +
 			`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}">${filled(html, held)}</div>`,
 	)
 

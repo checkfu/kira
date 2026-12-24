@@ -424,3 +424,26 @@ it("defines aliases in the enclosing frame's mode when moving a nested frame", (
 	})
 	assert.include(html(moved.canvas), "--color-base: #fff")
 })
+
+describe("a transition written short", () => {
+	const read = (css: string) =>
+		Object.fromEntries(readStyles(`transition: ${css}`, () => true).styles)
+
+	it("is its four lists, in step with each other", () => {
+		assert.deepStrictEqual(
+			read("color 150ms ease-out, opacity 1s cubic-bezier(0.2, 0, 0, 1) 50ms"),
+			{
+				"transition-property": "color, opacity",
+				"transition-duration": "150ms, 1s",
+				"transition-timing-function": "ease-out, cubic-bezier(0.2, 0, 0, 1)",
+				"transition-delay": "0s, 50ms",
+			},
+		)
+		assert.deepStrictEqual(read("0.2s"), {
+			"transition-property": "all",
+			"transition-duration": "0.2s",
+			"transition-timing-function": "ease",
+			"transition-delay": "0s",
+		})
+	})
+})

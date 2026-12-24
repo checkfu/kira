@@ -301,6 +301,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	Remember: OF_THE_AGENT,
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,
+	SkillPropose: OF_THE_AGENT,
 	ProposeShared: OF_THE_AGENT,
 	Propose: OF_THE_AGENT,
 }

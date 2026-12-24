@@ -66,6 +66,39 @@ describe("the Shared notes page", () => {
 		assert.strictEqual(board.sharedNotes.forBot(null).rules?.text, "Answer in one line.")
 	})
 
+	it("shows what a note says now when it changed under who is writing, and lets them write over it", async () => {
+		const { layer, board } = seeded((made) => {
+			made.sharedNotes.make({ id: "n1", path: "rules.md", text: "One line." }, person(BEA, 5), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.click(button("rules.md"))
+			yield* TestHost.settle
+			yield* page.click(button("Change"))
+			yield* page.type(field(TEXT), "Mine.")
+			board.sharedNotes.save(
+				{
+					id: "n1",
+					was: { path: "rules.md", text: "One line." },
+					to: { path: "rules.md", text: "Theirs." },
+				},
+				person(BEA, 6),
+				"k2",
+			)
+			yield* page.click(button("Save note"))
+			yield* TestHost.settle
+			assert.strictEqual(board.sharedNotes.get("n1")?.text, "Theirs.")
+			yield* page.expect(HtmlLocator.role("group", { name: "What it says now" })).toExist()
+			yield* page.expect(field(TEXT)).toHaveValue("Mine.")
+			yield* page.click(button("Keep mine"))
+			yield* page.expect(HtmlLocator.role("group", { name: "What it says now" })).toBeAbsent()
+			yield* page.click(button("Save note"))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.sharedNotes.get("n1")?.text, "Mine.")
+	})
+
 	it("shows what a bot proposes, warns when it had read outside words, and adds it on a press", async () => {
 		const { layer, board } = seeded((made) => {
 			made.sharedNotes.propose(

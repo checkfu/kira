@@ -24,6 +24,12 @@ export const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].m
 export const OVERFLOW = ["overflow-x", "overflow-y"]
 export const LIMIT_PROPS = ["min-width", "min-height", "max-width", "max-height"]
 export const OUTLINE = ["outline-width", "outline-style", "outline-color", "outline-offset"]
+export const TRANSITION = [
+	"transition-property",
+	"transition-duration",
+	"transition-timing-function",
+	"transition-delay",
+]
 export const UNDERLINE = [
 	"text-decoration-line",
 	"text-decoration-style",
@@ -62,6 +68,7 @@ interface Owner {
 }
 
 export const OWNERS: ReadonlyArray<Owner> = [
+	{ props: TRANSITION },
 	{ props: ["width", "height", ...LIMIT_PROPS, "rotate", "align-self", "flex-grow"] },
 	// the switch is for absolute or not. A frame is made relative for the layers placed in it, which
 	// is the canvas's own doing; one moved by it, or placed another way, has it as a style of its own

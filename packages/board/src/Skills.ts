@@ -73,6 +73,8 @@ export const SkillChange = Schema.Struct({
 	/** what its writer read, and what they made of it: refused if it changed in between */
 	was: SkillWords,
 	to: SkillWords,
+	/** a draft of a change to a saved skill of its name: that skill as its reader read it, which the draft's words go over */
+	over: Schema.optional(SkillWords),
 })
 export type SkillChange = typeof SkillChange.Type
 
@@ -105,7 +107,12 @@ export interface SkillOnHost extends SkillWords {
 }
 
 const taken = (sql: Sql, name: string, but: string) =>
-	any(sql, "SELECT 1 FROM skills WHERE name = ? AND archived = 0 AND id <> ?", name, but)
+	any(
+		sql,
+		"SELECT 1 FROM skills WHERE name = ? AND archived = 0 AND saved IS NOT NULL AND id <> ?",
+		name,
+		but,
+	)
 const nameTaken = (name: string) =>
 	refusal(
 		"BadInput",
@@ -138,10 +145,18 @@ export const skillType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound")
 		}
 	},
-	// a bot is given its skills by name, so no two in use share one, whatever an undo puts back
+	// a bot is given its skills by name, so no two saved and in use share one, whatever an undo puts
+	// back. A draft may have a saved one's name: it proposes a change to it
 	checkChange: (record, field, to) => {
-		const name = field === "name" ? to : record["name"]
-		if ((field === "name" || (field === "archived" && to === false)) && typeof name === "string") {
+		const now = { ...record, [field]: to }
+		const name = now["name"]
+		if (
+			(field === "name" ||
+				(field === "archived" && to === false) ||
+				(field === "saved" && to !== null)) &&
+			now["saved"] !== null &&
+			typeof name === "string"
+		) {
 			if (taken(sql, name, String(record["id"]))) {
 				throw nameTaken(name)
 			}
@@ -203,6 +218,16 @@ export const makeSkills = (sql: Sql, records: Records) => {
 			id,
 			reader,
 		).map(shown)[0]
+	/** The saved skill a draft proposes a change to: the one in use of its name; undefined for a new one. */
+	const over = (skill: Skill): Skill | undefined =>
+		skill.saved !== null || skill.archived
+			? undefined
+			: rows(
+					sql,
+					Row,
+					`SELECT ${LINE}, text FROM skills WHERE name = ? AND archived = 0 AND saved IS NOT NULL`,
+					skill.name,
+				).map(shown)[0]
 	const add = (
 		given: NewSkill,
 		standing: { readonly saved: string | null; readonly source: string | null },
@@ -217,7 +242,16 @@ export const makeSkills = (sql: Sql, records: Records) => {
 				if (any(sql, "SELECT 1 FROM skills WHERE id = ?", given.id)) {
 					throw refusal("IdTaken")
 				}
-				if (taken(sql, given.name, given.id)) {
+				if (
+					standing.saved === null
+						? any(
+								sql,
+								`SELECT 1 FROM skills WHERE name = ?1 AND archived = 0 AND saved IS NULL AND ${SKILL_SEEN_BY("?2")}`,
+								given.name,
+								personFor(actor),
+							)
+						: taken(sql, given.name, given.id)
+				) {
 					throw nameTaken(given.name)
 				}
 				const count = (where: string) =>
@@ -276,6 +310,7 @@ export const makeSkills = (sql: Sql, records: Records) => {
 
 		/** One skill, as its reader may see it: a draft of someone else's is none. */
 		seenBy: seen,
+		over,
 
 		/** A person writes a skill: saved as it is made. */
 		make: (given: NewSkill, actor: Actor, key: string): Skill => {
@@ -287,13 +322,22 @@ export const makeSkills = (sql: Sql, records: Records) => {
 		propose: (given: NewSkill, source: string | undefined, actor: Actor, key: string): Skill =>
 			add(
 				given,
-				{ saved: null, source: source ?? (actor.outside === true ? FROM_OUTSIDE : null) },
+				{
+					saved: null,
+					// what a bot that read outside words says of its source is no more than its word
+					source:
+						actor.outside !== true
+							? (source ?? null)
+							: source === undefined
+								? FROM_OUTSIDE
+								: `${FROM_OUTSIDE}: ${source}`,
+				},
 				actor,
 				key,
 			),
 
 		/** A person saves what they made of a skill, every part of it or none. Saving a draft makes it one. */
-		save: ({ id, was, to }: SkillChange, actor: Actor, key: string): Skill =>
+		save: ({ id, was, to, over: read }: SkillChange, actor: Actor, key: string): Skill =>
 			existing(
 				records.once(key, () => {
 					personOnly("Skill", actor)
@@ -310,6 +354,39 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					// a draft is saved as it was read: one that changed meanwhile is read again first
 					if (before.name !== was.name || before.when !== was.when || before.text !== was.text) {
 						throw refusal("Changed")
+					}
+					// a change to a saved skill goes over it, as its reader read it, and the draft is put away
+					const saved = over(before)
+					if (saved !== undefined && to.name === saved.name) {
+						if (read === undefined || read.when !== saved.when || read.text !== saved.text) {
+							throw refusal("Changed")
+						}
+						const lines = [
+							["use_when", saved.when, to.when],
+							["text", saved.text, to.text],
+						] as const
+						const moved = lines.filter(([, from, now]) => from !== now)
+						moved.forEach(([field, from, now], index) =>
+							records.edit(
+								"skill",
+								saved.id,
+								field,
+								from,
+								now,
+								actor,
+								index === 0 ? key : `${key}:${field}`,
+							),
+						)
+						records.edit(
+							"skill",
+							id,
+							"archived",
+							false,
+							true,
+							actor,
+							moved.length === 0 ? key : `${key}:draft`,
+						)
+						return saved.id
 					}
 					const all = [
 						...changes.filter(([, from, now]) => from !== now),

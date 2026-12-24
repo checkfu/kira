@@ -424,6 +424,10 @@ export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => 
 	return rules === "" ? html : `<style>\n${rules}\n</style>\n${html}`
 }
 
+/** What finds a layer written as HTML, in a rule. */
+const selectorOf = (each: Layer) =>
+	`[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
+
 /** The rules that draw the states of a layer written as HTML, and of what is in it. */
 const rulesFor = (canvas: Canvas, root: Layer): string => {
 	const within = (at: Layer): ReadonlyArray<Layer> => [
@@ -431,10 +435,9 @@ const rulesFor = (canvas: Canvas, root: Layer): string => {
 		...layersIn(canvas, { parent: at.id }).flatMap(within),
 	]
 	const layers = within(root)
-	const named = (each: Layer) => `[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
 	return [
-		...layers.flatMap((each) => bareRules(each, named(each))),
-		stateRules(layers, buttonsIn(canvas.layers, root), named),
+		...layers.flatMap((each) => bareRules(each, selectorOf(each))),
+		stateRules(layers, buttonsIn(canvas.layers, root), selectorOf),
 	]
 		.filter((rule) => rule !== "")
 		.join("\n")
@@ -780,6 +783,29 @@ const line = (
 	return { width: width ?? "medium", style: style ?? "none", color: tint ?? "currentcolor" }
 }
 
+const TIME = /^[-+]?[0-9.]+m?s$/iu
+const EASING =
+	/^(?:linear|ease(?:-in|-out|-in-out)?|step-(?:start|end)|(?:cubic-bezier|steps|linear)\(.*\)|var\(--ease-.*\))$/iu
+
+/** "color 150ms ease-out, opacity 1s" as its four lists; the first time is how long, the second how late. */
+const transitions = (value: string): Declared | undefined => {
+	const read = split(value, (letter) => letter === ",").map((each) => {
+		const parts = words(each)
+		const times = parts.filter((part) => TIME.test(part))
+		const easings = parts.filter((part) => EASING.test(part))
+		const named = parts.filter((part) => !TIME.test(part) && !EASING.test(part))
+		return times.length > 2 || easings.length > 1 || named.length > 1
+			? undefined
+			: [named[0] ?? "all", times[0] ?? "0s", easings[0] ?? "ease", times[1] ?? "0s"]
+	})
+	return read.length === 0 || read.includes(undefined)
+		? undefined
+		: ["property", "duration", "timing-function", "delay"].map(
+				(part, at) =>
+					[`transition-${part}`, read.map((each) => each?.[at] ?? "").join(", ")] as const,
+			)
+}
+
 const PICTURE =
 	/^(?:url|linear-gradient|radial-gradient|conic-gradient|repeating-linear-gradient|repeating-radial-gradient|image-set)\(/u
 
@@ -837,6 +863,8 @@ const expand = (prop: string, value: string): Declared | undefined => {
 						["outline-color", read.color],
 					]
 		}
+		case "transition":
+			return transitions(value)
 		case "gap": {
 			const [row, column, more] = words(value)
 			return row === undefined || more !== undefined

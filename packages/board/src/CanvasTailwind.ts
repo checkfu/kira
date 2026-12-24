@@ -346,6 +346,7 @@ const TAKEN = {
 	leading: /^(?:none)$/u,
 	tracking: /^$/u,
 	opacity: /^$/u,
+	ease: /^(?:initial)$/u,
 } as const satisfies Readonly<Record<string, RegExp>>
 
 /** Kinds whose classes begin alike: a name both have says neither. */
@@ -713,6 +714,7 @@ export const classesOf = (
 		return name === undefined ? other("opacity", value) : `opacity-${name}`
 	})
 	word("isolation")
+	moving(left)
 	one(left, "rotate", (value) => {
 		const degrees = /^(-?)([0-9]+)deg$/u.exec(value)
 		return degrees === null ? undefined : `${degrees[1]}rotate-${degrees[2]}`
@@ -786,6 +788,42 @@ export const classesOf = (
 		}
 	}
 	return { classes: left.classes, styles: left.styles }
+}
+
+const time = (prefix: string) => (value: string) => {
+	const whole = /^([0-9]+)ms$/u.exec(value)?.[1] ?? (/^0s$/u.test(value) ? "0" : undefined)
+	return whole === undefined ? other(prefix, value) : `${prefix}-${whole}`
+}
+
+/**
+ * How it goes from one look to another. Tailwind's transition brings a time and a curve of its own,
+ * where CSS has none and `ease`: what is left out is said as CSS has it.
+ */
+const moving = (left: Left): void => {
+	const of = left.styles.get("transition-property")
+	if (of !== undefined) {
+		for (const [prop, unsaid] of [
+			["transition-duration", "0s"],
+			["transition-timing-function", "ease"],
+		] as const) {
+			if (!left.styles.has(prop)) {
+				left.styles.set(prop, unsaid)
+			}
+		}
+	}
+	one(left, "transition-property", (value) =>
+		value === "all" || value === "none" ? `transition-${value}` : other("transition", value),
+	)
+	one(left, "transition-duration", time("duration"))
+	one(left, "transition-timing-function", (value) => {
+		const own = themed(left.theme, "ease", value)
+		return own !== undefined
+			? `ease-${own}`
+			: value === "linear" && !left.theme.has("ease-linear")
+				? "ease-linear"
+				: other("ease", value)
+	})
+	one(left, "transition-delay", time("delay"))
 }
 
 /** The tokens a layer and what is in it are drawn with, and those their values name. */
