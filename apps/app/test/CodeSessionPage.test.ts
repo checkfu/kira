@@ -787,6 +787,54 @@ describe("A hosted session's page", () => {
 		}).pipe(Effect.scoped, over(null, ADA), Effect.runPromise)
 	})
 
+	it("holds to the last of two quick picks, sent one after the other", async () => {
+		const sent: Array<string> = []
+		const answered = Deferred.makeUnsafe<void>()
+		const http = HttpClient.make((request) => {
+			if (!request.url.endsWith("/leeway") || request.body._tag !== "Uint8Array") {
+				return Effect.never
+			}
+			sent.push(new TextDecoder().decode(request.body.body))
+			return Effect.as(
+				Deferred.await(answered),
+				HttpClientResponse.fromWeb(request, Response.json({})),
+			)
+		}).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Do the work" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: /Plan first/u }))
+			// the first is not answered yet, and what it was before is picked again
+			yield* page.click(HtmlLocator.role("button", { name: /^Plan first/u }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: /Do the work/u }))
+			yield* page.expect(HtmlLocator.role("button", { name: /^Do the work/u })).toExist()
+			assert.deepStrictEqual(sent, ['{"to":"plans_first"}'])
+			yield* Deferred.succeed(answered, undefined)
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, ['{"to":"plans_first"}', '{"to":"works"}'])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				world(
+					(board) => {
+						board.code.host(
+							{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "sonnet" },
+							person(BEA, Date.now()),
+							"s1",
+						)
+						board.code.attach("code_one", "cf_1", person(BEA, Date.now()), "s2")
+					},
+					["sonnet"],
+				).layer,
+				Layer.provideMerge(
+					Layer.fresh(MoveLeeway.layer),
+					serverOf(Layer.succeed(HttpClient.HttpClient, http)),
+				),
+			]),
+			Effect.runPromise,
+		)
+	})
+
 	describe("an agent on its owner's machine", () => {
 		const MINI = `machine_${"a".repeat(32)}`
 		const asked = Deferred.makeUnsafe<string>()

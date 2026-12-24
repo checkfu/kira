@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Schema, Semaphore } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { Html } from "effect/ui/html"
 import { Leeway, LEEWAY_WORDS, LeewayWhileGoing } from "@kira/board/CodeSessions"
@@ -8,6 +8,7 @@ import { call } from "./CodeRun.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 import { CodeGet, CodeSessions, TeamCodeSessions } from "./Kira.ts"
+import { outliving } from "./kira/Outliving.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 
@@ -45,26 +46,44 @@ export class KeepLeeway extends AppCommand.Service<KeepLeeway>()("code/KeepLeewa
 	)
 }
 
+/**
+ * Picks on their way, one at a time in the order they were made: sent side by side, an earlier one
+ * could land last, and the session would do more than its person last allowed. Each goes on though
+ * its page is left. A pick shows at once, so picking what stood before it is a pick as well.
+ */
+const picked = Effect.map(
+	Effect.all([Effect.service(HttpClient.HttpClient), Semaphore.make(1)]),
+	([http, line]) =>
+		(path: string, body: unknown) =>
+			outliving(
+				line.withPermits(1)(
+					call(
+						http,
+						HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
+						Schema.Unknown,
+					),
+				),
+				Effect.void,
+			).pipe(Effect.asVoid),
+)
+
 /** A session's owner says how much it may do by itself, from its next turn on. */
 export class MoveLeeway extends AppCommand.Service<MoveLeeway>()("kira/MoveLeeway", {
 	args: { id: Schema.String, to: LeewayWhileGoing },
 	success: Schema.Void,
 	/** the server's words for why not */
 	error: Schema.String,
+	optimistic: ({ id, to }) => [
+		CodeGet.patch({ id }, (held) => ({ ...held, session: { ...held.session, nextLeeway: to } })),
+	],
 	invalidates: () => [CodeSessions, TeamCodeSessions, CodeGet],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
+			picked,
+			(send) =>
 				({ id, to }) =>
-					call(
-						http,
-						HttpClientRequest.post(`/api/code/sessions/${id}/leeway`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ to }),
-						),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
+					send(`/api/code/sessions/${id}/leeway`, { to }),
 		),
 	)
 }
@@ -75,20 +94,27 @@ export class PickAgentMode extends AppCommand.Service<PickAgentMode>()("kira/Pic
 	success: Schema.Void,
 	/** the server's words for why not */
 	error: Schema.String,
+	optimistic: ({ id, mode }) => [
+		CodeGet.patch({ id }, (held) =>
+			held.agentOptions?.modes == null
+				? held
+				: {
+						...held,
+						agentOptions: {
+							...held.agentOptions,
+							modes: { ...held.agentOptions.modes, current: mode },
+						},
+					},
+		),
+	],
 	invalidates: () => [CodeGet],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
+			picked,
+			(send) =>
 				({ id, mode }) =>
-					call(
-						http,
-						HttpClientRequest.post(`/api/code/sessions/${id}/mode`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ mode }),
-						),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
+					send(`/api/code/sessions/${id}/mode`, { mode }),
 		),
 	)
 }
