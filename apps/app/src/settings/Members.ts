@@ -1,4 +1,4 @@
-import { GivenRole, hasRole } from "@kira/board/People"
+import { hasRole, Role } from "@kira/board/People"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
@@ -35,7 +35,7 @@ const MembersMessage = UiSchema.TaggedEnum({
 	TypedInvite: { email: Schema.String },
 	SubmittedInvite: {},
 	ClickedWithdraw: { email: Schema.String },
-	PickedRole: { email: Schema.String, role: GivenRole },
+	PickedRole: { email: Schema.String, role: Role },
 	ClickedRemove: { email: Schema.String },
 	/** who is asked to take over the automations that run as the one being removed */
 	PickedHeir: { email: Schema.String },
@@ -220,12 +220,12 @@ const MembersShown = Html.component({
 						.on("change", ({ value }) =>
 							MembersMessage.PickedRole({
 								email: person.email,
-								role: Schema.is(GivenRole)(value) ? value : "member",
+								role: Schema.is(Role)(value) ? value : "member",
 							}),
 						)
 						.children(
-							GivenRole.literals
-								.filter((role) => role !== "owner" || mine === "owner")
+							Role.literals
+								.filter((role) => role !== "viewer" && (role !== "owner" || mine === "owner"))
 								.map((role) =>
 									h.option
 										.key(role)

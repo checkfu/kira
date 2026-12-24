@@ -459,6 +459,7 @@ describe("bots that live in kira", () => {
 				bot: MAX,
 				person: ADA,
 				paused: false,
+				over: false,
 			},
 		])
 		// one that moved since then is someone's open page at work: left to it

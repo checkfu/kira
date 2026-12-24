@@ -66,6 +66,20 @@ const setUp = (count = 1, planFirst = false, askOnly = false) => {
 }
 
 describe("how a live session stands, with no page open", () => {
+	it.effect(
+		"ends the run of someone made a viewer, and asks again while the host is out of reach",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, host, runs, lifeOf } = setUp()
+				board.people.invite("ben@example.com", person(ADA, 2), "owner")
+				board.people.join("ben@example.com", "Ben", person("ben@example.com", 3))
+				board.setRole(ADA, "viewer", person("ben@example.com", START + 1))
+				assert.strictEqual(yield* clock.nextDue(START + 2), START + 2)
+				yield* clock.tend(START + 2)
+				assert.deepStrictEqual([lifeOf(), host.ended], ["Ended", runs])
+			}),
+	)
+
 	it.effect("is kept from the host: asked a minute on, and the list says what the host says", () =>
 		Effect.gen(function* () {
 			const { clock, host, runs, lifeOf, told } = setUp()

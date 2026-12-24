@@ -328,6 +328,7 @@ describe("members", () => {
 		issues.edit("t", "delegate", null, CODEX, person(BOB, 6), "k2")
 		projects.create({ id: "p", title: "Bob leads", lead: BOB }, person(ADA, 7), "k3")
 		refused("PeopleOnly", () => made.removePerson(BOB, bots.admit(BOB, CODEX, "mcp", 8), "r1"))
+		people.setRole(BOB, "admin", person(ADA, 8))
 		people.invite("cy@example.com", person(BOB, 8))
 		made.removePerson(BOB, person(ADA, 9), "r2")
 		// the invitation Bob sent goes with him

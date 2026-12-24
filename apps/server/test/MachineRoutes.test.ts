@@ -198,6 +198,10 @@ describe("the gates in front of a machine", () => {
 		})
 		assert.strictEqual(gate.reach("t7", ADA, 9).ok, false)
 		assert.strictEqual(gate.reach("s1", "eve@example.com", 9).ok, false)
+		// someone who may only look opens no shell, nor connects one of their own
+		board.setRole(BEN, "viewer", person(ADA, 10))
+		assert.include(gate.reach("s1", BEN, 11), { ok: false, status: 403 })
+		assert.isFalse(gate.admit(OTHER, BEN, "Ben's", 12))
 	})
 
 	it.effect(

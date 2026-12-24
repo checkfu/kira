@@ -139,6 +139,7 @@ import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
+import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
@@ -1412,6 +1413,98 @@ export const makeBoard = (
 
 	/** the pulse open pages were last told */
 	let told = records.pulse()
+	/**
+	 * Ends what someone has going that takes more than the role they have now, null once they are
+	 * gone: the invitations they sent, each of which stands on its inviter's word, and an admin's
+	 * imports.
+	 */
+	const endAbove = (was: string, role: Role | null, at: number): void => {
+		if (role === "owner") {
+			return
+		}
+		const admin = role === "admin"
+		sql.run(
+			`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
+			WHERE state = 'invited' AND invited_by = ?${admin ? " AND role = 'owner'" : ""}`,
+			at,
+			was,
+		)
+		if (admin) {
+			return
+		}
+		for (const { id } of rows(
+			sql,
+			IdRow,
+			"SELECT id FROM imports WHERE by = ? AND ended_at IS NULL",
+			was,
+		)) {
+			imports.stop(id, person(was, at))
+		}
+	}
+	/**
+	 * Stops everything that works for a person who does no work here now: their agents are
+	 * disconnected and hold no issue, channel or standing yes, their questions are withdrawn, their
+	 * machines revoked, their tasks, watches and automations off. Their sessions on the host are
+	 * ended by the clock that follows them (CodeStandings.ts), which asks again until it is done.
+	 */
+	const endWork = (
+		gone: string,
+		/** what became of them, said of each automation */
+		why: string,
+		automationsTo: string | null,
+		actor: Actor,
+		key: string,
+	): void => {
+		const name = people.get(gone)?.name ?? gone
+		sealed.drop(gitHubPerson(gone))
+		automations.personGone({ email: gone, name }, why, automationsTo, actor, key)
+		const theirs = bots.of(gone)
+		sql.run(
+			"UPDATE bots SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",
+			actor.at,
+			gone,
+		)
+		sql.run(
+			`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
+			WHERE "for" = ? AND state = 'asked'`,
+			actor.at,
+			gone,
+		)
+		// the keys teammates' shared bots act for them by: each one's vault is queued to be dropped
+		sql.run("DELETE FROM hosted_bot_keys WHERE person = ?", gone)
+		sql.run("UPDATE bot_tasks SET paused = 1, next_at = NULL WHERE person = ?", gone)
+		sql.run("UPDATE bot_watches SET paused = 1 WHERE person = ?", gone)
+		sql.run(
+			"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE person = ?)",
+			gone,
+		)
+		// a machine is a shell on their computer: none stays connected
+		for (const machine of machines.of(gone)) {
+			revokeMachine(machine.id, person(gone, actor.at))
+		}
+		for (const bot of theirs) {
+			// their bots use no tool without asking
+			standing.revokeFor({ bot: bot.id }, actor.at)
+			// whoever muted theirs
+			hosted.unmuteAllOf({ bot: bot.id })
+			for (const { id } of rows(
+				sql,
+				IdRow,
+				"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
+				bot.id,
+			)) {
+				records.edit("issue", id, "delegate", bot.id, null, actor, `${key}:delegate:${id}`)
+			}
+			for (const { id } of rows(
+				sql,
+				IdRow,
+				"SELECT id FROM channels WHERE listener = ? AND archived = 0",
+				bot.id,
+			)) {
+				records.edit("channel", id, "listener", bot.id, null, actor, `${key}:unlisten:${id}`)
+			}
+		}
+	}
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
@@ -2391,62 +2484,46 @@ export const makeBoard = (
 		): void =>
 			sql.atomically(() => {
 				const gone = emailOf(email)
-				const name = nameOfPerson(gone)
 				people.remove(email, actor)
-				sealed.drop(gitHubPerson(gone))
 				conversations.forgetPerson(gone)
-				automations.personGone({ email: gone, name }, automationsTo, actor, key)
-				const theirs = bots.of(gone)
-				sql.run(
-					"UPDATE bots SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",
-					actor.at,
-					gone,
-				)
-				sql.run(
-					`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
-					WHERE "for" = ? AND state = 'asked'`,
-					actor.at,
-					gone,
-				)
-				// a machine is a shell on their computer: none stays connected
-				for (const machine of machines.of(gone)) {
-					revokeMachine(machine.id, person(gone, actor.at))
-				}
-				// an invitation stands on its inviter's word: theirs go with them
-				sql.run(
-					`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
-					WHERE state = 'invited' AND invited_by = ?`,
-					actor.at,
-					gone,
-				)
-				const ids = (query: string, ...binds: Array<string>) =>
-					rows(sql, IdRow, query, ...binds).map((row) => row.id)
-				// the bots they muted, and below, whoever muted theirs
+				endWork(gone, "was removed", automationsTo, actor, key)
+				endAbove(gone, null, actor.at)
+				// the bots they muted
 				hosted.unmuteAllOf({ person: gone })
 				botPlaces.gone({ person: gone })
-				for (const bot of theirs) {
-					// their bots use no tool without asking
-					standing.revokeFor({ bot: bot.id }, actor.at)
-					hosted.unmuteAllOf({ bot: bot.id })
-					for (const id of ids(
-						"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
-						bot.id,
-					)) {
-						records.edit("issue", id, "delegate", bot.id, null, actor, `${key}:delegate:${id}`)
-					}
-					for (const id of ids(
-						"SELECT id FROM channels WHERE listener = ? AND archived = 0",
-						bot.id,
-					)) {
-						records.edit("channel", id, "listener", bot.id, null, actor, `${key}:unlisten:${id}`)
-					}
-				}
-				for (const id of ids("SELECT id FROM issues WHERE assignee = ? AND archived = 0", gone)) {
+				for (const { id } of rows(
+					sql,
+					IdRow,
+					"SELECT id FROM issues WHERE assignee = ? AND archived = 0",
+					gone,
+				)) {
 					records.edit("issue", id, "assignee", gone, null, actor, `${key}:assignee:${id}`)
 				}
-				for (const id of ids("SELECT id FROM projects WHERE lead = ? AND archived = 0", gone)) {
+				for (const { id } of rows(
+					sql,
+					IdRow,
+					"SELECT id FROM projects WHERE lead = ? AND archived = 0",
+					gone,
+				)) {
 					records.edit("project", id, "lead", gone, null, actor, `${key}:lead:${id}`)
 				}
+			}),
+		/**
+		 * Gives a member another role, and ends what the new one no longer allows: a viewer's work
+		 * stops as a removed person's does, but what they are assigned stays theirs, and
+		 * what takes an admin or an owner ends below that.
+		 */
+		setRole: (email: string, role: Role, actor: Actor): Person =>
+			sql.atomically(() => {
+				const who = emailOf(email)
+				const before = people.get(who)?.role
+				const person = people.setRole(who, role, actor)
+				if (role === "viewer" && before !== "viewer") {
+					const to = emailOf(actor.by) === who ? null : actor.by
+					endWork(who, "can only look at this workspace now", to, actor, `role:${who}:${actor.at}`)
+				}
+				endAbove(who, role, actor.at)
+				return person
 			}),
 		/** The fields of a record whose current words an untrusted bot wrote; see `Records.outside`. */
 		outside: records.outside,

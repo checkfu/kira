@@ -4,7 +4,7 @@ import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
-import { emailOf, personOnly } from "./People.ts"
+import { DOES_WORK, emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
@@ -1347,14 +1347,16 @@ export const makeHostedBots = (
 					bot: Schema.String,
 					person: Schema.String,
 					paused: Flag,
+					over: Flag,
 				}),
-				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused
+				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused,
+					NOT ${DOES_WORK("s.owner")} AS over
 				FROM code_sessions s JOIN bots b ON b.id = s.bot
 				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
 				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,
 				before,
 				take,
-			).map((row) => ({ ...row, paused: row.paused === 1 })),
+			).map((row) => ({ ...row, paused: row.paused === 1, over: row.over === 1 })),
 		/**
 		 * The agent and vault on the host a bot runs as, once the host made it: what an automation of
 		 * its runs its agent steps as, so they work in kira with its door key. Null for a bot that

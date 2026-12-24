@@ -442,6 +442,8 @@ export interface ChatAtWork {
 	readonly person: string
 	/** its bot is paused, or no longer here: nothing is carried on for it */
 	readonly paused: boolean
+	/** its person does no work here now: its turn is stopped */
+	readonly over: boolean
 }
 
 export interface UnstartedChat {
