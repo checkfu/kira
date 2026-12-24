@@ -1641,6 +1641,30 @@ describe("a bot's agent and its connections", () => {
 	)
 
 	it.effect(
+		"told it is careful, asks before its apps' tools too, before any chat starts on it",
+		() =>
+			Effect.gen(function* () {
+				const { board, tend, land, updated, apps, creds } = yield* connected()
+				creds.push(KEY)
+				yield* tend
+				yield* land
+				board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 20), "p1")
+				yield* tend
+				yield* land
+				board.hosted.edit(MAX, { mode: "careful" }, person(ADA, 22))
+				assert.strictEqual(board.hosted.get(MAX)?.behind, true)
+				yield* tend
+				yield* land
+				assert.strictEqual(updated.at(-1)?.[1].mode, "careful")
+				assert.deepStrictEqual(apps.at(-1)?.connections[0]?.tools, [
+					{ name: "search", ask: true },
+					{ name: "send", ask: false },
+				])
+				assert.strictEqual(board.hosted.get(MAX)?.behind, false)
+			}),
+	)
+
+	it.effect(
 		"starts a teammate's chat on the door alone, and the owner's on the agent as it is",
 		() =>
 			Effect.gen(function* () {
@@ -1659,7 +1683,7 @@ describe("a bot's agent and its connections", () => {
 				yield* land
 				const byId = (id: string) => started.find((each) => each.kiraId === id)
 				assert.isUndefined(byId("chat_00000001")?.teammate)
-				assert.deepStrictEqual(byId("chat_00000002")?.teammate, { door: DOOR })
+				assert.deepStrictEqual(byId("chat_00000002")?.teammate, { door: DOOR, mode: "free" })
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),
 	)

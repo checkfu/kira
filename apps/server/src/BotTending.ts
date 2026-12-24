@@ -209,8 +209,8 @@ const tending = (
 							Effect.timeout(ASK_FOR),
 							// its mode is also what its apps' tools ask before: no chat starts before they say so
 							Effect.andThen(
-								board.connections.list(id).some((each) => each.state === "working")
-									? tendConnections(work)
+								board.connections.listForBot(id).some((each) => each.state === "working")
+									? tellConnections(work)
 									: Effect.void,
 							),
 							Effect.andThen(
@@ -403,7 +403,7 @@ const tending = (
 	 * and their policies. Asked about the host's keys only for a bot that has a
 	 * working connection. Answers whether the agent was told.
 	 */
-	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
+	const tellConnections = (work: HostedBotWork) =>
 		Effect.gen(function* () {
 			const id = work.bot.id
 			if (work.agent === null || work.vault === null || work.door === null) {
@@ -576,7 +576,10 @@ const tending = (
 				wanted.flatMap((app) => app.tools.map((tool) => `mcp__${app.name}__${tool.name}`)),
 			)
 			return true
-		}).pipe(
+		})
+
+	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
+		tellConnections(work).pipe(
 			// a host that is down is asked again at the next change: its bot is not failed for it
 			Effect.catch((error) =>
 				Effect.as(
@@ -644,7 +647,9 @@ const tending = (
 				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
 				...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
 				files: [...files, ...keptToGive(kept, files.length)],
-				...(waiting.teammate && waiting.door !== null ? { teammate: { door: waiting.door, mode: waiting.mode } } : {}),
+				...(waiting.teammate && waiting.door !== null
+					? { teammate: { door: waiting.door, mode: waiting.mode } }
+					: {}),
 			})
 		})
 

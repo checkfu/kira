@@ -132,9 +132,7 @@ export const botToolsFor = (mode: BotMode) => [
 	{
 		type: "agent_toolset",
 		configs: [
-			...(mode === "careful"
-				? COMMANDS.map((name) => ({ name, permission_policy: ASKS }))
-				: []),
+			...(mode === "careful" ? COMMANDS.map((name) => ({ name, permission_policy: ASKS })) : []),
 			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
 			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
 			// The host's own tool for messaging outside channels waits for a yes before each send. A

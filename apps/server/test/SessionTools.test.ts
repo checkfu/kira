@@ -57,9 +57,11 @@ const setUp = (
 				log.push(`message ${session}`)
 				return "asked" as const
 			}),
-		syncSession: (session: string) =>
+		syncSession: (session: string, _agent: string, teammate = false) =>
 			(options.sync?.(session) ?? Effect.succeed("synced" as const)).pipe(
-				Effect.tap(() => Effect.sync(() => void log.push(`sync ${session}`))),
+				Effect.tap(() =>
+					Effect.sync(() => void log.push(`sync ${session}${teammate ? " as a teammate's" : ""}`)),
+				),
 			),
 	}
 	const { host: guarded, ended } = withSessionTools(board, host)
@@ -76,12 +78,12 @@ const setUp = (
 
 describe("a bot's conversations and a change to its agent", () => {
 	it.effect(
-		"gives the person's own sessions the agent's tools when it changes, a teammate's none",
+		"gives every session the agent's tools when it changes, a teammate's as a teammate's",
 		() =>
 			Effect.gen(function* () {
 				const { log, guarded, bot } = setUp()
 				yield* guarded.updateBot(AGENT, bot)
-				assert.deepStrictEqual(log, ["update", `sync ${OWN}`])
+				assert.sameMembers(log, ["update", `sync ${OWN}`, `sync ${THEIRS} as a teammate's`])
 			}),
 	)
 
@@ -95,12 +97,14 @@ describe("a bot's conversations and a change to its agent", () => {
 		}),
 	)
 
-	it.effect("never gives a teammate's session the owner's tools: its message goes as it is", () =>
-		Effect.gen(function* () {
-			const { log, guarded } = setUp()
-			yield* guarded.message(THEIRS, "Hi")
-			assert.deepStrictEqual(log, [`message ${THEIRS}`])
-		}),
+	it.effect(
+		"asks for a teammate's session to be brought level as a teammate's, never as the owner's",
+		() =>
+			Effect.gen(function* () {
+				const { log, guarded } = setUp()
+				yield* guarded.message(THEIRS, "Hi")
+				assert.deepStrictEqual(log, [`sync ${THEIRS} as a teammate's`, `message ${THEIRS}`])
+			}),
 	)
 
 	it.effect("never gives a side question the bot's tools: it only reads to its end", () =>
@@ -116,7 +120,8 @@ describe("a bot's conversations and a change to its agent", () => {
 			yield* guarded.message(ASIDE, "And that?")
 			yield* guarded.updateBot(AGENT, bot)
 			yield* ended(ASIDE)
-			assert.deepStrictEqual(log, [`message ${ASIDE}`, "update", `sync ${OWN}`])
+			assert.notInclude(log, `sync ${ASIDE}`)
+			assert.include(log, `sync ${OWN}`)
 		}),
 	)
 
@@ -156,26 +161,24 @@ describe("a bot's conversations and a change to its agent", () => {
 			}),
 	)
 
-	it.effect(
-		"gives a session that was mid-turn the tools when its turn ends, a teammate's none",
-		() =>
-			Effect.gen(function* () {
-				let running = true
-				const { log, guarded, ended, bot } = setUp({
-					sync: () => Effect.succeed(running ? "busy" : "synced"),
-				})
-				// the agent changed while the turn ran: the push finds it busy
-				yield* guarded.updateBot(AGENT, bot)
-				assert.deepStrictEqual(log, ["update", `sync ${OWN}`])
-				// the turn ended: a person who writes no more is not left on the old rule
-				running = false
-				yield* ended(OWN)
-				yield* ended(THEIRS)
-				assert.deepStrictEqual(log, ["update", `sync ${OWN}`, `sync ${OWN}`])
-				// level now: a second end does nothing
-				yield* ended(OWN)
-				assert.strictEqual(log.length, 3)
-			}),
+	it.effect("gives a session that was mid-turn the tools when its turn ends", () =>
+		Effect.gen(function* () {
+			let running = true
+			const { log, guarded, ended, bot } = setUp({
+				sync: () => Effect.succeed(running ? "busy" : "synced"),
+			})
+			// the agent changed while the turn ran: the push finds it busy
+			yield* guarded.updateBot(AGENT, bot)
+			const own = () => log.filter((line) => line === `sync ${OWN}`).length
+			assert.strictEqual(own(), 1)
+			// the turn ended: a person who writes no more is not left on the old rule
+			running = false
+			yield* ended(OWN)
+			assert.strictEqual(own(), 2)
+			// level now: a second end does nothing
+			yield* ended(OWN)
+			assert.strictEqual(own(), 2)
+		}),
 	)
 
 	it.effect("sends the message as it is where the host's release can't change a session", () =>
@@ -255,7 +258,8 @@ describe("a bot's conversations and a change to its agent", () => {
 			yield* Deferred.succeed(gate, undefined)
 			yield* Fiber.join(changing)
 			// and given again after, for what the change brought
-			assert.deepStrictEqual(log.slice(2), ["update", `sync ${OWN}`])
+			assert.strictEqual(log[2], "update")
+			assert.include(log.slice(3), `sync ${OWN}`)
 		}),
 	)
 

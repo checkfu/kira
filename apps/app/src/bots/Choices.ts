@@ -108,40 +108,32 @@ export const BotChoices = Html.component({
 				}),
 			)
 		const failure = failureOf(model.asked)
-		return h.div
-			.attrs(sx(styles.root))
-			.children(
-				failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
-				h.div
-					.attrs(sx(settings.card, settings.afterHeading))
-					.children(
-						choice("paused", "Pause", CHOICE_HINTS.pausedHere),
-						choice("mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),
-						mode !== undefined &&
-							row(
-								h,
-								"How it asks",
-								h.span
-									.attrs(sx(settings.hint, settings.hintWrap))
-									.children(MODES[mode].means),
-								Select(h, { size: "sm", style: styles.mode })
-									.attrs({ "aria-label": "How it asks" })
-									.value(mode)
-									.on("change", ({ value }) =>
-										Schema.is(BotMode)(value)
-											? ChoicesMessage.PickedMode({ mode: value })
-											: undefined,
-									)
-									.children(
-										BotMode.literals.map((each) =>
-											h.option
-												.key(each)
-												.attrs({ value: each, selected: each === mode ? "" : undefined })
-												.children(MODES[each].name),
-										),
-									),
+		return h.div.attrs(sx(styles.root)).children(
+			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
+			h.div.attrs(sx(settings.card, settings.afterHeading)).children(
+				choice("paused", "Pause", CHOICE_HINTS.pausedHere),
+				choice("mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),
+				mode !== undefined &&
+					row(
+						h,
+						"How it asks",
+						h.span.attrs(sx(settings.hint, settings.hintWrap)).children(MODES[mode].means),
+						Select(h, { size: "sm", style: styles.mode })
+							.attrs({ "aria-label": "How it asks" })
+							.value(mode)
+							.on("change", ({ value }) =>
+								Schema.is(BotMode)(value) ? ChoicesMessage.PickedMode({ mode: value }) : undefined,
+							)
+							.children(
+								BotMode.literals.map((each) =>
+									h.option
+										.key(each)
+										.attrs({ value: each, selected: each === mode ? "" : undefined })
+										.children(MODES[each].name),
+								),
 							),
 					),
-			)
+			),
+		)
 	},
 })

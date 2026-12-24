@@ -1,7 +1,8 @@
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { appliedOf } from "../src/HostedBots.ts"
-import { migrate } from "../src/Sql.ts"
+import { migrate, rows } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -83,13 +84,14 @@ describe("how much a bot does without asking", () => {
 			entry.includes("ADD COLUMN mode TEXT NOT NULL DEFAULT 'free'"),
 		)
 		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES (?, 'Ada', 1)", ADA)
 		for (const [id, trusted] of [
 			["unsaid", 0],
 			["trusted", 1],
 			["withheld", 2],
 		] as const) {
 			sql.run(
-				"INSERT INTO bots (id, client, owner, connected_at, trusted) VALUES (?, 'Max', ?, 1, ?)",
+				"INSERT INTO bots (id, client, owner, connected, connected_at, trusted) VALUES (?, 'Max', ?, 1, 1, ?)",
 				id,
 				ADA,
 				trusted,
@@ -101,7 +103,11 @@ describe("how much a bot does without asking", () => {
 		}
 		migrate(sql, MIGRATIONS)
 		assert.deepStrictEqual(
-			sql.all("SELECT bot, mode FROM hosted_bots ORDER BY bot").map((row) => Object.values(row)),
+			rows(
+				sql,
+				Schema.Struct({ bot: Schema.String, mode: Schema.String }),
+				"SELECT bot, mode FROM hosted_bots ORDER BY bot",
+			).map(({ bot, mode }) => [bot, mode]),
 			[
 				["trusted", "free"],
 				["unsaid", "free"],

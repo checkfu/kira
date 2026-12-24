@@ -1379,6 +1379,10 @@ const answer = <R>(
 		Effect.filterOrElse((response) => response.status < 300, failed),
 	)
 
+/** Whether a tool an agent holds is the bot's own, not one of an app connected to it. */
+const isBots = (tool: { readonly [setting: string]: Schema.Json }) =>
+	tool["type"] !== "mcp_toolset" || tool["mcp_server_name"] === DOOR_SERVER
+
 export const makeCheckfu = (
 	settings: HostSettings,
 	client: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
@@ -3267,9 +3271,7 @@ export const makeCheckfu = (
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
 		const botToolsHere = (mode: BotMode = "free") =>
 			Effect.map(hostCan, ({ botTools: web }) =>
-				web
-					? { tools: botToolsFor(mode), doorOnly: false }
-					: { tools: doorTools, doorOnly: true },
+				web ? { tools: botToolsFor(mode), doorOnly: false } : { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
 			Effect.gen(function* () {
@@ -3761,10 +3763,6 @@ export const makeCheckfu = (
 			)
 		}
 
-		/** Whether a tool an agent holds is the bot's own, not one of an app connected to it. */
-		const isBots = (tool: { readonly [setting: string]: Schema.Json }) =>
-			tool["type"] !== "mcp_toolset" || tool["mcp_server_name"] === DOOR_SERVER
-
 		/** Tells the host a bot's new name, instructions, model or mode: a new version of its agent. */
 		const updateBot = (
 			agent: string,
@@ -3838,10 +3836,7 @@ export const makeCheckfu = (
 										})),
 									}),
 							// its connections' tools are told with its connections: they stay as they are
-							tools: [
-								...tools,
-								...(held.tools ?? []).filter((tool) => !isBots(tool)),
-							],
+							tools: [...tools, ...(held.tools ?? []).filter((tool) => !isBots(tool))],
 						})
 					}),
 				)

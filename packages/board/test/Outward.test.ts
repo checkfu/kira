@@ -1,5 +1,12 @@
 import { assert, describe, it } from "vitest"
-import { answer, BotMode, modeAnswer, OutwardPolicy, startingPolicy, strictest } from "../src/Outward.ts"
+import {
+	answer,
+	BotMode,
+	modeAnswer,
+	OutwardPolicy,
+	startingPolicy,
+	strictest,
+} from "../src/Outward.ts"
 
 describe("what leaves kira", () => {
 	it("the table is whole: four policies, marked or clean", () => {

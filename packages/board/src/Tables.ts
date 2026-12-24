@@ -3752,8 +3752,8 @@ CREATE TABLE bot_recalled (
 	`
 ALTER TABLE bot_notes ADD COLUMN until TEXT;
 `,
-	// how much a bot does without asking (Outward.ts `BotMode`). One its person had stopped trusting
-	// asks as it did; every other goes on as it was. `bots.trusted` follows it from here on
+	// how much a bot does without asking (BotMode in Outward.ts). One its person had stopped trusting
+	// asks as it did; every other goes on as it was. bots.trusted follows it from here on
 	`
 ALTER TABLE hosted_bots ADD COLUMN mode TEXT NOT NULL DEFAULT 'free';
 UPDATE hosted_bots SET mode = 'usual' WHERE bot IN (SELECT id FROM bots WHERE trusted = 2);

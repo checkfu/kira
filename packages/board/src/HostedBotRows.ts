@@ -1,4 +1,4 @@
-import { BotId, ClientName, MAY_ACT_NOW } from "./Bots.ts"
+import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
 import type { HostedBot, HostedState } from "./HostedBotTypes.ts"
 import {
 	BotChat,
@@ -18,7 +18,6 @@ import { Flag, any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
-import { trustOf } from "./Bots.ts"
 import { BotMode } from "./Outward.ts"
 import { Schema } from "effect"
 
