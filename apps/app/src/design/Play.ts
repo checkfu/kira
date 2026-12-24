@@ -69,7 +69,7 @@ const styles = stylex.create({
 const OVER_CANVAS = `html{overflow:hidden}body{background:transparent;padding:${BLEED}px}`
 
 /** A frame as the page it is played in, with what is round it said by `ground`. It runs no script. */
-export const playedPage = (html: string, faces: string, ground: string) =>
+const playedPage = (html: string, faces: string, ground: string) =>
 	`<!doctype html><html><head><meta charset="utf-8"><style>` +
 	// the scheme of the page it lies in: another one would be drawn on a ground of its own
 	`:root{color-scheme:light dark}html,body{margin:0}` +
