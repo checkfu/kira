@@ -1,5 +1,5 @@
 import { AUTOMATION_HOOK_PATH, hookAtDoor } from "@kira/board/HookSecret"
-import { GUEST_PATH } from "@kira/wire/LinksApi"
+import { GUEST_PATH } from "@kira/board/PublicLinks"
 import * as Effect from "effect/Effect"
 
 /**

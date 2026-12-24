@@ -28,6 +28,7 @@ import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { Given } from "../WaitingMessages.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ASIDE_NOT_HERE, isAside } from "./Aside.ts"
 import { ConversationOpened } from "./ConversationOpened.ts"
 import { SendToBot } from "./Chat.ts"
 import { BotFace } from "./Face.ts"
@@ -251,8 +252,12 @@ export const BotGroupPage = Html.component({
 		const atRest = (error: string | null) =>
 			$.evolve({ asked: error === null ? IDLE : ended(error) })
 		return PageMessage.match(message, {
-			SentMessage: ({ text, to, request }) =>
-				$.evolve({
+			SentMessage: ({ text, to, request }) => {
+				// sent as it is, every bot would hear what was meant for the side
+				if (isAside(text)) {
+					return $.evolve({ send: sendEnded(request, ASIDE_NOT_HERE) })
+				}
+				return $.evolve({
 					// led by one bot, the next words go on to the one just written to; else as the group says
 					to: (picked) =>
 						typeof to === "string" &&
@@ -269,7 +274,8 @@ export const BotGroupPage = Html.component({
 							onFailure: (error: string) => PageMessage.SentTo({ request, error }),
 						}),
 					),
-				),
+				)
+			},
 			SentOn: ({ turn, bot }) => {
 				const said = Option.getOrUndefined(AsyncResult.value($.queries.group))?.turns.find(
 					(each) => each.seq === turn,

@@ -178,6 +178,8 @@ export interface DoorCall {
 	 * where that is not known; the first is the usual one. Read only for a command that names a model.
 	 */
 	readonly models?: ReadonlyMap<string, number | null> | undefined
+	/** The yes that makes a public link: the digest of its secret, and who said it. Never an agent's. */
+	readonly guest?: { readonly digest: string; readonly by: string } | undefined
 	/** A new record's id. */
 	readonly newId: (
 		type:
@@ -202,7 +204,8 @@ export interface DoorCall {
 			| "column"
 			| "view"
 			| "filter"
-			| "row",
+			| "row"
+			| "link",
 	) => string
 }
 

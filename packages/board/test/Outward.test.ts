@@ -1,5 +1,12 @@
 import { assert, describe, it } from "vitest"
-import { answer, OutwardPolicy, startingPolicy, strictest } from "../src/Outward.ts"
+import {
+	answer,
+	BotMode,
+	modeAnswer,
+	OutwardPolicy,
+	startingPolicy,
+	strictest,
+} from "../src/Outward.ts"
 
 describe("what leaves kira", () => {
 	it("the table is whole: four policies, marked or clean", () => {
@@ -13,6 +20,27 @@ describe("what leaves kira", () => {
 			["each", "ask", "ask"],
 			["ask", "run", "ask"],
 			["always", "run", "run"],
+		])
+	})
+
+	it("a bot's mode makes it ask for more, and never lets it do more", () => {
+		const table = OutwardPolicy.literals.flatMap((policy) =>
+			[false, true].map((marked) => [
+				policy,
+				marked,
+				...BotMode.literals.map((mode) => modeAnswer(mode, policy, marked)),
+			]),
+		)
+		assert.deepStrictEqual(BotMode.literals, ["careful", "usual", "free"])
+		assert.deepStrictEqual(table, [
+			["off", false, "refuse", "refuse", "refuse"],
+			["off", true, "refuse", "refuse", "refuse"],
+			["each", false, "ask", "ask", "ask"],
+			["each", true, "ask", "ask", "ask"],
+			["ask", false, "ask", "run", "run"],
+			["ask", true, "ask", "ask", "ask"],
+			["always", false, "run", "run", "run"],
+			["always", true, "run", "run", "run"],
 		])
 	})
 

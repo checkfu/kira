@@ -664,6 +664,13 @@ export const makeBoard = (
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined ? undefined : guestPage(docs.get(id)?.title ?? "", canvas, at)
 			},
+			mark: ({ id, version }) => {
+				const file = openDesign(id)
+				const mark = file === undefined ? undefined : designs.sharedMark(id, version)
+				return file === undefined || mark === undefined
+					? undefined
+					: JSON.stringify([file.title, version, mark])
+			},
 			files: ({ id, version }) => {
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined ? [] : guestFiles(canvas)
@@ -2390,6 +2397,7 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
+					hosted.edit(id, { mode: mine.mode }, actor)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}

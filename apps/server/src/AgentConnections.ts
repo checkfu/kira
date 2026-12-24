@@ -1,5 +1,7 @@
 import { CONNECTIONS_MOST, serverNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
+import { modeAnswer } from "@kira/board/Outward"
+import type { BotMode } from "@kira/board/Outward"
 
 export { isAppServer, serverNameOf } from "@kira/board/Connections"
 
@@ -21,11 +23,12 @@ export interface AgentConnection {
  * The connections a bot's agent holds: the working ones that have a key on the host (`keyed`, by
  * connection id), each with the tools a person confirmed and not turned off. "Off" is no tool;
  * "each" asks every time; "ask" runs unless the bot's day is marked, which the agent cannot tell,
- * so it asks too unless the tool only reads; "always" runs.
+ * so it asks too unless the tool only reads; "always" runs. A careful bot asks for the first two.
  */
 export const agentConnections = (
 	connections: ReadonlyArray<Connection>,
 	keyed: ReadonlySet<string>,
+	mode: BotMode = "free",
 ): ReadonlyArray<AgentConnection> =>
 	connections
 		.filter((connection) => connection.state === "working" && keyed.has(connection.id))
@@ -40,7 +43,7 @@ export const agentConnections = (
 					: [
 							{
 								name: tool.name,
-								ask: tool.policy === "each" || (tool.policy === "ask" && !tool.readOnly),
+								ask: modeAnswer(mode, tool.policy, !tool.readOnly) === "ask",
 							},
 						],
 			)
