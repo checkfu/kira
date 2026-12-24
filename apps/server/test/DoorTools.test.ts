@@ -1,7 +1,6 @@
 import { ApprovalState } from "@kira/board/Approvals"
 import { makeBoard } from "@kira/board/Board"
 import { PLAIN_HEADERS } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -9,23 +8,12 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { designGuideOf, DoorTools, doorHandlers } from "../src/DoorTools.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 const AGENT = `agent_${"c".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A three-byte file named for its id. */
 const picture = (id: string, kind: string) => ({

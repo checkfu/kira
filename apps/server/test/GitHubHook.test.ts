@@ -1,6 +1,5 @@
 import { EVENT_CATALOG } from "@kira/board/AutomationEvents"
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -9,8 +8,8 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import { createHmac } from "node:crypto"
-import { DatabaseSync } from "node:sqlite"
 import { GITHUB_HOOK_PATH, HOOK_BODY_MOST, hookSecret, makeGitHubHook } from "../src/GitHubHook.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // The code host's webhook: signed with the workspace's secret over its bytes as
 // they came, or nothing in it is read.
@@ -47,17 +46,6 @@ describe("the workspace's webhook secret", () => {
 const ADA = "ada@example.com"
 const SECRET = "it is a secret"
 const HEAD = "c".repeat(40)
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const signed = (body: string, secret = SECRET) =>
 	`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`

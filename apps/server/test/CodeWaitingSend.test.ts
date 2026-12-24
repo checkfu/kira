@@ -1,30 +1,18 @@
-import { DatabaseSync } from "node:sqlite"
 import { makeBoard } from "@kira/board/Board"
 import { UNSURE_AFTER, waitingName } from "@kira/board/CodeWaiting"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Stream } from "effect"
 import { CheckfuError, failureOf } from "../src/Checkfu.ts"
 import { sendNext, sendOne } from "../src/CodeWaitingSend.ts"
 import { keepingEnd } from "../src/CodeFeedKeeping.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // What waits for a session's agent goes when it rests: the oldest, once, under its own name.
 
 const ADA = "ada@example.com"
 const SESSION = `code_${"a".repeat(32)}`
 const RUN = "cf_1"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** Ada's session with a run, two messages waiting, and a host that answers as a test says. */
 const setUp = () => {

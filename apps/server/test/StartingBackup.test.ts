@@ -1,5 +1,4 @@
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as ConfigProvider from "effect/ConfigProvider"
@@ -9,21 +8,10 @@ import * as PlatformError from "effect/PlatformError"
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
 import { startFrom, startingBackupText } from "../src/StartingBackup.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A backup of a board with one member and one issue. */
 const backupText = () => {

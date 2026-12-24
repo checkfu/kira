@@ -5,9 +5,7 @@ import { Checkbox as KitCheckbox, RadioGroup as KitRadioGroup } from "effect/ui/
 import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
-import { DatabaseSync } from "node:sqlite"
 import { assert, describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
@@ -25,6 +23,7 @@ import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // Starting a session, driven as a person drives it: on the agents' host where there is one, or on
 // one of the person's own machines that is online. With neither, it says what a person can do.
@@ -89,17 +88,6 @@ const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 const start = () => HtmlScene.make(StartSession, { project: null, from: null })
 /** What this browser kept of the ask-first choice: nothing, for one who never chose. */
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /**
  * A session on one of the machine's agents: an agent session of the machine, told which, with the

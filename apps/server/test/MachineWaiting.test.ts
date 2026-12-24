@@ -1,7 +1,5 @@
-import { DatabaseSync } from "node:sqlite"
 import { makeBoard } from "@kira/board/Board"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { CHECKS_PROGRAM, readToMachine } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
@@ -13,23 +11,13 @@ import type { SayAsked } from "../src/Machine.ts"
 import { makeMachineWaiting } from "../src/MachineWaiting.ts"
 import { makeRelay } from "../src/Relay.ts"
 import type { SayAnswer } from "../src/Relay.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // What the model of specs/WaitingDelivery.tla found in the code before it was mended, each the
 // shortest way there.
 
 const ADA = "ada@example.com"
 const SESSION = `code_${"a".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const linesTo = (sent: Array<string | Uint8Array>) => ({
 	machine: () => ({

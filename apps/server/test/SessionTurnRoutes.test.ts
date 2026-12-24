@@ -3,7 +3,6 @@ import { assert, describe, it } from "@effect/vitest"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import type { TurnTold, TurnWant } from "@kira/board/SessionTurns"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -11,10 +10,10 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { DatabaseSync } from "node:sqlite"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 import type { LandAnswer } from "../src/Relay.ts"
 import { putBackWords } from "../src/SessionTurnRoutes.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // What a page asks of the turns of a session on a person's machine. The machine is not here: what it
 // would answer is given, and what it was asked is kept.
@@ -28,17 +27,6 @@ const WORK = {
 	files: [{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 2 } }],
 	more: 0,
 } as const
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 	const board = makeBoard(memory())

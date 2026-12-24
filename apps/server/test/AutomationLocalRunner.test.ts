@@ -5,13 +5,12 @@ import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
 import type { Definition } from "@kira/board/Automations"
 import { makeBoard } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import { makeLocalRunner } from "../src/AutomationLocalRunner.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // A flow of steps that need no agent service is run here, step by step, through the same door.
 
@@ -25,17 +24,6 @@ const SLOT = Date.UTC(2026, 11, 15, 9, 0)
 const HOUR = 3_600_000
 /** Ada's conversation with Max. */
 const CHAT = "chat_adamax00"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const big: Definition = {
 	trigger: { kind: "webhook" },

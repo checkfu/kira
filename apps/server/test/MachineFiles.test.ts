@@ -1,7 +1,6 @@
 import { NOT_CONNECTED } from "./offlineMachine.ts"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { ACP_SESSIONS, MACHINE_CAN_HEADER, MACHINE_HEADER } from "@kira/wire/Machine"
 import { MachineApi } from "@kira/wire/MachineApi"
@@ -16,9 +15,9 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
-import { DatabaseSync } from "node:sqlite"
 import { FILES_OFFLINE, FILES_OUTDATED, makeMachineRoutes } from "../src/MachineRoutes.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER } from "../src/UploadedFiles.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // A file a person gives a session that is to begin on their own machine: kept in kira's bucket, told
 // to that machine with the session, and fetched by it through the calls the connector makes.
@@ -29,17 +28,6 @@ const MINI = `machine_${"a".repeat(32)}`
 const OTHER = `machine_${"b".repeat(32)}`
 const NEW = `code_${"b".repeat(32)}`
 const BYTES = Uint8Array.from([0, 255, 137, 80, 10, 13, 0])
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const setUp = () => {
 	const board = makeBoard(memory())

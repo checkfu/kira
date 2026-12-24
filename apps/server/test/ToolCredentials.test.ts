@@ -1,12 +1,11 @@
 import type { Graph } from "@kira/board/AutomationGraph"
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
-import { DatabaseSync } from "node:sqlite"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { checkTool } from "../src/ToolCredentials.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // A tool is confirmed by its name only on the host's word: its credential is found by the server's
 // address, and the host is asked to look the tool up with it.
@@ -14,17 +13,6 @@ import { checkTool } from "../src/ToolCredentials.ts"
 const ADA = "ada@example.com"
 const MAX = `agent_${"d".repeat(32)}`
 const SERVER = "https://tools.example.com/mcp"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const setUp = () => {
 	const board = makeBoard(memory())

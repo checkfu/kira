@@ -10,7 +10,6 @@ import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { runIn, standingIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import type { PullNow } from "@kira/board/PullMerge"
-import type { Sql } from "@kira/board/Sql"
 import { HELD_AT_LIMIT } from "@kira/board/SpendLimits"
 import { person } from "@kira/board/Values"
 import { toldTo } from "../../../packages/board/test/Told.ts"
@@ -23,7 +22,6 @@ import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
-import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { CheckfuError, MachinesUnread, failureOf, feedBody } from "../src/Checkfu.ts"
 import type { HostAsk, Picture } from "../src/Checkfu.ts"
@@ -37,6 +35,7 @@ import { keepingEnd } from "../src/CodeFeedKeeping.ts"
 import { makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 import type { Checkfu } from "../src/CodeRoutes.ts"
 import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 /** What waits on a session's owner, as its page reads it: the calls, and the messages. */
 const AsksListed = Schema.Struct({
@@ -53,17 +52,6 @@ const SESSION = `code_${"a".repeat(32)}`
 /** A one-pixel PNG, in base64. */
 const DOT =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** Ada's session with a run attached, Ben a member too, and a Checkfu that keeps what it was sent. */
 /** The host's answer for a call its release does not have: `cf_old` is a run on such a host. */

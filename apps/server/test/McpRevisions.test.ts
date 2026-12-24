@@ -1,6 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
 import { PLAIN_HEADERS } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -9,26 +8,15 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as ServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { DatabaseSync } from "node:sqlite"
 import { doorMcp } from "../src/DoorTools.ts"
 import { withOlderRevisions } from "../src/McpRevisions.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // The door answers apps on MCP 2025-11-25 and 2025-06-18 as well as 2026-07-28, and none of them
 // with a session: an older app's initialize, ping and calls, and a 2026 app's calls as before.
 
 const ADA = "ada@example.com"
 const AGENT = `agent_${"c".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 interface Answered {
 	readonly status: number

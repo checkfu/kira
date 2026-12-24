@@ -131,6 +131,25 @@ export default defineConfig({
 			rules: { "unicorn/consistent-function-scoping": "off" },
 		},
 		{
+			// a test's database holds the platform's limits and takes back what a refused write began:
+			// one opened by hand does neither, and passes what fails once deployed
+			files: ["apps/*/test/**", "packages/board/test/**/*.test.ts"],
+			rules: {
+				"no-restricted-imports": [
+					"error",
+					{
+						paths: [
+							{
+								name: "node:sqlite",
+								message:
+									"Take `memory` from packages/board/test/sqlite.ts, which is as strict as a Durable Object.",
+							},
+						],
+					},
+				],
+			},
+		},
+		{
 			// the test that draws the whole app, and the one scene helper: a page's needs are open in
 			// its type, and they say the world meets them through the kit's `closed` (components/app/closed.ts)
 			files: ["apps/app/test/Outsider.test.ts", "apps/app/test/scene.ts"],

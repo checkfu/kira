@@ -1,31 +1,19 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
-import { DatabaseSync } from "node:sqlite"
 import { makePageTitleRoutes } from "../src/PageTitleRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // A member's page asks what another site's page is called. The server reads no address but one on
 // the public web, wherever it is sent on to, and says nothing of why it could not.
 
 const ADA = "ada@example.com"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const html =
 	(head: string, headers: Record<string, string> = {}) =>

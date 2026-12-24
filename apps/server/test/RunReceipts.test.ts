@@ -1,7 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/DoorSchemas"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -9,9 +8,9 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
-import { DatabaseSync } from "node:sqlite"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { receiptsIn } from "../src/RunReceipts.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // What an agent step changed is known to be its run's from the session's own record: each act
 // answers a bot on the agent service with a receipt, the lines of history it wrote, and a run that
@@ -20,17 +19,6 @@ import { receiptsIn } from "../src/RunReceipts.ts"
 const ADA = "ada@example.com"
 const MAX = `agent_${"d".repeat(32)}`
 const OUTSIDE = `agent_${"c".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const setUp = () => {
 	const board = makeBoard(memory())

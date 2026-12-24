@@ -1,6 +1,5 @@
 import { Backup } from "@kira/board/Backup"
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Cause from "effect/Cause"
@@ -8,25 +7,14 @@ import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import { DAILY_FOR, DUMPS_NEWEST, HOURLY_FOR, keysUnder, makeDumpRoute } from "../src/DumpRoute.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 /** Where a backup left at this moment is kept in the bucket. */
 const dumpKey = (at: number) => `dump/backup-${at}.json`
 const HOUR = 3_600_000
 const DAY = 86_400_000
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A bucket in memory, as the route needs one. */
 const bucketOf = (held: Map<string, string>) => ({

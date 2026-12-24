@@ -11,25 +11,14 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
 import * as Schema from "effect/Schema"
-import { DatabaseSync } from "node:sqlite"
 import { AFTER_A_YES, CantAsk, CheckfuError, failureOf } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 import { BRIEF_MOST, briefOf, ASK_ONLY_BRIEF, PLAN_FIRST_BRIEF, startRun } from "../src/CodeRuns.ts"
 import { nothingChanged } from "./host.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 const ada = person(ADA, 1)
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A Checkfu that answers each start with the next of `answers`, and keeps what it was asked. */
 const checkfuAnswering = (

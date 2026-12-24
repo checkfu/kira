@@ -1,7 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { startingPolicies, TRY_KEPT } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
-import type { Sql } from "@kira/board/Sql"
 import { makeDoor } from "@kira/board/Door"
 import { ACT_RUN_HEADER } from "@kira/board/AutomationActWire"
 import { isRecord } from "@kira/board/JsonValues"
@@ -11,7 +10,6 @@ import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import {
 	dryResult,
 	filteredStep,
@@ -33,31 +31,13 @@ import { Board, Host, HostMoved } from "../src/Services.ts"
 import { makeHostMoved } from "../src/HostMoved.ts"
 import * as Layer from "effect/Layer"
 import { wholeRun } from "../src/AutomationBranches.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // Automations run on Checkfu: the runner sends the live version, starts runs with their own id as
 // the idempotency key, and mirrors them until they end, stopping one past its budget.
 
 const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	let depth = 0
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => {
-			depth += 1
-			try {
-				return work()
-			} finally {
-				depth -= 1
-			}
-		},
-	}
-}
 
 const morning: Definition = {
 	trigger: { kind: "manual" },
