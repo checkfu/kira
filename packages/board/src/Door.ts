@@ -32,6 +32,7 @@ import type {
 	WhereItIs,
 } from "./DoorSchemas.ts"
 import {
+	carriesOutside,
 	ABOUT_KEY,
 	ABOUT_MENTIONS,
 	Acts,
@@ -48,6 +49,7 @@ import {
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
+import type { StepsRead } from "./DoorRuns.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
@@ -78,21 +80,6 @@ const HeldOne = Schema.Struct({
 	input: Schema.Unknown,
 	key: Schema.optional(Schema.String),
 })
-
-/** Whether an answer carries anything flagged as from outside: `outside: true`, or the fields that are. */
-const carriesOutside = (value: unknown): boolean => {
-	if (Array.isArray(value)) {
-		return value.some(carriesOutside)
-	}
-	if (typeof value !== "object" || value === null) {
-		return false
-	}
-	return Object.entries(value).some(([name, inner]) =>
-		name === "outside"
-			? inner === true || (Array.isArray(inner) && inner.length > 0)
-			: carriesOutside(inner),
-	)
-}
 
 /** How many of its changes today an agent may undo at once before the undo waits for a yes. */
 const ALLOWANCE = 20
@@ -1029,6 +1016,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly table?: string | undefined
 				readonly code?: string | undefined
 				readonly automation?: string | undefined
+				readonly run?: string | undefined
+				readonly runs?: boolean | undefined
 				readonly error?: string | undefined
 				readonly template?: string | undefined
 				readonly picture?: PictureAsked | undefined
@@ -1037,12 +1026,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 			call: DoorCall,
 			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */
 			host?: HostReading,
+			/** For a run on the agent service: its steps, or why they couldn't be read there. */
+			steps?: StepsRead,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call)
+			const found = read(given_, call, steps)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
@@ -1053,6 +1044,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					found.table?.title ??
 					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
 					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
+					(given_.run === undefined ? undefined : `automation run ${given_.run}`) ??
 					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
 					found.template?.name ??
 					(given_.channel === undefined ? "a record" : `# ${given_.channel.replace(/^#\s*/u, "")}`),

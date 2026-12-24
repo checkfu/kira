@@ -7,6 +7,7 @@ import {
 	DoorRefused,
 	makeDoor,
 	AutomationInFull,
+	RunInFull,
 	ChannelInFull,
 	ChannelHit,
 	DocHit,
@@ -43,6 +44,8 @@ import type { DoorCall } from "@kira/board/Door"
 import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
 import { DesignAsked } from "@kira/board/DesignReads"
 import type { HostReading } from "@kira/board/DoorSchemas"
+import type { StepsRead } from "@kira/board/DoorRuns"
+import type { TraceStep } from "@kira/board/Automations"
 import type { Checkfu } from "./Checkfu.ts"
 import { answerDesign } from "./DesignAnswers.ts"
 import { makeFromWeb } from "./FromWeb.ts"
@@ -277,7 +280,7 @@ const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
-		"With mentions: true, get returns up to 20 unread messages that name you, oldest first, and marks them read. Retrying can mark the next batch read. Other lookups leave mentions unread. Read one issue by key, one project or channel by name, one doc by id, or the whiteboard library with library: true. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread.",
+		"With mentions: true, get returns up to 20 unread messages that name you, oldest first, and marks them read. Retrying can mark the next batch read. Other lookups leave mentions unread. Read one issue by key, one project or channel by name, one doc by id, or the whiteboard library with library: true. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (progress among them), description, issues, activity, links and thread. An automation: whether it is on, its definition and, with runs: true, its newest runs; a run, by its id: how it went, step by step.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
@@ -349,7 +352,19 @@ const Get = Tool.make("get", {
 		),
 		automation: Schema.optional(
 			Schema.String.annotate({
-				description: "An automation's id: whether it is on, and its newest version's definition",
+				description:
+					"An automation's id: whether it is on, and its newest version's definition; with runs: true, its newest runs too",
+			}),
+		),
+		runs: Schema.optional(
+			Schema.Boolean.annotate({
+				description: "With automation: true lists its ten newest runs and how each went",
+			}),
+		),
+		run: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"An automation run's id, as AutomationRun answers it and runs: true lists it: how it stands, why it failed, and what each step did. What its steps say may be outside words",
 			}),
 		),
 		template: Schema.optional(
@@ -379,6 +394,7 @@ const Get = Tool.make("get", {
 		table: Schema.optional(TableInFull),
 		code: Schema.optional(CodeInFull),
 		automation: Schema.optional(AutomationInFull),
+		run: Schema.optional(RunInFull),
 		template: Schema.optional(TemplateHit),
 		mentions: Schema.optional(MentionsRead),
 		library: Schema.optional(LibraryRead),
@@ -633,6 +649,11 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		),
 	)
 
+/** What the door reads of the agents' host: a hosted session's turn, and the steps of a run there. */
+type DoorHost = Pick<Checkfu, "latest" | "calls"> & {
+	readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
+}
+
 /**
  * The door's tools, answered from one board: what the MCP server serves.
  * `hosted`: whether this workspace has an agents' host; `host`, the host
@@ -642,7 +663,7 @@ export const doorHandlers = (
 	board: Board,
 	names: CallerHeaders,
 	hosted = false,
-	host?: Pick<Checkfu, "latest" | "calls">,
+	host?: DoorHost,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
 	looks?: Pick<Looks, "look" | "measure" | "selections">,
 	/** keeps the bytes of what a command names by web address; without it, none is read */
@@ -711,6 +732,16 @@ export const doorHandlers = (
 			}
 			return reading
 		})
+	/** The steps of a run that is on the host, or why they can't be read; nothing for one kira ran itself. */
+	const stepsRead = (id: string | undefined): Effect.Effect<StepsRead | undefined> => {
+		const on = id === undefined ? null : board.automations.hostRunOf(id)
+		return on === null || host?.stepsOf === undefined
+			? Effect.undefined
+			: Effect.match(host.stepsOf(on), {
+					onSuccess: (steps) => steps,
+					onFailure: ({ message }) => ({ unread: message }),
+				})
+	}
 	/** The agent calling, admitted by the board on every call, with how its links and ids are made. */
 	const call = Effect.gen(function* () {
 		const request = yield* Effect.serviceOption(HttpServerRequest)
@@ -872,8 +903,9 @@ export const doorHandlers = (
 		get: (given, { modelOutput }) =>
 			Effect.gen(function* () {
 				const reading = yield* readingOf(given.code)
+				const steps = yield* stepsRead(given.run)
 				const { answer, caller } = yield* answerRead("get", (asking) => ({
-					answer: told(asking, door.get(given, asking, reading)),
+					answer: told(asking, door.get(given, asking, reading, steps)),
 					caller: asking,
 				}))
 				if (answer.picture !== undefined) {
@@ -930,7 +962,7 @@ export const doorMcp = (
 	board: Board,
 	names: CallerHeaders,
 	hosted = false,
-	host?: Pick<Checkfu, "latest" | "calls">,
+	host?: DoorHost,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
 	looks?: Pick<Looks, "look" | "measure" | "selections">,
 	/** keeps the bytes of what a command names by web address; without it, none is read */

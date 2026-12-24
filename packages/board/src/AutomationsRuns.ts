@@ -573,6 +573,15 @@ export const automationsRuns = (core: AutomationsCore) => {
 			)
 		},
 
+		/** Where a run's steps are read, for one on Checkfu; null for one kira ran itself, or there is none. */
+		hostRunOf: (run: string): string | null =>
+			rows(
+				sql,
+				Schema.Struct({ checkfuRun: Schema.NullOr(Schema.String) }),
+				"SELECT checkfu_run AS checkfuRun FROM automation_runs WHERE id = ?",
+				run,
+			)[0]?.checkfuRun ?? null,
+
 		/**
 		 * The Checkfu run behind a run, to read what its steps took in and gave back: any member's to
 		 * read, as the run is. What is said in a direct conversation never comes into one: none starts

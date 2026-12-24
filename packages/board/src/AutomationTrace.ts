@@ -1,12 +1,12 @@
 import { actWords } from "./ActCatalog.ts"
 import { BACK, botLoopOf, ITEM, MORE } from "./AutomationBotLoop.ts"
 import { decisionsIn, JUDGE, ofDecision } from "./AutomationDecide.ts"
-import { filledIn } from "./AutomationFill.ts"
+import { filledIn, runInput } from "./AutomationFill.ts"
 import { stepsInOrder } from "./AutomationOrder.ts"
 import { heldIn } from "./AutomationParallel.ts"
 import { OUTPUT_MOST, shownOutput } from "./AutomationGraph.ts"
 import { toolNameOf } from "./AutomationTools.ts"
-import type { Definition, Step, TraceStep } from "./Automations.ts"
+import type { Definition, Step, Traced, TraceStep } from "./Automations.ts"
 import { isList, isRecord } from "./JsonValues.ts"
 import { requestWords } from "./WebHeaders.ts"
 import { Option, Schema } from "effect"
@@ -315,3 +315,9 @@ export const startedWith = (input: string | null): Json | null => {
 		onSome: shownOutput,
 	})
 }
+
+/** A run's steps and what it started with, as its page and an agent's read of it show them. */
+export const traceShown = (traced: Traced, ran: ReadonlyArray<TraceStep>) => ({
+	steps: withWritten(traced.definition, ran, runInput(traced.run, traced.input)),
+	started: startedWith(traced.input),
+})

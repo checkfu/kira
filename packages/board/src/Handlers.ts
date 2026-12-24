@@ -11,8 +11,7 @@ import type { Trigger } from "./AutomationDefinition.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import type { Graph } from "./AutomationGraph.ts"
 import type { TraceStep } from "./Automations.ts"
-import { runInput } from "./AutomationFill.ts"
-import { startedWith, withWritten } from "./AutomationTrace.ts"
+import { traceShown } from "./AutomationTrace.ts"
 import { Clock, Effect, Layer, Option } from "effect"
 import type { Schema } from "effect"
 import { Headers } from "effect/http"
@@ -1170,10 +1169,7 @@ export const handlers = (
 						traced.ran !== null || traced.checkfuRun === null
 							? Effect.succeed(traced.ran ?? [])
 							: stepsOf(traced.checkfuRun),
-						(ran) => ({
-							steps: withWritten(traced.definition, ran, runInput(traced.run, traced.input)),
-							started: startedWith(traced.input),
-						}),
+						(ran) => traceShown(traced, ran),
 					),
 			),
 		AutomationStepTest: ({ definition, step, samples }) =>
