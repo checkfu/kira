@@ -5,12 +5,15 @@ import { Query, UiHttpApi } from "effect/ui"
 import { BotClient } from "./BotClient.ts"
 import { CodeClient } from "./CodeClient.ts"
 
-// What is read of the files the agents' host saved. Apart from the panel that shows them
-// (CodeFiles.ts): every visit loads the reads, and only one that opens the panel loads that.
+// What is read of the files the agents' host saved, or a session's machine has. Apart from the panel
+// that shows them (CodeFiles.ts): every visit loads the reads, and only one that opens it loads that.
 
-/** Whose saved files: a coding session's, or a person's conversation with a bot. */
-export const SavedKind = Schema.Literals(["code", "bot"])
-type SavedKind = typeof SavedKind.Type
+/**
+ * Whose files: a coding session's as the agents' host saved them, its on its person's own machine as
+ * they are now, or those of a person's conversation with a bot.
+ */
+export const SavedKind = Schema.Literals(["code", "machine", "bot"])
+export type SavedKind = typeof SavedKind.Type
 
 /**
  * What the agents' host can answer, as its release says: a page offers Files only where they can be
@@ -51,7 +54,7 @@ export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 			return ({ kind, id, path, page }) => {
 				const asked = { params: { id }, query: page === null ? { path } : { path, page } }
 				return HttpApiClientError.wrap(
-					kind === "code" ? code.saved.folder(asked) : bot.saved.folder(asked),
+					kind === "bot" ? bot.saved.folder(asked) : code.saved.folder(asked),
 				)
 			}
 		}),
@@ -72,7 +75,7 @@ export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
 			return ({ kind, id, path }) => {
 				const asked = { params: { id }, query: { path } }
 				return HttpApiClientError.wrap(
-					kind === "code" ? code.saved.file(asked) : bot.saved.file(asked),
+					kind === "bot" ? bot.saved.file(asked) : code.saved.file(asked),
 				)
 			}
 		}),
@@ -93,7 +96,7 @@ export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
 			return ({ kind, id, query }) => {
 				const asked = { params: { id }, query: { query } }
 				return HttpApiClientError.wrap(
-					kind === "code" ? code.saved.search(asked) : bot.saved.search(asked),
+					kind === "bot" ? bot.saved.search(asked) : code.saved.search(asked),
 				)
 			}
 		}),

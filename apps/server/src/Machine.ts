@@ -19,7 +19,7 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
-import type { StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
+import type { FilesTold, FilesWant, StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
 	Arranging,
@@ -421,6 +421,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(want._tag === "PutBack" ? TURN_BACK_WAIT : ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<TurnTold> => ({ _tag: "Unanswered" }))),
+					),
+				/** Reads the files in a session's worktree. Nothing of it is kept here. */
+				files: (session: string, want: FilesWant): Effect.Effect<LandAnswer<FilesTold>> =>
+					asking<LandAnswer<FilesTold>>((resume) => {
+						const giveUp = relay.askFiles(session, want, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<FilesTold> => ({ _tag: "Unanswered" }))),
 					),
 				/** The branches a session of a project can start from there. Nothing of it is kept here. */
 				branches: (of: BranchesOf): Effect.Effect<LandAnswer<StartBranches>> =>

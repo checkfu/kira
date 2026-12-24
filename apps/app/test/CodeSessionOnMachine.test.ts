@@ -199,6 +199,33 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("has its files for its person, and says to anyone else why they are not here", async () => {
+		const files = HtmlLocator.role("button", { name: "Files" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(files)
+			yield* page
+				.expect(
+					Locator.text(
+						"As they are on your machine now. kira passes them to this page and keeps none of them. Files whose names look like secrets are not shown.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(onStudio(BEA).layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(files)
+			yield* page
+				.expect(
+					Locator.text(
+						"Only its person reads the files here: they are on their machine, and kira keeps no copy.",
+					),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("search")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(onStudio("ada@example.com").layer), Effect.runPromise)
+	})
+
 	it("asked to end, says it ends when its machine is back, and is not asked twice", async () => {
 		const asked = (board: Board) => {
 			standing("working")(board)

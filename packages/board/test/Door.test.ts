@@ -4149,6 +4149,7 @@ describe("the door", () => {
 					readonly prompt: string
 					readonly harness?: string
 					readonly machine?: string
+					readonly agent?: string
 					readonly model?: string
 				},
 				from = hosted,
