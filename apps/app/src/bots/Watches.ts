@@ -58,8 +58,8 @@ import { notRead, part } from "./parts.ts"
 import { plural } from "../Plural.ts"
 
 // What a bot does when someone says something: each time a person's message in a channel says
-// the phrase, a new chat starts with the watch's words and what was said, and its person hears
-// the answer in their inbox.
+// the phrase, a new chat starts with the watch's words and what was said, and its answer
+// waits there, unread.
 
 /** The `field = value` lines typed, one to a line, without the empty ones. */
 const filtersOf = (text: string): ReadonlyArray<string> =>
@@ -445,7 +445,7 @@ export const Watches = Html.component({
 			h.p
 				.attrs(sx(part.hint, styles.said))
 				.children(
-					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, or when a webhook is delivered to its address. You hear its answer in your inbox.`,
+					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, or when a webhook is delivered to its address. What it answers waits under Bots, unread.`,
 				),
 			// what came of "Watch this page": the automation is made, off, for its person to turn on
 			model.made !== null &&

@@ -273,7 +273,11 @@ const runFailedWithSteps = (
 	const at = steps === undefined ? undefined : failedAt(steps)
 	return at === undefined || failed?.raw.length === 0
 		? failed
-		: { words: at.words, raw: [...new Set([at.raw, ...(failed?.raw ?? [])])] }
+		: {
+				words: at.words,
+				// the run's line is often the step's own after the step's name: said once
+				raw: [at.raw, ...(failed?.raw ?? []).filter((line) => !line.endsWith(at.raw))],
+			}
 }
 
 /** A failed run, said once. */

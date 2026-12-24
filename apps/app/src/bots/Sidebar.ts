@@ -316,7 +316,7 @@ const SHARED_ALONE = "A teammate's bot can only be talked to on its own."
  * A group said something its reader has not opened: one of its members answered and is not at work
  * again, and the member's bot is not one they muted.
  */
-const groupUnread = (group: GroupListed, muted: ReadonlyArray<string>): boolean =>
+export const groupUnread = (group: GroupListed, muted: ReadonlyArray<string>): boolean =>
 	group.members.some(
 		(member) =>
 			member.unreadAt !== null &&

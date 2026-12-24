@@ -19,6 +19,10 @@ const styles = stylex.create({
 	},
 })
 
+/** The dot on a rail's button: something new is there, and how much is said inside. */
+export const railDot = <M>(h: Html.H<M>, of: "chat" | "bots") =>
+	h.span.attrs({ "aria-hidden": "true", "data-dot": of, ...sx(styles.dot) })
+
 /**
  * A dot on the rail's Chat while any channel or conversation holds something new to its reader.
  * One they muted waits until they look: it tells them only of a mention (which is in the inbox).
@@ -35,6 +39,6 @@ export const ChatDot = Html.component({
 		Option.getOrElse(AsyncResult.value(h.queries.channels), () => []).some(
 			(channel) => channel.unread > 0 && !channel.muted,
 		)
-			? h.span.attrs({ "aria-hidden": "true", "data-dot": "chat", ...sx(styles.dot) })
+			? railDot(h, "chat")
 			: h.span.attrs({ hidden: "" }),
 })

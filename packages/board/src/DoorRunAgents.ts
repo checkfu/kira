@@ -199,7 +199,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const when =
 					moment === null ? `on ${given.cron} in ${given.timezone}${until}` : `at ${given.once}`
 				return {
-					done: `Made the automation ${title} (${id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and they hear your answer in their inbox.`,
+					done: `Made the automation ${title} (${id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and your answer waits there, unread.`,
 				}
 			}
 			case "TaskChange": {

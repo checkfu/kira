@@ -855,7 +855,7 @@ export const app = createApp({
 						to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
 						// and the chat's, while a channel or a conversation has something new
 						to.id === "chat" && ChatDot(h, { key: "chat-dot" }),
-						// and how many bots wait on the reader, on Bots'
+						// and how many bots wait on the reader, or that one said something new, on Bots'
 						to.id === "bots" &&
 							BotsNeedYou(h, {
 								key: "bots-need-you",

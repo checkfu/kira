@@ -7,6 +7,7 @@ import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import {
 	BotChatsMine,
+	BotsMuted,
 	HostedBots,
 	HostedBotsShared,
 	NotifySettingsOf,
@@ -14,14 +15,16 @@ import {
 	ShowBrowserNotice,
 } from "../Kira.ts"
 import { botChatHref } from "../routes.ts"
-import { GroupOf, SeeGroupChat } from "./GroupCalls.ts"
+import { railDot } from "../ChatDot.ts"
+import { GroupOf, GroupsOf, SeeGroupChat } from "./GroupCalls.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { botsListed } from "./Sidebar.ts"
+import { botsListed, groupUnread } from "./Sidebar.ts"
 
 // How many bots wait on their person, on the main navigation's Bots: the ones the Bots sidebar
-// lists under Needs you, counted from the same reading of them.
+// lists under Needs you, counted from the same reading of them. With none waiting, a dot while one
+// said something they have not opened: what a bot does on its own is told nowhere else.
 // Mounted on every page, it also says so in a browser notice when a chat comes to wait while the
 // tab is behind another, and reads what the open chat says as it shows.
 
@@ -110,6 +113,8 @@ export const BotsNeedYou = Html.component({
 					? {}
 					: undefined,
 		},
+		muted: { query: BotsMuted, args: () => ({}) },
+		groups: { query: GroupsOf, args: () => ({}) },
 		notify: { query: NotifySettingsOf, args: () => ({}) },
 		// the open conversation's members, only while one is open
 		group: {
@@ -221,11 +226,18 @@ export const BotsNeedYou = Html.component({
 	},
 	view: (h) => {
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
-		const waiting = botsListed(botsOf(h.queries), chats).filter(
-			({ doing }) => doing._tag === "NeedsYou",
-		).length
+		const muted = Option.getOrElse(AsyncResult.value(h.queries.muted), () => [])
+		const listed = botsListed(botsOf(h.queries), chats, null, muted)
+		const waiting = listed.filter(({ doing }) => doing._tag === "NeedsYou").length
+		const unread =
+			listed.some((bot) => bot.unread) ||
+			(Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups ?? []).some((group) =>
+				groupUnread(group, muted),
+			)
 		return waiting === 0
-			? h.span.attrs({ hidden: "" })
+			? unread
+				? railDot(h, "bots")
+				: h.span.attrs({ hidden: "" })
 			: h.span
 					.attrs({ "aria-hidden": "true", "data-bots-waiting": "", ...sx(styles.count) })
 					.children(waiting > COUNTED ? `${COUNTED}+` : String(waiting))

@@ -20,8 +20,8 @@ import type { Actor } from "./Values.ts"
 /**
  * What a bot that lives in kira does on its own, on a schedule: "every weekday at 9, tell me
  * what's due". Each time comes round it starts a chat with the task's words, as if its person
- * had said them; once the bot has answered, its person hears of it in their inbox, with the
- * answer's first lines. A missed time is not caught up.
+ * had said them; once the bot has answered, the chat is unread to its person, and
+ * their inbox holds only that it stopped. A missed time is not caught up.
  *
  * Its person makes one on a screen, or asks the bot to, which makes it at the door: only the bot
  * the task is for, and only for its own person.
@@ -680,7 +680,7 @@ export const makeBotTasks = (
 
 		/**
 		 * Runs a task now, for its person on a screen: a chat starts with its words as at its own
-		 * time, and they hear the answer in their inbox. Its schedule is as it was. Asked twice in
+		 * time, and the answer waits there, unread. Its schedule is as it was. Asked twice in
 		 * one minute it is the same chat.
 		 */
 		runNow: (id: string, actor: Actor): BotTask =>
