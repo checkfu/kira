@@ -8,48 +8,30 @@ import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
 import {
-	answerWords,
 	blankQuestion,
 	columnWords,
-	drawnOf,
 	EXAMPLES,
-	inOrder,
 	groupsOf,
-	inDollars,
-	leftOutWords,
 	measuresOf,
-	measureWords,
-	numberOf,
 	timeColumnOf,
-	valueWords,
 	VIEWS,
 } from "./dashboard/Charts.ts"
+import { figuresOf, NAMES_READ } from "./dashboard/Figure.ts"
 import {
 	AskQuestion,
-	AutomationsOf,
-	BotNames,
 	DashboardOf,
 	offsetHere,
 	EditDashboard,
 	failureText,
-	CyclesOf,
-	MilestonesOf,
-	People,
-	peopleOf,
-	Projects,
-	projectsOf,
 	readFailed,
 	refusedAs,
 } from "./Kira.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { priorityLabel, statusLabel } from "./Issue.ts"
 import { record } from "./RecordPage.ts"
 import { dashboardsHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { Chart } from "./ui/uicontext/components/charts/Chart.ts"
-import { Stat } from "./ui/uicontext/components/charts/Stat.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Select } from "./ui/uicontext/components/FormControls.ts"
@@ -64,7 +46,6 @@ import { color, corner, density, font } from "./ui/uicontext/components/tokens.s
 // line of history. Nothing a person types here is SQL: the board checks every name it is sent.
 
 const styles = stylex.create({
-	figure: { padding: 0, borderWidth: 0 },
 	grid: {
 		display: "grid",
 		gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))",
@@ -93,16 +74,6 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	failed: { margin: 0, fontSize: font.base, color: color.muted },
-	table: { width: "100%", borderCollapse: "collapse", fontSize: font.base },
-	cell: {
-		paddingBlock: 4,
-		paddingInline: 8,
-		borderBottomWidth: 1,
-		borderBottomStyle: "solid",
-		borderBottomColor: color.line,
-		textAlign: "start",
-	},
-	number: { textAlign: "end", fontVariantNumeric: "tabular-nums" },
 	editor: { display: "flex", flexDirection: "column", gap: 12 },
 	pickers: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 },
 	preview: { minHeight: 160 },
@@ -174,8 +145,6 @@ const DashboardMessage = UiSchema.TaggedEnum({
 	ChartSaved: { reason: Schema.NullOr(Schema.String) },
 })
 
-const DOLLARS = { style: "currency", currency: "USD" } as const
-
 const SHAPES = [
 	{ value: "bar", label: "Bars" },
 	{ value: "line", label: "Line" },
@@ -217,15 +186,6 @@ const measureValue = (question: Question): string =>
 
 const isView = Schema.is(LakeView)
 
-/** A status, a priority or a kind of actor, in the app's own words. */
-export const wordFor = (value: string): string | undefined =>
-	Object.entries(statusLabel).find(([status]) => status === value)?.[1] ??
-	Object.entries(priorityLabel).find(([priority]) => priority === value)?.[1] ??
-	Object.entries(KIND_WORDS).find(([kind]) => kind === value)?.[1]
-
-// an agent is a bot here or an AI app a person connected: the actor kind is the same for both
-const KIND_WORDS = { person: "People", agent: "AI apps and bots", system: "kira" } as const
-
 /** One dashboard, its charts answered. */
 export const DashboardPage = Html.component({
 	name: "DashboardPage",
@@ -241,12 +201,7 @@ export const DashboardPage = Html.component({
 			query: DashboardOf,
 			args: ({ props }) => ({ id: props.id, offset: offsetHere() }),
 		},
-		people: { query: People, args: () => ({}) },
-		projects: { query: Projects, args: () => ({}) },
-		automations: { query: AutomationsOf, args: () => ({}) },
-		bots: { query: BotNames, args: () => ({}) },
-		milestones: { query: MilestonesOf, args: () => ({}) },
-		cycles: { query: CyclesOf, args: () => ({}) },
+		...NAMES_READ,
 	},
 }).make({
 	init: () => ({ title: null, editing: null, error: null }),
@@ -485,102 +440,8 @@ export const DashboardPage = Html.component({
 		if (got === undefined && refusedAs(h.queries.dashboard, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-dashboard", props: { what: "dashboard" } })
 		}
-		const people = peopleOf(h.queries.people)
-		const projects = projectsOf(h.queries.projects)
-		// what a row's label names, in the words the rest of the app uses
-		const automations = AsyncResult.getOrElse(h.queries.automations, () => [])
-		const bots = AsyncResult.getOrElse(h.queries.bots, () => [])
-		const milestones = AsyncResult.getOrElse(h.queries.milestones, () => [])
+		const drawn = figuresOf(h.queries)
 		const cycles = AsyncResult.getOrElse(h.queries.cycles, () => [])
-		const labelOf =
-			(column: string | undefined) =>
-			(value: string | null): string =>
-				value === null
-					? column === "model"
-						? "Not known"
-						: "None"
-					: (valueWords(column, value) ??
-						wordFor(value) ??
-						people.find((each) => each.email === value)?.name ??
-						projects.find((each) => each.id === value)?.title ??
-						automations.find((each) => each.id === value)?.title ??
-						bots.find((each) => each.id === value)?.name ??
-						milestones.find((each) => each.id === value)?.name ??
-						cycles.find((each) => each.id === value)?.name ??
-						value)
-		/** One chart drawn: from a saved chart's answer, or the editor's preview. */
-		const drawn = (
-			key: string,
-			title: string,
-			question: Question,
-			answers: ReadonlyArray<Answer>,
-		) => {
-			const left = leftOutWords(answers)
-			return [
-				figure(key, title, question, answers),
-				left !== null && h.p.attrs(sx(styles.failed)).children(left),
-			]
-		}
-		const figure = (
-			key: string,
-			title: string,
-			question: Question,
-			answered: ReadonlyArray<Answer>,
-		) => {
-			// cycles in the order they come, not that of their ids
-			const answers =
-				question.group === "cycle" && question.bucket === undefined && question.order === "label"
-					? inOrder(
-							answered,
-							cycles.map((each) => each.id),
-						)
-					: answered
-			const format = inDollars(question) ? { format: DOLLARS } : {}
-			if (question.shape === "number") {
-				// the chart's own card frames it and says its title
-				return Stat(h, {
-					label: measureWords(question),
-					value: numberOf(answers),
-					...format,
-					style: styles.figure,
-				})
-			}
-			const named = labelOf(question.group)
-			// over time a row is a day or a week, and what splits it is its series
-			const rowOf = question.bucket === undefined ? named : labelOf(undefined)
-			if (question.shape === "table") {
-				return h.table
-					.attrs({ "aria-label": title, ...sx(styles.table) })
-					.children(
-						h.tbody.children(
-							answers.map((row, at) =>
-								h.tr
-									.key(String(at))
-									.children(
-										h.td.attrs(sx(styles.cell)).children(rowOf(row.label)),
-										row.series !== null && h.td.attrs(sx(styles.cell)).children(named(row.series)),
-										h.td.attrs(sx(styles.cell, styles.number)).children(answerWords(question, row)),
-									),
-							),
-						),
-					)
-			}
-			const split = question.bucket !== undefined && question.group !== undefined
-			const chart = drawnOf(answers, rowOf, split ? named : () => measureWords(question))
-			return Chart(h, {
-				key,
-				props: {
-					type: question.shape === "line" ? "line" : "bar",
-					label: title,
-					series: chart.series,
-					x: { kind: question.bucket === "day" ? "time" : "category" },
-					...format,
-					horizontal: question.shape === "bar" && question.bucket === undefined,
-					height: 220,
-					empty: "Nothing to count yet.",
-				},
-			})
-		}
 		// an archived one is only read: the board refuses a change to it
 		const archived = got?.dashboard.archived === true
 		const card = (chart: ChartAnswered, index: number) =>
@@ -603,7 +464,7 @@ export const DashboardPage = Html.component({
 					),
 					chart.failed !== null
 						? h.p.attrs(sx(styles.failed)).children(chart.failed)
-						: drawn(`chart:${index}`, chart.title, chart.question, chart.answers),
+						: drawn(h, `chart:${index}`, chart.title, chart.question, chart.answers),
 				)
 		const editing = model.editing
 		const question = editing?.question
@@ -762,7 +623,7 @@ export const DashboardPage = Html.component({
 										? InlineNotice(h, { tone: "danger", text: editing.error })
 										: editing.answers === null
 											? h.p.attrs(sx(styles.failed)).children("Asking…")
-											: drawn("preview", editing.title, question, editing.answers),
+											: drawn(h, "preview", editing.title, question, editing.answers),
 								),
 						),
 			),
