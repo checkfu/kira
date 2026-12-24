@@ -216,6 +216,8 @@ export const conversation = (
 				makeTeammateKey: () => Effect.die("no teammate is here"),
 				workspaceVault: () => Effect.succeed("vlt_workspace"),
 				dropVault: () => Effect.void,
+				makeFolder: (attempt: string) => Effect.succeed(`memstore_${attempt}`),
+				dropFolder: () => Effect.void,
 				archiveAgent: () => Effect.void,
 			},
 			(work) => Effect.sync(() => void held.push(work)),

@@ -53,6 +53,8 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
  *   GET  /api/bots/chats/:id/files/:file one of them, to download
  *   GET  /api/bots/chats/:id/library     every file the bot saved for its person, in this conversation
  *                                        and their others with it, ten conversations from ?from=
+ *   GET  /api/bots/:bot/kept             the files a bot keeps for the caller between conversations
+ *   GET  /api/bots/:bot/kept/:file       one of them, to download; DELETE deletes it
  *   GET  /api/bots/chats/:id/saved       a folder of what its computer last saved: ?path= &page=
  *   GET  /api/bots/chats/:id/saved/content   one of those files, to read: ?path=
  *   GET  /api/bots/chats/:id/saved/search    the lines of them that hold some text: ?query=
@@ -82,6 +84,9 @@ export type Checkfu = Pick<
 	| "attachedFile"
 	| "outputs"
 	| "outputHistory"
+	| "keptFiles"
+	| "keptFile"
+	| "dropKept"
 	| "fileBytes"
 	| "used"
 	| "turnCosts"
@@ -129,8 +134,21 @@ const OfFile = Schema.Struct({
 	id: ChatName,
 	file: Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,200}$/u)),
 })
+const OfKept = Schema.Struct({
+	agent: Schema.String,
+	file: Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,200}$/u)),
+})
 const OfAgent = Schema.Struct({
 	agent: Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u)),
+})
+
+const NO_FILE = new Answered({ status: 404, message: "No such file" })
+
+/** A file a bot wrote is always saved, never shown as a page of kira's. */
+const savedAs = (name: string) => ({
+	"content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+	"x-content-type-options": "nosniff",
+	"cache-control": "private, no-store",
 })
 
 export { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
@@ -169,6 +187,8 @@ const ofAsk = (answer: (id: string, ask: string) => Answer) =>
 	partsOf(OfAsk).pipe(Effect.flatMap(({ id, ask }) => answering(answer(id, ask))))
 const ofFile = (answer: (id: string, file: string) => Answer) =>
 	partsOf(OfFile).pipe(Effect.flatMap(({ id, file }) => answering(answer(id, file))))
+const ofKept = (answer: (bot: string, file: string) => Answer) =>
+	partsOf(OfKept).pipe(Effect.flatMap(({ agent, file }) => answering(answer(agent, file))))
 const ofAgent = (answer: (agent: string) => Answer) =>
 	partsOf(OfAgent).pipe(Effect.flatMap(({ agent }) => answering(answer(agent))))
 
@@ -551,6 +571,44 @@ export const makeBotRoutes = (
 		})
 
 	/**
+	 * The files a bot keeps for the caller: read from their own folder alone, whoever's bot it is,
+	 * and still theirs once it is retired or no longer shared.
+	 */
+	const folderHeld = (bot: string) =>
+		Effect.map(actorOf, (actor) => board.hosted.folderOf(bot, actor.by))
+	const keptRead = (bot: string) =>
+		Effect.gen(function* () {
+			const folder = yield* folderHeld(bot)
+			return folder === null
+				? { made: false, files: [] }
+				: { made: true, files: yield* checkfu.keptFiles(folder) }
+		})
+	const ownFolder = (bot: string) =>
+		Effect.filterOrFail(
+			folderHeld(bot),
+			(folder) => folder !== null,
+			() => NO_FILE,
+		)
+	const keptDownload = (bot: string, file: string): Answer =>
+		Effect.gen(function* () {
+			const { path, content } = yield* checkfu.keptFile(yield* ownFolder(bot), file).pipe(
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.fail(NO_FILE),
+				),
+			)
+			return HttpServerResponse.text(content, {
+				contentType: "application/octet-stream",
+				headers: savedAs(path.slice(path.lastIndexOf("/") + 1)),
+			})
+		})
+	const keptRemove = (bot: string, file: string): Answer =>
+		Effect.gen(function* () {
+			yield* checkfu.dropKept(yield* ownFolder(bot), file)
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
+	/**
 	 * One of those files, to download. Only a file the chat's bot left there, so an id is no key to
 	 * anything else on the host. Always saved, never shown: what a bot wrote is not run as a page
 	 * of kira's.
@@ -565,7 +623,7 @@ export const makeBotRoutes = (
 					.flatMap((save) => save.files)
 					.find((each) => each.id === file)
 			if (found === undefined) {
-				return yield* new Answered({ status: 404, message: "No such file" })
+				return yield* NO_FILE
 			}
 			const bytes = yield* checkfu.fileBytes(found.id)
 			return HttpServerResponse.stream(
@@ -578,11 +636,7 @@ export const makeBotRoutes = (
 				),
 				{
 					contentType: "application/octet-stream",
-					headers: {
-						"content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(found.name)}`,
-						"x-content-type-options": "nosniff",
-						"cache-control": "private, no-store",
-					},
+					headers: savedAs(found.name),
 				},
 			)
 		})
@@ -611,12 +665,16 @@ export const makeBotRoutes = (
 			),
 	)
 	const allGroup = HttpApiBuilder.group(BotApi, "all", (handlers) =>
-		handlers.handle("library", ({ query }) =>
-			Effect.andThen(
-				unkeptAnswer,
-				declared(everyLibraryRead(query.bot, query.from), "bots: a request failed"),
+		handlers
+			.handle("library", ({ query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(everyLibraryRead(query.bot, query.from), "bots: a request failed"),
+				),
+			)
+			.handle("kept", ({ params }) =>
+				Effect.andThen(unkeptAnswer, declared(keptRead(params.bot), "bots: a request failed")),
 			),
-		),
 	)
 	const savedGroup = HttpApiBuilder.group(BotApi, "saved", (handlers) =>
 		handlers
@@ -727,6 +785,8 @@ export const makeBotRoutes = (
 		HttpRouter.add("DELETE", `${CHAT}/waiting/:waited`, ofWaiting(waitingRemove)),
 		HttpRouter.add("POST", `${CHAT}/waiting/:waited/send`, ofWaiting(waitingSend)),
 		HttpRouter.add("POST", "/api/bots/:agent/retire", ofAgent(retire)),
+		HttpRouter.add("GET", "/api/bots/:agent/kept/:file", ofKept(keptDownload)),
+		HttpRouter.add("DELETE", "/api/bots/:agent/kept/:file", ofKept(keptRemove)),
 		HttpRouter.add("GET", `${CHAT}/files/:file`, ofFile(download)),
 		HttpRouter.add("POST", `${CHAT}/asks/:ask`, ofAsk(answer)),
 		HttpRouter.add("POST", `${CHAT}/asks-dropped`, ofChat(dropAsks)),

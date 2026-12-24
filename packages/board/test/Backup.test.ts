@@ -272,6 +272,8 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		"bot_watch_pages",
 		{ watch: "watch_1", url: "https://example.com/", every: 60, check_at: 5, text: "Hello" },
 	],
+	// where the agent service keeps a bot's files for one person, who alone is told of it
+	["bot_folders", { bot: "agent_1", person: "ada@example.com", store: "memstore_1", made_at: 1 }],
 	// a bot's notes and what changed in them, for its person alone (BotNotes.ts)
 	[
 		"bot_notes",
@@ -389,6 +391,7 @@ describe("a backup", () => {
 			hosted_bots:
 				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
+			bot_folders: "bot, person, store, made_at",
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",
 			bot_chat_channels:

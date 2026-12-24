@@ -103,6 +103,7 @@ export const TABLES = [
 	"bot_mentions",
 	"hosted_bots",
 	"hosted_bot_keys",
+	"bot_folders",
 	"model_keys",
 	"bot_budgets",
 	"bot_notes",
@@ -200,6 +201,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{
 		table: "hosted_vaults_gone",
 		why: "vaults the server has still to drop on the host: a chore, not content",
+	},
+	{
+		table: "host_folders_gone",
+		why: "kept files of deleted bots the server has still to drop on the host: a chore, not content",
 	},
 	{
 		table: "hosted_agents_gone",
@@ -358,6 +363,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	skill_files: `digest IN (SELECT json_extract(file.value, '$.digest') FROM skills, json_each(skills.files) AS file WHERE ${SKILL_SEEN_BY("?1")})`,
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
 	bot_notes: "person = ?1",
+	// which files a bot keeps for whom: theirs alone
+	bot_folders: "person = ?1",
 	// a run in a conversation holds what a watch heard in channels: its person's alone, as the conversation is
 	bot_conversation_runs: "person = ?1",
 	// a member's link of a chat app to a bot: theirs alone

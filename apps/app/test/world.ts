@@ -20,6 +20,7 @@ import type { Moved, Pointed } from "../src/PulseLine.ts"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
+import { KeptFilesOf } from "../src/bots/LibraryReads.ts"
 import { BotAsksOf, ReadBotAsks } from "../src/bots/Asks.ts"
 import { GroupOf, GroupsOf } from "../src/bots/GroupCalls.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
@@ -283,6 +284,7 @@ export const world = (
 		GroupOf.toLayer(
 			Effect.succeed(({ id }) => Effect.sync(() => board.botGroups.view(id, person(BEA, 9)))),
 		),
+		KeptFilesOf.toLayer(Effect.succeed(() => Effect.succeed({ made: false, files: [] }))),
 		// as where no host is set up
 		ConnectionKeyOf.toLayer(
 			Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: "No host is set up." }))),

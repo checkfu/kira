@@ -380,7 +380,7 @@ const Archiving = Schema.Union([
 
 /** What resetting a conversation does, asked before it is done. */
 const RESET_MEANS =
-	"The next message you send starts a new conversation. It keeps its memory, its automations and watches, and the files it saved as outputs. This conversation's working files stay readable under Earlier conversations."
+	"The next message you send starts a new conversation. It keeps its memory, its kept files, its automations and watches, and the files it saved as outputs. This conversation's working files stay readable under Earlier conversations."
 
 /** What the agent service does with a conversation's computer, said on its page. */
 /** What is said of a bot changed since a conversation began: it reaches only a conversation begun after. */
@@ -1425,6 +1425,7 @@ export const BotChatPage = Html.component({
 										props: {
 											of: LibraryOf.Chat({
 												chat: chat.id,
+												bot: chat.bot,
 												turns: turns.filter((turn) => turn.endedAt !== null).length,
 											}),
 										},

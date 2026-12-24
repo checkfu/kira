@@ -89,6 +89,8 @@ const setUp = (
 		) => Effect.Effect<string, CheckfuError>
 		/** Whether the host's forks remember their turns: by default, they do. */
 		readonly forks?: boolean
+		/** How the host answers being asked for a folder of kept files: by default, it makes one. */
+		readonly folder?: (attempt: string) => Effect.Effect<string, CheckfuError>
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
@@ -159,6 +161,9 @@ const setUp = (
 			},
 			workspaceVault: () => Effect.succeed("vlt_workspace"),
 			dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
+			makeFolder: (attempt: string) =>
+				options.folder?.(attempt) ?? Effect.succeed(`store_${attempt}`),
+			dropFolder: (folder: string) => Effect.sync(() => void dropped.push(folder)),
 			archiveAgent: (agent: string) =>
 				Effect.andThen(
 					options.archiving?.() ?? Effect.void,
@@ -281,6 +286,7 @@ describe("tending bots that live in kira", () => {
 					title: "Hi",
 					text: "Hi",
 					files: [],
+					folder: "store_kira-folder-chat_00000001",
 				},
 			])
 			assert.strictEqual(board.hosted.chat("chat_00000001")?.run, "sesn_1")
@@ -525,6 +531,86 @@ describe("tending a bot its person shares", () => {
 			yield* land
 			assert.deepStrictEqual(dropped, [`vlt_${teammates[0]?.life}`])
 			assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
+		}),
+	)
+
+	it.effect(
+		"gives every conversation of one person's the same folder, and a teammate another",
+		() =>
+			Effect.gen(function* () {
+				const { board, started, dropped, tend, land } = yield* sharedWithBen()
+				board.hosted.startChat({ id: "chat_adaadaadaada", bot: MAX, text: "One" }, person(ADA, 6))
+				yield* tend
+				yield* land
+				board.hosted.startChat({ id: "chat_adaadaadaadb", bot: MAX, text: "Two" }, person(ADA, 7))
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(
+					Object.fromEntries(started.map((chat) => [chat.kiraId, chat.folder])),
+					{
+						chat_0123456789ab: "store_kira-folder-chat_0123456789ab",
+						chat_adaadaadaada: "store_kira-folder-chat_adaadaadaada",
+						chat_adaadaadaadb: "store_kira-folder-chat_adaadaadaada",
+					},
+				)
+				board.disconnectBot(MAX, person(ADA, 10))
+				yield* tend
+				yield* land
+				assert.notInclude(dropped, "store_kira-folder-chat_adaadaadaada")
+				board.deleteBot(MAX, person(ADA, 11))
+				yield* tend
+				yield* land
+				assert.includeMembers(dropped, [
+					"store_kira-folder-chat_0123456789ab",
+					"store_kira-folder-chat_adaadaadaada",
+				])
+				assert.deepStrictEqual(board.hosted.foldersGone(5), [])
+			}),
+	)
+
+	it.effect("starts a conversation without a folder where the host will not make one", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = yield* setUp({
+				folder: () => Effect.fail(new CheckfuError({ status: 409, message: "Too many stores." })),
+			})
+			board.hosted.startChat({ id: "chat_adaadaadaada", bot: MAX, text: "One" }, person(ADA, 6))
+			yield* tend
+			yield* land
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				started.map((chat) => chat.folder),
+				[null],
+			)
+			assert.isNull(board.hosted.chat("chat_adaadaadaada")?.failure)
+		}),
+	)
+
+	it.effect("makes a folder again when the host no longer knows it", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = yield* setUp({
+				start: (chat) =>
+					chat.folder === "memstore_old"
+						? Effect.fail(
+								new CheckfuError({
+									status: 404,
+									message: "Memory store memstore_old not found.",
+									note: { type: "not_found_error" },
+								}),
+							)
+						: Effect.succeed("sesn_1"),
+			})
+			board.hosted.folderMade(MAX, ADA, "memstore_old", 5)
+			board.hosted.startChat({ id: "chat_adaadaadaada", bot: MAX, text: "One" }, person(ADA, 6))
+			for (let turn = 0; turn < 3; turn++) {
+				yield* tend
+				yield* land
+			}
+			assert.deepStrictEqual(
+				started.map((chat) => chat.folder),
+				["memstore_old", "store_kira-folder-chat_adaadaadaada"],
+			)
+			assert.strictEqual(board.hosted.chat("chat_adaadaadaada")?.run, "sesn_1")
 		}),
 	)
 

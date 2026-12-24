@@ -334,6 +334,11 @@ const calls = (host: Checkfu) =>
 		],
 		makeTeammateKey: [host.makeTeammateKey(bot, "life_1", DOOR, "kira_key_1")],
 		dropVault: [host.dropVault("vlt_1")],
+		makeFolder: [host.makeFolder("kira-folder-1")],
+		dropFolder: [host.dropFolder("memstore_1")],
+		keptFiles: [host.keptFiles("memstore_1")],
+		keptFile: [host.keptFile("memstore_1", "mem_1")],
+		dropKept: [host.dropKept("memstore_1", "mem_1")],
 		makeSecret: [
 			host.makeSecret(
 				{
@@ -445,7 +450,10 @@ const calls = (host: Checkfu) =>
 				text: "What is that flag?",
 			}),
 		],
-		startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
+		startChat: [
+			host.startChat(chatted),
+			host.startChat({ ...chatted, folder: "memstore_1", teammate: { door: DOOR } }),
+		],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
 			[null, "auto_1"].map((checkfuId) =>
 				host.twin({
