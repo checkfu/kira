@@ -1,3 +1,4 @@
+import { STEPS_FOR } from "@kira/board/AutomationHistory"
 import type { Definition } from "@kira/board/Automations"
 import { SECRET_SHOWN } from "@kira/board/WebHeaders"
 import { person } from "@kira/board/Values"
@@ -253,6 +254,24 @@ describe("a run's own page", () => {
 			const page = yield* HtmlPlay.make(TheRun, {})
 			yield* page.expect(Locator.text("Failed at Set it. No such issue.")).toExist()
 			yield* page.expect(Locator.text("Details")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says an old run's steps are no longer kept, and offers it from the start, not a retry", async () => {
+		const { layer } = world((made, sql) => {
+			waiting()(made)
+			made.automations.startedHere("a1.1", 7)
+			made.automations.ended("a1.1", "failed", 0, 9, undefined, undefined, "post: It said no.")
+			// so many have run since that this one is not among those kept whole
+			sql.run("UPDATE automations SET runs = 600 WHERE id = 'a1'")
+			made.automations.history.tend(STEPS_FOR + 10)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.expect(Locator.text("The steps of this run are no longer kept.")).toExist()
+			yield* page.expect(Locator.text("It said no.", { exact: false })).toExist()
+			yield* page.expect(button("Run again from the start")).toExist()
+			yield* page.expect(button("Retry the failed step")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

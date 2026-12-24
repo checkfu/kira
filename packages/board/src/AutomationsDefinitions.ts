@@ -9,6 +9,7 @@ import {
 import type { Trigger } from "./AutomationDefinition.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe } from "./AutomationLocal.ts"
+import { makeRunHistory } from "./AutomationHistory.ts"
 import { makeStepOutputs } from "./AutomationOutputs.ts"
 import { queueMostOf } from "./AutomationPace.ts"
 import { EndedHow, HOOK_OVERLAP } from "./AutomationRunTypes.ts"
@@ -118,6 +119,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 		/** Automations, the newest first; archived ones only when asked for. */
 		/** What each step of a run kira runs itself took in and gave back. */
 		outputs: makeStepOutputs(sql),
+		history: makeRunHistory(sql),
 
 		list: (archived = false): ReadonlyArray<Automation> =>
 			rows(

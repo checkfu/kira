@@ -285,7 +285,7 @@ export const AutomationRunPage = Html.component({
 				),
 			)
 		}
-		const { run, started, stillOnHost } = read
+		const { run, started, stillOnHost, stepsKept } = read
 		const now = nowOf(h)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
@@ -325,7 +325,7 @@ export const AutomationRunPage = Html.component({
 				? [{ label: "Outside", words: "Holds words from outside", icon: "globe" as const }]
 				: []),
 		]
-		const retries = onward === "retry" && run.endedHow === "failed"
+		const retries = onward === "retry" && run.endedHow === "failed" && stepsKept
 		const sendsAgain = retries ? retrySendsAgain(definition?.steps) : null
 		const small = { size: "sm", emphasis: "outline" } as const
 		const actions = detail.automation.archived
@@ -458,17 +458,24 @@ export const AutomationRunPage = Html.component({
 														"It waits its turn. Its steps show here once it starts."),
 										)
 								: RunFailure(h, failed)
-							: RunSteps(h, {
-									key: `steps:${run.id}`,
-									props: {
-										run: run.id,
-										going: run.state !== "ended",
-										done: run.endedHow === "done",
-										began: run.startedAt,
-										failed,
-										inKira: run.inKira,
-									},
-								}),
+							: stepsKept
+								? RunSteps(h, {
+										key: `steps:${run.id}`,
+										props: {
+											run: run.id,
+											going: run.state !== "ended",
+											done: run.endedHow === "done",
+											began: run.startedAt,
+											failed,
+											inKira: run.inKira,
+										},
+									})
+								: [
+										failed !== null && RunFailure(h, failed),
+										h.p
+											.attrs(sx(styles.note))
+											.children("The steps of this run are no longer kept."),
+									],
 					),
 					Dialog(h, {
 						key: "run-again-with-changes",
