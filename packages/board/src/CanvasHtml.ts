@@ -22,6 +22,17 @@ import {
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
+import {
+	bareRules,
+	controlIn,
+	controlLook,
+	controlText,
+	elementOf,
+	FIELD_TYPES,
+	standingAlone,
+	wordsIn,
+} from "./Control.ts"
+import type { Control } from "./Control.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas, drawnOf } from "./Instances.ts"
 import { asksForIcons } from "./Icons.ts"
@@ -225,6 +236,51 @@ export const drawingSrc = (
 	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`
 }
 
+/** The options of a select, the one it stands at marked. */
+const optionsHtml = (control: Extract<Control, { _tag: "Select" }>): string =>
+	control.options
+		.map(
+			(each) =>
+				`<option${each === control.value ? ' selected=""' : ""}>${escapeText(each)}</option>`,
+		)
+		.join("")
+
+/**
+ * A control as a browser's own element, `attrs` on it. For a picture it has no style sheet to say how
+ * a placeholder looks: an empty field holds it as its words.
+ */
+const controlHtml = (control: Control, attrs: string, picture: boolean): string => {
+	const words = "placeholder" in control ? wordsIn(control) : ""
+	const placed = picture && "placeholder" in control && control.value === ""
+	const { tag, attrs: own } = elementOf(placed ? { ...control, placeholder: "" } : control)
+	const value =
+		control._tag === "Range"
+			? String(control.value)
+			: control._tag === "Field"
+				? placed
+					? words
+					: control.value
+				: ""
+	const open =
+		`<${tag}${own
+			.map(([name, each]) => ` ${name}="${escapeAttr(placed && name === "type" ? "text" : each)}"`)
+			.join("")}` +
+		(value === "" ? "" : ` value="${escapeAttr(value)}"`) +
+		("checked" in control && control.checked ? ' checked=""' : "") +
+		`${attrs}>`
+	switch (control._tag) {
+		case "Area": {
+			const inside = placed ? words : control.value
+			// a browser takes off a line's end that starts it
+			return `${open}${inside.startsWith("\n") ? "\n" : ""}${escapeText(inside)}</textarea>`
+		}
+		case "Select":
+			return `${open}${optionsHtml(control)}</select>`
+		default:
+			return open
+	}
+}
+
 const write = (
 	canvas: Canvas,
 	layer: Layer,
@@ -237,7 +293,9 @@ const write = (
 	root = layer,
 ): void => {
 	const indent = "  ".repeat(depth)
-	const own = withStill(layer)
+	const control = layer.kind === "control" ? controlIn(layer.content) : undefined
+	const own =
+		control !== undefined && writing.pictures === true ? standingAlone(layer) : withStill(layer)
 	const bare = writing.shown === true || writing.pictures === true
 	// a picture is pressed by no one, and a browser's own look of a button would be in it
 	const button = writing.pictures !== true && buttonsIn(canvas.layers, root)(layer) === layer
@@ -307,6 +365,12 @@ const write = (
 		lines.push(`${indent}<img${attrs}${src}>`)
 		return
 	}
+	if (control !== undefined) {
+		const named = layer.name === "" ? "" : ` aria-label="${escapeAttr(layer.name)}"`
+		const attrs = `${named}${open.slice(`<${tag}`.length, -1)}`
+		lines.push(`${indent}${controlHtml(control, attrs, writing.pictures === true)}`)
+		return
+	}
 	if (layer.kind === "shader") {
 		lines.push(`${indent}${open}</div>`)
 		return
@@ -366,11 +430,14 @@ const rulesFor = (canvas: Canvas, root: Layer): string => {
 		at,
 		...layersIn(canvas, { parent: at.id }).flatMap(within),
 	]
-	return stateRules(
-		within(root),
-		buttonsIn(canvas.layers, root),
-		(each) => `[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`,
-	)
+	const layers = within(root)
+	const named = (each: Layer) => `[data-layer="${each.id.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
+	return [
+		...layers.flatMap((each) => bareRules(each, named(each))),
+		stateRules(layers, buttonsIn(canvas.layers, root), named),
+	]
+		.filter((rule) => rule !== "")
+		.join("\n")
 }
 
 /**
@@ -1157,9 +1224,15 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		left.push(...read.left)
 		// what the tag looks like with no style sheet, under what its own style says
 		// (a layer the canvas wrote says all of its look itself)
+		const type = (element.attrs.get("type") ?? "").toLowerCase()
+		const control = controlFrom(element)
+		if (control !== undefined && control.note !== undefined) {
+			left.push(control.note)
+		}
 		const looks = element.attrs.has("data-kind")
 			? new Map<string, string>()
-			: readStyles(tagLooks(element.tag)).styles
+			: readStyles(control === undefined ? tagLooks(element.tag) : controlLook(control.is._tag))
+					.styles
 		const press: ReadonlyArray<readonly [string, string]> =
 			element.tag === "button"
 				? [["press", element.attrs.has("disabled") ? "disabled" : "button"]]
@@ -1167,6 +1240,30 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		const styles = new Map([...looks, ...read.styles, ...press])
 		const named = element.attrs.get("data-name") ?? (element.tag === "div" ? "" : element.tag)
 		const name = named.slice(0, NAME_LIMIT)
+		if (element.tag === "input" && (type === "hidden" || PRESSED.has(type))) {
+			// one that is only told of draws nothing, and one that is pressed is a button of its words
+			return type === "hidden"
+				? []
+				: layer({
+						...element,
+						tag: "button",
+						children: [{ _tag: "Words", text: element.attrs.get("value") ?? "Submit" }],
+					})
+		}
+		if (control !== undefined) {
+			return [
+				{
+					kind: "control",
+					name: (element.attrs.get("data-name") ?? element.attrs.get("aria-label") ?? "").slice(
+						0,
+						NAME_LIMIT,
+					),
+					content: controlText(control.is),
+					styles,
+					inside: [],
+				},
+			]
+		}
 		if (element.tag === "svg") {
 			// an icon asked for by name is drawn before this reads it (Icons.ts): one still empty is none
 			if (asksForIcons(element.raw)) {
@@ -1327,6 +1424,87 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		left.push(`${skipped} of the theme's names, which no token can have`)
 	}
 	return { layers, left, tokens }
+}
+
+/** The words in an element, as they are written, its own elements' too. */
+const said = (element: Element): string =>
+	element.children.map((each) => (each._tag === "Words" ? each.text : said(each))).join("")
+
+const optionsIn = (element: Element): ReadonlyArray<Element> =>
+	element.children.flatMap((each) =>
+		each._tag === "Words" ? [] : each.tag === "option" ? [each] : optionsIn(each),
+	)
+
+/** An input that is pressed, as a button is. */
+const PRESSED: ReadonlySet<string> = new Set(["submit", "button", "reset"])
+
+/** What an input, a textarea or a select is as a control; undefined for any other element. */
+const controlFrom = (
+	element: Element,
+): { readonly is: Control; readonly note?: string } | undefined => {
+	const { tag, attrs } = element
+	const words = (name: string, most = 200) => (attrs.get(name) ?? "").slice(0, most)
+	const disabled = attrs.has("disabled")
+	if (tag === "textarea") {
+		const value = said(element).replace(/^\n/u, "").slice(0, 2000)
+		return { is: { _tag: "Area", placeholder: words("placeholder"), value, disabled } }
+	}
+	if (tag === "select") {
+		const all = optionsIn(element).map((each) => ({
+			label: said(each).replaceAll(/\s+/gu, " ").trim().slice(0, 200),
+			picked: each.attrs.has("selected"),
+		}))
+		const options = [...new Set(all.map(({ label }) => label))].slice(0, 100)
+		const picked = all.find((each) => each.picked && options.includes(each.label))?.label
+		return {
+			is: {
+				_tag: "Select",
+				options: options.length === 0 ? [""] : options,
+				value: picked ?? options[0] ?? "",
+				disabled,
+			},
+		}
+	}
+	const type = words("type").toLowerCase()
+	if (tag !== "input" || type === "hidden" || PRESSED.has(type)) {
+		return undefined
+	}
+	const checked = attrs.has("checked")
+	switch (type) {
+		case "checkbox":
+			return {
+				is: { _tag: attrs.get("role") === "switch" ? "Switch" : "Check", checked, disabled },
+			}
+		case "radio":
+			return { is: { _tag: "Radio", group: words("name"), checked, disabled } }
+		case "range": {
+			const number = (name: string, otherwise: number) => {
+				const read = Number.parseFloat(attrs.get(name) ?? "")
+				return Number.isFinite(read) ? read : otherwise
+			}
+			const min = number("min", 0)
+			const most = number("max", 100)
+			// as a browser does: a most that is under its least is its least, which can't be moved
+			const max = most > min ? most : min + 1
+			const value = Math.min(max, Math.max(min, number("value", (min + max) / 2)))
+			return { is: { _tag: "Range", min, max, value, disabled } }
+		}
+		default: {
+			const known = FIELD_TYPES.find((each) => each === type)
+			return {
+				is: {
+					_tag: "Field",
+					type: known ?? "text",
+					placeholder: words("placeholder"),
+					value: words("value"),
+					disabled,
+				},
+				...(known === undefined && type !== ""
+					? { note: `an input of type ${type}, which is drawn as a text field` }
+					: {}),
+			}
+		}
+	}
 }
 
 const STYLE_ELEMENT = /<style\b[^>]*>([\s\S]*?)<\/style>/giu
