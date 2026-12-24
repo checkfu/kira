@@ -6,6 +6,11 @@ public struct SavedPage: Codable, Equatable, Sendable, Identifiable {
 	public let path: String
 	public let title: String
 	public let at: Date
+	public init(path: String, title: String, at: Date) {
+		self.path = path
+		self.title = title
+		self.at = at
+	}
 	/// Its file's name, made from the path: a path is never a file name of its own.
 	public var id: String {
 		SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
