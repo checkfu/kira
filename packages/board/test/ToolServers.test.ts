@@ -95,6 +95,13 @@ describe("a project's tool servers", () => {
 				values: [{ name: "DATABASE_URL", from: "SHOP_DB" }],
 			},
 		])
+		// never by the name kira's own tools have
+		assert.deepStrictEqual(
+			machineServers([errors()], [{ ...CONNECTION, server: "https://kira/mcp" }]).map(
+				({ name }) => name,
+			),
+			["kira_2"],
+		)
 		assert.deepStrictEqual(machineServers([{ ...DATABASE, on: false }], []), [])
 		assert.deepStrictEqual(machineServers([errors()], []), [])
 		assert.deepStrictEqual(

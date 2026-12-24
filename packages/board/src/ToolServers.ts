@@ -131,9 +131,10 @@ export const machineServers = (
 	servers: ReadonlyArray<ProjectServer>,
 	connections: ReadonlyArray<Connected>,
 ): ReadonlyArray<MachineServer> => {
-	const taken = new Set(
-		servers.flatMap((server) => (server._tag === "Program" ? [server.name] : [])),
-	)
+	const taken = new Set([
+		"kira",
+		...servers.flatMap((server) => (server._tag === "Program" ? [server.name] : [])),
+	])
 	return servers.flatMap((server): ReadonlyArray<MachineServer> => {
 		if (!server.on || notOnMachines(server, connections) !== null) {
 			return []
