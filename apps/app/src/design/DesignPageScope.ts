@@ -1102,7 +1102,7 @@ export const scopeOf = ($: PageUpdate) => {
 		const frame = frameOf() ?? inView?.id
 		const page = shownPage()
 		if (readFile($.queries)?.archived === true || (frame === undefined && page === undefined)) {
-			return $.model
+			return $.set($.model)
 		}
 		// no frame to take it: the page takes frames, and for anything else its person is
 		// told what to do, here, in their words
@@ -1115,7 +1115,7 @@ export const scopeOf = ($: PageUpdate) => {
 	const onThePage = (html: string) => {
 		const page = shownPage()
 		return readFile($.queries)?.archived === true || page === undefined
-			? $.model
+			? $.set($.model)
 			: drawnIn({ page: page.id }, html)
 	}
 	const drawnIn = (home: { readonly parent: string } | { readonly page: string }, html: string) => {
