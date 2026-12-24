@@ -172,6 +172,16 @@ describe("a connection's key", () => {
 				}
 				assert.isTrue(sent.every((each) => each.line.startsWith("GET ")))
 				assert.strictEqual((yield* call(ADA, "POST", { value: TOKEN }, path)).status, 200)
+				// one on a person's own account is theirs to give a key to, once they are no admin too
+				board.people.setRole(BEN, "admin", person(ADA, 6))
+				board.connections.start(
+					{ id: "c_own", owner: "workspace", server: SERVER, ownAccount: BEN },
+					person(BEN, 7),
+					"k-own",
+				)
+				board.people.setRole(BEN, "member", person(ADA, 8))
+				const own = "/api/connections/c_own/key"
+				assert.strictEqual((yield* call(BEN, "POST", { value: NEXT }, own)).status, 200)
 			}),
 	)
 
