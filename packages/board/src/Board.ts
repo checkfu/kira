@@ -49,12 +49,13 @@ import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
+import { makeGitHubApps } from "./GitHubApps.ts"
 import { makeSealedSecrets } from "./SealedSecrets.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
-import { makeHookEvents } from "./HookEvents.ts"
+import { HookEvent, makeHookEvents } from "./HookEvents.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
 import { makeSlas } from "./Slas.ts"
@@ -135,6 +136,7 @@ import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
+import { makeDesignThumbs } from "./DesignThumbs.ts"
 import { makeDesigns } from "./Designs.ts"
 import { makeDuplicates } from "./Duplicates.ts"
 import { makeWhiteboards } from "./Whiteboards.ts"
@@ -519,6 +521,11 @@ export const makeBoard = (
 		(design, file) => files.attachedTo("doc", design, file),
 		(design, bot, layers) => atWork.did(design, bot, layers, false),
 	)
+	const designThumbs = makeDesignThumbs(
+		sql,
+		(design) => designs.canvas(design),
+		() => records.beat(),
+	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
 	const duplicates = makeDuplicates(sql, records, docs, designs, whiteboards)
 	const suggestions = makeSuggestions(sql, docs, records, notices.suggestionStands)
@@ -575,6 +582,9 @@ export const makeBoard = (
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)
 	const sealed = makeSealedSecrets(sql)
+	const github = makeGitHubApps(sql, (repo) => {
+		hookEvents.listed(repo, HookEvent.literals)
+	})
 	// what webhooks have delivered while nobody watched, and the signing secrets their checks read
 	const webhookSamples = makeWebhookSamples(sql)
 	const webhookVerifySecrets = makeWebhookVerifySecrets(sql)
@@ -1732,6 +1742,8 @@ export const makeBoard = (
 		hostHook,
 		/** Secrets the server reads back, as sealed text: see SealedSecrets.ts. */
 		sealed,
+		/** The workspace's own app on GitHub: see GitHubApps.ts. */
+		github,
 		/** What each person's devices are to be told while kira is closed: see Push.ts. */
 		push,
 		/** Links that open one thing without a sign-in: see PublicLinks.ts. */
@@ -2415,6 +2427,7 @@ export const makeBoard = (
 			nudged.clear()
 			return changed
 		},
+		designThumbs,
 		/** A bot said it is done with a design: the pages that have it open show it at work no longer. */
 		designDone: (design: string, bot: string): void => atWork.did(design, bot, [], true),
 		/** What bots did to designs since this was last asked, for the pages on them; asking empties it. */

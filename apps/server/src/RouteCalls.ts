@@ -4,7 +4,8 @@ import { HttpServerError, RouteNotFound } from "effect/http/HttpServerError"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
-import type * as Option from "effect/Option"
+import * as Headers from "effect/http/Headers"
+import * as Option from "effect/Option"
 import type * as Schema from "effect/Schema"
 import type * as Scope from "effect/Scope"
 
@@ -60,3 +61,17 @@ export const orNotOurs = (
 					: Effect.die(defect),
 		),
 	)
+
+/** The app's own address, as the page that calls says where it is; undefined for a call from no page. */
+export const ownOrigin = (request: HttpServerRequest): string | undefined => {
+	const sent = Headers.get(request.headers, "origin")
+	if (Option.isNone(sent)) {
+		return undefined
+	}
+	try {
+		const url = new URL(sent.value)
+		return url.protocol === "https:" || url.hostname === "localhost" ? url.origin : undefined
+	} catch {
+		return undefined
+	}
+}
