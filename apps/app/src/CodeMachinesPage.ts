@@ -22,6 +22,7 @@ import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { MachineSetup } from "./MachineSetup.ts"
+import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -34,7 +35,6 @@ import {
 	space,
 	weight,
 } from "./ui/uicontext/components/tokens.stylex.ts"
-import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 
 // The machines people connected to run Code sessions on: a person's computer, or any machine or
 // container that runs the connector, all the same thing here. Everyone sees every machine,
@@ -42,35 +42,12 @@ import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 // renames or disconnects one.
 
 const styles = stylex.create({
-	page: {
-		display: "grid",
-		gridTemplateRows: "auto minmax(0, 1fr)",
-		height: "100%",
-		minHeight: 0,
-	},
-	header: {
-		display: "flex",
-		alignItems: "center",
-		// between the hidden sidebar's button and the title, as on a page's bar
-		gap: space.sm,
-		height: density.header,
-		paddingInline: space.xl,
-		borderBlockEndWidth: 1,
-		borderBlockEndStyle: "solid",
-		borderBlockEndColor: color.line,
-	},
-	title: { margin: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
 	body: {
-		overflow: "auto",
 		paddingInline: space.xl,
 		paddingBlock: space.xl,
 		display: "flex",
 		flexDirection: "column",
 		gap: space.xl,
-		maxInlineSize: 760,
-		inlineSize: "100%",
-		marginInline: "auto",
-		boxSizing: "border-box",
 	},
 	card: {
 		display: "flex",
@@ -289,12 +266,12 @@ export const CodeMachinesPage = Html.component({
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const sessions = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => [])
 			const now = nowOf(h)
-			return h.div.attrs(sx(styles.page)).children(
-				// the hidden sidebar comes back from the row's start, as a page's bar has it
-				h.header
-					.attrs(sx(styles.header))
-					.children(ShowSidebarButton(h), h.h1.attrs(sx(styles.title)).children("Machines")),
-				h.div.attrs(sx(styles.body)).children(
+			return Page(
+				h,
+				{ trail: [{ label: "Machines" }] },
+				PageColumn(
+					h,
+					{ style: styles.body },
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					h.p
 						.attrs(sx(styles.note))

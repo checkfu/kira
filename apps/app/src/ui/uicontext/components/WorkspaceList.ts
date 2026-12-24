@@ -509,7 +509,7 @@ const styles = stylex.create({
 	empty: {
 		margin: 0,
 		paddingBlock: space.xs,
-		paddingInline: space.sm,
+		paddingInline: space.md,
 		color: color.faint,
 		fontSize: font.xs,
 	},

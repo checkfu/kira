@@ -3,7 +3,7 @@ import type { Definition } from "@kira/board/AutomationDefinition"
 import { formatProblems } from "@kira/board/AutomationFormat"
 import { RuleTest, testProblem, comparisonsOf } from "@kira/board/RuleTests"
 import { Option, Schema } from "effect"
-import { formOf, savedOf } from "./AutomationForm.ts"
+import { formOf, nameWords, savedOf } from "./AutomationForm.ts"
 
 export const TEMPLATE_BYTES = 65_536
 export const TOO_LARGE = "Choose a template up to 64 KiB."
@@ -177,14 +177,19 @@ export const readTemplate = (text: string): Review => {
 
 export const templateOf = (definition: Definition): Review => {
 	if (definition.trigger.kind !== "manual") {
-		return { error: "Only manual starts can be exported." }
+		return { error: "Only an automation run by hand can be exported." }
 	}
 	if (definition.trigger.on !== undefined) {
-		return { error: "Remove the record binding at trigger.on before exporting." }
+		return {
+			error:
+				"Only an automation that appears nowhere in particular can be exported; this one is run on a record.",
+		}
 	}
 	for (const [name, step] of Object.entries(definition.steps)) {
 		if (step.kind !== "if" && step.kind !== "transform" && step.kind !== "end") {
-			return { error: `Cannot export ${name} (${step.kind}).` }
+			return {
+				error: `Only If, Format and End steps can be exported, and “${nameWords(name)}” is another kind.`,
+			}
 		}
 	}
 	return review(project(definition))

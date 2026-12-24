@@ -240,9 +240,11 @@ const settings = (
 			.children("On your machines: sessions use the agents and folders each machine already has."),
 		// the workspace's end: reversible, and its sessions stay readable
 		project.archived
-			? Button(h, { size: "sm", emphasis: "ghost" })
-					.on("click", Message.ClickedRestoreWorkspace())
-					.children("Restore workspace")
+			? h.div.children(
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", Message.ClickedRestoreWorkspace())
+						.children("Restore workspace"),
+				)
 			: model.ending._tag === "Asking"
 				? h.div
 						.attrs({ role: "group", "aria-label": "Archive workspace" })
@@ -250,15 +252,19 @@ const settings = (
 							h.p.children(
 								"It leaves the sidebar and Code's list. Its sessions stay readable, and Restore brings it back.",
 							),
-							h.button
+							Button(h, { size: "sm", tone: "danger", emphasis: "outline" })
 								.attrs({ "aria-label": "Confirm archive workspace" })
 								.on("click", Message.ConfirmedArchive())
 								.children("Archive"),
-							h.button.on("click", Message.KeptWorkspace()).children("Keep"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", Message.KeptWorkspace())
+								.children("Keep"),
 						)
-				: Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", Message.AskedArchive())
-						.children("Archive workspace"),
+				: h.div.children(
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", Message.AskedArchive())
+							.children("Archive workspace"),
+					),
 	)
 
 export const CodeWorkspacePage = Html.component({
@@ -459,10 +465,9 @@ export const CodeWorkspacePage = Html.component({
 								? "Its chat and saved work are removed for good."
 								: `Its chat and saved work are removed for good, and its machine forgets the branch and the folder${machines.some((each) => each.id === session.machine && !each.online) ? ", once it is back" : ""}.`,
 						),
-					h.button
+					Button(h, { size: "sm", tone: "danger", emphasis: "ghost" })
 						.attrs({
 							"aria-label": `Confirm delete ${label}: its chat and saved work are removed for good`,
-							...sx(styles.delete),
 						})
 						.on("click", Message.ConfirmedDelete({ id: session.id }))
 						.children("Delete for good"),

@@ -27,9 +27,10 @@ const theme = stylex.create({
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 28 },
 	count: { marginInlineStart: 6, opacity: 0.7, fontVariantNumeric: "tabular-nums" },
 	row: { display: "flex", alignItems: "center", gap: 4, paddingInlineStart: 8 },
-	// the name is read first and is the longer, such as font-weight-1; the value has what is left
+	// the name is read first and is the longer, such as font-weight-1; the value has what is left, and
+	// never less than a color such as #3b82f6 takes
 	name: { flexBasis: 0, flexGrow: 3 },
-	value: { flexBasis: 0, flexGrow: 2 },
+	value: { flexBasis: 0, flexGrow: 2, minWidth: 82 },
 	// what can be done with a row, out of the way until it is pointed at or the keys reach it
 	asked: {
 		display: "flex",

@@ -55,8 +55,8 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 		[
 			unfold,
 			press("Add a watch"),
-			fill("When a message says", "deploy", region("When someone says")),
-			fill("What to do", "Say what shipped", region("When someone says")),
+			fill("When a message says", "deploy", region("Watches")),
+			fill("What to do", "Say what shipped", region("Watches")),
 			press("Set watch"),
 		],
 	],

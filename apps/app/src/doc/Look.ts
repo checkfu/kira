@@ -114,23 +114,32 @@ const CoverPick = Html.component({
 }).make({
 	init: () => ({ storing: false }),
 	update: {
-		Picked: ($, { file }) =>
-			$.model.storing
-				? $.model
-				: $.evolve({ storing: true }).run(
-						AttachFiles.make({
-							homeType: "doc",
-							home: $.props.id,
-							files: [file],
-						}).pipe(
-							Command.match({
-								onSuccess: ([stored]) =>
-									CoverPickMessage.Stored({ file: stored?.id ?? null, reason: null }),
-								onFailure: (failure) =>
-									CoverPickMessage.Stored({ file: null, reason: failureText(failure) }),
-							}),
-						),
-					),
+		Picked: ($, { file }) => {
+			if ($.model.storing) {
+				return $.model
+			}
+			// a browser's file chooser can be asked for any file, whatever the field accepts
+			if (!SHOWN_PICTURES.has(file.type)) {
+				return $.set($.model).send(
+					ToastProvider,
+					failedLook(`${file.name} isn't a picture a cover can show.`),
+				)
+			}
+			return $.evolve({ storing: true }).run(
+				AttachFiles.make({
+					homeType: "doc",
+					home: $.props.id,
+					files: [file],
+				}).pipe(
+					Command.match({
+						onSuccess: ([stored]) =>
+							CoverPickMessage.Stored({ file: stored?.id ?? null, reason: null }),
+						onFailure: (failure) =>
+							CoverPickMessage.Stored({ file: null, reason: failureText(failure) }),
+					}),
+				),
+			)
+		},
 		Stored: ($, { file, reason }) =>
 			file === null
 				? $.evolve({ storing: false }).send(
