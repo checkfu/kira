@@ -1,4 +1,5 @@
 import { cautionsOf } from "./SkillImport.ts"
+import { READY_BOTS } from "./ReadyBots.ts"
 import { LINES_A_PAGE } from "./Activity.ts"
 import { hostsFrom } from "./Attached.ts"
 import { attachedOrRefuse } from "./AttachedRead.ts"
@@ -473,11 +474,15 @@ export const handlers = (
 					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
 				)
 			}),
-		HostedBotCopy: ({ from, id, zone }, { headers }) =>
+		HostedBotCopy: ({ from, id, zone, first }, { headers }) =>
 			acting((actor) => {
 				personOnly("MakeBot", actor)
 				if (!hosted) {
 					throw refusal("NotAllowedHere", NO_HOST)
+				}
+				const had = first === true ? board.hosted.firstOf(personFor(actor)) : undefined
+				if (had !== undefined) {
+					return { bot: had, left: [] }
 				}
 				return board.copyBot(
 					from,
@@ -643,7 +648,18 @@ export const handlers = (
 		BotTemplates: (_) =>
 			acting((actor) => {
 				const names = new Map(board.people.list().map((each) => [each.email, each.name]))
-				return board.hosted.templates(personFor(actor)).map((template) => ({
+				const own = READY_BOTS.map(({ tasks, watches, ...bot }) => ({
+					...bot,
+					byName: "kira",
+					ready: true,
+					// in the caller's own time zone once copied
+					tasks: tasks.map((task) => ({ ...task, timezone: "UTC" })),
+					watches: watches.map(({ prompt, phrase, event }) => ({
+						prompt,
+						phrase: phrase ?? event ?? "",
+					})),
+				}))
+				const offered = board.hosted.templates(personFor(actor)).map((template) => ({
 					...template,
 					byName: names.get(template.by) ?? template.by,
 					tasks: board
@@ -652,7 +668,10 @@ export const handlers = (
 					watches: board
 						.templateParts(template.id, template.by, actor.at)
 						.watches.map(({ prompt, phrase }) => ({ prompt, phrase })),
+					ready: false,
+					purpose: board.hosted.get(template.id)?.purpose ?? "",
 				}))
+				return [...own, ...offered]
 			}),
 		BotWatches: ({ bot }) => acting((actor) => board.watches.of(bot, personFor(actor))),
 		BotWatchAdd: ({ watch }) => acting((actor) => board.watches.add(watch, actor)),

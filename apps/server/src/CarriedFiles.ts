@@ -71,6 +71,8 @@ export interface Carrying {
 	) => Effect.Effect<LeftBehind | null, E | ZipError | UploadUnread>
 	/** Whether a record of the export is here already, by its id there: its files are not sent again. */
 	readonly isHere: (type: "doc" | "channel" | "message", id: string) => boolean
+	/** Which files of the export came in with some record, by the endings of their ids here. */
+	readonly cameIn: (endings: ReadonlyArray<string>) => ReadonlySet<string>
 }
 
 const hex = (bytes: ArrayBuffer) =>
@@ -82,6 +84,7 @@ export const carrying = (
 	source: string,
 	put: (blob: string, bytes: Uint8Array, kind: string) => Effect.Effect<void, UploadUnread>,
 ): Carrying => ({
+	cameIn: board.files.endingsOf,
 	isHere: (type, id) => {
 		const here = `${source}:${id}`
 		switch (type) {

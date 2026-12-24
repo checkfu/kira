@@ -717,17 +717,19 @@ export const workspaceSource =
 								}),
 					} satisfies TrackerDocument)
 				}
-				return {
-					items,
-					next: null,
-					left: [
-						...left,
-						...layout.loose.map((path) => ({
-							what: path,
-							why: "It is in no page's folder: it came in only where a page shows it.",
-						})),
-					],
-				}
+				const came = held.cameIn(layout.loose.map(hashOf))
+				const loose = layout.loose.flatMap((path) => {
+					if (came.has(hashOf(path))) {
+						return []
+					}
+					const name = nameOf(path)
+					const why = unfit(name, layout.others.get(path)?.size ?? 0)
+					// in the words a page that shows it says it in, so it is named once
+					return [
+						why === undefined ? { what: path, why: "No page shows it." } : { what: name, why },
+					]
+				})
+				return { items, next: null, left: [...left, ...loose] }
 			}).pipe(
 				Effect.mapError((error) => (error._tag === "SourceError" ? error : uploadError(error))),
 			)

@@ -60,6 +60,29 @@ describe("Settings' Import section", () => {
 	})
 })
 
+describe("while kira's imports are not read", () => {
+	const reading = (read: Effect.Effect<never, Refused>) => async (words: string) => {
+		const { layer } = world()
+		const imports = ImportsOf.toLayer(Effect.succeed(() => read))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(words)).toExist()
+			// one may be running: nothing here offers to start another
+			yield* page.expect(HtmlLocator.role("button", { name: "Start" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("radio", { name: "Docs (.zip)" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, imports)), Effect.runPromise)
+	}
+
+	it("offers no start until it is known that none is running", () =>
+		reading(Effect.never)("Loading…"))
+
+	it("says so when they could not be read", () =>
+		reading(
+			Effect.fail(new Refused({ tag: "Unavailable", message: "The workspace did not answer." })),
+		)("Couldn't load the imports"))
+})
+
 describe("starting an import from GitHub", () => {
 	it("sends the repositories, and the token only when one is given; the token leaves the page", async () => {
 		const { layer } = world()

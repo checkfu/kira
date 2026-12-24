@@ -104,7 +104,7 @@ export const clientOver = (
 		Layer.provide(
 			served(
 				Effect.sync(() => {
-					const answers = handlers(board, PLAIN_HEADERS)
+					const answers = handlers(board, PLAIN_HEADERS, { hosted: true })
 					return held === null && lost === null && marks === null && lostPaste === null
 						? answers
 						: {
@@ -135,8 +135,8 @@ export const clientOver = (
 		),
 	)
 
-const SERVER = (board: Board) => ({
-	"/api/code/models": { models: ["model-one"] },
+const SERVER = (board: Board, models: ReadonlyArray<string>) => ({
+	"/api/code/models": { models },
 	"/api/code/offers": { savedFiles: true },
 	"/api/code/environments": { environments: [] },
 	"/api/code/vaults": { vaults: [] },
@@ -205,6 +205,8 @@ export const serverOver =
 		heard: Array<string> = [],
 		/** imports started that the board takes and whose answer is lost on the way back: how many more */
 		lostStarts: { left: number } | null = null,
+		/** what the agents' host can run: none is a workspace with no model key */
+		models: ReadonlyArray<string> = ["model-one"],
 	): typeof globalThis.fetch =>
 	async (input, init) => {
 		const url = new URL(
@@ -268,7 +270,7 @@ export const serverOver =
 						)
 			return why === null ? Response.json({}) : Response.json({ error: why }, { status: 409 })
 		}
-		const served = SERVER(board)
+		const served = SERVER(board, models)
 		const isServerPath = (path: string): path is keyof typeof served => Object.hasOwn(served, path)
 		return isServerPath(url.pathname)
 			? Response.json(served[url.pathname])
@@ -286,6 +288,7 @@ export const appLayer = (
 		lostPaste = null,
 		lostStarts = null,
 		heard = [],
+		models,
 		history,
 	}: {
 		readonly board?: Board
@@ -299,12 +302,16 @@ export const appLayer = (
 		readonly lostStarts?: { left: number } | null
 		/** where the words sent to the agents' host are put */
 		readonly heard?: Array<string>
+		/** what the agents' host can run; one model where a test does not say */
+		readonly models?: ReadonlyArray<string>
 		/** the browser's history, when a test reads what is written to it */
 		readonly history?: ReturnType<typeof Router.memoryHistory>
 	} = {},
 ) =>
 	servicesOver(clientOver(board, held, lost, marks, lostPaste)).pipe(
-		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard, lostStarts))),
+		Layer.provide(
+			Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard, lostStarts, models)),
+		),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at, history })),

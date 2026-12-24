@@ -17,7 +17,7 @@ import { createInterface } from "node:readline"
 import { parseArgs } from "node:util"
 import { databaseAt } from "../../../packages/board/tools/DatabaseAt.ts"
 import { DUMP_PREFIX } from "../src/DumpRoute.ts"
-import { cfBucket } from "./CfWorld.ts"
+import { askDoor, cfBucket, orStopped, runCf } from "./CfWorld.ts"
 import { newestBackup, restore } from "./RestoreStep.ts"
 
 const { values } = parseArgs({
@@ -65,10 +65,10 @@ const save = (bucket: string, key: string, path: string): boolean => {
 	}
 }
 const send = (bucket: string, key: string, path: string, kind: string) =>
-	void execFileSync(
+	void runCf(
 		cf,
 		["r2", "objects", "put", key, "--bucket-name", bucket, "--file", path, "--content-type", kind],
-		{ stdio: ["ignore", "ignore", "inherit"] },
+		["ignore", "ignore", "inherit"],
 	)
 
 /** The backup to use, as a file here; undefined when there is none. */
@@ -86,46 +86,47 @@ const chosen = async (): Promise<string | undefined> => {
 	return local
 }
 
-let done = false
-try {
+const putBack = async (): Promise<boolean> => {
 	const path = await chosen()
 	if (path === undefined) {
 		process.stderr.write("No backup could be read from that bucket.\n")
-	} else {
-		const { from } = values
-		done = await restore(databaseAt(join(folder, "check.sqlite")), {
-			backup: () => createInterface({ input: createReadStream(path), crlfDelay: Infinity }),
-			leave: (key) => Promise.resolve(send(files, key, path, "application/x-ndjson")),
-			from:
-				from === undefined
-					? undefined
-					: (key) => {
-							const file = join(folder, "file")
-							return Promise.resolve(save(from, key, file) ? readFileSync(file) : undefined)
-						},
-			copies: {
-				keys: cfBucket(cf, copies).keys,
-				put: (key, bytes, kind) => {
-					const file = join(folder, "file")
-					writeFileSync(file, bytes)
-					return Promise.resolve(send(copies, key, file, kind))
-				},
-			},
-			ask: async () => {
-				const response = await fetch(`${door.replace(/\/+$/u, "")}/seed`, { method: "POST" })
-				return { status: response.status, text: await response.text() }
-			},
-			read: (key) => {
-				const file = join(folder, "report.json")
-				return Promise.resolve(save(files, key, file) ? readFileSync(file, "utf8") : undefined)
-			},
-			pause: (ms) =>
-				new Promise((resolve) => {
-					setTimeout(resolve, ms)
-				}),
-			say: (line) => void process.stdout.write(`${line}\n`),
-		})
+		return false
 	}
+	const { from } = values
+	return restore(databaseAt(join(folder, "check.sqlite")), {
+		backup: () => createInterface({ input: createReadStream(path), crlfDelay: Infinity }),
+		leave: (key) => Promise.resolve(send(files, key, path, "application/x-ndjson")),
+		from:
+			from === undefined
+				? undefined
+				: (key) => {
+						const file = join(folder, "file")
+						return Promise.resolve(save(from, key, file) ? readFileSync(file) : undefined)
+					},
+		copies: {
+			keys: cfBucket(cf, copies).keys,
+			put: (key, bytes, kind) => {
+				const file = join(folder, "file")
+				writeFileSync(file, bytes)
+				return Promise.resolve(send(copies, key, file, kind))
+			},
+		},
+		ask: () => askDoor(door.replace(/\/+$/u, ""), "/seed"),
+		read: (key) => {
+			const file = join(folder, "report.json")
+			return Promise.resolve(save(files, key, file) ? readFileSync(file, "utf8") : undefined)
+		},
+		pause: (ms) =>
+			new Promise((resolve) => {
+				setTimeout(resolve, ms)
+			}),
+		say: (line) => void process.stdout.write(`${line}\n`),
+	})
+}
+
+let done = false
+try {
+	done = await orStopped(putBack)
 } finally {
 	rmSync(folder, { recursive: true, force: true })
 }

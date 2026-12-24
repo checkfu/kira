@@ -2,7 +2,11 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
+import { FIRST_BOT } from "@kira/board/ReadyBots"
+import type { HostedBotCopied } from "@kira/board/Api"
+import { BotChatsMine, CopyBot, HostedBots, HostedBotsShared } from "../Kira.ts"
+import { CodeModels } from "../CodeRun.ts"
+import type { Failure } from "../kira/Client.ts"
 import { ConversationsOpenedOf } from "../kira/HostedBots.ts"
 import { AppRoute } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
@@ -13,8 +17,9 @@ import { GroupsOf } from "./GroupCalls.ts"
 // Where Bots opens: into a conversation, never a list. The one the person last had open, or
 // wrote in, is theirs — a bot's answer or a task run in the background moves no conversation to
 // the top here. With none they were in, the newest of their chats and groups, and with none of
-// their own, the first bot they have. With none at all, Yours, which says how to make one: kira
-// makes no bot for anyone.
+// their own, the first bot they have. With none at all, a first bot is made
+// for them where one can run, once: one who retired theirs, or has no model key, goes to Yours, which
+// says how to make one.
 
 interface Read {
 	readonly id: string
@@ -100,6 +105,8 @@ export const whereTo = (
 export const LandingMessage = UiSchema.TaggedEnum({
 	/** a read finished, with an answer or a failure */
 	SettledRead: {},
+	/** a first bot was made, or was there already; null when none could be */
+	MadeFirst: { id: Schema.NullOr(Schema.String) },
 })
 
 /** Whether a read has an answer or a failure: its result is no longer on its way. */
@@ -134,6 +141,8 @@ export const Landing = Html.component({
 		// a page may meet an older server with no groups: none, then, and the chats decide
 		groups: { query: GroupsOf, args: () => ({}), onChange: whenSettled },
 		opened: { query: ConversationsOpenedOf, args: () => ({}), onChange: whenSettled },
+		// what a first bot could run on: none where there is no model key, or no answer
+		models: { query: CodeModels, args: () => ({}), onChange: whenSettled },
 	},
 }).make({
 	init: () => ({ stand: { _tag: "Reading" } }),
@@ -153,12 +162,30 @@ export const Landing = Html.component({
 					settledOr($.queries.shared, []),
 					settledOr($.queries.opened, []),
 				)
-				return at === null
-					? $.model
+				const models = settledOr($.queries.models, [])
+				if (at === null || (at._tag === "yours" && models === undefined)) {
+					return $.model
+				}
+				return at._tag === "yours" && models !== undefined && models.length > 0
+					? $.evolve({ stand: { _tag: "Going" } }).run(
+							CopyBot.make({ from: FIRST_BOT, first: true }).pipe(
+								Command.match({
+									onSuccess: ({ bot }: HostedBotCopied) => LandingMessage.MadeFirst({ id: bot.id }),
+									onFailure: (_: typeof Failure.Type) => LandingMessage.MadeFirst({ id: null }),
+								}),
+							),
+						)
 					: $.evolve({ stand: { _tag: "Going" } }).run(
 							Router.replace(AppRoute, placeOf(at)).pipe(Command.asNoop),
 						)
 			},
+			MadeFirst: ({ id }) =>
+				$.evolve({}).run(
+					Router.replace(
+						AppRoute,
+						placeOf(id === null ? { _tag: "yours" } : { _tag: "bot", id }),
+					).pipe(Command.asNoop),
+				),
 		}),
 	view: (h) =>
 		Page(

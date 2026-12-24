@@ -185,6 +185,7 @@ const load = (s: LandingSteps, reads: Reads, read: Read) => {
 const landedIn = (world: World, order: ReadonlyArray<Read>, openedRefused: boolean) =>
 	Effect.gen(function* () {
 		const s = yield* Story.make(Landing, {})
+		s.loaded("models", [])
 		order.forEach((read, at) => {
 			if (at > 0) {
 				// a read before the last decides nothing
@@ -231,6 +232,7 @@ describe("the Bots landing when a read fails", () => {
 	it("is not stuck on Opening: an older server's refused groups mean none, and the chats decide", async () => {
 		await Effect.gen(function* () {
 			const s = yield* Story.make(Landing, {})
+			s.loaded("models", [])
 			s.loaded("bots", [bot(MAX, "Max")])
 				.loaded("shared", [])
 				.loaded("chats", [chat(C1, 5)])
@@ -245,6 +247,7 @@ describe("the Bots landing when a read fails", () => {
 	it("goes to Yours, which says how to make a bot, when the bots' own read fails", async () => {
 		await Effect.gen(function* () {
 			const s = yield* Story.make(Landing, {})
+			s.loaded("models", [])
 			s.loaded("shared", [])
 				.loaded("chats", [])
 				.loaded("groups", { groups: [] })

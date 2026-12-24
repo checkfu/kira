@@ -162,6 +162,7 @@ const NOT_MOVES = {
 	mayTell: "a read: the bot, for whoever may change what it is told",
 	toolsToTell: "a read: its connected apps' tools, when a conversation has not heard them",
 	toolsTold: "what a conversation was told of its bot's tools: the bot's own state is not changed",
+	firstOf: "a read: the bot of a person who ever had one",
 	doorSeen: "a read: the door address any request through the door last said",
 	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",
 	open: "the person has a chat open: where they last were, nothing of a bot or a chat",

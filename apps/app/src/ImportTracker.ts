@@ -26,6 +26,7 @@ import { githubKey } from "@kira/board/GitHubKey"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
@@ -336,6 +337,14 @@ export const ImportTracker = Html.component({
 			}),
 		]
 		const openView = () => {
+			// one may be running that is not known of yet: nothing offers to start another
+			if (imports === undefined) {
+				return [
+					AsyncResult.isFailure(h.queries.imports)
+						? NotLoaded(h, { key: "not-loaded", props: { what: "the imports" } })
+						: h.p.attrs(sx(styles.hint)).children("Loading…"),
+				]
+			}
 			if (open === undefined) {
 				return [
 					SegmentedControl(h, {

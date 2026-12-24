@@ -25,6 +25,8 @@ const template: BotTemplateWhole = {
 	byName: "Ada",
 	tasks: [{ prompt: "Sort what came in.", cron: "0 9 * * 1-5", timezone: "UTC" }],
 	watches: [{ prompt: "Look into it.", phrase: "outage" }],
+	ready: false,
+	purpose: "",
 }
 
 /** What a copy comes back with is left aside: a scene matches it by its arguments. */
@@ -87,7 +89,7 @@ describe("bots teammates offer as templates", () => {
 				made.people.invite(ADA, person(BEA, 1))
 				made.people.join(ADA, "Ada", person(ADA, 1))
 				made.hosted.make(
-					{ id: MAX, name: "Triage", emoji: "🦉", instructions: "Sort." },
+					{ id: MAX, name: "Sorter", emoji: "🦉", instructions: "Sort." },
 					person(ADA, 2),
 					null,
 				)
@@ -112,12 +114,12 @@ describe("bots teammates offer as templates", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTemplates, {})
-			yield* page.click(copy)
+			yield* page.click(HtmlLocator.role("button", { name: "Make a copy of Sorter" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const mine = held?.hosted.of(BEA) ?? []
 		assert.deepStrictEqual(
 			mine.map((each) => each.name),
-			["Triage"],
+			["Sorter"],
 		)
 		const id = mine[0]?.id ?? ""
 		// its task comes over as an automation of the copy's (KIR-771)
