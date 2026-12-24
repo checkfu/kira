@@ -177,6 +177,9 @@ const styles = stylex.create({
 	tools: {
 		display: "inline-flex",
 		flexWrap: "wrap",
+		// in a narrow box the choices have the whole line, over the clip, the microphone and Send
+		flexBasis: { default: "auto", "@container composer (max-width: 420px)": "100%" },
+		order: { default: 0, "@container composer (max-width: 420px)": -1 },
 		alignItems: "center",
 		gap: space.xs,
 		minWidth: 0,
