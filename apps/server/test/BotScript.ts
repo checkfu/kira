@@ -217,6 +217,7 @@ export const conversation = (
 				workspaceVault: () => Effect.succeed("vlt_workspace"),
 				dropVault: () => Effect.void,
 				makeFolder: (attempt: string) => Effect.succeed(`memstore_${attempt}`),
+				keptOutputs: () => Effect.succeed([]),
 				dropFolder: () => Effect.void,
 				archiveAgent: () => Effect.void,
 			},

@@ -1,6 +1,7 @@
 import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST, SAID_TYPES } from "@kira/board/Said"
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
+import type { KeptOnHost } from "@kira/board/HostedBotTypes"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { labelOf } from "@kira/board/ModelProviders"
 import type { ModelProviderDefinition } from "@kira/wire/ModelKeysApi"
@@ -203,7 +204,7 @@ type HostSaid =
 
 /** The host names what it doesn't know as "<Kind> <id> not found."; a route is not one of those. */
 const FORGOT =
-	/^(?:Agent|Vault|Automation|Session|Environment|Artifact|Memory store) (\S+) not found\.$/u
+	/^(?:Agent|Vault|Automation|Session|Environment|Artifact|Memory store|File) (\S+) not found\.$/u
 /** The host's words for a change to, or a run of, an automation archived there. */
 const ARCHIVED = /^Automation (\S+) is archived\.$/u
 
@@ -1168,6 +1169,20 @@ interface CapRead {
 const Outputs = Schema.Struct({
 	files: Schema.Array(
 		Schema.Struct({ id: Schema.String, filename: Schema.String, size_bytes: Schema.Int }),
+	),
+})
+
+/** The folder of its outputs a bot saves in what it needs in a later conversation. */
+const KEPT_OUTPUTS = "kept/"
+/** The same files, with where in its outputs each was saved. */
+const OutputPaths = Schema.Struct({
+	files: Schema.Array(
+		Schema.Struct({
+			id: Schema.String,
+			size: Schema.Int,
+			created_at: Schema.String,
+			origin: Schema.Struct({ path: Schema.optionalKey(Schema.String) }),
+		}),
 	),
 })
 
@@ -4668,6 +4683,24 @@ export const makeCheckfu = (
 				json(Outputs, HttpClientRequest.get(`/v1/sessions/${session}/outputs`)).pipe(
 					Effect.map(({ files }) =>
 						files.map((file) => ({ id: file.id, name: file.filename, size: file.size_bytes })),
+					),
+				),
+			/** Of those, the ones it saved for its later conversations, by their paths in that folder. */
+			keptOutputs: (session: string) =>
+				json(OutputPaths, HttpClientRequest.get(`/v1/sessions/${session}/outputs`)).pipe(
+					Effect.map(({ files }): ReadonlyArray<KeptOnHost> =>
+						files.flatMap(({ id, size, created_at, origin: { path = "" } }) =>
+							path.startsWith(KEPT_OUTPUTS)
+								? [
+										{
+											file: id,
+											path: path.slice(KEPT_OUTPUTS.length),
+											size,
+											at: Date.parse(created_at),
+										},
+									]
+								: [],
+						),
 					),
 				),
 			/** What a session's runs saved for its person, newest first, a page at a time. */

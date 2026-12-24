@@ -3655,4 +3655,18 @@ CREATE TABLE bot_folders (
 ) STRICT;
 CREATE TABLE host_folders_gone (store TEXT PRIMARY KEY) STRICT;
 `,
+	// files a bot keeps that are not text: the newest of each path it saved for its later conversations
+	// with a person, as the agent service holds it (KeptFiles.ts). One deleted leaves its path and when,
+	// so an older one of an earlier conversation does not come back in its place
+	`
+CREATE TABLE bot_kept_files (
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	path TEXT NOT NULL,
+	file TEXT,
+	size INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (bot, person, path)
+) STRICT;
+`,
 ]

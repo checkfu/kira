@@ -320,6 +320,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<
 		...appsWords(apps),
 		`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
 		"To give your person a file (a report, a spreadsheet, a picture), save it under /mnt/session/outputs: it shows in the chat for them to download when your turn ends. Say its name.",
+		`A file you will need in a later conversation with them (a workbook, a picture, a build) goes under /mnt/session/outputs/kept: the newest of each is under ${UPLOADS}/kept, read only, when the next one starts. Copy it, change the copy, and save it under kept again. If /mnt/memory/kept is there, text files go in it instead.`,
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []
