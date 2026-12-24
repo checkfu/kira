@@ -1,3 +1,4 @@
+import type { Role } from "@kira/board/People"
 import type { ChangeListed } from "@kira/board/Activity"
 import type { Change, Day, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
@@ -45,8 +46,8 @@ export interface Person {
 	/** who invited them and when, while they are invited */
 	readonly invitedBy?: string | null
 	readonly invitedAt?: number | null
-	/** they started the workspace: nobody else removes them */
-	readonly owner?: boolean
+	/** what they may do here; not said of someone known only by a name */
+	readonly role?: Role
 }
 
 /** Whoever appears in history: a person (by email), or a bot (by id) as its person via it. */

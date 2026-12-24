@@ -176,6 +176,7 @@ const MembersShown = Html.component({
 				each.turnedOnBy?.toLowerCase() === removing.email.toLowerCase(),
 		)
 		const heirs = members.filter((person) => person.email !== removing?.email)
+		const roleOf = (person: (typeof everyone)[number]) => person.role ?? "member"
 		const personRow = (
 			person: (typeof everyone)[number],
 			end: ReturnType<typeof Button<MembersMessage>> | null | false,
@@ -209,11 +210,11 @@ const MembersShown = Html.component({
 				)
 		/** What someone may be made, by the reader: an owner makes and lowers an owner, an admin the rest. */
 		const roleMenu = (person: (typeof everyone)[number]) =>
-			!runs || (person.role === "owner" && mine !== "owner")
-				? h.span.attrs(sx(part.hint)).children(ROLE_NAMES[person.role])
+			!runs || (roleOf(person) === "owner" && mine !== "owner")
+				? h.span.attrs(sx(part.hint)).children(ROLE_NAMES[roleOf(person)])
 				: Select(h, { size: "sm" })
 						.attrs({ "aria-label": `Role of ${person.name}` })
-						.value(person.role)
+						.value(roleOf(person))
 						.on("change", ({ value }) =>
 							MembersMessage.PickedRole({
 								email: person.email,
@@ -226,7 +227,7 @@ const MembersShown = Html.component({
 								.map((role) =>
 									h.option
 										.key(role)
-										.attrs({ value: role, selected: role === person.role ? "" : undefined })
+										.attrs({ value: role, selected: role === roleOf(person) ? "" : undefined })
 										.children(ROLE_NAMES[role]),
 								),
 						)
@@ -289,7 +290,7 @@ const MembersShown = Html.component({
 				.children(members.length === 1 ? "1 person" : `${members.length} people`),
 			mine === "owner" &&
 				members.length > 1 &&
-				!members.some((person) => person.email !== me?.email && person.role !== "member") &&
+				!members.some((person) => person.email !== me?.email && roleOf(person) !== "member") &&
 				h.p.attrs(sx(part.formHint)).children(ONLY_OWNERS),
 			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				nothingRead(h.queries.directory)
@@ -302,7 +303,7 @@ const MembersShown = Html.component({
 									// an owner is removed by an owner
 									person.email === me?.email ||
 										!runs ||
-										(person.role === "owner" && mine !== "owner")
+										(roleOf(person) === "owner" && mine !== "owner")
 										? null
 										: Button(h, { size: "sm", emphasis: "outline" })
 												.attrs({ "aria-label": `Remove ${person.name}` })
