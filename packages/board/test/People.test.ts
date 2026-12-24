@@ -67,6 +67,7 @@ describe("people", () => {
 			state: "active",
 			invitedBy: null,
 			invitedAt: null,
+			role: "owner",
 			owner: true,
 		})
 		assert.deepStrictEqual(
@@ -287,7 +288,7 @@ describe("members", () => {
 
 	// KIR-225: a person invited a minute ago was offered Remove beside the one who started the
 	// workspace, and could take it from them
-	it("the one who started the workspace is removed by nobody else, and may leave themselves", () => {
+	it("the one who started the workspace is removed by no member, and leaves once there is another owner", () => {
 		const made = board()
 		const { people } = made
 		people.invite(BOB, person(ADA, 2))
@@ -306,10 +307,11 @@ describe("members", () => {
 			assert.isTrue(isRefused(error))
 			assert.strictEqual(
 				isRefused(error) ? error.message : "",
-				"Ada started this workspace, so only they can leave it.",
+				"Only an owner can do that. Ask Ada.",
 			)
 		}
 		assert.isTrue(people.has(ADA))
+		people.setRole(BOB, "owner", person(ADA, 5))
 		made.removePerson(ADA, person(ADA, 5), "r2")
 		assert.isFalse(people.has(ADA))
 		assert.isFalse(people.get(ADA)?.owner)

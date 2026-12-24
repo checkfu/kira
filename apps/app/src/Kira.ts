@@ -62,6 +62,7 @@ export {
 	WorkspacePrefixOf,
 	SetPrefix,
 	InvitePerson,
+	SetPersonRole,
 	WithdrawInvite,
 	RemovePerson,
 	SetBot,

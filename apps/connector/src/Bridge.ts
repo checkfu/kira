@@ -7,6 +7,7 @@ import type {
 	FolderFault,
 	MachineArchiving,
 	MachineSession,
+	NoTurn,
 	RunState,
 	RunWanted,
 	SessionState,
@@ -15,6 +16,8 @@ import type {
 	SessionWork,
 	StartFailed,
 	StandingDetail,
+	TurnTold,
+	TurnWant,
 } from "@kira/wire/MachineApi"
 import { isSamePlan, NAMED_MOST, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
@@ -29,6 +32,7 @@ import {
 	NAMES,
 	NAMES_FOLDER,
 	COMMITS,
+	KEEPS_TURNS,
 	SETS_MODE,
 	SETS_OPTIONS,
 	TAKES_FILES,
@@ -70,6 +74,8 @@ import type { Places } from "./Places.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
 import { worktreesPath } from "./Places.ts"
 import type { Stays } from "./Archiving.ts"
+
+const noTurn = (why: NoTurn): TurnTold => ({ _tag: "Not", why })
 
 /**
  * The bridge: what the connector does between kira and the agents it runs.
@@ -534,6 +540,9 @@ export const makeBridge = (
 										session.agent === undefined || session.agent === null
 											? Effect.void
 											: Ref.update(plans, (known) => ({ ...known, [session.agent ?? ""]: limits })),
+									// one kept nowhere is a turn that can't be taken back, and never one that can't begin
+									turnBegins: (said) =>
+										places?.turnBegins(session.id, said) ?? Effect.succeed(false),
 									keptWrite: (kept) =>
 										writeKept(session.id, kept).pipe(
 											Effect.provideService(FileSystem.FileSystem, files),
@@ -590,6 +599,25 @@ export const makeBridge = (
 				runnerOf(session).pipe(
 					Effect.flatMap((ready) => (Option.isNone(ready) ? Effect.void : ready.value.stop)),
 				),
+			/**
+			 * Puts its files back between two turns of its agent, and not beside a landing or a commit of
+			 * them. One with no agent running here has no turn to wait for.
+			 */
+			turns: (session: string, want: TurnWant): Effect.Effect<TurnTold> =>
+				Effect.gen(function* () {
+					if (places === undefined) {
+						return noTurn("no_worktree")
+					}
+					const asked = places.turns(session, want)
+					if (want._tag !== "PutBack") {
+						return yield* asked
+					}
+					const ready = yield* runnerOf(session)
+					const done = Option.isNone(ready)
+						? Option.some(yield* one.withPermits(1)(asked))
+						: yield* ready.value.atRest(one.withPermits(1)(asked))
+					return Option.getOrElse(done, () => noTurn("working"))
+				}).pipe(Effect.orElseSucceed(() => noTurn("failed"))),
 			/** Has its agent changed while it goes; one that is not running here is said to be so. */
 			setting: (
 				session: string,
@@ -1073,7 +1101,7 @@ export const makeBridge = (
 						ATTACHES,
 						SETS_MODE,
 						SETS_OPTIONS,
-						...(places === undefined ? [] : [NAMES]),
+						...(places === undefined ? [] : [NAMES, KEEPS_TURNS]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined ? [] : [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER]),
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS, COMMITS]),
@@ -1318,11 +1346,16 @@ export const makeBridge = (
 								reason: "A session here is not in a terminal.",
 							})
 						}
-						case "resize":
-						case "close":
 						case "turns": {
-							// a terminal's size and a terminal's turns: this machine keeps none, and
-							// never said it does, so kira does not ask
+							return Effect.forkScoped(
+								Effect.flatMap(acpSessions.turns(words.session, words.want), (told) =>
+									say({ _tag: "turned", ask: words.ask, told }),
+								),
+							)
+						}
+						case "resize":
+						case "close": {
+							// there is no terminal here to resize or close
 							return Effect.void
 						}
 					}

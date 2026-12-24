@@ -5,6 +5,9 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { SessionNames } from "../src/CodeRun.ts"
+import type { Turns as TurnsKept } from "@kira/board/SessionTurns"
+import { FilesBackLook, PutFilesBack } from "../src/CodeFilesBack.ts"
+import { SessionTurns } from "../src/CodeTurns.ts"
 import { SendCode } from "../src/CodeSend.ts"
 import { assert, describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
@@ -198,6 +201,76 @@ describe("A session an agent runs on a machine, on the session page", () => {
 			posted.map((text) => text?.trim()),
 			["Fix src/login.ts"],
 		)
+	})
+	it("puts files back to before a turn its machine keeps, at the state its owner was shown, and offers it for no other", async () => {
+		const now = "c".repeat(40)
+		const two = [
+			...ONE_TURN,
+			raw(5, "user.message", "Add a test"),
+			raw(6, "agent.message", "Added one."),
+			raw(7, "session.status_idle", "end_turn"),
+		]
+		const at = (keeps: Effect.Effect<typeof TurnsKept.Type, string>) => {
+			const asked: Array<unknown> = []
+			const { layer } = onStudio(
+				BEA,
+				(board) => {
+					board.code.housed(
+						"code_one",
+						{ _tag: "Worktree", path: "/session", branch: "kira/code_one", base: "a".repeat(40) },
+						person(BEA, 2),
+					)
+					placed("idle")(board)
+				},
+				true,
+			)
+			const kept = Layer.mergeAll(
+				SessionTurns.toLayer(Effect.succeed(() => keeps)),
+				FilesBackLook.toLayer(
+					Effect.succeed(() =>
+						Effect.succeed({
+							_tag: "Offered" as const,
+							work: {
+								files: [{ path: "login.ts", kind: "changed" as const, lines: null }],
+								more: 0,
+							},
+							now,
+						}),
+					),
+				),
+				PutFilesBack.toLayer(
+					Effect.succeed((args) =>
+						Effect.sync(() => {
+							asked.push(args)
+							return { told: true }
+						}),
+					),
+				),
+			)
+			return { asked, layers: Layer.mergeAll(layer, kept, serving(two)) }
+		}
+		const backs = HtmlLocator.role("button", { name: "Put files back to before this turn" })
+		const under = (turn: string) =>
+			backs.pipe(Locator.inside(HtmlLocator.role("article", { name: `Turn: ${turn}` })))
+		const keeping = at(Effect.succeed({ turns: [{ number: 2, at: 2000, why: "turn", said: 5 }] }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(under("Add a test")).toExist()
+			yield* page.expect(under("Fix the login bug")).toBeAbsent()
+			yield* page.click(under("Add a test"))
+			yield* page.expect(Locator.text("Commits stay")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Put files back" }))
+			yield* page.expect(HtmlLocator.role("dialog")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(keeping.layers), Effect.runPromise)
+		assert.deepStrictEqual(keeping.asked, [{ id: "code_one", turn: 7, asked: "Add a test", now }])
+
+		// a connector from before it keeps any
+		const old = at(Effect.fail("Update the connector on that machine to see a session's turns."))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Added one.")).toExist()
+			yield* page.expect(backs).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(old.layers), Effect.runPromise)
 	})
 	it("draws what its agent said as the conversation, from its feed", async () => {
 		const { layer } = onStudio(BEA, placed("idle"), true)

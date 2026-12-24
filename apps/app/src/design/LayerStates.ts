@@ -32,7 +32,7 @@ export const keyedIn = (
 ): ReadonlyArray<string> =>
 	state === undefined
 		? props
-		: props.map((prop) => (LAID.test(prop) || !isPlain(prop) ? prop : inKey(state, prop)))
+		: props.map((prop) => (LAID.test(prop) || !isPlain(prop) ? prop : inKey({ state }, prop)))
 
 /** The layers as drawn, the picked one in the state shown, with all that shares its state. */
 export const drawnIn = (

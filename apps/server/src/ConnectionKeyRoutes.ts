@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer"
 import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { ConnectionApi } from "@kira/wire/ConnectionApi"
-import { Answered } from "./Answered.ts"
+import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
@@ -123,6 +123,15 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 		})
 
 	const mine = (id: string) => Effect.flatMap(actorOf, (actor) => mineFor(actor, id))
+	/** The same, for a change: the workspace's own key is an admin's. */
+	const toChange = (actor: Actor, id: string) =>
+		Effect.gen(function* () {
+			const found = yield* mineFor(actor, id)
+			if (found.bot === null && found.connection.ownAccount !== emailOf(actor.by)) {
+				yield* askBoard(() => board.people.needs("admin", actor))
+			}
+			return found
+		})
 
 	/** The keys the bot's vault holds for the connection's address, and what the page says of them. */
 	const state = (vault: string, server: string) =>
@@ -215,7 +224,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 
 	const give = (id: string): Answer =>
 		Effect.gen(function* () {
-			const found = yield* mine(id)
+			const found = yield* Effect.flatMap(actorOf, (actor) => toChange(actor, id))
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
@@ -229,7 +238,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 
 	const remove = (id: string): Answer =>
 		Effect.gen(function* () {
-			const found = yield* mine(id)
+			const found = yield* Effect.flatMap(actorOf, (actor) => toChange(actor, id))
 			const service = yield* host
 			const { held } = yield* state(found.vault, found.connection.server)
 			yield* Effect.forEach(
@@ -266,6 +275,6 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			value: Redacted.Redacted,
 			header: string,
 			before: string,
-		) => Effect.flatMap(mineFor(actor, connection), (found) => keep(found, value, header, before)),
+		) => Effect.flatMap(toChange(actor, connection), (found) => keep(found, value, header, before)),
 	}
 }

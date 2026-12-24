@@ -1,12 +1,13 @@
 import { alone, within } from "./Alone.ts"
 import { motionRules } from "./CanvasHtml.ts"
-import { DRAWN_APART, layersIn, ownMode, tokensFor } from "./Canvas.ts"
+import { DRAWN_APART, layersIn, ownMode, tokensFor, tokensOf } from "./Canvas.ts"
 import { bareRules, controlIn, elementOf } from "./Control.ts"
 import type { Control } from "./Control.ts"
 import { drawnOf } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
 import { withStill } from "./Shader.ts"
-import { buttonsIn, plain, pressOf, STATES, changedIn, stateRules } from "./States.ts"
+import { buttonsIn, isPlain, plain, pressOf, readKey, stateRules } from "./States.ts"
+import { asPage, widthsOf } from "./Widths.ts"
 import type { Canvas, Layer, OptionChange, PropDef } from "./Canvas.ts"
 
 /**
@@ -338,7 +339,7 @@ const classNames = (canvas: Canvas, root: Layer): ReadonlyMap<string, string> =>
 		if (
 			button(layer) === layer ||
 			layer.kind === "control" ||
-			STATES.some((state) => changedIn(layer.styles, state).size > 0)
+			[...layer.styles.keys()].some((key) => !isPlain(key) && readKey(key).prop !== key)
 		) {
 			const word = componentName(layer.name === "" ? layer.kind : layer.name)
 			named.set(layer.id, `${word}-${named.size + 1}`)
@@ -356,7 +357,7 @@ const classNames = (canvas: Canvas, root: Layer): ReadonlyMap<string, string> =>
  * canvas with nothing around it: what it took from there is written on it (Alone.ts).
  */
 export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string => {
-	const whole = drawnOf(canvas, layer.id)
+	const whole = asPage(drawnOf(canvas, layer.id), layer)
 	// a project may have no rule that a size takes in its padding, as the canvas has
 	const { canvas: drawn, layer: root } = alone(whole, whole.layers.get(layer.id) ?? layer, {
 		boxes: true,
@@ -385,7 +386,15 @@ export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string =>
 		[
 			motionRules(drawn, within(drawn, root)),
 			...styled.flatMap((each) => bareRules(each, named(each))),
-			stateRules(styled, buttonsIn(drawn.layers, root), named),
+			stateRules(
+				styled,
+				buttonsIn(drawn.layers, root),
+				named,
+				widthsOf(
+					styled.map(({ styles }) => styles),
+					tokensOf(drawn),
+				),
+			),
 		]
 			.filter((rule) => rule !== "")
 			.join("\n"),

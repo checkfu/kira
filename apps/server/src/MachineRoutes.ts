@@ -1880,37 +1880,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		})
 
 	const turns = makeSessionTurns({
-		machineOf: (id) => Effect.map(landing(id), ({ machine }) => machine),
-		ask: hand.turns,
-		// kept with what waits for its agent, so its owner sees it there until it goes
-		tell: (id, text) =>
+		board,
+		machineOf: (id) =>
 			Effect.gen(function* () {
 				const { actor } = yield* asking
-				const { machine, over } = yield* askBoard(() => board.code.steered(id, actor()))
-				if (over) {
-					return false
-				}
-				const up = yield* hand.online(machine)
-				const random = yield* SecureRandom.SecureRandom
-				const ulid = yield* random.ulid
-				yield* askBoard(() =>
-					board.codeWaiting.add(
-						{
-							id: `waiting_${ulid.toLowerCase()}`,
-							session: id,
-							text,
-							held: up ? undefined : "offline",
-						},
-						actor(),
-					),
-				)
-				board.beat()
-				yield* waiting.deliver(id)
-				return true
-			}).pipe(
-				// the files are back whatever becomes of the words: too many may wait already
-				Effect.catchTag("Answered", () => Effect.succeed(false)),
-			),
+				return { ...(yield* askBoard(() => board.code.steered(id, actor()))), actor }
+			}),
+		ask: hand.turns,
 	})
 
 	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null

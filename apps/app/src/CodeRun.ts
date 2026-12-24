@@ -1258,6 +1258,8 @@ export interface Turn {
 	readonly about?: string
 	readonly startedAt: string
 	readonly endedAt: string | null
+	/** where in the session's events the message that began it is */
+	readonly saidSeq: number
 	/** where in the session's events it ended, at rest: what a fork is made from; null until it has */
 	readonly endSeq: number | null
 	readonly lastAt: string
@@ -1660,6 +1662,7 @@ export const turnsOf = (
 				...(turns.length === 0 && about !== null ? { about } : {}),
 				startedAt: event.at,
 				endedAt: null,
+				saidSeq: event.seq,
 				endSeq: null,
 				lastAt: event.at,
 				state: "running",

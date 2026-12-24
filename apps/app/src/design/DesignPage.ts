@@ -33,7 +33,7 @@ import { followedNow, isBehind } from "./Follow.ts"
 import { WORDS_STAY, WordsSaying } from "./CursorChat.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { copiedHtml } from "@kira/board/CopiedWords"
-import { componentsOf, drawn, textsOf } from "./Components.ts"
+import { atWidths, componentsOf, drawn, textsOf } from "./Components.ts"
 import { Present } from "./Present.ts"
 import { heardOnRow, keysOf } from "./Keys.ts"
 import type { CanvasVersion } from "@kira/board/Designs"
@@ -544,7 +544,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops } = arranged(layers, page?.id)
 		// what the canvas draws: each instance filled with its component's layers
-		const drawnAll = drawn(layers)
+		const drawnAll = atWidths(drawn(layers), tokensOf(canvas))
 		// and the picked layer in the state it is shown in
 		const looking = drawnIn(drawnAll, model.showing)
 		const stage = arranged(looking, page?.id)

@@ -751,7 +751,7 @@
 	},
 	"CycleAdded": {
 		"payload": "e81634ac3ed283ed",
-		"success": "f8d6a6404d0b98f0",
+		"success": "0915a9af05973374",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1339,13 +1339,13 @@
 	},
 	"People": {
 		"payload": "3eacb7e067800267",
-		"success": "7b4efc8c3e5d0a94",
+		"success": "63130d977418e80d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"PersonInvite": {
 		"payload": "53321e8b484297c0",
-		"success": "453a8a9f17be9331",
+		"success": "af0bf40f649bbdc0",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1357,7 +1357,13 @@
 	},
 	"PersonRename": {
 		"payload": "8ed8681898757252",
-		"success": "453a8a9f17be9331",
+		"success": "af0bf40f649bbdc0",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"PersonSetRole": {
+		"payload": "e1707930cf1b04df",
+		"success": "af0bf40f649bbdc0",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

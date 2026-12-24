@@ -6,15 +6,17 @@ import { Effect, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { refusal } from "@kira/board/Refused"
+import type { Role } from "@kira/board/People"
 import { person as by } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
-import { InvitePerson, WithdrawInvite } from "../src/Kira.ts"
+import { InvitePerson, SetPersonRole, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import {
 	INVITE_NEXT,
 	JOINED_CAN,
 	Members,
 	MEMBERS_LEDE,
+	ONLY_OWNERS,
 	JOIN_WITHOUT_INVITE,
 } from "../src/settings/Members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
@@ -26,14 +28,15 @@ import { BEA, world } from "./world.ts"
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const CY = "cy@example.com"
-const person = (email: string, name: string) => ({
+const person = (email: string, name: string, role: Role = "member") => ({
 	email,
 	name,
 	joinedAt: 1,
 	state: "active" as const,
 	invitedBy: null,
 	invitedAt: null,
-	owner: false,
+	role,
+	owner: role === "owner",
 })
 
 // what the board answers is not this test's: only what was asked
@@ -45,7 +48,7 @@ const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 const loaded = (s: Effect.Success<ReturnType<typeof start>>) =>
 	s
 		.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
-		.loaded("directory", [person(ADA, "Ada"), person(BEN, "Ben")])
+		.loaded("directory", [person(ADA, "Ada", "owner"), person(BEN, "Ben")])
 		.loaded("automations", [])
 
 describe("settings: members", () => {
@@ -126,15 +129,55 @@ describe("settings: members", () => {
 	})
 
 	// KIR-225: a person invited a minute ago was offered Remove beside the one who started the workspace
-	it("offers no Remove beside the one who started the workspace, and says they did", () => {
+	it("offers an admin no Remove and no role to pick beside an owner, and says what they are", () => {
 		scene((s) => {
 			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
-				.loaded("directory", [person(ADA, "Ada"), { ...person(BEN, "Ben"), owner: true }])
+				.loaded("directory", [person(ADA, "Ada", "admin"), person(BEN, "Ben", "owner")])
 				.loaded("automations", [])
 				.expect(HtmlLocator.role("button", { name: "Remove Ben" }))
 				.toBeAbsent()
-				.expect(Locator.text("ben@example.com · started the workspace"))
+				.expect(HtmlLocator.label("Role of Ben"))
+				.toBeAbsent()
+				.expect(Locator.text("Owner", { exact: true }))
+				.toHaveCount(1)
+				.expect(Locator.text(ONLY_OWNERS))
+				.toBeAbsent()
+		})
+	})
+
+	it("has an owner give a role, and says what members can't do until someone is an admin", () => {
+		scene((s) => {
+			loaded(s)
+				.expect(Locator.text(ONLY_OWNERS))
 				.toExist()
+				.change(HtmlLocator.label("Role of Ben"), "admin")
+				.expectExact(SetPersonRole.make({ email: BEN, role: "admin" }).pipe(asked))
+				.resolve(SetPersonRole, { ...person(BEN, "Ben", "admin") })
+				.loaded("directory", [person(ADA, "Ada", "owner"), person(BEN, "Ben", "admin")])
+				.expect(Locator.text(ONLY_OWNERS))
+				.toBeAbsent()
+		})
+	})
+
+	it("shows a member who is here, and nothing only an admin does", () => {
+		scene((s) => {
+			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
+				.loaded("directory", [
+					person(ADA, "Ada"),
+					person(BEN, "Ben", "owner"),
+					{ ...person(CY, "cy"), state: "invited", invitedBy: BEN, invitedAt: 1 },
+				])
+				.loaded("automations", [])
+				.expect(Locator.text("Ben", { exact: true }))
+				.toExist()
+				.expect(HtmlLocator.role("form", { name: "Invite someone" }))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("button", { name: `Withdraw the invite for ${CY}` }))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("button", { name: "Remove Ben" }))
+				.toBeAbsent()
+				.expect(HtmlLocator.label("Role of Ben"))
+				.toBeAbsent()
 		})
 	})
 
@@ -142,7 +185,7 @@ describe("settings: members", () => {
 		scene((s) => {
 			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
 				.loaded("directory", [
-					person(ADA, "Ada"),
+					person(ADA, "Ada", "owner"),
 					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
 				])
 				.loaded("automations", [])
@@ -159,7 +202,7 @@ describe("settings: members", () => {
 		scene((s) => {
 			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
 				.loaded("directory", [
-					person(ADA, "Ada"),
+					person(ADA, "Ada", "owner"),
 					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
 				])
 				.loaded("automations", [])

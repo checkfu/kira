@@ -115,7 +115,7 @@ export const exportUpdates = {
 		const { canvas, selected } = scopeOf($)
 		return selected === undefined
 			? $.model
-			: $.run(CopyHtml.make({ html: aloneHtml(engineCanvas(canvas), selected.id) }))
+			: $.run(CopyHtml.make({ html: aloneHtml(engineCanvas(canvas), selected.id, { page: true }) }))
 	}),
 	ClickedCopyCode: DesignPageSpec.update("ClickedCopyCode", ($, { as }) => {
 		const { copyCode } = scopeOf($)

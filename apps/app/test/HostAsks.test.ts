@@ -23,6 +23,7 @@ const people = [
 		joinedAt: 1,
 		invitedBy: null,
 		invitedAt: null,
+		role: "member" as const,
 		owner: false,
 	},
 	{
@@ -32,6 +33,7 @@ const people = [
 		joinedAt: 1,
 		invitedBy: ADA,
 		invitedAt: 1,
+		role: "member" as const,
 		owner: false,
 	},
 ] as const

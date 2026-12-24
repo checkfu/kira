@@ -25,6 +25,7 @@ import { answeredBy, builtOf } from "./Calls.ts"
 // for GitHub that takes only what is signed with the app's key.
 
 const ADA = "ada@example.com"
+const BEN = "ben@example.com"
 const BEA = "bea@example.com"
 const APP = "https://kira.example"
 const HOOK_SECRET = "the-app's-own-webhook-secret"
@@ -59,6 +60,8 @@ const gitHub = () => {
 		asked: [] as Array<string>,
 		/** what a person is given for their code, or for what replaces a token that ended */
 		person: "ghu_first",
+		/** GitHub refuses the app itself, whoever it asks for */
+		appRefused: false,
 		trades: [] as Array<typeof Traded.Type>,
 		scopes: [] as Array<typeof Asked.Type>,
 	}
@@ -76,6 +79,9 @@ const gitHub = () => {
 		if (request.url === "https://github.com/login/oauth/access_token") {
 			const asked = Schema.decodeSync(Traded)(await request.text())
 			there.trades.push(asked)
+			if (there.appRefused) {
+				return Response.json({ error: "incorrect_client_credentials" })
+			}
 			const good =
 				asked.client_id === "Iv1.abc" &&
 				asked.client_secret === "the-client-secret" &&
@@ -516,6 +522,20 @@ describe("a member's own sign-in to GitHub", () => {
 		}),
 	)
 
+	it.effect("is kept while GitHub refuses the app itself, and works again after", () =>
+		Effect.gen(function* () {
+			const { kira, back } = yield* signedIn
+			yield* kira.call("GET", back)
+			yield* TestClock.adjust("8 hours")
+			kira.there.appRefused = true
+			const refused = yield* Effect.flip(tokenOf(kira, ADA))
+			assert.strictEqual(refused.why, "GitHub refused this workspace's app.")
+			assert.strictEqual((yield* kira.shown).you, "ada-codes")
+			kira.there.appRefused = false
+			assert.strictEqual(yield* tokenOf(kira, ADA), "ghu_second")
+		}),
+	)
+
 	it.effect("goes when they sign out, when the app is let go of, and when they leave", () =>
 		Effect.gen(function* () {
 			const kept = (kira: ReturnType<typeof setUp>) =>
@@ -525,6 +545,8 @@ describe("a member's own sign-in to GitHub", () => {
 				forgotten: (kira: ReturnType<typeof setUp>) => kira.call("DELETE", "/api/github"),
 				left: (kira: ReturnType<typeof setUp>) =>
 					Effect.sync(() => {
+						kira.board.people.join(BEN, "Ben", person(BEN, 8), true)
+						kira.board.people.setRole(BEN, "owner", person(ADA, 8))
 						kira.board.removePerson(ADA, person(ADA, 9), "gone")
 					}),
 			}
@@ -538,6 +560,8 @@ describe("a member's own sign-in to GitHub", () => {
 			// and one that was on its way as they were removed is not kept
 			const { kira, back } = yield* signedIn
 			yield* kira.call("GET", back)
+			kira.board.people.join(BEN, "Ben", person(BEN, 8), true)
+			kira.board.people.setRole(BEN, "owner", person(ADA, 8))
 			kira.board.removePerson(ADA, person(ADA, 9), "gone")
 			yield* kira.people.signIn(ADA, "their-code")
 			assert.isEmpty(kept(kira))

@@ -36,6 +36,7 @@ import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
+import { roleLacking } from "./RouteRoles.ts"
 import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { togetherIn } from "./Together.ts"
 import { writeLarge } from "./LargeObject.ts"
@@ -927,6 +928,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fetch: Effect.gen(function* () {
 						const request = yield* HttpServerRequest
 						const path = pathOf(request.url)
+						const lacking = yield* roleLacking(board, request.method, path)
+						if (Option.isSome(lacking)) {
+							return lacking.value
+						}
 						if (path === DUMP_PATH && request.method === "POST") {
 							return yield* dumpRoute(keepBackup)
 						}

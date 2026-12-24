@@ -28,7 +28,7 @@ import {
 } from "./HostedBots.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { OutwardPolicy } from "./Outward.ts"
-import { Person } from "./People.ts"
+import { GivenRole, Person } from "./People.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
@@ -723,6 +723,13 @@ export class PersonWithdraw extends Rpc.make("PersonWithdraw", {
 	error: Refused,
 }) {}
 
+/** Gives a member another role. The last owner stays one; making or lowering an owner is an owner's. */
+export class PersonSetRole extends Rpc.make("PersonSetRole", {
+	payload: { email: Schema.String, role: GivenRole },
+	success: Person,
+	error: Refused,
+}) {}
+
 /**
  * Removes a member: their bots are disconnected, their work is unassigned, and the automations that
  * run as them turn off. Not the last member.
@@ -972,6 +979,7 @@ export const PeopleCalls = RpcGroup.make(
 	PersonRename,
 	PersonInvite,
 	PersonWithdraw,
+	PersonSetRole,
 	PersonRemove,
 	BotSet,
 	Approvals,

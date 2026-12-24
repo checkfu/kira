@@ -1,5 +1,5 @@
 import { layersIn } from "./Canvas.ts"
-import { changedIn, pressOf, STATES } from "./States.ts"
+import { changedIn, pressOf, readKey, STATES } from "./States.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 
 /**
@@ -42,6 +42,12 @@ const lineOf = (layer: Layer): string => {
 			: [pressOf(layer) === "disabled" ? "disabled button" : "button"]),
 		...STATES.flatMap((state) =>
 			changedIn(layer.styles, state).size === 0 ? [] : [`changes on ${state}`],
+		),
+		...new Set(
+			[...layer.styles.keys()].flatMap((key) => {
+				const { width } = readKey(key)
+				return width === undefined ? [] : [`changes from ${width} wide`]
+			}),
 		),
 		...(layer.hidden ? ["hidden"] : []),
 		...(layer.locked ? ["locked"] : []),

@@ -20,6 +20,7 @@ import {
 	ownMode,
 	tokensFor,
 	textStylesOf,
+	tokensOf,
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
@@ -41,6 +42,7 @@ import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas, drawnOf } from "./Instances.ts"
 import { asksForIcons } from "./Icons.ts"
 import { buttonsIn, inKey, plain, pressOf, readKey, stateRules } from "./States.ts"
+import { asPage, atFrameWidth, widthSet, widthsOf } from "./Widths.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import { tagLooks } from "./TagLooks.ts"
@@ -413,19 +415,37 @@ const definitions = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> 
  * what is written reads the same outside the file; without, as for a copy put back in the
  * file, a layer names them as it does on the canvas.
  */
-export const layerHtml = (canvas: Canvas, layer: Layer, options: Writing = {}): string =>
-	written(drawnOf(canvas, layer.id), layer, options)
+export const layerHtml = (canvas: Canvas, layer: Layer, options: Writing = {}): string => {
+	const drawn = drawnOf(canvas, layer.id)
+	return written(options.pictures === true ? atFrameWidth(drawn) : drawn, layer, options)
+}
 
 /**
  * One layer and what is in it, as HTML to open or paste anywhere: it looks as it does on the canvas
  * with nothing around it (Alone.ts), at `size` where that is given. As it is in the design, with its place there, is `layerHtml`.
+ * What changes with the width of its frame is drawn as at the frame's, or at `width`; or with `page`, a
+ * page of its own, answers to the window's.
  */
-export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => {
-	const drawn = drawnOf(canvas, layer.id)
+export const aloneHtml = (
+	canvas: Canvas,
+	layer: Layer,
+	{ size, width, page = false }: Shown = {},
+): string => {
+	const all = drawnOf(canvas, layer.id)
+	const drawn = page
+		? asPage(all, layer)
+		: atFrameWidth(width === undefined ? all : widthSet(all, layer.id, width))
 	const out = alone(drawn, drawn.layers.get(layer.id) ?? layer, { boxes: true, size })
 	const rules = rulesFor(out.canvas, out.layer)
 	const html = written(out.canvas, out.layer, { tokens: true, shown: true })
 	return rules === "" ? html : `<style>\n${rules}\n</style>\n${html}`
+}
+
+/** How a layer is shown out of its design. */
+interface Shown {
+	readonly size?: Size | undefined
+	readonly width?: number | undefined
+	readonly page?: boolean | undefined
 }
 
 /** What finds a layer written as HTML, in a rule. */
@@ -451,7 +471,15 @@ const rulesFor = (canvas: Canvas, root: Layer): string => {
 	return [
 		motionRules(canvas, layers),
 		...layers.flatMap((each) => bareRules(each, selectorOf(each))),
-		stateRules(layers, buttonsIn(canvas.layers, root), selectorOf),
+		stateRules(
+			layers,
+			buttonsIn(canvas.layers, root),
+			selectorOf,
+			widthsOf(
+				layers.map(({ styles }) => styles),
+				tokensOf(canvas),
+			),
+		),
 	]
 		.filter((rule) => rule !== "")
 		.join("\n")
@@ -1051,11 +1079,11 @@ export const readStyles = (text: string, mayLoad: MayLoad = loadsNothing): Style
 		if (prop.startsWith("--")) {
 			continue
 		}
-		// one for a state is written with it before the property: `hover:background: red`
-		const { state } = readKey(declaration.replaceAll(/\s/gu, "").toLowerCase())
-		if (state !== undefined) {
+		// one for a state or a width is written with it before the property: `hover:background: red`
+		const when = readKey(declaration.replaceAll(/\s/gu, "").toLowerCase())
+		if (when.state !== undefined || when.width !== undefined) {
 			const read = readStyles(declaration.slice(colon + 1), mayLoad)
-			const keyed = [...read.styles].map(([name, each]) => [inKey(state, name), each] as const)
+			const keyed = [...read.styles].map(([name, each]) => [inKey(when, name), each] as const)
 			if (keyed.length === 0 || keyed.some(([name, each]) => !checkStyle(name, each, mayLoad))) {
 				left.push(declaration)
 				continue

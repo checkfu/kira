@@ -57,6 +57,8 @@ const IMPORT: Omit<Import, "state"> = {
 	people: {},
 	ticked: [],
 	counts: {},
+	left: [],
+	leftInAll: 0,
 	why: null,
 	target: null,
 	startedAt: 0,

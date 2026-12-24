@@ -1395,6 +1395,7 @@ describe("A hosted session's page", () => {
 				joinedAt: 1,
 				invitedBy: null,
 				invitedAt: null,
+				role: "member" as const,
 				owner: false,
 			},
 			{
@@ -1404,6 +1405,7 @@ describe("A hosted session's page", () => {
 				joinedAt: 2,
 				invitedBy: BEA,
 				invitedAt: 2,
+				role: "member" as const,
 				owner: false,
 			},
 		] as const

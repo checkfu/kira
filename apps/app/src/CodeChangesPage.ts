@@ -900,7 +900,6 @@ export const CodeChangesPage = Html.component({
 						changed: session.updatedAt,
 						picked: turn,
 						working: isAtWork(session),
-						over,
 					},
 					onEmit: { Picked: ({ turn: to }) => Message.PickedTurn({ turn: to }) },
 				}),

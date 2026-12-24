@@ -119,9 +119,12 @@ export const namingUpdates = {
 		if (!TOKEN_NAME.test(name)) {
 			return said("A token's name is small letters, digits and hyphens, starting with a letter.")
 		}
+		const renamed = tokenRenamed(canvas, from, name)
 		return tokensOf(canvas).some((each) => each.name === name)
 			? said(`There is a token named ${name} already.`)
-			: atOnce(tokenRenamed(canvas, from, name))
+			: typeof renamed === "string"
+				? said(renamed)
+				: atOnce(renamed)
 	}),
 	NamedPage: DesignPageSpec.update("NamedPage", ($, { page: id, name }) => {
 		const { canvas, edit } = scopeOf($)

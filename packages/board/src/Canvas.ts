@@ -745,10 +745,12 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"stroke-width",
 ])
 
-/** Whether a layer may set this: a property on the list, or one in a state (States.ts). */
+/** Whether a layer may set this: a property on the list, or one in a state or from a width up (States.ts). */
 const isStyleKey = (key: string): boolean => {
-	const { state, prop } = readKey(key)
-	return PROPERTIES.has(prop) && (state === undefined || !SAME_IN_ALL.has(prop))
+	const { state, width, prop } = readKey(key)
+	return (
+		PROPERTIES.has(prop) && ((state === undefined && width === undefined) || !SAME_IN_ALL.has(prop))
+	)
 }
 
 /**
@@ -802,10 +804,10 @@ export const checkStyle = (
 	value: string,
 	mayLoad: MayLoad = loadsNothing,
 ): boolean => {
-	const { state, prop } = readKey(key)
+	const { prop } = readKey(key)
 	if (
 		!isStyleKey(key) ||
-		(state !== undefined && !closes(value)) ||
+		(prop !== key && !closes(value)) ||
 		value.length === 0 ||
 		value.length > STYLE_LIMIT ||
 		notAColour(prop, value) ||

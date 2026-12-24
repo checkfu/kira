@@ -4,6 +4,7 @@ import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { SKILL_SEEN_BY } from "./Skills.ts"
 import { mayReadConversation } from "./Said.ts"
+import { keepOwner } from "./People.ts"
 import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
@@ -576,6 +577,7 @@ export const restore = (sql: Sql, from: Backup): void =>
 					),
 				),
 			)
+			keepOwner(sql)
 			holdRestoredLinks(sql)
 			return
 		}
