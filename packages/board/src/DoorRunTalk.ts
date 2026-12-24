@@ -6,7 +6,7 @@ import { mentionsByEmail } from "./Notices.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
-import { titleOfPrompt } from "./CodeSessionTypes.ts"
+import { startsWith, titleOfPrompt } from "./CodeSessionTypes.ts"
 import { shapeSaid } from "./DoorRunCore.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -205,6 +205,7 @@ export const makeTalkActs = (core: DoorCore) => {
 							project,
 							prompt: given.prompt,
 							...(given.model === undefined ? {} : { model: given.model }),
+							...startsWith(given.leeway ?? "works"),
 							...(given.issue === undefined ? {} : { issue: findIssue(given.issue).id }),
 						},
 						call.actor,

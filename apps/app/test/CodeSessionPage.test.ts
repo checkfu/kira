@@ -26,6 +26,7 @@ import {
 	turnsOf,
 } from "../src/CodeRun.ts"
 import { SendCode } from "../src/CodeSend.ts"
+import { MoveLeeway } from "../src/SessionLeeway.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
@@ -732,6 +733,55 @@ describe("A hosted session's page", () => {
 			Effect.provide([asking("never"), serverOf(FetchHttpClient.layer)]),
 			Effect.runPromise,
 		)
+	})
+
+	it("lets its owner alone say how much it may do by itself, and says when that holds", async () => {
+		const asked = Deferred.makeUnsafe<string>()
+		const http = HttpClient.make((request) =>
+			request.url.endsWith("/leeway") && request.body._tag === "Uint8Array"
+				? Deferred.succeed(asked, new TextDecoder().decode(request.body.body)).pipe(
+						Effect.as(HttpClientResponse.fromWeb(request, Response.json({}))),
+					)
+				: Effect.never,
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		const over = (next: "plans_first" | null, owner = BEA) =>
+			Effect.provide([
+				world(
+					(board) => {
+						board.code.host(
+							{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "sonnet" },
+							person(owner, Date.now()),
+							"s1",
+						)
+						board.code.attach("code_one", "cf_1", person(owner, Date.now()), "s2")
+						board.code.moveNext("code_one", next)
+					},
+					["sonnet"],
+				).layer,
+				// the world has the app's own, on its own server: this one asks the server above
+				Layer.provideMerge(
+					Layer.fresh(MoveLeeway.layer),
+					serverOf(Layer.succeed(HttpClient.HttpClient, http)),
+				),
+			])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Do the work" }))
+			yield* page.expect(HtmlLocator.role("menuitemradio", { name: /Only answer/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: /Plan first/u }))
+			assert.strictEqual(yield* Deferred.await(asked), '{"to":"plans_first"}')
+		}).pipe(Effect.scoped, over(null), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Plan first, after this turn" }))
+				.toExist()
+		}).pipe(Effect.scoped, over("plans_first"), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Do the work" })).toBeAbsent()
+		}).pipe(Effect.scoped, over(null, ADA), Effect.runPromise)
 	})
 
 	// CODE-33: a question about the code says so in its header, and shows no landing; one that plans says Planning

@@ -409,6 +409,25 @@ describe("a turn that ended at the host's cap", () => {
 		}),
 	)
 
+	it.effect("is given what its person moved it to before what waits for it goes", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, runs } = setUp()
+			const [run = ""] = runs
+			board.code.stood("code_0", "working", START)
+			board.code.moveNext("code_0", "plans_first")
+			board.codeWaiting.add(
+				{ id: "wait_1", session: "code_0", text: "Now the tests", read: [] },
+				person(ADA, START),
+			)
+			host.moves(run, { turn: "ready", said: "Done.", asks: false, at: START + 1000 })
+			yield* clock.tend(START + MINUTE)
+			assert.deepStrictEqual(host.allowed, [{ run, mode: "plans_first", asks: "never", before: 0 }])
+			assert.deepStrictEqual(host.heard, [{ run, text: "Now the tests" }])
+			assert.strictEqual(board.code.get("code_0")?.mode, "plans_first")
+			assert.isNull(board.code.get("code_0")?.nextLeeway)
+		}),
+	)
+
 	// CODE-24: planning ends only when its person approves the plan
 	it.effect(
 		"is carried on at its cap while it plans, and is still planning: no tools are given back",
@@ -417,7 +436,7 @@ describe("a turn that ended at the host's cap", () => {
 				const { board, clock, host, runs } = setUp(1, true)
 				const [run = ""] = runs
 				const restored: Array<string> = []
-				Object.assign(host, { restoreTools: (session: string) => void restored.push(session) })
+				Object.assign(host, { allow: (session: string) => void restored.push(session) })
 				host.moves(run, { ...CAPPED, at: START + 40_000 })
 				host.capped(run, { capped: true, carried: 0 })
 				yield* clock.tend(START + MINUTE)

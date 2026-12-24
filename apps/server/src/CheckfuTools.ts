@@ -1,7 +1,7 @@
 import type * as Schema from "effect/Schema"
 import { UPLOADS } from "@kira/board/SentWith"
 import { ASK_TOOL, PLAN_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
-import type { CodeAsks } from "@kira/board/CodeSessionTypes"
+import type { CodeAsks, CodeSession } from "@kira/board/CodeSessionTypes"
 import { appToolsWords } from "./ToldWith.ts"
 
 /**
@@ -175,8 +175,7 @@ export const planApprovedBy = (name: string): string =>
  * the workspace (read, ls, find, grep) and nothing else of the host's own, so no shell, no writing
  * and no pushing (a shell can do all three), and the tools kira's own agent tools are (plan, ask,
  * propose a plan). Every other of the host's tools is off by default here, including any a later
- * host adds. It replaces the agent's whole list for the session, and is given back by `restoreTools`
- * once the plan is approved.
+ * host adds. It replaces the agent's whole list for the session, until the plan is approved.
  */
 const readingToolset = {
 	type: "agent_toolset",
@@ -207,6 +206,26 @@ export const askingCodeTools = [
 	planTool,
 	askTool,
 ]
+/**
+ * A session's whole list for how it is to go on, from the list its agent has. The host keeps one list
+ * for a session in place of its agent's, so what else the agent was made with (a browser) is named again.
+ */
+export const toolsFor = (
+	{ mode, asks }: Pick<CodeSession, "mode" | "asks">,
+	own: ReadonlyArray<{ readonly [setting: string]: Schema.Json }>,
+) => {
+	switch (mode) {
+		case "only_asks":
+			return askOnlyTools
+		case "plans_first":
+			return readOnlyTools
+		case "works":
+			return [
+				...(asks === "never" ? codeTools : askingCodeTools),
+				...own.filter(({ type }) => type !== "agent_toolset" && type !== "custom"),
+			]
+	}
+}
 /** What an agent of kira's Code is made as: to work, or by what it stops to ask. */
 export type AgentMake = CodeAsks
 export const AGENT_NAMES = {

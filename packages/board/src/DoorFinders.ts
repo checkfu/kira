@@ -114,6 +114,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		readonly machine?: string | undefined
 		readonly model?: string | undefined
 		readonly issue?: string | undefined
+		readonly leeway?: string | undefined
 	}): MachineHarness | null => {
 		const harness = given.harness
 		if (harness !== undefined && harness !== HOSTED_HARNESS) {
@@ -127,6 +128,12 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 				throw refusal(
 					"BadInput",
 					`A model is for a session on kira's host (leave harness out). On a machine its coding tool picks its own: leave model out.`,
+				)
+			}
+			if (given.leeway !== undefined) {
+				throw refusal(
+					"BadInput",
+					`How much a session may do by itself is for one on kira's host (leave harness out). On a machine its coding tool has its own settings: leave leeway out.`,
 				)
 			}
 			return harness

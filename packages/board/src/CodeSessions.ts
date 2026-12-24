@@ -56,6 +56,7 @@ import type {
 	CodeTerminal,
 	EndedWhy,
 	HostedStartFailed,
+	LeewayWhileGoing,
 } from "./CodeSessionTypes.ts"
 import {
 	ASLEEP_AFTER,
@@ -845,6 +846,25 @@ export const makeCodeSessions = (
 				sql.run("UPDATE code_sessions SET planning = 1, updated_at = ? WHERE id = ?", at, id)
 			}
 			return existing(id)
+		},
+
+		/** Its person moved it, and the host has it so: from its next turn it may do this much. */
+		moved: (id: string, leeway: LeewayWhileGoing, at: number): void => {
+			records.beat()
+			sql.run(
+				`UPDATE code_sessions SET planning = ?, asks = ?, leeway_next = NULL, updated_at = ?
+				WHERE id = ? AND ask_only = 0`,
+				leeway === "plans_first" ? 1 : 0,
+				leeway === "asks_first" ? "commands_and_files" : "never",
+				at,
+				id,
+			)
+		},
+
+		/** Its person moved it while a turn runs: kept until that turn is over, and null takes it back. */
+		moveNext: (id: string, leeway: LeewayWhileGoing | null): void => {
+			records.beat()
+			sql.run("UPDATE code_sessions SET leeway_next = ? WHERE id = ? AND ask_only = 0", leeway, id)
 		},
 
 		/** Its run started on the host: one run, never another. */
