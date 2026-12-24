@@ -4,11 +4,13 @@ import { AppCommand } from "./AppCommand.ts"
 
 /** The keys that open this sheet: bound by KeysSheet.ts, and listed with what works anywhere. */
 export const SHEET_KEYS = {
+	/** names ? for a person who changes it; ⌘/ stays, so the sheet always opens */
+	id: "app.keys",
 	keys: ["?", "mod+/"],
 	does: "Show these keys",
 	// ⌘/ is ⌘? on most layouts once Shift is down
 	presses: [
-		{ key: "?" },
+		{ id: "app.keys", key: "?" },
 		{ key: "/", mod: true, whileTyping: true },
 		{ key: "?", mod: true, whileTyping: true },
 	],

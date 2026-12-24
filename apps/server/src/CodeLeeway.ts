@@ -8,6 +8,7 @@ import * as Semaphore from "effect/Semaphore"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { AFTER_A_YES } from "./CheckfuTools.ts"
+import { hostedToolsOf } from "./HostedTools.ts"
 import { faultOf } from "./HostWhy.ts"
 
 // How much a session may do by itself, and the model it runs on, changed while it goes. The host takes
@@ -15,7 +16,7 @@ import { faultOf } from "./HostWhy.ts"
 // ends, before anything that waits is sent: no turn begins with more than its person said, or on
 // another model.
 
-type Told = Pick<Checkfu, "allow" | "tellContext" | "runOn">
+type Told = Pick<Checkfu, "allow" | "tellContext" | "runOn" | "credentials">
 
 /** Whether its person moved it to something the host does not have yet. */
 export const isMoving = ({
@@ -87,10 +88,11 @@ const settle = (board: Board, checkfu: Told, id: string): Effect.Effect<Settled>
 		const session = board.code.get(id)
 		const next = session?.nextLeeway ?? null
 		const run = session === undefined ? null : runIn(session.life)
-		if (next === null || run === null) {
+		if (session === undefined || next === null || run === null) {
 			return "stands" as const
 		}
-		yield* checkfu.allow(run, heldTo(next))
+		const may = heldTo(next)
+		yield* checkfu.allow(run, may, yield* hostedToolsOf(board, checkfu, session, may.mode))
 		const at = yield* Clock.currentTimeMillis
 		board.code.moved(id, next, at)
 		// the tools hold whether or not the agent was told of them

@@ -1075,6 +1075,7 @@ describe("the server's answers", () => {
 				AnswerApproval: refusedTag(api.ApprovalAnswer({ id: "none", yes: true }, CLAUDE)),
 				ChangeBot: refusedTag(api.BotSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
 				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
+				Preferences: refusedTag(api.PreferencesSet({ keys: {} }, CLAUDE)),
 				Notifications: refusedTag(api.NotificationsSet({ browser: false }, CLAUDE)),
 				Machine: refusedTag(api.Machines(undefined, CLAUDE)),
 				PurgeChannel: refusedTag(api.ChannelPurge({ id: "none", key: "z" }, CLAUDE)),

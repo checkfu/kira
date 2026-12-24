@@ -43,6 +43,7 @@ const Stage = Html.component({
 					h.button.attrs({ type: "button" }).on("click", Filed.Read()).children("Read"),
 					RecordList(h, {
 						props: {
+							ownKeys: undefined,
 							label: "Things",
 							fields: [],
 							// the new row sorts last, far out of view

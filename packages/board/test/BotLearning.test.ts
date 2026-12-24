@@ -134,4 +134,22 @@ describe("a bot that keeps what it learns", () => {
 		board.botNotes.undo(MAX, change?.seq ?? 0, person(ADA, 9))
 		assert.strictEqual(board.botNotes.get(MAX, ADA, "jo.md")?.text, "Jo runs invoicing.")
 	})
+
+	it("keeps what lasts out of a note that has a last day", () => {
+		const { board } = start()
+		const max = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 7 } as const
+		board.botNotes.remember("jo.md", "Jo is away this week.", max, "1970-01-08")
+		const learn = (text: string) => board.botNotes.capture(MAX, ADA, [{ path: "jo.md", text }], 8)
+		assert.strictEqual(learn("Jo runs invoicing."), 1)
+		assert.strictEqual(learn("Jo runs invoicing."), 0)
+		const ending = board.botNotes.get(MAX, ADA, "jo.md")
+		assert.strictEqual(ending?.text, "Jo is away this week.")
+		assert.strictEqual(ending?.until, "1970-01-08")
+		const lasting = board.botNotes.get(MAX, ADA, "learned/jo.md")
+		assert.strictEqual(lasting?.text, "Jo runs invoicing.")
+		assert.isNull(lasting?.until)
+		// one there that ends too takes nothing
+		board.botNotes.remember("learned/jo.md", "Until Thursday.", max, "1970-01-08")
+		assert.strictEqual(learn("Jo likes tea."), 0)
+	})
 })

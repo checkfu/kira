@@ -285,6 +285,8 @@ export const filterButton = <M>(
 		readonly of: Filtered
 		readonly filtering: Filtering
 		readonly people: People
+		/** the key that opens it, as this person has it */
+		readonly shortcut: string
 		readonly messages: FilterButtonMessages<M>
 	},
 ) => {
@@ -317,7 +319,7 @@ export const filterButton = <M>(
 		none: ":none",
 		field: field?.name,
 		multi: true,
-		shortcut: "F",
+		shortcut: options.shortcut,
 		messages,
 	})
 }

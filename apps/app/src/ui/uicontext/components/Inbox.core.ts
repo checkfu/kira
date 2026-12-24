@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { OwnKeysProp } from "./OwnKeys.ts"
 import { Component, UiSchema } from "effect/ui"
 import { Actor } from "./domain/Actor.ts"
 import { Glyph } from "./domain/Glyph.ts"
@@ -50,6 +51,8 @@ export const InboxItem = /* @__PURE__ */ Schema.Struct({
 export type InboxItem = typeof InboxItem.Type
 
 export const InboxProps = /* @__PURE__ */ Schema.Struct({
+	/** the keys the person changed, by the shortcuts' ids (OwnKeys.ts) */
+	ownKeys: OwnKeysProp,
 	/** the list's accessible name: "Inbox" */
 	label: Schema.String,
 	/**
@@ -215,19 +218,37 @@ export const walksTo = (props: InboxProps, item: string): "move" | "follow" =>
  * own set of keys is read from here, so a sheet that lists these rows cannot name a key it lacks.
  */
 export const INBOX_KEYMAP: ReadonlyArray<{
+	/** names its letter for a person who changes it (OwnKeys.ts) */
+	readonly id?: string
 	readonly on: ReadonlyArray<string>
 	readonly keys: ReadonlyArray<string>
 	readonly does: string
 	readonly needs?: "done" | "undo"
 }> = [
 	// with one open beside the list, the one moved to opens in its place (`walksTo`)
-	{ on: ["j", "ArrowDown"], keys: ["j", "↓"], does: "Next notice; with one open, open it" },
-	{ on: ["k", "ArrowUp"], keys: ["k", "↑"], does: "Previous notice; with one open, open it" },
+	{
+		id: "move.next",
+		on: ["j", "ArrowDown"],
+		keys: ["j", "↓"],
+		does: "Next notice; with one open, open it",
+	},
+	{
+		id: "move.previous",
+		on: ["k", "ArrowUp"],
+		keys: ["k", "↑"],
+		does: "Previous notice; with one open, open it",
+	},
 	{ on: ["Home", "End"], keys: ["Home", "End"], does: "First or last notice" },
 	// a row is a link: the browser's own Enter opens it
 	{ on: [], keys: ["enter"], does: "Open the notice" },
-	{ on: ["e"], keys: ["e"], does: "Done with it; on a question, it says so", needs: "done" },
-	{ on: ["z"], keys: ["z"], does: "Undo what you last did here", needs: "undo" },
+	{
+		id: "inbox.done",
+		on: ["e"],
+		keys: ["e"],
+		does: "Done with it; on a question, it says so",
+		needs: "done",
+	},
+	{ id: "inbox.undo", on: ["z"], keys: ["z"], does: "Undo what you last did here", needs: "undo" },
 ]
 
 /**
@@ -241,6 +262,11 @@ export const toolsOf = (
 		...(setup.tools?.done === false ? [] : (["done"] as const)),
 		...(setup.undoes === true ? (["undo"] as const) : []),
 	])
+
+/** The letters the list answers, each with its id. */
+export const INBOX_LETTERS = INBOX_KEYMAP.flatMap(({ id, on: [key] }) =>
+	id === undefined || key === undefined ? [] : [{ id, key }],
+)
 
 /** Every key the list answers, by name. */
 export const INBOX_KEYS: ReadonlySet<string> = new Set(INBOX_KEYMAP.flatMap((entry) => entry.on))

@@ -6,6 +6,8 @@ import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
+import type { Project } from "@kira/board/Projects"
+import { digestOfUse } from "@kira/board/ProjectTools"
 import { assert, describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
@@ -74,6 +76,19 @@ const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 const opened = (props: Parameters<typeof HtmlScene.make<typeof StartSession>>[1]) =>
 	Effect.map(HtmlScene.make(StartSession, props), (s) => s.resolve(ReadLeeway, "works"))
 const start = () => opened({ project: null, from: null })
+/** A project as its own page reads it. */
+const detailOf = (project: Project | undefined) => {
+	assert.isDefined(project)
+	return { project, history: [], earlier: null, outside: [], links: [], left: [] }
+}
+/** The one these forms start in, with no tool servers. */
+const WEB = detailOf(
+	(() => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		return board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+	})(),
+)
 
 /**
  * A session on one of the machine's agents: an agent session of the machine, told which, with the
@@ -236,6 +251,99 @@ describe("starting a session", () => {
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(TOOLS)
 				.toBeAbsent()
+		})
+	})
+
+	it("gives a session its project's tool servers, less those its person unticks", () => {
+		const board = makeBoard(memory())
+		const bea = person(BEA, 1)
+		board.people.join(BEA, "Bea", bea)
+		board.projects.create({ id: "p1", title: "Web" }, bea, "k1")
+		const connected = (id: string, server: string) => {
+			board.connections.start({ id, owner: "workspace", server }, bea, id)
+			const tools = [{ name: "find", description: "", readOnly: true }]
+			board.connections.checked(id, { attempt: 1, ok: true, tools }, 2)
+			const digest = board.connections.get(id)?.foundDigest ?? ""
+			return board.connections.confirm(id, digest, ["find"], bea, `${id}-ok`)
+		}
+		const errors = connected("c1", "https://mcp.errors.example/v1")
+		connected("c2", "https://mcp.notes.example/v1")
+		board.projects.edit(
+			"p1",
+			"tool_servers",
+			null,
+			JSON.stringify([
+				{ _tag: "Connection", connection: "c1", values: [], on: true },
+				{ _tag: "Connection", connection: "c2", values: [], on: true },
+				{ _tag: "Program", name: "database", command: "db", args: [], values: [], on: true },
+			]),
+			bea,
+			"k2",
+		)
+		board.projectTools.allow("p1", "c1", digestOfUse(errors), bea, "yes")
+		const tick = (name: string) => HtmlLocator.role("checkbox", { name: `Give it ${name}` })
+		const ready = (
+			s: Effect.Success<ReturnType<typeof start>>,
+			machines: ReadonlyArray<ReturnType<typeof machine>>,
+			models: ReadonlyArray<string>,
+		) =>
+			s
+				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", machines)
+				.loaded("projects", board.projects.list({}, { take: 1 }).entries)
+				.loaded("detail", detailOf(board.projects.get("p1")))
+				.loaded("connections", board.connections.list())
+				.loaded("models", models)
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+		const inWeb = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
+			Effect.runSync(Effect.scoped(Effect.map(opened({ project: "p1", from: null }), work)))
+		// in the cloud: the one allowed there, the other said to wait, and no program
+		inWeb((s) => {
+			ready(s, [], ["sonnet"])
+				.expect(tick("mcp.errors.example"))
+				.toBeChecked()
+				.expect(
+					Locator.text("mcp.notes.example isn't given to cloud sessions yet", { exact: false }),
+				)
+				.toExist()
+				.expect(tick("database"))
+				.toBeAbsent()
+				.childEmit(KitCheckbox, "connection:c1", { _tag: "Toggled", checked: false })
+				.childEmit(Composer, "start", sent)
+				.expectExact(
+					HostCode.make({
+						prompt: "Tidy up",
+						project: "p1",
+						model: "sonnet",
+						askedIn: null,
+						without: ["connection:c1"],
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+		// on a machine: all three, whose owner says yes there
+		inWeb((s) => {
+			ready(s, [machine(STUDIO, "Studio", BEA)], [])
+				.loaded("setup", SET_UP)
+				.expect(tick("mcp.notes.example"))
+				.toBeChecked()
+				.childEmit(KitCheckbox, "program:database", { _tag: "Toggled", checked: false })
+				.childEmit(Composer, "start", sent)
+				.expectExact(
+					StartCode.make({
+						prompt: "Tidy up",
+						project: "p1",
+						machine: STUDIO,
+						harness: "acp",
+						agent: "omp",
+						agentName: "omp",
+						askedIn: null,
+						without: ["program:database"],
+					}).pipe(answered),
+				)
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
 	})
 
@@ -700,6 +808,7 @@ describe("starting a session from a branch or a pull request", () => {
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 			.loaded("machines", [])
 			.loaded("projects", web())
+			.loaded("detail", WEB)
 			.loaded("models", ["sonnet"])
 			.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 	const sent = { _tag: "Sent", text: "Fix the login bug", mode: null, queued: false } as const
@@ -733,6 +842,7 @@ describe("starting a session from a branch or a pull request", () => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", web())
+				.loaded("detail", WEB)
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
@@ -831,6 +941,7 @@ describe("a Local session of a workspace asks where its repository is on that ma
 					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 						.loaded("projects", web(repo))
+						.loaded("detail", WEB)
 						// no host: it runs on the machine
 						.loaded("models", [])
 						.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })

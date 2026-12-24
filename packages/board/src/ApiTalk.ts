@@ -22,6 +22,7 @@ import {
 	ProjectThread,
 	Replies,
 } from "./Messages.ts"
+import { Preferences, PreferencesChange } from "./Preferences.ts"
 import { Inbox, NoticeState, NotifyChange, NotifySettings, SubjectType } from "./Notices.ts"
 import { PinnedMessage } from "./Pins.ts"
 import { Refused } from "./Refused.ts"
@@ -189,6 +190,19 @@ export class NotificationsGet extends Rpc.make("NotificationsGet", {
 export class NotificationsSet extends Rpc.make("NotificationsSet", {
 	payload: NotifyChange.fields,
 	success: NotifySettings,
+	error: Refused,
+}) {}
+
+/** How the app is for the caller, on every device: the keys they changed. */
+export class PreferencesGet extends Rpc.make("PreferencesGet", {
+	success: Preferences,
+	error: Refused,
+}) {}
+
+/** Changes how the app is for the caller. A person's own. */
+export class PreferencesSet extends Rpc.make("PreferencesSet", {
+	payload: PreferencesChange.fields,
+	success: Preferences,
 	error: Refused,
 }) {}
 
@@ -378,6 +392,8 @@ export const TalkCalls = RpcGroup.make(
 	InboxRead,
 	NotificationsGet,
 	NotificationsSet,
+	PreferencesGet,
+	PreferencesSet,
 	NoticeMark,
 	Following,
 	FollowSet,

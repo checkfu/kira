@@ -137,6 +137,7 @@ import {
 	readerOf,
 } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
+import { makePreferences } from "./Preferences.ts"
 import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
@@ -148,6 +149,7 @@ import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
+import { makeProjectTools } from "./ProjectTools.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesignThumbs } from "./DesignThumbs.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -362,6 +364,7 @@ export const makeBoard = (
 		sql.run("UPDATE bot_watches SET seen_at = MAX(seen_at, ?) WHERE bot = ?", actor.at, id)
 	}
 	const notices = makeNotices(sql)
+	const preferences = makePreferences(sql)
 	const conversationRuns = makeConversationRuns(sql, () => records.beat())
 	const tasks = makeBotTasks(
 		sql,
@@ -741,6 +744,7 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
@@ -1998,12 +2002,14 @@ export const makeBoard = (
 		contacts,
 		bridge,
 		connections,
+		projectTools,
 		standing,
 		goBack,
 		attachments,
 		imports,
 		approvals,
 		notices,
+		preferences,
 		sessions,
 		atomically,
 		undoGroups,

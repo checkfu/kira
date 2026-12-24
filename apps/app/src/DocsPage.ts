@@ -1,3 +1,4 @@
+import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Head, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -231,6 +232,7 @@ export const DocsPage = Html.component({
 	}),
 	message: DocsPageMessage,
 	queries: {
+		preferences: ownKeysQuery,
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
 		// tables are listed among the docs, those in a doc too
 		tables: {
@@ -489,6 +491,7 @@ export const DocsPage = Html.component({
 				h.div.attrs(sx(styles.list)).children(
 					RecordList(h, {
 						props: {
+							ownKeys: ownKeysOf(h),
 							pageKeys: true,
 							rowHeight: LIST_ROW,
 							label: kind.heading,

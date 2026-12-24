@@ -91,6 +91,7 @@ export {
 	SetLink,
 	CreateProject,
 	EditProject,
+	AllowProjectTools,
 	IssuesData,
 } from "./kira/Issues.ts"
 export {
@@ -199,6 +200,8 @@ export {
 	MarkAutomationNotice,
 	NotifySettingsOf,
 	SetNotifySettings,
+	PreferencesOf,
+	SetPreferences,
 	notifyPermission,
 	AskNotifyPermission,
 	ShowBrowserNotice,

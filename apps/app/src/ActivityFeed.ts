@@ -3,6 +3,7 @@ import type { ActivityPages } from "./Kira.ts"
 import type { Left } from "./thread/ChannelRead.ts"
 import { AsyncResult } from "effect/reactivity"
 import type { Component } from "effect/ui"
+import { saysYes } from "@kira/board/ProjectTools"
 import type { IssueRef } from "@kira/board/Issues"
 import { dayLabel } from "./Dates.ts"
 import { automationRunHref } from "./routes.ts"
@@ -197,6 +198,12 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			return [line.now === null ? "removed the base branch" : "changed the base branch"]
 		case "tool_servers":
 			return [line.now === null ? "removed the tool servers" : "changed the tool servers"]
+		case "tools_allowed":
+			return [
+				saysYes(line.was, line.now)
+					? "allowed a tool server in cloud sessions"
+					: "stopped giving a tool server to cloud sessions",
+			]
 		case "archive_script":
 			return [line.now === null ? "removed the archive script" : "changed the archive script"]
 		case "delete_branch":
