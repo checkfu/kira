@@ -17,6 +17,9 @@ import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { Slider } from "../ui/uicontext/components/Slider.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { iconOf } from "@kira/board/Icons"
+import type { Icon } from "@kira/board/Icons"
+import { IconPicker } from "./IconPicker.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { leaveOnEscape } from "./LeaveField.ts"
 import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
@@ -223,6 +226,8 @@ interface InspectorTo<M> {
 	/** a color becomes a token, wherever it is used in what is picked */
 	readonly colorNamed: (color: string) => M
 	readonly named: (name: string) => M
+	/** the icon picked in place of the one there */
+	readonly iconSwapped: (icon: Icon) => M
 	readonly wrote: (content: string) => M
 	/** the words for a text as they are typed, before they are written */
 	readonly typed: (content: string) => M
@@ -774,6 +779,7 @@ export const Inspector = <M, R>(
 				}),
 		)
 	}
+	const icon = layer.kind === "vector" ? iconOf(layer.content) : undefined
 	// what a section's heading offers: "+" gives the layer its first value or one more, and "−" takes
 	// what is in it away. An archived design is only looked at.
 	const adds = (label: string, on: M) => !locked && IconButton(h, { label, icon: "plus", on })
@@ -1555,6 +1561,27 @@ export const Inspector = <M, R>(
 				group(
 					"Vector",
 					false,
+					icon !== undefined &&
+						h.div.attrs(sx(styles.field, styles.wide)).children(
+							h.span.children("Icon"),
+							h.div.attrs(sx(styles.tinted)).children(
+								h.span.attrs(sx(styles.control)).children(icon),
+								!locked &&
+									Button(h, { size: "sm", emphasis: "outline" })
+										.attrs({ "aria-expanded": options.picking === "icon" ? "true" : "false" })
+										.on("click", to.picking(options.picking === "icon" ? null : "icon"))
+										.children("Swap"),
+							),
+							options.picking === "icon" &&
+								!locked &&
+								IconPicker(h, {
+									key: `icon:${layer.id}`,
+									props: { current: icon, locked },
+									onEmit: {
+										PickedIcon: (event) => to.iconSwapped(event.icon),
+									},
+								}),
+						),
 					look("Stroke", "stroke"),
 					h.label.attrs(sx(styles.field)).children(
 						"Stroke width",

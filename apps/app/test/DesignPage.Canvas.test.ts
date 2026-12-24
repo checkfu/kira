@@ -1,3 +1,5 @@
+import { iconOf } from "@kira/board/Icons"
+import { iconHtml } from "../src/design/IconPicker.ts"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
@@ -53,6 +55,8 @@ import {
 
 // A design file's page on a real board, in parts of its own so the parts run side by side
 // (designFile.ts has what they share).
+const BELL = { name: "bell", words: [], shapes: '<path d="M0 0h9"/>' }
+
 describe("a design file's page", () => {
 	// SEEN (KIR-1405): two nameless frames side by side were both "Frame" in Layers and over the canvas
 	it("numbers nameless frames in Layers and over the canvas alike: Frame, Frame 2", async () => {
@@ -152,6 +156,34 @@ describe("a design file's page", () => {
 			read(board).find((each) => each.id === "mark")?.content ?? "",
 			'stroke="var(--color-line)"',
 		)
+	})
+
+	it("puts an icon in the picked frame, swaps it for another, and keeps its color", async () => {
+		const { board, layer } = seeded()
+		const icons = () => read(board).filter((each) => each.kind === "vector" && !each.deleted)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Icons" }))
+			yield* page.type(HtmlLocator.label("Find an icon"), "bell")
+			yield* page.click(HtmlLocator.role("button", { name: "bell" }))
+			yield* page.expect(HtmlLocator.role("img", { name: "bell" })).toExist()
+			yield* page.change(HtmlLocator.label("Stroke"), "#2563eb")
+			yield* page.click(HtmlLocator.role("button", { name: "Swap" }))
+			const inspector = HtmlLocator.role("complementary", { name: "Inspector" })
+			yield* page.type(Locator.inside(inspector, HtmlLocator.label("Find an icon")), "star")
+			yield* page.click(Locator.inside(inspector, HtmlLocator.role("button", { name: "star" })))
+			yield* page.mounted(Track, { _tag: "DroppedIcon", html: iconHtml(BELL), frame: "card" })
+			yield* page.expect(HtmlLocator.role("img", { name: "bell" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			icons().map((each) => [each.parent, iconOf(each.content), each.name]),
+			[
+				["card", "star", "star"],
+				["card", "bell", "bell"],
+			],
+		)
+		assert.include(icons()[0]?.content ?? "", 'stroke="#2563eb"')
 	})
 
 	// One use of the canvas at a time: each pair a person can reach, the second started while the

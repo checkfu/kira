@@ -394,6 +394,8 @@ export const cameraUpdates = {
 				return $.evolve({ sideTab: "design" })
 			case "showTheme":
 				return $.evolve({ sideTab: "theme" })
+			case "showIcons":
+				return $.evolve({ sideTab: "icons" })
 			case "togglePixelGrid":
 				return togglePixels("grid")
 			case "togglePixelSnap":

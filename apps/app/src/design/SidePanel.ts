@@ -318,7 +318,7 @@ interface SidePanelTo<M> {
 }
 
 /** What the side can show, as its tabs name it. */
-export const SIDE_TABS = ["design", "theme"] as const
+export const SIDE_TABS = ["design", "icons", "theme"] as const
 type SideTab = (typeof SIDE_TABS)[number]
 
 export const SidePanel = <M, R = never, T = never>(
@@ -331,6 +331,8 @@ export const SidePanel = <M, R = never, T = never>(
 		readonly tab: SideTab
 		/** the theme, while it is what is shown */
 		readonly theme: ReadonlyArray<View.Content<M, T>>
+		/** the icons, while they are what is shown */
+		readonly icons: View.Content<M, T> | false
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
@@ -550,6 +552,7 @@ export const SidePanel = <M, R = never, T = never>(
 		fullWidth: true,
 		options: [
 			{ value: "design", label: "Design", title: "Pages and layers (⌥1)" },
+			{ value: "icons", label: "Icons", title: "Icons to put in the design (⌥3)" },
 			{ value: "theme", label: "Theme", title: "Tokens, text styles and fonts (⌥2)" },
 		],
 		onChange: (value) => to.tabbed(SIDE_TABS.find((each) => each === value) ?? "design"),
@@ -562,6 +565,14 @@ export const SidePanel = <M, R = never, T = never>(
 				...sx(options.inColumn === true ? panel.inColumn : panel.side),
 			})
 			.children(tabs, ...options.theme)
+	}
+	if (options.tab === "icons") {
+		return h.aside
+			.attrs({
+				"aria-label": "Icons",
+				...sx(options.inColumn === true ? panel.inColumn : panel.side),
+			})
+			.children(tabs, options.icons)
 	}
 	return h.aside
 		.attrs({
