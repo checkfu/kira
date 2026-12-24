@@ -93,7 +93,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 		switch (command) {
 			case "Remember": {
 				const given = decode(Acts.Remember.input, input)
-				board.botNotes.remember(given.path, given.text, call.actor)
+				board.botNotes.remember(given.path, given.text, call.actor, given.until ?? null)
 				return { done: `Kept the note ${given.path}` }
 			}
 			case "Forget": {

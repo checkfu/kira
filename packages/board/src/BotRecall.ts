@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { LIVE } from "./BotNotes.ts"
 import { emailOf } from "./People.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -81,14 +82,14 @@ export const makeBotRecall = (sql: Sql) => {
 			WHERE ${index} MATCH ? AND NOT EXISTS (
 				SELECT 1 FROM bot_recalled AS r WHERE r.chat = ? AND r.run = ? AND r.shared = ?
 					AND r.path = n.path AND r.saved = n.updated_at AND r.at > ?)
-				AND ${own === null ? "n.archived = 0 AND n.path <> 'rules.md'" : "n.bot = ? AND n.person = ?"}
+				AND ${own === null ? "n.archived = 0 AND n.path <> 'rules.md'" : `n.bot = ? AND n.person = ? AND ${LIVE}`}
 			ORDER BY bm25(${index}), n.path LIMIT ?`,
 			words.map((word) => `"${word}"`).join(" OR "),
 			chat,
 			run,
 			own === null ? 1 : 0,
 			now - TOLD_FOR,
-			...(own === null ? [] : [own.bot, own.person]),
+			...(own === null ? [] : [own.bot, own.person, now]),
 			own === null ? SHARED_MOST : OWN_MOST,
 		).map((note): Recalled => ({ ...note, shared: own === null }))
 	}

@@ -3748,4 +3748,8 @@ CREATE TABLE bot_recalled (
 	PRIMARY KEY (chat, shared, path)
 ) STRICT;
 `,
+	// a bot's note may have a last day, "2027-03-31": after it the bot is not given it (BotNotes.ts)
+	`
+ALTER TABLE bot_notes ADD COLUMN until TEXT;
+`,
 ]

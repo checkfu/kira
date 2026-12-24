@@ -97,6 +97,34 @@ describe("the notes a message is about", () => {
 		assert.deepStrictEqual(told("late?"), [])
 	})
 
+	it("lapse after their last day: the bot is given them no more, and its person can restore them", () => {
+		const { board, told } = start()
+		const bot = (at: number) => ({ by: MAX, kind: "agent", for: ADA, door: "mcp", at }) as const
+		const keep = (until: string, at = 7) =>
+			board.botNotes.remember("trip.md", "Ada is in Lisbon.", bot(at), until)
+		assert.throws(() => keep("1970-01-01", 3 * DAY), /past/u)
+		assert.throws(
+			() => board.botNotes.remember("memory.md", "x", bot(7), "1970-01-02"),
+			/last day/u,
+		)
+		keep("1970-01-02")
+		// the last day is whole
+		assert.deepStrictEqual(told("Lisbon?", HERS, 2 * DAY - 1), ["trip.md"])
+		assert.strictEqual(board.botNotes.recall("trip.md", bot(2 * DAY - 1))?.until, "1970-01-02")
+		const late = bot(2 * DAY)
+		assert.deepStrictEqual(told("Lisbon?", HERS, 2 * DAY), [])
+		assert.isUndefined(board.botNotes.recall("trip.md", late))
+		assert.deepStrictEqual(board.botNotes.searchForBot("Lisbon", late).hits, [])
+		assert.deepStrictEqual(board.botNotes.forBot(late), { notes: [], all: 0, memory: null })
+		const seen = board.botNotes.get(MAX, ADA, "trip.md")
+		assert.strictEqual(seen?.until, "1970-01-02")
+		assert.lengthOf(board.botNotes.list(MAX, ADA), 1)
+		// saved as it is, it stays, and that is no change of its text
+		board.botNotes.save(MAX, "trip.md", seen?.text ?? "", seen?.base ?? "", person(ADA, 2 * DAY))
+		assert.deepStrictEqual(told("Lisbon?", HERS, 9 * DAY), ["trip.md"])
+		assert.lengthOf(board.botNotes.history(MAX, "trip.md", person(ADA, 1)), 1)
+	})
+
 	it("go with the note, and are found again in a restored workspace", () => {
 		const { sql, board, note, told } = start()
 		note("acme.md", "Acme pays late.")

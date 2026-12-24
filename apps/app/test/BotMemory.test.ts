@@ -74,6 +74,20 @@ it("keeps an unsaved draft when undoing a change to another note", async () => {
 	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 })
 
+it("says which note has lapsed, and restores it", async () => {
+	const { board, layer } = seeded()
+	board.botNotes.remember("trip.md", "In Lisbon", actor, "1970-01-01")
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheMemory, {})
+		yield* page.expect(Locator.text("Lapsed after Jan 1, 1970")).toExist()
+		yield* page.click(button("Read and edit trip.md"))
+		yield* page.click(button("Restore"))
+		assert.isNull(board.botNotes.get(bot, BEA, "trip.md")?.until)
+		yield* page.expect(button("Restore")).toBeAbsent()
+		yield* page.expect(Locator.text("Lapsed after Jan 1, 1970")).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+})
+
 it("keeps newer typing when an earlier save completes", async () => {
 	const { board, layer } = seeded()
 	const held = Deferred.makeUnsafe<void>()
