@@ -17,6 +17,7 @@ import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import { TOKEN_KINDS } from "@kira/board/TokenKinds"
+import { Picked as PickedIcon } from "./IconPicker.ts"
 import { SIDE_TABS } from "./SidePanel.ts"
 import { stageMessages } from "./StageTypes.ts"
 import { Brought } from "../kira/DesignPictures.ts"
@@ -265,6 +266,9 @@ export const pageMessages = {
 	PressedPasteTheme: {},
 	PastedTheme: { css: Schema.NullOr(Schema.String) },
 	/** what the side shows: the pages and layers, or the theme */
+	/** an icon pressed beside the canvas, as the HTML that draws it */
+	PutIcon: { html: Schema.String },
+	SwappedIcon: { icon: PickedIcon },
 	PickedSideTab: { tab: Schema.Literals(SIDE_TABS) },
 	/** the sidebar's column: the list of designs was asked for in the design's place, or the design again */
 	// the way up from a design: its column shows the list of designs. The list has no way back

@@ -28,6 +28,7 @@ import type {
 	DoorCall,
 	CodeInFull,
 	PullRequestLine,
+	IconsRead,
 	LibraryRead,
 	PictureAsked,
 	RowsWanted,
@@ -134,7 +135,7 @@ const viaRun = (by: string, line: Change): { readonly by: string; readonly run?:
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you) or library: true (the whiteboard library)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), library: true (the whiteboard library) or icons (words an icon is found by)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -788,6 +789,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		given: {
 			readonly mentions?: boolean | undefined
 			readonly library?: boolean | undefined
+			readonly icons?: string | undefined
 			readonly key?: string | undefined
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
@@ -807,6 +809,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		call: DoorCall,
 		/** For a run on the agent service: its steps, or why they couldn't be read there. */
 		steps?: StepsRead,
+		/** The icons its words find, from the set whoever holds the board has loaded. */
+		icons?: IconsRead,
 	) => {
 		const subjects = [
 			given.template,
@@ -822,6 +826,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.run,
 			given.mentions === true ? "mentions" : undefined,
 			given.library === true ? "library" : undefined,
+			given.icons === undefined ? undefined : "icons",
 		].filter((subject) => subject !== undefined)
 		if (subjects.length > 1) {
 			throw refusal(
@@ -949,6 +954,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		if (given.library === true) {
 			return { library: libraryOf() }
+		}
+		if (given.icons !== undefined) {
+			return { icons: icons ?? { names: [], more: 0 } }
 		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)

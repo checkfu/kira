@@ -277,6 +277,19 @@ export const frameMode = (canvas: Canvas, layer: Layer): string | undefined => {
 	return root.styles.get("color-scheme")
 }
 
+/** The color a layer's words are written in: its own, or the nearest one said by a frame it is in. */
+export const colorAround = (canvas: Canvas, layer: Layer): string | undefined => {
+	let at: Layer | undefined = layer
+	while (at !== undefined) {
+		const color = at.styles.get("color")
+		if (color !== undefined) {
+			return color
+		}
+		at = at.parent === null ? undefined : canvas.layers.get(at.parent)
+	}
+	return undefined
+}
+
 /** The CSS variables a layer inherits from its frame, including aliases in that mode. */
 export const tokensFor = (canvas: Canvas, layer: Layer) =>
 	tokensInMode(tokensOf(canvas), frameMode(canvas, layer))

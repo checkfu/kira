@@ -40,6 +40,15 @@ const CANVAS = made([
 		{ content: "Sign in" },
 	),
 	add("wide", { page: "two" }, { "background-color": "var(--brand-soft)" }, { name: "Wide" }),
+	{
+		id: "add-icon",
+		_tag: "AddLayer",
+		layer: "icon",
+		kind: "vector",
+		home: { parent: "wide" },
+		place: "z",
+		content: '<svg viewBox="0 0 9 9" stroke="var(--line)"></svg>',
+	},
 	{ id: "5", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
 ])
 
@@ -124,6 +133,8 @@ describe("narrow reads of a design", () => {
 	it("finds layers by a style, a value, a token or words, and by all of them together", () => {
 		assert.deepStrictEqual(find({ token: "brand" }), ["card"])
 		assert.deepStrictEqual(find({ token: "--brand-soft" }), ["wide"])
+		// a drawing names one in its markup
+		assert.deepStrictEqual(find({ token: "line" }), ["icon"])
 		assert.deepStrictEqual(find({ value: "#ffffff" }), ["words"])
 		assert.deepStrictEqual(find({ style: "background-color" }), ["card", "wide"])
 		assert.deepStrictEqual(find({ style: "background-color", page: "Desk" }), ["wide"])
