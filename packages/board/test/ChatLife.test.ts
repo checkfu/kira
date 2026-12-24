@@ -131,6 +131,9 @@ const NOT_MOVES = {
 	toolsTold:
 		"what a conversation was told of its bot's tools: where the chat stands is not changed",
 	nudge: "what the bot's agent should hold moved: nothing of a chat",
+	feedAfter: "a read: which events of its run are its own",
+	asideEnds: "a read: when the next side question is put away",
+	endAsides: "puts side questions away, as their person could: how each stands is not changed",
 	firstOf: "a read: the bot of a person who ever had one",
 	doorSeen: "a read: the door address any request through the door last said",
 	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",

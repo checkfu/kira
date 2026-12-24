@@ -158,7 +158,7 @@ const PAGES = [
 const button = (name: string) => HtmlLocator.role("button", { name: `${name}: then add a test` })
 
 describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => {
-	const field = HtmlLocator.role(kind === "bot" ? "textbox" : "combobox", { name: box })
+	const field = HtmlLocator.role("combobox", { name: box })
 	const opened = (waiting: WaitingOne, changed = false) => {
 		const { asked, layer } = server([waiting], changed)
 		const board = world(more, ["sonnet"])

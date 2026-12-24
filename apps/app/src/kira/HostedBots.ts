@@ -302,6 +302,8 @@ export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/Start
 		id: Schema.optional(Schema.String),
 		/** the person's one conversation with the bot, not a chat of its own */
 		main: Schema.optional(Schema.Boolean),
+		/** the conversation it is a side question of */
+		asideOf: Schema.optional(Schema.String),
 		/** the files sent ahead of it */
 		attached: Schema.optional(SentFiles),
 	},
@@ -312,7 +314,7 @@ export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/Start
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, text, id: made, main, attached = [] }) =>
+				({ bot, text, id: made, main, asideOf, attached = [] }) =>
 					UiRpc.wrap(
 						Effect.flatMap(made === undefined ? newId("chat") : Effect.succeed(made), (id) =>
 							client.BotChatStart({
@@ -322,6 +324,7 @@ export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/Start
 									text,
 									zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 									...(main === true ? { main } : {}),
+									...(asideOf === undefined ? {} : { asideOf }),
 									...(attached.length === 0 ? {} : { attached }),
 								},
 							}),

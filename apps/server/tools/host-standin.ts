@@ -1039,7 +1039,8 @@ const route = async (
 				return run === undefined ? missing("Run not found.") : ok(savedDiff(run))
 			}
 			if (sub === "fork" && method === "POST") {
-				const at = body["at_seq"]
+				// none named: from where its last whole turn ended, as the service does
+				const at = body["at_seq"] ?? completed(held).at(-1)?.last_event_seq
 				if (typeof at !== "number" || !completed(held).some((each) => each.last_event_seq === at)) {
 					return {
 						status: 400,

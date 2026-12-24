@@ -87,6 +87,8 @@ const setUp = (
 		readonly start?: (
 			chat: Parameters<Checkfu["startChat"]>[0],
 		) => Effect.Effect<string, CheckfuError>
+		/** Whether the host's forks remember their turns: by default, they do. */
+		readonly forks?: boolean
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
@@ -106,6 +108,7 @@ const setUp = (
 		const keys: Array<string> = []
 		const updated: Array<[string, BotOnHost]> = []
 		const started: Array<Parameters<Checkfu["startChat"]>[0]> = []
+		const asides: Array<Parameters<Checkfu["askAside"]>[0]> = []
 		const held: Array<Effect.Effect<void>> = []
 		const teammates: Array<{ bot: string; life: string; key: string }> = []
 		const dropped: Array<string> = []
@@ -143,6 +146,12 @@ const setUp = (
 				started.push(chat)
 				return options.start?.(chat) ?? Effect.succeed("sesn_1")
 			},
+			askAside: (aside: Parameters<Checkfu["askAside"]>[0]) =>
+				Effect.sync(() => {
+					asides.push(aside)
+					return { run: "sesn_aside", after: 12 }
+				}),
+			forks: Effect.succeed(options.forks ?? true),
 			makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
 				teammates.push({ bot: bot.kiraId, life, key })
 				// as the host does: the same life, the same vault; a new life, a new vault
@@ -175,7 +184,20 @@ const setUp = (
 						land,
 					),
 		)
-		return { board, keys, updated, started, teammates, dropped, archived, tend, land, creds, apps }
+		return {
+			board,
+			keys,
+			updated,
+			started,
+			asides,
+			teammates,
+			dropped,
+			archived,
+			tend,
+			land,
+			creds,
+			apps,
+		}
 	})
 
 describe("tending bots that live in kira", () => {
@@ -195,6 +217,52 @@ describe("tending bots that live in kira", () => {
 			yield* tend
 			yield* land
 			assert.strictEqual(keys.length, 1)
+		}),
+	)
+
+	const besideIt = (forks: boolean) =>
+		Effect.gen(function* () {
+			const all = yield* setUp({ forks })
+			const { board, tend, land } = all
+			const main = { id: "chat_00000001", bot: MAX, text: "Plan my week", main: true }
+			board.hosted.startChat(main, person(ADA, 3))
+			yield* tend
+			yield* land
+			const aside = { id: "chat_00000002", bot: MAX, text: "What day is it?", asideOf: main.id }
+			board.hosted.stood(main.id, "working", 4)
+			const before = board.hosted.chat(main.id)
+			board.hosted.startChat(aside, person(ADA, 5))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(board.hosted.chat(main.id), before)
+			assert.strictEqual(all.started.length, 1)
+			return { ...all, aside: board.hosted.chat(aside.id) }
+		})
+
+	it.effect("asks a side question of the conversation it is beside, which stays as it was", () =>
+		Effect.gen(function* () {
+			const { asides, aside, board } = yield* besideIt(true)
+			assert.deepStrictEqual(asides, [
+				{
+					kiraId: "chat_00000002",
+					attempt: "kira-chat-chat_00000002",
+					from: "sesn_1",
+					title: "What day is it?",
+					text: "What day is it?",
+				},
+			])
+			assert.strictEqual(aside?.run, "sesn_aside")
+			// what it follows begins after the conversation's own events
+			assert.strictEqual(board.hosted.feedAfter("chat_00000002"), 12)
+			assert.strictEqual(board.hosted.feedAfter("chat_00000001"), 0)
+		}),
+	)
+
+	it.effect("says so where the host can't fork a conversation, and starts no bare chat", () =>
+		Effect.gen(function* () {
+			const { asides, aside } = yield* besideIt(false)
+			assert.deepStrictEqual(asides, [])
+			assert.include(aside?.failure ?? "", "newer release")
 		}),
 	)
 

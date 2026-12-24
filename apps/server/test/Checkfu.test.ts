@@ -1,6 +1,9 @@
-import { askingCodeTools, codeTools } from "../src/CheckfuTools.ts"
+import { askingCodeTools, codeTools, DOOR_ACTS } from "../src/CheckfuTools.ts"
+import { DoorTools } from "../src/DoorTools.ts"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import { assert, describe, it } from "@effect/vitest"
+import { Tool } from "effect/ai"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
@@ -745,7 +748,10 @@ describe("a coding session started to plan first", () => {
 
 describe("a session forked from a turn of another (CODE-26)", () => {
 	/** A host that makes the fork and takes what follows, keeping each request. */
-	const forking = (refuses: (path: string) => boolean = () => false) => {
+	const forking = (
+		refuses: (path: string) => boolean = () => false,
+		events: ReadonlyArray<object> = [],
+	) => {
 		const sent: Array<{
 			readonly path: string
 			readonly key: string | undefined
@@ -763,7 +769,14 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				})
 				return refuses(path)
 					? new Response("no", { status: 500 })
-					: Response.json({ id: "sesn_fork", agent: { id: "agent_1" }, version: 1 })
+					: Response.json({
+							id: "sesn_fork",
+							agent: { id: "agent_1" },
+							version: 1,
+							...(request.method === "GET"
+								? { data: path.endsWith("/events") ? events : [], next_page: null }
+								: {}),
+						})
 			}),
 		)
 		return { sent, layer }
@@ -844,6 +857,49 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				sent.map(({ path }) => path),
 				["/v1/sessions/sesn_1/fork", "/v1/sessions/sesn_fork"],
 			)
+		}),
+	)
+
+	it.effect("asks a side question of a conversation with tools that only read", () =>
+		Effect.gen(function* () {
+			// the fork holds the conversation's events, 41 the last
+			const { sent, layer } = forking(undefined, [
+				{ id: "e41", seq: 41, type: "session.status_idle", created_at: "2026-01-01T00:00:00.000Z" },
+			])
+			const checkfu = yield* client(layer)
+			const asked = {
+				kiraId: "chat_aside",
+				attempt: "a1",
+				from: "sesn_1",
+				title: "Flag",
+				text: "Flag?",
+			}
+			assert.deepStrictEqual(yield* checkfu.askAside(asked), { run: "sesn_fork", after: 41 })
+			const [made, tools, said] = sent.filter((each) => each.body !== null)
+			assert.deepStrictEqual(made, {
+				path: "/v1/sessions/sesn_1/fork",
+				key: "a1",
+				body: { title: "Flag" },
+			})
+			// every tool of the door that is not said to only read is off, but for `get`: all it
+			// changes is that the bot's own mentions are read
+			const changing = Object.values(DoorTools.tools)
+				.filter((tool) => !Context.get(tool.annotations, Tool.Readonly))
+				.map((tool): string => tool.name)
+				.filter((name) => name !== "get")
+			assert.sameMembers([...DOOR_ACTS], changing)
+			const given = JSON.stringify(tools?.body)
+			for (const name of changing) {
+				assert.include(given, `{"name":"${name}","enabled":false}`)
+			}
+			// the host's own are off but for those that read
+			assert.include(given, '"type":"agent_toolset","default_config":{"enabled":false}')
+			assert.sameMembers(
+				[...given.matchAll(/"name":"([a-z_]+)","enabled":true/gu)].map((each) => each[1]),
+				["web_search", "web_fetch", "read", "ls", "find", "grep"],
+			)
+			assert.include(JSON.stringify(tools?.body), "chat_aside")
+			assert.include(JSON.stringify(said?.body), "side question")
 		}),
 	)
 
