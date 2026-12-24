@@ -137,6 +137,7 @@ export {
 	RereadCanvas,
 	DesignsData,
 	PasteCanvas,
+	DrawInParts,
 	RestoreCanvas,
 } from "./kira/Designs.ts"
 export {

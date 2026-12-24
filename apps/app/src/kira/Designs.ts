@@ -6,6 +6,7 @@ import {
 	CanvasOutcome,
 	CanvasPasted,
 	mergeTold,
+	CanvasOp,
 } from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
@@ -191,6 +192,35 @@ export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCa
 	).pipe(Layer.provide(InOrder.layer))
 }
 
+/** Draws what is too much for one call, a call after another; answers how many changes were refused. */
+export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInParts", {
+	args: { id: Id, calls: Schema.Array(Schema.Array(CanvasOp)) },
+	success: Schema.Finite,
+	error: Failure,
+	invalidates: ({ id }) => edited(id),
+}) {
+	static readonly layer = this.toLayer(
+		Effect.flatMap(InOrder, ({ landing }) =>
+			withClient(
+				(client) =>
+					({ id, calls }) =>
+						landing(
+							[id],
+							Effect.map(
+								Effect.forEach(calls, (ops) =>
+									client.DesignEdit({ id, since: Number.MAX_SAFE_INTEGER, ops }),
+								),
+								(answers) =>
+									answers
+										.flatMap(({ outcomes }) => outcomes)
+										.filter((outcome) => outcome !== "applied" && outcome !== "nothing").length,
+							),
+						),
+			),
+		),
+	).pipe(Layer.provide(InOrder.layer))
+}
+
 /** Shows an earlier version of a canvas again: one change, undone like any other. */
 export class RestoreCanvas extends AppCommand.Service<RestoreCanvas>()("kira/RestoreCanvas", {
 	args: { id: Id, mark: Schema.Int },
@@ -256,7 +286,7 @@ export const DesignsData = together(
 	held(NameVersion),
 	together(held(SeeAgentEdits), held(CompareCanvas), held(DrawComparison)),
 	held(PasteCanvas),
-	held(BringPictures),
+	together(held(BringPictures), held(DrawInParts)),
 	held(BringFonts),
 	held(GoogleFonts),
 	held(ListComputerFonts),

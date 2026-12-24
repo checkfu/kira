@@ -2,11 +2,12 @@ import { empty } from "@kira/board/Canvas"
 import type { Op } from "@kira/board/Canvas"
 import { fromHtml } from "@kira/board/CanvasHtml"
 import type { Drawn } from "@kira/board/CanvasHtml"
-import { CANVAS_OPS, FIRST_PAGE } from "@kira/board/Designs"
+import { FIRST_PAGE } from "@kira/board/Designs"
 import { drawnOps } from "@kira/board/DrawOps"
 import { kindOfBytes } from "@kira/board/FromWeb"
 import { DRAWN_MOST } from "@kira/board/Instances"
 import { placeBetween } from "@kira/board/Body"
+import { bytesOf, callsOf } from "./InParts.ts"
 import { PENDING, PENDING_AT, pendingAt } from "./OpenedAs.ts"
 import type { FileSummary, MadeDesign } from "./OpenedAs.ts"
 import { readDesignFile } from "../ui/uicontext/components/canvas/DesignFile.ts"
@@ -47,32 +48,9 @@ const familiesIn = (pieces: ReadonlyArray<Piece>): ReadonlyArray<string> => [
 	),
 ]
 
-const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
-
 /** About what a change adds to what a design is kept as, where a layer says more than its change does. */
 const keptBytes = (op: Op): number =>
 	op._tag === "AddLayer" ? bytesOf(op) + 190 : bytesOf("value" in op ? op.value : "") + 60
-
-/** The most one call carries, in bytes: as much as the HTML of one drawing may be. */
-const CALL_BYTES = 400_000
-
-/** The changes that make a design, in calls that each take: few enough of them, and small enough. */
-const calls = (ops: ReadonlyArray<Op>): ReadonlyArray<ReadonlyArray<Op>> => {
-	const made: Array<Array<Op>> = []
-	let room = 0
-	for (const op of ops) {
-		const size = bytesOf(op)
-		const last = made.at(-1)
-		if (last === undefined || last.length === CANVAS_OPS || size > room) {
-			made.push([op])
-			room = CALL_BYTES - size
-		} else {
-			last.push(op)
-			room -= size
-		}
-	}
-	return made
-}
 
 /** Two halves of a list, about as heavy as each other, neither empty. */
 const halved = <A>(list: ReadonlyArray<A>, weight: (each: A) => number) => {
@@ -174,7 +152,7 @@ export const openedFile = (bytes: Uint8Array) => {
 		const all = [...paged, ...ops]
 		const text = JSON.stringify(all)
 		return {
-			calls: calls(all),
+			calls: callsOf(all),
 			bytes: all.reduce((sum, op) => sum + keptBytes(op), 0),
 			pictures: [...new Set(Array.from(text.matchAll(PENDING_AT), ([, hash = ""]) => hash))],
 			fonts: familiesIn(units.map((unit) => unit.piece)),

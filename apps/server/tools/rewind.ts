@@ -1,7 +1,7 @@
 // The command line for RewindStep.ts: `bun apps/server/tools/rewind.ts --help`.
 import process from "node:process"
 import { parseArgs } from "node:util"
-import { cfBucket, rewindWorld } from "./CfWorld.ts"
+import { cfBucket, orStopped, rewindWorld } from "./CfWorld.ts"
 import { requestOf, rewind } from "./RewindStep.ts"
 
 const { values } = parseArgs({
@@ -32,7 +32,9 @@ if ("problem" in request) {
 	process.exit(2)
 }
 const door = values.door.replace(/\/+$/, "")
-const done = await rewind(request.ask, rewindWorld(cfBucket(values.cf, values.bucket), door))
+const done = await orStopped(() =>
+	rewind(request.ask, rewindWorld(cfBucket(values.cf, values.bucket), door)),
+)
 if (done) {
 	process.stdout.write(
 		"Next: open kira and look over what changed last. To take this back, run this again with the bookmark noted under bookmarks/ as <time>-before-rewind.txt. A version of kira newer than this bookmark upgrades the database again when it is deployed.\n",

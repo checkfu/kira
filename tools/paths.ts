@@ -434,6 +434,42 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a page's file is brought into a design with its style sheet, as a frame of layers",
+		walk: async ({ page, open }) => {
+			await open(basic.path, page.locator("[data-plane] [data-layer]").first())
+			await page.getByLabel("Import a page").setInputFiles([
+				{
+					name: "index.html",
+					mimeType: "text/html",
+					buffer: Buffer.from(
+						'<title>Shop</title><link rel="stylesheet" href="css/site.css"><script>document.title = "ran"</script><div class="bar"><b>Shop</b><button class="buy">Buy</button></div>',
+					),
+				},
+				{
+					name: "site.css",
+					mimeType: "text/css",
+					buffer: Buffer.from(
+						":root{--brand:rgb(200, 30, 60)}.bar{display:flex;gap:12px}.buy{background:var(--brand);border:0}",
+					),
+				},
+			])
+			const shop = page.locator("[data-plane] [data-name='Shop']")
+			await seen(shop)
+			const buy = shop.locator("[data-name='buy']")
+			must(
+				(await buy.evaluate((node) => getComputedStyle(node).backgroundColor)) ===
+					"rgb(200, 30, 60)",
+				"The style sheet's color did not come",
+			)
+			must(
+				(await shop
+					.locator("[data-name='bar']")
+					.evaluate((node) => getComputedStyle(node).display)) === "flex",
+				"The bar does not lay out what is in it",
+			)
+		},
+	},
+	{
 		name: "a design file saved from another app is read, and opens as a new design that says what came",
 		walk: async ({ page, open }) => {
 			const picks = page.getByLabel("Open a file")

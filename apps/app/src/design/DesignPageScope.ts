@@ -69,6 +69,7 @@ import {
 	failureText,
 	EditCanvas,
 	PasteCanvas,
+	DrawInParts,
 	ExportLayers,
 	CopyLayerPng,
 	CopyLayerSvg,
@@ -94,6 +95,8 @@ import type { GivenFile } from "../kira/Messages.ts"
 import { PictureSpot, picturesElsewhere, nameElsewhere } from "./Pictures.ts"
 import { BringPictures } from "../kira/DesignPictures.ts"
 import { mayHoldLayers, ReadLayers } from "./ReadLayers.ts"
+import { FEW_WORDS, inParts } from "./InParts.ts"
+import { hasSheets, ResolvePasted } from "./StyledPage.ts"
 import type { PasteWay } from "./PasteOn.ts"
 import { ReadClipboard } from "./ReadClipboard.ts"
 import { copiedHere, onTop, instead } from "./PasteOn.ts"
@@ -1039,8 +1042,20 @@ export const scopeOf = ($: PageUpdate) => {
 	// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
 	const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
 		$.evolve({ error: null, steps: cleared }).run(pasting(home, html))
-	const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
-		PasteCanvas.make({ id: $.props.id, home, html }).pipe(
+	const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) => {
+		const parts =
+			html.length < FEW_WORDS ? undefined : inParts(engineCanvas(canvas), home, html, minted)
+		if (parts !== undefined) {
+			return DrawInParts.make({ id: $.props.id, calls: parts.calls }).pipe(
+				Command.match({
+					onSuccess: (refused) =>
+						DesignPageMessage.DrewInParts({ layer: parts.tops[0] ?? null, refused }),
+					onFailure: (failure) =>
+						DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
+				}),
+			)
+		}
+		return PasteCanvas.make({ id: $.props.id, home, html }).pipe(
 			Command.match({
 				onSuccess: (done) =>
 					DesignPageMessage.Added({ layer: done.layers[0] ?? null, reason: null }),
@@ -1048,6 +1063,7 @@ export const scopeOf = ($: PageUpdate) => {
 					DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
 			}),
 		)
+	}
 	/**
 	 * HTML put where it is asked for. What may hold layers copied in another design app is first
 	 * read for them: they go in the frame picked, else on the page, as frames of their own.
@@ -1055,6 +1071,13 @@ export const scopeOf = ($: PageUpdate) => {
 	const pasted = (html: string, near: string | null) => {
 		const picked = frameOf()
 		const page = shownPage()
+		if (hasSheets(html) && !mayHoldLayers(html) && readFile($.queries)?.archived !== true) {
+			return $.evolve({ error: null }).run(
+				ResolvePasted.make({ html }).pipe(
+					Command.map((read) => DesignPageMessage.ReadHtml({ read, near })),
+				),
+			)
+		}
 		if (
 			!mayHoldLayers(html) ||
 			readFile($.queries)?.archived === true ||
@@ -1086,7 +1109,16 @@ export const scopeOf = ($: PageUpdate) => {
 		if (frame === undefined && !pageTakes(html)) {
 			return $.evolve({ error: NO_FRAME })
 		}
-		const home = frame === undefined ? { page: page?.id ?? "" } : { parent: frame }
+		return drawnIn(frame === undefined ? { page: page?.id ?? "" } : { parent: frame }, html)
+	}
+	/** A page brought in: a frame of its own on the page shown, whatever is picked. */
+	const onThePage = (html: string) => {
+		const page = shownPage()
+		return readFile($.queries)?.archived === true || page === undefined
+			? $.model
+			: drawnIn({ page: page.id }, html)
+	}
+	const drawnIn = (home: { readonly parent: string } | { readonly page: string }, html: string) => {
 		// its pictures on other sites are kept with the design first: a canvas shows only its own
 		const elsewhere = picturesElsewhere(html)
 		return elsewhere.length === 0
@@ -1771,6 +1803,7 @@ export const scopeOf = ($: PageUpdate) => {
 		paste,
 		pasted,
 		pastedHtml,
+		onThePage,
 		askClipboard,
 		pastedOn,
 		said,
