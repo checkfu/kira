@@ -309,6 +309,12 @@ export const makeRecords = (
 			...(undoes === null ? {} : { undoes }),
 		})
 	}
+	interface ChangeWays {
+		/** the change whose `was` this one brings back, if it does */
+		readonly putBack?: number | null
+		/** the caller has done already what follows the field (`RecordType.follow`) */
+		readonly followed?: boolean
+	}
 	/** Checks a change may be made, makes it, and writes its line of history. */
 	const change = (
 		type: RecordType,
@@ -319,7 +325,7 @@ export const makeRecords = (
 		actor: Actor,
 		key: string,
 		undoes: number | null,
-		putBack: number | null = undoes,
+		{ putBack = undoes, followed = false }: ChangeWays = {},
 	) => {
 		accepted(type, field, to, undoes !== null)
 		const before = existing(type, id)
@@ -341,7 +347,9 @@ export const makeRecords = (
 			actor.at,
 			id,
 		)
-		type.follow?.(before, field, to, actor)
+		if (!followed) {
+			type.follow?.(before, field, to, actor)
+		}
 		record(key, type, id, field, was, to, actor, undoes, putBack)
 	}
 	/**
@@ -413,6 +421,8 @@ export const makeRecords = (
 	 * at most `window` long and writing on begins another). A "began" line keeps the time its
 	 * run began; the record still says it changed now.
 	 *
+	 * `followed` says the caller has done already what follows the field (`RecordType.follow`).
+	 *
 	 * Answers with the key of the line it replaced, if it replaced one.
 	 */
 	const amend = (
@@ -425,6 +435,7 @@ export const makeRecords = (
 		key: string,
 		window: number,
 		from: "last" | "began" = "last",
+		followed = false,
 	): string | null => {
 		const [last] = rows(
 			sql,
@@ -474,7 +485,7 @@ export const makeRecords = (
 				id,
 				field,
 			)
-			change(type, id, field, was, to, actor, key, null)
+			change(type, id, field, was, to, actor, key, null, { followed })
 			return null
 		}
 		accepted(type, field, to)
@@ -505,14 +516,16 @@ export const makeRecords = (
 			// back where the run began: nothing changed after all, and no line says it did
 			type.checkChange?.(before, field, to)
 			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE ${keyOf(type)} = ?`, actor.at, id)
-			type.follow?.(before, field, to, actor)
+			if (!followed) {
+				type.follow?.(before, field, to, actor)
+			}
 			remember(key)
 		} else if (from === "began") {
 			// the line says when its run began, and the record when it changed
-			change(type, id, field, began.value, to, { ...actor, at: last.at }, key, null)
+			change(type, id, field, began.value, to, { ...actor, at: last.at }, key, null, { followed })
 			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE ${keyOf(type)} = ?`, actor.at, id)
 		} else {
-			change(type, id, field, began.value, to, actor, key, null)
+			change(type, id, field, began.value, to, actor, key, null, { followed })
 		}
 		return last.key
 	}
@@ -766,7 +779,7 @@ export const makeRecords = (
 			seq: number,
 			actor: Actor,
 			key: string,
-		) => change(typeOf(typeName), id, field, was, to, actor, key, null, seq),
+		) => change(typeOf(typeName), id, field, was, to, actor, key, null, { putBack: seq }),
 
 		/**
 		 * Sets a field to a value it had before, as `setBack` does, for a caller that knows the value
@@ -790,7 +803,7 @@ export const makeRecords = (
 				field,
 				JSON.stringify(to),
 			)
-			change(typeOf(typeName), id, field, was, to, actor, key, null, left?.seq ?? null)
+			change(typeOf(typeName), id, field, was, to, actor, key, null, { putBack: left?.seq ?? null })
 		},
 
 		/** Changes some parts of a field with parts; see `changeParts` above. */
@@ -816,7 +829,8 @@ export const makeRecords = (
 			key: string,
 			window: number,
 			from: "last" | "began" = "last",
-		) => amend(typeOf(typeName), id, field, was, to, actor, key, window, from),
+			followed = false,
+		) => amend(typeOf(typeName), id, field, was, to, actor, key, window, from, followed),
 
 		/** Puts back one change; see `undo` above. */
 		undo,

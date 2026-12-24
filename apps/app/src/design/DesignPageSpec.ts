@@ -73,6 +73,8 @@ export const DesignPageSpec = Html.component({
 		showing: Schema.optional(
 			Schema.NullOr(Schema.Struct({ layer: Schema.String, state: Schema.Literals(STATES) })),
 		),
+		/** the layer last picked, whose row the list goes to, and how many were before it */
+		rowTo: Schema.optional(Schema.Struct({ layer: Schema.String, count: Schema.Int })),
 		/** the width the picked layer's top frame is shown at, and styled for: see LayerWidths.ts */
 		widths: Schema.optional(
 			Schema.NullOr(

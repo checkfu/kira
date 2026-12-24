@@ -814,29 +814,31 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
 
 /**
- * Makes the rows the version under a mark: what differs is written at the next edit count,
- * and what the version does not hold is marked deleted, so every screen is told. Answers
- * false when that version is not kept.
+ * Makes the rows the version under a mark. Answers false when that version is not kept.
  */
 export const show = (sql: Sql, file: string, mark: number): boolean => {
-	const [kept] = rows(
-		sql,
-		VersionRow,
-		"SELECT canvas FROM design_versions WHERE file = ? AND mark = ?",
-		file,
-		mark,
-	)
+	const kept = versionOf(sql, file, mark)
 	if (kept === undefined) {
 		return false
 	}
-	const head = opened(sql, file)
-	const now = canvasOf(sql, file)
-	const seq = head.seq + 1
+	const { seq } = opened(sql, file)
+	writeCanvas(sql, file, { now: canvasOf(sql, file), next: kept, seq })
+	return true
+}
+
+/**
+ * Makes the rows `next`, from the canvas they hold `now`: what differs is written at the edit count
+ * after `seq`, and what `next` does not hold is marked deleted, so every screen is told. What an
+ * edit left alone is the same object in both, and costs nothing to compare.
+ */
+export const writeCanvas = (
+	sql: Sql,
+	file: string,
+	{ now, next, seq: was }: { readonly now: Canvas; readonly next: Canvas; readonly seq: number },
+): void => {
+	const seq = was + 1
 	let wrote = false
-	const pages = new Map(kept.canvas.pages.map((page) => [page.id, page]))
-	const layers = new Map(
-		kept.canvas.layers.map((layer): [string, Layer] => [layer.id, keptLayer(layer)]),
-	)
+	const { pages, layers, tokens, fonts, textStyles: styles, motions } = next
 	for (const page of pages.values()) {
 		const held = now.pages.get(page.id)
 		if (held === undefined || !samePage(held, page)) {
@@ -852,7 +854,7 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	}
 	for (const layer of layers.values()) {
 		const held = now.layers.get(layer.id)
-		if (held === undefined || !sameLayer(held, layer)) {
+		if (held !== layer && (held === undefined || !sameLayer(held, layer))) {
 			writeLayer(sql, file, layer, layer.kind, seq)
 			wrote = true
 		}
@@ -863,7 +865,6 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 			wrote = true
 		}
 	}
-	const tokens = new Map(kept.canvas.tokens.map((token) => [token.name, token]))
 	for (const token of tokens.values()) {
 		const held = now.tokens.get(token.name)
 		if (
@@ -884,7 +885,6 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 			wrote = true
 		}
 	}
-	const fonts = new Map(kept.canvas.fonts.map((font) => [font.family, font]))
 	for (const font of fonts.values()) {
 		const held = now.fonts.get(font.family)
 		if (
@@ -903,7 +903,6 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 			wrote = true
 		}
 	}
-	const styles = new Map(kept.canvas.textStyles.map((style) => [style.name, style]))
 	for (const style of styles.values()) {
 		const held = now.textStyles.get(style.name)
 		if (held === undefined || !sameTextStyle(held, style)) {
@@ -917,7 +916,6 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 			wrote = true
 		}
 	}
-	const motions = new Map(kept.canvas.motions.map((motion) => [motion.name, motion]))
 	for (const motion of motions.values()) {
 		const held = now.motions.get(motion.name)
 		if (
@@ -939,7 +937,6 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 		sql.run("UPDATE design_heads SET seq = ? WHERE file = ?", seq, file)
 		keepWords(sql, file)
 	}
-	return true
 }
 
 /** WORDS: the most of a design's words a search holds, as of a whiteboard's. */

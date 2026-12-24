@@ -1403,6 +1403,7 @@ const DesignPageMade = DesignPageSpec.make({
 				versionsOpen: model.versionsOpen === true,
 				labelledOnly: model.labelledOnly === true,
 				find: model.find ?? "",
+				rowTo: model.rowTo ?? null,
 				stepped: model.stepped ?? null,
 				versions,
 				byOf,

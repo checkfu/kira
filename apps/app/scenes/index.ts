@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import * as designs from "./designs.ts"
+import { large19000, large2000, large8000 } from "./large.ts"
 import * as pages from "./pages.ts"
 import { bea, BEA } from "./scene.ts"
 import type { Scene } from "./scene.ts"
@@ -19,6 +20,9 @@ export const DESIGNS = {
 
 export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
 	...Object.entries(DESIGNS),
+	["design-large-2000", large2000],
+	["design-large-8000", large8000],
+	["design-large-19000", large19000],
 	["issues", pages.issues],
 	["issue-activity", pages.issueActivity],
 	["issues-chips", pages.issuesChips],
