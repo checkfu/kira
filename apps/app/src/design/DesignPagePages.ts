@@ -162,6 +162,11 @@ export const pagesUpdates = {
 		return addLayer("frame", undefined, { mode: Mode.Idle() })
 	}),
 	Added: DesignPageSpec.update("Added", ($, { layer, reason }) => {
-		return $.evolve({ error: reason, selected: layer ?? $.model.selected })
+		return $.evolve({
+			error: reason,
+			selected: layer ?? $.model.selected,
+			// put after the page's other frames, it may be out of sight
+			...(layer !== null && { seeking: layer }),
+		})
 	}),
 }

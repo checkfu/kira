@@ -1,7 +1,3 @@
-import { CANVAS_WORDS, PROPERTIES } from "./Canvas.ts"
-import { RUN_PROPS } from "./Runs.ts"
-import { TOKEN_KINDS } from "./TokenKinds.ts"
-
 /**
  * A page's style sheets worked into its elements: HTML whose every look is a `style` attribute, as
  * `fromHtml` (CanvasHtml.ts) reads it. A browser that has laid the page out does the cascade, so
@@ -11,8 +7,7 @@ import { TOKEN_KINDS } from "./TokenKinds.ts"
  * says, since the computed ones are the pixels they came to and would fix every box. A value written
  * with one of the page's custom properties keeps it, and the page offers it as a token.
  *
- * `resolveHtml` uses nothing from outside itself but what it is given, so its own text can be put in
- * a page that is not this one.
+ * This imports nothing, so it can be put in a page that is not this one.
  */
 
 /** What the resolver is told of a design, as plain data. */
@@ -27,24 +22,257 @@ export interface ResolveGiven {
 	readonly prefixes: ReadonlyArray<string>
 	/** the page as one frame, as wide as it was laid out; otherwise what is in it */
 	readonly whole: boolean
+	/** where that frame is put on a design's page; null for wherever there is room */
+	readonly at: { readonly x: number; readonly y: number } | null
 	readonly name: string
 }
-
-/** What it is told, for a page as one frame or for what is in it. */
-export const resolveGiven = (name: string, whole: boolean): ResolveGiven => ({
-	props: [...PROPERTIES],
-	inWords: [...RUN_PROPS],
-	displays: [...(CANVAS_WORDS.get("display") ?? [])],
-	prefixes: TOKEN_KINDS.map((each) => each.prefix),
-	whole,
-	name,
-})
 
 export interface Resolved {
 	readonly html: string
 	/** what the page draws that a design can't, each kind once, in words */
 	readonly left: ReadonlyArray<string>
 }
+
+/** A rule's part in the cascade: the later of two that say the same wins, compared part by part. */
+type Weight = ReadonlyArray<number>
+interface Said {
+	readonly style: CSSStyleDeclaration
+	readonly weight: Weight
+}
+/** A rule as any realm's: a frame's classes are not this page's. */
+interface AnyRule {
+	readonly selectorText?: string
+	readonly style?: CSSStyleDeclaration
+	readonly media?: MediaList
+	readonly conditionText?: string
+	readonly containerQuery?: string
+	readonly name?: string | null
+	readonly nameList?: ReadonlyArray<string>
+	readonly cssRules?: ArrayLike<AnyRule>
+	readonly cssText: string
+}
+
+const splitAt = (text: string, mark: RegExp): ReadonlyArray<string> => {
+	const parts: Array<string> = [""]
+	let depth = 0
+	let quote = ""
+	for (const letter of text) {
+		if (quote !== "") {
+			quote = letter === quote ? "" : quote
+		} else if (letter === '"' || letter === "'") {
+			quote = letter
+		} else if (letter === "(" || letter === "[") {
+			depth += 1
+		} else if (letter === ")" || letter === "]") {
+			depth -= 1
+		} else if (depth === 0 && mark.test(letter)) {
+			parts.push("")
+			continue
+		}
+		parts[parts.length - 1] += letter
+	}
+	return parts.flatMap((each) => (each.trim() === "" ? [] : [each.trim()]))
+}
+const heaviest = (weights: ReadonlyArray<Weight>): Weight =>
+	weights.reduce<Weight>((one, other) => (heavier(other, one) ? other : one), [0, 0, 0])
+const heavier = (one: Weight, other: Weight) => {
+	const at = one.findIndex((part, nth) => part !== other[nth])
+	return at !== -1 && (one[at] ?? 0) > (other[at] ?? 0)
+}
+/** How specific one selector is: its ids, its classes, its tags. */
+const specific = (selector: string): Weight => {
+	let [ids, classes, tags] = [0, 0, 0]
+	let rest = selector
+	// what is in brackets first, the innermost told as nothing but its weight
+	const calls = /:(is|not|has|matches|where|nth-child|nth-last-child)\(/iu
+	for (let found = calls.exec(rest); found !== null; found = calls.exec(rest)) {
+		let depth = 1
+		let end = found.index + found[0].length
+		while (end < rest.length && depth > 0) {
+			depth += rest[end] === "(" ? 1 : rest[end] === ")" ? -1 : 0
+			end += 1
+		}
+		const inner = rest.slice(found.index + found[0].length, end - 1)
+		const name = (found[1] ?? "").toLowerCase()
+		if (name.startsWith("nth")) {
+			classes += 1
+		} else if (name !== "where") {
+			const [a = 0, b = 0, c = 0] = heaviest(splitAt(inner, /,/u).map(specific))
+			ids += a
+			classes += b
+			tags += c
+		}
+		rest = `${rest.slice(0, found.index)}${rest.slice(end)}`
+	}
+	rest = rest.replaceAll(/\[[^\]]*\]/gu, () => {
+		classes += 1
+		return ""
+	})
+	rest = rest.replaceAll(/::[\w-]+(?:\([^)]*\))?|:(?:before|after)\b/giu, () => {
+		tags += 1
+		return ""
+	})
+	rest = rest.replaceAll(/#(?:\\.|[\w-]|\P{ASCII})+/gu, () => {
+		ids += 1
+		return ""
+	})
+	rest = rest.replaceAll(/[.:](?:\\.|[\w-]|\P{ASCII})+(?:\([^)]*\))?/gu, () => {
+		classes += 1
+		return ""
+	})
+	tags += (rest.match(/[a-z][\w-]*/giu) ?? []).length
+	return [ids, classes, tags]
+}
+
+const STATES: ReadonlyArray<readonly [RegExp, string]> = [
+	[/::placeholder/u, "placeholder"],
+	[/:hover/u, "hover"],
+	[/:focus(?:-visible|-within)?/u, "focus"],
+	[/:active/u, "pressed"],
+	[/:disabled/u, "disabled"],
+	[/:checked/u, "checked"],
+]
+
+const keep = <S extends Said>(into: Map<Element, Array<S>>, element: Element, one: S) => {
+	const held = into.get(element)
+	if (held === undefined) {
+		into.set(element, [one])
+	} else {
+		held.push(one)
+	}
+}
+
+const isStyled = (element: Element): element is Element & ElementCSSInlineStyle =>
+	"style" in element
+const inline = (element: Element): ReadonlyArray<Said> =>
+	isStyled(element) && element.style.length > 0
+		? [
+				{
+					style: element.style,
+					weight: [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 0, 0, 0],
+				},
+			]
+		: []
+
+const PLAIN = /^[\w\s.,%#()\-+*/"'!]{1,200}$/u
+const kindFor = (prop: string) =>
+	/color$|^fill$|^stroke$/u.test(prop)
+		? "color"
+		: prop.endsWith("radius")
+			? "radius"
+			: /^(?:padding|margin)-|-gap$/u.test(prop)
+				? "spacing"
+				: prop === "font-family"
+					? "font"
+					: prop === "font-size"
+						? "text"
+						: prop === "font-weight"
+							? "font-weight"
+							: prop === "line-height"
+								? "leading"
+								: prop === "letter-spacing"
+									? "tracking"
+									: undefined
+
+/** Whether a list of times is all of none. */
+const still = (list: string) => list.split(",").every((each) => Number.parseFloat(each) === 0)
+
+const escaped = (text: string) =>
+	text
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replaceAll('"', "&quot;")
+const attr = (name: string, value: string | null | undefined) =>
+	value === null || value === undefined || value === "" ? "" : ` ${name}="${escaped(value)}"`
+const styleOf = (look: Look) =>
+	attr("style", [...look].map(([prop, value]) => `${prop}: ${value}`).join("; "))
+
+const NOT_DRAWN = new Set([
+	"script",
+	"style",
+	"template",
+	"noscript",
+	"head",
+	"link",
+	"meta",
+	"title",
+	"datalist",
+])
+const OF_ITS_OWN = new Map([
+	["iframe", "a page within the page"],
+	["video", "a video"],
+	["audio", "a sound"],
+	["canvas", "a drawing a script made"],
+	["object", "a plug-in"],
+	["embed", "a plug-in"],
+])
+const isElement = (node: Node): node is HTMLElement => node.nodeType === 1
+
+const clear = (tint: string) => tint === "rgba(0, 0, 0, 0)" || tint === "transparent"
+
+const SIDES = ["top", "right", "bottom", "left"]
+
+/** What the browser answers in the pixels it came to: read as it was written. */
+const AS_WRITTEN = new Set([
+	"width",
+	"height",
+	"min-width",
+	"min-height",
+	"max-width",
+	"max-height",
+	...SIDES,
+	...SIDES.flatMap((side) => [`margin-${side}`, `padding-${side}`]),
+	"row-gap",
+	"column-gap",
+	"flex-basis",
+	"grid-template-columns",
+	"grid-template-rows",
+	"transform",
+	"transform-origin",
+])
+const HANDED_DOWN = new Set([
+	"color",
+	"font-family",
+	"font-size",
+	"font-weight",
+	"font-style",
+	"font-stretch",
+	"font-variation-settings",
+	"font-feature-settings",
+	"font-optical-sizing",
+	"line-height",
+	"letter-spacing",
+	"word-spacing",
+	"text-align",
+	"text-transform",
+	"text-indent",
+	"text-shadow",
+	"text-wrap",
+	"white-space",
+	"word-break",
+	"overflow-wrap",
+	"visibility",
+	"color-scheme",
+	"paint-order",
+	"fill",
+	"stroke",
+	"stroke-width",
+	"accent-color",
+	"caret-color",
+	"text-underline-offset",
+	"text-decoration-skip-ink",
+	"-webkit-text-stroke-width",
+	"-webkit-text-stroke-color",
+])
+/** What a design's words are not when they say nothing: said at the top, whatever it is. */
+const SAID_FIRST = new Set(["color", "font-size", "line-height"])
+const UNSET = new Set(["", "auto", "initial", "unset", "inherit", "revert", "revert-layer"])
+const DRAWN = new Set(["svg", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon"])
+
+type Look = Map<string, string>
+
+const CALL = /var\(\s*(--[\w-]+)\s*(?:,((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/gu
 
 export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 	const view = page.defaultView
@@ -55,24 +283,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 
 	// ---- The rules ------------------------------------------------------------------------------
 
-	/** A rule's part in the cascade: the later of two that say the same wins, compared part by part. */
-	type Weight = ReadonlyArray<number>
-	interface Said {
-		readonly style: CSSStyleDeclaration
-		readonly weight: Weight
-	}
-	/** A rule as any realm's: a frame's classes are not this page's. */
-	interface AnyRule {
-		readonly selectorText?: string
-		readonly style?: CSSStyleDeclaration
-		readonly media?: MediaList
-		readonly conditionText?: string
-		readonly containerQuery?: string
-		readonly name?: string | null
-		readonly nameList?: ReadonlyArray<string>
-		readonly cssRules?: ArrayLike<AnyRule>
-		readonly cssText: string
-	}
 	const said = new Map<Element, Array<Said>>()
 	const saidIn = new Map<Element, Array<Said & { readonly state: string }>>()
 	const keyframes = new Map<string, string>()
@@ -82,98 +292,11 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		const at = layers.indexOf(name)
 		return at === -1 ? layers.push(name) - 1 : at
 	}
-	const splitAt = (text: string, mark: RegExp): ReadonlyArray<string> => {
-		const parts: Array<string> = [""]
-		let depth = 0
-		let quote = ""
-		for (const letter of text) {
-			if (quote !== "") {
-				quote = letter === quote ? "" : quote
-			} else if (letter === '"' || letter === "'") {
-				quote = letter
-			} else if (letter === "(" || letter === "[") {
-				depth += 1
-			} else if (letter === ")" || letter === "]") {
-				depth -= 1
-			} else if (depth === 0 && mark.test(letter)) {
-				parts.push("")
-				continue
-			}
-			parts[parts.length - 1] += letter
-		}
-		return parts.map((each) => each.trim()).filter((each) => each !== "")
-	}
-	const heaviest = (weights: ReadonlyArray<Weight>): Weight =>
-		weights.reduce<Weight>((one, other) => (heavier(other, one) ? other : one), [0, 0, 0])
-	const heavier = (one: Weight, other: Weight) => {
-		const at = one.findIndex((part, nth) => part !== other[nth])
-		return at !== -1 && (one[at] ?? 0) > (other[at] ?? 0)
-	}
-	/** How specific one selector is: its ids, its classes, its tags. */
-	const specific = (selector: string): Weight => {
-		let [ids, classes, tags] = [0, 0, 0]
-		let rest = selector
-		// what is in brackets first, the innermost told as nothing but its weight
-		const calls = /:(is|not|has|matches|where|nth-child|nth-last-child)\(/iu
-		for (let found = calls.exec(rest); found !== null; found = calls.exec(rest)) {
-			let depth = 1
-			let end = found.index + found[0].length
-			while (end < rest.length && depth > 0) {
-				depth += rest[end] === "(" ? 1 : rest[end] === ")" ? -1 : 0
-				end += 1
-			}
-			const inner = rest.slice(found.index + found[0].length, end - 1)
-			const name = (found[1] ?? "").toLowerCase()
-			if (name.startsWith("nth")) {
-				classes += 1
-			} else if (name !== "where") {
-				const [a = 0, b = 0, c = 0] = heaviest(splitAt(inner, /,/u).map(specific))
-				ids += a
-				classes += b
-				tags += c
-			}
-			rest = `${rest.slice(0, found.index)}${rest.slice(end)}`
-		}
-		rest = rest.replaceAll(/\[[^\]]*\]/gu, () => {
-			classes += 1
-			return ""
-		})
-		rest = rest.replaceAll(/::[\w-]+(?:\([^)]*\))?|:(?:before|after)\b/giu, () => {
-			tags += 1
-			return ""
-		})
-		rest = rest.replaceAll(/#(?:\\.|[\w-]|[^\x00-\x7f])+/gu, () => {
-			ids += 1
-			return ""
-		})
-		rest = rest.replaceAll(/[.:](?:\\.|[\w-]|[^\x00-\x7f])+(?:\([^)]*\))?/gu, () => {
-			classes += 1
-			return ""
-		})
-		tags += (rest.match(/[a-z][\w-]*/giu) ?? []).length
-		return [ids, classes, tags]
-	}
-	const STATES: ReadonlyArray<readonly [RegExp, string]> = [
-		[/::placeholder/u, "placeholder"],
-		[/:hover/u, "hover"],
-		[/:focus(?:-visible|-within)?/u, "focus"],
-		[/:active/u, "pressed"],
-		[/:disabled/u, "disabled"],
-		[/:checked/u, "checked"],
-	]
 	const found = (selector: string): ReadonlyArray<Element> => {
 		try {
 			return [...page.querySelectorAll(selector)]
 		} catch {
 			return []
-		}
-	}
-	const keep = <S extends Said>(into: Map<Element, Array<S>>, element: Element, one: S) => {
-		const held = into.get(element)
-		if (held === undefined) {
-			into.set(element, [one])
-		} else {
-			held.push(one)
 		}
 	}
 	let order = 0
@@ -249,7 +372,7 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 	for (const sheet of Array.from(page.styleSheets)) {
 		if (sheet.media.mediaText === "" || view.matchMedia(sheet.media.mediaText).matches) {
 			try {
-				walk(sheet.cssRules as unknown as ArrayLike<AnyRule>, "", "")
+				walk(sheet.cssRules, "", "")
 			} catch {
 				// a sheet of another site's isn't told
 			}
@@ -289,12 +412,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		}
 		return won
 	}
-	const inline = (element: Element): ReadonlyArray<Said> => {
-		const style = (element as HTMLElement).style as CSSStyleDeclaration | undefined
-		return style === undefined || style.length === 0
-			? []
-			: [{ style, weight: [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 0, 0, 0] }]
-	}
 	const declared = (element: Element) => wonBy([...(said.get(element) ?? []), ...inline(element)])
 
 	// ---- Tokens ---------------------------------------------------------------------------------
@@ -305,25 +422,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 	const rem = Number.parseFloat(rootLook.fontSize) || 16
 	/** the page's custom properties in use, by the name they had, and the token each is */
 	const tokens = new Map<string, { readonly name: string; readonly value: string }>()
-	const PLAIN = /^[\w\s.,%#()\-+*/"'!]{1,200}$/u
-	const kindFor = (prop: string) =>
-		/color$|^fill$|^stroke$/u.test(prop)
-			? "color"
-			: prop.endsWith("radius")
-				? "radius"
-				: /^(?:padding|margin)-|-gap$/u.test(prop)
-					? "spacing"
-					: prop === "font-family"
-						? "font"
-						: prop === "font-size"
-							? "text"
-							: prop === "font-weight"
-								? "font-weight"
-								: prop === "line-height"
-									? "leading"
-									: prop === "letter-spacing"
-										? "tracking"
-										: undefined
 	/** The token a custom property is, for a value of `prop`; undefined for one that can't be a token. */
 	const tokenOf = (written: string, prop: string): string | undefined => {
 		const had = tokens.get(written)
@@ -373,12 +471,11 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 				return `${Math.round(Number(number) * of * 1000) / 1000}px`
 			},
 		)
-	const CALL = /var\(\s*(--[\w-]+)\s*(?:,((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/gu
 	/** A value with each custom property as its token, or as what it comes to on this element. */
 	const written = (value: string, prop: string, look: CSSStyleDeclaration): string => {
 		let now = value
 		for (let turn = 0; turn < 8 && now.includes("var("); turn += 1) {
-			const next = now.replaceAll(CALL, (_whole, name: string, otherwise = "") => {
+			const next = now.replaceAll(CALL, (_whole, name: string, otherwise: string = "") => {
 				const own = look.getPropertyValue(name).trim()
 				if (own === "") {
 					return otherwise.trim()
@@ -436,65 +533,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 
 	// ---- An element's look ----------------------------------------------------------------------
 
-	const SIDES = ["top", "right", "bottom", "left"]
-	/** What the browser answers in the pixels it came to: read as it was written. */
-	const AS_WRITTEN = new Set([
-		"width",
-		"height",
-		"min-width",
-		"min-height",
-		"max-width",
-		"max-height",
-		...SIDES,
-		...SIDES.flatMap((side) => [`margin-${side}`, `padding-${side}`]),
-		"row-gap",
-		"column-gap",
-		"flex-basis",
-		"grid-template-columns",
-		"grid-template-rows",
-		"transform",
-		"transform-origin",
-	])
-	const HANDED_DOWN = new Set([
-		"color",
-		"font-family",
-		"font-size",
-		"font-weight",
-		"font-style",
-		"font-stretch",
-		"font-variation-settings",
-		"font-feature-settings",
-		"font-optical-sizing",
-		"line-height",
-		"letter-spacing",
-		"word-spacing",
-		"text-align",
-		"text-transform",
-		"text-indent",
-		"text-shadow",
-		"text-wrap",
-		"white-space",
-		"word-break",
-		"overflow-wrap",
-		"visibility",
-		"color-scheme",
-		"paint-order",
-		"fill",
-		"stroke",
-		"stroke-width",
-		"accent-color",
-		"caret-color",
-		"text-underline-offset",
-		"text-decoration-skip-ink",
-		"-webkit-text-stroke-width",
-		"-webkit-text-stroke-color",
-	])
-	/** What a design's words are not when they say nothing: said at the top, whatever it is. */
-	const SAID_FIRST = new Set(["color", "font-size", "line-height"])
-	const UNSET = new Set(["", "auto", "initial", "unset", "inherit", "revert", "revert-layer"])
-	const DRAWN = new Set(["svg", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon"])
-
-	type Look = Map<string, string>
 	const lookOf = (element: Element, above: CSSStyleDeclaration | undefined): Look => {
 		const look = view.getComputedStyle(element)
 		const won = declared(element)
@@ -540,6 +578,11 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 					? !SAID_FIRST.has(prop) && come === START.get(prop)
 					: come === above.getPropertyValue(prop)
 				: come === START.get(prop)
+			// a picture that wasn't given with the page has no address
+			if (prop === "background-image" && come.includes('url("about:')) {
+				left.add("a picture that isn't beside the page")
+				continue
+			}
 			if (!same) {
 				kept.set(prop, tokenFor(prop, won.get(prop), come, look) ?? come)
 			}
@@ -567,7 +610,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		if (look.getPropertyValue("outline-style") === "none") {
 			kept.delete("outline-offset")
 		}
-		const still = (list: string) => list.split(",").every((each) => Number.parseFloat(each) === 0)
 		for (const moving of ["transition", "animation"]) {
 			if (still(look.getPropertyValue(`${moving}-duration`))) {
 				for (const prop of [...kept.keys()].filter((each) => each.startsWith(`${moving}-`))) {
@@ -621,7 +663,7 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 	}
 	/** A longhand of a shorthand written with custom properties: its token, or what it comes to. */
 	const wholeFor = (prop: string, text: string, look: CSSStyleDeclaration): string | undefined => {
-		const plain = text.replaceAll(CALL, (_whole, name: string, otherwise = "") => {
+		const plain = text.replaceAll(CALL, (_whole, name: string, otherwise: string = "") => {
 			const own = look.getPropertyValue(name).trim()
 			return own === "" ? otherwise : own
 		})
@@ -636,16 +678,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 
 	// ---- Out ------------------------------------------------------------------------------------
 
-	const escaped = (text: string) =>
-		text
-			.replaceAll("&", "&amp;")
-			.replaceAll("<", "&lt;")
-			.replaceAll(">", "&gt;")
-			.replaceAll('"', "&quot;")
-	const attr = (name: string, value: string | null | undefined) =>
-		value === null || value === undefined || value === "" ? "" : ` ${name}="${escaped(value)}"`
-	const styleOf = (look: Look) =>
-		attr("style", [...look].map(([prop, value]) => `${prop}: ${value}`).join("; "))
 	const nameOf = (element: Element) =>
 		(element === page.body ? given.name : "") ||
 		(element.getAttribute("data-name") ?? element.getAttribute("aria-label") ?? "").trim() ||
@@ -656,26 +688,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 				: element.tagName.toLowerCase() === "div"
 					? ""
 					: element.tagName.toLowerCase()))
-	const NOT_DRAWN = new Set([
-		"script",
-		"style",
-		"template",
-		"noscript",
-		"head",
-		"link",
-		"meta",
-		"title",
-		"datalist",
-	])
-	const OF_ITS_OWN = new Map([
-		["iframe", "a page within the page"],
-		["video", "a video"],
-		["audio", "a sound"],
-		["canvas", "a drawing a script made"],
-		["object", "a plug-in"],
-		["embed", "a plug-in"],
-	])
-	const isElement = (node: ChildNode): node is HTMLElement => node.nodeType === 1
 	const isDrawn = (element: Element) =>
 		element !== tried &&
 		!NOT_DRAWN.has(element.tagName.toLowerCase()) &&
@@ -723,7 +735,10 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		return Math.round(range.getBoundingClientRect().width * 100) / 100
 	}
 	const pictured = (element: Element): string => {
-		const drawing = element.cloneNode(true) as Element
+		const drawing = element.cloneNode(true)
+		if (!isElement(drawing)) {
+			return ""
+		}
 		const from = [element, ...element.querySelectorAll("*")]
 		for (const [at, each] of [drawing, ...drawing.querySelectorAll("*")].entries()) {
 			const source = from[at]
@@ -751,7 +766,7 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 			each.removeAttribute("class")
 			each.removeAttribute("style")
 		}
-		for (const use of [...drawing.querySelectorAll("use")]) {
+		for (const use of drawing.querySelectorAll("use")) {
 			const named = use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? ""
 			const shown = named.startsWith("#") ? page.getElementById(named.slice(1)) : null
 			if (shown === null) {
@@ -1001,7 +1016,6 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 
 	const { body } = page
 	const bodyLook = view.getComputedStyle(body)
-	const clear = (tint: string) => tint === "rgba(0, 0, 0, 0)" || tint === "transparent"
 	const tops = [...body.childNodes].filter((each) =>
 		isElement(each) ? isDrawn(each) : (each.textContent ?? "").trim() !== "",
 	)
@@ -1014,6 +1028,12 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		const extra: Look = new Map([
 			["position", "relative"],
 			["box-sizing", "border-box"],
+			...(given.whole && given.at !== null
+				? [
+						["left", `${Math.round(given.at.x)}px`] as const,
+						["top", `${Math.round(given.at.y)}px`] as const,
+					]
+				: []),
 			...(given.whole ? [["width", `${view.innerWidth}px`] as const] : []),
 			...SIDES.map(
 				(side) =>

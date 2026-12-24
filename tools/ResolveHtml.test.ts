@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { stripTypeScriptTypes } from "node:module"
 import { after, before, describe, test } from "node:test"
 import { chromium } from "playwright-core"
 import type { Browser } from "playwright-core"
@@ -10,12 +11,16 @@ import type { Canvas } from "../packages/board/src/Canvas.ts"
 import { aloneHtml, fromHtml } from "../packages/board/src/CanvasHtml.ts"
 import { drawnOps } from "../packages/board/src/DrawOps.ts"
 import { DRAWN_RULES } from "../packages/board/src/LookDocument.ts"
-import { resolveGiven, resolveHtml } from "../packages/board/src/ResolveHtml.ts"
+import { resolveGiven } from "../packages/board/src/ResolveGiven.ts"
 
 // Style sheets worked into a page's elements, in a real browser: only one has a cascade to ask.
 // Each page is drawn, resolved, read into a design, and drawn again from the design.
 
 const OUT = new URL("../.look/resolve/", import.meta.url)
+/** The resolver as a script: it imports nothing, so its own text is all of it. */
+const RESOLVER = stripTypeScriptTypes(
+	readFileSync(new URL("../packages/board/src/ResolveHtml.ts", import.meta.url), "utf8"),
+).replaceAll(/^export /gmu, "")
 const SIZE = { width: 900, height: 700 }
 
 let browser: Browser
@@ -41,7 +46,7 @@ const brought = async (name: string, source: string, whole = true) => {
 	await page.setContent(source)
 	const before = await page.screenshot()
 	const resolved = await page.evaluate(
-		`(${resolveHtml.toString()})(document, ${JSON.stringify(resolveGiven("The page", whole))})`,
+		`(() => { ${RESOLVER}; return resolveHtml(document, ${JSON.stringify(resolveGiven("The page", whole))}) })()`,
 	)
 	assert.ok(typeof resolved === "object" && resolved !== null)
 	assert.ok("html" in resolved && typeof resolved.html === "string")
@@ -184,10 +189,10 @@ await describe("style sheets worked in", () => {
 			["section"],
 		)
 		assert.equal(inIt(canvas, "video").kind, "frame")
-		assert.deepEqual(left.toSorted(), [
-			"a video",
-			"the marks before a list's items",
+		assert.deepEqual(left, [
 			"words and marks a style sheet adds before or after",
+			"the marks before a list's items",
+			"a video",
 		])
 	})
 
