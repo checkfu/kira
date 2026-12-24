@@ -2352,16 +2352,16 @@ export const makeCheckfu = (
 					)
 				yield* set(hosted).pipe(
 					// a server its environment does not let it reach holds nothing else up: it goes on without them
-					Effect.catch((error) =>
-						error.status === 400 && hosted.servers.length > 0
-							? Effect.andThen(
-									Effect.logWarning("checkfu: a session's tool servers were refused", {
-										session,
-										why: error.message,
-									}),
-									set(NO_TOOLS),
-								)
-							: Effect.fail(error),
+					Effect.catchIf(
+						(error) => error.status === 400 && hosted.servers.length > 0,
+						(error) =>
+							Effect.andThen(
+								Effect.logWarning("checkfu: a session's tool servers were refused", {
+									session,
+									why: error.message,
+								}),
+								set(NO_TOOLS),
+							),
 					),
 				)
 			})

@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import type { Project } from "@kira/board/Projects"
-import { useDigest } from "@kira/board/ProjectTools"
+import { digestOfUse } from "@kira/board/ProjectTools"
 import { assert, describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
@@ -280,7 +280,7 @@ describe("starting a session", () => {
 			bea,
 			"k2",
 		)
-		board.projectTools.allow("p1", "c1", useDigest(errors), bea, "yes")
+		board.projectTools.allow("p1", "c1", digestOfUse(errors), bea, "yes")
 		const tick = (name: string) => HtmlLocator.role("checkbox", { name: `Give it ${name}` })
 		const ready = (
 			s: Effect.Success<ReturnType<typeof start>>,

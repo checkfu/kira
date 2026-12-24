@@ -1,5 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
-import { useDigest } from "@kira/board/ProjectTools"
+import { digestOfUse } from "@kira/board/ProjectTools"
+import type { NewHostedSession } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -42,7 +43,7 @@ const setUp = () => {
 		ada(6),
 		"t1",
 	)
-	const session = (id: string, more: object = {}) =>
+	const session = (id: string, more: Partial<NewHostedSession> = {}) =>
 		board.code.host({ id, title: id, prompt: "Go", project: "p1", ...more }, ada(7), id)
 	const asked: Array<string> = []
 	const checkfu = {
@@ -72,7 +73,7 @@ const setUp = () => {
 	const allow = (key: string) => {
 		const found = board.connections.get("c1")
 		assert.isDefined(found)
-		return board.projectTools.allow("p1", "c1", useDigest(found), ada(8), key)
+		return board.projectTools.allow("p1", "c1", digestOfUse(found), ada(8), key)
 	}
 	return { board, session, given, allow, asked, confirm }
 }

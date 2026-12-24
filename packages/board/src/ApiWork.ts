@@ -248,7 +248,7 @@ export class ProjectAllowTools extends Rpc.make("ProjectAllowTools", {
 	payload: {
 		id: Id,
 		connection: Id,
-		/** what is said yes to (`useDigest`); null takes the yes back */
+		/** what is said yes to (`digestOfUse`); null takes the yes back */
 		digest: Schema.NullOr(Schema.String.check(Schema.isMaxLength(100))),
 		key: Key,
 	},

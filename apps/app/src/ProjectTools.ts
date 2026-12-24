@@ -16,7 +16,7 @@ import {
 	toolServersIn,
 	toolServersText,
 } from "@kira/board/ToolServers"
-import { hostedUse, useDigest } from "@kira/board/ProjectTools"
+import { hostedUse, digestOfUse } from "@kira/board/ProjectTools"
 import { hasRole } from "@kira/board/People"
 import { mineOf } from "./CodeStart.ts"
 import {
@@ -490,7 +490,7 @@ export const ProjectTools = Html.component({
 													"click",
 													Message.ClickedAllow({
 														connection: connection.id,
-														digest: use === "given" ? null : useDigest(connection),
+														digest: use === "given" ? null : digestOfUse(connection),
 													}),
 												)
 												.children(use === "given" ? "Stop" : "Allow in the cloud"),

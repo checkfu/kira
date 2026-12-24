@@ -1,3 +1,4 @@
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { yoursAlone } from "./Connections.ts"
 import type { Connection } from "./Connections.ts"
@@ -20,7 +21,7 @@ import type { Actor } from "./Values.ts"
 /** A yes to one connection's use by a project's hosted sessions. */
 const ToolsYes = Schema.Struct({
 	connection: Schema.String,
-	/** what was said yes to: `useDigest` */
+	/** what was said yes to: `digestOfUse` */
 	digest: Schema.String,
 	by: Schema.String,
 	at: Schema.Int,
@@ -28,20 +29,17 @@ const ToolsYes = Schema.Struct({
 type ToolsYes = typeof ToolsYes.Type
 
 const read = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(ToolsYes)))
-const yesesIn = (text: string | null | undefined): ReadonlyArray<ToolsYes> => {
-	const found = text === null || text === undefined ? undefined : read(text)
-	return found?._tag === "Some" ? found.value : []
-}
+/** The yeses a project keeps; none where it keeps none that can be read. */
+const yesesIn = (kept: unknown): ReadonlyArray<ToolsYes> => Option.getOrElse(read(kept), () => [])
 
 /** Whether a change to what is kept gave a yes, one given again included, rather than took one back. */
 export const saysYes = (was: unknown, now: unknown): boolean => {
-	const kept = (value: unknown) => yesesIn(typeof value === "string" ? value : null)
-	const before = new Set(kept(was).map((yes) => `${yes.connection} ${yes.digest}`))
-	return kept(now).some((yes) => !before.has(`${yes.connection} ${yes.digest}`))
+	const before = new Set(yesesIn(was).map((yes) => `${yes.connection} ${yes.digest}`))
+	return yesesIn(now).some((yes) => !before.has(`${yes.connection} ${yes.digest}`))
 }
 
 /** What a yes covers: the connection's address, and its tools as a person confirmed them. */
-export const useDigest = (connection: Pick<Connection, "server" | "tools">): string =>
+export const digestOfUse = (connection: Pick<Connection, "server" | "tools">): string =>
 	digestOf(
 		JSON.stringify([
 			connection.server,
@@ -50,7 +48,7 @@ export const useDigest = (connection: Pick<Connection, "server" | "tools">): str
 	)
 
 /** How a connection in a project's list stands for its hosted sessions. */
-export type HostedUse = "given" | "waiting" | "not_working" | "gone"
+type HostedUse = "given" | "waiting" | "not_working" | "gone"
 
 export const hostedUse = (
 	project: Pick<Project, "tools_allowed">,
@@ -61,7 +59,7 @@ export const hostedUse = (
 		: connection.state !== "working"
 			? "not_working"
 			: yesesIn(project.tools_allowed).some(
-						(yes) => yes.connection === connection.id && yes.digest === useDigest(connection),
+						(yes) => yes.connection === connection.id && yes.digest === digestOfUse(connection),
 				  )
 				? "given"
 				: "waiting"
@@ -106,7 +104,7 @@ export const makeProjectTools = (
 				if (found.ownAccount === null && found.signedInBy !== personFor(actor)) {
 					roleOnly(sql, "admin", actor)
 				}
-				if (digest !== null && digest !== useDigest(found)) {
+				if (digest !== null && digest !== digestOfUse(found)) {
 					throw refusal("Changed", "The connection's tools changed. Look at them again.")
 				}
 				const kept = yesesIn(project.tools_allowed).filter((yes) => yes.connection !== connection)

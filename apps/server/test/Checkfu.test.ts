@@ -752,7 +752,7 @@ describe("a coding session started to plan first", () => {
 				}
 				const credentials = [{ mcp_server_name: "errors", credential_id: "vcrd_1" }]
 				const hosted = { servers, toolsets: [toolset], credentials }
-				const sent: Array<{ readonly [field: string]: unknown }> = []
+				const sent: Array<Readonly<Record<string, Schema.Json>>> = []
 				let refuses = false
 				const checkfu = yield* client(
 					slow((path, request) =>

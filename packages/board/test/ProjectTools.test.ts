@@ -1,6 +1,8 @@
+import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { hostedUse, saysYes, useDigest } from "../src/ProjectTools.ts"
+import { hostedUse, saysYes, digestOfUse } from "../src/ProjectTools.ts"
+import { ProjectField } from "../src/Projects.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -53,7 +55,7 @@ const setUp = (more: { readonly ownAccount?: string } = {}, signedInBy?: string)
 		assert.isDefined(project)
 		return hostedUse(project, connection())
 	}
-	const allow = (by: string, key: string, digest: string | null = useDigest(connection())) =>
+	const allow = (by: string, key: string, digest: string | null = digestOfUse(connection())) =>
 		board.projectTools.allow("p1", "c1", digest, person(by, 7), key)
 	return { board, list, use, allow }
 }
@@ -73,10 +75,7 @@ describe("a connection's use by a project's hosted sessions", () => {
 			1,
 		)
 		// no edit sets it
-		assert.throws(() =>
-			// @ts-expect-error not a field a person changes
-			board.projects.edit("p1", "tools_allowed", null, "[]", person(ADA, 8), "sneak"),
-		)
+		assert.isFalse(Schema.is(ProjectField)("tools_allowed"))
 		allow(ADA, "back", null)
 		assert.strictEqual(use(), "waiting")
 	})
