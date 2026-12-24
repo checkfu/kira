@@ -343,6 +343,17 @@ export const ToMachine = Schema.Union([
 		repo: Repo,
 	}),
 	/**
+	 * The machine's owner names a file in what a session of a project is to begin with: the files of
+	 * its repository there whose path holds the letters. Answered as `names` is. Sent only to a machine
+	 * that has said it `names_folder`.
+	 */
+	Schema.TaggedStruct("folderNames", {
+		ask: Ask,
+		project: Schema.String.check(Schema.isMaxLength(200)),
+		repo: Repo,
+		query: Schema.String.check(Schema.makeFilter(fileQuery)),
+	}),
+	/**
 	 * A session's owner asks about the turns of its agent, or puts its files back to before one. Sent
 	 * only to a machine that has said it `keeps_turns`.
 	 */
@@ -425,6 +436,9 @@ export const ARRANGES = "arranges"
 
 /** What a connector says it can do: list the branches of a project's repository there, for a start. */
 export const LISTS_BRANCHES = "lists_branches"
+
+/** What a connector says it can do: name the files of a project's repository there, before a session. */
+export const NAMES_FOLDER = "names_folder"
 
 /** What a connector says it can do: run an agent session that is not in a terminal, and carry
  * its words as feed events. A kira starts one only on a machine that has said this. */

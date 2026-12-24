@@ -233,7 +233,7 @@ export class RevokeStanding extends AppCommand.Service<RevokeStanding>()("kira/R
 
 /** Everything connections need, read and changed. */
 export const ConnectionsData = together(
-	refreshed(ConnectionsOf),
+	refreshed(ConnectionsOf, "Connections"),
 	held(StartConnection),
 	held(ConnectionAttach),
 	held(ConfirmTools),
@@ -241,7 +241,7 @@ export const ConnectionsData = together(
 	held(SetToolPolicy),
 	held(ReconnectTool),
 	held(DisconnectTool),
-	refreshed(StandingsOf),
+	refreshed(StandingsOf, "StandingList"),
 	held(GrantStanding),
 	held(RevokeStanding),
 )

@@ -227,13 +227,13 @@ export class SetBot extends UiRpc.CommandService<SetBot>()("kira/SetBot", {
 /** This file's services, who is here: the person signed in, people, bots, backups. */
 export const WorkspaceData = together(
 	// read again by a refresh
-	refreshed(People),
-	refreshed(WorkspacePrefixOf),
-	refreshed(WorkspaceSizeOf),
-	refreshed(Bots),
-	refreshed(BotNames),
-	refreshed(Contacts),
-	refreshed(RefusalsOf),
+	refreshed(People, "People"),
+	refreshed(WorkspacePrefixOf, "WorkspacePrefix"),
+	refreshed(WorkspaceSizeOf, "WorkspaceSizeGet"),
+	refreshed(Bots, "Bots"),
+	refreshed(BotNames, "BotNames"),
+	refreshed(Contacts, "Contacts"),
+	refreshed(RefusalsOf, "Refusals"),
 	// the rest: commands, and GetMe and Whoami, read once a page: who is signed in doesn't change with the board
 	held(GetMe),
 	held(Whoami),

@@ -76,7 +76,7 @@ const toTheEnd = <Entry>(
 	})
 
 /** Everything a workspace holds that a read is named by. */
-const heldBy = (sql: Sql) => ({
+export const heldBy = (sql: Sql) => ({
 	issues: rows(sql, Numbered, "SELECT id, number FROM issues"),
 	projects: idsOf(sql, "projects"),
 	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc' AND memory_of IS NULL"),
@@ -119,6 +119,11 @@ const heldBy = (sql: Sql) => ({
 	bots: idsOf(sql, "bots"),
 	hosted: idsOf(sql, "hosted_bots", "bot"),
 	skills: idsOf(sql, "skills"),
+	skillFiles: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, digest: Schema.String }),
+		"SELECT skills.id AS id, json_extract(file.value, '$.digest') AS digest FROM skills, json_each(skills.files) AS file",
+	),
 	sharedNotes: idsOf(sql, "shared_notes"),
 	chats: rows(
 		sql,
@@ -164,7 +169,7 @@ const isHome = (type: string): type is (typeof HOMES)[number] => HOMES.some((hom
  * Every read the Api serves, and how it is made here: with its default arguments, and once for
  * each record it is named by. A new read RPC does not typecheck until it is given a line.
  */
-const readsOf = (
+export const readsOf = (
 	api: RpcClient.RpcClient<RpcGroup.Rpcs<typeof Api>>,
 	held: Held,
 	who: { readonly headers: { readonly [ACTOR_HEADER]: string } },
@@ -272,6 +277,11 @@ const readsOf = (
 			held.sharedNotes,
 			(id) => `shared_notes ${id}`,
 			(id) => api.SharedNoteGet({ id }, who),
+		),
+		SkillFileGet: each(
+			held.skillFiles,
+			({ id, digest }) => `skill_files ${digest} of ${id}`,
+			(file) => api.SkillFileGet(file, who),
 		),
 		SkillGet: each(
 			held.skills,

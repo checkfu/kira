@@ -128,8 +128,8 @@ export class KeepWebhookSecret extends AppCommand.Service<KeepWebhookSecret>()(
 }
 
 export const AutomationSecretsData = together(
-	refreshed(AutomationSecretsOf),
-	refreshed(SecretAsksOf),
+	refreshed(AutomationSecretsOf, "AutomationSecretList"),
+	refreshed(SecretAsksOf, "SecretAsks"),
 	held(KeepSecret),
 	held(GiveAsked),
 	held(DeclineAsked),

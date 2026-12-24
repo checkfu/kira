@@ -7,6 +7,7 @@ import type { MachineHand } from "../src/MachineRoutes.ts"
  */
 export const NOT_CONNECTED: MachineHand = {
 	names: () => Effect.succeed([]),
+	folderNames: () => Effect.succeed([]),
 	stop: () => Effect.succeed({ _tag: "Offline" }),
 	setting: () => Effect.succeed({ _tag: "Offline" }),
 	say: () => Effect.succeed({ _tag: "Offline" }),

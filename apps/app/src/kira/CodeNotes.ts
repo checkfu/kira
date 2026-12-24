@@ -65,7 +65,7 @@ export class SetCodeViewed extends UiRpc.CommandService<SetCodeViewed>()("kira/S
 
 export const CodeNotesData = together(
 	// read again by a refresh
-	refreshed(CodeNotesOf),
+	refreshed(CodeNotesOf, "CodeNotes"),
 	// the rest: commands
 	held(AddCodeComment),
 	held(EditCodeComment),

@@ -62,7 +62,7 @@ export class ArchiveIssueTemplate extends AppCommand.Service<ArchiveIssueTemplat
 /** This file's services, issue templates. */
 export const IssueTemplatesData = together(
 	// read again by a refresh
-	refreshed(IssueTemplatesOf),
+	refreshed(IssueTemplatesOf, "IssueTemplates"),
 	// the rest: commands
 	held(SaveIssueTemplate),
 	held(ArchiveIssueTemplate),

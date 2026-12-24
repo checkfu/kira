@@ -93,7 +93,7 @@ export class TakeTriageTurns extends AppCommand.Service<TakeTriageTurns>()("kira
 }
 
 export const TriageData = together(
-	refreshed(TriageRulesOf),
+	refreshed(TriageRulesOf, "TriageRules"),
 	held(AddTriageRule),
 	held(ArrangeTriageRules),
 	held(RemoveTriageRule),

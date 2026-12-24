@@ -1,3 +1,4 @@
+import { cautionsOf } from "./SkillImport.ts"
 import { LINES_A_PAGE } from "./Activity.ts"
 import { hostsFrom } from "./Attached.ts"
 import { attachedOrRefuse } from "./AttachedRead.ts"
@@ -581,7 +582,23 @@ export const handlers = (
 					skill,
 					history: board.history("skill", id),
 					over: board.skills.over(skill) ?? null,
+					cautions:
+						skill.source === null
+							? []
+							: cautionsOf(skill, board.skills.filesHeld(skill.files.map(({ digest }) => digest))),
 				}
+			}),
+		SkillFileGet: ({ id, digest }) =>
+			acting((actor) => {
+				const skill = board.skills.seenBy(id, personFor(actor))
+				const [file] =
+					skill?.files.some((each) => each.digest === digest) === true
+						? board.skills.filesHeld([digest])
+						: []
+				if (file === undefined) {
+					throw refusal("NotFound")
+				}
+				return file.encoding === "utf8" ? file.content : null
 			}),
 		SharedNotesGet: () => acting((actor) => board.sharedNotes.page(personFor(actor))),
 		SharedNoteGet: ({ id }) =>
@@ -1555,7 +1572,7 @@ export const handlers = (
 		return Effect.flatMap(gate(name, headers), (actor) => {
 			const called = Effect.provideService(effect, Caller, actor)
 			return REACH[name] === "read"
-				? unavailable(name)(called)
+				? board.reading(name)(unavailable(name)(called))
 				: Effect.tapError(called, (error) =>
 						isRefused(error)
 							? Effect.sync(() => board.refusals.note(name, error.tag, actor))

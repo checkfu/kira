@@ -294,6 +294,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					asking<ReadonlyArray<string>>((resume) =>
 						Effect.sync(relay.askNames(session, query, (paths) => resume(Effect.succeed(paths)))),
 					).pipe(Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.succeed([]) })),
+				/** The files of a project's repository there whose path holds the letters typed. */
+				folderNames: (of: BranchesOf, query: string) =>
+					asking<ReadonlyArray<string>>((resume) =>
+						Effect.sync(relay.askFolderNames(of, query, (paths) => resume(Effect.succeed(paths)))),
+					).pipe(Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.succeed([]) })),
 				/**
 				 * One changed file of a session, asked of the machine now. Nothing of the answer
 				 * is kept: it is handed to the server that asked, which decided who may.

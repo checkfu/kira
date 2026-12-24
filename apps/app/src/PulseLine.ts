@@ -1,5 +1,5 @@
 import type { Cause } from "effect"
-import { Clock, Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } from "effect"
+import { Clock, Context, Effect, Layer, Option, PubSub, Queue, Ref, Schema, Stream } from "effect"
 import { BotAtWork } from "@kira/board/AtWork"
 import { POINT_GAP_MS } from "@kira/board/LiveLine"
 import { AppCommand } from "./AppCommand.ts"
@@ -15,10 +15,56 @@ const LONGEST_RECONNECT = 30_000
 const POLL_GAP = 3000
 const POLL_GAP_HIDDEN = 20_000
 
-const pulseIn = (data: unknown): number | undefined => {
-	const pulse = typeof data === "string" ? Number(data) : Number.NaN
+/** The workspace changed: the number of its last change, and the calls whose answers stand as they were. */
+export interface Pulse {
+	readonly pulse: number
+	/** none where it is not known: then everything is read again */
+	readonly kept: ReadonlyArray<string>
+}
+/** A change as the workspace says it: what is kept is so for a page that had heard of `since`. */
+const Moved = Schema.Struct({
+	pulse: Schema.Int,
+	since: Schema.Int,
+	kept: Schema.Array(Schema.String),
+})
+export type Moved = typeof Moved.Type
+/** A pulse on its own, or a change with what it left. */
+const movedIn = (data: unknown): number | Moved | undefined => {
+	if (typeof data !== "string") {
+		return undefined
+	}
+	if (data.startsWith("{")) {
+		return data.includes('"kept"')
+			? Option.getOrUndefined(Schema.decodeOption(Schema.fromJsonString(Moved))(data))
+			: undefined
+	}
+	const pulse = Number(data)
 	return Number.isSafeInteger(pulse) ? pulse : undefined
 }
+
+/**
+ * Each change once, as it comes, however many times it is said. One that does not follow on from
+ * the last this page heard of may have others before it, so nothing is known to be kept.
+ */
+export const heard = <E, R>(
+	said: Stream.Stream<number | Moved, E, R>,
+): Stream.Stream<Pulse, E, R> =>
+	said.pipe(
+		Stream.map((each) => (typeof each === "number" ? { pulse: each } : each)),
+		Stream.changesWith((a, b) => a.pulse === b.pulse),
+		Stream.mapAccum(
+			() => Option.none<number>(),
+			(last, each) => [
+				Option.some(each.pulse),
+				[
+					{
+						pulse: each.pulse,
+						kept: "kept" in each && Option.contains(last, each.since) ? each.kept : [],
+					},
+				],
+			],
+		),
+	)
 
 /** Who is on a record, as the workspace tells the pages that have it open. */
 const Told = Schema.Struct({ here: Schema.String, people: Schema.Array(Schema.String) })
@@ -163,12 +209,12 @@ export const pointPaced = (line: PointLine, id: string, said: string, now: numbe
 	}
 }
 
-const offerTo = (queue: Queue.Queue<number, Cause.Done>) => (pulse: number) =>
+const offerTo = (queue: Queue.Queue<number | Moved, Cause.Done>) => (pulse: number | Moved) =>
 	Effect.sync(() => Queue.offerUnsafe(queue, pulse))
 
 /** One connection's pulses, ending when the socket closes. */
 const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
-	Stream.callback<number>((queue) =>
+	Stream.callback<number | Moved>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const socket = new WebSocket(url)
@@ -183,7 +229,7 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 					Effect.runFork(opened)
 				})
 				socket.addEventListener("message", (event) => {
-					const pulse = pulseIn(event.data)
+					const pulse = movedIn(event.data)
 					if (pulse !== undefined) {
 						Queue.offerUnsafe(queue, pulse)
 						return
@@ -236,7 +282,7 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 	)
 
 /**
- * The workspace's pulse: the number of its last change, each time it moves.
+ * The workspace's pulse: the number of its last change, each time it moves, and what that left.
  * It comes over a WebSocket to the workspace, through the gate like every
  * call to /api; while the socket is down the page asks for it now and then,
  * so a list is never stale for long. A number may come more than once.
@@ -245,7 +291,7 @@ const pulses = (line: Line) =>
 	Effect.gen(function* () {
 		const client = yield* KiraClient
 		const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${LIVE_PATH}`
-		return Stream.callback<number>((queue) =>
+		return Stream.callback<number | Moved>((queue) =>
 			Effect.gen(function* () {
 				const offer = offerTo(queue)
 				const open = yield* Ref.make(false)
@@ -270,7 +316,7 @@ const pulses = (line: Line) =>
 				yield* Effect.forkScoped(socket)
 				yield* Effect.forkScoped(poll)
 			}),
-		).pipe(Stream.changes)
+		).pipe(heard)
 	})
 
 /** The page's one line to the workspace, shared by the pulse and by who is here. */
@@ -304,7 +350,7 @@ class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
  * The workspace's pulse, as the screens ask for it. A service so that what carries it can
  * differ: the browser's socket here, and in a test whatever the test's world sends.
  */
-export class Pulses extends Context.Service<Pulses, Stream.Stream<number>>()("kira/Pulses") {
+export class Pulses extends Context.Service<Pulses, Stream.Stream<Pulse>>()("kira/Pulses") {
 	static readonly layer = Layer.effect(Pulses, Effect.flatMap(LiveLine, pulses)).pipe(
 		Layer.provide(LiveLine.layer),
 	)

@@ -1,5 +1,5 @@
 import { commitFiles } from "./CommitFiles.ts"
-import { fileQuery, trackedName, TRACKED_MOST } from "@kira/wire/Machine"
+import { fileQuery } from "@kira/wire/Machine"
 import type { LeftBehind } from "@kira/wire/Machine"
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
 import type {
@@ -36,6 +36,7 @@ import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
+import { namesIn } from "./TrackedNames.ts"
 
 const { basename, dirname, isAbsolute, join, resolve } = paths
 
@@ -1114,59 +1115,8 @@ export const makePlaces = (machine: Machine) => {
 				) {
 					return []
 				}
-				// If its worktree disappeared, git may have found a containing repository.
-				const prefix = yield* run(record.path, ["rev-parse", "--show-prefix"])
-				if (prefix.code !== 0 || prefix.out.trim() !== "") {
-					return []
-				}
-				// Restrict git's output before it reaches the connector. A user's wildcard is a literal.
-				const pattern = query.replaceAll(/[?*[]/gu, String.raw`\$&`)
-				const listed = yield* run(record.path, [
-					"ls-files",
-					"--cached",
-					"-z",
-					"--",
-					`:(icase)*${pattern}*`,
-				])
-				if (listed.code !== 0) {
-					return []
-				}
-				const names = new Set<string>()
-				let bytes = 0
-				let stats = 128
-				outer: for (const path of listed.out
-					.slice(0, 256 * 1024)
-					.split("\0")
-					.slice(0, -1)) {
-					if (!trackedName(path, query) || names.has(path)) {
-						continue
-					}
-					const parts = path.split("/")
-					let at = record.path
-					for (const [index, part] of parts.entries()) {
-						if (stats-- === 0) {
-							break outer
-						}
-						at = join(at, part)
-						const entry = yield* Effect.option(machine.files.lstat(at))
-						if (
-							Option.isNone(entry) ||
-							entry.value.type !== (index === parts.length - 1 ? "File" : "Directory")
-						) {
-							continue outer
-						}
-					}
-					bytes += new TextEncoder().encode(path).length
-					if (bytes > 8192) {
-						break
-					}
-					names.add(path)
-					if (names.size === TRACKED_MOST) {
-						break
-					}
-				}
-				return [...names]
-			}).pipe(Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.succeed([]) })),
+				return yield* namesIn(run, machine.files, record.path, query)
+			}),
 		patch,
 		/**
 		 * A deleted session's leftovers go from this machine: its worktree with all that is in it,

@@ -3622,15 +3622,24 @@ export const makeCheckfu = (
 			)
 
 		/**
-		 * Keeps a skill on the host: an artifact of its one file, or a new version of the one it has.
+		 * Keeps a skill on the host: an artifact of its files, or a new version of the one it has.
 		 * Asked again for the same words it answers the same, so a lost answer makes nothing twice.
 		 */
 		const putSkill = (
-			skill: { readonly id: string; readonly name: string; readonly file: string },
+			skill: {
+				readonly id: string
+				readonly name: string
+				readonly file: string
+				readonly files: ReadonlyArray<{
+					readonly path: string
+					readonly encoding: "utf8" | "base64"
+					readonly content: string
+				}>
+			},
 			digest: string,
 			kept: SkillKept | null,
 		) => {
-			const files = [{ path: SKILL_FILE, content: skill.file }]
+			const files = [{ path: SKILL_FILE, content: skill.file }, ...skill.files]
 			const make = (after: string) =>
 				json(
 					ArtifactAt,

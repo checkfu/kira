@@ -81,10 +81,10 @@ export class QuestionAnswerOf extends UiRpc.QueryService<QuestionAnswerOf>()(
 
 /** Everything dashboards need, read and changed. */
 export const DashboardsData = together(
-	refreshed(DashboardsOf),
-	refreshed(DashboardOf),
+	refreshed(DashboardsOf, "DashboardList"),
+	refreshed(DashboardOf, "DashboardGet"),
 	held(CreateDashboard),
 	held(EditDashboard),
 	held(AskQuestion),
-	refreshed(QuestionAnswerOf),
+	refreshed(QuestionAnswerOf, "QuestionAsk"),
 )

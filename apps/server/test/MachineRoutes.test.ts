@@ -2725,6 +2725,51 @@ describe("a deleted session, its machine told of it", () => {
 	)
 })
 
+describe("the files a session's first words can name", () => {
+	it.effect("are asked of the machine for its owner alone, in a project's repository there", () =>
+		Effect.gen(function* () {
+			const { board } = setUp()
+			board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
+			const asked: Array<string> = []
+			const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
+				...NOT_CONNECTED,
+				folderNames: (_, { project, repo }, query) =>
+					Effect.sync(() => {
+						asked.push(`${project} ${repo} ${query}`)
+						return ["app/login.ts", "app/other.ts", ".env.login"]
+					}),
+			})
+			const read = (as: string, params: string) => {
+				const path = `/api/code/machines/${MINI}/names`
+				return Option.getOrThrow(gate.act(path, "GET")).pipe(
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}?${params}`, { headers: { [ACTOR_HEADER]: as } }),
+						),
+					),
+					Effect.provide(SecureRandom.layerWebCrypto),
+					Effect.map(HttpServerResponse.toWeb),
+				)
+			}
+			assert.strictEqual((yield* read(BEN, "project=p1&query=log")).status, 403)
+			assert.strictEqual((yield* read(ADA, "project=nosuch&query=log")).status, 404)
+			assert.deepStrictEqual(asked, [])
+			// what the machine says is held to what was asked, and to what may be named
+			const answered = yield* read(ADA, "project=p1&query=log")
+			assert.deepStrictEqual(yield* Effect.promise(() => answered.json()), {
+				id: "p1",
+				machine: MINI,
+				query: "log",
+				paths: ["app/login.ts"],
+			})
+			assert.deepStrictEqual(asked, ["p1 https://github.com/acme/web log"])
+		}),
+	)
+})
+
 describe("the branches a session can start from", () => {
 	it.effect("are read for the machine's owner alone, of a project with a repository", () =>
 		Effect.gen(function* () {

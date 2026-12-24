@@ -251,8 +251,11 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			archived: 0,
 			created_at: 1,
 			updated_at: 2,
+			files: '[{"path":"run.sh","size":2,"digest":"d9"}]',
+			origin: null,
 		},
 	],
+	["skill_files", { digest: "d9", size: 2, encoding: "utf8", content: "ls" }],
 	// what a bot's watch is to start on: an event, or what was delivered to it (BotWatches.ts)
 	[
 		"bot_watch_hits",

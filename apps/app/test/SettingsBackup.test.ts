@@ -27,6 +27,8 @@ const seen = (
 					// marked as a download, or the app's router takes the click for one of its own pages
 					.expect(HtmlLocator.role("link", { name: "Download" }))
 					.toHaveAttribute("download", "")
+					.expect(HtmlLocator.role("link", { name: "Download all docs" }))
+					.toHaveAttribute("download", "")
 					.expect(Locator.text(there, { exact: false }))
 					.toExist()
 					.expect(Locator.text(absent, { exact: false }))

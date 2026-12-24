@@ -1,4 +1,4 @@
-import { SKILL_TEXT_MOST } from "./Skills.ts"
+import { SKILL_TEXT_MOST, SKILL_WHEN_MOST } from "./Skills.ts"
 import { RULES_NOTE, SHARED_TEXT_MOST } from "./SharedNotes.ts"
 import { Definition } from "./Automations.ts"
 import { EDITS_LIMIT } from "./Body.ts"
@@ -1319,8 +1319,7 @@ export const Acts = {
 					"At most 64 small letters, digits and single hyphens, such as weekly-report: one its job is known by",
 			}),
 			when: Schema.String.annotate({
-				description:
-					"When to use it, in one line of at most 300 characters: all a bot sees of it until it reads it",
+				description: `When to use it, in one line of at most ${SKILL_WHEN_MOST} characters: all a bot sees of it until it reads it`,
 			}),
 			text: Schema.String.annotate({
 				description: `The steps, in markdown, at most ${SKILL_TEXT_MOST} characters: what a bot that never saw this conversation needs`,
