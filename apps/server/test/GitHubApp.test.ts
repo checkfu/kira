@@ -59,6 +59,8 @@ const gitHub = () => {
 		asked: [] as Array<string>,
 		/** what a person is given for their code, or for what replaces a token that ended */
 		person: "ghu_first",
+		/** GitHub refuses the app itself, whoever it asks for */
+		appRefused: false,
 		trades: [] as Array<typeof Traded.Type>,
 		scopes: [] as Array<typeof Asked.Type>,
 	}
@@ -76,6 +78,9 @@ const gitHub = () => {
 		if (request.url === "https://github.com/login/oauth/access_token") {
 			const asked = Schema.decodeSync(Traded)(await request.text())
 			there.trades.push(asked)
+			if (there.appRefused) {
+				return Response.json({ error: "incorrect_client_credentials" })
+			}
 			const good =
 				asked.client_id === "Iv1.abc" &&
 				asked.client_secret === "the-client-secret" &&
@@ -513,6 +518,20 @@ describe("a member's own sign-in to GitHub", () => {
 			yield* TestClock.adjust("8 hours")
 			assert.isUndefined(yield* tokenOf(kira, ADA))
 			assert.isNull((yield* kira.shown).you)
+		}),
+	)
+
+	it.effect("is kept while GitHub refuses the app itself, and works again after", () =>
+		Effect.gen(function* () {
+			const { kira, back } = yield* signedIn
+			yield* kira.call("GET", back)
+			yield* TestClock.adjust("8 hours")
+			kira.there.appRefused = true
+			const refused = yield* Effect.flip(tokenOf(kira, ADA))
+			assert.strictEqual(refused.why, "GitHub refused this workspace's app.")
+			assert.strictEqual((yield* kira.shown).you, "ada-codes")
+			kira.there.appRefused = false
+			assert.strictEqual(yield* tokenOf(kira, ADA), "ghu_second")
 		}),
 	)
 
