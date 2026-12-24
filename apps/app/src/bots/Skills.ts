@@ -1,0 +1,534 @@
+import { A_BOT_MOST, SKILL_TEXT_MOST } from "@kira/board/Skills"
+import type { Skill, SkillLine } from "@kira/board/Skills"
+import type { Change } from "@kira/board/Values"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Router, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import {
+	actorName,
+	actorsOf,
+	ArchiveSkill,
+	BotNames,
+	Bots,
+	GetMe,
+	GiveSkills,
+	MakeSkill,
+	People,
+	SaveSkill,
+	settledAs,
+	SkillOf,
+	SkillsOf,
+	UndoChange,
+} from "../Kira.ts"
+import { AppRoute } from "../routes.ts"
+import { part as settings, row } from "../settings/parts.ts"
+import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
+import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import {
+	KEPT,
+	leaveAsked,
+	Leaving,
+	STAYING,
+	submitRow,
+	typedWords,
+	unsavedGuard,
+	unsavedKey,
+	unsavedOf,
+	UnsavedText,
+} from "../UnsavedText.ts"
+import { notRead, part } from "./parts.ts"
+
+// Skills: how a job is done, written once and given to any bot. The page lists them, drafts first;
+// one opened is read whole, changed, put away, and each of its changes undone. A bot's page has a
+// switch for each. What a bot wrote is a draft: no bot is given it until a person saves it here.
+
+const SKILLS_LEDE =
+	"How a job is done, written once for any bot. Turn one on from a bot's page, and it reads it when the job comes up. Anyone here can write and change one."
+/** What a draft says before it is saved. */
+export const draftWords = (by: string, source: string | null) =>
+	`${by} wrote this${source === null ? "" : `, from ${source}`}. No bot is given it until you save it. Read all of it first: a bot with this skill does what it says.`
+
+const Words = Schema.Struct({ name: Schema.String, when: Schema.String, text: Schema.String })
+type Words = typeof Words.Type
+const textOf = (words: Words): string => JSON.stringify([words.name, words.when, words.text])
+const KeptText = Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String, Schema.String]))
+const readKept = Schema.decodeUnknownOption(KeptText)
+const NONE: Words = { name: "", when: "", text: "" }
+const wordsOf = (skill: Skill): Words => ({ name: skill.name, when: skill.when, text: skill.text })
+
+/** What the page has open: nothing, a skill read, one being changed, or a new one being written. */
+const Open = Schema.Union([
+	Schema.TaggedStruct("Closed", {}),
+	Schema.TaggedStruct("Reading", { id: Schema.String }),
+	Schema.TaggedStruct("Changing", { id: Schema.String, was: Words, words: Words }),
+	Schema.TaggedStruct("Writing", { words: Words }),
+])
+type Open = typeof Open.Type
+const CLOSED: Open = { _tag: "Closed" }
+
+/** The form's words against what is saved: none while no form is open. */
+const unsavedIn = (open: Open) =>
+	open._tag === "Changing"
+		? unsavedOf(textOf(open.was), typedWords(textOf(open.words)))
+		: open._tag === "Writing"
+			? unsavedOf(textOf(NONE), typedWords(textOf(open.words)))
+			: unsavedOf("", typedWords(null))
+
+const SkillsMessage = UiSchema.TaggedEnum({
+	ClickedSkill: { id: Schema.String },
+	ClickedNew: {},
+	ClickedChange: { was: Words },
+	Typed: { field: Schema.Literals(["name", "when", "text"]), value: Schema.String },
+	ClickedSave: {},
+	ClickedSaveDraft: { id: Schema.String, words: Words },
+	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
+	ClickedClose: {},
+	ClickedAway: {},
+	ClickedUndo: { seq: Schema.Int },
+	Restored: { text: Schema.String },
+	Leaving: { attempt: Router.Attempt },
+	KeptEditing: {},
+	Left: {},
+	Settled: { reason: Schema.NullOr(Schema.String), then: Open },
+})
+
+const styles = stylex.create({
+	column: { display: "flex", flexDirection: "column", gap: space.md },
+	open: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		padding: 16,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+	},
+	title: { margin: 0, fontSize: font.base, color: color.fg, overflowWrap: "anywhere" },
+	text: {
+		margin: 0,
+		fontSize: font.sm,
+		color: color.fg,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
+	buttons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
+	change: { display: "flex", alignItems: "center", gap: 8 },
+	// a job takes more than a few lines to say
+	instructions: { blockSize: 320, minBlockSize: 120 },
+	plain: {
+		borderWidth: 0,
+		width: "100%",
+		textAlign: "start",
+		font: "inherit",
+		cursor: "pointer",
+	},
+})
+
+const CHANGED: ReadonlyMap<string, string> = new Map([
+	["created", "wrote it"],
+	["name", "changed its name"],
+	["use_when", "changed when to use it"],
+	["text", "changed its instructions"],
+	["saved", "saved it for bots to use"],
+])
+/** What a line of a skill's history did, in words. */
+const didWords = (line: Change): string =>
+	line.undoes !== null
+		? "undid a change"
+		: line.field === "archived"
+			? line.now === true
+				? "put it away"
+				: "brought it back"
+			: (CHANGED.get(line.field) ?? "changed it")
+
+/** The workspace's skills: each to read, change and put away, and a new one to write. */
+export const Skills = Html.component({
+	name: "BotsSkills",
+	props: Schema.Struct({}),
+	model: Schema.Struct({
+		open: Open,
+		/** whether the skills put away are listed, in place of those in use */
+		away: Schema.Boolean,
+		leaving: Leaving,
+		asked: Asked,
+	}),
+	message: SkillsMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked), leaving: STAYING }),
+	queries: {
+		skills: { query: SkillsOf, args: ({ model }) => ({ archived: model.away }) },
+		skill: {
+			query: SkillOf,
+			args: ({ model }) =>
+				model.open._tag === "Reading" || model.open._tag === "Changing"
+					? { id: model.open.id }
+					: undefined,
+		},
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ open: CLOSED, away: false, leaving: STAYING, asked: IDLE }),
+	subscriptions: ($) =>
+		unsavedGuard("skill", unsavedIn($.model.open), $.model.leaving, (attempt) =>
+			SkillsMessage.Leaving({ attempt }),
+		),
+	update: ($, message) => {
+		const { open, asked } = $.model
+		const then = (next: Open) =>
+			settledAs((reason) => SkillsMessage.Settled({ reason, then: next }))
+		const typing = (words: Words) =>
+			open._tag === "Changing" || open._tag === "Writing"
+				? $.evolve({ open: { ...open, words } })
+				: $.model
+		// a press on another skill never drops words typed here: they are saved or let go first
+		const free = unsavedIn(open)._tag === "Clean" && !isBusy(asked)
+		return SkillsMessage.match(message, {
+			ClickedSkill: ({ id }) =>
+				free ? $.evolve({ open: { _tag: "Reading", id }, asked: IDLE }) : $.model,
+			ClickedNew: () =>
+				free ? $.evolve({ open: { _tag: "Writing", words: NONE }, asked: IDLE }) : $.model,
+			ClickedChange: ({ was }) =>
+				open._tag === "Reading"
+					? $.evolve({ open: { _tag: "Changing", id: open.id, was, words: was }, asked: IDLE })
+					: $.model,
+			Typed: ({ field, value }) =>
+				open._tag === "Changing" || open._tag === "Writing"
+					? typing({ ...open.words, [field]: value })
+					: $.model,
+			ClickedSave: () => {
+				if (isBusy(asked) || (open._tag !== "Changing" && open._tag !== "Writing")) {
+					return $.model
+				}
+				const words = {
+					name: open.words.name.trim(),
+					when: open.words.when.trim(),
+					text: open.words.text,
+				}
+				return $.evolve({ asked: BUSY }).run(
+					open._tag === "Writing"
+						? MakeSkill.make({ words }).pipe(then(CLOSED))
+						: SaveSkill.make({ change: { id: open.id, was: open.was, to: words } }).pipe(
+								then({ _tag: "Reading", id: open.id }),
+							),
+				)
+			},
+			ClickedSaveDraft: ({ id, words }) =>
+				isBusy(asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							SaveSkill.make({ change: { id, was: words, to: words } }).pipe(
+								then({ _tag: "Reading", id }),
+							),
+						),
+			ClickedArchive: ({ id, archived }) =>
+				isBusy(asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							ArchiveSkill.make({ id, archived }).pipe(then({ _tag: "Reading", id })),
+						),
+			ClickedClose: () =>
+				$.evolve({
+					open: open._tag === "Changing" ? { _tag: "Reading", id: open.id } : CLOSED,
+					asked: IDLE,
+				}),
+			ClickedAway: () =>
+				free ? $.evolve({ away: !$.model.away, open: CLOSED, asked: IDLE }) : $.model,
+			ClickedUndo: ({ seq }) =>
+				isBusy(asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(UndoChange.make({ seq }).pipe(then(open))),
+			Restored: ({ text }) =>
+				Option.match(readKept(text), {
+					onNone: () => $.model,
+					onSome: ([name, when, words]) =>
+						open._tag === "Closed" || open._tag === "Writing"
+							? $.evolve({ open: { _tag: "Writing", words: { name, when, text: words } } })
+							: $.model,
+				}),
+			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
+			KeptEditing: () => $.evolve({ leaving: STAYING }),
+			Left: () => {
+				const left = leaveAsked($.model.leaving)
+				return left === null ? $.model : $.evolve({ leaving: left.leaving }).run(left.retry)
+			},
+			Settled: ({ reason, then: next }) =>
+				reason === null
+					? $.evolve({ asked: IDLE, open: next })
+					: $.evolve({ asked: ended(reason) }),
+		})
+	},
+	view: (h, model) => {
+		const { open } = model
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const listed: ReadonlyArray<SkillLine> = Option.getOrElse(
+			AsyncResult.value(h.queries.skills),
+			() => [],
+		)
+		const unread = notRead(h, h.queries.skills)
+		const read = Option.getOrNull(AsyncResult.value(h.queries.skill))
+		const failed = failureOf(model.asked)
+		const busy = isBusy(model.asked) ? "" : undefined
+		const unsaved = unsavedIn(open)
+		const form = (words: Words, label: string) =>
+			h.form
+				.attrs({ "aria-label": label, ...sx(styles.open) })
+				.on("submit", SkillsMessage.ClickedSave())
+				.children(
+					FormField(h, { id: "skill-name", label: "Name" }, (attrs) =>
+						Input(h, { size: "sm" })
+							.attrs({ ...attrs, maxLength: "64", placeholder: "weekly-report" })
+							.value(words.name)
+							.on("input", ({ value }) => SkillsMessage.Typed({ field: "name", value })),
+					),
+					FormField(h, { id: "skill-when", label: "When to use it" }, (attrs) =>
+						Input(h, { size: "sm" })
+							.attrs({
+								...attrs,
+								maxLength: "300",
+								placeholder: "When someone asks for the weekly report",
+							})
+							.value(words.when)
+							.on("input", ({ value }) => SkillsMessage.Typed({ field: "when", value })),
+					),
+					FormField(h, { id: "skill-text", label: "Instructions" }, (attrs) =>
+						Textarea(h, { style: styles.instructions })
+							.attrs({ ...attrs, maxLength: String(SKILL_TEXT_MOST) })
+							.value(words.text)
+							.on("input", ({ value }) => SkillsMessage.Typed({ field: "text", value })),
+					),
+					submitRow(h, {
+						submit: Button(h, { size: "sm" })
+							.attrs({ type: "submit", disabled: busy })
+							.children(busy === undefined ? "Save skill" : "Saving…"),
+						unsaved,
+						letGo: KEPT,
+						// its Cancel lets the words go, said Discard once they changed
+						discard: null,
+						undo: SkillsMessage.ClickedClose(),
+						after: Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ type: "button" })
+							.on("click", SkillsMessage.ClickedClose())
+							.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
+					}),
+				)
+		const reading = (skill: Skill, history: ReadonlyArray<Change>) => {
+			const undone = new Set(history.flatMap((line) => line.undoes ?? []))
+			return h.section.attrs({ "aria-label": skill.name, ...sx(styles.open) }).children(
+				h.h2.attrs(sx(styles.title)).children(skill.name),
+				h.p.attrs(sx(part.hint)).children(skill.when),
+				skill.saved === null &&
+					InlineNotice(h, {
+						tone: "warning",
+						text: draftWords(
+							actorName(actors, history.find((line) => line.field === "created") ?? skill),
+							skill.source,
+						),
+					}),
+				h.p.attrs(sx(styles.text)).children(skill.text),
+				h.div.attrs(sx(styles.buttons)).children(
+					skill.saved === null &&
+						!skill.archived &&
+						Button(h, { size: "sm" })
+							.attrs({ disabled: busy })
+							.on("click", SkillsMessage.ClickedSaveDraft({ id: skill.id, words: wordsOf(skill) }))
+							.children("Save for bots to use"),
+					!skill.archived &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", SkillsMessage.ClickedChange({ was: wordsOf(skill) }))
+							.children("Change"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ disabled: busy })
+						.on("click", SkillsMessage.ClickedArchive({ id: skill.id, archived: !skill.archived }))
+						.children(skill.archived ? "Bring back" : "Put away"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", SkillsMessage.ClickedClose())
+						.children("Close"),
+				),
+				h.ul.attrs({ "aria-label": "Its changes", ...sx(part.list) }).children(
+					history
+						.toSorted((a, b) => b.seq - a.seq)
+						.map((line) =>
+							h.li
+								.key(String(line.seq))
+								.attrs(sx(styles.change))
+								.children(
+									h.span
+										.attrs(sx(part.hint))
+										.children(`${actorName(actors, line)} ${didWords(line)}`),
+									line.field !== "created" &&
+										line.undoes === null &&
+										!undone.has(line.seq) &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({
+												"aria-label": `Undo: ${actorName(actors, line)} ${didWords(line)}`,
+												disabled: busy,
+											})
+											.on("click", SkillsMessage.ClickedUndo({ seq: line.seq }))
+											.children("Undo"),
+								),
+						),
+				),
+			)
+		}
+		return Page(
+			h,
+			{ trail: [{ label: "Your bots", href: AppRoute.BotsYours.href() }, { label: "Skills" }] },
+			PageColumn(
+				h,
+				{},
+				h.div.attrs(sx(part.body, styles.column)).children(
+					h.p.attrs(sx(part.hint)).children(SKILLS_LEDE),
+					// typed and not saved: kept for a reload while new, and asked about before leaving
+					UnsavedText(h, {
+						key: "unsaved:skill",
+						props: {
+							draftKey: unsavedKey(
+								h.queries.me,
+								open._tag === "Changing" ? `skill:${open.id}` : "skill",
+							),
+							saved: textOf(open._tag === "Changing" ? open.was : NONE),
+							typed: unsaved._tag === "Dirty" ? unsaved.typed : null,
+							leaving: model.leaving,
+						},
+						onEmit: {
+							Restored: ({ text }) => SkillsMessage.Restored({ text }),
+							KeptEditing: () => SkillsMessage.KeptEditing(),
+							Left: () => SkillsMessage.Left(),
+						},
+					}),
+					h.div.attrs(sx(styles.buttons)).children(
+						Button(h, { size: "sm" }).on("click", SkillsMessage.ClickedNew()).children("New skill"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-pressed": model.away ? "true" : "false" })
+							.on("click", SkillsMessage.ClickedAway())
+							.children(model.away ? "Show those in use" : "Show those put away"),
+					),
+					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+					open._tag === "Writing" && form(open.words, "New skill"),
+					open._tag === "Changing" && form(open.words, `Change ${open.was.name}`),
+					open._tag === "Reading" &&
+						(read === null || read.skill.id !== open.id
+							? notRead(h, h.queries.skill)
+							: reading(read.skill, read.history)),
+					unread ??
+						(listed.length === 0
+							? model.away
+								? h.p.attrs(sx(part.empty)).children("None put away.")
+								: EmptyState(h, {
+										title: "No skills yet",
+										hint: "Write one, or ask a bot to draft one from a job you did together.",
+									})
+							: h.ul.attrs({ "aria-label": "Skills", ...sx(part.list) }).children(
+									listed.map((skill) =>
+										h.li.key(skill.id).children(
+											h.button
+												.attrs({
+													type: "button",
+													"aria-label": `${skill.name}${skill.saved === null ? ", a draft" : ""}`,
+													...sx(part.row, part.listRow, styles.plain),
+												})
+												.on("click", SkillsMessage.ClickedSkill({ id: skill.id }))
+												.children(
+													h.span.attrs(sx(part.listName)).children(skill.name),
+													h.span
+														.attrs(sx(part.listNote))
+														.children(skill.saved === null ? `Draft. ${skill.when}` : skill.when),
+												),
+										),
+									),
+								)),
+				),
+			),
+		)
+	},
+})
+
+const BotSkillsMessage = UiSchema.TaggedEnum({
+	Toggled: { id: Schema.String, on: Schema.Boolean },
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+/** A bot's skills, on its page: a switch for each the workspace has, heard before its next chat. */
+export const BotSkills = Html.component({
+	name: "BotSkills",
+	props: Schema.Struct({
+		bot: Schema.String,
+		name: Schema.String,
+		has: Schema.Array(Schema.String),
+	}),
+	model: Schema.Struct({ asked: Asked }),
+	message: BotSkillsMessage,
+	restore: (model) => ({ asked: askedAtRest(model.asked) }),
+	queries: { skills: { query: SkillsOf, args: () => ({ archived: false }) } },
+}).make({
+	init: () => ({ asked: IDLE }),
+	update: ($, message) =>
+		BotSkillsMessage.match(message, {
+			Toggled: ({ id, on }) => {
+				const has = $.props.has
+				return isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							GiveSkills.make({
+								id: $.props.bot,
+								was: has,
+								to: on ? [...has, id] : has.filter((each) => each !== id),
+							}).pipe(settledAs((reason) => BotSkillsMessage.Settled({ reason }))),
+						)
+			},
+			Settled: ({ reason }) => $.evolve({ asked: reason === null ? IDLE : ended(reason) }),
+		}),
+	view: (h, model) => {
+		const listed = Option.getOrElse(AsyncResult.value(h.queries.skills), () => []).filter(
+			(skill) => skill.saved !== null,
+		)
+		const unread = notRead(h, h.queries.skills)
+		const failed = failureOf(model.asked)
+		const full = h.props.has.length >= A_BOT_MOST
+		return h.div.children(
+			h.p
+				.attrs(sx(part.hint))
+				.children(
+					full
+						? `${h.props.name} has ${A_BOT_MOST} skills, the most a bot takes: turn one off to give it another. `
+						: `What ${h.props.name} reads when the job comes up. A change reaches a conversation begun after it: one already going says so, and can be started afresh. `,
+					h.a.attrs({ href: AppRoute.BotsSkills.href() }).children("All skills"),
+				),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+			unread ??
+				(listed.length === 0
+					? h.p.attrs(sx(part.hint)).children("No skills are saved yet.")
+					: h.div.attrs(sx(settings.card)).children(
+							listed.map((skill) => {
+								const on = h.props.has.includes(skill.id)
+								return h.div.key(skill.id).children(
+									row(
+										h,
+										skill.name,
+										h.span.attrs(sx(settings.hint, settings.hintWrap)).children(skill.when),
+										Switch(h, {
+											key: `skill:${skill.id}`,
+											checked: on,
+											disabled: isBusy(model.asked) || (full && !on),
+											ariaLabel: `${skill.name} for ${h.props.name}`,
+											onToggle: (to) => BotSkillsMessage.Toggled({ id: skill.id, on: to }),
+										}),
+									),
+								)
+							}),
+						)),
+		)
+	},
+})
