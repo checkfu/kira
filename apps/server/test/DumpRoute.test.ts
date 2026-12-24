@@ -15,7 +15,7 @@ import {
 } from "../src/DumpRoute.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { readBackupRecord } from "../src/BackupRecord.ts"
-import { recordStore, writing } from "./Backups.ts"
+import { NO_SECOND, recordStore, writing } from "./Backups.ts"
 
 const ADA = "ada@example.com"
 /** Where a backup left at this moment is kept in the bucket. */
@@ -41,6 +41,7 @@ const bucketOf = (held: Map<string, string>) => ({
 				held.delete(key)
 			}
 		}),
+	second: NO_SECOND,
 })
 
 /** The route of a workspace that has just woken. */

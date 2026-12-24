@@ -267,8 +267,9 @@ const PATHS: ReadonlyArray<Path> = [
 			const words = page.locator("[data-plane] [data-kind=text]").first()
 			await open(basic.path, words)
 			await words.click()
-			const canvas = page.getByRole("application", { name: "Canvas" })
-			const picked = await canvas.getAttribute("data-selected")
+			const picked = page.locator("[role=application][data-selected]")
+			await seen(picked)
+			const layer = await picked.getAttribute("data-selected")
 			await page.keyboard.press("ControlOrMeta+Enter")
 			const played = page
 				.frameLocator("iframe[title='Playing Card']")
@@ -292,10 +293,7 @@ const PATHS: ReadonlyArray<Path> = [
 			await played.click()
 			await page.keyboard.press("Escape")
 			await gone(page.locator("iframe[title='Playing Card']"))
-			must(
-				(await canvas.getAttribute("data-selected")) === picked,
-				"What was picked is not picked after playing",
-			)
+			await seen(page.locator(`[role=application][data-selected="${layer}"]`))
 		},
 	},
 	{

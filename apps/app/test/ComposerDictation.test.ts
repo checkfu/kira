@@ -158,4 +158,44 @@ describe("what was said, set into the words already there", () => {
 		assert.strictEqual(endedWhy("no-speech"), null)
 		assert.strictEqual(endedWhy("something-new"), "Dictation stopped. Try again.")
 	})
+
+	it("lets go of the microphone on Escape, and does not stop the agent with it", async () => {
+		const { layer } = world()
+		const Working = Html.component({
+			name: "Working",
+			model: Schema.Struct({ stopped: Schema.Boolean }),
+			message: UiSchema.TaggedEnum({ Stopped: {} }),
+		}).make({
+			init: () => ({ stopped: false }),
+			update: ($) => $.evolve({ stopped: true }),
+			view: (h, { stopped }) =>
+				h.div.children(
+					h.output.attrs({ "aria-label": "Stopped" }).children(String(stopped)),
+					Composer(h, {
+						key: "composer",
+						props: {
+							label: "Message Max",
+							dictation: true,
+							hints: false,
+							busy: true,
+							running: true,
+						},
+						onEmit: only({ RequestedStop: () => ({ _tag: "Stopped" as const }) }),
+					}),
+				),
+		})
+		await withBrowser(true, () =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Working, {})
+				const stopped = HtmlLocator.role("status", { name: "Stopped" })
+				yield* page.click(mic)
+				yield* page.expect(stop).toExist()
+				yield* page.keydown(field, "Escape")
+				yield* page.expect(stop).toBeAbsent()
+				yield* page.expect(stopped).toHaveText("false")
+				yield* page.keydown(field, "Escape")
+				yield* page.expect(stopped).toHaveText("true")
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise),
+		)
+	})
 })

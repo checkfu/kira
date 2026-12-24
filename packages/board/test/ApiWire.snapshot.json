@@ -235,7 +235,7 @@
 	},
 	"BotChatMade": {
 		"payload": "8a73c3013c025f2b",
-		"success": "594f51cabf54ff0e",
+		"success": "9a78a13e90247c07",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -433,7 +433,7 @@
 	},
 	"BotWatchAdd": {
 		"payload": "e3ed2323ff138475",
-		"success": "cad4d1fef87fc2c9",
+		"success": "8661fb8e64d7548d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -445,13 +445,13 @@
 	},
 	"BotWatchCheck": {
 		"payload": "9e3b963d58a26668",
-		"success": "cad4d1fef87fc2c9",
+		"success": "8661fb8e64d7548d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotWatchPause": {
 		"payload": "2699ecb1904f8b3a",
-		"success": "cad4d1fef87fc2c9",
+		"success": "8661fb8e64d7548d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -463,13 +463,13 @@
 	},
 	"BotWatchRunsIn": {
 		"payload": "756dba53930c936a",
-		"success": "cad4d1fef87fc2c9",
+		"success": "8661fb8e64d7548d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotWatches": {
 		"payload": "ccdd59766258beae",
-		"success": "a4cb9e030a33f9b6",
+		"success": "81463f066de45b35",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1825,7 +1825,7 @@
 	},
 	"WorkspaceSizeGet": {
 		"payload": "3eacb7e067800267",
-		"success": "ef70a730e5b01ecd",
+		"success": "1caa4e230ddaf028",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	}

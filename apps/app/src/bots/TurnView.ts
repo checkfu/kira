@@ -10,6 +10,7 @@ import { costOfTurn, costWords } from "../CostWords.ts"
 import { FailedReply } from "../FailedReply.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { ABOUT_LINE, KiraLine, openedBy, openedLabel } from "../KiraSaid.ts"
+import { QUOTABLE } from "../QuoteSelection.ts"
 import { PicturesNotKept, SentFilesView, sentFileHref } from "../SentFiles.ts"
 import { turnNote } from "../TurnNotes.ts"
 import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
@@ -330,7 +331,7 @@ export const turnView = <M>(
 								.children(h.summary.children("Thinking"), h.p.children(part.item.body))
 						: h.div
 								.key(part.item.id)
-								.attrs(sx(turnLook.text))
+								.attrs({ ...QUOTABLE, ...sx(turnLook.text) })
 								.children(written(h, part.item.body, prefixes))
 					: h.div
 							.key(part.item.id)

@@ -138,7 +138,9 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	/** the words of a refused send, offered beside new ones: put them back in the box */
 	ClickedPutBack: {},
 	/** the app gave words back (`given`): they go before what is written, with the caret after them */
-	GaveWords: { text: Schema.String },
+	GaveWords: { text: Schema.String, after: Schema.optional(Schema.Boolean) },
+	/** Up or Down where `recall` walks: the message before the one shown, or the one after it */
+	Recalled: { older: Schema.Boolean },
 })
 
 /** What the composer asks of the app. */
@@ -652,6 +654,7 @@ type ComposerProps = {
 		| undefined
 	readonly emoji?: boolean | undefined
 	readonly broadcast?: string | undefined
+	readonly recall?: ReadonlyArray<string> | undefined
 	readonly modes?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
 	readonly mode?: string | undefined
 }
@@ -786,6 +789,8 @@ const ComposerModel = Schema.Struct({
 	dropping: Schema.optional(Schema.Boolean),
 	/** the thread reply goes to the channel too */
 	broadcast: Schema.optional(Schema.Boolean),
+	/** the earlier message Up put in the field, and which of `recall` it is; stale once the words change */
+	recalled: Schema.optional(Schema.Struct({ at: Schema.Int, text: Schema.String })),
 	/**
 	 * Dictation, one state at a time. On: what is said goes between `before` and `after`, the draft
 	 * on either side of the caret when it began; settled words join `before`. Failed: it ended, with why.
@@ -1123,6 +1128,12 @@ const otherOf = (how: "steer" | "queue"): "steer" | "queue" => (how === "steer" 
 const hasContent = (model: ComposerModel) => model.draft.trim() !== "" || model.files.length > 0
 const canSubmit = (model: ComposerModel, props: ComposerProps) =>
 	(props.disabledReason ?? null) === null && hasContent(model)
+/** Which of `recall` the field shows, unchanged; -1 for none. */
+const recalledAt = (model: ComposerModel, props: ComposerProps): number =>
+	model.recalled !== undefined && model.recalled.text === model.draft && model.draft !== ""
+		? Math.min(model.recalled.at, (props.recall ?? []).length - 1)
+		: -1
+
 /** Stop shows in the send button's place while the agent runs and there's nothing to send. */
 const showsStop = (model: ComposerModel, props: ComposerProps) =>
 	props.running === true && !hasContent(model) && !isSending(model)
@@ -1464,11 +1475,22 @@ const ComposerShown = Html.component({
 		broadcast: Schema.optional(Schema.String),
 		/**
 		 * Words the app gives back to the person, a message they took back before it was read: put before
-		 * what is written, once for each new `id`. Nothing written is lost.
+		 * what is written, or `after` it, once for each new `id`. Nothing written is lost.
 		 */
 		given: Schema.optional(
-			Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+			Schema.NullOr(
+				Schema.Struct({
+					id: Schema.String,
+					text: Schema.String,
+					after: Schema.optionalKey(Schema.Boolean),
+				}),
+			),
 		),
+		/**
+		 * The person's earlier messages, the newest first: Up in an empty field puts the last one in it,
+		 * and Up and Down walk through them until the words are changed or the caret is moved into them.
+		 */
+		recall: Schema.optional(Schema.Array(Schema.String)),
 		/** show the keyboard hints beside the send button (on by default where there's room) */
 		hints: Schema.optional(Schema.Boolean),
 		/**
@@ -1533,7 +1555,10 @@ const ComposerShown = Html.component({
 	},
 	onPropsChange: (props, previous) =>
 		props.given !== undefined && props.given !== null && props.given.id !== previous.given?.id
-			? ComposerMessage.GaveWords({ text: props.given.text })
+			? ComposerMessage.GaveWords({
+					text: props.given.text,
+					...(props.given.after === undefined ? {} : { after: props.given.after }),
+				})
 			: props.draftKey !== previous.draftKey && props.draftKey !== undefined
 				? ComposerMessage.ChangedDraftKey()
 				: undefined,
@@ -1619,13 +1644,32 @@ const ComposerShown = Html.component({
 				}),
 			)
 		},
-		GaveWords: ($, { text }) => {
-			const draft = [text, $.model.draft].filter((words) => words !== "").join("\n\n")
-			return $.evolve({ draft, caret: text.length, mention: 0, hearing: undefined })
+		GaveWords: ($, { text, after }) => {
+			const written = after === true ? $.model.draft.trimEnd() : $.model.draft
+			const parts = after === true ? [written, text] : [text, written]
+			const draft = parts.filter((words) => words !== "").join("\n\n")
+			const caret = after === true ? draft.length : text.length
+			return $.evolve({ draft, caret, mention: 0, hearing: undefined })
 				.emit(ComposerEvents.Drafted({ text: draft }))
 				.run(...kept($.props, draft))
 				.run(HtmlCommand.focus(Draft, silent))
-				.run(HtmlCommand.select(Draft, silent, { start: text.length }))
+				.run(HtmlCommand.select(Draft, silent, { start: caret }))
+		},
+		Recalled: ($, { older }) => {
+			const at = recalledAt($.model, $.props) + (older ? 1 : -1)
+			const text = at < 0 ? "" : $.props.recall?.[at]
+			// the oldest stays: there is nothing before it
+			return text === undefined
+				? $.model
+				: $.evolve({
+						draft: text,
+						caret: text.length,
+						mention: null,
+						recalled: at < 0 ? undefined : { at, text },
+					})
+						.emit(ComposerEvents.Drafted({ text }))
+						.run(...kept($.props, text))
+						.run(HtmlCommand.select(Draft, silent, { start: text.length }))
 		},
 		// typing ends dictation: the person has taken the field back
 		ChangedDraft: ($, { text, caret, end }) => {
@@ -2158,16 +2202,28 @@ const ComposerShown = Html.component({
 									: choices.length > 0 &&
 										  ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(key)
 										? ComposerMessage.PressedMentionKey({ key })
-										: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
-											? ComposerMessage.PressedEditLastKey()
-											: key === "Enter" && whenRunning !== undefined && (meta || ctrl)
-												? // the other of the two, which Enter does not
-													ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) })
-												: key === "Enter" && (modSend ? meta || ctrl : !shift)
-													? ComposerMessage.SubmittedDraft({})
-													: key === "Escape" && stop
-														? ComposerMessage.PressedStopKey()
-														: undefined,
+										: (key === "ArrowUp" || key === "ArrowDown") &&
+											  !shift &&
+											  (h.props.recall ?? []).length > 0 &&
+											  // from an empty field up; then either way, while the caret stays at the end
+											  (model.draft === ""
+													? key === "ArrowUp"
+													: recalledAt(model, h.props) >= 0 &&
+														(selectionStart ?? model.draft.length) === model.draft.length)
+											? ComposerMessage.Recalled({ older: key === "ArrowUp" })
+											: key === "Escape" && hearing
+												? // it lets go of the microphone, and is no part of Escape twice: it is taken here
+													ComposerMessage.ClickedDictate()
+												: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
+													? ComposerMessage.PressedEditLastKey()
+													: key === "Enter" && whenRunning !== undefined && (meta || ctrl)
+														? // the other of the two, which Enter does not
+															ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) })
+														: key === "Enter" && (modSend ? meta || ctrl : !shift)
+															? ComposerMessage.SubmittedDraft({})
+															: key === "Escape" && stop
+																? ComposerMessage.PressedStopKey()
+																: undefined,
 						{ preventDefault: true },
 					),
 			)

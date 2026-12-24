@@ -12,6 +12,7 @@ import { assert, describe, it } from "vitest"
 import { ShowPicked } from "../src/design/Folds.ts"
 import { Drag as TreeDrag } from "../src/design/LayerTree.ts"
 import { centredOn, designTrail } from "../src/design/DesignPage.ts"
+import { DesignPlayPage } from "../src/design/DesignPlayPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import type { Places } from "../src/design/ViewKept.ts"
 import type { Box as StageBox } from "../src/design/StageTypes.ts"
@@ -1385,6 +1386,27 @@ describe("a design file's page", () => {
 			yield* page.expect(playing).toExist()
 			yield* page.mounted(Track, { _tag: "PressedOffPlay" })
 			yield* page.expect(playing).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("plays a frame in a tab of its own, and says so when the design has no such frame", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "title", shift: false })
+			yield* page.click(HtmlLocator.role("button", { name: "Play Card" }))
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open in a new tab" }))
+				.toHaveAttribute("href", /\/design\/[^/]+\/play\/card$/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const alone = (frame: string) => HtmlPlay.make(DesignPlayPage, { id: "f", frame })
+		await Effect.gen(function* () {
+			const there = yield* alone("card")
+			yield* there
+				.expect(Locator.attr("title", "Card"))
+				.toHaveAttribute("sandbox", "allow-same-origin")
+			const gone = yield* alone("nope")
+			yield* gone.expect(Locator.text("There's no such design")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

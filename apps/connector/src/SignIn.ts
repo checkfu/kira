@@ -302,16 +302,17 @@ export const signIn = Effect.fn("SignIn.signIn")(function* (
 }, Effect.scoped)
 
 /** A token that works now: the kept one, or a new one traded for its refresh token. */
-export const fresh = (kept: Kept, now: Effect.Effect<number>, what: For = MACHINE) =>
+export const fresh = (held: Kept, now: Effect.Effect<number>, what: For = MACHINE) =>
 	Effect.gen(function* () {
 		const at = yield* now
-		if (kept.expires - at > 60_000) {
-			return kept
+		if (held.expires - at > 60_000) {
+			return held
 		}
 		// another run of this program, one for each agent, may have renewed it: what renews it works once
 		const stored = Option.getOrUndefined(yield* readKept(what))
-		if (stored?.client === kept.client && stored.expires - at > 60_000) {
-			return stored
+		const kept = stored?.client === held.client && stored.expires > held.expires ? stored : held
+		if (kept.expires - at > 60_000) {
+			return kept
 		}
 		if (kept.refresh === null) {
 			return yield* new SignInError({

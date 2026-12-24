@@ -180,8 +180,15 @@ export const waitingLook = stylex.create({
 	said: { margin: 0, color: color.muted, fontSize: font.xs },
 })
 
-/** A message taken back: its words, for the box they were written in, by the message's id. */
-export const Given = Schema.Struct({ id: Schema.String, text: Schema.String })
+/**
+ * Words for the message box: a message taken back, by its id, put before what is written there; or a
+ * quote, put after it.
+ */
+export const Given = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String,
+	after: Schema.optionalKey(Schema.Boolean),
+})
 export type Given = typeof Given.Type
 
 /** What the page hears: put these words back in the box. */

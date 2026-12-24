@@ -36,7 +36,7 @@ const settledBy = (redid: number | null) => (settled: typeof UndoSettled.Type) =
  * a design's page keeps its undo and redo lines (design/Steps.ts), so the keys are theirs there.
  */
 export const workspaceUndoOn = (route: string): boolean =>
-	route !== "Whiteboard" && route !== "Design"
+	route !== "Whiteboard" && route !== "Design" && route !== "DesignPlay"
 
 /** What the undo key keeps to on a page: the doc, table or row it shows; null for the workspace. */
 export const undoInside = (route: typeof AppRoute.Type): typeof UndoInside.Type | null => {

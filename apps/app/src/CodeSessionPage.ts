@@ -3,7 +3,14 @@ import { BranchReviewDialog } from "./BranchReviewDialog.ts"
 import { baseWords, trustOf } from "@kira/board/SessionBase"
 import { PicturesNotKept, SentFilesView, sentFileHref } from "./SentFiles.ts"
 import type { AttachedItem, AttachedName } from "@kira/board/Attached"
-import { ABOUT_LINE, AttachedLine, KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
+import {
+	ABOUT_LINE,
+	AttachedLine,
+	earlierWords,
+	KiraLine,
+	openedLabel,
+	openedBy,
+} from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
@@ -121,6 +128,7 @@ import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/d
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { QUOTABLE, QuoteSelection } from "./QuoteSelection.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -405,6 +413,8 @@ const styles = stylex.create({
 		minHeight: 0,
 		display: "flex",
 		flexDirection: "column",
+		// Quote lies over it
+		position: "relative",
 	},
 	transcript: {
 		display: "flex",
@@ -524,6 +534,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	SaidOnMachine: {},
 	/** a waiting message was taken back: its words go back in the box */
 	TookBack: { given: Given },
+	/** words of a reply, as quoted: for the box, after what is written */
+	Quoted: { text: Schema.String },
 	/** its person opened the field that sets what it may spend, or is done with it */
 	ToggledLimit: { open: Schema.Boolean },
 	/**
@@ -965,6 +977,15 @@ export const CodeSessionPage = Html.component({
 			},
 			// what waits is read again: it may wait now
 			TookBack: ({ given }) => $.evolve({ given }),
+			Quoted: ({ text }) =>
+				$.evolve({
+					// a new name each time, so the same words quoted again are put in again
+					given: {
+						id: $.model.given?.id === "quote:one" ? "quote:other" : "quote:one",
+						text,
+						after: true,
+					},
+				}),
 			ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
 			SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
 			SentMessage: ({ text, files, request, how }) => {
@@ -2104,6 +2125,16 @@ export const CodeSessionPage = Html.component({
 									),
 								},
 							}),
+					// only what they could send can be quoted into
+					card !== undefined &&
+						!ended &&
+						runs !== "legacy" &&
+						card.archived !== true &&
+						card.owner === me?.email &&
+						QuoteSelection(h, {
+							key: `quote:${h.props.id}`,
+							onEmit: ({ text }) => CodeSessionMessage.Quoted({ text }),
+						}),
 				),
 				browserOpen &&
 					h.aside.attrs({ "aria-label": "Browser", ...sx(styles.changes) }).children(
@@ -2389,6 +2420,8 @@ export const CodeSessionPage = Html.component({
 								label: "Message the agent",
 								agentId: `code-composer:${h.props.id}`,
 								given: model.given,
+								recall: earlierWords(turns.filter((turn) => !said.has(turn.id))),
+								dictation: true,
 								...keptAs(h.queries.me, `code:${h.props.id}`),
 								placeholder: starting
 									? "The agent is starting…"
@@ -2671,7 +2704,7 @@ const turnView = <M, R = never>(
 					case "Text": {
 						return h.div
 							.key(item.id)
-							.attrs(sx(styles.text))
+							.attrs({ ...QUOTABLE, ...sx(styles.text) })
 							.children(
 								// an issue it names by its key opens that issue, as a message's does
 								Prose(h, item.body, {

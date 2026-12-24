@@ -1113,6 +1113,7 @@ export const StartSession = Html.component({
 						outcome: model.outcome,
 						hints: false,
 						attachments: true,
+						dictation: true,
 						// the page is this one question: the caret is in it, where the pointer is fine (on a
 						// touch screen that would raise the keyboard over the page before it is read)
 						autoFocus: "fine",
