@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { SetupScript } from "./SetupWords.ts"
 import { Repo } from "./RepoAddress.ts"
+import { RefName } from "./SessionBase.ts"
 
 /**
  * How a machine is set up: the folder each project's sessions start in, and the agents it runs.
@@ -159,3 +160,27 @@ export const Arranged = Schema.Union([
 	Schema.TaggedStruct("Refused", { why: Schema.Union([FolderFault, Schema.Literal("not_kept")]) }),
 ])
 export type Arranged = typeof Arranged.Type
+
+/** The most branches a machine lists to start from: the ones last committed to. */
+export const BRANCHES_MOST = 200
+
+/** The branches a session of a project can start from on a machine, as its clone there has them. */
+export const StartBranches = Schema.Union([
+	/** the project has no folder there yet, or one that won't do */
+	Schema.TaggedStruct("NoFolder", {}),
+	Schema.TaggedStruct("Listed", {
+		/** last committed to first */
+		branches: Schema.Array(
+			Schema.Struct({
+				name: RefName,
+				/** when it was last committed to */
+				at: Schema.Int,
+				/** it is on this machine alone, and not on origin */
+				here: Schema.Boolean,
+			}),
+		).check(Schema.isMaxLength(BRANCHES_MOST)),
+		/** origin was asked just now; false where it did not answer, and these are as last heard */
+		fresh: Schema.Boolean,
+	}),
+])
+export type StartBranches = typeof StartBranches.Type

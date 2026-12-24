@@ -138,6 +138,7 @@ const ROWS = {
 		ask: (api, as) => api.CodeGet({ id: "nosuch" }, as),
 	},
 	SessionPulls: { none: "the pull requests of sessions' branches" },
+	PullsToStart: { none: "the pull requests of a project's repository" },
 	CodeNotes: { none: "comments on a session's lines: never a conversation's" },
 	Search: { ask: (api, as) => api.Search({ text: SECRET, take: 50 }, as), bobSees: true },
 	Refusals: { none: "the door's refusals" },
