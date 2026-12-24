@@ -3,9 +3,19 @@ import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 
-export const Step = Schema.Literals(["key", "connect", "machine"])
+/** The steps with a screen of their own, all about agents. */
+export const AgentStep = Schema.Literals(["key", "connect", "machine"])
+type AgentStep = typeof AgentStep.Type
+const AGENT_STEPS: ReadonlyArray<AgentStep> = ["key", "connect", "machine"]
+
+export const Step = Schema.Literals(["import", "key", "connect", "machine"])
 type Step = typeof Step.Type
-export const STARTED = { _tag: "Checklist", remaining: ["key", "connect", "machine"] } as const
+
+/** What whoever starts a workspace is offered: the steps about agents only where bots can run. */
+export const started = (agentService: boolean): Onboarding => ({
+	_tag: "Checklist",
+	remaining: agentService ? ["import", ...AGENT_STEPS] : ["import"],
+})
 
 // Older browsers kept the next screen in a fixed sequence.
 const Answer = Schema.Literals(["Done", "Skipped"])
@@ -28,7 +38,7 @@ export const remaining = (stage: Onboarding | null): ReadonlyArray<Step> => {
 		case "Done":
 			return []
 		case "AskingKey":
-			return STARTED.remaining
+			return AGENT_STEPS
 		case "AskingConnect":
 			return ["connect", "machine"]
 		case "AskingMachine":

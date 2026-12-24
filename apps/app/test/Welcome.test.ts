@@ -3,6 +3,7 @@ import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { JoinWorkspace, RefreshAll } from "../src/Kira.ts"
+import { started } from "../src/Onboarding.ts"
 import { NOT_STARTED, Welcome, WelcomeEvents } from "../src/Welcome.ts"
 
 // The welcome screen, driven as a person drives it: what it shows for each
@@ -151,20 +152,21 @@ describe("the welcome screen", () => {
 				.click(HtmlLocator.role("button", { name: "Start workspace" }))
 				.expectExact(JoinWorkspace.make({ name: "Bea", prefix: "ABC" }))
 				.resolve(JoinWorkspace, { error: null })
+				.emitted(WelcomeEvents.Started({ setup: started(false) }))
 				// joined: what the screens hold is read again for a member
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
 		})
 	})
 
-	// the setup after starting (Onboarding.ts) is only for whoever started it, and only where bots can run
+	// the setup after starting (Onboarding.ts) is only for whoever started it
 	it("tells the app that the person started a workspace that has an agent service, once the board took it", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, claiming: true, agentService: true })
 				.click(HtmlLocator.role("button", { name: "Start workspace" }))
 				.expectExact(JoinWorkspace.make({ name: "Bea", prefix: "KIR" }))
 				.resolve(JoinWorkspace, { error: null })
-				.emitted(WelcomeEvents.Started())
+				.emitted(WelcomeEvents.Started({ setup: started(true) }))
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
 		})
@@ -181,7 +183,7 @@ describe("the welcome screen", () => {
 		})
 	})
 
-	it("offers no setup to someone who joined, nor where there is no agent service", () => {
+	it("offers no setup to someone who joined, and only the import where there is no agent service", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, agentService: true })
 				.click(join)
@@ -195,6 +197,7 @@ describe("the welcome screen", () => {
 				.click(HtmlLocator.role("button", { name: "Start workspace" }))
 				.expectExact(JoinWorkspace.make({ name: "Bea", prefix: "KIR" }))
 				.resolve(JoinWorkspace, { error: null })
+				.emitted(WelcomeEvents.Started({ setup: started(false) }))
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
 		})
