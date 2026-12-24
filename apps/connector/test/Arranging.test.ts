@@ -414,3 +414,98 @@ describe("a workspace's folder on this machine", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	)
 })
+
+describe("The branches a session can start from", () => {
+	const REPO = "https://github.com/acme/web"
+	const NAMED = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"]
+	const git = (cwd: string, ...args: Array<string>) =>
+		execFileSync("git", ["-C", cwd, ...NAMED, ...args], { encoding: "utf8", stdio: "pipe" }).trim()
+	/** A commit on a branch of its own, made at a time. */
+	const commit = (cwd: string, branch: string, at: number) => {
+		const date = `${at} +0000`
+		git(cwd, "checkout", "-q", "-B", branch)
+		execFileSync("git", ["-C", cwd, ...NAMED, "commit", "-q", "--allow-empty", "-m", branch], {
+			env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+		})
+	}
+	/** A person's clone of a repository whose address is the project's, answered by a folder here. */
+	const cloned = Effect.gen(function* () {
+		const { root, work } = yield* setUp()
+		const origin = join(root, "origin")
+		execFileSync("git", ["init", "-q", "-b", "main", origin])
+		commit(origin, "main", 1_700_000_000)
+		commit(origin, "release/2.1", 1_700_000_300)
+		commit(origin, "gone-soon", 1_700_000_100)
+		const web = join(work, "web")
+		git(web, "remote", "add", "origin", REPO)
+		// the address is the project's, and only a fetch is sent to the folder that stands for it
+		const nearby = ["-c", `url.${origin}.insteadOf=${REPO}`]
+		git(web, ...nearby, "fetch", "-q", "origin")
+		const real = makeGit(yield* ChildProcessSpawner)
+		const run: Git = (cwd, args, env) =>
+			real(cwd, args[0] === "fetch" ? [...nearby, ...args] : args, env)
+		const arranging = yield* makeArranging({ start: work, run })
+		yield* arranging.arrange({ _tag: "Folder", project: "p1", path: web }, "web")
+		return { arranging, origin, web }
+	})
+
+	it.effect(
+		"are origin's as they stand now and the person's own, last committed to first",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, origin, web } = yield* cloned
+				commit(origin, "new-work", 1_700_000_400)
+				git(origin, "branch", "-D", "gone-soon")
+				commit(web, "mine", 1_700_000_200)
+				// a session's own branch, only here, is no place to start another
+				commit(web, "kira/code_1", 1_700_000_500)
+				const before = [git(web, "rev-parse", "FETCH_HEAD"), git(web, "branch", "-r")]
+				assert.deepStrictEqual(yield* arranging.branches("p1", REPO), {
+					_tag: "Listed",
+					branches: [
+						{ name: "new-work", at: 1_700_000_400, here: false },
+						{ name: "release/2.1", at: 1_700_000_300, here: false },
+						{ name: "mine", at: 1_700_000_200, here: true },
+						{ name: "main", at: 1_700_000_000, here: false },
+					],
+					fresh: true,
+				})
+				// what the person's git knew of origin is as it was
+				assert.deepStrictEqual(
+					[git(web, "rev-parse", "FETCH_HEAD"), git(web, "branch", "-r")],
+					before,
+				)
+			}).pipe(Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	it.effect(
+		"are as last heard, and said to be, when origin does not answer",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, origin } = yield* cloned
+				rmSync(origin, { recursive: true })
+				const told = yield* arranging.branches("p1", REPO)
+				assert.deepStrictEqual(
+					told._tag === "Listed" && [told.fresh, told.branches.map(({ name }) => name)],
+					[false, ["release/2.1", "gone-soon", "main"]],
+				)
+			}).pipe(Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	it.effect(
+		"are none where the project has no folder, or the folder is another project's",
+		() =>
+			Effect.gen(function* () {
+				const { arranging } = yield* cloned
+				const none = { _tag: "NoFolder" }
+				assert.deepStrictEqual(yield* arranging.branches("p2", REPO), none)
+				assert.deepStrictEqual(
+					yield* arranging.branches("p1", "https://github.com/acme/other"),
+					none,
+				)
+			}).pipe(Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+})

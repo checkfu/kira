@@ -22,6 +22,7 @@ import {
 } from "../src/CodeStart.ts"
 import { ArrangeMachine } from "../src/MachineSetup.ts"
 import { codeMachinesHref } from "../src/routes.ts"
+import { StartFromPicker } from "../src/StartFromPicker.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
@@ -701,12 +702,15 @@ describe("starting a session from a branch or a pull request", () => {
 			.loaded("models", ["sonnet"])
 			.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 	const sent = { _tag: "Sent", text: "Fix the login bug", mode: null, queued: false } as const
-	const START_FROM = "Start from a branch or a pull request"
 
 	it("a branch, typed, is where it starts", () => {
 		fromWeb((s) => {
 			ready(s)
-				.type(HtmlLocator.label(START_FROM), "release/2")
+				.childEmit(StartFromPicker, "start-from-p1-host", {
+					_tag: "Picked",
+					place: "release/2",
+					fork: null,
+				})
 				.childEmit(Composer, "start", sent)
 				.expectExact(
 					HostCode.make({
@@ -724,10 +728,19 @@ describe("starting a session from a branch or a pull request", () => {
 
 	it("a pull request, by its number, says before it starts that a fork's is someone else's code", () => {
 		fromWeb((s) => {
-			ready(s).type(HtmlLocator.label(START_FROM), "#12")
-			s.expect(HtmlLocator.role("status", { name: "Starting from a pull request" })).toHaveText(
-				/from a fork.*someone else's code.*none of the project's secrets/u,
+			const pick = (fork: boolean | null) =>
+				s.childEmit(StartFromPicker, "start-from-p1-host", { _tag: "Picked", place: "#12", fork })
+			const said = HtmlLocator.role("status", { name: "Starting from a pull request" })
+			ready(s)
+			// one kira has not heard of, then a fork's, then the repository's own
+			pick(null)
+			s.expect(said).toHaveText(
+				/^If this.*from a fork.*someone else's code.*none of the project's secrets/u,
 			)
+			pick(true)
+			s.expect(said).toHaveText(/is from a fork.*none of the project's secrets.*can't push back/u)
+			pick(false)
+			s.expect(said).toBeAbsent()
 			s.childEmit(Composer, "start", sent)
 				.expectExact(
 					HostCode.make({

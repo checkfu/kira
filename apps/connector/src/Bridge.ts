@@ -23,6 +23,7 @@ import {
 	ARRANGES,
 	LANDS,
 	LANDS_PULL,
+	LISTS_BRANCHES,
 	REVIEWS,
 	FOLLOW_UP_PICTURES,
 	NAMES,
@@ -1069,7 +1070,7 @@ export const makeBridge = (
 						SETS_MODE,
 						...(places === undefined ? [] : [NAMES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
-						...(options.arranging === undefined ? [] : [ARRANGES]),
+						...(options.arranging === undefined ? [] : [ARRANGES, LISTS_BRANCHES]),
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL, REVIEWS, COMMITS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 					],
@@ -1261,6 +1262,15 @@ export const makeBridge = (
 								}),
 							)
 						}
+						case "branches":
+							// read apart from the line, so a slow origin never holds up words
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.arranging?.branches(words.project, words.repo) ??
+										Effect.succeed({ _tag: "NoFolder" } as const),
+									(told) => say({ _tag: "branched", ask: words.ask, told }),
+								),
+							)
 						case "names":
 							return Effect.forkScoped(
 								Effect.flatMap(
