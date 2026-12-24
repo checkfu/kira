@@ -3248,4 +3248,22 @@ CREATE TABLE bot_reply_reactions (
 );
 CREATE INDEX bot_reply_reactions_untold ON bot_reply_reactions (chat) WHERE told = 0;
 `,
+	// where a person keeps their conversations in the Bots sidebar (BotPlaces.ts): in a section of
+	// theirs, or pinned where a place has none
+	`
+CREATE TABLE bot_sections (
+	person TEXT NOT NULL,
+	id TEXT NOT NULL,
+	name TEXT NOT NULL,
+	place INTEGER NOT NULL,
+	folded INTEGER NOT NULL,
+	PRIMARY KEY (person, id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE bot_places (
+	person TEXT NOT NULL,
+	item TEXT NOT NULL,
+	section TEXT,
+	PRIMARY KEY (person, item)
+) STRICT, WITHOUT ROWID;
+`,
 ]

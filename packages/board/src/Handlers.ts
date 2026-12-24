@@ -612,6 +612,9 @@ export const handlers = (
 			acting((actor) =>
 				id.startsWith("group_") ? board.botGroups.open(id, actor) : board.hosted.open(id, actor),
 			),
+		BotUnread: ({ item }) => acting((actor) => board.hosted.unread(item, actor)),
+		BotPlacesGet: (_) => acting((actor) => board.botPlaces.of(personFor(actor))),
+		BotPlacesSet: ({ change }) => acting((actor) => board.botPlaces.change(change, actor)),
 		BotsMuted: (_) => acting((actor) => board.hosted.muted(personFor(actor))),
 		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
