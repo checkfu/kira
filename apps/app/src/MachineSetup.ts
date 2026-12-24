@@ -366,6 +366,9 @@ export const MachineSetup = Html.component({
 					}
 					case "Defaults":
 						return $.model
+					// a project's own page tries its tool servers
+					case "Tried":
+						return $.model
 					case "Probe": {
 						// a test's answer, to the test that asked
 						return came._tag === "Sending" && came.change._tag === "TestAgent"

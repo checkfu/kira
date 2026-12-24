@@ -181,20 +181,21 @@ const daysOf = (did: ReadonlyArray<BotDid>) => {
 	return days
 }
 
-/** What the list says when it holds nothing, by what it was narrowed to. */
-const noneWords = (name: string, kind: DidKind | null, day: IsoDate | null) => {
+/** What the list says when it holds nothing, by what it was narrowed to; a null name is every bot. */
+const noneWords = (name: string | null, kind: DidKind | null, day: IsoDate | null) => {
 	const when = day === null ? "yet" : "that day"
+	const hasNot = name === null ? "None of your bots has" : `${name} hasn't`
 	switch (kind) {
 		case null:
-			return `${name} hasn't done anything ${when}.`
+			return `${hasNot} done anything ${when}.`
 		case "runs":
-			return `No task, watch, automation, mention, issue or handoff has started ${name} ${when}.`
+			return `No task, watch, automation, mention, issue or handoff has started ${name ?? "any of your bots"} ${when}.`
 		case "changes":
-			return `${name} hasn't changed anything ${when}.`
+			return `${hasNot} changed anything ${when}.`
 		case "refused":
-			return `Nothing ${name} tried was refused ${when}.`
+			return `Nothing ${name ?? "your bots"} tried was refused ${when}.`
 		case "asked":
-			return `${name} hasn't asked for a yes ${when}.`
+			return `${hasNot} asked for a yes ${when}.`
 	}
 }
 
@@ -420,7 +421,7 @@ export const BotActivity = Html.component({
 		const bots = botsIn(h.queries)
 		const one = id ?? model.bot
 		const nameOf = (bot: string) => bots.find((each) => each.id === bot)?.name ?? "This bot"
-		const name = one === null ? "No bot of yours" : nameOf(one)
+		const name = one === null ? null : nameOf(one)
 		const context = contextOf(h.queries)
 		const link = (href: string, words: string) =>
 			h.a.attrs({ href, ...sx(styles.link) }).children(words)
@@ -486,7 +487,7 @@ export const BotActivity = Html.component({
 			{
 				trail: [
 					{ label: "Your bots", href: botsYoursHref() },
-					...(id === null ? [] : [{ label: name, href: hostedBotHref(id) }]),
+					...(id === null ? [] : [{ label: nameOf(id), href: hostedBotHref(id) }]),
 					{ label: "Activity" },
 				],
 			},
