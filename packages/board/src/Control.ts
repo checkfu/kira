@@ -65,7 +65,7 @@ export const Control = Schema.Union([
 	),
 ])
 export type Control = typeof Control.Type
-export type ControlTag = Control["_tag"]
+type ControlTag = Control["_tag"]
 
 const FromContent = Schema.fromJsonString(Control)
 const read = Schema.decodeUnknownOption(FromContent)
@@ -253,7 +253,7 @@ export const standingAlone = (layer: Controlled): Styles => {
 }
 
 /** The element a control is, with its attributes: `""` for one that is only there. */
-export interface ControlElement {
+interface ControlElement {
 	readonly tag: "input" | "textarea" | "select"
 	readonly attrs: ReadonlyArray<readonly [string, string]>
 }
