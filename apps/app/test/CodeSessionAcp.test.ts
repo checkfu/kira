@@ -251,7 +251,7 @@ describe("the chat view on an ACP session's events", () => {
 				undefined,
 				"a coding session",
 				false,
-			)[0]?.items.flatMap((each) =>
+			)[0]?.items.flatMap((each): ReadonlyArray<string | { allows: string }> =>
 				each._tag === "Tools"
 					? each.calls.map(({ target }) => target)
 					: each._tag === "Approval"
