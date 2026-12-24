@@ -51,14 +51,17 @@ const streamed = (length: number) => {
 			sink.enqueue(new Uint8Array(MB))
 		},
 	})
-	const request = new Request("https://kira.test/api/code/files", {
+	const sent = {
 		method: "POST",
 		body,
 		headers: { [FILE_NAME_HEADER]: "log.txt" },
-		// Node asks for this of a body that streams
-		...{ duplex: "half" },
-	})
-	return { request: HttpServerRequest.fromWeb(request), taken }
+		// Node asks for this of a body that streams, and the types don't know it
+		duplex: "half",
+	}
+	return {
+		request: HttpServerRequest.fromWeb(new Request("https://kira.test/api/code/files", sent)),
+		taken,
+	}
 }
 
 describe("a body that says nothing of its length", () => {
