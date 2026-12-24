@@ -372,6 +372,48 @@ describe("the door's tools", () => {
 			}),
 	)
 
+	it.effect("a bot changes to a model the host lists, the list read only when one is named", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.hosted.make(
+				{ id: AGENT, name: "Max", emoji: "blob-orange", instructions: "" },
+				person(ADA, 2),
+				null,
+			)
+			let reads = 0
+			const tools = yield* DoorTools.pipe(
+				Effect.provide(
+					doorHandlers(board, PLAIN_HEADERS, true, {
+						latest: () => Effect.succeed({ turn: "ready", said: null, asks: false }),
+						calls: () => Effect.succeed({ events: [], more: false }),
+						prices: Effect.sync(() => {
+							reads += 1
+							return new Map([["house/fast", 2]])
+						}),
+					}),
+				),
+			)
+			const request = HttpServerRequest.fromWeb(
+				new Request("http://kira/mcp", {
+					headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+				}),
+			)
+			const set = (input: Record<string, string>) =>
+				tools.handle("act", { command: "SelfSet", input }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+				)
+			yield* set({ name: "Scout" })
+			assert.strictEqual(reads, 0)
+			yield* set({ model: "house/fast" })
+			assert.strictEqual(reads, 1)
+			assert.strictEqual(board.hosted.get(AGENT)?.name, "Scout")
+			assert.strictEqual(board.hosted.get(AGENT)?.model, "house/fast")
+		}),
+	)
+
 	it.effect(
 		"get says which files a hosted session's agent changed, from the repository's top, leaving out a call that failed",
 		() =>

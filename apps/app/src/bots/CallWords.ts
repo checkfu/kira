@@ -129,6 +129,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	WatchAdd: ["Adding a watch", "Added a watch"],
 	WatchRemove: ["Removing a watch", "Removed a watch"],
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
+	SelfSet: ["Changing its own settings", "Changed its own settings"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
@@ -398,9 +399,10 @@ export interface Saying {
 const saidOf = (tool: string, kind: ToolCall["kind"], target: string): Saying | null => {
 	const door = DOOR.exec(tool)?.[1] ?? (DOOR_NAMES.has(tool) ? tool : undefined)
 	if (door === "act") {
-		// its target is the command it ran, said in its words
-		const words = nameWords(target)
-		return { said: commandWords(target) ?? [words, words], target: "" }
+		// its target is the command it ran, then what it was given: the command is said in its words
+		const [command = ""] = target.split(" ", 1)
+		const words = nameWords(command)
+		return { said: commandWords(command) ?? [words, words], target: "" }
 	}
 	if (door === "describe" && isCommand(target)) {
 		const [doing] = COMMAND_WORDS[target]

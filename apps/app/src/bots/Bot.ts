@@ -78,6 +78,7 @@ import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
 import { BotSkills } from "./Skills.ts"
+import { Versions } from "./Versions.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
@@ -1076,6 +1077,15 @@ const BotHomeShown = Html.component({
 									style: styles.below,
 								}),
 							],
+					Versions(h, {
+						key: `versions:${bot.id}`,
+						props: {
+							bot: bot.id,
+							name: bot.name,
+							instructions: bot.instructions,
+							shared: bot.shared,
+						},
+					}),
 				),
 				// what it is for, and a draft of what it should do that waits for Publish: a shared bot's
 				bot.shared &&

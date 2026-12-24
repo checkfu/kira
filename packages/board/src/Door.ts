@@ -118,11 +118,52 @@ const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay"
 		? `Only ${whose} can answer this: it speaks in their coding session.`
-		: command === "InstructionsSet"
+		: command === "InstructionsSet" || command === "SelfSet"
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "CodeStart"
 				? `Only ${whose} can answer this: it starts a coding session for them.`
 				: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+
+type SelfGiven = typeof Acts.SelfSet.input.Type
+
+/** What a bot asks to change of itself, a line each, as its person's card shows it. */
+const selfShown = ({ name, look, model, effort }: SelfGiven, dearer: boolean): string =>
+	[
+		name === undefined ? "" : `Name: ${name.replaceAll(/\s+/gu, " ")}`,
+		look === undefined ? "" : `Look: ${look}`,
+		model === undefined ? "" : `Model: ${model}`,
+		dearer ? "Price: Costs more than the model it has" : "",
+		effort === undefined ? "" : `Thinking: ${effort}`,
+	]
+		.filter((line) => line !== "")
+		.join("\n")
+
+/** What a bot asks to change of itself: a model must be one the service lists, and may cost more. */
+const selfAsked = (input: unknown, now: string | null, { models }: DoorCall) => {
+	const given = decode(Acts.SelfSet.input, input)
+	if (Object.values(given).every((value) => value === undefined)) {
+		throw refusal("BadInput", "Say what to change: name, look, model or effort.")
+	}
+	if (given.model === undefined) {
+		return { given, dearer: false }
+	}
+	if (models === undefined) {
+		throw refusal("Unavailable", "The agent service couldn't say which models it has just now.")
+	}
+	const cost = models.get(given.model)
+	if (cost === undefined) {
+		throw refusal(
+			"BadInput",
+			`The agent service has no model ${given.model}. It has: ${[...models.keys()].slice(0, 50).join(", ")}.`,
+		)
+	}
+	const [usual] = models.values()
+	const costNow = now === null ? usual : models.get(now)
+	return {
+		given,
+		dearer: cost !== null && costNow !== undefined && costNow !== null && cost > costNow,
+	}
+}
 
 export const makeDoor = (board: Board, hosted = false) => {
 	const finders = makeDoorFinders(board, hosted)
@@ -576,34 +617,40 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
 			)
 		}
-		if (command === "InstructionsSet") {
-			// what it should do is its person's to say: a bot they trust writes it itself, any other asks
-			const given = decode(Acts.InstructionsSet.input, input)
+		if (command === "InstructionsSet" || command === "SelfSet") {
+			// what it is and does is its person's to say: a bot they trust writes it itself, any other
+			// asks, and any asks for a model that costs them more
+			const held =
+				command === "InstructionsSet"
+					? { given: decode(Acts.InstructionsSet.input, input), dearer: false }
+					: selfAsked(input, board.hosted.get(actor.by)?.model ?? null, call)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
-				actor.outside !== true
+				actor.outside !== true &&
+				!held.dearer
 			) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This bot"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const what = command === "InstructionsSet" ? "what it should do" : "its own settings"
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${name} asks to change what it should do. Only ${whose} can answer.`,
+					why: `${name} asks to change ${what}. Only ${whose} can answer.`,
 					// what is held is what is written, whole
-					held: { command, input: JSON.stringify(given), key },
-					shown: ["", given.text].join("\n"),
+					held: { command, input: JSON.stringify(held.given), key },
+					shown: "text" in held.given ? `\n${held.given.text}` : selfShown(held.given, held.dearer),
 				},
 				actor.at,
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in kira: it changes what you should do ${whereYes(call, approval.id, "they")}`,
+				`This waits for ${whose}'s yes in kira: it changes ${command === "InstructionsSet" ? "what you should do" : "what you are"} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 	}

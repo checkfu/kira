@@ -3365,6 +3365,15 @@ CREATE TABLE github_errands (
 	at INTEGER NOT NULL
 ) STRICT;
 `,
+	// a small picture of each design's first frame, in base64, and the mark of the canvas it is of
+	`
+CREATE TABLE design_thumbs (
+	design TEXT PRIMARY KEY,
+	mark INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	picture TEXT NOT NULL
+) STRICT;
+`,
 	// the tokens the app gave projects' hosted sessions: where the agent service holds each, never the token
 	`
 CREATE TABLE github_lent (

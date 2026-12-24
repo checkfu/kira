@@ -4,6 +4,8 @@ import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { Failure, held, KiraClient, refreshed, together, withClient } from "./Client.ts"
 import { DocGet, Docs } from "./Docs.ts"
+import { BotNames } from "./Workspace.ts"
+import { HostedBots, HostedBotVersions } from "./HostedBots.ts"
 import { IssueCounts, IssueGet, Issues, ProjectGet, Projects } from "./Issues.ts"
 
 // What a bot made or changed in kira from one of the caller's chats, and putting it back.
@@ -33,6 +35,9 @@ export class UndoMade extends AppCommand.Service<UndoMade>()("kira/UndoMade", {
 		ProjectGet,
 		Docs,
 		DocGet,
+		HostedBots,
+		HostedBotVersions,
+		BotNames,
 	],
 }) {
 	static readonly layer = this.toLayer(

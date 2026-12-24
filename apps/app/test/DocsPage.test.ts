@@ -17,7 +17,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 // The page with no file open, over a real board: it says where to start, and starts one.
 
-const staged = (name: string, kind: "doc" | "whiteboard") =>
+const staged = (name: string, kind: "doc" | "design" | "whiteboard") =>
 	Html.component({
 		name,
 		model: Schema.Struct({}),
@@ -289,6 +289,30 @@ describe("the docs opened last", () => {
 			])
 			const plan = docs.find((doc) => doc.title === "Launch plan")
 			assert.strictEqual(board.docs.get(plan?.id ?? "")?.text, "First words.\n")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the page of designs", () => {
+	const Designs = staged("DesignList", "design")
+
+	it("shows each as a card with its picture, or as rows, and keeps the choice", async () => {
+		const { layer, board } = world((made) => {
+			for (const id of ["a", "b"]) {
+				made.docs.create({ id, kind: "design", title: `Design ${id}` }, person(BEA, 2), id)
+			}
+			made.designThumbs.keep("a", 7, "image/webp", new Uint8Array([1]))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Designs, {})
+			const cards = HtmlLocator.role("list", { name: "Designs" })
+			yield* page.expect(cards).toExist()
+			yield* page.expect(Locator.attr("src", "/api/design-thumbs/a?of=7")).toExist()
+			yield* page.expect(Locator.attr("src", /design-thumbs.b/u)).toBeAbsent()
+			yield* page.click(HtmlLocator.role("radio", { name: "List" }))
+			yield* page.expect(cards).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("link", { name: /^Design b/u })).toExist()
+			assert.lengthOf(board.docs.list({ kind: "design" }), 2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

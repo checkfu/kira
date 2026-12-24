@@ -109,6 +109,12 @@ export const Made = Schema.Union([
 		life: CodeLife,
 		lines: Schema.Array(MadeLine),
 	}),
+	// the bot itself: each line names what of it changed
+	Schema.TaggedStruct("Bot", {
+		id: Id,
+		name: Schema.String,
+		lines: Schema.Array(Schema.Struct({ ...MadeLine.fields, field: Schema.String })),
+	}),
 	// an automation a TaskAdd made: its glance, as the list shows it. It keeps no history to put back
 	Schema.TaggedStruct("Automation", {
 		glance: AutomationGlance,
@@ -126,6 +132,7 @@ const Line = Schema.Struct({
 	seq: Schema.Int,
 	type: Schema.String,
 	record: Schema.String,
+	field: Schema.String,
 	created: Schema.Int,
 	undone: Schema.Int,
 })
@@ -160,6 +167,7 @@ interface Reads {
 				readonly archived: boolean
 		  }
 		| undefined
+	readonly bot: (id: string) => { readonly id: string; readonly name: string } | undefined
 	readonly code: (
 		id: string,
 	) => { readonly id: string; readonly title: string; readonly life: CodeLife } | undefined
@@ -173,7 +181,7 @@ export const makeChatMade =
 		const found = rows(
 			sql,
 			Line,
-			`SELECT c.seq AS seq, c.type AS type, c.record AS record, c.field = 'created' AS created,
+			`SELECT c.seq AS seq, c.type AS type, c.record AS record, c.field AS field, c.field = 'created' AS created,
 				NOT ${stands("c")} AS undone
 			FROM json_each(?) AS asked JOIN changes AS c
 				ON c.seq BETWEEN json_extract(asked.value, '$.from')
@@ -238,6 +246,19 @@ export const makeChatMade =
 						return it === undefined
 							? []
 							: [{ _tag: "Code", id: it.id, title: it.title, life: it.life, lines }]
+					}
+					case "hosted_bot": {
+						const it = reads.bot(first.record)
+						return it === undefined
+							? []
+							: [
+									{
+										_tag: "Bot",
+										id: it.id,
+										name: it.name,
+										lines: lines.map((line, i) => ({ ...line, field: on[i]?.field ?? "" })),
+									},
+								]
 					}
 					// a message, a link, a label: its call's own line says it
 					default:

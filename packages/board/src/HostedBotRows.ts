@@ -196,8 +196,11 @@ const memberOfShared = (sql: Sql, bot: string, actor: Actor): boolean =>
 		emailOf(actor.by),
 	)
 
+/** What any member may change of a bot that is shared. */
+const MEMBERS_FIELDS: ReadonlySet<string> = new Set(["name", "emoji", "model", "instructions"])
+
 /**
- * What a bot is told, as a record with history: every change of it (its person's on its page, its
+ * What a bot is and is told, as a record with history: every change of it (its person's on its page, its
  * own at the door) is a line, and can be put back. Its person, or the bot acting for them, may change
  * or put it back, and any member may change the instructions of a bot that is shared; the host hears of the change before the bot's next chat (`behind`).
  */
@@ -213,6 +216,9 @@ export const hostedBotType = (
 	table: "hosted_bots",
 	key: "bot",
 	fields: {
+		name: ClientName,
+		emoji: Mark,
+		model: Schema.NullOr(Model),
 		instructions: Instructions,
 		skills: SkillIdsText,
 		// when its person retired it: setting it retires the bot, clearing it brings the bot back
@@ -231,8 +237,8 @@ export const hostedBotType = (
 		const own =
 			owner !== undefined &&
 			(actor.kind === "person" ? emailOf(actor.by) === owner : actor.for === owner)
-		// what a shared bot is told is any member's to change, as everything in kira is
-		if (!own && !(field === "instructions" && memberOfShared(sql, String(record["bot"]), actor))) {
+		// what a shared bot is and is told is any member's to change, as everything in kira is
+		if (!own && !(MEMBERS_FIELDS.has(field) && memberOfShared(sql, String(record["bot"]), actor))) {
 			throw refusal("NotYours")
 		}
 		if (owned?.stay === "gone") {
@@ -258,8 +264,11 @@ export const hostedBotType = (
 			}
 			return
 		}
-		// the agent itself is told its instructions, its skills and its effort; its limit is its budget's to hold (BotBudgets.ts)
-		if (field === "instructions" || field === "skills" || field === "effort") {
+		if (field === "name") {
+			sql.run("UPDATE bots SET client = ? WHERE id = ?", String(to), bot)
+		}
+		// the agent itself is told all it is and does but its look; its limit is its budget's to hold (BotBudgets.ts)
+		if (field !== "emoji" && field !== "spend_limit") {
 			sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
 		}
 	},
@@ -268,7 +277,7 @@ export const hostedBotType = (
 /** Writes one change of what a bot is told, or may spend, as a line of history, which changes it. */
 export type HostedBotChanged = (
 	id: string,
-	field: "instructions" | "spend_limit" | "effort",
+	field: "name" | "emoji" | "model" | "instructions" | "spend_limit" | "effort",
 	was: string | number | null,
 	to: string | number | null,
 	actor: Actor,

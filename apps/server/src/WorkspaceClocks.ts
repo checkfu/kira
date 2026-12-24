@@ -44,6 +44,8 @@ interface WorkspaceClocksGiven {
 	readonly pushes: Timed
 	/** what the workspace's app on GitHub does on time */
 	readonly gitHub: ReadonlyArray<Timed>
+	/** has the small pictures of designs drawn */
+	readonly thumbs: Timed
 	/** tells the pages, and tends what a change may have left to do */
 	readonly settle: Effect.Effect<void>
 }
@@ -83,6 +85,7 @@ const clocksOf = ({
 	backups,
 	pushes,
 	gitHub,
+	thumbs,
 	made,
 }: WorkspaceClocksGiven & {
 	readonly board: TheBoard
@@ -212,6 +215,7 @@ const clocksOf = ({
 		backups,
 		pushes,
 		...gitHub,
+		thumbs,
 		...made,
 	])
 	return { scheduler }

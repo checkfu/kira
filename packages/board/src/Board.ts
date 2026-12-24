@@ -41,7 +41,8 @@ import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
-import { titleOf } from "./HostedBotTypes.ts"
+import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
+import type { BotVersion } from "./HostedBotTypes.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -135,6 +136,7 @@ import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
+import { makeDesignThumbs } from "./DesignThumbs.ts"
 import { makeDesigns } from "./Designs.ts"
 import { makeDuplicates } from "./Duplicates.ts"
 import { makeWhiteboards } from "./Whiteboards.ts"
@@ -518,6 +520,11 @@ export const makeBoard = (
 		docs,
 		(design, file) => files.attachedTo("doc", design, file),
 		(design, bot, layers) => atWork.did(design, bot, layers, false),
+	)
+	const designThumbs = makeDesignThumbs(
+		sql,
+		(design) => designs.canvas(design),
+		() => records.beat(),
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
 	const duplicates = makeDuplicates(sql, records, docs, designs, whiteboards)
@@ -1963,7 +1970,28 @@ export const makeBoard = (
 			project: projects.get,
 			doc: docs.get,
 			code: code.get,
+			bot: hosted.get,
 		}),
+		/** What a bot was told to do, each text of it, the newest first: for whoever may change it. */
+		botVersions: (id: string, actor: Actor): ReadonlyArray<BotVersion> => {
+			const bot = hosted.mayTell(id, actor)
+			const lines = records
+				.history("hosted_bot", id)
+				.filter((line) => line.field === "instructions")
+			const text = Schema.decodeUnknownSync(Schema.String)
+			const [first] = lines
+			return [
+				{
+					text: first === undefined ? bot.instructions : text(first.was),
+					by: bot.owner,
+					at: bot.createdAt,
+				},
+				...lines.map(({ now, by, at }) => ({ text: text(now), by, at })),
+			]
+				.map((version, i) => ({ number: i + 1, ...version }))
+				.toReversed()
+				.slice(0, BOT_VERSIONS_SHOWN)
+		},
 		/** A bot's one name (`connectionName`: "Claude", "Claude 2"), for "Ada via Claude". */
 		botName: (id: string): string | undefined => {
 			const bot = bots.get(id)
@@ -2399,6 +2427,7 @@ export const makeBoard = (
 			nudged.clear()
 			return changed
 		},
+		designThumbs,
 		/** A bot said it is done with a design: the pages that have it open show it at work no longer. */
 		designDone: (design: string, bot: string): void => atWork.did(design, bot, [], true),
 		/** What bots did to designs since this was last asked, for the pages on them; asking empties it. */

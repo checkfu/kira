@@ -194,6 +194,15 @@ describe("a card waiting for a yes", () => {
 		assert.include(detailsOf(one), words)
 	})
 
+	it("says what a bot asks to change of itself, and that the model costs more", () => {
+		const one = asking("SelfSet", "Model: house/large\nPrice: Costs more than the model it has")
+		assert.strictEqual(saidOf(one).title, "Change its own settings")
+		assert.deepStrictEqual(saidOf(one).facts, [
+			{ label: "Model", value: "house/large" },
+			{ label: "Price", value: "Costs more than the model it has" },
+		])
+	})
+
 	// SEEN: a run's page said the question, the run and the step twice each
 	it("says an automation's question, its run and its step once", () => {
 		const ask = (question: string, from = "") =>

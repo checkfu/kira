@@ -229,8 +229,19 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	group: Api,
 	client: KiraClient,
 	tag: "HostedBotEdit",
-	invalidates: () => [...MADE_BOTS, Bots, BotNames, BotSpend],
+	invalidates: () => [...MADE_BOTS, Bots, BotNames, BotSpend, HostedBotVersions],
 }) {}
+
+/** Each text a bot was told to do, the newest first. */
+export class HostedBotVersions extends UiRpc.QueryService<HostedBotVersions>()(
+	"kira/HostedBotVersions",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "HostedBotVersions",
+		staleTime: "10 seconds",
+	},
+) {}
 
 /**
  * The bots no longer here, retired or deleted, whose conversations the caller can read, and the
@@ -639,7 +650,7 @@ export const HostedBotsData = together(
 	refreshed(BotChatHandoffs),
 	held(MakeHostedBot),
 	held(EditHostedBot),
-	refreshed(HostedBotsRetired),
+	together(refreshed(HostedBotsRetired), refreshed(HostedBotVersions)),
 	held(RestoreHostedBot),
 	held(DeleteHostedBot),
 	held(RetryHostedBot),

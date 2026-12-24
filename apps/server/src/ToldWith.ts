@@ -24,6 +24,8 @@ export const Told = Schema.Union([
 		words: Schema.Array(GroupWords),
 		unread: Schema.Array(Schema.String),
 	}),
+	/** its name changed since this conversation began or last heard it */
+	Schema.TaggedStruct("NameChanged", { name: Schema.String }),
 	/** its person changed its standing instructions since this conversation began or last heard them: all of them, as they stand */
 	Schema.TaggedStruct("InstructionsChanged", { text: Schema.String }),
 	/** the tools of its connected apps changed since this conversation began or last heard them: all of them, by full name; none when the apps are gone */
@@ -171,6 +173,9 @@ const wordsOf = (note: Told, room: number): string => {
 		}
 		case "GroupSaid": {
 			return groupSaid(note, room)
+		}
+		case "NameChanged": {
+			return `Your name changed since this conversation began: you are called ${note.name} now.`
 		}
 		case "InstructionsChanged": {
 			return instructionsChanged(note, room)

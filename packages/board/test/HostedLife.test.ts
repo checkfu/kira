@@ -75,6 +75,8 @@ const MOVES = {
 	"nudge: what its agent should hold moved": ({ hosted }) => hosted.nudge(MAX, 30),
 	"setInstructions: it writes its own": ({ hosted }) =>
 		void hosted.setInstructions(MAX, "Be kind.", actorOf(ADA, MAX, "mcp", 30), "i1"),
+	"setSelf: it takes another name": ({ hosted }) =>
+		void hosted.setSelf(MAX, { name: "Scout" }, actorOf(ADA, MAX, "mcp", 30), "s1"),
 } satisfies { readonly [name: string]: (board: Board) => void }
 type Move = keyof typeof MOVES
 
@@ -94,6 +96,7 @@ const MOVED_BY = [
 	"hostLost",
 	"nudge",
 	"setInstructions",
+	"setSelf",
 	"letGo",
 ] as const
 const NOT_MOVES = {
@@ -154,6 +157,9 @@ const NOT_MOVES = {
 		"what a conversation was told of its bot's instructions: the bot's own state is not changed",
 	toolsHeld:
 		"what its connected apps' tools are, as its agent was told them: the bot's own state is not changed",
+	nameToTell: "a read: its name, when a conversation has not heard it",
+	nameTold: "what a conversation was told of its bot's name: the bot's own state is not changed",
+	mayTell: "a read: the bot, for whoever may change what it is told",
 	toolsToTell: "a read: its connected apps' tools, when a conversation has not heard them",
 	toolsTold: "what a conversation was told of its bot's tools: the bot's own state is not changed",
 	doorSeen: "a read: the door address any request through the door last said",
@@ -237,6 +243,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Making",
 		"setInstructions: it writes its own": "Making",
+		"setSelf: it takes another name": "Making",
 	},
 	"Failed, never made": {
 		"make again": "Failed, never made",
@@ -255,6 +262,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Failed, never made",
 		"nudge: what its agent should hold moved": "Failed, never made",
 		"setInstructions: it writes its own": "Failed, never made",
+		"setSelf: it takes another name": "Failed, never made",
 	},
 	"Failed, made before": {
 		"make again": "Failed, made before",
@@ -273,6 +281,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Failed, made before",
 		"setInstructions: it writes its own": "Failed, made before",
+		"setSelf: it takes another name": "Failed, made before",
 	},
 	"Ready: Live": {
 		"make again": "Ready: Live",
@@ -291,6 +300,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Live",
 		"setInstructions: it writes its own": "Ready: Updating",
+		"setSelf: it takes another name": "Ready: Updating",
 	},
 	"Ready: Updating": {
 		"make again": "Ready: Updating",
@@ -309,6 +319,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Updating",
 		"setInstructions: it writes its own": "Ready: Updating",
+		"setSelf: it takes another name": "Ready: Updating",
 	},
 	"Ready: Paused": {
 		"make again": "Ready: Paused",
@@ -327,6 +338,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Paused",
 		"setInstructions: it writes its own": "Ready: Paused",
+		"setSelf: it takes another name": "Ready: Paused",
 	},
 	Retired: {
 		"make again": "Retired",
@@ -345,6 +357,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Retired",
 		"nudge: what its agent should hold moved": "Retired",
 		"setInstructions: it writes its own": "refused: NotFound",
+		"setSelf: it takes another name": "refused: NotFound",
 	},
 	Gone: {
 		"make again": "Gone",
@@ -363,6 +376,7 @@ const TABLE = {
 		"hostLost: the host forgot its agent": "Gone",
 		"nudge: what its agent should hold moved": "Gone",
 		"setInstructions: it writes its own": "refused: NotFound",
+		"setSelf: it takes another name": "refused: NotFound",
 	},
 } satisfies {
 	readonly [S in State]: { readonly [M in Move]: State | `refused: ${string}` }

@@ -32,6 +32,8 @@ import { RenameEvents, RenameFileDialog } from "./RenameFile.ts"
 import { entriesOf, factsOf } from "./doc/Entries.ts"
 import type { Entry } from "./doc/Entries.ts"
 import { EntryIcon } from "./doc/Icon.ts"
+import { FileGrid } from "./doc/FileGrid.ts"
+import { FileView, KeepFileView, ReadFileView } from "./doc/FileView.ts"
 import { ReadVisited, Visited, VISITS_SHOWN } from "./doc/Visits.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -39,6 +41,7 @@ import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -79,6 +82,7 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	visitTitle: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	actions: { display: "flex", alignItems: "center", gap: 8 },
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
@@ -91,6 +95,8 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	ReadVisits: { visited: Visited },
+	ReadView: { view: FileView },
+	PickedView: { view: FileView },
 	/** a pick in a row's menu: Rename, Duplicate or Archive, for the file of that row */
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
 	ClosedRename: {},
@@ -192,6 +198,10 @@ export const DocsPage = Html.component({
 		error: Schema.NullOr(Schema.String),
 		making: Making,
 		visited: Visited,
+		/** designs as cards or as rows, as their person last chose in this browser */
+		view: FileView,
+		/** they chose here, so it is kept */
+		picked: Schema.Boolean,
 		/** the file a row's Rename is asking a name for */
 		renaming: Schema.NullOr(Schema.Struct({ id: Schema.String, was: Schema.String })),
 	}),
@@ -205,7 +215,14 @@ export const DocsPage = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ error: null, making: "ready" as const, visited: [], renaming: null }),
+	init: () => ({
+		error: null,
+		making: "ready" as const,
+		visited: [],
+		view: "grid" as const,
+		picked: false,
+		renaming: null,
+	}),
 	update: ($, message) =>
 		DocsPageMessage.match(message, {
 			ClickedNew: () =>
@@ -249,6 +266,8 @@ export const DocsPage = Html.component({
 							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(Command.asNoop),
 						),
 			ReadVisits: ({ visited }) => $.evolve({ visited }),
+			ReadView: ({ view }) => $.evolve({ view }),
+			PickedView: ({ view }) => $.evolve({ view, picked: true }),
 			RequestedAction: ({ action, items }) => {
 				const id = items[0]
 				const listed = Option.getOrUndefined(AsyncResult.value($.queries.docs))?.find(
@@ -318,6 +337,8 @@ export const DocsPage = Html.component({
 					.flatMap((id) => shown.find((entry) => factsOf(entry).id === id) ?? [])
 					.slice(0, VISITS_SHOWN)
 			: []
+		// with none there is nothing to picture: the list says how to start
+		const asCards = h.props.kind === "design" && model.view === "grid" && shown.length > 0
 		return Page(
 			h,
 			{
@@ -325,9 +346,25 @@ export const DocsPage = Html.component({
 				// the sidebar's New is here too: a phone puts the sidebar away
 				actions:
 					"create" in kind
-						? Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
-								.on("click", DocsPageMessage.ClickedNew())
-								.children(FrameIcon(h, "plus"), kind.create)
+						? h.div.attrs(sx(styles.actions)).children(
+								h.props.kind === "design" &&
+									shown.length > 0 &&
+									SegmentedControl(h, {
+										key: "view",
+										label: "Show designs as",
+										size: "sm",
+										value: model.view,
+										options: [
+											{ value: "grid", label: "Grid" },
+											{ value: "list", label: "List" },
+										],
+										onChange: (value) =>
+											DocsPageMessage.PickedView({ view: value === "list" ? "list" : "grid" }),
+									}),
+								Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
+									.on("click", DocsPageMessage.ClickedNew())
+									.children(FrameIcon(h, "plus"), kind.create),
+							)
 						: NewEntry(h, {
 								key: "new",
 								props: { look: "header" },
@@ -349,6 +386,16 @@ export const DocsPage = Html.component({
 					.onMount(
 						ReadVisited().pipe(Mount.map((visited) => DocsPageMessage.ReadVisits({ visited }))),
 					),
+			h.props.kind === "design" &&
+				h.span
+					.key("view-read")
+					.attrs({ hidden: "" })
+					.onMount(ReadFileView().pipe(Mount.map((view) => DocsPageMessage.ReadView({ view })))),
+			model.picked &&
+				h.span
+					.key(`view-kept:${model.view}`)
+					.attrs({ hidden: "" })
+					.onMount(KeepFileView({ view: model.view })),
 			visits.length > 0 &&
 				h.section
 					.key("visits")
@@ -372,48 +419,60 @@ export const DocsPage = Html.component({
 								),
 							),
 					),
-			h.div.attrs(sx(styles.list)).children(
-				RecordList(h, {
-					props: {
-						pageKeys: true,
-						rowHeight: LIST_ROW,
-						label: kind.heading,
-						heads: "Name",
-						records: shown.map((entry) => itemOf(entry, hrefOf(entry), now)),
-						loading:
-							AsyncResult.isInitial(h.queries.docs) ||
-							(both && AsyncResult.isInitial(h.queries.tables)),
-						fields: both ? [whichOf(shown), ...FIELDS] : FIELDS,
-						// on a phone one time is enough, and it says which: Created is left out there
-						columns: [
-							...(both ? [{ key: "which", at: "start" as const, iconOnly: true }] : []),
-							{ key: "edited", trail: true },
-							{ key: "created", wide: true },
-						],
-						barFields: false,
-						noPeekButton: true,
-						selectable: false,
-						// a design or a whiteboard: its row says what a file may be given without opening it
-						...(both ? {} : { menu: FILE_MENU }),
-						noun: kind.noun,
-						// the list's empty state draws the docs picture; designs and whiteboards have none in it
-						empty: {
-							...(failed !== null
-								? { title: `Couldn't load ${failed}`, hint: NOT_LOADED }
-								: { title: kind.none, hint: kind.noneHint }),
-							...(kind.art === "docs" ? { art: "docs" as const } : {}),
-						},
-					},
-					slots: {
-						empty:
-							failed !== null ? NotLoaded(h, { key: "not-loaded", props: { what: failed } }) : null,
-					},
-					onEmit: only({
-						RequestedAction: ({ action, items }) =>
-							DocsPageMessage.RequestedAction({ action, items }),
-					}),
+			asCards &&
+				FileGrid(h, {
+					label: kind.heading,
+					docs: shown.flatMap((entry) => (entry._tag === "Doc" ? [entry.doc] : [])),
+					hrefOf: (doc) => AppRoute.print(kind.route(doc.id)),
+					now,
+					onDuplicate: (id) => DocsPageMessage.RequestedAction({ action: DUPLICATE, items: [id] }),
+					onArchive: (id) => DocsPageMessage.RequestedAction({ action: ARCHIVE, items: [id] }),
 				}),
-			),
+			!asCards &&
+				h.div.attrs(sx(styles.list)).children(
+					RecordList(h, {
+						props: {
+							pageKeys: true,
+							rowHeight: LIST_ROW,
+							label: kind.heading,
+							heads: "Name",
+							records: shown.map((entry) => itemOf(entry, hrefOf(entry), now)),
+							loading:
+								AsyncResult.isInitial(h.queries.docs) ||
+								(both && AsyncResult.isInitial(h.queries.tables)),
+							fields: both ? [whichOf(shown), ...FIELDS] : FIELDS,
+							// on a phone one time is enough, and it says which: Created is left out there
+							columns: [
+								...(both ? [{ key: "which", at: "start" as const, iconOnly: true }] : []),
+								{ key: "edited", trail: true },
+								{ key: "created", wide: true },
+							],
+							barFields: false,
+							noPeekButton: true,
+							selectable: false,
+							// a design or a whiteboard: its row says what a file may be given without opening it
+							...(both ? {} : { menu: FILE_MENU }),
+							noun: kind.noun,
+							// the list's empty state draws the docs picture; designs and whiteboards have none in it
+							empty: {
+								...(failed !== null
+									? { title: `Couldn't load ${failed}`, hint: NOT_LOADED }
+									: { title: kind.none, hint: kind.noneHint }),
+								...(kind.art === "docs" ? { art: "docs" as const } : {}),
+							},
+						},
+						slots: {
+							empty:
+								failed !== null
+									? NotLoaded(h, { key: "not-loaded", props: { what: failed } })
+									: null,
+						},
+						onEmit: only({
+							RequestedAction: ({ action, items }) =>
+								DocsPageMessage.RequestedAction({ action, items }),
+						}),
+					}),
+				),
 			model.renaming !== null &&
 				RenameFileDialog(h, {
 					key: `rename:${model.renaming.id}`,

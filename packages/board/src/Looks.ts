@@ -51,6 +51,14 @@ export const LookAsked = Schema.Union([
 		/** only the layer itself, without what is behind it or over it: a file of it */
 		alone: Schema.optional(Schema.Boolean),
 	}),
+	/** a small picture of the top of a layer, in a kind that is few bytes (DesignThumbs.ts) */
+	Schema.TaggedStruct("Thumb", {
+		html: PicturesHtml,
+		layer: Schema.String,
+		fonts: Fonts,
+		scale: Positive,
+		region: LookRegion,
+	}),
 	/** where these layers are drawn, and these styles of each as computed */
 	Schema.TaggedStruct("Layout", {
 		html: PicturesHtml,
@@ -71,6 +79,7 @@ export const LookAsked = Schema.Union([
 ])
 export type LookAsked = typeof LookAsked.Type
 export type PictureLook = Extract<LookAsked, { _tag: "Picture" }>
+export type ThumbLook = Extract<LookAsked, { _tag: "Thumb" }>
 export type BoardLook = Extract<LookAsked, { _tag: "Board" }>
 export type LayoutLook = Extract<LookAsked, { _tag: "Layout" }>
 

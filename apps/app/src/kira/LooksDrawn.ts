@@ -1,11 +1,12 @@
 import { LOOK_BYTES, LookAsked } from "@kira/board/Looks"
-import type { BoardLook, LookTold, PictureLook } from "@kira/board/Looks"
+import type { BoardLook, LookTold, PictureLook, ThumbLook } from "@kira/board/Looks"
 import { Effect } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { HttpClient } from "effect/http"
 import { cutOf, layoutOf, lookPicture, measured, scaleOf } from "../design/Look.ts"
 import { rasterize } from "../ui/uicontext/components/canvas/ExportFile.ts"
-import { groundFor } from "./DesignExportMade.ts"
+import { MIME } from "../design/ExportSettings.ts"
+import { asPicture, groundFor } from "./DesignExportMade.ts"
 
 // How an agent's look is drawn and sent (Looks.ts asks for it). Fetched when one is first asked of
 // this page: few pages are.
@@ -57,6 +58,25 @@ const pictured = (http: HttpClient.HttpClient, asked: PictureLook) =>
 			h: cut.height,
 			scale: scaleOf(cut, asked.scale),
 		})
+	})
+
+/** The small picture asked for: a WebP, or a JPEG from a browser that writes none. */
+const thumbed = (http: HttpClient.HttpClient, asked: ThumbLook) =>
+	Effect.gen(function* () {
+		const { ground, faces } = yield* groundFor(http, asked)
+		const layer = yield* Effect.tryPromise({
+			try: () => measured(ground, asked.layer),
+			catch: undrawn,
+		})
+		const cut = layer === undefined ? undefined : cutOf(layer, asked.region)
+		if (cut === undefined) {
+			return yield* Effect.fail("undrawn" as const)
+		}
+		const svg = lookPicture(ground, cut, faces)
+		const as = (type: string) =>
+			Effect.tryPromise({ try: () => asPicture(svg, cut, asked.scale, type), catch: undrawn })
+		const { blob } = yield* as(MIME.webp).pipe(Effect.catch(() => as(MIME.jpg)))
+		return new Uint8Array(yield* Effect.promise(() => blob.arrayBuffer()))
 	})
 
 /** The whiteboard asked for, as a PNG. What draws one is read in when first asked: few pages are. */
@@ -112,6 +132,13 @@ export const answered = (
 				})
 				return yield* tell({ _tag: "Layout", layers })
 			}
+			case "Thumb":
+				return yield* sendBy(
+					http,
+					HttpClientRequest.put(at).pipe(
+						HttpClientRequest.bodyUint8Array(yield* thumbed(http, asked), "image/webp"),
+					),
+				)
 			case "Board":
 			case "Picture": {
 				const { bytes, scale } = yield* asked._tag === "Board"

@@ -1,7 +1,16 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { THUMB_BYTES } from "@kira/board/DesignThumbs"
+import { kindOfBytes } from "@kira/board/FromWeb"
 import { LOOK_BYTES, LOOK_PATH, LookTold } from "@kira/board/Looks"
-import type { BoardLook, LayerDrawn, LayoutLook, LookAsked, PictureLook } from "@kira/board/Looks"
+import type {
+	BoardLook,
+	LayerDrawn,
+	LayoutLook,
+	LookAsked,
+	PictureLook,
+	ThumbLook,
+} from "@kira/board/Looks"
 import { refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
@@ -83,9 +92,23 @@ interface By {
 	readonly drawnBy: "page" | "server"
 }
 
+/** A small picture of a design, as it is kept. */
+interface Thumb {
+	readonly bytes: Uint8Array
+	readonly kind: string
+}
+/** Bytes as that, when they are a picture and few enough. */
+export const thumbOf = (bytes: Uint8Array): LookAnswer => {
+	const kind = kindOfBytes(bytes, "picture")
+	return kind === undefined || bytes.length > THUMB_BYTES
+		? NOT_DRAWN
+		: { _tag: "Thumb", picture: { bytes, kind } }
+}
+
 /** How a look was answered. */
 export type LookAnswer =
 	| { readonly _tag: "Drawn"; readonly picture: LookDrawn }
+	| { readonly _tag: "Thumb"; readonly picture: Thumb }
 	| { readonly _tag: "Told"; readonly told: LookTold }
 	| { readonly _tag: "Undrawn" }
 export const NOT_DRAWN: LookAnswer = { _tag: "Undrawn" }
@@ -189,7 +212,7 @@ export const makeLooks = (
 					return taken
 				}
 			}
-			if (still !== undefined && (asked._tag === "Picture" || asked._tag === "Layout")) {
+			if (still !== undefined && asked._tag !== "Board" && asked._tag !== "Selection") {
 				const taken = take(yield* still.look(asked, by), "server")
 				return taken ?? (yield* refusal("Unavailable", STILL_UNDRAWN))
 			}
@@ -221,6 +244,10 @@ export const makeLooks = (
 			}
 			return (yield* still.save(asked, as, by)) ?? (yield* refusal("Unavailable", STILL_UNDRAWN))
 		})
+
+	/** A small picture of a design, from a page that has it open or the server's own browser. */
+	const thumb = (design: string, asked: ThumbLook, by: Actor) =>
+		first(design, asked, by, (heard) => (heard._tag === "Thumb" ? heard.picture : undefined))
 
 	/** Where layers of a design are drawn: those that are. */
 	const measure = (
@@ -285,12 +312,16 @@ export const makeLooks = (
 				tooBig: "That is too large.",
 				unread: "The answer didn't arrive whole.",
 			})
-			if (found.asked._tag !== "Picture" && found.asked._tag !== "Board") {
+			if (found.asked._tag === "Layout" || found.asked._tag === "Selection") {
 				const told = readTold(new TextDecoder().decode(bytes))
 				if (Option.isNone(told) || told.value._tag !== found.asked._tag) {
 					return yield* new Answered({ status: 400, message: "That isn't what was asked." })
 				}
 				yield* Deferred.succeed(found.answer, { _tag: "Told", told: told.value })
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			if (found.asked._tag === "Thumb") {
+				yield* Deferred.succeed(found.answer, thumbOf(bytes))
 				return HttpServerResponse.empty({ status: 204 })
 			}
 			const pixels = pngSizeOf(bytes)
@@ -312,6 +343,7 @@ export const makeLooks = (
 	return {
 		look,
 		save,
+		thumb,
 		measure,
 		selections,
 		/** Answers a look's route, or None when the path is not one. */
