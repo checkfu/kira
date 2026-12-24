@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ConnectedBots } from "../ConnectedBots.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { DesignSkill } from "./DesignSkill.ts"
 import { ConnectClients } from "./McpClients.ts"
 import { header, part } from "./parts.ts"
 
@@ -23,6 +24,13 @@ export const Mcp = Html.component({
 					"Let an AI app read and change this workspace as you. It signs in as you and everything it does is recorded and can be undone.",
 				),
 				ConnectClients(h, { key: "clients" }),
+				h.h3.attrs(sx(part.heading)).children("Design skill"),
+				h.p
+					.attrs(sx(part.lede, part.afterHeading))
+					.children(
+						"With it, a coding agent works by the design guide without being told to: it looks first, says a brief and checks what it drew. Download it, then run your agent's command.",
+					),
+				DesignSkill(h, { key: "design-skill" }),
 				h.h3.attrs(sx(part.heading)).children("Connected apps"),
 				h.p
 					.attrs(sx(part.lede, part.afterHeading))

@@ -1,9 +1,11 @@
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator, Scene } from "effect/ui/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene, TestFiles } from "effect/ui/html/testing"
+import { Locator, Scene, TestHost } from "effect/ui/testing"
 import { ConnectAgent } from "../src/design/ConnectAgent.ts"
 import { BotListed } from "@kira/board/ApiPeople"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { designSkill } from "@kira/board/DesignSkill"
+import { DesignSkill, installCommand, SKILL_FOLDERS } from "../src/settings/DesignSkill.ts"
 import { Mcp } from "../src/settings/Mcp.ts"
 import {
 	ConnectClients,
@@ -28,6 +30,28 @@ describe("settings: connect an AI app", () => {
 				}),
 			),
 		)
+	})
+})
+
+describe("the design skill", () => {
+	it("is saved as one file, the skill made from the guide this kira has", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DesignSkill, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Download the design skill" }))
+			const [file] = yield* TestFiles.downloads
+			assert.strictEqual(file?.name, "SKILL.md")
+			assert.strictEqual(yield* Effect.promise(async () => file?.text()), designSkill())
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(TestHost.layer(), TestFiles.layer)),
+			Effect.runPromise,
+		))
+
+	it("goes into a folder called as the skill is, in each agent's own", () => {
+		for (const { folder } of SKILL_FOLDERS) {
+			assert.include(designSkill(), "name: kira-design\n")
+			assert.include(installCommand(folder), `mv ~/Downloads/SKILL.md ${folder}/kira-design/`)
+		}
 	})
 })
 
