@@ -104,14 +104,23 @@ describe("a bot's connections on its agent", () => {
 		assert.deepStrictEqual(agentConnections([connection()], new Set()), [])
 		assert.deepStrictEqual(agentConnections([connection({ tools: [] })], keyed), [])
 		// a change a person made is a change of what is held
-		const was = digestOfConnections(agentConnections([connection()], keyed))
+		const was = digestOfConnections(agentConnections([connection()], keyed), [])
 		const off = connection({
 			tools: connection().tools.map((tool) =>
 				tool.name === "fetch" ? { ...tool, policy: "off" as const } : tool,
 			),
 		})
-		assert.notStrictEqual(digestOfConnections(agentConnections([off], keyed)), was)
-		assert.strictEqual(digestOfConnections([]), digestOfConnections(agentConnections([], keyed)))
+		assert.notStrictEqual(digestOfConnections(agentConnections([off], keyed), []), was)
+		assert.strictEqual(
+			digestOfConnections([], []),
+			digestOfConnections(agentConnections([], keyed), []),
+		)
+		// signed in again: another credential, and its conversations are told
+		const signedIn = [{ mcp_server_name: serverNameOf(connection()), credential_id: "vcrd_1" }]
+		assert.notStrictEqual(
+			digestOfConnections(agentConnections([connection()], keyed), signedIn),
+			was,
+		)
 	})
 })
 
@@ -155,7 +164,7 @@ describe("what the host is sent of a bot's connections", () => {
 			)
 			const held = agentConnections([connection()], new Set([connection().id]))
 			const bot = { kiraId: "agent_x", name: "Max", instructions: "", model: null, person: "Ada" }
-			yield* checkfu.updateBot("agent_host_1", bot, { door: DOOR, connections: held })
+			yield* checkfu.updateBot("agent_host_1", bot, { door: DOOR, connections: held, signIns: [] })
 			const body = yield* agentOf(
 				sent.find((each) => each.line === "POST /v1/agents/agent_host_1")?.body ?? "{}",
 			)
@@ -171,7 +180,7 @@ describe("what the host is sent of a bot's connections", () => {
 			assert.include(body.system ?? "", `mcp__${serverNameOf(connection())}__search`)
 			assert.include(body.system ?? "", "tool search")
 			// none left: the agent holds the door alone, so what was taken away is gone from it too
-			yield* checkfu.updateBot("agent_host_1", bot, { door: DOOR, connections: [] })
+			yield* checkfu.updateBot("agent_host_1", bot, { door: DOOR, connections: [], signIns: [] })
 			const again = yield* agentOf(
 				sent.filter((each) => each.line === "POST /v1/agents/agent_host_1").at(-1)?.body ?? "{}",
 			)

@@ -18,11 +18,20 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "../src/Checkfu.ts"
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
+import { serverNameOf } from "@kira/board/Connections"
+import type { SignIn } from "../src/ToolCredentials.ts"
 import { makeBotTending, UNKEPT } from "../src/BotTending.ts"
 import type { Listed, Refused } from "../src/McpTools.ts"
 import { Board as BoardService, Pulse } from "../src/Services.ts"
 
 const ADA = "ada@example.com"
+/** What a bot's agent was told of its connections. */
+type Told = {
+	readonly door: string
+	readonly connections: ReadonlyArray<AgentConnection>
+	readonly signIns: ReadonlyArray<SignIn>
+}
+const byServer = (a: SignIn, b: SignIn) => a.mcp_server_name.localeCompare(b.mcp_server_name)
 const MAX = `agent_${"a".repeat(32)}`
 const DOOR = "https://kira-door-x.example.workers.dev"
 /** What a bot's credential and agent were sent as, as far as the test reads them. */
@@ -126,24 +135,21 @@ const setUp = (
 				readonly type: string
 				readonly scope?: { readonly match: string; readonly targets: ReadonlyArray<string> }
 			}
+			readonly metadata?: Readonly<Record<string, string>>
+			readonly vault?: string
 		}> = []
-		const apps: Array<
-			{ readonly door: string; readonly connections: ReadonlyArray<AgentConnection> } | undefined
-		> = []
+		const apps: Array<Told | undefined> = []
 		const checkfu = {
 			// what a bot is told of its skills: BotSkills.test.ts
 			lacksRoute: () => Effect.succeed(false),
 			putSkill: () => Effect.succeed({ artifact: "artifact_1", version: 1 }),
-			credentials: () => Effect.succeed(creds),
+			credentials: (vault: string) =>
+				Effect.succeed(creds.filter((each) => each.vault === undefined || each.vault === vault)),
 			makeBot: (_bot: BotOnHost, _door: string, key: string) => {
 				keys.push(key)
 				return options.make?.() ?? Effect.succeed({ agent: "agent_host_1", vault: "vlt_1" })
 			},
-			updateBot: (
-				agent: string,
-				bot: BotOnHost,
-				told?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
-			) => {
+			updateBot: (agent: string, bot: BotOnHost, told?: Told) => {
 				updated.push([agent, bot])
 				apps.push(told)
 				return options.update?.(agent) ?? Effect.void
@@ -292,6 +298,7 @@ describe("tending bots that live in kira", () => {
 					text: "Hi",
 					files: [],
 					folder: "store_kira-folder-chat_00000001",
+					signIns: [],
 				},
 			])
 			assert.strictEqual(board.hosted.chat("chat_00000001")?.run, "sesn_1")
@@ -1335,6 +1342,7 @@ describe("what a bot is told of the apps it is connected to", () => {
 })
 
 describe("a bot's agent and its connections", () => {
+	const BEN = "ben@example.com"
 	const SERVER = "https://mcp.example.com/v1"
 	const SEARCH = { name: "search", description: "Looks things up", readOnly: true }
 	const SEND = { name: "send", description: "Sends a message", readOnly: false }
@@ -1365,6 +1373,7 @@ describe("a bot's agent and its connections", () => {
 		() =>
 			Effect.gen(function* () {
 				const { tend, land, apps, creds, board } = yield* connected()
+				board.settings.sayWorkspaceVaultId("vlt_workspace")
 				// the workspace's own: the same server, working and confirmed, taken by Max
 				board.connections.start(
 					{ id: "c-ws", owner: "workspace", server: `${SERVER}-ws` },
@@ -1407,15 +1416,77 @@ describe("a bot's agent and its connections", () => {
 	)
 
 	it.effect(
+		"signs a workspace's two accounts at one address in each as itself, in a bot with none of its own",
+		() =>
+			Effect.gen(function* () {
+				const { tend, land, apps, creds, board, started } = yield* setUp()
+				board.settings.sayWorkspaceVaultId("vlt_workspace")
+				yield* tend
+				yield* land
+				const take = (id: string, at: number) => {
+					board.connections.start({ id, owner: "workspace", server: SERVER }, person(ADA, at), id)
+					board.connections.checked(id, { attempt: 1, ok: true, tools: [SEARCH] }, at)
+					const was = board.connections.get(id)?.foundDigest ?? ""
+					board.connections.confirm(id, was, ["search"], person(ADA, at), `${id}-ok`)
+					board.connections.attach(id, MAX, true, person(ADA, at), `${id}-take`)
+					creds.push({
+						...KEY,
+						id: `cred_${id}`,
+						metadata: { kira_connection: id },
+						vault: "vlt_workspace",
+					})
+					return { mcp_server_name: serverNameOf({ id }), credential_id: `cred_${id}` }
+				}
+				const signIns = [take("cwork", 13), take("chome", 14)]
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(apps.at(-1)?.signIns, signIns)
+				// a conversation begun now is signed in from its first message
+				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 20))
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(started[0]?.signIns?.toSorted(byServer), signIns.toSorted(byServer))
+				// a teammate's conversation with the same bot is signed in nowhere
+				board.people.invite(BEN, person(ADA, 21))
+				board.people.join(BEN, "Ben", person(BEN, 22))
+				board.hosted.edit(MAX, { shared: true }, person(ADA, 23))
+				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(BEN, 24))
+				for (const _ of [1, 2]) {
+					yield* tend
+					yield* land
+				}
+				assert.deepStrictEqual(started[1]?.signIns, [])
+				assert.isDefined(started[1]?.teammate)
+			}),
+	)
+
+	it.effect("gives a person's own account to their bots alone, whoever took it before", () =>
+		Effect.gen(function* () {
+			const { board } = yield* setUp()
+			board.people.invite(BEN, person(ADA, 3))
+			board.people.join(BEN, "Ben", person(BEN, 4))
+			board.people.setRole(BEN, "admin", person(ADA, 5))
+			board.connections.start(
+				{ id: "cben", owner: "workspace", server: SERVER, ownAccount: BEN },
+				person(BEN, 6),
+				"cben",
+			)
+			assert.throws(() => board.connections.attach("cben", MAX, true, person(ADA, 7), "take"))
+			assert.deepStrictEqual(board.connections.listForBot(MAX), [])
+		}),
+	)
+
+	it.effect(
 		"holds a working connection only once a key stands for it, with a tool that sends asking first",
 		() =>
 			Effect.gen(function* () {
-				const { tend, land, apps, creds } = yield* connected()
+				const { board, tend, land, apps, creds } = yield* connected()
 				// no key on the host for its address: the connection is left off the agent
 				yield* tend
 				yield* land
 				assert.deepStrictEqual(apps, [])
 				creds.push(KEY)
+				board.hosted.nudge(MAX, 30)
 				yield* tend
 				yield* land
 				assert.strictEqual(apps.length, 1)

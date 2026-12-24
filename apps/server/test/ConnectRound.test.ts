@@ -99,13 +99,15 @@ describe("the connect link's whole round", () => {
 				const checkfu = {
 					addOAuthCredential: (
 						vault: string,
-						_grant: { readonly server: string; readonly clientId: string },
+						_grant: { readonly clientId: string },
 						tokens: { readonly access: Redacted.Redacted },
 					) =>
 						Effect.sync(() => {
 							kept.push({ vault, access: Redacted.value(tokens.access) })
 							return "vcrd_1"
 						}),
+					credentials: () => Effect.succeed([]),
+					removeKey: () => Effect.void,
 				}
 				const routes = builtOf(makeConnectionSignInRoutes(board, checkfu, web))
 				const call = (method: string, path: string, body?: unknown) =>

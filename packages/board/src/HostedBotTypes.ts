@@ -474,6 +474,10 @@ export const ChatStart = Schema.Struct({
 	recalled: Schema.Array(Recalled),
 	/** a teammate's conversation: the door its session holds alone */
 	teammate: Schema.NullOr(Schema.Struct({ door: Schema.String })),
+	/** which credential on the service signs in each of its bot's apps */
+	signIns: Schema.Array(
+		Schema.Struct({ mcp_server_name: Schema.String, credential_id: Schema.String }),
+	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type ChatStart = typeof ChatStart.Type
 

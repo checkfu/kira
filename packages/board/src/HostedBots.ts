@@ -1305,6 +1305,18 @@ export const makeHostedBots = (
 				bot,
 			)
 		},
+		/** The names of the servers those tools are on. */
+		appsHeld: (bot: string): ReadonlyArray<string> => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({ tools: Schema.NullOr(Schema.String) }),
+				"SELECT json_extract(applied, '$.tools') AS tools FROM hosted_bots WHERE bot = ?",
+				bot,
+			)
+			return [
+				...new Set((found?.tools ?? "").split(",").flatMap((name) => name.split("__")[1] ?? [])),
+			]
+		},
 		/**
 		 * The tools of its bot's connected apps, when they are not those this conversation began with or
 		 * last heard (a conversation that began with none has none): all of them as they stand, none when

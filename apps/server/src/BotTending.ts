@@ -15,7 +15,10 @@ import type { SkillOnHost } from "@kira/board/Skills"
 import { skillFile } from "./SkillFile.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
-import { credentialCovers } from "./ToolCredentials.ts"
+import { signInsOf } from "./ToolCredentials.ts"
+import type { KeptCredential, SignIn } from "./ToolCredentials.ts"
+import { serverNameOf, WORKSPACE } from "@kira/board/Connections"
+import type { Connection } from "@kira/board/Connections"
 import type { Listed, Refused } from "./McpTools.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
@@ -372,15 +375,35 @@ const tending = (
 	 * after a restart the agents of bots that have connections are told again, once.
 	 */
 	const pushed = new Map<string, string>()
-	/** What the host's vault of a bot held, read a minute ago at most, unless its row moved since. */
+	/**
+	 * What the host held for a bot's connections, read a minute ago at most, unless its row moved since:
+	 * its own vault for its own, the workspace's for those of the workspace it takes.
+	 */
+	interface Vaults {
+		readonly own: ReadonlyArray<KeptCredential>
+		readonly workspace: ReadonlyArray<KeptCredential>
+	}
 	const held = new Map<
 		string,
-		{
-			readonly asOf: number
-			readonly at: number
-			readonly auths: ReadonlyArray<{ readonly auth: Parameters<typeof credentialCovers>[0] }>
-		}
+		{ readonly asOf: number; readonly at: number; readonly in: Vaults }
 	>()
+	const EMPTY: Vaults = { own: [], workspace: [] }
+	const vaultsWith = (vault: string) =>
+		Effect.gen(function* () {
+			const shared = board.settings.workspaceVaultId()
+			return {
+				own: yield* checkfu.credentials(vault),
+				workspace: shared === null ? [] : yield* checkfu.credentials(shared),
+			}
+		}).pipe(Effect.timeout(ASK_FOR))
+	const signInsIn = (
+		servers: ReadonlyArray<{ readonly name: string }>,
+		connections: ReadonlyArray<Connection>,
+		vaults: Vaults,
+	): ReadonlyArray<SignIn> =>
+		signInsOf(board, servers, connections, (owner) =>
+			owner === WORKSPACE ? vaults.workspace : vaults.own,
+		)
 
 	/**
 	 * Servers that answered, with no key, with a tool a person confirmed: by connection id, the address
@@ -417,24 +440,19 @@ const tending = (
 			const checking = all.filter((each) => each.state === "checking" && each.foundDigest === null)
 			const now = yield* Clock.currentTimeMillis
 			const known = held.get(id)
-			const credentials =
+			const vaults =
 				working.length === 0 && checking.length === 0
-					? []
+					? EMPTY
 					: known !== undefined && known.asOf === work.asOf && now - known.at < KEYS_KEPT
-						? known.auths
-						: yield* checkfu.credentials(work.vault).pipe(
-								Effect.timeout(ASK_FOR),
+						? known.in
+						: yield* vaultsWith(work.vault).pipe(
 								Effect.tap((read) =>
-									Effect.sync(() => held.set(id, { asOf: work.asOf, at: now, auths: read })),
+									Effect.sync(() => held.set(id, { asOf: work.asOf, at: now, in: read })),
 								),
 							)
-			const keyedIds = new Set(
-				credentials.flatMap((credential) =>
-					working
-						.filter((connection) => credentialCovers(credential.auth, connection.server))
-						.map((connection) => connection.id),
-				),
-			)
+			const keyed = (connection: Connection) =>
+				signInsIn([{ name: serverNameOf(connection) }], [connection], vaults).length > 0
+			const keyedIds = new Set(working.filter(keyed).map((connection) => connection.id))
 			// a server that needs no key has none to find: it is held when it says so itself, and what it lists
 			// while it is being checked is held for its person to confirm, none on. One with a key is the
 			// agent service's to check, which lists nothing, so a name is typed
@@ -468,9 +486,7 @@ const tending = (
 					asks.push({ connection, again: false })
 				}
 				for (const connection of checking) {
-					if (
-						credentials.some((credential) => credentialCovers(credential.auth, connection.server))
-					) {
+					if (keyed(connection)) {
 						continue
 					}
 					const no = notListed.get(connection.id)
@@ -562,12 +578,13 @@ const tending = (
 				}
 			}
 			const wanted = agentConnections(working, keyedIds)
-			const digest = digestOfConnections(wanted)
-			if ((pushed.get(id) ?? digestOfConnections([])) === digest) {
+			const signIns = signInsIn(wanted, working, vaults)
+			const digest = digestOfConnections(wanted, signIns)
+			if ((pushed.get(id) ?? digestOfConnections([], [])) === digest) {
 				return false
 			}
 			yield* checkfu
-				.updateBot(agent, onHost(work), { door, connections: wanted })
+				.updateBot(agent, onHost(work), { door, connections: wanted, signIns })
 				.pipe(Effect.timeout(ASK_FOR))
 			pushed.set(id, digest)
 			// its conversations hold what they began with: what the agent now holds is theirs to be told
@@ -619,6 +636,26 @@ const tending = (
 			),
 		)
 
+	/**
+	 * Which credentials sign in the apps its bot's agent holds now, for a conversation about to start:
+	 * only those the agent was told of, as the host refuses one for a server it does not have.
+	 */
+	const signInsNow = (bot: string, vault: string) => {
+		const told = new Set(board.hosted.appsHeld(bot))
+		const working = board.connections
+			.listForBot(bot)
+			.filter((each) => each.state === "working" && told.has(serverNameOf(each)))
+		return working.length === 0
+			? Effect.succeed([])
+			: Effect.map(vaultsWith(vault), (vaults) =>
+					signInsIn(
+						working.map((each) => ({ name: serverNameOf(each) })),
+						working,
+						vaults,
+					),
+				)
+	}
+
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
 	const startOf = ({ chat, files, first, agent, vault, teammate, door }: UnstartedChat) =>
 		Effect.gen(function* () {
@@ -632,6 +669,7 @@ const tending = (
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
 				teammate: teammate && door !== null ? { door } : null,
+				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
 			}
 			board.hosted.starting(chat.id, start)
 			return start
@@ -788,7 +826,7 @@ const tending = (
 					(work) =>
 						pushed.has(work.bot.id) ||
 						board.connections
-							.list(work.bot.id)
+							.listForBot(work.bot.id)
 							.some((each) => each.state === "working" || each.state === "checking"),
 				)
 				.map((work) => [`apps:${work.bot.id}`, tendConnections(work)] as const),

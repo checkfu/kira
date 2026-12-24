@@ -113,11 +113,17 @@ const setUp = (server = SERVER) =>
 				return answer(404, {})
 			}),
 		)
+		/** the credentials the vault holds */
+		const held: Array<{
+			readonly id: string
+			readonly auth: { readonly type: string; readonly mcp_server_url: string }
+			readonly metadata: Readonly<Record<string, string>>
+		}> = []
 		const checkfu = {
 			addOAuthCredential: (
 				vault: string,
 				grant: {
-					readonly server: string
+					readonly connection: { readonly id: string; readonly server: string }
 					readonly clientId: string
 				},
 				tokens: {
@@ -128,12 +134,26 @@ const setUp = (server = SERVER) =>
 				Effect.sync(() => {
 					kept.push({
 						vault,
-						server: grant.server,
+						server: grant.connection.server,
 						access: Redacted.value(tokens.access),
 						refresh: tokens.refresh === undefined ? undefined : Redacted.value(tokens.refresh),
 						clientId: grant.clientId,
 					})
-					return "vcrd_1"
+					const id = `vcrd_${kept.length}`
+					held.push({
+						id,
+						auth: { type: "mcp_oauth", mcp_server_url: grant.connection.server },
+						metadata: { kira_connection: grant.connection.id },
+					})
+					return id
+				}),
+			credentials: () => Effect.sync(() => [...held]),
+			removeKey: (_vault: string, id: string) =>
+				Effect.sync(() => {
+					held.splice(
+						held.findIndex((each) => each.id === id),
+						1,
+					)
 				}),
 		}
 		const routes = builtOf(makeConnectionSignInRoutes(board, checkfu, web))
@@ -180,7 +200,7 @@ const setUp = (server = SERVER) =>
 				const url = made.status === 200 ? new URL(JSON.parse(made.said).url) : undefined
 				return { made, url, state: url?.searchParams.get("state") ?? "" }
 			})
-		return { board, sql, stand, asked, kept, routes, call, everything, begin, web, checkfu }
+		return { board, sql, stand, asked, kept, held, routes, call, everything, begin, web, checkfu }
 	})
 
 describe("signing in to an app with an account", () => {
@@ -242,6 +262,27 @@ describe("signing in to an app with an account", () => {
 				const again = yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
 				assert.strictEqual(again.status, 400)
 				assert.strictEqual(kept.length, 1)
+			}),
+	)
+
+	it.effect(
+		"signed in again, holds the new sign-in alone, and leaves another account's there",
+		() =>
+			Effect.gen(function* () {
+				const { held, call, begin } = yield* setUp()
+				held.push({
+					id: "vcrd_other",
+					auth: { type: "mcp_oauth", mcp_server_url: SERVER },
+					metadata: { kira_connection: "c_other" },
+				})
+				for (const _ of [1, 2]) {
+					const { state } = yield* begin()
+					yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
+				}
+				assert.deepStrictEqual(
+					held.map(({ id }) => id),
+					["vcrd_other", "vcrd_2"],
+				)
 			}),
 	)
 
