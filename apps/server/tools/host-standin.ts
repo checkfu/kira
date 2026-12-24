@@ -728,7 +728,11 @@ const route = async (
 	}
 	if (path === "/v1/sessions" && method === "POST") {
 		const named = body["agent"]
-		const agentId = typeof named === "string" ? named : String((named as { id?: string }).id)
+		const id = typeof named === "string" ? named : (named as { readonly id?: string }).id
+		if (id !== undefined && !agents.has(id)) {
+			return missing(`Agent ${id} not found.`)
+		}
+		const agentId = String(id)
 		const made: Session = {
 			id: idOf("sess"),
 			agent: agentId,
@@ -916,7 +920,7 @@ const route = async (
 				type: "session_outputs",
 				session_id: held.id,
 				turn: held.events.filter((each) => each.type === "session.status_running").length,
-				status: "recorded",
+				status: "none",
 				reason: null,
 				files: [],
 				skipped: [],
