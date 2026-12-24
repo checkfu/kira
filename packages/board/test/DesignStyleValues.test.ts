@@ -56,6 +56,11 @@ describe("what a layer's type, corners and turn take", () => {
 			["padding-top", "calc(1rem + 2px)"],
 			["row-gap", "0"],
 			["color", "abc"],
+			["transition-duration", "150ms, 0.2s"],
+			["transition-delay", "-1s"],
+			["transition-property", "color, opacity"],
+			["transition-timing-function", "ease-out, cubic-bezier(0.2, 0, 0, 1)"],
+			["transition-timing-function", "var(--ease-soft)"],
 		]
 		for (const [prop, value] of fine) {
 			assert.isUndefined(refusedValue(prop, value), `${prop}: ${value}`)
@@ -72,6 +77,11 @@ describe("what a layer's type, corners and turn take", () => {
 			["border-top-left-radius", "-4px", "A radius"],
 			["border-top-left-radius", "x", "A radius"],
 			["padding-top", "red", "A radius, padding"],
+			["transition-duration", "150", "How long a change"],
+			["transition-duration", "-1s", "How long a change"],
+			["transition-delay", "soon", "A delay"],
+			["transition-property", "1px", "What eases"],
+			["transition-timing-function", "bouncy", "An easing"],
 		]
 		for (const [prop, value, words] of wrong) {
 			assert.include(refusedValue(prop, value) ?? "", words, `${prop}: ${value}`)

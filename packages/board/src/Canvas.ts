@@ -699,6 +699,11 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"paint-order",
 	"-webkit-line-clamp",
 	"-webkit-box-orient",
+	// how it goes from one look to another
+	"transition-property",
+	"transition-duration",
+	"transition-timing-function",
+	"transition-delay",
 	// controls
 	"accent-color",
 	"caret-color",

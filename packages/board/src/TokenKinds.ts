@@ -27,6 +27,7 @@ export const TOKEN_KINDS = [
 	{ kind: "leading", prefix: "leading", label: "Line height", first: "1.5" },
 	{ kind: "tracking", prefix: "tracking", label: "Letter spacing", first: "0.02em" },
 	{ kind: "opacity", prefix: "opacity", label: "Opacity", first: "0.5" },
+	{ kind: "easing", prefix: "ease", label: "Easing", first: "cubic-bezier(0.2, 0, 0, 1)" },
 ] as const satisfies ReadonlyArray<Named>
 export type TokenKind = (typeof TOKEN_KINDS)[number]["kind"]
 
@@ -152,6 +153,7 @@ const BY_PROP: ReadonlyMap<string, ReadonlyArray<TokenKind>> = new Map([
 	["line-height", ["leading"]],
 	["letter-spacing", ["tracking"]],
 	["opacity", ["opacity"]],
+	["transition-timing-function", ["easing"]],
 ])
 
 /** The kinds of token a property takes; none for one no kind is of. A color's is its picker's. */
