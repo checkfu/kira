@@ -91,6 +91,16 @@ describe("a page a bot watches", () => {
 		assert.isNotNull(b.watches.due(T0 + 2 * HOUR))
 	})
 
+	it("says when a reading found nothing to compare, as a filter no line meets does", () => {
+		const { b, add, watch } = setUp()
+		add("per mnoth")
+		assert.isFalse(watch()?.page?.blank)
+		b.watches.pageRead(WATCH, priced("$20"), true, T0)
+		assert.isTrue(watch()?.page?.blank)
+		b.watches.pageRead(WATCH, "<p>$20 per mnoth</p>", true, T0 + HOUR)
+		assert.isFalse(watch()?.page?.blank)
+	})
+
 	it("is paused after a few failures in a row, its person told once, and begins afresh when resumed", () => {
 		const { b, sql, add, watch } = setUp()
 		add()

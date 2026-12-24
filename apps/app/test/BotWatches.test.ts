@@ -239,18 +239,20 @@ describe("a bot's watches on its page", () => {
 	})
 
 	it("sets one on a page with what to do, what to look at and how often, and checks it when asked", () => {
+		const page = {
+			url: "https://example.com/pricing",
+			pick: "per month",
+			every: 360,
+			checkedAt: null,
+			changedAt: null,
+			fault: null,
+			blank: false,
+		}
 		const paged: BotWatch = {
 			...watch,
 			kind: "page",
 			phrase: "https://example.com/pricing changes",
-			page: {
-				url: "https://example.com/pricing",
-				pick: "per month",
-				every: 360,
-				checkedAt: null,
-				changedAt: null,
-				fault: null,
-			},
+			page,
 		}
 		Effect.runSync(
 			Effect.scoped(
@@ -292,6 +294,15 @@ describe("a bot's watches on its page", () => {
 						.expectExact(CheckWatchedPage.make({ id: WATCH }).pipe(asked))
 						.fail(CheckWatchedPage, new Refused({ tag: "Unavailable", message: "Not now." }))
 						.expect(Locator.text("Not now."))
+						.toExist()
+						// read, with nothing on it to watch: said, or a mistyped filter waits for ever
+						.loaded("watches", [{ ...paged, page: { ...page, checkedAt: 1, blank: true } }])
+						.expect(Locator.text("and no line says that", { exact: false }))
+						.toExist()
+						.loaded("watches", [
+							{ ...paged, page: { ...page, pick: null, checkedAt: 1, blank: true } },
+						])
+						.expect(Locator.text("and no words were on it", { exact: false }))
 						.toExist()
 				}),
 			),

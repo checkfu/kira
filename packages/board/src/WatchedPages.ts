@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { webAddress } from "./FromWeb.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -45,11 +45,14 @@ export const WatchedPage = Schema.Struct({
 	changedAt: Schema.NullOr(Schema.Int),
 	/** why the last reading failed; null when it did not */
 	fault: Schema.NullOr(Schema.String),
+	/** the last reading found no words to compare: a filter no line meets, or a page that draws them later */
+	blank: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type WatchedPage = typeof WatchedPage.Type
 
+const { blank: _blank, ...ROW_FIELDS } = WatchedPage.fields
 const PageRow = Schema.Struct({
-	...WatchedPage.fields,
+	...ROW_FIELDS,
 	text: Schema.NullOr(Schema.String),
 	fails: Schema.Int,
 })
@@ -181,8 +184,8 @@ export const makeWatchedPages = (sql: Sql) => {
 			if (found === undefined) {
 				return null
 			}
-			const { text: _text, fails: _fails, ...page } = found
-			return page
+			const { text, fails: _fails, ...page } = found
+			return { ...page, blank: text === "" }
 		},
 		add: (watch: string, { url, pick, every }: PageAsked, at: number) =>
 			sql.run(

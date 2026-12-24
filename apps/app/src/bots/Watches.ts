@@ -91,7 +91,9 @@ const pageStanding = (page: WatchedPage, now: number | null): string =>
 		? "not checked yet"
 		: page.fault !== null
 			? `couldn't be read ${ago(page.checkedAt, now)}: ${page.fault}`
-			: `last checked ${ago(page.checkedAt, now)}, ${page.changedAt === null ? "no change yet" : `last changed ${ago(page.changedAt, now)}`}`
+			: page.blank
+				? `last checked ${ago(page.checkedAt, now)}, and ${page.pick === null ? "no words were on it: it may draw them later" : "no line says that"}`
+				: `last checked ${ago(page.checkedAt, now)}, ${page.changedAt === null ? "no change yet" : `last changed ${ago(page.changedAt, now)}`}`
 
 /** Whether the form says what starts the watch: a phrase, a page's address, or a kind that needs neither. */
 const startsOn = (model: {
