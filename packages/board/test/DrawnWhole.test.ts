@@ -135,4 +135,16 @@ describe("a drawing that brings its tokens", () => {
 		draw('<style>:root { --color-brand: #ff0000 }</style><div style="width: 20px"></div>')
 		assert.strictEqual(canvas().tokens.size, 0)
 	})
+
+	it("draws no component inside itself, straight or by way of another", () => {
+		for (const html of [
+			`<div data-component="A" data-name="A"><div data-instance-of="A"></div></div>`,
+			`<div data-component="A" data-name="A"><div data-instance-of="B"></div></div>
+			<div data-component="B" data-name="B"><div data-instance-of="A"></div></div>`,
+		]) {
+			const { draw, canvas } = board()
+			assert.throws(() => draw(html), /nor an instance draw itself/u)
+			assert.strictEqual(canvas().layers.size, 0)
+		}
+	})
 })
