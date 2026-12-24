@@ -926,6 +926,15 @@ export const makeCodeSessions = (
 				)
 			}),
 
+		/** The host made its older messages shorter, as its owner asked: said where it was done. */
+		compacted: (id: string, actor: Actor): void => {
+			ownedBy(existing(id).owner, actor)
+			sql.atomically(() => {
+				records.beat()
+				setOtherwise(id, { _tag: "Compacted" }, actor)
+			})
+		},
+
 		/** Its run started on the host: one run, never another. */
 		attach: (id: string, run: string, actor: Actor, key: string): CodeSession =>
 			learned(id, "checkfu", run, actor, key),

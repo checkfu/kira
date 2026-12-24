@@ -1,4 +1,6 @@
 export const contextMeterLabels = {
+	"contextMeter.compact": "Compact the conversation",
+	"contextMeter.compacting": "Compacting…",
 	"contextMeter.contextWindow": "Context window",
 	"contextMeter.full": "It is full. The agent now leaves out or shortens the oldest messages.",
 	"contextMeter.near":

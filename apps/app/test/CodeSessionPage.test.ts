@@ -29,7 +29,8 @@ import {
 import { SendCode } from "../src/CodeSend.ts"
 import { MoveLeeway, PickAgentMode } from "../src/SessionLeeway.ts"
 import { CodeClient } from "../src/CodeClient.ts"
-import { MoveModel, PickAgentOption } from "../src/SessionModel.ts"
+import { ContextMeter } from "../src/ui/uicontext/components/ContextMeter.ts"
+import { CompactSession, MoveModel, PickAgentOption } from "../src/SessionModel.ts"
 import type { AgentOptions } from "@kira/board/MachineWords"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -802,6 +803,58 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "GPT-6" })).toBeAbsent()
 		}).pipe(Effect.scoped, over(null, "ada@example.com"), Effect.runPromise)
+	})
+
+	it("lets its owner alone have the conversation compacted, from how full its context is", async () => {
+		const http = HttpClient.make((request) =>
+			request.url.endsWith("/compact")
+				? Effect.succeed(
+						HttpClientResponse.fromWeb(
+							request,
+							Response.json({ error: "There is nothing to compact yet." }, { status: 409 }),
+						),
+					)
+				: Effect.never,
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		const over = (owner = BEA) =>
+			Effect.provide([
+				world(
+					(board) => {
+						board.code.host(
+							{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "sonnet" },
+							person(owner, Date.now()),
+							"s1",
+						)
+						board.code.attach("code_one", "cf_1", person(owner, Date.now()), "s2")
+						board.code.stood("code_one", "idle", Date.now())
+						board.costs.fills("code_one", { used: 170_000, size: 200_000 })
+					},
+					["sonnet"],
+				).layer,
+				Layer.provideMerge(
+					Layer.fresh(CompactSession.layer),
+					serverOf(Layer.succeed(HttpClient.HttpClient, http)),
+				),
+			])
+		const meter = HtmlLocator.role("button", { name: /^Context: 85% used/u })
+		const compact = HtmlLocator.role("button", { name: "Compact the conversation" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(meter)
+			yield* page.click(compact)
+			yield* page.expect(Locator.text("There is nothing to compact yet.")).toExist()
+		}).pipe(Effect.scoped, over(), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(meter)
+			yield* page.expect(compact).toBeAbsent()
+		}).pipe(Effect.scoped, over("ada@example.com"), Effect.runPromise)
+		// while its agent works there is nothing to press
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ContextMeter, { used: 85, size: 100, compact: "waits" })
+			yield* page.click(meter)
+			yield* page.expect(compact).toBeDisabled()
+		}).pipe(Effect.scoped, over(), Effect.runPromise)
 	})
 
 	it("lets its owner alone say how much it may do by itself, and says when that holds", async () => {
