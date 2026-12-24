@@ -22,28 +22,22 @@ export const A_BOT_MOST = 16
 export const SKILL_TEXT_MOST = 50_000
 
 /** A skill's name, as the agent service takes one: it names the folder a bot reads it from. */
-const SkillName = Schema.String.check(
-	Schema.makeFilter((name) =>
-		name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name)
-			? undefined
-			: "A skill's name is at most 64 small letters, digits and single hyphens, such as weekly-report",
-	),
-)
+const nameWrong = (name: string) =>
+	name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name)
+		? undefined
+		: "A skill's name is at most 64 small letters, digits and single hyphens, such as weekly-report"
+const SkillName = Schema.String.check(Schema.makeFilter(nameWrong))
 /** When to use it, in one line: all a bot sees of a skill until it reads it. */
-const SkillWhen = Schema.String.check(
-	Schema.makeFilter((when) =>
-		when.trim() !== "" && when.length <= 300 && !/[\r\n]/u.test(when)
-			? undefined
-			: "When to use a skill is one line of at most 300 characters",
-	),
-)
-const SkillText = Schema.String.check(
-	Schema.makeFilter((text) =>
-		text.trim() !== "" && text.length <= SKILL_TEXT_MOST
-			? undefined
-			: `A skill's instructions are one to ${SKILL_TEXT_MOST.toLocaleString("en")} characters`,
-	),
-)
+const whenWrong = (when: string) =>
+	when.trim() !== "" && when.length <= 300 && !/[\r\n]/u.test(when)
+		? undefined
+		: "When to use a skill is one line of at most 300 characters"
+const SkillWhen = Schema.String.check(Schema.makeFilter(whenWrong))
+const textWrong = (text: string) =>
+	text.trim() !== "" && text.length <= SKILL_TEXT_MOST
+		? undefined
+		: `A skill's instructions are one to ${SKILL_TEXT_MOST.toLocaleString("en")} characters`
+const SkillText = Schema.String.check(Schema.makeFilter(textWrong))
 /** What a draft says of its source when its writer had read outside words and named no place. */
 export const FROM_OUTSIDE = "words from outside the team"
 
@@ -51,6 +45,9 @@ const Words = { name: SkillName, when: SkillWhen, text: SkillText }
 /** What a person writes of a skill. */
 export const SkillWords = Schema.Struct(Words)
 export type SkillWords = typeof SkillWords.Type
+/** The first thing wrong with what a person wrote, in words for its form; undefined when it can be saved. */
+export const skillWrong = ({ name, when, text }: SkillWords): string | undefined =>
+	nameWrong(name) ?? whenWrong(when) ?? textWrong(text)
 
 /** A skill as a list shows it. */
 export const SkillLine = Schema.Struct({

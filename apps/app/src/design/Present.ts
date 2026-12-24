@@ -11,7 +11,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { faceRules, facesHere } from "../PageFaces.ts"
 import { colorValues } from "../ui/uicontext/components/tokenValues.ts"
-import { DRAWN_RULES, DRAWN_WORDS } from "./Export.ts"
+import { DRAWN_RULES, DRAWN_WORDS } from "@kira/board/LookDocument"
 
 // Present: a page's top frames over the whole window, one at a time.
 

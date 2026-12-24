@@ -1296,9 +1296,9 @@ export const makeDesigns = (
 								slot: "master",
 								value: component.id,
 							},
+							// what the HTML says it changed of what its component draws, each its own op
+							...partOps(name, Object.entries(overrides)),
 						)
-						// what the HTML says it changed of what its component draws, each change its own op
-						ops.push(...partOps(name, Object.entries(overrides)))
 						// what the HTML gave the component's props, by the prop's id or its name, and
 						// what it drew into the component's slots, at the drawn paths those frames have
 						const defs = component.props ?? []

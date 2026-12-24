@@ -1,0 +1,147 @@
+import type { LinkItem, PublicLink } from "@kira/board/PublicLinks"
+import { LinksListed } from "@kira/wire/LinksApi"
+import type { LinkGiven } from "@kira/wire/LinksApi"
+import { Clock, Effect, Schema } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { Query } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
+import { call } from "./CodeRun.ts"
+import { ago } from "./Dates.ts"
+import { nameOf } from "./Kira.ts"
+import { part, row } from "./settings/parts.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+
+// Links that open one thing for someone who isn't a member: which are open, making one, and turning
+// one off. Share makes them (ShareOutside.ts), and Settings lists them all.
+
+/** The public links that open now, and whether the workspace allows them. */
+export class PublicLinksOf extends Query.Service<PublicLinksOf>()("kira/PublicLinksOf", {
+	success: LinksListed,
+	error: Schema.String,
+	staleTime: "10 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () => call(http, HttpClientRequest.get("/api/links"), LinksListed),
+		),
+	)
+}
+
+const DAY = 86_400_000
+
+/** Makes a link to an item, ending in so many days or never, and answers its address: only this once. */
+export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/MakePublicLink", {
+	args: {
+		item: Schema.Struct({ kind: Schema.Literals(["design"]), id: Schema.String }),
+		days: Schema.NullOr(Schema.Int),
+	},
+	success: Schema.String,
+	error: Schema.String,
+	invalidates: () => [PublicLinksOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ item, days }) =>
+					Effect.gen(function* () {
+						const now = yield* Clock.currentTimeMillis
+						const given: LinkGiven = {
+							item,
+							version: null,
+							expiresAt: days === null ? null : now + days * DAY,
+						}
+						const { address } = yield* call(
+							http,
+							HttpClientRequest.post("/api/links").pipe(HttpClientRequest.bodyJsonUnsafe(given)),
+							Schema.Struct({ address: Schema.String }),
+						)
+						return address
+					}),
+		),
+	)
+}
+
+/** Stops a link at once, for good. */
+export class TurnOffPublicLink extends AppCommand.Service<TurnOffPublicLink>()(
+	"kira/TurnOffPublicLink",
+	{
+		args: { id: Schema.String },
+		success: Schema.Unknown,
+		error: Schema.String,
+		invalidates: () => [PublicLinksOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(http, HttpClientRequest.delete(`/api/links/${id}`), Schema.Unknown),
+		),
+	)
+}
+
+/** Allows public links in this workspace, or stops every one. */
+export class AllowPublicLinks extends AppCommand.Service<AllowPublicLinks>()(
+	"kira/AllowPublicLinks",
+	{
+		args: { on: Schema.Boolean },
+		success: Schema.Unknown,
+		error: Schema.String,
+		invalidates: () => [PublicLinksOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ on }) =>
+					call(
+						http,
+						HttpClientRequest.put("/api/links").pipe(HttpClientRequest.bodyJsonUnsafe({ on })),
+						Schema.Unknown,
+					),
+		),
+	)
+}
+
+/** What each kind is called in a sentence. */
+export const KIND_WORDS: Readonly<Record<LinkItem["kind"], string>> = { design: "design" }
+
+/** Whose link it is, when it was last opened, and when it ends. */
+const linkWords = (
+	link: PublicLink,
+	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
+	now: number | null,
+): string =>
+	[
+		`Made by ${nameOf(people, link.madeBy)} ${ago(link.madeAt, now)}`,
+		link.openedAt === null ? "not opened yet" : `last opened ${ago(link.openedAt, now)}`,
+		...(link.expiresAt === null ? [] : [`ends ${new Date(link.expiresAt).toLocaleDateString()}`]),
+	].join(", ")
+
+/** One open link, with what turns it off. */
+export const linkRow = <M>(
+	h: Html.H<M>,
+	link: PublicLink,
+	given: {
+		readonly label: string
+		readonly people: ReadonlyArray<{ readonly email: string; readonly name: string }>
+		readonly now: number | null
+		readonly turnOff: M
+	},
+) =>
+	row(
+		h,
+		given.label,
+		h.span.attrs(sx(part.hint, part.hintWrap)).children(linkWords(link, given.people, given.now)),
+		Button(h, { size: "sm", emphasis: "outline" })
+			.key(`off-${link.id}`)
+			.attrs({ "aria-label": `Turn off ${given.label}` })
+			.on("click", given.turnOff)
+			.children("Turn off"),
+	)

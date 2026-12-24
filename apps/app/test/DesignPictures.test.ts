@@ -281,6 +281,38 @@ describe("pictures put on a design", () => {
 		)
 	})
 
+	it("puts a file in an empty picture, and offers another once it has one", async () => {
+		const seed = seeded()
+		seed.board.designs.edit(
+			"f",
+			1,
+			[
+				{
+					id: "o-empty",
+					_tag: "AddLayer",
+					layer: "photo",
+					kind: "image",
+					home: { parent: "card" },
+					place: "i",
+					name: "Photo",
+				},
+			],
+			person(BEA, 5),
+		)
+		const content = () => layersOf(seed.board).find((each) => each.id === "photo")?.content
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.mounted(Track, { _tag: "PressedLayer", layer: "photo", shift: false })
+				yield* page.change(HtmlLocator.label("Choose picture"), {
+					files: [new globalThis.File(["png"], "sky.png", { type: "image/png" })],
+				})
+				yield* TestHost.settle
+				assert.strictEqual(content(), "/api/files/pic-0")
+				yield* page.expect(HtmlLocator.label("Replace picture")).toExist()
+			}),
+		)
+	})
+
 	it("takes several from the picture tool", async () => {
 		const seed = seeded()
 		await onPage(seed, (page) =>

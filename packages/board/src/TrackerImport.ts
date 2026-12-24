@@ -2,7 +2,10 @@ import { Schema } from "effect"
 import type { Board } from "./Board.ts"
 import { isRefused } from "./Refused.ts"
 import type { Status } from "./Issues.ts"
-import { person } from "./Values.ts"
+import { LABEL_NAME_MOST, LABELS_ON_AN_ISSUE } from "./Labels.ts"
+import type { LabelColor } from "./Labels.ts"
+import { MILESTONE_NAME_MOST } from "./Milestones.ts"
+import { Day, person } from "./Values.ts"
 import type { Actor, Priority } from "./Values.ts"
 
 // What an import from another tracker brings, once its source has read it: people, teams,
@@ -52,6 +55,27 @@ const TrackerGroup = Schema.Literals([
 	"canceled",
 ])
 
+/** A record of the source named by an issue. */
+const Named = Schema.Struct({ id: Schema.String, name: Schema.String })
+type Named = typeof Named.Type
+
+/** A label there, with its colour as six hex digits. */
+export const TrackerLabel = Schema.Struct({
+	...Named.fields,
+	color: Schema.String,
+	teamId: Schema.String,
+})
+export type TrackerLabel = typeof TrackerLabel.Type
+
+/** A milestone there: it comes into the project the import was started into. */
+export const TrackerMilestone = Schema.Struct({
+	...Named.fields,
+	due: Schema.NullOr(Day),
+	createdAt: Schema.Int,
+	teamId: Schema.String,
+})
+export type TrackerMilestone = typeof TrackerMilestone.Type
+
 export const TrackerIssue = Schema.Struct({
 	id: Schema.String,
 	/** Its key there, such as ENG-12: still found by it here. */
@@ -68,6 +92,12 @@ export const TrackerIssue = Schema.Struct({
 	projectId: Schema.NullOr(Schema.String),
 	parentId: Schema.NullOr(Schema.String),
 	teamId: Schema.String,
+	/** The labels it carries there: found here by id, or by name when one here had the name already. */
+	labels: Schema.optionalKey(Schema.Array(Named)),
+	/** The milestone it is in there, found here the same way in the issue's project. */
+	milestone: Schema.optionalKey(Schema.NullOr(Named)),
+	/** Who else was assigned there, by name: an issue here has one assignee, so these are written out. */
+	alsoAssigned: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type TrackerIssue = typeof TrackerIssue.Type
 
@@ -149,6 +179,9 @@ const DOC_TEXT = 512_000
  */
 export const PAGED = [
 	"projects",
+	// before the issues that name them
+	"labels",
+	"milestones",
 	"issues",
 	"comments",
 	"relations",
@@ -183,13 +216,48 @@ interface PageDone {
 	readonly skipped: number
 }
 
-/** Writes each item on its own; a refusal skips that one only. */
+/** A label's or a milestone's name as kira takes it: trimmed, and cut at the most it holds. */
+const nameWithin = (name: string, most: number) => name.trim().slice(0, most).trim()
+
+/** The label colour nearest to six hex digits, by hue; one with hardly any colour is gray. */
+export const nearestColor = (hex: string): LabelColor => {
+	const [r = 0, g = 0, b = 0] = [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
+	const most = Math.max(r, g, b)
+	const span = most - Math.min(r, g, b)
+	if (!(span > 24)) {
+		return "gray"
+	}
+	const turned =
+		most === r ? ((g - b) / span + 6) % 6 : most === g ? (b - r) / span + 2 : (r - g) / span + 4
+	const hue = turned * 60
+	const [, color] = HUES.find(([until]) => hue < until) ?? [360, "red" as const]
+	return color
+}
+/** Where each colour's hues end, in degrees; red begins again past the last. */
+const HUES: ReadonlyArray<readonly [number, LabelColor]> = [
+	[15, "red"],
+	[42, "orange"],
+	[70, "yellow"],
+	[180, "green"],
+	[225, "blue"],
+	[255, "indigo"],
+	[330, "purple"],
+]
+
+/** An issue's description with who else was assigned to it there named at its end. */
+const withAssignees = (description: string, others: ReadonlyArray<string>) => {
+	const line = others.length === 0 ? "" : `Also assigned there: ${others.join(", ")}`
+	const words = description.slice(0, 100_000 - line.length - 2)
+	return line === "" ? words : words.trim() === "" ? line : `${words.trimEnd()}\n\n${line}`
+}
+
 /** A description with the initiatives it was part of named at its end. */
 const withInitiatives = (description: string, initiatives: ReadonlyArray<string>) =>
 	initiatives.length === 0
 		? description
 		: `${description.trimEnd()}${description.trim() === "" ? "" : "\n\n"}Initiative: ${initiatives.join(", ")}`
 
+/** Writes each item on its own; a refusal skips that one only. */
 const each = <A>(items: ReadonlyArray<A>, write: (item: A) => boolean): PageDone => {
 	let added = 0
 	let skipped = 0
@@ -261,7 +329,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 	 * archived or deleted stays so.
 	 */
 	const restored = (
-		type: "project" | "issue" | "message" | "doc" | "channel",
+		type: "project" | "issue" | "message" | "doc" | "channel" | "label" | "milestone",
 		records: {
 			readonly edit: (
 				id: string,
@@ -313,6 +381,75 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			return true
 		})
 
+	/** The live project the import was started into, if one was named and still stands. */
+	const into = (() => {
+		const project = running.target === null ? undefined : board.projects.get(running.target)
+		return project === undefined || project.archived ? null : project.id
+	})()
+
+	/** A label the source has: one here with its name serves, else it is made in the nearest colour. */
+	const labels = (items: ReadonlyArray<TrackerLabel>) =>
+		each(items, (label) => {
+			if (left.has(label.teamId)) {
+				return false
+			}
+			const actor = actorAt(running.startedAt, null)
+			const here = board.labels.get(idOf(label.id))
+			if (here !== undefined) {
+				return restored("label", board.labels, here, actor)
+			}
+			const name = nameWithin(label.name, LABEL_NAME_MOST)
+			if (board.labels.named(name) !== undefined) {
+				return false
+			}
+			board.labels.create(
+				{ id: idOf(label.id), name, color: nearestColor(label.color) },
+				actor,
+				keyOf("label", label.id),
+			)
+			return true
+		})
+
+	/** A milestone the source has, in the project imported into; with none, they stay behind. */
+	const milestones = (items: ReadonlyArray<TrackerMilestone>) =>
+		each(items, (milestone) => {
+			if (into === null || left.has(milestone.teamId)) {
+				return false
+			}
+			const actor = actorAt(milestone.createdAt, null)
+			const here = board.milestones.get(idOf(milestone.id))
+			if (here !== undefined) {
+				return restored("milestone", board.milestones, here, actor)
+			}
+			const name = nameWithin(milestone.name, MILESTONE_NAME_MOST)
+			if (board.milestones.named(into, name) !== undefined) {
+				return false
+			}
+			board.milestones.create(
+				{ id: idOf(milestone.id), project: into, name, target: milestone.due },
+				actor,
+				keyOf("milestone", milestone.id),
+			)
+			return true
+		})
+
+	/** The live label here for one an issue carries there. */
+	const labelHere = ({ id, name }: Named): string | undefined => {
+		const mine = board.labels.get(idOf(id))
+		return mine?.archived === false
+			? mine.id
+			: board.labels.named(nameWithin(name, LABEL_NAME_MOST))?.id
+	}
+	/** The live milestone here, in the project imported into, for the one an issue is in there. */
+	const milestoneHere = ({ id, name }: Named): string | undefined => {
+		const mine = board.milestones.get(idOf(id))
+		return into === null
+			? undefined
+			: mine?.archived === false && mine.project === into
+				? mine.id
+				: board.milestones.named(into, nameWithin(name, MILESTONE_NAME_MOST))?.id
+	}
+
 	/** An issue that came in above where it was: linked to the parent it had there. */
 	const movedUp = (issue: TrackerIssue, parent: string) => {
 		board.links.link(
@@ -344,16 +481,20 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			const project =
 				issue.projectId !== null && board.projects.get(idOf(issue.projectId)) !== undefined
 					? idOf(issue.projectId)
-					: null
+					: into
+			const labelled = [
+				...new Set((issue.labels ?? []).flatMap((label) => labelHere(label) ?? [])),
+			].slice(0, LABELS_ON_AN_ISSUE)
 			const brought = {
 				id: idOf(issue.id),
 				title: titleOf(issue.title),
-				description: issue.description.slice(0, 100_000),
+				description: withAssignees(issue.description, issue.alsoAssigned ?? []),
 				status: STATUS_OF.get(issue.group) ?? "backlog",
 				priority: PRIORITY_OF.get(issue.priority) ?? "none",
 				assignee: memberOf(issue.assigneeId),
 				oldKey: issue.key,
 				filedAt: issue.createdAt,
+				...(labelled.length === 0 ? {} : { labels: labelled }),
 			}
 			const filed = (under: string | null) =>
 				board.issues.import(
@@ -362,7 +503,22 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					keyOf("issue", issue.id),
 				).added
 			if (parent === null) {
-				return filed(null)
+				const added = filed(null)
+				const milestone =
+					issue.milestone === undefined || issue.milestone === null || project !== into
+						? undefined
+						: milestoneHere(issue.milestone)
+				if (added && milestone !== undefined) {
+					board.issues.edit(
+						brought.id,
+						"milestone",
+						null,
+						milestone,
+						actorAt(issue.createdAt, issue.creatorId),
+						keyOf("issue-milestone", issue.id),
+					)
+				}
+				return added
 			}
 			// nested deeper than kira allows: it goes under its nearest ancestor that takes it, or
 			// at the top, with a link to the parent it had there
@@ -614,6 +770,10 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 		/** Writes one page of a kind. */
 		page: (kind: Paged, items: ReadonlyArray<unknown>): PageDone => {
 			switch (kind) {
+				case "labels":
+					return labels(Schema.decodeUnknownSync(Schema.Array(TrackerLabel))(items))
+				case "milestones":
+					return milestones(Schema.decodeUnknownSync(Schema.Array(TrackerMilestone))(items))
 				case "projects":
 					return projects(Schema.decodeUnknownSync(Schema.Array(TrackerProject))(items))
 				case "issues":

@@ -2,6 +2,8 @@ import type {
 	Paged,
 	TrackerComment,
 	TrackerIssue,
+	TrackerLabel,
+	TrackerMilestone,
 	TrackerPerson,
 	TrackerTeam,
 } from "@kira/board/TrackerImport"
@@ -23,7 +25,7 @@ import { outside } from "./Outside.ts"
 // is kept only while the import runs, like any import's key.
 //
 // What comes in: each repository as a team (a private one only if ticked in), its issues with
-// their comments, and its assignees as the people to match. Pull requests, labels and milestones
+// their comments, labels and milestones, and its assignees as the people to match. Pull requests
 // stay behind. Ids are made from the repository and the issue's number, so a second import adds
 // nothing.
 
@@ -32,6 +34,13 @@ const API = "https://api.github.com"
 const PAGE = 100
 const User = Schema.NullOr(Schema.Struct({ login: Schema.String }))
 const Repo = Schema.Struct({ full_name: Schema.String, private: Schema.Boolean })
+const Label = Schema.Struct({ id: Schema.Int, name: Schema.String, color: Schema.String })
+const Milestone = Schema.Struct({
+	number: Schema.Int,
+	title: Schema.String,
+	due_on: Schema.optional(Schema.NullOr(Schema.String)),
+	created_at: Schema.String,
+})
 const Issue = Schema.Struct({
 	number: Schema.Int,
 	title: Schema.String,
@@ -41,6 +50,9 @@ const Issue = Schema.Struct({
 	created_at: Schema.String,
 	user: User,
 	assignee: User,
+	assignees: Schema.optional(Schema.NullOr(Schema.Array(User))),
+	labels: Schema.optional(Schema.Array(Label)),
+	milestone: Schema.optional(Schema.NullOr(Milestone)),
 	pull_request: Schema.optional(Schema.Unknown),
 })
 const Comment = Schema.Struct({
@@ -52,6 +64,8 @@ const Comment = Schema.Struct({
 })
 const decodeRepo = Schema.decodeUnknownEffect(Repo)
 const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(Issue))
+const decodeLabels = Schema.decodeUnknownEffect(Schema.Array(Label))
+const decodeMilestones = Schema.decodeUnknownEffect(Schema.Array(Milestone))
 const decodeComments = Schema.decodeUnknownEffect(Schema.Array(Comment))
 const decodeUsers = Schema.decodeUnknownEffect(
 	Schema.Array(Schema.Struct({ login: Schema.String })),
@@ -70,6 +84,39 @@ export const keyOf = (repo: string, number: number) => {
 		.slice(0, 10)
 	return `${name === "" ? "GH" : name.toUpperCase()}-${number}`
 }
+
+/** A label and a milestone as an issue names them, by ids that are the same on every import. */
+const labelOf = (repo: string, label: typeof Label.Type) => ({
+	id: `${repo.replace("/", ".")}-label-${label.id}`,
+	name: label.name,
+})
+const milestoneOf = (repo: string, milestone: typeof Milestone.Type) => ({
+	id: `${repo.replace("/", ".")}-milestone-${milestone.number}`,
+	name: milestone.title,
+})
+
+const trackerLabelOf = (repo: string, label: typeof Label.Type): TrackerLabel => ({
+	...labelOf(repo, label),
+	color: label.color,
+	teamId: repo,
+})
+
+/** A milestone in the importer's shape: GitHub says its due day as a moment early in it, in UTC. */
+const trackerMilestoneOf = (repo: string, milestone: typeof Milestone.Type): TrackerMilestone => ({
+	...milestoneOf(repo, milestone),
+	due:
+		milestone.due_on === undefined || milestone.due_on === null
+			? null
+			: Number(milestone.due_on.slice(0, 10).replaceAll("-", "")),
+	createdAt: time(milestone.created_at),
+	teamId: repo,
+})
+
+/** Who is assigned beside the one assignee an issue here has. */
+const othersOf = (issue: typeof Issue.Type): ReadonlyArray<string> =>
+	(issue.assignees ?? []).flatMap((user) =>
+		user === null || user.login === issue.assignee?.login ? [] : [user.login],
+	)
 
 /** A GitHub issue in the importer's shape; undefined for a pull request, which stays behind. */
 const trackerIssueOf = (repo: string, issue: typeof Issue.Type): TrackerIssue | undefined =>
@@ -93,6 +140,12 @@ const trackerIssueOf = (repo: string, issue: typeof Issue.Type): TrackerIssue | 
 				projectId: null,
 				parentId: null,
 				teamId: repo,
+				labels: (issue.labels ?? []).map((label) => labelOf(repo, label)),
+				milestone:
+					issue.milestone === undefined || issue.milestone === null
+						? null
+						: milestoneOf(repo, issue.milestone),
+				alsoAssigned: othersOf(issue),
 			}
 		: undefined
 
@@ -193,11 +246,14 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 	const { repos, token } = read
 	const get = getWith(token === null ? null : Redacted.make(token))
 
-	/** One page of a repository's issues or comments, and where the next starts. */
+	/** One page of what a repository lists, and where the next starts. */
 	const pageOf = <A>(
 		path: (repo: string, page: number) => string,
 		decode: (body: unknown) => Effect.Effect<ReadonlyArray<A>, Schema.SchemaError>,
-		shape: (repo: string, item: A) => TrackerIssue | TrackerComment | undefined,
+		shape: (
+			repo: string,
+			item: A,
+		) => TrackerIssue | TrackerComment | TrackerLabel | TrackerMilestone | undefined,
 		after: string | null,
 	): Effect.Effect<SourcePage, SourceError> =>
 		Effect.gen(function* () {
@@ -242,6 +298,20 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 		),
 		page: (kind: Paged, after: string | null) => {
 			switch (kind) {
+				case "labels":
+					return pageOf(
+						(repo, page) => `/repos/${repo}/labels?per_page=${PAGE}&page=${page}`,
+						decodeLabels,
+						trackerLabelOf,
+						after,
+					)
+				case "milestones":
+					return pageOf(
+						(repo, page) => `/repos/${repo}/milestones?state=all&per_page=${PAGE}&page=${page}`,
+						decodeMilestones,
+						trackerMilestoneOf,
+						after,
+					)
 				case "issues":
 					// the oldest first, so issues are numbered in the order they were filed
 					return pageOf(

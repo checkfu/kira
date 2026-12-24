@@ -49,6 +49,8 @@ import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
+import { browserAsked } from "./LookBrowser.ts"
+import { makeLookBrowserHere } from "./LookBrowserHere.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
 import { makeFileGate } from "./FileGate.ts"
 import type { Decided } from "./FileGate.ts"
@@ -157,8 +159,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.orDie(Config.option(Config.String(STARTING_BACKUP_KEY))),
 			// what seals the secrets the workspace keeps; unset, it keeps none, and says so where one is needed
 			Effect.orDie(Config.option(Config.Redacted(SEALING_KEY))),
+			// a browser to draw designs with nobody there; unless it is asked for, none is bound
+			Effect.flatMap(Effect.orDie(browserAsked), (wanted) =>
+				wanted
+					? Effect.asSome(
+							Cloudflare.Browser("BROWSER").pipe(Effect.provide(Cloudflare.Workers.BrowserBinding)),
+						)
+					: Effect.succeedNone,
+			),
 		]),
-		([state, bucket, trackerUrl, machines, host, secret, vouch, starting, sealingKey]) =>
+		([state, bucket, trackerUrl, machines, host, secret, vouch, starting, sealingKey, browser]) =>
 			Effect.gen(function* () {
 				const hostChecked = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -509,7 +519,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					now: Date.now,
 				})
 				// an agent's look at a design is drawn by a page that has it open
-				const looks = makeLooks(board, room.ask)
+				const looks = makeLooks(
+					board,
+					room.ask,
+					Option.isNone(browser)
+						? undefined
+						: makeLookBrowserHere(browser.value, board, bucket, runtime),
+				)
 				const lookCalls = yield* looks.calls
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)

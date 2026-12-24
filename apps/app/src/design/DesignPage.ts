@@ -970,7 +970,10 @@ const DesignPageMade = DesignPageSpec.make({
 					!locked &&
 					ShareMenu(h, {
 						key: `share:${file.id}`,
-						props: { rows: designLinks(selected !== undefined) },
+						props: {
+							rows: designLinks(selected !== undefined),
+							outside: { kind: "design", id: file.id },
+						},
 						onEmit: (event) => DesignPageMessage.ClickedShareLink({ value: event.value }),
 					}),
 				file !== undefined &&

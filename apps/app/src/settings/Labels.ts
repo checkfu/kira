@@ -289,7 +289,11 @@ export const Labels = Html.component({
 						.attrs(sx(part.card))
 						.children(
 							live.length === 0
-								? h.p.attrs(sx(part.empty)).children("No labels yet.")
+								? h.p
+										.attrs(sx(part.empty))
+										.children(
+											AsyncResult.isSuccess(h.queries.labels) ? "No labels yet." : "Loading…",
+										)
 								: live.map(rowOf),
 						),
 			archived.length > 0 && h.h3.attrs(sx(part.heading)).children("Archived"),

@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { UPLOAD_LASTS } from "./Files.ts"
 import { personOnly } from "./People.ts"
+import { openProject } from "./ProjectOpen.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -18,6 +19,9 @@ const ImportSource = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,40}$/u))
 
 /** Rows for one of the workspace's tables, from the person's own upload. */
 export const TABLE_ROWS = "table-rows"
+
+/** Issues from GitHub, which may go into a project picked at the start. */
+export const GITHUB_ISSUES = "github"
 
 export const IMPORT_KEY_GONE = "kira no longer holds this import's key. Start it again."
 
@@ -70,7 +74,10 @@ export const Import = Schema.Struct({
 	 * `failedWhy`, never bare.
 	 */
 	why: Schema.NullOr(Schema.String),
-	/** What it brings rows into: a table, for rows; null for an import from another tool. */
+	/**
+	 * What it brings things into: a table, for rows; the project picked for GitHub's issues, if one
+	 * was; null for any other.
+	 */
 	target: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	startedAt: Schema.Int,
 	endedAt: Schema.NullOr(Schema.Int),
@@ -199,11 +206,14 @@ export const makeImports = (sql: Sql) => {
 				}
 				return before
 			}
-			// rows go into a table, named at the start; nothing else names one
-			if ((source === TABLE_ROWS) !== (target !== undefined)) {
+			// rows go into a table, named at the start, and GitHub's issues may go into a project
+			if (source === GITHUB_ISSUES) {
+				if (target !== undefined) {
+					openProject(sql, target, "That project is gone.")
+				}
+			} else if ((source === TABLE_ROWS) !== (target !== undefined)) {
 				throw refusal("BadInput", "Rows go into a table, and only rows do.")
-			}
-			if (
+			} else if (
 				target !== undefined &&
 				!any(sql, "SELECT 1 FROM data_tables WHERE id = ? AND archived = 0", target)
 			) {
