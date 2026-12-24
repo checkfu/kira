@@ -904,14 +904,15 @@ describe("A hosted session's page", () => {
 	describe("an agent on its owner's machine", () => {
 		const MINI = `machine_${"a".repeat(32)}`
 		const asked: Array<string> = []
-		const http = HttpClient.make((request) =>
-			/\/(mode|option)$/u.test(request.url) && request.body._tag === "Uint8Array"
+		const http = HttpClient.make((request) => {
+			const { body } = request
+			return /\/(mode|option)$/u.test(request.url) && body._tag === "Uint8Array"
 				? Effect.sync(() => {
-						asked.push(new TextDecoder().decode(request.body.body))
+						asked.push(new TextDecoder().decode(body.body))
 						return HttpClientResponse.fromWeb(request, Response.json({}))
 					})
-				: Effect.never,
-		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+				: Effect.never
+		}).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
 		const over = (options: AgentOptions | null, up = true, begun = true) =>
 			Effect.provide([
 				world(
