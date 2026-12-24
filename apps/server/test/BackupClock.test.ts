@@ -1,6 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
-import { BACKUP_WARNS } from "@kira/board/WorkspaceSize"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -13,7 +12,7 @@ import { makeBackupKeeping } from "../src/DumpRoute.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import { Board, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
-import { recordStore } from "./Backups.ts"
+import { recordStore, writing } from "./Backups.ts"
 
 // The workspace's own clocks over a bucket and an alarm in memory: time goes on, the alarm rings as
 // the object's does, and what the bucket holds is what a person would find there.
@@ -34,13 +33,13 @@ interface World {
 	alarm: number | null
 }
 
-const makeWorkspace = Effect.fnUntraced(function* (bytes: number | null = null) {
+const makeWorkspace = Effect.fnUntraced(function* () {
 	yield* TestClock.setTime(START)
 	const kept: Array<number> = []
 	const tries: Array<number> = []
 	const world: World = { bucket: "keeps", alarm: null }
 	const store = recordStore()
-	const board = makeBoard(memory(), undefined, { bytes: () => bytes })
+	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person(ADA, 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
@@ -55,7 +54,7 @@ const makeWorkspace = Effect.fnUntraced(function* (bytes: number | null = null) 
 		const keep = makeBackupKeeping(
 			board,
 			{
-				put: (key, text) =>
+				write: writing((key, text) =>
 					Effect.suspend(() => {
 						const at = Number(/\d+/u.exec(key)?.[0])
 						tries.push(at)
@@ -65,7 +64,8 @@ const makeWorkspace = Effect.fnUntraced(function* (bytes: number | null = null) 
 						}
 						return world.bucket === "refuses" ? Effect.fail("no") : Effect.never
 					}),
-				list: () => Effect.sync(() => kept.map((at) => `dump/backup-${at}.json`)),
+				),
+				list: () => Effect.sync(() => kept.map((at) => `dump/backup-${at}.ndjson`)),
 				delete: () => Effect.void,
 			},
 			record,
@@ -148,7 +148,7 @@ describe("the backup kept every day", () => {
 
 	it.effect("tries a failed one less and less, tells the owner once, and takes it back", () =>
 		Effect.gen(function* () {
-			const { tries, world, wake, pass, told } = yield* makeWorkspace(48 * 1024 ** 2)
+			const { tries, world, wake, pass, told } = yield* makeWorkspace()
 			world.bucket = "refuses"
 			const { scheduler } = yield* wake
 			yield* pass(scheduler, 20 * HOUR)
@@ -164,8 +164,7 @@ describe("the backup kept every day", () => {
 			assert.deepStrictEqual(more, [])
 			assert.strictEqual(notice?.title, "Backup")
 			assert.strictEqual(notice?.path, "/settings/backup")
-			assert.include(notice?.excerpt ?? "", "The database is 48 MB")
-			assert.isTrue((notice?.excerpt ?? "").endsWith("made in."))
+			assert.include(notice?.excerpt ?? "", "couldn't. It keeps trying.")
 			// two more days of it, and a restart: still the one, and nobody else is told
 			world.alarm = null
 			const woken = yield* wake
@@ -184,7 +183,7 @@ describe("the backup kept every day", () => {
 
 	it.effect("one that ended the object is tried a day later, not at every wake", () =>
 		Effect.gen(function* () {
-			const { tries, world, wake, pass, told } = yield* makeWorkspace(BACKUP_WARNS)
+			const { tries, world, wake, pass, told } = yield* makeWorkspace()
 			world.bucket = "never answers"
 			const { keep } = yield* wake
 			// it began, and the object ended before it did

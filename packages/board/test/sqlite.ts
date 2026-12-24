@@ -3,7 +3,7 @@ import { MAX_COMPOUND_TERMS } from "../src/Sql.ts"
 import type { Sql } from "../src/Sql.ts"
 
 // A Durable Object's SQLite is stricter than SQLite's defaults, and a statement past its limits
-// passes here and fails only once deployed. The two that have bitten:
+// passes here and fails only once deployed. Those that have bitten:
 // - terms in one compound SELECT (UNION, UNION ALL, INTERSECT, EXCEPT): a deployed board refused
 //   one of 8 with "too many terms in compound SELECT"; Cloudflare's D1 limits page gives 5
 //   (developers.cloudflare.com/d1/platform/limits), the Durable Objects page says nothing of it
@@ -12,9 +12,12 @@ import type { Sql } from "../src/Sql.ts"
 // - the bytes of one LIKE or GLOB pattern: a deployed board refused Search on a sentence of 14
 //   words with "LIKE or GLOB pattern too complex", a pattern of 56 bytes; the platform caps
 //   SQLITE_LIMIT_LIKE_PATTERN_LENGTH at 50, where SQLite's default is 50,000
+// - how deep one expression may go: a local run's own runtime refused a sum of a table's columns
+//   with "Expression tree is too large (maximum depth 100)", where SQLite's default is 1,000
 export const COMPOUND_TERMS = MAX_COMPOUND_TERMS
 export const BOUND_PARAMETERS = 100
 export const LIKE_PATTERN_BYTES = 50
+export const EXPRESSION_DEPTH = 100
 
 /** A statement the platform would refuse, named, with the limit it is past. */
 const pastLimit = (query: string, error: unknown): Error => {
@@ -25,7 +28,9 @@ const pastLimit = (query: string, error: unknown): Error => {
 			? `more than ${BOUND_PARAMETERS} bound parameters`
 			: said.includes("LIKE or GLOB pattern too complex")
 				? `a LIKE or GLOB pattern of more than ${LIKE_PATTERN_BYTES} bytes`
-				: undefined
+				: said.includes("Expression tree is too large")
+					? `an expression more than ${EXPRESSION_DEPTH} deep`
+					: undefined
 	return limit === undefined
 		? error instanceof Error
 			? error
@@ -44,6 +49,26 @@ const running = <A>(query: string, work: () => A): A => {
 
 /** A database in memory, as a Durable Object's would be, with its limits. */
 export const memory = (): Sql => opened().sql
+
+/** The same, with the transaction the object's storage has for work that waits for things. */
+export const memoryStorage = () => {
+	const { database, sql, within } = opened()
+	const transaction = async <A>(work: () => Promise<A>): Promise<A> => {
+		database.exec("BEGIN")
+		within(1)
+		try {
+			const result = await work()
+			database.exec("COMMIT")
+			return result
+		} catch (error) {
+			database.exec("ROLLBACK")
+			throw error
+		} finally {
+			within(-1)
+		}
+	}
+	return { sql, transaction }
+}
 
 /**
  * Makes databases that each begin as `fill` left the first one. Running the migrations takes far
@@ -66,6 +91,7 @@ const opened = () => {
 			compoundSelect: COMPOUND_TERMS,
 			variableNumber: BOUND_PARAMETERS,
 			likePatternLength: LIKE_PATTERN_BYTES,
+			exprDepth: EXPRESSION_DEPTH,
 		},
 	})
 	const prepare = (query: string) => {
@@ -102,5 +128,12 @@ const opened = () => {
 			}
 		},
 	}
-	return { database, sql }
+	return {
+		database,
+		sql,
+		/** A transaction begun or ended outside `atomically`, so that one inside it is a block of its own. */
+		within: (by: 1 | -1) => {
+			depth += by
+		},
+	}
 }

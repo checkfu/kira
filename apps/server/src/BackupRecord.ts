@@ -16,8 +16,8 @@ const Going = Schema.Struct({
 			/** when the latest did */
 			at: Schema.Int,
 			/**
-			 * how many failed; the latest is not among them until it ends. One that never ends took the
-			 * object with it: a backup is built in memory, and a large one may not fit.
+			 * how many failed; the latest is not among them until it ends. One that never ends went with
+			 * its object: a deploy came meanwhile, or the workspace is too large to read in the time it has.
 			 */
 			failures: Schema.Int,
 			ended: Schema.Boolean,
@@ -35,7 +35,7 @@ interface RecordStore {
 
 export interface BackupRecord {
 	readonly now: () => Going
-	/** A backup is about to be built: written before it is, so a try that ends the object is known of after. */
+	/** A backup is about to be read: written before it is, so a try that ends the object is known of after. */
 	readonly began: (at: number) => Effect.Effect<void>
 	readonly failed: Effect.Effect<void>
 	readonly kept: (backup: BackupKept) => Effect.Effect<void>

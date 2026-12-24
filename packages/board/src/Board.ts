@@ -125,6 +125,7 @@ import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
+import { backupLines, dropLogs, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -243,6 +244,8 @@ export const makeBoard = (
 		readonly backedUp?: () => BackupKept | null
 	} = {},
 ) => {
+	// a backup that was being read when the object ended goes on watching its tables until they are let go
+	dropLogs(sql)
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
@@ -1319,6 +1322,17 @@ export const makeBoard = (
 			return edited
 		})
 
+	/** An import a backup was taken in the middle of cannot go on in the workspace it was put into. */
+	const seeded = (at: number) => {
+		for (const { id } of rows(
+			sql,
+			IdRow,
+			"SELECT id FROM imports WHERE state IN ('uploaded', 'running')",
+		)) {
+			imports.finish(id, { why: IMPORT_KEY_GONE }, at)
+		}
+	}
+
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
@@ -1847,14 +1861,21 @@ export const makeBoard = (
 		seed: (from: Backup, at: number) =>
 			sql.atomically(() => {
 				restore(sql, from)
-				for (const { id } of rows(
-					sql,
-					IdRow,
-					"SELECT id FROM imports WHERE state IN ('uploaded', 'running')",
-				)) {
-					imports.finish(id, { why: IMPORT_KEY_GONE }, at)
-				}
+				seeded(at)
 			}),
+		/** The whole workspace as it stands now, read a stretch at a time while people go on working. */
+		backupLines: () => backupLines(sql),
+		/** A seed taken line by line. The caller runs all of it in one transaction. */
+		seeding: () => {
+			const { take, done } = restoringLines(sql)
+			return {
+				take,
+				done: (at: number) => {
+					done()
+					seeded(at)
+				},
+			}
+		},
 		restore: (from: Backup) => restore(sql, from),
 		/** Refuses when the workspace holds anything, as `restore` would: asked before a backup is read. */
 		mustBeEmpty: () => mustBeEmpty(sql),

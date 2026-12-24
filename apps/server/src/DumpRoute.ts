@@ -17,8 +17,8 @@ import { recovering } from "./Recover.ts"
 export const DUMP_PATH = "/api/dump"
 /** Where backups are left, and nothing else is. */
 const DUMP_PREFIX = "dump/backup-"
-/** Where a backup is left: one object for each time it was asked. */
-const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.json`
+/** Where a backup is left: one object for each time it was asked, a line of JSON to each stretch of rows. */
+const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.ndjson`
 const APART = 60_000
 // Which backups are kept goes by when each was left, never by how many came after: at most
 // about 10 + 48 + 30 are kept, whoever asks and however often.
@@ -31,9 +31,9 @@ export const DAILY_FOR = 30 * 24 * 60 * 60 * 1000
 const HOUR = 3_600_000
 const DAY = 86_400_000
 
-/** When a backup's key says it was left; none for a key that is not a backup's. */
+/** When a backup's key says it was left; none for a key that is not a backup's. Older ones are one JSON text each. */
 const leftAt = (key: string): number | undefined => {
-	const found = /^dump\/backup-(\d+)\.json$/u.exec(key)?.[1]
+	const found = /^dump\/backup-(\d+)\.(?:nd)?json$/u.exec(key)?.[1]
 	return found === undefined ? undefined : Number(found)
 }
 
@@ -109,8 +109,11 @@ export const keysUnder = <E, R>(
 
 /** What leaving a backup needs of the bucket: to keep text under a key, and to tidy the old ones. */
 interface DumpBucket<E, R> {
-	/** Keeps text under a key: how many bytes it came to. */
-	readonly put: (key: string, text: string) => Effect.Effect<number, E, R>
+	/** Keeps the text `next` gives under a key, until it gives undefined: how many bytes it came to. */
+	readonly write: (
+		key: string,
+		next: Effect.Effect<string | undefined>,
+	) => Effect.Effect<number, E, R>
 	/** Every key that starts with `prefix`. */
 	readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, E, R>
 	readonly delete: (keys: ReadonlyArray<string>) => Effect.Effect<void, E, R>
@@ -130,8 +133,8 @@ export const makeBackupKeeping = <E, R>(
 ): Effect.Effect<Kept, never, R> => {
 	// what this workspace remembers since it last woke: enough to turn most askers away unread
 	let last = Number.NEGATIVE_INFINITY
-	// The bucket is waited for, and others ask meanwhile: one backup is built at a time, since each
-	// is the whole workspace in memory. Whoever asks while one is being built is told "a moment ago".
+	// The bucket is waited for, and others ask meanwhile: one backup is read at a time, since each
+	// watches the tables it has still to read. Whoever asks meanwhile is told "a moment ago".
 	const one = Semaphore.makeUnsafe(1)
 	return Effect.gen(function* () {
 		const at = yield* Clock.currentTimeMillis
@@ -148,11 +151,13 @@ export const makeBackupKeeping = <E, R>(
 			return "TooSoon"
 		}
 		// counted before it is kept, so one that fails waits its minute too: a workspace whose
-		// backup cannot be kept is not built again for every asker
+		// backup cannot be kept is not read again for every asker
 		last = at
 		yield* record.began(at)
-		const bytes = yield* Effect.suspend(() =>
-			bucket.put(dumpKey(at), JSON.stringify(board.backup())),
+		const bytes = yield* Effect.acquireUseRelease(
+			Effect.sync(board.backupLines),
+			(lines) => bucket.write(dumpKey(at), Effect.sync(lines.next)),
+			(lines) => Effect.sync(lines.close),
 		).pipe(Effect.tapCause(() => record.failed))
 		yield* record.kept({ at, bytes })
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
