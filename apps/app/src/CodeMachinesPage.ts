@@ -176,7 +176,7 @@ export const CodeMachinesPage = Html.component({
 		naming: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
 		/** the session asked about before it is archived: its terminals are open */
 		archiving: Schema.NullOr(Schema.String),
-		/** the machine asked about before it is disconnected: its sessions stop being reachable */
+		/** the machine asked about before it is disconnected: its sessions end */
 		disconnecting: Schema.NullOr(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
@@ -344,7 +344,7 @@ export const CodeMachinesPage = Html.component({
 														h.span
 															.attrs({ role: "status", ...sx(styles.meta) })
 															.children(
-																"Its sessions stop being reachable, and the machine must be connected again to run more.",
+																"Its sessions end, and the machine must be connected again to run more.",
 															),
 														Button(h, { size: "sm", tone: "danger" })
 															.on("click", MachinesMessage.ConfirmedDisconnect({ id: machine.id }))

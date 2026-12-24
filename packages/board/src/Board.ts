@@ -74,6 +74,7 @@ import type { StandingDetail } from "./MachineWords.ts"
 import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
+import type { Machine } from "./Machines.ts"
 import { makeApprovals } from "./Approvals.ts"
 import type { Approval } from "./Approvals.ts"
 import { askTold } from "./ApprovalWords.ts"
@@ -1147,6 +1148,18 @@ export const makeBoard = (
 			tell(was, now, at, by)
 			return now
 		})
+	/**
+	 * Revokes a person's machine, and says its sessions are over: their agents go with its line, and it
+	 * never comes back under the same id. Their person did it, so they are told nothing.
+	 */
+	const revokeMachine = (id: string, actor: Actor): Machine =>
+		sql.atomically(() => {
+			const machine = machines.revoke(id, actor)
+			for (const session of code.unendedOn(id)) {
+				telling(session, actor.at, "owner", () => code.told(session, "ended", actor, actor.at))
+			}
+			return machine
+		})
 	/** Who was told of what a bot's limit left waiting is told no more once none of it waits. */
 	const botLeftPast = (): void => {
 		if (notices.anyBotLeft()) {
@@ -1683,7 +1696,7 @@ export const makeBoard = (
 				}),
 		},
 		emoji,
-		machines,
+		machines: { ...machines, revoke: revokeMachine },
 		refusals,
 		files,
 		contacts,
@@ -2178,7 +2191,9 @@ export const makeBoard = (
 					gone,
 				)
 				// a machine is a shell on their computer: none stays connected
-				machines.revokeAllOf(gone, actor.at)
+				for (const machine of machines.of(gone)) {
+					revokeMachine(machine.id, person(gone, actor.at))
+				}
 				// an invitation stands on its inviter's word: theirs go with them
 				sql.run(
 					`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL

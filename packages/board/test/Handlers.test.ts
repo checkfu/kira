@@ -736,7 +736,7 @@ describe("the server's answers", () => {
 	)
 
 	// SEEN: the sidebar listed the session, and its page said there was no such session
-	it.effect("a session is still read once its machine was disconnected", () =>
+	it.effect("a session is over, and still read, once its machine was disconnected", () =>
 		Effect.gen(function* () {
 			const board = joined()
 			const ada = person("ada@example.com", 3)
@@ -746,9 +746,14 @@ describe("the server's answers", () => {
 			board.code.placed("s1", "t7", ada, "k2")
 			const api = yield* clientOf(board)
 			assert.isTrue((yield* api.CodeGet({ id: "s1" }, ADA)).carry?.yours)
-			board.machines.revoke(machine, ada)
+			board.code.start({ id: "s2", title: "Next", machine, harness: "codex" }, ada, "k3")
+			board.code.told("s1", "waiting", ada, 4)
+			yield* api.MachineRevoke({ id: machine }, ADA)
 			const after = yield* api.CodeGet({ id: "s1" }, ADA)
 			assert.strictEqual(after.session.title, "Fix")
+			// its agent went with the machine: it waits for nobody, and one not begun never will be
+			assert.strictEqual(after.session.life._tag, "Closed")
+			assert.strictEqual(board.code.get("s2")?.life._tag, "NotStarted")
 			assert.isFalse(after.carry?.yours)
 		}),
 	)

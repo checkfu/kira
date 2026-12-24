@@ -301,9 +301,7 @@ describe("The Machines screen", () => {
 				)
 			// asked first: Keep leaves it connected, and only the second Disconnect ends it
 			yield* page.click(box("Disconnect"))
-			yield* page
-				.expect(Locator.text("Its sessions stop being reachable", { exact: false }))
-				.toExist()
+			yield* page.expect(Locator.text("Its sessions end", { exact: false })).toExist()
 			yield* page.click(box("Keep"))
 			yield* page.expect(HtmlLocator.role("region", { name: "Build box" })).toExist()
 			yield* page.click(box("Disconnect"))
