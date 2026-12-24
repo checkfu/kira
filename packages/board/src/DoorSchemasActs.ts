@@ -1,7 +1,14 @@
 import { Definition } from "./Automations.ts"
 import { EDITS_LIMIT } from "./Body.ts"
 import { NOTES_MOST, NOTE_TEXT_MOST, NotePath, NoteQuery } from "./BotNotes.ts"
-import { CodeHarness, CodeModel, CodePrompt, CodeTitle, HOSTED_HARNESS } from "./CodeSessions.ts"
+import {
+	CodeHarness,
+	CodeModel,
+	CodePrompt,
+	CodeTitle,
+	HOSTED_HARNESS,
+	Leeway,
+} from "./CodeSessions.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { Choice, FieldKind } from "./DataTables.ts"
 import { VersionLabel } from "./Designs.ts"
@@ -848,6 +855,12 @@ export const Acts = {
 			),
 			title: Schema.optional(
 				CodeTitle.annotate({ description: "Left out, the prompt's first line" }),
+			),
+			leeway: Schema.optional(
+				Leeway.annotate({
+					description:
+						"On kira's host only: how much it may do by itself. works, the default, does what is asked; asks_first stops for its person's yes before each command and file change; plans_first proposes a plan and changes nothing until its person approves it; only_asks reads the code and answers, for good. Only its person changes it later.",
+				}),
 			),
 			machine: Schema.optional(
 				Schema.String.annotate({

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
 import { look } from "./CodeRuns.ts"
+import { settleLeeway } from "./CodeLeeway.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { Board, Host } from "./Services.ts"
 import { keepCosts } from "./SessionCosts.ts"
@@ -23,6 +24,8 @@ export type CodeLooks = Pick<
 	| "message"
 	| "answerPlans"
 	| "turnCosts"
+	| "allow"
+	| "tellContext"
 >
 
 /** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
@@ -66,10 +69,13 @@ export const lookAtSession = (
 	}
 	const before = session.life._tag
 	return look(board, checkfu, session, run, now).pipe(
-		// found at rest: what waits for its agent goes, the oldest, once
+		// found at rest: it is given what its person moved it to, then what waits for its agent goes, the
+		// oldest, once
 		Effect.tap((looked) =>
 			looked._tag === "Stands" && looked.standing === "idle"
-				? sendNext(board, checkfu, session.id, run, now)
+				? Effect.flatMap(settleLeeway(board, checkfu, session.id), (settled) =>
+						settled ? sendNext(board, checkfu, session.id, run, now) : Effect.void,
+					)
 				: Effect.void,
 		),
 		// a turn ended since the last look, or none was ever counted: what it cost is kept

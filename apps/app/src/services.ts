@@ -64,6 +64,7 @@ import { KeepFolds } from "./doc/Folds.ts"
 import { KeepDetailsOpen } from "./doc/DetailsOpen.ts"
 import { KeepWalk, ReadWalk } from "./issue/Walk.ts"
 import { KeepEnter, ReadEnter } from "./EnterKept.ts"
+import { KeepLeeway, MoveLeeway, ReadLeeway } from "./SessionLeeway.ts"
 import { KeepOnboarding, ReadOnboarding } from "./Onboarding.ts"
 import { Kept } from "./Kept.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
@@ -74,6 +75,8 @@ const KeptLayers = Layer.mergeAll(
 	KeepDisplay.layer,
 	ReadEnter.layer,
 	KeepEnter.layer,
+	ReadLeeway.layer,
+	KeepLeeway.layer,
 	ReadOnboarding.layer,
 	KeepOnboarding.layer,
 	KeepDiffLayout.layer,
@@ -120,6 +123,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
 		SendCode.layer.pipe(Layer.provide(kira)),
+		MoveLeeway.layer,
 		FilesBackLive.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search
 		CodeFilesReads,

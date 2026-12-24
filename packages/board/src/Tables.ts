@@ -3205,4 +3205,8 @@ ALTER TABLE design_versions ADD COLUMN label TEXT;
 ALTER TABLE design_versions ADD COLUMN labelled_by TEXT;
 ALTER TABLE design_versions ADD COLUMN labelled_at INTEGER;
 `,
+	// what a session's person moved it to while a turn ran, for its next one
+	`
+ALTER TABLE code_sessions ADD COLUMN leeway_next TEXT;
+`,
 ]

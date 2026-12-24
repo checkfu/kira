@@ -7,7 +7,7 @@ import { cloudOf, configOf, NO_CLOUD, withUsualMachine } from "@kira/board/Cloud
 import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
-import { runIn, standingIn } from "@kira/board/CodeSessions"
+import { leewayOf, runIn, standingIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import type { PullNow } from "@kira/board/PullMerge"
 import { HELD_AT_LIMIT } from "@kira/board/SpendLimits"
@@ -32,6 +32,7 @@ import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import { answeredBy, builtOf, withFeeds } from "./Calls.ts"
 import { makeCodeFeedGate } from "../src/CodeFeedGate.ts"
 import { keepingEnd } from "../src/CodeFeedKeeping.ts"
+import { withLeeway } from "../src/CodeLeeway.ts"
 import { makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 import type { Checkfu } from "../src/CodeRoutes.ts"
 import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
@@ -283,13 +284,14 @@ const setUp = (
 						hostAsked.push(`search ${query} ${path} ${limit}`)
 						return hostSearch
 					}),
-		limitTools: (run) =>
+		allow: (run, { mode, asks }) =>
 			tools.takes
-				? Effect.sync(() => void sent.push(`${run}: tools limited`))
-				: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
-		restoreTools: (run) =>
-			tools.takes
-				? Effect.sync(() => void sent.push(`${run}: tools back`))
+				? Effect.sync(
+						() =>
+							void sent.push(
+								`${run}: ${mode === "works" ? (asks === "never" ? "tools back" : "tools back, asking") : "tools limited"}`,
+							),
+					)
 				: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
 		answerQuestion: (run, ask, text) =>
 			Effect.sync(() => {
@@ -316,7 +318,7 @@ const setUp = (
 				)
 			}),
 	}
-	const made = makeCodeRoutes(board, checkfu, Effect.void, () =>
+	const made = makeCodeRoutes(board, withLeeway(board, checkfu), Effect.void, () =>
 		Effect.suspend(() =>
 			host.fails
 				? Effect.fail(new SourceError({ why: "GitHub couldn't be read." }))
@@ -937,6 +939,70 @@ describe("Code's routes", () => {
 				)
 				assert.deepStrictEqual(sent, ["cf_1: Use UTF-8"])
 				assert.deepStrictEqual(attachedNames, [[]])
+			}),
+		)
+	})
+
+	describe("how much a session may do by itself", () => {
+		const path = `/api/code/sessions/${SESSION}/leeway`
+		const going = (state: "working" | "waiting" | "idle") => {
+			const made = setUp()
+			made.board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			made.board.code.stood(SESSION, state, 4)
+			const stands = () => {
+				const session = made.board.code.get(SESSION)
+				return session === undefined ? [] : [leewayOf(session), session.nextLeeway]
+			}
+			return { ...made, stands }
+		}
+		it.effect("changes at once while it rests, for its owner alone", () =>
+			Effect.gen(function* () {
+				const { ask, sent, stands } = going("idle")
+				assert.strictEqual(yield* ask(BEN, "POST", path, { to: "plans_first" }), 404)
+				assert.strictEqual(yield* ask(ADA, "POST", path, { to: "anything" }), 400)
+				assert.deepStrictEqual(stands(), ["works", null])
+				assert.strictEqual(yield* ask(ADA, "POST", path, { to: "plans_first" }), 204)
+				assert.deepStrictEqual(stands(), ["plans_first", null])
+				assert.strictEqual(yield* ask(ADA, "POST", path, { to: "asks_first" }), 204)
+				assert.deepStrictEqual(stands(), ["asks_first", null])
+				assert.deepStrictEqual(
+					sent.filter((line) => line.startsWith("cf_1: tools")),
+					["cf_1: tools limited", "cf_1: tools back, asking"],
+				)
+			}),
+		)
+		it.effect("waits for the turn to be over while one runs, and can be taken back", () =>
+			Effect.gen(function* () {
+				for (const state of ["working", "waiting"] as const) {
+					const { ask, sent, stands } = going(state)
+					assert.strictEqual(yield* ask(ADA, "POST", path, { to: "plans_first" }), 204)
+					assert.deepStrictEqual(stands(), ["works", "plans_first"])
+					assert.strictEqual(yield* ask(ADA, "POST", path, { to: "works" }), 204)
+					assert.deepStrictEqual(stands(), ["works", null])
+					assert.deepStrictEqual(sent, [])
+				}
+			}),
+		)
+		it.effect("is as it was when the host would not take it, and says so", () =>
+			Effect.gen(function* () {
+				const { ask, tools, stands } = going("idle")
+				tools.takes = false
+				assert.strictEqual(yield* ask(ADA, "POST", path, { to: "plans_first" }), 502)
+				assert.deepStrictEqual(stands(), ["works", null])
+			}),
+		)
+		it.effect("holds a message back until the host has a change that was made meanwhile", () =>
+			Effect.gen(function* () {
+				const { ask, board, sent, tools } = going("idle")
+				board.code.moveNext(SESSION, "plans_first")
+				tools.takes = false
+				const message = `/api/code/sessions/${SESSION}/messages`
+				assert.strictEqual(yield* ask(ADA, "POST", message, { text: "Go on" }), 502)
+				assert.deepStrictEqual(sent, [])
+				tools.takes = true
+				yield* ask(ADA, "POST", message, { text: "Go on" })
+				assert.strictEqual(sent[0], "cf_1: tools limited")
+				assert.strictEqual(sent.at(-1), "cf_1: Go on")
 			}),
 		)
 	})

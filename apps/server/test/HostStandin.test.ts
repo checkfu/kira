@@ -370,6 +370,7 @@ it("pages completed turns, shows the saved edit, and retries a fork at a turn bo
 					at: first.last_event_seq,
 					title: "Retry fork",
 					mode: "works",
+					asks: "never",
 					context: "A new branch",
 					text: "Check the change",
 				} as const
