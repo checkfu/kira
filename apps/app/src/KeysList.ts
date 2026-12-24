@@ -421,12 +421,6 @@ const KeysListMessage = UiSchema.TaggedEnum({
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"])
 
-const saved = Command.match({
-	onSuccess: () => KeysListMessage.Saved({ reason: null }),
-	onFailure: (failure: Parameters<typeof failureText>[0]) =>
-		KeysListMessage.Saved({ reason: failureText(failure) }),
-})
-
 /**
  * The keys of the page that is open: all of them, or those found by the words looked for. A key with
  * an id is a button: pressed, it takes the next key as the shortcut's own, unless something else
@@ -455,7 +449,14 @@ export const KeysList = Html.component({
 	init: () => ({ changing: null, error: null }),
 	update: ($, message) => {
 		const keep = (keys: Readonly<Record<string, string | null>>) =>
-			$.evolve({ changing: null, error: null }).run(SetPreferences.make({ keys }).pipe(saved))
+			$.evolve({ changing: null, error: null }).run(
+				SetPreferences.make({ keys }).pipe(
+					Command.match({
+						onSuccess: () => KeysListMessage.Saved({ reason: null }),
+						onFailure: (failure) => KeysListMessage.Saved({ reason: failureText(failure) }),
+					}),
+				),
+			)
 		return KeysListMessage.match(message, {
 			ClickedKey: ({ id }) => $.evolve({ changing: { id, refused: null }, error: null }),
 			PressedKey: ({ written }) => {
