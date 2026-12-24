@@ -8,7 +8,7 @@ export const APP_ICONS = {
 	issues: "issues",
 	projects: "cube",
 	docs: "doc",
-	tables: "table",
+	tables: "grid",
 	chat: "chat",
 	designs: "palette",
 	whiteboards: "shapes",
