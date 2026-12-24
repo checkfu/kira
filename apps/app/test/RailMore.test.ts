@@ -72,6 +72,7 @@ describe("Settings opened by an address that comes after it is drawn", () => {
 						.expectMount(InView({ section: "appearance" }))
 						.expect(HtmlLocator.role("navigation", { name: "Settings" }))
 						.toBeAbsent()
+						.loaded("preferences", { keys: {} })
 						.props({ at: "members" })
 						.expect(HtmlLocator.role("button", { name: "Members" }))
 						.toHaveAttribute("aria-current", "page")

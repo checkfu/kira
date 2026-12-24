@@ -96,6 +96,16 @@ describe("a bot's connections on its agent", () => {
 		assert.isFalse(isAppServer("kira"))
 	})
 
+	it("a careful bot asks before all but what always runs", () => {
+		const held = agentConnections([connection()], new Set([connection().id]), "careful")
+		assert.deepStrictEqual(held[0]?.tools, [
+			{ name: "search", ask: true },
+			{ name: "send", ask: true },
+			{ name: "post", ask: true },
+			{ name: "fetch", ask: false },
+		])
+	})
+
 	it("leave out one that is not working, has no key on the host, or has no tool listed", () => {
 		const keyed = new Set([connection().id])
 		for (const broken of ["checking", "broken", "disconnected"] as const) {
@@ -197,7 +207,7 @@ describe("what the host is sent of a bot's connections", () => {
 				vault: "vlt_ben",
 				title: "Hi",
 				text: "Hello",
-				teammate: { door: DOOR },
+				teammate: { door: DOOR, mode: "free" },
 			})
 			const started = sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}"
 			// what this session changes of its agent is under `overrides`: the agent service refuses a

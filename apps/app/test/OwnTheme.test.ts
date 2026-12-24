@@ -3,7 +3,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import {
 	colorsOf,
 	cssOf,
@@ -145,6 +145,18 @@ const Stage = Html.component({
 const button = (name: string) => HtmlLocator.role("button", { name })
 
 describe("Appearance, with colors of a person's own", () => {
+	// the page's own pick of light or dark, as ChangeScheme sets it
+	const root = {
+		dataset: {} satisfies Record<string, string>,
+		setAttribute: () => undefined,
+		removeAttribute: () => undefined,
+	}
+	beforeEach(() => {
+		vi.stubGlobal("document", { documentElement: root })
+		vi.stubGlobal("requestAnimationFrame", (then: () => void) => then())
+	})
+	afterEach(() => vi.unstubAllGlobals())
+
 	it("puts on ready-made ones, takes a pasted theme, and goes back to the app's own", async () => {
 		const { board, layer } = world()
 		await Effect.gen(function* () {
@@ -179,6 +191,7 @@ describe("Appearance, with colors of a person's own", () => {
 			const kept = board.preferences.of(BEA).theme
 			assert.strictEqual(kept?.on, false)
 			assert.strictEqual(kept.background, "#101418")
+			assert.deepStrictEqual(root.dataset, { scheme: "dark" })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
