@@ -16,6 +16,7 @@ import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
+import { LookScale } from "./Looks.ts"
 import { MilestoneName } from "./Milestones.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
@@ -49,6 +50,25 @@ const DoorDefinition = Schema.Struct({
 		}),
 	),
 })
+
+/** What a design's layer can be saved as. */
+const DRAWN_AS = ["png", "jpg", "webp", "pdf"] as const
+
+/** A layer of a design to save as a file. */
+export const LayerDrawnAsked = Schema.Struct({
+	design: DocId,
+	layer: Schema.String.annotate({ description: "The layer's id: #id in the design's outline" }),
+	as: Schema.Literals(DRAWN_AS).annotate({
+		description:
+			"An open page of the design draws a png. The others, and a png with no page open, take kira's own browser, which not every kira has",
+	}),
+	scale: Schema.optional(
+		LookScale.annotate({
+			description: "How many times its drawn size a picture is, 0.5 to 2; 1 by default",
+		}),
+	),
+})
+export type LayerDrawnAsked = typeof LayerDrawnAsked.Type
 
 /** What each command an agent may run takes, in plain words and keys. */
 const BlockId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
@@ -440,7 +460,7 @@ export const Acts = {
 		}),
 	},
 	AttachFile: {
-		does: "Attach a picture, a PDF or a text file to an issue (by key), a project (by name), a doc (by id) or a message (by id; get shows the ids). Say where its bytes are: an https address on the public web, which kira reads once (best for a picture over about 1 MB), or `data`, the bytes in base64 (a small file). One file a call, at most 5 MB: a PNG, JPEG, GIF or WebP picture, a PDF, or plain text. What it is comes from its bytes, not its name. It shows where one uploaded in the app does, and get lists it among the record's files. Leave `file` out: kira fills it in.",
+		does: "Attach a picture, a PDF or a text file to an issue (by key), a project (by name), a doc (by id) or a message (by id; get shows the ids). Say where its bytes are: an https address on the public web, which kira reads once (best for a picture over about 1 MB), `data`, the bytes in base64 (a small file), or `drawn`, a layer of a design saved as a picture or a PDF. One file a call, at most 5 MB: a PNG, JPEG, GIF or WebP picture, a PDF, or plain text. What it is comes from its bytes, not its name. It shows where one uploaded in the app does, and get lists it among the record's files. Leave `file` out: kira fills it in.",
 		input: Schema.Struct({
 			issue: Schema.optional(Key),
 			project: Schema.optional(ProjectName),
@@ -456,9 +476,13 @@ export const Acts = {
 			data: Schema.optional(
 				Schema.String.annotate({ description: "The file's bytes in base64: a small file" }),
 			),
+			drawn: Schema.optional(
+				LayerDrawnAsked.annotate({ description: "A layer of a design, saved as a file" }),
+			),
 			name: Schema.optional(
 				Schema.String.annotate({
-					description: "What to call it; left out, the last part of the address or the kind's name",
+					description:
+						"What to call it; left out, the last part of the address, the layer's name or the kind's name",
 				}),
 			),
 			file: Schema.optional(
