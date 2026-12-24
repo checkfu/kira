@@ -41,11 +41,28 @@ const BOT = `agent_${"9".repeat(32)}`
 /** The key of the seeded bot, made up here; the board holds only its digest. */
 const BOT_KEY = `kbt_${"9".repeat(64)}`
 
+/** So many days from today, as the board keeps a day: 20270331. */
+const inDays = (days: number): number => {
+	const at = new Date()
+	at.setDate(at.getDate() + days)
+	return at.getFullYear() * 10_000 + (at.getMonth() + 1) * 100 + at.getDate()
+}
+
 /** What the paths need beyond the scenes a look has: a doc, and a bot with a key. */
 const extra: Scene = {
 	path: "/doc/paths_doc",
 	seed: (board) => {
 		board.docs.create({ id: "paths_doc", title: "Plan" }, bea(1), "paths-doc")
+		board.projects.create(
+			{ id: "paths_project", title: "Bake sale", start: inDays(3), target: inDays(30) },
+			bea(1),
+			"paths-project",
+		)
+		board.milestones.create(
+			{ id: "paths_milestone", project: "paths_project", name: "Dough", target: inDays(12) },
+			bea(1),
+			"paths-milestone",
+		)
 		board.hosted.make({ id: BOT, name: "Ivy", emoji: "🌿", instructions: "" }, bea(1), null)
 		board.hosted.made(
 			BOT,
@@ -238,6 +255,38 @@ const PATHS: ReadonlyArray<Path> = [
 			await seen(remove)
 			await page.keyboard.press("Escape")
 			await gone(remove)
+		},
+	},
+	{
+		name: "a project's target is dragged on the timeline, and one Undo puts it back",
+		walk: async ({ page, open, checked }) => {
+			const target = page.getByRole("slider", { name: "Target of Bake sale" })
+			const day = async () => Number(await target.getAttribute("aria-valuenow"))
+			await open("/projects?view=timeline", target)
+			await checked("timeline")
+			const before = await day()
+			const aWeekLater = async () => {
+				const box = await target.boundingBox()
+				if (box === null) {
+					throw new Error("The bar's end is not drawn")
+				}
+				await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+				await page.mouse.down()
+				// five pixels a day
+				await page.mouse.move(box.x + box.width / 2 + 35, box.y + box.height / 2, { steps: 5 })
+				await page.mouse.up()
+				await page.waitForTimeout(1000)
+				must((await day()) === before + 7, "The target is not a week later")
+			}
+			await aWeekLater()
+			await page.keyboard.press("ControlOrMeta+z")
+			await seen(page.getByText("Undone"))
+			await page.waitForTimeout(1000)
+			must((await day()) === before, "Undo did not put the target back")
+			await aWeekLater()
+			await page.reload()
+			await seen(target)
+			must((await day()) === before + 7, "The target was not kept")
 		},
 	},
 	...LAYOUTS,

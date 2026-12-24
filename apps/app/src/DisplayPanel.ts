@@ -91,7 +91,7 @@ export const DisplayPanel = Html.component({
 	props: Schema.Struct({
 		/** the list's layouts; none for a list that has only rows */
 		layouts: Schema.optional(Schema.Array(Choice)),
-		layout: ViewLayout,
+		layout: Schema.Union([ViewLayout, Schema.Literal("timeline")]),
 		/** the choices of grouping and ordering a list offers, and the one each starts with */
 		groupings: Schema.Array(Choice),
 		orderings: Schema.Array(Choice),
@@ -135,6 +135,7 @@ export const DisplayPanel = Html.component({
 		// not the way a list starts: a board, a grouping or an order picked, a property pressed off
 		const changed =
 			layout === "board" ||
+			layout === "timeline" ||
 			grouping !== null ||
 			ordering !== null ||
 			hidden.length > 0 ||
@@ -196,7 +197,9 @@ export const DisplayPanel = Html.component({
 											? "board"
 											: each.value === "calendar"
 												? "calendar"
-												: "menu",
+												: each.value === "timeline"
+													? "timeline"
+													: "menu",
 								})),
 								onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
 							}),
@@ -230,23 +233,24 @@ export const DisplayPanel = Html.component({
 										.children(label),
 								),
 							),
-						h.p.attrs(sx(styles.heading)).children("Display properties"),
-						h.div
-							.attrs({ role: "group", "aria-label": "Display properties", ...sx(styles.pills) })
-							.children(
-								...properties.map((property) => {
-									const on = !hidden.includes(property.key)
-									return h.button
-										.key(property.key)
-										.attrs({
-											type: "button",
-											"aria-pressed": on ? "true" : "false",
-											...sx(styles.pill, on && styles.pillOn),
-										})
-										.on("click", DisplayPanelMessage.Pressed({ key: property.key }))
-										.children(property.label)
-								}),
-							),
+						properties.length > 0 && h.p.attrs(sx(styles.heading)).children("Display properties"),
+						properties.length > 0 &&
+							h.div
+								.attrs({ role: "group", "aria-label": "Display properties", ...sx(styles.pills) })
+								.children(
+									...properties.map((property) => {
+										const on = !hidden.includes(property.key)
+										return h.button
+											.key(property.key)
+											.attrs({
+												type: "button",
+												"aria-pressed": on ? "true" : "false",
+												...sx(styles.pill, on && styles.pillOn),
+											})
+											.on("click", DisplayPanelMessage.Pressed({ key: property.key }))
+											.children(property.label)
+									}),
+								),
 					),
 				],
 			}),
