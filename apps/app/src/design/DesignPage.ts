@@ -97,6 +97,7 @@ import { unread } from "./FileUnread.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontsOf } from "./Fonts.ts"
+import { IconPicker, iconHtml } from "./IconPicker.ts"
 import { MissingFonts } from "./MissingFonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { PanelTop } from "./PanelTop.ts"
@@ -275,6 +276,8 @@ const DesignPageMade = DesignPageSpec.make({
 						["¡", "design"],
 						["2", "theme"],
 						["™", "theme"],
+						["3", "icons"],
+						["£", "icons"],
 					] as const
 				).map(([key, tab]) => ({
 					key,
@@ -1275,6 +1278,15 @@ const DesignPageMade = DesignPageSpec.make({
 								},
 							})
 						: [],
+				icons:
+					model.sideTab === "icons" &&
+					IconPicker(h, {
+						key: "icons",
+						props: { locked },
+						onEmit: {
+							PickedIcon: ({ icon }) => DesignPageMessage.PutIcon({ html: iconHtml(icon) }),
+						},
+					}),
 				menuArea: area,
 				components: ComponentList(h, {
 					locked,
@@ -1766,7 +1778,8 @@ const DesignPageMade = DesignPageSpec.make({
 							typing: model.typing ?? null,
 							page,
 							spare: pages.length > 1,
-							frames: selected === undefined ? [] : framesFor(selected, layers),
+							frames:
+								selected === undefined ? [] : framesFor(new Set([selected.id, ...also]), layers),
 							targets: linkTargets(pages, layers),
 							colors: colorsIn(layers),
 							refusals: model.refusals ?? 0,
@@ -1909,6 +1922,7 @@ const DesignPageMade = DesignPageSpec.make({
 								tinted: (props, value, live) =>
 									DesignPageMessage.Tinted({ props: [...props], value, live }),
 								named: (name) => DesignPageMessage.Named({ name }),
+								iconSwapped: (icon) => DesignPageMessage.SwappedIcon({ icon }),
 								wrote: (content) => DesignPageMessage.Wrote({ content }),
 								typed: (content) => DesignPageMessage.Typed({ content }),
 								styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),

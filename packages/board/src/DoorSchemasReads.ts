@@ -575,6 +575,13 @@ export const LibraryRead = Schema.Array(
 
 export type LibraryRead = typeof LibraryRead.Type
 
+/** The icons words found, by name: what an svg's data-icon takes in DesignDraw. */
+export const IconsRead = Schema.Struct({
+	names: Schema.Array(Schema.String),
+	more: Schema.Int.annotate({ description: "How many more there are: say more words" }),
+})
+export type IconsRead = typeof IconsRead.Type
+
 /** A doc a search found, by words of its title or text. */
 export const DocHit = Schema.Struct({
 	id: Schema.String,

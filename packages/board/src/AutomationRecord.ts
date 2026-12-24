@@ -336,7 +336,7 @@ export interface Whose {
 	/** a person's name, by their email, or the email when they have none */
 	readonly nameOf: (person: string) => string
 	/** why an act step's input does not fit its command, or null (AutomationActs.ts); absent, not asked */
-	readonly actProblem?: (command: string, input: unknown) => string | null
+	readonly actProblem?: (command: string, input: Schema.Json) => string | null
 	/**
 	 * why a tool step can't run (AutomationTools.ts), or null; the policy the tool's own is, when
 	 * it is one a person confirmed. Absent, not asked, and a tool step is a problem.

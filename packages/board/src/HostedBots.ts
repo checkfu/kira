@@ -1150,8 +1150,8 @@ export const makeHostedBots = (
 			beat()
 		},
 		/**
-		 * Its person has the chat open, with the answer of `at` in it. Personal state: no history. It
-		 * only moves forward, and never past the newest answer: a tab that saw less undoes no read,
+		 * Its person has the chat open, with the answer of `at` in it. Personal state: no history. This
+		 * only moves it forward, and never past the newest answer: a tab that saw less undoes no read,
 		 * and reads no answer it did not show.
 		 */
 		seen: (id: string, at: number, actor: Actor): void => {
@@ -1164,6 +1164,33 @@ export const makeHostedBots = (
 				WHERE id = ? AND answered_at IS NOT NULL`,
 				at,
 				id,
+			)
+		},
+		/**
+		 * Its person marks a bot's conversation, or one with several bots, unread, to come back to: its
+		 * newest answer is unread again until they open it. Personal state: no history.
+		 */
+		unread: (item: string, actor: Actor): void => {
+			personOnly("ChatWithBot", actor)
+			const [found] = rows(
+				sql,
+				Schema.Struct({ id: Schema.String, at: Schema.Int }),
+				`SELECT id, COALESCE(answered_at, updated_at) AS at FROM code_sessions
+				WHERE owner = ?1 AND archived = 0 AND checkfu IS NOT NULL AND (
+					(bot = ?2 AND ${notALane("code_sessions.id")})
+					OR id IN (SELECT m.chat FROM bot_group_members m JOIN bot_groups g ON g.id = m.grp
+						WHERE g.id = ?2 AND g.person = ?1))
+				ORDER BY bot = ?2 AND main IS 1 DESC, at DESC LIMIT 1`,
+				emailOf(actor.by),
+				item,
+			)
+			if (found === undefined) {
+				throw refusal("NotFound", "There is nothing in it to read yet.")
+			}
+			sql.run(
+				"UPDATE code_sessions SET answered_at = ?1, read_at = ?1 - 1 WHERE id = ?2",
+				found.at,
+				found.id,
 			)
 		},
 		/**

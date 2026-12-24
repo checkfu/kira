@@ -147,6 +147,51 @@ describe("a template's copy", () => {
 		)
 	})
 
+	it("of one's own bot is told the same, and its tasks and watches come off", () => {
+		const b = offered(["0 9 * * *"])
+		b.hosted.edit(
+			MAX,
+			{ offered: false, purpose: "Keeps the launch", limit: 5_000_000 },
+			person(ADA, at + 1),
+		)
+		b.watches.add(
+			{ id: `watch_${"1".repeat(32)}`, bot: MAX, prompt: "What happened?", phrase: "outage" },
+			person(ADA, at + 1),
+		)
+		const { bot } = b.copyBot(
+			MAX,
+			copy,
+			"Europe/Paris",
+			person(ADA, at + 2),
+			"https://door.example",
+		)
+		assert.strictEqual(bot.name, "Max copy")
+		assert.strictEqual(
+			b.hosted.of(ADA).find((each) => each.id === copy)?.purpose,
+			"Keeps the launch",
+		)
+		assert.strictEqual(b.botBudgets.limitOf(copy), 5_000_000)
+		assert.deepStrictEqual(
+			b.automations
+				.ofBot(copy, at + 3)
+				.map(({ on, prompt, trigger }) => [
+					on,
+					prompt,
+					trigger?.kind === "schedule" ? trigger.timezone : null,
+				]),
+			[[false, "Check launch", "UTC"]],
+		)
+		assert.deepStrictEqual(
+			b.watches.of(copy, ADA).map(({ paused, phrase }) => [paused, phrase]),
+			[[true, "outage"]],
+		)
+		// the first bot is as it was
+		assert.isTrue(b.automations.ofBot(MAX, at + 3)[0]?.on)
+		assert.isFalse(b.watches.of(MAX, ADA)[0]?.paused)
+		// a teammate's that isn't offered is not theirs to copy
+		assert.throws(() => b.copyBot(MAX, other, "UTC", person(BOB, at + 3), "https://door.example"))
+	})
+
 	it("carries a bot's instructions, tasks and watches, and nothing of its person's chats, memory or answers", () =>
 		Effect.gen(function* () {
 			const b = makeBoard(memory())

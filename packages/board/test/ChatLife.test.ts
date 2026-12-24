@@ -85,6 +85,7 @@ const NOT_MOVES = {
 	failed: "the bot could not be made on the host: nothing of a chat",
 	retry: "its person tries making the bot again: nothing of a chat",
 	hostLost: "the bot's host forgot it, and it is made again: nothing of a chat, which waits for it",
+	unread: "its person marked it to come back to: their own state, not where the chat stands",
 	seen: "its person read it up to an answer: their own state, not where the chat stands",
 	mute: "a person hears less of a bot: their own choice, nothing of a chat",
 	muted: "a read: the bots a person muted",

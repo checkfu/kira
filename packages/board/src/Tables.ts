@@ -3234,4 +3234,36 @@ END;
 ALTER TABLE code_sessions ADD COLUMN said_at INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX code_sessions_unread_words ON code_sessions (updated_at) WHERE updated_at > said_at;
 `,
+	// the emoji a person put on a bot's answers, and whether the bot has been told (BotReactions.ts)
+	`
+CREATE TABLE bot_reply_reactions (
+	person TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	turn TEXT NOT NULL,
+	emoji TEXT NOT NULL,
+	said TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	told INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (person, chat, turn, emoji)
+);
+CREATE INDEX bot_reply_reactions_untold ON bot_reply_reactions (chat) WHERE told = 0;
+`,
+	// where a person keeps their conversations in the Bots sidebar (BotPlaces.ts): in a section of
+	// theirs, or pinned where a place has none
+	`
+CREATE TABLE bot_sections (
+	person TEXT NOT NULL,
+	id TEXT NOT NULL,
+	name TEXT NOT NULL,
+	place INTEGER NOT NULL,
+	folded INTEGER NOT NULL,
+	PRIMARY KEY (person, id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE bot_places (
+	person TEXT NOT NULL,
+	item TEXT NOT NULL,
+	section TEXT,
+	PRIMARY KEY (person, item)
+) STRICT, WITHOUT ROWID;
+`,
 ]

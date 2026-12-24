@@ -1,6 +1,7 @@
 import type { Board as TheBoard } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import { chatNotes } from "./ChatNotes.ts"
 import { againAfter } from "./Backoff.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { groupHeard } from "./GroupHeard.ts"
@@ -62,12 +63,22 @@ const groupClockOf = (
 				return
 			}
 			const { text, once } = claimed
+			const along = chatNotes(board, claimed.chat)
 			yield* checkfu
-				.message(run, text, [], once, undefined, undefined, groupTold(claimed.about, notes))
+				.message(
+					run,
+					text,
+					[],
+					once,
+					undefined,
+					undefined,
+					groupTold(claimed.about, [...along.notes, ...notes]),
+				)
 				.pipe(
 					Effect.flatMap(() =>
 						Effect.sync(() => {
 							failures.delete(group)
+							along.told()
 							board.botGroups.gone(group, claimed.seq)
 							board.hosted.touched(claimed.chat, now)
 							board.tasks.goesOn(claimed.chat, now)

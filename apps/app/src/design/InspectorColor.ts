@@ -103,6 +103,8 @@ export const ColorCells = <M>(
 		readonly value: string
 		/** what it is drawn with while nothing is written, greyed */
 		readonly hint?: string | undefined
+		/** "none" may be written too, as an svg's stroke and fill take it */
+		readonly orNone?: boolean
 		readonly open: boolean
 		readonly locked: boolean
 		readonly palette: Offered<M>
@@ -113,6 +115,8 @@ export const ColorCells = <M>(
 	const shown = unnamed(options.value, options.palette.tokens)
 	const colors = tokensFor(["color"], options.palette.tokens)
 	const token = tokenIn(options.value)
+	const fault =
+		options.orNone === true && options.value === "none" ? undefined : colourFault(options.value)
 	return [
 		h.button
 			.key("swatch")
@@ -121,7 +125,10 @@ export const ColorCells = <M>(
 				"aria-label": `Pick ${options.label.toLowerCase()}`,
 				"aria-expanded": options.open ? "true" : "false",
 				disabled: options.locked ? "" : undefined,
-				...sx(styles.swatch, styles.shade(shown === "" ? "transparent" : shown)),
+				...sx(
+					styles.swatch,
+					styles.shade(shown === "" || shown === "none" ? "transparent" : shown),
+				),
 			})
 			.on("click", options.toggled),
 		// one of the design's is said by its name; the picker offers them all for a plain color
@@ -145,8 +152,8 @@ export const ColorCells = <M>(
 					.attrs({
 						"aria-label": options.label,
 						value: options.value,
-						"aria-invalid": colourFault(options.value) === undefined ? undefined : "true",
-						title: colourFault(options.value),
+						"aria-invalid": fault === undefined ? undefined : "true",
+						title: fault,
 						placeholder: options.hint || undefined,
 						disabled: options.locked ? "" : undefined,
 						spellcheck: "false",
