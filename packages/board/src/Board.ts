@@ -1450,6 +1450,8 @@ export const makeBoard = (
 			actor.at,
 			gone,
 		)
+		// the keys teammates' shared bots act for them by: each one's vault is queued to be dropped
+		sql.run("DELETE FROM hosted_bot_keys WHERE person = ?", gone)
 		sql.run("UPDATE bot_tasks SET paused = 1, next_at = NULL WHERE person = ?", gone)
 		sql.run("UPDATE bot_watches SET paused = 1 WHERE person = ?", gone)
 		sql.run(

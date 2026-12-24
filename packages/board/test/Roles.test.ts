@@ -35,6 +35,21 @@ const world = (role: Role = "member") => {
 }
 const agent: Actor = { by: BOT, kind: "agent", for: BEN, door: "mcp", at: 9 }
 
+/** Ben's agent waits for his yes to file an issue. */
+const waits = (board: ReturnType<typeof world>["board"], id: string) =>
+	board.approvals.ask(
+		{
+			id,
+			bot: BOT,
+			for: BEN,
+			day: "1970-01-01",
+			why: "It is new",
+			held: { command: "IssueFile", input: JSON.stringify({ title: "Held" }), key: id },
+			shown: "IssueFile",
+		},
+		8,
+	)
+
 /** How a call ended: its refusal's words, or nothing. */
 const said = (work: () => void): string | undefined => {
 	try {
@@ -164,26 +179,13 @@ describe("roles", () => {
 			BOT,
 			BEN,
 		)
-		const call: DoorCall = { actor: agent, link: (path) => path, newId: (type) => `${type}_1` }
-		const door = makeDoor(board, false)
-		// lowered while a question of their agent's waits for their yes
-		sql.run("UPDATE bots SET trusted = 0 WHERE id = ?", BOT)
-		answering(() =>
-			door.act({ command: "IssueArchive", input: { issue: "issue_1" }, key: "a" }, call),
-		)
+		waits(board, "approval_1")
 		board.setRole(BEN, "viewer", person(ADA, 10))
 		assert.isFalse(board.bots.signedIn(BEN, BOT))
 		assert.deepStrictEqual(board.tasks.due(20), [])
 		const issue = board.issues.get("issue_1")
 		assert.deepStrictEqual([issue?.assignee, issue?.delegate], [BEN, null])
-		assert.deepStrictEqual(
-			rows(
-				sql,
-				Schema.Struct({ state: Schema.String }),
-				"SELECT state FROM approvals WHERE state = 'asked'",
-			),
-			[],
-		)
+		assert.strictEqual(board.approvals.get("approval_1")?.state, "withdrawn")
 		// nor may they connect another
 		const again = `agent_${"c".repeat(32)}`
 		assert.include(
@@ -191,6 +193,15 @@ describe("roles", () => {
 			"You can look at this workspace",
 		)
 		assert.isFalse(board.people.works(BEN))
+	})
+
+	it("reads again, as a held command runs, what its agent may do now", () => {
+		const { board } = world("member")
+		waits(board, "approval_1")
+		// made read-only while its question waited
+		board.bots.set(BOT, "mayWrite", false, person(BEN, 10))
+		const answered = makeDoor(board, false).answer("approval_1", true, person(BEN, 11))
+		assert.strictEqual(answered.state, "failed")
 	})
 
 	it("invites someone with a role, an owner by an owner, and withdraws an admin's invitations as they stop being one", () => {

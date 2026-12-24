@@ -321,6 +321,7 @@ describe("a shared bot's keys", () => {
 		["unshared", (board) => board.hosted.edit(MAX, { shared: false }, ada(10))],
 		["removed by its person", (board) => board.bots.disconnect(MAX, ada(10))],
 		["the teammate removed", (board) => board.removePerson(BEN, ada(10), "gone")],
+		["the teammate made a viewer", (board) => void board.setRole(BEN, "viewer", ada(10))],
 		[
 			"its person gone",
 			(board) => {

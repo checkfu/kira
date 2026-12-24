@@ -729,7 +729,7 @@ export const makeHostedBots = (
 				JOIN hosted_bots h ON h.bot = k.bot JOIN bots b ON b.id = k.bot
 				JOIN people p ON p.email = k.person JOIN people o ON o.email = b.owner
 				WHERE k.key_digest = ?1 AND h.shared = 1 AND b.connected = 1
-					AND p.state = 'active' AND o.state = 'active' AND p.role != 'viewer'
+					AND p.state = 'active' AND o.state = 'active'
 				LIMIT 1`,
 				keyDigest,
 			)
