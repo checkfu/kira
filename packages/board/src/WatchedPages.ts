@@ -84,7 +84,8 @@ const decoded = (text: string): string =>
 
 /** The words of a page of HTML, a line for each block of them, read in one pass. */
 const wordsOnPage = (html: string): string => {
-	const lower = html.toLowerCase()
+	// its letters A to Z only: another may grow when made small, and each place in it would be off
+	const lower = html.replaceAll(/[A-Z]+/gu, (letters) => letters.toLowerCase())
 	const parts: Array<string> = []
 	let at = 0
 	while (at < html.length) {
