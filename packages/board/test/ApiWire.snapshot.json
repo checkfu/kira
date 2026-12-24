@@ -1,4 +1,10 @@
 {
+	"AboutMeSave": {
+		"payload": "4cb30f9582fe8b4e",
+		"success": "db167710ec1c7ae5",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"ApprovalAnswer": {
 		"payload": "79812eb1c97d5c73",
 		"success": "bf47b60c3ba85db5",
@@ -1508,6 +1514,48 @@
 	"Sessions": {
 		"payload": "2f65e70264ee6676",
 		"success": "a34fd6ef62d3f054",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"SharedNoteAnswer": {
+		"payload": "1cd08490c762bc2e",
+		"success": "3eacb7e067800267",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"SharedNoteArchive": {
+		"payload": "4e582a7ed8803104",
+		"success": "ffedc79db3c4ff61",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"SharedNoteEdit": {
+		"payload": "a1df5008dfd434ab",
+		"success": "ffedc79db3c4ff61",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"SharedNoteGet": {
+		"payload": "eeb724f98ae24fca",
+		"success": "8cc264d2c6329a9e",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"SharedNoteMake": {
+		"payload": "fa50a2cec690bf8f",
+		"success": "ffedc79db3c4ff61",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"SharedNotePropose": {
+		"payload": "19409ef25ecae6ed",
+		"success": "9b13250be730f89d",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"SharedNotesGet": {
+		"payload": "3eacb7e067800267",
+		"success": "0ed3d24a5b14e257",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

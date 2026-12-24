@@ -118,6 +118,9 @@ export const TABLES = [
 	"bot_suggestions",
 	"main_bots",
 	"skills",
+	"shared_notes",
+	"shared_note_proposals",
+	"about_people",
 	"bot_watch_hits",
 	"bot_watch_pages",
 	"bot_code",
@@ -349,6 +352,9 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone
 	bot_note_proposals: "from_person = ?1 OR bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	// a shared note proposed and not sent on yet is its person's alone, as is what they say of themselves
+	shared_note_proposals: "sent = 1 OR person = ?1",
+	about_people: "person = ?1",
 	// what a bot suggested to its person, and which bot is their main one: theirs alone
 	bot_suggestions: "person = ?1",
 	main_bots: "person = ?1",

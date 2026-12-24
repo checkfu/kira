@@ -36,6 +36,7 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"Remember",
 	"Forget",
 	"Recall",
+	"ProposeShared",
 	// a run may not switch automations off or archive them: that is a person's call, as only a
 	// person turns one on
 	"AutomationTurnOff",

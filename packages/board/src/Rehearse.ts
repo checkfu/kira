@@ -119,6 +119,7 @@ const heldBy = (sql: Sql) => ({
 	bots: idsOf(sql, "bots"),
 	hosted: idsOf(sql, "hosted_bots", "bot"),
 	skills: idsOf(sql, "skills"),
+	sharedNotes: idsOf(sql, "shared_notes"),
 	chats: rows(
 		sql,
 		Schema.Struct({ id: Schema.String, person: Schema.String }),
@@ -258,6 +259,20 @@ const readsOf = (
 				holds: { table: "skills", ids: held.skills },
 			},
 		],
+		SharedNotesGet: [
+			{
+				of: "every shared note, those put away too",
+				call: Effect.map(api.SharedNotesGet(undefined, who), (page) =>
+					page.notes.map((note) => note.id),
+				),
+				holds: { table: "shared_notes", ids: held.sharedNotes },
+			},
+		],
+		SharedNoteGet: each(
+			held.sharedNotes,
+			(id) => `shared_notes ${id}`,
+			(id) => api.SharedNoteGet({ id }, who),
+		),
 		SkillGet: each(
 			held.skills,
 			(id) => `skills ${id}`,

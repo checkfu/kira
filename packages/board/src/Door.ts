@@ -944,6 +944,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 				memory: kept === null ? null : memoryLine(kept.doc.id, kept.memory),
 				// and its other notes, newest first: path, first line and size. Recall reads one whole
 				notes: kept === null ? null : { all: kept.all, latest: kept.notes },
+				// what every bot here reads; and what its person says of themselves, to a bot of theirs that
+				// lives in kira, and never in a teammate's chat with it
+				shared: board.sharedNotes.forBot(
+					kept === null || board.hosted.get(call.actor.by) === undefined ? null : person,
+				),
 				// what an automation may run as for its person: AutomationSaveDraft's bot names one
 				bots: runsAsOf(person).map((line) =>
 					line.id === call.actor.by ? { ...line, you: true as const } : line,

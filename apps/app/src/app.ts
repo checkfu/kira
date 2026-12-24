@@ -49,6 +49,7 @@ import {
 	TablePage,
 	ThreadsPage,
 	WhiteboardPage,
+	SharedNotes,
 	Skills,
 	Yours,
 	BotsLanding,
@@ -316,6 +317,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsChanges: "bots",
 	BotsConnectors: "bots",
 	BotsSkills: "bots",
+	BotsSharedNotes: "bots",
 	BotsImport: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
@@ -684,6 +686,11 @@ export const app = createApp({
 				return Skills(h, {
 					fallback: arriving(h, LoadingShape.List()),
 					key: "bots-skills",
+				})
+			case "BotsSharedNotes":
+				return SharedNotes(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-shared-notes",
 				})
 			case "BotsConnectors":
 				return BotsPage(h, {

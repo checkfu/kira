@@ -644,6 +644,7 @@ const ROWS = {
 	Propose: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NeedsApproval" },
 	Remember: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NotYours" },
 	Forget: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
+	ProposeShared: { input: () => ({ path: "rules.md", text: "Be brief" }), expect: "answered" },
 	Recall: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	// no error group is Ben's: it is not there to link
 	WatchAdd: { input: () => ({ phrase: "outage", prompt: "Look into it" }), expect: "NotYours" },
