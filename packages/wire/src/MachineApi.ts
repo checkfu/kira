@@ -8,7 +8,9 @@ import {
 	HttpApiSchema,
 } from "effect/http-api"
 import {
+	AGENT_COMMANDS_MOST,
 	AGENT_OPTIONS_MOST,
+	AgentCommand,
 	AgentOption,
 	AgentOptions,
 	ASKED_MOST,
@@ -63,7 +65,9 @@ export {
 
 /** The board's words, for whoever speaks to kira through this declaration. */
 export {
+	AGENT_COMMANDS_MOST,
 	AGENT_OPTIONS_MOST,
+	AgentCommand,
 	AgentOption,
 	AgentOptions,
 	ASKED_MOST,

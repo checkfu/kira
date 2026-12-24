@@ -322,7 +322,7 @@ export const runAcpSession = (
 				stop: Effect.void,
 				setMode: () => Effect.succeed("not_running"),
 				setOption: () => Effect.succeed("not_running"),
-				options: Effect.succeed({ modes: null, options: [] }),
+				options: Effect.succeed({ modes: null, options: [], commands: [] }),
 				end: Effect.void,
 				exited: Effect.succeed("ended" as const),
 			}
@@ -485,6 +485,12 @@ export const runAcpSession = (
 					}
 					if (update._tag === "options") {
 						yield* standsAt(update.options)
+					}
+					if (update._tag === "commands") {
+						const { commands } = update
+						yield* options.offers(
+							yield* Ref.updateAndGet(offered, (from) => ({ ...from, commands })),
+						)
 					}
 					if (update._tag === "limits") {
 						yield* options.limits(update.limits)
