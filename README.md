@@ -140,9 +140,11 @@ To import issues from an external tracker, set `TRACKER_API_URL` to its HTTPS Gr
 
 ## Backup and upgrades
 
-Download a personal backup in **Settings → Backup**. It excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in chats with bots is kept in the workspace’s database, for search, and is in its backups. Uploaded files stay in R2. For full workspace recovery, contact the deployer. To seed an empty workspace with your copy, upload it to R2 as `seed/backup.ndjson` (one from an older kira, as `seed/backup.json`) and call `POST <door URL>/seed`.
+Download a personal backup in **Settings → Backup**. It excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in chats with bots is kept in the workspace’s database, for search, and is in its backups. Uploaded files stay in R2, each in two buckets, `Files` and `Copies`. For full workspace recovery, contact the deployer. To seed an empty workspace with your copy, upload it to R2 as `seed/backup.ndjson` (one from an older kira, as `seed/backup.json`) and call `POST <door URL>/seed`.
 
 kira also backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in R2. To restore one into an empty workspace, copy it to the same place and make the same call. Nobody can use the workspace until it finishes.
+
+Every file and every backup is also copied to the `Copies` bucket. If `Files` is lost, take the newest backup from `Copies`; after the restore, kira looks for each file in both buckets, puts back what either has, and writes the names of those in neither to `restore/files.json` in `Files`. A deleted file stays in `Copies` for as long as a kept backup may name it. A restore doesn't bring back secrets, the agent service's keys, the GitHub app or which devices get notices: set those up again.
 
 Upgrades run migrations automatically; back up first. Before each schema migration on Cloudflare, kira saves a 30-day recovery bookmark under `bookmarks/` in R2.
 

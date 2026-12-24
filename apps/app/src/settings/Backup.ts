@@ -62,6 +62,17 @@ export const Backup = Html.component({
 								h.span.attrs(sx(part.hint, part.hintWrap)).children(backupWords(size, nowOf(h))),
 								null,
 							),
+						(size?.files?.missing ?? 0) > 0 &&
+							row(
+								h,
+								"Missing files",
+								h.span
+									.attrs(sx(part.hint, part.hintWrap))
+									.children(
+										`${size?.files?.missing} of the uploaded files can’t be found: tell whoever runs this workspace.`,
+									),
+								null,
+							),
 						bytes !== null &&
 							row(
 								h,
