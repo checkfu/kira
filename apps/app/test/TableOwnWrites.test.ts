@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { SetCells } from "../src/Kira.ts"
+import { AddRow, AddRows, SetCells } from "../src/Kira.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -170,6 +170,65 @@ describe("a cell written while the board can't be reached", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.provideMerge(writes, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
+	})
+})
+
+describe("rows added while the board can't be reached", () => {
+	const table = () =>
+		world((b) => {
+			b.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			b.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(BEA, 3), "k-f1")
+			b.tables.addRow({ id: "r1", table: "t1", cells: { f_name: "First" } }, person(BEA, 4), "k-r1")
+		})
+	const back = (line: Line) =>
+		Effect.gen(function* () {
+			// two misses and a landed call whose answer is lost, then the network is back
+			yield* TestClock.adjust("2 seconds")
+			line.is = "losing answers"
+			yield* TestClock.adjust("10 seconds")
+			line.is = "up"
+			yield* TestClock.adjust("15 seconds")
+			yield* TestHost.settle
+		})
+
+	// SEEN: New row was refused, and pressed again and again it did nothing till the network was back
+	it("are made once each when it can be, one for each press", async () => {
+		const { board, layer } = table()
+		const line: Line = { is: "cut" }
+		const adds = Layer.fresh(AddRow.layer).pipe(Layer.provide(overLine(line, "RowAdd")))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			yield* back(line)
+			assert.strictEqual(board.tables.rows("t1", { take: 20 }).rows.length, 3)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(adds, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
+	})
+
+	// SEEN: a paste waited behind a Retry button, and was gone with the page
+	it("by a paste are made once, with nothing to press", async () => {
+		const { board, layer } = table()
+		const line: Line = { is: "cut" }
+		const adds = Layer.fresh(AddRows.layer).pipe(Layer.provide(overLine(line, "RowsPaste")))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /First/u }))
+			yield* page.fire(HtmlLocator.role("grid"), "paste", { text: "One\nTwo\nThree", files: [] })
+			yield* back(line)
+			yield* page.expect(HtmlLocator.role("button", { name: "Retry paste" })).toBeAbsent()
+			assert.deepStrictEqual(
+				board.tables.rows("t1", { take: 20 }).rows.map((row) => row.cells["f_name"]),
+				["One", "Two", "Three"],
+			)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(adds, layer).pipe(Layer.provideMerge(TestClock.layer()))),
 			Effect.runPromise,
 		)
 	})
