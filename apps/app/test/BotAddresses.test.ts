@@ -24,8 +24,7 @@ describe("an old address", () => {
 		assert.strictEqual(landsOn("/agents/session/agent_1/2027-01-15"), "/bots (redirected)")
 		assert.strictEqual(landsOn("/bots/refused"), "/bots (redirected)")
 		assert.strictEqual(landsOn("/agents/refused"), "/bots (redirected)")
-		assert.strictEqual(landsOn("/bots/skills"), "/bots (redirected)")
-		assert.strictEqual(landsOn("/agents/skills"), "/bots (redirected)")
+		assert.strictEqual(landsOn("/agents/skills"), "/bots/skills (redirected)")
 		// the list of groups is gone: a group is a conversation in the one list
 		assert.strictEqual(landsOn("/bots/groups"), "/bots (redirected)")
 		assert.strictEqual(landsOn("/agents/groups"), "/bots (redirected)")

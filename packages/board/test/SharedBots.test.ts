@@ -379,11 +379,19 @@ const ROWS = {
 	IssueDelegate: { input: () => ({ issue: "KIR-1", agent: MAX }), expect: "answered" },
 	IssueSetLabels: { input: () => ({ issue: "KIR-1", labels: [] }), expect: "answered" },
 	LabelCreate: { input: () => ({ name: "From Ben's chat" }), expect: "answered" },
+	LabelRename: {
+		input: () => ({ label: "From Ben's chat", name: "Ben's" }),
+		expect: "answered",
+	},
+	LabelArchive: { input: () => ({ label: "Ben's" }), expect: "answered" },
+	LabelRestore: { input: () => ({ label: "Ben's" }), expect: "answered" },
 	IssueArchive: { input: () => ({ issue: "KIR-2" }), expect: "answered" },
 	IssueRestore: { input: () => ({ issue: "KIR-2" }), expect: "answered" },
 	MessagePost: { input: () => ({ issue: "KIR-1", body: "From Ben's chat" }), expect: "answered" },
 	// what it wrote, posted or suggested for its person is theirs: a teammate's turn changes none of it
 	MessageEdit: { input: (made) => ({ message: made.message, body: "Edited" }), expect: "NotYours" },
+	// the message is an issue's, and only a channel keeps pins
+	MessagePin: { input: (made) => ({ message: made.message, pinned: true }), expect: "NotFound" },
 	IssueSetParent: { input: () => ({ issue: "KIR-2", parent: "KIR-1" }), expect: "answered" },
 	IssueLink: {
 		input: () => ({ issue: "KIR-1", kind: "relates", to: "KIR-2" }),
@@ -473,6 +481,31 @@ const ROWS = {
 		expect: "answered",
 	},
 	RowSet: { input: (made) => ({ row: made.row, set: { Name: "Theirs" } }), expect: "answered" },
+	TableChangeColumn: {
+		input: (made) => ({ table: made.table, column: "Size", name: "Seats" }),
+		expect: "answered",
+	},
+	// its cells hold something, so it waits for a yes
+	TableRemoveColumn: {
+		input: (made) => ({ table: made.table, column: "Seats" }),
+		expect: "NeedsApproval",
+	},
+	TableRestoreColumn: {
+		input: (made) => ({ table: made.table, column: "Seats" }),
+		expect: "NotFound",
+	},
+	TableAddView: {
+		input: (made) => ({ table: made.table, name: "Ben's view" }),
+		expect: "answered",
+	},
+	TableSetView: {
+		input: (made) => ({ table: made.table, view: "Ben's view", layout: "board" }),
+		expect: "answered",
+	},
+	TableRemoveView: {
+		input: (made) => ({ table: made.table, view: "Ben's view" }),
+		expect: "answered",
+	},
 	TableArchive: { input: (made) => ({ table: made.table }), expect: "answered" },
 	TableRestore: { input: (made) => ({ table: made.table }), expect: "answered" },
 	RowArchive: { input: (made) => ({ row: made.row }), expect: "answered" },

@@ -31,6 +31,7 @@ import {
 	HostedBots,
 	HostedBotsRetired,
 	HostedBotsShared,
+	SkillsOf,
 	readFailed,
 	refusedAs,
 	RetryBotChat,
@@ -64,6 +65,7 @@ import { askedOf, doorAnswers, madeBy } from "./Made.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { MakeGroup } from "./GroupCalls.ts"
 import { chatCards } from "./ChatCards.ts"
+import { skillCommands } from "./SkillCommands.ts"
 import { ShowThinking, ThinkingShown } from "./Thinking.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
@@ -519,6 +521,21 @@ export const BotChatPage = Html.component({
 					? undefined
 					: {}
 			},
+		},
+		// the skills its slash commands name: not asked where no bot has any
+		skills: {
+			query: SkillsOf,
+			args: ({ queries }) =>
+				[
+					...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
+					...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
+				].some(
+					(each) =>
+						each.id === Option.getOrUndefined(AsyncResult.value(queries.chat))?.bot &&
+						each.skills.length > 0,
+				)
+					? { archived: false }
+					: undefined,
 		},
 		// what became of what it held for a yes: a held call waits only while its approval does
 		approvals: { query: ApprovalsPastOf, args: () => ({ take: 50 }) },
@@ -1292,6 +1309,7 @@ export const BotChatPage = Html.component({
 									: bot?.paused === true
 										? pausedWords(name, mine)
 										: null,
+							commands: skillCommands(h.queries.skills, bot?.skills ?? []),
 							hints: false,
 							// the caret is in the box as the page opens, or as soon as the box takes words: a
 							// chat just begun opens while its bot starts, the box held, and what a person

@@ -91,10 +91,10 @@ describe("writing a large object", () => {
 					"x".repeat(MB),
 				)
 			}
-			const lines = board.backupLines()
+			const lines = board.backupLines(1)
 			let most = 0
 			const next = Effect.sync(() => {
-				const text = lines.next()
+				const text = lines.next(1)
 				most = Math.max(most, text?.length ?? 0)
 				return text
 			})

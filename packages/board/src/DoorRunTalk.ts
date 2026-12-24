@@ -12,7 +12,14 @@ import type { DoorCore } from "./DoorRunCore.ts"
 
 type TalkCommand = Extract<
 	Command,
-	"MessagePost" | "CodeSay" | "CodeStart" | "MessageEdit" | "Propose" | "Handoff" | "SecretAsk"
+	| "MessagePost"
+	| "CodeSay"
+	| "CodeStart"
+	| "MessageEdit"
+	| "MessagePin"
+	| "Propose"
+	| "Handoff"
+	| "SecretAsk"
 >
 
 /** The door's talk commands. */
@@ -237,6 +244,11 @@ export const makeTalkActs = (core: DoorCore) => {
 				return {
 					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
 				}
+			}
+			case "MessagePin": {
+				const { message, pinned } = decode(Acts.MessagePin.input, input)
+				board.pins.set(message.trim(), pinned, call.actor, key)
+				return { done: pinned ? "Pinned the message" : "Took the pin off", message: message.trim() }
 			}
 			case "MessageEdit": {
 				const given = decode(Acts.MessageEdit.input, input)

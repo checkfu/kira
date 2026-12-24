@@ -4,7 +4,7 @@ import { AUTOMATION_HOOK_PATH } from "@kira/board/HookSecret"
 import { askedInPath, LOGO_GATE_PATH, LOGO_PATH } from "@kira/board/Logos"
 import {
 	dropClaims,
-	FRAME_HEADERS,
+	PAGE_HEADERS,
 	fromAnotherSite,
 	GITHUB_HOOK_PATH,
 } from "@kira/board/ScreensDoor"
@@ -92,7 +92,7 @@ const unframed = (response: Response) => {
 		return response
 	}
 	const answer = new Response(response.body, response)
-	for (const [name, value] of Object.entries(FRAME_HEADERS)) {
+	for (const [name, value] of Object.entries(PAGE_HEADERS)) {
 		if (!answer.headers.has(name)) {
 			answer.headers.set(name, value)
 		}

@@ -280,6 +280,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			"message",
 			shown.map((message) => message.id),
 		)
+		const pinned =
+			type === "channel"
+				? board.pins.pinnedAmong(shown.map((message) => message.id))
+				: new Map<string, string>()
 		return {
 			thread: shown.map((message) => {
 				const person = nameOf(message.author)
@@ -308,6 +312,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 								...(message.spot.place === undefined ? {} : { pin: message.spot.place }),
 							}),
 					...(message.resolved ? { resolved: true } : {}),
+					...(pinned.has(message.id) ? { pinned: true as const } : {}),
 				}
 			}),
 			moreMessages: all.length > THREAD_SHOWN,

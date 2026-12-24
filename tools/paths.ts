@@ -14,7 +14,7 @@ import * as pages from "../apps/app/scenes/pages.ts"
 import { basic } from "../apps/app/scenes/designs.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
-import { browser, SIZES } from "./Camera.ts"
+import { browser, isRefused, SIZES } from "./Camera.ts"
 import { LAYOUTS, layouts } from "./PathLayouts.ts"
 import { gone, must, seen, settled } from "./PathWalk.ts"
 import type { Path } from "./PathWalk.ts"
@@ -187,6 +187,29 @@ const PATHS: ReadonlyArray<Path> = [
 				page.getByRole("switch", { name: "When kira is closed" }),
 			)
 			await checked("settings: notifications")
+		},
+	},
+	{
+		name: "a skill is written, given to a bot, and still the bot's when its page is opened again",
+		walk: async ({ page, open }) => {
+			const add = page.getByRole("button", { name: "New skill" })
+			await open("/bots/skills", add)
+			await add.click()
+			const form = page.getByRole("form", { name: "New skill" })
+			await form.getByLabel("Name").fill("weekly-report")
+			await form.getByLabel("When to use it").fill("When someone asks for the report")
+			await form.getByLabel("Instructions").fill("Say it in five lines.")
+			await form.getByRole("button", { name: "Save skill" }).click()
+			await seen(page.getByRole("button", { name: "weekly-report" }))
+			const more = page.getByText(/^More about Ivy/u)
+			const given = page.getByRole("switch", { name: /weekly-report/u })
+			await open(`/bots/yours/${BOT}`, more)
+			await more.click()
+			await given.click()
+			await seen(page.getByRole("switch", { name: /weekly-report/u, checked: true }))
+			await open(`/bots/yours/${BOT}`, more)
+			await more.click()
+			await seen(page.getByRole("switch", { name: /weekly-report/u, checked: true }))
 		},
 	},
 	{
@@ -374,6 +397,11 @@ const main = Effect.gen(function* () {
 			const page = await context.newPage()
 			const threw: Array<string> = []
 			page.on("pageerror", (error) => threw.push(error.stack ?? error.message))
+			page.on("console", (line) => {
+				if (isRefused(line.text())) {
+					threw.push(line.text())
+				}
+			})
 			try {
 				await path.walk({
 					page,

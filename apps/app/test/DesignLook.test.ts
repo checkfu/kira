@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { PicturesHtml } from "@kira/board/CanvasHtml"
 import { cutOf, groundOf, lookPicture, onPixels, scaleOf } from "../src/design/Look.ts"
 
 const LAYER = { x: 24, y: 100, width: 320, height: 200 }
@@ -28,18 +29,21 @@ describe("a layer drawn for an agent to see", () => {
 	})
 
 	it("holds its ground in an SVG of the cut's size, with its pictures closed for XML", () => {
-		const ground = groundOf('<img src="/api/files/a">', new Map([["/api/files/a", "data:,"]]))
+		const ground = groundOf(
+			PicturesHtml.make('<img src="/api/files/a">'),
+			new Map([["/api/files/a", "data:,"]]),
+		)
 		const picture = lookPicture(ground, LAYER, [])
 		assert.include(picture, 'width="320" height="200" viewBox="24 100 320 200"')
 		assert.include(picture, '<img src="data:,"/>')
 		assert.include(picture, "box-sizing: border-box")
 	})
 	it("shows one layer alone when asked, unfaded and uncut by what holds it", () => {
-		const ground = groundOf("<p></p>", new Map(), "layer-1")
+		const ground = groundOf(PicturesHtml.make("<p></p>"), new Map(), "layer-1")
 		assert.include(ground, "[data-ground] { visibility: hidden; }")
 		assert.include(ground, '[data-layer="layer-1"] { visibility: visible; }')
 		assert.include(ground, ':has([data-layer="layer-1"]) { opacity: 1 !important')
-		assert.notInclude(groundOf("<p></p>", new Map()), "visibility")
+		assert.notInclude(groundOf(PicturesHtml.make("<p></p>"), new Map()), "visibility")
 	})
 
 	it("cuts whole pixels of its picture, from where the page drew the layer", () => {

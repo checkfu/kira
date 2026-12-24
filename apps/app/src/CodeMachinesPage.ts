@@ -5,7 +5,7 @@ import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
 import { ageOf, harnessLabel, RenameMachine, RevokeMachine } from "./Code.ts"
-import { bytesWords } from "./CodeFiles.ts"
+import { bytesWords } from "./SizeWords.ts"
 import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
 import {
 	EditCode,

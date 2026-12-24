@@ -28,6 +28,14 @@ export const HELD_WORDS: Readonly<
 		does: "change what it should do",
 		many: () => "change what it should do",
 	},
+	TableRemoveColumn: {
+		does: "take a column off a table",
+		many: (n) => `take ${n} columns off tables`,
+	},
+	TableChangeColumn: {
+		does: "take choices off a table's column",
+		many: (n) => `take choices off ${n} columns`,
+	},
 	act_many: { does: "do several things at once", many: () => "do several things at once" },
 	automation_step: { does: "run an automation's step", many: (n) => `run ${n} automation steps` },
 }
@@ -158,6 +166,13 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		case "ProjectArchive": {
 			const name = nameIn(command, shown.split("\n"))
 			return sentence(name === undefined ? does : `${does}: ${name}`)
+		}
+		case "TableRemoveColumn":
+		case "TableChangeColumn": {
+			const [takes, table] = [onlyField("Takes", head), onlyField("Table", head)]
+			return sentence(
+				takes === undefined || table === undefined ? does : `take ${takes} in ${table}`,
+			)
 		}
 		case "UndoSession": {
 			const count = /^Undo (\d+) /u.exec(head[0] ?? "")?.[1]

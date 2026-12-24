@@ -47,6 +47,7 @@ import {
 	TablePage,
 	ThreadsPage,
 	WhiteboardPage,
+	Skills,
 	Yours,
 	BotsLanding,
 	channelProps,
@@ -310,6 +311,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Bots: "bots",
 	BotsChanges: "bots",
 	BotsConnectors: "bots",
+	BotsSkills: "bots",
 	BotsImport: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
@@ -657,6 +659,11 @@ export const app = createApp({
 					props: {
 						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
 					},
+				})
+			case "BotsSkills":
+				return Skills(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-skills",
 				})
 			case "BotsConnectors":
 				return BotsPage(h, {

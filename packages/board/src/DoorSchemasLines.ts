@@ -192,6 +192,8 @@ export interface DoorCall {
 			| "skill"
 			| "table"
 			| "column"
+			| "view"
+			| "filter"
 			| "row",
 	) => string
 }

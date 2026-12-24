@@ -95,7 +95,7 @@ describe("seeding an empty workspace from its bucket", () => {
 				person(ADA, 2),
 				"k1",
 			)
-			const text = from.backupLines().next() ?? ""
+			const text = from.backupLines(1).next(1) ?? ""
 			const { sql, transaction } = memoryStorage()
 			const board = makeBoard(sql)
 			const nothing = board.backup()

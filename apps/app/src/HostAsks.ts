@@ -6,7 +6,7 @@ import {
 	proposedPlanOf,
 	questionOf,
 } from "@kira/board/CodeFeed"
-import { inputSaid } from "@kira/wire/ToolInput"
+import { doingOf, readingOf } from "./CallReading.ts"
 import { Effect, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -54,50 +54,10 @@ const styles = stylex.create({
 	late: { margin: 0, color: color.muted, fontSize: font.sm },
 })
 
-/**
- * What a call to one of the host's tools does, in words: what the agent wants to do, and what
- * the line under it is. A tool not named here is said by its name.
- */
-/** What a call does: what the agent wants to do, and the label of the line under it. */
-export interface Doing {
-	readonly wants: string
-	readonly label: string
-}
-
-export const doingOf = (tool: string): Doing => {
-	switch (tool) {
-		case "bash": {
-			return { wants: "run a command", label: "Runs" }
-		}
-		case "write": {
-			return { wants: "write a file", label: "Writes" }
-		}
-		case "edit": {
-			return { wants: "edit a file", label: "Edits" }
-		}
-		case "delete": {
-			return { wants: "delete a file", label: "Deletes" }
-		}
-		case "copy_file": {
-			return { wants: "copy a file", label: "Copies" }
-		}
-		default: {
-			return { wants: `use ${tool}`, label: "With" }
-		}
-	}
-}
-
 const CHOICES = [
 	{ id: "allow", label: "Allow", answered: "Allowed", primary: true },
 	{ id: "deny", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
-
-/** What a yes to a tool call would run or send, all of it, from its input as the server hands it over. */
-export const readingOf = (input: string): string =>
-	Option.match(Schema.decodeOption(Schema.fromJsonString(Schema.Json))(input), {
-		onNone: () => input,
-		onSome: inputSaid,
-	})
 
 const HostAsksMessage = UiSchema.TaggedEnum({
 	/** the words typed to a plan */
