@@ -134,6 +134,7 @@ import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
+import { makeDesignThumbs } from "./DesignThumbs.ts"
 import { makeDesigns } from "./Designs.ts"
 import { makeDuplicates } from "./Duplicates.ts"
 import { makeWhiteboards } from "./Whiteboards.ts"
@@ -517,6 +518,11 @@ export const makeBoard = (
 		docs,
 		(design, file) => files.attachedTo("doc", design, file),
 		(design, bot, layers) => atWork.did(design, bot, layers, false),
+	)
+	const designThumbs = makeDesignThumbs(
+		sql,
+		(design) => designs.canvas(design),
+		() => records.beat(),
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
 	const duplicates = makeDuplicates(sql, records, docs, designs, whiteboards)
@@ -2387,6 +2393,7 @@ export const makeBoard = (
 			nudged.clear()
 			return changed
 		},
+		designThumbs,
 		/** A bot said it is done with a design: the pages that have it open show it at work no longer. */
 		designDone: (design: string, bot: string): void => atWork.did(design, bot, [], true),
 		/** What bots did to designs since this was last asked, for the pages on them; asking empties it. */

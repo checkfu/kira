@@ -193,6 +193,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "runs the server has still to stop on the host: a chore, not content",
 	},
 	{
+		table: "design_thumbs",
+		why: "small pictures of designs: each is drawn again from its design",
+	},
+	{
 		table: "code_terminals",
 		why: "the terminals open now on people's machines: not history",
 	},
