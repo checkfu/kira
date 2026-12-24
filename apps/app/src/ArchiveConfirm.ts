@@ -1,3 +1,4 @@
+import { whereRuns } from "@kira/board/CodeSessions"
 import type { CodeSession, CodeSessionListed } from "@kira/board/CodeSessions"
 import type { MachineListed } from "@kira/board/Machines"
 import type { Html } from "effect/ui/html"
@@ -39,7 +40,7 @@ export const ArchiveConfirm = <M>(
 		key: "archive-session",
 		open: session !== undefined,
 		title: `Archive ${session?.title ?? "this session"}?`,
-		description: `${closesWords(machine?.name ?? "its machine", machine?.online === true, session?.otherTerminals ?? 0, session?.harness === "acp")} What it changed is kept there, and restoring the session brings it back.`,
+		description: `${closesWords(machine?.name ?? "its machine", machine?.online === true, session?.otherTerminals ?? 0, session !== undefined && whereRuns(session) === "agent")} What it changed is kept there, and restoring the session brings it back.`,
 		confirmLabel: "Archive and close",
 		onCancel: options.onCancel,
 		onConfirm: options.onConfirm,

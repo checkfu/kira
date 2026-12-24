@@ -35,7 +35,9 @@ const setUp = (oldest?: string) => {
 	board.people.invite(BEN, person(ADA, 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
 	board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+	board.machines.saidAcp(MINI, true)
 	board.machines.connect({ id: OTHER, name: "Laptop" }, person(ADA, 2))
+	board.machines.saidAcp(OTHER, true)
 	const kept = new Map<string, string | Uint8Array>()
 	const line = { up: true, takes: true, full: false }
 	/** what the machine routes were told of replies being written */
@@ -138,7 +140,7 @@ const setUp = (oldest?: string) => {
 		})
 	const start = () =>
 		board.code.start(
-			{ id: NEW, title: "Read", prompt: "Read it", machine: MINI, harness: "claude-code" },
+			{ id: NEW, title: "Read", prompt: "Read it", machine: MINI, harness: "acp" },
 			person(ADA, 5),
 			"k1",
 		)
@@ -242,7 +244,7 @@ describe("what a machine says it can do", () => {
 		() =>
 			Effect.gen(function* () {
 				const { board, asMachine } = setUp()
-				assert.isFalse(board.machines.saidAcpOf(MINI))
+				board.machines.saidAcp(MINI, false)
 				// a call that says nothing changes nothing
 				yield* (yield* asMachine(MINI)).sessions()
 				assert.isFalse(board.machines.saidAcpOf(MINI))

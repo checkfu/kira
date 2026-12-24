@@ -47,6 +47,7 @@ import {
 	isOver,
 	standingIn,
 	startFailedWords,
+	whereRuns,
 } from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
 import {
@@ -837,7 +838,7 @@ export const CodeSessionPage = Html.component({
 			args: ({ props, queries }) => {
 				const card = sessionOf(queries.detail)
 				const plan = feedPlan(card)
-				return card === undefined || (card.machine !== null && card.harness !== "acp")
+				return card === undefined || whereRuns(card) === "terminal"
 					? undefined
 					: { id: props.id, read: plan === "gone" ? "none" : plan }
 			},
@@ -913,8 +914,7 @@ export const CodeSessionPage = Html.component({
 				if (
 					!card ||
 					card.id !== props.id ||
-					card.machine === null ||
-					card.harness !== "acp" ||
+					whereRuns(card) !== "agent" ||
 					card.place?._tag !== "Worktree" ||
 					card.archived ||
 					model.naming === null ||
@@ -1373,12 +1373,7 @@ export const CodeSessionPage = Html.component({
 		// where it runs: on the agents' host; as an agent on a machine, whose line is the
 		// conversation, read from its feed as a hosted one's is; or (legacy) in a terminal there, as
 		// sessions once did: kira no longer shows a terminal, so such a session is read only
-		const runs =
-			card === undefined || card.machine === null
-				? "host"
-				: card.harness === "acp"
-					? "agent"
-					: "legacy"
+		const runs = card === undefined ? "host" : whereRuns(card)
 		const onMachine = runs !== "host"
 		const onAgent = runs === "agent"
 		const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
@@ -1497,7 +1492,7 @@ export const CodeSessionPage = Html.component({
 		// as the server last heard. A machine's agent asks in its terminal, and is answered there.
 		const asking =
 			card !== undefined &&
-			runs !== "legacy" &&
+			runs !== "terminal" &&
 			!ended &&
 			run === "running" &&
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
@@ -2106,9 +2101,9 @@ export const CodeSessionPage = Html.component({
 							style: styles.offline,
 							text: `${machineName} is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is.`,
 						}),
-					runs === "legacy"
+					runs === "terminal"
 						? h.p
-								.key("legacy")
+								.key("terminal")
 								.attrs({ role: "status", ...sx(styles.legacy) })
 								.children(LEGACY_WORDS(machineName))
 						: ConversationViewport(h, {
@@ -2290,7 +2285,7 @@ export const CodeSessionPage = Html.component({
 					// only what they could send can be quoted into
 					card !== undefined &&
 						!ended &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						card.archived !== true &&
 						card.owner === me?.email &&
 						QuoteSelection(h, {
@@ -2567,7 +2562,7 @@ export const CodeSessionPage = Html.component({
 						}),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						card.owner === me?.email &&
 						WaitingMessages(h, {
 							key: `waiting:${h.props.id}`,
@@ -2576,7 +2571,7 @@ export const CodeSessionPage = Html.component({
 						}),
 					!ended &&
 						card !== undefined &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						Composer(h, {
 							key: h.props.id,
 							props: {
@@ -2690,7 +2685,7 @@ export const CodeSessionPage = Html.component({
 					// what became of the last message, and what Enter does while it works: this person's to swap
 					!ended &&
 						card !== undefined &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						card.owner === me?.email &&
 						(model.note !== null || (working && !starting)) &&
 						h.div
