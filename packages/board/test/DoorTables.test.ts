@@ -519,6 +519,60 @@ describe("a connected agent and tables", () => {
 })
 
 // KIR-1059: the door's search finds what the page's search finds, rows and automations among them
+describe("a table read as a sheet", () => {
+	it("answers the rows asked for as CSV, whose pages put together are one file", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: [...TEN, { Name: "=1+1, please" }] })
+		const asked = { format: "csv", sort: [{ column: "Name" }], limit: 6 } as const
+		const first = made.read(table, asked)
+		assert.deepStrictEqual(first.rows, [])
+		const last = made.read(table, { ...asked, after: first.cursor ?? assert.fail("one page") })
+		assert.isNull(last.cursor)
+		const file = `${first.csv?.text}${last.csv?.text}`
+		assert.strictEqual(
+			file,
+			`\uFEFF${[
+				"Name,Amount,Stage,Owner,Signed",
+				'"\'=1+1, please",,,,false',
+				...TEN.map(
+					(row) =>
+						`${row.Name},${row.Amount},${row.Stage},${row.Owner === "me" ? "Ada" : "Bea"},${row.Signed}`,
+				),
+			].join("\r\n")}\r\n`,
+		)
+		const won = made.read(table, {
+			format: "csv",
+			filter: [{ column: "Stage", op: "is", value: "Won" }],
+		})
+		assert.notInclude(won.csv?.text, "Lead")
+		assert.strictEqual(won.csv?.text.trim().split("\r\n").length, 5)
+	})
+
+	it("says when a row in it was written from outside, and marks the agent that read it", () => {
+		const made = door()
+		const table = leads(made)
+		const { actor } = made.call()
+		const rowBy = (id: string, given: { readonly outside?: true }) =>
+			made.board.tables.addRow({ id, table, cells: {} }, { ...actor, ...given }, `k-${id}`)
+		rowBy("row_ours", {})
+		assert.isUndefined(made.read(table, { format: "csv" }).csv?.outside)
+		assert.isUndefined(made.board.bots.marked(CLAUDE, made.call().actor.at))
+		rowBy("row_theirs", { outside: true })
+		assert.isTrue(made.read(table, { format: "csv" }).csv?.outside)
+		assert.strictEqual(made.board.bots.marked(CLAUDE, made.call().actor.at), "Leads")
+	})
+
+	it("is only for a table", () => {
+		const made = door()
+		assert.strictEqual(refusedBy(() => made.read("", { format: "csv" })).tag, "NotFound")
+		assert.strictEqual(
+			refusedBy(() => makeDoor(made.board).get({ mentions: true, format: "csv" }, made.call())).tag,
+			"BadInput",
+		)
+	})
+})
+
 describe("the door's search and a table's rows", () => {
 	it("finds a row by its words with its table, and an automation by its name", () => {
 		const made = door()

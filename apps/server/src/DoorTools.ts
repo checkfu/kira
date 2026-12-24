@@ -385,13 +385,19 @@ const Get = Tool.make("get", {
 		),
 		limit: Schema.optional(
 			Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })).annotate({
-				description: "With table: how many rows, 1 to 200; 50 by default",
+				description: "With table: how many rows, 1 to 200; 50 by default, 200 with format csv",
 			}),
 		),
 		after: Schema.optional(
 			Schema.String.annotate({
 				description:
 					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort",
+			}),
+		),
+		format: Schema.optional(
+			Schema.Literal("csv").annotate({
+				description:
+					"With table: its rows as the text of a CSV file, to hand a person as a sheet, people and links by name",
 			}),
 		),
 		code: Schema.optional(

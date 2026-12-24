@@ -24,6 +24,7 @@ import type {
 	TableSummary,
 	TableViewShown,
 } from "./DoorSchemas.ts"
+import { csvLines, csvOf, tableSheet } from "./Csv.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { passesFilters, rowOrdering } from "./RowsAsked.ts"
@@ -39,6 +40,8 @@ import type { SortBy, TableView, ViewChange } from "./TableViews.ts"
 
 /** How many rows one read of a table answers, unless it asks for fewer or more. */
 const ROWS_READ = 50
+/** And as a sheet, which is wanted whole: the most one read may ask. */
+const ROWS_IN_A_SHEET = 200
 /** How many tables a search lists. */
 const TABLES_FOUND = 20
 
@@ -517,7 +520,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			field: findColumn(table, column).id,
 			direction: direction ?? "asc",
 		}))
-		const take = wanted.limit ?? ROWS_READ
+		const take = wanted.limit ?? (wanted.format === "csv" ? ROWS_IN_A_SHEET : ROWS_READ)
 		const query = digestOf(JSON.stringify([table.id, filters, sort]))
 		const placed = wanted.after === undefined ? undefined : readPlace(wanted.after)
 		if (
@@ -596,11 +599,27 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			"row",
 			shown.map((row) => row.id),
 		)
+		const sheet = () => {
+			const people = new Map(board.people.list().map((each) => [each.email, each.name]))
+			const lines = tableSheet(table, { order: [], hidden: [], filters: [], sort: [] }, shown, {
+				person: (email) => people.get(email) ?? email,
+				prefix: board.settings.prefix(),
+			})
+			return {
+				rows: [],
+				csv: {
+					text: wanted.after === undefined ? csvOf(lines) : csvLines(lines.slice(1)),
+					...(shown.some((row) => outside.has(row.id)) ? { outside: true as const } : {}),
+				},
+			}
+		}
 		const summary = summaryOf(table, call)
 		return {
 			...summary,
 			columns: summary.columns.map((column) => ({ ...column, filters: FILTER_OPS[column.kind] })),
-			rows: shown.map((row) => shownRow(columns, row, outside, call)),
+			...(wanted.format === "csv"
+				? sheet()
+				: { rows: shown.map((row) => shownRow(columns, row, outside, call)) }),
 			total,
 			views: table.views.map((view) => shownView(columns, view)),
 			cursor:

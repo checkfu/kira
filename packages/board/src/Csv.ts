@@ -23,9 +23,14 @@ const cell = (value: string | number): string => {
 	return /[",\r\n]/u.test(words) ? `"${words.replaceAll('"', '""')}"` : words
 }
 
+type Sheet = ReadonlyArray<ReadonlyArray<string | number>>
+
+/** Rows to put after others already written. */
+export const csvLines = (rows: Sheet): string =>
+	rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("")
+
 /** The rows as one text. It begins with the mark by which a spreadsheet knows it is UTF-8. */
-export const csvOf = (rows: ReadonlyArray<ReadonlyArray<string | number>>): string =>
-	`\uFEFF${rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("")}`
+export const csvOf = (rows: Sheet): string => `\uFEFF${csvLines(rows)}`
 
 /** A cell in words, as its column is read: people, links and choices by name. */
 const said = (field: TableField, row: DataRow, called: Called): string | number => {
@@ -47,13 +52,13 @@ const said = (field: TableField, row: DataRow, called: Called): string | number 
 }
 
 /** A table as one of its views shows it: its columns in order, without the hidden, and its rows. */
-export const tableCsv = (
+export const tableSheet = (
 	table: Pick<DataTable, "fields">,
-	view: TableView,
+	view: Pick<TableView, "order" | "hidden" | "filters" | "sort">,
 	rows: ReadonlyArray<DataRow>,
 	called: Called,
 	locale?: string,
-): string => {
+): Sheet => {
 	const live = table.fields.filter((field) => !field.retired)
 	// the title's column is first and never hidden, as the grid has it
 	const title = live.find((field) => field.kind === "text")
@@ -73,11 +78,14 @@ export const tableCsv = (
 		view.sort.length === 0
 			? shown
 			: shown.toSorted(rowOrder(table.fields, view.sort, called, locale))
-	return csvOf([
+	return [
 		columns.map((field) => field.name),
 		...inOrder.map((row) => columns.map((field) => said(field, row, called))),
-	])
+	]
 }
+
+export const tableCsv = (...asked: Parameters<typeof tableSheet>): string =>
+	csvOf(tableSheet(...asked))
 
 /** What an issue is called where a sheet names it by id: people, bots, milestones and labels. */
 interface IssueNames {
