@@ -233,6 +233,7 @@ export const missedWords = (brought: ReadonlyArray<Brought>): string | undefined
 
 const TAG = /<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/giu
 const SRC = /(\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/iu
+const NAME = /\sdata-name\s*=\s*(?:"[^"]*"|'[^']*')/iu
 const STYLE = /(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/iu
 const URL_IN_STYLE = /url\(\s*(&quot;|&#34;|&#39;|&apos;|["']?)(.*?)\1\s*\)/giu
 /** An address outside this design: on another site, or a picture written into the page itself. */
@@ -288,12 +289,34 @@ export const withKept = (html: string, brought: ReadonlyArray<Brought>): string 
 			each._tag === "Stored" ? [[each.uri, `/api/files/${each.file}`] as const] : [],
 		),
 	)
-	return withAddresses(html, (address) => kept.get(address))
+	const drawings = new Map(
+		brought.flatMap((each) => {
+			const drawn = each._tag === "Drawing" ? layerOf(each) : undefined
+			return drawn?.kind === "vector" ? [[each.uri, drawn.content] as const] : []
+		}),
+	)
+	// a drawing is held by its layer, which stands as the picture did
+	const drawn = html.replaceAll(TAG, (tag) => {
+		if (!/^<img\b/iu.test(tag)) {
+			return tag
+		}
+		const [, , double, single, bare] = SRC.exec(tag) ?? []
+		const drawing = drawings.get(unescaped(double ?? single ?? bare ?? ""))
+		const said = [STYLE, NAME].map((each) => each.exec(tag)?.[0] ?? "").join("")
+		return drawing === undefined ? tag : `<div data-kind="vector"${said}>${drawing}</div>`
+	})
+	return withAddresses(drawn, (address) => kept.get(address))
 }
 
-/** What to say of a pasted page's pictures that stayed behind, or nothing when none did. */
-export const leftBehind = (brought: ReadonlyArray<Brought>): string | undefined => {
-	const count = brought.filter((each) => each._tag !== "Stored").length
+/** The pictures of a pasted page it shows nowhere: not kept, or a drawing where only a file can be. */
+const unshown = (html: string, brought: ReadonlyArray<Brought>): ReadonlyArray<Brought> => {
+	const still = new Set(picturesElsewhere(html))
+	return brought.filter((each) => each._tag === "Missed" || still.has(each.uri))
+}
+
+/** What to say of the pictures a pasted page still shows from elsewhere, or nothing when none are. */
+export const leftBehind = (html: string, brought: ReadonlyArray<Brought>): string | undefined => {
+	const count = unshown(html, brought).length
 	return count === 0
 		? undefined
 		: count === 1
