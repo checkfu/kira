@@ -300,6 +300,7 @@ export const pageMessages = {
 	/** the picked layers play a motion: one of the design's, a preset, or a new one */
 	UsedMotion: { name: Schema.String },
 	SetMotion: { name: Schema.String, steps: Schema.Array(MotionStep) },
+	MovedMotionStep: { name: Schema.String, index: Schema.Int, to: Schema.String },
 	RenamedMotion: { from: Schema.String, to: Schema.String },
 	/** the picked layer's motions are played once on the canvas */
 	PressedPlayMotion: {},

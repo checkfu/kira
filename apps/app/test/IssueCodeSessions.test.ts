@@ -98,7 +98,7 @@ describe("an issue's coding sessions", () => {
 			const page = yield* HtmlPlay.make(OnIssue, { archived: false })
 			yield* page.expect(HtmlLocator.role("heading", { name: "Coding sessions" })).toExist()
 			yield* page
-				.expect(HtmlLocator.role("link", { name: /Try 0.*starting/u }))
+				.expect(HtmlLocator.role("link", { name: /Try 0.*Starting/u }))
 				.toHaveAttribute("href", codeSessionHref("code_0"))
 			yield* page.expect(HtmlLocator.role("link", { name: /Try 1/u })).toExist()
 			yield* page.expect(START).toHaveAttribute("href", "/code/issue/KIR-1")
