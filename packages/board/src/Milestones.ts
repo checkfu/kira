@@ -15,7 +15,7 @@ import type { Actor } from "./Values.ts"
 // so deleting and undoing are one flag on one row.
 
 /** MILESTONE_NAME_MOST: the longest a milestone's name may be. */
-const MILESTONE_NAME_MOST = 80
+export const MILESTONE_NAME_MOST = 80
 /** MILESTONES_A_PROJECT: the most live milestones one project keeps. */
 const MILESTONES_A_PROJECT = 50
 

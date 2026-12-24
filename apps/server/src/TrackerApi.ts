@@ -100,7 +100,7 @@ const Document = Schema.Struct({
 
 const GROUPS = new Set(["triage", "backlog", "unstarted", "started", "completed", "canceled"])
 /** The kinds this tracker holds: a chat export's are not among them. */
-type Held = Exclude<Paged, "channels" | "messages">
+type Held = Exclude<Paged, "labels" | "milestones" | "channels" | "messages">
 
 /** The queries, by kind: each reads one page after a cursor. */
 const QUERIES: Readonly<Record<Held, string>> = {
@@ -215,7 +215,7 @@ export const trackerApi =
 			})
 
 		const page = (kind: Paged, after: string | null): Effect.Effect<SourcePage, SourceError> =>
-			kind === "channels" || kind === "messages"
+			kind === "labels" || kind === "milestones" || kind === "channels" || kind === "messages"
 				? Effect.succeed({ items: [], next: null })
 				: held(kind, after)
 		const held = (kind: Held, after: string | null): Effect.Effect<SourcePage, SourceError> =>

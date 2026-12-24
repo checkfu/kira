@@ -65,6 +65,7 @@ describe("starting an import from GitHub", () => {
 		const started: Array<{
 			readonly key: Redacted.Redacted<string>
 			readonly source?: string | undefined
+			readonly project?: string | undefined
 		}> = []
 		const starts = StartImport.toLayer(
 			Effect.succeed((args) =>
@@ -85,11 +86,38 @@ describe("starting an import from GitHub", () => {
 			yield* page.click(start)
 			assert.strictEqual(started.length, 1)
 			assert.strictEqual(started[0]?.source, "github")
+			assert.isUndefined(started[0]?.project)
 			assert.deepStrictEqual(readKey(Redacted.value(started[0]?.key ?? Redacted.make(""))), {
 				repos: ["acme/app", "acme/site"],
 				token: "fake-token-1",
 			})
 			yield* page.expect(HtmlLocator.label("Token, for a private repository")).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, starts)), Effect.runPromise)
+	})
+
+	it("sends the project picked, and says milestones are left out with none", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p_app", title: "The app" }, person(BEA, 2), "p-app")
+		})
+		const started: Array<string | undefined> = []
+		const starts = StartImport.toLayer(
+			Effect.succeed(({ project }) =>
+				Effect.sync(() => {
+					started.push(project)
+					return { error: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
+			yield* TestHost.settle
+			yield* page.type(HtmlLocator.label("Repositories"), "acme/app")
+			yield* page.expect(Locator.text("they are left out")).toExist()
+			yield* page.change(HtmlLocator.label("Project"), { value: "p_app" })
+			yield* page.expect(Locator.text("they are left out")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Start" }))
+			assert.deepStrictEqual(started, ["p_app"])
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, starts)), Effect.runPromise)
 	})
 

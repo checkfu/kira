@@ -55,6 +55,7 @@ interface GitHubIssue {
 	readonly state: string
 	readonly state_reason: string | null
 	readonly assignee: { readonly login: string } | null
+	readonly assignees?: ReadonlyArray<{ readonly login: string }>
 	readonly pull_request?: { readonly url: string }
 }
 
@@ -159,6 +160,7 @@ describe("GitHub's API", () => {
 									state: "closed",
 									state_reason: "not_planned",
 									assignee: { login: "mona" },
+									assignees: [{ login: "mona" }, { login: "hubot" }],
 								}),
 							],
 							"/repos/acme/app/issues?state=all&sort=created&direction=asc&per_page=100&page=2": [
@@ -186,6 +188,9 @@ describe("GitHub's API", () => {
 					projectId: null,
 					parentId: null,
 					teamId: "acme/app",
+					labels: [],
+					milestone: null,
+					alsoAssigned: ["hubot"],
 				})
 				const second = yield* source?.page("issues", first.next) ?? Effect.die("no source")
 				assert.deepStrictEqual(

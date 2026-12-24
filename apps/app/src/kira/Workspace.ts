@@ -1,8 +1,7 @@
 import { PrefixShown } from "@kira/board/Prefixes"
 import { Api } from "@kira/board/Api"
 import { AppCommand } from "../AppCommand.ts"
-import { saveFile } from "../Download.ts"
-import { DateTime, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
