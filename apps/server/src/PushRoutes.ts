@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { PushApi } from "@kira/wire/PushApi"
+import { PushApi, pushDeviceId } from "@kira/wire/PushApi"
 import type { PushDeviceGiven } from "@kira/wire/PushApi"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -11,16 +11,6 @@ import { memberCalling } from "./Callers.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { orNotOurs } from "./RouteCalls.ts"
 import type { PushTending } from "./PushTending.ts"
-
-/** A device's id, made from its address: the same browser turned on twice is one device. */
-const pushDeviceId = (endpoint: string): Effect.Effect<string> =>
-	Effect.map(
-		Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint))),
-		(hash) =>
-			Array.from(new Uint8Array(hash).slice(0, 16), (byte) =>
-				byte.toString(16).padStart(2, "0"),
-			).join(""),
-	)
 
 /** Where a member turns notices on and off for their own devices (`PushApi`). */
 export const makePushRoutes = (board: Board, keys: PushTending["keys"]) => {
