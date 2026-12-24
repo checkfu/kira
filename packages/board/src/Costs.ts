@@ -137,7 +137,7 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 	 */
 	ownPlan: (session: string, turn: number, at: number, spent: TurnTokens): void =>
 		sql.run(
-			"INSERT OR REPLACE INTO code_turn_costs (session, turn, micros, unpriced, at, input, output, cached, model, billed) VALUES (?, ?, NULL, 0, ?, ?, ?, ?, ?, 'own_plan')",
+			"INSERT INTO code_turn_costs (session, turn, micros, unpriced, at, input, output, cached, model, billed) VALUES (?, ?, NULL, 0, ?, ?, ?, ?, ?, 'own_plan') ON CONFLICT (session, turn) DO UPDATE SET micros = NULL, unpriced = 0, at = excluded.at, input = excluded.input, output = excluded.output, cached = excluded.cached, model = excluded.model, billed = excluded.billed",
 			session,
 			turn,
 			at,

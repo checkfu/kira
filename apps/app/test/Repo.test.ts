@@ -7,7 +7,7 @@ import { assert, describe, it } from "vitest"
 
 /** Pictures a page may load for real: the app's own public files, and the design goldens the
  * goldens workflow compares against. */
-const SANCTIONED = /^(?:apps\/app\/public\/|scenes\/goldens\/)/u
+const SANCTIONED = /^(?:public\/|scenes\/goldens\/)/u
 
 const tracked = execSync("git ls-files", { encoding: "utf8" })
 	.split("\n")

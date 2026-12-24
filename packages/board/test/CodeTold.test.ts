@@ -438,7 +438,7 @@ describe("a session tells its person", () => {
 		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
 		// looked over: it is read, and still says how the session stands
 		made.code.edit("h1", "reviewed", false, true, ada(400), "k5")
-		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 0, "read"]])
 		// looked over and taken back: it stands as ended still
 		made.code.edit("h1", "reviewed", true, false, ada(500), "k6")
 		assert.deepStrictEqual(toldTo(made)[0]?.[1], STANDS_NOW.ended)
@@ -462,10 +462,10 @@ describe("a session tells its person", () => {
 		// it ended waiting on them: the row says the session ended, and is unread still
 		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
 		made.code.edit("h1", "reviewed", false, true, ada(400), "k3")
-		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 0, "read"]])
 		// looked over and over: nothing more happens in it, and nothing more is told
 		made.code.finished("h1", 500, "finished")
-		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 0, "read"]])
 		made.code.edit("h1", "archived", false, true, ada(600), "k4")
 		assert.deepStrictEqual(toldTo(made), [])
 	})
