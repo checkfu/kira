@@ -67,153 +67,156 @@ const commitOf = (bytes: Uint8Array): string | null => {
 	return /^[0-9a-f]{40}$/u.test(said) ? said : null
 }
 
-export const makeSkillImportRoutes = Effect.fnUntraced(function* (
-	board: Pick<Board, "bots" | "skills">,
-) {
-	const random = yield* SecureRandom.SecureRandom
-	/** One folder, made a draft: its id and name, or why it is none. */
-	const draft = (
-		{ folder, about, files }: SkillFolder,
-		bytes: Bytes,
-		from: { readonly source: string; readonly origin: SkillOrigin | null },
-		actor: Actor,
-	): Effect.Effect<SkillsImported["skills"][number]> =>
-		Effect.gen(function* () {
-			const held = files.flatMap(({ path, at }) => {
-				const file = bytes.get(at)
-				return file === undefined ? [] : [{ path, file }]
-			})
-			const wrong = filesWrong(held.map(({ file }) => file))
-			if (wrong !== undefined) {
-				return yield* Effect.fail(wrong)
-			}
-			const main = bytes.get(about)
-			// four bytes is the most one character takes
-			if (main === undefined || main.size > SKILL_TEXT_MOST * 4) {
-				return yield* Effect.fail("Its SKILL.md is too long.")
-			}
-			const text = textOf(yield* Effect.mapError(main.bytes, ({ why }) => why))
-			const read = text === undefined ? { why: "Its SKILL.md is not text." } : wordsOfFile(text)
-			if ("why" in read) {
-				return yield* Effect.fail(read.why)
-			}
-			const kept = yield* Effect.forEach(held, ({ path, file }) =>
-				Effect.gen(function* () {
-					const whole = yield* Effect.mapError(file.bytes, ({ why }) => why)
-					const words = textOf(whole)
-					return {
-						path,
-						size: whole.length,
-						digest: yield* sha256(whole),
-						...(words === undefined
-							? { encoding: "base64" as const, content: Base64.encode(whole) }
-							: { encoding: "utf8" as const, content: words }),
-					}
-				}),
-			)
-			const id = `skill_${(yield* random.ulid).toLowerCase()}`
-			const made = yield* Effect.mapError(
-				asking(() =>
-					board.skills.bring(
-						{ id, ...read.words },
-						{
-							source: folder === "" ? from.source : `${from.source}, folder ${folder}`,
-							origin: from.origin === null ? null : { ...from.origin, folder },
-							files: kept,
-						},
-						actor,
-						id,
+export const makeSkillImportRoutes = Effect.fnUntraced(
+	function* (board: Pick<Board, "bots" | "skills">) {
+		const random = yield* SecureRandom.SecureRandom
+		/** One folder, made a draft: its id and name, or why it is none. */
+		const draft = (
+			{ folder, about, files }: SkillFolder,
+			bytes: Bytes,
+			from: { readonly source: string; readonly origin: SkillOrigin | null },
+			actor: Actor,
+		): Effect.Effect<SkillsImported["skills"][number]> =>
+			Effect.gen(function* () {
+				const held = files.flatMap(({ path, at }) => {
+					const file = bytes.get(at)
+					return file === undefined ? [] : [{ path, file }]
+				})
+				const wrong = filesWrong(held.map(({ file }) => file))
+				if (wrong !== undefined) {
+					return yield* Effect.fail(wrong)
+				}
+				const main = bytes.get(about)
+				// four bytes is the most one character takes
+				if (main === undefined || main.size > SKILL_TEXT_MOST * 4) {
+					return yield* Effect.fail("Its SKILL.md is too long.")
+				}
+				const text = textOf(yield* Effect.mapError(main.bytes, ({ why }) => why))
+				const read = text === undefined ? { why: "Its SKILL.md is not text." } : wordsOfFile(text)
+				if ("why" in read) {
+					return yield* Effect.fail(read.why)
+				}
+				const kept = yield* Effect.forEach(held, ({ path, file }) =>
+					Effect.gen(function* () {
+						const whole = yield* Effect.mapError(file.bytes, ({ why }) => why)
+						const words = textOf(whole)
+						return {
+							path,
+							size: whole.length,
+							digest: yield* sha256(whole),
+							...(words === undefined
+								? { encoding: "base64" as const, content: Base64.encode(whole) }
+								: { encoding: "utf8" as const, content: words }),
+						}
+					}),
+				)
+				const id = `skill_${(yield* random.ulid).toLowerCase()}`
+				const made = yield* Effect.mapError(
+					asking(() =>
+						board.skills.bring(
+							{ id, ...read.words },
+							{
+								source: folder === "" ? from.source : `${from.source}, folder ${folder}`,
+								origin: from.origin === null ? null : { ...from.origin, folder },
+								files: kept,
+							},
+							actor,
+							id,
+						),
 					),
-				),
-				({ message }) => message,
+					({ message }) => message,
+				)
+				return { _tag: "Drafted" as const, folder, id: made.id, name: made.name }
+			}).pipe(
+				Effect.catch((error) => Effect.succeed({ _tag: "Refused" as const, folder, why: error })),
 			)
-			return { _tag: "Drafted" as const, folder, id: made.id, name: made.name }
-		}).pipe(Effect.catch((why) => Effect.succeed({ _tag: "Refused" as const, folder, why })))
 
-	/** Every skill in an archive, or the one asked for. */
-	const drafts = (
-		archive: Uint8Array,
-		from: { readonly source: string; readonly address: string | null },
-		where: { readonly within: string; readonly only?: string | undefined },
-		actor: Actor,
-	) =>
-		Effect.gen(function* () {
-			const bytes: Bytes = new Map(
-				(yield* listZip(inHand(archive), () => true, undefined, false)).map(
-					(file) => [file.path.replaceAll("\\", "/"), file] as const,
-				),
+		/** Every skill in an archive, or the one asked for. */
+		const drafts = (
+			archive: Uint8Array,
+			from: { readonly source: string; readonly address: string | null },
+			where: { readonly within: string; readonly only?: string | undefined },
+			actor: Actor,
+		) =>
+			Effect.gen(function* () {
+				const bytes: Bytes = new Map(
+					(yield* listZip(inHand(archive), () => true, undefined, false)).map(
+						(file) => [file.path.replaceAll("\\", "/"), file] as const,
+					),
+				)
+				const found = foldersIn([...bytes.keys()], where.within).filter(
+					({ folder }) => where.only === undefined || folder === where.only,
+				)
+				if (found.length === 0) {
+					return yield* new Answered({
+						status: 400,
+						message: "No folder there has a SKILL.md, the file that makes one a skill.",
+					})
+				}
+				const commit = commitOf(archive)
+				const origin = from.address === null ? null : { address: from.address, commit, folder: "" }
+				const skills = yield* Effect.forEach(found.slice(0, IMPORT_MOST), (folder) =>
+					draft(folder, bytes, { source: from.source, origin }, actor),
+				)
+				return { skills, more: found.length > IMPORT_MOST } satisfies SkillsImported
+			}).pipe(Effect.catchTag("ZipError", ({ why }) => new Answered({ status: 400, message: why })))
+
+		const asked = Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const actor = yield* memberCalling(board)
+			if (
+				Option.getOrElse(Headers.get(request.headers, "content-type"), () => "") ===
+				"application/zip"
+			) {
+				const sent = yield* sentBytes(request, ARCHIVE_BYTES, {
+					tooBig: TOO_BIG,
+					unread: "That zip couldn't be read.",
+				})
+				return yield* drafts(sent, { source: "a zip", address: null }, { within: "" }, actor)
+			}
+			const { address, folder } = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SkillImportAsked)),
+				() => new Answered({ status: 400, message: "That isn't an address." }),
 			)
-			const found = foldersIn([...bytes.keys()], where.within).filter(
-				({ folder }) => where.only === undefined || folder === where.only,
-			)
-			if (found.length === 0) {
+			const archive = archiveOf(address)
+			if (archive === undefined) {
 				return yield* new Answered({
 					status: 400,
-					message: "No folder there has a SKILL.md, the file that makes one a skill.",
+					message: "Give the https address of a public repository, or of a zip.",
 				})
 			}
-			const commit = commitOf(archive)
-			const origin = from.address === null ? null : { address: from.address, commit, folder: "" }
-			const skills = yield* Effect.forEach(found.slice(0, IMPORT_MOST), (folder) =>
-				draft(folder, bytes, { source: from.source, origin }, actor),
+			const { bytes } = yield* Effect.mapError(
+				bytesAt(archive.url, ARCHIVE_BYTES, "30 seconds"),
+				({ why }) =>
+					new Answered({
+						status: 400,
+						message: `That repository couldn't be read: ${why}. A private one can be sent as a zip.`,
+					}),
 			)
-			return { skills, more: found.length > IMPORT_MOST } satisfies SkillsImported
-		}).pipe(Effect.catchTag("ZipError", ({ why }) => new Answered({ status: 400, message: why })))
+			return yield* drafts(
+				bytes,
+				{ source: address.trim(), address: address.trim() },
+				{ within: archive.folder, only: folder },
+				actor,
+			)
+		})
 
-	const asked = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const actor = yield* memberCalling(board)
-		if (
-			Option.getOrElse(Headers.get(request.headers, "content-type"), () => "") === "application/zip"
-		) {
-			const sent = yield* sentBytes(request, ARCHIVE_BYTES, {
-				tooBig: TOO_BIG,
-				unread: "That zip couldn't be read.",
-			})
-			return yield* drafts(sent, { source: "a zip", address: null }, { within: "" }, actor)
-		}
-		const { address, folder } = yield* Effect.mapError(
-			Effect.flatMap(request.json, Schema.decodeUnknownEffect(SkillImportAsked)),
-			() => new Answered({ status: 400, message: "That isn't an address." }),
-		)
-		const archive = archiveOf(address)
-		if (archive === undefined) {
-			return yield* new Answered({
-				status: 400,
-				message: "Give the https address of a public repository, or of a zip.",
-			})
-		}
-		const { bytes } = yield* Effect.mapError(
-			bytesAt(archive.url, ARCHIVE_BYTES, "30 seconds"),
-			({ why }) =>
-				new Answered({
-					status: 400,
-					message: `That repository couldn't be read: ${why}. A private one can be sent as a zip.`,
-				}),
-		)
-		return yield* drafts(
-			bytes,
-			{ source: address.trim(), address: address.trim() },
-			{ within: archive.folder, only: folder },
-			actor,
-		)
-	})
-
-	const routes = HttpRouter.add(
-		"POST",
-		SKILL_IMPORT_PATH,
-		asked.pipe(
-			Effect.map((found) => HttpServerResponse.jsonUnsafe(found)),
-			Effect.catchTag("Answered", (refused) =>
-				Effect.succeed(
-					HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+		return HttpRouter.add(
+			"POST",
+			SKILL_IMPORT_PATH,
+			asked.pipe(
+				Effect.map((found) => HttpServerResponse.jsonUnsafe(found)),
+				Effect.catchTag("Answered", (refused) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+					),
 				),
+				answeringFault("skills: an import failed", "kira couldn't read that."),
 			),
-			answeringFault("skills: an import failed", "kira couldn't read that."),
-		),
-	)
-
+		)
+	},
 	/** Answers the import's route, or None when the path is not it. */
-	const calls: Calls = orNotOurs(yield* HttpRouter.toHttpEffect(routes))
-	return calls
-})
+	Effect.flatMap((routes) =>
+		Effect.map(HttpRouter.toHttpEffect(routes), (router): Calls => orNotOurs(router)),
+	),
+)
