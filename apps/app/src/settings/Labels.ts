@@ -294,7 +294,7 @@ export const Labels = Html.component({
 						),
 			archived.length > 0 && h.h3.attrs(sx(part.heading)).children("Archived"),
 			archived.length > 0 &&
-				h.div.attrs(sx(part.card, part.cardAfterHeading)).children(archived.map(rowOf)),
+				h.div.attrs(sx(part.card, part.afterHeading)).children(archived.map(rowOf)),
 		)
 	},
 })

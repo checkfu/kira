@@ -1145,7 +1145,7 @@ const BotHomeShown = Html.component({
 							h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 								h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
 								// a row as Settings draws one: what it is and means at the left, its switch at the end
-								h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+								h.div.attrs(sx(settings.card, settings.afterHeading)).children(
 									row(
 										h,
 										"Share with teammates",
@@ -1166,7 +1166,7 @@ const BotHomeShown = Html.component({
 						!teammate &&
 							h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
 								h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
-								h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+								h.div.attrs(sx(settings.card, settings.afterHeading)).children(
 									row(
 										h,
 										"Offer as a template",

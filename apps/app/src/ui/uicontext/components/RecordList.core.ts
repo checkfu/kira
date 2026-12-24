@@ -125,6 +125,11 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	rowHeight: Schema.optional(Schema.Finite),
 	/** for Intl formatting and sorting; the browser's language by default */
 	locale: Schema.optional(Schema.String),
+	/**
+	 * what the app asked for when it filters or sorts the records itself, as text: another starts the
+	 * list at its top, as another `view` does
+	 */
+	asked: Schema.optional(Schema.String),
 	/** records the app just added, tinted until it takes them off the list */
 	fresh: Schema.optional(Schema.Array(Schema.String)),
 	/**

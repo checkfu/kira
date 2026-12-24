@@ -196,6 +196,7 @@ const styles = stylex.create({
 		borderBlockStartStyle: "solid",
 		borderBlockStartColor: color.line,
 	},
+	once: { marginBlockStart: 12 },
 	head: { display: "flex", alignItems: "center", gap: space.lg },
 	name: { display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0, gap: 2 },
 	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
@@ -299,7 +300,7 @@ export const ConnectClients = Html.component({
 								copyButton("Copy", at.mcp, "Server URL copied"),
 							),
 						),
-						h.p.attrs(sx(part.formHint)).children(SIGN_IN_ONCE),
+						h.p.attrs(sx(part.lede, styles.once)).children(SIGN_IN_ONCE),
 						blocks(at.mcp),
 					)
 				}

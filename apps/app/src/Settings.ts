@@ -172,8 +172,7 @@ const styles = stylex.create({
 		padding: { default: 12, [NARROW]: 8 },
 		paddingBlockStart: { default: 16, [NARROW]: 8 },
 		borderInlineEndWidth: { default: 1, [NARROW]: 0 },
-		borderBlockEndWidth: 0,
-		borderStyle: "solid",
+		borderInlineEndStyle: "solid",
 		borderColor: color.line,
 		overflow: "auto",
 		// on a phone the row stops short of the close button (12 from the edge, 44 wide), so no

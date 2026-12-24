@@ -79,7 +79,7 @@ export const BotChoices = Html.component({
 			.children(
 				failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
 				h.div
-					.attrs(sx(settings.card, settings.cardAfterHeading))
+					.attrs(sx(settings.card, settings.afterHeading))
 					.children(
 						choice("paused", "Pause", CHOICE_HINTS.pausedHere),
 						choice("mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),

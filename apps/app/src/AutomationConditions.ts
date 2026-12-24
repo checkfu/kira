@@ -38,7 +38,7 @@ const styles = stylex.create({
 
 type Choice = readonly [value: string, words: string]
 
-const picker = <M>(
+export const picker = <M>(
 	h: Html.H<M>,
 	label: string,
 	choices: ReadonlyArray<Choice>,
@@ -72,7 +72,7 @@ const KIND_OF = {
 } as const
 
 /** What a value is picked from by name, and how none picked reads; undefined for one that is typed. */
-const choicesOf = (
+export const choicesOf = (
 	holds: Holds,
 	names: Names,
 	picked: ReadonlyArray<string>,

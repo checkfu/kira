@@ -4,6 +4,8 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
+import { startedFields } from "../src/AutomationFormMore.ts"
+import { BLANK_TRIGGER } from "../src/AutomationFormRead.ts"
 import { tokenWords } from "../src/AutomationPills.ts"
 import { BLANK_RULE, editedRule, unwrittenTest } from "../src/RuleTestForm.ts"
 import { RuleTestFields } from "../src/RuleTestFields.ts"
@@ -72,7 +74,10 @@ const Stage = Html.component({
 			RuleTestFields(h, {
 				test: model.test,
 				of: "Check",
-				fills: [{ text: "{{trigger.body.amount}}", words: "What started it: amount" }],
+				fills: [
+					{ text: "{{trigger.body.amount}}", words: "What started it: amount" },
+					...startedFields({ ...BLANK_TRIGGER, kind: "manual", runOn: "issue" }),
+				],
 				said: (token) => tokenWords(token, () => undefined),
 				changed: (test) => ({ _tag: "Changed" as const, test }),
 			}),
@@ -103,6 +108,23 @@ describe("the comparison editor", () => {
 			yield* page.expect(HtmlLocator.label("What comparison 2 compares with")).toBeAbsent()
 			yield* page.change(HtmlLocator.label("Which of the comparisons must hold"), "any")
 			yield* page.expect(HtmlLocator.label("Which of the comparisons must hold")).toHaveValue("any")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in a walk: "priority is High" was typed as the app says it everywhere, and never held: the
+	// run is given "high", and took Otherwise with nothing said
+	it("picks what a field of set choices compares with, by their names", async () => {
+		const { layer } = world()
+		const against = HtmlLocator.label("What comparison 1 compares with")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Take comparison 1's value from the run" }),
+			)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Its priority" }))
+			yield* page.expect(HtmlLocator.role("option", { name: "High" })).toExist()
+			yield* page.change(against, "high")
+			yield* page.expect(HtmlLocator.label("Test")).toHaveText("{{trigger.body.priority}} is high")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
