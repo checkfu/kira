@@ -1110,6 +1110,7 @@ describe("a chat's address", () => {
 const STARTED: BotChat = {
 	id: CHAT,
 	bot: MAX,
+	asideOf: null,
 	person: BEA,
 	title: "What is stuck?",
 	run: null,

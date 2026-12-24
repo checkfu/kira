@@ -46,6 +46,7 @@ const bot = (id: string, name: string, owner: string = BEA, shared = false): Hos
 const chat = (id: string, by: string): BotChat => ({
 	id,
 	bot: by,
+	asideOf: null,
 	person: BEA,
 	title: "A chat",
 	createdAt: 1,
