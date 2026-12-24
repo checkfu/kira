@@ -1,5 +1,5 @@
 import { NodeServices } from "@effect/platform-node"
-import { Effect, Fiber, Stream } from "effect"
+import { Effect } from "effect"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it } from "vitest"
 import { makeAcp } from "../src/Acp.ts"
@@ -24,22 +24,11 @@ describe("a session on a fake agent, end to end", () => {
 							assert.strictEqual(about.name, "Fake")
 							const feed = makeFeed({ seq: 1, id: "code_x" })
 							const sessionId = yield* connection.newSession(process.cwd())
-							const said = [feed.userSaid("fix it"), feed.running()]
-							// the fake says three things in its turn: the reader stops with them
-							const reader = yield* Effect.forkScoped(
-								Stream.runForEach(Stream.take(connection.updates, 3), (update) =>
-									Effect.sync(() => {
-										for (const event of feed.update(update)) {
-											said.push(event)
-										}
-									}),
-								),
-							)
+							const asked = [feed.userSaid("fix it"), feed.running()]
 							const why = yield* connection.prompt(sessionId, "fix it")
-							yield* Fiber.join(reader)
-							said.push(...feed.ended(why, 0))
+							const said = (yield* connection.updates).flatMap((each) => feed.update(each))
 							yield* connection.kill
-							return said
+							return [...asked, ...said, ...feed.ended(why, 0)]
 						}),
 					),
 				),

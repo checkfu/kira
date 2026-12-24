@@ -207,6 +207,14 @@ const previewOf = (text: string): string => {
 	return visible.slice(0, end)
 }
 
+/** The reply being written, after one more thing the agent said: a call or a plan ends it. */
+const writingAfter = (text: string, update: Update): string =>
+	update._tag === "message"
+		? `${text}${update.text}`
+		: update._tag === "tool_call" || update._tag === "plan"
+			? ""
+			: text
+
 /** The person's words that wait, and what kira read of what they name. */
 interface Said {
 	readonly attempt?: Attempt | undefined
@@ -249,8 +257,6 @@ export const runAcpSession = (
 		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
 
 		const phase = yield* Ref.make<Phase>({ _tag: "Idle" })
-		/** what the agent said since the last beat: said in order, and never dropped */
-		const gathered = yield* Ref.make<ReadonlyArray<Update>>([])
 		/** the reply being written now, for the live page */
 		const writing = yield* Ref.make("")
 		const previewed = yield* Ref.make({ raw: "", visible: "" })
@@ -356,13 +362,16 @@ export const runAcpSession = (
 			yield* sendEvents(feed.startedOver())
 		}
 		/**
-		 * Says what the agent gathered, then what `make` adds, in one batch and in the order counted.
+		 * Says what the agent said since the last time, then what `make` adds, in one batch and in the
+		 * order counted. It is taken from the connection here and nowhere else, so what the agent said
+		 * before an ask or a turn's end is always said before it.
 		 * The count and the saying are one step: two sayings never cross.
 		 */
 		const ordered = Semaphore.withPermits(counting, 1)
 		const publish = (make: () => ReadonlyArray<CodeEvent> = () => []) =>
 			Effect.gen(function* () {
-				const batch = yield* Ref.getAndSet(gathered, [])
+				const batch = yield* connection.updates
+				yield* Ref.update(writing, (text) => batch.reduce(writingAfter, text))
 				const events = [...batch.flatMap((update) => feed.update(update)), ...make()]
 				yield* sendEvents(events)
 			})
@@ -454,23 +463,7 @@ export const runAcpSession = (
 			),
 		)
 
-		// the agent's updates are gathered; a beat says them, and the live page sees the reply grow
-		const updating = yield* Effect.forkScoped(
-			Stream.runForEach(connection.updates, (update) =>
-				Effect.gen(function* () {
-					const batch = yield* Ref.updateAndGet(gathered, (all) => [...all, update])
-					if (batch.length >= 128) {
-						yield* said()
-					}
-					if (update._tag === "message") {
-						yield* Ref.update(writing, (text) => `${text}${update.text}`)
-					} else if (update._tag === "tool_call" || update._tag === "plan") {
-						// the words so far are said before a call, and a new reply begins after it
-						yield* Ref.set(writing, "")
-					}
-				}),
-			),
-		)
+		// a beat says what the agent said, and the live page sees the reply grow
 		yield* Effect.forkScoped(
 			Stream.runForEach(Stream.tick(BEAT), () =>
 				said().pipe(Effect.andThen(showWriting), Effect.ignore({ log: true })),
@@ -515,7 +508,6 @@ export const runAcpSession = (
 					Effect.gen(function* () {
 						yield* Queue.shutdown(waiting)
 						yield* Fiber.await(turning)
-						yield* Fiber.await(updating)
 						if (how === "died") {
 							const tail = (yield* connection.whatItSaid).trim().slice(-300)
 							yield* markEnded(

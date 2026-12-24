@@ -376,8 +376,8 @@ interface AcpConnection {
 	) => Effect.Effect<string, AcpError>
 	/** Stops the turn under way; every ask it left open is answered as taken back. */
 	readonly cancel: (sessionId: string) => Effect.Effect<void>
-	/** What it says while it works, in order; it ends when the agent is gone. */
-	readonly updates: Stream.Stream<Update>
+	/** All it said since this was last read, in order, at once: by a turn's answer, all of the turn. */
+	readonly updates: Effect.Effect<ReadonlyArray<Update>>
 	/** Where it asks to run something gated, and the ways it may be answered. */
 	readonly permissionAsks: Stream.Stream<PermissionAsk>
 	/** Answers one of those: the way picked, or null for no. */
@@ -822,7 +822,7 @@ export const makeAcp = Effect.gen(function* () {
 						}
 						yield* send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } })
 					}),
-				updates: Stream.fromQueue(updates),
+				updates: Queue.clear(updates),
 				permissionAsks: Stream.fromQueue(asks),
 				answerPermission: (id: number | string, optionId: string | null) =>
 					Ref.update(conn, (state) => {

@@ -6,7 +6,7 @@ import { existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it } from "vitest"
 import { makeAcp, probeWith } from "../src/Acp.ts"
-import type { PermissionAsk, Update } from "../src/Acp.ts"
+import type { PermissionAsk } from "../src/Acp.ts"
 
 // The ACP client against a real process: the handshake, a turn with its words
 // and its diff, the ask to allow something and its answer, an agent that dies,
@@ -45,16 +45,8 @@ describe("the ACP client", () => {
 					Effect.flatMap((connection) =>
 						Effect.gen(function* () {
 							const sessionId = yield* connection.newSession(process.cwd())
-							const seen: Array<string> = []
-							const reader = yield* Effect.forkScoped(
-								Stream.runForEach(Stream.take(connection.updates, 3), (each) =>
-									Effect.sync(() => {
-										seen.push(each._tag)
-									}),
-								),
-							)
 							const why = yield* connection.prompt(sessionId, "fix it")
-							yield* Fiber.join(reader)
+							const seen = (yield* connection.updates).map((each) => each._tag)
 							assert.strictEqual(why, "end_turn")
 							assert.deepStrictEqual(seen, ["message", "tool_call", "message"])
 							yield* connection.kill
@@ -73,19 +65,8 @@ describe("the ACP client", () => {
 					Effect.flatMap((connection) =>
 						Effect.gen(function* () {
 							const sessionId = yield* connection.newSession(process.cwd())
-							const calls: Array<Extract<Update, { _tag: "tool_call" }>> = []
-							const reader = yield* Effect.forkScoped(
-								Stream.runForEach(Stream.take(connection.updates, 3), (each) =>
-									Effect.sync(() => {
-										if (each._tag === "tool_call") {
-											calls.push(each)
-										}
-									}),
-								),
-							)
 							yield* connection.prompt(sessionId, "fix it")
-							yield* Fiber.join(reader)
-							const one = calls[0]
+							const one = (yield* connection.updates).find((each) => each._tag === "tool_call")
 							assert.isDefined(one)
 							if (one?._tag !== "tool_call") {
 								throw new Error("the second update was not the tool call")
@@ -111,21 +92,12 @@ describe("the ACP client", () => {
 						Effect.flatMap((connection) =>
 							Effect.gen(function* () {
 								const sessionId = yield* connection.newSession(process.cwd())
-								const heard: Array<string> = []
-								const reader = yield* Effect.forkScoped(
-									Stream.runForEach(Stream.take(connection.updates, 1), (each) =>
-										Effect.sync(() => {
-											if (each._tag === "message") {
-												heard.push(each.text)
-											}
-										}),
-									),
-								)
 								yield* connection.prompt(sessionId, "fix KIR-1", [
 									{ name: "KIR-1", title: "Login breaks", text: "It fails." },
 								])
-								yield* Fiber.join(reader)
-								const [said = ""] = heard
+								const [said = ""] = (yield* connection.updates).flatMap((each) =>
+									each._tag === "message" ? [each.text] : [],
+								)
 								const [block = "", words = ""] = said.replace(/^heard /u, "").split(" | ")
 								assert.include(block, "[From Kira, with this message]")
 								assert.include(block, "Login breaks")
@@ -211,8 +183,9 @@ describe("decoding what the agent says", () => {
 					.pipe(
 						Effect.flatMap((connection) =>
 							Effect.gen(function* () {
-								const said = Array.from(
-									yield* Stream.runCollect(Stream.take(connection.updates, 1)),
+								const said = yield* connection.updates.pipe(
+									Effect.delay("20 millis"),
+									Effect.repeat({ until: (each) => each.length > 0 }),
 								)
 								const first = said[0]
 								assert.strictEqual(first?._tag, "message")
