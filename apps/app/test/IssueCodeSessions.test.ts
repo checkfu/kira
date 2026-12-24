@@ -90,7 +90,7 @@ const withIssue = (sessions = 0) =>
 	)
 
 const START = HtmlLocator.role("link", { name: "Start coding session" })
-const PROMPT = HtmlLocator.role("textbox", { name: "Start a session" })
+const PROMPT = HtmlLocator.role("combobox", { name: "Start a session" })
 
 describe("an issue's coding sessions", () => {
 	it("lists the sessions that work on it, each a link that says how it stands, and a start", async () => {
