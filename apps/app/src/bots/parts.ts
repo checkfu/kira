@@ -7,7 +7,10 @@ import { modelChoices, modelLabel } from "../Code.ts"
 import { HOST_UNREACHED } from "../CodeStart.ts"
 import { CODE_STARTS } from "@kira/board/CodeStarts"
 import { NotLoaded } from "../NotLoaded.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { InlineDiff } from "../ui/uicontext/components/Diff.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, weight } from "../ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "../Dates.ts"
@@ -69,6 +72,7 @@ export const part = stylex.create({
 		fontSize: font.base,
 		color: color.muted,
 	},
+	changed: { display: "flex", flexDirection: "column", gap: 8, fontSize: font.sm },
 	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },
 	group: { marginBlockEnd: 20 },
 	home: {
@@ -115,6 +119,29 @@ export const notRead = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown
 						? "This couldn't be read. Reload to try again."
 						: "Reading…",
 				)
+
+interface ChangedUnderOptions<M> {
+	/** what the writer began from, and what it says now */
+	readonly was: string
+	readonly now: string
+	readonly onKeep: M
+}
+
+/**
+ * Over a form whose record changed while it was being written: what it says now, and a press that
+ * takes the new words as read. A save is refused until then, since it would write over them unseen.
+ */
+export const ChangedUnder = <M>(h: Html.H<M>, { was, now, onKeep }: ChangedUnderOptions<M>) =>
+	h.div.attrs({ role: "group", "aria-label": "What it says now", ...sx(part.changed) }).children(
+		InlineNotice(h, {
+			tone: "warning",
+			text: "This changed while you were writing. To write over it, press Keep mine, then save.",
+		}),
+		InlineDiff(h, { before: was, after: now }),
+		h.div.children(
+			Button(h, { size: "sm" }).attrs({ type: "button" }).on("click", onKeep).children("Keep mine"),
+		),
+	)
 
 interface ModelPickerOptions<M> {
 	readonly id: string
