@@ -350,7 +350,7 @@ export const BotsSidebar = Html.component({
 		/** the open group conversation, if one is */
 		group: Schema.NullOr(Schema.String),
 		/** which of the section's other pages is open, if one is */
-		page: Schema.NullOr(Schema.Literals(["new", "connectors"])),
+		page: Schema.NullOr(Schema.Literals(["new", "activity", "files", "connectors"])),
 	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
@@ -873,6 +873,18 @@ export const BotsSidebar = Html.component({
 						.children("No bots yet. Make one in Your bots."),
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
+				sidebarLink(h, {
+					href: AppRoute.BotsActivity.href(),
+					current: h.props.page === "activity",
+					icon: "clock",
+					label: "Activity",
+				}),
+				sidebarLink(h, {
+					href: AppRoute.BotsLibrary.href(),
+					current: h.props.page === "files",
+					icon: "files",
+					label: "Saved files",
+				}),
 				sidebarLink(h, {
 					href: AppRoute.BotsConnectors.href(),
 					current: h.props.page === "connectors",

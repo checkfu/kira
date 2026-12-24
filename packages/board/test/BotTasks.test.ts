@@ -704,6 +704,32 @@ describe("a bot named in kira's chat", () => {
 	})
 })
 
+describe("a bot asked what it costs", () => {
+	it("answers from what was read of its chats and the limit its person set, to them alone", () => {
+		const b = board()
+		const door = makeDoor(b)
+		const asked = (person: string) =>
+			door.whoami({
+				actor: actorOf(person, MAX, "mcp", MONDAY_8),
+				link: (path) => path,
+				newId: (type) => `${type}_01door`,
+			})
+		assert.deepStrictEqual(asked(ADA).spend, {
+			month: "Nothing read yet this month.",
+			limit: null,
+			standing: "none",
+		})
+		b.hosted.startChat({ id: "chat_00000011", bot: MAX, text: "Hi" }, person(ADA, 5))
+		b.costs.keep("chat_00000011", [{ turn: 1, micros: 1_250_000, unpriced: 0, at: MONDAY_8 }])
+		b.hosted.edit(MAX, { limit: 5_000_000 }, person(ADA, 6))
+		assert.deepStrictEqual(asked(ADA).spend, {
+			month: "$1.25",
+			limit: "$5.00 a month, being set",
+			standing: "setting",
+		})
+	})
+})
+
 describe("a bot setting its own tasks at the door", () => {
 	it("is told where its person's clock is, once they started a chat from their browser", () => {
 		const b = board()

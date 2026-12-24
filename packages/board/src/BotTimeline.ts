@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { approvalLifeOf, ApprovalState } from "./Approvals.ts"
 import { BotId } from "./Bots.ts"
 import { TaskRunState, wokenState } from "./BotTasks.ts"
@@ -11,7 +11,7 @@ import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
-// Everything one bot did, on one line of time, for its person: what started it and how that went,
+// Everything one bot did, or all of a person's bots, on one line of time, for their person: what started it and how that went,
 // each change it made, what kira refused it, and what it asked a yes for. Nothing is stored for it:
 // each kind is read from the rows that already keep it, the newest of each, and put in order.
 //
@@ -33,9 +33,13 @@ const RunPlace = Schema.Union([
 ])
 type RunPlace = typeof RunPlace.Type
 
+/** Whose line it is. */
+const OfBot = Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("")))
+
 /** One thing a bot did. `id` names it among all of them. */
 export const BotDid = Schema.Union([
 	Schema.TaggedStruct("Ran", {
+		bot: OfBot,
 		id: Schema.String,
 		at: Schema.Int,
 		cause: RunCause,
@@ -49,15 +53,22 @@ export const BotDid = Schema.Union([
 		origin: Schema.optional(AutomationVisit),
 		replySeq: Schema.optional(Schema.Int),
 	}),
-	Schema.TaggedStruct("Changed", { id: Schema.String, at: Schema.Int, line: SessionLine }),
+	Schema.TaggedStruct("Changed", {
+		bot: OfBot,
+		id: Schema.String,
+		at: Schema.Int,
+		line: SessionLine,
+	}),
 	/** what it sent is never kept, so never here */
 	Schema.TaggedStruct("Refused", {
+		bot: OfBot,
 		id: Schema.String,
 		at: Schema.Int,
 		command: Schema.String,
 		refused: RefusalTag,
 	}),
 	Schema.TaggedStruct("Asked", {
+		bot: OfBot,
 		id: Schema.String,
 		at: Schema.Int,
 		command: Schema.String,
@@ -70,12 +81,16 @@ export type BotDid = typeof BotDid.Type
 /** TIMELINE_MOST: the most one read of a timeline answers with. */
 export const TIMELINE_MOST = 500
 
+/** From this moment until before that one. */
+export const TimeSpan = Schema.Struct({ from: Schema.Int, until: Schema.Int })
+
 export const TimelineAsked = Schema.Struct({
-	bot: BotId,
+	/** one bot; every bot the caller has had when absent */
+	bot: Schema.optional(BotId),
 	/** one kind only; all of them when absent */
 	kind: Schema.optional(DidKind),
-	/** from this moment until before that one, such as the reader's own day; all of it when absent */
-	span: Schema.optional(Schema.Struct({ from: Schema.Int, until: Schema.Int })),
+	/** such as the reader's own day; all of it when absent */
+	span: Schema.optional(TimeSpan),
 	take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: TIMELINE_MOST })),
 })
 export type TimelineAsked = typeof TimelineAsked.Type
@@ -85,6 +100,10 @@ export const Timeline = Schema.Struct({
 	did: Schema.Array(BotDid),
 	/** there is more before these */
 	more: Schema.Boolean,
+	/** the caller's bots, retired ones too: what a list across them is narrowed by */
+	bots: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
 })
 export type Timeline = typeof Timeline.Type
 
@@ -133,6 +152,8 @@ const Ask = Schema.Struct({
 	result: Schema.NullOr(Schema.String),
 })
 
+const Named = Schema.Struct({ id: Schema.String, name: Schema.String })
+
 /** What each kind's read is given: whose bot, the time it is of, and how many. */
 interface Span {
 	readonly bot: string
@@ -167,6 +188,7 @@ export const makeBotTimeline = (
 			take,
 		).map((chat): BotDid => ({
 			_tag: "Ran",
+			bot,
 			id: chat.id,
 			at: chat.at,
 			cause:
@@ -197,6 +219,7 @@ export const makeBotTimeline = (
 			take,
 		).map((run): BotDid => ({
 			_tag: "Ran",
+			bot,
 			id: run.id,
 			at: run.at,
 			cause: run.source,
@@ -224,6 +247,7 @@ export const makeBotTimeline = (
 			take,
 		).map((chat): BotDid => ({
 			_tag: "Ran",
+			bot,
 			id: chat.id,
 			at: chat.at,
 			cause: "handoff",
@@ -254,6 +278,7 @@ export const makeBotTimeline = (
 			take,
 		).map((session): BotDid => ({
 			_tag: "Ran",
+			bot,
 			id: session.id,
 			at: session.at,
 			cause: "issue",
@@ -275,6 +300,7 @@ export const makeBotTimeline = (
 		const standing = new Set(lines.flatMap((line) => (line.standing ? [line.seq] : [])))
 		return linesWithHomes(sql, records, lines, (seq) => standing.has(seq)).map((line): BotDid => ({
 			_tag: "Changed",
+			bot,
 			id: `change_${line.seq}`,
 			at: line.at,
 			line,
@@ -293,6 +319,7 @@ export const makeBotTimeline = (
 			take,
 		).map((each): BotDid => ({
 			_tag: "Refused",
+			bot,
 			id: `refusal_${each.seq}`,
 			at: each.at,
 			command: each.command,
@@ -317,6 +344,7 @@ export const makeBotTimeline = (
 			const life = approvalLifeOf(each, now)
 			return {
 				_tag: "Asked",
+				bot,
 				id: each.id,
 				at: each.askedAt,
 				command: each.command,
@@ -330,24 +358,40 @@ export const makeBotTimeline = (
 	>
 
 	return {
-		/** What one bot did, the newest first. Only its person may read it: not the bot itself, nor a teammate it is shared with. */
+		/**
+		 * What one bot did, or all of the caller's, the newest first. Only their person may read it:
+		 * not the bot itself, nor a teammate it is shared with.
+		 */
 		of: ({ bot, kind, span, take }: TimelineAsked, actor: Actor): Timeline => {
-			const owner = ownerOf(bot)
-			if (owner === undefined || actor.kind !== "person" || emailOf(actor.by) !== emailOf(owner)) {
+			const who = emailOf(actor.by)
+			const owner = bot === undefined ? who : ownerOf(bot)
+			if (actor.kind !== "person" || owner === undefined || emailOf(owner) !== who) {
 				throw refusal("NotFound", "There's no such bot, or it's someone else's.")
 			}
-			const asking: Span = {
-				bot,
-				owner: emailOf(owner),
-				from: span?.from ?? 0,
-				until: span?.until ?? Number.MAX_SAFE_INTEGER,
-				// one more than is answered: whether there is more
-				take: take + 1,
-				now: actor.at,
-			}
+			const bots = rows(
+				sql,
+				Named,
+				`SELECT b.id, h.name FROM bots b JOIN hosted_bots h ON h.bot = b.id WHERE b.owner = ?
+							ORDER BY h.name, b.id`,
+				who,
+			)
 			const kinds = kind === undefined ? DidKind.literals : [kind]
-			const found = kinds.flatMap((each) => READS[each](asking)).toSorted(newestFirst)
-			return { did: found.slice(0, take), more: found.length > take }
+			const found = (bot === undefined ? bots.map(({ id }) => id) : [bot])
+				.flatMap((each) =>
+					kinds.flatMap((every) =>
+						READS[every]({
+							bot: each,
+							owner: who,
+							from: span?.from ?? 0,
+							until: span?.until ?? Number.MAX_SAFE_INTEGER,
+							// one more than is answered: whether there is more
+							take: take + 1,
+							now: actor.at,
+						}),
+					),
+				)
+				.toSorted(newestFirst)
+			return { did: found.slice(0, take), more: found.length > take, bots }
 		},
 	}
 }

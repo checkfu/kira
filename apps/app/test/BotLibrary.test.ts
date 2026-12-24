@@ -5,7 +5,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { BotLibraryOf, LibraryPanel } from "../src/bots/Library.ts"
+import { LibraryOf, LibraryPanel } from "../src/bots/Library.ts"
+import { BotLibraryOf } from "../src/bots/LibraryReads.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
@@ -14,6 +15,7 @@ import { StageMessage, world } from "./world.ts"
 // run it came from; and what could not be read or saved, said rather than left out.
 
 const HERE = "chat_00000001"
+const MAX = "agent_max"
 const EARLIER = "chat_00000002"
 
 const Stage = Html.component({
@@ -26,7 +28,11 @@ const Stage = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => LibraryPanel(h, { key: "library", props: { chat: HERE, turns: 1 } }),
+			view: () =>
+				LibraryPanel(h, {
+					key: "library",
+					props: { of: LibraryOf.Chat({ chat: HERE, turns: 1 }) },
+				}),
 		}),
 })
 
@@ -50,6 +56,7 @@ describe("a bot's Library", () => {
 								{
 									chat: HERE,
 									title: "Max",
+									bot: MAX,
 									id: "file_1",
 									name: "report.csv",
 									size: 2048,
@@ -65,6 +72,7 @@ describe("a bot's Library", () => {
 								{
 									chat: EARLIER,
 									title: "Plans",
+									bot: MAX,
 									id: "file_2",
 									name: "plan.md",
 									size: 12,
@@ -98,8 +106,10 @@ describe("a bot's Library", () => {
 		const part = answering(() =>
 			Effect.succeed({
 				...NONE,
-				unread: [{ chat: EARLIER, title: "Plans", why: "starting up" }],
-				skipped: [{ chat: HERE, title: "Max", path: "film.mov", reason: "Too large.", turn: 2 }],
+				unread: [{ chat: EARLIER, title: "Plans", bot: MAX, why: "starting up" }],
+				skipped: [
+					{ chat: HERE, title: "Max", bot: MAX, path: "film.mov", reason: "Too large.", turn: 2 },
+				],
 			}),
 		)
 		await Effect.gen(function* () {

@@ -215,6 +215,10 @@ export const AppRoute = Route.union(
 		// how jobs are done, written once for any bot
 		BotsSkills: Route.make("/bots/skills"),
 		BotsSharedNotes: Route.make("/bots/shared-notes"),
+		/** everything all of a person's bots did, newest first */
+		BotsActivity: Route.make("/bots/activity"),
+		/** every file their bots saved for them */
+		BotsLibrary: Route.make("/bots/library"),
 		// the bots that live in kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),

@@ -45,7 +45,7 @@ const firstSaved = <A>(all: ReadonlyArray<A>, key: (one: A) => string): Readonly
 ]
 
 const libraryOf = (checkfu: Checkfu, chat: BotChat) => {
-	const from = { chat: chat.id, title: chat.title }
+	const from = { chat: chat.id, title: chat.title, bot: chat.bot }
 	if (chat.run === null) {
 		return Effect.succeed({ files: [], skipped: [], unread: [] })
 	}

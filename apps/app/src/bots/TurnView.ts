@@ -351,7 +351,7 @@ export const turnView = <M>(
 			turn.limit === true &&
 				limitWords !== undefined &&
 				limitFixView(h, { words: limitWords, href: limitHref ?? null }),
-			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
+			turn.failure !== undefined && FailedReply(h, turn.failure, turn.items, retry),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				h.div.attrs(sx(turnLook.foot)).children(

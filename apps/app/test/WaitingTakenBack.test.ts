@@ -12,7 +12,7 @@ import { assert, describe, it } from "vitest"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "../src/bots/Chat.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
-import { BotLibraryOf } from "../src/bots/Library.ts"
+import { BotLibraryOf, BotsLibraryOf } from "../src/bots/LibraryReads.ts"
 import { CodeFilesReads } from "../src/SavedFiles.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -171,7 +171,7 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 				BrowserLink.layer,
 				AnswerBotAsk.layer,
 				BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
-				BotLibraryOf.layer.pipe(Layer.provide(BotClient.layer)),
+				Layer.merge(BotLibraryOf.layer, BotsLibraryOf.layer).pipe(Layer.provide(BotClient.layer)),
 				CodeFilesReads,
 				ChatFeedOf.toLayer(() => Stream.never),
 			).pipe(

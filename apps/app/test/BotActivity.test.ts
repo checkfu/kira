@@ -1,10 +1,10 @@
 import { automationRunHref, botChatHref } from "../src/routes.ts"
 import { person } from "@kira/board/Values"
 import type { Actor } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { BotActivity, spanOf } from "../src/bots/Activity.ts"
@@ -16,6 +16,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 // A bot's Activity: everything it did on one line of time, narrowed by kind and by day, with Undo on
 // each change that still stands (KIR-479).
 
+const OWL = `agent_${"e".repeat(32)}`
 const MAX = `agent_${"d".repeat(32)}`
 const TASK = `task_${"1".repeat(32)}`
 /** Two of the reader's days, at noon. */
@@ -23,27 +24,30 @@ const MONDAY = new Date(2026, 11, 14, 12).getTime()
 const TUESDAY = new Date(2026, 11, 15, 12).getTime()
 const max = (at: number): Actor => ({ by: MAX, kind: "agent", for: BEA, door: "mcp", at })
 
-const ThePage = Html.component({
-	name: "ThePage",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => BotActivity(h, { key: "page", props: { id: MAX } }),
-						}),
-				}),
-		}),
-})
+const pageOf = (id: string | null) =>
+	Html.component({
+		name: "ThePage",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () => BotActivity(h, { key: "page", props: { id } }),
+							}),
+					}),
+			}),
+	})
+
+const ThePage = pageOf(MAX)
 
 /** Max, who on Monday ran a task and changed an issue, and on Tuesday was refused and asked. */
 const busy = () =>
@@ -123,6 +127,36 @@ describe("a bot's activity", () => {
 			yield* page.expect(Locator.text(CHANGED)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.issues.get("inv")?.priority, "none")
+	})
+
+	it("shows every bot's lines with whose each is, narrows them to one, and saves them as a sheet", async () => {
+		// a file holds the last thirty days
+		const recent = Date.now() - 3_600_000
+		const { layer } = world((made) => {
+			for (const [id, name] of [
+				[MAX, "Max"],
+				[OWL, "Owl"],
+			] as const) {
+				made.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+			}
+			made.refusals.note("IssueArchive", "NotFound", max(recent - 1))
+			made.refusals.note("DocWrite", "NotFound", { ...max(recent), by: OWL })
+		})
+		const when = new Date(recent).toISOString()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(pageOf(null), {})
+			yield* page.expect(Locator.text(REFUSED)).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("link", { name: "Max" })).toExist()
+			yield* page.change(HtmlLocator.role("combobox", { name: "Bot" }), OWL)
+			yield* page.expect(Locator.text(REFUSED)).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("link", { name: "Max" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Download as CSV" }))
+			const [file] = yield* TestFiles.downloads
+			const text = yield* Effect.promise(async () => file?.text())
+			const [, line = ""] = (text ?? "").split("\r\n")
+			assert.include(line, `${when},Owl,Refused,`)
+			assert.notInclude(text, "Max")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)
 	})
 
 	it("asks for the reader's own day, from its midnight to the next", () => {

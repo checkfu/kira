@@ -563,6 +563,15 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "what every bot did is one list, and the files they saved another",
+		walk: async ({ page, open, checked }) => {
+			await open("/bots/activity", page.getByRole("button", { name: "Refused" }))
+			await checked("every bot's activity")
+			await open("/bots/library", page.getByRole("region", { name: "Library" }))
+			await checked("saved files")
+		},
+	},
+	{
 		// a triple click, which ends past the reply, offered no Quote, and Q was kept by the scroller
 		name: "a bot's reply picked by a triple click is quoted by the button and by Q",
 		walk: async ({ page, open }) => {
