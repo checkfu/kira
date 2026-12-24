@@ -745,42 +745,32 @@ export const Inspector = <M, R>(
 		const value = lookOf(layer.content)?.[attr] ?? ""
 		const key = `drawing:${attr}`
 		const open = options.picking === key && !locked
+		const drawn = { colors: options.colors, tokens: options.tokens, refusals: options.refusals }
+		const wrote = (typed: string) => to.wrote(withLook(layer.content, attr, typed))
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			h.span.children(label),
 			h.div.attrs(sx(styles.tinted)).children(
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": `Pick ${label.toLowerCase()}`,
-						"aria-expanded": open ? "true" : "false",
-						disabled: locked ? "" : undefined,
-						...sx(
-							styles.swatch,
-							styles.shade(value === "" || value === "none" ? "transparent" : value),
-						),
-					})
-					.on("click", to.picking(open ? null : key)),
-				Input(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:${attr}:${value}`)
-					.attrs({
-						"aria-label": label,
-						value,
-						placeholder: "none",
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value: typed }) => to.wrote(withLook(layer.content, attr, typed))),
+				...ColorCells(h, {
+					key: `${layer.id}:${key}`,
+					label,
+					value,
+					hint: "none",
+					orNone: true,
+					open,
+					locked,
+					palette: drawn,
+					toggled: to.picking(open ? null : key),
+					typed: wrote,
+				}),
 			),
 			open &&
 				PickerOn(h, {
 					key: `pick:${layer.id}:${key}`,
 					value,
 					otherwise: "#18181B",
-					// a drawing stands on its own, outside the design whose tokens these are
-					palette: { colors: options.colors, tokens: [], refusals: options.refusals },
-					tinted: (picked, live) =>
-						live ? undefined : to.wrote(withLook(layer.content, attr, picked)),
-					typed: (picked) => to.wrote(withLook(layer.content, attr, picked)),
+					palette: drawn,
+					tinted: (picked, live) => (live ? undefined : wrote(picked)),
+					typed: wrote,
 				}),
 		)
 	}

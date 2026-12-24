@@ -23,6 +23,8 @@ import { drawnCanvas, drawnOf } from "./Instances.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import { tagLooks } from "./TagLooks.ts"
+import { resolved } from "./TokenKinds.ts"
+import type { Tokened } from "./TokenKinds.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
 import type { Canvas, Kind, Layer, MayLoad, PartOverride } from "./Canvas.ts"
 
@@ -116,10 +118,18 @@ const placeless = (markup: string): string =>
 
 /**
  * A drawing's markup as the address of a picture. A picture of svg needs its namespace said. One
- * kept before its place was taken out of it is drawn without it too.
+ * kept before its place was taken out of it is drawn without it too. A picture reads nothing of the
+ * page around it, so a token the markup names is written out as its value in `tokens`: the frame's.
  */
-export const drawingSrc = (markup: string): string => {
-	const svg = placeless(markup).trimStart()
+export const drawingSrc = (markup: string, tokens: ReadonlyArray<Tokened> = []): string => {
+	const svg = placeless(
+		markup.includes("var(")
+			? resolved(
+					markup,
+					tokens.map((token) => ({ ...token, value: escapeAttr(token.value) })),
+				)
+			: markup,
+	).trimStart()
 	const named = /^<svg[^>]*\sxmlns=/u.test(svg)
 		? svg
 		: svg.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"')
@@ -189,7 +199,8 @@ const write = (
 	if (layer.kind === "image" || (writing.pictures === true && layer.kind === "vector")) {
 		// its content is the address of the file it shows
 		const attrs = open.slice(4, -1)
-		const shown = layer.kind === "vector" ? drawingSrc(layer.content) : layer.content
+		const shown =
+			layer.kind === "vector" ? drawingSrc(layer.content, tokensFor(canvas, layer)) : layer.content
 		const src = shown === "" ? "" : ` src="${escapeAttr(shown)}"`
 		lines.push(`${indent}<img${attrs}${src}>`)
 		return

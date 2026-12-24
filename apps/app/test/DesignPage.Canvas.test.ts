@@ -119,6 +119,41 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("gives a drawing's stroke a token of the design, and draws it in the token's color", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "line", _tag: "SetToken", token: "color-line", value: "#0f766e" },
+				{
+					id: "drawn",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Path",
+					content: '<svg viewBox="0 0 10 10" fill="none" stroke="#18181b"></svg>',
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Path" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Pick stroke" }))
+			yield* page.click(HtmlLocator.role("button", { name: "color-line" }))
+			yield* page
+				.expect(HtmlLocator.role("img", { name: "Path" }))
+				.toHaveAttribute("src", /stroke%3D%22%230f766e%22/)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.include(
+			read(board).find((each) => each.id === "mark")?.content ?? "",
+			'stroke="var(--color-line)"',
+		)
+	})
+
 	// One use of the canvas at a time: each pair a person can reach, the second started while the
 	// first is going.
 	it("closes a drawing's points when the pen is taken up, and when the page is presented", async () => {
