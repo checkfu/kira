@@ -3775,4 +3775,10 @@ CREATE TABLE bot_learned (session TEXT PRIMARY KEY, upto INTEGER NOT NULL) STRIC
 	`
 ALTER TABLE code_sessions ADD COLUMN starting TEXT;
 `,
+	// which connections a project's hosted sessions may use, and who said yes (ProjectTools.ts); and the
+	// project's tool servers a session was started without
+	`
+ALTER TABLE projects ADD COLUMN tools_allowed TEXT;
+ALTER TABLE code_sessions ADD COLUMN servers_off TEXT;
+`,
 ]

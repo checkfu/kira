@@ -297,6 +297,7 @@ const setUp = (
 			tools.takes
 				? Effect.sync(() => void sent.push(`${run}: on ${model}`))
 				: Effect.fail(new CheckfuError({ status: 400, message: "no such model" })),
+		credentials: () => Effect.succeed([]),
 		allow: (run, { mode, asks }) =>
 			tools.takes
 				? Effect.sync(

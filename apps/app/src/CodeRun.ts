@@ -144,6 +144,8 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 		effort: Schema.optionalKey(Schema.NullOr(CodeEffort)),
 		/** the files given to it first */
 		attached: Schema.optionalKey(SentFiles),
+		/** the project's tool servers left out of it, by their keys */
+		without: Schema.optionalKey(Schema.Array(Schema.String)),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -177,6 +179,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 				spendLimit,
 				effort,
 				attached = [],
+				without = [],
 			}) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
@@ -197,6 +200,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 							...(spendLimit === undefined ? {} : { spendLimit }),
 							...(effort === undefined ? {} : { effort }),
 							...(attached.length === 0 ? {} : { attached }),
+							...(without.length === 0 ? {} : { without }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
