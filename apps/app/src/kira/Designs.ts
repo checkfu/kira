@@ -1,5 +1,4 @@
 import { Api } from "@kira/board/Api"
-import { KINDS } from "@kira/board/Canvas"
 import {
 	CanvasChange,
 	CanvasEdited,
@@ -9,7 +8,9 @@ import {
 	mergeTold,
 } from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import type { Refused } from "@kira/board/Refused"
+import { Context, Effect, Layer, RcMap, Schema, Semaphore } from "effect"
+import type { RpcClientError } from "effect/rpc"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { ahead } from "../design/Ahead.ts"
@@ -17,7 +18,16 @@ import { DrawComparison, CopyLayerPng, ExportLayers } from "./DesignExport.ts"
 import { ListComputerFonts } from "./ComputerFonts.ts"
 import { BringFonts, GoogleFonts } from "./DesignFonts.ts"
 import { BringPictures } from "./DesignPictures.ts"
-import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import {
+	KiraClient,
+	withClient,
+	Failure,
+	together,
+	held,
+	refreshed,
+	untilAnswered,
+} from "./Client.ts"
+import { outliving } from "./Outliving.ts"
 
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,
 // renamed and put away with the doc services (Docs.ts).
@@ -106,109 +116,73 @@ const whole = (id: string) => Canvas.entry({ id })
 /** What an edit of a canvas makes stale: the canvas and its list of versions. */
 const edited = (id: string) => [whole(id), CanvasVersions.entry({ id })]
 
-/** What both ways of changing a canvas are: the changes, shown at once, and each one's outcome. */
-const changing = {
+/**
+ * Each design's changes, on their way to the board one call at a time, in the order they were made:
+ * sent side by side, a change could reach it before the add it is about and be refused, or an older
+ * value land last. A call is sent again until the board is reached, and goes on though its page is
+ * left: what was drawn is on this page alone until then.
+ */
+class CanvasLines extends Context.Service<
+	CanvasLines,
+	{
+		readonly landing: <A>(
+			id: string,
+			call: Effect.Effect<A, Refused | RpcClientError.RpcClientError>,
+		) => Effect.Effect<A, typeof Failure.Type>
+	}
+>()("kira/CanvasLines") {
+	static readonly layer = Layer.effect(
+		CanvasLines,
+		Effect.map(RcMap.make({ lookup: (_id: string) => Semaphore.make(1) }), (lines) =>
+			CanvasLines.of({
+				landing: (id, call) =>
+					outliving(
+						Effect.scoped(
+							Effect.flatMap(RcMap.get(lines, id), (line) =>
+								line.withPermits(1)(untilAnswered(UiRpc.wrap(call))),
+							),
+						),
+						Effect.void,
+					),
+			}),
+		),
+	)
+}
+
+/**
+ * Changes a canvas. Answers each change's outcome; the canvas is read again after, and until then
+ * shows the styles and parts set (Ahead.ts). Each change is under an id made here, so one sent
+ * again is applied once.
+ */
+export class EditCanvas extends AppCommand.Service<EditCanvas>()("kira/EditCanvas", {
 	args: { id: Id, changes: Schema.Array(CanvasChange) },
 	success: Schema.Array(CanvasOutcome),
 	error: Failure,
 	// shown at once, so the next change is worked out from this one
-	optimistic: ({
-		id,
-		changes,
-	}: {
-		id: string
-		changes: ReadonlyArray<typeof CanvasChange.Type>
-	}) => [Canvas.patch({ id }, (canvas) => ahead(canvas, changes))],
-	invalidates: ({ id }: { id: string }) => edited(id),
-}
-
-/** Sends the changes, each under an id made here, so one sent again is applied once. */
-const sendsChanges = withClient(
-	(client, _keyed, newId) =>
-		({ id, changes }: { id: string; changes: ReadonlyArray<typeof CanvasChange.Type> }) =>
-			Effect.flatMap(newId("op"), (op) =>
-				UiRpc.wrap(
-					Effect.map(
-						client.DesignEdit({
-							id,
-							since: 0,
-							ops: changes.map((change, index) => ({ ...change, id: `${op}:${index}` })),
-						}),
-						(answer) => answer.outcomes,
-					),
-				),
-			),
-)
-
-/**
- * Changes a canvas. Answers each change's outcome; the canvas is read again after, and until then
- * shows the styles and parts set (Ahead.ts).
- */
-export class EditCanvas extends AppCommand.Service<EditCanvas>()("kira/EditCanvas", changing) {
-	static readonly layer = this.toLayer(sendsChanges)
-}
-
-/**
- * Changes a canvas by adding layers, or by changing ones whose add has not been answered: one at a
- * time, in order. Sent side by side, a change could reach the board before the add it is about,
- * and be refused. SEEN: the words typed for a new text were lost so.
- */
-export class EditNewLayers extends AppCommand.Service<EditNewLayers>()("kira/EditNewLayers", {
-	...changing,
-	mode: "queue",
-	group: ["id"],
-}) {
-	static readonly layer = this.toLayer(sendsChanges)
-}
-
-/**
- * Adds a layer to a canvas: a frame on a page, or any layer in a frame. The layer's id is made
- * here; the answer names it, so the screen can select what it added.
- */
-export class AddLayer extends AppCommand.Service<AddLayer>()("kira/AddLayer", {
-	args: {
-		id: Id,
-		kind: Schema.Literals(KINDS),
-		home: CanvasHome,
-		place: Schema.String,
-		name: Schema.String,
-		content: Schema.optional(Schema.String),
-		styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-	},
-	success: Schema.Struct({ layer: Schema.String, outcome: CanvasOutcome }),
-	error: Failure,
+	optimistic: ({ id, changes }) => [Canvas.patch({ id }, (canvas) => ahead(canvas, changes))],
 	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, _keyed, newId) =>
-				({ id, kind, home, place, name, content, styles }) =>
-					Effect.flatMap(newId("layer"), (layer) =>
-						UiRpc.wrap(
-							Effect.map(
-								client.DesignEdit({
-									id,
-									since: 0,
-									ops: [
-										{
-											_tag: "AddLayer",
-											id: `add:${layer}`,
-											layer,
-											kind,
-											home,
-											place,
-											name,
-											...(content === undefined ? {} : { content }),
-											...(styles === undefined ? {} : { styles }),
-										},
-									],
-								}),
-								(edited) => ({ layer, outcome: edited.outcomes[0] ?? "NotThere" }),
+		Effect.flatMap(CanvasLines, ({ landing }) =>
+			withClient(
+				(client, _keyed, newId) =>
+					({ id, changes }) =>
+						Effect.flatMap(newId("op"), (op) =>
+							landing(
+								id,
+								Effect.map(
+									client.DesignEdit({
+										id,
+										since: 0,
+										ops: changes.map((change, index) => ({ ...change, id: `${op}:${index}` })),
+									}),
+									(answer) => answer.outcomes,
+								),
 							),
 						),
-					),
+			),
 		),
-	)
+	).pipe(Layer.provide(CanvasLines.layer))
 }
 
 /** Adds a page to a canvas. The page's id is made here; the answer names it, to show it. */
@@ -219,23 +193,26 @@ export class AddPage extends AppCommand.Service<AddPage>()("kira/AddPage", {
 	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, _keyed, newId) =>
-				({ id, name, place }) =>
-					Effect.flatMap(newId("page"), (page) =>
-						UiRpc.wrap(
-							Effect.map(
-								client.DesignEdit({
-									id,
-									since: 0,
-									ops: [{ _tag: "AddPage", id: `add:${page}`, page, name, place }],
-								}),
-								(edited) => ({ page, outcome: edited.outcomes[0] ?? "NotThere" }),
+		Effect.flatMap(CanvasLines, ({ landing }) =>
+			withClient(
+				(client, _keyed, newId) =>
+					({ id, name, place }) =>
+						Effect.flatMap(newId("page"), (page) =>
+							landing(
+								id,
+								Effect.map(
+									client.DesignEdit({
+										id,
+										since: 0,
+										ops: [{ _tag: "AddPage", id: `add:${page}`, page, name, place }],
+									}),
+									(edited) => ({ page, outcome: edited.outcomes[0] ?? "NotThere" }),
+								),
 							),
 						),
-					),
+			),
 		),
-	)
+	).pipe(Layer.provide(CanvasLines.layer))
 }
 
 /** Draws HTML with inline styles at the end of a page or a frame: a paste, or a copy of a layer. */
@@ -246,12 +223,14 @@ export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCa
 	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, home, html }) =>
-					UiRpc.wrap(keyed((key) => client.DesignPaste({ id, home, html, key }))),
+		Effect.flatMap(CanvasLines, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ id, home, html }) =>
+						keyed((key) => landing(id, client.DesignPaste({ id, home, html, key }))),
+			),
 		),
-	)
+	).pipe(Layer.provide(CanvasLines.layer))
 }
 
 /** Shows an earlier version of a canvas again: one change, undone like any other. */
@@ -261,12 +240,14 @@ export class RestoreCanvas extends AppCommand.Service<RestoreCanvas>()("kira/Res
 	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, mark }) =>
-					UiRpc.wrap(keyed((key) => client.DesignRestore({ id, mark, key }))),
+		Effect.flatMap(CanvasLines, ({ landing }) =>
+			withClient(
+				(client, keyed) =>
+					({ id, mark }) =>
+						keyed((key) => landing(id, client.DesignRestore({ id, mark, key }))),
+			),
 		),
-	)
+	).pipe(Layer.provide(CanvasLines.layer))
 }
 
 /**
@@ -293,9 +274,7 @@ export const DesignsData = together(
 	refreshed(CanvasAgentEdits),
 	// the rest: commands
 	held(EditCanvas),
-	held(EditNewLayers),
 	held(RereadCanvas),
-	held(AddLayer),
 	held(AddPage),
 	held(RestoreCanvas),
 	together(held(SeeAgentEdits), held(CompareCanvas), held(DrawComparison)),

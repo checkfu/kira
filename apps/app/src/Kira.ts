@@ -126,14 +126,12 @@ export {
 	WhiteboardLibraryData,
 } from "./kira/WhiteboardLibrary.ts"
 export {
-	AddLayer,
 	AddPage,
 	Canvas,
 	CanvasVersions,
 	CanvasAgentEdits,
 	SeeAgentEdits,
 	EditCanvas,
-	EditNewLayers,
 	RereadCanvas,
 	DesignsData,
 	PasteCanvas,

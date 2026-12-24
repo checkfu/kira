@@ -1,0 +1,68 @@
+import { FIRST_PAGE } from "@kira/board/Designs"
+import { person } from "@kira/board/Values"
+import { Effect, Layer } from "effect"
+import { TestClock } from "effect/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { EditCanvas } from "../src/Kira.ts"
+import type { Line } from "./cutLine.ts"
+import { overLine } from "./cutLine.ts"
+import { File } from "./designFile.ts"
+import { BEA, world } from "./world.ts"
+
+const seeded = () =>
+	world((board) => {
+		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o1",
+					_tag: "AddLayer",
+					layer: "card",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "i",
+					name: "Card",
+					styles: { left: "0px", top: "0px", width: "100px", height: "100px" },
+				},
+			],
+			person(BEA, 4),
+		)
+	})
+
+describe("a design's edits while the board can't be reached", () => {
+	// SEEN: a shape drawn and a layer moved with no network were gone, and came back with nothing
+	it("are kept, and reach it once each, in the order they were made", async () => {
+		const { board, layer } = seeded()
+		const line: Line = { is: "up" }
+		const edits = Layer.fresh(EditCanvas.layer).pipe(Layer.provide(overLine(line, "DesignEdit")))
+		const card = () => board.designs.canvas("f").layers.get("card")?.styles.get("left")
+		const texts = () =>
+			[...board.designs.canvas("f").layers.values()].filter((each) => each.kind === "text").length
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			line.is = "cut"
+			yield* page.press("ArrowRight")
+			yield* page.press("ArrowRight")
+			yield* page.press("t")
+			yield* page.press("t")
+			yield* TestClock.adjust("15 seconds")
+			assert.deepStrictEqual([card(), texts()], ["0px", 0])
+			yield* page.expect(Locator.text("couldn't be saved", { exact: false })).toBeAbsent()
+			line.is = "losing answers"
+			yield* TestClock.adjust("10 seconds")
+			line.is = "up"
+			yield* TestClock.adjust("15 seconds")
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(edits, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual([card(), texts()], ["2px", 1])
+	})
+})

@@ -21,7 +21,7 @@ import type { RpcClientError, RpcMessage } from "effect/rpc"
 import { UiRpc } from "effect/ui"
 import type { Query } from "effect/ui"
 import { readable } from "./Readable.ts"
-import { Waiting } from "./Waiting.ts"
+import { Unsent, Waiting } from "./Waiting.ts"
 
 /** What a server on the version before says of a call it does not have. */
 const UNKNOWN_CALL = "Unknown request tag"
@@ -283,15 +283,40 @@ const unreached = (failure: typeof Failure.Type): boolean =>
 /**
  * Sends a call again until it is answered, soon at first and then every ten seconds. For a command
  * whose work is on this page alone until the board has it. The key stays the same: one that landed,
- * and whose answer was lost, is not run twice.
+ * and whose answer was lost, is not run twice. From its second miss on it is counted as unsent,
+ * which the app says (UpdatingNote).
  */
 export const untilAnswered = <A, R>(
 	call: Effect.Effect<A, typeof Failure.Type, R>,
 ): Effect.Effect<A, typeof Failure.Type, R> =>
-	Effect.retry(call, {
-		while: unreached,
-		schedule: Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")]),
-	})
+	Effect.flatMap(Effect.service(Unsent), (unsent) =>
+		Effect.suspend(() => {
+			let misses = 0
+			return call.pipe(
+				Effect.tapError((failure) =>
+					Effect.sync(() => {
+						if (unreached(failure) && ++misses === 2) {
+							unsent.began()
+						}
+					}),
+				),
+				Effect.retry({
+					while: unreached,
+					schedule: Schedule.min([
+						Schedule.exponential("500 millis"),
+						Schedule.spaced("10 seconds"),
+					]),
+				}),
+				Effect.ensuring(
+					Effect.sync(() => {
+						if (misses >= 2) {
+							unsent.ended()
+						}
+					}),
+				),
+			)
+		}),
+	)
 
 export const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
 

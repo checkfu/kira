@@ -7,7 +7,16 @@ import { Effect, Option, RcMap, Schema, Semaphore } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { heldRows } from "./HeldRows.ts"
-import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import {
+	KiraClient,
+	withClient,
+	Failure,
+	together,
+	held,
+	refreshed,
+	untilAnswered,
+} from "./Client.ts"
+import { outliving } from "./Outliving.ts"
 
 // Tables, as the screens read and change them: the tables, one table with its fields, its rows a
 // page at a time, and each change through its RPC under a key of its own.
@@ -365,18 +374,24 @@ export class SetCells extends AppCommand.Service<SetCells>()("kira/SetCells", {
 			return yield* withClient(
 				(client, keyed) =>
 					({ id, was, now }: { readonly id: string; readonly was: Cells; readonly now: Cells }) =>
-						Effect.scoped(
-							Effect.gen(function* () {
-								// Keep the row queue alive while waiting too. A busy row can occupy only one board slot.
-								const queue = yield* RcMap.get(rows, id)
-								return yield* queue.withPermits(1)(
-									onTheWay.withPermits(1)(
-										Effect.asVoid(
-											UiRpc.wrap(keyed((key) => client.RowCells({ id, was, now, key }))),
+						// what was typed is on this page alone until then: it goes on though the page is left
+						outliving(
+							Effect.scoped(
+								Effect.gen(function* () {
+									// Keep the row queue alive while waiting too. A busy row can occupy only one board slot.
+									const queue = yield* RcMap.get(rows, id)
+									return yield* queue.withPermits(1)(
+										onTheWay.withPermits(1)(
+											Effect.asVoid(
+												keyed((key) =>
+													untilAnswered(UiRpc.wrap(client.RowCells({ id, was, now, key }))),
+												),
+											),
 										),
-									),
-								)
-							}),
+									)
+								}),
+							),
+							Effect.void,
 						),
 			)
 		}),

@@ -240,19 +240,6 @@ export const withComing = (
 	...coming.filter((each) => !layers.some((layer) => layer.id === each.id)),
 ]
 
-/** Whether any of these changes is about one of `layers`, or puts something in it. */
-export const areAbout = (
-	changes: ReadonlyArray<Change>,
-	layers: ReadonlyArray<{ readonly id: string }>,
-): boolean => {
-	const ids = new Set(layers.map((each) => each.id))
-	return changes.some(
-		(change) =>
-			("layer" in change && ids.has(change.layer)) ||
-			("home" in change && "parent" in change.home && ids.has(change.home.parent)),
-	)
-}
-
 /**
  * Where a layer added by its tool goes: into the frame picked (or the one holding the layer
  * picked), else into the frame under the pointer; undefined when neither, on empty canvas, where
