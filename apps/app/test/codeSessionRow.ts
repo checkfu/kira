@@ -24,6 +24,7 @@ export const sessionRow = (over: Partial<CodeSessionListed> = {}): CodeSessionLi
 	doing: null,
 	place: null,
 	asks: "never",
+	nextLeeway: null,
 	fromApp: false,
 	mode: "works",
 	spend_limit: null,

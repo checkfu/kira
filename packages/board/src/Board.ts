@@ -125,6 +125,7 @@ import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
+import { backupLines, dropLogs, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -140,6 +141,7 @@ import type { RefusalTag } from "./Refused.ts"
 import { makeSpendLimits } from "./SpendLimits.ts"
 import type { LimitStop } from "./SpendLimits.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
+import { makeSaid } from "./Said.ts"
 import { any, migrate, rows } from "./Sql.ts"
 import type { BackupKept } from "./WorkspaceSize.ts"
 import { makeTriageRules } from "./TriageRules.ts"
@@ -243,6 +245,8 @@ export const makeBoard = (
 		readonly backedUp?: () => BackupKept | null
 	} = {},
 ) => {
+	// a backup that was being read when the object ended goes on watching its tables until they are let go
+	dropLogs(sql)
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
@@ -526,6 +530,7 @@ export const makeBoard = (
 			: { owner: chat.person, archived: chat.archived === true }
 	})
 	const costs = makeCosts(sql, () => records.beat())
+	const conversations = makeSaid(sql)
 	const runSpends = makeRunSpends(sql)
 	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
@@ -1319,6 +1324,17 @@ export const makeBoard = (
 			return edited
 		})
 
+	/** An import a backup was taken in the middle of cannot go on in the workspace it was put into. */
+	const seeded = (at: number) => {
+		for (const { id } of rows(
+			sql,
+			IdRow,
+			"SELECT id FROM imports WHERE state IN ('uploaded', 'running')",
+		)) {
+			imports.finish(id, { why: IMPORT_KEY_GONE }, at)
+		}
+	}
+
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
@@ -1525,6 +1541,8 @@ export const makeBoard = (
 				}),
 		},
 		costs,
+		/** What was said in coding sessions and chats with bots, kept for search. */
+		said: conversations,
 		runSpends,
 		spendLimits: {
 			...spendLimits,
@@ -1771,7 +1789,15 @@ export const makeBoard = (
 		search: (text: string, take: number, reader: string, channel?: string) => {
 			const words = text.trim()
 			if (words === "") {
-				return { issues: [], projects: [], docs: [], messages: [], rows: [], automations: [] }
+				return {
+					issues: [],
+					projects: [],
+					docs: [],
+					messages: [],
+					rows: [],
+					automations: [],
+					said: [],
+				}
 			}
 			// inside one conversation: what was said there, and nothing else of the workspace
 			if (channel !== undefined) {
@@ -1782,6 +1808,7 @@ export const makeBoard = (
 					messages: messages.find(words, take, reader, channel),
 					rows: [],
 					automations: [],
+					said: [],
 				}
 			}
 			// a number or this workspace's key puts the issue it names first; everything that holds
@@ -1811,6 +1838,8 @@ export const makeBoard = (
 					}),
 				// what the reader may read: a direct conversation's only for its members
 				messages: messages.find(words, take, reader),
+				// what was said in the coding sessions and bot chats the reader may open
+				said: conversations.find(words, take, reader),
 				// a table's rows by any of their cells, with the table each is in
 				rows: inSearchOrder(tables.found(words, SEARCH_READS), words).slice(0, take),
 				// automations by their names, archived ones too: a workspace has a handful, read whole
@@ -1847,14 +1876,21 @@ export const makeBoard = (
 		seed: (from: Backup, at: number) =>
 			sql.atomically(() => {
 				restore(sql, from)
-				for (const { id } of rows(
-					sql,
-					IdRow,
-					"SELECT id FROM imports WHERE state IN ('uploaded', 'running')",
-				)) {
-					imports.finish(id, { why: IMPORT_KEY_GONE }, at)
-				}
+				seeded(at)
 			}),
+		/** The whole workspace as it stands now, read a stretch at a time while people go on working. */
+		backupLines: () => backupLines(sql),
+		/** A seed taken line by line. The caller runs all of it in one transaction. */
+		seeding: () => {
+			const { take, done } = restoringLines(sql)
+			return {
+				take,
+				done: (at: number) => {
+					done()
+					seeded(at)
+				},
+			}
+		},
 		restore: (from: Backup) => restore(sql, from),
 		/** Refuses when the workspace holds anything, as `restore` would: asked before a backup is read. */
 		mustBeEmpty: () => mustBeEmpty(sql),
@@ -2122,7 +2158,8 @@ export const makeBoard = (
 		/**
 		 * Deletes a retired bot for good, which nothing undoes: its tasks, its watches, what it
 		 * remembers and its connections go, and the host lets go of its agent and its keys. Its name
-		 * stays on what it did, and each person's conversations with it stay readable.
+		 * stays on what it did, and each person's conversations with it stay readable, though what was
+		 * kept of them here for search goes.
 		 */
 		deleteBot: (id: string, actor: Actor): void =>
 			sql.atomically(() => {
@@ -2148,6 +2185,7 @@ export const makeBoard = (
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}
+				conversations.forgetBot(id)
 				hosted.unmuteAllOf({ bot: id })
 				records.noted("hosted_bot", id, "deleted", false, true, actor, `${id}:deleted`)
 			}),
@@ -2177,6 +2215,7 @@ export const makeBoard = (
 				const gone = emailOf(email)
 				const name = nameOfPerson(gone)
 				people.remove(email, actor)
+				conversations.forgetPerson(gone)
 				automations.personGone({ email: gone, name }, automationsTo, actor, key)
 				const theirs = bots.of(gone)
 				sql.run(

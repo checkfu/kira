@@ -9,6 +9,7 @@
 // What a message to a bot does, by its words:
 //   ask:  it calls a tool that wants a yes (the session rests, "requires_action"), then goes on when answered
 //   In newest mode, fork with title "Retry fork" to receive a 409 once.
+//   question: it asks its person a question with choices, and says what they answered
 //   long: it writes a long reply, streamed in pieces over a few seconds
 //   else  it answers in a line
 // Every reply it makes is read against `@checkfu/sdk`'s contract before it is sent (see `check`): one that
@@ -220,6 +221,20 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		resting(session, { type: "requires_action", event_ids: [call.id] })
 		return
 	}
+	if (/question:/iu.test(text)) {
+		const call = log(session, {
+			type: "agent.custom_tool_use",
+			tool_use_id: idOf("toolu"),
+			name: "ask",
+			input: {
+				question: "Which day should the launch review be?",
+				choices: ["Monday", "Tuesday", "Later in the week"],
+			},
+		})
+		session.waiting = call.id
+		resting(session, { type: "requires_action", event_ids: [call.id] })
+		return
+	}
 	if (/long:/iu.test(text)) {
 		const whole = Array.from(
 			{ length: 40 },
@@ -304,6 +319,21 @@ const confirmed = async (session: Session, call: string, allow: boolean, why: st
 	resting(session, { type: "end_turn" })
 }
 
+/** The person's answer to the agent's question: it says it back, and rests. */
+const answered = async (session: Session, event: { readonly [key: string]: Json }) => {
+	log(session, {
+		type: "user.custom_tool_result",
+		custom_tool_use_id: event["custom_tool_use_id"] ?? "",
+		content: event["content"] ?? [],
+	})
+	session.waiting = null
+	await wait(300)
+	log(session, { type: "session.status_running" })
+	await wait(300)
+	log(session, { type: "agent.message", content: message(`You answered: ${userText(event)}`) })
+	resting(session, { type: "end_turn" })
+}
+
 const userText = (event: { readonly [key: string]: Json }): string => {
 	const content = event["content"]
 	return typeof content === "string"
@@ -381,6 +411,8 @@ const take = (session: Session, incoming: ReadonlyArray<{ readonly [key: string]
 			const call = String(each["tool_use_id"])
 			const message = typeof each["deny_message"] === "string" ? each["deny_message"] : null
 			void confirmed(session, call, each["result"] !== "deny", message)
+		} else if (each["type"] === "user.custom_tool_result") {
+			void answered(session, each)
 		} else if (each["type"] === "user.interrupt") {
 			log(session, { type: "user.interrupt" })
 			resting(session, { type: "end_turn" })

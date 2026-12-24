@@ -8,6 +8,7 @@ import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
+import { LeewayMenu, MoveLeeway } from "./SessionLeeway.ts"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
@@ -21,6 +22,8 @@ import {
 	HOSTED_SLOTS,
 	isAsleep,
 	isLive,
+	LeewayWhileGoing,
+	leewayOf,
 	runIn,
 	standingIn,
 	startFailedWords,
@@ -536,6 +539,9 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	},
 	/** the person chose the other of steering and waiting for Enter */
 	SwappedEnter: {},
+	/** its owner picked how much it may do by itself */
+	PickedLeeway: { to: LeewayWhileGoing },
+	LeewayAnswered: { why: Schema.NullOr(Schema.String) },
 	/** what Enter does, as this browser kept it, read as the page opens */
 	ReadEnter: { enter: WhileRunning },
 	/** the letters after an "@" being typed in the composer; null once none are */
@@ -714,7 +720,7 @@ export const CodeSessionPage = Html.component({
 	name: "CodeSession",
 	// the pieces' words: kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({ id: Schema.String, turn: Schema.optional(Schema.String) }),
 	model: Schema.Struct({
 		/** the words a session started from an Ask answer begins with, while its box is open; null otherwise */
 		fromAnswer: Schema.NullOr(Schema.String).pipe(
@@ -933,6 +939,16 @@ export const CodeSessionPage = Html.component({
 		CodeSessionMessage.match(message, {
 			NamedFile: ({ query }) => $.evolve({ naming: query }),
 			ReadEnter: ({ enter }) => $.evolve({ enter }),
+			PickedLeeway: ({ to }) =>
+				$.evolve({ note: null }).run(
+					MoveLeeway.make({ id: $.props.id, to }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.LeewayAnswered({ why: null }),
+							onFailure: (why: string) => CodeSessionMessage.LeewayAnswered({ why }),
+						}),
+					),
+				),
+			LeewayAnswered: ({ why }) => $.evolve({ note: why }),
 			SwappedEnter: () => {
 				const enter = $.model.enter === "steer" ? "queue" : "steer"
 				return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
@@ -1442,6 +1458,8 @@ export const CodeSessionPage = Html.component({
 		// its person sets what it may spend, while it can spend anything; everyone sees what it is
 		const limitable =
 			card !== undefined && !onMachine && !ended && !card.archived && runIn(card.life) !== null
+		// what it may do by itself: from its next turn, where its person moved it in this one
+		const leeway = card === undefined ? null : (card.nextLeeway ?? leewayOf(card))
 		const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
 		const spend =
 			cost === null
@@ -1887,6 +1905,9 @@ export const CodeSessionPage = Html.component({
 								key: h.props.id,
 								props: {
 									label: "Conversation with the agent",
+									...(turns.some((turn) => turn.id === h.props.turn)
+										? { openAt: `turn-${h.props.turn}` }
+										: {}),
 									...(model.latest === "" ? {} : { latest: model.latest }),
 								},
 								slots: {
@@ -2401,6 +2422,22 @@ export const CodeSessionPage = Html.component({
 								},
 								outcome: model.sending,
 							},
+							// one that only answers does so for good, and an app's channel starts its own
+							slots:
+								limitable &&
+								card.owner === me?.email &&
+								!card.fromApp &&
+								leeway !== null &&
+								leeway !== "only_asks"
+									? {
+											tools: LeewayMenu(h, {
+												value: leeway,
+												offers: LeewayWhileGoing.literals,
+												later: card.nextLeeway !== null && card.nextLeeway !== leewayOf(card),
+												onPick: (to) => CodeSessionMessage.PickedLeeway({ to }),
+											}),
+										}
+									: {},
 							onEmit: (event) =>
 								event._tag === "Sent"
 									? CodeSessionMessage.SentMessage({
@@ -2587,7 +2624,7 @@ const turnView = <M, R = never>(
 	return h.article
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
-		.attrs({ "aria-label": openedLabel(opening), ...sx(styles.turn) })
+		.attrs({ id: `turn-${turn.id}`, "aria-label": openedLabel(opening), ...sx(styles.turn) })
 		.children(
 			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
 			opening._tag === "kira"

@@ -1,3 +1,4 @@
+import { askingCodeTools, codeTools } from "../src/CheckfuTools.ts"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -703,28 +704,33 @@ describe("a coding session started to plan first", () => {
 			}),
 	)
 
-	it.effect(
-		"is given the agent's own tools, as the session's list reverted, once it is approved",
-		() =>
-			Effect.gen(function* () {
-				const sent: Array<{ readonly path: string; readonly body: string }> = []
-				const checkfu = yield* client(
-					slow((path, request) =>
-						Effect.sync(() => {
-							sent.push({
-								path,
-								body:
-									request.body._tag === "Uint8Array"
-										? new TextDecoder().decode(request.body.body)
-										: "",
-							})
-							return Response.json({})
-						}),
-					),
-				)
-				yield* checkfu.restoreTools("sesn_1")
-				assert.deepStrictEqual(sent, [{ path: "/v1/sessions/sesn_1", body: '{"tools":null}' }])
-			}),
+	it.effect("is given every tool its agent was made with, asking first or not, once it may", () =>
+		Effect.gen(function* () {
+			const browser = { type: "browser_toolset", configs: [] }
+			const sent: Array<unknown> = []
+			const checkfu = yield* client(
+				slow((path, request) =>
+					Effect.sync(() => {
+						if (request.body._tag === "Uint8Array") {
+							sent.push([path, JSON.parse(new TextDecoder().decode(request.body.body))])
+						}
+						return Response.json(
+							path === "/v1/agents/agent_1"
+								? { version: 1, tools: [...codeTools, browser] }
+								: { agent: { id: "agent_1" } },
+						)
+					}),
+				),
+			)
+			yield* checkfu.allow("sesn_1", { mode: "works", asks: "never" })
+			yield* checkfu.allow("sesn_1", { mode: "works", asks: "commands_and_files" })
+			yield* checkfu.allow("sesn_1", { mode: "plans_first", asks: "never" })
+			assert.deepStrictEqual(sent, [
+				["/v1/sessions/sesn_1", { tools: [...codeTools, browser] }],
+				["/v1/sessions/sesn_1", { tools: [...askingCodeTools, browser] }],
+				["/v1/sessions/sesn_1", { tools: [...readOnlyTools] }],
+			])
+		}),
 	)
 
 	it.effect("is started with the agent's own tools when it is not asked to plan first", () =>
@@ -757,7 +763,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				})
 				return refuses(path)
 					? new Response("no", { status: 500 })
-					: Response.json({ id: "sesn_fork" })
+					: Response.json({ id: "sesn_fork", agent: { id: "agent_1" }, version: 1 })
 			}),
 		)
 		return { sent, layer }
@@ -770,6 +776,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 		title: "Try tabs",
 		context: "You are on a new branch.",
 		text: "Try tabs instead",
+		asks: "never",
 	} as const
 
 	it.effect(
@@ -791,7 +798,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 						{
 							path: "/v1/sessions/sesn_fork",
 							key: undefined,
-							body: { tools: null, metadata: { kira_session: "code_fork" } },
+							body: { tools: [...codeTools], metadata: { kira_session: "code_fork" } },
 						},
 						{
 							path: "/v1/sessions/sesn_fork/events",

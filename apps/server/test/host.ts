@@ -1,3 +1,4 @@
+import type { CodeSession } from "@kira/board/CodeSessions"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Layer from "effect/Layer"
@@ -28,6 +29,9 @@ const gone = (run: string) => new CheckfuError({ status: 404, message: `no run $
 export const scriptedHost = () => {
 	const runs = new Map<string, { turn: HostTurn; readonly asked: StartAsked }>()
 	const heard: Array<{ readonly run: string; readonly text: string }> = []
+	const allowed: Array<
+		Pick<CodeSession, "mode" | "asks"> & { readonly run: string; readonly before: number }
+	> = []
 	const ended: Array<string> = []
 	const looked: Array<string> = []
 	const interrupted: Array<string> = []
@@ -80,6 +84,22 @@ export const scriptedHost = () => {
 						return "asked" as const
 					})
 				: Effect.fail(gone(run)),
+		/** What a run's agent may do from its next turn. It is not taken while a turn runs, as on the host. */
+		allow: (run: string, { mode, asks }: Pick<CodeSession, "mode" | "asks">) =>
+			Effect.suspend(() => {
+				const found = runs.get(run)
+				if (found === undefined) {
+					return Effect.fail(gone(run))
+				}
+				if (down || found.turn.turn === "working") {
+					return Effect.fail(new CheckfuError({ status: down ? 503 : 409, message: "busy" }))
+				}
+				allowed.push({ run, mode, asks, before: heard.length })
+				return Effect.void
+			}),
+		/** each time that was set, and how many messages it had heard by then */
+		allowed,
+		tellContext: () => Effect.void,
 		/** The most a run may spend from now on, or none. */
 		limitSpend: (run: string, limit: number | null) =>
 			Effect.suspend(() => {

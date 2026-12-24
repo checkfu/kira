@@ -99,7 +99,7 @@ export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) =
 			(asked || waiting) &&
 			BotAsks(h, {
 				key: `host-asks:${chat}`,
-				props: { id: chat, bot, ...botWait(options.events, waiting) },
+				props: { id: chat, bot, name, ...botWait(options.events, waiting) },
 			}),
 		// what it holds for its person's yes, answered here, where it asked
 		!over &&

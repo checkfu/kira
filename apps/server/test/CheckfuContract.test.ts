@@ -547,6 +547,7 @@ const calls = (host: Checkfu) =>
 		turnCosts: [host.turnCosts(SESSION, null)],
 		actAnswers: [host.actAnswers(SESSION)],
 		calls: [host.calls(SESSION)],
+		wordsSaid: [host.wordsSaid(SESSION, null), host.wordsSaid(SESSION, 3)],
 		message: [
 			host.message(SESSION, "Go on", [{ mediaType: "image/png", data: "iVBORw0KGgo=" }], "once-1"),
 			host.message(SESSION, "Go on", [], undefined, "steer"),
@@ -561,8 +562,10 @@ const calls = (host: Checkfu) =>
 		],
 		restoreFiles: [host.restoreFiles(SESSION, "wcmt_1")],
 		tellContext: [host.tellContext(SESSION, "Your files were put back.", "files-1")],
-		restoreTools: [host.restoreTools(SESSION)],
-		limitTools: [host.limitTools(SESSION)],
+		allow: (["works", "plans_first", "only_asks"] as const).flatMap((mode) => [
+			host.allow(SESSION, { mode, asks: "never" }),
+			host.allow(SESSION, { mode, asks: "commands_and_files" }),
+		]),
 		approvePlan: [host.approvePlan(SESSION, "sevt_1", "Ada")],
 		answerQuestion: [host.answerQuestion(SESSION, "sevt_1", "Blue")],
 		runs: [host.runs(SESSION)],
@@ -593,6 +596,7 @@ const calls = (host: Checkfu) =>
 				at: 4,
 				title: "Again",
 				mode,
+				asks: "never",
 				context: "You are in a copy.",
 				text: "Try it another way",
 			}),

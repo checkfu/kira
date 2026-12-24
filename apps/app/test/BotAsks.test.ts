@@ -5,7 +5,15 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { serverNameOf } from "@kira/board/Connections"
-import { appNameOf, askWords, BotAsks, botWait, BotAsksOf, DropBotAsk } from "../src/bots/Asks.ts"
+import {
+	AnswerBotQuestion,
+	appNameOf,
+	askWords,
+	BotAsks,
+	botWait,
+	BotAsksOf,
+	DropBotAsk,
+} from "../src/bots/Asks.ts"
 import { AnswerBotAsk } from "../src/BrowserPane.ts"
 import { StageMessage, world } from "./world.ts"
 
@@ -21,7 +29,10 @@ const Stage = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
-		BotAsks(h, { key: "asks", props: { id: CHAT, bot: MAX, settled: [], waiting: true } }),
+		BotAsks(h, {
+			key: "asks",
+			props: { id: CHAT, bot: MAX, name: "Max", settled: [], waiting: true },
+		}),
 })
 
 const server = (asks: ReadonlyArray<{ id: string; tool: string; input: string }>) => {
@@ -93,8 +104,9 @@ describe("what a bot's run waits on a yes for", () => {
 		const show = (asks: ReadonlyArray<typeof call>) =>
 			Effect.runSync(
 				Effect.scoped(
-					Effect.map(HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, ...settled }), (scene) =>
-						scene.loaded("asks", { asks }).loaded("connections", []),
+					Effect.map(
+						HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, name: "Max", ...settled }),
+						(scene) => scene.loaded("asks", { asks }).loaded("connections", []),
 					),
 				),
 			)
@@ -117,6 +129,67 @@ describe("what a bot's run waits on a yes for", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow once" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the bot's question", () => {
+	const QUESTION = {
+		id: "ask_q",
+		tool: "ask",
+		input: JSON.stringify({ question: "Which plan?", choices: ["Small", "Large"] }),
+	}
+	const answers = (reply: () => Effect.Effect<void, string>) => {
+		const given: Array<string> = []
+		const { layer } = server([QUESTION])
+		return {
+			given,
+			layer: Layer.provideMerge(
+				AnswerBotQuestion.toLayer(
+					Effect.succeed(({ ask, answer }) =>
+						Effect.suspend(() => {
+							given.push(`${ask}: ${answer}`)
+							return reply()
+						}),
+					),
+				),
+				layer,
+			),
+		}
+	}
+
+	it("is put with its choices, and the one taken reaches the bot with what was typed", async () => {
+		const { given, layer } = answers(() => Effect.void)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your answer" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "A question from Max" })).toExist()
+			yield* page.expect(Locator.text("Which plan?")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow once" })).toBeAbsent()
+			const answer = HtmlLocator.role("button", { name: "Answer" })
+			yield* page.expect(answer).toBeDisabled()
+			// one of them: the second taken lets the first go
+			yield* page.click(HtmlLocator.role("radio", { name: "Small" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Large" }))
+			yield* page.type(HtmlLocator.label("Your answer to Max"), " by Friday ")
+			yield* page.click(answer)
+			assert.deepStrictEqual(given, ["ask_q: Large, by Friday"])
+			yield* page.expect(Locator.text("Which plan?")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says why an answer was not taken, and keeps the question", async () => {
+		const { layer } = answers(() => Effect.fail("The agent service didn't answer."))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Small" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Answer" }))
+			yield* page.expect(Locator.text("The agent service didn't answer.")).toExist()
+			yield* page.expect(HtmlLocator.role("radio", { name: "Small" })).toBeChecked()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is a question in the inbox's row, not a tool it wants to use", () => {
+		assert.strictEqual(askWords(QUESTION, []).title, "It has a question for you")
 	})
 })
 
@@ -197,7 +270,7 @@ describe("a question the agent service can no longer show", () => {
 			Effect.runSync(
 				Effect.scoped(
 					Effect.map(
-						HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, settled: [], waiting }),
+						HtmlScene.make(BotAsks, { id: CHAT, bot: MAX, name: "Max", settled: [], waiting }),
 						(scene) =>
 							scene
 								.loaded("asks", { asks: [] })

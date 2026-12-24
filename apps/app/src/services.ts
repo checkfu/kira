@@ -5,7 +5,7 @@ import { BotChatFiles, ChatFeedOf, HoldForNewChat, SendToBot } from "./bots/Chat
 import { RetireBot } from "./bots/Retired.ts"
 import { BotLibraryOf } from "./bots/Library.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
-import { BotAsksOf, DropBotAsk, ReadBotAsks } from "./bots/Asks.ts"
+import { AnswerBotQuestion, BotAsksOf, DropBotAsk, ReadBotAsks } from "./bots/Asks.ts"
 import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
 import { BeginSignIn, SignInOf } from "./bots/ConnectionSignIn.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
@@ -64,6 +64,7 @@ import { KeepFolds } from "./doc/Folds.ts"
 import { KeepDetailsOpen } from "./doc/DetailsOpen.ts"
 import { KeepWalk, ReadWalk } from "./issue/Walk.ts"
 import { KeepEnter, ReadEnter } from "./EnterKept.ts"
+import { KeepLeeway, MoveLeeway, ReadLeeway } from "./SessionLeeway.ts"
 import { KeepOnboarding, ReadOnboarding } from "./Onboarding.ts"
 import { Kept } from "./Kept.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
@@ -74,6 +75,8 @@ const KeptLayers = Layer.mergeAll(
 	KeepDisplay.layer,
 	ReadEnter.layer,
 	KeepEnter.layer,
+	ReadLeeway.layer,
+	KeepLeeway.layer,
 	ReadOnboarding.layer,
 	KeepOnboarding.layer,
 	KeepDiffLayout.layer,
@@ -120,6 +123,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
 		SendCode.layer.pipe(Layer.provide(kira)),
+		MoveLeeway.layer,
 		FilesBackLive.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search
 		CodeFilesReads,
@@ -158,6 +162,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		RemoveModelKey.layer,
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
+		AnswerBotQuestion.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
 		// what a bot's run waits on a yes for, read while its card is up

@@ -1,5 +1,5 @@
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { callStates, HANDOFF_TOOL } from "@kira/board/CodeFeed"
+import { ASK_TOOL, callStates, HANDOFF_TOOL, questionOf } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AppCommand } from "../AppCommand.ts"
@@ -16,6 +16,7 @@ import { ConnectionsOf } from "../kira/Connections.ts"
 import { BotApi, HeldCalls } from "@kira/wire/BotApi"
 import { BotClient } from "../BotClient.ts"
 import { doingOf, readingOf } from "../HostAsks.ts"
+import { answering, QuestionCard } from "../QuestionCard.ts"
 import { Approval } from "../ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "../ui/uicontext/components/domain/Outcome.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -88,6 +89,31 @@ export class DropBotAsk extends AppCommand.Service<DropBotAsk>()("bots/DropBotAs
 	)
 }
 
+/** Its person's answer to the bot's question: the words are what the bot is told. */
+export class AnswerBotQuestion extends AppCommand.Service<AnswerBotQuestion>()(
+	"bots/AnswerBotQuestion",
+	{
+		args: { id: Schema.String, ask: Schema.String, answer: Schema.String },
+		success: Schema.Void,
+		error: Schema.String,
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, ask, answer }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/bots/chats/${id}/asks/${encodeURIComponent(ask)}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ answer }),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
 /** The words an app's name is said in: the host of its address. */
 export const appNameOf = (server: string): string =>
 	URL.canParse(server) ? new URL(server).hostname : server
@@ -118,7 +144,13 @@ export const askWords = (
 			goesTo: connection.server,
 		}
 	}
-	return { title: `It wants to ${doingOf(ask.tool).wants}`, goesTo: null }
+	return {
+		title:
+			ask.tool === ASK_TOOL
+				? "It has a question for you"
+				: `It wants to ${doingOf(ask.tool).wants}`,
+		goesTo: null,
+	}
 }
 
 const styles = stylex.create({
@@ -139,6 +171,8 @@ const RetryAsks = AppCommand.make("RetryBotAsks", { args: { id: Schema.String } 
 const BotAsksMessage = UiSchema.TaggedEnum({
 	Typed: { ask: Schema.String, why: Schema.String },
 	Picked: { ask: Schema.String, allow: Schema.Boolean },
+	/** the answer to the bot's question is sent */
+	Submitted: { ask: Schema.String, answer: Schema.String },
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
 	ClickedRetry: {},
 	Retried: {},
@@ -173,6 +207,8 @@ export const BotAsks = Html.component({
 	props: Schema.Struct({
 		id: Schema.String,
 		bot: Schema.String,
+		/** the bot by its name, as its question is put */
+		name: Schema.String,
 		/** kira's board says the chat waits on its person: a card that is not drawn is then said */
 		waiting: Schema.Boolean,
 		settled: Schema.Array(Schema.String),
@@ -221,6 +257,18 @@ export const BotAsks = Html.component({
 					),
 				)
 			},
+			Submitted: ({ ask, answer }) =>
+				$.model.answered.includes(ask)
+					? $.model
+					: $.evolve({ outcome: pending(ask) }).run(
+							AnswerBotQuestion.make({ id: $.props.id, ask, answer }).pipe(
+								Command.match({
+									onSuccess: () =>
+										BotAsksMessage.Answered({ ask, failed: false, text: "Answered: it was told." }),
+									onFailure: (said) => BotAsksMessage.Answered({ ask, failed: true, text: said }),
+								}),
+							),
+						),
 			Answered: ({ ask, failed, text }) =>
 				$.evolve({
 					outcome: failed ? refused(ask, text) : accepted(ask),
@@ -300,11 +348,31 @@ export const BotAsks = Html.component({
 				: h.p.attrs({ role: "status", ...sx(styles.late) }).children(late)
 		}
 		return h.section
-			.attrs({ "aria-label": "Waiting for your approval", ...sx(styles.list) })
+			.attrs({
+				"aria-label": asks.every((ask) => ask.tool === ASK_TOOL)
+					? "Waiting for your answer"
+					: "Waiting for your approval",
+				...sx(styles.list),
+			})
 			.children(
 				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
-				...asks.map((ask) =>
-					h.div
+				...asks.map((ask) => {
+					const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
+					if (question !== undefined) {
+						return QuestionCard(h, {
+							key: `question:${ask.id}`,
+							props: {
+								question,
+								agent: h.props.name,
+								named: h.props.name,
+								...answering(model.outcome, ask.id),
+							},
+							onEmit: only({
+								Answered: ({ answer }) => BotAsksMessage.Submitted({ ask: ask.id, answer }),
+							}),
+						})
+					}
+					return h.div
 						.key(`ask:${ask.id}`)
 						.attrs(sx(styles.ask))
 						.children(
@@ -355,8 +423,8 @@ export const BotAsks = Html.component({
 								})
 								.value(model.why[ask.id] ?? "")
 								.on("input", ({ value }) => BotAsksMessage.Typed({ ask: ask.id, why: value })),
-						),
-				),
+						)
+				}),
 			)
 	},
 })

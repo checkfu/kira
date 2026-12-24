@@ -706,6 +706,18 @@ export const AutomationHit = Schema.Struct({
 
 export type AutomationHit = typeof AutomationHit.Type
 
+/** A coding session a search found by what was said in it. */
+export const SessionHit = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	by: Schema.Literals(["person", "agent"]),
+	line: Schema.String,
+	url: Schema.String,
+	outside: Schema.optional(Schema.Literal(true)),
+})
+
+export type SessionHit = typeof SessionHit.Type
+
 /** Which rows of a table get reads. */
 export const RowFilters = Schema.Array(
 	Schema.Struct({

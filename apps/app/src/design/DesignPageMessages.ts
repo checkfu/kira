@@ -1,3 +1,4 @@
+import { Labelling } from "./LabelVersion.ts"
 import { Trial } from "./PresentChoices.ts"
 import { SIZINGS } from "./Layers.ts"
 import { Run } from "@kira/board/Runs"
@@ -401,6 +402,9 @@ export const pageMessages = {
 		pair: Schema.optional(Schema.Struct({ mark: Schema.Int, shown: Schema.Int })),
 	},
 	ToggledVersions: { open: Schema.Boolean },
+	ToggledLabelledOnly: { on: Schema.Boolean },
+	/** a label is asked for a version, or no longer */
+	LabellingVersion: { version: Schema.optional(Labelling) },
 	TypedFind: { text: Schema.String },
 	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },

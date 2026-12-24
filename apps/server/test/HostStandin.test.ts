@@ -71,6 +71,14 @@ describe("the stand-in agent service", () => {
 				const latest = yield* checkfu.latest(session)
 				assert.strictEqual(latest?.turn, "ready")
 				assert.include(latest?.said ?? "", "notes.txt")
+				// a question of its own is answered in words
+				yield* checkfu.message(session, "question: when?", [])
+				yield* Effect.sleep("1200 millis")
+				const [question] = yield* checkfu.asks(session)
+				assert.strictEqual(question?.tool, "ask")
+				yield* checkfu.answerQuestion(session, question?.id ?? "", "Monday")
+				yield* Effect.sleep("1500 millis")
+				assert.include((yield* checkfu.latest(session))?.said ?? "", "Monday")
 			}).pipe(Effect.runPromise)
 		} finally {
 			server.close()
@@ -362,6 +370,7 @@ it("pages completed turns, shows the saved edit, and retries a fork at a turn bo
 					at: first.last_event_seq,
 					title: "Retry fork",
 					mode: "works",
+					asks: "never",
 					context: "A new branch",
 					text: "Check the change",
 				} as const
