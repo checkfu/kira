@@ -36,7 +36,7 @@ const world = (role: Role = "member") => {
 const agent: Actor = { by: BOT, kind: "agent", for: BEN, door: "mcp", at: 9 }
 
 /** How a call ended: its refusal's words, or nothing. */
-const said = (work: () => unknown): string | undefined => {
+const said = (work: () => void): string | undefined => {
 	try {
 		work()
 		return undefined

@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { refusal } from "./Refused.ts"
-import { any, Flag, rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
 import { Email, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"

@@ -18,7 +18,7 @@ import { askBoard } from "./Answered.ts"
  * A route missing here fails closed for writing: it takes a member unless it is a GET. The test
  * beside it (RouteRoles.test.ts) reads every route there is and fails for one that isn't listed.
  */
-export const ROUTE_ROLES: Readonly<Record<string, Role | "open">> = {
+export const ROUTE_ROLES = {
 	// each call in it passes the board's own gate (Gate.ts), by its name
 	"POST /api/rpc": "viewer",
 	"GET /api/live": "viewer",
@@ -206,7 +206,7 @@ export const ROUTE_ROLES: Readonly<Record<string, Role | "open">> = {
 	"POST /api/code/github": "open",
 	"POST /api/hooks/automation/*": "open",
 	"POST /api/automation/act/*": "open",
-}
+} satisfies Readonly<Record<string, Role | "open">>
 
 const patterns = Object.entries(ROUTE_ROLES).map(([route, role]) => {
 	const [method = "", path = ""] = route.split(" ")

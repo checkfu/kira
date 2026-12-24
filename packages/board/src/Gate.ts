@@ -71,7 +71,7 @@ const ISSUE_EDITS: ReadonlyArray<Command> = [
 ]
 
 /** The least role each person-only operation needs. One without a role here does not compile. */
-const PERSON_ROLES: { readonly [operation in PersonOnly]: Role } = {
+const PERSON_ROLES = {
 	// one's own: settings, marks, name, and copy of what one may read
 	Join: "viewer",
 	Rename: "viewer",
@@ -127,7 +127,7 @@ const PERSON_ROLES: { readonly [operation in PersonOnly]: Role } = {
 	PurgeIssue: "admin",
 	PurgeContact: "admin",
 	PurgeChannel: "admin",
-}
+} satisfies { readonly [operation in PersonOnly]: Role }
 
 export const REACH = {
 	Me: "read",

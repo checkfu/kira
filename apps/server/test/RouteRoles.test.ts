@@ -51,7 +51,7 @@ const written = (text: string, said: string) => {
 	const own = new Map(constantsOf(text).map(([name = "", path = ""]) => [name, path] as const))
 	const value = (name: string) => own.get(name) ?? shared.get(name) ?? `unknown constant ${name}`
 	return /^["`]/u.test(said)
-		? said.slice(1, -1).replace(/\$\{(\w+)\}/gu, (_, name: string) => value(name))
+		? said.slice(1, -1).replaceAll(/\$\{(\w+)\}/gu, (_, name: string) => value(name))
 		: value(said)
 }
 
@@ -76,8 +76,8 @@ const declared = wire
 /** The paths a pattern takes, one for each way through its choices, each part a plain word. */
 const pathsOf = (pattern: string): ReadonlyArray<string> => {
 	const plain = pattern
-		.replaceAll("\\/", "/")
-		.replace(
+		.replaceAll(String.raw`\/`, "/")
+		.replaceAll(
 			/\(?:?(?:code_|chat_|machine_)?(?:\[[^\]]*\]|\\d)+(?:\{[^}]*\})?(?:\\d\{[^}]*\})?\)?/gu,
 			"part",
 		)
@@ -111,9 +111,9 @@ describe("the roles the server's routes need", () => {
 		assert.isAbove(routed.length, 60)
 		assert.isAbove(declared.length, 40)
 		assert.deepStrictEqual(
-			[...routed, ...declared]
-				.filter(({ method, path }) => listedRole(method, path) === undefined)
-				.map(({ name, method, path }) => `${name}: ${method} ${path}`),
+			[...routed, ...declared].flatMap(({ name, method, path }) =>
+				listedRole(method, path) === undefined ? [`${name}: ${method} ${path}`] : [],
+			),
 			[],
 		)
 	})
@@ -122,18 +122,16 @@ describe("the roles the server's routes need", () => {
 		assert.isAbove(matched.length, 30)
 		assert.isAbove(picked.length, 10)
 		assert.deepStrictEqual(
-			[
-				...matched.map(({ name, path }) => [name, path] as const),
-				...picked.map((path) => ["Workspace.ts", path] as const),
-			]
-				.filter(([, path]) =>
+			[...matched, ...picked.map((path) => ({ name: "Workspace.ts", path }))].flatMap(
+				({ name, path }) =>
 					METHODS.every(
 						(method) =>
 							listedRole(method, path) === undefined &&
 							listedRole(method, `${path}part`) === undefined,
-					),
-				)
-				.map(([name, path]) => `${name}: ${path}`),
+					)
+						? [`${name}: ${path}`]
+						: [],
+			),
 			[],
 		)
 	})
