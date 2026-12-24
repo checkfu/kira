@@ -70,7 +70,7 @@ describe("a repository token the workspace's GitHub app lends a project", () => 
 				lends.freshen,
 			)
 			const start = (project: string) =>
-				host.start({ project, model: "m", text: "Go", attempt: "a" } as never)
+				host.start({ project, model: "m", text: "Go", attempt: "a" })
 			yield* start("p1")
 			assert.deepStrictEqual(done, ["start p1"])
 			yield* TestClock.adjust("45 minutes")

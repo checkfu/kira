@@ -214,6 +214,22 @@ export const postWith = (token: Redacted.Redacted | null) => (path: string, body
 		),
 	)
 
+/**
+ * One request to where GitHub gives a person's own tokens. It says no with a 200 and an `error`, which
+ * is the caller's to read.
+ */
+export const personToken = (body: Readonly<Record<string, string>>) =>
+	answered(
+		Effect.flatMap(outside, (http) =>
+			http.execute(
+				HttpClientRequest.post("https://github.com/login/oauth/access_token").pipe(
+					HttpClientRequest.setHeaders({ accept: "application/json", "user-agent": "kira" }),
+					HttpClientRequest.bodyJsonUnsafe(body),
+				),
+			),
+		),
+	)
+
 /** GitHub's answer to a request: its body, or why there is none. */
 const answered = Effect.fn("GitHub.ask")(
 	function* (asked: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError>) {

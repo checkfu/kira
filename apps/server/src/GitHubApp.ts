@@ -301,6 +301,11 @@ export const makeGitHubApp = (
 	return {
 		/** what its webhooks are signed with */
 		hookSecret: Effect.map(secrets, (kept) => kept?.hook),
+		/** what the app says it is as a person signs in to it */
+		client: Effect.map(secrets, (kept) => {
+			const id = board.github.app()?.clientId
+			return kept === undefined || id === undefined ? undefined : { id, secret: kept.client }
+		}),
 		/** whether the app's key opens here */
 		opens: Effect.map(secrets, (kept) => kept !== undefined),
 		tokenFor,

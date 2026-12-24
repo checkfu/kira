@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { repoName } from "./Projects.ts"
+import { dropGitHubPeople } from "./SealedSecrets.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -31,7 +32,7 @@ export const GitHubRepo = Schema.Struct({
 export type GitHubRepo = typeof GitHubRepo.Type
 
 /** What a person left for GitHub's own pages to do. */
-type GitHubErrand = "make"
+type GitHubErrand = "make" | "sign-in"
 
 /** How long a person may take on GitHub's pages. */
 const ERRAND_LASTS = 60 * 60 * 1000
@@ -135,6 +136,7 @@ export const makeGitHubApps = (
 			sql.atomically(() => {
 				sql.run("DELETE FROM github_app")
 				sql.run("DELETE FROM github_repos")
+				dropGitHubPeople(sql)
 				sql.run(
 					`INSERT INTO github_app (id, slug, name, client_id, made_by, made_at)
 					VALUES (?, ?, ?, ?, ?, ?)`,
@@ -152,6 +154,7 @@ export const makeGitHubApps = (
 				sql.run("DELETE FROM github_app")
 				sql.run("DELETE FROM github_repos")
 				sql.run("DELETE FROM github_lent")
+				dropGitHubPeople(sql)
 			}),
 		/** GitHub says there is no such app, or there is again. With none, no repository is connected. */
 		stands: (is: boolean, at: number): void =>

@@ -50,7 +50,7 @@ import { makeHostHook } from "./HostHook.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
 import { makeGitHubApps } from "./GitHubApps.ts"
-import { makeSealedSecrets } from "./SealedSecrets.ts"
+import { gitHubPerson, makeSealedSecrets } from "./SealedSecrets.ts"
 import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
@@ -2321,6 +2321,7 @@ export const makeBoard = (
 				const gone = emailOf(email)
 				const name = nameOfPerson(gone)
 				people.remove(email, actor)
+				sealed.drop(gitHubPerson(gone))
 				conversations.forgetPerson(gone)
 				automations.personGone({ email: gone, name }, automationsTo, actor, key)
 				const theirs = bots.of(gone)
