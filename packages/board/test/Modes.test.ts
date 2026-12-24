@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { applyAll, empty, tokensFor } from "../src/Canvas.ts"
+import { applyAll, empty, tokensFor, tokensOf } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
 import { aloneHtml, fromHtml } from "../src/CanvasHtml.ts"
 import { layerReact } from "../src/CanvasReact.ts"
@@ -7,7 +7,6 @@ import { layerTailwind } from "../src/CanvasTailwind.ts"
 import { undoOps } from "../src/CanvasUndo.ts"
 import { readTheme, themeCss } from "../src/ThemeCss.ts"
 import { modesOf } from "../src/TokenKinds.ts"
-import { tokensOf } from "../src/Canvas.ts"
 
 const token = (name: string, value: string, more: Partial<Op & { _tag: "SetToken" }> = {}): Op => ({
 	_tag: "SetToken",
@@ -58,7 +57,7 @@ const CANVAS = made()
 const at = (canvas: Canvas, layer: string) => {
 	const found = canvas.layers.get(layer)
 	assert.isDefined(found)
-	return found!
+	return found
 }
 const valueAt = (canvas: Canvas, layer: string, name: string) =>
 	tokensFor(canvas, at(canvas, layer)).find((each) => each.name === name)?.value

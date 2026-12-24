@@ -19,8 +19,7 @@ import { leftOut, quoted } from "./FromWeb.ts"
 import { refusal } from "./Refused.ts"
 import { describedAs } from "./ThemeCss.ts"
 import { tokenDeleted } from "./TokenEdits.ts"
-import { tokensNamed } from "./TokenKinds.ts"
-import { DARK, saidByMode, valuesAfter } from "./TokenKinds.ts"
+import { DARK, saidByMode, tokensNamed, valuesAfter } from "./TokenKinds.ts"
 import { refusedModes, refusedToken, refusedValue } from "./StyleValues.ts"
 import {
 	endsLetGo,
