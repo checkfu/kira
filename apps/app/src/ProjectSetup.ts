@@ -13,7 +13,7 @@ import { ScriptReview, ScriptSource } from "@kira/board/MachineArranging"
 import { ArrangeMachine } from "./MachineSetup.ts"
 import { mineOf } from "./CodeStart.ts"
 import { Command, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { EditProject, GetMe, Machines, ProjectGet, settledAs } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
@@ -130,6 +130,15 @@ const wrongWith = (field: Field, text: string): string | null => {
 	return refused[0] ?? (isCopies(text) ? null : `Name ${COPIES_MOST} files or patterns at most.`)
 }
 
+// a form takes its button's place and the button the form's: focus goes along
+const Script = Html.ref("ProjectSetup.script", "textarea")
+const OPENERS = {
+	setup_script: Html.ref("ProjectSetup.setup_script", "button"),
+	copy_files: Html.ref("ProjectSetup.copy_files", "button"),
+	archive_script: Html.ref("ProjectSetup.archive_script", "button"),
+	run_script: Html.ref("ProjectSetup.run_script", "button"),
+}
+
 export const ProjectSetup = Html.component({
 	name: "ProjectSetup",
 	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
@@ -178,6 +187,12 @@ export const ProjectSetup = Html.component({
 					}),
 				),
 			)
+		const closed = (error: string | null) => {
+			const done = $.evolve({ writing: NOTHING, error })
+			return writing._tag === "Nothing"
+				? done
+				: done.run(HtmlCommand.Focus.make({ ref: OPENERS[writing.field] }).pipe(Command.asNoop))
+		}
 		return ProjectSetupMessage.match(message, {
 			Inspect: ({ machine }) => send(machine),
 			Apply: () =>
@@ -202,7 +217,7 @@ export const ProjectSetup = Html.component({
 				$.evolve({
 					writing: { _tag: "Writing", field, text: project?.[field] ?? "", saving: false },
 					error: null,
-				}),
+				}).run(HtmlCommand.Focus.make({ ref: Script }).pipe(Command.asNoop)),
 			ClickedRemove: ({ field }) => $.evolve({ error: null }).run(set(field, null)),
 			ToggledBranch: ({ on }) =>
 				$.evolve({ error: null }).run(
@@ -213,7 +228,7 @@ export const ProjectSetup = Html.component({
 						to: on,
 					}).pipe(settledAs((reason) => ProjectSetupMessage.SavedChoice({ reason }))),
 				),
-			ClickedCancel: () => $.evolve({ writing: NOTHING, error: null }),
+			ClickedCancel: () => closed(null),
 			// what is being written beside it stays
 			ToggledAlone: ({ on }) =>
 				$.evolve({ error: null }).run(
@@ -241,7 +256,7 @@ export const ProjectSetup = Html.component({
 			// refused, what was written stays to send again
 			Saved: ({ reason }) =>
 				reason === null || writing._tag === "Nothing"
-					? $.evolve({ writing: NOTHING, error: reason })
+					? closed(reason)
 					: $.evolve({ writing: { ...writing, saving: false }, error: reason }),
 		})
 	},
@@ -266,6 +281,7 @@ export const ProjectSetup = Html.component({
 		const adds = (field: Field, words: string) =>
 			Button(h, { size: "sm", emphasis: "ghost" })
 				.key(`add:${field}`)
+				.ref(OPENERS[field])
 				.on("click", ProjectSetupMessage.ClickedEdit({ field }))
 				.children(words)
 		const row = (field: Field) => {
@@ -280,6 +296,7 @@ export const ProjectSetup = Html.component({
 						h.span.attrs(sx(styles.label)).children(label),
 						h.p.attrs(sx(styles.note)).children(about),
 						Textarea(h)
+							.ref(Script)
 							.attrs({
 								"aria-label": label,
 								placeholder: hint,
@@ -308,6 +325,7 @@ export const ProjectSetup = Html.component({
 						h.span.attrs(sx(styles.label)).children(stored === null ? `${label}: none` : label),
 						!archived &&
 							Button(h, { size: "sm", emphasis: "ghost" })
+								.ref(OPENERS[field])
 								.attr("aria-label", `${stored === null ? "Add" : "Edit"} ${label.toLowerCase()}`)
 								.on("click", ProjectSetupMessage.ClickedEdit({ field }))
 								.children(stored === null ? "Add" : "Edit"),

@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import { repoFrom } from "@kira/board/Projects"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -15,6 +16,8 @@ import {
 	Machines,
 	ProjectGet,
 } from "./Kira.ts"
+import { NOT_A_REPO } from "./RepoCheck.ts"
+import { oneLine } from "./SaveAfterPause.ts"
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
@@ -54,8 +57,10 @@ const Message = UiSchema.TaggedEnum({
 	AskedSettings: { open: Schema.Boolean },
 	TypedTitle: { text: Schema.String },
 	TypedRepo: { text: Schema.String },
-	SavedTitle: { was: Schema.String, to: Schema.String },
-	SavedRepo: { was: Schema.String, to: Schema.String },
+	ChangedTitle: { was: Schema.String, text: Schema.String },
+	ChangedRepo: { was: Schema.NullOr(Schema.String), text: Schema.String },
+	/** the board has it: the field shows what the board holds again, unless more was typed since */
+	Kept: { field: Schema.Literals(["title", "repo"]), text: Schema.String },
 	AskedArchive: {},
 	KeptWorkspace: {},
 	ConfirmedArchive: {},
@@ -188,11 +193,7 @@ const settings = (
 				.attrs({ id: `name-${project.id}` })
 				.value(model.typed.title ?? project.title)
 				.on("input", ({ value }) => Message.TypedTitle({ text: value }))
-				.on("change", ({ value }) =>
-					value !== project.title
-						? Message.SavedTitle({ was: project.title, to: value })
-						: Message.Said({ said: null }),
-				),
+				.on("change", ({ value }) => Message.ChangedTitle({ was: project.title, text: value })),
 		),
 		h.div.attrs(sx(styles.field)).children(
 			h.label.attrs({ for: `repo-${project.id}` }).children("Repository"),
@@ -207,11 +208,7 @@ const settings = (
 				})
 				.value(model.typed.repo ?? project.repo ?? "")
 				.on("input", ({ value }) => Message.TypedRepo({ text: value }))
-				.on("change", ({ value }) =>
-					value !== (project.repo ?? "")
-						? Message.SavedRepo({ was: project.repo ?? "", to: value })
-						: Message.Said({ said: null }),
-				),
+				.on("change", ({ value }) => Message.ChangedRepo({ was: project.repo, text: value })),
 		),
 		ProjectBase(h, {
 			key: `base:${project.id}`,
@@ -305,8 +302,19 @@ export const CodeWorkspacePage = Html.component({
 		deleting: IDLE,
 		ending: IDLE,
 	}),
-	update: ($, message) =>
-		Message.match(message, {
+	update: ($, message) => {
+		const kept = (field: "title" | "repo", text: string) =>
+			$.evolve({
+				typed: (typed) => (typed[field] === text ? { ...typed, [field]: null } : typed),
+				said: null,
+			})
+		const settled = (field: "title" | "repo", text: string) =>
+			Command.match({
+				onSuccess: () => Message.Kept({ field, text }),
+				onFailure: (failure: Parameters<typeof failureText>[0]) =>
+					Message.Said({ said: failureText(failure) }),
+			})
+		return Message.match(message, {
 			AskedNew: () => $.evolve({ starting: true }),
 			CanceledNew: () => $.evolve({ starting: false }),
 			ClickedDelete: ({ id }) =>
@@ -340,24 +348,31 @@ export const CodeWorkspacePage = Html.component({
 			AskedSettings: ({ open }) => $.evolve({ settings: open, said: null }),
 			TypedTitle: ({ text }) => $.evolve({ typed: { ...$.model.typed, title: text } }),
 			TypedRepo: ({ text }) => $.evolve({ typed: { ...$.model.typed, repo: text } }),
-			SavedTitle: ({ was, to }) =>
-				$.evolve({ typed: { ...$.model.typed, title: null }, said: null }).run(
-					EditProject.make({ id: $.props.project, field: "title", was, to }).pipe(
-						Command.match({
-							onSuccess: () => Message.Said({ said: null }),
-							onFailure: (failure) => Message.Said({ said: failureText(failure) }),
-						}),
-					),
-				),
-			SavedRepo: ({ was, to }) =>
-				$.evolve({ typed: { ...$.model.typed, repo: null }, said: null }).run(
-					EditProject.make({ id: $.props.project, field: "repo", was, to }).pipe(
-						Command.match({
-							onSuccess: () => Message.Said({ said: null }),
-							onFailure: (failure) => Message.Said({ said: failureText(failure) }),
-						}),
-					),
-				),
+			ChangedTitle: ({ was, text }) => {
+				const to = oneLine(text)
+				return to === "" || to === was
+					? kept("title", text)
+					: $.evolve({ said: null }).run(
+							EditProject.make({ id: $.props.project, field: "title", was, to }).pipe(
+								settled("title", text),
+							),
+						)
+			},
+			// what is no address stays in the field, to be put right
+			ChangedRepo: ({ was, text }) => {
+				const to = text.trim() === "" ? null : repoFrom(text)
+				if (to === undefined) {
+					return $.evolve({ said: NOT_A_REPO })
+				}
+				return to === was
+					? kept("repo", text)
+					: $.evolve({ said: null }).run(
+							EditProject.make({ id: $.props.project, field: "repo", was, to }).pipe(
+								settled("repo", text),
+							),
+						)
+			},
+			Kept: ({ field, text }) => kept(field, text),
 			AskedArchive: () => $.evolve({ ending: { _tag: "Asking" }, said: null }),
 			KeptWorkspace: () => $.evolve({ ending: IDLE }),
 			ConfirmedArchive: () =>
@@ -387,7 +402,8 @@ export const CodeWorkspacePage = Html.component({
 			ToggledArchived: ({ open }) => $.evolve({ archivedOpen: open }),
 			Opened: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
-		}),
+		})
+	},
 	head: () => [Head.title("Workspace")],
 	view: (h, model) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))

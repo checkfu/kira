@@ -2,8 +2,8 @@ import { CodeEffort } from "@kira/board/SpendLimits"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
 import {
 	EFFORT_NOTE,
@@ -71,6 +71,10 @@ const keptWords = (limit: number | null, effort: CodeEffort | null): string =>
 		...(effort === null ? [] : [`${effortName[effort].toLowerCase()} effort`]),
 	].join(", ")}.`
 
+// the form takes the button's place and the button the form's: focus goes along
+const Limit = Html.ref("ProjectSpend.limit", "input")
+const Opener = Html.ref("ProjectSpend.opener", "button")
+
 export const ProjectSpend = Html.component({
 	name: "ProjectSpend",
 	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
@@ -91,13 +95,17 @@ export const ProjectSpend = Html.component({
 		const kept = { limit: project?.spend_limit ?? null, effort: project?.effort ?? null }
 		const { writing } = $.model
 		const saved = settledAs((reason) => ProjectSpendMessage.Saved({ reason }))
+		const closed = () =>
+			$.evolve({ writing: NOTHING, saving: 0, error: null }).run(
+				HtmlCommand.Focus.make({ ref: Opener }).pipe(Command.asNoop),
+			)
 		return ProjectSpendMessage.match(message, {
 			ClickedEdit: () =>
 				$.evolve({
 					writing: { _tag: "Writing", limit: limitText(kept.limit), effort: kept.effort },
 					error: null,
-				}),
-			ClickedCancel: () => $.evolve({ writing: NOTHING, error: null }),
+				}).run(HtmlCommand.Focus.make({ ref: Limit }).pipe(Command.asNoop)),
+			ClickedCancel: closed,
 			TypedLimit: ({ text }) =>
 				writing._tag === "Nothing"
 					? $.model
@@ -138,18 +146,14 @@ export const ProjectSpend = Html.component({
 							]),
 				]
 				return changes.length === 0
-					? $.evolve({ writing: NOTHING, error: null })
+					? closed()
 					: $.evolve({ saving: changes.length, error: null }).run(...changes)
 			},
 			// refused, what was written stays to send again
 			Saved: ({ reason }) => {
 				const saving = Math.max(0, $.model.saving - 1)
 				const error = $.model.error ?? reason
-				return $.evolve({
-					saving,
-					error,
-					writing: saving === 0 && error === null ? NOTHING : writing,
-				})
+				return saving === 0 && error === null ? closed() : $.evolve({ saving, error })
 			},
 		})
 	},
@@ -168,6 +172,7 @@ export const ProjectSpend = Html.component({
 			return h.div.children(
 				!archived &&
 					Button(h, { size: "sm", emphasis: "ghost" })
+						.ref(Opener)
 						.on("click", ProjectSpendMessage.ClickedEdit())
 						.children("Limit what each session may spend"),
 				wrong,
@@ -181,6 +186,7 @@ export const ProjectSpend = Html.component({
 					writing._tag === "Nothing" &&
 						!archived &&
 						Button(h, { size: "sm", emphasis: "ghost" })
+							.ref(Opener)
 							.attr("aria-label", "Edit what each session may spend")
 							.on("click", ProjectSpendMessage.ClickedEdit())
 							.children("Edit"),
@@ -199,6 +205,7 @@ export const ProjectSpend = Html.component({
 								h.label.attrs(sx(styles.label)).children(
 									LIMIT_LABEL,
 									Input(h)
+										.ref(Limit)
 										.attrs({ inputmode: "decimal", autocomplete: "off", placeholder: "No limit" })
 										.value(writing.limit)
 										.on("input", ({ value }) => ProjectSpendMessage.TypedLimit({ text: value })),

@@ -40,6 +40,7 @@ import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { quiet } from "./QuietRow.ts"
+import { NOT_A_REPO } from "./RepoCheck.ts"
 import { statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { OPEN } from "@kira/board/Issues"
@@ -199,9 +200,6 @@ export const NOT_SAVED = {
 		"Someone changed this name while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field. To show theirs, empty the field and leave it.",
 	repo: "Someone changed this repository while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field.",
 } as const
-
-/** Said when what was typed for a repository is not one's address. */
-export const NOT_A_REPO = "A repository is its whole address, like https://github.com/owner/name."
 
 /** The repository in the properties: a row like the others, or its address being edited there. */
 const RepoRow = Schema.Literals(["row", "editing"])
