@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
@@ -94,6 +95,7 @@ const styles = stylex.create({
 
 export const Labels = Html.component({
 	name: "SettingsLabels",
+	reads: { looking: lookingSource },
 	model: Schema.Struct({
 		/** the new label's name */
 		draft: Typed,
@@ -193,6 +195,7 @@ export const Labels = Html.component({
 		})
 	},
 	view: (h, model) => {
+		const looking = lookingOf(h)
 		const labels = Option.getOrElse(
 			AsyncResult.value(h.queries.labels),
 			(): ReadonlyArray<Label> => [],
@@ -209,20 +212,22 @@ export const Labels = Html.component({
 				})
 				.children(
 					h.span
-						.attrs(sx(styles.preview, !label.archived && styles.wideOnly))
+						.attrs(sx(styles.preview, !label.archived && !looking && styles.wideOnly))
 						.children(Pill(h, { value: label.id, label: name || label.name, tone: label.color })),
-					label.archived
-						? h.span.attrs(sx(styles.name, part.hint)).children("Archived")
-						: h.span.attrs(sx(styles.name, styles.nameAlone)).children(
-								Input(h, { size: "sm" })
-									.attrs({ "aria-label": `Rename ${label.name}`, maxlength: "40" })
-									.value(name)
-									.on("input", ({ value }) =>
-										LabelsMessage.TypedName({ id: label.id, name: value }),
-									)
-									.on("change", () => LabelsMessage.LeftName({ id: label.id })),
-							),
-					!label.archived &&
+					!looking &&
+						(label.archived
+							? h.span.attrs(sx(styles.name, part.hint)).children("Archived")
+							: h.span.attrs(sx(styles.name, styles.nameAlone)).children(
+									Input(h, { size: "sm" })
+										.attrs({ "aria-label": `Rename ${label.name}`, maxlength: "40" })
+										.value(name)
+										.on("input", ({ value }) =>
+											LabelsMessage.TypedName({ id: label.id, name: value }),
+										)
+										.on("change", () => LabelsMessage.LeftName({ id: label.id })),
+								)),
+					!looking &&
+						!label.archived &&
 						h.span.attrs(sx(styles.color)).children(
 							Menu(h, {
 								key: `color:${label.id}`,
@@ -252,14 +257,19 @@ export const Labels = Html.component({
 								}),
 							}),
 						),
-					!label.archived &&
+					!looking &&
+						!label.archived &&
 						ButtonLink(h, automateHref(withLabel(label.id)), { size: "sm", emphasis: "ghost" })
 							.attr("aria-label", `Automate issues with ${label.name}`)
 							.children(AUTOMATE.label),
-					Button(h, { size: "sm", emphasis: "outline" })
-						.attr("aria-label", `${label.archived ? "Restore" : "Archive"} ${apart}`)
-						.on("click", LabelsMessage.ClickedArchive({ id: label.id, archived: !label.archived }))
-						.children(label.archived ? "Restore" : "Archive"),
+					!looking &&
+						Button(h, { size: "sm", emphasis: "outline" })
+							.attr("aria-label", `${label.archived ? "Restore" : "Archive"} ${apart}`)
+							.on(
+								"click",
+								LabelsMessage.ClickedArchive({ id: label.id, archived: !label.archived }),
+							)
+							.children(label.archived ? "Restore" : "Archive"),
 				)
 		}
 		const live = labels.filter((label) => !label.archived)
@@ -270,18 +280,23 @@ export const Labels = Html.component({
 				"Labels",
 				"The labels issues can carry. A rename or a new color shows on every issue that has the label. An archived label stays on its issues, and no picker offers it.",
 			),
-			h.form
-				.attrs(sx(part.inviteForm))
-				.on("submit", LabelsMessage.SubmittedNew(), { preventDefault: true })
-				.children(
-					Input(h, { size: "sm" })
-						.attrs({ "aria-label": "New label's name", placeholder: "New label", maxlength: "40" })
-						.value(model.draft.name)
-						.on("input", ({ value }) => LabelsMessage.TypedNew({ name: value })),
-					Button(h, { size: "sm", tone: "accent", type: "submit" })
-						.disabled(model.draft._tag === "Sending" || model.draft.name.trim() === "")
-						.children("Create"),
-				),
+			!looking &&
+				h.form
+					.attrs(sx(part.inviteForm))
+					.on("submit", LabelsMessage.SubmittedNew(), { preventDefault: true })
+					.children(
+						Input(h, { size: "sm" })
+							.attrs({
+								"aria-label": "New label's name",
+								placeholder: "New label",
+								maxlength: "40",
+							})
+							.value(model.draft.name)
+							.on("input", ({ value }) => LabelsMessage.TypedNew({ name: value })),
+						Button(h, { size: "sm", tone: "accent", type: "submit" })
+							.disabled(model.draft._tag === "Sending" || model.draft.name.trim() === "")
+							.children("Create"),
+					),
 			failed(h, model.error),
 			AsyncResult.isFailure(h.queries.labels)
 				? NotLoaded(h, { key: "not-loaded", props: { what: "the labels" } })

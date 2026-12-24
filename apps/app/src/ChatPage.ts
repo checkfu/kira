@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { headerPopover } from "./HeaderPopover.ts"
@@ -253,6 +254,8 @@ const moreMenu = <M>(
 		readonly archive: M
 		/** a channel's name is changed here, as every record's is: left out where it has none */
 		readonly rename?: M
+		/** the reader may only look: muting is theirs alone, and all they are offered */
+		readonly looking: boolean
 	},
 ) =>
 	recordMore(h, {
@@ -260,24 +263,28 @@ const moreMenu = <M>(
 		follow: null,
 		groups: [
 			// an archived channel is renamed too: its name may be taken, and it can't come back under it
-			...(given.rename === undefined
+			...(given.rename === undefined || given.looking
 				? []
 				: [[{ value: "rename", label: "Rename", does: given.rename }]]),
 			// a direct conversation is its people's: nothing else is started by what is said there
-			given.rename === undefined || given.channel.archived
+			given.rename === undefined || given.channel.archived || given.looking
 				? []
 				: [
 						{ runsOn: { on: "channel", record: given.channel.id } },
 						{ automates: postedIn(given.channel.id) },
 					],
 			[{ value: "mute", label: given.channel.muted ? "Unmute" : "Mute", does: given.mute }],
-			[
-				{
-					value: "archive",
-					label: given.channel.archived ? "Restore" : "Archive",
-					does: given.archive,
-				},
-			],
+			...(given.looking
+				? []
+				: [
+						[
+							{
+								value: "archive",
+								label: given.channel.archived ? "Restore" : "Archive",
+								does: given.archive,
+							},
+						],
+					]),
 		],
 	})
 
@@ -313,6 +320,7 @@ const directActions = <M>(
 		readonly onToggle: (open: boolean) => M
 		readonly mute: M
 		readonly archive: M
+		readonly looking: boolean
 	},
 ) => [
 	detailsButton(h, "people"),
@@ -487,7 +495,7 @@ export const ChatPage = Html.component({
 	// Back, forward and a reload start no call again: nothing is on its way
 	restore: (model) => ({ ...model, archiving: AS_READ }),
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	queries: {
 		channels: { query: Channels, args: () => ({ archived: true }) },
 		projects: { query: Projects, args: () => ({}) },
@@ -950,6 +958,7 @@ export const ChatPage = Html.component({
 										me,
 										people,
 										open: model.details,
+										looking: lookingOf(h),
 										onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
 										mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
 										archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
@@ -981,6 +990,7 @@ export const ChatPage = Html.component({
 																.ref(NameField)
 																.attrs({
 																	id: "channel-title",
+																	disabled: lookingOf(h) ? "" : undefined,
 																	autocomplete: "off",
 																	...(titleRefusal === undefined
 																		? {}
@@ -1011,7 +1021,7 @@ export const ChatPage = Html.component({
 																	id: "channel-description",
 																	rows: "2",
 																	placeholder: "What it is for",
-																	disabled: channel.archived ? "" : undefined,
+																	disabled: channel.archived || lookingOf(h) ? "" : undefined,
 																	...(descriptionRefusal === undefined
 																		? {}
 																		: {
@@ -1039,7 +1049,7 @@ export const ChatPage = Html.component({
 															Select(h, { size: "sm" })
 																.attrs({
 																	id: "channel-project",
-																	disabled: channel.archived ? "" : undefined,
+																	disabled: channel.archived || lookingOf(h) ? "" : undefined,
 																})
 																.on("change", ({ value }) =>
 																	ChatPageMessage.PickedProject({ project: value }),
@@ -1074,7 +1084,7 @@ export const ChatPage = Html.component({
 																	.attrs({
 																		id: "channel-listener",
 																		"aria-describedby": "channel-listener-hint",
-																		disabled: channel.archived ? "" : undefined,
+																		disabled: channel.archived || lookingOf(h) ? "" : undefined,
 																	})
 																	.on("change", ({ value }) =>
 																		ChatPageMessage.PickedListener({ listener: value }),
@@ -1108,6 +1118,7 @@ export const ChatPage = Html.component({
 										}),
 										moreMenu(h, {
 											channel,
+											looking: lookingOf(h),
 											rename: ChatPageMessage.ClickedRename(),
 											mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
 											archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
@@ -1131,7 +1142,9 @@ export const ChatPage = Html.component({
 						h.div.attrs(sx(styles.archived)).children(
 							ArchivedBanner(h, {
 								what: channel.direct ? "conversation" : "channel",
-								restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) },
+								...(lookingOf(h)
+									? {}
+									: { restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) } }),
 							}),
 						),
 					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
