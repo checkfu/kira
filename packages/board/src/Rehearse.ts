@@ -199,6 +199,11 @@ const readsOf = (
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) => api.BotChatGet({ id: chat.id }, who),
 		),
+		BotReplyReactions: each(
+			held.chats.filter((chat) => chat.person === me),
+			(chat) => `code_sessions ${chat.id}`,
+			(chat) => api.BotReplyReactions({ chat: chat.id }, who),
+		),
 		BotChatMade: each(
 			held.chats.filter((chat) => chat.person === me),
 			(chat) => `code_sessions ${chat.id}`,

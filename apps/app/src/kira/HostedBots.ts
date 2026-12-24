@@ -74,6 +74,20 @@ export class PinBotReply extends UiRpc.CommandService<PinBotReply>()("kira/PinBo
 	invalidates: () => [BotReplyPins],
 }) {}
 
+export class BotReplyReactions extends UiRpc.QueryService<BotReplyReactions>()(
+	"kira/BotReplyReactions",
+	{ group: Api, client: KiraClient, tag: "BotReplyReactions", staleTime: "10 seconds" },
+) {}
+export class ReactToBotReply extends UiRpc.CommandService<ReactToBotReply>()(
+	"kira/ReactToBotReply",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotReplyReact",
+		invalidates: ({ chat }) => [BotReplyReactions.entry({ chat })],
+	},
+) {}
+
 /** All the caller's chats, with every bot of theirs, newest first. */
 export class BotChatsMine extends UiRpc.QueryService<BotChatsMine>()("kira/BotChatsMine", {
 	group: Api,
@@ -584,6 +598,7 @@ export const HostedBotsData = together(
 	refreshed(HostedBotsShared),
 	refreshed(BotChats),
 	together(refreshed(BotReplyPins), held(PinBotReply)),
+	together(refreshed(BotReplyReactions), held(ReactToBotReply)),
 	refreshed(BotChatGet),
 	held(MakeHostedBot),
 	refreshed(BotChatCosts),

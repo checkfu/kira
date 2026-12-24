@@ -267,6 +267,8 @@ const ROWS = {
 	BotChatsMine: { none: "chats with bots" },
 	BotReplyPins: { none: "personal references to bot replies, separate from channels" },
 	BotReplyPin: { none: "a turn in a bot chat, separate from channel messages" },
+	BotReplyReactions: { none: "marks on a bot's answers, separate from channels" },
+	BotReplyReact: { none: "a mark on a bot's answer, separate from channel messages" },
 	BotChatGet: { none: "chats with bots" },
 	BotChatMade: { none: "chats with bots" },
 	BotChatCosts: { none: "chats with bots" },

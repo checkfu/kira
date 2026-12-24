@@ -16,6 +16,7 @@ import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
+import { makeBotReactions } from "./BotReactions.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
@@ -382,6 +383,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	// what a bot keeps between conversations: its person's alone
+	const botReactions = makeBotReactions(sql, hosted)
 	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner, bots.outsideWhy)
 	// notes a shared bot proposes from a teammate's conversation, for its person to add
 	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
@@ -1737,6 +1739,7 @@ export const makeBoard = (
 		delegations,
 		watches,
 		botNotes,
+		botReactions,
 		noteProposals,
 		botSuggestions,
 		chatChannels,

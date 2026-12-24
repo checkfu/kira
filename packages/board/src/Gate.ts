@@ -229,6 +229,8 @@ export const REACH = {
 	BotChatsMine: "read",
 	BotReplyPins: "read",
 	BotReplyPin: { person: "ChatWithBot" },
+	BotReplyReactions: "read",
+	BotReplyReact: { person: "ChatWithBot" },
 	BotChatGet: "read",
 	BotChatMade: "read",
 	BotChatHandoffs: "read",

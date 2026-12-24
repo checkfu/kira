@@ -23,6 +23,7 @@ import { spoken } from "./CallWords.ts"
 import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { MadeCards } from "./Made.ts"
+import { BotReactions } from "./Reactions.ts"
 
 // A turn of a bot's chat as it is read: what it was asked, the bot's face, what it did (each run of
 // calls folded to a line) and what it said. A bot's own chat and a group's page draw the same one.
@@ -78,6 +79,7 @@ export const turnLook = stylex.create({
 	},
 	// a group of calls, and under it the cards of what they made
 	calls: { display: "flex", flexDirection: "column", gap: space.xs, minWidth: 0 },
+	foot: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.md, minWidth: 0 },
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
 })
 
@@ -238,6 +240,8 @@ export const turnView = <M>(
 	last: boolean,
 	/** the workspace's issue prefixes, now and before (`keyPrefixes`) */
 	prefixes: ReadonlyArray<string>,
+	/** the conversation goes on: false for one only read, whose bot is retired */
+	live: boolean,
 	moves?: TurnMoves<M>,
 	/** the words of the last turn are on their way again: no second press until they are heard */
 	sending = false,
@@ -329,35 +333,44 @@ export const turnView = <M>(
 			turn.failure !== undefined && FailedReply(h, turn.failure, retry),
 			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
-				TurnFooter(h, {
-					key: `${chat}:${turn.id}`,
-					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
-					at: turn.endedAt ?? undefined,
-					// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
-					state: footerState(turn.state),
-					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
-					...(cost === null
-						? {}
-						: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
-					copy: answer?._tag === "Text" ? answer.body : undefined,
-					// any finished answer may be quoted in the next message
-					...(moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
-						? { quoted: moves.quote(answer.body) }
-						: {}),
-					...(moves?.pin !== undefined &&
-					pinned !== undefined &&
+				h.div.attrs(sx(turnLook.foot)).children(
+					TurnFooter(h, {
+						key: `${chat}:${turn.id}`,
+						elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
+						at: turn.endedAt ?? undefined,
+						// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
+						state: footerState(turn.state),
+						...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
+						...(cost === null
+							? {}
+							: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
+						copy: answer?._tag === "Text" ? answer.body : undefined,
+						// any finished answer may be quoted in the next message
+						...(moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
+							? { quoted: moves.quote(answer.body) }
+							: {}),
+						...(moves?.pin !== undefined &&
+						pinned !== undefined &&
+						turn.state === "done" &&
+						answer?._tag === "Text" &&
+						answer.body.trim() !== ""
+							? { pin: { on: pinned, pressed: moves.pin(turn.id, !pinned) } }
+							: {}),
+						// the last turn, begun by a person: its words go again as they were, or are changed first
+						...(moves !== undefined && again !== undefined
+							? {
+									...(turn.failure === undefined ? { asked: again } : {}),
+									edited: moves.edit(opened.words),
+								}
+							: {}),
+					}),
 					turn.state === "done" &&
-					answer?._tag === "Text" &&
-					answer.body.trim() !== ""
-						? { pin: { on: pinned, pressed: moves.pin(turn.id, !pinned) } }
-						: {}),
-					// the last turn, begun by a person: its words go again as they were, or are changed first
-					...(moves !== undefined && again !== undefined
-						? {
-								...(turn.failure === undefined ? { asked: again } : {}),
-								edited: moves.edit(opened.words),
-							}
-						: {}),
-				}),
+						answer?._tag === "Text" &&
+						answer.body.trim() !== "" &&
+						BotReactions(h, {
+							key: `marks:${chat}:${turn.id}`,
+							props: { chat, turn: turn.id, answer: answer.body, can: live },
+						}),
+				),
 		)
 }

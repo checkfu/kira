@@ -35,7 +35,7 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { savedFiles } from "./SavedFiles.ts"
-import { instructionsNote } from "./InstructionsNote.ts"
+import { chatNotes } from "./ChatNotes.ts"
 import { memberCalling } from "./Callers.ts"
 
 /** A picture sent to a bot at its monthly limit: only words wait. */
@@ -289,7 +289,7 @@ export const makeBotRoutes = (
 			if (chat.standing === "waiting") {
 				yield* skipQuestions(checkfu, run)
 			}
-			const instructions = instructionsNote(board, id)
+			const along = chatNotes(board, id)
 			const agent = board.hosted.onHost(chat.bot)?.agent
 			const taken = yield* checkfu
 				.message(
@@ -299,7 +299,7 @@ export const makeBotRoutes = (
 					undefined,
 					body.mode,
 					files.length === 0 ? undefined : { files },
-					instructions.notes,
+					along.notes,
 				)
 				.pipe(
 					Effect.catchIf(
@@ -310,7 +310,7 @@ export const makeBotRoutes = (
 				)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
-				instructions.told()
+				along.told()
 				board.hosted.touched(id, at)
 				board.tasks.goesOn(id, at)
 			})
