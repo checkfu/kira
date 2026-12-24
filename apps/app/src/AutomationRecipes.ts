@@ -5,12 +5,14 @@ import type { Definition, Step } from "@kira/board/Automations"
 // of kira's own actions does it, no bot is asked; a rule that has to read and judge asks the bot,
 // and says so. Each starts in a way that delivers today.
 
-/** What a recipe leaves to the person: filled with a channel's id, a label's id, an email or a priority. */
+/** What a recipe leaves to the person: filled with a channel's, a label's, a table's or a column's id, an email or a priority. */
 export interface RecipeBlank {
 	readonly key: string
-	readonly of: "channel" | "label" | "person" | "priority"
+	readonly of: "channel" | "label" | "person" | "priority" | "table" | "column"
 	/** as its field is called: "Channel to post in" */
 	readonly label: string
+	/** for a column: the blank its table is picked in */
+	readonly in?: string
 }
 
 /** Its blanks as filled, by their keys. */
@@ -40,6 +42,8 @@ export const RECIPE_GROUPS = {
 export type RecipeGroup = keyof typeof RECIPE_GROUPS
 
 const CHANNEL: RecipeBlank = { key: "channel", of: "channel", label: "Channel to post in" }
+
+const TABLE: RecipeBlank = { key: "table", of: "table", label: "Table to add to" }
 
 /** An action in kira, then what follows it. */
 const act = (
@@ -161,6 +165,33 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 					{
 						channel: filled("channel"),
 						body: "{{trigger.body.key}} is done: {{trigger.body.title}}",
+					},
+					null,
+				),
+			},
+			budget: NO_MODEL,
+		}),
+	},
+	{
+		id: "done-in-table",
+		name: "Log finished issues in a table",
+		group: "issues",
+		says: "When an issue's status becomes Done, a row is added to a table with its key and title. Fill in the other columns in the step.",
+		blanks: [TABLE, { key: "column", of: "column", in: "table", label: "Column for the issue" }],
+		write: (filled) => ({
+			trigger: {
+				kind: "event",
+				on: "issue",
+				when: { kind: "changed", field: "status" },
+				conditions: [{ field: "status", is: "done" }],
+			},
+			start: "add_row",
+			steps: {
+				add_row: act(
+					"RowAdd",
+					{
+						table: filled("table"),
+						rows: [{ [filled("column")]: "{{trigger.body.key}} {{trigger.body.title}}" }],
 					},
 					null,
 				),
@@ -458,6 +489,28 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 		}),
 	},
 	{
+		id: "webhook-row",
+		name: "Add a row from a webhook",
+		group: "outside",
+		says: "When its webhook is called, a row is added to a table with what was sent. Give each column its own part of it in the step.",
+		blanks: [
+			TABLE,
+			{ key: "column", of: "column", in: "table", label: "Column for what was sent" },
+		],
+		write: (filled) => ({
+			trigger: { kind: "webhook" },
+			start: "add_row",
+			steps: {
+				add_row: act(
+					"RowAdd",
+					{ table: filled("table"), rows: [{ [filled("column")]: "{{trigger.body}}" }] },
+					null,
+				),
+			},
+			budget: NO_MODEL,
+		}),
+	},
+	{
 		id: "webhook-issue",
 		name: "Issue from a webhook",
 		group: "outside",
@@ -481,6 +534,21 @@ export const recipeOf = (id: string): Recipe | undefined => RECIPES.find((each) 
 /** The blanks not filled yet. */
 export const blanksLeft = (recipe: Recipe, filled: Filled): ReadonlyArray<RecipeBlank> =>
 	recipe.blanks.filter(({ key }) => (filled[key] ?? "") === "")
+
+/** The blanks with one filled: another table takes back the column picked in the one before. */
+export const withBlank = (
+	recipe: Recipe | undefined,
+	filled: Filled,
+	key: string,
+	value: string,
+): Filled => ({
+	...Object.fromEntries(
+		Object.entries(filled).filter(
+			([each]) => !recipe?.blanks.some((blank) => blank.key === each && blank.in === key),
+		),
+	),
+	[key]: value,
+})
 
 /** A recipe as a definition the person's bot runs, its blanks filled and its schedule on their clock. */
 export const recipeDefinition = (
