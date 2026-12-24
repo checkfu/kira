@@ -1,0 +1,375 @@
+import { createHash } from "node:crypto"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
+import axe from "axe-core"
+import { Console, Effect, Schema } from "effect"
+import type { Locator, Page } from "playwright-core"
+import * as pages from "../apps/app/scenes/pages.ts"
+import { bea } from "../apps/app/scenes/scene.ts"
+import type { Scene } from "../apps/app/scenes/scene.ts"
+import { browser, SIZES } from "./Camera.ts"
+import { LookFailed, stagedWithDoor } from "./Stage.ts"
+
+// The main paths of the app, walked by a real keyboard and pointer on a local stage of its own: the
+// whole server, with its database and its alarm, behind the app a person opens. What only a browser
+// shows is here (which dialog hears Escape, where the focus goes); what a test without one can show
+// is there. On each page a path visits, an accessibility checker counts what breaks which rule.
+
+const USAGE = `bun run paths [--grep <words>] [--update]
+
+--grep walks the paths whose name says the words.
+--update writes the accessibility counts that went down; one that went up still fails.`
+
+const KEPT = fileURLToPath(new URL("paths-accessibility.json", import.meta.url))
+const OUT = fileURLToPath(new URL("../.look/paths", import.meta.url))
+
+/** How many elements break each rule on each page, for the pages that are not clean yet. */
+const Counts = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Int))
+type Counts = typeof Counts.Type
+
+const BOT = `agent_${"9".repeat(32)}`
+/** The key of the seeded bot, made up here; the board holds only its digest. */
+const BOT_KEY = `kbt_${"9".repeat(64)}`
+
+/** What the paths need beyond the scenes a look has: a doc, and a bot with a key. */
+const extra: Scene = {
+	path: "/doc/paths_doc",
+	seed: (board) => {
+		board.docs.create({ id: "paths_doc", title: "Plan" }, bea(1), "paths-doc")
+		board.hosted.make({ id: BOT, name: "Ivy", emoji: "🌿", instructions: "" }, bea(1), null)
+		board.hosted.made(
+			BOT,
+			{
+				agent: "paths-agent",
+				vault: "paths-vault",
+				keyDigest: createHash("sha256").update(BOT_KEY).digest("hex"),
+			},
+			2,
+		)
+		// not trusted: a change to what it does waits for a yes
+		board.bots.set(BOT, "trusted", false, bea(3))
+	},
+}
+
+interface Walk {
+	readonly page: Page
+	readonly app: string
+	readonly door: string
+	/** opens an address of the app, and waits until `ready` is seen */
+	readonly open: (path: string, ready: Locator) => Promise<void>
+	/** counts what the accessibility checker finds on the page as it is, under this name */
+	readonly checked: (name: string) => Promise<void>
+}
+
+interface Path {
+	readonly name: string
+	readonly walk: (walk: Walk) => Promise<void>
+}
+
+/** The bot calls a tool at the door with a key, as an agent does: the answer's status and words. */
+const asBot = async (door: string, key: string, tool: string, given: object) => {
+	const answer = await fetch(`${door}/bot/mcp`, {
+		method: "POST",
+		headers: {
+			authorization: `Bearer ${key}`,
+			"content-type": "application/json",
+			accept: "application/json, text/event-stream",
+		},
+		body: JSON.stringify({
+			jsonrpc: "2.0",
+			id: 1,
+			method: "tools/call",
+			params: { name: tool, arguments: given },
+		}),
+	})
+	return { status: answer.status, text: await answer.text() }
+}
+
+const seen = (what: Locator) => what.first().waitFor({ state: "visible", timeout: 15_000 })
+const gone = (what: Locator) => what.first().waitFor({ state: "hidden", timeout: 15_000 })
+const must = (holds: boolean, otherwise: string) => {
+	if (!holds) {
+		throw new Error(otherwise)
+	}
+}
+
+const PATHS: ReadonlyArray<Path> = [
+	{
+		name: "files an issue, and it is there after a reload",
+		walk: async ({ page, open, checked }) => {
+			await open("/issues", page.getByText("Write the announcement"))
+			await checked("issues")
+			await page.keyboard.press("c")
+			const dialog = page.locator("[role=dialog][data-open]")
+			await seen(dialog)
+			await checked("new issue")
+			await page.keyboard.type("Order the cake")
+			await page.keyboard.press("ControlOrMeta+Enter")
+			await gone(dialog)
+			await page.reload()
+			await seen(page.getByText("Order the cake"))
+			await page.getByText("Order the cake").first().click()
+			await page.waitForURL(/\/issue\//u)
+			await checked("issue")
+		},
+	},
+	{
+		name: "writes a doc, and its words are there after a reload",
+		walk: async ({ page, open, checked }) => {
+			await open("/doc/paths_doc", page.getByRole("textbox").last())
+			await page.locator("[contenteditable=true]").last().click()
+			await page.keyboard.type("We leave on Friday.")
+			await page.waitForTimeout(1500)
+			await page.reload()
+			await seen(page.getByText("We leave on Friday."))
+			await checked("doc")
+		},
+	},
+	{
+		name: "sends a message in a channel",
+		walk: async ({ page, open, checked }) => {
+			await open("/chat/look_channel", page.getByText("I'll take the first."))
+			await page.getByPlaceholder("Message the channel").click()
+			await page.keyboard.type("And I the second.")
+			await page.keyboard.press("Enter")
+			await seen(page.getByText("And I the second."))
+			await page.reload()
+			await seen(page.getByText("And I the second."))
+			await checked("channel")
+		},
+	},
+	{
+		name: "edits a table's cell",
+		walk: async ({ page, open, checked }) => {
+			await open("/table/look_table", page.getByText("New York"))
+			await checked("table")
+			await page.getByText("New York").first().dblclick()
+			await page.keyboard.press("ControlOrMeta+a")
+			await page.keyboard.type("Boston")
+			await page.keyboard.press("Enter")
+			await page.waitForTimeout(1000)
+			await page.reload()
+			await seen(page.getByText("Boston"))
+			must((await page.getByText("New York").count()) === 0, "The old value is still there")
+		},
+	},
+	{
+		name: "answers what a bot asked at the door, and what it held is done",
+		walk: async ({ page, door, open, checked }) => {
+			const words = "Water the plants every Monday."
+			const asked = await asBot(door, BOT_KEY, "act", {
+				command: "InstructionsSet",
+				input: { text: words },
+			})
+			must(asked.text.includes("waits for"), `The bot was not told to wait: ${asked.text}`)
+			await open("/inbox", page.getByText(/what it should do/u))
+			await checked("inbox")
+			const approve = page.getByRole("button", { name: "Approve", exact: true })
+			await approve.first().click()
+			await gone(approve)
+			await open(`/bots/yours/${BOT}`, page.getByText(words))
+			await checked("bot")
+		},
+	},
+	{
+		// SEEN (#3776): Escape did nothing in a confirmation opened over a dialog
+		name: "Escape closes a confirmation, and then the dialog under it",
+		walk: async ({ page, open, checked }) => {
+			const add = page.getByRole("button", { name: "Add OpenAI key" })
+			await open("/settings/models", add)
+			await checked("settings: AI models")
+			await add.click()
+			const key = page.locator("input[type=password]")
+			await seen(key)
+			await checked("add a model key")
+			await page.keyboard.press("Escape")
+			await gone(key)
+			await add.click()
+			await key.fill("sk-made-up-for-this-path")
+			await page.keyboard.press("Enter")
+			const remove = page.getByRole("button", { name: "Remove OpenAI key" })
+			await remove.click()
+			const confirm = page.getByRole("alertdialog")
+			await seen(confirm)
+			await checked("remove a model key")
+			await page.keyboard.press("Escape")
+			await gone(confirm)
+			await seen(remove)
+			await page.keyboard.press("Escape")
+			await gone(remove)
+		},
+	},
+]
+
+/** What the built server answers those who come to it without the app: Workspace.ts and KiraServer.ts, run. */
+const SERVER: ReadonlyArray<{
+	readonly name: string
+	readonly holds: (at: { readonly app: string; readonly door: string }) => Promise<void>
+}> = [
+	{
+		name: "server: an address of the API that is none is Not Found, never the app",
+		holds: async ({ app }) => {
+			const answer = await fetch(`${app}/api/no-such-thing`)
+			must(answer.status === 404, `It answered ${answer.status}`)
+		},
+	},
+	{
+		name: "server: a bot's own key opens the door, a made-up one and none do not",
+		holds: async ({ door }) => {
+			const own = await asBot(door, BOT_KEY, "whoami", {})
+			must(own.status === 200 && own.text.includes("Ivy"), `Its own: ${own.status} ${own.text}`)
+			const other = await asBot(door, `kbt_${"8".repeat(64)}`, "whoami", {})
+			must(other.status === 401, `A made-up one: ${other.status} ${other.text}`)
+			const none = await fetch(`${door}/bot/mcp`, { method: "POST" })
+			must(none.status === 401, `None: ${none.status}`)
+		},
+	},
+	{
+		name: "server: a machine with no sign-in is refused at the door",
+		holds: async ({ door }) => {
+			for (const path of ["/machine/line", "/machine/sessions"]) {
+				const answer = await fetch(`${door}${path}`)
+				must(answer.status === 401, `${path} answered ${answer.status}`)
+			}
+		},
+	},
+]
+
+/** Counts of the elements that break each rule on the page as it is now. */
+const breaks = async (page: Page): Promise<Record<string, number>> => {
+	await page.evaluate(axe.source)
+	const found = await page.evaluate(async () => {
+		// here `axe` is the page's own, put there by the line above
+		const { violations } = await axe.run(document, {
+			runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+			resultTypes: ["violations"],
+		})
+		return violations.map(({ id, help, nodes }) => ({
+			id,
+			help,
+			where: nodes.map((node) => `${node.target.join(" ")}  ${node.html.slice(0, 160)}`),
+		}))
+	})
+	mkdirSync(OUT, { recursive: true })
+	for (const each of found) {
+		details.set(each.id, [...(details.get(each.id) ?? []), `${each.help}\n${each.where.join("\n")}`])
+	}
+	return Object.fromEntries(found.map(({ id, where }) => [id, where.length]))
+}
+const details = new Map<string, ReadonlyArray<string>>()
+
+const { values } = parseArgs({
+	args: process.argv.slice(2),
+	options: { grep: { type: "string" }, update: { type: "boolean" } },
+})
+
+const named = ({ name }: { readonly name: string }) =>
+	name.toLowerCase().includes((values.grep ?? "").toLowerCase())
+if (![...SERVER, ...PATHS].some(named)) {
+	console.error(USAGE)
+	process.exit(1)
+}
+
+/** What the counts say beside those kept: each rule that breaks more often, and each that breaks less. */
+const compared = (kept: Counts, now: Counts) => {
+	const worse: Array<string> = []
+	const better: Array<string> = []
+	for (const [page, rules] of Object.entries(now)) {
+		const before = kept[page] ?? {}
+		for (const rule of new Set([...Object.keys(rules), ...Object.keys(before)])) {
+			const [was, is] = [before[rule] ?? 0, rules[rule] ?? 0]
+			if (is !== was) {
+				;(is > was ? worse : better).push(`${page}: ${rule} ${was} -> ${is}`)
+			}
+		}
+	}
+	return { worse, better }
+}
+
+const main = Effect.gen(function* () {
+	const at = yield* stagedWithDoor("paths", [pages.issues, pages.chat, pages.table, extra], {
+		standin: true,
+	})
+	const open = yield* browser
+	const counts = new Map<string, Record<string, number>>()
+	const failed: Array<string> = []
+	const tried = (name: string, work: () => Promise<void>) =>
+		Effect.gen(function* () {
+			const began = performance.now()
+			const why = yield* Effect.promise(() => work().then(() => null, String))
+			const took = `${((performance.now() - began) / 1000).toFixed(1)} s`
+			yield* Console.log(`${why === null ? "  ok  " : " FAIL "} ${name} (${took})`)
+			if (why !== null) {
+				failed.push(name)
+				yield* Console.log(why)
+			}
+		})
+	for (const { name, holds } of SERVER.filter(named)) {
+		yield* tried(name, () => holds(at))
+	}
+	for (const path of PATHS.filter(named)) {
+		yield* tried(path.name, async () => {
+			const context = await open.newContext({
+				viewport: SIZES.wide,
+				reducedMotion: "reduce",
+				locale: "en-US",
+				timezoneId: "UTC",
+			})
+			const page = await context.newPage()
+			const threw: Array<string> = []
+			page.on("pageerror", (error) => threw.push(error.stack ?? error.message))
+			try {
+				await path.walk({
+					page,
+					...at,
+					open: async (address, ready) => {
+						await page.goto(at.app + address, { timeout: 120_000 })
+						await ready.first().waitFor({ state: "visible", timeout: 60_000 })
+					},
+					checked: async (name) => {
+						counts.set(name, await breaks(page))
+					},
+				})
+				must(threw.length === 0, `The page threw:\n${threw.join("\n")}`)
+			} catch (error) {
+				mkdirSync(OUT, { recursive: true })
+				await page.screenshot({ path: `${OUT}/${PATHS.indexOf(path)}.png` })
+				throw error
+			} finally {
+				await context.close()
+			}
+		})
+	}
+	const kept = Schema.decodeUnknownSync(Schema.fromJsonString(Counts))(readFileSync(KEPT, "utf8"))
+	const now = Object.fromEntries(counts)
+	const { worse, better } = compared(kept, now)
+	if (worse.length > 0) {
+		failed.push("accessibility")
+		yield* Console.log(`\nNew accessibility problems:\n  ${worse.join("\n  ")}`)
+	}
+	mkdirSync(OUT, { recursive: true })
+	writeFileSync(
+		`${OUT}/accessibility.txt`,
+		[...details].map(([rule, where]) => `${rule}: ${where.join("\n")}`).join("\n\n"),
+	)
+	if (better.length > 0) {
+		yield* Console.log(
+			`\nFewer accessibility problems${values.update === true ? ", kept" : ": keep them so with --update"}:\n  ${better.join("\n  ")}`,
+		)
+	}
+	if (failed.length > 0) {
+		return yield* new LookFailed({ message: `${failed.length} failed: ${failed.join("; ")}` })
+	}
+	if (values.update === true) {
+		writeFileSync(KEPT, `${JSON.stringify({ ...kept, ...now }, null, "\t")}\n`)
+	}
+}).pipe(Effect.scoped)
+
+NodeRuntime.runMain(
+	main.pipe(
+		Effect.tapError((error) => Console.error(`failed: ${error.message}`)),
+		Effect.provide(NodeServices.layer),
+	),
+)
